@@ -1,0 +1,212 @@
+// One post whose photos and videos are not the same on every channel.
+import { beforeAll, describe, expect, test } from 'bun:test'
+
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  mcpClient,
+  photo as image,
+  PNG,
+  signIn,
+  upload,
+  uploadMp4,
+  uploadPng,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+beforeAll(async () => {
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await c.ok('settings.finishSetup')
+})
+/** A photo known by its alt text. */
+const photo = async (alt: string) => (await uploadPng(c, `${alt}.png`, alt)).id
+const records = () =>
+  up
+    .find((x) => x.method === 'POST' && x.path.endsWith('createRecord'))
+    .map(({ body: { record } }) => [record.text, record.embed?.images?.map((i: any) => i.alt)])
+/** The alt text of the photos on each post on X. */
+const tweets = () => {
+  const sent = up.find((x) => x.method === 'POST' && x.host.includes('x.com'))
+  const alts = new Map(
+    sent
+      .filter((x) => x.path.endsWith('/media/metadata'))
+      .map((x) => [x.body.id, x.body.metadata.alt_text.text as string]),
+  )
+  return sent
+    .filter((x) => x.path.endsWith('/2/tweets'))
+    .map((x) => [x.body.text, x.body.media?.media_ids.map((id: string) => alts.get(id))])
+}
+
+describe('other photos on one channel', () => {
+  test('each channel gets its own', async () => {
+    const [both, wide, tall] = await Promise.all(['both', 'wide', 'tall'].map(photo))
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Look',
+      thread: ['', 'More'],
+      media: [
+        { id: both },
+        { id: wide, skip: ['bluesky'] },
+        // A thread post with only this photo is no post where it is left out.
+        { id: tall, part: 1, skip: ['x'] },
+      ],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    expect(tweets()).toEqual([
+      ['Look', ['both', 'wide']],
+      ['More', undefined],
+    ])
+    expect(records()).toEqual([
+      ['Look', ['both']],
+      ['', ['tall']],
+      ['More', undefined],
+    ])
+  })
+
+  test('is checked for what each channel gets', async () => {
+    const [one, clip] = [await photo('one'), (await uploadMp4(c)).id]
+    const problems = async (media: object[], more: object = {}) =>
+      (
+        await c.ok('posts.check', {
+          channels: ['x', 'bluesky'],
+          text: 'Look',
+          action: 'now',
+          media,
+          ...more,
+        })
+      ).problems
+    expect(await problems([{ id: one }, { id: clip }])).toEqual([
+      'Bluesky takes one video on its own, with no images.',
+    ])
+    expect(await problems([{ id: one }, { id: clip, skip: ['bluesky'] }])).toEqual([])
+    expect(await problems([{ id: one, skip: ['bluesky'] }], { text: '' })).toEqual([
+      'The Bluesky version is empty.',
+    ])
+  })
+
+  test('a failed post keeps them when it is tried again', async () => {
+    const [one, two] = await Promise.all(['one', 'two'].map(photo))
+    up.clear()
+    up.fail['createRecord'] = { status: 400, body: { message: 'No' }, times: 1 }
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Again',
+      media: [
+        { id: one, skip: ['bluesky'] },
+        { id: two, skip: ['x'] },
+      ],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    await c.ok('posts.retry', { id: p.id })
+    await waitForPost(c, p.id, 'published')
+    expect(tweets()).toEqual([['Again', ['one']]])
+    expect(records().at(-1)).toEqual(['Again', ['two']])
+  })
+
+  test('an agent can leave a photo out on one channel, and see that it is', async () => {
+    const { token } = await c.ok('tokens.create', { name: 'Agent', scope: 'write' })
+    const agent = mcpClient(s.base, token)
+    const tool = async (name: string, args: object) =>
+      JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
+    const [one, two] = await Promise.all(['one', 'two'].map(photo))
+    const made = await tool('create_draft', {
+      channels: ['x', 'bluesky'],
+      text: 'By an agent',
+      media_ids: [one, two],
+      skip_media: { bluesky: [two] },
+    })
+    expect(made.skip_media).toEqual({ bluesky: [two] })
+    // Kept by a change of something else.
+    const changed = await tool('update_post', { id: made.id, text: 'Changed' })
+    expect(changed.skip_media).toEqual({ bluesky: [two] })
+    expect((await tool('update_post', { id: made.id, skip_media: {} })).skip_media).toBe(undefined)
+  })
+})
+
+describe('in the composer', () => {
+  test('a photo is left out, put back and added on the tab of one channel', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Desk')
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Facebook', exact: true }).click()
+    await dialog.getByLabel('Post text').fill('From the page')
+    const add = async (name: string) => {
+      await dialog
+        .locator('input[type=file][multiple]')
+        .setInputFiles({ name: `${name}.png`, mimeType: 'image/png', buffer: Buffer.from(PNG) })
+      await dialog.getByLabel(`Alt text for ${name}.png`).fill(name)
+    }
+    await add('both')
+    await dialog.locator('.ctab', { hasText: 'Bluesky' }).click()
+    await add('sky')
+    await see(dialog.locator('.mitem', { hasText: 'sky.png' }), 'Only on Bluesky')
+    await dialog.getByRole('button', { name: 'Leave both.png out on Bluesky' }).click()
+    await see(dialog.locator('.mitem', { hasText: 'both.png' }), 'Only on X')
+    await shot(page, 'other-photos-tab')
+    expect(await dialog.locator('.pvm img').count()).toBe(1)
+    await dialog.getByRole('button', { name: 'Put both.png on Bluesky' }).click()
+    await dialog.getByRole('button', { name: 'Leave both.png out on Bluesky' }).click()
+    await dialog.locator('.ctab', { hasText: 'All channels' }).click()
+    await shot(page, 'other-photos-all')
+    // Left out by the one channel that gets it: gone.
+    await dialog.locator('.ctab', { hasText: 'Bluesky' }).click()
+    await add('gone')
+    await dialog.getByRole('button', { name: 'Leave gone.png out on Bluesky' }).click()
+    await see(dialog.getByLabel('Alt text for sky.png'))
+    expect(await dialog.locator('.mitem', { hasText: 'gone.png' }).count()).toBe(0)
+
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    const { id } = (await c.ok('posts.list', { status: ['draft'] })).find(
+      (p: any) => p.text === 'From the page',
+    )
+    up.clear()
+    await page.goto(`${s.base}?post=${id}`)
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await waitForPost(c, id, 'published')
+    expect(tweets()).toEqual([['From the page', ['both']]])
+    expect(records()).toEqual([['From the page', ['sky']]])
+    expect(errors).toEqual([])
+    await page.close()
+  })
+
+  test('a photo cropped on the tab of one channel stays whole on the others', async () => {
+    const { id } = await upload(c, image(40, 20, false, true), 'view.png', 'A view')
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Crop me',
+      media: [{ id }],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Tablet')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.locator('.cm')
+    await dialog.locator('.ctab', { hasText: 'Bluesky' }).click()
+    await dialog.getByRole('button', { name: 'Crop view.png' }).click()
+    await page
+      .getByRole('dialog', { name: 'Crop photo' })
+      .getByRole('button', { name: 'Crop', exact: true })
+      .click()
+    await see(page.getByText('Photo cropped'))
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    const { media } = await c.ok('posts.get', { id: p.id })
+    expect(media).toHaveLength(2)
+    expect(media.find((m: any) => m.id === id).skip).toEqual(['bluesky'])
+    const cropped = media.find((m: any) => m.id !== id)
+    expect(cropped.skip).toContain('x')
+    expect(cropped.skip).not.toContain('bluesky')
+    await page.close()
+  })
+})

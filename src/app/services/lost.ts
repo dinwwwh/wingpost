@@ -6,7 +6,7 @@ import type { Instance } from '../../core/instance'
 import { audit } from '../../core/schema'
 import { shift } from '../../core/time'
 import { type Platform, platform, type PlatformCtx } from '../platforms'
-import { askFor, filesPerPart, textFor } from '../platforms/count'
+import { askFor, filesPerPart, onChannel, textFor } from '../platforms/count'
 import type { MediaFile, PublishPart } from '../platforms/types'
 import { posts, postTargets } from '../schema'
 import * as channels from './channels'
@@ -18,6 +18,12 @@ import { mediaOf } from './posts'
 
 type Post = typeof posts.$inferSelect
 type Target = typeof postTargets.$inferSelect
+
+/** The post as one channel gets it, with the files it takes there. */
+export function postOn(post: Post, rows: ReturnType<typeof mediaOf>, channelId: string) {
+  const { thread, files } = onChannel(channelId, post.thread, rows)
+  return { post: { ...post, thread }, rows: files }
+}
 
 /**
  * The words of each item a channel gets, in order: the post, its thread, then the first comment.
@@ -99,7 +105,8 @@ export function itemName(
 ) {
   if (i === 0) return 'the post'
   const p = platform(channels.row(inst, tg.channelId).platform)
-  const parts = textFor(p.threads, tg.textOverride ?? post.text, post.thread).length
+  const { thread } = postOn(post, mediaOf(inst, [post.id]), tg.channelId).post
+  const parts = textFor(p.threads, tg.textOverride ?? post.text, thread).length
   return p.firstComment && post.firstComment?.trim() && i === parts
     ? 'the first comment'
     : `part ${i + 1}`
@@ -118,10 +125,10 @@ export const keyOf = (post: Post, channelId: string, i: number, text = '') => {
  * Looks up the item this channel was sent last (`tg.sending`): its id there, null when it is safe
  * to send again, undefined when the platform cannot tell.
  */
-export async function find(inst: Instance, ctx: PlatformCtx, post: Post, tg: Target) {
+export async function find(inst: Instance, ctx: PlatformCtx, whole: Post, tg: Target) {
   const p = platform(channels.row(inst, tg.channelId).platform)
   const i = tg.sending!
-  const rows = mediaOf(inst, [post.id])
+  const { post, rows } = postOn(whole, mediaOf(inst, [whole.id]), tg.channelId)
   const parts = partsOf(p, post, tg, mediaFiles(inst, rows), rows)
   const text = parts[i]?.text ?? ''
   const found = await p.find?.(ctx, {
@@ -161,13 +168,10 @@ export function foundAs(inst: Instance, post: Post, tg: Target, id: string): Par
   }
 }
 
-const countOf = (inst: Instance, post: Post, tg: Target) =>
-  itemsOf(
-    platform(channels.row(inst, tg.channelId).platform),
-    post,
-    tg,
-    mediaOf(inst, [post.id]).length,
-  ).length
+function countOf(inst: Instance, whole: Post, tg: Target) {
+  const { post, rows } = postOn(whole, mediaOf(inst, [whole.id]), tg.channelId)
+  return itemsOf(platform(channels.row(inst, tg.channelId).platform), post, tg, rows.length).length
+}
 
 export const dueBeforeRestore = (inst: Instance, post: Post) =>
   !!post.scheduledAt && +post.scheduledAt <= inst.settings.get('restoredAt', 0)

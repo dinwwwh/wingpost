@@ -19,6 +19,7 @@ import {
   names,
   newKey,
   nextRepeat,
+  onChannel,
   orpc,
   PHOTO_TYPES,
   type Post,
@@ -267,7 +268,9 @@ function Editor({
   // The file just added, whose alt text field takes the focus once (not on later changes).
   const altNext = React.useRef<string | null>(null)
   const add = (ms: M[], part = 0) => {
-    setFilesOn(part, (files) => [...files, ...ms])
+    // Added on the tab of one channel: for that one alone.
+    const skip = part ? undefined : only?.others
+    setFilesOn(part, (files) => [...files, ...ms.map((m) => ({ ...m, skip }))])
     setAdded(ms)
     altNext.current = ms[0]?.id ?? null
   }
@@ -314,8 +317,16 @@ function Editor({
     })
   // Channel tabs show while several are picked, or one has its own version: typing goes where it
   // is seen, and a version is never out of reach.
-  const tabs = !story && (selC.length > 1 || selC.some((c) => ov[c.id] !== undefined))
+  const ownFiles = (id: string) => media.some((m) => !m.part && m.skip?.includes(id))
+  const hasOwn = (c: { id: string }) => ov[c.id] !== undefined || ownFiles(c.id)
+  const tabs = !story && (selC.length > 1 || selC.some(hasOwn))
   const tab = tabs && sel.includes(tabPick) ? tabPick : 'all'
+  const tabC = selC.find((c) => c.id === tab)
+  const only = tabC && {
+    id: tabC.id,
+    name: tabC.name,
+    others: state.channels.flatMap((c) => (c.id === tabC.id ? [] : [c.id])),
+  }
   // Tabs gone: typing went to the main text, and stays there when they come back.
   if (!tabs && tabPick !== 'all') setTab('all')
   const pvId = pv && sel.includes(pv) ? pv : (selC[0]?.id ?? null)
@@ -414,7 +425,6 @@ function Editor({
       [ov[c.id] ?? text, ...sentThread, (c.firstComment && o.fc) || ''].some(linksOnX),
   )
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
-  const tabC = selC.find((c) => c.id === tab)
   // The main text goes only to channels without their own version, so only their limits count.
   const mainC = dueC.filter((c) => ov[c.id] === undefined)
   // Too long for a channel that takes threads: it can become one. Not offered when some channel
@@ -471,7 +481,7 @@ function Editor({
     topic: can('topic') ? o.topic : null,
     repost: can('repost') ? o.repost : null,
     repeat,
-    media: sentFiles.map(({ id, alt, part }) => ({ id, alt, part })),
+    media: sentFiles.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
     scheduledAt: action === 'draft' && untimed ? null : (when ?? null),
@@ -641,8 +651,9 @@ function Editor({
               ? 'Failed post'
               : 'Edit post'
   // What the previewed channel is sent: the post, then its thread posts (or all in one).
+  const pvGets = onChannel(pvC?.id ?? '', sentThread, sentFiles)
   const pvParts = pvC
-    ? textFor(pvC.threads, newWords?.[pvC.id] ?? ov[pvC.id] ?? text, sentThread)
+    ? textFor(pvC.threads, newWords?.[pvC.id] ?? ov[pvC.id] ?? text, pvGets.thread)
     : []
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
   const failCh = post?.targets?.find((t) => t.status === 'failed')
@@ -874,7 +885,7 @@ function Editor({
                     >
                       <Tile id={c.platform} short={c.short} size="xs" />
                       {accountName(c)}
-                      {ov[c.id] !== undefined && (
+                      {hasOwn(c) && (
                         <>
                           <span className="cdot"></span>
                           <span className="sr">(customized)</span>
@@ -899,6 +910,8 @@ function Editor({
               <PostFiles
                 files={shown.filter((m) => !m.part)}
                 setFiles={(change) => setFilesOn(0, change)}
+                channels={selC}
+                only={only}
                 story={story}
                 readOnly={readOnly}
               />
@@ -1016,7 +1029,7 @@ function Editor({
               {story
                 ? 'A story shows only its photos and videos. This text stays in Wingpost, as a note.'
                 : tab !== 'all'
-                  ? `This version only goes to ${tabC?.name}.`
+                  ? `What you write or add here goes only to ${tabC?.name}.`
                   : mainC.length === dueC.length
                     ? dueC.length > 1
                       ? 'Goes to every channel.'
@@ -1120,6 +1133,7 @@ function Editor({
                       <PostFiles
                         files={shown.filter((m) => m.part === part)}
                         setFiles={(change) => setFilesOn(part, change)}
+                        channels={selC}
                         story={false}
                         readOnly={readOnly}
                       />
@@ -1303,7 +1317,8 @@ function Editor({
                 sent.poll && pvC.poll
                   ? {
                       ...sent.poll,
-                      ...(pvC.poll.question && askFor(pvC.threads, ov[pvC.id] ?? text, sentThread)),
+                      ...(pvC.poll.question &&
+                        askFor(pvC.threads, ov[pvC.id] ?? text, pvGets.thread)),
                       out: pvOut && {
                         id: post!.id,
                         channel: pvC.id,
@@ -1313,7 +1328,7 @@ function Editor({
                     }
                   : null
               }
-              media={sentFiles}
+              media={pvGets.files}
               onCover={
                 readOnly
                   ? undefined

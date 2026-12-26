@@ -5,7 +5,7 @@ import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
-import { type Platform, platform } from '../platforms'
+import { platform } from '../platforms'
 import {
   askFor,
   bytesFor,
@@ -15,6 +15,7 @@ import {
   linkCount,
   MAX_ALT,
   MAX_THREAD,
+  onChannel,
   textFor,
   tidyThread,
   warningLength,
@@ -142,6 +143,8 @@ export const saveInput = z.object({
           .optional(),
         /** The thread post it goes with, where those have files of their own. 0, or left out: the first post. */
         part: z.number().int().min(0).max(MAX_THREAD).optional(),
+        /** Channels that do not get it. */
+        skip: z.array(z.string()).max(1000).optional(),
       }),
     )
     .max(MAX_FILES, `A post takes at most ${MAX_FILES} files.`)
@@ -241,25 +244,24 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   if (!input.channels.length) out.push('Pick at least one channel.')
   // Each file with the alt text written for this post, else its own, and the thread post it is on.
   const media = mediaRows(inst, input.media ?? []).map((m) => {
-    const { alt, part = 0 } = input.media!.find((r) => r.id === m.id)!
-    return { ...m, alt: alt ?? m.alt, part }
+    const { alt, part = 0, skip } = input.media!.find((r) => r.id === m.id)!
+    return { ...m, alt: alt ?? m.alt, part, skip }
   })
-  /** The files on each post of the thread, as this platform gets them. */
-  const filesOn = (p: Platform) =>
-    filesPerPart(p.threads)
-      ? [undefined, ...(input.thread ?? [])].map((_, i) => media.filter((m) => m.part === i))
-      : [media]
+  /** What a channel gets: its platform, thread and files, and the files on each post of the thread. */
+  const gets = (id: string) => {
+    const p = platform(channels.row(inst, id).platform)
+    const { thread, files } = onChannel(id, input.thread ?? [], media)
+    const each = filesPerPart(p.threads)
+      ? [undefined, ...thread].map((_, i) => files.filter((m) => m.part === i))
+      : [files]
+    return { p, thread, files, each }
+  }
   if (media.length !== (input.media?.length ?? 0)) out.push(NOT_IN_LIBRARY)
   for (const m of media) {
     const gone = missingFile(inst, m)
     if (gone) out.push(gone)
   }
   const was = input.id ? row(inst, input.id) : undefined
-  const ai = madeWithAi({ ai: input.ai === undefined ? was?.ai : input.ai }, media)
-  const as = shownAs(
-    { story: !!input.story, carousel: input.carousel ?? was?.carousel ?? false },
-    media,
-  )
   const names = channels.namesOf(inst, due)
   if (input.story) {
     if (!input.media?.length) out.push('A story needs a photo or video.')
@@ -277,8 +279,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (input.story) out.push('A story takes no poll.')
     if (media.length) {
       const without = due.flatMap((id, i) => {
-        const p = platform(channels.row(inst, id).platform)
-        return p.poll && !p.poll.files && filesOn(p)[0].length ? [names[i]] : []
+        const { p, each } = gets(id)
+        return p.poll && !p.poll.files && each[0].length ? [names[i]] : []
       })
       if (without.length)
         out.push(
@@ -289,24 +291,20 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (new Set(poll.options).size < poll.options.length)
       out.push('Two answers of the poll are the same.')
   }
-  if (
-    (input.trial ?? was?.trial) &&
-    due.some((id) => platform(channels.row(inst, id).platform).trial)
-  ) {
-    if (input.story || !isReel(media))
+  if ((input.trial ?? was?.trial) && due.some((id) => gets(id).p.trial)) {
+    if (input.story || due.map(gets).some((x) => x.p.trial && !isReel(x.files)))
       out.push('A trial reel needs one video and no other file, and is not a story.')
     if ((input.collaborators ?? was?.collaborators)?.length)
       out.push('A trial reel takes no collaborators. Leave them out.')
   }
   if (
     (input.music === undefined ? was?.music : input.music) &&
-    due.some((id) => platform(channels.row(inst, id).platform).music) &&
-    (input.story || !isReel(media))
+    due.map(gets).some((x) => x.p.music && (input.story || !isReel(x.files)))
   )
     out.push('Music needs one video and no other file, and is not for a story.')
   if (
     /[.&]/.test((input.topic === undefined ? was?.topic : input.topic) ?? '') &&
-    due.some((id) => platform(channels.row(inst, id).platform).topic)
+    due.some((id) => gets(id).p.topic)
   )
     out.push('A topic on Threads takes no “.” or “&”. Leave them out.')
   // Nothing written for any channel: say it once, not once per channel.
@@ -319,8 +317,12 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   if (blank && input.channels.length) out.push('Write the post first.')
   for (const [n, id] of due.entries()) {
     const r = channels.row(inst, id)
-    const p = platform(r.platform)
+    const { p, thread, files, each } = gets(id)
     const name = names[n]
+    const as = shownAs(
+      { story: !!input.story, carousel: input.carousel ?? was?.carousel ?? false },
+      files,
+    )
     const count = (text: string) => countFor(p.look ?? p.id, text)
     const { media: takes, ...most } = channels.limitsOf(inst, r, as)
     // Every part goes out with the warning, whose words count too.
@@ -340,6 +342,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       out.push(`${name} has no stories. Take it off, or send this as a normal post.`)
       continue
     }
+    if (input.story && media.length && !files.length)
+      out.push(`${name} gets no photo or video, and a story needs one.`)
     if (poll && !input.story) {
       if (!p.poll) {
         out.push(`${name} has no polls. Take it off, or turn off the poll.`)
@@ -350,7 +354,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       const { options, option, question = Infinity, rest = Infinity, alone } = p.poll
       if (alone) {
         // The first comment goes out as a thread too.
-        if ([...(input.thread ?? []), input.firstComment].some((x) => x?.trim()))
+        if (thread.length || input.firstComment?.trim())
           out.push(
             `${name} takes no thread or first comment after a poll. Leave them out, or turn off the poll.`,
           )
@@ -363,8 +367,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       for (const o of poll.options)
         if (letters(o) > option)
           out.push(`${tooLong(`The poll answer “${o}”`, letters(o) - option)} for ${name}.`)
-      const ask = askFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
-      if (!ask.question && media.length)
+      const ask = askFor(p.threads, input.overrides?.[id] ?? input.text, thread)
+      if (!ask.question && files.length)
         out.push(`The poll on ${name} needs a question. Write it as the text of the post.`)
       if (letters(ask.question) > question)
         out.push(
@@ -375,11 +379,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
           `${tooLong('The text beside the poll’s question', letters(ask.rest) - rest)} for ${name}.`,
         )
     }
-    const [t] = input.story
-      ? ['']
-      : textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
-    if (takes.needed && !media.length) out.push(`${name} needs a photo or video.`)
-    else if (!blank && !input.story && !t.trim() && !filesOn(p)[0].length)
+    const [t] = input.story ? [''] : textFor(p.threads, input.overrides?.[id] ?? input.text, thread)
+    if (takes.needed && !files.length) out.push(`${name} needs a photo or video.`)
+    else if (!blank && !input.story && !t.trim() && !each[0].length)
       out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
     // Each part goes out as its own post, so each has its own link, byte, hashtag and mention limits.
@@ -406,7 +408,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     perPart(`The ${name} version`, t)
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads && !input.story)
-      for (const [i, part] of (input.thread ?? []).entries()) {
+      for (const [i, part] of thread.entries()) {
         if (count(part) > commentLimit)
           out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
         perPart(`Thread post ${i + 2}`, part)
@@ -417,8 +419,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       perPart('The first comment', input.firstComment)
     }
     // Found out now, not when the post is due.
-    if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    for (const files of filesOn(p)) out.push(...fileProblems(name, p, takes, files, as, ai))
+    if (takes.byUrl && files.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
+    const ai = madeWithAi({ ai: input.ai === undefined ? was?.ai : input.ai }, files)
+    for (const own of each) out.push(...fileProblems(name, p, takes, own, as, ai))
   }
   // The app hides the field then; an agent would see its comment quietly left out.
   // One already out with it (X) keeps it: the rest go out without.

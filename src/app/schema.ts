@@ -182,6 +182,8 @@ export const postMedia = sqliteTable(
     position: integer().notNull(),
     /** The thread post it goes with: 0 is the first post. */
     part: integer().notNull().default(0),
+    /** Channels that do not get it. */
+    skip: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     alt: text(),
   },
   // The index counts a file's posts and finds them when it is deleted.

@@ -27,7 +27,7 @@ import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { filesPerPart, textFor } from '../platforms/count'
+import { filesPerPart, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { nextRepeat } from '../time'
@@ -73,6 +73,7 @@ function toDTO(
     coverPhoto: Date | null
     ai: boolean
     part: number
+    skip: string[]
   }[],
 ) {
   const { saveKey: _, ...rest } = p
@@ -105,6 +106,7 @@ export const mediaOf = (inst: Instance, ids: string[]) =>
       coverPhoto: media.coverPhoto,
       ai: media.ai,
       part: postMedia.part,
+      skip: postMedia.skip,
       alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`,
       fileKey: media.fileKey,
     })
@@ -130,7 +132,7 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
       r,
       targetsOf.get(r.id) ?? [],
       (filesOf.get(r.id) ?? []).map(
-        ({ fileKey, id, name, kind, alt, width, height, cover, coverPhoto, ai, part }) => ({
+        ({ fileKey, id, name, kind, alt, width, height, cover, coverPhoto, ai, part, skip }) => ({
           id,
           name,
           kind,
@@ -142,6 +144,7 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
           coverPhoto,
           ai,
           part,
+          skip,
         }),
       ),
     ),
@@ -388,9 +391,9 @@ export const byKey = (inst: Instance, key: string | undefined) =>
         .get()
     : undefined
 
-/** Which files a post has, and on which of its thread posts. */
-const places = (files: { id: string; part?: number }[] = []) =>
-  files.map((m) => `${m.id} ${m.part ?? 0}`)
+/** Which files a post has, on which of its thread posts, and which channels do not get them. */
+const places = (files: { id: string; part?: number; skip?: string[] }[] = []) =>
+  files.map((m) => [m.id, m.part ?? 0, ...(m.skip ?? []).toSorted()].join(' '))
 
 /** True when `input` asks for what post `id` already holds, on the channels it is not out on yet. */
 function sameAs(inst: Instance, id: string, input: SaveInput) {
@@ -528,7 +531,7 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
       const planned = p.scheduledAt && p.scheduledAt > inst.now()
       save(inst, actor, {
         ...p,
-        media: p.media.map(({ id, alt, part }) => ({ id, alt, part })),
+        media: p.media.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
         action: planned ? 'schedule' : 'queue',
       })
     } catch (e) {
@@ -541,12 +544,7 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
 /** The parts of a thread already out on a channel cannot change: the rest is matched to them by position. */
 function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
   const sent = inst.db.select().from(postTargets).where(eq(postTargets.postId, post.id)).all()
-  const liveFiles = inst.db
-    .select({ id: postMedia.mediaId, part: postMedia.part })
-    .from(postMedia)
-    .where(eq(postMedia.postId, post.id))
-    .orderBy(postMedia.position)
-    .all()
+  const liveFiles = mediaOf(inst, [post.id])
   for (const tg of sent) {
     const n = tg.remoteParts?.length ?? 0
     if (!n || tg.status === 'published' || !input.channels.includes(tg.channelId)) continue
@@ -560,10 +558,12 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     const on = channels.nameOf(inst, ch.id)
     // The photos and videos of what is out: changed, the post would show what is not there.
     // Telegram can still send the text alone.
-    const out = (all: { id: string; part?: number }[] = []) =>
-      places(all.filter((m) => !filesPerPart(p.threads) || (m.part ?? 0) < n))
-    const files = out(input.media)
-    const were = out(liveFiles)
+    const now = onChannel(tg.channelId, input.thread ?? [], input.media ?? [])
+    const was = onChannel(tg.channelId, post.thread, liveFiles)
+    const out = (all: { id: string; part: number }[]) =>
+      all.flatMap((m) => (filesPerPart(p.threads) ? (m.part < n ? `${m.id} ${m.part}` : []) : m.id))
+    const files = out(now.files)
+    const were = out(was.files)
     // Each photo of a story went out on its own: those still to come may change.
     if (post.story) {
       if (files.slice(0, n).join() === were.slice(0, n).join()) continue
@@ -583,10 +583,10 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       if (p.firstComment && comment?.trim()) out.push(comment)
       return JSON.stringify(out.slice(0, n))
     }
-    const before = parts(tg.textOverride ?? post.text, post.thread, post.firstComment)
+    const before = parts(tg.textOverride ?? post.text, was.thread, post.firstComment)
     const after = parts(
       input.overrides?.[tg.channelId] ?? input.text,
-      input.thread ?? [],
+      now.thread,
       input.firstComment,
     )
     if (before !== after)
@@ -774,6 +774,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
             mediaId: x.id,
             position: i,
             part: x.part ?? 0,
+            skip: x.skip ?? [],
             alt: x.alt == null || x.alt === own.get(x.id) ? null : x.alt,
           })),
         )
