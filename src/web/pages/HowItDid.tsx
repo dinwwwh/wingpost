@@ -8,22 +8,28 @@ const count = (n: number, word: string) => (n === 1 ? plural(n, word) : `${fmtN(
 /** The numbers of a post that is out, on each channel that has them. */
 export function HowItDid({ post }: { post: Post }) {
   const { state } = useApp()
-  const has = state.channels.some(
-    (c) => c.metrics && post.targets.some((t) => t.channelId === c.id && t.remoteId),
-  )
-  const { data } = useQuery({
+  const has =
+    !post.story &&
+    state.channels.some(
+      (c) => c.metrics && post.targets.some((t) => t.channelId === c.id && t.remoteId),
+    )
+  const { data, isPending } = useQuery({
     ...orpc.analytics.post.queryOptions({ input: { id: post.id } }),
-    enabled: has && !post.story,
+    enabled: has,
   })
-  if (!data?.length) return null
+  if (!has) return null
   return (
     <div className="cm-sec" role="group" aria-label="How it did">
       <div className="cm-label">
         <span>How it did</span>
       </div>
+      {/* Its place is kept while a platform is slow to answer. */}
+      {!data?.length && (
+        <p className="muted small">{isPending ? 'Reading the numbers…' : 'No numbers yet.'}</p>
+      )}
       <ul className="did">
         {state.channels.map((c) => {
-          const r = data.find((x) => x.channelId === c.id)
+          const r = data?.find((x) => x.channelId === c.id)
           if (!r) return null
           // A number stays on one line with its word.
           const said = [
