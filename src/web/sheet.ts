@@ -20,7 +20,7 @@ const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 const ALT = /^alt\b/i
 const LINK = /^(link|url|website)(s|\(s\))?$/i
 const COMMENT = /^first comment/i
-const isLink = (c: string) => /^https?:\/\/\S+$/i.test(c) && URL.canParse(c)
+export const isLink = (c: string) => /^https?:\/\/\S+$/i.test(c) && URL.canParse(c)
 /** 2027-01-05, 5/1/2027, 5.1.27, or 1/5 with no year. */
 const DATE =
   /^(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d\d)|(\d{1,2})\/(\d{1,2}))(?![-/.\d])/

@@ -476,7 +476,7 @@ const appRouter = {
       const items = media.list(context.inst)
       return { items, bytes: items.reduce((n, m) => n + m.size, 0) }
     }),
-    /** For a spreadsheet that names its files by their links. */
+    /** A file named by its link, pasted or in a spreadsheet. */
     fromLink: draft
       .input(
         z.object({

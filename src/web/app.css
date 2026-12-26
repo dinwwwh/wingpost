@@ -1656,6 +1656,13 @@ select.input:disabled {
 .lib-note {
   flex-basis: 100%;
 }
+/* On a row of its own, under the box the link is in. */
+.by-link {
+  margin-right: auto;
+}
+.lib .find {
+  flex-basis: 100%;
+}
 /* The browser's own clear mark is blue. */
 .find::-webkit-search-cancel-button {
   filter: grayscale(1);

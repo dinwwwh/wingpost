@@ -25,7 +25,9 @@ import {
   unreachable,
   url,
   VIDEO_TYPES,
+  whole,
 } from '../lib'
+import { isLink } from '../sheet'
 import { act, ConfirmButton, Find, Icon, Seg, toast, toastError, useFocusNew } from '../ui'
 import { canCrop, Crop } from './Crop'
 
@@ -106,12 +108,12 @@ async function sendCover(id: string, picture: Blob, at?: number) {
  * Gives a video just uploaded a picture from early in it, for the library, and as its cover: nothing
  * on the server reads video. None where the browser cannot play it, or takes too long.
  */
-async function firstCover(f: File, id: string): Promise<number | null> {
+async function firstCover(src: string, id: string): Promise<number | null> {
   const v = document.createElement('video')
   v.muted = true
   v.playsInline = true
   v.preload = 'auto'
-  v.src = URL.createObjectURL(f)
+  v.src = src
   try {
     if (v.readyState < v.HAVE_METADATA) await heard(v, 'loadedmetadata')
     // Many videos start black.
@@ -124,7 +126,7 @@ async function firstCover(f: File, id: string): Promise<number | null> {
   } catch {
     return null
   } finally {
-    URL.revokeObjectURL(v.src)
+    URL.revokeObjectURL(src)
     v.removeAttribute('src')
     v.load()
   }
@@ -305,7 +307,7 @@ async function uploadFiles(
       if (signal.aborted) break
       const got = await sendWhole(f, signal, upTo)
       // Before the file shows, so its picture is there; without one it shows an icon.
-      if (got.kind === 'video') got.cover = await firstCover(f, got.id)
+      if (got.kind === 'video') got.cover = await firstCover(URL.createObjectURL(f), got.id)
       out.push(got)
     } catch (e) {
       if (signal.aborted) break
@@ -316,13 +318,28 @@ async function uploadFiles(
   return out
 }
 
+/** Adds the file a link leads to. */
+async function addLink(link: string): Promise<Uploaded> {
+  const got: Uploaded = await whole((wait) => api.media.fromLink({ url: link, wait }))
+  if (got.kind === 'video') got.cover = await firstCover(url(got.path), got.id)
+  return got
+}
+
 /**
  * Files on their way up from a page: `percent` of all of them (null when there are none), and
- * `cancel` for the ones not up yet. A file added while others go up goes up too.
+ * `cancel` for the ones not up yet. A file added while others go up goes up too. `fetching`: the
+ * server gets one by its link.
  */
 export function useUploads() {
   const [percent, setPercent] = React.useState<number | null>(null)
+  const [fetching, setFetching] = React.useState(false)
   const going = React.useRef({ batches: 0, sent: 0, all: 0, stop: new AbortController() })
+  const fromLink = async (link: string, done: (m: Uploaded) => string | void) => {
+    setFetching(true)
+    const ok = await act(addLink(link), done)
+    setFetching(false)
+    return ok
+  }
   const upload = async (files: File[], done: (r: Uploaded[]) => string | void) => {
     // Files added after Cancel are new ones, even while the cancelled ones wind down.
     if (!going.current.batches || going.current.stop.signal.aborted)
@@ -368,7 +385,7 @@ export function useUploads() {
     )
     end()
   }
-  return { percent, upload, cancel: () => going.current.stop.abort() }
+  return { percent, upload, cancel: () => going.current.stop.abort(), fetching, fromLink }
 }
 
 export function Thumb({
@@ -406,6 +423,42 @@ const matches = (k: Filter) => (m: MediaItem) =>
 export const withWords = (items: MediaItem[], q: string) =>
   q.trim() ? items.filter((m) => hasWords(`${m.name} ${m.alt}`, q.trim())) : items
 
+/** The box that finds files. A link pasted there adds its file, where `onLink` is given. */
+export function FindFiles({
+  value,
+  onChange,
+  onLink,
+  busy,
+}: {
+  value: string
+  onChange: (v: string) => void
+  /** True once it is in. */
+  onLink?: (link: string) => Promise<boolean>
+  busy: boolean
+}) {
+  return (
+    <>
+      <Find
+        value={value}
+        onChange={onChange}
+        what="files"
+        hint={onLink ? 'Find files, or paste a link' : 'Find files by name or alt text'}
+        max={4000}
+      />
+      {onLink && isLink(value.trim()) && (
+        <button
+          type="button"
+          className="btn sm by-link"
+          aria-disabled={busy}
+          onClick={() => busy || void onLink(value.trim()).then((ok) => ok && onChange(''))}
+        >
+          <Icon n="plus" /> {busy ? 'Adding the file…' : 'Add the file at this link'}
+        </button>
+      )}
+    </>
+  )
+}
+
 /** Files shown at first, and added by each Show more: thousands at once make a phone wait. */
 const PAGE = 100
 
@@ -420,7 +473,7 @@ export function Media() {
   const [sel, setSel] = React.useState<string | null>(null)
   const selNow = React.useRef(sel)
   React.useEffect(() => void (selNow.current = sel), [sel])
-  const { percent, upload, cancel } = useUploads()
+  const { percent, upload, cancel, fetching, fromLink } = useUploads()
   const uploading = percent !== null
   const input = React.useRef<HTMLInputElement>(null)
   const shown = items.filter(matches(f))
@@ -518,7 +571,20 @@ export function Media() {
             </>
           )}
         </div>
-        <Find value={words} onChange={setWords} what="files" by="name or alt text" />
+        <FindFiles
+          value={words}
+          onChange={setWords}
+          busy={fetching}
+          onLink={
+            canDraft
+              ? (link) =>
+                  fromLink(link, (m) => {
+                    setSel((now) => (now === sel ? m.id : now))
+                    return `Added ${m.name}`
+                  })
+              : undefined
+          }
+        />
         {f === 'unused' && canWrite && shown.length > 1 && (
           <div className="row">
             <span className="muted small grow">No post uses these files.</span>
@@ -581,7 +647,7 @@ export function Media() {
             {q.isError ? 'Could not load the files. Try again in a moment.' : 'Loading files…'}
           </div>
         )}
-        {q.data && !shown.length && (
+        {q.data && !shown.length && !(canDraft && isLink(words.trim())) && (
           <div className="empty">
             {all.length
               ? words.trim()
