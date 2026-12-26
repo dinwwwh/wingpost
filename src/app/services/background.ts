@@ -58,14 +58,14 @@ const DAY = 86400_000
 
 /**
  * Once a day: keeps sign-ins that run out when unused alive while nothing is posted, and tells
- * the owner a week before one that cannot be renewed (LinkedIn) runs out.
+ * the owner a week before one that cannot be renewed (LinkedIn, Instagram through Facebook) runs out.
  */
 export async function renewSignIns(inst: Instance) {
   for (const r of channels.all(inst)) {
     const p = platform(r.platform)
-    if (!p.renew || !r.enabled || r.status === 'expired') continue
+    if (!(p.renew || p.signInEnds) || !r.enabled || r.status === 'expired') continue
     const ctx = channels.ctxOf(inst, r)
-    await p.renew(ctx).catch((e) => {
+    await p.renew?.(ctx).catch((e) => {
       inst.log.warn(`renew ${r.id} failed`, errMsg(e))
       rest(inst, ctx, e)
     })

@@ -239,6 +239,8 @@ export function startUpstream() {
     igFbPosts: [] as string[],
     // A Meta configuration: signing in with one gives this token's facts, and these accounts.
     metaToken: undefined as any,
+    /** When Meta says a person's own data is closed to the app again (seconds). */
+    metaDataEnds: undefined as number | undefined,
     metaShared: [] as string[], // shared with the app
     metaOwned: [] as string[], // in the business portfolio, which business_management may read
     // LinkedIn (sign-in code good-code, app secret li-secret)
@@ -838,6 +840,12 @@ export function startUpstream() {
             return json({ error: { message: 'Invalid code', code: 100 } }, 400)
           return json({ access_token: state.metaToken ? 'config-token' : 'short-user-token' })
         }
+        if (p.endsWith('/debug_token') && u.searchParams.get('input_token') === 'long-user-token')
+          return token === '123|sec'
+            ? json({
+                data: { type: 'USER', data_access_expires_at: state.metaDataEnds ?? 0 },
+              })
+            : json({ error: { message: 'mock: wrong app', code: 190 } }, 400)
         if (p.endsWith('/debug_token'))
           return token === '123|sec' && u.searchParams.get('input_token') === 'config-token'
             ? json({ data: state.metaToken })

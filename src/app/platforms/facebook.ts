@@ -299,6 +299,18 @@ export async function facebookSignIn(
   return { userToken: long.access_token, granted }
 }
 
+/**
+ * When Meta stops letting the app reach what is the person's own: 90 days after they last signed in
+ * here, though the token still works. A Page is not theirs in that sense, their Instagram is.
+ */
+export async function dataEnds(ctx: PlatformCtx, userToken: string): Promise<number | undefined> {
+  const { data } = await graph(ctx, 'debug_token', {
+    token: `${ctx.keys.appId.trim()}|${ctx.keys.appSecret.trim()}`,
+    params: { input_token: userToken },
+  }).catch(() => ({ data: null }))
+  return data?.data_access_expires_at ? data.data_access_expires_at * 1000 : undefined
+}
+
 export function signInEnds(ctx: PlatformCtx) {
   const at = (ctx.token as SignedIn | undefined)?.endsAt
   return at ? new Date(at) : undefined
