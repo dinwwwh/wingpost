@@ -59,6 +59,8 @@ const storageInput = z.object({
   password: z.string().max(500).optional(),
 })
 
+const oldTimes = z.array(z.object({ channel: z.string(), time: z.string() })).max(1000)
+
 const linkQuery = z.record(z.string(), z.string())
 
 const appRouter = {
@@ -103,11 +105,19 @@ const appRouter = {
           timezone: z.string().optional(),
           defaultTime: z.string().optional(),
           weekStart: z.enum(WEEK_STARTS).optional(),
+          /** With a new time zone: scheduled posts keep their time on the clock, not their moment. */
+          keepClock: z.boolean().optional(),
         }),
       )
-      .handler(({ input, context }) => {
-        const before = settings.general(context.inst)
-        const r = settings.saveGeneral(context.inst, input)
+      .handler(({ input: { keepClock, ...input }, context }) => {
+        const { inst, actor } = context
+        const before = settings.general(inst)
+        const r = inst.db.transaction(() => {
+          const now = settings.saveGeneral(inst, input)
+          if (keepClock && now.timezone !== before.timezone)
+            posts.keepClockTimes(inst, actor, before.timezone)
+          return now
+        })
         const changed = [
           r.workspaceName !== before.workspaceName && `the workspace name to “${r.workspaceName}”`,
           r.timezone !== before.timezone && `the time zone to ${r.timezone}`,
@@ -481,6 +491,13 @@ const appRouter = {
       .handler(({ input, context }) =>
         posts.addChannel(context.inst, context.actor, input.channel),
       ),
+    /** How many scheduled posts are still at a posting time that was changed, and moving them. */
+    atOldTimes: read
+      .input(oldTimes)
+      .handler(({ input, context }) => posts.atOldTimes(context.inst, input).length),
+    leaveOldTimes: write
+      .input(oldTimes)
+      .handler(({ input, context }) => posts.leaveOldTimes(context.inst, context.actor, input)),
     scheduleAll: write
       .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
       .handler(({ input, context }) => posts.scheduleAll(context.inst, context.actor, input.ids)),

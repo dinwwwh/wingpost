@@ -84,6 +84,7 @@ function General() {
   // Only what was changed here is saved: a field changed meanwhile in another tab or on another
   // device is not put back. The rest shows as saved now, a name trimmed or the default for an empty one.
   const [edits, setEdits] = React.useState<Partial<typeof state.general>>({})
+  const [keepClock, setKeepClock] = React.useState(false)
   const g = { ...state.general, ...edits }
   const setG = (next: typeof g) =>
     setEdits(
@@ -93,9 +94,11 @@ function General() {
     )
   // Kept until the saved values are on screen, so the old ones never show in between.
   const save = async () => {
-    if (await act(api.settings.saveGeneral(edits), 'Settings saved'))
+    if (await act(api.settings.saveGeneral({ ...edits, keepClock }), 'Settings saved')) {
       // What was typed while it was on its way stays, to save next.
       setEdits((now) => (now === edits ? {} : now))
+      setKeepClock(false)
+    }
   }
   return (
     <>
@@ -130,11 +133,20 @@ function General() {
                 )}
                 {ZONE_OPTIONS}
               </select>
-              <span className="muted small">
-                Posts already scheduled still go out at the same moment, so their times may show
-                differently.
-              </span>
             </label>
+            {edits.timezone && state.counts.scheduled > 0 && (
+              <label className="field">
+                <span className="flabel">Posts already scheduled</span>
+                <select
+                  className="input"
+                  value={keepClock ? 'clock' : 'moment'}
+                  onChange={(e) => setKeepClock(e.target.value === 'clock')}
+                >
+                  <option value="moment">Go out at the same moment</option>
+                  <option value="clock">Keep their time: 9:00 stays 9:00</option>
+                </select>
+              </label>
+            )}
             <label className="field">
               <span className="flabel">Default posting time</span>
               <input

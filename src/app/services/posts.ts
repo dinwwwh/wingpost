@@ -30,7 +30,7 @@ import { platform } from '../platforms'
 import { filesPerPart, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
-import { nextRepeat } from '../time'
+import { fromZoned, nextRepeat, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import * as lost from './lost'
@@ -47,7 +47,7 @@ import {
   someOut,
 } from './post-rules'
 import { queuePaused, tz } from './settings'
-import { laterTimes, minute, nextSlot } from './slots'
+import { laterTimes, minute, nextSlot, timesFor } from './slots'
 import * as takedown from './takedown'
 
 type PostRow = typeof posts.$inferSelect
@@ -541,8 +541,8 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
   return { scheduled: drafts.length - left.length, why: [...new Set(left)] }
 }
 
-/** Scheduled posts that do not go to a channel, and of which nothing is out (or may be) yet. */
-const waitingWithout = (inst: Instance, channel: string) =>
+/** Scheduled posts of which nothing is out (or may be) yet, but not those with such a target. */
+const waiting = (inst: Instance, but?: SQL) =>
   and(
     eq(posts.status, 'scheduled'),
     notInArray(
@@ -552,7 +552,7 @@ const waitingWithout = (inst: Instance, channel: string) =>
         .from(postTargets)
         .where(
           or(
-            eq(postTargets.channelId, channel),
+            but,
             eq(postTargets.status, 'published'),
             isNotNull(postTargets.remoteId),
             isNotNull(postTargets.sending),
@@ -560,6 +560,9 @@ const waitingWithout = (inst: Instance, channel: string) =>
         ),
     ),
   )
+
+const waitingWithout = (inst: Instance, channel: string) =>
+  waiting(inst, eq(postTargets.channelId, channel))
 
 export const countWithout = (inst: Instance, channel: string) =>
   inst.db.$count(posts, waitingWithout(inst, channel))
@@ -1021,6 +1024,57 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   const moved = get(inst, id)
   auditPost(inst, actor, 'post.move', moved)
   return moved
+}
+
+/** Posting times that were changed: each with the channel it was one of. */
+export type OldTimes = { channel: string; time: string }[]
+
+/** Scheduled posts still at an old posting time, the soonest first. One that repeats keeps its time. */
+export function atOldTimes(inst: Instance, old: OldTimes) {
+  const all = inst.db
+    .select()
+    .from(posts)
+    .where(and(waiting(inst), gt(posts.scheduledAt, inst.now()), isNull(posts.repeat)))
+    .orderBy(asc(posts.scheduledAt), asc(posts.createdAt))
+    .all()
+  return load(inst, all).filter((p) => {
+    const { time } = zoned(p.scheduledAt!, tz(inst))
+    return (
+      old.some((o) => o.time === time && p.channels.includes(o.channel)) &&
+      !timesFor(inst, p.channels).includes(time)
+    )
+  })
+}
+
+/** Moves each of them to the next free posting time from its own day on. Says how many. */
+export const leaveOldTimes = (inst: Instance, actor: Actor, old: OldTimes) =>
+  inst.db.transaction(() => {
+    const all = atOldTimes(inst, old)
+    const zone = tz(inst)
+    for (const p of all) {
+      // Two minutes before its day: a posting time at midnight counts too.
+      const day = shift(fromZoned(zoned(p.scheduledAt!, zone).date, '00:00', zone), -120_000)
+      const from = new Date(Math.max(+day, +inst.now()))
+      move(inst, actor, p.id, nextSlot(inst, p.channels, from, p.id))
+    }
+    return all.length
+  })
+
+/**
+ * After a change of time zone: scheduled posts keep their time on the clock, as 9:00, in the new
+ * one. A post whose time there is past already stays at its moment.
+ */
+export function keepClockTimes(inst: Instance, actor: Actor, before: string) {
+  const all = inst.db
+    .select({ id: posts.id, at: posts.scheduledAt })
+    .from(posts)
+    .where(and(waiting(inst), gt(posts.scheduledAt, inst.now())))
+    .all()
+  for (const p of all) {
+    const { date, time } = zoned(p.at!, before)
+    const at = fromZoned(date, time, tz(inst))
+    if (at > inst.now()) move(inst, actor, p.id, at)
+  }
 }
 
 /** Two scheduled posts take each other's time. Answers with the first. */

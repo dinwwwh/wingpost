@@ -287,6 +287,7 @@ export function Queue() {
           {on.map((c) => (
             <SlotRow key={c.id} c={c} />
           ))}
+          {canFull && <OldTimes on={on} />}
           {!on.length && (
             <p className="muted small">Turn on a channel in Settings to give it posting times.</p>
           )}
@@ -495,6 +496,39 @@ function OpenTimes({ date, times, all }: { date: string; times?: OpenTime[]; all
           </button>
         )
       })}
+    </div>
+  )
+}
+
+/** Once a posting time is changed: the posts still at the old one can follow. */
+function OldTimes({ on }: { on: State['channels'] }) {
+  const { state } = useApp()
+  // Every posting time each channel had since this was opened.
+  const [had] = React.useState(() => new Map<string, Set<string>>())
+  const old = on.flatMap((c) => {
+    const now = c.postingTimes.length ? c.postingTimes : [state.general.defaultTime]
+    const all = new Set([...(had.get(c.id) ?? []), ...now])
+    had.set(c.id, all)
+    return [...all].filter((t) => !now.includes(t)).map((time) => ({ channel: c.id, time }))
+  })
+  const n = useQuery(orpc.posts.atOldTimes.queryOptions({ input: old, enabled: old.length > 0 }))
+  if (!old.length || !n.data) return null
+  const one = n.data === 1
+  return (
+    <div className="qmore">
+      <ConfirmButton
+        className="btn sm"
+        again={`Click again to move ${plural(n.data, 'post')}`}
+        onConfirm={() =>
+          void act(api.posts.leaveOldTimes(old), (moved) => `Moved ${plural(moved, 'post')}.`)
+        }
+      >
+        Move {one ? 'it' : 'them'}
+      </ConfirmButton>
+      <span className="muted small">
+        {one ? '1 scheduled post is' : `${n.data} scheduled posts are`} still at an old posting
+        time. {one ? 'It goes' : 'Each goes'} to the next free one, from its own day on.
+      </span>
     </div>
   )
 }
