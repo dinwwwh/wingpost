@@ -27,7 +27,7 @@ import {
 import { tz } from './settings'
 import { nextSlot, timesFor } from './slots'
 
-/** Many posts at once, as drafts (rows of a spreadsheet): all of them, or none. */
+/** Many posts at once, as drafts (rows of a spreadsheet, or photos): all of them, or none. */
 export const draftsInput = z.object({
   posts: z
     .array(
@@ -41,6 +41,7 @@ export const draftsInput = z.object({
     )
     .min(1)
     .max(500, 'Add at most 500 posts at once.'),
+  of: z.enum(['rows', 'files']).default('rows'),
   /** Sent again with the same key after a lost answer, they are not added twice. */
   key: z.string().min(16).max(60),
 })
@@ -52,7 +53,8 @@ export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof d
       store(inst, { ...p, action: 'draft', key: `${input.key}-${i}` }, actor.name)
   })
   const what = added === 1 ? 'a draft' : `${added} drafts`
-  inst.audit.add(actor, 'post.drafts', `Added ${what} from a spreadsheet`)
+  const from = input.of === 'files' ? 'from photos and videos' : 'from a spreadsheet'
+  inst.audit.add(actor, 'post.drafts', `Added ${what} ${from}`)
   return { added }
 }
 

@@ -18,6 +18,7 @@ import {
   accountName,
   addDays,
   api,
+  canPost,
   clock,
   dayLabel,
   names,
@@ -48,6 +49,8 @@ import {
   useOneAtATime,
   useSettled,
 } from '../ui'
+import { Thumb } from './Media'
+import { Photos } from './Photos'
 import { Sheet } from './Sheet'
 
 type OpenTime = { time: string; channels: string[] }
@@ -337,6 +340,7 @@ export function Queue() {
               <Icon n="grid" /> Add from a spreadsheet
             </button>
           )}
+          {!find && <Photos channels={on.filter(canPost).map((c) => c.id)} />}
           {canWrite && q.data.length > 1 && (
             <ConfirmButton
               className="btn sm"
@@ -404,11 +408,7 @@ export function Queue() {
                         {!p.story && p.thread.some((t) => t.trim()) && (
                           <span>Thread of {p.thread.filter((t) => t.trim()).length + 1}</span>
                         )}
-                        {p.media.length > 0 && (
-                          <span className="row" style={{ gap: 4 }}>
-                            <Icon n="image" /> {mediaLabel(p.media)}
-                          </span>
-                        )}
+                        {p.media.length > 0 && <span>{mediaLabel(p.media)}</span>}
                         {/* Failed, or held to try again later ("Trying again at 3:22 AM"). */}
                         {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
                           <span className={willNot(p) ? 'tnote danger' : 'muted small'}>
@@ -423,6 +423,11 @@ export function Queue() {
                           )}
                       </span>
                     </span>
+                    {p.media.length > 0 && (
+                      <span className="qr-th">
+                        <Thumb m={p.media[0]} size={16} />
+                      </span>
+                    )}
                     <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
                     <span className="qr-go">
                       <Icon n="next" />
