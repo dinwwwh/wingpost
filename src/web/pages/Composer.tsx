@@ -693,6 +693,7 @@ function Editor({
           {post && (
             <PostState
               post={post}
+              tz={tz}
               busy={held}
               run={run}
               retry={retry}
