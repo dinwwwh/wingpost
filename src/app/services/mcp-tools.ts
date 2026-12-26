@@ -120,6 +120,12 @@ const postInput = z.strictObject({
     .describe(
       'Files from list_media or upload_media, in order, each once. Not those of the thread',
     ),
+  skip_media: z
+    .record(z.string(), mediaIds)
+    .optional()
+    .describe(
+      'Files that one channel does not get, by channel id, such as {"<channel id>": ["<file id>"]}: for other photos there. Every other channel gets them',
+    ),
 })
 type PostArgs = z.infer<typeof postInput>
 
@@ -213,10 +219,17 @@ function timeIn(inst: Instance, s: string | undefined): Date | undefined {
 }
 
 /** The files of a post and its thread. */
-const filesIn = (a: Pick<PostArgs, 'media_ids' | 'thread'>) =>
-  [a.media_ids, ...(a.thread ?? []).map((t) => (typeof t === 'string' ? [] : t.media_ids))].flatMap(
-    (ids = [], part) => ids.map((id) => ({ id, part })),
+function filesIn(a: Pick<PostArgs, 'media_ids' | 'thread' | 'skip_media'>) {
+  const skips = Object.entries(a.skip_media ?? {})
+  const own = (a.thread ?? []).map((t) => (typeof t === 'string' ? [] : t.media_ids))
+  return [a.media_ids, ...own].flatMap((ids = [], part) =>
+    ids.map((id) => ({
+      id,
+      part,
+      skip: skips.flatMap(([channel, files]) => (files.includes(id) ? [channel] : [])),
+    })),
   )
+}
 
 const toSave = (
   a: PostArgs,
@@ -257,6 +270,12 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k]]])) as Pick<PostArgs, Option>),
   repeat: p.repeat,
   media_ids: idsOn(p, 0),
+  skip_media: Object.fromEntries(
+    p.targets.flatMap(({ channelId: id }) => {
+      const files = p.media.filter((m) => m.skip.includes(id)).map((m) => m.id)
+      return files.length ? [[id, files]] : []
+    }),
+  ),
 })
 
 /** Leaves out what is off, empty or not set: most options are, and an agent reads every word. */

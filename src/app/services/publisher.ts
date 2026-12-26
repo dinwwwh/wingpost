@@ -28,6 +28,7 @@ import {
   keyOf,
   mediaFiles,
   partsOf,
+  postOn,
 } from './lost'
 import * as media from './media'
 import { missingFile, row as postRow, shownAs } from './post-rules'
@@ -125,8 +126,6 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     .run()
 
   const rows = mediaOf(inst, [postId])
-  const files = mediaFiles(inst, rows)
-  const as = shownAs(post, rows)
   const gone = rows
     .map((m) => missingFile(inst, m))
     .filter(Boolean)
@@ -155,6 +154,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     const p = platform(r.platform)
     const name = names[n]
     const line = (msg: string) => channels.line(name, msg)
+    const { post: mine, rows: own } = postOn(post, rows, id)
     // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
     if (tg.status === 'failed') return line(tg.error ?? 'failed')
     const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, id))
@@ -207,7 +207,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       /** An error after which item `i` may be out all the same. */
       const doubt = (msg: string, i: number) =>
         `${msg.replace(/\.$/, '')}. ${unsure(name, itemName(inst, post, tg, i), '')}`
-      const texts = itemsOf(p, post, tg, files.length)
+      const texts = itemsOf(p, mine, tg, own.length)
       const comment = !!(p.firstComment && post.firstComment?.trim())
 
       while (tg.sending != null) {
@@ -239,7 +239,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         Object.assign(tg, now)
       }
 
-      const { media: takes } = channels.limitsOf(inst, r, as)
+      const { media: takes } = channels.limitsOf(inst, r, shownAs(mine, own))
       let inflight: number | null = null
       // Something was sent with the sign-in in this run (not only parts saved before a restart).
       let sent = false
@@ -281,10 +281,11 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       }
       try {
         // Photos too big for this channel go out smaller, and without EXIF where it would show.
+        const files = mediaFiles(inst, own)
         const fitted = takes.byUrl
           ? files
           : await Promise.all(files.map((f) => media.fit(f, takes)))
-        const res = await p.publish(ctx, partsOf(p, post, tg, fitted, rows), progress)
+        const res = await p.publish(ctx, partsOf(p, mine, tg, fitted, own), progress)
         // Before it counts as published: a crash in between must not lose it.
         repostLater(inst, { postId, channelId: id }, post.repost, tg.publishedAt ?? from)
         set({

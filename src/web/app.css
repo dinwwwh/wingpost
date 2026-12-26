@@ -2838,3 +2838,10 @@ textarea,
     display: none;
   }
 }
+
+/* A photo or video that this channel does not get. */
+.mitem-off img,
+.mitem-off video,
+.mitem-off .mname {
+  opacity: 0.35;
+}

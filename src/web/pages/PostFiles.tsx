@@ -1,36 +1,64 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { MAX_ALT, orpc } from '../lib'
+import { MAX_ALT, names, orpc } from '../lib'
 import { isLink } from '../sheet'
 import { Icon } from '../ui'
 import type { M } from '../unsent'
 import { canCrop, Crop } from './Crop'
 import { FindFiles, Thumb, withWords } from './Media'
 
-/** The photos and videos of one post in the composer: their order, crop and alt text. */
+/**
+ * The photos and videos of one post in the composer: their order, crop and alt text. On the tab of
+ * one channel (`only`), a file is left out, put back or cropped for that channel alone.
+ */
 export function PostFiles({
   files,
   setFiles,
+  channels,
+  only,
   story,
   readOnly,
 }: {
   files: M[]
+  /** The channels the post goes to. */
+  channels: { id: string; name: string }[]
+  only?: { id: string; name: string; others: string[] }
   setFiles: (change: (files: M[]) => M[]) => void
   story: boolean
   readOnly: boolean
 }) {
   const [cropping, setCropping] = React.useState<M | null>(null)
+  const change = (m: M, to: (m: M) => M[]) =>
+    setFiles((all) => all.flatMap((x) => (x.id === m.id ? to(x) : [x])))
+  const isOff = (m: M) => !!only && !!m.skip?.includes(only.id)
+  /** Without the file on this tab: gone, once no channel gets it. */
+  const without = (m: M): M[] =>
+    !only || only.others.every((id) => m.skip?.includes(id))
+      ? []
+      : [{ ...m, skip: [...(m.skip ?? []), only.id] }]
+  /** Where a file goes, when not everywhere. */
+  const where = (m: M) => {
+    const off = channels.filter((c) => m.skip?.includes(c.id))
+    const on = channels.filter((c) => !off.includes(c))
+    return !off.length
+      ? ''
+      : !on.length
+        ? 'On no channel picked'
+        : on.length < off.length || on.length === 1
+          ? `Only on ${names(on)}`
+          : `Not on ${names(off)}`
+  }
   return (
     <>
       {files.length > 0 && (
         <div className="media">
           {files.map((m, i) => (
-            <div key={m.id} className="mitem">
+            <div key={m.id} className={isOff(m) ? 'mitem mitem-off' : 'mitem'}>
               <div className="mthumb">
                 <Thumb m={m} size={16} />
                 <span className="mname">{m.name}</span>
-                {!readOnly && files.length > 1 && (
+                {!readOnly && !isOff(m) && files.length > 1 && (
                   <button
                     type="button"
                     className="mx mx-back"
@@ -45,7 +73,7 @@ export function PostFiles({
                     <Icon n="back" />
                   </button>
                 )}
-                {!readOnly && canCrop(m) && (
+                {!readOnly && !isOff(m) && canCrop(m) && (
                   <button
                     type="button"
                     className="mx mx-crop"
@@ -60,15 +88,29 @@ export function PostFiles({
                   <button
                     type="button"
                     className="mx"
-                    aria-label={`Remove ${m.name}`}
-                    onClick={() => setFiles((all) => all.filter((x) => x.id !== m.id))}
+                    title={only && (isOff(m) ? `Put on ${only.name}` : `Leave out on ${only.name}`)}
+                    aria-label={
+                      isOff(m)
+                        ? `Put ${m.name} on ${only!.name}`
+                        : only
+                          ? `Leave ${m.name} out on ${only.name}`
+                          : `Remove ${m.name}`
+                    }
+                    onClick={() =>
+                      change(m, (x) =>
+                        isOff(x)
+                          ? [{ ...x, skip: x.skip!.filter((id) => id !== only!.id) }]
+                          : without(x),
+                      )
+                    }
                   >
-                    <Icon n="x" />
+                    <Icon n={isOff(m) ? 'plus' : 'x'} />
                   </button>
                 )}
               </div>
+              {where(m) && <span className="muted small">{where(m)}</span>}
               {/* No platform takes one with a story. */}
-              {!story && (
+              {!story && !isOff(m) && (
                 <label className={m.alt?.trim() ? 'malt' : 'malt malt-miss'}>
                   <span className="sr">Alt text for {m.name}</span>
                   <input
@@ -80,7 +122,7 @@ export function PostFiles({
                     readOnly={readOnly}
                     onChange={(e) => {
                       const alt = e.target.value
-                      setFiles((all) => all.map((x) => (x.id === m.id ? { ...x, alt } : x)))
+                      change(m, (x) => [{ ...x, alt }])
                     }}
                     placeholder="Alt text"
                   />
@@ -94,7 +136,12 @@ export function PostFiles({
         <Crop
           m={cropping}
           story={story}
-          onDone={(made) => setFiles((all) => all.map((x) => (x.id === cropping.id ? made : x)))}
+          onDone={(made) =>
+            change(cropping, (x) => [
+              ...(only ? without(x) : []),
+              { ...made, skip: only ? only.others : x.skip },
+            ])
+          }
           onClose={() => setCropping(null)}
         />
       )}

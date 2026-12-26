@@ -39,6 +39,7 @@ import coverPhoto from './drizzle/0035_cover_photo.sql' with { type: 'text' }
 import followers from './drizzle/0036_followers.sql' with { type: 'text' }
 import repost from './drizzle/0037_repost.sql' with { type: 'text' }
 import threadFiles from './drizzle/0038_thread_files.sql' with { type: 'text' }
+import skipFiles from './drizzle/0039_skip_files.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -80,4 +81,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0036_followers', up: followers },
   { id: 'app:0037_repost', up: repost },
   { id: 'app:0038_thread_files', up: threadFiles },
+  { id: 'app:0039_skip_files', up: skipFiles },
 ]

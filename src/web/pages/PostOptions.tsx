@@ -25,23 +25,28 @@ type Option = {
 /** What a post can have besides its words and files: a button each, and once on, a part of its own. */
 export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: boolean): Option[] {
   const { story } = o
-  const photos = media.length > 1 && media.every((m) => m.kind === 'image')
-  const reel = !story && media.length === 1 && media[0].kind === 'video'
+  const got = (c: Channel) => media.filter((m) => !m.skip?.includes(c.id))
+  const reel = (c: Channel) => {
+    const files = got(c)
+    return !story && files.length === 1 && files[0].kind === 'video'
+  }
   const polls = channels.filter((c) => c.poll)
   // With files on Instagram, without elsewhere: those on later posts of a thread are not beside it.
   const pollFits = polls.filter(
-    (c) => !!c.poll!.files === media.some((m) => !m.part || !filesPerPart(c.threads)),
+    (c) => !!c.poll!.files === got(c).some((m) => !m.part || !filesPerPart(c.threads)),
   )
   const stories = channels.filter((c) => c.story)
-  const swipes = channels.find((c) => c.carousel)
+  const swipes = channels.find(
+    (c) => c.carousel && got(c).length > 1 && got(c).every((m) => m.kind === 'image'),
+  )
   const invites = channels.find((c) => c.collaborators)
   const tags = channels.find((c) => c.tags)
-  const tries = channels.find((c) => c.trial)
-  const plays = channels.find((c) => c.music)
+  const tries = channels.find((c) => c.trial && reel(c))
+  const plays = channels.find((c) => c.music && reel(c))
   const topics = channels.find((c) => c.topic)
   const warns = channels.find((c) => c.warning)
   // A trial reel is shared with nobody.
-  const canTry = reel && o.collabs === null && !!tries
+  const canTry = o.collabs === null && !!tries
   const list: Omit<Option, 'on'>[] = [
     {
       id: 'fc',
@@ -66,7 +71,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
     {
       id: 'carousel',
       name: 'Carousel on LinkedIn',
-      can: !story && photos && !!swipes,
+      can: !story && !!swipes,
       fresh: true,
       see: swipes,
     },
@@ -79,7 +84,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
     },
     { id: 'tags', name: 'Tag people', can: !!tags, fresh: '', see: tags },
     { id: 'trial', name: 'Trial reel', can: canTry, fresh: true, see: tries },
-    { id: 'music', name: 'Music', can: reel && !!plays, fresh: {}, see: plays },
+    { id: 'music', name: 'Music', can: !!plays, fresh: {}, see: plays },
     {
       id: 'replyFrom',
       name: 'Who can reply',

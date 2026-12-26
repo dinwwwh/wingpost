@@ -289,6 +289,17 @@ export function tidyThread<T extends { part?: number }>(thread: string[], files:
   }
 }
 
+/** The thread and the files that one channel gets: without those that leave it out (`skip`). */
+export const onChannel = <T extends { part?: number; skip?: string[] }>(
+  id: string,
+  thread: string[],
+  files: T[],
+) =>
+  tidyThread(
+    thread,
+    files.filter((m) => !m.skip?.includes(id)),
+  )
+
 /** Each post of a thread has its own files here; elsewhere all of them go with the first. */
 export const filesPerPart = (threads: string | false) =>
   threads === 'replies' || threads === 'messages'
