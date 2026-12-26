@@ -369,6 +369,13 @@ function through(
     granted: undefined,
     renew: undefined,
     signInEnds: undefined,
+    repost:
+      net === 'twitter'
+        ? (ctx, id) =>
+            call(ctx, 'Zernio repost', 'POST', `/channels/x/${tokenOf(ctx).accountId}/retweets`, {
+              body: { tweetId: id },
+            })
+        : undefined,
     replyMention: undefined,
     replyWarning: undefined,
     // Zernio bills each X read, as X does.

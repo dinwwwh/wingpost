@@ -89,6 +89,9 @@ const postInput = z.strictObject({
   poll: f.poll.describe(
     'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only on channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text (its last line on LinkedIn, Telegram and Discord). null takes the poll off',
   ),
+  repost_after_hours: f.repost.describe(
+    'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, Bluesky and Mastodon. null takes it off',
+  ),
   repeat: f.repeat.describe(
     'Goes out again and again at the same time of day: every "day", "week", "2 weeks" or "month". Only the next one is in list_posts; a change to it counts for all after it. null stops it',
   ),
@@ -122,6 +125,7 @@ const NEEDS = {
   who_can_reply: 'replyFrom',
   content_warning: 'warnings',
   threads_topic: 'topic',
+  repost_after_hours: 'reposts',
   poll: 'poll',
   made_with_ai: 'aiLabel',
   paid_partnership: 'paidLabel',
@@ -216,6 +220,7 @@ const toSave = (
     replyFrom: a.who_can_reply,
     warning: a.content_warning,
     topic: a.threads_topic,
+    repost: a.repost_after_hours,
     poll: a.poll,
     repeat: a.repeat,
     ai: a.made_with_ai,
@@ -241,6 +246,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   who_can_reply: p.replyFrom,
   content_warning: p.warning,
   threads_topic: p.topic,
+  repost_after_hours: p.repost,
   poll: p.poll,
   repeat: p.repeat,
   made_with_ai: p.ai ?? undefined,
@@ -447,6 +453,7 @@ const ALL: Tool[] = [
           who_can_reply: c.replyFrom,
           content_warning: c.warnings,
           topic: c.topic,
+          reposts: c.reposts,
           /** The text of a post can be changed once it is out. */
           can_edit_published: c.edits,
           edit_limit: c.editLimit?.rules,

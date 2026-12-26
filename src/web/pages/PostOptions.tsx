@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import type { ReplyFrom } from '../../app/platforms/types'
+import type { ReplyFrom, Repost } from '../../app/platforms/types'
 import { names, type State } from '../lib'
 import { Switch } from '../ui'
 import type { M, Options } from '../unsent'
@@ -85,6 +85,12 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       fresh: 'following',
     },
     { id: 'topic', name: 'Topic on Threads', can: !story && !!topics, fresh: '', see: topics },
+    {
+      id: 'repost',
+      name: 'Repost',
+      can: !story && channels.some((c) => c.reposts),
+      fresh: 24,
+    },
     { id: 'warning', name: 'Content warning', can: !story && !!warns, fresh: '', see: warns },
     {
       id: 'ai',
@@ -299,6 +305,27 @@ export function PostOptions({
             <p className="muted small">
               Shows beside your name, and helps people who follow the topic find the post. Without
               one, the first hashtag in the text is the topic.
+            </p>
+          </>
+        )
+      case 'repost':
+        return (
+          <>
+            <select
+              className="input"
+              aria-label="Repost it"
+              value={o.repost!}
+              disabled={readOnly}
+              onChange={(e) => set({ repost: Number(e.target.value) as Repost })}
+            >
+              <option value="8">8 hours after it is out</option>
+              <option value="24">1 day after it is out</option>
+              <option value="72">3 days after it is out</option>
+              <option value="168">1 week after it is out</option>
+            </select>
+            <p className="muted small">
+              On {names(channels.filter((c) => c.reposts))}, by itself, so people who missed it see
+              it.
             </p>
           </>
         )

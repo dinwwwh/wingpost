@@ -288,6 +288,8 @@ export function startUpstream() {
     song: silence(),
     /** What files.example answers for these paths: a blog's feed. */
     feeds: {} as Record<string, string | Buffer<ArrayBuffer>>,
+    /** Posts reposted: the network and the post's id. */
+    reposts: new Set<string>(),
     /** The picture of the page at files.example/hero, when set. */
     heroPicture: null as Blob | null,
   }
@@ -551,6 +553,11 @@ export function startUpstream() {
         return json({ results: [ref, by].map(({ uri, cid }) => ({ uri, cid })) })
       }
       if (p.endsWith('com.atproto.repo.putRecord')) {
+        if (body.collection === 'app.bsky.feed.repost') {
+          // The key of the post: put there twice, it is one record.
+          state.reposts.add(`bluesky ${body.record.subject.uri}`)
+          return json({ uri: `at://${body.repo}/${body.collection}/${body.rkey}`, cid: 'cidr' })
+        }
         const was = records.get(body?.rkey)
         if (!was || body.swapRecord !== was.cid)
           return json({ error: 'InvalidSwap', message: `Record was at ${was?.cid}` }, 400)
@@ -664,6 +671,10 @@ export function startUpstream() {
             at: Date.now(),
           })
           return json({ data: { id, text: body.text } })
+        }
+        if (/^\/2\/users\/4[23]\/retweets$/.test(p)) {
+          state.reposts.add(`x ${body.tweet_id}`)
+          return json({ data: { retweeted: true } })
         }
         if (p.startsWith('/2/tweets/') && req.method === 'DELETE')
           return json({ data: { deleted: true } })
@@ -1204,6 +1215,10 @@ export function startUpstream() {
                 spoiler_text: '',
               })
             : outside
+        if (p.endsWith('/reblog')) {
+          state.reposts.add(`mastodon ${p.split('/')[4]}`)
+          return json({ id: 'boost', reblog: { id: p.split('/')[4] } })
+        }
         if (/^\/api\/v1\/statuses\/\w+\/(un)?favourite$/.test(p))
           return has('write:favourites') ? json({ id: p.split('/')[4] }) : outside
         const one = p.match(/^\/api\/v1\/statuses\/(\w+)$/)
@@ -1275,6 +1290,10 @@ export function startUpstream() {
           const id = `tc${++seq}`
           state.thContainers[id] = { ...body, checks: 0 }
           return json({ id })
+        }
+        if (p.endsWith('/repost')) {
+          state.reposts.add(`threads ${p.split('/')[2]}`)
+          return json({ id: 'rp1' })
         }
         if (p === '/v1.0/77/threads_publish') {
           const id = `th${++seq}`
@@ -1703,6 +1722,10 @@ export function startUpstream() {
               }
             }
           return post
+        }
+        if (/^\/channels\/x\/\w+\/retweets$/.test(z)) {
+          state.reposts.add(`zernio-x ${body.tweetId}`)
+          return json({ data: { retweeted: true } }, 201)
         }
         if (z === '/accounts' && req.method === 'GET')
           return json({

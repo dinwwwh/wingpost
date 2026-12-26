@@ -12,7 +12,7 @@ import {
   unique,
 } from 'drizzle-orm/sqlite-core'
 
-import { type Music, type Poll, REPLY_FROM } from './platforms/types'
+import { type Music, type Poll, REPLY_FROM, type Repost } from './platforms/types'
 import { REPEATS } from './time'
 
 const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
@@ -80,6 +80,8 @@ export const posts = sqliteTable(
     warning: text(),
     /** The topic it is listed under, where the platform has them (Threads). */
     topic: text(),
+    /** Reposted this many hours after it is out, where the platform has reposts. */
+    repost: integer().$type<Repost>(),
     /** Goes out again: once it is out, a copy due at the next time takes this over. */
     repeat: text({ enum: REPEATS }),
     /** The time its repeats keep to, when it goes out at another: published at once, or tried again. */

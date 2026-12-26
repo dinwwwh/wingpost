@@ -342,6 +342,9 @@ export const mastodon: Platform = {
     )
   },
 
+  repost: (ctx, id) =>
+    api(ctx, `/api/v1/statuses/${id}/reblog`, { method: 'POST', what: 'Mastodon boost' }),
+
   async fetchReplies(ctx, since) {
     const me = tokenOf(ctx)?.id
     const out: RemoteReply[] = []

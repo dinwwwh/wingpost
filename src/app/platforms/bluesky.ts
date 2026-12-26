@@ -254,7 +254,7 @@ const DOING: Record<string, string> = {
   getServiceAuth: 'video upload',
   getRecord: 'post lookup',
   deleteRecord: 'delete',
-  putRecord: 'text change',
+  putRecord: 'change',
   getPosts: 'numbers',
   listNotifications: 'replies check',
   getProfile: 'profile check',
@@ -781,6 +781,24 @@ export const bluesky: Platform = {
       body: { repo: s.did, collection: POST, record },
     })
     return { id: r.uri }
+  },
+
+  async repost(ctx, id) {
+    const { uri, cid } = await getRecord(ctx, id)
+    const [, , repo, , rkey] = uri.split('/')
+    // Under the key of the post itself: asked twice, it is still one repost.
+    await xrpc(ctx, 'com.atproto.repo.putRecord', {
+      body: {
+        repo,
+        collection: 'app.bsky.feed.repost',
+        rkey,
+        record: {
+          $type: 'app.bsky.feed.repost',
+          subject: { uri, cid },
+          createdAt: new Date().toISOString(),
+        },
+      },
+    })
   },
 
   async like(ctx, { ref, liked }, on) {

@@ -41,6 +41,7 @@ import {
   repeatLater,
 } from './posts'
 import { notify } from './push'
+import { repostLater } from './repost'
 import { queuePaused, tz } from './settings'
 import { isLive } from './takedown'
 
@@ -296,6 +297,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           publishedAt: tg.publishedAt ?? from,
           accountId: tg.publishedAt ? tg.accountId : r.accountId,
         })
+        repostLater(inst, { postId, channelId: id }, post.repost, tg.publishedAt ?? from)
         if (sent) channels.worked(inst, id)
       } catch (e) {
         let msg = said(e, ctx.log)

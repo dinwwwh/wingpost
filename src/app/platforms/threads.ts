@@ -292,6 +292,8 @@ export const threads: Platform = {
     )
   },
 
+  repost: (ctx, id) => api(ctx, `${id}/repost`, {}, 'POST', 'Threads repost'),
+
   async renew(ctx) {
     await fresh(ctx)
   },

@@ -122,6 +122,10 @@ export const tagSpots = (names: string[]) =>
 export const REPLY_FROM = ['following', 'mentioned'] as const
 export type ReplyFrom = (typeof REPLY_FROM)[number]
 
+/** How many hours after a post is out it can be reposted. */
+export const REPOSTS = [8, 24, 72, 168] as const
+export type Repost = (typeof REPOSTS)[number]
+
 /** A song put on a reel. `only`: without the sound of the video itself. */
 export type Music = { id: string; title: string; artist: string; only: boolean }
 export type Song = Omit<Music, 'only'> & { seconds: number }
@@ -488,6 +492,8 @@ export interface Platform {
     m: { id: string; ref: string; liked: string | null },
     on: boolean,
   ): Promise<string | void>
+  /** Reposts a post of the account's own, so more of its followers see it. */
+  repost?(ctx: PlatformCtx, id: string): Promise<unknown>
   /** Who a reply must name to reach them (Mastodon: @name@server; Instagram: who replied under someone else's comment); `withMention` adds it. */
   replyMention?(replyRef: string): string | undefined
   /** A content warning a reply carries over (Mastodon); it counts against the limit too. */
