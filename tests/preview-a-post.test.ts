@@ -168,6 +168,20 @@ describe('preview a post', () => {
     await close()
   })
 
+  test('a link to a page that is not there says so under the text, until the page is up', async () => {
+    up.fail['files.example/soon'] = { status: 404, body: {}, times: 1000 }
+    await preview({ channels: ['x'], text: 'Out soon: https://files.example/soon' }, 'X')
+    const hint = page.getByText('There is no page at files.example/soon. Check the link.')
+    await see(hint)
+    await shot(page, 'no-page')
+    // Put up meanwhile: it is looked for again when the person comes back to this tab.
+    up.fail['files.example/soon'] = { status: 200, body: {}, times: 1000 }
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await gone(hint)
+    delete up.fail['files.example/soon']
+    await close()
+  })
+
   test('each thread post shows its own link card, and a card shows beside files where the platform shows one', async () => {
     const pv = await preview(
       {

@@ -1004,6 +1004,9 @@ export function startUpstream() {
             username: 'mypage',
             picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
           })
+        // Asked to read a page before a post links to it.
+        if (p === '/v25.0/' && req.method === 'POST' && body.scrape === 'true')
+          return json({ url: body.id, type: 'website', title: 'A page' })
         if (p.endsWith('/555/feed') && req.method === 'POST') {
           const id = `555_${++seq}`
           state.fbPosts.unshift({
@@ -2162,6 +2165,10 @@ export function startUpstream() {
       // Web push endpoints
       if (host.includes('push.example') || host === 'hooks.slack.com')
         return new Response(null, { status: 201 })
+
+      // Any page a post links to (platform calls do not say a program's name) is there.
+      if (host !== 'files.example' && req.headers.get('user-agent') === 'Wingpost')
+        return new Response('<p>A page</p>', { headers: { 'content-type': 'text/html' } })
 
       return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404)
     }

@@ -2282,3 +2282,61 @@ describe('starting again on an older data folder', () => {
     }
   })
 })
+
+describe('a post with a link to a page that is not up yet', () => {
+  test('waits up to ten minutes for the page, so its card is not empty', async () => {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    const db = serverDb(s)
+    try {
+      const c = await signIn(s, 'full', 'Laptop')
+      await connectAll(c)
+      const link = 'https://files.example/article'
+      up.fail['files.example/article'] = { status: 404, body: {}, times: 1000 }
+      /** A post planned for `minutes` ago. */
+      const due = async (text: string, minutes = 0) => {
+        const p = await c.ok('posts.save', {
+          channels: ['bluesky'],
+          text,
+          action: 'schedule',
+          scheduledAt: new Date(Date.now() + 3600_000),
+        })
+        const at = Date.now() - minutes * 60_000
+        db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [at, p.id])
+        db.run("UPDATE jobs SET run_at = ? WHERE dedupe_key = 'post:' || ?", [at, p.id])
+        return p.id as string
+      }
+      const cards = () =>
+        up.find((x) => x.path.endsWith('createRecord')).map((x) => x.body.record.embed?.external)
+
+      const id = await due(`Out now: ${link}`)
+      const waiting = await until(async () => {
+        const p = await c.ok('posts.get', { id })
+        return p.status === 'scheduled' && p.failReason && p
+      })
+      expect(waiting.failReason).toMatch(
+        /^Waiting for https:\/\/files\.example\/article, which is not there yet\. The post goes out at \d+:\d\d [AP]M at the latest\.$/,
+      )
+      expect(cards()).toEqual([])
+      // The article comes out.
+      delete up.fail['files.example/article']
+      await until(async () => {
+        const sql = `UPDATE jobs SET run_at = ? WHERE status = 'pending' AND dedupe_key = 'post:' || ?`
+        return db.run(sql, [Date.now(), id]).changes
+      })
+      expect((await waitForPost(c, id, 'published')).failReason).toBeNull()
+      expect(cards()).toEqual([expect.objectContaining({ uri: link, title: expect.any(String) })])
+
+      // It never comes: the post goes out all the same. So does one sent by hand, at once.
+      up.fail['files.example/article'] = { status: 404, body: {}, times: 1000 }
+      await waitForPost(c, await due(`Too late: ${link}`, 10), 'published')
+      const now = await c.ok('posts.save', { channels: ['bluesky'], text: link, action: 'now' })
+      await waitForPost(c, now.id, 'published')
+      expect(cards()).toHaveLength(3)
+    } finally {
+      db.close()
+      await s.stop()
+      void up.stop()
+    }
+  })
+})

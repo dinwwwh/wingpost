@@ -112,7 +112,10 @@ async function openFinal(
       u = new URL(to, u)
       continue
     }
-    if (!r.ok) throw new Error(`${u.host} answered with an error (${r.status}).`)
+    if (!r.ok)
+      throw Object.assign(new Error(`${u.host} answered with an error (${r.status}).`), {
+        noPage: r.status === 404 || r.status === 410,
+      })
     if (!cut && Number(r.headers.get('content-length') ?? 0) > maxBytes)
       throw new Error('The file is too large.')
     let size = 0
@@ -148,3 +151,16 @@ export async function fetchPublic(
   const blob = new Blob([await res.arrayBuffer()], { type: res.headers.get('content-type') ?? '' })
   return Object.assign(blob, { url: at })
 }
+
+/** Whether a site says it has no such page. Any other answer, or none within 10 seconds, is a no. */
+export const noSuchPage = (inst: Instance, url: string) =>
+  Promise.race([
+    openFinal(inst, url, 0, true).then(
+      async ({ res }) => {
+        await res.body?.cancel()
+        return false
+      },
+      (e) => e?.noPage === true,
+    ),
+    Bun.sleep(10_000).then(() => false),
+  ])
