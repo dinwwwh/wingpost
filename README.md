@@ -54,6 +54,7 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 | Stories                          |     | ✓        | ✓         |         |          |         |          |          |         |
 | Replies in the inbox             | ✓   | ✓        | ✓         | ✓       |          | ✓       | ✓        |          |         |
 | Analytics                        | ✓   | ✓        | ✓         | ✓       |          | ✓       | ✓        |          |         |
+| Reposting a post later           | ✓   |          |           | ✓       |          | ✓       | ✓        |          |         |
 | Follower count                   | ✓   | ✓        | ✓         | ✓       |          | ✓       | ✓        | ✓        |         |
 | Fix the text of a sent post      |     | ✓        |           |         | ✓        | ✓ ³     | ✓        | ✓        | ✓       |
 | Deleting a post deletes it there | ✓   | ✓        | ✓ ²       | ✓       | ✓        | ✓       | ✓        | ✓        | ✓       |

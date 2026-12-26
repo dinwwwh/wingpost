@@ -1,0 +1,178 @@
+// A post reposted by itself some hours after it is out.
+import { describe, expect, test } from 'bun:test'
+
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  connectMastodon,
+  connectThreads,
+  connectZernio,
+  mcpClient,
+  serverDb,
+  signIn,
+  until,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+const ready = async () => {
+  if (c) return c
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await connectThreads(c)
+  await connectMastodon(c)
+  await connectZernio(c, 'zernio-x')
+  await c.ok('settings.finishSetup')
+  return c
+}
+const send = async (post: object) => {
+  const c = await ready()
+  const { id } = await c.ok('posts.save', { action: 'now', ...post })
+  return waitForPost(c, id, 'published')
+}
+/** Hours from now until each repost of a post that still waits. */
+const waiting = (id: string) => {
+  const db = serverDb(s)
+  const rows = db
+    .query<{ run_at: number }, [string]>(
+      "SELECT run_at FROM jobs WHERE kind = 'post.repost' AND status = 'pending' AND json_extract(payload, '$.postId') = ?",
+    )
+    .all(id)
+  db.close()
+  return rows.map((r) => Math.round((r.run_at - Date.now()) / 3600_000))
+}
+/** The hours have passed. */
+const later = (id: string) => {
+  const db = serverDb(s)
+  db.run(
+    "UPDATE jobs SET run_at = ? WHERE kind = 'post.repost' AND status = 'pending' AND json_extract(payload, '$.postId') = ?",
+    [Date.now(), id],
+  )
+  db.close()
+}
+const log = async (words: string) =>
+  (await c.ok<any[]>('audit.list', {}))
+    .map((a: any) => a.summary)
+    .filter((t: string) => t.includes(words))
+
+describe('reposting a post later', () => {
+  test('a day after it is out it is reposted, once, wherever there are reposts', async () => {
+    await ready()
+    const channels = ['x', 'threads', 'bluesky', 'mastodon', 'zernio-x', 'facebook']
+    const p = await send({ channels, text: 'Worth seeing twice', thread: ['More'], repost: 24 })
+    expect(waiting(p.id)).toEqual([24, 24, 24, 24, 24])
+    expect(up.state.reposts.size).toBe(0)
+    // Its answer is lost: asked again, it is still one repost.
+    for (const call of ['/retweets', '/reblog'])
+      up.fail[call] = { status: 502, body: {}, times: 1, done: true }
+    later(p.id)
+    await until(async () => (await log('Reposted “Worth seeing twice”')).length === 5)
+    const ids = p.targets
+      .filter((t: any) => t.channelId !== 'facebook')
+      .map((t: any) => `${t.channelId} ${t.remoteId}`)
+    expect([...up.state.reposts].toSorted()).toEqual(ids.toSorted())
+    expect(waiting(p.id)).toEqual([])
+  })
+
+  test('one that cannot be reposted says why, and one deleted meanwhile is left alone', async () => {
+    const c = await ready()
+    up.state.reposts.clear()
+    const p = await send({ channels: ['mastodon', 'x'], text: 'Not twice', repost: 8 })
+    up.fail['/reblog'] = { status: 422, body: { error: 'Validation failed' }, times: 1 }
+    up.fail['/retweets'] = { status: 404, body: {}, times: 1 }
+    later(p.id)
+    await until(async () => (await log('Could not repost “Not twice”. Mastodon')).length === 1)
+    await until(async () => waiting(p.id).length === 0)
+    // Deleted on X itself: nothing to say.
+    expect(await log('repost “Not twice”')).toEqual([expect.stringContaining('Validation failed')])
+    const gone = await send({ channels: ['threads'], text: 'Soon gone', repost: 168 })
+    expect(waiting(gone.id)).toEqual([168])
+    await c.ok('posts.remove', { id: gone.id })
+    later(gone.id)
+    await until(async () => waiting(gone.id).length === 0)
+    expect(await log('repost “Soon gone”')).toEqual([])
+    expect(up.state.reposts.size).toBe(0)
+  })
+
+  test('it waits as long as the platform says, and says when the account needs a new sign-in', async () => {
+    const c = await ready()
+    up.state.reposts.clear()
+    const p = await send({ channels: ['mastodon', 'x'], text: 'Busy hour', repost: 8 })
+    // Turned off meanwhile: nothing goes out there.
+    await c.ok('channels.setEnabled', { id: 'x', enabled: false })
+    const reset = new Date(Date.now() + 5 * 3600_000).toISOString()
+    up.fail['/reblog'] = {
+      status: 429,
+      body: { error: 'Too many requests' },
+      headers: { 'x-ratelimit-reset': reset },
+      times: 1,
+    }
+    later(p.id)
+    await until(async () => waiting(p.id)[0] === 5)
+    up.fail['/reblog'] = { status: 401, body: { error: 'The access token was revoked' }, times: 1 }
+    later(p.id)
+    await until(async () => (await log('Could not repost “Busy hour”. Mastodon')).length === 1)
+    const { channels } = await c.ok('state')
+    expect(channels.find((x: any) => x.id === 'mastodon').status).toBe('expired')
+    expect(up.state.reposts.size).toBe(0)
+    await c.ok('channels.setEnabled', { id: 'x', enabled: true })
+    await c.ok('channels.test', { id: 'mastodon' })
+  })
+
+  test('while the queue is paused, a repost waits', async () => {
+    const c = await ready()
+    up.state.reposts.clear()
+    const p = await send({ channels: ['bluesky'], text: 'Quiet week', repost: 72 })
+    await c.ok('settings.setQueuePaused', { paused: true })
+    later(p.id)
+    await Bun.sleep(1500)
+    expect(up.state.reposts.size).toBe(0)
+    await c.ok('settings.setQueuePaused', { paused: false })
+    await until(async () => up.state.reposts.size === 1)
+  })
+
+  test('an AI agent sets it, and an edit that does not say leaves it so', async () => {
+    const c = await ready()
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'draft' })
+    const agent = mcpClient(s.base, token)
+    const tool = async (name: string, args: object) =>
+      JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
+    const draft = await tool('create_draft', {
+      channels: ['x'],
+      text: 'A try',
+      repost_after_hours: 8,
+    })
+    expect(draft.repost_after_hours).toBe(8)
+    const edited = await tool('update_post', { id: draft.id, text: 'Another try' })
+    expect(edited.repost_after_hours).toBe(8)
+    const off = await tool('update_post', { id: draft.id, repost_after_hours: null })
+    expect(off.repost_after_hours).toBeUndefined()
+  })
+
+  test('the composer offers it, and keeps it', async () => {
+    await ready()
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Notebook')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Twice is nice')
+    await dialog.getByRole('button', { name: 'More options' }).click()
+    await dialog.getByRole('button', { name: 'Repost', exact: true }).click()
+    const pick = dialog.getByRole('combobox', { name: 'Repost it' })
+    expect(await pick.inputValue()).toBe('24')
+    await pick.selectOption('3 days after it is out')
+    await see(dialog.getByText('by itself, so people who missed it see it.'))
+    await shot(page, '06p-repost')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.locator('.qrow', { hasText: 'Twice is nice' }).click()
+    await see(pick)
+    expect(await pick.inputValue()).toBe('72')
+    await page.close()
+    expect(errors).toEqual([])
+  })
+})

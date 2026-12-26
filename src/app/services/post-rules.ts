@@ -18,7 +18,7 @@ import {
   X_CASHTAG,
 } from '../platforms/count'
 import { needsPublicUrl, reachable } from '../platforms/meta'
-import { REPLY_FROM } from '../platforms/types'
+import { REPLY_FROM, REPOSTS } from '../platforms/types'
 import { media, posts, postTargets } from '../schema'
 import { REPEATS } from '../time'
 import * as channels from './channels'
@@ -124,6 +124,8 @@ export const saveInput = z.object({
     .transform((s) => s || null)
     .nullable()
     .optional(),
+  /** Reposted this many hours after it is out, on X, Threads, Bluesky and Mastodon. Null: not. Left out: as it was. */
+  repost: z.literal(REPOSTS).nullable().optional(),
   /** Goes out again and again, this long apart. Null: once. Left out: as it was. */
   repeat: z.enum(REPEATS).nullable().optional(),
   media: z
@@ -164,6 +166,7 @@ export const OPTIONS = [
   'replyFrom',
   'warning',
   'topic',
+  'repost',
   'repeat',
 ] as const
 

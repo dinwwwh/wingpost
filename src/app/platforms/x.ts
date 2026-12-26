@@ -478,6 +478,11 @@ export const x: Platform = {
     if (r?.data?.deleted === false) throw new ApiError('X did not delete the post', 400)
   },
 
+  async repost(ctx, id) {
+    const uid = tokenOf(ctx).userId ?? (await this.test(ctx)).id
+    await call(ctx, 'X repost', 'POST', `${API}/users/${uid}/retweets`, { tweet_id: id })
+  },
+
   async fetchReplies(ctx, since) {
     const uid = tokenOf(ctx).userId ?? (await this.test(ctx)).id
     const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=author_id,created_at,conversation_id,note_tweet&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`

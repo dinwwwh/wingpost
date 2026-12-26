@@ -498,6 +498,8 @@ function summary(
     replyFrom: !!p.replyFrom,
     /** A post can be listed under a topic. */
     topic: !!p.topic,
+    /** A post can be reposted later. */
+    reposts: !!p.repost,
     /** A post can hide behind a content warning. */
     warnings: !!p.warnings,
     /** The words of a post can be changed once it is out. */

@@ -2451,9 +2451,13 @@ describe('options few posts need', () => {
     const d = await open()
     await see(d.more)
     // One left over needs no button in front of it.
-    for (const name of ['Mastodon', 'X'])
+    for (const name of ['Mastodon', 'X', 'Bluesky'])
       await d.dialog.getByRole('button', { name, exact: true }).click()
-    await see(d.dialog.getByRole('button', { name: 'Who can reply' }))
+    await d.dialog
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
+    await see(d.dialog.getByRole('button', { name: 'Made with AI' }))
     expect(await d.more.count()).toBe(0)
     await page.close()
     expect(errors).toEqual([])

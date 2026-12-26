@@ -17,6 +17,7 @@ import {
   tellHeld,
 } from './services/publisher'
 import * as push from './services/push'
+import { repost, repostFailed, type ToRepost } from './services/repost'
 import { queuePaused, setQueuePaused } from './services/settings'
 import * as takedown from './services/takedown'
 
@@ -48,12 +49,14 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.repeat', async (p: { postId: string; at: number }) =>
       repeatDue(inst, p.postId, new Date(p.at)),
     )
+    inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
     // A slow phone service keeps no post waiting.
     inst.jobs.handle('push.again', (p: Parameters<typeof push.again>[1], job) =>
       inst.jobs.aside(job.id, push.again(inst, p)),
     )
     // While the queue is paused, posts wait; they go out as soon as it is resumed.
-    inst.jobs.hold('post.publish', () => queuePaused(inst))
+    for (const kind of ['post.publish', 'post.repost'])
+      inst.jobs.hold(kind, () => queuePaused(inst))
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
       await inbox.sync(inst, { due: true })
     })
@@ -119,6 +122,7 @@ export const wingpostApp: AppModule = {
       })
     }
     inst.jobs.onFailed = (job, error) => {
+      if (job.kind === 'post.repost') return repostFailed(inst, job.payload as ToRepost, error)
       if (job.kind !== 'post.publish') return
       const { postId } = job.payload as { postId: string }
       markFailed(inst, postId, error)

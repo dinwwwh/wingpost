@@ -441,6 +441,7 @@ function Editor({
     replyFrom: o.replyFrom,
     warning: can('warning') ? o.warning : null,
     topic: can('topic') ? o.topic : null,
+    repost: can('repost') ? o.repost : null,
     repeat,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with

@@ -1,4 +1,4 @@
-import type { Music, Poll, ReplyFrom } from '../app/platforms/types'
+import type { Music, Poll, ReplyFrom, Repost } from '../app/platforms/types'
 import type { Repeat } from '../app/time'
 import { BASE, type Post } from './lib'
 import { pollSent } from './pages/PollFields'
@@ -31,6 +31,8 @@ export type Options = {
   replyFrom: ReplyFrom | null
   warning: string | null
   topic: string | null
+  /** Hours after it is out. Null: not reposted. */
+  repost: Repost | null
   /** Null: as its files say. */
   ai: boolean | null
   paid: boolean
@@ -96,6 +98,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
+  repost: o.repost ?? null,
   ai: o.ai ?? null,
   paid: !!o.paid,
   repeat: o.repeat ?? null,

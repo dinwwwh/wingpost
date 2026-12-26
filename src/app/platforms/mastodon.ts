@@ -342,6 +342,14 @@ export const mastodon: Platform = {
     )
   },
 
+  async repost(ctx, id) {
+    const path = `/api/v1/statuses/${id}`
+    // Mastodon keeps one boost, but GoToSocial adds a second. A token may not read it: go on then.
+    const seen = await api(ctx, path, { what: 'Mastodon boost' }).catch(() => null)
+    if (!seen?.reblogged)
+      await api(ctx, `${path}/reblog`, { method: 'POST', what: 'Mastodon boost' })
+  },
+
   async fetchReplies(ctx, since) {
     const me = tokenOf(ctx)?.id
     const out: RemoteReply[] = []
