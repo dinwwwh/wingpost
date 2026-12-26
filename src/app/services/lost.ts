@@ -206,6 +206,12 @@ function takeOver(inst: Instance, replaced: string) {
         WHERE true
         ON CONFLICT DO UPDATE SET read = max(read, excluded.read), done = max(done, excluded.done),
           liked = coalesce(excluded.liked, liked)`)
+      // Reposting twice is still one repost.
+      db.run(`
+        INSERT INTO jobs (kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at)
+        SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
+        WHERE kind = 'post.repost' AND status = 'pending'
+        ON CONFLICT DO NOTHING`)
     })()
   } catch (e) {
     // Laid out differently (an older version): each post is looked up instead.

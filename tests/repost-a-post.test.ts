@@ -134,6 +134,43 @@ describe('reposting a post later', () => {
     await until(async () => up.state.reposts.size === 1)
   })
 
+  test('one more than a day late, as the server was off, is left out', async () => {
+    const c = await ready()
+    up.state.reposts.clear()
+    const old = await send({ channels: ['bluesky'], text: 'Old news', repost: 8 })
+    const recent = await send({ channels: ['bluesky'], text: 'Still news', repost: 8 })
+    const db = serverDb(s)
+    for (const [id, hours] of [
+      [old.id, 8 + 25],
+      [recent.id, 8 + 23],
+    ])
+      db.run('UPDATE post_targets SET published_at = ? WHERE post_id = ?', [
+        Date.now() - Number(hours) * 3600_000,
+        id,
+      ])
+    db.close()
+    later(old.id)
+    later(recent.id)
+    await until(async () => (await log('Did not repost “Old news” on Bluesky')).length === 1)
+    await until(async () => (await log('Reposted “Still news” on Bluesky')).length === 1)
+    expect(up.state.reposts.size).toBe(1)
+  })
+
+  test('a post whose answer was lost, or that you left partly out, is reposted too', async () => {
+    const c = await ready()
+    const create = 'com.atproto.repo.createRecord'
+    up.fail[create] = { status: 502, body: {}, times: 1, done: true }
+    const lost = await send({ channels: ['bluesky'], text: 'No answer', repost: 24 })
+    expect(waiting(lost.id)).toEqual([24])
+    up.fail[create] = { status: 400, body: { message: 'No' }, times: 1, after: 1 }
+    const thread = { text: 'First', thread: ['Second'], repost: 24 }
+    const { id } = await c.ok('posts.save', { channels: ['bluesky'], ...thread, action: 'now' })
+    await waitForPost(c, id, 'failed')
+    expect(waiting(id)).toEqual([])
+    await c.ok('posts.markPublished', { id })
+    expect(waiting(id)).toEqual([24])
+  })
+
   test('an AI agent sets it, and an edit that does not say leaves it so', async () => {
     const c = await ready()
     const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'draft' })

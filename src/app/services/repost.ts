@@ -7,6 +7,7 @@ import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../plat
 import { posts, postTargets } from '../schema'
 import { snip } from './audit'
 import * as channels from './channels'
+import { missed } from './posts'
 import { notify } from './push'
 
 export type ToRepost = { postId: string; channelId: string }
@@ -36,13 +37,20 @@ function due(inst: Instance, { postId, channelId }: ToRepost) {
   if (!found?.posts.repost || found.posts.status === 'deleting' || !r?.enabled) return
   const { remoteId } = found.post_targets
   if (!remoteId || channels.fromOther(inst, r, found.post_targets)) return
-  return { post: found.posts, remoteId, r }
+  return { post: found.posts, remoteId, r, out: found.post_targets.publishedAt }
 }
 
 /** Reposts it. Asked twice (its answer was lost), it is still one repost: each platform sees to that. */
 export async function repost(inst: Instance, to: ToRepost) {
   const d = due(inst, to)
   if (!d) return
+  const name = channels.nameOf(inst, to.channelId)
+  const what = `“${snip(d.post.text)}” on ${name}`
+  // The server was off for days, or this is an old backup: they would all go out at once.
+  if (d.out && missed(inst, shift(d.out, d.post.repost! * HOUR))) {
+    const why = `Did not repost ${what}: its time was over a day ago`
+    return inst.audit.add(null, 'post.repost.late', why, to.postId)
+  }
   const ctx = channels.ctxOf(inst, d.r)
   try {
     await platform(d.r.platform).repost!(ctx, d.remoteId)
@@ -55,12 +63,7 @@ export async function repost(inst: Instance, to: ToRepost) {
     const wait = e instanceof ApiError && e.retryAfterMs
     throw wait ? new RetryLater(msg, wait) : new Error(msg)
   }
-  inst.audit.add(
-    null,
-    'post.repost',
-    `Reposted “${snip(d.post.text)}” on ${channels.nameOf(inst, to.channelId)}`,
-    to.postId,
-  )
+  inst.audit.add(null, 'post.repost', `Reposted ${what}`, to.postId)
 }
 
 /** No more tries: says so. */

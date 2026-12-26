@@ -14,6 +14,7 @@ import {
   PNG,
   sendStill,
   type Server,
+  serverDb,
   signIn,
   startServer,
   until,
@@ -681,6 +682,23 @@ describe('AI agents over MCP', () => {
     const live = await call(writer, 'publish_now', { channels: ['bluesky'], text: 'Agent live' })
     expect((await waitForPost(c, live.structuredContent.id, 'published')).text).toBe('Agent live')
     expect(await blueskyPosts()).toBe(before + 1)
+  })
+
+  test("an agent's edit does not write over what you save while it runs", async () => {
+    const writer = await agent('write', 'Slow')
+    const post = { channels: ['bluesky'], text: 'Before' }
+    const { id } = (await call(writer, 'create_draft', post)).structuredContent
+    // Sent once with no answer: the edit asks Bluesky first, and that takes a second.
+    const db = serverDb(s)
+    db.run('UPDATE post_targets SET sending = 0 WHERE post_id = ?', [id])
+    db.close()
+    const asks = 'com.atproto.repo.getRecord'
+    up.fail[asks] = { status: 503, body: {}, hangMs: 1000, times: 1 }
+    const slow = call(writer, 'update_post', { id, made_with_ai: true })
+    await until(async () => up.find((x) => x.path.endsWith(asks)).length > 0)
+    await c.ok('posts.save', { ...post, id, text: 'Yours', action: 'draft' })
+    expect((await slow).content[0].text).toStartWith('This post changed since you read it.')
+    expect((await c.ok('posts.get', { id })).text).toBe('Yours')
   })
 
   test("an agent's edit is refused when the post changed in the app since it read it, and a call sent again makes one post", async () => {

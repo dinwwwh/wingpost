@@ -1408,6 +1408,7 @@ describe('posts due since the backup a restore puts back', () => {
         id: ids.early,
         ...both,
         overrides: { discord: 'Early here' },
+        repost: 24,
         action: 'now',
       })
       const link = await until(async () => {
@@ -1446,6 +1447,10 @@ describe('posts due since the backup a restore puts back', () => {
       expect(now.status).toBe('published')
       expect(now.targets.map((t: any) => t.remoteUrl)).toEqual(link)
       expect(now.overrides).toEqual({ discord: 'Early here' })
+      const later = serverDb(s)
+      const reposts = later.query("SELECT 1 FROM jobs WHERE kind = 'post.repost'").all()
+      later.close()
+      expect(reposts).toHaveLength(1)
       expect((await c.ok('posts.get', { id: ids.typo })).text).toBe('The plan')
       // Answered since: still answered, and finished.
       const [kept] = (await c.ok('inbox.threads', { filter: 'done' })).threads
