@@ -285,6 +285,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           ? files
           : await Promise.all(files.map((f) => media.fit(f, takes)))
         const res = await p.publish(ctx, partsOf(p, post, tg, fitted, rows), progress)
+        // Before it counts as published: a crash in between must not lose it.
+        repostLater(inst, { postId, channelId: id }, post.repost, tg.publishedAt ?? from)
         set({
           status: 'published',
           sending: null,
@@ -297,7 +299,6 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           publishedAt: tg.publishedAt ?? from,
           accountId: tg.publishedAt ? tg.accountId : r.accountId,
         })
-        repostLater(inst, { postId, channelId: id }, post.repost, tg.publishedAt ?? from)
         if (sent) channels.worked(inst, id)
       } catch (e) {
         let msg = said(e, ctx.log)
