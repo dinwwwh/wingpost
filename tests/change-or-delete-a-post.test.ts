@@ -450,7 +450,8 @@ describe('saving a post that is partly out', () => {
         action: 'draft',
         key,
       })
-      expect(r.status).toBeLessThan(500)
+      expect(r.status).toBe(409)
+      expect(r.error?.message).toBe('That save key belongs to another post. Use a new one.')
     })
 
     test('editing a post that failed on one channel keeps the text another channel got as it went out', async () => {
