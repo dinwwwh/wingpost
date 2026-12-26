@@ -1,7 +1,7 @@
 // A link here to a post of yours ("https://wingpost.example.com/?post=…", what Quote writes). Each
 // channel gets the post's link there in its place. Shared by the server and the composer.
 const OWN_POST =
-  /\s*https?:\/\/[^\s<>]+?[?&]post=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![\w-])/gi
+  /https?:\/\/[^\s<>?#]{1,300}\?post=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![\w-])/gi
 
 /** The posts here that a text links to. */
 export const quotedIn = (text: string) => [...text.matchAll(OWN_POST)].map((m) => m[1])
@@ -11,10 +11,16 @@ export function withQuotes(
   text: string,
   to: (id: string, link: string) => string | null | undefined,
 ) {
-  const out = text.replace(OWN_POST, (all: string, id: string) => {
-    const link = to(id, all.trim())
-    return link === undefined ? all : link === null ? '' : /^\s*/.exec(all)![0] + link
-  })
+  let out = ''
+  let last = 0
+  for (const m of text.matchAll(OWN_POST)) {
+    const link = to(m[1], m[0])
+    out += text.slice(last, m.index)
+    // Taken out with the space before it.
+    out = link === null ? out.trimEnd() : out + (link ?? m[0])
+    last = m.index + m[0].length
+  }
+  out += text.slice(last)
   return out === text ? text : out.trimStart()
 }
 

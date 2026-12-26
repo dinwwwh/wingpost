@@ -1942,12 +1942,13 @@ describe('publishing a post', () => {
     }
   })
 
-  test('a post with a great many empty lines does not hold up the server', async () => {
+  test('a post with a great many empty lines or half links does not hold up the server', async () => {
     await connectDiscord(c)
-    const work = cpuUsed(s)
-    const text = '\n'.repeat(60_000) + 'end'
-    await c.ok('posts.check', { action: 'now', channels: ['discord'], text })
-    expect(work()).toBeLessThan(2000)
+    for (const text of [`${'\n'.repeat(60_000)}end`, 'http://'.repeat(10_000)]) {
+      const work = cpuUsed(s)
+      await c.ok('posts.check', { action: 'now', channels: ['discord'], text })
+      expect(work()).toBeLessThan(500)
+    }
   })
 
   test('Discord gets each thread post as its own message, with the images and their alt text, up to 25 MB', async () => {
