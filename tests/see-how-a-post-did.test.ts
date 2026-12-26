@@ -44,10 +44,10 @@ describe('how a post did', () => {
     await send({ channels: ['x'], text: 'Another one' })
     up.clear()
     const { page, did } = await open('Well liked', 'read')
-    await see(did.getByText(/^X: 500 impressions · \d+ likes/))
-    await see(did.getByText(/^Facebook: 300 impressions/))
+    await see(did.getByText(/^X: 500\simpressions · \d+\slikes/))
+    await see(did.getByText(/^Facebook: 300\simpressions/))
     // Bluesky tells no views, Telegram nothing at all.
-    await see(did.getByText(/^Bluesky: \d+ likes?/))
+    await see(did.getByText(/^Bluesky: \d+\slikes?/))
     expect(
       (await did.getByRole('listitem').allInnerTexts()).map((t) => t.match(/\w+(?=:)/)![0]),
     ).toEqual(['X', 'Facebook', 'Bluesky'])

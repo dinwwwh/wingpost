@@ -735,61 +735,64 @@ function Editor({
               onCancel={() => setNewWords(null)}
             />
           )}
-          <div className="cm-sec">
-            <div className="cm-label">
-              <span>Post to</span>
-              <span className="muted small">
-                {selC.length} of {chans.length} selected
-              </span>
-            </div>
-            {chans.length ? (
-              <PickChannels
-                from={chans}
-                sel={sel}
-                disabled={readOnly}
-                onChange={(ids) => {
-                  // A tab left out stops taking typing, also when its channel is put back.
-                  if (!ids.includes(tabPick)) setTab('all')
-                  setSel(ids)
-                }}
-              />
-            ) : (
-              <div className="nochs">
-                No channels are on yet.{' '}
-                {canFull && (
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => {
-                      onClose()
-                      go('settings/channels')
-                    }}
-                  >
-                    Set up channels
-                  </button>
-                )}
+          {/* Out, or being taken down: where is said above. */}
+          {post?.status !== 'published' && post?.status !== 'deleting' && (
+            <div className="cm-sec">
+              <div className="cm-label">
+                <span>Post to</span>
+                <span className="muted small">
+                  {selC.length} of {chans.length} selected
+                </span>
               </div>
-            )}
-            {/* Said before the post is due, not when it fails. A failed post says it above. */}
-            {!readOnly && post?.status !== 'failed' && broken.length > 0 && (
-              <p className="chps-note small">
-                {names(broken)} {broken.length > 1 ? 'are' : 'is'} not connected. Connect{' '}
-                {broken.length > 1 ? 'them' : 'it'} before this post goes out.{' '}
-                {canFull && (
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => {
-                      onClose()
-                      go(`settings/channels?ch=${broken[0].id}`)
-                    }}
-                  >
-                    {broken[0].status === 'expired' ? 'Reconnect' : 'Set up'} {broken[0].name}
-                  </button>
-                )}
-              </p>
-            )}
-          </div>
+              {chans.length ? (
+                <PickChannels
+                  from={chans}
+                  sel={sel}
+                  disabled={readOnly}
+                  onChange={(ids) => {
+                    // A tab left out stops taking typing, also when its channel is put back.
+                    if (!ids.includes(tabPick)) setTab('all')
+                    setSel(ids)
+                  }}
+                />
+              ) : (
+                <div className="nochs">
+                  No channels are on yet.{' '}
+                  {canFull && (
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => {
+                        onClose()
+                        go('settings/channels')
+                      }}
+                    >
+                      Set up channels
+                    </button>
+                  )}
+                </div>
+              )}
+              {/* Said before the post is due, not when it fails. A failed post says it above. */}
+              {!readOnly && post?.status !== 'failed' && broken.length > 0 && (
+                <p className="chps-note small">
+                  {names(broken)} {broken.length > 1 ? 'are' : 'is'} not connected. Connect{' '}
+                  {broken.length > 1 ? 'them' : 'it'} before this post goes out.{' '}
+                  {canFull && (
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => {
+                        onClose()
+                        go(`settings/channels?ch=${broken[0].id}`)
+                      }}
+                    >
+                      {broken[0].status === 'expired' ? 'Reconnect' : 'Set up'} {broken[0].name}
+                    </button>
+                  )}
+                </p>
+              )}
+            </div>
+          )}
           <div className="cm-sec">
             <div
               className="editor"
