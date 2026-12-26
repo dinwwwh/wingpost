@@ -144,7 +144,7 @@ export class Instance {
     this.jobs = new Jobs(this.db, this.now, this.log)
     this.jobs.ready = (again) => this.#room(again)
     this.auth = new AuthStore(this.db, this.now)
-    this.audit = new Audit(this.db, this.now)
+    this.audit = new Audit(this.db, this.now, this.log)
     this.jobs.every('audit.prune', 60 * 60_000, 60_000, async () => this.audit.prune())
     this.jobs.every('jobs.prune', 86400_000, 60_000, async () => this.jobs.prune())
     this.jobs.every('files.sweep', 60 * 60_000, 60_000, async () => this.files.sweep())
