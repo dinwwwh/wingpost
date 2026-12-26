@@ -1497,6 +1497,18 @@ select.input:disabled {
 .fan .chn {
   flex: 1;
 }
+.fan-trend {
+  flex: none;
+  fill: none;
+  stroke: var(--ac);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.fan-trend circle {
+  fill: var(--ac);
+  stroke: none;
+}
 /* A post being published looks like a scheduled one (the canvas has no style for it). */
 .ps-publishing {
   background: var(--sch-bg);

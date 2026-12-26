@@ -52,6 +52,8 @@ export async function report(inst: Instance, first: string, channel?: string) {
         /** Since that day; null until there are two days to compare. */
         change: from.day === last.day ? null : last.count - from.count,
         since: from.day,
+        /** Each count from that day on, to draw. */
+        days: days.slice(days.indexOf(from)).map((x) => ({ day: x.day, count: x.count })),
       }
     }),
   )

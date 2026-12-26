@@ -346,6 +346,8 @@ export function Analytics() {
                   <Tile id={x.platform} short={x.short} size="sm" />
                   <span className="one-line">{x.account ?? x.name}</span>
                 </span>
+                {/* Two counts say no more than the change beside them. */}
+                {x.days.length > 2 && <Trend days={x.days} />}
                 <strong>{x.count.toLocaleString('en-US')}</strong>
                 {x.change !== null && (
                   <span
@@ -410,5 +412,26 @@ export function Analytics() {
         </div>
       </section>
     </div>
+  )
+}
+
+/** Counts as a small line over time: a day with none is passed over, and the last has a dot. */
+function Trend({ days }: { days: { day: string; count: number }[] }) {
+  const [w, h, edge] = [64, 22, 3]
+  const at = days.map((d) => +new Date(d.day))
+  const counts = days.map((d) => d.count)
+  const [low, high] = [Math.min(...counts), Math.max(...counts)]
+  const place = (v: number, from: number, to: number, size: number) =>
+    edge + (to > from ? (v - from) / (to - from) : 0.5) * (size - 2 * edge)
+  const points = days.map((d, i) => [
+    place(at[i], at[0], at.at(-1)!, w),
+    h - place(d.count, low, high, h),
+  ])
+  const [x, y] = points.at(-1)!
+  return (
+    <svg className="fan-trend" width={w} height={h} aria-hidden="true">
+      <polyline points={points.map((p) => p.join()).join(' ')} />
+      <circle cx={x} cy={y} r="2.5" />
+    </svg>
   )
 }

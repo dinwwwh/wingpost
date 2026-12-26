@@ -97,6 +97,10 @@ describe('followers', () => {
     await see(fan('My Page'), `1,200−3 since ${on(5)}`)
     await see(fan('Me on Bluesky'), `1,200No change since ${on(5)}`)
     expect(await fan('Me on Mastodon').innerText()).not.toContain('since')
+    // Three counts or more are drawn as a line, from the one it is compared with.
+    const line = (name: string) => fan(name).locator('polyline')
+    expect((await line('Me on X').getAttribute('points'))!.split(' ')).toHaveLength(4)
+    expect(await line('My Page').count()).toBe(0)
     await page.locator('.fans').scrollIntoViewIfNeeded()
     await shot(page, 'followers')
     await page.getByRole('button', { name: '7 days' }).click()
@@ -110,6 +114,7 @@ describe('followers', () => {
     expect(read.body.result.structuredContent.followers).toMatchObject([
       { id: 'x', count: 1200, change: 100, since: day(35) },
     ])
+    expect(read.body.result.structuredContent.followers[0].days).toBeUndefined()
     await page.close()
   })
 

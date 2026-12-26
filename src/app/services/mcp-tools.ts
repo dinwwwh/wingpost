@@ -884,10 +884,12 @@ const ALL: Tool[] = [
       channel: z.string().optional(),
       post_id: z.string().optional().describe('A published post, from list_posts'),
     }),
-    run: (inst, a) => {
+    run: async (inst, a) => {
       if (a.post_id) return analytics.ofPost(inst, a.post_id)
       if (a.channel) channels.row(inst, a.channel) // an unknown id says so, not all zeros
-      return analytics.report(inst, { days: a.days ?? 30, channel: a.channel })
+      const r = await analytics.report(inst, { days: a.days ?? 30, channel: a.channel })
+      // Every day's count is only for drawing.
+      return { ...r, followers: r.followers.map(({ days: _, ...f }) => f) }
     },
   },
   {
