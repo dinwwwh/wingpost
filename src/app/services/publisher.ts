@@ -452,7 +452,7 @@ export async function tellHeld(inst: Instance) {
 }
 
 /** As the app shows times: "2:00 PM" today, else "Nov 29, 2:00 PM". */
-function when(inst: Instance, at: Date) {
+export function when(inst: Instance, at: Date) {
   const timeZone = tz(inst)
   const today = zoned(at, timeZone).date === zoned(inst.now(), timeZone).date
   return at

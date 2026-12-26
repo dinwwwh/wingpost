@@ -5,6 +5,7 @@ import { createTanstackQueryUtils } from '@orpc/tanstack-query'
 import { QueryCache, QueryClient } from '@tanstack/react-query'
 
 import { HEARS, type Hears } from '../app/hears'
+import { WILL_NOT } from '../app/platforms/types'
 import type { AppRouter } from '../app/router'
 import { addDays, fromZoned, isDate, nextRepeat, type Repeat, REPEATS, zoned } from '../app/time'
 import { BRAND } from '../brand'
@@ -304,6 +305,10 @@ export const PST: Record<string, string> = {
   publishing: 'Publishing',
   deleting: 'Deleting',
 }
+/** Known beforehand: it cannot go out as it is. */
+export const willNot = (p: Pick<Post, 'status' | 'failReason'>) =>
+  p.status === 'scheduled' && !!p.failReason?.startsWith(WILL_NOT)
+export const stateOf = (p: Post) => (willNot(p) ? WILL_NOT : PST[p.status])
 
 /** What a proxy answers for a server that is down: 502 to 504, and Cloudflare's 520 to 530. */
 export const downStatus = (s: number) => (s >= 502 && s <= 504) || (s >= 520 && s <= 530)

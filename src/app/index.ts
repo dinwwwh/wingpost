@@ -6,6 +6,7 @@ import { cut } from './platforms/count'
 import { renewSignIns, watchDisk } from './services/background'
 import * as feeds from './services/feeds'
 import * as inbox from './services/inbox'
+import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
 import { repeatDue } from './services/posts'
@@ -63,6 +64,7 @@ export const wingpostApp: AppModule = {
     })
     inst.jobs.every('feeds', 30 * MINUTE, 2 * MINUTE, () => feeds.check(inst))
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
+    inst.jobs.every('posts.ahead', HOUR, 4 * MINUTE, () => lookAhead(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))
     inst.jobs.every('disk', HOUR, 3 * MINUTE, () => watchDisk(inst))
     inst.jobs.every('updates', 24 * HOUR, 10 * MINUTE, () => updates.check(inst))

@@ -23,6 +23,7 @@ import * as channels from './services/channels'
 import * as feeds from './services/feeds'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
+import { lookAhead } from './services/look-ahead'
 import * as many from './services/many-posts'
 import * as mcp from './services/mcp'
 import * as signIn from './services/mcp-sign-in'
@@ -222,7 +223,7 @@ const appRouter = {
     }),
     setEnabled: full
       .input(z.object({ id: z.string(), enabled: z.boolean() }))
-      .handler(({ input, context }) => {
+      .handler(async ({ input, context }) => {
         // Already so (a double-click, another tab): nothing changes, so nothing is logged.
         const was = channels.row(context.inst, input.id).enabled
         const ch = channels.setEnabled(context.inst, input.id, input.enabled)
@@ -233,6 +234,7 @@ const appRouter = {
             `${input.enabled ? 'Turned on' : 'Turned off'} ${ch.name}`,
             input.id,
           )
+        await lookAhead(context.inst, false)
         // Turned off, its scheduled posts won't go out there: say how many.
         return { ...ch, scheduled: input.enabled ? 0 : posts.scheduledOn(context.inst, input.id) }
       }),

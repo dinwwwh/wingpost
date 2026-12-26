@@ -32,9 +32,10 @@ import {
   postAt,
   postsByDay,
   postText,
-  PST,
+  stateOf,
   today,
   whenInText,
+  willNot,
   zoned,
 } from '../lib'
 import { act, Icon, Seg, toast, useMinute } from '../ui'
@@ -95,13 +96,13 @@ const weekOf = (iso: string, first: WeekStart) => {
 }
 
 /** What a card's colour shows, for screen readers. */
-const said = (p: { again: boolean; status: Post['status'] }) =>
-  p.again ? 'Goes out again' : PST[p.status]
+const said = (p: Post & { again: boolean }) => (p.again ? 'Goes out again' : stateOf(p))
 const snippet = (p: Post) => postText(p).slice(0, 120)
 /** ", 1 failed": on a phone a failed post is only a red dot, so the day's name says it. */
-const failedOf = (list: { status: string }[]) => {
+const failedOf = (list: Post[]) => {
   const n = list.filter((x) => x.status === 'failed').length
-  return n ? `, ${n} failed` : ''
+  const will = list.filter(willNot).length
+  return `${n ? `, ${n} failed` : ''}${will ? `, ${will} will not go out` : ''}`
 }
 const MONTHS = [
   'January',
@@ -177,7 +178,7 @@ export function Calendar() {
         .map((p) => ({
           ...p,
           key: p.again ? `${p.id} ${+postAt(p)}` : p.id,
-          look: p.again ? 'repeat' : p.status,
+          look: p.again ? 'repeat' : willNot(p) ? 'failed' : p.status,
         })),
     [q.data],
   )
@@ -227,7 +228,13 @@ export function Calendar() {
     if (view === 'week' || d.startsWith(anchor.slice(0, 7)))
       for (const p of list) {
         const s =
-          p.look === 'publishing' ? 'scheduled' : p.look === 'deleting' ? 'published' : p.look
+          p.look === 'publishing'
+            ? 'scheduled'
+            : p.look === 'deleting'
+              ? 'published'
+              : p.look === 'failed' && willNot(p)
+                ? 'willNot'
+                : p.look
         counts[s] = (counts[s] ?? 0) + 1
       }
   const sum =
@@ -237,6 +244,7 @@ export function Calendar() {
       counts.draft && plural(counts.draft, 'draft'),
       counts.published && `${counts.published} published`,
       counts.failed && `${counts.failed} failed`,
+      counts.willNot && `${counts.willNot} will not go out`,
     ]
       .filter(Boolean)
       .join(' · ') || 'Nothing planned'

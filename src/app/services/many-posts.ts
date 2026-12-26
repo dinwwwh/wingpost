@@ -112,7 +112,7 @@ const saveEach = (inst: Instance, all: PostDTO[], change: (p: PostDTO) => void) 
   })
 
 /** A post as it is, to save again with a change. */
-const asSaved = (p: PostDTO) => ({
+export const asSaved = (p: PostDTO) => ({
   ...p,
   media: p.media.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
 })
