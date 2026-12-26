@@ -26,8 +26,9 @@ export function Feeds() {
           )}
         </div>
         <p>
-          Each new article on your blog, or video on your YouTube channel, becomes a post. Works
-          with any site that has an RSS or Atom feed. Looks every 30 minutes.
+          Each new article on your blog, video on your YouTube channel or release of your GitHub
+          project becomes a post. Works with any site that has an RSS or Atom feed. Looks every 30
+          minutes.
         </p>
       </div>
       {(open || !!q.data?.length) && (
@@ -93,14 +94,14 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
     >
       {!feed && (
         <label className="field">
-          <span className="flabel">Address of the blog, YouTube channel or feed</span>
+          <span className="flabel">Address of the blog, channel, project or feed</span>
           <input
             className="input"
             inputMode="url"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="yourblog.com or youtube.com/@you"
+            placeholder="yourblog.com, youtube.com/@you or github.com/you/project"
             value={url}
             maxLength={2000}
             onChange={(e) => setUrl(e.target.value)}
