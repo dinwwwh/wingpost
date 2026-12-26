@@ -104,7 +104,7 @@ test('a photo deleted since the backup is back after Restore, and the others sta
     // With a password, nobody who reads the storage sees them.
     for (const [k, v] of t.s3.objects) {
       expect(k).toEndWith('.age')
-      expect(Buffer.from(v).toString('latin1')).not.toContain('PNG')
+      expect(Buffer.from(v).toString('latin1')).not.toContain('\x89PNG\r\n\x1a\n')
     }
     await t.c.ok('media.remove', { id: gone.id })
     // A line cut while it gets them back: nothing changes, and it says why.

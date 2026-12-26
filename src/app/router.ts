@@ -23,6 +23,7 @@ import * as channels from './services/channels'
 import * as feeds from './services/feeds'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
+import * as many from './services/many-posts'
 import * as mcp from './services/mcp'
 import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
@@ -117,7 +118,7 @@ const appRouter = {
         const r = inst.db.transaction(() => {
           const now = settings.saveGeneral(inst, input)
           if (keepClock && now.timezone !== before.timezone)
-            posts.keepClockTimes(inst, actor, before.timezone)
+            many.keepClockTimes(inst, actor, before.timezone)
           return now
         })
         const changed = [
@@ -181,7 +182,7 @@ const appRouter = {
         // Already so (another device did it): nothing changes, nothing is logged.
         const same = () => settings.queuePaused(inst) === paused
         // Before it is resumed: none of them starts meanwhile.
-        const moved = !same() && !paused && held === 'later' ? await posts.spread(inst, actor) : 0
+        const moved = !same() && !paused && held === 'later' ? await many.spread(inst, actor) : 0
         if (!same()) {
           settings.setQueuePaused(inst, paused)
           inst.audit.add(actor, 'queue.pause', paused ? 'Paused the queue' : 'Resumed the queue')
@@ -429,8 +430,8 @@ const appRouter = {
       }
     }),
     saveDrafts: draft
-      .input(posts.draftsInput)
-      .handler(({ input, context }) => posts.saveDrafts(context.inst, context.actor, input)),
+      .input(many.draftsInput)
+      .handler(({ input, context }) => many.saveDrafts(context.inst, context.actor, input)),
     remove: draft
       .input(z.object({ id: z.string(), byHand: z.boolean().optional() }))
       .handler(({ input, context }) =>
@@ -438,7 +439,7 @@ const appRouter = {
       ),
     removeDrafts: draft
       .input(z.object({ ids: postIds }))
-      .handler(({ input, context }) => posts.removeDrafts(context.inst, context.actor, input.ids)),
+      .handler(({ input, context }) => many.removeDrafts(context.inst, context.actor, input.ids)),
     move: draft
       .input(z.object({ id: z.string(), at: z.date() }))
       .handler(async ({ input, context }) => {
@@ -471,7 +472,7 @@ const appRouter = {
       .handler(({ input, context }) => cancelRepost(context.inst, context.actor, input.id)),
     retryAll: write
       .input(z.object({ ids: postIds }))
-      .handler(({ input, context }) => posts.retryAll(context.inst, context.actor, input.ids)),
+      .handler(({ input, context }) => many.retryAll(context.inst, context.actor, input.ids)),
     music: draft
       .input(z.object({ channel: z.string(), words: z.string().max(200) }))
       .handler(({ input, context }) => music.find(context.inst, input.channel, input.words)),
@@ -487,28 +488,26 @@ const appRouter = {
     /** How many scheduled posts do not go to a channel, and adding it to them. */
     countWithout: read
       .input(z.object({ channel: z.string() }))
-      .handler(({ input, context }) => posts.countWithout(context.inst, input.channel)),
+      .handler(({ input, context }) => many.countWithout(context.inst, input.channel)),
     addChannel: write
       .input(z.object({ channel: z.string() }))
-      .handler(({ input, context }) =>
-        posts.addChannel(context.inst, context.actor, input.channel),
-      ),
+      .handler(({ input, context }) => many.addChannel(context.inst, context.actor, input.channel)),
     /** How many scheduled posts are still at a posting time that was changed, and moving them. */
     atOldTimes: read
       .input(oldTimes)
-      .handler(({ input, context }) => posts.atOldTimes(context.inst, input).length),
+      .handler(({ input, context }) => many.atOldTimes(context.inst, input).length),
     leaveOldTimes: write
       .input(oldTimes)
-      .handler(({ input, context }) => posts.leaveOldTimes(context.inst, context.actor, input)),
+      .handler(({ input, context }) => many.leaveOldTimes(context.inst, context.actor, input)),
     replaceWords: write
       .input(z.object({ ids: postIds, find: z.string().min(1).max(500), by: z.string().max(500) }))
-      .handler(({ input, context }) => posts.replaceWords(context.inst, context.actor, input)),
+      .handler(({ input, context }) => many.replaceWords(context.inst, context.actor, input)),
     toDrafts: write
       .input(z.object({ ids: postIds }))
-      .handler(({ input, context }) => posts.toDrafts(context.inst, context.actor, input.ids)),
+      .handler(({ input, context }) => many.toDrafts(context.inst, context.actor, input.ids)),
     scheduleAll: write
       .input(z.object({ ids: postIds }))
-      .handler(({ input, context }) => posts.scheduleAll(context.inst, context.actor, input.ids)),
+      .handler(({ input, context }) => many.scheduleAll(context.inst, context.actor, input.ids)),
     linkCard: draft
       .input(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }))
       .handler(({ input, context }) => posts.linkCard(context.inst, input.url)),

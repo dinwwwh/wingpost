@@ -1,0 +1,290 @@
+// Changes to many posts at once: drafts from a spreadsheet, other words, another channel, new times.
+
+import { and, asc, eq, gt, inArray, isNotNull, isNull, notInArray, or, type SQL } from 'drizzle-orm'
+import { z } from 'zod'
+
+import type { Actor } from '../../core/auth/provider'
+import { errMsg, UserError } from '../../core/errors'
+import type { Instance } from '../../core/instance'
+import { shift } from '../../core/time'
+import { cut } from '../platforms/count'
+import { posts, postTargets } from '../schema'
+import { fromZoned, zoned } from '../time'
+import * as channels from './channels'
+import { saveInput } from './post-rules'
+import {
+  byKey,
+  findLost,
+  get,
+  load,
+  move,
+  overdue,
+  type PostDTO,
+  retry,
+  save,
+  store,
+} from './posts'
+import { tz } from './settings'
+import { nextSlot, timesFor } from './slots'
+
+/** Many posts at once, as drafts (rows of a spreadsheet): all of them, or none. */
+export const draftsInput = z.object({
+  posts: z
+    .array(
+      z.object({
+        text: saveInput.shape.text,
+        scheduledAt: z.date().nullable(),
+        channels: saveInput.shape.channels,
+        media: saveInput.shape.media,
+        firstComment: saveInput.shape.firstComment,
+      }),
+    )
+    .min(1)
+    .max(500, 'Add at most 500 posts at once.'),
+  /** Sent again with the same key after a lost answer, they are not added twice. */
+  key: z.string().min(16).max(60),
+})
+export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof draftsInput>) {
+  const added = input.posts.length
+  if (byKey(inst, `${input.key}-0`)) return { added }
+  inst.db.transaction(() => {
+    for (const [i, p] of input.posts.entries())
+      store(inst, { ...p, action: 'draft', key: `${input.key}-${i}` }, actor.name)
+  })
+  const what = added === 1 ? 'a draft' : `${added} drafts`
+  inst.audit.add(actor, 'post.drafts', `Added ${what} from a spreadsheet`)
+  return { added }
+}
+
+/**
+ * Schedules these drafts: one planned for a time still to come goes out then, the others at the
+ * next free posting times, the one written first the soonest. One not ready to go out is left.
+ */
+export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
+  const drafts = load(
+    inst,
+    inst.db
+      .select()
+      .from(posts)
+      .where(and(inArray(posts.id, ids), eq(posts.status, 'draft')))
+      .orderBy(asc(posts.createdAt), asc(posts.id))
+      .all(),
+  )
+  return saveEach(inst, drafts, (p) => {
+    const planned = p.scheduledAt && p.scheduledAt > inst.now()
+    save(inst, actor, { ...asSaved(p), action: planned ? 'schedule' : 'queue' })
+  })
+}
+
+/** Posts of which nothing is out (or may be) yet, but not those with such a target. */
+const nothingOut = (inst: Instance, but?: SQL) =>
+  notInArray(
+    posts.id,
+    inst.db
+      .select({ id: postTargets.postId })
+      .from(postTargets)
+      .where(
+        or(
+          but,
+          eq(postTargets.status, 'published'),
+          isNotNull(postTargets.remoteId),
+          isNotNull(postTargets.sending),
+        ),
+      ),
+  )
+const waiting = (inst: Instance, but?: SQL) =>
+  and(eq(posts.status, 'scheduled'), nothingOut(inst, but))
+
+/** Saves each of these posts with a change, all in one go. One it does not suit is left as it is: says why. */
+const saveEach = (inst: Instance, all: PostDTO[], change: (p: PostDTO) => void) =>
+  inst.db.transaction(() => {
+    const why = new Set<string>()
+    let done = 0
+    for (const p of all)
+      try {
+        change(p)
+        done++
+      } catch (e) {
+        if (!(e instanceof UserError)) throw e
+        why.add(e.message)
+      }
+    return { done, left: all.length - done, why: [...why] }
+  })
+
+/** A post as it is, to save again with a change. */
+const asSaved = (p: PostDTO) => ({
+  ...p,
+  media: p.media.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
+})
+
+/** These drafts and scheduled posts, less those of which something is out. */
+const notOut = (inst: Instance, ids: string[], status: ('draft' | 'scheduled')[]) =>
+  load(
+    inst,
+    inst.db
+      .select()
+      .from(posts)
+      .where(and(inArray(posts.id, ids), inArray(posts.status, status), nothingOut(inst)))
+      .all(),
+  )
+
+/** Puts other words, or none, in the place of these in drafts and scheduled posts. */
+export function replaceWords(
+  inst: Instance,
+  actor: Actor,
+  { ids, find, by }: { ids: string[]; find: string; by: string },
+) {
+  // In any case, as they are found. Taken out, the space before them goes too.
+  const words = new RegExp((by ? '' : ' ?') + RegExp.escape(find), 'giu')
+  const put = (s: string) => s.replace(words, () => by)
+  const has = (s: string | null) => !!s && s.search(words) >= 0
+  const all = notOut(inst, ids, ['draft', 'scheduled']).filter((p) =>
+    [p.text, ...p.thread, p.firstComment, ...Object.values(p.overrides)].some(has),
+  )
+  const r = saveEach(inst, all, (p) =>
+    store(
+      inst,
+      {
+        ...asSaved(p),
+        text: put(p.text),
+        thread: p.thread.map(put),
+        firstComment: p.firstComment && put(p.firstComment),
+        overrides: Object.fromEntries(
+          Object.entries(p.overrides).map(([id, text]) => [id, text && put(text)]),
+        ),
+        action: p.status === 'draft' ? 'draft' : 'schedule',
+      },
+      actor.name,
+    ),
+  )
+  const what = by ? `Replaced “${cut(find, 60)}” with “${cut(by, 60)}”` : `Took “${cut(find, 60)}”`
+  if (r.done)
+    inst.audit.add(
+      actor,
+      'post.words',
+      `${what} ${by ? 'in' : 'out of'} ${r.done === 1 ? 'a post' : `${r.done} posts`}`,
+    )
+  return r
+}
+
+/** Scheduled posts become drafts, each with its time kept. */
+export function toDrafts(inst: Instance, actor: Actor, ids: string[]) {
+  const r = saveEach(inst, notOut(inst, ids, ['scheduled']), (p) =>
+    store(inst, { ...asSaved(p), action: 'draft' }, actor.name),
+  )
+  if (r.done)
+    inst.audit.add(
+      actor,
+      'post.draft',
+      `Made ${r.done === 1 ? 'a scheduled post a draft' : `${r.done} scheduled posts drafts`}`,
+    )
+  return r
+}
+
+const waitingWithout = (inst: Instance, channel: string) =>
+  waiting(inst, eq(postTargets.channelId, channel))
+
+export const countWithout = (inst: Instance, channel: string) =>
+  inst.db.$count(posts, waitingWithout(inst, channel))
+
+/** Sends those posts to the channel too, each at its own time. One that does not fit is left as it is. */
+export function addChannel(inst: Instance, actor: Actor, channel: string) {
+  const name = channels.nameOf(inst, channels.row(inst, channel).id)
+  const all = load(inst, inst.db.select().from(posts).where(waitingWithout(inst, channel)).all())
+  const r = saveEach(inst, all, (p) =>
+    store(
+      inst,
+      { ...asSaved(p), channels: [...p.channels, channel], action: 'schedule' },
+      actor.name,
+    ),
+  )
+  if (r.done)
+    inst.audit.add(
+      actor,
+      'post.schedule',
+      `Added ${name} to ${r.done === 1 ? 'a scheduled post' : `${r.done} scheduled posts`}`,
+    )
+  return r
+}
+
+/** Posting times that were changed: each with the channel it was one of. */
+export type OldTimes = { channel: string; time: string }[]
+
+/** Scheduled posts still at an old posting time, the soonest first. One that repeats keeps its time. */
+export function atOldTimes(inst: Instance, old: OldTimes) {
+  const all = inst.db
+    .select()
+    .from(posts)
+    .where(and(waiting(inst), gt(posts.scheduledAt, inst.now()), isNull(posts.repeat)))
+    .orderBy(asc(posts.scheduledAt), asc(posts.createdAt))
+    .all()
+  return load(inst, all).filter((p) => {
+    const { time } = zoned(p.scheduledAt!, tz(inst))
+    return (
+      old.some((o) => o.time === time && p.channels.includes(o.channel)) &&
+      !timesFor(inst, p.channels).includes(time)
+    )
+  })
+}
+
+/** Moves each of them to the next free posting time from its own day on. Says how many. */
+export const leaveOldTimes = (inst: Instance, actor: Actor, old: OldTimes) =>
+  inst.db.transaction(() => {
+    const all = atOldTimes(inst, old)
+    const zone = tz(inst)
+    for (const p of all) {
+      // Two minutes before its day: a posting time at midnight counts too.
+      const day = shift(fromZoned(zoned(p.scheduledAt!, zone).date, '00:00', zone), -120_000)
+      const from = new Date(Math.max(+day, +inst.now()))
+      move(inst, actor, p.id, nextSlot(inst, p.channels, from, p.id))
+    }
+    return all.length
+  })
+
+/**
+ * After a change of time zone: scheduled posts keep their time on the clock, as 9:00, in the new
+ * one. A post whose time there is past already stays at its moment.
+ */
+export function keepClockTimes(inst: Instance, actor: Actor, before: string) {
+  const all = inst.db
+    .select({ id: posts.id, at: posts.scheduledAt })
+    .from(posts)
+    .where(and(waiting(inst), gt(posts.scheduledAt, inst.now())))
+    .all()
+  for (const p of all) {
+    const { date, time } = zoned(p.at!, before)
+    const at = fromZoned(date, time, tz(inst))
+    if (at > inst.now()) move(inst, actor, p.id, at)
+  }
+}
+
+/**
+ * Gives the posts that came due while the queue was paused the next free posting times, the oldest
+ * the soonest, so they do not all go out at once. Says how many.
+ */
+export async function spread(inst: Instance, actor: Actor) {
+  await Promise.all(overdue(inst).map(({ id }) => findLost(inst, id)))
+  // One that is out somewhere already goes on as soon as the queue does.
+  const due = overdue(inst).filter(({ id }) => !get(inst, id).targets.some((t) => t.remoteId))
+  for (const { id } of due)
+    move(inst, actor, id, nextSlot(inst, get(inst, id).channels, inst.now(), id))
+  return due.length
+}
+
+/** Deletes these drafts. One scheduled meanwhile is left. */
+export function removeDrafts(inst: Instance, actor: Actor, ids: string[]) {
+  const gone = inst.db
+    .delete(posts)
+    .where(and(inArray(posts.id, ids), eq(posts.status, 'draft')))
+    .returning({ id: posts.id })
+    .all().length
+  if (gone)
+    inst.audit.add(actor, 'post.delete', `Deleted ${gone === 1 ? 'a draft' : `${gone} drafts`}`)
+  return { deleted: gone }
+}
+
+export async function retryAll(inst: Instance, actor: Actor, ids: string[]) {
+  const all = await Promise.allSettled(ids.map((id) => retry(inst, actor, id, false)))
+  const left = all.flatMap((r) => (r.status === 'rejected' ? [errMsg(r.reason)] : []))
+  return { retried: ids.length - left.length, why: [...new Set(left)] }
+}
