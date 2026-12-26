@@ -170,6 +170,32 @@ describe('a post that repeats', () => {
     expect((await waiting()).map((x) => clock(x.scheduledAt))).toEqual([clock(was)])
   })
 
+  test('one tried again and then mended keeps to its usual time, unless it is given another', async () => {
+    const was = new Date(Date.now() - 3 * 3600_000)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Notebook')
+    const dialog = page.getByRole('dialog')
+    for (const time of [undefined, '07:20']) {
+      const id = await refused(was, 'Daily tpi')
+      up.fail['com.atproto.repo.createRecord'] = {
+        status: 400,
+        body: { error: 'InvalidRequest', message: 'Still no' },
+      }
+      await c.ok('posts.retry', { id })
+      await until(async () => (await c.ok('posts.get', { id })).failReason?.includes('Still no'))
+      await page.goto(`${s.base}?post=${id}`)
+      await dialog.getByLabel('Post text').fill('Daily tip')
+      if (time) await dialog.getByLabel('Time', { exact: true }).fill(time)
+      await dialog.getByRole('button', { name: 'Publish now' }).click()
+      await waitForPost(c, id, 'published')
+      const [next] = await waiting()
+      expect(clock(next.scheduledAt)).toBe(time ?? clock(was))
+      await c.ok('posts.remove', { id: next.id })
+    }
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
   test('one that failed and is left so does not stop the next, and deleting it does', async () => {
     const id = await refused(new Date(Date.now() - 3 * 3600_000), 'Daily tip')
     await nextComes(id)

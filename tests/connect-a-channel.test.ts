@@ -854,6 +854,18 @@ describe('connecting a channel', () => {
       expect((await test(two.id)).ok).toBe(false)
       await c.ok('channels.saveKeys', { id: two.id, keys: { botToken: '42:tg-secret' } })
       expect(await test(two.id)).toMatchObject({ ok: true, account: { name: 'Second channel' } })
+
+      // A bot that is in both already: the other channel is added from the first one.
+      await c.ok('channels.remove', { id: two.id })
+      own.state.tgUpdates = [added(-1001234, 'My channel'), added(-1005678, 'Second channel')]
+      const { others } = (await test('telegram')).channel
+      expect(others).toEqual([{ platform: 'telegram', id: '-1005678', name: 'Second channel' }])
+      const three = await c.ok('channels.addOther', {
+        id: 'telegram',
+        platform: 'telegram',
+        accountId: '-1005678',
+      })
+      expect([three.status, three.account.name]).toEqual(['ok', 'Second channel'])
     } finally {
       await fresh.stop()
       void own.stop()

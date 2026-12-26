@@ -163,14 +163,19 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
 }
 
 /** Another channel of this platform connected as `accountId` (a disconnected one keeps its id but is free). */
-const twinOf = (inst: Instance, id: string, accountId: string | undefined) =>
+const twinOf = (
+  inst: Instance,
+  id: string,
+  accountId: string | undefined,
+  on = row(inst, id).platform,
+) =>
   accountId
     ? inst.db
         .select({ id: channels.id })
         .from(channels)
         .where(
           and(
-            eq(channels.platform, row(inst, id).platform),
+            eq(channels.platform, on),
             eq(channels.accountId, accountId),
             isNotNull(channels.accountName),
             ne(channels.id, id),
@@ -610,8 +615,19 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     choices: (p.choices?.(ctx) ?? []).filter(
       (c) => c.id === r.accountId || !twinOf(inst, id, c.id),
     ),
+    others: others(inst, r),
     accountId: r.accountId,
   }
+}
+
+/** Accounts the sign-in of `r` reaches that no channel posts as yet, also on other platforms (Zernio). */
+function others(inst: Instance, r: Row) {
+  const p = platform(r.platform)
+  const ctx = ctxOf(inst, r)
+  return [
+    ...(p.choices?.(ctx) ?? []).map((c) => ({ ...c, platform: p.id })),
+    ...(p.also?.(ctx) ?? []),
+  ].filter((a) => a.id !== r.accountId && !twinOf(inst, r.id, a.id, a.platform))
 }
 
 /** Minutes between reply checks for a channel; 0 means off. */
@@ -1199,7 +1215,43 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
     }
     return acc
   })
-  return { id: r.id, account }
+  return { id: r.id, account, also: await renewOthers(inst, r.id) }
+}
+
+/**
+ * The other channels of the same login (Facebook Pages) that signed out, or will: they get the new
+ * sign-in too. Answers with their ids. One it cannot reach stays as it was.
+ */
+async function renewOthers(inst: Instance, id: string): Promise<string[]> {
+  const from = row(inst, id)
+  const p = platform(from.platform)
+  const ctx = ctxOf(inst, from)
+  const reach = new Set(p.choices?.(ctx).map((c) => c.id))
+  const has = p.granted?.(ctx)
+  const due = all(inst).filter((r) => {
+    if (r.id === id || r.platform !== from.platform || r.appId !== from.appId) return false
+    if (!r.accountName || !reach.has(r.accountId ?? '')) return false
+    if (r.status === 'expired') return true
+    // One that still works: not when it may do more than this sign-in, or that is not known.
+    const old = ctxOf(inst, r)
+    return !!p.signInEnds?.(old) && !!has && !!p.granted?.(old)?.every((x) => has.includes(x))
+  })
+  const renewed = await Promise.all(
+    due.map((r) => {
+      // A Test of the old sign-in, still running: what it finds no longer counts.
+      bump(inst, r.id)
+      return signIn(inst, r, (its) => {
+        its.token = ctx.token
+        return p.choose!(its, r.accountId!)
+      }).then(
+        () => r.id,
+        (e) => {
+          inst.log.warn(`sign-in for ${r.id}`, said(e, ctx.log))
+        },
+      )
+    }),
+  )
+  return renewed.filter((x) => x != null)
 }
 
 /**
@@ -1278,6 +1330,29 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   bump(inst, id)
   await signIn(inst, row(inst, id), (ctx) => told(ctx, p.choose!(ctx, accountId)))
   return describe(inst, id)
+}
+
+/**
+ * Adds another account the sign-in of `id` reaches, such as a second Facebook Page. The channel is
+ * made only once the platform says whose it is, so nothing half made is ever used.
+ */
+export async function addOther(inst: Instance, id: string, on: string, accountId: string) {
+  const open = () =>
+    others(inst, row(inst, id)).some((a) => a.platform === on && a.id === accountId)
+  if (!open()) throw new UserError(`${nameOf(inst, id)} has no such account to add.`)
+  // The same keys, and for the same platform the same sign-in. What it saves is the new one's.
+  const ctx = ctxFor(inst, id, true)
+  ctx.saveToken = (t) => {
+    ctx.token = t
+  }
+  const acc = await told(ctx, platform(on).choose!(ctx, accountId))
+  if (outdated(inst, ctx) || !open())
+    throw new UserError('The channel changed meanwhile. Try again.')
+  const { id: made } = add(inst, on, row(inst, id).appId)
+  // What was asked for when signing in, so also what was granted.
+  inst.settings.set(`features:${made}`, inst.settings.get(`features:${id}`, {}))
+  await connectedAs(inst, made, acc, () => inst.secrets.set(tokenName(made), ctx.token))
+  return describe(inst, made)
 }
 
 export function disconnect(inst: Instance, id: string) {

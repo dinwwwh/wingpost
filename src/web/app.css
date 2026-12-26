@@ -143,6 +143,13 @@ a.ghost {
   margin-top: 12px;
 }
 
+.cd-others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* Under the calendar: how to move a post, and at the other end what the colours mean. */
 .cal-hint {
   display: flex;

@@ -542,12 +542,15 @@ function Detail({
           )}
         </div>
       )}
-      {c.enabled && !settled && setup}
       {c.enabled &&
         (c.choices.length > 1 ||
           (c.choices.length > 0 && !c.choices.some((a) => a.id === c.accountId))) && (
           <PostAs c={c} />
         )}
+      {canFull && c.enabled && c.status === 'ok' && c.others.length > 0 && (
+        <AlsoHere c={c} title={title} />
+      )}
+      {c.enabled && !settled && setup}
       {c.enabled && c.inbox && <InboxEvery c={c} />}
       {canWrite && c.enabled && c.status === 'ok' && <AddToPosts c={c} />}
       {c.enabled && settled && (
@@ -732,6 +735,40 @@ function PostAs({ c }: { c: Channel }) {
           ))}
         </select>
       </label>
+    </div>
+  )
+}
+
+/** The other accounts the same sign-in reaches, each added with one press. */
+function AlsoHere({ c, title }: { c: Channel; title: React.RefObject<HTMLElement | null> }) {
+  const [busy, setBusy] = React.useState(false)
+  const add = async ({ platform, id }: Channel['others'][number]) => {
+    setBusy(true)
+    await act(
+      api.channels.addOther({ id: c.id, platform, accountId: id }),
+      (ch) => `Added ${ch.account?.name}`,
+    )
+    setBusy(false)
+    // Its button goes: focus moves to the account's name, not the page top.
+    title.current?.focus({ preventScroll: true })
+  }
+  return (
+    <div className="cd-inbox">
+      <p className="flabel">Also in {c.appOf ? `your ${c.appOf}` : 'this login'}</p>
+      <div className="cd-others">
+        {c.others.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            className="btn sm"
+            disabled={busy}
+            onClick={() => add(a)}
+          >
+            <Icon n="plus" /> {a.name}
+          </button>
+        ))}
+      </div>
+      <p className="fhelp">Add one to post there too.</p>
     </div>
   )
 }

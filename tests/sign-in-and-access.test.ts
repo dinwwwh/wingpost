@@ -125,7 +125,7 @@ describe('signing in with a code from the server', () => {
       'posts.swap posts.retry posts.share posts.retryAll posts.markPublished posts.cancelRepost posts.reword posts.scheduleAll posts.addChannel posts.leaveOldTimes posts.replaceWords posts.label posts.bringIn posts.toDrafts media.remove media.removeUnneeded inbox.reply inbox.like inbox.sync'
     const needFull = `settings.saveGeneral settings.savePublicUrl settings.finishSetup settings.checkUpdates
       settings.setQueuePaused channels.add channels.remove channels.setEnabled channels.saveKeys
-      channels.test channels.connect channels.setFeature channels.choose channels.disconnect
+      channels.test channels.connect channels.setFeature channels.choose channels.addOther channels.disconnect
       channels.setInboxEvery channels.setPostingTimes groups.save groups.remove feeds.list feeds.add feeds.change feeds.remove calendarLink.get calendarLink.make calendarLink.off push.hook push.saveHook push.changeHook push.removeHook mcp.setEnabled
       backup.saveStorage backup.test backup.removePassword backup.removeStorage
       backup.saveSchedule backup.now backup.restore access.newCode access.revoke access.revokeOthers`

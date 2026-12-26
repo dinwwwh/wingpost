@@ -35,18 +35,41 @@ import { x } from './x'
 const ZERNIO = 'https://api.zernio.com/v2'
 
 /** The account this channel posts as, and the others of its network to choose from. */
-type Token = { accountId: string; accounts: { id: string; name: string }[] }
+type Token = {
+  accountId: string
+  accounts: { id: string; name: string }[]
+  /** The workspace's accounts on other networks. Not there in a token saved by an older version. */
+  others?: { platform: string; id: string; name: string }[]
+}
+
+/**
+ * The networks Wingpost reaches through Zernio, where an app of one's own needs review, by Zernio's
+ * name for them. `handles`: an account there is known by its @name.
+ */
+const NETS = {
+  twitter: { native: x, handles: true },
+  facebook: { native: facebook, handles: false },
+  instagram: { native: instagram, handles: true },
+  threads: { native: threads, handles: true },
+  linkedin: { native: linkedin, handles: false },
+}
+type Net = keyof typeof NETS
+const idOf = (net: Net) => `zernio-${NETS[net].native.id}`
 
 /** A Zernio account, as GET /accounts lists it. */
 type ZAccount = {
   id: string
-  platform: string
+  platform: Net
   username?: string
   displayName?: string | null
   profilePicture?: string | null
   status: 'connected' | 'disconnected' | 'parked'
   needsReconnection?: boolean
 }
+
+const handleOf = (a: ZAccount) =>
+  NETS[a.platform].handles && a.username ? `@${a.username}` : undefined
+const labelOf = (a: ZAccount) => handleOf(a) ?? (a.displayName || a.username || a.id)
 
 /** One network of a Zernio post. */
 type Leg = {
@@ -145,49 +168,65 @@ const kindOf = (m: MediaFile) =>
 
 /** A network Zernio posts to, built on Wingpost's own platform for it. */
 function through(
-  native: Platform,
-  net: string,
-  opts: { handles: boolean; noRemove?: string; media?: Partial<Platform['media']> },
+  net: Net,
+  opts: { noRemove?: string; media?: Partial<Platform['media']> },
 ): Platform {
-  const name = native.name
+  const { native } = NETS[net]
+  const { name } = native
   // A thread goes as Zernio's thread (X, Threads); elsewhere Zernio posts one comment.
   const thread = native.threads === 'replies'
-  const label = (a: ZAccount) =>
-    opts.handles && a.username ? `@${a.username}` : a.displayName || a.username || a.id
   const asAccount = (a: ZAccount): Account => ({
     id: a.id,
     name: a.displayName || a.username || a.id,
-    handle: opts.handles && a.username ? `@${a.username}` : undefined,
+    handle: handleOf(a),
     picture: a.profilePicture ?? undefined,
   })
 
-  /** The network's accounts in Zernio, connected or not. */
-  async function accounts(ctx: PlatformCtx): Promise<ZAccount[]> {
+  /** The workspace's accounts, connected or not: those of this network, and those of the others. */
+  async function accounts(ctx: PlatformCtx) {
     const out: ZAccount[] = []
     let cursor: string | undefined
-    for (let n = 0; n < 10; n++) {
+    for (let n = 0; n < 100; n++) {
       const r = await call(ctx, 'Zernio accounts', 'GET', '/accounts', {
-        query: { platform: net, limit: '100', ...(cursor && { cursor }) },
+        query: { platform: Object.keys(NETS).join(','), limit: '100', ...(cursor && { cursor }) },
       })
       out.push(...(r.data ?? []))
       cursor = r.pagination?.nextCursor ?? undefined
       if (!cursor) break
     }
-    return out
+    const [mine, others] = [true, false].map((yes) =>
+      out.filter((a) => (a.platform === net) === yes),
+    )
+    return { mine, others }
   }
 
+  /** What the channel keeps: the account it posts as, and the names of the rest. */
+  const tokenFor = (
+    accountId: string,
+    { mine, others }: Awaited<ReturnType<typeof accounts>>,
+  ): Token => ({
+    accountId,
+    accounts: mine.map((a) => ({ id: a.id, name: labelOf(a) })),
+    others: others.map((a) => ({
+      platform: idOf(a.platform),
+      id: a.id,
+      name: `${labelOf(a)} on ${NETS[a.platform].native.name}`,
+    })),
+  })
+
   /** Saves `a` as the account to post as, when Zernio can post as it. */
-  async function use(ctx: PlatformCtx, a: ZAccount, list: ZAccount[]): Promise<Account> {
+  async function use(
+    ctx: PlatformCtx,
+    a: ZAccount,
+    list: Awaited<ReturnType<typeof accounts>>,
+  ): Promise<Account> {
     if (a.status === 'disconnected' || a.needsReconnection)
       throw new SetupError(
-        `Zernio needs ${label(a)} reconnected. Reconnect it in Zernio, then test again.`,
+        `Zernio needs ${labelOf(a)} reconnected. Reconnect it in Zernio, then test again.`,
       )
     if (a.status === 'parked')
-      throw new SetupError(`${label(a)} is parked in Zernio. Unpark it there, then test again.`)
-    ctx.saveToken({
-      accountId: a.id,
-      accounts: list.map((x) => ({ id: x.id, name: label(x) })),
-    } satisfies Token)
+      throw new SetupError(`${labelOf(a)} is parked in Zernio. Unpark it there, then test again.`)
+    ctx.saveToken(tokenFor(a.id, list))
     // What this account may post: a paid X account has longer posts.
     const can = await call(ctx, 'Zernio limits', 'GET', `/accounts/${a.id}/capabilities`).catch(
       () => null,
@@ -314,7 +353,7 @@ function through(
 
   return {
     ...native,
-    id: `zernio-${native.id}`,
+    id: idOf(net),
     name: `${name} via Zernio`,
     addAs: undefined,
     look: native.look ?? native.id,
@@ -360,7 +399,7 @@ function through(
       },
       {
         title: 'More accounts',
-        text: `Add another ${name} channel here on the same Zernio account, and pick which account it posts as.`,
+        text: `Connect them in Zernio, on ${new Intl.ListFormat('en', { type: 'disjunction' }).format(Object.values(NETS).map((n) => n.native.name))}, then Test here: each one gets a button to add it.`,
       },
     ],
     oauth: false,
@@ -458,20 +497,18 @@ function through(
 
     async test(ctx) {
       const list = await accounts(ctx)
-      if (!list.length)
+      const { mine } = list
+      if (!mine.length)
         throw new SetupError(
           `Your Zernio workspace has no ${name} account. Connect one in Zernio, then test again.`,
         )
       // Keep the account chosen before: never post as another one unasked.
       const was = (ctx.token as Token | undefined)?.accountId
       const ready = (x: ZAccount) => x.status === 'connected' && !x.needsReconnection
-      const a = was ? list.find((x) => x.id === was) : (list.find(ready) ?? list[0])
+      const a = was ? mine.find((x) => x.id === was) : (mine.find(ready) ?? mine[0])
       if (!a) {
         // Still listed under Post as, so another account can be picked there.
-        ctx.saveToken({
-          accountId: was!,
-          accounts: list.map((x) => ({ id: x.id, name: label(x) })),
-        } satisfies Token)
+        ctx.saveToken(tokenFor(was!, list))
         throw new SetupError(
           `The ${name} account this channel posted as is no longer in Zernio. Connect it there again and test, or pick another account under Post as.`,
         )
@@ -485,9 +522,11 @@ function through(
       return t?.accounts && (t.accounts.length > 1 || gone) ? t.accounts : []
     },
 
+    also: (ctx) => (ctx.token as Token | undefined)?.others ?? [],
+
     async choose(ctx, id) {
       const list = await accounts(ctx)
-      const a = list.find((x) => x.id === id)
+      const a = list.mine.find((x) => x.id === id)
       if (!a) throw new SetupError(`This ${name} account is no longer in Zernio.`)
       return use(ctx, a, list)
     },
@@ -765,24 +804,20 @@ function through(
   }
 }
 
-/** The networks Wingpost reaches through Zernio, where an app of one's own needs review. */
 export const ZERNIO_PLATFORMS: Platform[] = [
   // The media limits are Zernio's own, where they are lower than the network's.
-  through(x, 'twitter', {
-    handles: true,
+  through('twitter', {
     media: { maxVideoBytes: 512_000_000, mixed: false, gifAlone: true },
   }),
-  through(facebook, 'facebook', { handles: false, media: { maxImageBytes: 4_000_000 } }),
-  through(instagram, 'instagram', {
-    handles: true,
+  through('facebook', { media: { maxImageBytes: 4_000_000 } }),
+  through('instagram', {
     noRemove: 'Instagram does not let Zernio delete posts. Delete it in the Instagram app.',
     // Instagram takes only JPEG photos: others go as JPEG copies.
     media: { imageTypes: ['image/jpeg'], maxImageBytes: 8_000_000 },
   }),
   // A WebP photo may fail there.
-  through(threads, 'threads', {
-    handles: true,
+  through('threads', {
     media: { imageTypes: ['image/jpeg', 'image/png'] },
   }),
-  through(linkedin, 'linkedin', { handles: false, media: { maxImageBytes: 8_000_000 } }),
+  through('linkedin', { media: { maxImageBytes: 8_000_000 } }),
 ]
