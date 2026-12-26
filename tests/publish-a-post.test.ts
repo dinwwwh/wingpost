@@ -4360,6 +4360,8 @@ describe('posting through Zernio', () => {
       await until(async () => zPosts().length === 1)
       await c.ok('settings.setQueuePaused', { paused: true })
       await waitForPost(c, id, 'scheduled')
+      // Zernio still works on it: whether it goes out is waited for.
+      up.state.zBusy = 1
       expect(await c.err('posts.save', { ...post, id, text: 'It has these words' })).toContain(
         'already live on X via Zernio',
       )

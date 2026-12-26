@@ -94,9 +94,10 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const post = postRow(inst, postId)
   if (!post || (post.status !== 'scheduled' && post.status !== 'publishing')) return
   // Why a channel may have it already though nothing says so.
-  const cause = dueBeforeRestore(inst, post)
-    ? ': it may have gone out before the restore'
-    : ': the answer never came'
+  const cause = (tg: typeof postTargets.$inferSelect) =>
+    dueBeforeRestore(inst, post, tg)
+      ? ': it may have gone out before the restore'
+      : ': the answer never came'
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
   // All out before its time (as a restore may find): only finished here, however late.
   if (missed(inst, job.runAt) && targets.some((tg) => tg.status !== 'published')) {
@@ -119,7 +120,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           )
         continue
       }
-      const msg = unsure(names[n], itemName(inst, post, tg, tg.sending), cause)
+      const msg = unsure(names[n], itemName(inst, post, tg, tg.sending), cause(tg))
       inst.db
         .update(postTargets)
         .set({ status: 'failed', error: msg })
@@ -181,7 +182,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       fail(
         tg.sending == null
           ? msg
-          : `${unsure(name, itemName(inst, post, tg, tg.sending), cause)} ${msg}`,
+          : `${unsure(name, itemName(inst, post, tg, tg.sending), cause(tg))} ${msg}`,
       )
     // Turned off since the post was scheduled (or while it waited its turn): nothing goes out there.
     const off = () => stop('Turned off. Turn it on in Settings › Channels, then use Retry.')
@@ -256,7 +257,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           return fail(
             tg.error
               ? doubt(tg.error, tg.sending)
-              : unsure(name, itemName(inst, post, tg, tg.sending), cause),
+              : unsure(name, itemName(inst, post, tg, tg.sending), cause(tg)),
           )
         if (found) done[tg.sending] = found
         const now = found ? foundAs(inst, post, tg, found) : { sending: null }
@@ -274,7 +275,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         key: (i) => keyOf(post, id, i, texts[i]),
         sending(i) {
           inflight = i
-          set({ sending: i })
+          set({ sending: i, sentAt: inst.now() })
         },
         created(i, id, note) {
           // An answer with no id: it may be out, but cannot be found or linked to.
@@ -545,7 +546,8 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
       inst,
       ts.map((t) => t.channelId),
     )
-  const at = post.scheduledAt ?? inst.now()
+  // When it was sent: it may have been moved to a later time since.
+  const at = out.find((t) => t.sentAt)?.sentAt ?? post.scheduledAt ?? inst.now()
   const target = (t: (typeof all)[number]) =>
     and(eq(postTargets.postId, postId), eq(postTargets.channelId, t.channelId))
   inst.db.transaction((tx) => {
@@ -555,7 +557,7 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
           status: 'published',
           // What never went out there is still said.
           ...(unsure.length && { error: null }),
-          publishedAt: t.publishedAt ?? at,
+          publishedAt: t.publishedAt ?? t.sentAt ?? at,
           accountId: t.accountId ?? channels.find(inst, t.channelId)?.accountId,
         })
         .where(target(t))

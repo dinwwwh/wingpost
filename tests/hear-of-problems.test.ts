@@ -190,9 +190,18 @@ describe('problems sent to a chat', () => {
     await c.ok('push.saveHook', { url: NTFY })
     expect((await c.ok('state')).notified).toBe(true)
     up.clear()
-    up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {}, times: 1 }
+    up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {} }
     await failAPost('A secret plan')
     await until(async () => (await c.ok('push.hook')).error)
+    // Its next try waits until the new address is set, however slow this machine is.
+    using held = serverDb(s)
+    await until(
+      async () =>
+        held.run(
+          "UPDATE jobs SET run_at = run_at + 3600000 WHERE kind = 'push.again' AND status = 'pending'",
+        ).changes,
+    )
+    delete up.fail['ntfy.push.example/my-secret-topic']
     // Nobody hears now: the Calendar offers notifications on this device again.
     expect((await c.ok('state')).notified).toBe(false)
 

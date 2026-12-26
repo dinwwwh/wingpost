@@ -135,6 +135,8 @@ export const postTargets = sqliteTable(
     accountId: text(),
     /** Index of the part being sent right now. Still set after a crash or a lost answer: the outcome is unknown. */
     sending: integer(),
+    /** When that was, whatever the post's time is now. */
+    sentAt: integer({ mode: 'timestamp_ms' }),
     /** A rate limit said to wait until then: the post's other channels go on without it. */
     retryAt: integer({ mode: 'timestamp_ms' }),
     /**

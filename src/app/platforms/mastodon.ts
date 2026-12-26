@@ -316,7 +316,8 @@ export const mastodon: Platform = {
       const source = await api(ctx, `/api/v1/statuses/${id}/source`, { what })
       if (source.text.trim() === text.trim()) return id
     }
-    return null
+    // More were made since than one page holds: it may be further down.
+    return list.length >= 20 && new Date(list.at(-1).created_at) >= since ? undefined : null
   },
 
   async edit(ctx, { ids: [id], text }) {

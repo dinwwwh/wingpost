@@ -468,8 +468,7 @@ export function saveFrom(
 }
 
 /** A send with no answer that is still being looked for: not one left to the person to settle. */
-const toSettle = (tg: typeof postTargets.$inferSelect) =>
-  tg.sending !== null && tg.status !== 'failed'
+const toSettle = (tg: TargetRow) => tg.sending !== null && tg.status !== 'failed'
 
 /**
  * The parts of a thread already out on a channel cannot change: the rest is matched to them by
@@ -875,7 +874,10 @@ export function remove(inst: Instance, actor: Actor, id: string, byHand = false)
   return { ok: true, deleted: false }
 }
 
-/** Moves a post to another time for `actor` (drag and drop on the calendar) and logs it. A failed post moved later is tried again then. */ /** Tries these failed posts again now. One that may be out already is left: it needs a look first. */
+/**
+ * Moves a post to another time for `actor` (drag and drop on the calendar) and logs it. A failed
+ * post moved later is tried again then.
+ */
 export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   const p = changeable(inst, actor.scope, id, 'move')
   if (p.status === 'publishing') throw busy()
