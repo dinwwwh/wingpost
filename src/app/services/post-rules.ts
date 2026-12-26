@@ -15,6 +15,7 @@ import {
   MAX_ALT,
   MAX_THREAD,
   textFor,
+  warningLength,
   X_CASHTAG,
 } from '../platforms/count'
 import { needsPublicUrl, reachable } from '../platforms/meta'
@@ -312,7 +313,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const count = (text: string) => countFor(p.look ?? p.id, text)
     const { media: takes, ...most } = channels.limitsOf(inst, r, as)
     // Every part goes out with the warning, whose words count too.
-    const warned = p.warning && warning ? count(warning) : 0
+    const warned = p.warning && warning ? warningLength(p.look ?? p.id, warning) : 0
     const limit = most.limit - warned
     const commentLimit = most.commentLimit - warned
     const status = channels.statusOf(inst, r)
@@ -333,6 +334,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(`${name} has no polls. Take it off, or turn off the poll.`)
         continue
       }
+      if (warning && p.warning === 'covers')
+        out.push(`${name} cannot hide a poll. Turn off the content warning or the poll.`)
       const { options, option, question = Infinity, rest = Infinity, alone } = p.poll
       if (alone) {
         // The first comment goes out as a thread too.

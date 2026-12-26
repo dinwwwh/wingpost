@@ -457,6 +457,7 @@ export function addMonths(iso: string, n: number) {
 
 export {
   countFor,
+  warningLength,
   linksOnX,
   MAX_ALT,
   MAX_THREAD,

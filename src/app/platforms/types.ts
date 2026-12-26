@@ -437,8 +437,11 @@ export interface Platform {
   replyFrom?: boolean
   /** A post can be listed under a topic. */
   topic?: boolean
-  /** A post can hide behind a content warning. Its words count toward the limit. */
-  warning?: boolean
+  /**
+   * A post can hide behind a content warning, whose words count toward the limit. 'own': it has a
+   * place for one. 'covers': the words come first, and the text and files are covered until tapped.
+   */
+  warning?: 'own' | 'covers'
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>
@@ -465,7 +468,7 @@ export interface Platform {
    * Changes the words of a post that is out (its first part); its files stay. `ids` are the remote
    * ids of its items. An ApiError 404 says that it is gone.
    */
-  edit?(ctx: PlatformCtx, post: { ids: string[]; text: string }): Promise<unknown>
+  edit?(ctx: PlatformCtx, post: { ids: string[]; text: string; warning?: string }): Promise<unknown>
   /** Where a change is taken only for a while after the post went out: how long, and its rules. */
   editLimit?: { minutes: number; rules: string }
   /**

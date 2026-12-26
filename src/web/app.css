@@ -953,6 +953,15 @@ select.input:disabled {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
+/* Covered until tapped: the words stay readable here, to check them. */
+.pv-cover .pv-text {
+  margin-top: 8px;
+  padding: 2px 4px;
+  background: var(--line);
+}
+.pv-cover .pvm-t > :is(img, video) {
+  filter: blur(16px);
+}
 .pvf-cw {
   display: flex;
   justify-content: space-between;
@@ -1400,7 +1409,7 @@ select.input:disabled {
   border: 0;
   border-radius: 0;
 }
-.pvt-media > div:not(.pvm) {
+.pvt-media > div:not(.pvm, :has(.pvm)) {
   padding: 0 10px;
 }
 .pvt-meta {

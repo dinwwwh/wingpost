@@ -29,6 +29,7 @@ import {
   toThread,
   tzLabel,
   VIDEO_TYPES,
+  warningLength,
   whenInText,
   zoned,
 } from '../lib'
@@ -293,7 +294,7 @@ function Editor({
     .filter((c) => sel.includes(c.id))
     // The words of a content warning count toward the limit.
     .map((c) =>
-      c.warning && o.warning ? { ...c, limit: c.limit - countFor(c.look, o.warning) } : c,
+      c.warning && o.warning ? { ...c, limit: c.limit - warningLength(c.look, o.warning) } : c,
     )
   // Channel tabs show while several are picked, or one has its own version: typing goes where it
   // is seen, and a version is never out of reach.

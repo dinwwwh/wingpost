@@ -73,7 +73,11 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
         const ctx = channels.ctxOf(inst, r)
         try {
           const [words] = itemsOf(p, { ...post, text }, { textOverride: null }, 0)
-          await p.edit(ctx, { ids: tg.remoteParts ?? [tg.remoteId], text: words })
+          await p.edit(ctx, {
+            ids: tg.remoteParts ?? [tg.remoteId],
+            text: words,
+            warning: (p.warning && post.warning) || undefined,
+          })
           done.add(ch)
         } catch (e) {
           const msg = said(e, ctx.log)

@@ -1527,6 +1527,39 @@ describe('when the disk fills up halfway through a change', () => {
     for (const x of [id, draft.id, failed.id]) await c.ok('posts.remove', { id: x })
   })
 
+  test('a Telegram post that went out but could not be saved as out says its words once', async () => {
+    await connectTelegram(c)
+    const db = serverDb(s)
+    db.run(
+      "CREATE TRIGGER full BEFORE UPDATE ON post_targets WHEN NEW.status = 'published' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    )
+    const png = await uploadPng(c, 'one.png')
+    up.clear()
+    const sent = async (media: object[]) => {
+      const p = await c.ok('posts.save', {
+        channels: ['telegram'],
+        text: 'Only once',
+        media,
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'failed')
+      return p.id
+    }
+    try {
+      const ids = [await sent([]), await sent([{ id: png.id }])]
+      db.run('DROP TRIGGER full')
+      for (const id of ids) {
+        await c.ok('posts.retry', { id })
+        await waitForPost(c, id, 'published')
+      }
+    } finally {
+      db.run('DROP TRIGGER IF EXISTS full')
+      db.close()
+    }
+    const calls = up.find((x) => x.host === 'api.telegram.org')
+    expect(calls.map((x) => x.path.split('/').at(-1))).toEqual(['sendMessage', 'sendPhoto'])
+  })
+
   test('a change that is made says so, also when it cannot be written to Activity', async () => {
     const c = await signIn(s, 'full', 'No room for Activity')
     const db = serverDb(s)

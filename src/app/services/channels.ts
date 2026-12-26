@@ -454,7 +454,6 @@ const pictureLink = (inst: Instance, id: string) => {
   return v ? `picture/${id}?v=${v}` : null
 }
 
-/** What every screen needs about a channel. */
 /** What only some platforms have. Most are options of a post, by the same name there. */
 const HAS = [
   'story',
@@ -472,6 +471,7 @@ const HAS = [
   'warning',
 ] as const
 
+/** What every screen needs about a channel. */
 function summary(
   inst: Instance,
   r: Row,
