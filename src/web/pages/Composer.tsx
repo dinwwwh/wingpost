@@ -55,6 +55,7 @@ import {
   usernames,
   writeUnsent,
 } from '../unsent'
+import { HowItDid } from './HowItDid'
 import { useUploads } from './Media'
 import { Library, PostFiles } from './PostFiles'
 import { optionsOf, PostOptions } from './PostOptions'
@@ -722,6 +723,7 @@ function Editor({
               )}
             </div>
           )}
+          {post?.status === 'published' && <HowItDid post={post} />}
           {newWords && (
             <Reword
               post={post!}

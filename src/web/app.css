@@ -40,6 +40,18 @@ body.root {
 .nochs {
   overflow-wrap: anywhere;
 }
+.did {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.did li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 /* .lg is also the calendar legend's swatch: a large button has none. */
 .btn.lg::before {
   content: none;

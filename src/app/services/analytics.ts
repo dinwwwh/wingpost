@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
@@ -11,7 +11,7 @@ import { addDays, fromZoned, zoned } from '../time'
 import { readFailed, resting } from './background'
 import * as channels from './channels'
 import * as fans from './followers'
-import { channelText } from './posts'
+import { channelText, get } from './posts'
 import { tz } from './settings'
 
 /**
@@ -36,10 +36,10 @@ function ownedNow(inst: Instance) {
 
 /**
  * Numbers are fetched only when someone looks at them (Analytics, an agent), never in the
- * background: X charges for every read. Fetches the posts published since `since` whose numbers
- * are missing or no longer fresh.
+ * background: X charges for every read. Fetches the numbers of these posts that are missing or no
+ * longer fresh, and returns the channels it asked.
  */
-async function refresh(inst: Instance, since: Date, channel?: string): Promise<Set<string>> {
+async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<string>> {
   const now = inst.now()
   const rows = inst.db
     .select({
@@ -63,9 +63,8 @@ async function refresh(inst: Instance, since: Date, channel?: string): Promise<S
         eq(posts.story, false),
         // Being taken down: gone there, or about to be.
         isNull(postTargets.takedown),
-        gte(postTargets.publishedAt, since),
         isNotNull(postTargets.remoteId),
-        channel ? eq(postTargets.channelId, channel) : undefined,
+        which,
         or(
           isNull(metrics.fetchedAt),
           // Fetched while the clock ran ahead: not fresh.
@@ -172,6 +171,47 @@ async function refresh(inst: Instance, since: Date, channel?: string): Promise<S
 
 const refreshing = new WeakMap<Instance, Promise<unknown>>()
 
+/**
+ * One fetch at a time: a second look (another tab, an agent) waits, then finds the numbers fresh
+ * instead of paying X for them twice.
+ */
+function look(inst: Instance, which: SQL | undefined) {
+  const mine = (refreshing.get(inst) ?? Promise.resolve())
+    .catch(() => {}) // its caller saw its error
+    .then(() => refresh(inst, which))
+  refreshing.set(inst, mine)
+  return mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
+}
+
+/** How one post does on each channel it is out on, where there are numbers. */
+export async function ofPost(inst: Instance, id: string) {
+  get(inst, id) // an unknown one says so
+  const which = eq(postTargets.postId, id)
+  await look(inst, which)
+  const counted = new Set(channels.summaries(inst).flatMap((c) => (c.metrics ? c.id : [])))
+  return inst.db
+    .select({
+      channelId: postTargets.channelId,
+      publishedAt: postTargets.publishedAt,
+      accountId: postTargets.accountId,
+      impressions: metrics.impressions,
+      likes: metrics.likes,
+      reposts: metrics.reposts,
+      replies: metrics.replies,
+      clicks: metrics.clicks,
+    })
+    .from(postTargets)
+    .innerJoin(
+      metrics,
+      and(eq(metrics.postId, postTargets.postId), eq(metrics.channelId, postTargets.channelId)),
+    )
+    .where(and(which, eq(postTargets.status, 'published')))
+    .all()
+    .filter((r) => counted.has(r.channelId))
+    .filter(ownedNow(inst))
+    .map(({ publishedAt: _, accountId: _a, ...numbers }) => numbers)
+}
+
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** The heat map's 3-hour blocks, the whole day: night posts count too (an audience far away). */
 const BLOCKS = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
@@ -202,17 +242,16 @@ export async function report(
   const from = fromZoned(first, '00:00', zone)
   // The period before too, which the report compares with (its posts are old: fetched seldom).
   const prevFrom = fromZoned(addDays(first, -opts.days), '00:00', zone)
-  // One fetch at a time: a second look (another tab, an agent) waits, then finds the numbers
-  // fresh instead of paying X for them twice.
-  const ahead = refreshing.get(inst)
-  const mine = (ahead ?? Promise.resolve())
-    .catch(() => {}) // its caller saw its error
-    .then(() => refresh(inst, prevFrom, opts.channel))
-  refreshing.set(inst, mine)
   // The channels this look had to read: the others' numbers are fresh, so an older failure is
   // not theirs to show now.
   const [read, followers] = await Promise.all([
-    mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst)),
+    look(
+      inst,
+      and(
+        gte(postTargets.publishedAt, prevFrom),
+        opts.channel ? eq(postTargets.channelId, opts.channel) : undefined,
+      ),
+    ),
     fans.report(inst, first, opts.channel),
   ])
   const rows = inst.db

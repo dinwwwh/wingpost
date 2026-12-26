@@ -826,13 +826,15 @@ const ALL: Tool[] = [
   },
   {
     id: 'get_analytics',
-    desc: 'Read impressions and engagement: totals against the period before, by channel, by time of week, the top posts, and how many followers each channel has',
+    desc: 'Read impressions and engagement: totals against the period before, by channel, by time of week, the top posts, and how many followers each channel has. With post_id, how that post did on each channel',
     scope: 'read',
     input: z.strictObject({
       days: analytics.DAYS.optional().describe('7, 30, 90 or 365; 30 when left out'),
       channel: z.string().optional(),
+      post_id: z.string().optional().describe('A published post, from list_posts'),
     }),
     run: (inst, a) => {
+      if (a.post_id) return analytics.ofPost(inst, a.post_id)
       if (a.channel) channels.row(inst, a.channel) // an unknown id says so, not all zeros
       return analytics.report(inst, { days: a.days ?? 30, channel: a.channel })
     },
