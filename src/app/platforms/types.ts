@@ -389,7 +389,7 @@ export interface Platform {
   addAnother?: string
   /** What to allow when creating the app or password, and what to leave off. */
   permissions: Permission[]
-  /** Step-by-step: creating the app or password and getting the keys. */
+  /** Step-by-step: creating the app or password and getting the keys. Empty: there is nothing to make. */
   guide(env: GuideEnv): GuideStep[]
   /** Permission ids the platform says were granted, when it can tell. */
   granted?(ctx: PlatformCtx): string[] | undefined

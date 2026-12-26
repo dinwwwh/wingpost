@@ -46,6 +46,7 @@ import sharedPost from './drizzle/0042_shared_post.sql' with { type: 'text' }
 import hears from './drizzle/0043_hears.sql' with { type: 'text' }
 import asSent from './drizzle/0044_as_sent.sql' with { type: 'text' }
 import sentAt from './drizzle/0045_sent_at.sql' with { type: 'text' }
+import mastodonSignIn from './drizzle/0046_mastodon_sign_in.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -94,4 +95,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0043_hears', up: hears },
   { id: 'app:0044_as_sent', up: asSent },
   { id: 'app:0045_sent_at', up: sentAt },
+  { id: 'app:0046_mastodon_sign_in', up: mastodonSignIn },
 ]

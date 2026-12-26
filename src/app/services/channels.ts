@@ -739,7 +739,7 @@ export const platforms = (inst: Instance) => {
       short: p.short,
       about: p.about,
       /** Signing in takes a developer app on the platform. */
-      oauth: p.oauth,
+      ownApp: p.oauth && p.fields.some((f) => f.app),
       /** Its apps are another service's (Zernio), shared with that service's other platforms. */
       appOf: p.appOf ?? null,
       /** Null when the platform has no app keys (Bluesky, Mastodon): each account brings its own. */
@@ -988,8 +988,8 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     for (const t of touched) {
       bump(inst, t.id)
       // Facebook keeps its sign-in: its Page token still works. One that expired stays so, as new
-      // app keys don't renew it.
-      if (p.oauth) {
+      // app keys don't renew it. A sign-in on another server (Mastodon) is of no use there.
+      if (p.oauth && !ownChanged) {
         if (t.status === 'expired') continue
       }
       // Any other sign-in belongs to the keys it was made with. Zernio's is only which account to

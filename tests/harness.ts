@@ -376,13 +376,11 @@ export async function connectAll(c: Client) {
   await signInOn(c, 'facebook')
 }
 
-/** Connects the mock Mastodon account with a server address and an access token. */
+/** Connects the mock Mastodon account: its server, then signing in there. */
 export async function connectMastodon(c: Client) {
   await have(c, 'mastodon')
-  await c.ok('channels.saveKeys', {
-    id: 'mastodon',
-    keys: { server: 'social.example', token: 'masto-token' },
-  })
+  await c.ok('channels.saveKeys', { id: 'mastodon', keys: { server: 'social.example' } })
+  await signInOn(c, 'mastodon')
   return c.ok('channels.test', { id: 'mastodon' })
 }
 

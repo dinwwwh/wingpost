@@ -2784,6 +2784,13 @@ textarea,
   font-weight: 400;
 }
 
+/* An account with nothing to make by hand first (Mastodon). */
+.cd-direct {
+  display: grid;
+  gap: 14px;
+  padding: 18px 0;
+}
+
 /* No impressions to show: the tables go without them and the rate. */
 .an-few .chrow > :nth-child(3),
 .an-few .chrow > :nth-child(4),

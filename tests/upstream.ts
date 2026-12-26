@@ -206,7 +206,8 @@ export function startUpstream() {
     fbDeclined: [] as string[], // permissions the user unticked in the Facebook dialog
     fbPostTime: new Date().toISOString(),
     xMedia: {} as Record<string, any>,
-    // Mastodon (server social.example, token masto-token)
+    // Mastodon (server social.example, sign-in code good-code; work-code is a second account)
+    mastoApp: undefined as any, // the app last made there
     followers: 1200, // of every account
     people: ['Ana', 'Anatole'], // found by any words
     mastoScopes: undefined as string[] | undefined, // what the token has; the server says nothing if unset
@@ -1152,6 +1153,20 @@ export function startUpstream() {
           return new Response('<title>Ana (@ana@social.example)</title>', {
             headers: { 'content-type': 'text/html' },
           })
+        if (p === '/api/v1/apps' && req.method === 'POST') {
+          state.mastoApp = body
+          return json({ id: '7', client_id: 'masto-app', client_secret: 'masto-secret' })
+        }
+        if (p === '/oauth/token') {
+          const token = { 'good-code': 'masto-token', 'work-code': 'masto-token-2' }[
+            body?.code as string
+          ]
+          return token &&
+            body.client_secret === 'masto-secret' &&
+            body.redirect_uri === state.mastoApp?.redirect_uris
+            ? json({ access_token: token, scope: state.mastoApp.scopes })
+            : json({ error: 'invalid_grant', error_description: 'The code is not valid.' }, 400)
+        }
         // masto-token-2 is a second account on the same server.
         const auth = req.headers.get('authorization')
         if (auth !== 'Bearer masto-token' && auth !== 'Bearer masto-token-2')

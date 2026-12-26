@@ -1,3 +1,4 @@
+import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import { cut, firstLink, mastodonPost, withMention } from './count'
 import { languageOf } from './language'
@@ -20,14 +21,23 @@ import {
   type RemoteReply,
   REPLY_PAGES,
   SetupError,
+  signInRefused,
   votesOf,
 } from './types'
 
 /**
- * What test() keeps: who the token posts as and the scopes it has (Mastodon 4.3+ says), and
+ * The sign-in: its access token (it does not run out), who it posts as and the scopes it has, and
  * `oneByOne` once the server turns out to have no batch lookup of posts (before 4.3).
  */
-type Token = { id: string; acct: string; scopes?: string[]; oneByOne?: boolean }
+type Token = {
+  access: string
+  id?: string
+  acct?: string
+  scopes?: string[]
+  oneByOne?: boolean
+}
+/** The app made on the server for one sign-in, until the person is back from it. */
+type App = { state: string; id: string; secret: string }
 const tokenOf = (ctx: PlatformCtx) => ctx.token as Token | undefined
 
 /** The server address as https://host, from "mastodon.social" or a pasted link. */
@@ -41,16 +51,26 @@ function server(ctx: PlatformCtx): URL {
   return u
 }
 
-/** Calls the Mastodon API and returns the answer's body. */
+const notMastodon = (ctx: PlatformCtx) =>
+  new SetupError(`${server(ctx).host} is not a Mastodon server. Check its address.`)
+
+/** Calls the Mastodon API and returns the answer's body. `open`: a call made before there is a sign-in. */
 async function api(
   ctx: PlatformCtx,
   path: string,
-  opts: { json?: unknown; form?: FormData; key?: string; what?: string; method?: string } = {},
+  opts: {
+    json?: unknown
+    form?: FormData
+    key?: string
+    what?: string
+    method?: string
+    open?: boolean
+  } = {},
 ): Promise<any> {
-  const token = (ctx.keys.token ?? '').trim()
-  if (!token) throw new SetupError('Add your Mastodon access token')
+  const token = tokenOf(ctx)?.access
+  if (!token && !opts.open) throw new SetupError('Connect your Mastodon account first')
   const what = opts.what ?? 'Mastodon'
-  const headers: Record<string, string> = { authorization: `Bearer ${token}` }
+  const headers: Record<string, string> = opts.open ? {} : { authorization: `Bearer ${token}` }
   if (opts.json !== undefined) headers['content-type'] = 'application/json'
   // Mastodon keeps a create's answer for an hour under this key: sending it again posts nothing new.
   if (opts.key) headers['idempotency-key'] = opts.key
@@ -59,11 +79,11 @@ async function api(
     headers,
     body: opts.form ?? (opts.json === undefined ? undefined : JSON.stringify(opts.json)),
   })
-  if (res.status === 401)
-    throw new AuthExpiredError('Mastodon rejected the access token. Paste a new one.')
+  if (res.status === 401 && !opts.open)
+    throw new AuthExpiredError('Mastodon ended this sign-in. Reconnect the channel.')
   if (res.status === 403 && String((await peekJson(res))?.error).includes('scope'))
     throw new ApiError(
-      `${what} failed: the access token is missing a scope. Tick the scopes in the guide, then paste the new token.`,
+      `${what} failed: ${BRAND.name} was not allowed this. Reconnect the channel to allow it.`,
       403,
     )
   // A limit says when it resets, as a date.
@@ -135,11 +155,8 @@ export const mastodon: Platform = {
   // The default; test() reads the server's own. Links count as 23, and @name@server as @name.
   limit: 500,
   about: 'Post to your Mastodon account on any server.',
-  hint: 'No review needed. Create an application in your Mastodon settings and copy its access token.',
-  fields: [
-    { key: 'server', label: 'Server', placeholder: 'mastodon.social', secret: false },
-    { key: 'token', label: 'Access token', secret: true },
-  ],
+  hint: 'Type the server your account is on, then sign in there.',
+  fields: [{ key: 'server', label: 'Server', placeholder: 'mastodon.social', secret: false }],
   permissions: [
     {
       id: 'write:statuses',
@@ -162,7 +179,7 @@ export const mastodon: Platform = {
     {
       id: 'read:accounts',
       label: 'read:accounts',
-      why: 'Check the token, show which account it posts as, and find people to mention.',
+      why: 'Show which account it posts as, and find people to mention.',
       need: 'required',
     },
     {
@@ -179,34 +196,14 @@ export const mastodon: Platform = {
       need: 'optional',
       feature: 'analytics',
     },
-    {
-      id: 'broad',
-      label: 'read, write, follow, push and admin',
-      why: 'They allow far more than Wingpost needs. Leave them unticked.',
-      need: 'no',
-    },
   ],
-  guide: ({ scopes }) => [
-    {
-      title: 'Create an application',
-      text: 'On your Mastodon server, open Preferences, then Development, then New application. Any name works:',
-      copy: { label: 'Application name', value: 'Wingpost' },
-    },
-    {
-      title: 'Choose the scopes',
-      text: `Untick any scope that is ticked, then tick only these: ${scopes.join(', ')}. Optional ones follow the switches in Wingpost. Leave the redirect URI as it is, then submit.`,
-      perms: true,
-    },
-    {
-      title: 'Copy the access token',
-      text: 'Open the new application and copy Your access token. Paste it with your server under Paste your keys.',
-    },
-  ],
+  // Wingpost makes its own app on the server, so there is nothing to set up by hand.
+  guide: () => [],
   granted(ctx) {
     const scopes = tokenOf(ctx)?.scopes
     return scopes && this.permissions.map((p) => p.id).filter((id) => covers(scopes, id))
   },
-  oauth: false,
+  oauth: true,
   threads: 'replies',
   poll: { options: 4, option: 50 },
   covers: true,
@@ -227,11 +224,9 @@ export const mastodon: Platform = {
     let keepLimits = false
     const [me, app, site] = await Promise.all([
       api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }).catch((e) => {
-        throw e instanceof ApiError && e.status === 404
-          ? new SetupError(`${server(ctx).host} is not a Mastodon server. Check its address.`)
-          : e
+        throw e instanceof ApiError && e.status === 404 ? notMastodon(ctx) : e
       }),
-      // Mastodon 4.3+ says which scopes the token has; older servers do not.
+      // Mastodon 4.3+ says which scopes the sign-in has; older servers only as it was made.
       api(ctx, '/api/v1/apps/verify_credentials').catch(() => null),
       // Some servers allow longer posts, or more or larger files. Only an older server has no such page: one
       // briefly down keeps the limits saved before.
@@ -242,9 +237,14 @@ export const mastodon: Platform = {
     ])
     const n = (x: unknown) => (Number.isInteger(x) && (x as number) > 0 ? (x as number) : undefined)
     const files = site?.configuration?.media_attachments
-    const scopes = Array.isArray(app?.scopes) ? (app.scopes as string[]) : undefined
+    const scopes = Array.isArray(app?.scopes) ? (app.scopes as string[]) : tokenOf(ctx)?.scopes
     must(me.id, 'Mastodon sign-in')
-    ctx.saveToken({ id: me.id, acct: me.acct, scopes } satisfies Token)
+    ctx.saveToken({
+      access: tokenOf(ctx)!.access,
+      id: me.id,
+      acct: me.acct,
+      scopes,
+    } satisfies Token)
     // Your own account's acct is the bare name: add the server.
     return {
       // An id is only unique on its own server.
@@ -262,6 +262,59 @@ export const mastodon: Platform = {
         maxVideoPixels: n(files?.video_matrix_limit),
       },
     }
+  },
+
+  /** Makes an app on the person's server, which then asks them to let it in. */
+  async authorize(ctx, redirectUri, state) {
+    const scope = ctx.scopes.join(' ')
+    const app = await api(ctx, '/api/v1/apps', {
+      open: true,
+      what: 'Mastodon sign-in',
+      json: {
+        client_name: BRAND.name,
+        redirect_uris: redirectUri,
+        scopes: scope,
+        website: BRAND.site,
+      },
+    }).catch((e) => {
+      throw e instanceof ApiError && [404, 405].includes(e.status) ? notMastodon(ctx) : e
+    })
+    if (!app.client_id || !app.client_secret) throw notMastodon(ctx)
+    ctx.memo.set({ state, id: app.client_id, secret: app.client_secret } satisfies App)
+    const u = new URL('/oauth/authorize', server(ctx).origin)
+    u.search = new URLSearchParams({
+      response_type: 'code',
+      client_id: app.client_id,
+      redirect_uri: redirectUri,
+      scope,
+      state,
+    }).toString()
+    return u.toString()
+  },
+
+  async callback(ctx, params, redirectUri) {
+    signInRefused(params, 'Mastodon')
+    const app = ctx.memo.get<Partial<App>>()
+    // Connect was pressed again since, in another tab: only the last one counts.
+    if (!app?.state || app.state !== params.get('state'))
+      throw new Error(
+        'This sign-in was started again since. Finish the newer one, or connect again.',
+      )
+    const got = await api(ctx, '/oauth/token', {
+      open: true,
+      what: 'Mastodon sign-in',
+      json: {
+        grant_type: 'authorization_code',
+        code: params.get('code'),
+        client_id: app.id,
+        client_secret: app.secret,
+        redirect_uri: redirectUri,
+      },
+    })
+    const access: string = must(got.access_token, 'Mastodon sign-in')
+    ctx.memo.set({}) // used up
+    ctx.saveToken({ access, scopes: got.scope?.split(' ') } satisfies Token)
+    return this.test(ctx)
   },
 
   async publish(ctx, parts, progress) {

@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path'
 import { version } from '../package.json'
 import {
   BIN,
+  connectMastodon,
   mcpClient,
   mp4,
   photo,
@@ -176,6 +177,32 @@ describe('upgrading', () => {
       { name: 'channel:x:token', value: expect.stringContaining('"username":"me_x"') },
     ])
     after.close()
+  })
+
+  test('a Mastodon account whose access token was pasted stays connected', async () => {
+    const up = startUpstream()
+    const first = await startServer({ upstream: up.url })
+    await connectMastodon(await signIn(first))
+    await first.stop()
+    // As the version before kept it: the token beside the server, not in the sign-in.
+    const db = new Database(join(first.dataDir, 'wingpost.sqlite'))
+    db.exec(`UPDATE secrets SET value = json_set(value, '$.token', 'masto-token') WHERE name = 'channel:mastodon:keys';
+             UPDATE secrets SET value = json_remove(value, '$.access') WHERE name = 'channel:mastodon:token';
+             DELETE FROM _migrations WHERE id = 'app:0046_mastodon_sign_in'`)
+    db.close()
+    const s = await startServer({ dataDir: first.dataDir, upstream: up.url })
+    try {
+      const c = await signIn(s)
+      expect((await c.ok<any[]>('channels.list'))[0]).toMatchObject({
+        status: 'ok',
+        connected: true,
+      })
+      const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Hi', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
   })
 
   test('an old data folder upgrades in place, keeps its data and a copy from before', async () => {

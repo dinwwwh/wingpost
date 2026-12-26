@@ -355,7 +355,7 @@ describe('settings and setup', () => {
     }
   })
 
-  test('a Mastodon account saved with Enter and a stray space stays saved; a revoked token asks for a new one; removing it says where its posts went', async () => {
+  test('a Mastodon account connects with Enter; an ended sign-in asks to reconnect; removing it says where its posts went', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     try {
@@ -365,18 +365,26 @@ describe('settings and setup', () => {
       await page.goto(`${fresh.base}settings/channels?ch=mastodon`)
       await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
       await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      // Mastodon's own page, where the person lets Wingpost in.
+      await page.route('https://social.example/oauth/authorize?*', (r) => {
+        const q = new URL(r.request().url()).searchParams
+        const to = `${q.get('redirect_uri')}?code=good-code&state=${q.get('state')}`
+        return r.fulfill({ status: 302, headers: { location: to } })
+      })
+      const shown = page.getByRole('button', { name: 'Connect Mastodon' })
+      expect(await shown.isDisabled()).toBe(true)
       await page.getByLabel('Server').fill('social.example ')
-      // Enter saves and tests, as in every other form.
-      await page.getByLabel('Access token').fill('masto-token')
-      await page.getByLabel('Access token').press('Enter')
+      await shot(page, 'mastodon-new')
+      // Enter connects, as it saves every other form.
+      await page.getByLabel('Server').press('Enter')
       await see(page.locator('.tnote-ok'), 'Connected as')
-      // Saved as typed, less the space: nothing asks for the token again.
       await see(page.getByRole('button', { name: 'Test connection' }))
-      expect(await page.getByLabel('Access token').getAttribute('placeholder')).not.toBe(
-        'Paste it again',
-      )
+      await shot(page, 'mastodon-connected')
+      // Another server needs its own sign-in.
+      await page.getByLabel('Server').fill('other.example')
+      await see(shown)
+      await page.reload()
 
-      // The token is revoked: no sign-in can fix that, a new token can.
       up.fail['social.example/api/v1/statuses'] = {
         status: 401,
         method: 'POST',
@@ -386,9 +394,10 @@ describe('settings and setup', () => {
       const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Hi', action: 'now' })
       await waitForPost(c, p.id, 'failed')
       await page.reload()
-      await see(page.locator('.fail-box'), 'Mastodon rejected the access token. Paste a new one.')
-      await see(page.locator('.fail-box'), 'Posts will fail until you save new keys below.')
-      expect(await page.locator('.fail-box').getByRole('button').count()).toBe(0)
+      await see(page.locator('.fail-box'), 'Mastodon ended this sign-in. Reconnect the channel.')
+      await page.locator('.fail-box').getByRole('button', { name: 'Reconnect Mastodon' }).click()
+      await see(page.locator('.tnote-ok'), 'Connected as')
+      expect(await page.locator('.fail-box').count()).toBe(0)
 
       await page.getByRole('button', { name: 'Remove account' }).click()
       await page.getByRole('button', { name: 'Remove Mastodon' }).click()
