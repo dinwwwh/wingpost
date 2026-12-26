@@ -211,57 +211,67 @@ describe('connecting a channel', () => {
     expect(x.permissions.every((p: any) => p.granted !== false)).toBe(true)
   })
 
-  test('Mastodon connects with a server and an access token, never shown again', async () => {
+  test('Mastodon connects by typing your server and signing in there, with nothing to make by hand', async () => {
     const c = await signIn(s)
     await c.ok('channels.add', { platform: 'mastodon' })
-    await c.ok('channels.saveKeys', {
-      id: 'mastodon',
-      keys: { server: 'http://social.example', token: 'masto-token' },
-    })
-    expect((await c.ok('channels.test', { id: 'mastodon' })).error).toBe(
-      'The Mastodon server should look like mastodon.social',
-    )
+    const connect = () => c.err('channels.connect', { id: 'mastodon' })
+    const move = (server: string) => c.ok('channels.saveKeys', { id: 'mastodon', keys: { server } })
+    expect(await connect()).toBe('400 Add the Mastodon keys first')
+    await move('http://social.example')
+    expect(await connect()).toBe('400 The Mastodon server should look like mastodon.social')
     // A website of another kind answers with its own "not found" page.
-    await c.ok('channels.saveKeys', {
-      id: 'mastodon',
-      keys: { server: 'my-blog.example', token: 'masto-token' },
-    })
-    up.fail['my-blog.example/api/v1/accounts/verify_credentials'] = {
+    await move('my-blog.example')
+    up.fail['my-blog.example/api/v1/apps'] = {
       status: 404,
       body: '<html><title>Page not found</title></html>',
     }
-    expect((await c.ok('channels.test', { id: 'mastodon' })).error).toBe(
-      'my-blog.example is not a Mastodon server. Check its address.',
-    )
-    await c.ok('channels.saveKeys', {
-      id: 'mastodon',
-      keys: { server: 'https://social.example/', token: 'wrong' },
-    })
-    expect((await c.ok('channels.test', { id: 'mastodon' })).error).toBe(
-      'Mastodon rejected the access token. Paste a new one.',
-    )
+    expect(await connect()).toBe('400 my-blog.example is not a Mastodon server. Check its address.')
     // A full handle names the server too.
-    await c.ok('channels.saveKeys', {
-      id: 'mastodon',
-      keys: { server: '@me@social.example', token: 'masto-token' },
+    await move('@me@social.example')
+    const start = async () => new URL((await c.ok('channels.connect', { id: 'mastodon' })).url)
+    const auth = await start()
+    expect(auth.origin + auth.pathname).toBe('https://social.example/oauth/authorize')
+    expect(Object.fromEntries(auth.searchParams)).toMatchObject({
+      client_id: 'masto-app',
+      redirect_uri: `${s.base}oauth/mastodon/callback`,
+      scope:
+        'write:statuses write:media write:favourites read:accounts read:notifications read:statuses',
     })
+    expect(up.state.mastoApp).toMatchObject({ client_name: 'Wingpost' })
+    const back = async (from: URL, query: string) => {
+      const state = from.searchParams.get('state')
+      const r = await c.fetch(`oauth/mastodon/callback?${query}&state=${state}`, {
+        redirect: 'manual',
+      })
+      return decodeURIComponent(r.headers.get('location')!)
+    }
+    // Pressed again in another tab: each page can be finished.
+    const again = await start()
+    expect(await back(again, 'error=access_denied')).toContain('Mastodon sign-in was cancelled.')
+    expect(await back(await start(), 'code=bad-code')).toContain('The code is not valid.')
+    // The server was changed meanwhile: it is not handed what the first one gave.
+    const late = await start()
+    await move('other.example')
+    up.clear()
+    expect(await back(late, 'code=good-code')).toContain(
+      'The server was changed during this sign-in.',
+    )
+    expect(up.find((x) => x.path === '/oauth/token')).toEqual([])
+    await move('@me@social.example')
+    expect(await back(auth, 'code=good-code')).toContain('connected=1')
     const r = await c.ok('channels.test', { id: 'mastodon' })
     expect(r).toMatchObject({
       ok: true,
       account: { name: 'Me on Mastodon', handle: '@me@social.example' },
+      channel: { connected: true, status: 'ok' },
     })
     // An account id is unique only on its own server.
     expect(r.channel.accountId).toBe('101@social.example')
-    const token = r.channel.fields.find((f: any) => f.key === 'token')
-    expect(token).toMatchObject({ set: true, value: null })
-    expect(JSON.stringify(await c.ok('channels.list'))).not.toContain('masto-token')
-    // The guide lists the scopes to tick: inbox and analytics ones only while they are on.
-    const step = (ch: any) => ch.guide.find((g: any) => g.perms).text
-    expect(step(r.channel)).toContain(
-      'write:statuses, write:media, write:favourites, read:accounts, read:notifications, read:statuses',
-    )
+    const all = JSON.stringify(await c.ok('channels.list'))
+    for (const secret of ['masto-token', 'masto-secret']) expect(all).not.toContain(secret)
+    // It asks for the inbox and analytics scopes only while they are on.
     const off = await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: false })
-    expect(step(off)).not.toContain('read:notifications')
+    expect((await start()).searchParams.get('scope')).not.toContain('read:notifications')
     // With the inbox off there is no reply check to set, and the Inbox does not wait for replies.
     const replies = async () =>
       (await c.ok('state')).channels.find((x: any) => x.id === 'mastodon').replies
@@ -270,16 +280,20 @@ describe('connecting a channel', () => {
     const on = await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: true })
     expect(on.inbox).not.toBeNull()
     expect(await replies()).toBe(true)
-    // Moving to another server drops the token, which belongs to the old one.
+    // Moving to another server drops the sign-in, which belongs to the old one.
     const moved = await c.ok('channels.saveKeys', {
       id: 'mastodon',
       keys: { server: 'other.example' },
     })
-    expect(moved.fields.find((f: any) => f.key === 'token').set).toBe(false)
+    expect(moved).toMatchObject({ connected: false, status: 'need' })
+    expect(await back(await start(), 'code=good-code')).toContain('connected=1')
+    expect((await c.ok('channels.test', { id: 'mastodon' })).channel.accountId).toBe(
+      '101@other.example',
+    )
     await connectMastodon(c)
   })
 
-  test('a Mastodon token without the inbox or analytics scopes leaves those off', async () => {
+  test('a Mastodon sign-in without the inbox or analytics scopes leaves those off', async () => {
     const c = await signIn(s)
     up.state.mastoScopes = ['write:statuses', 'write:media', 'read:accounts']
     const r = await connectMastodon(c)
@@ -292,7 +306,6 @@ describe('connecting a channel', () => {
       'read:accounts': true,
       'read:notifications': false,
       'read:statuses': false,
-      'broad': null,
     })
     // The inbox was not granted: no reply check to set.
     expect(r.channel.inbox).toBeNull()
@@ -306,7 +319,7 @@ describe('connecting a channel', () => {
     up.clear()
     await c.ok('inbox.sync')
     expect(up.find((x) => x.host === 'social.example')).toHaveLength(0)
-    // A token with the broad read scope covers both.
+    // The broad read scope covers both.
     up.state.mastoScopes = ['read', 'write:statuses', 'write:media']
     const all = await c.ok('channels.test', { id: 'mastodon' })
     expect(all.channel.permissions.every((p: any) => p.granted !== false)).toBe(true)
@@ -1503,16 +1516,16 @@ describe('connecting a channel', () => {
 
   test('a key a platform repeats in its error is not shown or logged', async () => {
     const c = await signIn(s)
-    const { id } = await c.ok('channels.add', { platform: 'mastodon' })
+    const { id } = await c.ok('channels.add', { platform: 'zernio-x' })
     const token = 'ZCq7Yw3Rk9TnB2vLx8Hd5Fs1Jm4Pg6Aa0Ee-Uu_o'
-    await c.ok('channels.saveKeys', { id, keys: { server: 'social.example', token } })
-    up.fail['/api/v1/accounts/verify_credentials'] = {
+    await c.ok('channels.saveKeys', { id, keys: { apiKey: token } })
+    up.fail['api.zernio.com/v2/'] = {
       status: 400,
-      body: { error: `Malformed access token ${token} (see docs.joinmastodon.org)` },
+      body: { error: `Malformed API key ${token} (see docs.zernio.com)` },
       times: 1,
     }
-    expect((await c.ok('channels.test', { id })).error).toBe(
-      'Mastodon sign-in failed (400): Malformed access token … (see docs.joinmastodon.org)',
+    expect((await c.ok('channels.test', { id })).error).toContain(
+      'Malformed API key … (see docs.zernio.com)',
     )
     expect(readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')).not.toContain(token)
     await c.ok('channels.remove', { id })

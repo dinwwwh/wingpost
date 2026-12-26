@@ -162,8 +162,8 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   // A heading comes with its platforms, not before they have loaded.
   const ways = (
     [
-      ['Quick to connect', all.filter((x) => !x.oauth && !x.appOf)],
-      ['With a developer app of your own (each has a guide)', all.filter((x) => x.oauth)],
+      ['Quick to connect', all.filter((x) => !x.ownApp && !x.appOf)],
+      ['With a developer app of your own (each has a guide)', all.filter((x) => x.ownApp)],
       [
         'Without a developer app: through Zernio, a paid service, with one API key',
         all.filter((x) => x.appOf),
@@ -283,7 +283,10 @@ function Detail({
   const changed = c.fields.filter((f) => vals[f.key] !== base[f.key])
   const dirty = changed.length > 0
   const own = c.fields.filter((f) => !f.app)
-  const needsOAuth = c.oauth && !c.connected
+  // A sign-in is for the server it was made on (Mastodon): another one asks again.
+  const needsOAuth = c.oauth && (!c.connected || own.some((f) => changed.includes(f)))
+  // Nothing to make by hand first: the fields and Connect are all there is.
+  const direct = !c.guide.length
   const appFields = c.fields.filter((f) => f.app)
   // Where the keys are made, without going through the guide.
   const link = c.guide.find((g) => g.link)?.link
@@ -320,10 +323,74 @@ function Detail({
   const label = busy
     ? 'Testing…'
     : needsOAuth
-      ? `Save and connect ${c.platformName}`
+      ? `${direct ? 'Connect' : 'Save and connect'} ${c.platformName}`
       : dirty
         ? 'Save and test'
         : 'Test connection'
+  const fields = (
+    <div className="fields">
+      {[...appFields, ...own].map((f) => (
+        <label key={f.key} className="field">
+          <span className="flabel">{f.label}</span>
+          <input
+            className="input mono"
+            type={f.secret ? 'password' : 'text'}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            disabled={!canFull}
+            value={vals[f.key] ?? ''}
+            placeholder={
+              f.secret && saved(f)
+                ? 'Saved. Paste to replace'
+                : f.secret && f.set
+                  ? 'Paste it again'
+                  : f.placeholder
+            }
+            onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))}
+            // Enter saves and tests, as Enter saves every other form.
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !missing) void run()
+            }}
+          />
+        </label>
+      ))}
+    </div>
+  )
+  const testRow = (
+    <div className="test-row">
+      <button
+        type="button"
+        className={!missing && c.status !== 'ok' ? 'btn primary' : 'btn'}
+        // Not disabled while busy: focus would drop to the top of the page.
+        disabled={!canFull || missing}
+        aria-disabled={busy}
+        aria-busy={busy}
+        onClick={run}
+      >
+        {label}
+      </button>
+      {/* Said as it changes, for a screen reader. */}
+      <span role="status" className="tnote-live">
+        {note && !busy && (
+          <span className={note.ok ? 'tnote tnote-ok' : 'tnote tnote-err'}>
+            {note.ok && <Icon n="check" />}
+            {note.text}
+          </span>
+        )}
+      </span>
+      {c.connected && canFull && (
+        <ConfirmButton
+          className="ghost danger"
+          again="Click again to disconnect"
+          onConfirm={() => void disconnect()}
+        >
+          Disconnect
+        </ConfirmButton>
+      )}
+    </div>
+  )
   return (
     <div className="chan-detail" ref={box}>
       <div className="cd-head">
@@ -392,7 +459,15 @@ function Detail({
           )}
         </div>
       )}
-      {c.enabled && (
+      {c.enabled && direct && (
+        <div className="cd-direct">
+          <p className="muted small">{c.hint}</p>
+          {fields}
+          {testRow}
+          <Perms c={c} onReconnect={reconnect} />
+        </div>
+      )}
+      {c.enabled && !direct && (
         <div className="steps">
           <div className="stp">
             <span className="stp-n">1</span>
@@ -440,35 +515,7 @@ function Detail({
                       : 'The app keys are shared by every account you add on this app.'}
                 </p>
               )}
-              <div className="fields">
-                {[...appFields, ...own].map((f) => (
-                  <label key={f.key} className="field">
-                    <span className="flabel">{f.label}</span>
-                    <input
-                      className="input mono"
-                      type={f.secret ? 'password' : 'text'}
-                      autoComplete="off"
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      disabled={!canFull}
-                      value={vals[f.key] ?? ''}
-                      placeholder={
-                        f.secret && saved(f)
-                          ? 'Saved. Paste to replace'
-                          : f.secret && f.set
-                            ? 'Paste it again'
-                            : f.placeholder
-                      }
-                      onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))}
-                      // Enter saves and tests, as Enter saves every other form.
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !missing) void run()
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
+              {fields}
               {c.keysUpdatedAt && (
                 <p className="muted small">
                   Saved secrets can't be viewed again, only replaced. Last replaced{' '}
@@ -483,37 +530,7 @@ function Detail({
               <div className="stp-t">
                 {needsOAuth ? `Connect ${c.platformName}` : 'Test the connection'}
               </div>
-              <div className="test-row">
-                <button
-                  type="button"
-                  className={!missing && c.status !== 'ok' ? 'btn primary' : 'btn'}
-                  // Not disabled while busy: focus would drop to the top of the page.
-                  disabled={!canFull || missing}
-                  aria-disabled={busy}
-                  aria-busy={busy}
-                  onClick={run}
-                >
-                  {label}
-                </button>
-                {/* Said as it changes, for a screen reader. */}
-                <span role="status" className="tnote-live">
-                  {note && !busy && (
-                    <span className={note.ok ? 'tnote tnote-ok' : 'tnote tnote-err'}>
-                      {note.ok && <Icon n="check" />}
-                      {note.text}
-                    </span>
-                  )}
-                </span>
-                {c.connected && canFull && (
-                  <ConfirmButton
-                    className="ghost danger"
-                    again="Click again to disconnect"
-                    onConfirm={() => void disconnect()}
-                  >
-                    Disconnect
-                  </ConfirmButton>
-                )}
-              </div>
+              {testRow}
               {c.connected && c.longer && <p className="muted small">{c.longer}</p>}
             </div>
           </div>

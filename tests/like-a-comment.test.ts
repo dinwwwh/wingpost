@@ -70,7 +70,7 @@ describe('like a comment', () => {
     ])
   })
 
-  test('on Mastodon, an access token that may not like says which scopes to tick', async () => {
+  test('on Mastodon, a sign-in that may not like says to reconnect, which asks for it', async () => {
     up.state.mastoScopes = ['read', 'write:statuses', 'write:media']
     await connectMastodon(c)
     up.state.mastoNotifications = [
@@ -84,10 +84,10 @@ describe('like a comment', () => {
     ]
     const [{ id }] = (await from('Mia')).messages
     expect(await c.err('inbox.like', { id, on: true })).toBe(
-      '400 Mastodon like failed: the access token is missing a scope. Tick the scopes in the guide, then paste the new token.',
+      '400 Mastodon like failed: Wingpost was not allowed this. Reconnect the channel to allow it.',
     )
-    const guide = (await c.ok('channels.list')).find((x: any) => x.id === 'mastodon').guide
-    expect(guide.find((g: any) => g.perms).text).toContain('write:favourites')
+    const { url } = await c.ok('channels.connect', { id: 'mastodon' })
+    expect(new URL(url).searchParams.get('scope')).toContain('write:favourites')
     up.state.mastoScopes.push('write:favourites')
     up.clear()
     await c.ok('inbox.like', { id, on: true })

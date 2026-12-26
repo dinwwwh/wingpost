@@ -739,7 +739,7 @@ export const platforms = (inst: Instance) => {
       short: p.short,
       about: p.about,
       /** Signing in takes a developer app on the platform. */
-      oauth: p.oauth,
+      ownApp: p.oauth && p.fields.some((f) => f.app),
       /** Its apps are another service's (Zernio), shared with that service's other platforms. */
       appOf: p.appOf ?? null,
       /** Null when the platform has no app keys (Bluesky, Mastodon): each account brings its own. */
@@ -988,14 +988,18 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     for (const t of touched) {
       bump(inst, t.id)
       // Facebook keeps its sign-in: its Page token still works. One that expired stays so, as new
-      // app keys don't renew it.
-      if (p.oauth) {
+      // app keys don't renew it. A sign-in on another server (Mastodon) is of no use there.
+      if (p.oauth && !ownChanged) {
         if (t.status === 'expired') continue
       }
       // Any other sign-in belongs to the keys it was made with. Zernio's is only which account to
       // post as: it stays, so the other channels on the key keep posting.
       else if (!p.appOf) inst.secrets.delete(tokenName(t.id))
-      setStatus(inst, t.id, 'ready', { lastError: null })
+      setStatus(inst, t.id, 'ready', {
+        lastError: null,
+        // The account on the server before is not the one that signs in next.
+        ...(p.oauth && ownChanged && { accountName: null, accountHandle: null }),
+      })
     }
   })
   return { channel: describe(inst, id), changes }
@@ -1119,7 +1123,8 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   const state = newToken()
   // The platform takes the code back only with the same address, even if the public URL moves.
   const back = callbackUrl(inst, p.id)
-  const url = await told(ctx, p.authorize(ctx, back, state))
+  const to = await told(ctx, p.authorize(ctx, back, state))
+  const { url, keep } = typeof to === 'string' ? { url: to } : to
   const now = inst.now().getTime()
   // Sign-ins started and never finished: gone once expired, not kept forever.
   inst.db
@@ -1137,6 +1142,7 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
     exp: now + 15 * 60_000,
     scopes: ctx.scopes,
     back,
+    keep,
   })
   return url
 }
@@ -1148,9 +1154,13 @@ export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
   inst.settings.get<{ id: string } | null>(oauthKey(params), null)?.id
 
 export async function finishOAuth(inst: Instance, platformId: string, params: URLSearchParams) {
-  const saved = inst.settings.take<{ id: string; exp: number; scopes?: string[]; back?: string }>(
-    oauthKey(params),
-  )
+  const saved = inst.settings.take<{
+    id: string
+    exp: number
+    scopes?: string[]
+    back?: string
+    keep?: unknown
+  }>(oauthKey(params))
   const r = saved && find(inst, saved.id)
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
@@ -1162,7 +1172,7 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
     const was = ctx.token
     let acc: Account
     try {
-      acc = await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id))
+      acc = await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id), saved.keep)
     } catch (e) {
       // Signed in, but whose it is could not be read: the sign-in before may have ended with it.
       if (p.oneSignIn && was && ctx.token !== was && !outdated(inst, ctx))

@@ -3100,10 +3100,8 @@ describe('Mastodon', () => {
 
   test('a message that reaches two of your accounts is a conversation on each', async () => {
     const two = await c.ok('channels.add', { platform: 'mastodon' })
-    await c.ok('channels.saveKeys', {
-      id: two.id,
-      keys: { server: 'social.example', token: 'masto-token-2' },
-    })
+    await c.ok('channels.saveKeys', { id: two.id, keys: { server: 'social.example' } })
+    await signInOn(c, two.id, 'mastodon', 'work-code')
     expect((await c.ok('channels.test', { id: two.id })).ok).toBe(true)
     const cy = { id: '13', username: 'cy', acct: 'cy@other.example', display_name: 'Cy' }
     up.state.mastoNotifications = [
@@ -3159,10 +3157,8 @@ test('an account removed while its replies are being fetched leaves nothing behi
     const c2 = await signIn(s2, 'full', 'Laptop')
     await connectMastodon(c2)
     const b = await c2.ok('channels.add', { platform: 'mastodon' })
-    await c2.ok('channels.saveKeys', {
-      id: b.id,
-      keys: { server: 'social.example', token: 'masto-token-2' },
-    })
+    await c2.ok('channels.saveKeys', { id: b.id, keys: { server: 'social.example' } })
+    await signInOn(c2, b.id, 'mastodon', 'work-code')
     expect((await c2.ok('channels.test', { id: b.id })).ok).toBe(true)
     up2.state.mastoNotifications = [
       {
@@ -3327,10 +3323,8 @@ describe('answering who is on screen', () => {
     }
     const sync = c.call('inbox.sync')
     await until(async () => up.find((x) => x.path === '/api/v1/notifications').length > 0)
-    await c.ok('channels.saveKeys', {
-      id: 'mastodon',
-      keys: { server: 'social.example', token: 'masto-token-2' },
-    })
+    await c.ok('channels.disconnect', { id: 'mastodon' })
+    await signInOn(c, 'mastodon', 'mastodon', 'work-code')
     expect((await c.ok('channels.test', { id: 'mastodon' })).account.handle).toContain('work')
     expect((await sync).status).toBe(200)
     // A reply the new account got an hour ago arrives with its first check.
