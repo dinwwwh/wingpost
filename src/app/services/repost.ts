@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 
+import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { PermanentError, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
@@ -7,7 +8,7 @@ import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../plat
 import { posts, postTargets } from '../schema'
 import { snip } from './audit'
 import * as channels from './channels'
-import { missed } from './posts'
+import { get, missed } from './posts'
 import { notify } from './push'
 
 export type ToRepost = { postId: string; channelId: string }
@@ -83,4 +84,12 @@ export function repostFailed(inst: Instance, to: ToRepost, why: string) {
     url: inst.url(`?post=${to.postId}`),
     tag: `repost-${to.postId}`,
   }).catch(() => {})
+}
+
+/** A post that is out is not reposted after all. */
+export function cancelRepost(inst: Instance, actor: Actor, id: string) {
+  const post = get(inst, id)
+  if (!post.repost) return
+  inst.db.update(posts).set({ repost: null, updatedAt: inst.now() }).where(eq(posts.id, id)).run()
+  inst.audit.add(actor, 'post.repost.off', `Took the repost off “${snip(post.text)}”`, id)
 }

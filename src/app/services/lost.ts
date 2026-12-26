@@ -188,7 +188,8 @@ function takeOver(inst: Instance, replaced: string) {
       // Changed since the backup: before it went out, or there afterwards.
       db.run(`
         UPDATE posts
-        SET text = o.text, thread = o.thread, first_comment = o.first_comment, updated_at = o.updated_at
+        SET text = o.text, thread = o.thread, first_comment = o.first_comment, repost = o.repost,
+          updated_at = o.updated_at
         FROM old.posts AS o
         WHERE o.id = posts.id AND o.status = 'published' AND o.updated_at > posts.updated_at`)
       db.run(`

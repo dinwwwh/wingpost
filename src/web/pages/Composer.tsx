@@ -556,6 +556,11 @@ function Editor({
     if (await act(api.posts.markPublished({ id: post!.id }), 'Marked as published')) onClose()
     else setBusy(false)
   }
+  async function noRepost() {
+    setBusy(true)
+    if (await act(api.posts.cancelRepost({ id: post!.id }), 'Repost called off')) onClose()
+    else setBusy(false)
+  }
   /** Files picked, pasted (a screenshot) or dropped on the editor. */
   async function onFiles(list: FileList | null | undefined) {
     if (!list?.length || readOnly) return
@@ -587,6 +592,12 @@ function Editor({
   const failCh = post?.targets?.find((t) => t.status === 'failed')
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
   const failC = chan(failCh?.channelId)
+  // When and where it is reposted, while that is to come.
+  const repostAt =
+    post?.status === 'published' && post.repost && post.publishedAt
+      ? new Date(+post.publishedAt + post.repost * 3600_000)
+      : null
+  const reposts = chans.filter((c) => c.repost && outOn.has(c.id))
   // Where the post stands, with links to where it is out already.
   const note =
     !post || post.status === 'deleting'
@@ -687,6 +698,16 @@ function Editor({
                     Open on {chan(t.channelId)?.name ?? new URL(t.remoteUrl!).hostname}
                   </a>
                 ))}
+              {repostAt && +repostAt > Date.now() && !!reposts.length && (
+                <div>
+                  It will be reposted {whenInText(repostAt, tz)} on {names(reposts)}.{' '}
+                  {canWrite && (
+                    <button type="button" className="link" disabled={held} onClick={noRepost}>
+                      Do not repost
+                    </button>
+                  )}
+                </div>
+              )}
               {replies > 0 && (
                 <button
                   type="button"
