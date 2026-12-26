@@ -1215,7 +1215,43 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
     }
     return acc
   })
-  return { id: r.id, account }
+  return { id: r.id, account, also: await renewOthers(inst, r.id) }
+}
+
+/**
+ * The other channels of the same login (Facebook Pages) that signed out, or will: they get the new
+ * sign-in too. Answers with their ids. One it cannot reach stays as it was.
+ */
+async function renewOthers(inst: Instance, id: string): Promise<string[]> {
+  const from = row(inst, id)
+  const p = platform(from.platform)
+  const ctx = ctxOf(inst, from)
+  const reach = new Set(p.choices?.(ctx).map((c) => c.id))
+  const has = p.granted?.(ctx) ?? []
+  const due = all(inst).filter((r) => {
+    if (r.id === id || r.platform !== from.platform || r.appId !== from.appId) return false
+    if (!r.accountName || !reach.has(r.accountId ?? '')) return false
+    const old = ctxOf(inst, r)
+    // Not one that still works and may do more than this sign-in allows.
+    return (
+      r.status === 'expired' ||
+      (!!p.signInEnds?.(old) && (p.granted?.(old) ?? []).every((x) => has.includes(x)))
+    )
+  })
+  const renewed = await Promise.all(
+    due.map((r) =>
+      signIn(inst, r, (its) => {
+        its.token = ctx.token
+        return p.choose!(its, r.accountId!)
+      }).then(
+        () => r.id,
+        (e) => {
+          inst.log.warn(`sign-in for ${r.id}`, said(e, ctx.log))
+        },
+      ),
+    ),
+  )
+  return renewed.filter((x) => x != null)
 }
 
 /**

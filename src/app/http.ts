@@ -49,7 +49,16 @@ const routes: HttpRoute[] = [
     try {
       const r = await channels.finishOAuth(inst, pid, params)
       const name = channels.nameOf(inst, r.id)
-      inst.audit.add(actor, 'channel.connect', `Connected ${name} as ${r.account.name}`, r.id)
+      const also = channels.namesOf(inst, r.also)
+      inst.audit.add(
+        actor,
+        'channel.connect',
+        `Connected ${name} as ${r.account.name}` +
+          (also.length
+            ? `. The same sign-in now serves ${new Intl.ListFormat('en').format(also)}`
+            : ''),
+        r.id,
+      )
       return back('connected=1')
     } catch (e) {
       const msg = said(e, (m, x) => inst.log.warn(`oauth ${pid}: ${m}`, x))

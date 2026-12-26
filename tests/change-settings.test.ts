@@ -1481,6 +1481,24 @@ describe('what each control in Settings saves', () => {
     expect(up.find((x) => JSON.stringify(x.body ?? '').includes('As the other'))[0].path).toContain(
       `/${other.id}/`,
     )
+    // Facebook ends the sign-in: once signed in again, both Pages work.
+    for (const { id, accountId } of [first, two]) {
+      up.fail[`graph.facebook.com/v25.0/${accountId}`] = {
+        status: 400,
+        body: { error: { message: 'Session expired', type: 'OAuthException', code: 190 } },
+      }
+      await c.ok('channels.test', { id })
+    }
+    expect((await all()).map((x) => x.status)).toEqual(['expired', 'expired'])
+    await signInOn(c, 'facebook')
+    expect((await all()).map((x) => [x.status, x.accountId])).toEqual([
+      ['ok', first.accountId],
+      ['ok', other.id],
+    ])
+    const [mine, its] = (await all()).map((x) => x.name)
+    expect((await c.ok('audit.list', { action: 'channel.connect' }))[0].summary).toBe(
+      `Connected ${mine} as ${first.account.name}. The same sign-in now serves ${its}`,
+    )
     await c.ok('channels.remove', { id: two.id })
   })
 
