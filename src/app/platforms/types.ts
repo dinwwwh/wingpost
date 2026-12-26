@@ -97,6 +97,9 @@ export const fileName = (m: MediaFile) =>
 /** The file under its own name, for a form: a file on disk would otherwise go under its path. */
 export const named = (m: MediaFile) => new File([m.file], fileName(m), { type: m.mime })
 
+/** How the reason on a scheduled post begins when it is known beforehand that it cannot go out. */
+export const WILL_NOT = 'Will not go out'
+
 /** Two or more answers to vote on, for a number of days. */
 export type Poll = { options: string[]; days: 1 | 3 | 7 }
 

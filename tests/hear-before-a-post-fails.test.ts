@@ -1,0 +1,92 @@
+// What a post needs can change after it is scheduled: you hear of it before the post is due.
+import { expect, test } from 'bun:test'
+
+import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import { connectAll, phoneKeys, serverDb, signIn, until, waitForPost } from './harness'
+
+openBrowser()
+
+/** The server looks every hour: here, now. */
+async function look() {
+  const db = serverDb(s)
+  const next = "FROM jobs WHERE kind = 'posts.ahead' AND status = 'pending'"
+  const { id } = db.query(`SELECT id ${next}`).get() as { id: number }
+  db.run('UPDATE jobs SET run_at = 0 WHERE id = ?', [id])
+  await until(async () => {
+    const row = db.query(`SELECT id ${next}`).get() as { id: number } | null
+    return row && row.id !== id
+  })
+  db.close()
+}
+
+test('a post that will not go out tomorrow says so today, and your phone tells you once', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  up.state.xSubscription = 'Premium'
+  await connectAll(c)
+  await c.ok('settings.finishSetup')
+  const phone = phoneKeys()
+  await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+  const heard = () => up.find((x) => x.path === '/phone').map((x) => phone.read(x.body))
+  const plan = async (text: string, hours: number, channel = 'x') =>
+    (
+      await c.ok('posts.save', {
+        channels: [channel],
+        text,
+        scheduledAt: new Date(Date.now() + hours * 3600_000),
+        action: 'schedule',
+      })
+    ).id as string
+  const why = async (id: string) => (await c.ok('posts.get', { id })).failReason
+  const long = `Our whole story. ${'word '.repeat(80)}end`
+  const soon = await plan(long, 20)
+  const later = await plan(long, 40)
+  const fine = await plan('Short', 10)
+  await look()
+  expect(heard()).toEqual([])
+
+  // X Premium ends.
+  up.state.xSubscription = 'None'
+  await c.ok('channels.test', { id: 'x' })
+  await look()
+  const reason = /^Will not go out: The X version is 140 characters too long/
+  expect(await why(soon)).toMatch(reason)
+  expect([await why(later), await why(fine)]).toEqual([null, null])
+  await until(async () => heard().length > 0)
+  await look()
+  expect(heard()).toHaveLength(1)
+  expect(heard()[0]).toMatchObject({
+    title: 'A post will not go out',
+    body: expect.stringMatching(/^“Our whole story.*”, due .*: The X version is/),
+    url: `${s.base}?post=${soon}`,
+  })
+
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'write', 'Desk')
+  await page.getByRole('button', { name: /^Queue/ }).click()
+  await see(page.locator('.qline', { hasText: 'Our whole story' }).first(), 'Will not go out: ')
+  await shot(page, 'will-not-go-out')
+  // On the calendar it is red, as a failed one is.
+  await page.getByRole('button', { name: 'Calendar' }).click()
+  await page.getByRole('button', { name: 'Month', exact: true }).click()
+  const red = page.locator('.mev-failed', { hasText: 'Our whole story' })
+  await see(red, 'Will not go out')
+  expect(await red.count()).toBe(1)
+  await see(page.locator('body'), '1 will not go out')
+  await shot(page, 'will-not-calendar')
+  await page.context().close()
+
+  // Changed, it is fine again.
+  await c.ok('posts.save', { id: soon, channels: ['x'], text: 'Our story', action: 'schedule' })
+  expect(await why(soon)).toBe(null)
+
+  // What you turn off yourself shows on its posts, with no word to your phone; on again, it is gone.
+  const blue = await plan('To Bluesky', 5, 'bluesky')
+  await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+  expect(await why(blue)).toBe('Will not go out: Bluesky is turned off.')
+  await look()
+  expect(heard()).toHaveLength(1)
+  await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+  expect(await why(blue)).toBe(null)
+  await c.ok('posts.move', { id: blue, at: new Date(Date.now() + 1000) })
+  await waitForPost(c, blue, 'published')
+})

@@ -73,6 +73,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 
 - A channel that fails holds up no other. Trouble that passes, such as a platform that is down or a rate limit, is tried again by itself.
 - For anything else, the post says why and what to do, and your phone tells you (or ntfy, Discord or Slack).
+- The posts of the next day are checked every hour. One that will not go out, because an account was turned off or now takes less, says so before it is due, and your phone tells you.
 - Nothing goes out twice on a guess. When a platform never answers, Wingpost looks for the post there. Where it cannot tell, it asks you.
 - If the server was off, posts up to a day late go out when it is back. Later ones wait for you, and reposts that late are left out.
 

@@ -33,6 +33,7 @@ import {
   today,
   tzLabel,
   whenInText,
+  willNot,
 } from '../lib'
 import {
   act,
@@ -410,7 +411,9 @@ export function Queue() {
                         )}
                         {/* Failed, or held to try again later ("Trying again at 3:22 AM"). */}
                         {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
-                          <span className="muted small">{p.failReason}</span>
+                          <span className={willNot(p) ? 'tnote danger' : 'muted small'}>
+                            {p.failReason}
+                          </span>
                         )}
                         {/* An AI agent's, or another device's. */}
                         {p.status === 'draft' &&
