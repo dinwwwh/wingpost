@@ -21,6 +21,8 @@ export type M = {
 }
 /** What a post can have besides its words and files. Null or false: it has not. */
 export type Options = {
+  /** Channels that get only the first post of the thread. */
+  noThread: string[]
   fc: string | null
   poll: Poll | null
   story: boolean
@@ -93,6 +95,7 @@ export const usernames = (typed: string) => [
 
 /** The options as they are kept and sent: one left empty is none. */
 export const tidy = (o: Partial<Options>): Options & { music: Music | null } => ({
+  noThread: (o.noThread ?? []).toSorted(),
   fc: o.fc?.trim() ? o.fc : null,
   poll: o.poll ? pollSent(o.poll) : null,
   story: !!o.story,

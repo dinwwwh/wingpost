@@ -289,16 +289,21 @@ export function tidyThread<T extends { part?: number }>(thread: string[], files:
   }
 }
 
-/** The thread and the files that one channel gets: without those that leave it out (`skip`). */
-export const onChannel = <T extends { part?: number; skip?: string[] }>(
+/**
+ * The thread and the files that one channel gets: without the files that leave it out (`skip`), and
+ * only the first post where the thread does (`noThread`).
+ */
+export function onChannel<T extends { part?: number; skip?: string[] }>(
   id: string,
-  thread: string[],
+  post: { thread?: string[]; noThread?: string[] },
   files: T[],
-) =>
-  tidyThread(
-    thread,
-    files.filter((m) => !m.skip?.includes(id)),
+) {
+  const alone = !!post.noThread?.includes(id)
+  return tidyThread(
+    alone ? [] : (post.thread ?? []),
+    files.filter((m) => !m.skip?.includes(id) && !(alone && m.part)),
   )
+}
 
 /** Each post of a thread has its own files here; elsewhere all of them go with the first. */
 export const filesPerPart = (threads: string | false) =>

@@ -55,6 +55,8 @@ export const posts = sqliteTable(
     status: text({ enum: POST_STATUSES }).notNull(),
     text: text().notNull().default(''),
     thread: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
+    /** Channels that get only the first post of the thread. */
+    noThread: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     firstComment: text(),
     /** Shows its photo or video for 24 hours (Instagram, Facebook). Its text is a note, not sent. */
     story: integer({ mode: 'boolean' }).notNull().default(false),

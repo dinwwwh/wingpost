@@ -120,6 +120,13 @@ const postInput = z.strictObject({
     .describe(
       'Files from list_media or upload_media, in order, each once. Not those of the thread',
     ),
+  no_thread_on: z
+    .array(z.string())
+    .max(1000)
+    .optional()
+    .describe(
+      'Ids of channels that get only the first post, without the thread: LinkedIn, say, with one longer text of its own in overrides',
+    ),
   skip_media: z
     .record(z.string(), mediaIds)
     .optional()
@@ -247,6 +254,7 @@ const toSave = (
     text: a.text,
     overrides: a.overrides,
     thread: a.thread?.map((t) => (typeof t === 'string' ? t : t.text)),
+    noThread: a.no_thread_on,
     ...Object.fromEntries(options.map((k) => [OPTIONS[k], a[k]])),
     firstComment: a.first_comment ?? null,
     repeat: a.repeat,
@@ -269,6 +277,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   }),
   ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k]]])) as Pick<PostArgs, Option>),
   repeat: p.repeat,
+  no_thread_on: p.noThread,
   media_ids: idsOn(p, 0),
   skip_media: Object.fromEntries(
     p.targets.flatMap(({ channelId: id }) => {

@@ -121,6 +121,8 @@ export const saveInput = z.object({
     .transform((s) => s || null)
     .nullable()
     .optional(),
+  /** Channels that get only the first post of the thread. Left out: as it was. */
+  noThread: z.array(z.string()).max(1000).optional(),
   /** The topic it is listed under, on Threads. Left out: as it was. */
   topic: words
     .transform((s) => s.replace(/^[\s#]+/, '').trim())
@@ -163,6 +165,7 @@ export type SaveInput = z.infer<typeof saveInput>
 
 /** What a save may leave out: it stays as it was, and a new post has none of it. */
 export const OPTIONS = [
+  'noThread',
   'carousel',
   'poll',
   'ai',
@@ -250,7 +253,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   /** What a channel gets: its platform, thread and files, and the files on each post of the thread. */
   const gets = (id: string) => {
     const p = platform(channels.row(inst, id).platform)
-    const { thread, files } = onChannel(id, input.thread ?? [], media)
+    const { thread, files } = onChannel(
+      id,
+      { ...input, noThread: input.noThread ?? was?.noThread },
+      media,
+    )
     const each = filesPerPart(p.threads)
       ? [undefined, ...thread].map((_, i) => files.filter((m) => m.part === i))
       : [files]

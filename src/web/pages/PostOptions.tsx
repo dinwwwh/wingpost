@@ -25,7 +25,8 @@ type Option = {
 /** What a post can have besides its words and files: a button each, and once on, a part of its own. */
 export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: boolean): Option[] {
   const { story } = o
-  const got = (c: Channel) => media.filter((m) => !m.skip?.includes(c.id))
+  const got = (c: Channel) =>
+    media.filter((m) => !m.skip?.includes(c.id) && !(m.part && o.noThread.includes(c.id)))
   const reel = (c: Channel) => {
     const files = got(c)
     return !story && files.length === 1 && files[0].kind === 'video'

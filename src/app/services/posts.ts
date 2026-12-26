@@ -558,8 +558,12 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     const on = channels.nameOf(inst, ch.id)
     // The photos and videos of what is out: changed, the post would show what is not there.
     // Telegram can still send the text alone.
-    const now = onChannel(tg.channelId, input.thread ?? [], input.media ?? [])
-    const was = onChannel(tg.channelId, post.thread, liveFiles)
+    const now = onChannel(
+      tg.channelId,
+      { ...input, noThread: input.noThread ?? post.noThread },
+      input.media ?? [],
+    )
+    const was = onChannel(tg.channelId, post, liveFiles)
     const out = (all: { id: string; part: number }[]) =>
       all.flatMap((m) => (filesPerPart(p.threads) ? (m.part < n ? `${m.id} ${m.part}` : []) : m.id))
     const files = out(now.files)
@@ -963,6 +967,16 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   auditPost(inst, actor, 'post.move', moved)
   return moved
 }
+
+/** Two scheduled posts take each other's time. Answers with the first. */
+export const swap = (inst: Instance, actor: Actor, id: string, other: string) =>
+  inst.db.transaction(() => {
+    const [a, b] = [id, other].map((x) => must(inst, x))
+    if (a.status !== 'scheduled' || b.status !== 'scheduled')
+      throw new UserError('Only scheduled posts can trade times.', 'CONFLICT')
+    move(inst, actor, b.id, a.scheduledAt!)
+    return move(inst, actor, a.id, b.scheduledAt!)
+  })
 
 /**
  * Tries a failed post again now, for `actor`, and logs it. What may be out already is looked for

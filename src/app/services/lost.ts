@@ -21,7 +21,7 @@ type Target = typeof postTargets.$inferSelect
 
 /** The post as one channel gets it, with the files it takes there. */
 export function postOn(post: Post, rows: ReturnType<typeof mediaOf>, channelId: string) {
-  const { thread, files } = onChannel(channelId, post.thread, rows)
+  const { thread, files } = onChannel(channelId, post, rows)
   return { post: { ...post, thread }, rows: files }
 }
 
@@ -205,7 +205,7 @@ function takeOver(inst: Instance, replaced: string) {
       // Changed since the backup: before it went out, or there afterwards.
       db.run(`
         UPDATE posts
-        SET text = o.text, thread = o.thread, first_comment = o.first_comment, repost = o.repost,
+        SET text = o.text, thread = o.thread, no_thread = o.no_thread, first_comment = o.first_comment, repost = o.repost,
           updated_at = o.updated_at
         FROM old.posts AS o
         WHERE o.id = posts.id AND o.status = 'published' AND o.updated_at > posts.updated_at`)

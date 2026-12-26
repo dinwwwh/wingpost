@@ -422,6 +422,12 @@ const appRouter = {
         await posts.findLost(context.inst, input.id)
         return posts.move(context.inst, context.actor, input.id, input.at)
       }),
+    swap: write
+      .input(z.object({ id: z.string(), with: z.string() }))
+      .handler(async ({ input, context }) => {
+        await Promise.all([input.id, input.with].map((id) => posts.findLost(context.inst, id)))
+        return posts.swap(context.inst, context.actor, input.id, input.with)
+      }),
     retry: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.retry(context.inst, context.actor, input.id)),
