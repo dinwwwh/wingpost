@@ -104,7 +104,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
     { id: 'warning', name: 'Content warning', can: !story && !!warns, fresh: '', see: warns },
     {
       id: 'silent',
-      name: 'No sound',
+      name: 'Send silently',
       can: !story && channels.some((c) => c.silent),
       fresh: true,
     },

@@ -806,7 +806,7 @@ describe('analytics', () => {
     const r = await c2.ok('analytics.report', { days: 7 })
     // Telegram and Discord are not shown as posts nobody reacted to, and X is gone.
     expect(r.byChannel.map((x: any) => x.id)).toEqual(['facebook', 'bluesky'])
-    expect(r.top.map((x: any) => x.channelId)).toEqual(['bluesky'])
+    expect(r.top.map((x: any) => x.channels)).toEqual([['bluesky']])
     expect(r.noNumbers).toEqual(['Telegram', 'Discord'])
     // Turned off and without posts, a channel is not shown at zero.
     await c2.ok('channels.setEnabled', { id: 'facebook', enabled: false })
@@ -900,7 +900,14 @@ describe('analytics', () => {
     expect(by.bluesky.engagements).toBeGreaterThan(0)
     // The rate leaves out Bluesky, which has likes but no views to divide them by.
     expect(r.kpis.current.rate).toBeCloseTo((by.x.engagements + by.facebook.engagements) / 800)
-    expect(r.top[0].text).toBe('Launch day')
+    // A post on three channels is one of the top posts, with what it got on all of them.
+    expect(r.top).toHaveLength(1)
+    expect(r.top[0]).toMatchObject({
+      text: 'Launch day',
+      channels: expect.arrayContaining(['x', 'facebook', 'bluesky']),
+      impressions: r.kpis.current.impressions,
+      engagements: r.kpis.current.engagements,
+    })
     // It went out at about 4 AM, once, on three channels. One post cannot say which hours are best.
     const { blocks, cells, posts: sent, best } = r.heat
     const at4 = (rows: number[][]) => rows.map((row) => row[blocks.indexOf('3–6')])
@@ -2091,9 +2098,8 @@ describe('saving X credits on older posts', () => {
       expect(asked()).toHaveLength(21)
       expect(kept()).toBe(121)
       // The page shows the best five; a download has them all.
-      const top = async (more = {}) =>
-        (await c2.ok('analytics.report', { days: 7, ...more })).top.length
-      expect([await top(), await top({ all: true })]).toEqual([5, 121])
+      const { top, each } = await c2.ok('analytics.report', { days: 7, all: true })
+      expect([top.length, each.length]).toEqual([5, 121])
       // A post with no text says so in Top posts.
       db.run("UPDATE metrics SET likes = 1000 WHERE post_id = 'many0'")
       expect((await c2.ok('analytics.report', { days: 7 })).top[0]).toMatchObject({

@@ -452,7 +452,10 @@ export function Queue() {
                         <Thumb m={p.media[0]} size={16} />
                       </span>
                     )}
-                    <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
+                    {/* The tab says the rest. */}
+                    {p.status !== filter && (
+                      <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
+                    )}
                     <span className="qr-go">
                       <Icon n="next" />
                     </span>

@@ -263,6 +263,12 @@ function Detail({
   const [base, setBase] = React.useState(() => kept(c))
   const [vals, setVals] = React.useState(base)
   const [busy, setBusy] = React.useState(false)
+  // Opened once all of its setup is done: the steps are folded. They stay as they are while the
+  // person is at them.
+  const fine = c.status === 'ok' && !c.permissions.some((p) => p.granted === false)
+  const [settled] = React.useState(fine)
+  const features = Object.keys(c.features) as Feature[]
+  const [unfolded, setUnfolded] = React.useState(false)
   // What the last test found, as the server keeps it.
   const note =
     c.status === 'ok' && c.account
@@ -391,6 +397,82 @@ function Detail({
       )}
     </div>
   )
+  const setup = direct ? (
+    <div className="cd-direct">
+      <p className="muted small">{c.hint}</p>
+      {fields}
+      {testRow}
+      <Perms c={c} onReconnect={reconnect} />
+    </div>
+  ) : (
+    <div className="steps">
+      <div className="stp">
+        <span className="stp-n">1</span>
+        <div className="stp-b">
+          <div className="stp-t">{c.guide[0].title}</div>
+          <p className="muted small">{c.hint}</p>
+          <Perms c={c} onReconnect={reconnect} />
+          {c.callbackUrl && (
+            <div className="field">
+              <span className="flabel">Callback URL</span>
+              <div className="cb-row">
+                <code>{c.callbackUrl}</code>
+                <CopyButton text={c.callbackUrl} />
+              </div>
+              {c.callbackNote && (
+                <p className="ed-warn">
+                  <Icon n="warn" />
+                  {c.callbackNote}
+                </p>
+              )}
+            </div>
+          )}
+          <div className="cd-acts">
+            <Guide c={c} />
+            {link && (
+              <a className="btn sm ghost" href={link.href} target="_blank" rel="noreferrer">
+                {link.label} <Icon n="ext" />
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="stp">
+        <span className="stp-n">2</span>
+        <div className="stp-b">
+          <div className="stp-t">Paste your keys</div>
+          {appFields.length > 0 && (
+            <p className="muted small">
+              {c.appOf
+                ? c.app?.shared.length
+                  ? `The ${c.appOf} API key is shared with ${new Intl.ListFormat('en').format(c.app.shared)}: a change here changes it there too.`
+                  : `The ${c.appOf} API key is shared by every channel you add on this ${c.appOf} account.`
+                : c.app?.shared.length
+                  ? `The app keys are shared with ${new Intl.ListFormat('en').format(c.app.shared)}: a change here changes them there too.`
+                  : 'The app keys are shared by every account you add on this app.'}
+            </p>
+          )}
+          {fields}
+          {c.keysUpdatedAt && (
+            <p className="muted small">
+              Saved secrets can't be viewed again, only replaced. Last replaced{' '}
+              {whenInText(c.keysUpdatedAt, tz)}.
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="stp">
+        <span className="stp-n">3</span>
+        <div className="stp-b">
+          <div className="stp-t">
+            {needsOAuth ? `Connect ${c.platformName}` : 'Test the connection'}
+          </div>
+          {testRow}
+          {c.connected && c.longer && <p className="muted small">{c.longer}</p>}
+        </div>
+      </div>
+    </div>
+  )
   return (
     <div className="chan-detail" ref={box}>
       <div className="cd-head">
@@ -399,7 +481,7 @@ function Detail({
           <h2 className="cd-title" ref={title} tabIndex={-1}>
             {c.name}
           </h2>
-          <p className="muted small">{c.about}</p>
+          <p className="muted small">{settled && note?.ok ? note.text : c.about}</p>
         </div>
         <StatusChip st={c.status} failed={!!c.lastError} />
       </div>
@@ -460,83 +542,7 @@ function Detail({
           )}
         </div>
       )}
-      {c.enabled && direct && (
-        <div className="cd-direct">
-          <p className="muted small">{c.hint}</p>
-          {fields}
-          {testRow}
-          <Perms c={c} onReconnect={reconnect} />
-        </div>
-      )}
-      {c.enabled && !direct && (
-        <div className="steps">
-          <div className="stp">
-            <span className="stp-n">1</span>
-            <div className="stp-b">
-              <div className="stp-t">{c.guide[0].title}</div>
-              <p className="muted small">{c.hint}</p>
-              <Perms c={c} onReconnect={reconnect} />
-              {c.callbackUrl && (
-                <div className="field">
-                  <span className="flabel">Callback URL</span>
-                  <div className="cb-row">
-                    <code>{c.callbackUrl}</code>
-                    <CopyButton text={c.callbackUrl} />
-                  </div>
-                  {c.callbackNote && (
-                    <p className="ed-warn">
-                      <Icon n="warn" />
-                      {c.callbackNote}
-                    </p>
-                  )}
-                </div>
-              )}
-              <div className="cd-acts">
-                <Guide c={c} />
-                {link && (
-                  <a className="btn sm ghost" href={link.href} target="_blank" rel="noreferrer">
-                    {link.label} <Icon n="ext" />
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="stp">
-            <span className="stp-n">2</span>
-            <div className="stp-b">
-              <div className="stp-t">Paste your keys</div>
-              {appFields.length > 0 && (
-                <p className="muted small">
-                  {c.appOf
-                    ? c.app?.shared.length
-                      ? `The ${c.appOf} API key is shared with ${new Intl.ListFormat('en').format(c.app.shared)}: a change here changes it there too.`
-                      : `The ${c.appOf} API key is shared by every channel you add on this ${c.appOf} account.`
-                    : c.app?.shared.length
-                      ? `The app keys are shared with ${new Intl.ListFormat('en').format(c.app.shared)}: a change here changes them there too.`
-                      : 'The app keys are shared by every account you add on this app.'}
-                </p>
-              )}
-              {fields}
-              {c.keysUpdatedAt && (
-                <p className="muted small">
-                  Saved secrets can't be viewed again, only replaced. Last replaced{' '}
-                  {whenInText(c.keysUpdatedAt, tz)}.
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="stp">
-            <span className="stp-n">3</span>
-            <div className="stp-b">
-              <div className="stp-t">
-                {needsOAuth ? `Connect ${c.platformName}` : 'Test the connection'}
-              </div>
-              {testRow}
-              {c.connected && c.longer && <p className="muted small">{c.longer}</p>}
-            </div>
-          </div>
-        </div>
-      )}
+      {c.enabled && !settled && setup}
       {c.enabled &&
         (c.choices.length > 1 ||
           (c.choices.length > 0 && !c.choices.some((a) => a.id === c.accountId))) && (
@@ -544,6 +550,28 @@ function Detail({
         )}
       {c.enabled && c.inbox && <InboxEvery c={c} />}
       {canWrite && c.enabled && c.status === 'ok' && <AddToPosts c={c} />}
+      {c.enabled && settled && (
+        <details
+          className="cd-setup"
+          // Something went wrong meanwhile: the way to fix it is in there.
+          open={unfolded || !fine}
+          onToggle={(e) => setUnfolded(e.currentTarget.open)}
+        >
+          <summary>
+            Setup{' '}
+            <span className="muted small">
+              {[
+                direct ? 'Server' : 'Keys',
+                c.permissions.length > 0 && 'permissions',
+                ...features.map((f) => FEATURES[f].label.split(':')[0]),
+              ]
+                .filter(Boolean)
+                .join(', ')}
+            </span>
+          </summary>
+          {setup}
+        </details>
+      )}
       {canFull && <Remove c={c} />}
     </div>
   )
