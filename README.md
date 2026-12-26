@@ -131,7 +131,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 
 - **Facebook, Instagram and Threads** sign in only over https (`localhost` aside).
 - **Instagram and Threads** download your photos and videos from Wingpost, so it must be reachable from the internet. Wingpost refuses such a post when its address is clearly private, but it cannot see a firewall.
-- **Notifications** on your phone or computer work only over https. Without it, have problems sent to ntfy, Discord or Slack in Settings › General.
+- **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Discord or Slack in Settings › General. Both can also tell you of each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
 - **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself.

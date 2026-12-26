@@ -3,17 +3,20 @@ import { z } from 'zod'
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { type Hears, HEARS_LABEL } from '../hears'
 
 /** The address holds the right to post there, so it is kept as a secret. */
 const URL_OF = 'push.hook'
 const ERROR = 'push:hook:error'
+const HEARS_IT = 'push:hook:hears'
 
-export type HookMessage = { title: string; body: string; url?: string }
+export type HookMessage = { title: string; body: string; url?: string; links?: string[] }
 
-/** Whether problems are also sent somewhere: never where. */
+/** Whether it is set, never where, and what is sent there. */
 export const status = (inst: Instance) => ({
   updatedAt: inst.secrets.updatedAt(URL_OF),
   error: inst.settings.get<string | null>(ERROR, null),
+  hears: inst.settings.get<Hears>(HEARS_IT, 'problems'),
 })
 /**
  * Stands for the address where a device has its endpoint. Another address gets another one, so what
@@ -41,7 +44,7 @@ export const saveInput = z.object({
 
 /** Sends a first message there, and keeps the address only once that worked. */
 export async function save(inst: Instance, actor: Actor, { url }: z.infer<typeof saveInput>) {
-  const first = { title: 'Wingpost', body: 'You will hear here when something goes wrong.' }
+  const first = { title: 'Wingpost', body: 'You will hear from Wingpost here.' }
   try {
     const res = await post(inst, url, first)
     if (!res.ok) throw new Error(`It answered with an error (${res.status}).`)
@@ -50,7 +53,19 @@ export async function save(inst: Instance, actor: Actor, { url }: z.infer<typeof
   }
   inst.secrets.set(URL_OF, url)
   inst.settings.delete(ERROR)
-  inst.audit.add(actor, 'settings.notifications', 'Set an address that hears of problems')
+  inst.audit.add(
+    actor,
+    'settings.notifications',
+    'Set an ntfy, Discord or Slack address to send notifications to',
+  )
+  return { ok: true }
+}
+
+export function change(inst: Instance, actor: Actor, { hears }: { hears: Hears }) {
+  if (hears === status(inst).hears) return { ok: true }
+  inst.settings.set(HEARS_IT, hears)
+  const said = `Set what the ntfy, Discord or Slack address hears to “${HEARS_LABEL[hears]}”`
+  inst.audit.add(actor, 'settings.notifications', said)
   return { ok: true }
 }
 
@@ -58,7 +73,12 @@ export function remove(inst: Instance, actor: Actor) {
   if (!endpoint(inst)) return { ok: true }
   inst.secrets.delete(URL_OF)
   inst.settings.delete(ERROR)
-  inst.audit.add(actor, 'settings.notifications', 'Removed the address that hears of problems')
+  inst.settings.delete(HEARS_IT)
+  inst.audit.add(
+    actor,
+    'settings.notifications',
+    'Removed the ntfy, Discord or Slack address for notifications',
+  )
   return { ok: true }
 }
 
@@ -95,7 +115,9 @@ export async function send(
 async function post(inst: Instance, url: string, msg: HookMessage) {
   const to = new URL(url)
   const { hostname } = to
-  const text = [msg.title, msg.body, msg.url].filter(Boolean).join('\n')
+  const text = [msg.title, msg.body, ...(msg.links?.length ? msg.links : [msg.url])]
+    .filter(Boolean)
+    .join('\n')
   const discord = /(^|\.)discord(app)?\.com$/.test(hostname)
   // Without it, Discord says yes even to a message it then drops.
   if (discord) to.searchParams.set('wait', 'true')

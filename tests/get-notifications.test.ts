@@ -216,17 +216,15 @@ describe('notifications on your devices', () => {
       }
       await page.goto(own.base + 'settings/general')
       await enter()
-      const only = page.getByRole('switch', { name: 'Only when something goes wrong' })
+      const gets = page.getByRole('combobox', { name: 'What it gets' })
       await see(page.getByRole('switch', { name: 'Notifications on this device' }))
-      expect(await only.count()).toBe(0)
+      expect(await gets.count()).toBe(0)
       await page.getByRole('switch', { name: 'Notifications on this device' }).click()
       await see(page.locator('.card-h p'), 'This device gets a notification for new replies')
-      await only.click()
+      await gets.selectOption('Only what goes wrong')
       await see(page.locator('.card-h p'), 'only when something goes wrong')
       const log = async () => (await c.ok<any[]>('audit.list')).map((x) => x.summary)
-      await until(async () =>
-        (await log()).includes('Set notifications to only when something goes wrong'),
-      )
+      await until(async () => (await log()).includes('Set notifications to “Only what goes wrong”'))
 
       // The last post of the queue goes out: news, which only the other device hears.
       const heard = (path: string) => up.find((x) => x.path === path).length
@@ -244,17 +242,24 @@ describe('notifications on your devices', () => {
       await c.ok('access.revoke', { id })
       await page.reload()
       await enter()
-      await until(async () => (await only.getAttribute('aria-checked')) === 'true')
+      await until(async () => (await gets.inputValue()) === 'problems')
       expect(await lastPost()).toBe(0)
       up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', times: 1 }
       up.clear()
       await c.ok('posts.save', { channels: ['x'], text: 'Fails', action: 'now' })
       await until(async () => heard('/desk') === 1 && heard('/this-browser') === 1)
-      // Everything again.
-      await only.click()
+      // News again.
+      await gets.selectOption('Problems, replies and news')
       await see(page.locator('.card-h p'), 'This device gets a notification for new replies')
-      await until(async () => (await log()).includes('Set notifications to everything'))
+      await until(async () =>
+        (await log()).includes('Set notifications to “Problems, replies and news”'),
+      )
       expect(await lastPost()).toBe(1)
+      // And each published post: this one is also the last of the queue.
+      await gets.selectOption('Everything, also each published post')
+      await see(page.locator('.card-h p'), 'for each published post, new replies')
+      await until(async () => (await log())[0].includes('also each published post'))
+      expect(await lastPost()).toBe(2)
     } finally {
       await ctx.close()
       await own.stop()

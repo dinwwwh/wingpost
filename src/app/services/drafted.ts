@@ -50,6 +50,6 @@ async function tell(inst: Instance, name: string, { post, reply }: Written) {
         ? linkTo(inst, [...reply][0])
         : inst.url('inbox'),
     tag: 'drafted',
-    news: true,
+    about: 'news',
   })
 }

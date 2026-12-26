@@ -8,7 +8,7 @@ import {
   sign,
 } from 'node:crypto'
 
-import { eq, isNull, notInArray, or } from 'drizzle-orm'
+import { eq, inArray, isNull, notInArray, or } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import { errMsg, UserError } from '../../core/errors'
@@ -16,6 +16,7 @@ import type { Instance } from '../../core/instance'
 import { fetchPublicOnce } from '../../core/public-fetch'
 import { sessions } from '../../core/schema'
 import { shift } from '../../core/time'
+import { HEARS, type Hears, HEARS_LABEL } from '../hears'
 import { pushSubs } from '../schema'
 import * as hook from './problem-hook'
 
@@ -39,13 +40,13 @@ export const publicKey = (inst: Instance) => vapid(inst).publicKey
 /** What the activity log says of it, or null when nothing changed for this session. */
 export function subscribe(
   inst: Instance,
-  sub: { endpoint: string; keys: { p256dh: string; auth: string }; problemsOnly?: boolean },
+  sub: { endpoint: string; keys: { p256dh: string; auth: string }; hears?: Hears },
   sessionId: string,
 ): string | null {
   const u = new URL(sub.endpoint)
   if (u.protocol !== 'https:') throw new UserError('Push endpoint must be https')
-  const { problemsOnly } = sub
-  const keys = { p256dh: sub.keys.p256dh, auth: sub.keys.auth, sessionId, problemsOnly }
+  const { hears } = sub
+  const keys = { p256dh: sub.keys.p256dh, auth: sub.keys.auth, sessionId, hears }
   const had = inst.db.select().from(pushSubs).where(eq(pushSubs.endpoint, sub.endpoint)).get()
   inst.db
     .insert(pushSubs)
@@ -53,10 +54,8 @@ export function subscribe(
     .onConflictDoUpdate({ target: pushSubs.endpoint, set: keys })
     .run()
   if (had?.sessionId !== sessionId) return 'Turned on notifications'
-  if (problemsOnly === undefined || problemsOnly === had.problemsOnly) return null
-  return problemsOnly
-    ? 'Set notifications to only when something goes wrong'
-    : 'Set notifications to everything'
+  if (!hears || hears === had.hears) return null
+  return `Set notifications to “${HEARS_LABEL[hears]}”`
 }
 
 /**
@@ -139,9 +138,14 @@ type PushMessage = {
   url?: string
   badge?: number
   tag?: string
-  /** Good to know, but nothing went wrong: a device can leave these out. */
-  news?: boolean
+  /** Where the posts it tells of are. */
+  links?: string[]
+  /** What it is, so that a device can leave it out. Nothing: a problem. */
+  about?: Exclude<Hears, 'problems'>
 }
+
+const wants = (hears: Hears, { about }: PushMessage) =>
+  HEARS.indexOf(about ?? 'problems') <= HEARS.indexOf(hears)
 
 type Sub = typeof pushSubs.$inferSelect
 
@@ -206,7 +210,7 @@ async function send(
  * Sends to every subscribed device, or only to those of `session`, and says how many got it or will.
  * Dead subscriptions, and those of signed-out sessions, are removed. A device that could not be
  * reached gets it later (`again`): the outage that failed a post often stops the news of it too.
- * Problems also go to the hook, when one is set.
+ * It also goes to the hook, when one is set that wants it.
  */
 export async function notify(inst: Instance, msg: PushMessage, session?: string): Promise<number> {
   dropSignedOut(inst)
@@ -216,9 +220,10 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
     .where(
       session
         ? eq(pushSubs.sessionId, session)
-        : msg.news
-          ? eq(pushSubs.problemsOnly, false)
-          : undefined,
+        : inArray(
+            pushSubs.hears,
+            HEARS.filter((h) => wants(h, msg)),
+          ),
     )
     .all()
   let n = 0
@@ -241,7 +246,8 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
   }
   const sends = subs.map((s) => one(s.endpoint, send(inst, s, msg)))
   const to = hook.endpoint(inst)
-  if (to && !session && !msg.news) sends.push(one(to, hook.send(inst, msg)))
+  if (to && !session && wants(hook.status(inst).hears, msg))
+    sends.push(one(to, hook.send(inst, msg)))
   await Promise.all(sends)
   return n
 }

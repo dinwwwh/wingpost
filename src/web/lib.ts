@@ -4,6 +4,7 @@ import type { RouterClient } from '@orpc/server'
 import { createTanstackQueryUtils } from '@orpc/tanstack-query'
 import { QueryCache, QueryClient } from '@tanstack/react-query'
 
+import { HEARS, type Hears } from '../app/hears'
 import type { AppRouter } from '../app/router'
 import { addDays, fromZoned, isDate, nextRepeat, type Repeat, REPEATS, zoned } from '../app/time'
 import { BRAND } from '../brand'
@@ -172,27 +173,29 @@ export const thumbOf = (m: { path?: string; cover?: number | null; coverPhoto?: 
 export type MediaItem = Awaited<ReturnType<typeof api.media.list>>['items'][number]
 export { allows, type Scope, SCOPE_LABEL, SCOPES } from '../core/scopes'
 
+/** What this device hears of. Kept here, so it holds after signing in again. */
+const HEARS_KEY = 'push:hears'
+export function hears(): Hears {
+  try {
+    const h = localStorage.getItem(HEARS_KEY) as Hears
+    if (HEARS.includes(h)) return h
+    // How it was kept before Dec 2026.
+    if (localStorage.getItem('push:problems-only')) return 'problems'
+  } catch {}
+  return 'news'
+}
+export function setHears(h: Hears) {
+  try {
+    localStorage.setItem(HEARS_KEY, h)
+  } catch {}
+}
+
 /**
  * Subscribes this device for the server's current key, and tells the server where to send its
  * notifications, for this session. A subscription made for another key (before a restore, or for
  * another server) gets nothing, so it is made again.
  */
-/** This device hears only of what went wrong. Kept here, so it holds after signing in again. */
-const ONLY = 'push:problems-only'
-export function problemsOnly() {
-  try {
-    return localStorage.getItem(ONLY) === '1'
-  } catch {
-    return false
-  }
-}
-export function setProblemsOnly(on: boolean) {
-  try {
-    localStorage.setItem(ONLY, on ? '1' : '')
-  } catch {}
-}
-
-export async function subscribe(reg: ServiceWorkerRegistration, only = problemsOnly()) {
+export async function subscribe(reg: ServiceWorkerRegistration, what = hears()) {
   const { key } = await api.push.publicKey()
   const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
     c.charCodeAt(0),
@@ -205,7 +208,7 @@ export async function subscribe(reg: ServiceWorkerRegistration, only = problemsO
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw })
   const j = sub.toJSON() as any
-  return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys, problemsOnly: only })
+  return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys, hears: what })
 }
 
 export type PushStatus = 'insecure' | 'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
