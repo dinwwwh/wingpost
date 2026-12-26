@@ -251,6 +251,7 @@ export function startUpstream() {
     liVideoChecks: 0,
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
     tgAdmin: true, // the bot can post in the channels
+    tgUpdates: [] as any[], // what the bot was told in the last day (added to a channel, say)
     tgOld: false, // the messages are too old for the bot to delete
     // Discord (webhook https://discord.com/api/webhooks/111/dc-secret)
     dcForum: false, // the webhook is in a forum channel: a message needs a thread
@@ -1669,6 +1670,7 @@ export function startUpstream() {
           chats[String(body?.chat_id)] ??
           Object.values(chats).find((x) => String(x.id) === String(body?.chat_id))
         if (m[2] === 'getMe') return ok({ id: 42, is_bot: true, username: 'wingpost_bot' })
+        if (m[2] === 'getUpdates') return ok(state.tgUpdates)
         if (m[2] === 'getFile' && body?.file_id === 'f-small')
           return ok({ file_id: 'f-small', file_path: 'photos/mychannel.jpg' })
         if (!chat)

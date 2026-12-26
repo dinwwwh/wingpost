@@ -810,6 +810,56 @@ describe('connecting a channel', () => {
     await c.ok('channels.remove', { id: two.id })
   })
 
+  test('Telegram finds the channels the bot was added to, private ones too', async () => {
+    const own = startUpstream()
+    const fresh = await startServer({ upstream: own.url })
+    try {
+      const c = await signIn(fresh)
+      const added = (id: number, title: string, status = 'administrator', type = 'channel') => ({
+        my_chat_member: { chat: { id, title, type }, new_chat_member: { status } },
+      })
+      const test = (id: string) => c.ok('channels.test', { id })
+      await c.ok('channels.add', { platform: 'telegram' })
+      await c.ok('channels.saveKeys', { id: 'telegram', keys: { botToken: '42:tg-secret' } })
+      // In no channel yet, only in a group and in a channel it was taken out of.
+      own.state.tgUpdates = [
+        added(-7, 'A group', 'administrator', 'supergroup'),
+        added(-1005678, 'Second channel'),
+        added(-1005678, 'Second channel', 'left'),
+        { message: { text: 'Hello bot' } },
+      ]
+      expect((await test('telegram')).error).toContain('The bot is in no channel Wingpost can see.')
+      // Another app that reads this bot's messages gets in the way.
+      own.fail['/getUpdates'] = {
+        status: 409,
+        body: { ok: false, description: 'Conflict: terminated by other getUpdates request' },
+      }
+      expect((await test('telegram')).error).toContain('Enter the channel as @name.')
+      own.state.tgUpdates.push(added(-1001234, 'My channel'))
+      expect(await test('telegram')).toMatchObject({ ok: true, account: { name: 'My channel' } })
+      const p = await c.ok('posts.save', { channels: ['telegram'], text: 'Hi', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      expect(own.find((x) => x.path.endsWith('/sendMessage'))[0].body.chat_id).toBe('-1001234')
+
+      // The same bot in a second channel: a second account takes that one.
+      const two = await c.ok('channels.add', { platform: 'telegram', app: 'telegram' })
+      expect((await test(two.id)).error).toContain('add the bot to the other channel first')
+      own.state.tgUpdates.push(added(-1005678, 'Second channel'))
+      expect(await test(two.id)).toMatchObject({ ok: true, account: { name: 'Second channel' } })
+      // Telegram forgets after a day; the channels stay, with a new bot token too.
+      own.state.tgUpdates = []
+      expect(await test('telegram')).toMatchObject({ ok: true, account: { name: 'My channel' } })
+      expect(await test(two.id)).toMatchObject({ ok: true, account: { name: 'Second channel' } })
+      await c.ok('channels.saveKeys', { id: two.id, keys: { botToken: '42:wrong' } })
+      expect((await test(two.id)).ok).toBe(false)
+      await c.ok('channels.saveKeys', { id: two.id, keys: { botToken: '42:tg-secret' } })
+      expect(await test(two.id)).toMatchObject({ ok: true, account: { name: 'Second channel' } })
+    } finally {
+      await fresh.stop()
+      void own.stop()
+    }
+  })
+
   test('Discord connects with a webhook URL, never shown again, and only from Discord', async () => {
     const c = await signIn(s)
     await c.ok('channels.add', { platform: 'discord' })
