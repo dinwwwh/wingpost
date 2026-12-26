@@ -4,7 +4,16 @@ import { describe, expect, test } from 'bun:test'
 import { devices, type Page, type Route } from 'playwright'
 
 import { browser, errors, gone, login, openBrowser, s, see, track } from './browser'
-import { freePort, proxyTo, type Server, signIn, startServer, until, uploadPng } from './harness'
+import {
+  connectMastodon,
+  freePort,
+  proxyTo,
+  type Server,
+  signIn,
+  startServer,
+  until,
+  uploadPng,
+} from './harness'
 
 openBrowser()
 
@@ -214,7 +223,9 @@ describe('the app with no connection', () => {
   })
 
   test('an action with no connection says the server cannot be reached', async () => {
-    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectMastodon(c)
     const page = track(await browser.newPage())
     await login(page, 'full', 'Offline laptop')
     await page.goto(s.base + 'inbox')
