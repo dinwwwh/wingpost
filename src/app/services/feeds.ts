@@ -247,10 +247,16 @@ async function read(inst: Instance, address: string) {
       .match(/<link\b[^<>]*>/gi)
       ?.find((tag) => /^application\/(rss|atom)\+xml/i.test(attr(tag, 'type') ?? ''))
     const named = link && attr(link, 'href')
-    // WordPress and Medium have it there, also when the page does not say so.
+    // They have it there, also when the page does not say so: WordPress, Medium, a GitHub project
+    // (its releases).
     const { hostname, pathname } = new URL(url)
     const path = pathname.replace(/\/$/, '')
-    const guess = hostname === 'medium.com' ? `/feed${path}` : `${path}/feed`
+    const guess =
+      hostname === 'medium.com'
+        ? `/feed${path}`
+        : hostname === 'github.com'
+          ? `${path.split('/', 3).join('/')}/releases.atom`
+          : `${path}/feed`
     const at = named ? decode(named) : guess
     if (URL.canParse(at, url)) url = new URL(at, url).href
     text = await get(inst, url).catch((e) => {

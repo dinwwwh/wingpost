@@ -67,7 +67,7 @@ describe('new articles from a blog', () => {
     await login(page, 'full', 'Notebook')
     await page.goto(`${s.base}/settings/general`)
     await page.getByRole('button', { name: 'Add a blog' }).click()
-    const blog = page.getByLabel('Address of the blog, YouTube channel or feed')
+    const blog = page.getByLabel('Address of the blog, channel, project or feed')
     await blog.fill('files.example/dot.png')
     await page.getByRole('checkbox', { name: 'Bluesky' }).check()
     const add = page.getByRole('button', { name: 'Add', exact: true })
@@ -376,6 +376,46 @@ describe('new articles from a blog', () => {
         text: '{link}',
       }),
     ).toContain('medium.com answered with an error (403).')
+  })
+
+  test('a GitHub project is followed by its address, and each new release becomes a draft', async () => {
+    const releases = (...tags: string[]) => ({
+      status: 200,
+      times: 9,
+      body: `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/ana/tool/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/ana/tool/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/ana/tool/releases.atom"/>
+  <title>Release notes from tool</title>
+  ${tags
+    .map(
+      (t) => `<entry>
+    <id>tag:github.com,2008:Repository/1/${t}</id>
+    <updated>${new Date().toISOString()}</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/ana/tool/releases/tag/${t}"/>
+    <title>Tool ${t}</title>
+    <content type="html">&lt;p&gt;Fixes&lt;/p&gt;</content>
+  </entry>`,
+    )
+    .join('')}
+</feed>`,
+    })
+    const page = { status: 200, body: '<title>ana/tool: A tool</title>' }
+    up.fail['github.com/ana/tool/releases.atom'] = releases('v1.0')
+    for (const at of ['', '/', '/releases', '/tree/main/docs']) {
+      up.fail[`github.com/ana/tool${at}`] = { ...page, times: 1 }
+      expect(await follow(`github.com/ana/tool${at}`)).toEqual({ title: 'Release notes from tool' })
+      const [f] = await c.ok('feeds.list')
+      expect(f.url).toBe('https://github.com/ana/tool/releases.atom')
+      if (at !== '/tree/main/docs') await c.ok('feeds.remove', { id: f.id })
+    }
+    up.fail['github.com/ana/tool/releases.atom'] = releases('v1.1', 'v1.0')
+    await look()
+    const drafts = await c.ok('posts.list', { status: ['draft'] })
+    expect(drafts.map((p: { text: string }) => p.text)).toContain(
+      'Tool v1.1\n\nhttps://github.com/ana/tool/releases/tag/v1.1',
+    )
   })
 
   test('a channel that is not there cannot be picked', async () => {
