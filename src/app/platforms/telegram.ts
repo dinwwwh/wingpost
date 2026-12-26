@@ -85,6 +85,18 @@ const videoShape = (m: MediaFile) =>
       }
     : {}
 
+/** The pictures of a video: the cover it shows before it plays, and a small one for lists of chats. */
+async function stills(m: MediaFile): Promise<[string, Blob][]> {
+  if (m.kind !== 'video') return []
+  const [cover, small] = await Promise.all([m.still(1280), m.still(320)])
+  return cover && small
+    ? [
+        ['cover', cover],
+        ['thumbnail', small],
+      ]
+    : []
+}
+
 /** Sends one file or an album of up to ten, with an optional caption. Returns its messages. */
 async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string): Promise<any[]> {
   const fd = new FormData()
@@ -100,14 +112,11 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
           : ['photo', 'sendPhoto']
     fd.set(field, named(m))
     for (const [k, v] of Object.entries(videoShape(m))) if (v) fd.set(k, String(v))
-    const still = m.kind === 'video' && (await m.still(320))
-    if (still) fd.set('thumbnail', still, 'still.jpg')
+    for (const [k, still] of await stills(m)) fd.set(k, still, `${k}.jpg`)
     if (caption) fd.set('caption', caption)
     return [await bot(ctx, method, fd, 'Telegram post')]
   }
-  const stills = await Promise.all(
-    media.map(async (m) => (m.kind === 'video' ? m.still(320) : null)),
-  )
+  const all = await Promise.all(media.map(stills))
   fd.set(
     'media',
     JSON.stringify(
@@ -116,12 +125,13 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
         media: `attach://f${i}`,
         caption: i === 0 ? caption : undefined,
         ...videoShape(m),
-        thumbnail: stills[i] ? `attach://t${i}` : undefined,
+        ...Object.fromEntries(all[i].map(([k]) => [k, `attach://${k}${i}`])),
       })),
     ),
   )
   for (const [i, m] of media.entries()) fd.set(`f${i}`, named(m))
-  for (const [i, s] of stills.entries()) if (s) fd.set(`t${i}`, s, 'still.jpg')
+  for (const [i, s] of all.entries())
+    for (const [k, still] of s) fd.set(`${k}${i}`, still, `${k}.jpg`)
   return bot(ctx, 'sendMediaGroup', fd, 'Telegram post')
 }
 
