@@ -15,6 +15,7 @@ const P: Record<string, React.ReactNode> = {
   ),
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   back: <path d="m15 18-6-6 6-6" />,
+  up: <path d="m18 15-6-6-6 6" />,
   next: <path d="m9 18 6-6-6-6" />,
   cal: (
     <>

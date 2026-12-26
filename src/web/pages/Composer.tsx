@@ -61,6 +61,7 @@ import {
 } from '../unsent'
 import { HowItDid } from './HowItDid'
 import { useUploads } from './Media'
+import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
 import { optionsOf, PostOptions } from './PostOptions'
 import { Preview } from './Preview'
@@ -263,6 +264,12 @@ function Editor({
   const [savedOpen, setSavedOpen] = React.useState(false)
   // The box last typed in (the post, a thread part, the first comment): a saved text goes there.
   const typedIn = React.useRef<HTMLTextAreaElement>(null)
+  /** The @name being typed, and the post of the thread it is in. */
+  const [name, setName] = React.useState<(Naming & { part: number }) | null>(null)
+  const typed = (box: HTMLTextAreaElement, part: number) => {
+    const at = naming(box)
+    setName(at && { ...at, part })
+  }
   // Said once files are in: the newest, whose alt text is next.
   const [added, setAdded] = React.useState<M[]>([])
   // The file just added, whose alt text field takes the focus once (not on later changes).
@@ -627,6 +634,9 @@ function Editor({
     e.preventDefault()
     void onFiles(e.clipboardData.files, part)
   }
+  const people = (part: number, channels: React.ComponentProps<typeof People>['channels']) =>
+    name?.part === part &&
+    !story && <People at={name} channels={channels} onDone={() => setName(null)} />
   const library = libFor !== null && (
     <Library
       but={media}
@@ -903,10 +913,14 @@ function Editor({
                 className="ed-text"
                 value={curText}
                 readOnly={readOnly}
-                onChange={(e) => setCur(e.target.value)}
+                onChange={(e) => {
+                  setCur(e.target.value)
+                  typed(e.target, 0)
+                }}
                 onPaste={(e) => pasted(e, 0)}
                 placeholder={story ? 'A note to find it by' : 'What would you like to share?'}
               />
+              {people(0, tabC ? [tabC] : mainC)}
               <PostFiles
                 files={shown.filter((m) => !m.part)}
                 setFiles={(change) => setFilesOn(0, change)}
@@ -1099,6 +1113,32 @@ function Editor({
                             </button>
                           </>
                         )}
+                        {!readOnly && thread.length > 1 && (
+                          <button
+                            type="button"
+                            className="ghost icon"
+                            id={`up-${i}`}
+                            title="Move up"
+                            aria-label={`Move post ${n}${empty} up`}
+                            // Not left out on the first: focus would drop to the top of the page.
+                            aria-disabled={i === 0}
+                            onClick={() => {
+                              if (!i) return
+                              setThread(thread.with(i, thread[i - 1]).with(i - 1, t))
+                              // Its files go along.
+                              const to = { [part]: part - 1, [part - 1]: part }
+                              setMedia(
+                                media
+                                  .map((m) => ({ ...m, part: to[m.part ?? 0] ?? m.part }))
+                                  .toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0)),
+                              )
+                              setLibFor(null)
+                              document.getElementById(`up-${i - 1}`)?.focus()
+                            }}
+                          >
+                            <Icon n="up" />
+                          </button>
+                        )}
                         {!readOnly && (
                           <button
                             type="button"
@@ -1124,12 +1164,14 @@ function Editor({
                         aria-label={`Thread post ${n}${empty}`}
                         value={t}
                         readOnly={readOnly}
-                        onChange={(e) =>
+                        onChange={(e) => {
                           setThread(thread.map((x, j) => (j === i ? e.target.value : x)))
-                        }
+                          typed(e.target, part)
+                        }}
                         onPaste={(e) => pasted(e, part)}
                         placeholder="Keep going…"
                       />
+                      {people(part, dueC)}
                       <PostFiles
                         files={shown.filter((m) => m.part === part)}
                         setFiles={(change) => setFilesOn(part, change)}

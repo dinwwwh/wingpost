@@ -2845,3 +2845,17 @@ textarea,
 .mitem-off .mname {
   opacity: 0.35;
 }
+
+/* People to mention, under the text being typed. */
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 12px;
+}
+.people .btn {
+  max-width: 100%;
+}
+.tpart .people {
+  padding: 6px 0 0;
+}

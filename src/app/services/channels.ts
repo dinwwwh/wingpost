@@ -469,6 +469,7 @@ const HAS = [
   'topic',
   'repost',
   'warning',
+  'people',
 ] as const
 
 /** What every screen needs about a channel. */

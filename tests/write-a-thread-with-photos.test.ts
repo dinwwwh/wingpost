@@ -235,6 +235,16 @@ describe('a thread with photos', () => {
     expect(await shown.nth(1).locator('.pvm img').count()).toBe(1)
     expect(await shown.nth(2).locator('.pvm img').count()).toBe(1)
     await shot(page, 'thread-photos')
+    // Moved up, a post takes its photo along, and can be moved on with the same key.
+    await dlg.getByRole('button', { name: 'Move post 3 up' }).press('Enter')
+    expect(await dlg.locator('.tp-text').nth(1).inputValue()).toBe('Day one')
+    await see(dlg.locator('.tpart').first(), 'sunset.png')
+    await see(dlg.locator('.tpart').last(), 'day-one.png')
+    expect(await page.evaluate(() => document.activeElement?.ariaLabel)).toBe('Move post 2 up')
+    await page.keyboard.press('Enter')
+    expect(await dlg.locator('.tp-text').nth(1).inputValue()).toBe('Day one')
+    await dlg.getByRole('button', { name: 'Move post 3 up' }).click()
+    expect(await dlg.locator('.tp-text').first().inputValue()).toBe('Day one')
     // The post in the middle goes, with its photo; the one after it moves up with its own.
     await dlg.getByRole('button', { name: 'Remove post 2' }).click()
     expect(await dlg.getByLabel('Alt text for day-one.png').count()).toBe(0)

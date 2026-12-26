@@ -25,6 +25,7 @@ import * as mcp from './services/mcp'
 import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
 import * as music from './services/music'
+import * as people from './services/people'
 import * as rules from './services/post-rules'
 import * as posts from './services/posts'
 import * as hook from './services/problem-hook'
@@ -436,6 +437,9 @@ const appRouter = {
     music: draft
       .input(z.object({ channel: z.string(), words: z.string().max(200) }))
       .handler(({ input, context }) => music.find(context.inst, input.channel, input.words)),
+    people: draft
+      .input(z.object({ channel: z.string(), words: z.string().min(1).max(200) }))
+      .handler(({ input, context }) => people.find(context.inst, input.channel, input.words)),
     votes: read
       .input(z.object({ id: z.string(), channel: z.string() }))
       .handler(({ input, context }) => votes(context.inst, input.id, input.channel)),
