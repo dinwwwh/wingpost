@@ -673,6 +673,64 @@ describe('starting on a disk in trouble', () => {
     )
 
     test.skipIf(!root)(
+      'while the disk has a little room left, your phone says so once, and Media how much',
+      async () => {
+        const disk = smallDisk(300)
+        const dataDir = join(disk.dir, 'data')
+        expect((await cli(dataDir, ['migrate'])).code).toBe(0)
+        const up = startUpstream()
+        const s = await startServer({ upstream: up.url, dataDir })
+        const c = await signIn(s)
+        const phone = phoneKeys()
+        const heard = () => up.find((x) => x.path === '/phone').map((x) => phone.read(x.body))
+        /** The hourly look, now. */
+        const look = async () => {
+          const db = serverDb(s)
+          try {
+            const at = () =>
+              db
+                .query<{ run_at: number }, []>(
+                  "SELECT run_at FROM jobs WHERE kind = 'disk' AND status = 'pending'",
+                )
+                .get()?.run_at ?? 0
+            db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'disk' AND status = 'pending'")
+            await until(async () => at() > 0)
+          } finally {
+            db.close()
+          }
+        }
+        const resize = (mb: number) =>
+          Bun.spawnSync(['mount', '-o', `remount,size=${mb}m`, disk.dir])
+        try {
+          // Nobody to tell yet: told once there is.
+          await look()
+          await c.ok('push.publicKey')
+          await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+          await look()
+          await look()
+          expect(heard()).toMatchObject([
+            {
+              title: 'The disk is nearly full',
+              body: expect.stringMatching(/^The server has 3\d\d MB left/),
+              url: expect.stringMatching(/\/media$/),
+            },
+          ])
+          expect((await c.ok('media.list')).free).toBeLessThan(320e6)
+          // Plenty again, then low again: told again.
+          resize(1500)
+          await look()
+          expect(heard()).toHaveLength(1)
+          resize(300)
+          await look()
+          expect(heard()).toHaveLength(2)
+        } finally {
+          await s.stop()
+          void up.stop()
+        }
+      },
+    )
+
+    test.skipIf(!root)(
       'when the disk fills up while the server runs, your phone (or the address you gave) and the app say so, and posts that came due go out once there is room, once each',
       async () => {
         // Full before the post is due, or with just enough room left to begin it.

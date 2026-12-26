@@ -844,6 +844,31 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       }
     })
 
+    test('Media says how much room the server has left once that is little', async () => {
+      const page = await browser.newPage({
+        viewport: { width: 375, height: 700 },
+        serviceWorkers: 'block',
+      })
+      try {
+        await login(page, 'Small server')
+        let free = 40e9
+        await page.route('**/api/rpc/media/list*', async (r) => {
+          const res = await r.fetch()
+          const body = await res.json()
+          body.json.free = free
+          await r.fulfill({ response: res, json: body })
+        })
+        await page.goto(s.base + 'media')
+        await see(page.getByText(/^[\d.]+ \w+ used$/))
+        free = 1.2e9
+        await page.reload()
+        await see(page.getByText(/^1\.2 GB free, [\d.]+ \w+ used$/))
+        await shot(page, 'media-little-room')
+      } finally {
+        await page.close()
+      }
+    })
+
     test('a library that cannot load says so, rather than showing no files and 0 B used', async () => {
       const c = await signIn(s, 'full', 'API')
       await uploadPng(c, 'there.png')

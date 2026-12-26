@@ -5,6 +5,7 @@ import { S3Client } from 'bun'
 
 import { BRAND } from '../brand'
 import type { Actor } from './auth/provider'
+import { isSound } from './db'
 import { errMsg, httpUrl, UserError } from './errors'
 import { dirSize, listFiles } from './files'
 import type { Instance } from './instance'
@@ -37,7 +38,8 @@ export type Schedule = { every: keyof typeof EVERY; keep: number }
 type RemoteBackup = { name: string; size: number; createdAt: Date }
 type BackupStatus = {
   last: { name: string; size: number; at: Date } | null
-  error: { message: string; at: Date } | null
+  /** The last try failed; `since` is when the first one after a good backup did. */
+  error: { message: string; at: Date; since: Date } | null
 }
 
 export const SECRET = 'backup.secretAccessKey'
@@ -55,8 +57,15 @@ const stamp = (t: Date) => t.toISOString().slice(0, 19).replace(/[-:]/g, '').rep
 const partSize = (inst: Instance) =>
   Math.max(8, Math.ceil(dirSize(inst.files.root) / 9000 / 1024 / 1024)) * 1024 * 1024
 
-/** The database (a consistent copy taken now) and media, as a tar stream. */
+/**
+ * The database (a consistent copy taken now) and media, as a tar stream. Never of a damaged
+ * database: it could not be restored, and each one pushes a good backup out of the storage.
+ */
 export function backupTar(inst: Instance): ReadableStream<Uint8Array> {
+  if (!isSound(inst.sqlite))
+    throw new UserError(
+      'The database is damaged, most often by a failing disk. No backup was made of it, so the good ones before it are kept: restore the newest of them.',
+    )
   const entries: TarSource[] = [{ name: BRAND.dbFile, data: inst.sqlite.serialize() }]
   for (const f of listFiles(inst.files.root).filter((f) => !f.endsWith('.part')))
     entries.push({ name: `media/${f}`, file: join(inst.files.root, f) })
@@ -77,7 +86,9 @@ export function status(inst: Instance): BackupStatus {
   const s = inst.settings.get<{ last?: any; error?: any }>('backupStatus', {})
   return {
     last: s.last ? { ...s.last, at: new Date(s.last.at) } : null,
-    error: s.error ? { ...s.error, at: new Date(s.error.at) } : null,
+    error: s.error
+      ? { ...s.error, at: new Date(s.error.at), since: new Date(s.error.since ?? s.error.at) }
+      : null,
   }
 }
 
@@ -96,7 +107,7 @@ export function nextAt(inst: Instance): Date | null {
 function setStatus(inst: Instance, s: BackupStatus) {
   inst.settings.set('backupStatus', {
     last: s.last && { ...s.last, at: s.last.at.getTime() },
-    error: s.error && { ...s.error, at: s.error.at.getTime() },
+    error: s.error && { ...s.error, at: s.error.at.getTime(), since: s.error.since.getTime() },
   })
 }
 
@@ -445,7 +456,11 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
     return { name, size, createdAt: t }
   } catch (err) {
     const e = explain(err)
-    if (here()) setStatus(inst, { ...status(inst), error: { message: e.message, at: t } })
+    if (here()) {
+      const was = status(inst)
+      const since = was.error?.since ?? t
+      setStatus(inst, { ...was, error: { message: e.message, at: t, since } })
+    }
     throw e
   }
 }

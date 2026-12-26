@@ -207,8 +207,15 @@ const routes: HttpRoute[] = [
       return deny(actor ? 403 : 401, 'Downloading a backup needs full access')
     // Holds saved keys and tokens (never shown in the app, but in the file): Full access only.
     const name = `${BRAND.bin}-${inst.now().toISOString().slice(0, 10)}.tar`
+    let body
+    try {
+      body = backupTar(inst)
+    } catch (e) {
+      if (e instanceof UserError) return deny(409, e.message)
+      throw e
+    }
     inst.audit.add(actor, 'backup.download', 'Downloaded a backup')
-    return new Response(backupTar(inst), {
+    return new Response(body, {
       headers: {
         'content-type': 'application/x-tar',
         'content-disposition': `attachment; filename="${name}"`,
