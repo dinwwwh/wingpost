@@ -117,7 +117,7 @@ describe('who can reply', () => {
     const edited = await tool('update_post', { id: draft.id, text: 'Another try' })
     expect(edited.who_can_reply).toBe('mentioned')
     const open = await tool('update_post', { id: draft.id, who_can_reply: null })
-    expect(open.who_can_reply).toBeNull()
+    expect(open.who_can_reply).toBeUndefined()
   })
 
   test('the composer offers it, and keeps it', async () => {

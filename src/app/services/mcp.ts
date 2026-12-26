@@ -8,7 +8,7 @@ import type { Instance } from '../../core/instance'
 import { allows, SCOPE_LABEL } from '../../core/scopes'
 import { cut } from '../platforms/count'
 import { mcpLog } from '../schema'
-import { type Tool, TOOLS, WithImage } from './mcp-tools'
+import { type Tool, TOOLS, useless, WithImage } from './mcp-tools'
 import { tz } from './settings'
 
 export const mcpEnabled = (inst: Instance) => inst.settings.get('mcpEnabled', true)
@@ -60,28 +60,34 @@ function refusal(t: Tool, actor: Actor, off: Set<string>): [note: string, msg: s
   return null
 }
 
-// Built once: what tools/list shows for each tool.
-const LISTED = new Map(
-  TOOLS.map((t) => [
-    t.id,
-    {
-      name: t.id,
-      // list_posts reads "List posts".
-      title: t.id[0].toUpperCase() + t.id.slice(1).replaceAll('_', ' '),
-      description: `${t.desc}. Needs ${SCOPE_LABEL[t.scope]} access.`,
-      inputSchema: z.toJSONSchema(t.input, { io: 'input' }),
-      annotations:
-        t.scope === 'read'
-          ? { readOnlyHint: true, openWorldHint: false }
-          : {
-              readOnlyHint: false,
-              destructiveHint: !!t.hints?.destructive,
-              idempotentHint: !!t.hints?.idempotent,
-              openWorldHint: !!t.hints?.openWorld,
-            },
+// Built once, as they never change.
+const SCHEMAS = new Map(TOOLS.map((t) => [t.id, z.toJSONSchema(t.input, { io: 'input' })]))
+
+/** What tools/list shows for a tool, without the inputs in `skip`. */
+function listed(t: Tool, skip: string[]) {
+  const schema = SCHEMAS.get(t.id)!
+  return {
+    name: t.id,
+    // list_posts reads "List posts".
+    title: t.id[0].toUpperCase() + t.id.slice(1).replaceAll('_', ' '),
+    description: `${t.desc}. Needs ${SCOPE_LABEL[t.scope]} access.`,
+    inputSchema: {
+      ...schema,
+      properties: Object.fromEntries(
+        Object.entries(schema.properties ?? {}).filter(([k]) => !skip.includes(k)),
+      ),
     },
-  ]),
-)
+    annotations:
+      t.scope === 'read'
+        ? { readOnlyHint: true, openWorldHint: false }
+        : {
+            readOnlyHint: false,
+            destructiveHint: !!t.hints?.destructive,
+            idempotentHint: !!t.hints?.idempotent,
+            openWorldHint: !!t.hints?.openWorld,
+          },
+  }
+}
 
 function log(inst: Instance, actor: Actor | null, tool: string, ok: boolean, note: string) {
   const r = inst.db
@@ -338,8 +344,11 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
       })
     case 'tools/list': {
       const off = disabledTools(inst)
+      const skip = useless(inst)
       return reply({
-        tools: TOOLS.filter((t) => !refusal(t, actor, off)).map((t) => LISTED.get(t.id)),
+        tools: TOOLS.filter((t) => !refusal(t, actor, off) && !skip.includes(t.id)).map((t) =>
+          listed(t, skip),
+        ),
         ...cache,
       })
     }

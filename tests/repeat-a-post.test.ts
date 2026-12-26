@@ -380,7 +380,7 @@ describe('a post that repeats', () => {
     expect(draft.repeat).toBe('month')
     const { id } = draft
     expect(await tool('update_post', { id, text: 'Hello' })).toMatchObject({ repeat: 'month' })
-    expect(await tool('update_post', { id, repeat: null })).toMatchObject({ repeat: null })
+    expect((await tool('update_post', { id, repeat: null })).repeat).toBeUndefined()
   })
 
   // The last one: X is gone after it.

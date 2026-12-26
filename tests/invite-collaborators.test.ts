@@ -142,7 +142,7 @@ describe('collaborators on Instagram', () => {
       instagram_collaborators: ['anna.bakes'],
     })
     const none = await tool('update_post', { id: draft.id, instagram_collaborators: [] })
-    expect(none.instagram_collaborators).toEqual([])
+    expect(none.instagram_collaborators).toBeUndefined()
   })
 
   test('the composer adds them, shows them in the preview, and keeps them', async () => {

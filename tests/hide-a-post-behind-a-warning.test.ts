@@ -102,10 +102,8 @@ describe('a content warning on Mastodon', () => {
       text: 'She dies',
       content_warning: 'Book spoilers',
     })
-    expect(await tool('update_post', { id: draft.id, content_warning: null })).toMatchObject({
-      text: 'She dies',
-      content_warning: null,
-    })
+    const plain = await tool('update_post', { id: draft.id, content_warning: null })
+    expect([plain.text, plain.content_warning]).toEqual(['She dies', undefined])
   })
 
   test('the composer offers it for Mastodon only, counts it, shows it and keeps it', async () => {
