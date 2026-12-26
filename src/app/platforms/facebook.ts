@@ -1,4 +1,5 @@
 import { BRAND } from '../../brand'
+import { errMsg } from '../../core/errors'
 import { firstLink } from './count'
 import {
   graphJson,
@@ -225,6 +226,19 @@ async function postStory(
     progress.created(i, id)
   }
   return { id: done[0], url: `https://www.facebook.com/stories/${t.pageId}` }
+}
+
+/**
+ * Has Facebook read the page a text links to. It shows the first post with a new page (say an
+ * article out today) without its picture otherwise. Never stops a post.
+ */
+async function readLink(ctx: PlatformCtx, text: string): Promise<string | undefined> {
+  const id = firstLink(text, true)
+  if (id)
+    await graph(ctx, '', { method: 'POST', params: { id, scrape: 'true' } }).catch((e) =>
+      ctx.log('link', errMsg(e)),
+    )
+  return id
 }
 
 /** Where to sign in with Facebook, asking for `ctx.scopes`. */
@@ -513,7 +527,7 @@ export const facebook: Platform = {
             params: link ? { ...params, link } : params,
           })
         // Facebook shows a preview only for a link sent as one, not for one in the words.
-        const link = media.length ? undefined : firstLink(text, true)
+        const link = media.length ? undefined : await readLink(ctx, text)
         progress.sending(0)
         const r = await post(link).catch((e) => {
           // A page Facebook cannot read or show: the words go out without a preview.
@@ -528,6 +542,7 @@ export const facebook: Platform = {
     if (parts[0].ai) await labelAi(ctx, postId, progress)
     for (const [i, part] of parts.entries()) {
       if (!i || progress.done[i]) continue
+      await readLink(ctx, part.text)
       progress.sending(i)
       const params = { message: part.text }
       const r = await graph(ctx, `${postId}/comments`, { method: 'POST', params }).catch((e) => {

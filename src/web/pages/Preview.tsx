@@ -219,8 +219,8 @@ type Look = {
   video: React.Ref<HTMLVideoElement>
 }
 
-/** What a link card says, once typing pauses on a link. */
-function useLinkCard(link: string | undefined, enabled: boolean) {
+/** What a link leads to, once typing pauses on it: its card, or `missing` when there is no such page. */
+function useLinked(link: string | undefined, enabled: boolean) {
   const [u, setU] = React.useState(link)
   React.useEffect(() => {
     const t = setTimeout(() => setU(link), 500)
@@ -229,9 +229,24 @@ function useLinkCard(link: string | undefined, enabled: boolean) {
   const q = useQuery({
     ...orpc.posts.linkCard.queryOptions({ input: { url: u ?? '' } }),
     enabled: enabled && !!u && u === link,
-    staleTime: Infinity,
+    // A missing page is looked for again when the person comes back from putting it up.
+    staleTime: ({ state }) => (state.data === 'missing' ? 0 : Infinity),
   })
   return link && u === link ? q.data : null
+}
+function useLinkCard(link: string | undefined, enabled: boolean) {
+  const at = useLinked(link, enabled)
+  return at === 'missing' ? null : at
+}
+
+/** Says so when there is no page at a link: mistyped, or not up yet. */
+export function NoPage({ link }: { link: string }) {
+  return useLinked(link, true) === 'missing' ? (
+    <p className="fhelp" role="status">
+      There is no page at {link.replace(/^https?:\/\//i, '')}. Check the link. If the page is still
+      to come, a scheduled post waits for it for up to 10 minutes.
+    </p>
+  ) : null
 }
 
 /** When the post shows as sent: "now", "5m", "3h", "Nov 28"; a clock time in chats. */

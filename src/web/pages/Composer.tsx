@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { fromChannel } from '../../app/from-channel'
 import { labelsIn } from '../../app/labels'
-import { cut } from '../../app/platforms/count'
+import { cut, firstLink } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
@@ -74,7 +74,7 @@ import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
 import { optionsOf, PostOptions } from './PostOptions'
 import { PostState } from './PostState'
-import { Preview } from './Preview'
+import { NoPage, Preview } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
 import { SharePreview } from './Shared'
@@ -1329,6 +1329,12 @@ function Editor({
               </div>
             </div>
           )}
+          {!readOnly &&
+            [
+              ...new Set(
+                [pvWords, ...pvGets.thread, o.fc].flatMap((t) => firstLink(t ?? '') ?? []),
+              ),
+            ].map((l) => <NoPage key={l} link={l} />)}
           {(err || (problems.length > 0 && !readOnly)) && (
             <div className="err" role="alert" ref={errBox}>
               {err || problems.map((p) => <div key={p}>{p}</div>)}

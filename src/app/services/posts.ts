@@ -666,11 +666,13 @@ function reschedule(inst: Instance, id: string, at: Date, unsure = true) {
 
 /**
  * The link card a post with this link may get, for the composer's preview, its picture inline
- * (the browser cannot be sent to any address a post names).
+ * (the browser cannot be sent to any address a post names). `missing`: there is no such page.
  */
-export async function linkCard(inst: Instance, url: string): Promise<LinkCard | null> {
-  const got = await loadCard((u, max, cut) => fetchPublic(inst, u, max, cut), url).catch(() => null)
-  if (!got) return null
+export async function linkCard(inst: Instance, url: string): Promise<LinkCard | 'missing' | null> {
+  const got = await loadCard((u, max, cut) => fetchPublic(inst, u, max, cut), url).catch((e) =>
+    e?.noPage ? ('missing' as const) : null,
+  )
+  if (!got || got === 'missing') return got
   const { card, pic } = got
   return {
     ...card,

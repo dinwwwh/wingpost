@@ -76,6 +76,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 
 - Your usual hashtags and links are one click away. A bookmark starts a post from any page you read.
 - A link shows a post's preview to someone without access.
+- A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
 - Group channels, say per client, to post to them in one click and see only their posts.
 - A video can have a cover of your own, and a PDF becomes photos, or a carousel on LinkedIn.
 - Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there.

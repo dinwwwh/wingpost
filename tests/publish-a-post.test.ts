@@ -728,6 +728,37 @@ describe('publishing a post', () => {
     ])
   })
 
+  test('a page new to Facebook is shown with its picture, also in the first comment', async () => {
+    // Facebook shows no picture for a page it has not read yet, so it is asked to read it first.
+    const sent = () =>
+      up
+        .find((x) => x.host === 'graph.facebook.com' && x.method === 'POST')
+        .map((x) => [x.path.split('/').pop(), x.body.id ?? x.body.message])
+    const post = async (extra = {}) => {
+      up.clear()
+      const text = 'Out today: https://example.com/new'
+      const p = await c.ok('posts.save', { channels: ['facebook'], text, action: 'now', ...extra })
+      await waitForPost(c, p.id, 'published')
+      return sent()
+    }
+    const read = ['', 'https://example.com/new']
+    const feed = ['feed', 'Out today: https://example.com/new']
+    expect(await post({ firstComment: 'And https://example.com/more' })).toEqual([
+      read,
+      feed,
+      ['', 'https://example.com/more'],
+      ['comments', 'And https://example.com/more'],
+    ])
+    // Facebook would not read it: the post goes out all the same.
+    up.fail['graph.facebook.com/v25.0/'] = {
+      status: 400,
+      method: 'POST',
+      times: 1,
+      body: { error: { message: 'Could not scrape', code: 1609005 } },
+    }
+    expect(await post()).toEqual([read, feed])
+  })
+
   test('a post with a link that Facebook has just had says so, and is not sent again without its link', async () => {
     up.clear()
     up.fail['graph.facebook.com/v25.0/555/feed'] = {

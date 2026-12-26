@@ -5,6 +5,7 @@ import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
+import { noSuchPage } from '../../core/public-fetch'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
 import {
   ApiError,
@@ -72,6 +73,41 @@ const sentAs = (inst: Instance, link: string | undefined) =>
         .get()?.id ?? undefined)
     : undefined
 
+/** How long a post waits for a page it links to, and how often it looks. */
+const PAGE_WAIT_MS = 10 * 60_000
+const PAGE_LOOK_MS = 2 * 60_000
+
+/**
+ * What a post due now waits for: a page it links to that is not there yet (an article due at the
+ * same minute). Its card would be empty for good, and its first readers find nothing.
+ */
+async function pageToCome(
+  inst: Instance,
+  post: typeof posts.$inferSelect,
+  targets: (typeof postTargets.$inferSelect)[],
+  job: JobRow,
+): Promise<string | undefined> {
+  const until = shift(post.scheduledAt ?? job.runAt, PAGE_WAIT_MS)
+  if (
+    (job.payload as { atOnce?: boolean }).atOnce ||
+    post.story ||
+    inst.now() >= until ||
+    targets.some((tg) => tg.status !== 'pending' || tg.sending !== null || tg.remoteParts?.length)
+  )
+    return
+  const words = [
+    post.text,
+    ...post.thread,
+    post.firstComment,
+    ...targets.map((t) => t.textOverride),
+  ]
+  const links = [...new Set(words.flatMap((w) => firstLink(w ?? '', true) ?? []))]
+  const gone = await Promise.all(links.map((link) => noSuchPage(inst, link)))
+  const link = links.find((_, i) => gone[i])
+  if (link)
+    return `Waiting for ${link}, which is not there yet. The post goes out at ${when(inst, until)} at the latest.`
+}
+
 /** Job handler for "post.publish". Publishes to every target that is not done yet. */
 export async function publishPost(inst: Instance, postId: string, job: JobRow) {
   const mine = busy.get(inst) ?? busy.set(inst, new Set()).get(inst)!
@@ -130,6 +166,16 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     .set({ status: 'publishing', attempts: job.attempts - job.waits, lastTryAt: t })
     .where(eq(posts.id, postId))
     .run()
+
+  const toCome = await pageToCome(inst, post, targets, job)
+  if (toCome) {
+    inst.db
+      .update(posts)
+      .set({ status: 'scheduled', failReason: toCome })
+      .where(eq(posts.id, postId))
+      .run()
+    throw new RetryLater(toCome, PAGE_LOOK_MS)
+  }
 
   const rows = mediaOf(inst, [postId])
   const gone = rows
