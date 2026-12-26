@@ -231,6 +231,14 @@ describe('a post with a poll', () => {
       total: 4,
       shares: [0.75, 0.25, 0, 0],
     })
+    // Instagram can put the post out without its poll: that is said.
+    up.state.igNoPoll = true
+    const bare = await c.ok('posts.save', { ...post, text: 'And the next one?' })
+    const done = await waitForPost(c, bare.id, 'published')
+    up.state.igNoPoll = false
+    expect(done.targets[0].error).toBe(
+      'Instagram: The poll was left off, and cannot be added later. To have it, delete the post and post it again.',
+    )
     const problems = async (more: object) =>
       (await c.ok('posts.check', { ...post, ...more })).problems
     expect(await problems({ media: [] })).toEqual(['Instagram needs a photo or video.'])

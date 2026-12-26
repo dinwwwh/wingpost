@@ -228,6 +228,7 @@ export function startUpstream() {
     thTokens: new Set(['th-long']),
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
     igContainers: {} as Record<string, any>,
+    igNoPoll: false, // the next Instagram posts (through Facebook) go out without their poll
     igNoCaption: false, // the next Instagram posts go out without their caption
     /** Uploads still say FINISHED once they are out, as many live ones do. */
     igStale: false,
@@ -932,7 +933,10 @@ export function startUpstream() {
         if (/\/9[89]\/media_publish$/.test(p)) {
           const id = `igm${++seq}`
           state.igFbPosts.unshift(id)
-          return json({ id })
+          return json({
+            id,
+            ...(state.igNoPoll && { caption_add_on_attachment_status: 'POLL_CREATION_FAILURE' }),
+          })
         }
         // Songs for a reel: found by words, or trending.
         if (p.endsWith('/ig_audio')) {
