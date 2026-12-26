@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { PartlyRead, platform } from '../platforms'
+import { firstLink } from '../platforms/count'
 import type { Metrics } from '../platforms/types'
 import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
@@ -223,6 +224,20 @@ function typical(block: Map<string, number>) {
   const mid = all.length / 2
   return all.length ? (all[Math.ceil(mid) - 1] + all[Math.floor(mid)]) / 2 : 0
 }
+/** What a post is made of: people ask which kind to make more of. */
+function kindOf(r: {
+  poll: unknown
+  videos: number
+  files: number
+  was: string | null
+  text: string
+}) {
+  if (r.poll) return 'poll'
+  if (r.was) return r.was
+  if (r.videos) return 'video'
+  if (r.files) return r.files > 1 ? 'photos' : 'photo'
+  return firstLink(r.text) ? 'link' : 'words'
+}
 const n = (c: SQLiteColumn) => sql<number>`COALESCE(${c}, 0)`
 
 /** The periods a report covers, in days. */
@@ -263,6 +278,11 @@ export async function report(
       accountId: postTargets.accountId,
       url: postTargets.remoteUrl,
       text: channelText,
+      poll: posts.poll,
+      was: posts.filesWere,
+      files: sql<number>`(SELECT count(*) FROM post_media pm WHERE pm.post_id = ${posts.id})`,
+      videos: sql<number>`(SELECT count(*) FROM post_media pm JOIN media ON media.id = pm.media_id
+        WHERE pm.post_id = ${posts.id} AND media.kind = 'video')`,
       impressions: n(metrics.impressions),
       likes: n(metrics.likes),
       reposts: n(metrics.reposts),
@@ -339,6 +359,24 @@ export async function report(
   const best = known.length > 1 ? BLOCKS[known.reduce((a, b) => (b.got > a.got ? b : a)).i] : null
 
   const curBy = Map.groupBy(cur, (r) => r.channelId)
+  // Against what a post on its channel gets: 20 likes are many on one account and few on another.
+  const usual = new Map([...curBy].map(([id, rs]) => [id, sum(rs, eng) / rs.length]))
+  const kinds = [...Map.groupBy(cur, kindOf)]
+    .map(([kind, rs]) => ({
+      kind,
+      posts: new Set(rs.map((r) => r.postId)).size,
+      /** 2: a typical one gets twice what its channel usually gets. */
+      times: typical(
+        new Map(
+          rs.flatMap((r) => {
+            const mean = usual.get(r.channelId)
+            return mean ? [[r.postId + r.channelId, eng(r) / mean]] : []
+          }),
+        ),
+      ),
+    }))
+    .filter((k) => k.posts >= 3)
+    .toSorted((a, b) => b.times - a.times)
   const byChannel = summaries
     // One channel picked: only that one, not the others at zero.
     .filter(
@@ -388,6 +426,8 @@ export async function report(
       posts: sent.map((row) => row.map((x) => x.size)),
       best,
     },
+    /** Which kinds of posts do best. Empty until two have enough posts to compare. */
+    kinds: kinds.length > 1 ? kinds : [],
     byChannel,
     followers,
     top,

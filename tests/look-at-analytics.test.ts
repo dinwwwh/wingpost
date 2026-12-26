@@ -274,6 +274,59 @@ describe('the Analytics screen', () => {
     void up2.stop()
   })
 
+  test('Analytics says which kind of post does best, for what each channel usually gets', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2, 'full', 'API')
+    await c2.ok('settings.finishSetup')
+    await connectAll(c2)
+    const db = serverDb(s2)
+    const out = async (channel: string, n: number, likes: number, more: object = {}) => {
+      const { id } = await c2.ok('posts.save', {
+        channels: [channel],
+        text: `Post ${n}`,
+        action: 'now',
+        ...more,
+      })
+      await waitForPost(c2, id, 'published')
+      db.run(
+        'INSERT OR REPLACE INTO metrics (post_id, channel_id, likes, fetched_at) VALUES (?, ?, ?, ?)',
+        [id, channel, likes, Date.now()],
+      )
+      return id as string
+    }
+    const photo = await uploadPng(c2, 'sea.png', 'The sea')
+    // X has the larger audience, and its posts are words only. On Bluesky photos get three times as much.
+    for (let n = 1; n <= 3; n++) await out('x', n, 100)
+    for (let n = 1; n <= 3; n++) await out('bluesky', n, 5)
+    let last = ''
+    for (let n = 1; n <= 3; n++) last = await out('bluesky', n, 15, { media: [{ id: photo.id }] })
+    for (let n = 1; n <= 2; n++)
+      await out('bluesky', n, 10, { text: `See https://example.com/${n}` })
+
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s2, 'full', 'Desk')
+    await page.goto(new URL('analytics', s2.base).toString())
+    const kinds = page.locator('.kinds li')
+    await see(kinds.nth(1))
+    // Two posts with a link are too few to say.
+    const rows = async () => (await kinds.allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))
+    expect(await rows()).toEqual(['One photo 3 posts 1.5×', 'Words only 6 posts 0.8×'])
+    await page.locator('.kinds').scrollIntoViewIfNeeded()
+    await shot(page, '09g-kinds')
+    // Once its photo is deleted here, it still counts as a photo, and the post says what it had.
+    await c2.ok('media.remove', { id: photo.id })
+    await page.reload()
+    await see(kinds.nth(1))
+    expect((await rows())[0]).toBe('One photo 3 posts 1.5×')
+    await page.goto(`${s2.base}?post=${last}`)
+    await see(page.getByRole('dialog'), 'Its photo was deleted here. It is still on the channel.')
+    await page.close()
+    db.close()
+    await s2.stop()
+    void up2.stop()
+  })
+
   test('on a phone, a finger sliding along the chart reads each day, and no label leaves the screen', async () => {
     const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'en-US' })
     const page = await ctx.newPage()

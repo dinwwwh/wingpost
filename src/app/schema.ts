@@ -49,6 +49,7 @@ export const POST_STATUSES = [
   'deleting',
 ] as const
 export type PostStatus = (typeof POST_STATUSES)[number]
+const FILES_WERE = ['photo', 'photos', 'video'] as const
 export const posts = sqliteTable(
   'posts',
   {
@@ -75,6 +76,8 @@ export const posts = sqliteTable(
     tags: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Its one video goes out as a trial reel, where the platform has them (Instagram). */
     trial: integer({ mode: 'boolean' }).notNull().default(false),
+    /** What its files were, once one is deleted here after it went out. */
+    filesWere: text({ enum: FILES_WERE }),
     /** The song that plays with its one video, where the platform has them (Instagram). */
     music: text({ mode: 'json' }).$type<Music>(),
     /** Who can reply, where the platform can say so (X, Threads, Bluesky). Null: everyone. */
