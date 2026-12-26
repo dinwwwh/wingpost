@@ -1388,22 +1388,24 @@ describe('publishing a post', () => {
     expect(await same(onLinkedIn)).toBe(true)
   })
 
-  test('a video goes to Facebook, LinkedIn and Mastodon with the cover picked for it', async () => {
+  test('a video goes to X, Facebook, LinkedIn and Mastodon with the cover picked for it', async () => {
     await connectLinkedIn(c)
     await connectMastodon(c)
     const clip = await uploadMp4(c)
     const send = async () => {
       up.clear()
       const p = await c.ok('posts.save', {
-        channels: ['facebook', 'linkedin', 'mastodon'],
+        channels: ['x', 'facebook', 'linkedin', 'mastodon'],
         text: `Out of the oven ${Bun.randomUUIDv7()}`,
         media: [{ id: clip.id }],
         action: 'now',
       })
       const out = await waitForPost(c, p.id, 'published')
-      expect(out.targets.map((t: any) => t.error)).toEqual([null, null, null])
+      expect(out.targets.map((t: any) => t.error)).toEqual([null, null, null, null])
       const sent = (end: string) => up.find((x) => x.path.endsWith(end) && !!x.body)
+      const onX = up.state.xMedia[sent('/2/tweets').at(-1)!.body.media.preview_media_id]
       return {
+        x: onX && [onX.media_category, onX.media_type],
         facebook: sent('/555/videos')[0].body.thumb,
         linkedin: sent('/dms-uploads/cover')[0],
         mastodon: sent('/api/v2/media')[0].body.thumbnail,
@@ -1412,16 +1414,23 @@ describe('publishing a post', () => {
     // One from an AI agent has none: each platform picks its own.
     expect(await send()).toEqual({} as any)
     expect((await sendStill(c, clip.id, photo(1600, 900, false, true), 2)).status).toBe(200)
-    const { facebook, linkedin, mastodon } = await send()
+    const { x, facebook, linkedin, mastodon } = await send()
+    expect(x).toEqual(['tweet_image', 'image/jpeg'])
     for (const cover of [facebook, new Blob([linkedin.body]), mastodon])
       expect(await new Bun.Image(await cover.bytes()).metadata()).toMatchObject({
         format: 'jpeg',
         width: 1080,
       })
     expect(linkedin.headers['media-type-family']).toBe('STILLIMAGE')
-    // LinkedIn does without it, should it refuse the picture.
+    // LinkedIn and X do without it, should they refuse the picture.
     up.fail['www.linkedin.com/dms-uploads/cover'] = { status: 400, body: {} }
-    await send()
+    up.fail['api.x.com/2/tweets'] = {
+      status: 400,
+      body: { detail: 'preview_media_id is not valid' },
+      method: 'POST',
+      times: 1,
+    }
+    expect((await send()).x).toBeUndefined()
   })
 
   test('a video X cannot process fails at once, without spending more tries', async () => {
