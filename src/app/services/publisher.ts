@@ -16,7 +16,6 @@ import {
   said,
 } from '../platforms'
 import { firstLink } from '../platforms/count'
-import { isMain } from '../quotes'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
@@ -228,8 +227,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
             `The post it quotes is not out on ${name}. Publish that one or take its link out, then use Retry.`,
           )
         if (text !== words) {
-          tg.textOverride = text
-          set({ textOverride: text })
+          const now = { textOverride: text, asSent: tg.asSent || tg.textOverride === null }
+          Object.assign(tg, now)
+          set(now)
         }
       }
       const texts = itemsOf(p, mine, tg, own.length)
@@ -354,12 +354,11 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         // From now, when the platform answered: the run may have started long before.
         const retryAt = shift(inst.now(), ms)
         // Nothing is out: it follows the main text again, which may be changed before the next try.
-        const follows = !lost && !at && isMain(post.text, tg.textOverride ?? '')
         set({
           status: again ? 'pending' : 'failed',
           error: msg,
           retryAt: ms ? retryAt : null,
-          ...(follows && { textOverride: null }),
+          ...(tg.asSent && !lost && !at && { textOverride: null, asSent: false }),
         })
         if (again) waits.set(id, ms)
         inst.log.warn(`publish ${postId} to ${id} failed`, msg)

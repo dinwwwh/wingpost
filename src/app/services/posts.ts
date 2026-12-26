@@ -28,7 +28,6 @@ import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { filesPerPart, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
-import { isMain } from '../quotes'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { nextRepeat } from '../time'
 import { auditPost } from './audit'
@@ -653,12 +652,19 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
       for (const r of rows)
         if (r.status === 'published' && r.textOverride === null)
           tx.update(postTargets)
-            .set({ textOverride: existing.text })
+            .set({ textOverride: existing.text, asSent: true })
             .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, r.channelId)))
             .run()
     tx.delete(postTargets)
       .where(and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live)))
       .run()
+    // What went out there comes back with the post as if written for it: it follows the text again,
+    // unless part of the post is out.
+    const wordsFor = (r: (typeof rows)[number], own: string | null) => {
+      const same = r.asSent && own === r.textOverride
+      const out = !!r.remoteParts?.length
+      return { textOverride: same && !out ? null : own, asSent: same && out }
+    }
     const kept = (ch: string) =>
       and(
         eq(postTargets.postId, id),
@@ -671,7 +677,7 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
         // one that failed is tried again, also when its last answer was lost.
         tx.update(postTargets)
           .set({
-            textOverride: input.overrides?.[r.channelId] ?? null,
+            ...wordsFor(r, input.overrides?.[r.channelId] ?? null),
             ...(r.status === 'failed' && { status: 'pending', error: null, sending: null }),
           })
           .where(kept(r.channelId))
@@ -768,7 +774,7 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
   const t = inst.now()
   const at = due ?? againAt(inst, { ...p, repeat })
   const on = inst.db
-    .select({ channelId: postTargets.channelId, textOverride: postTargets.textOverride })
+    .select()
     .from(postTargets)
     .where(eq(postTargets.postId, id))
     .all()
@@ -797,10 +803,10 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
       .run()
     tx.insert(postTargets)
       .values(
-        on.map(({ channelId, textOverride: own }) => ({
+        on.map(({ channelId, textOverride: own, asSent }) => ({
           postId,
           channelId,
-          textOverride: own !== null && isMain(p.text, own) ? null : own,
+          textOverride: asSent ? null : own,
         })),
       )
       .run()

@@ -212,7 +212,7 @@ function takeOver(inst: Instance, replaced: string) {
         WHERE o.id = posts.id AND o.status = 'published' AND o.updated_at > posts.updated_at`)
       db.run(`
         UPDATE post_targets AS t
-        SET text_override = o.text_override
+        SET text_override = o.text_override, as_sent = o.as_sent
         FROM old.post_targets AS o
         JOIN old.posts AS was ON was.id = o.post_id
         JOIN posts AS p ON p.id = o.post_id AND p.updated_at = was.updated_at

@@ -383,6 +383,26 @@ describe('a post that repeats', () => {
     expect((await tool('update_post', { id, repeat: null })).repeat).toBeUndefined()
   })
 
+  test('words put right after it was out on one channel only are the words of the next one everywhere', async () => {
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'No' }, times: 1 }
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky', 'facebook'],
+      text: 'Wekly tip',
+      overrides: { facebook: 'For the page' },
+      repeat: 'week',
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    // As a composer that has it open saves it: with all it got.
+    await c.ok('posts.save', { ...failed, text: 'Weekly tip', media: [], action: 'now' })
+    const out = await waitForPost(c, p.id, 'published')
+    // What X shows is what went out there.
+    expect(out.overrides).toEqual({ x: 'Wekly tip', facebook: 'For the page' })
+    expect(await waiting()).toEqual([
+      expect.objectContaining({ text: 'Weekly tip', overrides: { facebook: 'For the page' } }),
+    ])
+  })
+
   // The last one: X is gone after it.
   test('an account removed meanwhile is left out of the next one', async () => {
     up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'No' }, times: 1 }

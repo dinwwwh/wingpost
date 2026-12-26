@@ -3,7 +3,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { cut } from '../../app/platforms/count'
-import { isMain, quotedIn, quoteOn } from '../../app/quotes'
+import { quotedIn, quoteOn } from '../../app/quotes'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -1386,7 +1386,11 @@ function Editor({
                 copy: {
                   ...words,
                   ov: Object.fromEntries(
-                    Object.entries(ov).filter(([, own]) => !isMain(text, own)),
+                    Object.entries(ov).filter(
+                      ([id, own]) =>
+                        own !== post.overrides[id] ||
+                        !post.targets.find((t) => t.channelId === id)?.asSent,
+                    ),
                   ),
                   channels: sel,
                 },
