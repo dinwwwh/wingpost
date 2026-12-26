@@ -333,6 +333,35 @@ export function Analytics() {
           </div>
         </section>
       </div>
+      {r.followers.length > 0 && (
+        <section className="an-sec">
+          <div className="an-h">
+            <h3>Followers</h3>
+            <span className="muted small">Counted once a day, when you open this page.</span>
+          </div>
+          <div className="fans">
+            {r.followers.map((x) => (
+              <div key={x.id} className="fan">
+                <span className="chn" title={x.account ?? x.name}>
+                  <Tile id={x.platform} short={x.short} size="sm" />
+                  <span className="one-line">{x.account ?? x.name}</span>
+                </span>
+                <strong>{x.count.toLocaleString('en-US')}</strong>
+                {x.change !== null && (
+                  <span
+                    className={`small ${x.change > 0 ? 'kpi-up' : x.change < 0 ? 'kpi-down' : 'muted'}`}
+                  >
+                    {x.change
+                      ? `${x.change > 0 ? '+' : '−'}${Math.abs(x.change).toLocaleString('en-US')}`
+                      : 'No change'}{' '}
+                    since {parts(x.since).mon} {parts(x.since).num}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="an-sec">
         <div className="an-h">
           <h3 className="grow">Top posts</h3>

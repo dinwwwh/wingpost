@@ -1,0 +1,59 @@
+import { and, asc, eq } from 'drizzle-orm'
+
+import { errMsg } from '../../core/errors'
+import type { Instance } from '../../core/instance'
+import { followers } from '../schema'
+import { zoned } from '../time'
+import { resting } from './background'
+import * as channels from './channels'
+import { tz } from './settings'
+
+/**
+ * The followers of each channel that tells, and how many came or went since `first` (a date). Read
+ * once a day at most, and only when someone looks: X charges for every read.
+ */
+export async function report(inst: Instance, first: string, channel?: string) {
+  const day = zoned(inst.now(), tz(inst)).date
+  const all = await Promise.all(
+    channels.summaries(inst).map(async (c) => {
+      const p = channels.platformOf(inst, c.id)
+      const accountId = channels.find(inst, c.id)?.accountId
+      if (!p.followers || !accountId || (channel && c.id !== channel)) return []
+      if (channels.cannot(inst, c.id, 'analytics')) return []
+      const kept = () =>
+        inst.db
+          .select()
+          .from(followers)
+          .where(and(eq(followers.channelId, c.id), eq(followers.accountId, accountId)))
+          .orderBy(asc(followers.day))
+          .all()
+      if (kept().at(-1)?.day !== day && !resting(inst, c.id)) {
+        const ctx = channels.ctxFor(inst, c.id)
+        const count = await p.followers(ctx).catch((e) => ctx.log('followers', errMsg(e)))
+        // Not after the channel was removed or moved to another account meanwhile.
+        if (Number.isInteger(count) && channels.find(inst, c.id)?.accountId === accountId)
+          inst.db
+            .insert(followers)
+            .values({ channelId: c.id, accountId, day, count: count! })
+            .onConflictDoNothing()
+            .run()
+      }
+      const days = kept()
+      const last = days.at(-1)
+      if (!last) return []
+      const from = days.findLast((x) => x.day <= first) ?? days[0]
+      return {
+        id: c.id,
+        platform: c.platform,
+        name: c.name,
+        account: c.account?.name ?? null,
+        short: c.short,
+        count: last.count,
+        /** Since that day; null until there are two days to compare. */
+        change: from.day === last.day ? null : last.count - from.count,
+        since: from.day,
+      }
+    }),
+  )
+  return all.flat()
+}

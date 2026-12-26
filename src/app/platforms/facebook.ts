@@ -633,6 +633,9 @@ export const facebook: Platform = {
     await graph(ctx, `${id}/likes`, { method: on ? 'POST' : 'DELETE', what: 'Facebook like' })
   },
 
+  followers: async (ctx) =>
+    (await graph(ctx, page(ctx).pageId, { params: { fields: 'followers_count' } })).followers_count,
+
   noViews: 'Facebook counts views only on a Page with 100 likes or more',
   metrics: (ctx, ids) =>
     metricsOf(ctx, 'facebook', ids, async (id) => {

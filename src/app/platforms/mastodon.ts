@@ -418,6 +418,10 @@ export const mastodon: Platform = {
     return poll ? votesOf(poll.options.map((o: any) => o.votes_count ?? 0)) : null
   },
 
+  followers: async (ctx) =>
+    (await api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon followers' }))
+      .followers_count,
+
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
     // One request per 20 posts (Mastodon 4.3+); older servers get one request per post.

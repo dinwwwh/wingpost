@@ -36,6 +36,7 @@ import repeatFrom from './drizzle/0032_repeat_from.sql' with { type: 'text' }
 import paid from './drizzle/0033_paid_partnership.sql' with { type: 'text' }
 import topic from './drizzle/0034_topic.sql' with { type: 'text' }
 import coverPhoto from './drizzle/0035_cover_photo.sql' with { type: 'text' }
+import followers from './drizzle/0036_followers.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -74,4 +75,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0033_paid_partnership', up: paid },
   { id: 'app:0034_topic', up: topic },
   { id: 'app:0035_cover_photo', up: coverPhoto },
+  { id: 'app:0036_followers', up: followers },
 ]

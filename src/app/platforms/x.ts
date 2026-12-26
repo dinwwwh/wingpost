@@ -546,6 +546,10 @@ export const x: Platform = {
     return poll ? votesOf(poll.options.map((o: any) => o.votes ?? 0)) : null
   },
 
+  followers: async (ctx) =>
+    (await call(ctx, 'X followers', 'GET', `${API}/users/me?user.fields=public_metrics`)).data
+      ?.public_metrics?.followers_count,
+
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
     const keep = (posts: any[] = []) => {
