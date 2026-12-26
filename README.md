@@ -4,16 +4,18 @@ Self-hosted social media scheduler. One Docker image, one data folder. Write a p
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect the accounts there and paste one Zernio API key.
 
+[Run it](#run-it) · [What works where](#what-works-where) · [What else it does](#what-else-it-does) · [When something goes wrong](#when-something-goes-wrong)
+
 <table>
 <tr>
 <td width="50%" valign="top">
 <h3>Write once, tailor per channel</h3>
-<p>One post for every channel, with its own words, photos and videos where a channel needs them, and a live preview, which a link can show to someone without access. A text too long for X becomes a thread in one click. Your usual hashtags and links are one click away. A bookmark starts a post from any page you read. Group channels (say, per client) to post to them in one click and see only their posts. Connect an account later, and one click adds it to the posts already scheduled. A link or a date changed? Replace it in every post still to go out.</p>
+<p>One post for every channel, with its own words, photos and videos where a channel needs them, and a live preview. A text too long for X becomes a thread in one click.</p>
 <img src="docs/images/composer.png" alt="The composer with channel groups, a separate X version and a thread">
 </td>
 <td width="50%" valign="top">
 <h3>Calendar and queue</h3>
-<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times (on every day, or on those you pick; move a post up to send it sooner), and find any post by its words. See how your Instagram grid will look, and trade two posts' places. A link shows your posts in Apple, Google or Outlook Calendar too. A post can repeat every day, week or month. A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. Pick a batch of photos and videos and each becomes a draft of its own. So does each new article on your blog, video on your YouTube channel or release of your GitHub project, with its picture for Instagram. It can also go out by itself.</p>
+<p>See the week at a glance and drag posts to a new time, or let the queue fill your posting times. Find any post by its words.</p>
 <img src="docs/images/calendar.png" alt="A week of scheduled posts on the calendar">
 </td>
 </tr>
@@ -32,7 +34,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 <tr>
 <td width="50%" valign="top">
 <h3>Analytics</h3>
-<p>Reach and engagement per day, per channel and per post, and the hours and the kinds of posts that do best. Give posts labels of your own, such as “Tips”, and see which subject people like most. Links to your website say which channel they are on (<code>utm_source</code>), so your visitor numbers can show where people come from. Download every post's numbers for a spreadsheet.</p>
+<p>Reach and engagement per day, per channel and per post, and the hours and the kinds of posts that do best.</p>
 <img src="docs/images/analytics.png" alt="Impressions per day for the last week">
 </td>
 <td width="50%" valign="top">
@@ -42,8 +44,6 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 </tr>
 </table>
-
-The app is light or dark, as your device is set.
 
 Screenshots come from the real app with demo data: `bun run screenshots`.
 
@@ -68,11 +68,45 @@ Each post of a thread can have photos and videos of its own, except where the la
 
 Analytics can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram, Discord or through Zernio).
 
-Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there.
-
-Also: a cover of your own on a video, photo carousels on LinkedIn, a PDF whose pages become photos for every channel, tagged people, collaborators, trial reels and songs on Instagram, who can reply on X, Threads and Bluesky, a topic on Threads, content warnings on Mastodon, Telegram and Discord, posts without a sound on Telegram and Discord, people to mention found as you type and quotes (link to the post) on Bluesky and Mastodon, on Threads without a photo, and of your own posts on LinkedIn, and the “made with AI” and “paid partnership” labels where there are any. A GoToSocial account connects as a Mastodon one.
-
 Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: threads on Facebook and LinkedIn, polls on Threads, and deleting Instagram posts.
+
+## What else it does
+
+**Writing**
+
+- Your usual hashtags and links are one click away. A bookmark starts a post from any page you read.
+- A link shows a post's preview to someone without access.
+- Group channels, say per client, to post to them in one click and see only their posts.
+- A video can have a cover of your own, and a PDF becomes photos, or a carousel on LinkedIn.
+- Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there.
+
+**Planning**
+
+- Posting times on every day or on those you pick. Move a post up to send it sooner.
+- A post can repeat every day, week or month.
+- A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. A batch of photos and videos becomes a draft for each.
+- Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself.
+- A link or a date changed? Replace it in every post still to go out. Connect an account later, and one click adds it to the posts already scheduled.
+- See how your Instagram grid will look, and trade two posts' places.
+- A link shows your posts in Apple, Google or Outlook Calendar.
+
+**Looking back**
+
+- Give posts labels of your own, such as “Tips”, and see which subject people like most.
+- Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
+- Download every post's numbers for a spreadsheet.
+
+**For one platform or a few**
+
+- Instagram: collaborators, tagged people, trial reels and songs.
+- X, Threads and Bluesky: who can reply.
+- Threads: a topic.
+- Mastodon, Telegram and Discord: content warnings.
+- Telegram and Discord: a post that arrives without a sound.
+- Bluesky and Mastodon: people to mention, found as you type.
+- Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
+- The “made with AI” and “paid partnership” labels, where there are any.
+- A GoToSocial account connects as a Mastodon one.
 
 ## When something goes wrong
 

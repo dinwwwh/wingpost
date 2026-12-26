@@ -84,12 +84,17 @@ describe('the Analytics page', () => {
     expect(await sky.locator('.share-bar').boundingBox()).toMatchObject({
       width: expect.toSatisfy((w: number) => w > 5),
     })
-    // A top post opens as its channel got it, to read it whole or use it again.
+    // One post on several channels is one top post. With a channel picked, it opens as that
+    // channel got it, to read it whole or use it again.
+    await see(page.getByRole('button', { name: /^Analytics day/ }))
+    expect(await page.getByRole('button', { name: /^Analytics day/ }).count()).toBe(1)
+    await page.locator('.anch', { hasText: 'Me on Bluesky' }).click()
     await page.getByRole('button', { name: 'Analytics day in the sky' }).click()
     await see(page.getByRole('dialog'), 'Duplicate')
     expect(await page.getByLabel('Post text').inputValue()).toBe('Analytics day in the sky')
     await page.keyboard.press('Escape')
     await gone(page.getByRole('dialog'))
+    await page.locator('.anch', { hasText: 'All channels' }).click()
     await page.setViewportSize({ width: 390, height: 844 })
     await see(page.locator('.kpi').nth(1), '500')
     await see(sky.locator('.cheng'), '13')
@@ -408,7 +413,7 @@ describe('the Analytics screen', () => {
     const text = '=1+1 is\n"two", với dấu'
     const p = await c.ok('posts.save', { channels: ['x'], text, action: 'now' })
     const { publishedAt } = await waitForPost(c, p.id, 'published')
-    const { url } = (await c.ok('analytics.report', { days: 7, all: true })).top.find(
+    const { url } = (await c.ok('analytics.report', { days: 7, all: true })).each.find(
       (t: any) => t.postId === p.id,
     )
     expect(url).toStartWith('https://x.com/')

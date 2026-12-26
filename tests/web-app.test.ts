@@ -213,6 +213,8 @@ describe('the web app', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Publish now' }).click()
     await page.getByRole('button', { name: /^Published/ }).click()
     await see(page.locator('.qrow'), 'Hello from the browser test')
+    // Only another state than the tab's is said.
+    await gone(page.locator('.qrow .ps'))
     expect(up.find((x) => x.path.endsWith('createRecord')).length).toBeGreaterThan(0)
 
     // Settings tabs render.

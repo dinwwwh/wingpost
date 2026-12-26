@@ -840,7 +840,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'set_alt_text',
-    desc: 'Describe a file in the library for people who cannot see it. Drafts with the file follow; scheduled and sent posts keep the text they have',
+    desc: 'Describe a file in the library, and in drafts with it, for people who cannot see it. Scheduled and sent posts keep the text they have',
     scope: 'draft',
     hints: { destructive: true, idempotent: true },
     input: z.strictObject({

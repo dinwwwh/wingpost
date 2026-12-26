@@ -146,8 +146,12 @@ export function Analytics() {
   const [saving, one] = useOneAtATime()
   const save = () =>
     one(async () => {
-      const { top, noImpressions } = await api.analytics.report({ days, channel: ch, all: true })
-      const rows = top.map((t) => {
+      const { each = [], noImpressions } = await api.analytics.report({
+        days,
+        channel: ch,
+        all: true,
+      })
+      const rows = each.map((t) => {
         const c = state.channels.find((x) => x.id === t.channelId)
         const at = zoned(t.at, tz)
         return {
@@ -511,19 +515,19 @@ export function Analytics() {
               <span>Engagements</span>
             </div>
             {r.top.map((t, i) => (
-              <div key={t.postId + t.channelId} className="trow">
+              <div key={t.postId} className="trow">
                 <span className="muted">{i + 1}</span>
                 <span className="tpost">
                   <button
                     type="button"
                     className="tpost-text"
-                    onClick={() => compose({ id: t.postId, show: t.channelId })}
+                    onClick={() => compose({ id: t.postId, show: t.channels[0] })}
                   >
                     {t.text}
                   </button>
                   <span className="tpost-meta">
                     <span className="chs">
-                      <Chips ids={[t.channelId]} />
+                      <Chips ids={t.channels} />
                     </span>
                     <span className="muted small">{shortDate(t.at, tz)}</span>
                   </span>

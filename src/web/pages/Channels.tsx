@@ -265,9 +265,8 @@ function Detail({
   const [busy, setBusy] = React.useState(false)
   // Opened once all of its setup is done: the steps are folded. They stay as they are while the
   // person is at them.
-  const [settled] = React.useState(
-    () => c.status === 'ok' && !c.permissions.some((p) => p.granted === false),
-  )
+  const fine = c.status === 'ok' && !c.permissions.some((p) => p.granted === false)
+  const [settled] = React.useState(fine)
   const features = Object.keys(c.features) as Feature[]
   const [unfolded, setUnfolded] = React.useState(false)
   // What the last test found, as the server keeps it.
@@ -555,7 +554,7 @@ function Detail({
         <details
           className="cd-setup"
           // Something went wrong meanwhile: the way to fix it is in there.
-          open={unfolded || c.status !== 'ok'}
+          open={unfolded || !fine}
           onToggle={(e) => setUnfolded(e.currentTarget.open)}
         >
           <summary>

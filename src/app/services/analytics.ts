@@ -247,7 +247,7 @@ export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90), z.liter
 
 export async function report(
   inst: Instance,
-  /** `all`: every post in `top`, not only the first five (to download them). */
+  /** `all`: also `each`, every post on every channel (to download them). */
   opts: { days: z.infer<typeof DAYS>; channel?: string; all?: boolean },
 ) {
   const zone = tz(inst)
@@ -398,23 +398,32 @@ export async function report(
       ...kpi(curBy.get(c.id) ?? []),
     }))
 
-  const top = cur
-    .toSorted((a, b) => eng(b) - eng(a) || b.impressions - a.impressions)
-    .slice(0, opts.all ? undefined : 5)
-    .map((r) => ({
-      postId: r.postId,
-      channelId: r.channelId,
-      text: r.text.trim() || '(no text)',
-      labels: r.labels,
-      at: r.publishedAt,
-      url: r.url,
-      impressions: r.impressions,
-      engagements: eng(r),
-      likes: r.likes,
-      reposts: r.reposts,
-      replies: r.replies,
-      clicks: r.clicks,
-    }))
+  const counts = (rs: Row[]) => ({
+    impressions: sum(rs, (r) => r.impressions),
+    engagements: sum(rs, eng),
+    likes: sum(rs, (r) => r.likes),
+    reposts: sum(rs, (r) => r.reposts),
+    replies: sum(rs, (r) => r.replies),
+    clicks: sum(rs, (r) => r.clicks),
+  })
+  const told = (r: Row) => ({
+    postId: r.postId,
+    text: r.text.trim() || '(no text)',
+    labels: r.labels,
+    at: r.publishedAt,
+  })
+  const ranked = cur.toSorted((a, b) => eng(b) - eng(a) || b.impressions - a.impressions)
+  // A post counts once, with what it got on all of its channels, the best one first.
+  const top = [...Map.groupBy(ranked, (r) => r.postId).values()]
+    .map((rs) => ({ ...told(rs[0]), channels: rs.map((r) => r.channelId), ...counts(rs) }))
+    .toSorted((a, b) => b.engagements - a.engagements || b.impressions - a.impressions)
+    .slice(0, 5)
+  const each = ranked.map((r) => ({
+    ...told(r),
+    channelId: r.channelId,
+    url: r.url,
+    ...counts([r]),
+  }))
   const fetched = cur.flatMap((r) => (r.fetchedAt ? [r.fetchedAt.getTime()] : []))
   // Channels with posts in this period whose numbers are not read.
   const unread = summaries.filter(
@@ -439,6 +448,7 @@ export async function report(
     byChannel,
     followers,
     top,
+    ...(opts.all && { each }),
     hasImpressions: current.impressions > 0,
     /** When the oldest numbers shown were fetched, or null before any were. */
     fetchedAt: fetched.length ? new Date(Math.min(...fetched)) : null,
