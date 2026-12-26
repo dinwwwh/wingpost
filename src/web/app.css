@@ -1458,6 +1458,24 @@ select.input:disabled {
 .grp-ch {
   min-width: 0;
 }
+.fans {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 0 32px;
+}
+.fan {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.fan .chn {
+  flex: 1;
+}
 /* A post being published looks like a scheduled one (the canvas has no style for it). */
 .ps-publishing {
   background: var(--sch-bg);

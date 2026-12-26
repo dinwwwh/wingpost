@@ -10,6 +10,7 @@ import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import { readFailed, resting } from './background'
 import * as channels from './channels'
+import * as fans from './followers'
 import { channelText } from './posts'
 import { tz } from './settings'
 
@@ -210,7 +211,10 @@ export async function report(
   refreshing.set(inst, mine)
   // The channels this look had to read: the others' numbers are fresh, so an older failure is
   // not theirs to show now.
-  const read = await mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
+  const [read, followers] = await Promise.all([
+    mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst)),
+    fans.report(inst, first, opts.channel),
+  ])
   const rows = inst.db
     .select({
       postId: postTargets.postId,
@@ -344,6 +348,7 @@ export async function report(
       best,
     },
     byChannel,
+    followers,
     top,
     hasImpressions: current.impressions > 0,
     /** When the oldest numbers shown were fetched, or null before any were. */

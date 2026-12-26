@@ -701,6 +701,23 @@ function through(
             })
           },
 
+    // The newest count of the last week: Zernio keeps one a day.
+    async followers(ctx) {
+      const { data } = await call(ctx, 'Zernio followers', 'GET', '/metrics/accounts', {
+        query: {
+          accountId: tokenOf(ctx).accountId,
+          metrics: 'followers',
+          granularity: 'day',
+          fromDate: new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10),
+          toDate: new Date().toISOString().slice(0, 10),
+        },
+      })
+      return data
+        ?.filter((r: any) => r.metrics?.followers != null)
+        .toSorted((a: any, b: any) => a.date.localeCompare(b.date))
+        .at(-1)?.metrics.followers
+    },
+
     async metrics(ctx, ids) {
       const out: Record<string, Metrics> = {}
       try {

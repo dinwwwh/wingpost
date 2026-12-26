@@ -253,6 +253,13 @@
       "when": 1798242099873,
       "tag": "0035_cover_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1798244963842,
+      "tag": "0036_followers",
+      "breakpoints": true
     }
   ]
 }

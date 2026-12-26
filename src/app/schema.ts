@@ -233,6 +233,21 @@ export const metrics = sqliteTable(
   (t) => [primaryKey({ columns: [t.postId, t.channelId] })],
 )
 
+/** How many followers a channel's account had: one count a day, read when someone looks. */
+export const followers = sqliteTable(
+  'followers',
+  {
+    channelId: text()
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    accountId: text().notNull(),
+    /** A date in the workspace's time zone, like 2026-12-26. */
+    day: text().notNull(),
+    count: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.accountId, t.day] })],
+)
+
 export const mcpLog = sqliteTable('mcp_log', {
   id: integer().primaryKey({ autoIncrement: true }),
   tokenId: text(),

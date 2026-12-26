@@ -207,6 +207,7 @@ export function startUpstream() {
     fbPostTime: new Date().toISOString(),
     xMedia: {} as Record<string, any>,
     // Mastodon (server social.example, token masto-token)
+    followers: 1200, // of every account
     mastoScopes: undefined as string[] | undefined, // what the token has; the server says nothing if unset
     mastoNotifications: [] as any[], // newest first
     mastoMedia: {} as Record<string, any>,
@@ -459,6 +460,7 @@ export function startUpstream() {
           handle: 'me.bsky.social',
           displayName: 'Me on Bluesky',
           avatar: 'https://files.example/avatars/bluesky.jpg',
+          followersCount: state.followers,
         })
       if (p.endsWith('com.atproto.identity.resolveHandle'))
         return json({ did: `did:plc:${u.searchParams.get('handle')}` })
@@ -646,6 +648,9 @@ export function startUpstream() {
               ...(u.searchParams.get('user.fields')?.includes('profile_image_url')
                 ? { profile_image_url: 'https://files.example/avatars/x_normal.jpg' }
                 : {}),
+              ...(u.searchParams.get('user.fields')?.includes('public_metrics')
+                ? { public_metrics: { followers_count: state.followers } }
+                : {}),
             },
           })
         if (p === '/2/tweets' && req.method === 'POST') {
@@ -787,6 +792,8 @@ export function startUpstream() {
           )
         if (req.method === 'DELETE') return json({ success: true })
         if (p.endsWith('/likes') && req.method === 'POST') return json({ success: true })
+        if (u.searchParams.get('fields') === 'followers_count')
+          return json({ id: p.split('/').pop(), followers_count: state.followers })
         // A story's video, with the size said before it.
         const file = p.match(/^\/video-upload\/v25\.0\/(v\d+)$/)?.[1]
         if (file) {
@@ -1118,6 +1125,7 @@ export function startUpstream() {
               : { id: '101', username: 'me', acct: 'me' }),
             display_name: 'Me on Mastodon',
             avatar_static: 'https://files.example/avatars/mastodon.png',
+            followers_count: state.followers,
           })
         if (p === '/api/v2/instance')
           return json({
@@ -1297,6 +1305,10 @@ export function startUpstream() {
             ...(more && { paging: { cursors: { after: String(from + 25) }, next: 'more' } }),
           })
         }
+        if (p.endsWith('/threads_insights'))
+          return json({
+            data: [{ name: 'followers_count', total_value: { value: state.followers } }],
+          })
         const ins = p.match(/^\/v1\.0\/(\w+)\/insights$/)
         if (ins)
           return json({
@@ -1431,6 +1443,8 @@ export function startUpstream() {
             }),
           })
         }
+        if (u.searchParams.get('fields') === 'followers_count')
+          return json({ id: p.split('/').pop(), followers_count: state.followers })
         const ins = p.match(/^\/v26\.0\/(\w+)\/insights$/)
         if (ins)
           return json({
@@ -1579,6 +1593,7 @@ export function startUpstream() {
             400,
           )
         if (m[2] === 'getChat') return ok({ ...chat, type: 'channel' })
+        if (m[2] === 'getChatMemberCount') return ok(state.followers)
         if (m[2] === 'getChatMember')
           return ok(
             state.tgAdmin
@@ -1879,6 +1894,16 @@ export function startUpstream() {
         const reply = /^\/comments\/([^/]+)\/replies$/.exec(z)
         if (reply)
           return json({ id: `${decodeURIComponent(reply[1])}:r${++seq}`, isReply: true }, 201)
+        if (z === '/metrics/accounts')
+          return json({
+            // The newest day has no count yet.
+            data: [null, state.followers, state.followers - 5].map((followers, i) => ({
+              date: `2026-12-0${9 - i}`,
+              accountId: q.get('accountId'),
+              metrics: { followers },
+            })),
+            pagination: { nextCursor: null, hasMore: false },
+          })
         if (z === '/metrics/posts')
           return json({
             data: (q.get('platformPostId') ?? '').split(',').flatMap((id) =>

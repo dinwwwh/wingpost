@@ -337,6 +337,9 @@ export const telegram: Platform = {
       })
   },
 
+  followers: (ctx) =>
+    bot(ctx, 'getChatMemberCount', { chat_id: chat(ctx) }, 'Telegram subscribers'),
+
   async remove(ctx, { id }) {
     let replaced = false
     for (const m of id.split(',').toReversed()) if (await removeMessage(ctx, m)) replaced = true

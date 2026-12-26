@@ -801,6 +801,11 @@ export const bluesky: Platform = {
     return r.uri
   },
 
+  async followers(ctx) {
+    const { did } = await session(ctx)
+    return (await xrpc(ctx, 'app.bsky.actor.getProfile', { query: { actor: did } })).followersCount
+  },
+
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
     for (let i = 0; i < ids.length; i += 25) {

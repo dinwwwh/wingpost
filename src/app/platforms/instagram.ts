@@ -500,6 +500,9 @@ export function instagramPosting(meta: MetaApi) {
       return { id: r.id }
     },
 
+    followers: async (ctx) =>
+      (await api(ctx, tokenOf(ctx).userId, { fields: 'followers_count' })).followers_count,
+
     metrics: (ctx, ids) =>
       metricsOf(ctx, 'instagram', ids, async (id) => {
         const n = insights(

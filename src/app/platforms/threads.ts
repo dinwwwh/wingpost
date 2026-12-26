@@ -347,6 +347,12 @@ export const threads: Platform = {
       : null
   },
 
+  async followers(ctx) {
+    const { userId } = tokenOf(ctx)
+    const r = await api(ctx, `${userId}/threads_insights`, { metric: 'followers_count' })
+    return r.data?.[0]?.total_value?.value
+  },
+
   metrics: (ctx, ids) =>
     metricsOf(ctx, 'threads', ids, async (id) => {
       const n = insights(
