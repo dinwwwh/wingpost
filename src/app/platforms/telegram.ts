@@ -1,4 +1,6 @@
+import { BRAND } from '../../brand'
 import {
+  type Account,
   ApiError,
   AuthExpiredError,
   type MediaFile,
@@ -57,9 +59,31 @@ async function bot(
   throw err
 }
 
-/** "@name", "t.me/name" or "-100123..." as the chat id the Bot API takes. */
+/** The channel this account posts to, and the others found that the bot is an admin of. */
+type Token = { chat?: string; found: { id: string; name: string }[] }
+const tokenOf = (ctx: PlatformCtx) => ctx.token as Token | undefined
+const typed = (ctx: PlatformCtx) => (ctx.keys.chat ?? '').trim()
+
+/**
+ * Channels the bot is an admin of, as Telegram told it in the last day: a bot cannot list them,
+ * and the app does not show a private channel's id. Nothing is marked as read, so another app on
+ * this bot misses nothing.
+ */
+async function look(ctx: PlatformCtx): Promise<Token['found']> {
+  const all = new Map((tokenOf(ctx)?.found ?? []).map((x) => [x.id, x]))
+  for (const u of await bot(ctx, 'getUpdates', {}, 'Telegram channels')) {
+    const { chat, new_chat_member: now } = u.my_chat_member ?? {}
+    if (chat?.type !== 'channel') continue
+    if (now.status === 'administrator')
+      all.set(String(chat.id), { id: String(chat.id), name: chat.title })
+    else all.delete(String(chat.id))
+  }
+  return [...all.values()]
+}
+
+/** "@name", "t.me/name" or "-100123..." as the chat id the Bot API takes, or the channel found. */
 function chat(ctx: PlatformCtx): string {
-  const c = (ctx.keys.chat ?? '').trim().replace(/^(https?:\/\/)?t\.me\//i, '')
+  const c = (typed(ctx) || tokenOf(ctx)?.chat || '').replace(/^(https?:\/\/)?t\.me\//i, '')
   if (/^-?\d+$/.test(c)) return c
   if (/^@?\w{4,}$/.test(c)) return c.startsWith('@') ? c : `@${c}`
   throw new SetupError('Enter the channel as @name, or its id like -1001234567890')
@@ -212,13 +236,34 @@ async function removeMessage(ctx: PlatformCtx, id: string): Promise<boolean> {
   return true
 }
 
+/** That the bot can post in the channel, and what the channel is. */
+async function check(ctx: PlatformCtx): Promise<Account> {
+  const me = await bot(ctx, 'getMe', {}, 'Telegram sign-in')
+  const c = await bot(ctx, 'getChat', { chat_id: chat(ctx) }, 'Telegram channel')
+  const member = await bot(ctx, 'getChatMember', { chat_id: c.id, user_id: me.id })
+  const canPost =
+    member.status === 'creator' ||
+    (member.status === 'administrator' && member.can_post_messages !== false)
+  if (!canPost)
+    throw new ApiError(
+      `@${me.username} is not an admin that can post in ${c.title}. Add it under Administrators with Post messages on.`,
+      403,
+    )
+  return {
+    id: String(c.id),
+    name: c.title,
+    handle: c.username ? `@${c.username}` : undefined,
+    picture: c.photo ? await photo(ctx, c.photo.small_file_id).catch(() => undefined) : undefined,
+  }
+}
+
 export const telegram: Platform = {
   id: 'telegram',
   name: 'Telegram',
   short: 'T',
   limit: 4096,
   about: 'Post to a Telegram channel through your own bot.',
-  hint: 'No review needed. Make a bot with @BotFather, add it to your channel as an admin that can post, and paste its token.',
+  hint: 'No review needed. Make a bot with @BotFather, add it to your channel as an admin that can post, and paste its token. The channel is then found.',
   fields: [
     {
       key: 'botToken',
@@ -227,7 +272,13 @@ export const telegram: Platform = {
       secret: true,
       app: true,
     },
-    { key: 'chat', label: 'Channel', placeholder: '@mychannel', secret: false },
+    {
+      key: 'chat',
+      label: 'Channel (if it is not found)',
+      placeholder: '@mychannel',
+      secret: false,
+      optional: true,
+    },
   ],
   permissions: [
     {
@@ -256,8 +307,8 @@ export const telegram: Platform = {
       perms: true,
     },
     {
-      title: 'Paste the token and the channel',
-      text: 'Paste the bot token, and the channel as @name (a private channel: its id, like -1001234567890). One bot can post to several channels: add each as another account.',
+      title: 'Paste the token',
+      text: 'Paste the bot token, then Test: Wingpost finds the channel. It can do so for a day after you add the bot; later, enter the channel as @name. One bot can post to several channels: add each as another account.',
     },
   ],
   oauth: false,
@@ -284,24 +335,37 @@ export const telegram: Platform = {
     caption: 1024,
   },
 
+  addAnother: 'add the bot to the other channel first, then test again',
+
   async test(ctx) {
-    const me = await bot(ctx, 'getMe', {}, 'Telegram sign-in')
-    const c = await bot(ctx, 'getChat', { chat_id: chat(ctx) }, 'Telegram channel')
-    const member = await bot(ctx, 'getChatMember', { chat_id: c.id, user_id: me.id })
-    const canPost =
-      member.status === 'creator' ||
-      (member.status === 'administrator' && member.can_post_messages !== false)
-    if (!canPost)
-      throw new ApiError(
-        `@${me.username} is not an admin that can post in ${c.title}. Add it under Administrators with Post messages on.`,
-        403,
+    if (typed(ctx)) return check(ctx)
+    const was = tokenOf(ctx)?.chat
+    const found = await look(ctx).catch((e) => {
+      // The one found before still works, whatever keeps the bot from looking for more.
+      if (was) return tokenOf(ctx)!.found
+      throw e instanceof ApiError && e.status === 409
+        ? new SetupError(
+            'Another app reads this bot’s messages, so its channels cannot be found. Enter the channel as @name.',
+          )
+        : e
+    })
+    const at = was ?? found[0]?.id
+    if (!at)
+      throw new SetupError(
+        `The bot is in no channel ${BRAND.name} can see. Add it to your channel as an admin, then test again. If you added it over a day ago, enter the channel as @name, or take the bot out and add it again.`,
       )
-    return {
-      id: String(c.id),
-      name: c.title,
-      handle: c.username ? `@${c.username}` : undefined,
-      picture: c.photo ? await photo(ctx, c.photo.small_file_id).catch(() => undefined) : undefined,
-    }
+    ctx.saveToken({ chat: at, found } satisfies Token)
+    return check(ctx)
+  },
+
+  choices(ctx) {
+    const found = tokenOf(ctx)?.found ?? []
+    return !typed(ctx) && found.length > 1 ? found : []
+  },
+
+  async choose(ctx, id) {
+    ctx.saveToken({ chat: id, found: tokenOf(ctx)?.found ?? [] } satisfies Token)
+    return check(ctx)
   },
 
   async publish(ctx, parts, progress) {

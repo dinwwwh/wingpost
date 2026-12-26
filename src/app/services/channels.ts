@@ -992,9 +992,9 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
       if (p.oauth && !ownChanged) {
         if (t.status === 'expired') continue
       }
-      // Any other sign-in belongs to the keys it was made with. Zernio's is only which account to
-      // post as: it stays, so the other channels on the key keep posting.
-      else if (!p.appOf) inst.secrets.delete(tokenName(t.id))
+      // Any other sign-in belongs to the keys it was made with. Zernio's and Telegram's is only
+      // which account to post as: it stays, so the other channels on the key keep posting.
+      else if (!p.choose) inst.secrets.delete(tokenName(t.id))
       setStatus(inst, t.id, 'ready', {
         lastError: null,
         // The account on the server before is not the one that signs in next.
