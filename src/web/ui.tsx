@@ -432,12 +432,14 @@ export function Find({
   value,
   onChange,
   what,
-  by = 'their words',
+  hint = `Find ${what} by their words`,
+  max = 100,
 }: {
   value: string
   onChange: (v: string) => void
   what: string
-  by?: string
+  hint?: string
+  max?: number
 }) {
   return (
     <input
@@ -445,8 +447,8 @@ export function Find({
       className="input find"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      maxLength={100}
-      placeholder={`Find ${what} by ${by}`}
+      maxLength={max}
+      placeholder={hint}
       aria-label={`Find ${what}`}
     />
   )

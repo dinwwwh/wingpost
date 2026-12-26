@@ -195,8 +195,7 @@ export async function fromLink(inst: Instance, actor: Actor, url: string) {
     const said = /filename="([^"]+)"/i.exec(res.headers.get('content-disposition') ?? '')?.[1]
     const { hostname, pathname } = new URL(url)
     const last = plain(pathname.split('/').at(-1)!)
-    const { id } = await upload(inst, actor, res, said || last || hostname)
-    return { id }
+    return await upload(inst, actor, res, said || last || hostname)
   } catch (e) {
     throw new UserError(`Could not add ${url}. ${errMsg(e)}`)
   }

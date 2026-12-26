@@ -273,15 +273,16 @@ function Editor({
   /** New text for a published post, by channel id, while it is being changed. */
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
-  const { percent, upload, cancel } = useUploads()
-  const uploading = percent !== null
+  const { percent, upload, cancel, fetching, fromLink } = useUploads()
+  const uploading = percent !== null || fetching
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
   // Out on some channel already: it can be changed and scheduled, but not be a draft again.
   const partOut = !!post?.targets.some((t) => t.status === 'published' || t.remoteId)
-  // While a save or an upload is under way the composer stays open, so its answer lands here.
+  // While a save or an upload is under way the composer stays open, so its answer lands here. (A
+  // file on its way from a link ends up in the library.)
   const close = () => {
-    if (!held) onClose()
+    if (!busy && percent === null) onClose()
   }
   const fileImg = React.useRef<HTMLInputElement>(null)
   const fileVid = React.useRef<HTMLInputElement>(null)
@@ -829,7 +830,14 @@ function Editor({
                 placeholder={story ? 'A note to find it by' : 'What would you like to share?'}
               />
               <PostFiles files={shown} setFiles={setMedia} story={story} readOnly={readOnly} />
-              {libOpen && <Library but={media} onPick={(m) => add([m])} />}
+              {libOpen && (
+                <Library
+                  but={media}
+                  onPick={(m) => add([m])}
+                  onLink={(link) => fromLink(link, (m) => add([m]))}
+                  busy={fetching}
+                />
+              )}
               {savedOpen && !readOnly && (
                 <SavedTexts
                   into={() =>
@@ -892,9 +900,9 @@ function Editor({
                         <span className="sr">Added {added.map((m) => m.name).join(', ')}</span>
                       ) : null}
                     </span>{' '}
-                    {uploading && <span>{percent}%</span>}
+                    {percent !== null && <span>{percent}%</span>}
                   </span>
-                  {uploading && (
+                  {percent !== null && (
                     <button
                       type="button"
                       className="ghost"

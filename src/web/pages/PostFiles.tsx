@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { MAX_ALT, orpc } from '../lib'
-import { Find, Icon } from '../ui'
+import { isLink } from '../sheet'
+import { Icon } from '../ui'
 import type { M } from '../unsent'
 import { canCrop, Crop } from './Crop'
-import { Thumb, withWords } from './Media'
+import { FindFiles, Thumb, withWords } from './Media'
 
 /** The composer's photos and videos: their order, crop and alt text. */
 export function PostFiles({
@@ -104,14 +105,24 @@ export function PostFiles({
 /** Files shown at once: thousands would make a phone wait. */
 const MOST = 60
 
-/** Files to pick from Media, `but` the ones the post has. */
-export function Library({ but, onPick }: { but: M[]; onPick: (m: M) => void }) {
+/** Files to pick from Media, `but` the ones the post has, or to add by a link. */
+export function Library({
+  but,
+  onPick,
+  onLink,
+  busy,
+}: {
+  but: M[]
+  onPick: (m: M) => void
+  onLink: (link: string) => Promise<boolean>
+  busy: boolean
+}) {
   const [words, setWords] = React.useState('')
   const { data } = useQuery(orpc.media.list.queryOptions())
   const found = withWords(data?.items ?? [], words).filter((l) => !but.some((m) => m.id === l.id))
   return (
     <div className="lib" role="group" aria-label="Media library">
-      <Find value={words} onChange={setWords} what="files" by="name or alt text" />
+      <FindFiles value={words} onChange={setWords} busy={busy} onLink={onLink} />
       {found.slice(0, MOST).map((l) => (
         <button
           key={l.id}
@@ -126,7 +137,7 @@ export function Library({ but, onPick }: { but: M[]; onPick: (m: M) => void }) {
           <span>{l.name}</span>
         </button>
       ))}
-      {data && (!found.length || found.length > MOST) && (
+      {data && !isLink(words.trim()) && (!found.length || found.length > MOST) && (
         <span className="muted small lib-note">
           {!data.items.length
             ? 'The library is empty.'

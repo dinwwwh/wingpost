@@ -192,6 +192,67 @@ describe('the inbox, media and analytics pages', () => {
     for (const m of made) await c.ok('media.remove', { id: m.id })
   })
 
+  test('a photo or video is added by its link, in Media and to a post', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    up.state.feeds['/film.mp4'] = Buffer.from(FILM)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Links')
+    await page.goto(s.base + 'media')
+    const box = page.getByRole('searchbox', { name: 'Find files' })
+    const byLink = page.getByRole('button', { name: 'Add the file at this link' })
+    const drive = (id: string) => `https://drive.google.com/file/d/${id}/view?usp=sharing`
+    await box.fill(drive('private'))
+    await byLink.click()
+    await see(page.locator('.toast'), 'Is it shared with anyone who has the link?')
+    // Still there, to try again.
+    expect(await box.inputValue()).toBe(drive('private'))
+    await shot(page, 'media-link')
+    await box.fill(` ${drive('shared1')} `)
+    await byLink.click()
+    await see(page.locator('.toast'), 'Added Beach.png')
+    await see(page.locator('.mtile-on'), 'Beach.png')
+    await until(async () => (await box.inputValue()) === '')
+
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page.getByRole('textbox', { name: 'Post text' }).fill('At the sea')
+    await page.getByRole('button', { name: 'Library' }).click()
+    const lib = page.locator('.lib')
+    await lib.getByRole('searchbox', { name: 'Find files' }).fill('https://files.example/film.mp4')
+    await shot(page, 'composer-link')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot(page, 'phone-composer-link')
+    // Until the file is in, the post cannot be saved without it.
+    let go = () => {}
+    const held = new Promise<void>((ok) => (go = ok))
+    await page.route('**/media/fromLink', (r) => held.then(() => r.continue()))
+    await lib.getByRole('button', { name: 'Add the file at this link' }).click()
+    await see(lib.getByRole('button', { name: 'Adding the file…' }))
+    const save = page.getByRole('button', { name: 'Save draft' })
+    expect(await save.isDisabled()).toBe(true)
+    go()
+    await see(page.locator('.mitem'), 'film.mp4')
+    await until(() => save.isEnabled())
+    await save.click()
+    await see(page.locator('.toast'), 'draft')
+    const [post] = await c.ok('posts.list', { q: 'At the sea' })
+    // It has a cover, as an uploaded one does.
+    expect(post.media).toMatchObject([{ name: 'film.mp4', cover: expect.any(Number) }])
+    await page.close()
+
+    // Someone who can only read is not offered it.
+    const reader = track(await browser.newPage())
+    await login(reader, 'read', 'Reader')
+    await reader.goto(s.base + 'media')
+    await reader.getByRole('searchbox', { name: 'Find files' }).fill(drive('shared1'))
+    await see(reader.locator('.empty'), 'No file here has these words.')
+    expect(await reader.getByRole('button', { name: 'Add the file at this link' }).count()).toBe(0)
+    await reader.close()
+    await c.ok('posts.remove', { id: post.id })
+    for (const m of (await c.ok('media.list')).items)
+      if (['Beach.png', 'film.mp4'].includes(m.name)) await c.ok('media.remove', { id: m.id })
+  })
+
   test('files no post uses can be deleted all at once, and one just put in a post stays', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
