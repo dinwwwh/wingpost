@@ -379,10 +379,7 @@ describe('a post is never sent twice', () => {
       expect(await all()).toEqual(left)
       using db = serverDb(s)
       db.run('UPDATE post_targets SET sent_at = sent_at - 7200000 WHERE post_id = ?', [id])
-      db.run(
-        'UPDATE posts SET last_try_at = last_try_at - 7200000, scheduled_at = scheduled_at - 7200000 WHERE id = ?',
-        [id],
-      )
+      db.run('UPDATE posts SET scheduled_at = scheduled_at - 7200000 WHERE id = ?', [id])
       // Another post of yours there may be this one, its words changed by the platform.
       up.state.behind = false
       await c
@@ -403,10 +400,7 @@ describe('a post is never sent twice', () => {
     expect((await final(id, 'failed')).failReason).toContain('Not sure Facebook got the post')
     using db = serverDb(s)
     db.run('UPDATE post_targets SET sent_at = sent_at - 7200000 WHERE post_id = ?', [id])
-    db.run(
-      'UPDATE posts SET last_try_at = last_try_at - 7200000, scheduled_at = scheduled_at - 7200000 WHERE id = ?',
-      [id],
-    )
+    db.run('UPDATE posts SET scheduled_at = scheduled_at - 7200000 WHERE id = ?', [id])
     expect((await c.ok('posts.retryAll', { ids: [id] })).retried).toBe(0)
   })
 
