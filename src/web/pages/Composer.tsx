@@ -3,7 +3,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { cut } from '../../app/platforms/count'
-import { quotedIn, quoteOn } from '../../app/quotes'
+import { isMain, quotedIn, quoteOn } from '../../app/quotes'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -1383,7 +1383,13 @@ function Editor({
             onClick={() =>
               compose({
                 // The post as shown, with changes not saved yet.
-                copy: { ...words, channels: sel },
+                copy: {
+                  ...words,
+                  ov: Object.fromEntries(
+                    Object.entries(ov).filter(([, own]) => !isMain(text, own)),
+                  ),
+                  channels: sel,
+                },
               })
             }
           >

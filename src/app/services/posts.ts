@@ -28,6 +28,7 @@ import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { filesPerPart, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
+import { isMain } from '../quotes'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { nextRepeat } from '../time'
 import { auditPost } from './audit'
@@ -795,7 +796,13 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
       })
       .run()
     tx.insert(postTargets)
-      .values(on.map((tg) => ({ ...tg, postId })))
+      .values(
+        on.map(({ channelId, textOverride: own }) => ({
+          postId,
+          channelId,
+          textOverride: own !== null && isMain(p.text, own) ? null : own,
+        })),
+      )
       .run()
     if (files.length)
       tx.insert(postMedia)

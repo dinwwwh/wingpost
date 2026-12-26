@@ -27,6 +27,22 @@ export function withQuotes(
 /** What a post says in a list or a message: without the long link of a post it quotes. */
 export const unquoted = (text: string) => withQuotes(text, () => null) || text
 
+/**
+ * True when what a channel got is the main text with only its link here changed: it has no version
+ * of its own, so it follows the main text when that is changed or used again.
+ */
+export function isMain(text: string, sent: string) {
+  const [link, ...more] = text.matchAll(OWN_POST)
+  if (!link || more.length) return false
+  const [before, after] = [text.slice(0, link.index), text.slice(link.index + link[0].length)]
+  return (
+    sent === withQuotes(text, () => null) ||
+    (sent.startsWith(before) &&
+      sent.endsWith(after) &&
+      /^https?:\/\/\S+$/.test(sent.slice(before.length, sent.length - after.length)))
+  )
+}
+
 /** Where a quoted post went for a channel: on it, else on another account of the same platform. */
 export const sentFor = <T extends { channelId: string }>(
   channelId: string,

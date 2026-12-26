@@ -16,6 +16,7 @@ import {
   said,
 } from '../platforms'
 import { firstLink } from '../platforms/count'
+import { isMain } from '../quotes'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
@@ -352,7 +353,14 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         const ms = again && e instanceof ApiError ? (e.retryAfterMs ?? 0) : 0
         // From now, when the platform answered: the run may have started long before.
         const retryAt = shift(inst.now(), ms)
-        set({ status: again ? 'pending' : 'failed', error: msg, retryAt: ms ? retryAt : null })
+        // Nothing is out: it follows the main text again, which may be changed before the next try.
+        const follows = !lost && !at && isMain(post.text, tg.textOverride ?? '')
+        set({
+          status: again ? 'pending' : 'failed',
+          error: msg,
+          retryAt: ms ? retryAt : null,
+          ...(follows && { textOverride: null }),
+        })
         if (again) waits.set(id, ms)
         inst.log.warn(`publish ${postId} to ${id} failed`, msg)
         // The queue waits its usual time too, unless this was the last try.
