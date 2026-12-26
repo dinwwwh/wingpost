@@ -607,6 +607,53 @@ describe('settings and setup', () => {
     }
   })
 
+  test('one Zernio key: every account there is added with one press, also on other networks', async () => {
+    const zup = startUpstream()
+    const fresh = await startServer({ upstream: zup.url })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const page = track(await ctx.newPage())
+    try {
+      const c = await signIn(fresh)
+      await c.ok('settings.finishSetup')
+      await connectZernio(c, 'zernio-x')
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await gone(page.locator('#code-in'))
+      await page.goto(fresh.base + 'settings/channels?ch=zernio-x')
+      const others = page.locator('.cd-others')
+      await see(others)
+      expect(await others.getByRole('button').allInnerTexts()).toEqual([
+        '@second_x',
+        'Me on LinkedIn on LinkedIn',
+        '@me.insta on Instagram',
+      ])
+      await shot(page, 'also-in-your-zernio')
+      for (const name of ['@me.insta on Instagram', '@second_x']) {
+        await others.getByRole('button', { name, exact: true }).click()
+        await gone(others.getByRole('button', { name, exact: true }))
+      }
+      expect(
+        (await c.ok<any[]>('channels.list')).map((x) => [x.platform, x.status, x.account.handle]),
+      ).toEqual([
+        ['zernio-x', 'ok', '@me_x'],
+        ['zernio-x', 'ok', '@second_x'],
+        ['zernio-instagram', 'ok', '@me.insta'],
+      ])
+      // From the new one the rest is a press away too. Not what is there already.
+      const insta = (await c.ok<any[]>('channels.list'))[2]
+      expect(insta.others.map((x: any) => x.id)).toEqual(['zl1'])
+      expect(
+        await c.err('channels.addOther', { id: insta.id, platform: 'zernio-x', accountId: 'zx1' }),
+      ).toContain('has no such account to add')
+      expect(await c.ok('channels.list')).toHaveLength(3)
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+      void zup.stop()
+    }
+  })
+
   test('failing backups show a strip to Full sessions only', async () => {
     const s3 = startS3()
     const c = await signIn(s, 'full', 'Backups')
@@ -1402,6 +1449,39 @@ describe('what each control in Settings saves', () => {
     await page.getByRole('switch', { name: 'Use Inbox' }).click()
     await see(page.locator('.toast'), 'Turned off the inbox for Facebook')
     expect((await fb()).features.inbox).toBe(false)
+  })
+
+  test('another Page of the same Facebook login is added with one press', async () => {
+    await page.goto(s.base + 'settings/channels?ch=facebook')
+    const all = async () =>
+      (await c.ok<any[]>('channels.list')).filter((x) => x.platform === 'facebook')
+    const [first] = await all()
+    const other = first.choices.find((x: any) => x.id !== first.accountId)
+    const add = page.getByRole('button', { name: other.name, exact: true })
+    // The Page was taken from this login meanwhile: said, and nothing is added.
+    up.state.fbUnticked = [other.id]
+    await shot(page, 'also-in-this-login')
+    await add.click()
+    await see(page.locator('.toast'), 'no longer available to your Facebook account')
+    expect(await all()).toHaveLength(1)
+    up.state.fbUnticked = []
+    await add.click()
+    await see(page.locator('.toast'), `Added ${other.name}`)
+    await gone(add)
+    expect(await page.evaluate(() => document.activeElement?.className)).toBe('cd-title')
+    const [, two] = await all()
+    expect([two.accountId, two.status, two.features]).toEqual([other.id, 'ok', first.features])
+    expect((await all())[0].accountId).toBe(first.accountId)
+    expect((await c.ok('audit.list', { action: 'channel.add' }))[0].summary).toBe(
+      `Added ${other.name} on Facebook, with the sign-in of Facebook`,
+    )
+    // Each posts as its own Page.
+    const p = await c.ok('posts.save', { channels: [two.id], text: 'As the other', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    expect(up.find((x) => JSON.stringify(x.body ?? '').includes('As the other'))[0].path).toContain(
+      `/${other.id}/`,
+    )
+    await c.ok('channels.remove', { id: two.id })
   })
 
   test('what a Meta configuration leaves out is to be added there, before reconnecting', async () => {

@@ -572,6 +572,8 @@ export interface Platform {
   choices?(ctx: PlatformCtx): { id: string; name: string }[]
   /** Switches to one of `choices`; must call ctx.saveToken. */
   choose?(ctx: PlatformCtx, id: string): Promise<Account>
+  /** Accounts on other platforms the same keys reach (Zernio). Those must have `choose`. */
+  also?(ctx: PlatformCtx): { platform: string; id: string; name: string }[]
   /**
    * Called once a day: renews a sign-in that runs out when unused (Threads), or throws
    * AuthExpiredError once it has run out, before a scheduled post fails.

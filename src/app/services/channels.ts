@@ -163,14 +163,19 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
 }
 
 /** Another channel of this platform connected as `accountId` (a disconnected one keeps its id but is free). */
-const twinOf = (inst: Instance, id: string, accountId: string | undefined) =>
+const twinOf = (
+  inst: Instance,
+  id: string,
+  accountId: string | undefined,
+  on = row(inst, id).platform,
+) =>
   accountId
     ? inst.db
         .select({ id: channels.id })
         .from(channels)
         .where(
           and(
-            eq(channels.platform, row(inst, id).platform),
+            eq(channels.platform, on),
             eq(channels.accountId, accountId),
             isNotNull(channels.accountName),
             ne(channels.id, id),
@@ -610,8 +615,19 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     choices: (p.choices?.(ctx) ?? []).filter(
       (c) => c.id === r.accountId || !twinOf(inst, id, c.id),
     ),
+    others: others(inst, r),
     accountId: r.accountId,
   }
+}
+
+/** Accounts the sign-in of `r` reaches that no channel posts as yet, also on other platforms (Zernio). */
+function others(inst: Instance, r: Row) {
+  const p = platform(r.platform)
+  const ctx = ctxOf(inst, r)
+  return [
+    ...(p.choices?.(ctx) ?? []).map((c) => ({ ...c, platform: p.id })),
+    ...(p.also?.(ctx) ?? []),
+  ].filter((a) => a.id !== r.accountId && !twinOf(inst, r.id, a.id, a.platform))
 }
 
 /** Minutes between reply checks for a channel; 0 means off. */
@@ -1274,10 +1290,35 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   if (!pick) throw new UserError(`${p.name} has no such account to post as`)
   const twin = twinOf(inst, id, accountId)
   if (twin) throw new UserError(`${nameOf(inst, twin.id)} already posts as ${pick.name}.`)
+  return postAs(inst, id, accountId)
+}
+
+async function postAs(inst: Instance, id: string, accountId: string) {
   // A Test still running now finds the account this replaces: it must not put it back.
   bump(inst, id)
-  await signIn(inst, row(inst, id), (ctx) => told(ctx, p.choose!(ctx, accountId)))
+  await signIn(inst, row(inst, id), (ctx) =>
+    told(ctx, platformOf(inst, id).choose!(ctx, accountId)),
+  )
   return describe(inst, id)
+}
+
+/** Adds another account the sign-in of `id` reaches, such as a second Facebook Page. */
+export async function addOther(inst: Instance, id: string, on: string, accountId: string) {
+  const from = row(inst, id)
+  if (!others(inst, from).some((a) => a.platform === on && a.id === accountId))
+    throw new UserError(`${nameOf(inst, id)} has no such account to add.`)
+  const { id: made } = add(inst, on, from.appId)
+  if (on === from.platform) {
+    inst.secrets.set(tokenName(made), tokenOf(inst, id))
+    // What was asked for when signing in, so also what was granted.
+    inst.settings.set(`features:${made}`, inst.settings.get(`features:${id}`, {}))
+  }
+  try {
+    return await postAs(inst, made, accountId)
+  } catch (e) {
+    remove(inst, made)
+    throw e
+  }
 }
 
 export function disconnect(inst: Instance, id: string) {

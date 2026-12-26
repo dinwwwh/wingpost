@@ -2,7 +2,7 @@
 
 Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
-No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect the accounts there and paste one Zernio API key.
+No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
 [Run it](#run-it) · [What works where](#what-works-where) · [What else it does](#what-else-it-does) · [When something goes wrong](#when-something-goes-wrong)
 

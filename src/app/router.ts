@@ -317,6 +317,19 @@ const appRouter = {
         )
         return ch
       }),
+    addOther: full
+      .input(z.object({ id: z.string(), platform: z.string(), accountId: z.string() }))
+      .handler(async ({ input, context }) => {
+        const name = channels.nameOf(context.inst, input.id)
+        const ch = await channels.addOther(context.inst, input.id, input.platform, input.accountId)
+        context.inst.audit.add(
+          context.actor,
+          'channel.add',
+          `Added ${ch.account?.name} on ${ch.platformName}, with the sign-in of ${name}`,
+          ch.id,
+        )
+        return ch
+      }),
     disconnect: full.input(z.object({ id: z.string() })).handler(({ input, context }) => {
       // Named before, while the name still says which account it was.
       const name = channels.nameOf(context.inst, input.id)

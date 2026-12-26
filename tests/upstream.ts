@@ -1808,7 +1808,7 @@ export function startUpstream() {
         }
         if (z === '/accounts' && req.method === 'GET')
           return json({
-            data: state.zAccounts.filter((a) => a.platform === q.get('platform')),
+            data: state.zAccounts.filter((a) => q.get('platform')?.split(',').includes(a.platform)),
             pagination: { nextCursor: null, hasMore: false },
           })
         if (/^\/accounts\/\w+\/sounds$/.test(z))
