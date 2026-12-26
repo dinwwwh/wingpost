@@ -8,6 +8,7 @@ import type { Instance } from '../../core/instance'
 import { allows, SCOPE_LABEL } from '../../core/scopes'
 import { cut } from '../platforms/count'
 import { mcpLog } from '../schema'
+import { asked, PROMPTS } from './mcp-prompts'
 import { type Tool, TOOLS, useless, WithImage } from './mcp-tools'
 import { tz } from './settings'
 
@@ -129,7 +130,7 @@ export const activity = (inst: Instance, limit = 20) =>
     .all()
 
 /**
- * Protocol versions this server speaks (tools only, so the tools work the same in each). From
+ * Protocol versions this server speaks (tools and prompts, which work the same in each). From
  * 2026-07-28 there is no handshake: each request names its version in `_meta`, and the HTTP
  * headers repeat it. Before that, a client starts with `initialize`. Newest first.
  */
@@ -137,8 +138,9 @@ const MODERN = ['2026-07-28']
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const VERSIONS = [...MODERN, ...LEGACY]
 const META = 'io.modelcontextprotocol/'
-const MODERN_METHODS = ['server/discover', 'tools/list', 'tools/call']
-const LEGACY_METHODS = ['initialize', 'ping', 'tools/list', 'tools/call']
+const METHODS = ['tools/list', 'tools/call', 'prompts/list', 'prompts/get']
+const MODERN_METHODS = ['server/discover', ...METHODS]
+const LEGACY_METHODS = ['initialize', 'ping', ...METHODS]
 /** How long a client may keep the tool list: a tool switched off drops out within a minute (and is refused at once). */
 const LIST_TTL = 60_000
 
@@ -239,7 +241,7 @@ export async function handleMcp(
 
 /**
  * One message in the 2026-07-28 way: one per request, with its version and the client's
- * capabilities in `_meta`, and its method (and tool) repeated in headers, which must agree.
+ * capabilities in `_meta`, and its method (and tool or prompt) repeated in headers, which must agree.
  */
 async function modern(inst: Instance, req: Request, actor: Actor, m: any) {
   if (!m || typeof m !== 'object' || Array.isArray(m))
@@ -263,7 +265,7 @@ async function modern(inst: Instance, req: Request, actor: Actor, m: any) {
     )
   const method = req.headers.get('mcp-method')
   if (method !== m.method) return mismatch('Mcp-Method', method, m.method)
-  if (m.method === 'tools/call') {
+  if (m.method === 'tools/call' || m.method === 'prompts/get') {
     const name = req.headers.get('mcp-name')
     if (plain(name) !== m.params?.name) return mismatch('Mcp-Name', name, m.params?.name)
   }
@@ -334,7 +336,7 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
         protocolVersion: LEGACY.includes(m.params?.protocolVersion)
           ? m.params.protocolVersion
           : LEGACY[0],
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
         serverInfo: { name: BRAND.bin, version: BRAND.version },
         instructions: instructions(inst, actor),
       })
@@ -343,7 +345,7 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
     case 'server/discover':
       return reply({
         supportedVersions: VERSIONS,
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, prompts: {} },
         instructions: instructions(inst, actor),
         ...cache,
       })
@@ -411,6 +413,30 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
         inst.log.error(`MCP ${tool.id} failed`, e)
         return fail(serverError(e))
       }
+    }
+    case 'prompts/list':
+      return reply({
+        prompts: PROMPTS.filter((p) => allows(actor.scope, p.scope)).map((p) => ({
+          name: p.id,
+          title: p.title,
+          description: p.desc,
+          ...(p.arg && {
+            arguments: [{ name: p.arg.name, description: p.arg.desc, required: !!p.arg.required }],
+          }),
+        })),
+        ...cache,
+      })
+    case 'prompts/get': {
+      const p = PROMPTS.find((x) => x.id === m.params?.name && allows(actor.scope, x.scope))
+      if (!p) return rpcErr(id, -32602, `Unknown prompt: ${m.params?.name}`)
+      const added = p.arg && m.params.arguments?.[p.arg.name]
+      if (p.arg?.required && !String(added ?? '').trim())
+        return rpcErr(id, -32602, `Missing argument: ${p.arg.name}`)
+      const text = asked(p, String(added ?? ''))
+      return reply({
+        description: p.desc,
+        messages: [{ role: 'user', content: { type: 'text', text } }],
+      })
     }
     default:
       return rpcErr(id, -32601, `Method not found: ${m.method}`)

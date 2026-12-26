@@ -1568,6 +1568,9 @@ describe('what an agent client is told about its messages', () => {
     expect(code(await ask(call, { 'mcp-name': 'delete_post' }))).toEqual([400, -32020])
     expect(code(await ask(call))).toEqual([400, -32020])
     expect(code(await ask(call, { 'mcp-name': 'list_posts' }))).toEqual([200, undefined])
+    const prompt = { method: 'prompts/get', params: { name: 'what_worked', _meta: meta } }
+    expect(code(await ask(prompt))).toEqual([400, -32020])
+    expect(code(await ask(prompt, { 'mcp-name': 'what_worked' }))).toEqual([200, undefined])
     // A name sent in base64, as clients do for one that is not plain ASCII.
     const b64 = `=?base64?${btoa('list_posts')}?=`
     expect(code(await ask(call, { 'mcp-name': b64 }))).toEqual([200, undefined])
@@ -1599,6 +1602,38 @@ describe('what an agent client is told about its messages', () => {
     // A notification needs no answer.
     const told = { jsonrpc: '2.0', method: 'notifications/cancelled' }
     expect(await send(t, told, headers)).toEqual({ status: 202, body: null })
+  })
+
+  test('an assistant lists ready-made asks, those its access is enough for', async () => {
+    const reader = await agent('read', 'Reads the asks')
+    const writer = await agent('draft', 'Writes from the asks')
+    const titles = async (m: Agent) =>
+      (await m('prompts/list')).body.result.prompts.map((p: any) => p.title)
+    expect(await titles(reader)).toEqual(['What worked?'])
+    expect(await titles(writer)).toEqual([
+      'Plan my week',
+      'Turn this into a post',
+      'Answer my inbox',
+      'What worked?',
+      'Describe my photos',
+    ])
+    const get = async (m: Agent, name: string, args?: object) => {
+      const { result, error } = (await m('prompts/get', { name, arguments: args })).body
+      return result ? result.messages[0].content.text : error.message
+    }
+    // What the person adds comes at the end; what is needed is asked for.
+    expect(await get(writer, 'plan_week')).toEndWith('(create_draft).')
+    expect(await get(writer, 'plan_week', { news: 'A sale' })).toEndWith('New this week:\nA sale')
+    expect(await get(writer, 'turn_into_posts')).toBe('Missing argument: source')
+    expect(await get(reader, 'plan_week')).toBe('Unknown prompt: plan_week')
+    // Every tool they name is one there is.
+    const tools = (await writer('tools/list')).body.result.tools.map((t: any) => t.name)
+    for (const p of (await writer('prompts/list')).body.result.prompts) {
+      const text = await get(writer, p.name, { source: 'https://example.com' })
+      const named = text.match(/\b[a-z]+_[a-z_]+\b/g)
+      expect(named).not.toBeEmpty()
+      expect(tools).toEqual(expect.arrayContaining(named))
+    }
   })
 
   test('the recent activity in Settings › MCP never shows half an emoji', async () => {

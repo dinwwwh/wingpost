@@ -77,6 +77,14 @@ describe('settings and setup', () => {
     await c.ok('groups.remove', { id: quick[0].id })
 
     await page.goto(s.base + 'settings/mcp')
+    // Something to ask an assistant, to paste there.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.getByRole('button', { name: 'Copy Turn this into a post' }).click()
+    await see(page.locator('.tool', { hasText: 'Turn this into a post' }), 'Copied')
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toEndWith(
+      'Make it from this:\n',
+    )
+    await shot(page, 'what-to-ask')
     // A Full token gets no tool a Write token lacks, and the help says so.
     await page.locator('.tok-scope select').selectOption('full')
     await see(page.locator('.mcp p', { hasText: 'The same tools as Write' }))
