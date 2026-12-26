@@ -2909,7 +2909,7 @@ textarea,
 }
 .kinds li {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) 68px minmax(0, 2fr) 40px;
+  grid-template-columns: minmax(96px, 1.2fr) 60px minmax(0, 2fr) 36px;
   gap: 12px;
   align-items: center;
   padding: 10px 0;
