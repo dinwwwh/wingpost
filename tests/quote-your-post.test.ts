@@ -5,6 +5,7 @@ import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } fr
 import {
   connectAll,
   connectLinkedIn,
+  connectMastodon,
   connectThreads,
   photo,
   serverDb,
@@ -21,6 +22,7 @@ const inDays = (n: number) => new Date(Date.now() + n * 86400_000)
 test('Quote starts a post that links to yours on each channel, and leaves the link out where yours is not', async () => {
   const c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
+  await connectMastodon(c)
   await c.ok('settings.finishSetup')
   const first = await c.ok('posts.save', {
     channels: ['x', 'bluesky'],
@@ -55,6 +57,12 @@ test('Quote starts a post that links to yours on each channel, and leaves the li
   expect(await card.locator('img').count()).toBe(1)
   expect(await page.locator('.cm .pv-text').first().innerText()).not.toContain('?post=')
   await shot(page, 'quote')
+  // Mastodon shows quotes too, but there is none for it.
+  const mastodon = page.locator('.chps').getByRole('button', { name: 'Mastodon' })
+  await mastodon.click()
+  await page.getByRole('button', { name: 'Preview on Mastodon' }).click()
+  await gone(card)
+  await mastodon.click()
   await page.getByRole('button', { name: 'Save draft' }).click()
   // Closing the composer goes back a step, which would stop a page opened meanwhile.
   await gone(page.locator('.cm'))
