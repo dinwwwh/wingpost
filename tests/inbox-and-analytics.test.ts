@@ -3472,6 +3472,7 @@ describe('analytics numbers stay right', () => {
       const failed = await waitForPost(c, p.id, 'failed')
       const t = failed.targets[0]
       expect(t.remoteId).toBeTruthy()
+      expect(t.publishedAt).toBeTruthy()
       // That first post went out three days ago (as if the retry came days later).
       const threeDaysAgo = Date.now() - 3 * 86400_000
       const db = serverDb(s)
