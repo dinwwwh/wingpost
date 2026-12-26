@@ -43,6 +43,8 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </tr>
 </table>
 
+The app is light or dark, as your device is set.
+
 Screenshots come from the real app with demo data: `bun run screenshots`.
 
 ## What works where

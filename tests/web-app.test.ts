@@ -2135,6 +2135,72 @@ describe('the web app', () => {
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
   })
+
+  test('on a device set to dark the app is dark too, and every word stays readable', async () => {
+    const c = await signIn(s, 'full', 'Night')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const post = { channels: ['x', 'bluesky'], text: 'Good night', thread: ['Sleep well'] }
+    await c.ok('posts.save', {
+      ...post,
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 864e5),
+    })
+    const page = track(
+      await (
+        await browser.newContext({ colorScheme: 'dark', viewport: { width: 1280, height: 900 } })
+      ).newPage(),
+    )
+    await login(page, 'full', 'Night desk')
+    /** Words whose colour is too close to what is behind them (under 3:1), and how light the page is. */
+    const look = () =>
+      page.evaluate(() => {
+        const at = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+        const light = (color: string) => {
+          at.clearRect(0, 0, 1, 1)
+          at.fillStyle = color
+          at.fillRect(0, 0, 1, 1)
+          const [r, g, b, a] = at.getImageData(0, 0, 1, 1).data
+          const lin = [r, g, b].map((x) => ((x / 255 + 0.055) / 1.055) ** 2.4)
+          return { a, l: 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] }
+        }
+        const behind = (el: Element | null): number => {
+          if (!el) return 1
+          const { a, l } = light(getComputedStyle(el).backgroundColor)
+          return a > 200 ? l : behind(el.parentElement)
+        }
+        const faint = [...document.querySelectorAll('body *')].flatMap((el) => {
+          const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())
+          if (!own || !el.checkVisibility() || el.closest('.tile')) return []
+          const [a, b] = [light(getComputedStyle(el).color).l, behind(el)].toSorted((x, y) => y - x)
+          return (a + 0.05) / (b + 0.05) < 3 ? [el.outerHTML.slice(0, 120)] : []
+        })
+        return { faint, page: light(getComputedStyle(document.body).backgroundColor).l }
+      })
+    for (const path of [
+      '',
+      'queue',
+      'media',
+      'inbox',
+      'analytics',
+      'settings/channels',
+      'settings/mcp',
+    ]) {
+      await page.goto(s.base + path)
+      await page.locator('#page-title').waitFor()
+      const { faint, page: paper } = await look()
+      expect({ path, faint, dark: paper < 0.05 }).toEqual({ path, faint: [], dark: true })
+    }
+    await page.goto(`${s.base}queue`)
+    await page.locator('.qrow', { hasText: 'Good night' }).first().click()
+    await see(page.getByRole('dialog'), 'Sleep well')
+    expect((await look()).faint).toEqual([])
+    await shot(page, 'dark')
+    // Set to light, it is light again.
+    await page.emulateMedia({ colorScheme: 'light' })
+    expect((await look()).page).toBeGreaterThan(0.8)
+    await page.context().close()
+  })
 })
 
 describe('first-run setup, signing in and the installed app', () => {
