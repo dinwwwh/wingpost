@@ -296,6 +296,8 @@ export function NotifyBar() {
 /** "Show posts for": every channel, a group, or one channel. */
 export function ShowFor() {
   const { state, show, setShow } = useApp()
+  // With one channel there is nothing to pick.
+  if (state.channels.length < 2 && show === 'all') return null
   return (
     <label className="showfor">
       <span className="small muted">Show posts for</span>

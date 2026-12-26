@@ -249,7 +249,7 @@ export function Inbox() {
             <span className="fcount">{counts && (counts.byChannel[c.id] ?? 0)}</span>
           </button>
         ))}
-        {canWrite && (
+        {canWrite && listening.length > 0 && (
           <button
             type="button"
             className="fi"

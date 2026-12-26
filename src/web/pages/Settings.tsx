@@ -248,13 +248,14 @@ function Channels() {
       <div className="set-intro">
         <h3>Channels</h3>
         <p className="muted small">
-          {on.filter((c) => c.status === 'ok').length} of {on.length} on and connected. Keys stay in
-          your data folder. Once saved, they can be replaced but never shown again.
+          {on.length > 0 &&
+            `${on.filter((c) => c.status === 'ok').length} of ${on.length} on and connected. `}
+          Keys stay in your data folder. Once saved, they can be replaced but never shown again.
         </p>
       </div>
       <ChannelsPanel />
-      {/* With the accounts above it, not before: they would push it away. */}
-      {list.data && <Groups />}
+      {/* With the accounts above it, not before: they would push it away. One needs no group. */}
+      {list.data && (state.channels.length > 1 || state.groups.length > 0) && <Groups />}
     </>
   )
 }

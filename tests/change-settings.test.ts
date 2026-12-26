@@ -61,6 +61,8 @@ describe('settings and setup', () => {
     await page.waitForTimeout(500)
     const added = (await c.ok<any[]>('channels.list')).slice(before)
     expect(added).toHaveLength(1)
+    // Groups are for two accounts or more.
+    await c.ok('channels.add', { platform: 'telegram' })
     await page.goto(s.base + 'settings/channels')
 
     await page.getByRole('button', { name: 'New group' }).click()
@@ -1340,6 +1342,8 @@ describe('what each control in Settings saves', () => {
     // December 1 is a Tuesday: the third cell.
     expect(await days('.mday-num')).toStartWith('29 30 1 2')
     await page.getByRole('button', { name: 'Week', exact: true }).click()
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Out this week', action: 'now' })
+    await waitForPost(c, p.id, 'published')
     await page.goto(s.base + 'analytics')
     expect(await days('.hm-day')).toBe('sun mon tue wed thu fri sat')
     expect((await c.ok('audit.list', { action: 'settings.general' }))[0].summary).toBe(
