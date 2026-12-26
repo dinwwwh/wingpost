@@ -1383,7 +1383,17 @@ function Editor({
             onClick={() =>
               compose({
                 // The post as shown, with changes not saved yet.
-                copy: { ...words, channels: sel },
+                copy: {
+                  ...words,
+                  ov: Object.fromEntries(
+                    Object.entries(ov).filter(
+                      ([id, own]) =>
+                        own !== post.overrides[id] ||
+                        !post.targets.find((t) => t.channelId === id)?.asSent,
+                    ),
+                  ),
+                  channels: sel,
+                },
               })
             }
           >

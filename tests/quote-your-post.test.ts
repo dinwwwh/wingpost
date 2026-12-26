@@ -1,7 +1,7 @@
 // A new post can link to one of yours, also before that one is out: each channel gets its own link.
 import { expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   connectAll,
   connectLinkedIn,
@@ -56,6 +56,8 @@ test('Quote starts a post that links to yours on each channel, and leaves the li
   expect(await page.locator('.cm .pv-text').first().innerText()).not.toContain('?post=')
   await shot(page, 'quote')
   await page.getByRole('button', { name: 'Save draft' }).click()
+  // Closing the composer goes back a step, which would stop a page opened meanwhile.
+  await gone(page.locator('.cm'))
   const quote = await until(async () => (await c.ok('posts.list', { status: ['draft'] }))[0])
   expect(quote.channels.toSorted()).toEqual(['bluesky', 'facebook', 'x'])
 
@@ -216,4 +218,46 @@ test('on Bluesky it shows as a quote at once, also when Bluesky does not list th
     $type: 'app.bsky.embed.record',
     record: { uri: first.targets[0].remoteId },
   })
+})
+
+test('after it went out or failed, a quote still follows a change of its words on every channel', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  const save = (post: object) => c.ok('posts.save', { channels: ['x'], action: 'now', ...post })
+  const { id } = await save({ text: 'Our new hats' })
+  const first = await waitForPost(c, id, 'published')
+  const link = `${s.base}?post=${id}`
+  const sent = () => up.find((r) => r.path === '/2/tweets' && r.method === 'POST').at(-1)?.body.text
+  const real = first.targets[0].remoteUrl
+
+  // Refused, then written anew.
+  up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'No' }, times: 1 }
+  const bad = await waitForPost(c, (await save({ text: `Bad ${link}` })).id, 'failed')
+  expect(bad.overrides).toEqual({})
+  await save({ ...bad, text: `Better ${link}`, media: [], action: 'now' })
+  await waitForPost(c, bad.id, 'published')
+  expect(sent()).toBe(`Better ${real}`)
+
+  // The next one of a post that repeats; words written for one channel stay its own.
+  const weekly = await save({
+    channels: ['x', 'bluesky', 'facebook'],
+    text: `Every week ${link}`,
+    overrides: { bluesky: 'Only here' },
+    repeat: 'week',
+  })
+  await waitForPost(c, weekly.id, 'published')
+  const next = (await c.ok('posts.list', { status: ['scheduled'] })).find((p: any) => p.repeat)
+  expect(next.overrides).toEqual({ bluesky: 'Only here' })
+
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'write', 'Desk')
+  await page.goto(`${s.base}?post=${weekly.id}`)
+  await page.getByRole('button', { name: 'Duplicate' }).click()
+  await see(page.getByRole('heading', { name: 'New post' }))
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  const copy = await until(async () => (await c.ok('posts.list', { status: ['draft'] }))[0])
+  expect(copy.overrides).toEqual({ bluesky: 'Only here' })
+  expect(copy.text).toBe(`Every week ${link}`)
+  await page.context().close()
+  expect(errors).toEqual([])
 })

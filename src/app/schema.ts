@@ -118,6 +118,11 @@ export const postTargets = sqliteTable(
       .references(() => posts.id, { onDelete: 'cascade' }),
     channelId: text().notNull(),
     textOverride: text(),
+    /**
+     * `textOverride` is only what went out here: the post's text with a link filled in, or as it was
+     * before a change. Nobody wrote it for this channel, so a next post does not take it over.
+     */
+    asSent: integer({ mode: 'boolean' }).notNull().default(false),
     status: text({ enum: ['pending', 'published', 'failed'] })
       .notNull()
       .default('pending'),

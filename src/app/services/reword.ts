@@ -106,7 +106,10 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
     for (const t of targets) {
       const words = done.get(t.channelId) ?? t.textOverride ?? post.text
       tx.update(postTargets)
-        .set({ textOverride: words === now ? null : words })
+        .set({
+          textOverride: words === now ? null : words,
+          asSent: words !== now && !done.has(t.channelId) && (t.asSent || t.textOverride === null),
+        })
         .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, t.channelId)))
         .run()
     }

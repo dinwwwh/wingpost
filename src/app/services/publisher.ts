@@ -227,8 +227,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
             `The post it quotes is not out on ${name}. Publish that one or take its link out, then use Retry.`,
           )
         if (text !== words) {
-          tg.textOverride = text
-          set({ textOverride: text })
+          const now = { textOverride: text, asSent: tg.asSent || tg.textOverride === null }
+          Object.assign(tg, now)
+          set(now)
         }
       }
       const texts = itemsOf(p, mine, tg, own.length)
@@ -352,7 +353,13 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         const ms = again && e instanceof ApiError ? (e.retryAfterMs ?? 0) : 0
         // From now, when the platform answered: the run may have started long before.
         const retryAt = shift(inst.now(), ms)
-        set({ status: again ? 'pending' : 'failed', error: msg, retryAt: ms ? retryAt : null })
+        // Nothing is out: it follows the main text again, which may be changed before the next try.
+        set({
+          status: again ? 'pending' : 'failed',
+          error: msg,
+          retryAt: ms ? retryAt : null,
+          ...(tg.asSent && !lost && !at && { textOverride: null, asSent: false }),
+        })
         if (again) waits.set(id, ms)
         inst.log.warn(`publish ${postId} to ${id} failed`, msg)
         // The queue waits its usual time too, unless this was the last try.

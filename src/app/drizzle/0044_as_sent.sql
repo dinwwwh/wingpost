@@ -1,0 +1,1 @@
+ALTER TABLE `post_targets` ADD `as_sent` integer DEFAULT false NOT NULL;

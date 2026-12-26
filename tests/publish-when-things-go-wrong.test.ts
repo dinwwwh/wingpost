@@ -195,6 +195,45 @@ describe('a post is never sent twice', () => {
     }
   })
 
+  test('new words wait while Bluesky may have the post and does not say, so only one goes out', async () => {
+    const save = (post: object) => c.call('posts.save', { channels: ['bluesky'], ...post })
+    const first = (await save({ text: 'The first one', action: 'now' })).data
+    await final(first.id, 'published')
+    const link = `${s.base}?post=${first.id}`
+    const create = 'com.atproto.repo.createRecord'
+    const look = 'com.atproto.repo.getRecord'
+    try {
+      // A quote keeps what went out as its words on Bluesky, so its main text may change.
+      for (const [words, what] of [
+        ['plain', 'words'],
+        ['quoted', link],
+      ]) {
+        up.clear()
+        await c.ok('settings.setQueuePaused', { paused: false })
+        up.fail[create] = { status: 0, body: null, lost: true, times: 1 }
+        const { id } = (await save({ text: `Old ${words} ${what}`, action: 'now' })).data
+        await until(async () => up.find((r) => r.path.endsWith(create)).length === 1)
+        up.fail[look] = { status: 503, body: { message: 'Down' } }
+        await c.ok('settings.setQueuePaused', { paused: true })
+        const post = await final(id, 'scheduled')
+        const edit = await save({ ...post, media: [], text: `New ${words} ${what}`, action: 'now' })
+        expect(edit.error?.message).toBe(
+          words === 'plain'
+            ? 'Bluesky may have this post already, and Wingpost cannot tell yet: change it once that is clear.'
+            : undefined,
+        )
+        delete up.fail[look]
+        await c.ok('settings.setQueuePaused', { paused: false })
+        await final(id, 'published')
+        const out = [...up.state.bskyRecords.values()].map((r) => r.value.text)
+        expect(out.filter((t) => t?.includes(` ${words} `) || t?.startsWith('New'))).toHaveLength(1)
+      }
+    } finally {
+      delete up.fail[look]
+      await c.ok('settings.setQueuePaused', { paused: false })
+    }
+  })
+
   test('a post edited while X asks to wait still waits as long as X says', async () => {
     up.clear()
     const reset = Math.ceil((Date.now() + 3000) / 1000)
@@ -1021,7 +1060,7 @@ describe('a post is never sent twice', () => {
     expect(done.targets.find((t: any) => t.channelId === 'x').status).toBe('published')
 
     // Bluesky does not answer and the lookup fails; before the next try the person drops X and
-    // changes Bluesky's version.
+    // changes Bluesky's version, which waits until Bluesky says that it does not have the post.
     up.clear()
     up.fail['com.atproto.repo.createRecord'] = { status: 0, body: null, hangMs: 5000, times: 1 }
     up.fail['com.atproto.repo.getRecord'] = {
@@ -1038,14 +1077,16 @@ describe('a post is never sent twice', () => {
     await until(async () => up.find((x) => x.path.endsWith('getRecord')).length > 0)
     // The lookup failed: once this try ends (X too), the post waits for its next one.
     await until(async () => (await c.ok('posts.get', { id: q.id })).status !== 'publishing')
-    await c.ok('posts.save', {
+    const change = {
       id: q.id,
       channels: ['bluesky'],
       text: 'Old text',
       overrides: { bluesky: 'New Bluesky text' },
       action: 'now',
-    })
+    }
+    expect(await c.err('posts.save', change)).toContain('Bluesky may have this post already')
     delete up.fail['com.atproto.repo.getRecord']
+    await c.ok('posts.save', change)
     const toX = tweets('Old text').length
     const sent = await final(q.id, 'published')
     expect(sent.channels).toEqual(['bluesky'])

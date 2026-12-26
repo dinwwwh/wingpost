@@ -5,8 +5,16 @@ import { dirname, join, resolve } from 'node:path'
 import { BRAND } from '../brand'
 import { Audit } from './audit'
 import { AuthStore } from './auth/store'
-import { type DB, migrate, type Migration, openDatabase, orm } from './db'
-import { httpUrl, Unreached, UserError } from './errors'
+import {
+  type DB,
+  dropDatabase,
+  migrate,
+  type Migration,
+  openDatabase,
+  orm,
+  upgradedCopy,
+} from './db'
+import { errMsg, httpUrl, Unreached, UserError } from './errors'
 import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
@@ -89,7 +97,7 @@ export class Instance {
   readonly migrated: string[]
   /** Started on a backup just restored: what went out since it was made may be due again. */
   readonly restored: boolean
-  /** A copy of the database that restore replaced: it knows what went out since. */
+  /** The database that restore replaced, in today's layout, while this starts: it knows what went out since. */
   readonly replaced: string | null
 
   constructor(opts: InstanceOptions) {
@@ -149,11 +157,24 @@ export class Instance {
     this.jobs.every('jobs.prune', 86400_000, 60_000, async () => this.jobs.prune())
     this.jobs.every('files.sweep', 60 * 60_000, 60_000, async () => this.files.sweep())
     this.restored = !!restored?.restored
-    this.replaced = restored?.replaced ?? null
+    let old = restored?.replaced ?? null
+    const oldCopy = join(this.dataDir, '.replaced.sqlite')
+    try {
+      if (old) {
+        upgradedCopy(old, oldCopy, all)
+        old = oldCopy
+      }
+    } catch (e) {
+      this.log.warn('could not upgrade a copy of the database the restore replaced', errMsg(e))
+    }
+    this.replaced = old
     if (restored) this.audit.add(null, 'backup.restore', restored.text)
     opts.app?.setup?.(this)
     // Only now: a start stopped before this does what a restore needs again.
-    if (restored) dropRestoreNote(this.dataDir)
+    if (restored) {
+      dropDatabase(oldCopy)
+      dropRestoreNote(this.dataDir)
+    }
   }
 
   /** The disk has no room left: jobs wait, as what they did could not be saved. */

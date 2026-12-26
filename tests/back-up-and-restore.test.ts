@@ -1518,6 +1518,11 @@ describe('posts due since the backup a restore puts back', () => {
       await c.ok('inbox.reply', { key: asked.key, text: 'At noon' })
       await c.ok('inbox.setDone', { key: asked.key, done: true })
       await s.stop()
+      // As a version before this one left it: a restore may come together with an upgrade.
+      const older = new Database(join(s.dataDir, 'wingpost.sqlite'))
+      older.run('ALTER TABLE post_targets DROP COLUMN as_sent')
+      older.run("DELETE FROM _migrations WHERE id = 'app:0044_as_sent'")
+      older.close()
       expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
 
       s = await startServer({ upstream: up.url, dataDir: s.dataDir })
