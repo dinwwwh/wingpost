@@ -735,8 +735,8 @@ function Editor({
               onCancel={() => setNewWords(null)}
             />
           )}
-          {/* Once it is out, the links above say where. */}
-          {post?.status !== 'published' && (
+          {/* Out, or being taken down: where is said above. */}
+          {post?.status !== 'published' && post?.status !== 'deleting' && (
             <div className="cm-sec">
               <div className="cm-label">
                 <span>Post to</span>
