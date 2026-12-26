@@ -22,8 +22,7 @@ export function ProblemHook() {
   const [url, setUrl] = React.useState('')
   const [edit, setEdit] = React.useState(false)
   const [saving, one] = useOneAtATime()
-  if (!q.data) return null
-  const { updatedAt, error } = q.data
+  const { updatedAt, error } = q.data ?? {}
   return (
     <section className="card">
       <div className="card-h">
@@ -34,7 +33,12 @@ export function ProblemHook() {
         </p>
       </div>
       <div className="card-b">
-        {updatedAt && !edit ? (
+        {/* The card keeps its place while it loads. */}
+        {!q.data ? (
+          <p className="muted small">
+            {q.isError ? 'Could not load this. Try again in a moment.' : 'Loading…'}
+          </p>
+        ) : updatedAt && !edit ? (
           <div className="sec">
             <span className="sec-st">Saved</span>
             <span className="muted small">Updated {shortDate(updatedAt, tz)}</span>

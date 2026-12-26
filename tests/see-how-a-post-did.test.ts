@@ -93,6 +93,18 @@ describe('how a post did', () => {
     expect((await ask('nope')).content[0].text).toBe('Post not found')
   })
 
+  test('while a platform is slow it says so, and that there are none when it fails', async () => {
+    await send({ channels: ['bluesky'], text: 'Slow to tell' })
+    up.fail['app.bsky.feed.getPosts'] = { status: 503, body: {}, hangMs: 1500, times: 1 }
+    const { page, did } = await open('Slow to tell')
+    await see(did, 'Reading the numbers…')
+    await see(did, 'No numbers yet.')
+    await page.reload()
+    await page.locator('.qrow', { hasText: 'Slow to tell' }).click()
+    await see(did.getByText(/^Bluesky: \d+\slikes?/))
+    await page.close()
+  })
+
   test('a story, or a post with numbers nowhere, shows none', async () => {
     const c = await ready()
     const media = [{ id: (await uploadPng(c, 'day.png')).id }]
