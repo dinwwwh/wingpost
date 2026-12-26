@@ -17,6 +17,7 @@ import {
   pollWait,
   SetupError,
   signInRefused,
+  TWICE,
 } from './types'
 
 const API = 'https://api.linkedin.com'
@@ -67,7 +68,6 @@ const postIn = (link = '') =>
   /^https:\/\/www\.linkedin\.com\/feed\/update\/(urn:li:(?:share|ugcPost):\d+)/i.exec(link)?.[1]
 
 const DAY = 24 * 3600_000
-const TWICE = 'LinkedIn already has a post with these words'
 
 /** LinkedIn's answer, or why it failed: a 401 means the sign-in is gone. */
 async function answer(res: Response, what: string): Promise<any> {
@@ -90,7 +90,10 @@ async function answer(res: Response, what: string): Promise<any> {
     const said = String((await peekJson(res))?.message)
     const urn = /duplicate of (urn:li:\w+:\d+)/i.exec(said)?.[1]
     if (urn)
-      throw new ApiError(`${TWICE}: ${postUrl(urn)} To post them again, change them a little.`, 422)
+      throw new ApiError(
+        `LinkedIn already has a post with these words: ${postUrl(urn)} To post them again, change them a little.`,
+        TWICE,
+      )
   }
   // A daily limit says no Retry-After: it resets at midnight UTC, so the post waits until then.
   if (res.status === 429 && /\b1 DAY limit/i.test(String((await peekJson(res))?.message)))
@@ -452,8 +455,6 @@ export const linkedin: Platform = {
       const { id } = await create(quoted).catch((e) => {
         // It may not be quoted, or is gone: the link alone goes out.
         if (!quoted || !(e instanceof ApiError) || ![400, 403, 404, 422].includes(e.status)) throw e
-        // It is there already: without the quote it could go out a second time.
-        if (e.message.startsWith(TWICE)) throw e
         ctx.log('quoted post', errMsg(e))
         return create()
       })

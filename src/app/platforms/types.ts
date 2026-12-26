@@ -581,6 +581,12 @@ export class ApiError extends Error {
 }
 
 /**
+ * The status of an error for a post that is there already. What a platform refuses for its link is
+ * sent again without: never this one, as it could then go out twice.
+ */
+export const TWICE = 409
+
+/**
  * What to tell the person of a platform call that failed. One whose answer lacked what it should
  * have (the platform changed its API, say) fails in code: that goes in the log.
  */

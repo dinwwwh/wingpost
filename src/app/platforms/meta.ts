@@ -18,6 +18,7 @@ import {
   REPLY_PAGES,
   SetupError,
   signInRefused,
+  TWICE,
 } from './types'
 
 /** Meta's "make a new container and try again" codes. */
@@ -77,6 +78,12 @@ export async function graphJson(
       throw new AuthExpiredError(expired)
     if (err.code === 9004 || sub === 2207052)
       throw new ApiError(`${what} failed: ${NO_DOWNLOAD}`, 400)
+    // "Duplicate posts cannot be published consecutively."
+    if (err.code === 506)
+      throw new ApiError(
+        'Facebook has just had a post with these words. To post them again, change them a little.',
+        TWICE,
+      )
     // "Invalid user id".
     if (err.code === 110)
       throw new ApiError(

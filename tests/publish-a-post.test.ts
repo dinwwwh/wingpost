@@ -728,6 +728,22 @@ describe('publishing a post', () => {
     ])
   })
 
+  test('a post with a link that Facebook has just had says so, and is not sent again without its link', async () => {
+    up.clear()
+    up.fail['graph.facebook.com/v25.0/555/feed'] = {
+      status: 400,
+      method: 'POST',
+      times: 1,
+      body: { error: { message: 'Duplicate status message', code: 506 } },
+    }
+    const text = 'Again https://example.com/menu'
+    const p = await c.ok('posts.save', { channels: ['facebook'], text, action: 'now' })
+    expect((await waitForPost(c, p.id, 'failed')).targets[0].error).toBe(
+      'Facebook has just had a post with these words. To post them again, change them a little.',
+    )
+    expect(up.find((x) => x.path.endsWith('/555/feed') && x.method === 'POST')).toHaveLength(1)
+  })
+
   test('a Facebook post deleted before the rest of its thread goes out says so, and is not tried again', async () => {
     // What Meta answers when the post a comment goes under is gone.
     up.fail['graph.facebook.com/v25.0/555_'] = {
