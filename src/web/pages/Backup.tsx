@@ -200,7 +200,17 @@ export function Backup() {
           {b.storage && !b.backups.length && !b.listError && (
             <p className="muted small">No backups in storage yet.</p>
           )}
-          {canFull && <p className="fhelp">Download works without storage.</p>}
+          {b.storage && (
+            <p className="fhelp">
+              Photos and videos are stored once, in <code>media/</code> beside the backups, for as
+              long as a backup needs them.
+            </p>
+          )}
+          {canFull && (
+            <p className="fhelp">
+              Download holds everything in one file. It works without storage.
+            </p>
+          )}
         </div>
         {canFull && (
           <div className="card-f">

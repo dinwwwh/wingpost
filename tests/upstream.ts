@@ -2202,6 +2202,12 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
         const prefix = u.searchParams.get('prefix') ?? ''
         const all = [...objects]
           .filter(([k]) => k.startsWith(prefix))
+          // With a delimiter, only what is right in that folder.
+          .filter(
+            ([k]) =>
+              !u.searchParams.has('delimiter') ||
+              !k.slice(prefix.length).includes(u.searchParams.get('delimiter')!),
+          )
           .toSorted(([a], [b]) => a.localeCompare(b))
         // A long list comes in pages (of 1000 in real storage).
         const from = Number(u.searchParams.get('continuation-token') ?? 0)

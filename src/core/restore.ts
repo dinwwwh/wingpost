@@ -3,6 +3,7 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -16,39 +17,37 @@ import { Decrypter } from 'age-encryption'
 
 import { BRAND } from '../brand'
 import type { Actor } from './auth/provider'
-import { explain, PASSWORD, remote, savedPassword, SECRET, stillSignedIn } from './backup'
+import {
+  client,
+  connect,
+  explain,
+  PASSWORD,
+  remote,
+  savedPassword,
+  SECRET,
+  stillSignedIn,
+  type Storage,
+} from './backup'
 import { isSound, openDatabase } from './db'
 import { errMsg, UserError } from './errors'
 import { shellArg } from './files'
 import type { Instance } from './instance'
 import { diskFull, noAccess } from './running'
+import { watched } from './s3'
+import {
+  FETCHED,
+  fetchFiles,
+  FILES_KEY,
+  findHere,
+  notHere,
+  type Place,
+  readNeeds,
+} from './stored-files'
 import { extractTo, indexTar } from './tar'
 
 // Restoring a backup, going back a version, and the copies of the database kept on the way.
 
 const AGE = 'age-encryption.org/v1'
-
-/** A download from storage that stops answering fails, as a backup does, instead of waiting forever. */
-function watched(inst: Instance, src: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
-  let timer: Timer | undefined
-  const arm = (c: TransformStreamDefaultController<Uint8Array>) => {
-    clearTimeout(timer)
-    timer = setTimeout(
-      () => c.error(new UserError('The backup storage stopped answering. Nothing was changed.')),
-      inst.upstreamTimeoutMs * 5,
-    )
-  }
-  return src.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      start: arm,
-      transform(chunk, c) {
-        arm(c)
-        c.enqueue(chunk)
-      },
-      flush: () => clearTimeout(timer),
-    }),
-  )
-}
 
 /** Decrypts into `dest`. False when the password is wrong. */
 async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: string) {
@@ -234,6 +233,54 @@ function replaceDatabase(dataDir: string, file: string) {
   renameSync(file, current)
 }
 
+/**
+ * How many photos and videos a backup needs that are not here: a stored backup only names them, and
+ * they are beside it in the storage.
+ */
+export function filesToGet(dataDir: string, file: string, known: string[], name: string) {
+  checkBackup(dataDir, file, known, name)
+  return notHere(dataDir, readNeeds(file)).length
+}
+
+/**
+ * Gets those, from `place` or the storage the backup itself was made to. Returns how many are not
+ * there any more. Nothing is changed here until the backup is restored.
+ */
+export async function getFiles(dataDir: string, file: string, place: Place | null) {
+  try {
+    const c = place ?? placeIn(dataDir, file)
+    return await fetchFiles({ upstreamTimeoutMs: 120_000 }, c, dataDir, readNeeds(file))
+  } catch (e) {
+    throw diskFull(dataDir, e) ?? explain(e)
+  }
+}
+
+/** The storage in a backup's own settings: a new server has none yet. */
+function placeIn(dataDir: string, file: string): Place {
+  const copy = join(backupsDir(dataDir), `.open-${Date.now()}.sqlite`)
+  try {
+    extractTo(
+      file,
+      indexTar(file).find((e) => e.name === BRAND.dbFile)!,
+      copy,
+      0o600,
+    )
+    using db = new Database(copy)
+    const read = <T>(table: string, column: string, name: string): T | undefined => {
+      const row = db
+        .query<{ value: string }, [string]>(`SELECT value FROM ${table} WHERE ${column} = ?`)
+        .get(name)
+      return row ? JSON.parse(row.value) : undefined
+    }
+    const st = read<Storage>('settings', 'key', 'backupStorage')
+    const secret = read<string>('secrets', 'name', SECRET)
+    if (!st || !secret) throw new UserError('This backup does not say which storage it was in.')
+    return { s3: client(st, secret), prefix: st.prefix }
+  } finally {
+    for (const f of dbFiles(copy)) rmSync(f, { force: true })
+  }
+}
+
 /** What a backup may put back: the database, media files, and the key of a backup made before plain secrets. Nothing else, nothing outside the folder. */
 function restorable(name: string): boolean {
   if (
@@ -281,7 +328,14 @@ function checkBackup(dataDir: string, file: string, known: string[], name: strin
 
 const NOTE = 'restored.json'
 /** `access`: the database replaced, whose sign-ins stay (null: sign everyone out). */
-type RestoreNote = { name: string; by?: string; failed?: string; access?: string | null }
+type RestoreNote = {
+  name: string
+  by?: string
+  failed?: string
+  access?: string | null
+  /** Photos and videos the storage no longer had. */
+  lost?: number
+}
 
 /**
  * A restore put in place but not started yet: the database here is that backup's, with nobody
@@ -329,6 +383,18 @@ export function restoreBackup(
       mkdirSync(dirname(p), { recursive: true })
       extractTo(file, e, p, e.name === 'secret.key' || e.name === BRAND.dbFile ? 0o600 : undefined)
     }
+    // What the backup only names is here already (`getFiles`), or the storage lost it.
+    for (const { file: f } of readNeeds(file).files) {
+      const from = findHere(dataDir, f)
+      if (!from) continue
+      const to = join(stage, 'media', f)
+      mkdirSync(dirname(to), { recursive: true })
+      try {
+        linkSync(from, to)
+      } catch {
+        copyFileSync(from, to) // a disk without links
+      }
+    }
     const had = existsSync(join(dataDir, BRAND.dbFile))
     // Until the next start, nobody signs in with the backup's sign-ins.
     if (had) {
@@ -349,6 +415,7 @@ export function restoreBackup(
     )
     renameSync(`${ready}.part`, ready)
     putInPlace(dataDir)
+    dropFetched(dataDir)
     return { kept }
   } catch (e) {
     throw diskFull(dataDir, e) ?? e
@@ -356,6 +423,9 @@ export function restoreBackup(
     if (!existsSync(ready)) rmSync(stage, { recursive: true, force: true })
   }
 }
+
+const dropFetched = (dataDir: string) =>
+  rmSync(join(dataDir, FETCHED), { recursive: true, force: true })
 
 /** Where a backup is unpacked, in the data folder. */
 const STAGE = '.restore'
@@ -443,7 +513,9 @@ function keepAccess(db: Database, from: string | null, keep: string[] = []) {
     db.transaction(() => {
       if (!db.query("SELECT 1 FROM now.settings WHERE key = 'backupStorage'").get()) return
       const keys = `'backupStorage', 'backupSchedule', 'backupStatus', 'backupsMade'`
-      const names = `'${SECRET}', '${PASSWORD}'`
+      const names = `'${SECRET}', '${PASSWORD}', '${FILES_KEY}'`
+      db.run('DELETE FROM main.stored_files')
+      carry('stored_files')
       db.run(`DELETE FROM main.settings WHERE key IN (${keys})`)
       db.run(
         `INSERT INTO main.settings (key, value) SELECT key, value FROM now.settings WHERE key IN (${keys})`,
@@ -483,9 +555,11 @@ export function restoreNote(
         restored: false,
         replaced,
       }
-    const text = n.by
-      ? `Restored ${n.name}, asked by ${n.by}.`
-      : `Restored ${n.name} from the command line.`
+    const text =
+      (n.by
+        ? `Restored ${n.name}, asked by ${n.by}.`
+        : `Restored ${n.name} from the command line.`) +
+      (n.lost ? ` Photos and videos the storage no longer had: ${n.lost}.` : '')
     return { text, restored: true, replaced }
   } catch {
     dropRestoreNote(dataDir)
@@ -595,12 +669,14 @@ export async function stageRestore(
     },
   )
   try {
-    checkBackup(inst.dataDir, b.file, known, name)
+    const lost = filesToGet(inst.dataDir, b.file, known, name)
+      ? await getFiles(inst.dataDir, b.file, connect(inst))
+      : 0
     stillSignedIn(inst, actor)
     const dir = backupsDir(inst.dataDir)
     writeFileSync(
       join(dir, `${PENDING}.json`),
-      JSON.stringify({ name, by: actor?.name ?? 'Someone' }),
+      JSON.stringify({ name, by: actor?.name ?? 'Someone', lost } satisfies RestoreNote),
     )
     renameSync(b.file, join(dir, PENDING))
   } finally {
@@ -614,7 +690,8 @@ export async function stageRestore(
  */
 export function applyPendingRestore(dataDir: string, known: string[]): string | null {
   const file = join(dataDir, 'backups', PENDING)
-  if (!existsSync(file)) return null
+  // Left by a restore that was given up.
+  if (!existsSync(file)) return (dropFetched(dataDir), null)
   const meta = `${file}.json`
   let note: RestoreNote = { name: 'a backup', by: 'Someone' }
   try {

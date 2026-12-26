@@ -156,13 +156,15 @@ Then use `wingpost:dev` in place of `ghcr.io/dinwwwh/wingpost:<version>` in the 
 In Settings › Backup, add S3-compatible storage: AWS S3, Cloudflare R2, Backblaze B2, or your own MinIO, Garage or SeaweedFS. Wingpost then backs up every day and keeps the last 14 (change both there), or when you click Back up now.
 
 - A backup holds everything, saved channel keys and tokens included, so a restore works at once on any server. Only X may ask you to reconnect: it accepts each sign-in's renewal just once.
+- Photos and videos are sent once, to `media/` beside the backups, and stay there for as long as a kept backup needs them. Do not delete them by hand.
 - With a backup password, backups are encrypted before they leave the server, in the [age](https://age-encryption.org) format (`age -d` opens them too).
 - A failed backup shows in the app, sends a notification (again each week while it keeps failing) and is tried again every hour.
 - The database is checked before each backup. A damaged one is not backed up, so your good backups stay.
+- To move to another bucket or folder, change it there: the next backup sends everything again.
 - Leave Region empty to have it worked out. Your own server may want the one in its settings (`garage` on Garage).
 - Add a rule to the bucket that removes incomplete multipart uploads after a day: a backup cut off halfway can leave parts behind.
 
-No storage? Use Download backup, or `docker exec wingpost wingpost backup /data/file.tar`.
+No storage? Use Download backup, or `docker exec wingpost wingpost backup /data/file.tar`. That one file holds the photos and videos too.
 
 ### Restore
 
@@ -186,7 +188,7 @@ On a new server, put the backup file in the current folder and run:
 docker run --rm -it -v wingpost:/data -v "$PWD":/in ghcr.io/dinwwwh/wingpost:0.1.0 restore /in/<file>
 ```
 
-It asks for the backup password if there is one. Then start Wingpost as in [Run it](#run-it).
+It asks for the backup password if there is one, and gets the photos and videos from the storage the backup came from. Then start Wingpost as in [Run it](#run-it).
 
 ## Upgrade
 
