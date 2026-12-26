@@ -525,7 +525,7 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
       .orderBy(asc(posts.createdAt), asc(posts.id))
       .all(),
   )
-  return saveEach(drafts, (p) => {
+  return saveEach(inst, drafts, (p) => {
     const planned = p.scheduledAt && p.scheduledAt > inst.now()
     save(inst, actor, { ...asSaved(p), action: planned ? 'schedule' : 'queue' })
   })
@@ -550,20 +550,21 @@ const nothingOut = (inst: Instance, but?: SQL) =>
 const waiting = (inst: Instance, but?: SQL) =>
   and(eq(posts.status, 'scheduled'), nothingOut(inst, but))
 
-/** Saves each of these posts with a change. One that cannot be saved so is left as it is: says why. */
-function saveEach(all: PostDTO[], change: (p: PostDTO) => void) {
-  const why = new Set<string>()
-  let done = 0
-  for (const p of all)
-    try {
-      change(p)
-      done++
-    } catch (e) {
-      if (!(e instanceof UserError)) throw e
-      why.add(e.message)
-    }
-  return { done, left: all.length - done, why: [...why] }
-}
+/** Saves each of these posts with a change, all in one go. One it does not suit is left as it is: says why. */
+const saveEach = (inst: Instance, all: PostDTO[], change: (p: PostDTO) => void) =>
+  inst.db.transaction(() => {
+    const why = new Set<string>()
+    let done = 0
+    for (const p of all)
+      try {
+        change(p)
+        done++
+      } catch (e) {
+        if (!(e instanceof UserError)) throw e
+        why.add(e.message)
+      }
+    return { done, left: all.length - done, why: [...why] }
+  })
 
 /** A post as it is, to save again with a change. */
 const asSaved = (p: PostDTO) => ({
@@ -595,7 +596,7 @@ export function replaceWords(
   const all = notOut(inst, ids, ['draft', 'scheduled']).filter((p) =>
     [p.text, ...p.thread, p.firstComment, ...Object.values(p.overrides)].some(has),
   )
-  const r = saveEach(all, (p) =>
+  const r = saveEach(inst, all, (p) =>
     store(
       inst,
       {
@@ -623,7 +624,7 @@ export function replaceWords(
 
 /** Scheduled posts become drafts, each with its time kept. */
 export function toDrafts(inst: Instance, actor: Actor, ids: string[]) {
-  const r = saveEach(notOut(inst, ids, ['scheduled']), (p) =>
+  const r = saveEach(inst, notOut(inst, ids, ['scheduled']), (p) =>
     store(inst, { ...asSaved(p), action: 'draft' }, actor.name),
   )
   if (r.done)
@@ -645,7 +646,7 @@ export const countWithout = (inst: Instance, channel: string) =>
 export function addChannel(inst: Instance, actor: Actor, channel: string) {
   const name = channels.nameOf(inst, channels.row(inst, channel).id)
   const all = load(inst, inst.db.select().from(posts).where(waitingWithout(inst, channel)).all())
-  const r = saveEach(all, (p) =>
+  const r = saveEach(inst, all, (p) =>
     store(
       inst,
       { ...asSaved(p), channels: [...p.channels, channel], action: 'schedule' },
