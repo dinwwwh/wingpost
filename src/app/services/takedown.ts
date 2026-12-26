@@ -11,8 +11,9 @@ import { posts, postTargets, type Takedown } from '../schema'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { find as findLost, foundAs, itemName } from './lost'
+import { get as getPost, type PostDTO } from './post-list'
 import { row as postRow } from './post-rules'
-import { ATTEMPTS, get as getPost, type PostDTO } from './posts'
+import { ATTEMPTS } from './posts'
 import { notify } from './push'
 
 // A deleted post that is out somewhere is taken down there first, in a background job that goes

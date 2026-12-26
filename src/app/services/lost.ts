@@ -12,8 +12,8 @@ import type { MediaFile, PublishPart } from '../platforms/types'
 import { posts, postTargets } from '../schema'
 import * as channels from './channels'
 import * as media from './media'
+import { mediaOf } from './post-list'
 import { madeWithAi, shownAs } from './post-rules'
-import { mediaOf } from './posts'
 import { general } from './settings'
 
 // An item sent whose answer never came (a timeout, a crash), or due before a restore, may be out. Here a platform is asked.

@@ -7,7 +7,7 @@ import type { Votes } from '../platforms/types'
 import { postTargets } from '../schema'
 import { rest, resting } from './background'
 import * as channels from './channels'
-import { get } from './posts'
+import { get } from './post-list'
 
 /** Votes read less than this long ago are not asked for again: X bills each read. */
 const FRESH_MS = 5 * 60_000

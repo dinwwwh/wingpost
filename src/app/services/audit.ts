@@ -3,7 +3,7 @@ import type { Instance } from '../../core/instance'
 import { cut } from '../platforms/count'
 import { unquoted } from '../quotes'
 import { namesOf } from './channels'
-import type { PostDTO } from './posts'
+import type { PostDTO } from './post-list'
 import { tz } from './settings'
 
 const on = (inst: Instance, ids: string[]) =>

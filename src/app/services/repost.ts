@@ -8,7 +8,7 @@ import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../plat
 import { posts, postTargets } from '../schema'
 import { snip } from './audit'
 import * as channels from './channels'
-import { get, missed } from './posts'
+import { get, missed } from './post-list'
 import { notify } from './push'
 
 export type ToRepost = { postId: string; channelId: string }

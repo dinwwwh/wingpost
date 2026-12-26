@@ -6,7 +6,7 @@ import { unquoted } from '../quotes'
 import { snip } from './audit'
 import * as channels from './channels'
 import { isSignature, signature } from './media'
-import * as posts from './posts'
+import * as postList from './post-list'
 import { general } from './settings'
 
 // A link to the posts as a calendar (iCalendar, RFC 5545), for Apple Calendar, Google Calendar and
@@ -42,7 +42,7 @@ export function off(inst: Instance, actor: Actor) {
   return { ok: true }
 }
 
-const NOTE: Partial<Record<posts.PostDTO['status'], string>> = {
+const NOTE: Partial<Record<postList.PostDTO['status'], string>> = {
   draft: 'Draft: ',
   failed: 'Failed: ',
 }
@@ -52,7 +52,7 @@ export function calendar(inst: Instance, sig: string): string | null {
   const since = inst.settings.get(KEY, 0)
   if (!since || !isSignature(inst, words(since), sig)) return null
   const range = { from: shift(inst.now(), -30 * DAY), to: shift(inst.now(), 180 * DAY) }
-  const event = (p: posts.PostDTO, again = false) => {
+  const event = (p: postList.PostDTO, again = false) => {
     const at = p.publishedAt ?? p.scheduledAt
     if (!at || p.status === 'deleting') return []
     return [
@@ -76,8 +76,8 @@ export function calendar(inst: Instance, sig: string): string | null {
     `X-WR-CALNAME:${plain(general(inst).workspaceName)}`,
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
     'X-PUBLISHED-TTL:PT1H',
-    ...posts.list(inst, range).flatMap((p) => event(p)),
-    ...posts.repeats(inst, range).flatMap((p) => event(p, true)),
+    ...postList.list(inst, range).flatMap((p) => event(p)),
+    ...postList.repeats(inst, range).flatMap((p) => event(p, true)),
     'END:VCALENDAR',
     '',
   ]

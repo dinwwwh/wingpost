@@ -130,6 +130,11 @@ a.ghost {
   max-width: 360px;
 }
 
+.cd-head + .cd-inbox {
+  margin-top: 8px;
+  padding-top: 0;
+  border-top: 0;
+}
 .cd-inbox p {
   margin-top: 6px;
 }
