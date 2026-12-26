@@ -106,6 +106,15 @@ async function onMessage(
   return (await jsonOrThrow(res, what, Number.isFinite(secs) ? secs * 1000 : 0)) ?? true
 }
 
+/** What a message says. With a warning: its words, then the text covered until someone clicks it. */
+const wordsOf = (text: string, warning?: string) =>
+  [
+    warning && discordText(warning),
+    text.trim() && warning ? `||${discordText(text)}||` : discordText(text),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
 export const discord: Platform = {
   id: 'discord',
   name: 'Discord',
@@ -149,6 +158,7 @@ export const discord: Platform = {
   oauth: false,
   threads: 'messages',
   poll: { options: 10, option: 55, question: 300 },
+  warning: 'covers',
   firstComment: false,
   // Webhooks take up to 10 files of any kind, each up to 20 MiB (since 2026), and 25 MiB in one message.
   media: {
@@ -193,7 +203,7 @@ export const discord: Platform = {
         fd.set(
           'payload_json',
           JSON.stringify({
-            content: discordText(part.poll ? part.poll.rest : part.text),
+            content: wordsOf(part.poll ? part.poll.rest : part.text, part.warning),
             poll: part.poll && {
               question: { text: part.poll.question },
               answers: part.poll.options.map((text) => ({ poll_media: { text } })),
@@ -207,6 +217,7 @@ export const discord: Platform = {
               id: n,
               filename: fileName(m),
               description: m.alt ? cut(m.alt, 1024) : undefined,
+              is_spoiler: !!part.warning || undefined,
             })),
           }),
         )
@@ -226,7 +237,11 @@ export const discord: Platform = {
           msg = await call(ctx, 'Discord post', form(), thread)
         } else {
           // A new forum post needs a title: its first line.
-          msg = await call(ctx, 'Discord post', form(titleOf(part.text) || 'New post'))
+          msg = await call(
+            ctx,
+            'Discord post',
+            form(titleOf(part.warning || part.text) || 'New post'),
+          )
           thread = msg.channel_id
         }
       }
@@ -242,8 +257,8 @@ export const discord: Platform = {
     }
   },
 
-  async edit(ctx, { ids: [id], text }) {
-    const json = { content: discordText(text), allowed_mentions: { parse: ['users'] } }
+  async edit(ctx, { ids: [id], text, warning }) {
+    const json = { content: wordsOf(text, warning), allowed_mentions: { parse: ['users'] } }
     if (!(await onMessage(ctx, 'Discord edit', 'PATCH', id, id, json)))
       throw new ApiError('The message is gone', 404)
   },

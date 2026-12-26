@@ -14,6 +14,7 @@ import {
   LINK_RE,
   mastodonPost,
   shownLink,
+  warningLength,
   X_CASHTAG,
 } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
@@ -105,7 +106,10 @@ export function Preview({
     (c.look === 'bluesky' && BSKY_POST.test(first ?? '')) ||
     (c.look === 'mastodon' && mastodonPost(first, c.account?.handle?.split('@').at(-1) ?? '')) ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
-  const link = story || poll || (files.length && !own) || c.look === 'instagram' ? undefined : first
+  // Nor what a content warning covers.
+  const covers = !!warning && c.threads !== 'replies'
+  const link =
+    story || poll || covers || (files.length && !own) || c.look === 'instagram' ? undefined : first
   // Link cards are read by the server, which needs a Draft session.
   const read = useLinkCard(link, canDraft)
   // LinkedIn shows a link card only with a title.
@@ -138,11 +142,11 @@ export function Preview({
       <div className={`pv pv-p-${c.look}`}>
         {c.threads === 'replies' && <Feed p={p} parts={all} warning={warning} />}
         {c.threads === 'comments' && <CardPost p={p} parts={all} />}
-        {c.threads === 'messages' && <Discord p={p} parts={all} />}
+        {c.threads === 'messages' && <Discord p={p} parts={all} warning={warning} />}
         {c.look === 'instagram' ? (
           <Instagram p={p} parts={all} others={collaborators} tags={tags} music={music} />
         ) : (
-          c.threads === false && <Telegram p={p} parts={all} />
+          c.threads === false && <Telegram p={p} parts={all} warning={warning} />
         )}
       </div>
       {c.covers && files.length === 1 && files[0].kind === 'video' && onCover && (
@@ -754,9 +758,21 @@ function CardPost({ p, parts: [text, ...comments] }: { p: Look; parts: string[] 
   )
 }
 
+/** Behind a content warning on Telegram and Discord: its words, then what is covered until tapped. */
+const Behind = ({ warning, children }: { warning?: string; children: React.ReactNode }) =>
+  warning ? (
+    <>
+      <div className="pv-text">{warning}</div>
+      <div className="pv-cover">{children}</div>
+    </>
+  ) : (
+    children
+  )
+
 /** Telegram: the channel's post as a message; text too long for a caption follows on its own. */
-function Telegram({ p, parts: [text] }: { p: Look; parts: string[] }) {
-  const split = p.files.length > 0 && text.length > (p.caption ?? Infinity)
+function Telegram({ p, parts: [text], warning }: { p: Look; parts: string[]; warning?: string }) {
+  const long = text.length + (warning ? warningLength(p.id, warning) : 0)
+  const split = p.files.length > 0 && long > (p.caption ?? Infinity)
   const meta = <span className="pvt-meta">{p.stamp}</span>
   return (
     <div className="pvt-chat">
@@ -770,14 +786,22 @@ function Telegram({ p, parts: [text] }: { p: Look; parts: string[] }) {
       <div className="pvt-msgs">
         {p.files.length > 0 && (
           <div className="pvt-bubble pvt-media">
-            <Gallery p={p} />
-            {!split && <Clamp id={p.id} text={text} />}
+            <div className={warning && 'pv-cover'}>
+              <Gallery p={p} />
+            </div>
+            {!split && (
+              <Behind warning={warning}>
+                <Clamp id={p.id} text={text} />
+              </Behind>
+            )}
             {meta}
           </div>
         )}
         {(!p.files.length || split) && (
           <div className="pvt-bubble">
-            <Clamp id={p.id} text={text} main={!p.poll} />
+            <Behind warning={warning}>
+              <Clamp id={p.id} text={text} main={!p.poll} />
+            </Behind>
             {p.poll && <PollCard poll={p.poll} />}
             {p.card && <LinkCard id={p.id} card={p.card} />}
             {meta}
@@ -789,7 +813,15 @@ function Telegram({ p, parts: [text] }: { p: Look; parts: string[] }) {
 }
 
 /** Discord: the webhook's message; thread parts follow as messages grouped under it. */
-function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
+function Discord({
+  p,
+  parts: [text, ...more],
+  warning,
+}: {
+  p: Look
+  parts: string[]
+  warning?: string
+}) {
   return (
     <div className="pvd">
       <Av p={p} />
@@ -799,13 +831,15 @@ function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
           <span className="pvd-app">APP</span>
           <span className="muted pv-time">{p.stamp}</span>
         </div>
-        <Clamp id={p.id} text={text} main={!p.poll} />
-        <Attached p={p} />
+        <Behind warning={warning}>
+          <Clamp id={p.id} text={text} main={!p.poll} />
+          <Attached p={p} />
+        </Behind>
         {more.map((t, i) => (
-          <React.Fragment key={i}>
+          <Behind key={i} warning={warning}>
             <Clamp id={p.id} text={t} />
-            <PartCard p={p} text={t} />
-          </React.Fragment>
+            {!warning && <PartCard p={p} text={t} />}
+          </Behind>
         ))}
       </div>
     </div>

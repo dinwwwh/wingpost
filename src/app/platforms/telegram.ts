@@ -97,8 +97,30 @@ async function stills(m: MediaFile): Promise<[string, Blob][]> {
     : []
 }
 
-/** Sends one file or an album of up to ten, with an optional caption. Returns its messages. */
-async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string): Promise<any[]> {
+type Words = { text: string; entities?: object[] }
+/** What a post says. With a warning: its words, then the text covered until someone taps it. */
+function wordsOf(text: string, warning?: string): Words {
+  if (!warning || !text.trim()) return { text: warning ?? text }
+  const before = `${warning}\n\n`
+  // Counted in UTF-16 units, as JavaScript does.
+  return {
+    text: before + text,
+    entities: [{ type: 'spoiler', offset: before.length, length: text.length }],
+  }
+}
+
+/** A message of words only. A covered link gets no card, which would show what is under it. */
+const sendText = (ctx: PlatformCtx, words: Words) =>
+  bot(ctx, 'sendMessage', { chat_id: chat(ctx), ...words, ...noCard(words) }, 'Telegram post')
+const noCard = (words: Words) => words.entities && { link_preview_options: { is_disabled: true } }
+
+/** Sends one file or an album of up to ten, `covered` until tapped, with an optional caption. Returns its messages. */
+async function sendMedia(
+  ctx: PlatformCtx,
+  media: MediaFile[],
+  covered: boolean,
+  caption?: Words,
+): Promise<any[]> {
   const fd = new FormData()
   fd.set('chat_id', chat(ctx))
   if (media.length === 1) {
@@ -113,7 +135,9 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
     fd.set(field, named(m))
     for (const [k, v] of Object.entries(videoShape(m))) if (v) fd.set(k, String(v))
     for (const [k, still] of await stills(m)) fd.set(k, still, `${k}.jpg`)
-    if (caption) fd.set('caption', caption)
+    if (covered) fd.set('has_spoiler', 'true')
+    if (caption?.text) fd.set('caption', caption.text)
+    if (caption?.entities) fd.set('caption_entities', JSON.stringify(caption.entities))
     return [await bot(ctx, method, fd, 'Telegram post')]
   }
   const all = await Promise.all(media.map(stills))
@@ -123,7 +147,11 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
       media.map((m, i) => ({
         type: m.kind === 'video' ? 'video' : 'photo',
         media: `attach://f${i}`,
-        caption: i === 0 ? caption : undefined,
+        ...(i === 0 && {
+          caption: caption?.text || undefined,
+          caption_entities: caption?.entities,
+        }),
+        has_spoiler: covered || undefined,
         ...videoShape(m),
         ...Object.fromEntries(all[i].map(([k]) => [k, `attach://${k}${i}`])),
       })),
@@ -229,6 +257,7 @@ export const telegram: Platform = {
   threads: false,
   poll: { options: 10, option: 100, question: 300, rest: 1024 },
   covers: true,
+  warning: 'covers',
   firstComment: false,
   // Bots can upload photos up to 10 MB and other files (a GIF, sent as an animation, too) up to
   // 50 MB; a photo's width and height add up to at most 10000 px, one at most 20 times the other.
@@ -269,16 +298,17 @@ export const telegram: Platform = {
 
   async publish(ctx, parts, progress) {
     // No threads here: the thread comes joined into the one part.
-    const { text, poll } = parts[0]
+    const { poll, warning } = parts[0]
+    const words = wordsOf(parts[0].text, warning)
     const media = pickMedia(parts[0].media, this.media)
     // Item 0: the files (with the text as caption when it fits) or the text. Item 1: longer text.
-    const caption = text.length <= this.media.caption!
+    const apart = media.length > 0 && words.text.length > this.media.caption!
     const ids = [...progress.done]
     let first: any = null
     if (!ids[0]) {
       progress.sending(0)
       const sent = media.length
-        ? await sendMedia(ctx, media, caption ? text : undefined)
+        ? await sendMedia(ctx, media, !!warning, apart ? undefined : words)
         : poll
           ? [
               await bot(
@@ -294,17 +324,19 @@ export const telegram: Platform = {
                 'Telegram poll',
               ),
             ]
-          : [await bot(ctx, 'sendMessage', { chat_id: chat(ctx), text }, 'Telegram post')]
+          : [await sendText(ctx, words)]
       first = sent[0]
       // An album is a message per file: all are kept, to take them all down.
       ids[0] = sent.map((m) => m.message_id).join(',')
+      // Nothing is left to say, kept in the same write: a try after this one says it no second time.
+      if (!apart) progress.done[1] = ids[1] = ''
       progress.created(0, ids[0])
     }
     // Once the files are out without the text (an earlier try), the text goes on its own, even if
     // an edit since made it short enough for a caption, or took the files off.
-    if (text && !ids[1] && (!first || (media.length && !caption))) {
+    if (words.text && ids[1] === undefined) {
       progress.sending(1)
-      const m = await bot(ctx, 'sendMessage', { chat_id: chat(ctx), text }, 'Telegram post')
+      const m = await sendText(ctx, words)
       first ??= m
       ids[1] = String(m.message_id)
       progress.created(1, ids[1])
@@ -315,15 +347,17 @@ export const telegram: Platform = {
     return { id: ids[0], url: linkOf({ chat: where, message_id: ids[0].split(',')[0] }) }
   },
 
-  async edit(ctx, { ids, text }) {
+  async edit(ctx, { ids, text, warning }) {
     // A long text went out after the files, as a message of its own.
-    const to = { chat_id: chat(ctx), message_id: Number((ids[1] ?? ids[0]).split(',')[0]) }
+    const to = { chat_id: chat(ctx), message_id: Number((ids[1] || ids[0]).split(',')[0]) }
     const has = (e: unknown, what: RegExp) => e instanceof ApiError && what.test(e.message)
-    await bot(ctx, 'editMessageText', { ...to, text }, 'Telegram edit')
+    const words = wordsOf(text, warning)
+    await bot(ctx, 'editMessageText', { ...to, ...words, ...noCard(words) }, 'Telegram edit')
       .catch((e) => {
         // The words under a photo or video.
         if (!has(e, /no text in the message/i)) throw e
-        return bot(ctx, 'editMessageCaption', { ...to, caption: text }, 'Telegram edit')
+        const caption = { caption: words.text, caption_entities: words.entities }
+        return bot(ctx, 'editMessageCaption', { ...to, ...caption }, 'Telegram edit')
       })
       .catch((e) => {
         if (has(e, /not modified/i)) return

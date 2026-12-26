@@ -344,8 +344,8 @@ export function PostOptions({
               onChange={(e) => set({ warning: e.target.value })}
             />
             <p className="muted small">
-              {names(warn)} {warn.length > 1 ? 'show' : 'shows'} only these words until someone
-              opens the post.
+              {names(warn)} {warn.length > 1 ? 'show' : 'shows'} these words, and the rest once
+              someone opens it.
             </p>
           </>
         )

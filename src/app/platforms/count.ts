@@ -256,6 +256,10 @@ const COUNT: Record<string, (text: string) => number> = {
 export const countFor = (id: string, text: string) =>
   (COUNT[id] ?? graphemes)(text.normalize('NFC'))
 
+/** How much of a post's limit a content warning takes: its words, and what sets the text apart from them. */
+export const warningLength = (id: string, words: string) =>
+  countFor(id, words) + ({ telegram: '\n\n', discord: '\n\n||||' }[id]?.length ?? 0)
+
 /** A channel without threads gets the post and every thread post joined into one. */
 const joinThread = (main: string, thread: string[]) =>
   [main, ...thread].filter((s) => s.trim()).join('\n\n')

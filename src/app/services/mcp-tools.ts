@@ -81,7 +81,7 @@ const postInput = z.strictObject({
     'Who can reply on X, Threads and Bluesky: "following" = people the account follows, "mentioned" = only people the post mentions, so nobody when it mentions nobody. null lets everyone reply',
   ),
   content_warning: f.warning.describe(
-    'A content warning ("Film spoilers") shown in place of the post until someone opens it. Counts toward the limit. null takes it off',
+    'A content warning ("Film spoilers") shown over the post, whose text and files stay hidden until someone opens it. Counts toward the limit. null takes it off',
   ),
   threads_topic: f.topic.describe(
     'The topic the post is listed under on Threads, such as "Book Threads": up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',
