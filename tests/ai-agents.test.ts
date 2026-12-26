@@ -442,7 +442,8 @@ describe('AI agents over MCP', () => {
     expect(chans.find((x: any) => x.id === 'facebook')).toMatchObject({
       threads: 'comments',
       comment_limit: 8000,
-      first_comment: true,
+      // By the names a post takes them.
+      options: expect.arrayContaining(['first_comment', 'story', 'made_with_ai']),
     })
     // And that a link costs the person more on X.
     expect(chans.find((x: any) => x.id === 'x').link_cost).toContain('$0.20')

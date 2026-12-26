@@ -287,7 +287,7 @@ export function instagramPosting(meta: MetaApi) {
     firstComment: true,
     media: MEDIA,
     story: STORY,
-    aiLabel: 'all',
+    ai: 'all',
     collaborators: true,
     tags: true,
     trial: true,

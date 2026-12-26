@@ -208,7 +208,7 @@ export const threads: Platform = {
   httpsCallback: true,
   threads: 'replies',
   poll: { options: 4, option: 25, ownEnd: true },
-  aiLabel: 'all',
+  ai: 'all',
   topic: true,
   firstComment: true,
   // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.

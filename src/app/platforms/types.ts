@@ -135,9 +135,9 @@ export type PublishPart = {
   media: MediaFile[]
   /** Goes out as a story: its one photo or video, with no text (each part is one). Only where the platform has `story`. */
   story?: boolean
-  /** Made with AI: goes out with the platform's label for it. Only with files, where it has `aiLabel`. */
+  /** Made with AI: goes out with the platform's label for it. Only with files, where it has `ai`. */
   ai?: boolean
-  /** Goes out with the platform's "paid partnership" label. Only on the first part, where the platform has `paidLabel`. */
+  /** Goes out with the platform's "paid partnership" label. Only on the first part, where the platform has `paid`. */
   paid?: boolean
   /** The photos go out as one carousel to swipe through. Only where the platform has `carousel`. */
   carousel?: boolean
@@ -153,7 +153,7 @@ export type PublishPart = {
   replyFrom?: ReplyFrom
   /** The topic it is listed under. Only on the first part, where the platform has `topic`. */
   topic?: string
-  /** Shown in place of this part until it is opened. Only where the platform has `warnings`. */
+  /** Shown in place of this part until it is opened. Only where the platform has `warning`. */
   warning?: string
   /**
    * Goes out with a poll. Only where the platform has `poll`. Where the question
@@ -419,9 +419,9 @@ export interface Platform {
   /** Shows the cover picked for a video, alone in its post. */
   covers?: boolean
   /** Has a label for photos and videos made with AI: on every post, or on all but photo stories. */
-  aiLabel?: 'all' | 'no photo stories'
+  ai?: 'all' | 'no photo stories'
   /** Has a "paid partnership" label for posts someone pays for (not on stories). */
-  paidLabel?: boolean
+  paid?: boolean
   /** Other accounts can be invited to share a post. */
   collaborators?: boolean
   /** People can be tagged on photos, videos and stories. */
@@ -438,7 +438,7 @@ export interface Platform {
   /** A post can be listed under a topic. */
   topic?: boolean
   /** A post can hide behind a content warning. Its words count toward the limit. */
-  warnings?: boolean
+  warning?: boolean
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>

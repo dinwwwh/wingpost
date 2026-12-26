@@ -167,7 +167,9 @@ describe('posts made with AI', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    expect(list.filter((x) => !x.ai_label).map((x) => x.id)).toEqual(['bluesky'])
+    expect(list.filter((x) => !x.options?.includes('made_with_ai')).map((x) => x.id)).toEqual([
+      'bluesky',
+    ])
     const plain = await uploadPng(c, 'agent.png')
     const post = { channels: ['x'], text: 'A new cake', media_ids: [plain.id] }
     expect((await tool('create_draft', post)).made_with_ai).toBeUndefined()

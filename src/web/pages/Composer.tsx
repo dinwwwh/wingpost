@@ -292,7 +292,7 @@ function Editor({
     .filter((c) => sel.includes(c.id))
     // The words of a content warning count toward the limit.
     .map((c) =>
-      c.warnings && o.warning ? { ...c, limit: c.limit - countFor(c.look, o.warning) } : c,
+      c.warning && o.warning ? { ...c, limit: c.limit - countFor(c.look, o.warning) } : c,
     )
   // Channel tabs show while several are picked, or one has its own version: typing goes where it
   // is seen, and a version is never out of reach.
@@ -1177,7 +1177,7 @@ function Editor({
               tags={pvC.tags ? tagged : []}
               music={pvC.music ? music : null}
               topic={pvC.topic ? o.topic : null}
-              warning={pvC.warnings ? o.warning?.trim() : undefined}
+              warning={pvC.warning ? o.warning?.trim() : undefined}
               poll={
                 sent.poll && pvC.poll
                   ? {

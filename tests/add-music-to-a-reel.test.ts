@@ -153,7 +153,7 @@ describe('music on a reel', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    const [channel] = list.filter((x) => x.music).map((x) => x.id)
+    const [channel] = list.filter((x) => x.options?.includes('instagram_music')).map((x) => x.id)
     expect(channel).toBe('instagram-fb')
     const [song] = await tool('find_music', { channel, words: 'ferry' })
     expect(song).toEqual({ id: '1700002', title: 'Slow Ferry', artist: 'Harbour', seconds: 65 })

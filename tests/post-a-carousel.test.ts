@@ -150,7 +150,9 @@ describe('a carousel on LinkedIn', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    expect(list.filter((x) => x.photo_carousel).map((x) => x.id)).toEqual(['linkedin'])
+    expect(list.filter((x) => x.options?.includes('linkedin_carousel')).map((x) => x.id)).toEqual([
+      'linkedin',
+    ])
     const media = [await uploadPng(c, 'one.png'), await uploadPng(c, 'two.png')]
     const draft = await tool('create_draft', {
       channels: ['linkedin'],

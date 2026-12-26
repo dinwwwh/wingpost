@@ -130,7 +130,9 @@ describe('collaborators on Instagram', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    expect(list.filter((x) => x.collaborators).map((x) => x.id)).toEqual(['instagram'])
+    expect(
+      list.filter((x) => x.options?.includes('instagram_collaborators')).map((x) => x.id),
+    ).toEqual(['instagram'])
     const draft = await tool('create_draft', {
       channels: ['instagram'],
       text: 'Together',

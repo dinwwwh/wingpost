@@ -99,7 +99,10 @@ describe('paid partnerships', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    expect(list.filter((x) => x.paid_label).map((x) => x.id)).toEqual(['x', 'instagram-fb'])
+    expect(list.filter((x) => x.options?.includes('paid_partnership')).map((x) => x.id)).toEqual([
+      'x',
+      'instagram-fb',
+    ])
     const post = { channels: ['x'], text: 'New shoes' }
     expect((await tool('create_draft', post)).paid_partnership).toBeUndefined()
     const { id } = await tool('create_draft', { ...post, paid_partnership: true })

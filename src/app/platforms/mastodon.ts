@@ -208,7 +208,7 @@ export const mastodon: Platform = {
   poll: { options: 4, option: 50 },
   covers: true,
   firstComment: true,
-  warnings: true,
+  warning: true,
   // Mastodon 4's limits (3.x took 10 MB images and 40 MB video).
   media: {
     maxImages: 4,

@@ -287,7 +287,10 @@ describe('posting a story', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    expect(list.filter((x) => x.stories).map((x) => x.id)).toEqual(['facebook', 'instagram'])
+    expect(list.filter((x) => x.options?.includes('story')).map((x) => x.id)).toEqual([
+      'facebook',
+      'instagram',
+    ])
     const file = await uploadPng(c, 'agent.png')
     const draft = await tool('create_draft', {
       channels: ['instagram'],

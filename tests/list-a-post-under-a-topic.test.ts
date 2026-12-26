@@ -91,7 +91,9 @@ describe('a topic on Threads', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    expect(list.filter((x) => x.topic).map((x) => x.id)).toEqual(['threads'])
+    expect(list.filter((x) => x.options?.includes('threads_topic')).map((x) => x.id)).toEqual([
+      'threads',
+    ])
     const post = { channels: ['threads'], text: 'A review', threads_topic: 'Book Threads' }
     const { id } = await tool('create_draft', post)
     expect(await tool('update_post', { id, text: 'A long review' })).toMatchObject({

@@ -452,6 +452,23 @@ const pictureLink = (inst: Instance, id: string) => {
 }
 
 /** What every screen needs about a channel. */
+/** What only some platforms have. Most are options of a post, by the same name there. */
+const HAS = [
+  'story',
+  'carousel',
+  'covers',
+  'ai',
+  'paid',
+  'collaborators',
+  'tags',
+  'trial',
+  'music',
+  'replyFrom',
+  'topic',
+  'repost',
+  'warning',
+] as const
+
 function summary(
   inst: Instance,
   r: Row,
@@ -477,31 +494,9 @@ function summary(
     threads: p.threads,
     firstComment: p.firstComment,
     linkCost: p.linkCost ?? null,
-    stories: !!p.story,
-    /** Photos can go out as a carousel to swipe through. */
-    carousel: !!p.carousel,
     /** What a poll may hold there, or null: it has none. */
     poll: p.poll ? { ...p.poll, votes: !!p.votes } : null,
-    covers: !!p.covers,
-    /** It can label a post as made with AI. */
-    aiLabel: !!p.aiLabel,
-    paidLabel: !!p.paidLabel,
-    /** Other accounts can be invited to share a post. */
-    collaborators: !!p.collaborators,
-    /** People can be tagged on its photos and videos. */
-    tags: !!p.tags,
-    /** A video can go out as a trial reel. */
-    trial: !!p.trial,
-    /** A song can go on a video. */
-    music: !!p.music,
-    /** Who can reply to a post can be limited. */
-    replyFrom: !!p.replyFrom,
-    /** A post can be listed under a topic. */
-    topic: !!p.topic,
-    /** A post can be reposted later. */
-    reposts: !!p.repost,
-    /** A post can hide behind a content warning. */
-    warnings: !!p.warnings,
+    ...(Object.fromEntries(HAS.map((k) => [k, !!p[k]])) as Record<(typeof HAS)[number], boolean>),
     /** The words of a post can be changed once it is out. */
     edits: !!p.edit,
     editLimit: p.editLimit ?? null,
