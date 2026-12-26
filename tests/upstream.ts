@@ -1328,7 +1328,7 @@ export function startUpstream() {
             items.some((x) => state.thContainers[x]?.video_url && state.thContainers[x].checks < 2)
           )
             return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
-          if (body.link_attachment?.endsWith('/noquotes'))
+          if (body.link_attachment?.endsWith('/noquotes') || body.quote_post_id === 'noquotes')
             return json({ error: { message: 'You cannot quote this post', code: 100 } }, 400)
           const id = `tc${++seq}`
           state.thContainers[id] = { ...body, checks: 0 }

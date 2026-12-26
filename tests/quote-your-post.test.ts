@@ -2,7 +2,17 @@
 import { expect, test } from 'bun:test'
 
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
-import { connectAll, connectLinkedIn, serverDb, signIn, until, waitForPost } from './harness'
+import {
+  connectAll,
+  connectLinkedIn,
+  connectThreads,
+  photo,
+  serverDb,
+  signIn,
+  until,
+  upload,
+  waitForPost,
+} from './harness'
 
 openBrowser()
 
@@ -15,6 +25,7 @@ test('Quote starts a post that links to yours on each channel, and leaves the li
   const first = await c.ok('posts.save', {
     channels: ['x', 'bluesky'],
     text: 'Our new shoes are out',
+    media: [{ id: (await upload(c, photo(400, 300), 'shoes.jpg', 'Red shoes')).id }],
     scheduledAt: inDays(1),
     action: 'schedule',
   })
@@ -38,6 +49,11 @@ test('Quote starts a post that links to yours on each channel, and leaves the li
   expect(await box.inputValue()).toBe(`Have you seen them?\n\n${s.base}?post=${first.id}`)
   await page.locator('.chps').getByRole('button', { name: 'Facebook' }).click()
   await see(page.locator('.cm'), 'It is not on Facebook, so the link is left out there.')
+  // It shows below the words, as on X.
+  const card = page.locator('.cm .pvc')
+  await see(card, 'Our new shoes are out')
+  expect(await card.locator('img').count()).toBe(1)
+  expect(await page.locator('.cm .pv-text').first().innerText()).not.toContain('?post=')
   await shot(page, 'quote')
   await page.getByRole('button', { name: 'Save draft' }).click()
   const quote = await until(async () => (await c.ok('posts.list', { status: ['draft'] }))[0])
@@ -50,7 +66,7 @@ test('Quote starts a post that links to yours on each channel, and leaves the li
   expect((await plan({ action: 'now' })).error?.message).toContain('Publish it first')
   await c.ok('posts.save', { ...quote, media: [], action: 'schedule', scheduledAt: inDays(2) })
 
-  await c.ok('posts.save', { ...first, media: [], action: 'now' })
+  await c.ok('posts.save', { ...first, action: 'now' })
   const { targets } = await waitForPost(c, first.id, 'published')
   const link = (id: string) => targets.find((t: any) => t.channelId === id).remoteUrl
   // The preview has the link of the channel now.
@@ -142,4 +158,35 @@ test('on LinkedIn it shows as a quote, or as a link when LinkedIn refuses that',
   up.fail['api.linkedin.com/rest/posts'] = { status: 403, body: { message: 'No' }, times: 1 }
   await now(`Last days ${s.base}?post=${first.id}`)
   expect(sent().map((r) => r.body.reshareContext)).toEqual([{ parent: remoteId }, undefined])
+})
+
+test('on Threads it shows as a quote beside photos too, or as a link when Threads refuses that', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await connectThreads(c)
+  // Threads downloads photos from an address it can reach.
+  await c.ok('settings.savePublicUrl', { url: 'https://wingpost.example.com/' })
+  const files = await Promise.all(
+    ['a.jpg', 'b.jpg'].map((name, i) => upload(c, photo(40 + i, 30), name, 'Shoes')),
+  )
+  const now = async (text: string, photos: number) => {
+    up.clear()
+    const media = files.slice(0, photos).map((m) => ({ id: m.id }))
+    const { id } = await c.ok('posts.save', { channels: ['threads'], text, media, action: 'now' })
+    const out = await waitForPost(c, id, 'published')
+    const made = up.find((r) => r.path === '/v1.0/77/threads' && r.method === 'POST')
+    return { ...out.targets[0], id, quoted: made.map((r) => r.body.quote_post_id) }
+  }
+  const first = await now('Our new shoes are out', 0)
+  const link = `https://wingpost.example.com/?post=${first.id}`
+  expect((await now(`See ${link}`, 1)).quoted).toEqual([first.remoteId])
+  // The photos of a carousel quote nothing themselves.
+  expect((await now(`Both ${link}`, 2)).quoted).toEqual([undefined, undefined, first.remoteId])
+  expect((await now('So true! https://www.threads.com/@ana.b/post/C8x-1', 1)).quoted).toEqual([
+    undefined,
+  ])
+  const db = serverDb(s)
+  db.run(`UPDATE post_targets SET remote_id = 'noquotes' WHERE post_id = ?`, [first.id])
+  db.close()
+  expect((await now(`Again ${link}`, 1)).quoted).toEqual(['noquotes', undefined])
+  await c.ok('settings.savePublicUrl', { url: s.base })
 })

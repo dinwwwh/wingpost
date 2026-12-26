@@ -137,7 +137,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 - **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Discord or Slack in Settings › General. Both can also tell you of each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
-- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself.
+- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/assets/` and `/api/rpc/posts/shared`.
 - **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
 
 ### The image

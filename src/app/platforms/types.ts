@@ -160,6 +160,8 @@ export type PublishPart = {
   warning?: string
   /** Arrives without a sound. Only where the platform has `silent`. */
   silent?: boolean
+  /** The remote id of the post its first link leads to, when Wingpost sent that one. Only on the first part. */
+  quotes?: string
   /**
    * Goes out with a poll. Only where the platform has `poll`. Where the question
    * is shown on its own, `rest` is the text without it.
