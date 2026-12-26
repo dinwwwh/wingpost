@@ -105,9 +105,9 @@ describe('who can reply', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    expect(new Set(list.filter((x) => x.who_can_reply).map((x) => x.id))).toEqual(
-      new Set(['x', 'threads', 'bluesky']),
-    )
+    expect(
+      new Set(list.filter((x) => x.options?.includes('who_can_reply')).map((x) => x.id)),
+    ).toEqual(new Set(['x', 'threads', 'bluesky']))
     const draft = await tool('create_draft', {
       channels: ['x'],
       text: 'A try',

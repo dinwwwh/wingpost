@@ -433,7 +433,7 @@ function through(
           }
         : undefined,
     replyFrom: net === 'twitter',
-    paidLabel: net === 'twitter' || net === 'instagram',
+    paid: net === 'twitter' || net === 'instagram',
     covers: net === 'instagram',
     linkCost: undefined,
     // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.

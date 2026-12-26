@@ -404,7 +404,7 @@ export const facebook: Platform = {
   threads: 'comments',
   commentLimit: 8000,
   firstComment: true,
-  aiLabel: 'no photo stories',
+  ai: 'no photo stories',
   covers: true,
   // Page photos: JPEG, PNG or GIF (shown still), up to 10 MB.
   media: {

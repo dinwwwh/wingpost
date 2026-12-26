@@ -41,7 +41,7 @@ export function fileProblems(
 ): string[] {
   const out: string[] = []
   const vids = media.filter((m) => m.kind === 'video').length
-  if (as === 'story' && p.aiLabel === 'no photo stories' && vids < media.length && ai)
+  if (as === 'story' && p.ai === 'no photo stories' && vids < media.length && ai)
     out.push(
       `${name} has no “made with AI” label for a photo story. Take it off, or turn off Made with AI.`,
     )

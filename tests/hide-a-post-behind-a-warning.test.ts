@@ -91,7 +91,9 @@ describe('a content warning on Mastodon', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    expect(list.filter((x) => x.content_warning).map((x) => x.id)).toEqual(['mastodon'])
+    expect(list.filter((x) => x.options?.includes('content_warning')).map((x) => x.id)).toEqual([
+      'mastodon',
+    ])
     const draft = await tool('create_draft', {
       channels: ['mastodon'],
       text: 'He dies',

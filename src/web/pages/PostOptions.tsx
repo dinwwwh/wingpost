@@ -30,14 +30,14 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
   const polls = channels.filter((c) => c.poll)
   // With files on Instagram, without elsewhere.
   const pollFits = polls.filter((c) => !!c.poll!.files === media.length > 0)
-  const stories = channels.filter((c) => c.stories)
+  const stories = channels.filter((c) => c.story)
   const swipes = channels.find((c) => c.carousel)
   const invites = channels.find((c) => c.collaborators)
   const tags = channels.find((c) => c.tags)
   const tries = channels.find((c) => c.trial)
   const plays = channels.find((c) => c.music)
   const topics = channels.find((c) => c.topic)
-  const warns = channels.find((c) => c.warnings)
+  const warns = channels.find((c) => c.warning)
   // A trial reel is shared with nobody.
   const canTry = reel && o.collabs === null && !!tries
   const list: Omit<Option, 'on'>[] = [
@@ -88,20 +88,20 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
     {
       id: 'repost',
       name: 'Repost',
-      can: !story && channels.some((c) => c.reposts),
+      can: !story && channels.some((c) => c.repost),
       fresh: 24,
     },
     { id: 'warning', name: 'Content warning', can: !story && !!warns, fresh: '', see: warns },
     {
       id: 'ai',
       name: 'Made with AI',
-      can: media.length > 0 && channels.some((c) => c.aiLabel),
+      can: media.length > 0 && channels.some((c) => c.ai),
       fresh: true,
     },
     {
       id: 'paid',
       name: 'Paid partnership',
-      can: !story && channels.some((c) => c.paidLabel),
+      can: !story && channels.some((c) => c.paid),
       fresh: true,
     },
   ]
@@ -324,13 +324,13 @@ export function PostOptions({
               <option value="168">1 week after it is out</option>
             </select>
             <p className="muted small">
-              On {names(channels.filter((c) => c.reposts))}, by itself, so people who missed it see
+              On {names(channels.filter((c) => c.repost))}, by itself, so people who missed it see
               it.
             </p>
           </>
         )
       case 'warning': {
-        const warn = channels.filter((c) => c.warnings)
+        const warn = channels.filter((c) => c.warning)
         return (
           <>
             <input
@@ -356,14 +356,14 @@ export function PostOptions({
             {o.ai === null
               ? 'The file says it was made with AI. '
               : 'For a photo or video that looks real but was made with AI. '}
-            {labelled(channels, (c) => c.aiLabel)}
+            {labelled(channels, (c) => c.ai)}
           </p>
         )
       case 'paid':
         return (
           <p className="muted small">
-            For a post a brand pays you for. {labelled(channels, (c) => c.paidLabel)}
-            {channels.some((c) => !c.paidLabel) && ' Say it in the text there.'}
+            For a post a brand pays you for. {labelled(channels, (c) => c.paid)}
+            {channels.some((c) => !c.paid) && ' Say it in the text there.'}
           </p>
         )
     }

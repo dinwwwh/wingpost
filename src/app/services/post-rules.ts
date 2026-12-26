@@ -312,7 +312,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const count = (text: string) => countFor(p.look ?? p.id, text)
     const { media: takes, ...most } = channels.limitsOf(inst, r, as)
     // Every part goes out with the warning, whose words count too.
-    const warned = p.warnings && warning ? count(warning) : 0
+    const warned = p.warning && warning ? count(warning) : 0
     const limit = most.limit - warned
     const commentLimit = most.commentLimit - warned
     const status = channels.statusOf(inst, r)

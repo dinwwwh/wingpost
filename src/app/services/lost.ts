@@ -51,12 +51,12 @@ export const partsOf = (
   files: MediaFile[],
   rows: ReturnType<typeof mediaOf>,
 ): PublishPart[] => {
-  const ai = !!p.aiLabel && madeWithAi(post, rows)
+  const ai = !!p.ai && madeWithAi(post, rows)
   const feed = !post.story
   // Each option goes only where the platform has it.
   const first: Partial<PublishPart> = {
     carousel: p.carousel && shownAs(post, rows) === 'carousel',
-    paid: feed && p.paidLabel && post.paid,
+    paid: feed && p.paid && post.paid,
     collaborators: feed && p.collaborators ? post.collaborators : [],
     tags: p.tags ? post.tags : [],
     trial: p.trial && post.trial,
@@ -72,7 +72,7 @@ export const partsOf = (
     media: post.story ? [files[i]] : i ? [] : files,
     story: post.story,
     ai: ai && (post.story || !i),
-    warning: (p.warnings && post.warning) || undefined,
+    warning: (p.warning && post.warning) || undefined,
     ...(!i && first),
   }))
 }

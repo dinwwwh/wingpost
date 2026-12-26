@@ -44,7 +44,7 @@ const postInput = z.strictObject({
       'Name at least one channel (list_channels). A group lists only the ones a post can go to.',
     )
     .describe(
-      'Channel ids, e.g. ["x", "bluesky"]. list_channels says which options each has; a channel without one gets the post without it',
+      'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
     'The main text. The first link to a Bluesky post, or to a post on your Mastodon server, shows there as a quote if its author allows it',
@@ -60,7 +60,7 @@ const postInput = z.strictObject({
   ),
   first_comment: f.firstComment.describe('A comment posted under the post'),
   story: f.story.describe(
-    'True: a story, only on Instagram and Facebook (stories in list_channels): its photos and videos, one after another, for 24 hours (one only through Zernio). The text is then only a note, never shown',
+    'True: a story, only on Instagram and Facebook (story in the options of list_channels): its photos and videos, one after another, for 24 hours (one only through Zernio). The text is then only a note, never shown',
   ),
   linkedin_carousel: f.carousel.describe(
     'True: two or more photos go to LinkedIn as one carousel, without alt text',
@@ -112,35 +112,35 @@ const postInput = z.strictObject({
 })
 type PostArgs = z.infer<typeof postInput>
 
-/** An option of a post by its name here: the post's own name for it, and what a channel must have for it. */
+/** The options of a post, as an agent names them: what the post, and a channel that has it, call each. */
 const OPTIONS = {
-  first_comment: ['firstComment', 'firstComment'],
-  story: ['story', 'stories'],
-  linkedin_carousel: ['carousel', 'carousel'],
-  instagram_collaborators: ['collaborators', 'collaborators'],
-  instagram_tags: ['tags', 'tags'],
-  instagram_trial_reel: ['trial', 'trial'],
-  instagram_music: ['music', 'music'],
-  who_can_reply: ['replyFrom', 'replyFrom'],
-  content_warning: ['warning', 'warnings'],
-  threads_topic: ['topic', 'topic'],
-  repost_after_hours: ['repost', 'reposts'],
-  poll: ['poll', 'poll'],
-  repeat: ['repeat', null],
-  made_with_ai: ['ai', 'aiLabel'],
-  paid_partnership: ['paid', 'paidLabel'],
-} as const satisfies Partial<Record<keyof PostArgs, [keyof rules.SaveInput, Has | null]>>
-type Has = keyof ReturnType<typeof channels.summaries>[number]
+  first_comment: 'firstComment',
+  story: 'story',
+  linkedin_carousel: 'carousel',
+  instagram_collaborators: 'collaborators',
+  instagram_tags: 'tags',
+  instagram_trial_reel: 'trial',
+  instagram_music: 'music',
+  who_can_reply: 'replyFrom',
+  content_warning: 'warning',
+  threads_topic: 'topic',
+  repost_after_hours: 'repost',
+  poll: 'poll',
+  made_with_ai: 'ai',
+  paid_partnership: 'paid',
+} as const satisfies Partial<Record<keyof PostArgs, keyof rules.SaveInput>>
 type Option = keyof typeof OPTIONS
 const options = Object.keys(OPTIONS) as Option[]
-const NEEDS: [string, Has | null][] = [
-  ...options.map((k): [string, Has | null] => [k, OPTIONS[k][1]]),
-  ['find_music', 'music'],
-]
+const has = (c: ReturnType<typeof channels.summaries>[number]) =>
+  options.filter((k) => c[OPTIONS[k]])
+
 /** The options and tools no connected channel has: left out of the tool list, as each costs an agent words to read. */
 export function useless(inst: Instance): string[] {
-  const connected = channels.summaries(inst).filter((c) => c.status !== 'need')
-  return NEEDS.flatMap(([id, key]) => (!key || connected.some((c) => c[key]) ? [] : id))
+  const had = channels.summaries(inst).flatMap((c) => (c.status === 'need' ? [] : has(c)))
+  return [
+    ...options.filter((k) => !had.includes(k)),
+    ...(had.includes('instagram_music') ? [] : ['find_music']),
+  ]
 }
 
 /** The post as last read: an edit is refused when it changed since (in the app, by another agent). */
@@ -217,8 +217,9 @@ const toSave = (
     text: a.text,
     overrides: a.overrides,
     thread: a.thread,
-    ...Object.fromEntries(options.map((k) => [OPTIONS[k][0], a[k]])),
+    ...Object.fromEntries(options.map((k) => [OPTIONS[k], a[k]])),
     firstComment: a.first_comment ?? null,
+    repeat: a.repeat,
     media: (a.media_ids ?? []).map((id) => ({ id })),
     action,
     ...more,
@@ -230,7 +231,8 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   text: p.text,
   overrides: p.overrides,
   thread: p.thread,
-  ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k][0]]])) as Pick<PostArgs, Option>),
+  ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k]]])) as Pick<PostArgs, Option>),
+  repeat: p.repeat,
   media_ids: p.media.map((m) => m.id),
 })
 
@@ -422,24 +424,12 @@ const ALL: Tool[] = [
         ...filled({
           threads: c.threads,
           comment_limit: c.commentLimit,
-          first_comment: c.firstComment,
-          stories: c.stories,
-          photo_carousel: c.carousel,
+          options: has(c),
           poll: c.poll && {
             answers: c.poll.options,
             characters: c.poll.option,
             with_files: !!c.poll.files,
           },
-          ai_label: c.aiLabel,
-          paid_label: c.paidLabel,
-          collaborators: c.collaborators,
-          tags: c.tags,
-          trial_reels: c.trial,
-          music: c.music,
-          who_can_reply: c.replyFrom,
-          content_warning: c.warnings,
-          topic: c.topic,
-          reposts: c.reposts,
           /** The text of a post can be changed once it is out. */
           can_edit_published: c.edits,
           edit_limit: c.editLimit?.rules,
@@ -852,7 +842,9 @@ const ALL: Tool[] = [
     desc: 'Find a song for a reel on Instagram: by title or artist, or what is trending there now. Pass one of them as instagram_music',
     scope: 'draft',
     input: z.strictObject({
-      channel: z.string().describe('A channel with music in list_channels'),
+      channel: z
+        .string()
+        .describe('A channel with instagram_music in the options of list_channels'),
       words: z.string().max(200).optional().describe('Left out: what is trending'),
     }),
     run: (inst, a) => music.find(inst, a.channel, a.words ?? ''),
