@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `no_thread` text DEFAULT '[]' NOT NULL;

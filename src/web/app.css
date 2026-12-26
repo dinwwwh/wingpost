@@ -2859,3 +2859,19 @@ textarea,
 .tpart .people {
   padding: 6px 0 0;
 }
+
+/* A post in the queue, and its "Move up". */
+.qline {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.qline .qrow {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+}
+/* One arrow is enough. */
+.qrow:has(+ .icon) .qr-go {
+  display: none;
+}

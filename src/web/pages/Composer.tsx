@@ -325,7 +325,10 @@ function Editor({
   // Channel tabs show while several are picked, or one has its own version: typing goes where it
   // is seen, and a version is never out of reach.
   const ownFiles = (id: string) => media.some((m) => !m.part && m.skip?.includes(id))
-  const hasOwn = (c: { id: string }) => ov[c.id] !== undefined || ownFiles(c.id)
+  /** It gets only the first post of the thread. */
+  const alone = (c: { id: string }) => o.noThread.includes(c.id)
+  const hasOwn = (c: { id: string }) =>
+    ov[c.id] !== undefined || ownFiles(c.id) || (alone(c) && thread.length > 0)
   const tabs = !story && (selC.length > 1 || selC.some(hasOwn))
   const tab = tabs && sel.includes(tabPick) ? tabPick : 'all'
   const tabC = selC.find((c) => c.id === tab)
@@ -338,19 +341,23 @@ function Editor({
   if (!tabs && tabPick !== 'all') setTab('all')
   const pvId = pv && sel.includes(pv) ? pv : (selC[0]?.id ?? null)
   const pvC = chans.find((c) => c.id === pvId)
-  const threadC = selC.filter((c) => c.threads)
+  const threadC = selC.filter((c) => c.threads && !alone(c))
   // Channels the post is out on already keep what they got, so new words do not count there.
   const outOn = new Set(
     post?.targets.filter((t) => t.status === 'published').map((t) => t.channelId),
   )
   const dueC = selC.filter((c) => !outOn.has(c.id))
-  const plainC = selC.filter((c) => !c.threads)
-  const canThread = !story && threadC.length > 0
+  const plainC = selC.filter((c) => !c.threads && !alone(c))
+  const firstC = selC.filter(alone)
+  const canThread = !story && selC.some((c) => c.threads)
   // Empty thread posts are never sent; channels without threads get the parts joined. A story has
   // none, nor their files.
   const { thread: sentThread, files: sentFiles } = story
     ? { thread: [], files: shown.filter((m) => !m.part) }
     : tidyThread(thread, shown)
+  /** What of them a channel gets. */
+  const gets = (c: { id: string }) =>
+    onChannel(c.id, { thread: sentThread, noThread: o.noThread }, sentFiles)
   /** A thread post that is sent: `part` 1 is the one after the first post. */
   const holds = (part: number) => !!thread[part - 1].trim() || shown.some((m) => m.part === part)
   // Channels this post would fail on, unless they are fixed before its time. With none that can
@@ -365,20 +372,20 @@ function Editor({
     .map(([k, how]) => [threadC.filter((c) => c.threads === k), how] as const)
     .filter(([cs]) => cs.length)
     .map(([cs, how]) => `${names(cs)} ${how}`)
-  const together = selC.filter((c) => !filesPerPart(c.threads))
+  const onlyFirst = firstC.length
+    ? `${names(firstC)} get${firstC.length === 1 ? 's' : ''} only the first post`
+    : ''
+  const together = selC.filter((c) => !filesPerPart(c.threads) && !alone(c))
+  const goes = [ways.length && `The thread goes to ${ways.join('; ')}`, asOne, onlyFirst]
   // A post that can no longer change says where its thread went only when it has one.
   const threadNote =
-    story || !(readOnly ? sentThread : thread).length
+    story || !selC.length || !(readOnly ? sentThread : thread).length
       ? ''
-      : canThread
-        ? `The thread goes to ${[...ways, asOne].filter(Boolean).join('; ')}.${
-            together.length && media.some((m) => m.part)
-              ? ` On ${names(together)}, all photos and videos go with the first post.`
-              : ''
-          }`
-        : thread.length && asOne
-          ? `${asOne}.`
-          : ''
+      : `${goes.filter(Boolean).join('; ')}.${
+          ways.length && together.length && media.some((m) => m.part)
+            ? ` On ${names(together)}, all photos and videos go with the first post.`
+            : ''
+        }`
   const options = optionsOf(o, selC, sentFiles, partOut)
   const can = (id: keyof Options) => options.some((x) => x.id === id && x.can)
   const fc = can('fc') ? sent.fc : null
@@ -429,7 +436,7 @@ function Editor({
     (c) =>
       !story &&
       c.linkCost &&
-      [ov[c.id] ?? text, ...sentThread, (c.firstComment && o.fc) || ''].some(linksOnX),
+      [ov[c.id] ?? text, ...gets(c).thread, (c.firstComment && o.fc) || ''].some(linksOnX),
   )
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   // The main text goes only to channels without their own version, so only their limits count.
@@ -441,7 +448,7 @@ function Editor({
     !story && tab === 'all' && !fits(text) && mainC.every((c) => c.threads !== 'comments')
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
-    countFor(c.look, textFor(c.threads, curText, sentThread)[0])
+    countFor(c.look, textFor(c.threads, curText, gets(c).thread)[0])
   // Platforms count differently (links, emoji), so the counter shows the one with the least room.
   const limitC = story
     ? undefined
@@ -473,6 +480,7 @@ function Editor({
     action,
     overrides: Object.fromEntries(sel.map((id) => [id, story ? null : (ov[id] ?? null)])),
     thread: sentThread,
+    noThread: o.noThread,
     firstComment: fc,
     story,
     carousel: o.carousel,
@@ -663,7 +671,7 @@ function Editor({
               ? 'Failed post'
               : 'Edit post'
   // What the previewed channel is sent: the post, then its thread posts (or all in one).
-  const pvGets = onChannel(pvC?.id ?? '', sentThread, sentFiles)
+  const pvGets = gets(pvC ?? { id: '' })
   const pvParts = pvC
     ? textFor(pvC.threads, newWords?.[pvC.id] ?? ov[pvC.id] ?? text, pvGets.thread)
     : []
@@ -1054,7 +1062,7 @@ function Editor({
                       ? `Goes to ${names(mainC)}. The others have their own version.`
                       : 'Every channel has its own version, so this text is not sent.'}
             </p>
-            {!story && thread.length > 0 && (
+            {!story && thread.length > 0 && !(tabC && alone(tabC)) && (
               <div className="thread">
                 <input
                   ref={filePart}
@@ -1191,9 +1199,25 @@ function Editor({
               </div>
             )}
             <div className="cm-row">
-              {canThread && !readOnly && thread.length < MAX_THREAD && (
+              {canThread && !readOnly && thread.length < MAX_THREAD && !(tabC && alone(tabC)) && (
                 <button type="button" className="btn sm" onClick={() => setThread([...thread, ''])}>
                   <Icon n="plus" /> Add to thread
+                </button>
+              )}
+              {tabC && !readOnly && thread.length > 0 && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() =>
+                    set({
+                      noThread: alone(tabC)
+                        ? o.noThread.filter((id) => id !== tabC.id)
+                        : [...o.noThread, tabC.id],
+                    })
+                  }
+                >
+                  <Icon n={alone(tabC) ? 'plus' : 'x'} />
+                  {alone(tabC) ? `Send the thread to ${tabC.name}` : `No thread on ${tabC.name}`}
                 </button>
               )}
               {!readOnly && tooLong && (

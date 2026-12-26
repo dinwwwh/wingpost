@@ -13,7 +13,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>Calendar and queue</h3>
-<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times, and find any post by its words. A post can repeat every day, week or month. A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. So does each new article on your blog or video on your YouTube channel, with its picture for Instagram. It can also go out by itself.</p>
+<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times (move a post up to send it sooner), and find any post by its words. A post can repeat every day, week or month. A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. So does each new article on your blog or video on your YouTube channel, with its picture for Instagram. It can also go out by itself.</p>
 <img src="docs/images/calendar.png" alt="A week of scheduled posts on the calendar">
 </td>
 </tr>
@@ -61,7 +61,7 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 
 ¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes.
 
-Each post of a thread can have photos and videos of its own, except where the later ones are comments.
+Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 
 Also: a cover of your own on a video, photo carousels on LinkedIn, tagged people, collaborators, trial reels and songs on Instagram, who can reply on X, Threads and Bluesky, a topic on Threads, content warnings on Mastodon, Telegram and Discord, people to mention found as you type and quotes (link to the post) on Bluesky and Mastodon, and the “made with AI” and “paid partnership” labels where there are any. A GoToSocial account connects as a Mastodon one.
 

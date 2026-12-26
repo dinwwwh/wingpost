@@ -32,6 +32,7 @@ import {
   type State,
   today,
   tzLabel,
+  whenInText,
 } from '../lib'
 import {
   act,
@@ -169,6 +170,32 @@ export function Queue() {
         ...why,
       ].join(' '),
     )
+  // A post trades times with the one before it. Not among posts found by their words: the one before
+  // may be out of sight.
+  const canMove = filter === 'scheduled' && canWrite && !find && (q.data?.length ?? 0) > 1
+  const before = (id: string) => {
+    const i = q.data!.findIndex((p) => p.id === id)
+    const other = q.data![i - 1]
+    // Two at one time have nothing to trade.
+    return other?.status === 'scheduled' && +other.scheduledAt! < +q.data![i].scheduledAt!
+      ? other.id
+      : null
+  }
+  const moved = React.useRef<string>(null)
+  const sooner = async (id: string) => {
+    const other = before(id)
+    if (!other) return
+    moved.current = id
+    await act(
+      api.posts.swap({ id, with: other }),
+      (p) => `Moved up: it goes out ${whenInText(p.scheduledAt!, tz)}`,
+    )
+  }
+  // Moved to another day, its button is a new one: the keyboard goes along.
+  React.useEffect(() => {
+    if (!moved.current || document.activeElement !== document.body) return
+    document.getElementById(`sooner-${moved.current}`)?.focus()
+  }, [q.data])
   const removeDrafts = (ids: string[]) =>
     act(api.posts.removeDrafts({ ids }), ({ deleted }) => `Deleted ${plural(deleted, 'draft')}`)
   return (
@@ -348,50 +375,63 @@ export function Queue() {
           {list.length > 0 && (
             <div className="qg-list">
               {list.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="qrow"
-                  onClick={() => compose({ id: p.id })}
-                >
-                  <span className="qr-time">
-                    {p.status === 'draft' && !p.scheduledAt ? 'No time' : clock(p.at.time)}
-                  </span>
-                  <span className="qr-body">
-                    <span className="qr-text">{postText(p)}</span>
-                    <span className="qr-meta">
-                      {p.channels.length > 0 && (
-                        <span className="chs">
-                          <Chips ids={p.channels} />
-                        </span>
-                      )}
-                      {/* What the first words do not show. */}
-                      {p.story && <span>Story</span>}
-                      {p.poll && <span>Poll</span>}
-                      {p.repeat && <span>Every {p.repeat}</span>}
-                      {!p.story && p.thread.some((t) => t.trim()) && (
-                        <span>Thread of {p.thread.filter((t) => t.trim()).length + 1}</span>
-                      )}
-                      {p.media.length > 0 && (
-                        <span className="row" style={{ gap: 4 }}>
-                          <Icon n="image" /> {mediaLabel(p.media)}
-                        </span>
-                      )}
-                      {/* Failed, or held to try again later ("Trying again at 3:22 AM"). */}
-                      {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
-                        <span className="muted small">{p.failReason}</span>
-                      )}
-                      {/* An AI agent's, or another device's. */}
-                      {p.status === 'draft' && p.createdBy && p.createdBy !== state.actor.name && (
-                        <span className="muted small">Written by {p.createdBy}</span>
-                      )}
+                <div key={p.id} className="qline">
+                  <button type="button" className="qrow" onClick={() => compose({ id: p.id })}>
+                    <span className="qr-time">
+                      {p.status === 'draft' && !p.scheduledAt ? 'No time' : clock(p.at.time)}
                     </span>
-                  </span>
-                  <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
-                  <span className="qr-go">
-                    <Icon n="next" />
-                  </span>
-                </button>
+                    <span className="qr-body">
+                      <span className="qr-text">{postText(p)}</span>
+                      <span className="qr-meta">
+                        {p.channels.length > 0 && (
+                          <span className="chs">
+                            <Chips ids={p.channels} />
+                          </span>
+                        )}
+                        {/* What the first words do not show. */}
+                        {p.story && <span>Story</span>}
+                        {p.poll && <span>Poll</span>}
+                        {p.repeat && <span>Every {p.repeat}</span>}
+                        {!p.story && p.thread.some((t) => t.trim()) && (
+                          <span>Thread of {p.thread.filter((t) => t.trim()).length + 1}</span>
+                        )}
+                        {p.media.length > 0 && (
+                          <span className="row" style={{ gap: 4 }}>
+                            <Icon n="image" /> {mediaLabel(p.media)}
+                          </span>
+                        )}
+                        {/* Failed, or held to try again later ("Trying again at 3:22 AM"). */}
+                        {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
+                          <span className="muted small">{p.failReason}</span>
+                        )}
+                        {/* An AI agent's, or another device's. */}
+                        {p.status === 'draft' &&
+                          p.createdBy &&
+                          p.createdBy !== state.actor.name && (
+                            <span className="muted small">Written by {p.createdBy}</span>
+                          )}
+                      </span>
+                    </span>
+                    <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
+                    <span className="qr-go">
+                      <Icon n="next" />
+                    </span>
+                  </button>
+                  {canMove && p.status === 'scheduled' && (
+                    <button
+                      type="button"
+                      className="ghost icon"
+                      id={`sooner-${p.id}`}
+                      title="Trade times with the post before"
+                      aria-label={`Move up: ${postText(p)}`}
+                      // Not left out on the first: focus would drop to the top of the page.
+                      aria-disabled={!before(p.id)}
+                      onClick={() => void sooner(p.id)}
+                    >
+                      <Icon n="up" />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )}
