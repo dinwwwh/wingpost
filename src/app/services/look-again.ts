@@ -39,7 +39,7 @@ export async function lookAgain(inst: Instance, { postId, since, n }: Look) {
       : []
   const unsure = failed().filter((t) => t.sending !== null)
   if (!unsure.length) return
-  await findLost(inst, postId)
+  await findLost(inst, postId, true)
   // The person may have settled it meanwhile.
   const now = failed()
   const post = row(inst, postId)

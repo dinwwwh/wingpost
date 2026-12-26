@@ -965,9 +965,10 @@ export async function retry(inst: Instance, actor: Actor, id: string, unsure = t
 
 /**
  * Marks as out what a platform has after all, though its answer never came. Before a post is changed,
- * moved or tried again: else its new words would go out beside the old ones.
+ * moved or tried again: else its new words would go out beside the old ones. `waits`: nobody is
+ * waiting, so a slow platform gets its time.
  */
-export async function findLost(inst: Instance, id: string) {
+export async function findLost(inst: Instance, id: string, waits = false) {
   const post = row(inst, id)
   // One going out right now looks by itself.
   if (!post || post.status === 'publishing') return
@@ -999,7 +1000,7 @@ export async function findLost(inst: Instance, id: string) {
     }),
   )
   // A platform that is slow to answer holds up nobody.
-  await Promise.race([looks, Bun.sleep(10_000)])
+  await (waits ? looks : Promise.race([looks, Bun.sleep(10_000)]))
 }
 
 /**
