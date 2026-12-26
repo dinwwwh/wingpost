@@ -59,9 +59,16 @@ export function CalendarLink() {
           </div>
         ) : (
           q.data && (
-            <button type="button" className="btn sm" disabled={making} onClick={() => void make()}>
-              Make a link
-            </button>
+            <div>
+              <button
+                type="button"
+                className="btn sm"
+                disabled={making}
+                onClick={() => void make()}
+              >
+                Make a link
+              </button>
+            </div>
           )
         )}
       </div>

@@ -173,6 +173,32 @@ describe('a post is never sent twice', () => {
     }
   })
 
+  test('a post Bluesky may have is not sent twice when your website is changed in Settings meanwhile', async () => {
+    up.clear()
+    await c.ok('settings.saveGeneral', { sites: 'shop.com' })
+    up.fail['com.atproto.repo.createRecord'] = { status: 0, body: null, lost: true }
+    const text = 'Our shop https://shop.com/once'
+    const sent = () => up.find((x) => x.path.endsWith('createRecord'))
+    try {
+      const p = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
+      await until(async () => sent().length === 1)
+      await c.ok('settings.setQueuePaused', { paused: true })
+      await final(p.id, 'scheduled')
+      await c.ok('settings.saveGeneral', { sites: '' })
+      await c.ok('settings.setQueuePaused', { paused: false })
+      await final(p.id, 'published')
+      expect(sent()).toHaveLength(1)
+      const { record } = sent()[0].body
+      expect(record.text).toBe('Our shop shop.com/once')
+      expect(record.facets[0].features[0].uri).toBe(
+        'https://shop.com/once?utm_source=bluesky&utm_medium=social',
+      )
+    } finally {
+      await c.ok('settings.saveGeneral', { sites: '' })
+      await c.ok('settings.setQueuePaused', { paused: false })
+    }
+  })
+
   test('new words for a post X did get are refused, rather than posted beside the old ones', async () => {
     up.clear()
     up.state.behind = false
@@ -1164,6 +1190,26 @@ describe('a post is never sent twice', () => {
     await c.ok('posts.save', { ...fix, action: 'now' })
     await final(p.id, 'published')
     expect(tweets('Fix ').map((x) => x.body.text)).toEqual(['Fix one', 'Fix two', 'Fix two, fixed'])
+  })
+
+  test('what you wrote for one channel is still there after it fails there, and Retry sends it', async () => {
+    up.clear()
+    up.fail['api.x.com/2/tweets'] = {
+      status: 400,
+      body: { title: 'Invalid Request', detail: 'Not now' },
+      method: 'POST',
+      times: 1,
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Own for all',
+      overrides: { x: 'Own for X' },
+      action: 'now',
+    })
+    expect((await final(p.id, 'failed')).overrides).toEqual({ x: 'Own for X' })
+    await c.ok('posts.retry', { id: p.id })
+    await final(p.id, 'published')
+    expect(tweets('Own').map((x) => x.body.text)).toEqual(['Own for X', 'Own for X'])
   })
 
   test('a channel taken off a half-sent post gets nothing more; a changed version goes out as changed', async () => {

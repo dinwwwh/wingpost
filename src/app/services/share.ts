@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { fromChannel } from '../from-channel'
 import { quotedIn, quoteOn } from '../quotes'
 import { posts } from '../schema'
 import { auditPost } from './audit'
@@ -10,7 +11,7 @@ import * as channels from './channels'
 import { isSignature, publicPath, signature } from './media'
 import { row } from './post-rules'
 import * as all from './posts'
-import { tz } from './settings'
+import { general, tz } from './settings'
 
 const words = (id: string, since: Date) => `post|${id}|${+since}`
 
@@ -61,6 +62,7 @@ export function shared(inst: Instance, key: string) {
   const { text, thread, noThread, overrides, firstComment, story, carousel, poll } = p
   const { collaborators, tags, music, topic, warning } = p
   const list = channels.summaries(inst)
+  const { sites } = general(inst)
   const open = ({ path, ...m }: (typeof p.media)[number]) => ({
     ...m,
     path: publicPath(inst, path.slice('media/'.length)),
@@ -83,7 +85,8 @@ export function shared(inst: Instance, key: string) {
           quoted &&
           quoteOn(c.id, words, quoted, (id) => list.find((x) => x.id === id)?.look === c.look)
         return {
-          words: quote?.words ?? words,
+          words:
+            p.status === 'published' ? words : fromChannel(quote?.words ?? words, c.look, sites),
           quoted: quote?.shows
             ? {
                 text: quoted!.overrides[c.id] ?? quoted!.text,

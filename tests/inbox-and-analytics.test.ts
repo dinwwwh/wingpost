@@ -3951,6 +3951,12 @@ describe('phone notifications', () => {
         keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
       })
       up.clear()
+      // Bluesky takes a moment, so all three are waiting for it at once.
+      up.fail.listNotifications = {
+        status: 200,
+        body: { notifications: up.state.bskyNotifications },
+        hangMs: 1500,
+      }
       // Check now pressed on the laptop and on the phone at the same moment.
       const got = await Promise.all([c.ok('inbox.sync'), c.ok('inbox.sync'), c.ok('inbox.sync')])
       // Only one check went to Bluesky: the others waited for it.

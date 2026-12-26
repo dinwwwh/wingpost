@@ -152,7 +152,13 @@ export function mastodonPost(link: string | undefined, host: string): string | u
 export function shortLink(url: string): string {
   try {
     const u = new URL(url)
-    const path = (u.pathname === '/' ? '' : u.pathname) + u.search + u.hash
+    // What only visitor counters read stays out of sight.
+    const asked = u.search
+      .slice(1)
+      .split('&')
+      .filter((q) => q && !q.startsWith('utm_'))
+    const search = asked.length ? `?${asked.join('&')}` : ''
+    const path = (u.pathname === '/' ? '' : u.pathname) + search + u.hash
     return u.host + (path.length > 15 ? path.slice(0, 13) + '...' : path)
   } catch {
     return url

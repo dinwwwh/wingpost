@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
+import { fromChannel } from '../../app/from-channel'
 import { cut } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { PickChannels, useApp, useRoute } from '../ctx'
@@ -456,14 +457,17 @@ function Editor({
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   // The main text goes only to channels without their own version, so only their limits count.
   const mainC = dueC.filter((c) => ov[c.id] === undefined)
+  /** A link to your website is longer once it says which channel it is on. */
+  const linked = (look: string, words: string) => fromChannel(words, look, state.general.sites)
+  const counted = (look: string, words: string) => countFor(look, linked(look, words))
   // Too long for a channel that takes threads: it can become one. Not offered when some channel
   // would get the rest as comments.
-  const fits = (part: string) => mainC.every((c) => !c.threads || countFor(c.look, part) <= c.limit)
+  const fits = (part: string) => mainC.every((c) => !c.threads || counted(c.look, part) <= c.limit)
   const tooLong =
     !story && tab === 'all' && !fits(text) && mainC.every((c) => c.threads !== 'comments')
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
-    countFor(c.look, textFor(c.threads, curText, gets(c).thread)[0])
+    counted(c.look, textFor(c.threads, curText, gets(c).thread)[0])
   // Platforms count differently (links, emoji), so the counter shows the one with the least room.
   const limitC = story
     ? undefined
@@ -704,8 +708,12 @@ function Editor({
   const unlinked = selC.filter((c) => quoting(c, '')?.link === null)
   const pvWords = pvC ? (newWords?.[pvC.id] ?? ov[pvC.id] ?? text) : ''
   const pvQuote = pvC && quoting(pvC, pvWords)
-  const pvParts = pvC ? textFor(pvC.threads, pvQuote?.words ?? pvWords, pvGets.thread) : []
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
+  const pvParts = pvC
+    ? textFor(pvC.threads, pvQuote?.words ?? pvWords, pvGets.thread).map((words) =>
+        pvOut ? words : linked(pvC.look, words),
+      )
+    : []
   return (
     // A new post starts in its text; closing gives focus back to what opened it.
     <Modal onClose={close} className="cm cm-dialog" initialFocus={post ? undefined : '#cm-text'}>
@@ -1020,7 +1028,7 @@ function Editor({
                   // Joined into one post elsewhere, so only thread channels count a part alone.
                   const dueThreadC = threadC.filter((c) => !outOn.has(c.id))
                   const r = dueThreadC.length
-                    ? Math.min(...dueThreadC.map((c) => c.commentLimit - countFor(c.look, t)))
+                    ? Math.min(...dueThreadC.map((c) => c.commentLimit - counted(c.look, t)))
                     : null
                   // Numbered as sent: empty parts are left out.
                   const part = i + 1
@@ -1337,7 +1345,7 @@ function Editor({
               tz={tz}
               cards={canDraft}
               parts={pvParts}
-              firstComment={pvC.firstComment ? o.fc : null}
+              firstComment={pvC.firstComment && o.fc ? linked(pvC.look, o.fc) : null}
               story={story}
               carousel={o.carousel}
               collaborators={pvC.collaborators ? invited : []}
