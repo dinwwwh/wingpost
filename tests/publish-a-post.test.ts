@@ -830,6 +830,24 @@ describe('publishing a post', () => {
     await c.ok('settings.savePublicUrl', { url: s.base })
   })
 
+  test('a link to a post on Threads shows it as a quote there, unless its author allows none', async () => {
+    for (const [text, quoted] of [
+      [
+        'So true! https://www.threads.com/@ana.b/post/C8x-1',
+        'https://www.threads.com/@ana.b/post/C8x-1',
+      ],
+      ['So true! https://www.threads.net/@ana/post/noquotes', undefined],
+      ['So true! https://shop.example/@ana/post/C8x', undefined],
+    ]) {
+      up.clear()
+      const p = await c.ok('posts.save', { channels: ['threads'], text, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const made = up.find((x) => x.method === 'POST' && x.path === '/v1.0/77/threads').at(-1)!
+      expect(made.body).toMatchObject({ text })
+      expect(made.body.link_attachment).toBe(quoted)
+    }
+  })
+
   test('a Threads video waits until Threads has processed it', async () => {
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     try {
