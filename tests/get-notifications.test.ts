@@ -78,6 +78,22 @@ describe('notifications on your devices', () => {
     await sw.click()
     await see(page.locator('.card-h p'), 'This device gets a notification')
 
+    // The browser ends the subscription without a word, as an iPhone may: opening the app is enough.
+    await page.evaluate(() => localStorage.removeItem('fake-push'))
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/this-browser' })
+    expect(await pushed()).toBe(0)
+    await page.reload()
+    await until(async () => (await sw.getAttribute('aria-checked')) === 'true')
+    expect(await pushed()).toBe(1)
+    // Turned off by the person, they stay off.
+    await sw.click()
+    await see(page.locator('.card-h p'), 'Get a notification when someone replies')
+    await page.reload()
+    await see(page.locator('.card-h p'), 'Get a notification when someone replies')
+    expect(await pushed()).toBe(0)
+    await sw.click()
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+
     // Signing out here turns them off on this device, and they show as off after signing in again.
     await page.goto(s.base + 'settings/access')
     await page.getByRole('button', { name: 'Sign out here' }).click()

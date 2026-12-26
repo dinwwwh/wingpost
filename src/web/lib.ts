@@ -190,6 +190,23 @@ export function setHears(h: Hears) {
   } catch {}
 }
 
+// That they were turned on here: some browsers, Safari above all, end a subscription after a while
+// without a word.
+const ON_KEY = 'push:on'
+export function setPushOn(on: boolean) {
+  try {
+    if (on) localStorage.setItem(ON_KEY, '1')
+    else localStorage.removeItem(ON_KEY)
+  } catch {}
+}
+function pushOn() {
+  try {
+    return !!localStorage.getItem(ON_KEY)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Subscribes this device for the server's current key, and tells the server where to send its
  * notifications, for this session. A subscription made for another key (before a restore, or for
@@ -208,7 +225,8 @@ export async function subscribe(reg: ServiceWorkerRegistration, what = hears()) 
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw })
   const j = sub.toJSON() as any
-  return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys, hears: what })
+  await api.push.subscribe({ endpoint: j.endpoint, keys: j.keys, hears: what })
+  setPushOn(true)
 }
 
 type PushStatus = 'insecure' | 'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
@@ -234,14 +252,14 @@ let again: { who: string; done: Promise<void> } | undefined
 /**
  * Sends this device's notifications to the server again, once per sign-in (`who`, the session):
  * a session signed out elsewhere (or one that expired) took them with it, and the browser's
- * subscription is still there.
+ * subscription is still there. One the browser ended is made again.
  */
 export function pushAgain(who: string) {
   if (again?.who === who) return again.done
   const done = (async () => {
     if (!('serviceWorker' in navigator) || Notification.permission !== 'granted') return
     const reg = await navigator.serviceWorker.getRegistration()
-    if (reg && (await reg.pushManager.getSubscription())) await subscribe(reg)
+    if (reg && (pushOn() || (await reg.pushManager.getSubscription()))) await subscribe(reg)
   })().catch(() => {})
   again = { who, done }
   return done
@@ -254,6 +272,7 @@ export async function signOut() {
     if (unreachable(e)) throw e
   })
   // This device stops getting notifications too, so they show as off after signing in again.
+  setPushOn(false)
   try {
     const reg = await navigator.serviceWorker?.getRegistration()
     await (await reg?.pushManager?.getSubscription())?.unsubscribe()
@@ -452,6 +471,13 @@ export const postsByDay = <P extends Post>(ps: P[], tz: string) =>
 export const postText = (p: Post) => {
   const text = p.text || Object.values(p.overrides).find(Boolean) || p.thread[0]
   return p.story ? `Story${text ? `: ${text}` : ''}` : text || '(no text)'
+}
+/** What this device's own clock says then ("4:00 AM"), when that is another time: someone away. */
+export function timeHere(d: Date, tz: string) {
+  const here = zoned(d, new Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const there = zoned(d, tz)
+  if (here.date === there.date) return here.time === there.time ? null : clock(here.time)
+  return `${parts(here.date).dow} ${clock(here.time)}`
 }
 export const tzLabel = (tz: string) => tz.replace(/_/g, ' ')
 /** The first day of the month `n` months from the one `iso` is in. */

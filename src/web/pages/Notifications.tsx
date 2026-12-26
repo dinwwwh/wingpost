@@ -10,6 +10,7 @@ import {
   pushAgain,
   pushStart,
   setHears,
+  setPushOn,
   shortDate,
   subscribe,
   turnOnPush,
@@ -158,6 +159,7 @@ export function Notifications() {
   }
   async function turnOff() {
     try {
+      setPushOn(false)
       const reg = await navigator.serviceWorker.getRegistration()
       const sub = await reg?.pushManager.getSubscription()
       if (sub) {
