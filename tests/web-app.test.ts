@@ -2152,7 +2152,7 @@ describe('the web app', () => {
       ).newPage(),
     )
     await login(page, 'full', 'Night desk')
-    /** Words whose colour is too close to what is behind them (under 3:1), and how light the page is. */
+    /** Words seen whose colour is too close to what is behind them (under 3:1), and how light the page is. */
     const look = () =>
       page.evaluate(() => {
         const at = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
@@ -2171,7 +2171,7 @@ describe('the web app', () => {
         }
         const faint = [...document.querySelectorAll('body *')].flatMap((el) => {
           const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())
-          if (!own || !el.checkVisibility() || el.closest('.tile')) return []
+          if (!own || !el.checkVisibility() || el.closest('.tile, .sr')) return []
           const [a, b] = [light(getComputedStyle(el).color).l, behind(el)].toSorted((x, y) => y - x)
           return (a + 0.05) / (b + 0.05) < 3 ? [el.outerHTML.slice(0, 120)] : []
         })
