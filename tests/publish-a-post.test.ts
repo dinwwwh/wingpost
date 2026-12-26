@@ -4344,7 +4344,7 @@ describe('posting through Zernio', () => {
       const edit = { ...post, id, tags: ['ben_99'] }
       // Zernio does not say whether it has the post.
       up.fail['api.zernio.com/v2/posts'] = { status: 503, body: {}, times: 1000 }
-      expect(await c.err('posts.save', edit)).toContain('X via Zernio may have this post already')
+      expect(await c.err('posts.save', edit)).toContain('This post may already be on X via Zernio')
       delete up.fail['api.zernio.com/v2/posts']
       await c.ok('posts.save', edit)
     } finally {
@@ -4400,7 +4400,7 @@ describe('posting through Zernio', () => {
       expect(waits.targets[0].retryAt).not.toBeNull()
       for (const change of [{ text: 'Taken in, better' }, { thread: ['Part two, better'] }])
         expect(await c.err('posts.save', { ...post, id, ...change })).toContain(
-          'X via Zernio may have this post already',
+          'This post may already be on X via Zernio',
         )
       up.state.zBusy = 0
       delete up.fail['api.zernio.com/v2/posts/']

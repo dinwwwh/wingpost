@@ -54,6 +54,20 @@ export function PostState({
       enabled: !!post.publishedAt,
     }).data?.counts ?? {}
   const replies = all + done
+  const on = (at: (t: (typeof post.targets)[number]) => boolean) =>
+    names(state.channels.filter((c) => post.targets.some((t) => t.channelId === c.id && at(t))))
+  const checked = on((t) => t.status === 'pending' && t.sending !== null)
+  const out = on((t) => t.status === 'published' || !!t.remoteId)
+  /** What is out, or may be, while the rest is still to come. */
+  const stays: string[] = []
+  if (['draft', 'scheduled', 'failed'].includes(post.status)) {
+    if (checked)
+      stays.push(
+        `It may be out on ${checked} already: Wingpost checks that before it sends it again.`,
+      )
+    // A channel it went out on may be removed since.
+    if (partOut) stays.push(`What is out${out && ` on ${out}`} stays as it is.`)
+  }
   const note =
     post.status === 'deleting'
       ? null
@@ -64,7 +78,7 @@ export function PostState({
           : post.status === 'scheduled' && post.failReason
             ? post.failReason
             : partOut
-              ? 'This post is partly out already. What is out stays as it is.'
+              ? 'This post is partly out already.'
               : null
   return (
     <>
@@ -121,9 +135,9 @@ export function PostState({
           onAct={del}
         />
       )}
-      {note && (
+      {(note || stays.length > 0) && (
         <div className="nochs">
-          <Linked text={note} />{' '}
+          {note && <Linked text={note} />}{' '}
           {post.targets.map((t) => t.status === 'published' && t.error && `${t.error} `)}
           {post.targets
             .filter((t) => t.remoteUrl)
@@ -138,6 +152,9 @@ export function PostState({
                 Open on {chan(t.channelId)?.name ?? new URL(t.remoteUrl!).hostname}
               </a>
             ))}
+          {stays.map((line) => (
+            <div key={line}>{line}</div>
+          ))}
           {repostAt && +repostAt > Date.now() && !!reposts.length && (
             <div>
               It will be reposted {whenInText(repostAt, tz)} on {names(reposts)}.{' '}

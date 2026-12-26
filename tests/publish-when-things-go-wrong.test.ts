@@ -219,7 +219,7 @@ describe('a post is never sent twice', () => {
         const edit = await save({ ...post, media: [], text: `New ${words} ${what}`, action: 'now' })
         expect(edit.error?.message).toBe(
           words === 'plain'
-            ? 'Bluesky may have this post already, and Wingpost cannot tell yet: change it once that is clear.'
+            ? 'This post may already be on Bluesky. Wingpost is still checking: try again in a few minutes.'
             : undefined,
         )
         delete up.fail[look]
@@ -1155,7 +1155,7 @@ describe('a post is never sent twice', () => {
       overrides: { bluesky: 'New Bluesky text' },
       action: 'now',
     }
-    expect(await c.err('posts.save', change)).toContain('Bluesky may have this post already')
+    expect(await c.err('posts.save', change)).toContain('This post may already be on Bluesky')
     delete up.fail['com.atproto.repo.getRecord']
     await c.ok('posts.save', change)
     const toX = tweets('Old text').length
