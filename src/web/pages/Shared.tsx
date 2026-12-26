@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
-import { accountName, api, orpc, whenInText } from '../lib'
+import { accountName, api, orpc, thumbOf, url, whenInText } from '../lib'
 import { Brand, CopyButton, Icon, Tile, toast, toastError, useMinute } from '../ui'
 import { Preview } from './Preview'
 import { Unreachable } from './Unlock'
@@ -92,7 +92,7 @@ export function Shared({ link }: { link: string }) {
         <div className="shared-all">
           {s?.channels.map((c) => {
             const { post } = s
-            const words = post.overrides[c.id] ?? post.text
+            const { words, quoted } = c
             const { thread, files } = onChannel(c.id, post, post.media)
             return (
               <section key={c.id} aria-label={c.name}>
@@ -117,6 +117,12 @@ export function Shared({ link }: { link: string }) {
                     post.poll && c.poll
                       ? { ...post.poll, ...(c.poll.question && askFor(c.threads, words, thread)) }
                       : null
+                  }
+                  quoted={
+                    quoted && {
+                      text: quoted.text,
+                      image: quoted.media[0] && url(thumbOf(quoted.media[0])),
+                    }
                   }
                   at={s.at ?? new Date()}
                 />

@@ -30,3 +30,24 @@ export const sentFor = <T extends { channelId: string }>(
   targets: T[],
   alike: (id: string) => boolean,
 ) => targets.find((t) => t.channelId === channelId) ?? targets.find((t) => alike(t.channelId))
+
+/** How a post that links to `quoted` looks on a channel, before it goes out there. */
+export function quoteOn(
+  channelId: string,
+  words: string,
+  quoted: {
+    id: string
+    targets: { channelId: string; status: string; remoteUrl: string | null; takedown: unknown }[]
+  },
+  alike: (id: string) => boolean,
+) {
+  const t = sentFor(channelId, quoted.targets, alike)
+  /** Null when it has none there, undefined when it is not out yet. */
+  const link = !t || t.takedown ? null : t.status === 'published' ? t.remoteUrl : undefined
+  return {
+    link,
+    // Not out yet, its link is not known: the post itself shows below the words.
+    words: withQuotes(words, (id) => (id === quoted.id ? (link ?? null) : undefined)),
+    shows: link !== null && quotedIn(words).includes(quoted.id),
+  }
+}

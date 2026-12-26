@@ -3,7 +3,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { cut } from '../../app/platforms/count'
-import { quotedIn, sentFor, withQuotes } from '../../app/quotes'
+import { quotedIn, quoteOn } from '../../app/quotes'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -688,23 +688,12 @@ function Editor({
     retry: false,
   }).data
   const looks = (id: string) => state.channels.find((c) => c.id === id)?.look
-  /** Its link on a channel: null when it has none there, undefined when it is not out yet. */
-  const linkOn = (c: { id: string; look: string }) => {
-    const t = quoted && sentFor(c.id, quoted.targets, (id) => looks(id) === c.look)
-    return !t || t.takedown ? null : t.status === 'published' ? t.remoteUrl : undefined
-  }
-  const unlinked = selC.filter((c) => linkOn(c) === null)
+  const quoting = (c: { id: string; look: string }, words: string) =>
+    quoted && quoteOn(c.id, words, quoted, (id) => looks(id) === c.look)
+  const unlinked = selC.filter((c) => quoting(c, '')?.link === null)
   const pvWords = pvC ? (newWords?.[pvC.id] ?? ov[pvC.id] ?? text) : ''
-  const pvParts = pvC
-    ? textFor(
-        pvC.threads,
-        // Shown below the words: its link is not known before it is out.
-        quoted
-          ? withQuotes(pvWords, (id) => (id === quotes ? (linkOn(pvC) ?? null) : undefined))
-          : pvWords,
-        pvGets.thread,
-      )
-    : []
+  const pvQuote = pvC && quoting(pvC, pvWords)
+  const pvParts = pvC ? textFor(pvC.threads, pvQuote?.words ?? pvWords, pvGets.thread) : []
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
   return (
     // A new post starts in its text; closing gives focus back to what opened it.
@@ -1337,7 +1326,7 @@ function Editor({
                   : null
               }
               quoted={
-                quoted && linkOn(pvC) !== null && quotedIn(pvWords).includes(quoted.id)
+                quoted && pvQuote?.shows
                   ? {
                       text: quoted.overrides[pvC.id] ?? quoted.text,
                       image: quoted.media[0] && url(thumbOf(quoted.media[0])),

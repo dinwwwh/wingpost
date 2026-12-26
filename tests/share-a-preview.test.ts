@@ -100,7 +100,7 @@ describe('sharing the preview of a post', () => {
     const [mine, other] = [await save('To show'), await save('Not to show')]
     const { link } = await c.ok('posts.share', { id: mine.id, on: true })
     const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
-    expect(seen).toMatchObject({ at: null, out: false, post: { text: 'To show' } })
+    expect(seen).toMatchObject({ at: null, out: false, channels: [{ words: 'To show' }] })
     expect(Object.keys(seen).toSorted()).toEqual(['at', 'channels', 'out', 'post', 'tz'])
     expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error/)
     const sig = keyOf(link).split('.')[1]
@@ -133,7 +133,7 @@ describe('sharing the preview of a post', () => {
     })
     await waitForPost(c, p.id, 'published')
     const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
-    expect(seen).toMatchObject({ out: true, post: { text: 'Weekly tip' } })
+    expect(seen).toMatchObject({ out: true, channels: [{ words: 'Weekly tip' }] })
     const next = (await c.ok('posts.list', { status: ['scheduled'] })).find(
       (x: any) => x.text === 'Weekly tip',
     )
@@ -151,5 +151,46 @@ describe('sharing the preview of a post', () => {
     await see(guest.getByText('It was planned for'))
     expect(await guest.locator('main').innerText()).not.toMatch(/fail|Bad/i)
     await guest.context().close()
+  })
+
+  test('a post that quotes one of yours shows that one below its words, never its address here', async () => {
+    const c = await ready()
+    const pic = await upload(c, photo(500, 300), 'boots.jpg', 'Red boots')
+    const plan = (post: object) =>
+      c.ok('posts.save', { scheduledAt: tomorrow(), action: 'schedule', ...post })
+    const first = await plan({
+      channels: ['x'],
+      text: 'Our boots are out',
+      media: [{ id: pic.id }],
+    })
+    const { id } = await plan({
+      channels: ['x', 'telegram'],
+      text: `Have you seen them? ${s.base}?post=${first.id}`,
+      scheduledAt: new Date(Date.now() + 2 * 864e5),
+    })
+    const { link } = await c.ok('posts.share', { id, on: true })
+    const guest = track(await (await browser.newContext()).newPage())
+    await guest.goto(link)
+    const on = (name: string) => guest.getByRole('region', { name })
+    const quoted = on('X').locator('.pvc')
+    await see(quoted, 'Our boots are out')
+    expect(
+      await quoted
+        .locator('img')
+        .evaluate((x: HTMLImageElement) => x.decode().then(() => x.naturalWidth)),
+    ).toBeGreaterThan(1)
+    // It does not go to Telegram, so its link is left out there.
+    await see(on('Telegram').getByText('Have you seen them?'))
+    expect(await on('Telegram').locator('.pvc').count()).toBe(0)
+    expect(await guest.locator('main').innerText()).not.toContain('?post=')
+
+    // Out, it is the link each reader gets.
+    await c.ok('posts.save', { ...first, media: [], action: 'now' })
+    const { targets } = await waitForPost(c, first.id, 'published')
+    await guest.reload()
+    await see(on('X').getByText('Have you seen them?'))
+    expect(await on('X').innerText()).toContain(targets[0].remoteUrl.slice(8, 30))
+    await guest.context().close()
+    expect(errors).toEqual([])
   })
 })
