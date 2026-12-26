@@ -19,6 +19,7 @@ import { MAX_ALT } from './platforms/count'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
+import * as calendarLink from './services/calendar-link'
 import * as channels from './services/channels'
 import * as feeds from './services/feeds'
 import * as groups from './services/groups'
@@ -372,6 +373,13 @@ const appRouter = {
     remove: full
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => feeds.remove(context.inst, context.actor, input.id)),
+  },
+
+  /** A link to the posts for the person's own calendar app. It is shown once, when it is made. */
+  calendarLink: {
+    get: full.handler(({ context }) => calendarLink.linked(context.inst)),
+    make: full.handler(({ context }) => calendarLink.make(context.inst, context.actor)),
+    off: full.handler(({ context }) => calendarLink.off(context.inst, context.actor)),
   },
 
   /** Saved texts: words to use again in posts and replies. */

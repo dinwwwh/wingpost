@@ -13,7 +13,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>Calendar and queue</h3>
-<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times (move a post up to send it sooner), and find any post by its words. See how your Instagram grid will look, and trade two posts' places. A post can repeat every day, week or month. A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. Pick a batch of photos and videos and each becomes a draft of its own. So does each new article on your blog, video on your YouTube channel or release of your GitHub project, with its picture for Instagram. It can also go out by itself.</p>
+<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times (move a post up to send it sooner), and find any post by its words. See how your Instagram grid will look, and trade two posts' places. A link shows your posts in Apple, Google or Outlook Calendar too. A post can repeat every day, week or month. A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. Pick a batch of photos and videos and each becomes a draft of its own. So does each new article on your blog, video on your YouTube channel or release of your GitHub project, with its picture for Instagram. It can also go out by itself.</p>
 <img src="docs/images/calendar.png" alt="A week of scheduled posts on the calendar">
 </td>
 </tr>
@@ -138,7 +138,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 - **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Discord or Slack in Settings › General. Both can also tell you of each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
-- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/assets/` and `/api/rpc/posts/shared`.
+- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/assets/` and `/api/rpc/posts/shared`, and for your calendar app, `/calendar/`.
 - **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
 
 ### The image
