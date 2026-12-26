@@ -767,7 +767,7 @@ export const ATTEMPTS = 8
  * post's own change: on a full disk or in a power cut it would else say Scheduled and never go out.
  * `atOnce`: not from the queue.
  */
-const queuePublish = (inst: Instance, id: string, at: Date, atOnce = false) =>
+export const queuePublish = (inst: Instance, id: string, at: Date, atOnce = false) =>
   inst.jobs.enqueue(
     'post.publish',
     { postId: id, atOnce },
@@ -965,9 +965,10 @@ export async function retry(inst: Instance, actor: Actor, id: string, unsure = t
 
 /**
  * Marks as out what a platform has after all, though its answer never came. Before a post is changed,
- * moved or tried again: else its new words would go out beside the old ones.
+ * moved or tried again: else its new words would go out beside the old ones. `waits`: nobody is
+ * waiting, so a slow platform gets its time.
  */
-export async function findLost(inst: Instance, id: string) {
+export async function findLost(inst: Instance, id: string, waits = false) {
   const post = row(inst, id)
   // One going out right now looks by itself.
   if (!post || post.status === 'publishing') return
@@ -999,7 +1000,7 @@ export async function findLost(inst: Instance, id: string) {
     }),
   )
   // A platform that is slow to answer holds up nobody.
-  await Promise.race([looks, Bun.sleep(10_000)])
+  await (waits ? looks : Promise.race([looks, Bun.sleep(10_000)]))
 }
 
 /**
