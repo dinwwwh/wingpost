@@ -497,6 +497,15 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
           : why,
         'CONFLICT',
       )
+    // Its options too: Zernio is asked for the post as it was sent.
+    const sentWith = OPTIONS.filter((k) => k !== 'repeat' && k !== 'repost')
+    if (
+      unsure &&
+      sentWith.some(
+        (k) => input[k] !== undefined && JSON.stringify(input[k]) !== JSON.stringify(post[k]),
+      )
+    )
+      throw refuse('')
     // The photos and videos of what is out: changed, the post would show what is not there.
     // Telegram can still send the text alone.
     const now = onChannel(

@@ -190,7 +190,7 @@ describe('problems sent to a chat', () => {
     await c.ok('push.saveHook', { url: NTFY })
     expect((await c.ok('state')).notified).toBe(true)
     up.clear()
-    up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {} }
+    up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {}, times: 1000 }
     await failAPost('A secret plan')
     await until(async () => (await c.ok('push.hook')).error)
     // Its next try waits until the new address is set, however slow this machine is.

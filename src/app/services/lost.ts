@@ -214,7 +214,10 @@ function takeOver(inst: Instance, replaced: string) {
         SET text = o.text, thread = o.thread, no_thread = o.no_thread, first_comment = o.first_comment, repost = o.repost,
           updated_at = o.updated_at
         FROM old.posts AS o
-        WHERE o.id = posts.id AND o.status = 'published' AND o.updated_at > posts.updated_at`)
+        WHERE o.id = posts.id AND o.updated_at > posts.updated_at
+          AND (o.status = 'published' OR o.id IN (
+            SELECT post_id FROM old.post_targets
+            WHERE remote_parts IS NOT NULL OR sending IS NOT NULL))`)
       db.run(`
         UPDATE post_targets AS t
         SET text_override = o.text_override, as_sent = o.as_sent

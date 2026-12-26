@@ -213,7 +213,7 @@ describe('a post is never sent twice', () => {
         up.fail[create] = { status: 0, body: null, lost: true, times: 1 }
         const { id } = (await save({ text: `Old ${words} ${what}`, action: 'now' })).data
         await until(async () => up.find((r) => r.path.endsWith(create)).length === 1)
-        up.fail[look] = { status: 503, body: { message: 'Down' } }
+        up.fail[look] = { status: 503, body: { message: 'Down' }, times: 1000 }
         await c.ok('settings.setQueuePaused', { paused: true })
         const post = await final(id, 'scheduled')
         const edit = await save({ ...post, media: [], text: `New ${words} ${what}`, action: 'now' })
@@ -237,7 +237,7 @@ describe('a post is never sent twice', () => {
   test('a post Mastodon got without saying so does not go out again when it is moved to another day', async () => {
     up.clear()
     up.fail['/api/v1/statuses'] = { status: 0, body: null, method: 'POST', lost: true, times: 1 }
-    up.fail['/api/v1/accounts/'] = { status: 503, body: {}, method: 'GET' }
+    up.fail['/api/v1/accounts/'] = { status: 503, body: {}, method: 'GET', times: 1000 }
     const post = { channels: ['mastodon'], text: 'Once is enough', action: 'now' }
     const { id } = await c.ok('posts.save', post)
     await until(async () => up.find((r) => r.path === '/api/v1/statuses').length === 1)
@@ -266,7 +266,7 @@ describe('a post is never sent twice', () => {
   test('a post Mastodon may have below 20 newer ones is not sent again on a guess', async () => {
     up.clear()
     up.fail['/api/v1/statuses'] = { status: 0, body: null, method: 'POST', lost: true, times: 1 }
-    up.fail['/api/v1/accounts/'] = { status: 503, body: {}, method: 'GET' }
+    up.fail['/api/v1/accounts/'] = { status: 503, body: {}, method: 'GET', times: 1000 }
     const post = { channels: ['mastodon'], text: 'Below many others', action: 'now' }
     const { id } = await c.ok('posts.save', post)
     await until(async () => up.find((r) => r.path === '/api/v1/statuses').length === 1)
@@ -332,6 +332,11 @@ describe('a post is never sent twice', () => {
     expect(failed.failReason).toContain('Not sure X got the post')
     await Bun.sleep(1500) // time for any automatic retry
     expect(tweets('Lost answer')).toHaveLength(1)
+    // Opened before that was known, and saved now: they see it first.
+    const edit = { id: p.id, channels: ['x'], text: 'Lost answer, better', action: 'now' }
+    expect(await c.err('posts.save', { ...edit, updatedAt: p.updatedAt })).toContain(
+      'This post changed since you opened it.',
+    )
     // Retry is the person saying "it is not there, send it".
     await c.ok('posts.retry', { id: p.id })
     await final(p.id, 'published')

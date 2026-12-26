@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
@@ -599,6 +599,7 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
 
 /** Called when the job gives up: the post shows as failed with the reason. */
 export function markFailed(inst: Instance, postId: string, reason: string) {
+  const maybeOut = and(eq(postTargets.postId, postId), isNotNull(postTargets.sending))
   inst.db.transaction((tx) => {
     tx.update(postTargets)
       .set({ status: 'failed' })
@@ -606,7 +607,13 @@ export function markFailed(inst: Instance, postId: string, reason: string) {
       .run()
     const r = tx
       .update(posts)
-      .set({ status: 'failed', failReason: reason })
+      .set({
+        status: 'failed',
+        failReason: reason,
+        // One that may be out is looked at before it is sent again: a composer opened before that
+        // was known is told the post changed.
+        ...(tx.select().from(postTargets).where(maybeOut).get() && { updatedAt: inst.now() }),
+      })
       .where(and(eq(posts.id, postId), ne(posts.status, 'published')))
       .returning({ id: posts.id })
       .get()
