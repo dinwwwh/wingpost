@@ -690,27 +690,33 @@ async function send(
       `The reply went out from the account ${name} had before: it moved to another account meanwhile.`,
       'CONFLICT',
     )
-  inst.db
-    .insert(inbox)
-    .values({
-      id: newId(),
-      channelId: id,
-      remoteId: r.id,
-      threadKey: key,
-      postId: target.postId,
-      postText: target.postText,
-      // Sent from the connected account, so it carries the account's name.
-      authorName: ch.accountName ?? general(inst).workspaceName,
-      text,
-      mine: true,
-      createdAt: inst.now(),
-      read: true,
-      // Answering a finished conversation keeps it finished, also one finished while this went out.
-      done:
-        inst.db.select({ done: inbox.done }).from(inbox).where(eq(inbox.id, target.id)).get()
-          ?.done ?? target.done,
-    })
-    .run()
+  try {
+    inst.db
+      .insert(inbox)
+      .values({
+        id: newId(),
+        channelId: id,
+        remoteId: r.id,
+        threadKey: key,
+        postId: target.postId,
+        postText: target.postText,
+        // Sent from the connected account, so it carries the account's name.
+        authorName: ch.accountName ?? general(inst).workspaceName,
+        text,
+        mine: true,
+        createdAt: inst.now(),
+        read: true,
+        // Answering a finished conversation keeps it finished, also one finished while this went out.
+        done:
+          inst.db.select({ done: inbox.done }).from(inbox).where(eq(inbox.id, target.id)).get()
+            ?.done ?? target.done,
+      })
+      .run()
+  } catch (e) {
+    // A full disk. Told only that nothing was saved, they would send it again.
+    inst.log.error('Could not keep a reply that went out', e)
+    throw new UserError('The reply went out, but could not be saved here. Do not send it again.')
+  }
   let sentTo = answered.get(inst)
   if (!sentTo) answered.set(inst, (sentTo = new Map()))
   sentTo.set(key, target.id)

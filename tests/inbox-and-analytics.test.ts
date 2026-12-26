@@ -3658,6 +3658,22 @@ describe('a channel that moves to another account while replies come and go', ()
     )
   })
 
+  test('a reply that went out but could not be saved here (the disk is full) says so', async () => {
+    up7.state.bskyNotifications = [note(4, 'Are you open on Sunday?')]
+    await c7.ok('inbox.sync')
+    const th = (await c7.ok('inbox.threads', {})).threads[0]
+    const db = serverDb(s7)
+    db.run("CREATE TRIGGER full BEFORE INSERT ON inbox BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+    try {
+      expect(await c7.err('inbox.reply', { key: th.key, text: 'From ten to four' })).toBe(
+        '400 The reply went out, but could not be saved here. Do not send it again.',
+      )
+    } finally {
+      db.run('DROP TRIGGER full')
+      db.close()
+    }
+  })
+
   test('a reply that went out as its channel was removed is still in Activity', async () => {
     const { id } = await c7.ok('channels.add', { platform: 'bluesky' })
     await as('me.bsky.social', id)
