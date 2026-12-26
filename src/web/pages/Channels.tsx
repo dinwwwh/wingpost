@@ -514,6 +514,7 @@ function Detail({
                   </ConfirmButton>
                 )}
               </div>
+              {c.connected && c.longer && <p className="muted small">{c.longer}</p>}
             </div>
           </div>
         </div>

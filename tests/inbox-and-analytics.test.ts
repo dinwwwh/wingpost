@@ -2602,6 +2602,51 @@ describe('Threads', () => {
     })
   })
 
+  test('an account you renamed is known by its new name, so your own answers are not news', async () => {
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Renamed', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const channel = async () => (await c.ok('state')).channels.find((x: any) => x.id === 'threads')
+    const day = async () => {
+      const db = serverDb(s)
+      db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
+      db.close()
+    }
+    try {
+      up.state.thName = 'new.name'
+      // A failing Inbox stays known, so its warning is not sent again every day.
+      up.fail[`v1.0/${id}/conversation`] = { status: 500, body: {}, times: 9 }
+      expect((await c.ok('inbox.sync')).failed).toHaveLength(1)
+      // A day Threads does not answer changes nothing.
+      up.fail['graph.threads.net/v1.0/me'] = { status: 500, body: {}, times: 1 }
+      up.clear()
+      await day()
+      await until(async () => up.find((x) => x.path === '/v1.0/me').length === 1)
+      expect(await channel()).toMatchObject({
+        status: 'ok',
+        account: { handle: '@me.threads' },
+        lastError: null,
+      })
+      await until(async () => {
+        await day()
+        return (await channel()).account.handle === '@new.name'
+      })
+      expect((await channel()).inboxError).toBeTruthy()
+      delete up.fail[`v1.0/${id}/conversation`]
+      up.state.thReplies[id] = [
+        {
+          id: 'own1',
+          text: 'Our own answer, by our new name',
+          username: 'me.threads',
+          timestamp: new Date().toISOString(),
+        },
+      ]
+      expect(await c.ok('inbox.sync')).toMatchObject({ added: 0, failed: [] })
+    } finally {
+      up.state.thName = 'me.threads'
+      await c.ok('channels.test', { id: 'threads' })
+    }
+  })
+
   test('a reply from a private Threads profile arrives with the others', async () => {
     const p = await c.ok('posts.save', { channels: ['threads'], text: 'Quiet one', action: 'now' })
     const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId

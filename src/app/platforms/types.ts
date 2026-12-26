@@ -487,6 +487,11 @@ export interface Platform {
   inboxEvery?: number
   /** Shown beside that setting, e.g. what each check costs. */
   inboxNote?: string
+  /**
+   * Set where reading the account costs money (X), so it is not read again every day: tells an
+   * account with the usual limit how to get a longer one.
+   */
+  longer?: string
   /** Each check costs money (X): wait longer between checks while no replies come in. */
   inboxBackoff?: boolean
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>
