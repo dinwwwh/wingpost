@@ -59,6 +59,8 @@ const storageInput = z.object({
   password: z.string().max(500).optional(),
 })
 
+const postIds = z.array(z.string()).min(1).max(1000)
+
 const oldTimes = z.array(z.object({ channel: z.string(), time: z.string() })).max(1000)
 
 const linkQuery = z.record(z.string(), z.string())
@@ -386,7 +388,7 @@ const appRouter = {
           /** Only posts to any of these channels (Show posts for: a group or one channel). */
           channels: z.array(z.string()).max(100).optional(),
           /** Only posts with all these words. */
-          q: z.string().max(100).optional(),
+          q: z.string().max(500).optional(),
           order: z.enum(['newest', 'next']).optional(),
           /** Default 1000, or no cap with both from and to. */
           limit: z.number().int().min(1).optional(),
@@ -411,7 +413,7 @@ const appRouter = {
       .input(
         z.object({
           channels: z.array(z.string()).max(100).optional(),
-          q: z.string().max(100).optional(),
+          q: z.string().max(500).optional(),
         }),
       )
       .handler(({ input, context }) => posts.counts(context.inst, input.channels, input.q)),
@@ -435,7 +437,7 @@ const appRouter = {
         posts.remove(context.inst, context.actor, input.id, input.byHand),
       ),
     removeDrafts: draft
-      .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
+      .input(z.object({ ids: postIds }))
       .handler(({ input, context }) => posts.removeDrafts(context.inst, context.actor, input.ids)),
     move: draft
       .input(z.object({ id: z.string(), at: z.date() }))
@@ -468,7 +470,7 @@ const appRouter = {
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => cancelRepost(context.inst, context.actor, input.id)),
     retryAll: write
-      .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
+      .input(z.object({ ids: postIds }))
       .handler(({ input, context }) => posts.retryAll(context.inst, context.actor, input.ids)),
     music: draft
       .input(z.object({ channel: z.string(), words: z.string().max(200) }))
@@ -498,8 +500,14 @@ const appRouter = {
     leaveOldTimes: write
       .input(oldTimes)
       .handler(({ input, context }) => posts.leaveOldTimes(context.inst, context.actor, input)),
+    replaceWords: write
+      .input(z.object({ ids: postIds, find: z.string().min(1).max(500), by: z.string().max(500) }))
+      .handler(({ input, context }) => posts.replaceWords(context.inst, context.actor, input)),
+    toDrafts: write
+      .input(z.object({ ids: postIds }))
+      .handler(({ input, context }) => posts.toDrafts(context.inst, context.actor, input.ids)),
     scheduleAll: write
-      .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
+      .input(z.object({ ids: postIds }))
       .handler(({ input, context }) => posts.scheduleAll(context.inst, context.actor, input.ids)),
     linkCard: draft
       .input(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }))

@@ -1874,6 +1874,10 @@ select.input:disabled {
   flex-wrap: wrap;
   padding: 0 0 20px;
 }
+.qby {
+  flex: 1 1 200px;
+  max-width: 420px;
+}
 /* On a phone, what does not fit beside the channels goes under them. */
 .qr-meta {
   flex-wrap: wrap;

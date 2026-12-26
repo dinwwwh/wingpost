@@ -164,10 +164,10 @@ export function Queue() {
       ].join(' '),
     )
   const scheduleAll = (ids: string[]) =>
-    act(api.posts.scheduleAll({ ids }), ({ scheduled, why }) =>
+    act(api.posts.scheduleAll({ ids }), ({ done, why }) =>
       [
-        scheduled ? `Scheduled ${plural(scheduled, 'post')}.` : 'No post is scheduled.',
-        ...(scheduled && state.queuePaused ? ['The queue is paused: resume it to publish.'] : []),
+        done ? `Scheduled ${plural(done, 'post')}.` : 'No post is scheduled.',
+        ...(done && state.queuePaused ? ['The queue is paused: resume it to publish.'] : []),
         ...why,
       ].join(' '),
     )
@@ -243,7 +243,7 @@ export function Queue() {
           }}
         />
       </div>
-      <Find value={words} onChange={setWords} what="posts" />
+      <Find value={words} onChange={setWords} what="posts" max={500} />
       {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
       <ReconnectBar />
       <DiskFullBar />
@@ -360,6 +360,9 @@ export function Queue() {
             </span>
           )}
         </div>
+      )}
+      {(filter === 'scheduled' || filter === 'draft') && find && canWrite && !!q.data?.length && (
+        <Found find={find} ids={q.data.map((p) => p.id)} draft={filter === 'draft'} />
       )}
       {days.map(([date, list]) => (
         <section key={date} className="qg">
@@ -496,6 +499,51 @@ function OpenTimes({ date, times, all }: { date: string; times?: OpenTime[]; all
           </button>
         )
       })}
+    </div>
+  )
+}
+
+/** What can be done to all the posts found: other words in the place of those looked for, or drafts. */
+function Found({ find, ids, draft }: { find: string; ids: string[]; draft: boolean }) {
+  const [by, setBy] = React.useState('')
+  const these = ids.length === 1 ? 'this post' : `these ${ids.length}`
+  const again = `Click again to change ${plural(ids.length, 'post')}`
+  const said = (done: string, r: { done: number; left: number; why: string[] }) =>
+    [
+      r.done && `${done} ${plural(r.done, 'post')}.`,
+      r.left && `${plural(r.left, 'post')} left as before. ${r.why[0]}`,
+      !r.done && !r.left && `No post has “${find}” just like that.`,
+    ]
+      .filter(Boolean)
+      .join(' ')
+  return (
+    <div className="qmore qretry">
+      <input
+        className="input qby"
+        value={by}
+        onChange={(e) => setBy(e.target.value)}
+        maxLength={500}
+        placeholder="Replace with"
+        aria-label={`Replace “${find}” with`}
+      />
+      <ConfirmButton
+        className="btn sm"
+        again={again}
+        onConfirm={() =>
+          void act(api.posts.replaceWords({ ids, find, by: by.trim() }), (r) => said('Changed', r))
+        }
+      >
+        {by.trim() ? `Replace in ${these}` : `Remove it from ${these}`}
+      </ConfirmButton>
+      {!draft && (
+        <ConfirmButton
+          className="ghost"
+          again={again}
+          onConfirm={() => void act(api.posts.toDrafts({ ids }), (r) => said('Made drafts of', r))}
+        >
+          Turn {these} into {ids.length === 1 ? 'a draft' : 'drafts'}
+        </ConfirmButton>
+      )}
     </div>
   )
 }
