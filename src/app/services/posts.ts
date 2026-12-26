@@ -1,21 +1,4 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  lte,
-  ne,
-  notInArray,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
@@ -23,18 +6,17 @@ import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
-import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { filesPerPart, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
-import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
-import { nextRepeat } from '../time'
+import { postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import * as labels from './labels'
 import * as lost from './lost'
+import { get, mediaOf, must, type PostDTO, type PostRow } from './post-list'
 import {
   mediaRows,
   NOT_IN_LIBRARY,
@@ -47,119 +29,10 @@ import {
   type SaveInput,
   someOut,
 } from './post-rules'
-import { queuePaused, tz } from './settings'
-import { laterTimes, minute, nextSlot } from './slots'
+import { minute, nextSlot } from './slots'
 import * as takedown from './takedown'
 
-type PostRow = typeof posts.$inferSelect
 type TargetRow = typeof postTargets.$inferSelect
-
-/** When a post sits on the calendar: published, else scheduled, else last edited (epoch ms). */
-const when = sql<number>`COALESCE(${posts.publishedAt}, ${posts.scheduledAt}, ${posts.updatedAt})`
-
-export type PostDTO = ReturnType<typeof toDTO>
-
-function toDTO(
-  p: PostRow,
-  targets: TargetRow[],
-  media: {
-    id: string
-    name: string
-    kind: string
-    alt: string
-    path: string
-    width: number | null
-    height: number | null
-    cover: number | null
-    coverPhoto: Date | null
-    ai: boolean
-    part: number
-    skip: string[]
-  }[],
-) {
-  const { saveKey: _, ...rest } = p
-  return {
-    ...rest,
-    channels: targets.map((t) => t.channelId),
-    targets: targets.map(({ postId: _p, remoteParts: _r, ...t }) => t),
-    /** Text written for one channel only, by channel id. */
-    overrides: Object.fromEntries(
-      targets.flatMap((t) => (t.textOverride === null ? [] : [[t.channelId, t.textOverride]])),
-    ) as Record<string, string>,
-    media,
-  }
-}
-
-/** The files on these posts in order, with the alt text written for the post, else the file's own. */
-export const mediaOf = (inst: Instance, ids: string[]) =>
-  inst.db
-    .select({
-      postId: postMedia.postId,
-      id: media.id,
-      name: media.name,
-      kind: media.kind,
-      mime: media.mime,
-      size: media.size,
-      width: media.width,
-      height: media.height,
-      seconds: media.seconds,
-      cover: media.cover,
-      coverPhoto: media.coverPhoto,
-      ai: media.ai,
-      part: postMedia.part,
-      skip: postMedia.skip,
-      alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`,
-      fileKey: media.fileKey,
-    })
-    .from(postMedia)
-    .innerJoin(media, eq(media.id, postMedia.mediaId))
-    .where(inArray(postMedia.postId, ids))
-    .orderBy(asc(postMedia.position))
-    .all()
-
-export function load(inst: Instance, rows: PostRow[]): PostDTO[] {
-  if (!rows.length) return []
-  // SQLite takes at most 32766 values in one query: a long calendar range loads in batches.
-  if (rows.length > 1000)
-    return Array.from({ length: Math.ceil(rows.length / 1000) }, (_, i) =>
-      load(inst, rows.slice(i * 1000, (i + 1) * 1000)),
-    ).flat()
-  const ids = rows.map((r) => r.id)
-  const targets = inst.db.select().from(postTargets).where(inArray(postTargets.postId, ids)).all()
-  const targetsOf = Map.groupBy(targets, (t) => t.postId)
-  const filesOf = Map.groupBy(mediaOf(inst, ids), (m) => m.postId)
-  return rows.map((r) =>
-    toDTO(
-      r,
-      targetsOf.get(r.id) ?? [],
-      (filesOf.get(r.id) ?? []).map(
-        ({ fileKey, id, name, kind, alt, width, height, cover, coverPhoto, ai, part, skip }) => ({
-          id,
-          name,
-          kind,
-          alt,
-          path: `media/${fileKey}`,
-          width,
-          height,
-          cover,
-          coverPhoto,
-          ai,
-          part,
-          skip,
-        }),
-      ),
-    ),
-  )
-}
-
-/** The post's row, or a "not found" error. */
-function must(inst: Instance, id: string) {
-  const r = row(inst, id)
-  if (!r) throw new UserError('Post not found', 'NOT_FOUND')
-  return r
-}
-
-export const get = (inst: Instance, id: string): PostDTO => load(inst, [must(inst, id)])[0]
 
 const busy = () => new UserError('This post is being published right now.', 'CONFLICT')
 const deleting = () => new UserError('This post is being deleted.', 'CONFLICT')
@@ -175,203 +48,6 @@ export function changeable(inst: Instance, scope: Scope, id: string, verb: strin
     throw new UserError(`Draft access can only ${verb} drafts.`, 'FORBIDDEN')
   return p
 }
-
-/** Posts that go to any of these channels. */
-const onChannels = (inst: Instance, ids: string[]) =>
-  inArray(
-    posts.id,
-    inst.db
-      .select({ id: postTargets.postId })
-      .from(postTargets)
-      .where(inArray(postTargets.channelId, ids)),
-  )
-
-/** Posts with every word of `q` in what they say on any channel, thread and first comment included, or in their labels. */
-const saying = (q: string | undefined) =>
-  q?.trim()
-    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, ${posts.labels}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})), ${q})`
-    : undefined
-
-export function list(
-  inst: Instance,
-  opts: {
-    q?: string
-    from?: Date
-    to?: Date
-    status?: PostStatus[]
-    channels?: string[]
-    label?: string
-    /** Only those that go out again and again. */
-    repeating?: boolean
-    /** Oldest first by default. 'next': posts still to come, soonest first, then the rest newest first. */
-    order?: 'newest' | 'next'
-    /** Default 1000, or no cap for a from-to range (the calendar's). */
-    limit?: number | 'all'
-    /**
-     * By id, those after this one: the export goes a page at a time, and a post edited meanwhile
-     * keeps its place ('' starts).
-     */
-    after?: string
-  } = {},
-): PostDTO[] {
-  const t = inst.now()
-  const where: (SQL | undefined)[] = []
-  if (opts.channels) where.push(onChannels(inst, opts.channels))
-  if (opts.label) where.push(labels.having(inst, opts.label))
-  where.push(saying(opts.q))
-  if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
-  if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
-  if (opts.status?.length) where.push(inArray(posts.status, opts.status))
-  if (opts.repeating) where.push(isNotNull(posts.repeat))
-  if (opts.after !== undefined) where.push(gt(posts.id, opts.after))
-  const q = inst.db
-    .select()
-    .from(posts)
-    .where(and(...where))
-    .orderBy(
-      ...(opts.after !== undefined
-        ? []
-        : opts.order === 'next'
-          ? [sql`${when} < ${+t}`, sql`case when ${when} >= ${+t} then ${when} end`, desc(when)]
-          : [opts.order === 'newest' ? desc(when) : asc(when)]),
-      // Posts at the same time always in the same order, so pages never overlap.
-      asc(posts.id),
-    )
-  const limit = opts.limit ?? (opts.from && opts.to ? 'all' : 1000)
-  return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
-}
-
-/** Posts that repeat and are not out, as they will be at each later time from `from` until `to`. */
-export function repeats(
-  inst: Instance,
-  { from, to, ...opts }: { from: Date; to: Date; channels?: string[]; label?: string },
-) {
-  const all = list(inst, {
-    ...opts,
-    repeating: true,
-    to,
-    status: ['scheduled', 'failed'],
-    limit: 'all',
-  })
-  return all.flatMap((p) =>
-    laterTimes(inst, p, from, to).map((scheduledAt) => ({
-      ...p,
-      status: 'scheduled' as const,
-      failReason: null,
-      scheduledAt,
-    })),
-  )
-}
-
-/** The post's next try is by `at`: not one waiting out a backoff or a rate limit. */
-const triesBy = (at: Date) =>
-  sql`exists (select 1 from ${jobs} where ${jobs.dedupeKey} = 'post:' || ${posts.id} and ${jobs.status} = 'pending' and ${jobs.runAt} <= ${+at})`
-
-/** True while a post is publishing or tries within a minute, so the screens on show look often. */
-export function publishingSoon(inst: Instance) {
-  // Being taken down counts too: the screens show how it goes.
-  const going = or(
-    eq(posts.status, 'publishing'),
-    and(
-      eq(posts.status, 'deleting'),
-      sql`exists (select 1 from ${postTargets} where ${postTargets.postId} = ${posts.id} and ${postTargets.takedown} = 'pending')`,
-    ),
-  )
-  // Nothing new starts while the queue is paused.
-  const due = and(eq(posts.status, 'scheduled'), triesBy(shift(inst.now(), 60_000)))
-  return !!inst.db
-    .select({ id: posts.id })
-    .from(posts)
-    .where(queuePaused(inst) ? going : or(going, due))
-    .limit(1)
-    .get()
-}
-
-/**
- * Wingpost was off for more than a day past a post's time `due`. The time the queue was paused
- * after it came due does not count (that was your call): a post held over a weekend goes on
- * resume. Sending it so late could do harm, so you decide. A restore pauses the queue too: a
- * post already late in the backup was late before that pause.
- */
-export function missed(inst: Instance, due: Date) {
-  const now = +inst.now()
-  const paused = inst.settings.get('queuePausedAt', 0)
-  // Still paused: as if resumed now.
-  const resumed = queuePaused(inst) ? now : inst.settings.get('queueResumedAt', 0)
-  let late = now - +due
-  // A resume saved while the clock ran ahead is not one.
-  if (paused <= resumed && resumed <= now) late -= Math.max(0, resumed - Math.max(paused, +due))
-  return late > MISSED_MS
-}
-const MISSED_MS = 24 * 3600_000
-
-/** Scheduled posts whose next try has come, the oldest first: they go out now (not held as missed). */
-export const overdue = (inst: Instance) =>
-  inst.db
-    .select({ id: posts.id, text: posts.text, at: jobs.runAt, job: jobs.payload })
-    .from(posts)
-    .innerJoin(jobs, eq(jobs.dedupeKey, sql`'post:' || ${posts.id}`))
-    .where(
-      and(eq(posts.status, 'scheduled'), eq(jobs.status, 'pending'), lte(jobs.runAt, inst.now())),
-    )
-    .orderBy(jobs.runAt)
-    .all()
-    .filter((j) => !missed(inst, j.at))
-
-/** Scheduled posts still to go out on a channel. */
-export const scheduledOn = (inst: Instance, channelId: string) =>
-  inst.db
-    .select({ n: sql<number>`count(*)` })
-    .from(postTargets)
-    .innerJoin(posts, eq(posts.id, postTargets.postId))
-    .where(
-      and(
-        eq(postTargets.channelId, channelId),
-        eq(postTargets.status, 'pending'),
-        eq(posts.status, 'scheduled'),
-      ),
-    )
-    .get()!.n
-
-/** Posts by status; only those going to these channels, with this label or with these words, when given. */
-export function counts(
-  inst: Instance,
-  { channels, label, q }: { channels?: string[]; label?: string; q?: string } = {},
-) {
-  const rows = inst.db
-    .select({ status: posts.status, n: sql<number>`count(*)` })
-    .from(posts)
-    .where(
-      and(
-        channels && onChannels(inst, channels),
-        label ? labels.having(inst, label) : undefined,
-        saying(q),
-      ),
-    )
-    .groupBy(posts.status)
-    .all()
-  const c: Record<PostStatus, number> = {
-    draft: 0,
-    scheduled: 0,
-    publishing: 0,
-    published: 0,
-    failed: 0,
-    deleting: 0,
-  }
-  for (const r of rows) c[r.status] = r.n
-  return c
-}
-
-/** Drafts with no time yet: they are on no day of the calendar. */
-export const undated = (inst: Instance) =>
-  inst.db
-    .select({ n: sql<number>`count(*)` })
-    .from(posts)
-    .where(and(eq(posts.status, 'draft'), isNull(posts.scheduledAt)))
-    .get()!.n
-
-/** In SQL over post_targets joined with posts: the text a channel got (its own version, else the post's). */
-export const channelText = sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`
 
 const CHANGED = '|changed'
 /** The key of a post changed without one (by an agent): the composer's save sent again finds it changed. */
@@ -786,86 +462,6 @@ export const queuePublish = (inst: Instance, id: string, at: Date, atOnce = fals
     { postId: id, atOnce },
     { runAt: at, dedupeKey: `post:${id}`, maxAttempts: ATTEMPTS },
   )
-
-/** When a post that repeats goes out again: its next time still to come. */
-const againAt = (inst: Instance, p: PostRow) =>
-  p.repeat &&
-  nextRepeat(p.repeatFrom ?? p.scheduledAt ?? inst.now(), p.repeat, tz(inst), inst.now())
-
-/**
- * A post that repeats failed. It goes on repeating, so once it is mended all later ones are too.
- * Not mended by its next time, a copy of it goes out then.
- */
-export function repeatFailed(inst: Instance, id: string) {
-  const at = againAt(inst, must(inst, id))
-  if (at)
-    inst.jobs.enqueue(
-      'post.repeat',
-      { postId: id, at: +at },
-      { runAt: at, dedupeKey: `repeat:${id}` },
-    )
-}
-export function repeatDue(inst: Instance, id: string, at: Date) {
-  // Published: a restore found that it went out after all.
-  if (['failed', 'published'].includes(row(inst, id)?.status ?? '')) repeatLater(inst, id, at)
-}
-
-/**
- * A post that repeats is out: a copy of it, scheduled for the next time still to come, repeats
- * from now on. So one post waits at a time, and an edit counts for all after it.
- */
-export function repeatLater(inst: Instance, id: string, due?: Date) {
-  const { repeat, ...p } = must(inst, id)
-  if (!repeat) return
-  const t = inst.now()
-  const at = due ?? againAt(inst, { ...p, repeat })
-  const on = inst.db
-    .select()
-    .from(postTargets)
-    .where(eq(postTargets.postId, id))
-    .all()
-    .filter((tg) => channels.exists(inst, tg.channelId))
-  if (!at || !on.length) return
-  const files = inst.db.select().from(postMedia).where(eq(postMedia.postId, id)).all()
-  const postId = newId()
-  inst.db.transaction((tx) => {
-    tx.insert(posts)
-      .values({
-        ...p,
-        id: postId,
-        status: 'scheduled',
-        repeat,
-        repeatFrom: null,
-        sharedAt: null,
-        scheduledAt: at,
-        publishedAt: null,
-        failReason: null,
-        attempts: 0,
-        lastTryAt: null,
-        saveKey: null,
-        createdAt: t,
-        updatedAt: t,
-      })
-      .run()
-    tx.insert(postTargets)
-      .values(
-        on.map(({ channelId, textOverride: own, asSent }) => ({
-          postId,
-          channelId,
-          textOverride: asSent ? null : own,
-        })),
-      )
-      .run()
-    if (files.length)
-      tx.insert(postMedia)
-        .values(files.map((m) => ({ ...m, postId })))
-        .run()
-    // A change saved in a composer opened before is refused: it would make this one repeat too.
-    tx.update(posts).set({ repeat: null, updatedAt: t }).where(eq(posts.id, id)).run()
-    queuePublish(inst, postId, at)
-  })
-  auditPost(inst, null, 'post.repeat', get(inst, postId))
-}
 
 /**
  * Deletes a post for `actor` and logs it. Draft access keeps to drafts. A post out somewhere is

@@ -33,6 +33,7 @@ import * as media from './services/media'
 import * as music from './services/music'
 import * as outside from './services/outside'
 import * as people from './services/people'
+import * as postList from './services/post-list'
 import * as rules from './services/post-rules'
 import * as posts from './services/posts'
 import * as hook from './services/problem-hook'
@@ -73,7 +74,7 @@ const linkQuery = z.record(z.string(), z.string())
 
 const appRouter = {
   state: read.handler(({ context: { inst, actor } }) => {
-    const c = posts.counts(inst)
+    const c = postList.counts(inst)
     const failing = allows(actor.scope, 'full') ? backup.status(inst) : null
     return {
       version: BRAND.version,
@@ -86,11 +87,11 @@ const appRouter = {
       setupDone: settings.setupDone(inst),
       queuePaused: settings.queuePaused(inst),
       /** Posts that came due while it is paused. */
-      held: settings.queuePaused(inst) ? posts.overdue(inst).length : 0,
+      held: settings.queuePaused(inst) ? postList.overdue(inst).length : 0,
       diskFull: inst.diskFull,
       counts: c,
-      undated: posts.undated(inst),
-      publishingSoon: posts.publishingSoon(inst),
+      undated: postList.undated(inst),
+      publishingSoon: postList.publishingSoon(inst),
       unread: inbox.unreadCount(inst),
       // For Full sessions, who can fix it: backups set up and the last try failed, with when the
       // last good one was (null if none yet).
@@ -200,7 +201,7 @@ const appRouter = {
           inst.audit.add(actor, 'queue.pause', paused ? 'Paused the queue' : 'Resumed the queue')
         }
         // Posts that came due while paused go out at once: say how many.
-        return { paused, moved, due: paused ? 0 : posts.overdue(inst).length }
+        return { paused, moved, due: paused ? 0 : postList.overdue(inst).length }
       }),
   },
 
@@ -250,7 +251,10 @@ const appRouter = {
           )
         await lookAhead(context.inst, false)
         // Turned off, its scheduled posts won't go out there: say how many.
-        return { ...ch, scheduled: input.enabled ? 0 : posts.scheduledOn(context.inst, input.id) }
+        return {
+          ...ch,
+          scheduled: input.enabled ? 0 : postList.scheduledOn(context.inst, input.id),
+        }
       }),
     saveKeys: full
       .input(z.object({ id: z.string(), keys: z.record(z.string(), z.string().max(4000)) }))
@@ -318,7 +322,7 @@ const appRouter = {
       const name = channels.nameOf(context.inst, input.id)
       const ch = channels.disconnect(context.inst, input.id)
       context.inst.audit.add(context.actor, 'channel.disconnect', `Disconnected ${name}`, input.id)
-      return { ...ch, scheduled: posts.scheduledOn(context.inst, input.id) }
+      return { ...ch, scheduled: postList.scheduledOn(context.inst, input.id) }
     }),
     setInboxEvery: full
       .input(z.object({ id: z.string(), minutes: z.number().int() }))
@@ -420,7 +424,7 @@ const appRouter = {
           limit: z.number().int().min(1).optional(),
         }),
       )
-      .handler(({ input, context }) => posts.list(context.inst, input)),
+      .handler(({ input, context }) => postList.list(context.inst, input)),
     /** The posts of the calendar's days. One that repeats is on each of its later times too. */
     calendar: read
       .input(
@@ -432,8 +436,8 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => [
-        ...posts.list(context.inst, input).map((p) => ({ ...p, again: false })),
-        ...posts.repeats(context.inst, input).map((p) => ({ ...p, again: true })),
+        ...postList.list(context.inst, input).map((p) => ({ ...p, again: false })),
+        ...postList.repeats(context.inst, input).map((p) => ({ ...p, again: true })),
       ]),
     /** Posts by status to any of these channels, with these words (`state` has the counts for all). */
     counts: read
@@ -444,10 +448,10 @@ const appRouter = {
           q: z.string().max(500).optional(),
         }),
       )
-      .handler(({ input, context }) => posts.counts(context.inst, input)),
+      .handler(({ input, context }) => postList.counts(context.inst, input)),
     get: read
       .input(z.object({ id: z.string() }))
-      .handler(({ input, context }) => posts.get(context.inst, input.id)),
+      .handler(({ input, context }) => postList.get(context.inst, input.id)),
     save: draft.input(rules.saveInput).handler(async ({ input, context }) => {
       if (input.id) await posts.findLost(context.inst, input.id)
       return {

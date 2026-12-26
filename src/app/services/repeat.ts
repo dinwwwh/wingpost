@@ -1,0 +1,92 @@
+import { eq } from 'drizzle-orm'
+
+import { newId } from '../../core/auth/tokens'
+import type { Instance } from '../../core/instance'
+import { postMedia, posts, postTargets } from '../schema'
+import { nextRepeat } from '../time'
+import { auditPost } from './audit'
+import * as channels from './channels'
+import { get, must, type PostRow } from './post-list'
+import { row } from './post-rules'
+import { queuePublish } from './posts'
+import { tz } from './settings'
+
+/** When a post that repeats goes out again: its next time still to come. */
+const againAt = (inst: Instance, p: PostRow) =>
+  p.repeat &&
+  nextRepeat(p.repeatFrom ?? p.scheduledAt ?? inst.now(), p.repeat, tz(inst), inst.now())
+
+/**
+ * A post that repeats failed. It goes on repeating, so once it is mended all later ones are too.
+ * Not mended by its next time, a copy of it goes out then.
+ */
+export function repeatFailed(inst: Instance, id: string) {
+  const at = againAt(inst, must(inst, id))
+  if (at)
+    inst.jobs.enqueue(
+      'post.repeat',
+      { postId: id, at: +at },
+      { runAt: at, dedupeKey: `repeat:${id}` },
+    )
+}
+export function repeatDue(inst: Instance, id: string, at: Date) {
+  // Published: a restore found that it went out after all.
+  if (['failed', 'published'].includes(row(inst, id)?.status ?? '')) repeatLater(inst, id, at)
+}
+
+/**
+ * A post that repeats is out: a copy of it, scheduled for the next time still to come, repeats
+ * from now on. So one post waits at a time, and an edit counts for all after it.
+ */
+export function repeatLater(inst: Instance, id: string, due?: Date) {
+  const { repeat, ...p } = must(inst, id)
+  if (!repeat) return
+  const t = inst.now()
+  const at = due ?? againAt(inst, { ...p, repeat })
+  const on = inst.db
+    .select()
+    .from(postTargets)
+    .where(eq(postTargets.postId, id))
+    .all()
+    .filter((tg) => channels.exists(inst, tg.channelId))
+  if (!at || !on.length) return
+  const files = inst.db.select().from(postMedia).where(eq(postMedia.postId, id)).all()
+  const postId = newId()
+  inst.db.transaction((tx) => {
+    tx.insert(posts)
+      .values({
+        ...p,
+        id: postId,
+        status: 'scheduled',
+        repeat,
+        repeatFrom: null,
+        sharedAt: null,
+        scheduledAt: at,
+        publishedAt: null,
+        failReason: null,
+        attempts: 0,
+        lastTryAt: null,
+        saveKey: null,
+        createdAt: t,
+        updatedAt: t,
+      })
+      .run()
+    tx.insert(postTargets)
+      .values(
+        on.map(({ channelId, textOverride: own, asSent }) => ({
+          postId,
+          channelId,
+          textOverride: asSent ? null : own,
+        })),
+      )
+      .run()
+    if (files.length)
+      tx.insert(postMedia)
+        .values(files.map((m) => ({ ...m, postId })))
+        .run()
+    // A change saved in a composer opened before is refused: it would make this one repeat too.
+    tx.update(posts).set({ repeat: null, updatedAt: t }).where(eq(posts.id, id)).run()
+    queuePublish(inst, postId, at)
+  })
+  auditPost(inst, null, 'post.repeat', get(inst, postId))
+}

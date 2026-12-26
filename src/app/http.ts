@@ -19,7 +19,7 @@ import * as mcp from './services/mcp'
 import { signInAt, signInRoute } from './services/mcp-sign-in'
 import * as media from './services/media'
 import { listen } from './services/music'
-import * as posts from './services/posts'
+import * as postList from './services/post-list'
 import * as profile from './services/profile'
 import { general } from './services/settings'
 
@@ -347,7 +347,7 @@ export async function exportAll(inst: Instance) {
     parts.push(enc.encode('\n  ]'))
   }
   await list('posts', (last?: { id: string }) =>
-    posts.list(inst, { limit: PAGE, after: last?.id ?? '' }),
+    postList.list(inst, { limit: PAGE, after: last?.id ?? '' }),
   )
   await list('inbox', (last?: { id: string; threadKey: string; createdAt: Date }) =>
     inst.db

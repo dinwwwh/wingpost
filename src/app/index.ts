@@ -10,7 +10,6 @@ import { lookAgain } from './services/look-again'
 import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
-import { repeatDue } from './services/posts'
 import {
   failedOn,
   markFailed,
@@ -19,6 +18,7 @@ import {
   tellHeld,
 } from './services/publisher'
 import * as push from './services/push'
+import { repeatDue } from './services/repeat'
 import { repost, repostFailed, type ToRepost } from './services/repost'
 import { queuePaused, setQueuePaused } from './services/settings'
 import * as takedown from './services/takedown'

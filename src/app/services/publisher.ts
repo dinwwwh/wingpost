@@ -33,17 +33,10 @@ import {
   postOn,
 } from './lost'
 import * as media from './media'
+import { counts, get as getPost, mediaOf, missed, overdue } from './post-list'
 import { missingFile, quoting, row as postRow, shownAs } from './post-rules'
-import {
-  counts,
-  get as getPost,
-  mediaOf,
-  missed,
-  overdue,
-  repeatFailed,
-  repeatLater,
-} from './posts'
 import { notify } from './push'
+import { repeatFailed, repeatLater } from './repeat'
 import { repostLater } from './repost'
 import { general, queuePaused, tz } from './settings'
 import { isLive } from './takedown'

@@ -12,7 +12,7 @@ import { addDays, fromZoned, zoned } from '../time'
 import { readFailed, resting } from './background'
 import * as channels from './channels'
 import * as fans from './followers'
-import { channelText, get } from './posts'
+import { channelText, get } from './post-list'
 import { general, tz } from './settings'
 
 /**

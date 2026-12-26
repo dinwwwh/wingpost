@@ -9,8 +9,8 @@ import { posts } from '../schema'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { isSignature, publicPath, signature } from './media'
+import * as postList from './post-list'
 import { row } from './post-rules'
-import * as all from './posts'
 import { general, tz } from './settings'
 
 const words = (id: string, since: Date) => `post|${id}|${+since}`
@@ -20,7 +20,7 @@ const words = (id: string, since: Date) => `post|${id}|${+since}`
  * on again, it is another link.
  */
 export function share(inst: Instance, actor: Actor, id: string, on: boolean) {
-  const p = all.get(inst, id)
+  const p = postList.get(inst, id)
   const since = on ? (p.sharedAt ?? inst.now()) : null
   if (on === !p.sharedAt) {
     // Not a change to the post: a composer that has it open can still save.
@@ -58,7 +58,7 @@ export function shared(inst: Instance, key: string) {
   const since = row(inst, id)?.sharedAt
   if (!since || !isSignature(inst, words(id, since), sig))
     throw new UserError('This link does not work any more.', 'NOT_FOUND')
-  const p = all.get(inst, id)
+  const p = postList.get(inst, id)
   const { text, thread, noThread, overrides, firstComment, story, carousel, poll } = p
   const { collaborators, tags, music, topic, warning } = p
   const list = channels.summaries(inst)
@@ -70,7 +70,7 @@ export function shared(inst: Instance, key: string) {
   // A post of yours that it links to, until it has the link of each channel.
   const about =
     p.status === 'published' ? [] : [text, ...Object.values(overrides)].flatMap(quotedIn)
-  const quoted = about[0] && row(inst, about[0]) ? all.get(inst, about[0]) : null
+  const quoted = about[0] && row(inst, about[0]) ? postList.get(inst, about[0]) : null
   return {
     tz: tz(inst),
     /** When it went out, or will. Null: not planned yet. */

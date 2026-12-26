@@ -15,6 +15,7 @@ import * as inbox from './inbox'
 import * as labels from './labels'
 import * as media from './media'
 import * as music from './music'
+import * as postList from './post-list'
 import * as rules from './post-rules'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
@@ -274,10 +275,10 @@ const toSave = (
   }
 }
 
-const idsOn = (p: posts.PostDTO, part: number) =>
+const idsOn = (p: postList.PostDTO, part: number) =>
   p.media.filter((m) => m.part === part).map((m) => m.id)
 
-const fromPost = (p: posts.PostDTO): PostArgs => ({
+const fromPost = (p: postList.PostDTO): PostArgs => ({
   channels: p.channels,
   text: p.text,
   overrides: p.overrides,
@@ -306,11 +307,11 @@ const filled = <T extends object>(o: T): Partial<T> =>
     ),
   ) as Partial<T>
 
-const notesOf = (p: posts.PostDTO) =>
+const notesOf = (p: postList.PostDTO) =>
   p.targets.flatMap((t) => (t.status === 'published' && !t.takedown && t.error) || [])
 
 /** Where a post being deleted stands on each channel: pending, done, hand, failed or manual. */
-const takedownOf = (p: posts.PostDTO) =>
+const takedownOf = (p: postList.PostDTO) =>
   p.targets.map((t) => ({
     channel: t.channelId,
     takedown: t.takedown,
@@ -319,7 +320,7 @@ const takedownOf = (p: posts.PostDTO) =>
   }))
 
 // Dates go out as ISO strings through JSON.
-const slim = (p: posts.PostDTO) => ({
+const slim = (p: postList.PostDTO) => ({
   id: p.id,
   status: p.status,
   channels: p.channels,
@@ -361,10 +362,10 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
   if (input.id) {
     await posts.findLost(inst, input.id)
     // That takes a moment: what someone saved meanwhile is not written over.
-    if (+posts.get(inst, input.id).updatedAt !== +input.updatedAt!) throw changedSince()
+    if (+postList.get(inst, input.id).updatedAt !== +input.updatedAt!) throw changedSince()
   }
   const made = !input.id && posts.byKey(inst, input.key)
-  return slim(made ? posts.get(inst, made.id) : posts.save(inst, actor, input))
+  return slim(made ? postList.get(inst, made.id) : posts.save(inst, actor, input))
 }
 
 /** A post set to go out, saying so when the queue is paused: it waits until resumed. */
@@ -533,7 +534,7 @@ const ALL: Tool[] = [
     }),
     run: (inst, { group, from, to, status, ...a }) => {
       const limit = a.limit ?? 50
-      const list = posts.list(inst, {
+      const list = postList.list(inst, {
         ...a,
         // A post going out right now is still to come, as the app's Scheduled list shows it.
         status: status?.includes('scheduled') ? [...status, 'publishing'] : status,
@@ -580,7 +581,7 @@ const ALL: Tool[] = [
       })
       // `next`: there are older conversations; ask again with it as `after`.
       const files = Map.groupBy(
-        posts.mediaOf(
+        postList.mediaOf(
           inst,
           r.threads.flatMap((t) => t.postId ?? []),
         ),
@@ -762,7 +763,7 @@ const ALL: Tool[] = [
     }),
     run: async (inst, a, actor) => {
       const { failed } = await reword(inst, actor, a)
-      return { ...slim(posts.get(inst, a.id)), ...(failed.length && { failed }) }
+      return { ...slim(postList.get(inst, a.id)), ...(failed.length && { failed }) }
     },
   },
   {
@@ -785,7 +786,7 @@ const ALL: Tool[] = [
       return {
         ...r,
         note: 'Being taken down on its channels; it is deleted once that is done. list_posts shows how each channel is doing.',
-        takedown: takedownOf(posts.get(inst, a.id)),
+        takedown: takedownOf(postList.get(inst, a.id)),
       }
     },
   },
@@ -935,7 +936,7 @@ const ALL: Tool[] = [
     scope: 'read',
     input: z.strictObject({ id: z.string().describe('Post id from list_posts') }),
     run: async (inst, a) => {
-      const { poll, targets } = posts.get(inst, a.id)
+      const { poll, targets } = postList.get(inst, a.id)
       if (!poll) throw new UserError('This post has no poll.')
       const out = targets.filter((t) => t.status === 'published')
       const one = async (channel: string) => {
