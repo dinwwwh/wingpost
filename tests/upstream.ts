@@ -1216,7 +1216,9 @@ export function startUpstream() {
               })
             : outside
         if (p.endsWith('/reblog')) {
-          state.reposts.add(`mastodon ${p.split('/')[4]}`)
+          const post = `mastodon ${p.split('/')[4]}`
+          // As GoToSocial: asked twice, it boosts twice.
+          state.reposts.add(state.reposts.has(post) ? `${post} again` : post)
           return json({ id: 'boost', reblog: { id: p.split('/')[4] } })
         }
         if (/^\/api\/v1\/statuses\/\w+\/(un)?favourite$/.test(p))
@@ -1231,6 +1233,7 @@ export function startUpstream() {
             id: one[1],
             favourites_count: 1,
             reblogs_count: 0,
+            reblogged: state.reposts.has(`mastodon ${one[1]}`),
             replies_count: 0,
             // Its author lets everyone quote it, but for one.
             quote_approval: { current_user: one[1] === '13' ? 'denied' : 'automatic' },

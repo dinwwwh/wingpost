@@ -39,7 +39,7 @@ function due(inst: Instance, { postId, channelId }: ToRepost) {
   return { post: found.posts, remoteId, r }
 }
 
-/** Reposts it. Done twice (its answer was lost), it still shows once: no platform makes a second. */
+/** Reposts it. Asked twice (its answer was lost), it is still one repost: each platform sees to that. */
 export async function repost(inst: Instance, to: ToRepost) {
   const d = due(inst, to)
   if (!d) return

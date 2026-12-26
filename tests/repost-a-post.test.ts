@@ -66,7 +66,8 @@ describe('reposting a post later', () => {
     expect(waiting(p.id)).toEqual([24, 24, 24, 24, 24])
     expect(up.state.reposts.size).toBe(0)
     // Its answer is lost: asked again, it is still one repost.
-    up.fail['/retweets'] = { status: 502, body: {}, times: 1, done: true }
+    for (const call of ['/retweets', '/reblog'])
+      up.fail[call] = { status: 502, body: {}, times: 1, done: true }
     later(p.id)
     await until(async () => (await log('Reposted “Worth seeing twice”')).length === 5)
     const ids = p.targets
@@ -84,7 +85,9 @@ describe('reposting a post later', () => {
     up.fail['/retweets'] = { status: 404, body: {}, times: 1 }
     later(p.id)
     await until(async () => (await log('Could not repost “Not twice”. Mastodon')).length === 1)
-    expect((await log('Could not repost'))[0]).toContain('Validation failed')
+    await until(async () => waiting(p.id).length === 0)
+    // Deleted on X itself: nothing to say.
+    expect(await log('repost “Not twice”')).toEqual([expect.stringContaining('Validation failed')])
     const gone = await send({ channels: ['threads'], text: 'Soon gone', repost: 168 })
     expect(waiting(gone.id)).toEqual([168])
     await c.ok('posts.remove', { id: gone.id })
@@ -92,6 +95,31 @@ describe('reposting a post later', () => {
     await until(async () => waiting(gone.id).length === 0)
     expect(await log('repost “Soon gone”')).toEqual([])
     expect(up.state.reposts.size).toBe(0)
+  })
+
+  test('it waits as long as the platform says, and says when the account needs a new sign-in', async () => {
+    const c = await ready()
+    up.state.reposts.clear()
+    const p = await send({ channels: ['mastodon', 'x'], text: 'Busy hour', repost: 8 })
+    // Turned off meanwhile: nothing goes out there.
+    await c.ok('channels.setEnabled', { id: 'x', enabled: false })
+    const reset = new Date(Date.now() + 5 * 3600_000).toISOString()
+    up.fail['/reblog'] = {
+      status: 429,
+      body: { error: 'Too many requests' },
+      headers: { 'x-ratelimit-reset': reset },
+      times: 1,
+    }
+    later(p.id)
+    await until(async () => waiting(p.id)[0] === 5)
+    up.fail['/reblog'] = { status: 401, body: { error: 'The access token was revoked' }, times: 1 }
+    later(p.id)
+    await until(async () => (await log('Could not repost “Busy hour”. Mastodon')).length === 1)
+    const { channels } = await c.ok('state')
+    expect(channels.find((x: any) => x.id === 'mastodon').status).toBe('expired')
+    expect(up.state.reposts.size).toBe(0)
+    await c.ok('channels.setEnabled', { id: 'x', enabled: true })
+    await c.ok('channels.test', { id: 'mastodon' })
   })
 
   test('while the queue is paused, a repost waits', async () => {
