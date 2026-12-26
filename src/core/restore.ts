@@ -17,7 +17,7 @@ import { Decrypter } from 'age-encryption'
 import { BRAND } from '../brand'
 import type { Actor } from './auth/provider'
 import { explain, PASSWORD, remote, savedPassword, SECRET, stillSignedIn } from './backup'
-import { openDatabase } from './db'
+import { isSound, openDatabase } from './db'
 import { errMsg, UserError } from './errors'
 import { shellArg } from './files'
 import type { Instance } from './instance'
@@ -190,9 +190,7 @@ function inspect(file: string, known: string[], readonly = false) {
     const ours = db
       .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_migrations'")
       .get()
-    const ok =
-      ours &&
-      db.query<{ quick_check: string }, []>('PRAGMA quick_check').get()?.quick_check === 'ok'
+    const ok = ours && isSound(db)
     if (!ok) return { sound: false, newer: [] }
     const ids = db.query<{ id: string }, []>('SELECT id FROM _migrations').all()
     return { sound: true, newer: ids.map((r) => r.id).filter((id) => !known.includes(id)) }

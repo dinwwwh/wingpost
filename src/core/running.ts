@@ -94,7 +94,7 @@ export function diskFull(dir: string, e: any): UserError | null {
   if (!full && code.startsWith('SQLITE_IOERR'))
     try {
       const fs = statfsSync(dir)
-      full = fs.bavail * fs.bsize < 1024 * 1024
+      full = fs.bavail * fs.bsize < MB
     } catch {}
   return full
     ? new UserError(`The disk holding ${dir} is full. Free some space, then try again.`)
@@ -103,12 +103,19 @@ export function diskFull(dir: string, e: any): UserError | null {
 
 const MB = 1024 * 1024
 
-/** Whether the disk has room for what the app saves while it works. */
-export function hasRoom(dir: string): boolean {
+/** The bytes left on the disk that holds `dir`, or null where it does not say. */
+export function freeOn(dir: string): number | null {
   try {
     const fs = statfsSync(dir)
-    if (fs.bavail * fs.bsize > 20 * MB) return true
-  } catch {}
+    return fs.bavail * fs.bsize || null
+  } catch {
+    return null
+  }
+}
+
+/** Whether the disk has room for what the app saves while it works. */
+export function hasRoom(dir: string): boolean {
+  if ((freeOn(dir) ?? 0) > 20 * MB) return true
   // Nearly full, or it only looks so (some disks do not say, and root may use a reserve): try.
   const file = join(dir, '.room')
   try {

@@ -30,6 +30,17 @@ export function openDatabase(file: string): Database {
   return db
 }
 
+/** Whether every page of the database can still be read (a failing disk damages some first). */
+export function isSound(db: Database): boolean {
+  try {
+    const r = db.query<{ quick_check: string }, []>('PRAGMA quick_check(1)').get()
+    return r?.quick_check === 'ok'
+  } catch (e: any) {
+    if (!/^SQLITE_(CORRUPT|NOTADB)/.test(e?.code ?? '')) throw e
+    return false
+  }
+}
+
 const applied = (db: Database) => {
   db.exec(
     'CREATE TABLE IF NOT EXISTS _migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)',

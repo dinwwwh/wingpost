@@ -1,5 +1,6 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createECDH, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -23,6 +24,7 @@ import {
   listFiles,
   mcpClient,
   memoryRise,
+  phoneKeys,
   photo,
   pty,
   runCli,
@@ -703,20 +705,15 @@ describe('backups', () => {
     void s3.stop()
   })
 
-  test('a failing automatic backup tells your phone, once while it keeps failing', async () => {
+  test('a failing automatic backup tells your phone, and again each week while it keeps failing', async () => {
     // Twice: the first failure notifies; after a failed "Back up now", the automatic one does not.
     for (const failedBefore of [false, true]) {
       const up = startUpstream()
       const s3 = startS3()
       const s = await startServer({ upstream: up.url, env: { WINGPOST_FIRST_RUN_MS: '4000' } })
       const c = await signIn(s, 'full', 'Owner')
-      await c.ok('push.subscribe', {
-        endpoint: 'https://push.example/phone',
-        keys: {
-          p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
-          auth: randomBytes(16).toString('base64url'),
-        },
-      })
+      const phone = phoneKeys()
+      await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
       await c.ok(
         'backup.saveStorage',
         storageOf(s3, { secretAccessKey: 's3-secret-value', password: '' }),
@@ -730,7 +727,30 @@ describe('backups', () => {
       if (failedBefore) {
         await Bun.sleep(500)
         expect(pushes()).toBe(0)
-      } else await until(async () => pushes() === 1)
+      } else {
+        await until(async () => pushes() === 1)
+        /** Fails again, after failing for `days` with the last try two days ago. */
+        const after = async (days: number) => {
+          const db = serverDb(s)
+          const ago = (n: number) => Date.now() - n * 86400_000
+          const n = up.find((x) => x.path === '/phone').length
+          db.run(
+            `UPDATE settings SET value = json_set(value, '$.error.since', ${ago(days)}, '$.error.at', ${ago(2)}) WHERE key = 'backupStatus'`,
+          )
+          db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'backup.auto' AND status = 'pending'")
+          db.close()
+          await until(async () => ((await failedAt()) ?? 0) > ago(1))
+          await Bun.sleep(300)
+          return up
+            .find((x) => x.path === '/phone')
+            .slice(n)
+            .map((x) => phone.read(x.body).title)
+        }
+        expect(await after(5)).toEqual([])
+        expect(await after(8)).toEqual(['Backups have failed for a week'])
+        expect(await after(12)).toEqual([])
+        expect(await after(22)).toEqual(['Backups have failed for 3 weeks'])
+      }
       expect((await c.ok('state')).backupFailing).toEqual({ lastAt: null })
       // The server log says why, for whoever looks after the server (written just after the push).
       const log = () => Bun.file(`${s.dataDir}/logs/wingpost.log`).text()
@@ -922,6 +942,50 @@ describe('backups', () => {
     expect((await runCli(dir, 'migrate')).out).toContain('Database is up to date.')
     // The damaged file is kept, as it was.
     expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('damaged-'))).toBe(true)
+  })
+
+  test('a database a failing disk damaged is not backed up, so the good backups stay', async () => {
+    const s3 = startS3()
+    let s = await startServer()
+    try {
+      let c = await signIn(s, 'full', 'Owner')
+      await c.ok(
+        'backup.saveStorage',
+        storageOf(s3, { secretAccessKey: 's3-secret-value', password: '' }),
+      )
+      await c.ok('backup.saveSchedule', { every: 24, keep: 1 })
+      const good = await c.ok('backup.now')
+      await s.stop()
+      // One page of a table that is not read at the start: the app still works.
+      const file = join(s.dataDir, 'wingpost.sqlite')
+      const db = new Database(file)
+      db.run('PRAGMA wal_checkpoint(TRUNCATE)')
+      const { rootpage } = db
+        .query<{ rootpage: number }, []>(
+          "SELECT rootpage FROM sqlite_master WHERE name = 'followers'",
+        )
+        .get()!
+      const { page_size } = db.query<{ page_size: number }, []>('PRAGMA page_size').get()!
+      db.close()
+      const bytes = readFileSync(file)
+      bytes.fill(7, (rootpage - 1) * page_size, rootpage * page_size)
+      writeFileSync(file, bytes)
+
+      s = await startServer({ dataDir: s.dataDir })
+      c = await signIn(s, 'full', 'Owner')
+      const refused = await c.call('backup.now')
+      expect(refused.status).toBe(400)
+      expect(refused.error.message).toStartWith('The database is damaged')
+      expect([...s3.objects.keys()]).toEqual([good.name])
+      const download = await c.fetch('api/backup')
+      expect(download.status).toBe(409)
+      const cli = await runCli(s.dataDir, 'backup', join(tmp('wp-file'), 'b.tar'))
+      expect(cli.code).toBe(1)
+      expect(cli.err).toContain('The database is damaged')
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
   })
 
   test('a restore over a damaged database signs everyone out, so a revoked token stays revoked', async () => {

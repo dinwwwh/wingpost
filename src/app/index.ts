@@ -3,7 +3,7 @@ import { errMsg } from '../core/errors'
 import type { AppModule } from '../core/instance'
 import { appMigrations } from './migrations'
 import { cut } from './platforms/count'
-import { renewSignIns } from './services/background'
+import { renewSignIns, watchDisk } from './services/background'
 import * as feeds from './services/feeds'
 import * as inbox from './services/inbox'
 import { afterRestore } from './services/lost'
@@ -64,6 +64,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('feeds', 30 * MINUTE, 2 * MINUTE, () => feeds.check(inst))
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))
+    inst.jobs.every('disk', HOUR, 3 * MINUTE, () => watchDisk(inst))
     inst.jobs.every('updates', 24 * HOUR, 10 * MINUTE, () => updates.check(inst))
     // Checks every hour; backs up once the last good backup is older than the schedule says.
     // A failed backup is tried again the next hour, and the owner is told once.
@@ -75,10 +76,15 @@ export const wingpostApp: AppModule = {
         const b = await backup.backUp(inst)
         if (!b.joined) inst.audit.add(null, 'backup.create', `Made the automatic backup: ${b.name}`)
       } catch (e) {
-        if (!error)
+        // Told at first, then once a week: nobody should find out on the day they need one.
+        const weeks = (t: Date) => Math.floor((+t - +(error?.since ?? t)) / (7 * 24 * HOUR))
+        const failing = weeks(inst.now())
+        if (!error || failing > weeks(error.at))
           await push
             .notify(inst, {
-              title: 'A backup failed',
+              title: failing
+                ? `Backups have failed for ${failing === 1 ? 'a week' : `${failing} weeks`}`
+                : 'A backup failed',
               body: cut(errMsg(e), 160),
               url: inst.url('settings/backup'),
               tag: 'backup-failed',

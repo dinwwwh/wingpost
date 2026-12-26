@@ -157,7 +157,8 @@ In Settings › Backup, add S3-compatible storage: AWS S3, Cloudflare R2, Backbl
 
 - A backup holds everything, saved channel keys and tokens included, so a restore works at once on any server. Only X may ask you to reconnect: it accepts each sign-in's renewal just once.
 - With a backup password, backups are encrypted before they leave the server, in the [age](https://age-encryption.org) format (`age -d` opens them too).
-- A failed backup shows in the app, sends a notification and is tried again every hour.
+- A failed backup shows in the app, sends a notification (again each week while it keeps failing) and is tried again every hour.
+- The database is checked before each backup. A damaged one is not backed up, so your good backups stay.
 - Leave Region empty to have it worked out. Your own server may want the one in its settings (`garage` on Garage).
 - Add a rule to the bucket that removes incomplete multipart uploads after a day: a backup cut off halfway can leave parts behind.
 

@@ -11,6 +11,7 @@ import { longWork } from '../core/long'
 import { stageRestore } from '../core/restore'
 import { coreRouter } from '../core/router'
 import { authed, pub } from '../core/rpc'
+import { freeOn } from '../core/running'
 import { allows, SCOPES } from '../core/scopes'
 import { BOOT } from '../core/server'
 import { HEARS } from './hears'
@@ -507,7 +508,12 @@ const appRouter = {
   media: {
     list: read.handler(({ context }) => {
       const items = media.list(context.inst)
-      return { items, bytes: items.reduce((n, m) => n + m.size, 0) }
+      return {
+        items,
+        bytes: items.reduce((n, m) => n + m.size, 0),
+        /** What is left on the server's disk. */
+        free: freeOn(context.inst.dataDir),
+      }
     }),
     /** A file named by its link, pasted or in a spreadsheet. */
     fromLink: draft

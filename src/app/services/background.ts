@@ -1,6 +1,7 @@
 import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { freeOn } from '../../core/running'
 import { ApiError, AuthExpiredError, platform, type PlatformCtx, said } from '../platforms'
 import * as channels from './channels'
 import { notify } from './push'
@@ -55,6 +56,25 @@ export function readFailed(
 }
 
 const DAY = 86400_000
+
+/** Once an hour: says that the disk fills up while there is still time to do something about it. */
+export async function watchDisk(inst: Instance) {
+  const free = freeOn(inst.dataDir)
+  // Full has its own notification.
+  if (free === null || inst.diskFull) return
+  const told = 'disk:low'
+  // Told again only after there was plenty: a backup being made takes some room for a moment.
+  if (free > 1e9) return inst.settings.delete(told)
+  if (free > 5e8 || inst.settings.get(told, false)) return
+  const sent = await notify(inst, {
+    title: 'The disk is nearly full',
+    body: `The server has ${Math.round(free / 1e6)} MB left, and nothing is published once it is full. Delete files no post uses in Media, or free some space on the server.`,
+    url: inst.url('media'),
+    tag: 'disk-low',
+  }).catch(() => 0)
+  // Kept only once a device gets it: one turned on later still hears it.
+  if (sent) inst.settings.set(told, true)
+}
 
 /**
  * Once a day: reads who each account is again, keeps sign-ins that run out when unused alive while

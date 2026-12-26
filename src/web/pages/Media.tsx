@@ -553,7 +553,13 @@ export function Media() {
             label="Filter media"
           />
           <span className="grow"></span>
-          {q.data && <span className="muted small">{bytes(q.data.bytes)} used</span>}
+          {q.data && (
+            <span className="muted small">
+              {/* Worth knowing only once a few long videos could fill it. */}
+              {q.data.free !== null && q.data.free < 5e9 && `${bytes(q.data.free)} free, `}
+              {bytes(q.data.bytes)} used
+            </span>
+          )}
           {canDraft && (
             <>
               <input
