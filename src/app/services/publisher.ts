@@ -15,6 +15,7 @@ import {
   type Progress,
   said,
 } from '../platforms'
+import { firstLink } from '../platforms/count'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
@@ -66,6 +67,16 @@ function inLane<T>(
   void tail.then(() => m.get(channelId) === tail && m.delete(channelId))
   return run
 }
+
+/** The remote id of the post that went out from here with this link. */
+const sentAs = (inst: Instance, link: string | undefined) =>
+  link
+    ? (inst.db
+        .select({ id: postTargets.remoteId })
+        .from(postTargets)
+        .where(eq(postTargets.remoteUrl, link))
+        .get()?.id ?? undefined)
+    : undefined
 
 /** Job handler for "post.publish". Publishes to every target that is not done yet. */
 export async function publishPost(inst: Instance, postId: string, job: JobRow) {
@@ -298,7 +309,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         const fitted = takes.byUrl
           ? files
           : await Promise.all(files.map((f) => media.fit(f, takes)))
-        const res = await p.publish(ctx, partsOf(p, mine, tg, fitted, own), progress)
+        const parts = partsOf(p, mine, tg, fitted, own)
+        parts[0].quotes = sentAs(inst, firstLink(parts[0].text))
+        const res = await p.publish(ctx, parts, progress)
         // Before it counts as published: a crash in between must not lose it.
         repostLater(inst, { postId, channelId: id }, post.repost, tg.publishedAt ?? from)
         set({

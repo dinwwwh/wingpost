@@ -31,6 +31,7 @@ import {
   type Repeat,
   REPEATS,
   textFor,
+  thumbOf,
   tidyThread,
   timeHere,
   toThread,
@@ -697,7 +698,10 @@ function Editor({
   const pvParts = pvC
     ? textFor(
         pvC.threads,
-        quoted ? withQuotes(pvWords, (id) => (id === quotes ? linkOn(pvC) : undefined)) : pvWords,
+        // Shown below the words: its link is not known before it is out.
+        quoted
+          ? withQuotes(pvWords, (id) => (id === quotes ? (linkOn(pvC) ?? null) : undefined))
+          : pvWords,
         pvGets.thread,
       )
     : []
@@ -1329,6 +1333,14 @@ function Editor({
                         since: new Date(pvOut.publishedAt ?? post!.publishedAt ?? 0),
                         votes: pvC.poll.votes,
                       },
+                    }
+                  : null
+              }
+              quoted={
+                quoted && linkOn(pvC) !== null && quotedIn(pvWords).includes(quoted.id)
+                  ? {
+                      text: quoted.overrides[pvC.id] ?? quoted.text,
+                      image: quoted.media[0] && url(thumbOf(quoted.media[0])),
                     }
                   : null
               }

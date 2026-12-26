@@ -59,11 +59,24 @@ async function mediaContainer(
   return id
 }
 
+/** Creates a container that quotes a post. One that may not be quoted stays a link. */
+async function quoting<T>(
+  ctx: PlatformCtx,
+  quoted: string | undefined,
+  create: (quoted?: string) => Promise<T>,
+): Promise<T> {
+  return create(quoted).catch((e) => {
+    if (!quoted || !(e instanceof ApiError) || e.status !== 400) throw e
+    ctx.log('quoted post', errMsg(e))
+    return create()
+  })
+}
+
 /** Creates the container for one post (text, one file or a carousel), ready to publish. */
 async function container(
   ctx: PlatformCtx,
   user: string,
-  { text, ai, poll, replyFrom, topic }: PublishPart,
+  { text, ai, poll, replyFrom, topic, quotes }: PublishPart,
   media: MediaFile[],
   replyTo?: string,
 ): Promise<string> {
@@ -78,7 +91,9 @@ async function container(
   }
   if (!media.length) {
     const answers = poll?.options.map((o, i) => [`option_${'abcd'[i]}`, o])
-    const create = (quoted?: string) =>
+    // A link to a post on Threads shows it as a quote.
+    const link = poll ? undefined : firstLink(text)
+    const { id } = await quoting(ctx, link && THREADS_POST.test(link) ? link : undefined, (link) =>
       api(
         ctx,
         `${user}/threads`,
@@ -86,23 +101,18 @@ async function container(
           media_type: 'TEXT',
           ...base,
           poll_attachment: answers && JSON.stringify(Object.fromEntries(answers)),
-          link_attachment: quoted,
+          link_attachment: link,
         },
         'POST',
-      )
-    // A link to a post on Threads shows it as a quote. One that may not be quoted stays a link.
-    const link = poll ? undefined : firstLink(text)
-    const quoted = link && THREADS_POST.test(link) ? link : undefined
-    const { id } = await create(quoted).catch((e) => {
-      if (!quoted || !(e instanceof ApiError) || e.status !== 400) throw e
-      ctx.log('quoted post', errMsg(e))
-      return create()
-    })
+      ),
+    )
     await ready(ctx, id, 'the text')
     return id
   }
   if (media.length === 1) {
-    const id = await mediaContainer(ctx, user, media[0], base)
+    const id = await quoting(ctx, quotes, (quote_post_id) =>
+      mediaContainer(ctx, user, media[0], { ...base, quote_post_id }),
+    )
     await ready(ctx, id, media[0].name)
     return id
   }
@@ -110,11 +120,13 @@ async function container(
     media.map((m) => mediaContainer(ctx, user, m, { is_carousel_item: 'true' })),
   )
   await Promise.all(items.map((id, i) => ready(ctx, id, media[i].name)))
-  const { id } = await api(
-    ctx,
-    `${user}/threads`,
-    { media_type: 'CAROUSEL', children: items.join(','), ...base },
-    'POST',
+  const { id } = await quoting(ctx, quotes, (quote_post_id) =>
+    api(
+      ctx,
+      `${user}/threads`,
+      { media_type: 'CAROUSEL', children: items.join(','), ...base, quote_post_id },
+      'POST',
+    ),
   )
   await ready(ctx, id)
   return id

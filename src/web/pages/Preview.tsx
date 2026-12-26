@@ -70,6 +70,7 @@ export function Preview({
   topic,
   warning,
   poll,
+  quoted,
   at,
   tz,
   cards,
@@ -98,6 +99,7 @@ export function Preview({
   warning?: string
   /** Its poll. `rest` is the text without the question, where the channel shows that on its own. */
   poll: Asked | null
+  quoted?: Quote | null
   at: Date
   /** The cover of a video was changed; not given where it cannot be. */
   onCover?: (id: string, now: { cover: number | null; coverPhoto: Date | null }) => void
@@ -124,8 +126,11 @@ export function Preview({
   const covers = !!warning && c.threads !== 'replies'
   const link =
     story || poll || covers || (files.length && !own) || c.look === 'instagram' ? undefined : first
+  // A post of yours it links to shows as a quote. Beside files, only Threads, Bluesky and Mastodon have that.
+  const quote =
+    !story && !poll && !covers && (!files.length || BESIDE_FILES.includes(c.look)) ? quoted : null
   // Link cards are read by the server, which needs a Draft session.
-  const read = useLinkCard(link, cards)
+  const read = useLinkCard(quote ? undefined : link, cards)
   // LinkedIn shows a link card only with a title.
   const card = c.look === 'linkedin' && read && !read.title ? null : read
   const p: Look = {
@@ -140,6 +145,7 @@ export function Preview({
     files,
     later: filesPerPart(c.threads) ? parts.slice(1).map((_, i) => filesOn(i + 1)) : [],
     card,
+    quote: QUOTES.includes(c.look) ? quote : null,
     caption: c.media.caption,
     pages: carousel && c.carousel && files.every((m) => m.kind === 'image'),
     poll: poll && { ...poll, ownEnd: c.poll?.ownEnd },
@@ -184,6 +190,11 @@ type Asked = Poll & {
   out?: { id: string; channel: string; since: Date; votes: boolean }
 }
 
+/** A post of yours that this one links to. */
+type Quote = { text: string; image?: string }
+const QUOTES = ['x', 'threads', 'linkedin', 'bluesky', 'mastodon']
+const BESIDE_FILES = ['threads', 'bluesky', 'mastodon']
+
 type Look = {
   id: string
   /** Links typed without https:// count. */
@@ -199,6 +210,7 @@ type Look = {
   /** The files of the posts of the thread after the first. */
   later: PvMedia[][]
   card: Card | null | undefined
+  quote: Quote | null | undefined
   caption?: number
   /** Its photos show as pages to swipe through. */
   pages: boolean
@@ -367,12 +379,21 @@ const Av = ({ p, size }: { p: Look; size?: 32 | 48 }) => (
   </span>
 )
 
-/** The photos or video, else the poll or the link card. */
+/** The photos or video, else the poll, the link card or the quoted post. */
 const Attached = ({ p }: { p: Look }) => (
   <>
     <Gallery p={p} />
     {p.poll && <PollCard poll={p.poll} />}
     {p.card && <LinkCard id={p.id} card={p.card} />}
+    {p.quote && (
+      <div className="pvc">
+        <div className="pvc-body">
+          <span className="pvc-title">{p.name}</span>
+          <span className="pvc-desc">{p.quote.text}</span>
+        </div>
+        {p.quote.image && <img className="pvc-img" src={p.quote.image} alt="" />}
+      </div>
+    )}
   </>
 )
 
