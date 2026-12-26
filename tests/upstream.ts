@@ -208,6 +208,7 @@ export function startUpstream() {
     xMedia: {} as Record<string, any>,
     // Mastodon (server social.example, token masto-token)
     followers: 1200, // of every account
+    people: ['Ana', 'Anatole'], // found by any words
     mastoScopes: undefined as string[] | undefined, // what the token has; the server says nothing if unset
     mastoNotifications: [] as any[], // newest first
     mastoMedia: {} as Record<string, any>,
@@ -463,6 +464,13 @@ export function startUpstream() {
           displayName: 'Me on Bluesky',
           avatar: 'https://files.example/avatars/bluesky.jpg',
           followersCount: state.followers,
+        })
+      if (p.endsWith('app.bsky.actor.searchActorsTypeahead'))
+        return json({
+          actors: state.people.map((x) => ({
+            handle: `${x.toLowerCase()}.bsky.social`,
+            displayName: x,
+          })),
         })
       if (p.endsWith('com.atproto.identity.resolveHandle'))
         return json({ did: `did:plc:${u.searchParams.get('handle')}` })
@@ -1138,6 +1146,14 @@ export function startUpstream() {
             avatar_static: 'https://files.example/avatars/mastodon.png',
             followers_count: state.followers,
           })
+        if (p === '/api/v1/accounts/search')
+          return json(
+            // The first is on this server.
+            state.people.map((x, i) => ({
+              acct: x.toLowerCase() + (i ? '@other.example' : ''),
+              display_name: x,
+            })),
+          )
         if (p === '/api/v2/instance')
           return json({
             configuration: {

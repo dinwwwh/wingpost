@@ -507,6 +507,8 @@ export interface Platform {
    */
   votes?(ctx: PlatformCtx, remoteId: string, made: string): Promise<Votes | null>
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
+  /** People whose @name or name starts with these words, the likeliest first. */
+  people?(ctx: PlatformCtx, words: string): Promise<{ handle: string; name: string }[]>
   /** How many people follow the account now, or nothing when the platform does not say. */
   followers?(ctx: PlatformCtx): Promise<number | undefined>
   /** False when the platform does not count impressions, so Analytics says so. */

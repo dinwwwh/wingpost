@@ -14,6 +14,7 @@ import {
   mcpClient,
   PNG,
   signIn,
+  until,
   uploadMp4,
   uploadPng,
   waitForPost,
@@ -226,8 +227,16 @@ describe('a thread with photos', () => {
       await dlg.getByLabel(`Alt text for ${name}`).fill(name)
     }
     await pick(2, 'day-one.png')
+    // While a photo is on its way its post stays where it is.
+    const sent = Promise.withResolvers<void>()
+    await page.route('**/api/media*', async (r) => (await sent.promise, r.continue()))
+    const picked = pick(3, 'sunset.png')
+    const up = dlg.getByRole('button', { name: /^Move post 3.* up$/ })
+    await until(async () => (await up.getAttribute('aria-disabled')) === 'true')
+    await up.dispatchEvent('click')
+    sent.resolve()
     // A photo and no words is a post too.
-    await pick(3, 'sunset.png')
+    await picked
     await see(dlg.getByLabel('Thread post 3', { exact: true }))
     const shown = dlg.locator('.pvf-item')
     expect(await shown.count()).toBe(3)
@@ -235,6 +244,16 @@ describe('a thread with photos', () => {
     expect(await shown.nth(1).locator('.pvm img').count()).toBe(1)
     expect(await shown.nth(2).locator('.pvm img').count()).toBe(1)
     await shot(page, 'thread-photos')
+    // Moved up, a post takes its photo along, and can be moved on with the same key.
+    await dlg.getByRole('button', { name: 'Move post 3 up' }).press('Enter')
+    expect(await dlg.locator('.tp-text').nth(1).inputValue()).toBe('Day one')
+    await see(dlg.locator('.tpart').first(), 'sunset.png')
+    await see(dlg.locator('.tpart').last(), 'day-one.png')
+    expect(await page.evaluate(() => document.activeElement?.ariaLabel)).toBe('Move post 2 up')
+    await page.keyboard.press('Enter')
+    expect(await dlg.locator('.tp-text').nth(1).inputValue()).toBe('Day one')
+    await dlg.getByRole('button', { name: 'Move post 3 up' }).click()
+    expect(await dlg.locator('.tp-text').first().inputValue()).toBe('Day one')
     // The post in the middle goes, with its photo; the one after it moves up with its own.
     await dlg.getByRole('button', { name: 'Remove post 2' }).click()
     expect(await dlg.getByLabel('Alt text for day-one.png').count()).toBe(0)

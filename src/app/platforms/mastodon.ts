@@ -159,7 +159,7 @@ export const mastodon: Platform = {
     {
       id: 'read:accounts',
       label: 'read:accounts',
-      why: 'Check the token and show which account it posts as.',
+      why: 'Check the token, show which account it posts as, and find people to mention.',
       need: 'required',
     },
     {
@@ -425,6 +425,17 @@ export const mastodon: Platform = {
     const { poll } = await api(ctx, `/api/v1/statuses/${id}`, { what: 'Mastodon poll' })
     return poll ? votesOf(poll.options.map((o: any) => o.votes_count ?? 0)) : null
   },
+
+  people: async (ctx, words) =>
+    (
+      await api(ctx, `/api/v1/accounts/search?${new URLSearchParams({ q: words, limit: '5' })}`, {
+        what: 'Mastodon people',
+      })
+    ).map((a: { acct: string; display_name: string }) => ({
+      // Someone on this server comes as the bare name, which is another person on the next one.
+      handle: a.acct.includes('@') ? a.acct : `${a.acct}@${server(ctx).host}`,
+      name: a.display_name,
+    })),
 
   followers: async (ctx) =>
     (await api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon followers' }))

@@ -819,6 +819,15 @@ export const bluesky: Platform = {
     return r.uri
   },
 
+  async people(ctx, words) {
+    const query = { q: words, limit: '5' }
+    const { actors } = await xrpc(ctx, 'app.bsky.actor.searchActorsTypeahead', { query })
+    return actors.map((a: { handle: string; displayName?: string }) => ({
+      handle: a.handle,
+      name: a.displayName ?? '',
+    }))
+  },
+
   async followers(ctx) {
     const { did } = await session(ctx)
     return (await xrpc(ctx, 'app.bsky.actor.getProfile', { query: { actor: did } })).followersCount
