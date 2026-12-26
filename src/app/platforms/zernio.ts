@@ -377,6 +377,7 @@ function through(
               body: { tweetId: id },
             })
         : undefined,
+    longer: undefined,
     replyMention: undefined,
     replyWarning: undefined,
     // Zernio bills each X read, as X does.

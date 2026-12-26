@@ -253,6 +253,8 @@ export const x: Platform = {
   name: 'X',
   short: 'X',
   limit: 280,
+  longer:
+    'Posts here have up to 280 characters. If you got X Premium since you connected, press Test connection to write longer ones.',
   maxCashtags: 1,
   linkCost: 'X charges $0.20 in API credits for a post with a link, and $0.015 without one.',
   inboxEvery: 30,

@@ -2602,6 +2602,61 @@ describe('Threads', () => {
     })
   })
 
+  test('an account you renamed is known by its new name, so your own answers are not news', async () => {
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Renamed', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const channel = async () => (await c.ok('state')).channels.find((x: any) => x.id === 'threads')
+    /** The daily look, now, until it is done. */
+    const day = async () => {
+      const db = serverDb(s)
+      try {
+        db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'")
+        const next = db.query<{ run_at: number }, []>(
+          "SELECT run_at FROM jobs WHERE kind = 'channels.renew' AND status = 'pending'",
+        )
+        await until(async () => (next.get()?.run_at ?? 0) > 0)
+      } finally {
+        db.close()
+      }
+    }
+    try {
+      up.state.thName = 'new.name'
+      // A failing Inbox stays known, so its warning is not sent again every day.
+      up.fail[`v1.0/${id}/conversation`] = { status: 500, body: {}, times: 9 }
+      expect((await c.ok('inbox.sync')).failed).toHaveLength(1)
+      // A day Threads does not answer changes nothing.
+      up.fail['graph.threads.net/v1.0/me'] = { status: 500, body: {}, times: 1 }
+      // Bluesky signs in, but its profiles are down: the handle is no name.
+      up.fail['app.bsky.actor.getProfile'] = { status: 500, body: {}, times: 9 }
+      await day()
+      delete up.fail['app.bsky.actor.getProfile']
+      expect((await c.ok('state')).channels.find((x: any) => x.id === 'bluesky').account.name).toBe(
+        'Me on Bluesky',
+      )
+      expect(await channel()).toMatchObject({
+        status: 'ok',
+        account: { handle: '@me.threads' },
+        lastError: null,
+      })
+      await day()
+      expect((await channel()).account.handle).toBe('@new.name')
+      expect((await channel()).inboxError).toBeTruthy()
+      delete up.fail[`v1.0/${id}/conversation`]
+      up.state.thReplies[id] = [
+        {
+          id: 'own1',
+          text: 'Our own answer, by our new name',
+          username: 'me.threads',
+          timestamp: new Date().toISOString(),
+        },
+      ]
+      expect(await c.ok('inbox.sync')).toMatchObject({ added: 0, failed: [] })
+    } finally {
+      up.state.thName = 'me.threads'
+      await c.ok('channels.test', { id: 'threads' })
+    }
+  })
+
   test('a reply from a private Threads profile arrives with the others', async () => {
     const p = await c.ok('posts.save', { channels: ['threads'], text: 'Quiet one', action: 'now' })
     const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId

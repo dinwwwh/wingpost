@@ -223,6 +223,8 @@ export function startUpstream() {
     thContainers: {} as Record<string, any>,
     thPosts: [] as { id: string; container: string; at?: number }[], // newest first
     thReplies: {} as Record<string, any[]>,
+    /** What the Threads account is called now. */
+    thName: 'me.threads',
     thTokens: new Set(['th-long']),
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
     igContainers: {} as Record<string, any>,
@@ -1310,7 +1312,7 @@ export function startUpstream() {
         if (p === '/v1.0/me')
           return json({
             id: '77',
-            username: 'me.threads',
+            username: state.thName,
             name: 'Me on Threads',
             threads_profile_picture_url: 'https://files.example/avatars/threads.jpg',
           })
@@ -1350,7 +1352,10 @@ export function startUpstream() {
         const conv = p.match(/^\/v1\.0\/(\w+)\/conversation$/)
         if (conv) {
           // Stored oldest first; Threads pages 25 at a time, newest first unless reverse=false.
-          const all = state.thReplies[conv[1]] ?? []
+          // A renamed account's own answers carry its new name, the old ones too.
+          const all = (state.thReplies[conv[1]] ?? []).map((r) =>
+            r.username === 'me.threads' ? { ...r, username: state.thName } : r,
+          )
           const order = u.searchParams.get('reverse') === 'false' ? all : all.toReversed()
           const from = Number(u.searchParams.get('after') ?? 0)
           const more = from + 25 < order.length

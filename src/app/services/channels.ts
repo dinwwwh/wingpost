@@ -219,24 +219,28 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
     // X credits belong to the app: the other accounts on it may read again too.
     const app = row(inst, id).appId
     if (app) for (const r of all(inst)) if (r.appId === app) inst.settings.delete(`rest:${r.id}`)
-    if (!acc.keepLimits) {
-      if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
-      else inst.settings.delete(`limit:${id}`)
-      const media = Object.fromEntries(Object.entries(acc.media ?? {}).filter(([, v]) => v))
-      if (Object.keys(media).length) inst.settings.set(`media:${id}`, media)
-      else inst.settings.delete(`media:${id}`)
-    }
-    setStatus(inst, id, 'ok', {
-      accountName: acc.name,
-      accountHandle: acc.handle ?? null,
-      accountId: acc.id,
-      lastError: null,
-      lastTestAt: inst.now(),
-    })
+    writeAccount(inst, id, acc)
+    setStatus(inst, id, 'ok', { accountId: acc.id, lastError: null, lastTestAt: inst.now() })
   })
   // Only now, after the account is written: until then another test of the same account, or a
   // reply check of the old one, would still find the old account here.
   await savePicture(inst, id, acc)
+}
+
+/** What the account is called and may post. */
+function writeAccount(inst: Instance, id: string, acc: Account) {
+  if (!acc.keepLimits) {
+    if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
+    else inst.settings.delete(`limit:${id}`)
+    const media = Object.fromEntries(Object.entries(acc.media ?? {}).filter(([, v]) => v))
+    if (Object.keys(media).length) inst.settings.set(`media:${id}`, media)
+    else inst.settings.delete(`media:${id}`)
+  }
+  inst.db
+    .update(channels)
+    .set({ accountName: acc.name, accountHandle: acc.handle ?? null, updatedAt: inst.now() })
+    .where(eq(channels.id, id))
+    .run()
 }
 
 /**
@@ -496,6 +500,8 @@ function summary(
     /** When its sign-in runs out, if it cannot be renewed (LinkedIn): reconnect it before then. */
     signInEnds: p.signInEnds?.(ctxOf(inst, r)) ?? null,
     ...limitsOf(inst, r),
+    /** How to write longer posts here, until it can. */
+    longer: inst.settings.get(`limit:${r.id}`, 0) ? null : (p.longer ?? null),
     threads: p.threads,
     firstComment: p.firstComment,
     linkCost: p.linkCost ?? null,
@@ -1030,6 +1036,22 @@ export async function test(inst: Instance, id: string) {
     })
     return { ok: false as const, error: msg, channel: describe(inst, id) }
   }
+}
+
+/**
+ * Once a day: the account may have another name, picture or limit by now. By its name its own
+ * comments are told from other people's. What it says of a failing Inbox stays: a new sign-in
+ * clears that, a look does not.
+ */
+export async function lookAgain(inst: Instance, r: Row, ctx: PlatformCtx) {
+  const p = platform(r.platform)
+  if (p.longer || statusOf(inst, r) !== 'ok') return
+  const acc = await p.test(ctx)
+  // Moved to another account meanwhile, or taken away and added again: not this one's name.
+  if (acc.partial || outdated(inst, ctx) || find(inst, r.id)?.accountId !== acc.id) return
+  inst.db.transaction(() => writeAccount(inst, r.id, acc))
+  // None may only mean that it could not be read this time.
+  if (acc.picture) await savePicture(inst, r.id, acc)
 }
 
 /** A post went out: a sign-in marked as needing a reconnect (a refusal during an outage) works. */

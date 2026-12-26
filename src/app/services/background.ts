@@ -57,18 +57,22 @@ export function readFailed(
 const DAY = 86400_000
 
 /**
- * Once a day: keeps sign-ins that run out when unused alive while nothing is posted, and tells
- * the owner a week before one that cannot be renewed (LinkedIn, Instagram through Facebook) runs out.
+ * Once a day: reads who each account is again, keeps sign-ins that run out when unused alive while
+ * nothing is posted, and tells the owner a week before one that cannot be renewed (LinkedIn,
+ * Instagram through Facebook) runs out.
  */
 export async function renewSignIns(inst: Instance) {
   for (const r of channels.all(inst)) {
     const p = platform(r.platform)
-    if (!(p.renew || p.signInEnds) || !r.enabled || r.status === 'expired') continue
+    if (!r.enabled || r.status === 'expired') continue
     const ctx = channels.ctxOf(inst, r)
-    await p.renew?.(ctx).catch((e) => {
-      inst.log.warn(`renew ${r.id} failed`, errMsg(e))
-      rest(inst, ctx, e)
-    })
+    for (const job of [() => channels.lookAgain(inst, r, ctx), () => p.renew?.(ctx)])
+      try {
+        await job()
+      } catch (e) {
+        inst.log.warn(`renew ${r.id} failed`, errMsg(e))
+        rest(inst, ctx, e)
+      }
     const ends = p.signInEnds?.(ctx)
     if (!ends || +ends < +inst.now()) continue
     const left = Math.ceil((ends.getTime() - inst.now().getTime()) / DAY)

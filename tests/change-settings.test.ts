@@ -661,6 +661,27 @@ describe('settings and setup', () => {
     await c.ok('channels.remove', { id: 'linkedin' })
   })
 
+  test('X Premium bought later: the X page says how to write longer posts', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await connectAll(api)
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Owner')
+    await page.goto(s.base + 'settings/channels?ch=x')
+    const how = page.getByText('Posts here have up to 280 characters.')
+    await see(how)
+    await shot(page, '03a-x-premium-later')
+    up.state.xSubscription = 'Premium'
+    try {
+      await page.getByRole('button', { name: 'Test connection' }).click()
+      await gone(how)
+    } finally {
+      up.state.xSubscription = 'None'
+      await api.ok('channels.test', { id: 'x' })
+      await page.close()
+    }
+  })
+
   test('a second X account can share the X app already set up, and be removed', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
