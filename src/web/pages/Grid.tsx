@@ -60,7 +60,7 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
     refetchInterval: pollPosts(state),
   })
   const ahead = useQuery(list(['scheduled', 'publishing', 'draft'], 300))
-  const out = useQuery(list(['published'], 30))
+  const out = useQuery(list(['published'], 100))
   // What is on the profile now, made here or not.
   const now = useQuery({
     ...orpc.channels.profile.queryOptions({ input: { id: c?.id ?? '' } }),
@@ -83,7 +83,8 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
         // Stories and trial reels are not on the profile.
         !p.story &&
         !p.trial &&
-        // Nor is one taken down there. One that just went out may not be in the list yet.
+        // Nor is one taken down there, and the grid ends with the oldest post read. One that just
+        // went out may not be in the list yet.
         (p.status !== 'published' ||
           !there ||
           there.some((x) => x.id === idThere(p)) ||
@@ -131,7 +132,7 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
       <p className="muted small">
         How the profile will look, the newest first.
         {canWrite && ' Drag a post onto another to trade their times.'}
-        {(!c?.profile || now.isError) && ' Only posts made in Wingpost are here.'}
+        {(!c?.profile || (now.isError && !there)) && ' Only posts made in Wingpost are here.'}
       </p>
       {!c ? (
         <div className="empty">No Instagram account is on.</div>

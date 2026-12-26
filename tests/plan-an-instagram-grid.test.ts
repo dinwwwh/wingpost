@@ -125,6 +125,8 @@ test('the grid shows the posts to come above those that are out, and two can tra
   await shot(page, 'grid-older')
   // Their pictures are for people who are signed in.
   expect((await fetch(`${s.base}profile/instagram-fb/older1`)).status).toBe(401)
+  const noChannel = `${s.base}profile/removed/older1`
+  expect((await fetch(noChannel, { headers: { cookie: c.cookie } })).status).toBe(404)
   // One taken down on Instagram is no longer here.
   up.state.igFbPosts = []
   serverDb(s).run(`UPDATE posts SET published_at = ${Date.now() - 864e5} WHERE id = '${out}'`)
