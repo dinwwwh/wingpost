@@ -26,6 +26,44 @@ const KINDS: Record<string, string> = {
   poll: 'A poll',
 }
 
+/** Kinds of posts, by how a typical one does. */
+function Best({
+  name,
+  rows,
+  one,
+}: {
+  name: string
+  rows: { kind: string; posts: number; times: number }[]
+  /** One channel is shown. */
+  one: boolean
+}) {
+  if (!rows.length) return null
+  // From best to worst: the first one's bar is full.
+  const top = rows[0].times || 1
+  return (
+    <section className="an-sec" aria-label={name}>
+      <div className="an-h">
+        <h3 className="grow">{name}</h3>
+        <span className="muted small">
+          Engagements of a typical post, against what {one ? 'this' : 'its'} channel usually gets
+        </span>
+      </div>
+      <ul className="kinds">
+        {rows.map((x) => (
+          <li key={x.kind}>
+            <span>{x.kind}</span>
+            <span className="muted">{plural(x.posts, 'post')}</span>
+            <span className="share">
+              <span className="share-bar" style={{ width: `${(x.times / top) * 100}%` }}></span>
+            </span>
+            <span>{x.times.toFixed(1)}×</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 type Day = { date: string; impressions: number; engagements: number }
 /** Days added up by week, the last one ending today. The first takes the day left over. */
 function weeksOf(days: Day[]) {
@@ -68,6 +106,7 @@ export function Analytics() {
           Account: c && accountName(c),
           Post: t.text,
           Link: t.url,
+          Labels: t.labels.join(', '),
           // Empty, not 0, for a platform that does not count them.
           Impressions: c && noImpressions.includes(c.name) ? null : t.impressions,
           Engagements: t.engagements,
@@ -312,32 +351,12 @@ export function Analytics() {
                   ))}
                 </div>
               </section>
-              {r.kinds.length > 0 && (
-                <section className="an-sec">
-                  <div className="an-h">
-                    <h3 className="grow">What does best</h3>
-                    <span className="muted small">
-                      Engagements of a typical post, against what {ch ? 'this' : 'its'} channel
-                      usually gets
-                    </span>
-                  </div>
-                  <ul className="kinds">
-                    {r.kinds.map((x) => (
-                      <li key={x.kind}>
-                        <span>{KINDS[x.kind]}</span>
-                        <span className="muted">{plural(x.posts, 'post')}</span>
-                        <span className="share">
-                          <span
-                            className="share-bar"
-                            style={{ width: `${(x.times / (r.kinds[0].times || 1)) * 100}%` }}
-                          ></span>
-                        </span>
-                        <span>{x.times.toFixed(1)}×</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+              <Best
+                name="What does best"
+                rows={r.kinds.map((x) => ({ ...x, kind: KINDS[x.kind] }))}
+                one={!!ch}
+              />
+              <Best name="Your labels" rows={r.labels} one={!!ch} />
             </div>
             <section className="an-sec">
               <div className="an-h">

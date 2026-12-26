@@ -744,7 +744,10 @@ describe('backups', () => {
           db.run(
             `UPDATE settings SET value = json_set(value, '$.error.since', ${ago(days)}, '$.error.at', ${ago(2)}) WHERE key = 'backupStatus'`,
           )
-          db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'backup.auto' AND status = 'pending'")
+          // The phone is told before the job is set for its next time.
+          const next =
+            "UPDATE jobs SET run_at = 0 WHERE kind = 'backup.auto' AND status = 'pending'"
+          await until(async () => db.run(next).changes)
           db.close()
           await until(async () => ((await failedAt()) ?? 0) > ago(1))
           await Bun.sleep(300)

@@ -34,10 +34,12 @@ export type AppCtx = {
   canFull: boolean
   tz: string
   compose: (init?: ComposeInit) => void
-  /** What Calendar and Queue show: "all", "g:<group id>" or "ch:<channel id>". */
+  /** What Calendar and Queue show: "all", "g:<group id>", "ch:<channel id>" or "l:<label>". */
   show: string
   /** The channels whose posts Calendar and Queue show, or null for all. */
   showChannels: string[] | null
+  /** The label whose posts they show, or null for all. */
+  showLabel: string | null
   setShow: (v: string) => void
 }
 export const Ctx = React.createContext<AppCtx>(null as any)
@@ -293,11 +295,11 @@ export function NotifyBar() {
   )
 }
 
-/** "Show posts for": every channel, a group, or one channel. */
+/** "Show posts for": every channel, a group, one channel, or a label. */
 export function ShowFor() {
   const { state, show, setShow } = useApp()
-  // With one channel there is nothing to pick.
-  if (state.channels.length < 2 && show === 'all') return null
+  // With one channel and no label there is nothing to pick.
+  if (state.channels.length < 2 && !state.labels.length && show === 'all') return null
   return (
     <label className="showfor">
       <span className="small muted">Show posts for</span>
@@ -313,6 +315,15 @@ export function ShowFor() {
             {c.name}
           </option>
         ))}
+        {state.labels.length > 0 && (
+          <optgroup label="Labels">
+            {state.labels.map((l) => (
+              <option key={l} value={`l:${l}`}>
+                {l}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
     </label>
   )
@@ -325,6 +336,10 @@ export function channelsFor(s: State, show: string): string[] | null {
   if (kind === 'ch') return s.channels.some((c) => c.id === id) ? [id] : null
   return null
 }
+
+/** The label a "Show posts for" value stands for, or null when it is something else or gone. */
+export const labelFor = (s: State, show: string) =>
+  show.startsWith('l:') && s.labels.includes(show.slice(2)) ? show.slice(2) : null
 
 /** Picks the channels of a post among `from`: groups in one click, then a tile each. */
 export function PickChannels({

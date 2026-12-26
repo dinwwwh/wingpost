@@ -1878,6 +1878,17 @@ select.input:disabled {
   flex: 1 1 200px;
   max-width: 420px;
 }
+/* A post's own labels. */
+.lb {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+.lb-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 /* On a phone, what does not fit beside the channels goes under them. */
 .qr-meta {
   flex-wrap: wrap;
@@ -2914,6 +2925,10 @@ textarea,
   align-items: center;
   padding: 10px 0;
   border-top: 1px solid var(--line);
+}
+.kinds li > :first-child {
+  /* A label may be one long word. */
+  overflow-wrap: anywhere;
 }
 .kinds li > :last-child {
   text-align: right;

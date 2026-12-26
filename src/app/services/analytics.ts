@@ -279,6 +279,7 @@ export async function report(
       url: postTargets.remoteUrl,
       text: channelText,
       poll: posts.poll,
+      labels: posts.labels,
       was: posts.filesWere,
       files: sql<number>`(SELECT count(*) FROM post_media pm WHERE pm.post_id = ${posts.id})`,
       videos: sql<number>`(SELECT count(*) FROM post_media pm JOIN media ON media.id = pm.media_id
@@ -361,23 +362,26 @@ export async function report(
   const curBy = Map.groupBy(cur, (r) => r.channelId)
   // Against what a post on its channel gets: 20 likes are many on one account and few on another.
   const usual = new Map([...curBy].map(([id, rs]) => [id, sum(rs, eng) / rs.length]))
-  const kinds = [
-    ...Map.groupBy(
-      // A channel where nobody reacts yet compares nothing.
-      cur.filter((r) => usual.get(r.channelId)),
-      kindOf,
-    ),
-  ]
-    .map(([kind, rs]) => ({
-      kind,
-      posts: new Set(rs.map((r) => r.postId)).size,
-      /** 2: a typical one gets twice what its channel usually gets. */
-      times: typical(
-        new Map(rs.map((r) => [r.postId + r.channelId, eng(r) / usual.get(r.channelId)!])),
+  // A channel where nobody reacts yet compares nothing.
+  const reacted = cur.filter((r) => usual.get(r.channelId))
+  const compared = <K extends string>(by: (r: Row) => K[]) =>
+    [
+      ...Map.groupBy(
+        reacted.flatMap((r) => by(r).map((kind) => ({ kind, r }))),
+        (x) => x.kind,
       ),
-    }))
-    .filter((k) => k.posts >= 3)
-    .toSorted((a, b) => b.times - a.times)
+    ]
+      .map(([kind, all]) => ({
+        kind,
+        posts: new Set(all.map(({ r }) => r.postId)).size,
+        /** 2: a typical one gets twice what its channel usually gets. */
+        times: typical(
+          new Map(all.map(({ r }) => [r.postId + r.channelId, eng(r) / usual.get(r.channelId)!])),
+        ),
+      }))
+      .filter((k) => k.posts >= 3)
+      .toSorted((a, b) => b.times - a.times)
+  const kinds = compared((r) => [kindOf(r)])
   const byChannel = summaries
     // One channel picked: only that one, not the others at zero.
     .filter(
@@ -401,6 +405,7 @@ export async function report(
       postId: r.postId,
       channelId: r.channelId,
       text: r.text.trim() || '(no text)',
+      labels: r.labels,
       at: r.publishedAt,
       url: r.url,
       impressions: r.impressions,
@@ -429,6 +434,8 @@ export async function report(
     },
     /** Which kinds of posts do best. Empty until two have enough posts to compare. */
     kinds: kinds.length > 1 ? kinds : [],
+    /** The same for the person's own labels, those on enough posts. */
+    labels: compared((r) => r.labels),
     byChannel,
     followers,
     top,

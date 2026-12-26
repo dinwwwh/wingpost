@@ -142,7 +142,7 @@ function keepView(v: 'week' | 'month') {
 }
 
 function Dates() {
-  const { state, tz, compose, scope, canDraft, showChannels } = useApp()
+  const { state, tz, compose, scope, canDraft, showChannels, showLabel } = useApp()
   const { go } = useRoute()
   useMinute()
   const t = today(tz)
@@ -186,7 +186,7 @@ function Dates() {
     to = fromZoned(addDays(start, nDays), '00:00', tz)
   const q = useQuery({
     ...orpc.posts.calendar.queryOptions({
-      input: { from, to, channels: showChannels ?? undefined },
+      input: { from, to, channels: showChannels ?? undefined, label: showLabel ?? undefined },
     }),
     refetchInterval: pollPosts(state),
   })
@@ -379,7 +379,7 @@ function Dates() {
         <div className="cal-range">{label}</div>
         <span className="muted small cal-sum">
           {q.data && sum}
-          {state.undated > 0 && !showChannels && (
+          {state.undated > 0 && !showChannels && !showLabel && (
             <>
               {' · '}
               <button type="button" className="link" onClick={() => go('queue?filter=draft')}>

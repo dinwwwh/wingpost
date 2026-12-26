@@ -3,6 +3,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { fromChannel } from '../../app/from-channel'
+import { labelsIn } from '../../app/labels'
 import { cut } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { PickChannels, useApp, useRoute } from '../ctx'
@@ -67,6 +68,7 @@ import {
   usernames,
   writeUnsent,
 } from '../unsent'
+import { SentLabels } from './Labels'
 import { useUploads } from './Media'
 import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
@@ -86,6 +88,8 @@ export type ComposeInit = {
   date?: string
   time?: string
   channels?: string[]
+  /** A label it starts with. */
+  label?: string
   /** Opens on what this channel got: its version and its preview. */
   show?: string
   media?: M[]
@@ -208,7 +212,7 @@ function Editor({
   )
   const [ov, setOv] = React.useState<Record<string, string>>(() => start?.ov ?? {})
   const [thread, setThread] = React.useState<string[]>(start?.thread ?? [])
-  const [o, setO] = React.useState<Options>(() => tidy(start ?? {}))
+  const [o, setO] = React.useState<Options>(() => tidy(start ?? { labels: init.label }))
   const set = (change: Partial<Options>) => setO((o) => ({ ...o, ...change }))
   const sent = tidy(o)
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
@@ -515,6 +519,7 @@ function Editor({
     warning: can('warning') ? o.warning : null,
     silent: o.silent && can('silent'),
     topic: can('topic') ? o.topic : null,
+    labels: labelsIn(o.labels ?? ''),
     repost: can('repost') ? o.repost : null,
     repeat,
     media: sentFiles.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
@@ -1242,7 +1247,7 @@ function Editor({
             )}
           </div>
           <PostOptions
-            options={options}
+            options={post && out && canWrite ? options.filter((x) => x.id !== 'labels') : options}
             o={o}
             set={set}
             off={(x) => turn(x, false)}
@@ -1250,6 +1255,7 @@ function Editor({
             readOnly={readOnly}
             partOut={partOut}
           />
+          {post && out && canWrite && <SentLabels post={post} />}
           {!readOnly && (
             <div className="cm-sec">
               <div className="cm-label">
@@ -1428,6 +1434,8 @@ function Editor({
                 // The post as shown, with changes not saved yet.
                 copy: {
                   ...words,
+                  // Once it is out they are saved on their own.
+                  labels: out ? post.labels.join(', ') : words.labels,
                   ov: Object.fromEntries(
                     Object.entries(ov).filter(
                       ([id, own]) =>

@@ -1,3 +1,4 @@
+import { labelsIn } from '../app/labels'
 import type { Music, Poll, ReplyFrom, Repost } from '../app/platforms/types'
 import type { Repeat } from '../app/time'
 import { BASE, type Post } from './lib'
@@ -38,6 +39,8 @@ export type Options = {
   warning: string | null
   silent: boolean
   topic: string | null
+  /** As typed: "Tips, Launch". */
+  labels: string | null
   /** Hours after it is out. Null: not reposted. */
   repost: Repost | null
   /** Null: as its files say. */
@@ -109,6 +112,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   warning: o.warning?.trim() || null,
   silent: !!o.silent,
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
+  labels: labelsIn(o.labels ?? '').join(', ') || null,
   repost: o.repost ?? null,
   ai: o.ai ?? null,
   paid: !!o.paid,
@@ -125,6 +129,7 @@ export const asSaved = (post: Post): Unsent => ({
     fc: post.firstComment,
     collabs: withAt(post.collaborators),
     tags: withAt(post.tags),
+    labels: post.labels.join(),
   }),
   channels: post.channels.toSorted(),
 })
@@ -132,8 +137,12 @@ export function readUnsent(post: Post | null): Unsent | null {
   try {
     const u = JSON.parse(storeFor(post).getItem(unsentKey(post)) ?? 'null')
     if (!u || !post || u.at === new Date(post.updatedAt).getTime()) return u
-    // Changed since only in other ways (moved on the calendar, retried): the words still hold.
-    if (JSON.stringify(u.saved) === JSON.stringify(asSaved(post))) return u
+    // Changed since only in other ways (moved on the calendar, retried, labelled): the words still
+    // hold. Labels not changed here are those it has now.
+    const now = asSaved(post)
+    const rest = (x: Unsent) => JSON.stringify({ ...x, labels: undefined })
+    if (rest(u.saved) === rest(now))
+      return u.labels === u.saved.labels ? { ...u, labels: now.labels } : u
     localStorage.removeItem(unsentKey(post)) // its words were changed since: as saved, they win
     return null
   } catch {
