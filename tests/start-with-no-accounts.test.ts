@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, track } from './browser'
-import { connectMastodon, connectTelegram, signIn } from './harness'
+import { connectAll, connectMastodon, connectTelegram, signIn, waitForPost } from './harness'
 
 openBrowser()
 
@@ -36,10 +36,31 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   await see(main, '1 of 1 on and connected.')
   expect(await groups.count()).toBe(0)
 
+  // Mastodon counts no impressions, so Analytics has no place for them until another channel does.
+  const p = await c.ok('posts.save', {
+    channels: ['mastodon'],
+    text: 'My first post',
+    action: 'now',
+  })
+  await waitForPost(c, p.id, 'published')
+  const numbers = page.locator('.kpi-l')
+  await page.goto(s.base + 'analytics')
+  await see(main, 'Mastodon does not report impressions')
+  expect(await numbers.allInnerTexts()).toEqual(['Posts', 'Engagements', 'Replies'])
+  expect(
+    await page.getByText('Impressions', { exact: true }).filter({ visible: true }).count(),
+  ).toBe(0)
+
   await connectTelegram(c)
   await page.goto(s.base + 'settings/channels')
   await see(groups)
   await page.goto(s.base + 'queue')
   await see(picker)
+
+  await connectAll(c)
+  const q = await c.ok('posts.save', { channels: ['x'], text: 'On X too', action: 'now' })
+  await waitForPost(c, q.id, 'published')
+  await page.goto(s.base + 'analytics')
+  await see(numbers.filter({ hasText: 'Impressions' }))
   await page.close()
 })

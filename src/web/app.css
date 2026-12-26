@@ -2784,6 +2784,27 @@ textarea,
   font-weight: 400;
 }
 
+/* No impressions to show: the tables go without them and the rate. */
+.an-few .chrow > :nth-child(3),
+.an-few .chrow > :nth-child(4),
+.an-few .trow > :nth-child(3) {
+  display: none;
+}
+.an-few .chrow {
+  grid-template-columns: minmax(0, 1.6fr) 60px minmax(0, 1fr);
+}
+.an-few .trow {
+  grid-template-columns: 28px minmax(0, 1fr) 110px;
+}
+@media (max-width: 640px) {
+  .an-few .chrow {
+    grid-template-columns: minmax(0, 1fr) 96px;
+  }
+  .an-few .trow {
+    grid-template-columns: 16px minmax(0, 1fr) max-content;
+  }
+}
+
 /* A tablet: columns stay beside each other instead of falling under one another. */
 @media (min-width: 641px) {
   .cal-in {
@@ -2794,6 +2815,9 @@ textarea,
   }
   .kpis {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .an-few .kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .kpi:first-child {
     padding-left: 0;
