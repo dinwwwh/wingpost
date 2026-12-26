@@ -764,11 +764,10 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
           })),
         )
         .run()
+    // A kept time that has passed goes as soon as it can (never counted as missed).
+    if (status === 'scheduled') queuePublish(inst, id, at! < t ? t : at!, input.action === 'now')
+    else inst.jobs.cancel(`post:${id}`)
   })
-
-  // A kept time that has passed goes as soon as it can (never counted as missed).
-  if (status === 'scheduled') queuePublish(inst, id, at! < t ? t : at!, input.action === 'now')
-  else inst.jobs.cancel(`post:${id}`)
   return get(inst, id)
 }
 
@@ -778,7 +777,11 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
  */
 export const ATTEMPTS = 8
 
-/** Queues the publish job for a post, replacing any queued one. `atOnce`: not from the queue. */
+/**
+ * Queues the publish job for a post, replacing any queued one. In the same transaction as the
+ * post's own change: on a full disk or in a power cut it would else say Scheduled and never go out.
+ * `atOnce`: not from the queue.
+ */
 const queuePublish = (inst: Instance, id: string, at: Date, atOnce = false) =>
   inst.jobs.enqueue(
     'post.publish',
@@ -854,8 +857,8 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
         .run()
     // A change saved in a composer opened before is refused: it would make this one repeat too.
     tx.update(posts).set({ repeat: null, updatedAt: t }).where(eq(posts.id, id)).run()
+    queuePublish(inst, postId, at)
   })
-  queuePublish(inst, postId, at)
   auditPost(inst, null, 'post.repeat', get(inst, postId))
 }
 
@@ -868,12 +871,12 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
 export function remove(inst: Instance, actor: Actor, id: string, byHand = false) {
   const p = changeable(inst, actor.scope, id, 'delete')
   if (p.status === 'publishing') throw busy()
-  inst.jobs.cancel(`post:${id}`)
   if (p.status === 'deleting') return { ok: true, deleted: takedown.again(inst, actor, p, byHand) }
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
   const live = targets.filter(takedown.isLive).map((t) => t.channelId)
   if (!live.length) {
     inst.db.delete(posts).where(eq(posts.id, id)).run() // its targets, media links and stats go with it
+    inst.jobs.cancel(`post:${id}`)
     auditPost(inst, actor, 'post.delete', p)
     return { ok: true, deleted: true }
   }
@@ -891,9 +894,10 @@ export function remove(inst: Instance, actor: Actor, id: string, byHand = false)
         })
         .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, t.channelId)))
         .run()
+    inst.jobs.cancel(`post:${id}`)
+    takedown.queue(inst, id)
   })
   auditPost(inst, actor, 'post.takedown', p)
-  takedown.queue(inst, id)
   return { ok: true, deleted: false }
 }
 
@@ -936,8 +940,8 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
           ),
         )
         .run()
+      if (p.status === 'scheduled') queuePublish(inst, id, at)
     })
-  if (p.status === 'scheduled') queuePublish(inst, id, at)
   const moved = get(inst, id)
   auditPost(inst, actor, 'post.move', moved)
   return moved
@@ -1052,8 +1056,8 @@ function reschedule(inst: Instance, id: string, at: Date, unsure = true) {
       })
       .where(eq(posts.id, id))
       .run()
+    queuePublish(inst, id, at, true)
   })
-  queuePublish(inst, id, at, true)
 }
 
 /**
