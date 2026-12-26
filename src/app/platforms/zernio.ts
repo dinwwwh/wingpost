@@ -1,3 +1,4 @@
+import { errMsg } from '../../core/errors'
 import { facebook } from './facebook'
 import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
@@ -590,14 +591,17 @@ function through(
         await call(ctx, `Zernio ${name} retry`, 'POST', `/posts/${post.id}/retries`, {
           body: { platforms: [{ platform: net, accountId: l.accountId }] },
         })
-        post = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${post.id}`)
+        l.status = 'pending'
       }
-      const l = await settled(ctx, post!)
+      const l = await settled(ctx, post).catch((e) => {
+        // Zernio has the post: told as no clear answer (a 500), so it is looked for from now on.
+        throw new ApiError(errMsg(e), 500)
+      })
       if (l.status !== 'published') throw failed(l)
       // Zernio's post id, to take it down; the network's own id, to match replies and numbers.
       // The thread and the comment went with it, so analytics does not count them as replies.
-      for (const i of parts.keys()) progress.created(i, i ? `${post!.id}#${i}` : post!.id)
-      return { id: l.platformPostId || post!.id, url: l.platformPostUrl ?? undefined }
+      for (const i of parts.keys()) progress.created(i, i ? `${post.id}#${i}` : post.id)
+      return { id: l.platformPostId || post.id, url: l.platformPostUrl ?? undefined }
     },
 
     // One that Zernio still works on may yet go out: its end is waited for. One it could not post is

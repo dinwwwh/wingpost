@@ -4380,6 +4380,31 @@ describe('posting through Zernio', () => {
     }
   })
 
+  test('a post Zernio took, then could not say how it went, takes no new words until that is known', async () => {
+    up.clear()
+    up.state.zBusy = 1000
+    up.fail['api.zernio.com/v2/posts/'] = { status: 503, body: {}, method: 'GET', times: 1000 }
+    const post = { channels: ['zernio-x'], text: 'Taken in', action: 'now' }
+    try {
+      const { id } = await c.ok('posts.save', post)
+      await until(async () => zPosts().length === 1)
+      await c.ok('settings.setQueuePaused', { paused: true })
+      await waitForPost(c, id, 'scheduled')
+      expect(await c.err('posts.save', { ...post, id, text: 'Taken in, better' })).toContain(
+        'X via Zernio may have this post already',
+      )
+      up.state.zBusy = 0
+      delete up.fail['api.zernio.com/v2/posts/']
+      await c.ok('settings.setQueuePaused', { paused: false })
+      await waitForPost(c, id, 'published')
+      expect(zPosts()).toHaveLength(1)
+    } finally {
+      up.state.zBusy = 0
+      delete up.fail['api.zernio.com/v2/posts/']
+      await c.ok('settings.setQueuePaused', { paused: false })
+    }
+  })
+
   test('a post Zernio is still taking in is looked for again, not called failed', async () => {
     up.fail['api.zernio.com/v2/posts'] = {
       status: 409,
