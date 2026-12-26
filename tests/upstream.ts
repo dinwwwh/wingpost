@@ -486,7 +486,9 @@ export function startUpstream() {
           })),
         })
       if (p.endsWith('com.atproto.identity.resolveHandle'))
-        return json({ did: `did:plc:${u.searchParams.get('handle')}` })
+        return json({
+          did: `did:plc:${u.searchParams.get('handle')?.replace('me.bsky.social', 'me')}`,
+        })
       if (p.endsWith('com.atproto.repo.uploadBlob'))
         return json({
           blob: { $type: 'blob', ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 },

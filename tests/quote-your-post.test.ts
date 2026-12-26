@@ -190,3 +190,22 @@ test('on Threads it shows as a quote beside photos too, or as a link when Thread
   expect((await now(`Again ${link}`, 1)).quoted).toEqual(['noquotes', undefined])
   await c.ok('settings.savePublicUrl', { url: s.base })
 })
+
+test('on Bluesky it shows as a quote at once, also when Bluesky does not list the first post yet', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  const now = async (text: string) => {
+    const { id } = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
+    return waitForPost(c, id, 'published')
+  }
+  const first = await now('Doors open at nine')
+  up.clear()
+  up.fail['app.bsky.feed.getPosts'] = { status: 200, body: { posts: [] }, times: 9 }
+  await now(`See you there ${s.base}?post=${first.id}`)
+  delete up.fail['app.bsky.feed.getPosts']
+  const [made] = up.find((r) => r.path.endsWith('createRecord'))
+  expect(made.body.record.embed).toMatchObject({
+    $type: 'app.bsky.embed.record',
+    record: { uri: first.targets[0].remoteId },
+  })
+})

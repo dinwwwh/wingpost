@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { quotedIn, quoteOn } from '../quotes'
 import { posts } from '../schema'
 import { auditPost } from './audit'
 import * as channels from './channels'
@@ -59,17 +60,36 @@ export function shared(inst: Instance, key: string) {
   const p = all.get(inst, id)
   const { text, thread, noThread, overrides, firstComment, story, carousel, poll } = p
   const { collaborators, tags, music, topic, warning } = p
+  const list = channels.summaries(inst)
+  const open = ({ path, ...m }: (typeof p.media)[number]) => ({
+    ...m,
+    path: publicPath(inst, path.slice('media/'.length)),
+  })
+  // A post of yours that it links to, until it has the link of each channel.
+  const about =
+    p.status === 'published' ? [] : [text, ...Object.values(overrides)].flatMap(quotedIn)
+  const quoted = about[0] && row(inst, about[0]) ? all.get(inst, about[0]) : null
   return {
     tz: tz(inst),
     /** When it went out, or will. Null: not planned yet. */
     at: p.publishedAt ?? (p.status === 'draft' ? null : p.scheduledAt),
     out: p.status === 'published',
-    channels: channels
-      .summaries(inst)
+    channels: list
       .filter((c) => p.channels.includes(c.id))
       .map((c) => {
         const face = channels.picture(inst, c.id)
+        const words = overrides[c.id] ?? text
+        const quote =
+          quoted &&
+          quoteOn(c.id, words, quoted, (id) => list.find((x) => x.id === id)?.look === c.look)
         return {
+          words: quote?.words ?? words,
+          quoted: quote?.shows
+            ? {
+                text: quoted!.overrides[c.id] ?? quoted!.text,
+                media: quoted!.media.slice(0, 1).map(open),
+              }
+            : null,
           ...(Object.fromEntries(SHOWN.map((k) => [k, c[k]])) as Pick<
             typeof c,
             (typeof SHOWN)[number]
@@ -79,10 +99,8 @@ export function shared(inst: Instance, key: string) {
         }
       }),
     post: {
-      text,
       thread,
       noThread,
-      overrides,
       firstComment,
       story,
       carousel,
@@ -92,10 +110,7 @@ export function shared(inst: Instance, key: string) {
       music,
       topic,
       warning,
-      media: p.media.map(({ path, ...m }) => ({
-        ...m,
-        path: publicPath(inst, path.slice('media/'.length)),
-      })),
+      media: p.media.map(open),
     },
   }
 }
