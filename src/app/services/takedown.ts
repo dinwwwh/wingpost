@@ -52,6 +52,17 @@ export function resume(inst: Instance) {
   for (const { id } of ids) queue(inst, id)
 }
 
+/** The channel is signed in again: the deletes that failed there go on by themselves. */
+export function signedIn(inst: Instance, channelId: string) {
+  const ids = inst.db
+    .update(postTargets)
+    .set({ takedown: 'pending', error: null })
+    .where(and(eq(postTargets.channelId, channelId), eq(postTargets.takedown, 'failed')))
+    .returning({ id: postTargets.postId })
+    .all()
+  for (const { id } of ids) queue(inst, id)
+}
+
 // Runs for one post go one after another: a Try again never races a run still going.
 const runs = new WeakMap<Instance, Map<string, Promise<unknown>>>()
 

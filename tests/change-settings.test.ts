@@ -397,7 +397,12 @@ describe('settings and setup', () => {
       await see(page.locator('.fail-box'), 'Mastodon ended this sign-in. Reconnect the channel.')
       await page.locator('.fail-box').getByRole('button', { name: 'Reconnect Mastodon' }).click()
       await see(page.locator('.tnote-ok'), 'Connected as')
-      expect(await page.locator('.fail-box').count()).toBe(0)
+      // What failed meanwhile is one press away.
+      await see(page.locator('.fail-box'), '1 post failed here')
+      await shot(page, 'failed-here')
+      await page.locator('.fail-box').getByRole('button', { name: 'Review' }).click()
+      await see(page.locator('.qg'), 'Hi')
+      await page.goBack()
 
       await page.getByRole('button', { name: 'Remove account' }).click()
       await page.getByRole('button', { name: 'Remove Mastodon' }).click()

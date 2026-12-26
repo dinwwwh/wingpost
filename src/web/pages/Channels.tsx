@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
-import { useApp } from '../ctx'
+import { useApp, useRoute } from '../ctx'
 import { api, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
@@ -439,6 +439,7 @@ function Detail({
           )}
         </div>
       )}
+      {c.enabled && c.status === 'ok' && <FailedHere id={c.id} />}
       {c.enabled && ends && (
         <div className="fail-box">
           <h3>
@@ -544,6 +545,40 @@ function Detail({
       {c.enabled && c.inbox && <InboxEvery c={c} />}
       {canWrite && c.enabled && c.status === 'ok' && <AddToPosts c={c} />}
       {canFull && <Remove c={c} />}
+    </div>
+  )
+}
+
+/** Connected again, say: the posts that failed there meanwhile wait in the Queue. */
+function FailedHere({ id }: { id: string }) {
+  const { state, setShow } = useApp()
+  const { go } = useRoute()
+  const { data = [] } = useQuery({
+    ...orpc.posts.list.queryOptions({ input: { status: ['failed'], channels: [id] } }),
+    enabled: state.counts.failed > 0,
+  })
+  const n = data.filter((p) =>
+    p.targets.some((t) => t.channelId === id && t.status === 'failed'),
+  ).length
+  if (!n || !state.counts.failed) return null
+  return (
+    <div className="fail-box">
+      <h3>
+        <Icon n="warn" />
+        <span>{plural(n, 'post')} failed here</span>
+      </h3>
+      <div className="fail-acts">
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => {
+            setShow(`ch:${id}`)
+            go('queue?filter=failed')
+          }}
+        >
+          Review
+        </button>
+      </div>
     </div>
   )
 }

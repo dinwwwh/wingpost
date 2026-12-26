@@ -1654,7 +1654,7 @@ describe('deleting a post while a platform is down, signed out or never answered
     expect((await c.ok('posts.get', { id: other })).targets[0].takedown).toBeNull()
   })
 
-  test('a channel signed out meanwhile says to reconnect, and the post is deleted after that', async () => {
+  test('a channel signed out meanwhile says to reconnect, and the post is deleted once it is', async () => {
     const id = await out('bluesky', 'Signed out before deleting')
     up.fail['com.atproto.server.'] = {
       status: 401,
@@ -1673,7 +1673,6 @@ describe('deleting a post while a platform is down, signed out or never answered
     delete up.fail['com.atproto.server.']
     delete up.fail['com.atproto.repo.deleteRecord']
     await connectAll(c)
-    await c.ok('posts.remove', { id })
     await gone(id)
   })
 
