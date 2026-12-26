@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { inflateSync } from 'node:zlib'
 
-import { and, desc, eq, inArray, isNull, ne, not, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, ne, not, or, type SQL, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
@@ -594,19 +594,31 @@ export function remove(inst: Instance, actor: Actor, id: string) {
       `${due === 1 ? 'A scheduled or failed post uses' : `${due} scheduled or failed posts use`} ${m.name}. Take it off ${due === 1 ? 'that post' : 'them'} first.`,
       'CONFLICT',
     )
-  inst.db.delete(media).where(eq(media.id, id)).run()
+  inst.db.transaction((tx) => {
+    noteWhatWas(tx, eq(media.id, id))
+    tx.delete(media).where(eq(media.id, id)).run()
+  })
   dropFiles(inst, m)
   inst.audit.add(actor, 'media.delete', `Deleted the file ${m.name}`, id)
   return { ok: true }
 }
 
+/** Posts that are out keep what their files were, which Analytics compares. */
+function noteWhatWas(tx: Pick<Instance['db'], 'run'>, which: SQL | undefined) {
+  tx.run(sql`UPDATE posts SET files_were = coalesce(files_were, (
+      SELECT iif(max(media.kind = 'video'), 'video', iif(count(*) > 1, 'photos', 'photo'))
+      FROM post_media pm JOIN media ON media.id = pm.media_id WHERE pm.post_id = posts.id))
+    WHERE status = 'published' AND id IN (
+      SELECT pm.post_id FROM post_media pm JOIN media ON media.id = pm.media_id WHERE ${which})`)
+}
+
 /** Deletes those of these files that no post needs (one put in a post meanwhile stays), and logs it. */
 export function removeUnneeded(inst: Instance, actor: Actor, ids: string[]) {
-  const gone = inst.db
-    .delete(media)
-    .where(and(inArray(media.id, ids), not(needed(inst))))
-    .returning()
-    .all()
+  const which = and(inArray(media.id, ids), not(needed(inst)))
+  const gone = inst.db.transaction((tx) => {
+    noteWhatWas(tx, which)
+    return tx.delete(media).where(which).returning().all()
+  })
   for (const m of gone) dropFiles(inst, m)
   if (gone.length)
     inst.audit.add(

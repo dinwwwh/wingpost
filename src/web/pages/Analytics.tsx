@@ -17,6 +17,15 @@ import {
 import { saveSheet } from '../sheet'
 import { Icon, Seg, Tile, toastError, useOneAtATime } from '../ui'
 
+const KINDS: Record<string, string> = {
+  words: 'Words only',
+  link: 'A link',
+  photo: 'One photo',
+  photos: 'Several photos',
+  video: 'A video',
+  poll: 'A poll',
+}
+
 type Day = { date: string; impressions: number; engagements: number }
 /** Days added up by week, the last one ending today. The first takes the day left over. */
 function weeksOf(days: Day[]) {
@@ -267,41 +276,69 @@ export function Analytics() {
             </div>
           </section>
           <div className="an-2">
-            <section className="an-sec">
-              <div className="an-h">
-                <h3>By channel</h3>
-              </div>
-              <div className="cht">
-                <div className="chrow chrow-h">
-                  <span>Channel</span>
-                  <span>Posts</span>
-                  <span>Impressions</span>
-                  <span>Eng. rate</span>
-                  <span>Engagements</span>
+            <div className="an-col">
+              <section className="an-sec">
+                <div className="an-h">
+                  <h3>By channel</h3>
                 </div>
-                {r.byChannel.map((x) => (
-                  <div key={x.id} className="chrow">
-                    <span className="chn" title={x.account ?? x.name}>
-                      <Tile id={x.platform} short={x.short} size="sm" />
-                      <span className="one-line">{x.account ?? x.name}</span>
-                    </span>
-                    <span>{x.posts}</span>
-                    <span>{x.impressions ? fmtN(x.impressions) : '–'}</span>
-                    <span>{x.impressions ? (x.rate * 100).toFixed(1) + '%' : '–'}</span>
-                    {/* What every channel reports, so what they are compared by. */}
-                    <span className="cheng">
-                      <span>{fmtN(x.engagements)}</span>
-                      <span className="share">
-                        <span
-                          className="share-bar"
-                          style={{ width: `${(x.engagements / (k.engagements || 1)) * 100}%` }}
-                        ></span>
+                <div className="cht">
+                  <div className="chrow chrow-h">
+                    <span>Channel</span>
+                    <span>Posts</span>
+                    <span>Impressions</span>
+                    <span>Eng. rate</span>
+                    <span>Engagements</span>
+                  </div>
+                  {r.byChannel.map((x) => (
+                    <div key={x.id} className="chrow">
+                      <span className="chn" title={x.account ?? x.name}>
+                        <Tile id={x.platform} short={x.short} size="sm" />
+                        <span className="one-line">{x.account ?? x.name}</span>
                       </span>
+                      <span>{x.posts}</span>
+                      <span>{x.impressions ? fmtN(x.impressions) : '–'}</span>
+                      <span>{x.impressions ? (x.rate * 100).toFixed(1) + '%' : '–'}</span>
+                      {/* What every channel reports, so what they are compared by. */}
+                      <span className="cheng">
+                        <span>{fmtN(x.engagements)}</span>
+                        <span className="share">
+                          <span
+                            className="share-bar"
+                            style={{ width: `${(x.engagements / (k.engagements || 1)) * 100}%` }}
+                          ></span>
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+              {r.kinds.length > 0 && (
+                <section className="an-sec">
+                  <div className="an-h">
+                    <h3 className="grow">What does best</h3>
+                    <span className="muted small">
+                      Engagements of a typical post, against what {ch ? 'this' : 'its'} channel
+                      usually gets
                     </span>
                   </div>
-                ))}
-              </div>
-            </section>
+                  <ul className="kinds">
+                    {r.kinds.map((x) => (
+                      <li key={x.kind}>
+                        <span>{KINDS[x.kind]}</span>
+                        <span className="muted">{plural(x.posts, 'post')}</span>
+                        <span className="share">
+                          <span
+                            className="share-bar"
+                            style={{ width: `${(x.times / (r.kinds[0].times || 1)) * 100}%` }}
+                          ></span>
+                        </span>
+                        <span>{x.times.toFixed(1)}×</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
             <section className="an-sec">
               <div className="an-h">
                 <h3 className="grow">When your posts do best</h3>

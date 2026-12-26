@@ -881,7 +881,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'get_analytics',
-    desc: 'Read impressions and engagement: totals against the period before, by channel, by time of week, the top posts, and how many followers each channel has. With post_id, how that post did on each channel',
+    desc: 'Read impressions and engagement: totals against the period before, by channel, by kind of post, by time of week, the top posts, and how many followers each channel has. With post_id, how that post did on each channel',
     scope: 'read',
     input: z.strictObject({
       days: analytics.DAYS.optional().describe('7, 30, 90 or 365; 30 when left out'),

@@ -2893,6 +2893,32 @@ textarea,
   }
 }
 
+/* Analytics: the kinds of posts, by how a typical one does. */
+.an-col {
+  display: grid;
+  align-content: start;
+  gap: 40px;
+  min-width: 0;
+}
+.kinds {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.kinds li {
+  display: grid;
+  grid-template-columns: minmax(96px, 1.2fr) 60px minmax(0, 2fr) 36px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.kinds li > :last-child {
+  text-align: right;
+}
+
 /* A tablet: columns stay beside each other instead of falling under one another. */
 @media (min-width: 641px) {
   .cal-in {

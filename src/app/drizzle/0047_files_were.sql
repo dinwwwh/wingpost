@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `files_were` text;

@@ -992,6 +992,13 @@ function Editor({
                       ? `Goes to ${names(mainC)}. The others have their own version.`
                       : 'Every channel has its own version, so this text is not sent.'}
             </p>
+            {post?.filesWere && !post.media.length && (
+              <p className="muted small">
+                {post.filesWere === 'photos'
+                  ? 'Its photos were deleted here. They are still on the channel.'
+                  : `Its ${post.filesWere} was deleted here. It is still on the channel.`}
+              </p>
+            )}
             {quoted && (
               <p className="muted small">
                 Each channel gets its own link to your post “{cut(quoted.text, 40)}”.
