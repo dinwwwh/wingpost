@@ -42,6 +42,7 @@ import threadFiles from './drizzle/0038_thread_files.sql' with { type: 'text' }
 import skipFiles from './drizzle/0039_skip_files.sql' with { type: 'text' }
 import noThread from './drizzle/0040_no_thread.sql' with { type: 'text' }
 import silent from './drizzle/0041_silent.sql' with { type: 'text' }
+import sharedPost from './drizzle/0042_shared_post.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -86,4 +87,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0039_skip_files', up: skipFiles },
   { id: 'app:0040_no_thread', up: noThread },
   { id: 'app:0041_silent', up: silent },
+  { id: 'app:0042_shared_post', up: sharedPost },
 ]

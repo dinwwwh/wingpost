@@ -1,0 +1,142 @@
+// A link that shows how one post will look, to someone who has no access.
+import { describe, expect, test } from 'bun:test'
+
+import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
+import {
+  type Client,
+  client,
+  connectAll,
+  connectTelegram,
+  photo,
+  signIn,
+  upload,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+const ready = async () => {
+  if (c) return c
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await connectTelegram(c)
+  await c.ok('settings.finishSetup')
+  return c
+}
+const anyone = () => client(s.base)
+const keyOf = (link: string) => new URL(link).pathname.replace('/p/', '')
+const tomorrow = () => new Date(Date.now() + 864e5)
+
+describe('sharing the preview of a post', () => {
+  test('someone without access sees the post as each channel shows it, and when it goes out', async () => {
+    const c = await ready()
+    const pic = await upload(c, photo(400, 300), 'shoes.jpg', 'Red shoes')
+    const { id } = await c.ok('posts.save', {
+      channels: ['x', 'bluesky', 'telegram'],
+      text: 'New shoes https://example.com',
+      overrides: { telegram: 'Shoes for this channel' },
+      thread: ['And socks'],
+      media: [{ id: pic.id }],
+      action: 'schedule',
+      scheduledAt: tomorrow(),
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Notebook')
+    await page.goto(`${s.base}?post=${id}`)
+    await page.getByRole('button', { name: 'Share this preview' }).click()
+    const box = page.getByLabel('Link to the preview')
+    await see(box)
+    await box.scrollIntoViewIfNeeded()
+    await shot(page, 'share-composer')
+    const link = await box.inputValue()
+
+    const guest = track(
+      await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(),
+    )
+    await guest.goto(link)
+    await see(guest.getByRole('heading', { name: 'A post to look over' }))
+    await see(guest.getByText('It is planned for tomorrow'))
+    const on = (name: string) => guest.getByRole('region', { name })
+    await see(on('X').getByText('New shoes'))
+    await see(on('X').getByText('And socks'))
+    await see(on('Telegram').getByText('Shoes for this channel'))
+    expect(await on('Telegram').getByText('New shoes').count()).toBe(0)
+    const img = on('Bluesky').getByRole('img', { name: 'Red shoes' })
+    await see(img)
+    expect(
+      await img.evaluate((x: HTMLImageElement) => x.decode().then(() => x.naturalWidth)),
+    ).toBeGreaterThan(1)
+    await shot(guest, 'share-page')
+    await guest.setViewportSize({ width: 375, height: 800 })
+    await shot(guest, 'share-page-phone')
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    )
+
+    // Opened again, the composer shows the same link; stopped, it leads nowhere.
+    await page.goto(`${s.base}?post=${id}`)
+    await see(box)
+    expect(await box.inputValue()).toBe(link)
+    await page.getByRole('button', { name: 'Stop sharing' }).click()
+    await gone(box)
+    await guest.reload()
+    await see(guest.getByText('This link does not work any more.'))
+    // Shared again, it is another link.
+    expect((await c.ok('posts.share', { id, on: true })).link).not.toBe(link)
+    await see(guest.getByText('Nothing to see here'))
+    await page.close()
+    await guest.context().close()
+    const said = (await c.ok<any[]>('audit.list', { action: 'post.*' })).map((x) => x.summary)
+    const what = 'the preview of “New shoes https://example.com” on Bluesky, Telegram, and X'
+    expect(said).toContain(`Shared ${what}`)
+    expect(said).toContain(`Stopped sharing ${what}`)
+    expect(errors).toEqual([])
+  })
+
+  test('the link tells nothing else, and no other post can be guessed from it', async () => {
+    const c = await ready()
+    const save = (text: string) => c.ok('posts.save', { channels: ['x'], text, action: 'draft' })
+    const [mine, other] = [await save('To show'), await save('Not to show')]
+    const { link } = await c.ok('posts.share', { id: mine.id, on: true })
+    const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
+    expect(seen).toMatchObject({ at: null, out: false, post: { text: 'To show' } })
+    expect(Object.keys(seen).toSorted()).toEqual(['at', 'channels', 'out', 'post', 'tz'])
+    expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error/)
+    const sig = keyOf(link).split('.')[1]
+    for (const key of [`${other.id}.${sig}`, mine.id, `${mine.id}.`, `${mine.id}.${sig}0`, 'x'])
+      expect(await anyone().err('posts.shared', { key })).toContain('does not work any more')
+    // Its other calls still need a sign-in, and sharing needs Write.
+    expect(await anyone().err('posts.get', { id: mine.id })).toContain('Sign in first')
+    const drafts = await signIn(s, 'draft', 'Helper')
+    expect(await drafts.err('posts.share', { id: mine.id, on: true })).toContain('Write')
+    // Deleted, it is gone for them too.
+    await c.ok('posts.remove', { id: mine.id })
+    expect(await anyone().err('posts.shared', { key: keyOf(link) })).toContain('any more')
+  })
+
+  test('a shared post can still be changed and goes out as usual; its next repeat is not shared', async () => {
+    const c = await ready()
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Weekly',
+      repeat: 'week',
+      action: 'draft',
+    })
+    const { link } = await c.ok('posts.share', { id: p.id, on: true })
+    await c.ok('posts.save', {
+      id: p.id,
+      channels: ['x'],
+      text: 'Weekly tip',
+      action: 'now',
+      updatedAt: p.updatedAt,
+    })
+    await waitForPost(c, p.id, 'published')
+    const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
+    expect(seen).toMatchObject({ out: true, post: { text: 'Weekly tip' } })
+    const next = (await c.ok('posts.list', { status: ['scheduled'] })).find(
+      (x: any) => x.text === 'Weekly tip',
+    )
+    expect(next.sharedAt).toBeNull()
+  })
+})

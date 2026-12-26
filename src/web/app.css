@@ -2888,6 +2888,57 @@ textarea,
   display: none;
 }
 
+/* A preview shared by a link: under the composer's preview, and the page behind it. */
+.share-on {
+  align-self: flex-start;
+}
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.share .input {
+  flex: none;
+  font-size: 12px;
+}
+.share-acts {
+  display: flex;
+  gap: 8px;
+}
+.shared {
+  min-height: 100dvh;
+}
+.shared main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px 32px 64px;
+}
+.shared main > p {
+  margin-top: 10px;
+}
+.shared-all {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  align-items: start;
+  gap: 32px;
+  margin-top: 32px;
+}
+.shared-all section {
+  min-width: 0;
+}
+.shared-ch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .shared main {
+    padding: 24px 16px 48px;
+  }
+}
+
 /* On a device set to dark: the same paper and ink the other way round. */
 @media (prefers-color-scheme: dark) {
   :root {

@@ -27,6 +27,7 @@ import { Media } from './pages/Media'
 import { Queue } from './pages/Queue'
 import { Settings } from './pages/Settings'
 import { Setup } from './pages/Setup'
+import { Shared } from './pages/Shared'
 import { Unlock, Unreachable } from './pages/Unlock'
 import { afterStep, Brand, Icon, Toasts } from './ui'
 
@@ -338,7 +339,7 @@ document.body.classList.add('root')
 createRoot(document.getElementById('root')!).render(
   <Broken>
     <QueryClientProvider client={queryClient}>
-      <Root />
+      {pathNow().startsWith('p/') ? <Shared link={pathNow().slice(2)} /> : <Root />}
     </QueryClientProvider>
   </Broken>,
 )
