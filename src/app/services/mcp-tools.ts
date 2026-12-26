@@ -283,12 +283,22 @@ const slim = (p: posts.PostDTO) => ({
   ...(p.status === 'deleting' && { takedown: takedownOf(p) }),
 })
 
+const changedSince = () =>
+  new UserError(
+    'This post changed since you read it. Read it again with list_posts, then make your change.',
+    'CONFLICT',
+  )
+
 /**
  * A new post sent again with its key gets the post it made, as it is now: a repeat of the call
  * never changes it (update_post does, when it is on).
  */
 const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
-  if (input.id) await posts.findLost(inst, input.id)
+  if (input.id) {
+    await posts.findLost(inst, input.id)
+    // That takes a moment: what someone saved meanwhile is not written over.
+    if (+posts.get(inst, input.id).updatedAt !== +input.updatedAt!) throw changedSince()
+  }
   const made = !input.id && posts.byKey(inst, input.key)
   return slim(made ? posts.get(inst, made.id) : posts.save(inst, actor, input))
 }
@@ -337,11 +347,7 @@ function edited(
   // Given to the second (no milliseconds): compared to the second.
   const was =
     since && !/\.\d/.test(since) ? Math.floor(+cur.updatedAt / 1000) * 1000 : +cur.updatedAt
-  if (read && +read !== was)
-    throw new UserError(
-      'This post changed since you read it. Read it again with list_posts, then make your change.',
-      'CONFLICT',
-    )
+  if (read && +read !== was) throw changedSince()
   const channels = a.channels ?? cur.channels
   // Per-channel texts it names are added to the ones kept for the channels it still goes to.
   const kept = Object.entries(cur.overrides).filter(([ch]) => channels.includes(ch))
@@ -352,7 +358,7 @@ function edited(
   }
   const alt = new Map(cur.media.map((m) => [m.id, m.alt]))
   const media = (next.media_ids ?? []).map((id: string) => ({ id, alt: alt.get(id) }))
-  return { cur, next, more: { id, media, updatedAt: since ? cur.updatedAt : undefined } }
+  return { cur, next, more: { id, media, updatedAt: cur.updatedAt } }
 }
 /** A new post from a call that may leave fields out: the save says what is missing. */
 const newPost = (a: Partial<PostArgs>): PostArgs => ({

@@ -511,6 +511,10 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
         })
         .where(target(t))
         .run()
+    // One marked by hand has no id here to repost.
+    for (const t of out)
+      if (t.remoteId)
+        repostLater(inst, { postId, channelId: t.channelId }, post.repost, t.publishedAt ?? at)
     const on = names(left)
     const done = !unsure.length || !left.length
     tx.update(posts)
