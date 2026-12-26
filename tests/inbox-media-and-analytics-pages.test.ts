@@ -450,9 +450,13 @@ describe('the inbox, media and analytics pages', () => {
     // All of them again, and back to those of the post one is about.
     await page.getByRole('button', { name: 'Show all' }).click()
     await page.locator('.th', { hasText: 'Looks tasty' }).click()
+    // Right away, also while the server is slow to answer.
+    const answer = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/inbox/threads*', (r) => answer.promise.then(() => r.continue()))
     await page.getByRole('button', { name: 'All its replies' }).click()
     await see(page.getByText('Replies to “Lunch”'))
     expect(await said.allTextContents()).toEqual(['Looks tasty'])
+    answer.resolve()
     expect(await page.getByRole('button', { name: 'All its replies' }).count()).toBe(0)
     // A post nobody answered says nothing of it.
     await page.goto(`${s.base}?post=${quiet.id}`)

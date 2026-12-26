@@ -74,7 +74,8 @@ export function Inbox() {
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   })
-  const threads = q.data?.threads ?? []
+  // Those of one post show at once, from the list there was.
+  const threads = (q.data?.threads ?? []).filter((x) => !about || x.postId === about)
   const focusNew = useFocusNew('.th', q.isPlaceholderData)
   // None until they load: 0 would say there are no replies.
   const counts = q.data?.counts
@@ -321,7 +322,7 @@ export function Inbox() {
             )}
           </button>
         ))}
-        {q.data && !threads.length && (
+        {q.data && !q.isPlaceholderData && !threads.length && (
           <div className="empty">
             {find ? (
               'No conversation here has these words.'
