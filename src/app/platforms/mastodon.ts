@@ -93,11 +93,14 @@ async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string> {
 
 /** Post text from Mastodon's HTML: paragraphs and line breaks kept, tags dropped. */
 function plain(html: string): string {
+  // A tag ends somewhere in here: a "<" after the last end is text (and slow to look past each time).
+  const end = html.lastIndexOf('>') + 1
   const text = html
+    .slice(0, end)
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
-    .replace(/<[^<>]+>/g, '')
-  return decode(text).trim()
+    .replace(/<[^>]+>/g, '')
+  return decode(text + html.slice(end)).trim()
 }
 
 const metricsOf = (s: any): Metrics => ({

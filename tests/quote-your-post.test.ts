@@ -134,6 +134,10 @@ test('on LinkedIn it shows as a quote, or as a link when LinkedIn refuses that',
   await now(`Still looking ${s.base}?post=${first.id}`)
   expect(sent().map((r) => r.body.reshareContext)).toEqual([{ parent: remoteId }])
   expect(sent()[0].body.commentary).toContain(remoteUrl.slice(0, 40))
+  // As a phone types it.
+  up.clear()
+  await now(`Again ${remoteUrl.replace('https', 'Https')}`)
+  expect(sent().map((r) => r.body.reshareContext)).toEqual([{ parent: remoteId }])
   up.clear()
   up.fail['api.linkedin.com/rest/posts'] = { status: 403, body: { message: 'No' }, times: 1 }
   await now(`Last days ${s.base}?post=${first.id}`)

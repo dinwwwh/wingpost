@@ -64,7 +64,7 @@ const postUrl = (urn: string) => `https://www.linkedin.com/feed/update/${urn}/`
  * its API does not take.
  */
 const postIn = (link = '') =>
-  /^https:\/\/www\.linkedin\.com\/feed\/update\/(urn:li:(?:share|ugcPost):\d+)/.exec(link)?.[1]
+  /^https:\/\/www\.linkedin\.com\/feed\/update\/(urn:li:(?:share|ugcPost):\d+)/i.exec(link)?.[1]
 
 const DAY = 24 * 3600_000
 

@@ -2873,11 +2873,17 @@ describe('Mastodon', () => {
           type: 'mention',
           created_at: new Date().toISOString(),
           account: { id: '9', username: 'ann', acct: 'ann@other.example', display_name: 'Ann' },
-          status: { id: 's1', content: '<p>Hello there</p>', visibility: 'public' },
+          status: {
+            id: 's1',
+            content: '<p>Hello <a href="https://a.example/1<b">there</a></p>',
+            visibility: 'public',
+          },
         },
       ]
       await c2.ok('inbox.sync')
-      const key = (await c2.ok('inbox.threads', {})).threads[0].key
+      const [thread] = (await c2.ok('inbox.threads', {})).threads
+      expect(JSON.stringify(thread)).toContain('"Hello there"')
+      const { key } = thread
       const sent = async (text: string) => {
         up2.clear()
         await c2.ok('inbox.reply', { key, text })
