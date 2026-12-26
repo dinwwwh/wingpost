@@ -1,0 +1,109 @@
+// Opening a post that is out: how it did on each channel.
+import { describe, expect, test } from 'bun:test'
+
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  connectTelegram,
+  mcpClient,
+  serverDb,
+  signIn,
+  uploadPng,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+const ready = async () => {
+  if (c) return c
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await connectTelegram(c)
+  await c.ok('settings.finishSetup')
+  return c
+}
+const send = async (post: object) => {
+  const c = await ready()
+  const { id } = await c.ok('posts.save', { action: 'now', ...post })
+  return waitForPost(c, id, 'published')
+}
+const xReads = () => up.find((x) => x.method === 'GET' && x.host === 'api.x.com').length
+const open = async (text: string, scope: 'read' | 'write' = 'write') => {
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, scope, 'Notebook')
+  await page.goto(s.base + 'queue?filter=published')
+  await page.locator('.qrow', { hasText: text }).click()
+  return { page, did: page.getByRole('dialog').getByRole('group', { name: 'How it did' }) }
+}
+
+describe('how a post did', () => {
+  test('it shows when you open the post, on each channel that has numbers', async () => {
+    await send({ channels: ['x', 'facebook', 'bluesky', 'telegram'], text: 'Well liked' })
+    await send({ channels: ['x'], text: 'Another one' })
+    up.clear()
+    const { page, did } = await open('Well liked', 'read')
+    await see(did.getByText(/^X: 500 impressions · \d+ likes/))
+    await see(did.getByText(/^Facebook: 300 impressions/))
+    // Bluesky tells no views, Telegram nothing at all.
+    await see(did.getByText(/^Bluesky: \d+ likes?/))
+    expect(
+      (await did.getByRole('listitem').allInnerTexts()).map((t) => t.match(/\w+(?=:)/)![0]),
+    ).toEqual(['X', 'Facebook', 'Bluesky'])
+    await shot(page, '06r-how-it-did')
+    // X is paid for this post alone, and not again when it is opened a moment later.
+    const paid = xReads()
+    expect(paid).toBe(1)
+    await page.reload()
+    await page.locator('.qrow', { hasText: 'Well liked' }).click()
+    await see(did)
+    expect(xReads()).toBe(paid)
+    const db = serverDb(s)
+    const [{ n }] = db
+      .query<{ n: number }, []>("SELECT count(*) AS n FROM metrics WHERE channel_id = 'x'")
+      .all()
+    db.close()
+    expect(n).toBe(1)
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('an AI agent can ask how a post did', async () => {
+    const c = await ready()
+    const p = await send({ channels: ['x', 'telegram'], text: 'Asked about' })
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
+    const ask = async (post_id: string) =>
+      (
+        await mcpClient(s.base, token)('tools/call', {
+          name: 'get_analytics',
+          arguments: { post_id },
+        })
+      ).body.result
+    expect((await ask(p.id)).structuredContent.items).toEqual([
+      {
+        channelId: 'x',
+        impressions: 500,
+        likes: 10,
+        reposts: 2,
+        replies: 1,
+        clicks: expect.any(Number),
+      },
+    ])
+    expect((await ask('nope')).content[0].text).toBe('Post not found')
+  })
+
+  test('a story, or a post with numbers nowhere, shows none', async () => {
+    const c = await ready()
+    const media = [{ id: (await uploadPng(c, 'day.png')).id }]
+    await send({ channels: ['facebook'], text: 'Behind the scenes', story: true, media })
+    await send({ channels: ['telegram'], text: 'Only on Telegram' })
+    for (const text of ['Behind the scenes', 'Only on Telegram']) {
+      const { page, did } = await open(text)
+      await see(page.getByText('This post went out today'))
+      await page.waitForLoadState('networkidle')
+      expect(await did.count()).toBe(0)
+      await page.close()
+    }
+  })
+})

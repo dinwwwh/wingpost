@@ -565,6 +565,9 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => analytics.report(context.inst, input)),
+    post: read
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => analytics.ofPost(context.inst, input.id)),
   },
 
   mcp: {
