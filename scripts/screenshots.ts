@@ -1,7 +1,6 @@
 // Takes the README screenshots from the real app with demo data (platform APIs mocked).
 //   bun scripts/screenshots.ts        -> docs/images/*.png
 // Run it after a UI change so the README never shows an old screen.
-import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -15,6 +14,7 @@ import {
   connectTelegram,
   connectThreads,
   mcpClient,
+  serverDb,
   signIn,
   startServer,
   upload,
@@ -155,7 +155,7 @@ try {
   await c.ok('analytics.report', { days: 7 }) // looking fetches the numbers
   // Spread the posts over the last week with different reach, so Analytics has a shape.
   // (The mocked platforms give every post the same numbers.)
-  const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+  const db = serverDb(s)
   published.slice(1).forEach((p, i) => {
     const t = now - (i + 1) * 86_400_000 - 3 * 3_600_000
     db.query('UPDATE posts SET published_at = ?, created_at = ? WHERE id = ?').run(t, t, p.id)
