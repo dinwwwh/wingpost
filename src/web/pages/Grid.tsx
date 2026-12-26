@@ -135,7 +135,7 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
       </p>
       {!c ? (
         <div className="empty">No Instagram account is on.</div>
-      ) : ahead.data && out.data && !cells.length ? (
+      ) : ahead.data && out.data && !now.isLoading && !cells.length ? (
         <div className="empty">No post with a photo or video yet.</div>
       ) : (
         <ol className="igrid" aria-label="Profile grid">
