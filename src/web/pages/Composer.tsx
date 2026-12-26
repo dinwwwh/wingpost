@@ -30,6 +30,7 @@ import {
   REPEATS,
   textFor,
   tidyThread,
+  timeHere,
   toThread,
   tzLabel,
   VIDEO_TYPES,
@@ -461,6 +462,7 @@ function Editor({
       : isNaN(+at)
         ? undefined
         : at
+  const here = when && timeHere(when, tz)
   // One tried again keeps to its usual time, unless it is given another.
   const usual = (when === post?.scheduledAt && post?.repeatFrom) || when
   const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual) : null
@@ -1183,6 +1185,7 @@ function Editor({
                 <span>When</span>
                 <span className="muted small">
                   <Icon n="clock" /> {tzLabel(tz)}
+                  {here && ` (${here} here)`}
                 </span>
               </div>
               <div className="when">

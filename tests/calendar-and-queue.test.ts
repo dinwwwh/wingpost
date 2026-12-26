@@ -1053,9 +1053,9 @@ describe('the calendar and queue over time', () => {
     void up2.stop()
   })
   /** A signed-in page in a new browser, its clock faked from `time` on (null: the real clock). */
-  async function open(time?: Date | null) {
+  async function open(time?: Date | null, timezoneId = 'UTC') {
     const page = await (
-      await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC' })
+      await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId })
     ).newPage()
     if (time !== null) await page.clock.install(time ? { time } : {})
     await page.goto(s2.base)
@@ -1243,6 +1243,25 @@ describe('the calendar and queue over time', () => {
     expect(new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toEqual(at)
     await api.ok('posts.remove', { id: p.id })
     await page.context().close()
+  })
+
+  test('away from home, the composer also says what the time is there', async () => {
+    await setUp('Asia/Ho_Chi_Minh')
+    for (const [timezoneId, says] of [
+      ['Europe/Paris', 'Asia/Ho Chi Minh (3:00 AM here)'],
+      ['America/New_York', 'Asia/Ho Chi Minh (Mon 9:00 PM here)'],
+      ['Asia/Bangkok', 'Asia/Ho Chi Minh'], // the same clock
+    ]) {
+      const page = await open(null, timezoneId)
+      await page.getByRole('button', { name: 'New post' }).first().click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('Date').fill('2027-01-05') // a Tuesday
+      await dialog.getByLabel('Time', { exact: true }).fill('09:00')
+      await until(
+        async () => (await dialog.locator('.cm-label .small').last().innerText()).trim() === says,
+      )
+      await page.context().close()
+    }
   })
 
   test('a week with early posts does not jump down while it loads', async () => {
