@@ -25,6 +25,7 @@ export function HowItDid({ post }: { post: Post }) {
         {state.channels.map((c) => {
           const r = data.find((x) => x.channelId === c.id)
           if (!r) return null
+          // A number stays on one line with its word.
           const said = [
             // Not every platform counts them.
             r.impressions && count(r.impressions, 'impression'),
@@ -37,7 +38,7 @@ export function HowItDid({ post }: { post: Post }) {
             <li key={c.id}>
               <Chips ids={[c.id]} />
               <span>
-                {c.name}: {said.filter(Boolean).join(' · ')}
+                {c.name}: {said.flatMap((x) => (x ? x.replace(' ', '\u00a0') : [])).join(' · ')}
               </span>
             </li>
           )
