@@ -419,6 +419,22 @@ describe('saving a post that is partly out', () => {
       await waitForPost(c, p.id, 'published')
     })
 
+    test('a save sent again after a lost answer does not undo a move made on the calendar meanwhile', async () => {
+      const post = {
+        channels: ['bluesky'],
+        text: 'Saved, then moved',
+        action: 'schedule',
+        scheduledAt: new Date(Date.now() + 86400_000),
+        key: 'moved-meanwhile-key-0001',
+      }
+      const p = await c.ok('posts.save', post)
+      const at = new Date(Date.now() + 3 * 86400_000)
+      await c.ok('posts.move', { id: p.id, at })
+      expect(await c.err('posts.save', post)).toContain('changed since you opened it')
+      expect((await c.ok('posts.get', { id: p.id })).scheduledAt).toEqual(at)
+      await c.ok('posts.remove', { id: p.id })
+    })
+
     test('a save key already used by another post is refused with a plain message, not a server error', async () => {
       const key = 'hunt126a-key-0000000002'
       await c.ok('posts.save', { channels: ['bluesky'], text: 'First', action: 'draft', key })

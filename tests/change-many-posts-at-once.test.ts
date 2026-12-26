@@ -82,5 +82,10 @@ test('words found in the Queue are replaced in all waiting posts at once, or tho
   await p.getByRole('button', { name: 'Click again to change 2 posts' }).click({ delay: 500 })
   await see(p.locator('.toast'), 'Changed 2 posts.')
   expect((await get(draft)).text).toBe('Draft')
+  const said = (await c.ok<any[]>('audit.list', {})).slice(0, 2).map((a) => a.summary)
+  expect(said).toEqual([
+    'Took “https://old.shop/a?b=1” out of 2 posts',
+    'Made a scheduled post a draft',
+  ])
   await p.context().close()
 })

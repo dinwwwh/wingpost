@@ -537,10 +537,7 @@ describe('the app on any screen', () => {
     for (const tab of ['general', 'channels', 'mcp', 'access', 'activity', 'backup'])
       screens.push(`settings/${tab}`)
     const found: string[] = []
-    for (const viewport of [
-      { width: 1280, height: 800 },
-      { width: 390, height: 844 },
-    ]) {
+    const check = async (viewport: { width: number; height: number }) => {
       // The app lets only its own scripts run, so the checker needs that lifted.
       const page = track(await browser.newPage({ viewport, bypassCSP: true }))
       await login(page, 'full', 'Checker')
@@ -580,11 +577,17 @@ describe('the app on any screen', () => {
       }
       await page.close()
     }
+    await Promise.all(
+      [
+        { width: 1280, height: 800 },
+        { width: 390, height: 844 },
+      ].map(check),
+    )
     await c.ok('channels.remove', { id: fresh.id })
     delete up.fail['api.x.com/2/tweets/']
     await c.ok('posts.remove', { id: stuck.id })
     expect(found).toEqual([])
-  })
+  }, 120_000)
 
   test('in Windows high contrast, the open tab, what is picked and what is on still stand out', async () => {
     const c = await signIn(s, 'full', 'API')
