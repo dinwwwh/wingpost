@@ -1318,6 +1318,40 @@ describe('phone notifications', () => {
     await c.ok('channels.remove', { id: 'instagram-fb' })
   })
 
+  test('one warning for a login with two Instagram accounts, as one sign-in serves both', async () => {
+    Object.assign(up.state, {
+      metaToken: {
+        type: 'SYSTEM_USER',
+        expires_at: Math.floor(Date.now() / 1000) + 5 * 86_400,
+        scopes: ['instagram_basic', 'instagram_content_publish'],
+      },
+      metaShared: ['99', '98'],
+    })
+    await c.ok('channels.add', { platform: 'instagram-fb' })
+    await c.ok('channels.saveKeys', {
+      id: 'instagram-fb',
+      keys: { appId: '123', appSecret: 'sec', configId: '777000' },
+    })
+    await signInOn(c, 'instagram-fb')
+    const two = await c.ok('channels.addOther', {
+      id: 'instagram-fb',
+      platform: 'instagram-fb',
+      accountId: '98',
+    })
+    up.clear()
+    const db = serverDb(s)
+    db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
+    const warned = db.query(
+      `SELECT count(*) n FROM settings WHERE key LIKE 'renew:warned:instagram%'`,
+    )
+    await until(async () => (warned.get() as any).n === 2)
+    db.close()
+    expect(up.find((x) => x.headers.topic?.startsWith('expiring-') ?? false)).toHaveLength(1)
+    Object.assign(up.state, { metaToken: undefined, metaShared: [] })
+    await c.ok('channels.remove', { id: 'instagram-fb' })
+    await c.ok('channels.remove', { id: two.id })
+  })
+
   test('your phone hears a week before LinkedIn signs you out, once', async () => {
     await connectLinkedIn(c)
     const db = serverDb(s)
