@@ -93,13 +93,18 @@ export function Analytics() {
     value,
     ...(value === '–' ? { delta: '–', cls: 'kpi-d' } : delta(k[key], p[key])),
   })
+  // No platform these posts are on counts impressions (Bluesky, Mastodon): they are left out.
+  const uncounted =
+    !k.impressions &&
+    !p.impressions &&
+    r.byChannel.every((c) => !c.posts || r.noImpressions.includes(c.name))
   const kpis = [
     kpi('Posts', 'posts', String(k.posts)),
     kpi('Impressions', 'impressions', r.hasImpressions ? fmtN(k.impressions) : '–'),
     kpi('Engagements', 'engagements', fmtN(k.engagements)),
     kpi('Eng. rate', 'rate', k.impressions ? (k.rate * 100).toFixed(1) + '%' : '–'),
     kpi('Replies', 'replies', fmtN(k.replies)),
-  ]
+  ].filter((x) => !uncounted || !['Impressions', 'Eng. rate'].includes(x.label))
   // Nothing went out in this time or the one before it: one line says more than empty charts.
   const none = !k.posts && !p.posts && !r.top.length && !r.noNumbers.length
   const metric = r.hasImpressions ? 'impressions' : 'engagements'
@@ -121,7 +126,7 @@ export function Analytics() {
   const heatMax = Math.max(1, ...r.heat.cells.flat())
   const best = r.heat.best
   return (
-    <div className="an">
+    <div className={uncounted ? 'an an-few' : 'an'}>
       <div className="an-tool">
         <Seg
           value={days}

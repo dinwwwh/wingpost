@@ -740,9 +740,11 @@ function Editor({
             <div className="cm-sec">
               <div className="cm-label">
                 <span>Post to</span>
-                <span className="muted small">
-                  {selC.length} of {chans.length} selected
-                </span>
+                {chans.length > 1 && (
+                  <span className="muted small">
+                    {selC.length} of {chans.length} selected
+                  </span>
+                )}
               </div>
               {chans.length ? (
                 <PickChannels
