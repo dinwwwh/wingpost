@@ -159,7 +159,7 @@ describe('the Media page', () => {
     // Offered only among the unused ones, and only for those shown.
     expect(await page.getByRole('button', { name: /^Delete all/ }).count()).toBe(0)
     await page.getByRole('button', { name: /^Unused/ }).click()
-    const all = page.getByRole('button', { name: 'Delete all 2' })
+    const all = page.getByRole('button', { name: /^Delete all 2 \(\d+ B\)$/ })
     await see(all)
     await shot(page, '08e-media-unused')
     // Another device puts one in a post before the page hears of it.
@@ -176,15 +176,79 @@ describe('the Media page', () => {
 
     // Several at once are one line in Activity.
     const more = [await uploadPng(c, 'spare-4.png'), await uploadPng(c, 'spare-5.png')]
-    expect(await c.ok('media.removeUnused', { ids: more.map((m) => m.id) })).toEqual({ deleted: 2 })
+    expect(await c.ok('media.removeUnneeded', { ids: more.map((m) => m.id) })).toEqual({
+      deleted: 2,
+    })
     const log = await c.ok<any[]>('audit.list', { q: 'deleted' })
     expect(log.slice(0, 2).map((e) => e.summary)).toEqual([
-      'Deleted 2 files no post used',
+      'Deleted 2 files no post needed',
       'Deleted the file spare-3.png',
     ])
     await page.close()
     for (const p of [used, late]) await c.ok('posts.remove', { id: p.id })
-    await c.ok('media.removeUnused', { ids: [one.id, two.id, other.id] })
+    await c.ok('media.removeUnneeded', { ids: [one.id, two.id, other.id] })
+  })
+
+  test('files only on posts that went out long ago are found under Old, and deleted together to make room', async () => {
+    const c = await signIn(s, 'full', 'API')
+    const [old1, old2, reused, recent] = [
+      await uploadPng(c, 'last-year-1.png'),
+      await uploadPng(c, 'last-year-2.png'),
+      await uploadPng(c, 'every-year.png'),
+      await uploadPng(c, 'last-week.png'),
+    ]
+    const post = (...ids: string[]) =>
+      c.ok('posts.save', {
+        channels: [],
+        text: 'It went out',
+        media: ids.map((id) => ({ id })),
+        action: 'draft',
+      })
+    const long = await post(old1.id, old2.id, reused.id)
+    const week = await post(recent.id)
+    const again = await post(reused.id)
+    const page = track(await browser.newPage({ viewport: { width: 375, height: 700 } }))
+    await login(page, 'full', 'Tidy phone')
+    await page.goto(s.base + 'media')
+    await see(page.getByRole('button', { name: /^Unused/ }))
+    // Nothing is old yet, so there is no Old to choose.
+    expect(await page.getByRole('button', { name: /^Old/ }).count()).toBe(0)
+    const db = serverDb(s)
+    for (const [id, days] of [
+      [long.id, 100],
+      [week.id, 7],
+    ] as const)
+      db.run("UPDATE posts SET status = 'published', published_at = ? WHERE id = ?", [
+        Date.now() - days * 86400_000,
+        id,
+      ])
+    db.close()
+    await page.reload()
+    await page.getByRole('button', { name: /^Old/ }).click()
+    await see(page.getByText('Only on posts that went out over 3 months ago.'))
+    expect((await page.locator('.mtile-name').allInnerTexts()).toSorted()).toEqual([
+      'last-year-1.png',
+      'last-year-2.png',
+    ])
+    await shot(page, '08f-media-old')
+    await page.getByRole('button', { name: /^Delete all 2 / }).click()
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: 'Click again to delete 2 files' }).click()
+    await see(page.locator('.toast'), 'Deleted 2 files')
+    // One a draft still uses stays, also when asked for by name; so does last week's.
+    expect(await c.ok('media.removeUnneeded', { ids: [reused.id, recent.id] })).toEqual({
+      deleted: 0,
+    })
+    const left = (await c.ok('media.list')).items.map((m: any) => m.id)
+    expect(left).toContain(reused.id)
+    expect(left).toContain(recent.id)
+    expect((await c.ok('posts.get', { id: long.id })).status).toBe('published')
+    await page.close()
+    const back = serverDb(s)
+    back.run("UPDATE posts SET status = 'draft' WHERE id IN (?, ?)", [long.id, week.id])
+    back.close()
+    for (const p of [long, week, again]) await c.ok('posts.remove', { id: p.id })
+    await c.ok('media.removeUnneeded', { ids: [reused.id, recent.id] })
   })
 
   test('with hundreds of files, Media shows the newest 100 and more on request, and the composer the newest 60', async () => {

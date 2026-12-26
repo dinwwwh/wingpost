@@ -542,10 +542,12 @@ const appRouter = {
     remove: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => media.remove(context.inst, context.actor, input.id)),
-    /** Of these files, those no post uses. */
-    removeUnused: write
+    /** Of these files, those no post uses, or only posts that went out long ago. */
+    removeUnneeded: write
       .input(z.object({ ids: z.array(z.string()).min(1).max(10_000) }))
-      .handler(({ input, context }) => media.removeUnused(context.inst, context.actor, input.ids)),
+      .handler(({ input, context }) =>
+        media.removeUnneeded(context.inst, context.actor, input.ids),
+      ),
   },
 
   inbox: {

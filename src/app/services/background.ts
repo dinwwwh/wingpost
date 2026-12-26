@@ -68,7 +68,7 @@ export async function watchDisk(inst: Instance) {
   if (free > 5e8 || inst.settings.get(told, false)) return
   const sent = await notify(inst, {
     title: 'The disk is nearly full',
-    body: `The server has ${Math.round(free / 1e6)} MB left, and nothing is published once it is full. Delete files no post uses in Media, or free some space on the server.`,
+    body: `The server has ${Math.round(free / 1e6)} MB left, and nothing is published once it is full. Delete files you no longer need in Media, or free some space on the server.`,
     url: inst.url('media'),
     tag: 'disk-low',
   }).catch(() => 0)

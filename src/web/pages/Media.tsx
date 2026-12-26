@@ -428,15 +428,16 @@ export function Thumb({
   )
 }
 
-type Filter = 'all' | 'image' | 'video' | 'unused'
+type Filter = 'all' | 'image' | 'video' | 'unused' | 'old'
 const FILTERS: [Filter, string][] = [
   ['all', 'All'],
   ['image', 'Images'],
   ['video', 'Videos'],
   ['unused', 'Unused'],
+  ['old', 'Old'],
 ]
 const matches = (k: Filter) => (m: MediaItem) =>
-  k === 'all' || (k === 'unused' ? !m.used : m.kind === k)
+  k === 'all' || (k === 'unused' ? !m.used : k === 'old' ? m.old : m.kind === k)
 
 /** Files with all these words in their name or alt text. */
 export const withWords = (items: MediaItem[], q: string) =>
@@ -510,7 +511,7 @@ export function Media() {
   }
 
   const deleteAll = () =>
-    act(api.media.removeUnused({ ids: shown.map((m) => m.id) }), ({ deleted }) => {
+    act(api.media.removeUnneeded({ ids: shown.map((m) => m.id) }), ({ deleted }) => {
       // The button goes with the files.
       uploadBtn.current?.focus()
       return `Deleted ${plural(deleted, 'file')}`
@@ -543,12 +544,14 @@ export function Media() {
         <div className="med-tool">
           <Seg
             value={f}
-            options={FILTERS.map(([k, l]) => [
-              k,
-              <>
-                {l} {q.data && <span className="count">{items.filter(matches(k)).length}</span>}
-              </>,
-            ])}
+            options={FILTERS.filter(([k]) => k !== 'old' || f === k || all.some((m) => m.old)).map(
+              ([k, l]) => [
+                k,
+                <>
+                  {l} {q.data && <span className="count">{items.filter(matches(k)).length}</span>}
+                </>,
+              ],
+            )}
             onChange={setF}
             label="Filter media"
           />
@@ -610,15 +613,19 @@ export function Media() {
               : undefined
           }
         />
-        {f === 'unused' && canWrite && shown.length > 1 && (
+        {(f === 'unused' || f === 'old') && canWrite && shown.length > 1 && (
           <div className="row">
-            <span className="muted small grow">No post uses these files.</span>
+            <span className="muted small grow">
+              {f === 'old'
+                ? 'Only on posts that went out over 3 months ago. Those stay up, but here they lose these files.'
+                : 'No post uses these files.'}
+            </span>
             <ConfirmButton
               className="btn sm"
               again={`Click again to delete ${shown.length} files`}
               onConfirm={() => void deleteAll()}
             >
-              Delete all {shown.length}
+              Delete all {shown.length} ({bytes(shown.reduce((n, m) => n + m.size, 0))})
             </ConfirmButton>
           </div>
         )}

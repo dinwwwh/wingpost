@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { inflateSync } from 'node:zlib'
 
-import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, ne, not, or, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
@@ -31,17 +31,25 @@ const EXT: Record<string, string> = {
   'video/webm': 'webm',
 }
 
+/** A post that went out this long ago hardly needs its files here. */
+const OLD = 90 * 86400_000
+/** A post still needs the file: it did not go out yet, or not long ago. */
+const needed = (inst: Instance) => sql<number>`EXISTS (
+  SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
+  WHERE pm.media_id = media.id
+  AND (p.status <> 'published' OR p.published_at IS NULL OR p.published_at > ${+inst.now() - OLD}))`
+
 export function list(inst: Instance) {
   const used = sql<number>`(SELECT COUNT(*) FROM ${postMedia} WHERE ${postMedia.mediaId} = ${media.id})`
   return inst.db
-    .select({ m: media, used })
+    .select({ m: media, used, needed: needed(inst) })
     .from(media)
     .orderBy(desc(media.createdAt), desc(media.id))
     .all()
-    .map((r) => dto({ ...r.m, used: r.used }))
+    .map((r) => dto({ ...r.m, used: r.used, needed: r.needed }))
 }
 
-function dto(m: MediaRow & { used?: number }) {
+function dto(m: MediaRow & { used?: number; needed?: number }) {
   return {
     id: m.id,
     name: m.name,
@@ -58,6 +66,8 @@ function dto(m: MediaRow & { used?: number }) {
     alt: m.alt,
     createdAt: m.createdAt,
     used: m.used ?? 0,
+    /** Only on posts that went out over three months ago. */
+    old: !!m.used && m.needed === 0,
     path: `media/${m.fileKey}`,
   }
 }
@@ -590,12 +600,11 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   return { ok: true }
 }
 
-/** Deletes those of these files that no post uses (one put in a post meanwhile stays), and logs it. */
-export function removeUnused(inst: Instance, actor: Actor, ids: string[]) {
-  const used = inst.db.select({ id: postMedia.mediaId }).from(postMedia)
+/** Deletes those of these files that no post needs (one put in a post meanwhile stays), and logs it. */
+export function removeUnneeded(inst: Instance, actor: Actor, ids: string[]) {
   const gone = inst.db
     .delete(media)
-    .where(and(inArray(media.id, ids), notInArray(media.id, used)))
+    .where(and(inArray(media.id, ids), not(needed(inst))))
     .returning()
     .all()
   for (const m of gone) dropFiles(inst, m)
@@ -605,7 +614,7 @@ export function removeUnused(inst: Instance, actor: Actor, ids: string[]) {
       'media.delete',
       gone.length === 1
         ? `Deleted the file ${gone[0].name}`
-        : `Deleted ${gone.length} files no post used`,
+        : `Deleted ${gone.length} files no post needed`,
     )
   return { deleted: gone.length }
 }
