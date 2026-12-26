@@ -548,9 +548,9 @@ function AddToPosts({ c }: { c: Channel }) {
         again={`Click again to add ${plural(n, 'post')}`}
         onConfirm={() =>
           void one(() =>
-            act(api.posts.addChannel({ channel: c.id }), ({ added, left, why }) =>
+            act(api.posts.addChannel({ channel: c.id }), ({ done, left, why }) =>
               [
-                added && `Added ${c.name} to ${plural(added, 'post')}.`,
+                done && `Added ${c.name} to ${plural(done, 'post')}.`,
                 left && `${plural(left, 'post')} left as before. ${why[0]}`,
               ]
                 .filter(Boolean)

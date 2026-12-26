@@ -1,0 +1,86 @@
+// A link, a date or a plan changed: all the posts still to go out can change at once.
+import { expect, test } from 'bun:test'
+
+import { browser, login, openBrowser, s, see, shot, track } from './browser'
+import { connectAll, signIn, uploadPng, waitForPost } from './harness'
+
+openBrowser()
+
+test('words found in the Queue are replaced in all waiting posts at once, or those posts become drafts', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await c.ok('settings.finishSetup')
+  const at = (days: number) => new Date(Date.now() + days * 86400_000)
+  const add = async (post: object) =>
+    (
+      await c.ok('posts.save', {
+        channels: ['x'],
+        scheduledAt: at(3),
+        action: 'schedule',
+        ...post,
+      })
+    ).id as string
+  const get = (id: string) => c.ok('posts.get', { id })
+  const file = await uploadPng(c, 'shoes.png')
+  const everywhere = await add({
+    channels: ['x', 'bluesky'],
+    text: 'New shoes: https://old.shop/a?b=1',
+    thread: ['Again: https://OLD.shop/a?b=1 and https://old.shop/a?b=1'],
+    overrides: { bluesky: 'For you: https://old.shop/a?b=1' },
+    media: [{ id: file.id, alt: 'Red shoes' }],
+  })
+  const full = `${'long '.repeat(45)}https://old.shop/a?b=1` // nearly the most Bluesky takes
+  const tight = await add({ channels: ['bluesky'], text: `${full} ${'x'.repeat(50)}` })
+  const other = await add({ text: 'Nothing to change' })
+  const draft = await add({ text: 'Draft https://old.shop/a?b=1', action: 'draft' })
+  const out = await add({ text: 'Out https://old.shop/a?b=1', action: 'now' })
+  await waitForPost(c, out, 'published')
+
+  const p = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(p, 'write', 'Desk')
+  await p.getByRole('button', { name: /^Queue/ }).click()
+  const by = p.getByPlaceholder('Replace with')
+  await see(p.locator('.qrow').first())
+  expect(await by.count()).toBe(0)
+  await p.getByRole('searchbox', { name: 'Find posts' }).fill('https://old.shop/a?b=1')
+  await see(p.getByRole('button', { name: 'Remove it from these 2' }))
+  const link = `https://new.shop/$& ${'y'.repeat(30)}`
+  await by.fill(link)
+  await shot(p, 'replace')
+  await p.getByRole('button', { name: 'Replace in these 2' }).click()
+  await p.getByRole('button', { name: 'Click again to change 2 posts' }).click({ delay: 500 })
+  await see(p.locator('.toast'), /Changed 1 post\. 1 post left as before\. .*Bluesky/)
+
+  const post = await get(everywhere)
+  expect(post).toMatchObject({
+    status: 'scheduled',
+    scheduledAt: expect.any(Date),
+    text: `New shoes: ${link}`,
+    thread: [`Again: ${link} and ${link}`],
+    overrides: { bluesky: `For you: ${link}` },
+  })
+  expect(post.media[0].alt).toBe('Red shoes')
+  for (const id of [tight, draft, out]) expect((await get(id)).text).toContain('old.shop')
+  expect((await get(other)).text).toBe('Nothing to change')
+  expect(JSON.stringify(await c.ok('audit.list', {}))).toContain(
+    'Replaced “https://old.shop/a?b=1”',
+  )
+
+  // The one left is called off: a draft, its time kept.
+  await p.getByRole('button', { name: 'Turn this post into a draft' }).click()
+  await p.getByRole('button', { name: 'Click again to change 1 post' }).click({ delay: 500 })
+  await see(p.locator('.toast'), 'Made drafts of 1 post.')
+  expect(await get(tight)).toMatchObject({ status: 'draft', scheduledAt: expect.any(Date) })
+
+  // In drafts too; with nothing to put there, the words go.
+  await p
+    .getByRole('radio', { name: /^Drafts/ })
+    .or(p.getByRole('button', { name: /^Drafts/ }))
+    .first()
+    .click()
+  await p.getByRole('button', { name: 'Remove it from these 2' }).click()
+  await p.getByRole('button', { name: 'Click again to change 2 posts' }).click({ delay: 500 })
+  await see(p.locator('.toast'), 'Changed 2 posts.')
+  expect((await get(draft)).text).toBe('Draft')
+  await p.context().close()
+})

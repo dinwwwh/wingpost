@@ -27,7 +27,7 @@ import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { filesPerPart, onChannel, textFor } from '../platforms/count'
+import { cut, filesPerPart, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { fromZoned, nextRepeat, zoned } from '../time'
@@ -525,41 +525,116 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
       .orderBy(asc(posts.createdAt), asc(posts.id))
       .all(),
   )
-  const left: string[] = []
-  for (const p of drafts)
-    try {
-      const planned = p.scheduledAt && p.scheduledAt > inst.now()
-      save(inst, actor, {
-        ...p,
-        media: p.media.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
-        action: planned ? 'schedule' : 'queue',
-      })
-    } catch (e) {
-      if (!(e instanceof UserError)) throw e
-      left.push(e.message)
-    }
-  return { scheduled: drafts.length - left.length, why: [...new Set(left)] }
+  return saveEach(inst, drafts, (p) => {
+    const planned = p.scheduledAt && p.scheduledAt > inst.now()
+    save(inst, actor, { ...asSaved(p), action: planned ? 'schedule' : 'queue' })
+  })
 }
 
-/** Scheduled posts of which nothing is out (or may be) yet, but not those with such a target. */
-const waiting = (inst: Instance, but?: SQL) =>
-  and(
-    eq(posts.status, 'scheduled'),
-    notInArray(
-      posts.id,
-      inst.db
-        .select({ id: postTargets.postId })
-        .from(postTargets)
-        .where(
-          or(
-            but,
-            eq(postTargets.status, 'published'),
-            isNotNull(postTargets.remoteId),
-            isNotNull(postTargets.sending),
-          ),
+/** Posts of which nothing is out (or may be) yet, but not those with such a target. */
+const nothingOut = (inst: Instance, but?: SQL) =>
+  notInArray(
+    posts.id,
+    inst.db
+      .select({ id: postTargets.postId })
+      .from(postTargets)
+      .where(
+        or(
+          but,
+          eq(postTargets.status, 'published'),
+          isNotNull(postTargets.remoteId),
+          isNotNull(postTargets.sending),
         ),
+      ),
+  )
+const waiting = (inst: Instance, but?: SQL) =>
+  and(eq(posts.status, 'scheduled'), nothingOut(inst, but))
+
+/** Saves each of these posts with a change, all in one go. One it does not suit is left as it is: says why. */
+const saveEach = (inst: Instance, all: PostDTO[], change: (p: PostDTO) => void) =>
+  inst.db.transaction(() => {
+    const why = new Set<string>()
+    let done = 0
+    for (const p of all)
+      try {
+        change(p)
+        done++
+      } catch (e) {
+        if (!(e instanceof UserError)) throw e
+        why.add(e.message)
+      }
+    return { done, left: all.length - done, why: [...why] }
+  })
+
+/** A post as it is, to save again with a change. */
+const asSaved = (p: PostDTO) => ({
+  ...p,
+  media: p.media.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
+})
+
+/** These drafts and scheduled posts, less those of which something is out. */
+const notOut = (inst: Instance, ids: string[], status: ('draft' | 'scheduled')[]) =>
+  load(
+    inst,
+    inst.db
+      .select()
+      .from(posts)
+      .where(and(inArray(posts.id, ids), inArray(posts.status, status), nothingOut(inst)))
+      .all(),
+  )
+
+/** Puts other words, or none, in the place of these in drafts and scheduled posts. */
+export function replaceWords(
+  inst: Instance,
+  actor: Actor,
+  { ids, find, by }: { ids: string[]; find: string; by: string },
+) {
+  // In any case, as they are found. Taken out, the space before them goes too.
+  const words = new RegExp((by ? '' : ' ?') + RegExp.escape(find), 'giu')
+  const put = (s: string) => s.replace(words, () => by)
+  const has = (s: string | null) => !!s && s.search(words) >= 0
+  const all = notOut(inst, ids, ['draft', 'scheduled']).filter((p) =>
+    [p.text, ...p.thread, p.firstComment, ...Object.values(p.overrides)].some(has),
+  )
+  const r = saveEach(inst, all, (p) =>
+    store(
+      inst,
+      {
+        ...asSaved(p),
+        text: put(p.text),
+        thread: p.thread.map(put),
+        firstComment: p.firstComment && put(p.firstComment),
+        overrides: Object.fromEntries(
+          Object.entries(p.overrides).map(([id, text]) => [id, text && put(text)]),
+        ),
+        action: p.status === 'draft' ? 'draft' : 'schedule',
+      },
+      actor.name,
     ),
   )
+  const what = by ? `Replaced “${cut(find, 60)}” with “${cut(by, 60)}”` : `Took “${cut(find, 60)}”`
+  if (r.done)
+    inst.audit.add(
+      actor,
+      'post.words',
+      `${what} ${by ? 'in' : 'out of'} ${r.done === 1 ? 'a post' : `${r.done} posts`}`,
+    )
+  return r
+}
+
+/** Scheduled posts become drafts, each with its time kept. */
+export function toDrafts(inst: Instance, actor: Actor, ids: string[]) {
+  const r = saveEach(inst, notOut(inst, ids, ['scheduled']), (p) =>
+    store(inst, { ...asSaved(p), action: 'draft' }, actor.name),
+  )
+  if (r.done)
+    inst.audit.add(
+      actor,
+      'post.draft',
+      `Made ${r.done === 1 ? 'a scheduled post a draft' : `${r.done} scheduled posts drafts`}`,
+    )
+  return r
+}
 
 const waitingWithout = (inst: Instance, channel: string) =>
   waiting(inst, eq(postTargets.channelId, channel))
@@ -571,31 +646,20 @@ export const countWithout = (inst: Instance, channel: string) =>
 export function addChannel(inst: Instance, actor: Actor, channel: string) {
   const name = channels.nameOf(inst, channels.row(inst, channel).id)
   const all = load(inst, inst.db.select().from(posts).where(waitingWithout(inst, channel)).all())
-  const left: string[] = []
-  for (const p of all)
-    try {
-      store(
-        inst,
-        {
-          ...p,
-          channels: [...p.channels, channel],
-          media: p.media.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
-          action: 'schedule',
-        },
-        actor.name,
-      )
-    } catch (e) {
-      if (!(e instanceof UserError)) throw e
-      left.push(e.message)
-    }
-  const added = all.length - left.length
-  if (added)
+  const r = saveEach(inst, all, (p) =>
+    store(
+      inst,
+      { ...asSaved(p), channels: [...p.channels, channel], action: 'schedule' },
+      actor.name,
+    ),
+  )
+  if (r.done)
     inst.audit.add(
       actor,
       'post.schedule',
-      `Added ${name} to ${added === 1 ? 'a scheduled post' : `${added} scheduled posts`}`,
+      `Added ${name} to ${r.done === 1 ? 'a scheduled post' : `${r.done} scheduled posts`}`,
     )
-  return { added, left: left.length, why: [...new Set(left)] }
+  return r
 }
 
 /** The parts of a thread already out on a channel cannot change: the rest is matched to them by position. */
