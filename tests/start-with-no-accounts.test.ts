@@ -1,7 +1,7 @@
 // The first minutes: pages show only what is of use so far.
 import { expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, track } from './browser'
+import { browser, gone, login, nextLook, openBrowser, s, see, shot, track, up } from './browser'
 import { connectAll, connectMastodon, connectTelegram, signIn, waitForPost } from './harness'
 
 openBrowser()
@@ -62,5 +62,36 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   await waitForPost(c, q.id, 'published')
   await page.goto(s.base + 'analytics')
   await see(numbers.filter({ hasText: 'Impressions' }))
+  await page.close()
+})
+
+test('the setup of an account that works is folded away, and opens when something is wrong', async () => {
+  const c = await signIn(s, 'full', 'API')
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'full', 'Laptop')
+  await page.goto(s.base + 'settings/channels')
+  await page.locator('.prow-main', { hasText: 'Mastodon' }).click()
+  const setup = page.locator('summary', { hasText: 'Setup' })
+  const test = page.getByRole('button', { name: 'Test connection' })
+  await see(page.locator('.cd-head'), 'Connected as Me on Mastodon (@me@social.example)')
+  await see(setup)
+  expect(await test.isVisible()).toBe(false)
+  await shot(page, 'setup-folded')
+  await setup.click()
+  await see(test)
+  await shot(page, 'setup-open')
+  await setup.click()
+  await gone(test)
+
+  const check = 'social.example/api/v1/accounts/verify_credentials'
+  up.fail[check] = { status: 401, body: { error: 'The access token was revoked' }, times: 1000 }
+  await c.call('channels.test', { id: 'mastodon' })
+  await nextLook(page.locator('.fail-box'), 'Mastodon needs to be reconnected')
+  await see(test)
+  // Mended: it stays open under the person's hands.
+  delete up.fail[check]
+  await test.click()
+  await see(page.locator('.tnote-ok'), 'Connected as')
+  expect(await test.isVisible()).toBe(true)
   await page.close()
 })

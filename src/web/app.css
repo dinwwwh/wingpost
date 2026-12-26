@@ -2921,6 +2921,23 @@ textarea,
   padding: 18px 0;
 }
 
+/* A connected account's setup, folded. */
+.cd-setup {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.cd-setup > summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.cd-setup > summary .muted {
+  margin-left: 6px;
+  font-weight: 400;
+}
+.cd-setup > .steps {
+  margin-top: 18px;
+}
+
 /* No impressions to show: the tables go without them and the rate. */
 .an-few .chrow > :nth-child(3),
 .an-few .chrow > :nth-child(4),

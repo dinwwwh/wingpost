@@ -1026,6 +1026,7 @@ describe('the calendar and the queue', () => {
 
     // Testing a channel keeps focus on the button, and says how it went.
     await page.goto(s.base + 'settings/channels?ch=bluesky')
+    await page.locator('summary', { hasText: 'Setup' }).press('Enter')
     const testIt = page.getByRole('button', { name: 'Test connection' })
     await testIt.press('Enter')
     await see(page.getByRole('status').filter({ hasText: 'Connected as' }))

@@ -335,7 +335,7 @@ describe('settings and setup', () => {
       await page.goto(`${fresh.base}settings/channels?ch=telegram`)
       await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
       await page.getByRole('button', { name: 'Unlock workspace' }).click()
-      await see(page.getByLabel('Channel'))
+      await page.locator('summary', { hasText: 'Setup' }).click()
       expect(await page.getByLabel('Channel').inputValue()).toBe('@mychannel')
       // Another device moves the channel; here a new bot token is pasted.
       await c.ok('channels.saveKeys', {
@@ -377,7 +377,8 @@ describe('settings and setup', () => {
       await shot(page, 'mastodon-new')
       // Enter connects, as it saves every other form.
       await page.getByLabel('Server').press('Enter')
-      await see(page.locator('.tnote-ok'), 'Connected as')
+      await see(page.locator('.cd-head'), 'Connected as')
+      await page.locator('summary', { hasText: 'Setup' }).click()
       await see(page.getByRole('button', { name: 'Test connection' }))
       await shot(page, 'mastodon-connected')
       // Another server needs its own sign-in.
@@ -396,7 +397,7 @@ describe('settings and setup', () => {
       await page.reload()
       await see(page.locator('.fail-box'), 'Mastodon ended this sign-in. Reconnect the channel.')
       await page.locator('.fail-box').getByRole('button', { name: 'Reconnect Mastodon' }).click()
-      await see(page.locator('.tnote-ok'), 'Connected as')
+      await see(page.locator('.cd-head'), 'Connected as')
       // What failed meanwhile is one press away.
       await see(page.locator('.fail-box'), '1 post failed here')
       await shot(page, 'failed-here')
@@ -684,6 +685,7 @@ describe('settings and setup', () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Owner')
     await page.goto(s.base + 'settings/channels?ch=x')
+    await page.locator('summary', { hasText: 'Setup' }).click()
     const how = page.getByText('Posts here have up to 280 characters.')
     await see(how)
     await shot(page, '03a-x-premium-later')
@@ -1388,6 +1390,7 @@ describe('what each control in Settings saves', () => {
     await see(page.locator('.toast'), `Facebook posts as ${other}`)
     const fb = async () => (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
     expect((await fb()).account.name).toBe(other)
+    await page.locator('summary', { hasText: 'Setup' }).click()
     await page.getByRole('switch', { name: 'Use Inbox' }).click()
     await see(page.locator('.toast'), 'Turned off the inbox for Facebook')
     expect((await fb()).features.inbox).toBe(false)
@@ -1432,6 +1435,7 @@ describe('what each control in Settings saves', () => {
 
   test('disconnecting an account, and signing out the other devices', async () => {
     await page.goto(s.base + 'settings/channels?ch=facebook')
+    await page.locator('summary', { hasText: 'Setup' }).click()
     await page.getByRole('button', { name: 'Disconnect' }).click()
     await page.getByRole('button', { name: 'Click again to disconnect' }).click({ delay: 500 })
     await see(page.locator('.toast'), 'Facebook')

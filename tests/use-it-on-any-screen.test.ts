@@ -89,6 +89,7 @@ describe('the app on any screen', () => {
     expect({ path: 'add account', cut: await cut() }).toEqual({ path: 'add account', cut: [] })
     await page.keyboard.press('Escape')
     await page.locator('.prow-main', { hasText: 'Facebook' }).click()
+    await page.locator('summary', { hasText: 'Setup' }).click()
     await page.getByRole('button', { name: 'Step-by-step guide' }).click()
     const next = page.getByRole('dialog').getByRole('button', { name: /^(Next|Done)$/ })
     for (let step = 1; await next.isVisible(); step++) {

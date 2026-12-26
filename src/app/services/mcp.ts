@@ -25,7 +25,12 @@ export function setEnabled(inst: Instance, actor: Actor, on: boolean) {
 
 export function toolStates(inst: Instance) {
   const off = disabledTools(inst)
-  return TOOLS.map((t) => ({ id: t.id, desc: t.desc, scope: t.scope, on: !off.has(t.id) }))
+  return TOOLS.map((t) => ({
+    id: t.id,
+    desc: t.desc.split('. ')[0],
+    scope: t.scope,
+    on: !off.has(t.id),
+  }))
 }
 
 /** Allows or blocks a tool. A person can switch only tools their own access may use. */
