@@ -220,6 +220,7 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
     const app = row(inst, id).appId
     if (app) for (const r of all(inst)) if (r.appId === app) inst.settings.delete(`rest:${r.id}`)
     writeAccount(inst, id, acc)
+    setStatus(inst, id, 'ok', { accountId: acc.id, lastError: null, lastTestAt: inst.now() })
   })
   // Only now, after the account is written: until then another test of the same account, or a
   // reply check of the old one, would still find the old account here.
@@ -235,13 +236,11 @@ function writeAccount(inst: Instance, id: string, acc: Account) {
     if (Object.keys(media).length) inst.settings.set(`media:${id}`, media)
     else inst.settings.delete(`media:${id}`)
   }
-  setStatus(inst, id, 'ok', {
-    accountName: acc.name,
-    accountHandle: acc.handle ?? null,
-    accountId: acc.id,
-    lastError: null,
-    lastTestAt: inst.now(),
-  })
+  inst.db
+    .update(channels)
+    .set({ accountName: acc.name, accountHandle: acc.handle ?? null, updatedAt: inst.now() })
+    .where(eq(channels.id, id))
+    .run()
 }
 
 /**
@@ -1048,7 +1047,8 @@ export async function lookAgain(inst: Instance, r: Row, ctx: PlatformCtx) {
   const p = platform(r.platform)
   if (p.longer || statusOf(inst, r) !== 'ok') return
   const acc = await p.test(ctx)
-  if (acc.id !== r.accountId || outdated(inst, ctx)) return
+  // Moved to another account meanwhile, or taken away and added again: not this one's name.
+  if (acc.partial || outdated(inst, ctx) || find(inst, r.id)?.accountId !== acc.id) return
   inst.db.transaction(() => writeAccount(inst, r.id, acc))
   // None may only mean that it could not be read this time.
   if (acc.picture) await savePicture(inst, r.id, acc)

@@ -268,6 +268,8 @@ export type Account = {
   limit?: number
   /** The server's limits could not be read this time: the saved ones stay. */
   keepLimits?: boolean
+  /** The profile could not be read: the name is a stand-in. */
+  partial?: boolean
   media?: Partial<Media>
 }
 

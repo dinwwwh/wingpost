@@ -550,13 +550,14 @@ export const bluesky: Platform = {
     ctx.token = undefined
     const s = await login(ctx)
     const p = await xrpc(ctx, 'app.bsky.actor.getProfile', { query: { actor: s.did } }).catch(
-      () => ({}),
+      () => null,
     )
     return {
       id: s.did,
-      name: p.displayName || s.handle,
+      partial: !p,
+      name: p?.displayName || s.handle,
       handle: '@' + s.handle,
-      picture: p.avatar,
+      picture: p?.avatar,
     }
   },
 
