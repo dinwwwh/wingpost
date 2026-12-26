@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, max, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
@@ -392,8 +392,14 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   if (!errors.length) {
     // All of it or nothing, so a crash in between never ends a post that repeats.
     inst.db.transaction((tx) => {
+      // When the last channel got it: one found there later went out before now.
+      const { at } = tx
+        .select({ at: max(postTargets.publishedAt) })
+        .from(postTargets)
+        .where(eq(postTargets.postId, postId))
+        .get()!
       tx.update(posts)
-        .set({ status: 'published', publishedAt: inst.now(), failReason: null })
+        .set({ status: 'published', publishedAt: at ?? inst.now(), failReason: null })
         .where(eq(posts.id, postId))
         .run()
       auditPost(inst, null, 'post.published', getPost(inst, postId))

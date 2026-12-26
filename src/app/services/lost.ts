@@ -172,7 +172,8 @@ export function foundAs(
     remoteParts,
     remoteId: remoteParts[0],
     ...(tg.sending === 0 && {
-      publishedAt: inst.now(),
+      // When it was sent, not when it was found.
+      publishedAt: sentAt(post, tg) ?? inst.now(),
       accountId,
     }),
   }

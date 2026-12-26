@@ -421,8 +421,13 @@ describe('a post is never sent twice', () => {
     await until(async () => looks(id).n === 1)
     expect((await c.ok('posts.get', { id })).failReason).toContain('Not sure Facebook got the post')
     up.state.behind = false
+    using db1 = serverDb(s)
+    db1.run('UPDATE post_targets SET sent_at = sent_at - 1200000 WHERE post_id = ?', [id])
     lookNow()
     const out = await final(id, 'published')
+    // It shows when it went out, not when it was found.
+    for (const at of [out.publishedAt, out.targets[0].publishedAt])
+      expect(Date.now() - +new Date(at)).toBeGreaterThan(1200_000)
     expect(out.targets[0].remoteUrl).toContain('facebook.com')
     const sent = (words: string) =>
       up.find(
