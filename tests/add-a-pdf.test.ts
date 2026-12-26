@@ -1,0 +1,103 @@
+// A PDF, such as a carousel made in Canva: each of its pages goes up as a photo.
+import { describe, expect, test } from 'bun:test'
+
+import { browser, errors, login, openBrowser, s, see, shot, track } from './browser'
+import { connectAll, connectLinkedIn, signIn, until } from './harness'
+
+openBrowser()
+
+/** A PDF of coloured pages, w x h points each, with a few words on each. */
+function pdf(pages: [w: number, h: number, rgb: string, words: string][]) {
+  const kids = pages.map((_, i) => `${3 + i * 2} 0 R`).join(' ')
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Count ${pages.length} /Kids [${kids}] >>`,
+    ...pages.flatMap(([w, h, rgb, words], i) => {
+      const draw = `${rgb} rg 0 0 ${w} ${h} re f 1 1 1 rg BT /F 24 Tf 20 40 Td (${words}) Tj ET`
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents ${4 + i * 2} 0 R >>`,
+        `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`,
+      ]
+    }),
+  ]
+  const at: number[] = []
+  let out = '%PDF-1.4\n'
+  for (const [i, o] of objects.entries()) {
+    at.push(out.length)
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`
+  }
+  const rows = at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')
+  const n = objects.length + 1
+  return Buffer.from(
+    `${out}xref\n0 ${n}\n0000000000 65535 f \n${rows}trailer << /Size ${n} /Root 1 0 R >>\nstartxref\n${out.length}\n%%EOF`,
+  )
+}
+const file = (name: string, buffer: Buffer) => ({ name, mimeType: 'application/pdf', buffer })
+const deck = file(
+  'My deck.pdf',
+  pdf([
+    [540, 675, '1 0 0', 'Start small'],
+    [540, 675, '0 0 1', 'Ask early'],
+    [675, 540, '0 0.5 0', 'Rest'],
+  ]),
+)
+
+describe('adding a PDF', () => {
+  test('its pages become photos in order, and a carousel on LinkedIn', async () => {
+    const c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectLinkedIn(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'write', 'Notebook')
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page.locator('#cm-text').fill('Three things I learned')
+    await page.locator('input[type=file]').first().setInputFiles(deck)
+    await see(page.getByRole('dialog').getByText('Carousel on LinkedIn').first())
+    await shot(page, 'pdf')
+    expect(await page.getByRole('dialog').locator('img.thumb').count()).toBe(3)
+    const files = await c.ok('media.list', {})
+    expect(files.items.map((m: any) => [m.name, m.width, m.height]).toSorted()).toEqual([
+      ['My deck 1.jpg', 1638, 2048],
+      ['My deck 2.jpg', 1638, 2048],
+      ['My deck 3.jpg', 2048, 1638],
+    ])
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    const [p] = await until(async () => {
+      const x = await c.ok<any[]>('posts.list', { status: ['draft'] })
+      return x.length > 0 && x
+    })
+    expect(p.carousel).toBe(true)
+    expect(p.media.map((m: any) => m.name)).toEqual([
+      'My deck 1.jpg',
+      'My deck 2.jpg',
+      'My deck 3.jpg',
+    ])
+    // The words on a page are its alt text.
+    expect(p.media.map((m: any) => m.alt)).toEqual(['Start small', 'Ask early', 'Rest'])
+    await page.close()
+  })
+
+  test('in Media too; one that is no PDF says so and the rest still go up', async () => {
+    const c = await signIn(s, 'full', 'Laptop')
+    const page = track(await browser.newPage())
+    await login(page, 'write', 'Notebook')
+    await page.goto(s.base + 'media')
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles([
+        file('broken.pdf', Buffer.from('Not a PDF at all')),
+        file('one.pdf', pdf([[200, 100, '0 0 0', 'One']])),
+      ])
+    await see(page.locator('.toast'), 'broken.pdf is not a PDF we can read.')
+    await see(page.getByText('one 1.jpg').first())
+    const { items } = await c.ok('media.list', {})
+    expect(items.filter((m: any) => /^(broken|one)/.test(m.name))).toHaveLength(1)
+    await page.close()
+  })
+
+  test('no errors in the browser console', () => {
+    expect(errors).toEqual([])
+  })
+})

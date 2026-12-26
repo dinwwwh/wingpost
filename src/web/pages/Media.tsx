@@ -14,6 +14,7 @@ import {
   MAX_UPLOAD,
   type MediaItem,
   orpc,
+  PDF_TYPE,
   PHOTO_TYPES,
   PIECE,
   plural,
@@ -27,6 +28,7 @@ import {
   VIDEO_TYPES,
   whole,
 } from '../lib'
+import { isPdf, pagesOf } from '../pdf'
 import { isLink } from '../sheet'
 import { act, ConfirmButton, Find, Icon, Seg, toast, toastError, useFocusNew } from '../ui'
 import { canCrop, Crop } from './Crop'
@@ -236,16 +238,16 @@ export type Uploaded = Pick<
 >
 
 /**
- * Sends one file, a large one in pieces, and returns it as the library has it. `of`: the photo it
- * is a part of.
+ * Sends one file, a large one in pieces, and returns it as the library has it. `of`: the id of the
+ * photo it is a part of.
  */
 export async function sendWhole(
   f: File,
   signal: AbortSignal,
   sent: (part: number) => void,
-  of?: { id: string; alt: string },
+  more?: { of?: string; alt?: string },
 ): Promise<Uploaded> {
-  const to = `api/media?${new URLSearchParams({ name: f.name, ...(of && { of: of.id, alt: of.alt }) })}`
+  const to = `api/media?${new URLSearchParams({ name: f.name, ...more })}`
   if (f.size <= PIECE) return send(url(to), f, signal, sent)
   const id = crypto.getRandomValues(new Uint8Array(16)).join('-')
   const whole = `${to}&whole=${id}`
@@ -283,18 +285,20 @@ async function send(to: string, body: Blob, signal: AbortSignal, sent: (part: nu
   return r.json()
 }
 
+type ToSend = { file: File; alt?: string }
+
 /**
  * Uploads files one at a time, each as the body (oRPC is JSON only), and returns the ones that
  * made it: a file that fails says why and the rest still go up. `sent` hears the bytes as they go.
  * Plain JSON, so only the fields used here (dates would arrive as strings).
  */
 async function uploadFiles(
-  files: File[],
+  files: ToSend[],
   signal: AbortSignal,
   sent: (bytes: number) => void,
 ): Promise<Uploaded[]> {
   const out = []
-  for (const file of files) {
+  for (const { file, alt } of files) {
     let part = 0
     const upTo = (p: number) => {
       sent((p - part) * file.size)
@@ -305,7 +309,7 @@ async function uploadFiles(
       // The server stops larger ones before reading them, with no word on why.
       if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
       if (signal.aborted) break
-      const got = await sendWhole(f, signal, upTo)
+      const got = await sendWhole(f, signal, upTo, alt ? { alt } : undefined)
       // Before the file shows, so its picture is there; without one it shows an icon.
       if (got.kind === 'video') got.cover = await firstCover(URL.createObjectURL(f), got.id)
       out.push(got)
@@ -316,6 +320,19 @@ async function uploadFiles(
     upTo(1)
   }
   return out
+}
+
+/** The files, with each PDF as photos of its pages. One that cannot be read says why. */
+async function asPhotos(files: File[], signal: AbortSignal) {
+  const all: ToSend[] = []
+  for (const f of files) {
+    try {
+      all.push(...(isPdf(f) ? await pagesOf(f, signal) : [{ file: f }]))
+    } catch (e) {
+      toastError(e)
+    }
+  }
+  return all
 }
 
 /** Adds the file a link leads to. */
@@ -349,7 +366,6 @@ export function useUploads() {
       if (going.current === g) setPercent(Math.floor((g.sent / (g.all || 1)) * 100))
     }
     g.batches++
-    for (const f of files) g.all += f.size
     show()
     // A phone left alone locks after a minute, which stops the upload. (Only over https.) Leaving
     // the page lets go of the lock, so coming back asks for it again.
@@ -371,18 +387,21 @@ export function useUploads() {
       void awake?.release()
       if (!--g.batches && going.current === g) setPercent(null)
     }
-    await act(
-      uploadFiles(files, g.stop.signal, (n) => {
+    const send = async () => {
+      const all = await asPhotos(files, g.stop.signal)
+      for (const { file } of all) g.all += file.size
+      show()
+      return uploadFiles(all, g.stop.signal, (n) => {
         g.sent += n
         show()
-      }),
-      (r) => {
-        const said = done(r)
-        // Over once the files are in, not once every list has loaded again.
-        end()
-        return said
-      },
-    )
+      })
+    }
+    await act(send(), (r) => {
+      const said = done(r)
+      // Over once the files are in, not once every list has loaded again.
+      end()
+      return said
+    })
     end()
   }
   return { percent, upload, cancel: () => going.current.stop.abort(), fetching, fromLink }
@@ -540,7 +559,7 @@ export function Media() {
               <input
                 ref={input}
                 type="file"
-                accept={`${PHOTO_TYPES},${VIDEO_TYPES}`}
+                accept={`${PHOTO_TYPES},${VIDEO_TYPES},${PDF_TYPE}`}
                 multiple
                 hidden
                 onChange={(e) => onFiles(e.target.files)}

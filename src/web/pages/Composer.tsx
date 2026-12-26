@@ -21,6 +21,7 @@ import {
   nextRepeat,
   onChannel,
   orpc,
+  PDF_TYPE,
   PHOTO_TYPES,
   type Post,
   PST,
@@ -36,6 +37,7 @@ import {
   whenInText,
   zoned,
 } from '../lib'
+import { isPdf } from '../pdf'
 import { act, ConfirmButton, Icon, Modal, notConnected, Tile, toast, toastError } from '../ui'
 import {
   asSaved,
@@ -606,7 +608,13 @@ function Editor({
   async function onFiles(list: FileList | null | undefined, part = 0) {
     if (!list?.length || readOnly) return
     // Saving waits for the upload: a post saved now would go out without the file.
-    await upload([...list], (ms) => add(ms, part))
+    const files = [...list]
+    await upload(files, (ms) => {
+      add(ms, part)
+      // Its pages are made to swipe through.
+      if (ms.length > 1 && files.some(isPdf) && selC.some((c) => c.carousel))
+        set({ carousel: true })
+    })
   }
   const picked = (e: React.ChangeEvent<HTMLInputElement>) =>
     void onFiles(e.target.files, pickFor.current).then(() => (e.target.value = ''))
@@ -837,7 +845,7 @@ function Editor({
                   <input
                     ref={fileImg}
                     type="file"
-                    accept={PHOTO_TYPES}
+                    accept={`${PHOTO_TYPES},${PDF_TYPE}`}
                     multiple
                     hidden
                     onChange={picked}
@@ -949,7 +957,7 @@ function Editor({
                 <input
                   ref={filePart}
                   type="file"
-                  accept={`${PHOTO_TYPES},${VIDEO_TYPES}`}
+                  accept={`${PHOTO_TYPES},${VIDEO_TYPES},${PDF_TYPE}`}
                   multiple
                   hidden
                   onChange={picked}
