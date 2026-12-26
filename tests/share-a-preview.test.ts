@@ -1,7 +1,7 @@
 // A link that shows how one post will look, to someone who has no access.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   client,
@@ -138,5 +138,18 @@ describe('sharing the preview of a post', () => {
       (x: any) => x.text === 'Weekly tip',
     )
     expect(next.sharedAt).toBeNull()
+  })
+
+  test('a post that failed says when it was planned, not why it failed', async () => {
+    const c = await ready()
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'Bad' }, times: 9 }
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Stuck', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    delete up.fail['com.atproto.repo.createRecord']
+    const guest = track(await (await browser.newContext()).newPage())
+    await guest.goto((await c.ok('posts.share', { id: p.id, on: true })).link)
+    await see(guest.getByText('It was planned for today'))
+    expect(await guest.locator('main').innerText()).not.toMatch(/fail|Bad/i)
+    await guest.context().close()
   })
 })

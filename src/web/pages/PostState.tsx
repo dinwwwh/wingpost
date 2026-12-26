@@ -1,0 +1,167 @@
+import { useQuery } from '@tanstack/react-query'
+
+import { useApp, useRoute } from '../ctx'
+import { api, names, orpc, type Post, whenInText } from '../lib'
+import { Icon, Linked } from '../ui'
+import { HowItDid } from './HowItDid'
+import { TakedownBox } from './TakedownBox'
+
+/** Where a post stands: why it failed, where it is out, what is still to come, and what to do. */
+export function PostState({
+  post,
+  busy,
+  run,
+  retry,
+  del,
+  onClose,
+}: {
+  post: Post
+  busy: boolean
+  run: (does: Promise<unknown>, said: string) => Promise<void>
+  retry: () => void
+  /** `byHand`: the person took it down there. */
+  del: (byHand?: boolean) => Promise<void>
+  onClose: () => void
+}) {
+  const { state, tz, canWrite, canFull } = useApp()
+  const { go } = useRoute()
+  const it = { id: post.id }
+  const leave = (to: string) => {
+    onClose()
+    go(to)
+  }
+  const chan = (id?: string) => state.channels.find((c) => c.id === id)
+  const partOut = post.targets.some((t) => t.status === 'published' || t.remoteId)
+  const failCh = post.targets.find((t) => t.status === 'failed')
+  const failC = chan(failCh?.channelId)
+  /** It may be out where it failed. */
+  const unsure = post.targets.some((t) => t.status === 'failed' && t.sending !== null)
+  // When and where it is reposted, while that is to come.
+  const repostAt =
+    post.status === 'published' && post.repost && post.publishedAt
+      ? new Date(+post.publishedAt + post.repost * 3600_000)
+      : null
+  const outOn = (id: string) =>
+    post.targets.some((t) => t.channelId === id && t.status === 'published')
+  const reposts = state.channels.filter((c) => c.repost && outOn(c.id))
+  /** Conversations in the Inbox about this post. */
+  const { all = 0, done = 0 } =
+    useQuery({
+      ...orpc.inbox.threads.queryOptions({ input: { post: post.id, limit: 1 } }),
+      enabled: !!post.publishedAt,
+    }).data?.counts ?? {}
+  const replies = all + done
+  const note =
+    post.status === 'deleting'
+      ? null
+      : post.status === 'publishing'
+        ? 'This post is going out now.'
+        : post.status === 'published'
+          ? `This post went out ${post.publishedAt ? whenInText(post.publishedAt, tz) : 'already'}.`
+          : post.status === 'scheduled' && post.failReason
+            ? post.failReason
+            : partOut
+              ? 'This post is partly out already. What is out stays as it is.'
+              : null
+  return (
+    <>
+      {post.status === 'failed' && (
+        <div className="fail-box" role="alert">
+          <h3>
+            <Icon n="warn" />
+            This post failed to publish
+          </h3>
+          <p>
+            <Linked text={post.failReason ?? failCh?.error ?? ''} />
+          </p>
+          <div className="fail-meta">
+            <span>
+              {post.attempts} {post.attempts === 1 ? 'try' : 'tries'}
+            </span>
+            {post.lastTryAt && <span>Last try: {whenInText(post.lastTryAt, tz)}</span>}
+          </div>
+          <div className="fail-acts">
+            {/* The channel needs a fix in Settings first: a new login, or its keys (Full only). */}
+            {canFull && (failC?.status === 'expired' || failC?.status === 'need') && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => leave(`settings/channels?ch=${failC.id}`)}
+              >
+                {failC.status === 'expired' ? 'Reconnect' : 'Set up'} {failC.name}
+              </button>
+            )}
+            {canWrite && (
+              <button type="button" className="btn primary sm" disabled={busy} onClick={retry}>
+                Retry now
+              </button>
+            )}
+            {canWrite && (unsure || partOut) && (
+              <button
+                type="button"
+                className="btn sm"
+                disabled={busy}
+                onClick={() => run(api.posts.markPublished(it), 'Marked as published')}
+              >
+                {unsure ? 'Mark as published' : 'Stop trying'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {post.status === 'deleting' && (
+        <TakedownBox
+          post={post}
+          name={(id) => chan(id)?.name ?? id}
+          canWrite={canWrite}
+          busy={busy}
+          onAct={del}
+        />
+      )}
+      {note && (
+        <div className="nochs">
+          <Linked text={note} />{' '}
+          {post.targets.map((t) => t.status === 'published' && t.error && `${t.error} `)}
+          {post.targets
+            .filter((t) => t.remoteUrl)
+            .map((t) => (
+              <a
+                key={t.channelId}
+                className="link out-link"
+                href={t.remoteUrl!}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open on {chan(t.channelId)?.name ?? new URL(t.remoteUrl!).hostname}
+              </a>
+            ))}
+          {repostAt && +repostAt > Date.now() && !!reposts.length && (
+            <div>
+              It will be reposted {whenInText(repostAt, tz)} on {names(reposts)}.{' '}
+              {canWrite && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => run(api.posts.cancelRepost(it), 'Repost called off')}
+                >
+                  Do not repost
+                </button>
+              )}
+            </div>
+          )}
+          {replies > 0 && (
+            <button
+              type="button"
+              className="link out-link"
+              onClick={() => leave(`inbox?about=${post.id}`)}
+            >
+              {replies === 1 ? 'See its conversation' : `See its ${replies} conversations`}
+            </button>
+          )}
+        </div>
+      )}
+      {post.status === 'published' && <HowItDid post={post} />}
+    </>
+  )
+}
