@@ -1227,7 +1227,7 @@ describe('deleting a published post', () => {
       delete up.fail['/dc-secret/messages/']
       await connectDiscord(c)
     }
-    await c.ok('posts.remove', { id: p.id })
+    // With the new one it goes on by itself.
     await gone(p.id)
   })
 
