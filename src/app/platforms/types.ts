@@ -307,6 +307,11 @@ export function sentNothing(e: unknown): unknown {
   return e
 }
 
+/** Marks an error that came after the platform took the post: whether it is out is not known. */
+export function unclear(e: unknown): unknown {
+  return Object.assign(e instanceof Error ? e : new Error(String(e)), { unclear: true })
+}
+
 /** The platform turned the stored login down: the user must reconnect. */
 export class AuthExpiredError extends SetupError {}
 

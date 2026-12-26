@@ -1092,6 +1092,7 @@ export const fromOther = (
  * may have made the post all the same.
  */
 export function answered(e: unknown): boolean {
+  if ((e as { unclear?: boolean })?.unclear) return false
   return (
     e instanceof Unreached ||
     (e as { sentNothing?: boolean })?.sentNothing === true ||

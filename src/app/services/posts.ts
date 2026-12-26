@@ -482,6 +482,8 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
   for (const tg of sent) {
     const unsure = toSettle(tg)
     const n = (tg.remoteParts?.length ?? 0) + (unsure ? 1 : 0)
+    // Zernio takes a whole thread at once: while one part may be out, none changes.
+    const upTo = unsure ? Infinity : n
     if (!n || tg.status === 'published' || !input.channels.includes(tg.channelId)) continue
     const ch = channels.find(inst, tg.channelId)
     if (!ch) continue
@@ -516,7 +518,9 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     )
     const was = onChannel(tg.channelId, post, liveFiles)
     const out = (all: { id: string; part: number }[]) =>
-      all.flatMap((m) => (filesPerPart(p.threads) ? (m.part < n ? `${m.id} ${m.part}` : []) : m.id))
+      all.flatMap((m) =>
+        filesPerPart(p.threads) ? (m.part < upTo ? `${m.id} ${m.part}` : []) : m.id,
+      )
     const files = out(now.files)
     const were = out(was.files)
     // Each photo of a story went out on its own: those still to come may change.
@@ -534,7 +538,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     const parts = (text: string, thread: string[], comment: string | null | undefined) => {
       const out = textFor(p.threads, text, thread)
       if (p.firstComment && comment?.trim()) out.push(comment)
-      return JSON.stringify(out.slice(0, n))
+      return JSON.stringify(out.slice(0, upTo))
     }
     const before = parts(tg.textOverride ?? post.text, was.thread, post.firstComment)
     const after = parts(
@@ -976,7 +980,7 @@ export async function findLost(inst: Instance, id: string) {
           .find(inst, channels.ctxOf(inst, r), post, tg)
           .catch(() => undefined)
         if (found === undefined) return
-        const now = found ? lost.foundAs(inst, post, tg, found) : { sending: null }
+        const now = found ? lost.foundAs(inst, post, tg, found, r.accountId) : { sending: null }
         inst.db
           .update(postTargets)
           .set(now)

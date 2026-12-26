@@ -1,4 +1,3 @@
-import { errMsg } from '../../core/errors'
 import { facebook } from './facebook'
 import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
@@ -25,6 +24,7 @@ import {
   sentNothing,
   SetupError,
   tagSpots,
+  unclear,
 } from './types'
 import { x } from './x'
 
@@ -594,8 +594,8 @@ function through(
         l.status = 'pending'
       }
       const l = await settled(ctx, post).catch((e) => {
-        // Zernio has the post: told as no clear answer (a 500), so it is looked for from now on.
-        throw new ApiError(errMsg(e), 500)
+        // Zernio has the post: it is looked for from now on.
+        throw unclear(e)
       })
       if (l.status !== 'published') throw failed(l)
       // Zernio's post id, to take it down; the network's own id, to match replies and numbers.

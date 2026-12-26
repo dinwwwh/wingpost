@@ -154,10 +154,16 @@ const HOUR = 3600_000
 const sentAt = (post: Post, tg: Target) => tg.sentAt ?? post.scheduledAt
 
 /**
- * What to keep once it is found: the part is out, from the account the channel has now. Of a post
+ * What to keep once it is found: the part is out, from the account it was found on. Of a post
  * due before a restore, the next part may have followed it: that one is looked up then.
  */
-export function foundAs(inst: Instance, post: Post, tg: Target, id: string): Partial<Target> {
+export function foundAs(
+  inst: Instance,
+  post: Post,
+  tg: Target,
+  id: string,
+  accountId: string | null,
+): Partial<Target> {
   const remoteParts = [...(tg.remoteParts ?? [])]
   remoteParts[tg.sending!] = id
   const next = tg.sending! + 1
@@ -167,7 +173,7 @@ export function foundAs(inst: Instance, post: Post, tg: Target, id: string): Par
     remoteId: remoteParts[0],
     ...(tg.sending === 0 && {
       publishedAt: inst.now(),
-      accountId: channels.row(inst, tg.channelId).accountId,
+      accountId,
     }),
   }
 }

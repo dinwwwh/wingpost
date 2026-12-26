@@ -296,6 +296,18 @@ describe('the app with no connection', () => {
           buffer: Buffer.from('x'),
         })
       await see(page.locator('.toast'), "Can't reach Wingpost")
+      // A proxy that cuts an answer short sends an empty one: a save is not taken for done.
+      await page.unroute('**/api/**', wifi)
+      const empty = (r: Route) => r.fulfill({ status: 200, body: '' })
+      await page.route('**/api/rpc/posts/save', empty)
+      await page.getByRole('button', { name: 'New post' }).first().click()
+      await page.getByRole('textbox', { name: 'Post text' }).fill('Kept')
+      await page.getByRole('button', { name: 'Save draft' }).click()
+      await see(page.locator('.cm'), "Can't reach Wingpost")
+      await page.unroute('**/api/rpc/posts/save', empty)
+      await page.getByRole('button', { name: 'Save draft' }).click()
+      await gone(page.locator('.cm'))
+      await page.route('**/api/**', wifi)
       // Opened again: not the sign-in screen, as this browser is still signed in.
       await page.reload()
       await see(page.getByRole('heading', { name: 'Can’t reach Wingpost' }))
