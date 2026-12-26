@@ -143,9 +143,9 @@ export async function find(inst: Instance, ctx: PlatformCtx, whole: Post, tg: Ta
     since: shift(sentAt(post, tg) ?? post.createdAt, -60_000),
     done: tg.remoteParts ?? [],
   })
-  const sent = Math.max(+(sentAt(post, tg) ?? 0), +(post.lastTryAt ?? 0))
   // A list may miss a new post for some minutes, and reels altogether.
-  const maybe = +inst.now() - sent < HOUR || parts[i]?.media.some((m) => m.kind === 'video')
+  const maybe =
+    +inst.now() - +(sentAt(post, tg) ?? 0) < HOUR || parts[i]?.media.some((m) => m.kind === 'video')
   return found === null && p.findLags && maybe ? undefined : found
 }
 const HOUR = 3600_000
