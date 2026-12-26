@@ -138,7 +138,7 @@ const LEGACY_METHODS = ['initialize', 'ping', 'tools/list', 'tools/call']
 const LIST_TTL = 60_000
 
 const instructions = (inst: Instance, actor: Actor) =>
-  `${BRAND.name} schedules social posts. Times are ISO 8601; one without Z or an offset is in the workspace's time zone, ${tz(inst)}. This token has ${actor.scope} access.`
+  `${BRAND.name} schedules social posts. Times are ISO 8601; one without Z or an offset is in the workspace's time zone, ${tz(inst)}. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}`
 
 /** Streamable HTTP MCP endpoint (JSON responses, no server-initiated streams or sessions). */
 export async function handleMcp(

@@ -108,3 +108,74 @@ test('after a move abroad, scheduled posts go out at the same moment, or keep th
   expect([await at(post), await at(weekly)]).toEqual(['10:00', '11:00'])
   await p.context().close()
 })
+
+test('a posting time can be on some days only: 9:00 on weekdays, 11:00 at the weekend', async () => {
+  const c = await signIn(s, 'full', 'Tablet')
+  await c.ok('settings.saveGeneral', { timezone: 'Asia/Saigon' })
+  for (const id of ['x', 'bluesky', 'facebook'])
+    await c.ok('channels.setPostingTimes', { id, times: [] })
+  for (const p of await c.ok<any[]>('posts.list', {})) await c.ok('posts.remove', { id: p.id })
+  const p = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(p, 'full', 'Desk')
+  await p.getByRole('button', { name: /^Queue/ }).click()
+  await p.getByRole('button', { name: 'Posting times' }).click()
+  const row = p.locator('.qs-row', { hasText: 'Me on X' })
+  const press = (name: string) => row.getByRole('button', { name, exact: true }).click()
+  await press('Add time')
+  await row.locator('input[type=time]').fill('09:00')
+  for (const day of ['Sat', 'Sun']) await press(day)
+  await press('Add')
+  await see(row, /9:00 AM Mon–Fri/)
+  await press('Add time')
+  await row.locator('input[type=time]').fill('10:00')
+  for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) await press(day)
+  await press('Add')
+  // A time is changed where it is.
+  await row.getByRole('button', { name: 'Change 10:00 AM Sat, Sun for Me on X' }).click()
+  await row.getByLabel('Time for Me on X').fill('11:00')
+  await press('Save')
+  await see(row, /11:00 AM Sat, Sun/)
+  await until(async () => {
+    const x = (await c.ok<any[]>('channels.list')).find((a) => a.id === 'x')
+    return x.postingTimes.join() === '09:00 12345,11:00 67'
+  })
+  await shot(p, 'times-on-days')
+
+  // Add to queue: nine posts are more than a week.
+  const got: string[] = []
+  for (let i = 0; i < 9; i++) {
+    const { scheduledAt } = await c.ok('posts.save', {
+      channels: ['x'],
+      text: `Post ${i}`,
+      action: 'queue',
+    })
+    // Saigon is UTC+7.
+    const there = new Date(+scheduledAt + 7 * 3600_000)
+    got.push(`${there.getUTCDay()} ${there.toISOString().slice(11, 16)}`)
+  }
+  for (const [i, t] of got.entries()) {
+    const day = +t[0]
+    expect(t.slice(2)).toBe(day === 0 || day === 6 ? '11:00' : '09:00')
+    // One each day, none left out.
+    if (i) expect(day).toBe((+got[i - 1][0] + 1) % 7)
+  }
+
+  // Saturday is taken off: the post of that day is offered a new time, the others stay.
+  await row.getByRole('button', { name: 'Change 11:00 AM Sat, Sun for Me on X' }).click()
+  await press('Sat')
+  await press('Save')
+  const sat = got.filter((t) => t[0] === '6').length
+  await see(p.getByRole('region', { name: 'Posting times' }), `${sat} scheduled post`)
+
+  // The same time added on more days is one time.
+  expect(await c.ok('channels.setPostingTimes', { id: 'x', add: '09:00 67' })).toEqual([
+    '09:00',
+    '11:00 7',
+  ])
+  expect(await c.err('channels.setPostingTimes', { id: 'x', add: '09:00 8' })).toContain(
+    '09:00 8 is not a time.',
+  )
+  const audit = (await c.ok('audit.list', {})).map((a: any) => a.summary)
+  expect(audit[0]).toBe('Set X posting times to 09:00, 11:00 (Sun)')
+  await p.context().close()
+})

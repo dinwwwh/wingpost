@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { labelsIn, MAX_LABELS, sameLabel } from '../../app/labels'
+import { changeSlots, daysText, slotDays, slotOf, slotTime, WEEKDAYS } from '../../app/time'
 import {
   BackupBar,
   Chips,
@@ -297,7 +298,7 @@ export function Queue() {
                   onAdd={(add) =>
                     void act(
                       Promise.all(on.map(({ id }) => api.channels.setPostingTimes({ id, add }))),
-                      `Added ${clock(add)} to ${on.length} channels`,
+                      `Added ${slotName(add)} to ${on.length} channels`,
                     )
                   }
                 />
@@ -665,13 +666,11 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
   const [mine, setMine] = React.useState<string[] | null>(null)
   const saving = React.useRef({ last: Promise.resolve(), left: 0 })
   const times = mine ?? postingTimes
-  // One time added or removed: a change made meanwhile on another device stays.
-  const save = (change: { add: string } | { remove: string }) => {
-    setMine(
-      'add' in change
-        ? [...times, change.add].toSorted()
-        : times.filter((x) => x !== change.remove),
-    )
+  // The time being changed.
+  const [open, setOpen] = React.useState<string | null>(null)
+  // One time added, changed or removed: a change made meanwhile on another device stays.
+  const save = (change: { add?: string; remove?: string }) => {
+    setMine(changeSlots(times, { add: change.add ? [change.add] : [], remove: change.remove }))
     const q = saving.current
     const before = q.last
     q.left++
@@ -692,37 +691,62 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
         </span>
       </span>
       <div className="qs-times">
-        {times.map((t) => (
-          <span key={t} className="qslot">
-            {clock(t)}
-            {canFull && (
-              <button
-                type="button"
-                className="ghost icon"
-                aria-label={`Remove ${clock(t)} for ${name}`}
-                onClick={() => {
-                  save({ remove: t })
-                  // Its button went with it.
+        {times.map((t) => {
+          const label = `${slotName(t)} for ${name}`
+          const days = daysText(t)
+          const says = (
+            <>
+              {clock(slotTime(t))} {days && <span className="muted">{days}</span>}
+            </>
+          )
+          if (open === t)
+            return (
+              <SlotForm
+                key={t}
+                start={t}
+                label={`Time for ${name}`}
+                onSave={(add) => add !== t && save({ remove: t, add })}
+                onClose={() => {
+                  setOpen(null)
                   addBtn.current?.focus()
                 }}
-              >
-                <Icon n="x" size={12} />
-              </button>
-            )}
-          </span>
-        ))}
+              />
+            )
+          return (
+            <span key={t} className="qslot">
+              {canFull ? (
+                <button
+                  type="button"
+                  className="qslot-t"
+                  aria-label={`Change ${label}`}
+                  onClick={() => setOpen(t)}
+                >
+                  {says}
+                </button>
+              ) : (
+                says
+              )}
+              {canFull && (
+                <button
+                  type="button"
+                  className="ghost icon"
+                  aria-label={`Remove ${label}`}
+                  onClick={() => {
+                    save({ remove: t })
+                    // Its button went with it.
+                    addBtn.current?.focus()
+                  }}
+                >
+                  <Icon n="x" size={12} />
+                </button>
+              )}
+            </span>
+          )
+        })}
         {!times.length && (
           <span className="muted small">Default time: {clock(state.general.defaultTime)}</span>
         )}
-        {canFull && (
-          <AddTime
-            name={name}
-            btn={addBtn}
-            onAdd={(add) => {
-              if (!times.includes(add)) save({ add })
-            }}
-          />
-        )}
+        {canFull && <AddTime name={name} btn={addBtn} onAdd={(add) => save({ add })} />}
       </div>
     </div>
   )
@@ -746,39 +770,84 @@ function AddTime({
     if (!adding && wasAdding.current) addBtn.current?.focus()
     wasAdding.current = adding
   }, [adding])
-  const [v, setV] = React.useState('09:00')
   if (!adding)
     return (
       <button ref={addBtn} type="button" className="slot-add" onClick={() => setAdding(true)}>
         <Icon n="plus" size={14} /> Add time
       </button>
     )
+  return <SlotForm label={`New time for ${name}`} onSave={onAdd} onClose={() => setAdding(false)} />
+}
+
+/** A time of day, on every day of the week or on some. */
+function SlotForm({
+  start,
+  label,
+  onSave,
+  onClose,
+}: {
+  /** The posting time to change. */
+  start?: string
+  label: string
+  onSave: (slot: string) => void
+  onClose: () => void
+}) {
+  const { state } = useApp()
+  const [time, setTime] = React.useState(slotTime(start ?? '09:00'))
+  const [days, setDays] = React.useState(slotDays(start ?? '09:00'))
+  // In the order of the calendar's week.
+  const first = Math.max(
+    0,
+    WEEKDAYS.findIndex((d) => state.general.weekStart.startsWith(d)),
+  )
+  const esc = (e: React.KeyboardEvent) => e.key === 'Escape' && onClose()
+  const week = WEEKDAYS.map((_, i) => String(((first + i) % 7) + 1))
   return (
     <form
-      className="row"
-      style={{ gap: 6 }}
+      className="slot-form"
       onSubmit={(e) => {
         e.preventDefault()
-        setAdding(false)
-        onAdd(v)
+        onClose()
+        onSave(slotOf(time, days))
       }}
     >
       <input
         className="input"
         type="time"
-        value={v}
-        onChange={(e) => setV(e.target.value)}
-        aria-label={`New time for ${name}`}
-        onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}
+        value={time}
+        onChange={(e) => setTime(e.target.value)}
+        aria-label={label}
         style={{ height: 30 }}
+        onKeyDown={esc}
         autoFocus
       />
-      <button className="btn sm primary" type="submit" disabled={!v}>
-        Add
+      <span className="slot-days" role="group" aria-label="Days">
+        {week.map((d) => {
+          const name = WEEKDAYS[+d - 1]
+          const on = days.includes(d)
+          return (
+            <button
+              key={d}
+              type="button"
+              className={on ? 'slot-day slot-day-on' : 'slot-day'}
+              aria-pressed={on}
+              onKeyDown={esc}
+              onClick={() => setDays(on ? days.replace(d, '') : days + d)}
+            >
+              {name}
+            </button>
+          )
+        })}
+      </span>
+      <button className="btn sm primary" type="submit" disabled={!time || !days}>
+        {start ? 'Save' : 'Add'}
       </button>
-      <button className="btn sm" type="button" onClick={() => setAdding(false)}>
+      <button className="btn sm" type="button" onClick={onClose}>
         Cancel
       </button>
     </form>
   )
 }
+
+/** "9:00 AM", or "9:00 AM Sat, Sun". */
+const slotName = (slot: string) => `${clock(slotTime(slot))} ${daysText(slot)}`.trim()

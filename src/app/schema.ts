@@ -34,6 +34,7 @@ export const channels = sqliteTable('channels', {
   accountId: text(),
   lastTestAt: integer({ mode: 'timestamp_ms' }),
   lastError: text(),
+  /** "09:00", or "09:00 67" on some days only (Monday is 1). */
   postingTimes: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
   inboxCursor: text(),
   updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),

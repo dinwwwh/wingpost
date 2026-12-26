@@ -925,7 +925,13 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
       // an old "Trying again at …" no longer applies. Not one that may be out already ("Not sure
       // X got the post"): only Retry sends that again.
       tx.update(posts)
-        .set({ scheduledAt: at, repeatFrom: null, failReason: null, updatedAt: inst.now() })
+        .set({
+          scheduledAt: at,
+          repeatFrom: null,
+          failReason: null,
+          saveKey: changedKey(must(inst, id).saveKey),
+          updatedAt: inst.now(),
+        })
         .where(eq(posts.id, id))
         .run()
       tx.update(postTargets)

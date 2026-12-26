@@ -9,7 +9,7 @@ import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { cut } from '../platforms/count'
 import { posts, postTargets } from '../schema'
-import { fromZoned, zoned } from '../time'
+import { fromZoned, slotOn, slotTime, zoned } from '../time'
 import * as channels from './channels'
 import { saveInput } from './post-rules'
 import {
@@ -222,10 +222,11 @@ export function atOldTimes(inst: Instance, old: OldTimes) {
     .orderBy(asc(posts.scheduledAt), asc(posts.createdAt))
     .all()
   return load(inst, all).filter((p) => {
-    const { time } = zoned(p.scheduledAt!, tz(inst))
+    const { date, time } = zoned(p.scheduledAt!, tz(inst))
+    const isIt = (slot: string) => slotTime(slot) === time && slotOn(slot, date)
     return (
-      old.some((o) => o.time === time && p.channels.includes(o.channel)) &&
-      !timesFor(inst, p.channels).includes(time)
+      old.some((o) => isIt(o.time) && p.channels.includes(o.channel)) &&
+      !timesFor(inst, p.channels).some(isIt)
     )
   })
 }
