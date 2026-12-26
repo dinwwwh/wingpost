@@ -41,7 +41,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
       'CONFLICT',
     )
   if (going.has(id)) throw new UserError('Its text is being changed right now.', 'CONFLICT')
-  const media = text.trim() ? [] : dto.media.map((m) => ({ id: m.id }))
+  const media = text.trim() ? [] : dto.media.map(({ id, part }) => ({ id, part }))
   const wrong = problems(inst, {
     ...dto,
     ...input,

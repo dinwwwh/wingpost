@@ -6,7 +6,7 @@ import type { Instance } from '../../core/instance'
 import { audit } from '../../core/schema'
 import { shift } from '../../core/time'
 import { type Platform, platform, type PlatformCtx } from '../platforms'
-import { askFor, textFor } from '../platforms/count'
+import { askFor, filesPerPart, textFor } from '../platforms/count'
 import type { MediaFile, PublishPart } from '../platforms/types'
 import { posts, postTargets } from '../schema'
 import * as channels from './channels'
@@ -43,7 +43,10 @@ export const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): Me
     still: (side) => media.stillAsJpeg(inst, fileKey, side),
   }))
 
-/** The post as a channel gets it: its items in order, the `files` with the first (a story: one each). */
+/**
+ * The post as a channel gets it: its items in order, each with its own of the `files` where the
+ * channel's threads have them (and a story), else all with the first.
+ */
 export const partsOf = (
   p: Platform,
   post: Post,
@@ -51,7 +54,14 @@ export const partsOf = (
   files: MediaFile[],
   rows: ReturnType<typeof mediaOf>,
 ): PublishPart[] => {
-  const ai = !!p.ai && madeWithAi(post, rows)
+  const mine = (i: number) =>
+    post.story
+      ? [i]
+      : filesPerPart(p.threads)
+        ? [...rows.keys()].filter((n) => rows[n].part === i)
+        : i
+          ? []
+          : [...rows.keys()]
   const feed = !post.story
   // Each option goes only where the platform has it.
   const first: Partial<PublishPart> = {
@@ -67,14 +77,17 @@ export const partsOf = (
       ? { ...post.poll, ...askFor(p.threads, tg.textOverride ?? post.text, post.thread) }
       : undefined,
   }
-  return itemsOf(p, post, tg, files.length).map((text, i) => ({
-    text,
-    media: post.story ? [files[i]] : i ? [] : files,
-    story: post.story,
-    ai: ai && (post.story || !i),
-    warning: (p.warning && post.warning) || undefined,
-    ...(!i && first),
-  }))
+  return itemsOf(p, post, tg, files.length).map((text, i) => {
+    const own = mine(i)
+    return {
+      text,
+      media: own.map((n) => files[n]),
+      story: post.story,
+      ai: !!p.ai && !!own.length && madeWithAi(post, post.story ? rows : own.map((n) => rows[n])),
+      warning: (p.warning && post.warning) || undefined,
+      ...(!i && first),
+    }
+  })
 }
 
 /** Item `i` of what a channel sends, in words: the post, a part of its thread, or the first comment. */
@@ -115,7 +128,7 @@ export async function find(inst: Instance, ctx: PlatformCtx, post: Post, tg: Tar
     i,
     key: keyOf(post, tg.channelId, i, text),
     text,
-    files: !i && rows.length > 0,
+    files: !!parts[i]?.media.length,
     parts,
     story: post.story,
     // A minute before: the two clocks may differ.
@@ -124,7 +137,7 @@ export async function find(inst: Instance, ctx: PlatformCtx, post: Post, tg: Tar
   })
   const sent = Math.max(+(post.scheduledAt ?? 0), +(post.lastTryAt ?? 0))
   // A list may miss a new post for some minutes, and reels altogether.
-  const maybe = +inst.now() - sent < HOUR || (!i && rows.some((m) => m.kind === 'video'))
+  const maybe = +inst.now() - sent < HOUR || parts[i]?.media.some((m) => m.kind === 'video')
   return found === null && p.findLags && maybe ? undefined : found
 }
 const HOUR = 3600_000

@@ -273,9 +273,34 @@ export const MAX_UPLOAD = 512 * 1024 * 1024
 /** Larger files are sent in pieces of this size: Cloudflare, for one, refuses more than 100 MB at once. */
 export const PIECE = 50_000_000
 
-/** What one channel is sent, part by part: the post and its thread posts, or all of it joined in one. */
+/**
+ * A thread without its empty posts (no words, no files), and the files in the order of the posts
+ * they go with (`part`: 0 is the first post). One on a post that is not there goes with the first.
+ */
+export function tidyThread<T extends { part?: number }>(thread: string[], files: T[]) {
+  const kept = [...thread.keys()].filter(
+    (i) => thread[i].trim() || files.some((m) => m.part === i + 1),
+  )
+  return {
+    thread: kept.map((i) => thread[i]),
+    files: files
+      .map((m) => ({ ...m, part: kept.indexOf((m.part ?? 0) - 1) + 1 }))
+      .toSorted((a, b) => a.part - b.part),
+  }
+}
+
+/** Each post of a thread has its own files here; elsewhere all of them go with the first. */
+export const filesPerPart = (threads: string | false) =>
+  threads === 'replies' || threads === 'messages'
+
+/**
+ * What one channel is sent, part by part: the post and its thread posts, or all of it joined in
+ * one. A thread post with files only is no comment.
+ */
 export const textFor = (threads: string | false, main: string, thread: string[]) =>
-  threads ? [main, ...thread.filter((s) => s.trim())] : [joinThread(main, thread)]
+  threads
+    ? [main, ...(filesPerPart(threads) ? thread : thread.filter((s) => s.trim()))]
+    : [joinThread(main, thread)]
 
 /** A line of hashtags only. */
 const TAGS_ONLY = /^\s*(#\S+\s*)+$/

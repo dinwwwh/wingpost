@@ -5,16 +5,18 @@ import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
-import { platform } from '../platforms'
+import { type Platform, platform } from '../platforms'
 import {
   askFor,
   bytesFor,
   countFor,
+  filesPerPart,
   letters,
   linkCount,
   MAX_ALT,
   MAX_THREAD,
   textFor,
+  tidyThread,
   warningLength,
   X_CASHTAG,
 } from '../platforms/count'
@@ -28,8 +30,8 @@ import { fileProblems } from './file-problems'
 export const row = (inst: Instance, id: string) =>
   inst.db.select().from(posts).where(eq(posts.id, id)).get()
 
-/** Files one post may hold: as many as the platform that takes the most (LinkedIn, Threads). */
-export const MAX_FILES = 20
+/** Files one post and its thread may hold. Each platform takes fewer in one post. */
+export const MAX_FILES = 100
 
 /**
  * Text as written, each letter with its accents as one character: text copied from a Mac's file name
@@ -138,6 +140,8 @@ export const saveInput = z.object({
           .max(MAX_ALT, `Alt text takes at most ${MAX_ALT} characters.`)
           .nullable()
           .optional(),
+        /** The thread post it goes with, where those have files of their own. 0, or left out: the first post. */
+        part: z.number().int().min(0).max(MAX_THREAD).optional(),
       }),
     )
     .max(MAX_FILES, `A post takes at most ${MAX_FILES} files.`)
@@ -171,12 +175,14 @@ export const OPTIONS = [
   'repeat',
 ] as const
 
-/** A channel or file picked twice (an agent may) is still one. */
-export const once = (input: SaveInput): SaveInput => ({
-  ...input,
-  channels: [...new Set(input.channels)],
-  media: input.media?.filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i),
-})
+/** A channel or file picked twice (an agent may) is still one, and an empty thread post none. */
+export function once(input: SaveInput): SaveInput {
+  const { thread, files } = tidyThread(
+    input.thread ?? [],
+    (input.media ?? []).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i),
+  )
+  return { ...input, channels: [...new Set(input.channels)], thread, media: files }
+}
 
 /** Channels a saved post is already out on: kept as they are, never checked or sent again. */
 export function outOn(inst: Instance, id: string | undefined): Set<string> {
@@ -233,11 +239,16 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   const due = input.channels.filter((c) => !done.has(c))
   const out: string[] = []
   if (!input.channels.length) out.push('Pick at least one channel.')
-  // Each file with the alt text written for this post, else its own.
-  const media = mediaRows(inst, input.media ?? []).map((m) => ({
-    ...m,
-    alt: input.media?.find((r) => r.id === m.id)?.alt ?? m.alt,
-  }))
+  // Each file with the alt text written for this post, else its own, and the thread post it is on.
+  const media = mediaRows(inst, input.media ?? []).map((m) => {
+    const { alt, part = 0 } = input.media!.find((r) => r.id === m.id)!
+    return { ...m, alt: alt ?? m.alt, part }
+  })
+  /** The files on each post of the thread, as this platform gets them. */
+  const filesOn = (p: Platform) =>
+    filesPerPart(p.threads)
+      ? [undefined, ...(input.thread ?? [])].map((_, i) => media.filter((m) => m.part === i))
+      : [media]
   if (media.length !== (input.media?.length ?? 0)) out.push(NOT_IN_LIBRARY)
   for (const m of media) {
     const gone = missingFile(inst, m)
@@ -267,7 +278,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (media.length) {
       const without = due.flatMap((id, i) => {
         const p = platform(channels.row(inst, id).platform)
-        return p.poll && !p.poll.files ? [names[i]] : []
+        return p.poll && !p.poll.files && filesOn(p)[0].length ? [names[i]] : []
       })
       if (without.length)
         out.push(
@@ -368,7 +379,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       ? ['']
       : textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
     if (takes.needed && !media.length) out.push(`${name} needs a photo or video.`)
-    else if (!blank && !input.story && !t.trim() && !media.length)
+    else if (!blank && !input.story && !t.trim() && !filesOn(p)[0].length)
       out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
     // Each part goes out as its own post, so each has its own link, byte, hashtag and mention limits.
@@ -395,8 +406,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     perPart(`The ${name} version`, t)
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads && !input.story)
-      // Blank parts are left out when sent, so they are neither checked nor counted.
-      for (const [i, part] of (input.thread ?? []).filter((x) => x.trim()).entries()) {
+      for (const [i, part] of (input.thread ?? []).entries()) {
         if (count(part) > commentLimit)
           out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
         perPart(`Thread post ${i + 2}`, part)
@@ -408,7 +418,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     }
     // Found out now, not when the post is due.
     if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    out.push(...fileProblems(name, p, takes, media, as, ai))
+    for (const files of filesOn(p)) out.push(...fileProblems(name, p, takes, files, as, ai))
   }
   // The app hides the field then; an agent would see its comment quietly left out.
   // One already out with it (X) keeps it: the rest go out without.

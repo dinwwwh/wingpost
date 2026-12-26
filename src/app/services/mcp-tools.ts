@@ -5,7 +5,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
-import { MAX_ALT } from '../platforms/count'
+import { MAX_ALT, MAX_THREAD } from '../platforms/count'
 import { addDays, fromZoned, isDate, isTime } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
@@ -36,6 +36,8 @@ export type Tool = {
 }
 
 const f = rules.saveInput.shape
+const { words } = rules
+const mediaIds = z.array(z.string()).max(rules.MAX_FILES)
 const postInput = z.strictObject({
   // A post on no channel would wait unseen: for an agent it is a group with none that can post.
   channels: f.channels
@@ -55,9 +57,18 @@ const postInput = z.strictObject({
     .describe(
       'Text for one channel in place of the main one, by channel id. An edit keeps the ones it does not name; null goes back to the main text',
     ),
-  thread: f.thread.describe(
-    'More posts that follow as a thread. threads in list_channels says how each channel sends them: as replies, comments or next messages. One without it joins them into the post',
-  ),
+  thread: z
+    .array(
+      z.union([
+        words.max(10000),
+        z.strictObject({ text: words.max(10000), media_ids: mediaIds.optional() }),
+      ]),
+    )
+    .max(MAX_THREAD, `A thread takes at most ${MAX_THREAD + 1} posts.`)
+    .optional()
+    .describe(
+      'More posts that follow as a thread: each its text, or {text, media_ids} with photos or videos of its own. threads in list_channels says how each channel sends them: as replies, comments or next messages. One without it joins them into the post. Where they are not replies or messages, all files go with the first post',
+    ),
   first_comment: f.firstComment.describe('A comment posted under the post'),
   story: f.story.describe(
     'True: a story, only on Instagram and Facebook (story in the options of list_channels): its photos and videos, one after another, for 24 hours (one only through Zernio). The text is then only a note, never shown',
@@ -104,11 +115,11 @@ const postInput = z.strictObject({
   paid_partnership: f.paid.describe(
     'True: someone pays for this post, so it gets the platform\'s "paid partnership" label; not on a story. On channels without one, say so in the text',
   ),
-  media_ids: z
-    .array(z.string())
-    .max(rules.MAX_FILES)
+  media_ids: mediaIds
     .optional()
-    .describe('Files from list_media or upload_media, in order'),
+    .describe(
+      'Files from list_media or upload_media, in order, each once. Not those of the thread',
+    ),
 })
 type PostArgs = z.infer<typeof postInput>
 
@@ -201,6 +212,12 @@ function timeIn(inst: Instance, s: string | undefined): Date | undefined {
   return new Date(+fromZoned(date, time ?? '00:00', tz(inst)) + Number(sec ?? 0) * 1000)
 }
 
+/** The files of a post and its thread. */
+const filesIn = (a: Pick<PostArgs, 'media_ids' | 'thread'>) =>
+  [a.media_ids, ...(a.thread ?? []).map((t) => (typeof t === 'string' ? [] : t.media_ids))].flatMap(
+    (ids = [], part) => ids.map((id) => ({ id, part })),
+  )
+
 const toSave = (
   a: PostArgs,
   action: rules.SaveInput['action'],
@@ -216,24 +233,30 @@ const toSave = (
     channels: a.channels,
     text: a.text,
     overrides: a.overrides,
-    thread: a.thread,
+    thread: a.thread?.map((t) => (typeof t === 'string' ? t : t.text)),
     ...Object.fromEntries(options.map((k) => [OPTIONS[k], a[k]])),
     firstComment: a.first_comment ?? null,
     repeat: a.repeat,
-    media: (a.media_ids ?? []).map((id) => ({ id })),
+    media: filesIn(a),
     action,
     ...more,
   }
 }
 
+const idsOn = (p: posts.PostDTO, part: number) =>
+  p.media.filter((m) => m.part === part).map((m) => m.id)
+
 const fromPost = (p: posts.PostDTO): PostArgs => ({
   channels: p.channels,
   text: p.text,
   overrides: p.overrides,
-  thread: p.thread,
+  thread: p.thread.map((text, i) => {
+    const media_ids = idsOn(p, i + 1)
+    return media_ids.length ? { text, media_ids } : text
+  }),
   ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k]]])) as Pick<PostArgs, Option>),
   repeat: p.repeat,
-  media_ids: p.media.map((m) => m.id),
+  media_ids: idsOn(p, 0),
 })
 
 /** Leaves out what is off, empty or not set: most options are, and an agent reads every word. */
@@ -266,7 +289,7 @@ const slim = (p: posts.PostDTO) => ({
     ...fromPost(p),
     made_with_ai: rules.madeWithAi(p, p.media),
     media_ids: undefined,
-    media: p.media.map((m) => m.id),
+    media: idsOn(p, 0),
     scheduled_at: p.scheduledAt,
     published_at: p.publishedAt,
     fail_reason: p.failReason,
@@ -359,7 +382,7 @@ function edited(
     overrides: { ...Object.fromEntries(kept), ...a.overrides },
   }
   const alt = new Map(cur.media.map((m) => [m.id, m.alt]))
-  const media = (next.media_ids ?? []).map((id: string) => ({ id, alt: alt.get(id) }))
+  const media = filesIn(next).map((m) => ({ ...m, alt: alt.get(m.id) }))
   return { cur, next, more: { id, media, updatedAt: cur.updatedAt } }
 }
 /** A new post from a call that may leave fields out: the save says what is missing. */

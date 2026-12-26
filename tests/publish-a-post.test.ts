@@ -1547,7 +1547,7 @@ describe('publishing a post', () => {
     // The one address that takes comments from an app LinkedIn has not reviewed, sent with no version.
     expect(comment[0].path).toBe(`/v2/socialActions/${encodeURIComponent(t.remoteId)}/comments`)
     expect(comment[0].headers['linkedin-version']).toBeUndefined()
-    // LinkedIn takes up to 20 images in one post; a post takes no more than that.
+    // LinkedIn takes up to 20 images in one post.
     const many = []
     for (let i = 0; i < 21; i++) many.push({ id: (await upload(`p${i}.png`)).id })
     expect(
@@ -1555,9 +1555,9 @@ describe('publishing a post', () => {
         channels: ['linkedin'],
         text: 'Album',
         media: many,
-        action: 'draft',
+        action: 'now',
       }),
-    ).toBe('400 A post takes at most 20 files.')
+    ).toBe('400 LinkedIn takes at most 20 images.')
     up.clear()
     const album = await c.ok('posts.save', {
       channels: ['linkedin'],
