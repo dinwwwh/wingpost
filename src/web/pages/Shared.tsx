@@ -84,7 +84,7 @@ export function Shared({ link }: { link: string }) {
             : s.out
               ? `It went out ${whenInText(s.at!, s.tz)}.`
               : s.at
-                ? `It is planned for ${whenInText(s.at, s.tz)} (${s.tz.replaceAll('_', ' ')}).`
+                ? `It ${+s.at > Date.now() ? 'is' : 'was'} planned for ${whenInText(s.at, s.tz)} (${s.tz.replaceAll('_', ' ')}).`
                 : 'It has no time to go out yet.'}
         </p>
         <div className="shared-all">

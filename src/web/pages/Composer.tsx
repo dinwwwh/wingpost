@@ -36,17 +36,7 @@ import {
   whenInText,
   zoned,
 } from '../lib'
-import {
-  act,
-  ConfirmButton,
-  Icon,
-  Linked,
-  Modal,
-  notConnected,
-  Tile,
-  toast,
-  toastError,
-} from '../ui'
+import { act, ConfirmButton, Icon, Modal, notConnected, Tile, toast, toastError } from '../ui'
 import {
   asSaved,
   files,
@@ -59,16 +49,15 @@ import {
   usernames,
   writeUnsent,
 } from '../unsent'
-import { HowItDid } from './HowItDid'
 import { useUploads } from './Media'
 import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
 import { optionsOf, PostOptions } from './PostOptions'
+import { PostState } from './PostState'
 import { Preview } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
 import { SharePreview } from './Shared'
-import { TakedownBox } from './TakedownBox'
 
 const ring = (r: number | null) =>
   r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
@@ -530,13 +519,6 @@ function Editor({
   })
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
-  /** Conversations in the Inbox about this post. */
-  const { all = 0, done = 0 } =
-    useQuery({
-      ...orpc.inbox.threads.queryOptions({ input: { post: post?.id, limit: 1 } }),
-      enabled: !!post?.publishedAt,
-    }).data?.counts ?? {}
-  const replies = all + done
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
   React.useEffect(() => {
@@ -609,26 +591,17 @@ function Editor({
   const edited =
     !!opened &&
     JSON.stringify({ ...words, channels: sel.toSorted() }) !== JSON.stringify(asSaved(opened))
-  async function retry() {
-    if (edited) return save('now')
+  /** Does one thing to the post as it is, and closes. */
+  async function run(does: Promise<unknown>, said: string) {
     // Once: a double-click would ask again for a post no longer failed.
     setBusy(true)
-    if (await act(api.posts.retry({ id: post!.id }), state.queuePaused ? paused : 'Trying again'))
-      onClose()
+    if (await act(does, said)) onClose()
     else setBusy(false)
   }
-  /** A failed post that is out, at least on some channels: no more is sent. */
-  const unsure = !!post?.targets.some((t) => t.status === 'failed' && t.sending !== null)
-  async function settle() {
-    setBusy(true)
-    if (await act(api.posts.markPublished({ id: post!.id }), 'Marked as published')) onClose()
-    else setBusy(false)
-  }
-  async function noRepost() {
-    setBusy(true)
-    if (await act(api.posts.cancelRepost({ id: post!.id }), 'Repost called off')) onClose()
-    else setBusy(false)
-  }
+  const retry = () =>
+    edited
+      ? save('now')
+      : run(api.posts.retry({ id: post!.id }), state.queuePaused ? paused : 'Trying again')
   /** Files picked, pasted (a screenshot) or dropped on the editor. */
   async function onFiles(list: FileList | null | undefined, part = 0) {
     if (!list?.length || readOnly) return
@@ -691,29 +664,6 @@ function Editor({
     ? textFor(pvC.threads, newWords?.[pvC.id] ?? ov[pvC.id] ?? text, pvGets.thread)
     : []
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
-  const failCh = post?.targets?.find((t) => t.status === 'failed')
-  const chan = (id?: string) => state.channels.find((c) => c.id === id)
-  const failC = chan(failCh?.channelId)
-  // When and where it is reposted, while that is to come.
-  const repostAt =
-    post?.status === 'published' && post.repost && post.publishedAt
-      ? new Date(+post.publishedAt + post.repost * 3600_000)
-      : null
-  const reposts = chans.filter((c) => c.repost && outOn.has(c.id))
-  // Where the post stands, with links to where it is out already.
-  const note =
-    !post || post.status === 'deleting'
-      ? null
-      : post.status === 'publishing'
-        ? 'This post is going out now.'
-        : post.status === 'published'
-          ? `This post went out ${post.publishedAt ? whenInText(post.publishedAt, tz) : 'already'}.`
-          : post.status === 'scheduled' && post.failReason
-            ? post.failReason
-            : partOut
-              ? 'This post is partly out already. What is out stays as it is.'
-              : null
-
   return (
     // A new post starts in its text; closing gives focus back to what opened it.
     <Modal onClose={close} className="cm cm-dialog" initialFocus={post ? undefined : '#cm-text'}>
@@ -732,99 +682,16 @@ function Editor({
               typedIn.current = box
           }}
         >
-          {post?.status === 'failed' && (
-            <div className="fail-box" role="alert">
-              <h3>
-                <Icon n="warn" />
-                This post failed to publish
-              </h3>
-              <p>
-                <Linked text={post.failReason ?? failCh?.error ?? ''} />
-              </p>
-              <div className="fail-meta">
-                <span>
-                  {post.attempts} {post.attempts === 1 ? 'try' : 'tries'}
-                </span>
-                {post.lastTryAt && <span>Last try: {whenInText(post.lastTryAt, tz)}</span>}
-              </div>
-              <div className="fail-acts">
-                {/* The channel needs a fix in Settings first: a new login, or its keys (Full only). */}
-                {canFull && (failC?.status === 'expired' || failC?.status === 'need') && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => {
-                      onClose()
-                      go(`settings/channels?ch=${failC.id}`)
-                    }}
-                  >
-                    {failC.status === 'expired' ? 'Reconnect' : 'Set up'} {failC.name}
-                  </button>
-                )}
-                {canWrite && (
-                  <button type="button" className="btn primary sm" disabled={held} onClick={retry}>
-                    Retry now
-                  </button>
-                )}
-                {canWrite && (unsure || partOut) && (
-                  <button type="button" className="btn sm" disabled={held} onClick={settle}>
-                    {unsure ? 'Mark as published' : 'Stop trying'}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-          {post?.status === 'deleting' && (
-            <TakedownBox
+          {post && (
+            <PostState
               post={post}
-              name={(id) => chan(id)?.name ?? id}
-              canWrite={canWrite}
               busy={held}
-              onAct={del}
+              run={run}
+              retry={retry}
+              del={del}
+              onClose={onClose}
             />
           )}
-          {note && (
-            <div className="nochs">
-              <Linked text={note} />{' '}
-              {post!.targets.map((t) => t.status === 'published' && t.error && `${t.error} `)}
-              {post!.targets
-                .filter((t) => t.remoteUrl)
-                .map((t) => (
-                  <a
-                    key={t.channelId}
-                    className="link out-link"
-                    href={t.remoteUrl!}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open on {chan(t.channelId)?.name ?? new URL(t.remoteUrl!).hostname}
-                  </a>
-                ))}
-              {repostAt && +repostAt > Date.now() && !!reposts.length && (
-                <div>
-                  It will be reposted {whenInText(repostAt, tz)} on {names(reposts)}.{' '}
-                  {canWrite && (
-                    <button type="button" className="link" disabled={held} onClick={noRepost}>
-                      Do not repost
-                    </button>
-                  )}
-                </div>
-              )}
-              {replies > 0 && (
-                <button
-                  type="button"
-                  className="link out-link"
-                  onClick={() => {
-                    onClose()
-                    go(`inbox?about=${post!.id}`)
-                  }}
-                >
-                  {replies === 1 ? 'See its conversation' : `See its ${replies} conversations`}
-                </button>
-              )}
-            </div>
-          )}
-          {post?.status === 'published' && <HowItDid post={post} />}
           {newWords && (
             <Reword
               post={post!}
