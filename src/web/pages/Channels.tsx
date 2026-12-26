@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
-import { useApp, useRetryAll, useRoute } from '../ctx'
+import { useApp, useRoute } from '../ctx'
 import { api, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
@@ -549,35 +549,34 @@ function Detail({
   )
 }
 
-/** Connected again, say: the posts that failed there meanwhile can go out now. */
+/** Connected again, say: the posts that failed there meanwhile wait in the Queue. */
 function FailedHere({ id }: { id: string }) {
-  const { state, canWrite } = useApp()
+  const { state, setShow } = useApp()
   const { go } = useRoute()
-  const retryAll = useRetryAll()
   const { data = [] } = useQuery({
     ...orpc.posts.list.queryOptions({ input: { status: ['failed'], channels: [id] } }),
-    enabled: canWrite && state.counts.failed > 0,
+    enabled: state.counts.failed > 0,
   })
-  const ids = data
-    .filter((p) => p.targets.some((t) => t.channelId === id && t.status === 'failed'))
-    .map((p) => p.id)
-  if (!ids.length || !state.counts.failed) return null
+  const n = data.filter((p) =>
+    p.targets.some((t) => t.channelId === id && t.status === 'failed'),
+  ).length
+  if (!n || !state.counts.failed) return null
   return (
     <div className="fail-box">
       <h3>
         <Icon n="warn" />
-        <span>{plural(ids.length, 'post')} failed here</span>
+        <span>{plural(n, 'post')} failed here</span>
       </h3>
       <div className="fail-acts">
-        <ConfirmButton
+        <button
+          type="button"
           className="btn sm"
-          again={`Click again to publish ${plural(ids.length, 'post')} now`}
-          onConfirm={() => void retryAll(ids)}
+          onClick={() => {
+            setShow(`ch:${id}`)
+            go('queue?filter=failed')
+          }}
         >
-          Retry
-        </ConfirmButton>
-        <button type="button" className="btn sm" onClick={() => go('queue?filter=failed')}>
-          See why
+          Review
         </button>
       </div>
     </div>
