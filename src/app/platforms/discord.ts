@@ -106,6 +106,9 @@ async function onMessage(
   return (await jsonOrThrow(res, what, Number.isFinite(secs) ? secs * 1000 : 0)) ?? true
 }
 
+/** The message arrives without a sound or a push, as one that starts with @silent. */
+const SUPPRESS_NOTIFICATIONS = 1 << 12
+
 /** What a message says. With a warning: its words, then the text covered until someone clicks it. */
 const wordsOf = (text: string, warning?: string) =>
   [
@@ -159,6 +162,7 @@ export const discord: Platform = {
   threads: 'messages',
   poll: { options: 10, option: 55, question: 300 },
   warning: 'covers',
+  silent: true,
   firstComment: false,
   // Webhooks take up to 10 files of any kind, each up to 20 MiB (since 2026), and 25 MiB in one message.
   media: {
@@ -212,6 +216,7 @@ export const discord: Platform = {
             // Only people named one by one get a ping: never the whole server (@everyone, @here)
             // or a role, from text written for every channel.
             allowed_mentions: { parse: ['users'] },
+            flags: part.silent ? SUPPRESS_NOTIFICATIONS : undefined,
             thread_name: title,
             attachments: media.map((m, n) => ({
               id: n,

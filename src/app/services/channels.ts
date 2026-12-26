@@ -469,6 +469,7 @@ const HAS = [
   'topic',
   'repost',
   'warning',
+  'silent',
   'people',
 ] as const
 

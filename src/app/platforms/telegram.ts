@@ -110,8 +110,13 @@ function wordsOf(text: string, warning?: string): Words {
 }
 
 /** A message of words only. A covered link gets no card, which would show what is under it. */
-const sendText = (ctx: PlatformCtx, words: Words) =>
-  bot(ctx, 'sendMessage', { chat_id: chat(ctx), ...words, ...noCard(words) }, 'Telegram post')
+const sendText = (ctx: PlatformCtx, words: Words, silent?: boolean) =>
+  bot(
+    ctx,
+    'sendMessage',
+    { chat_id: chat(ctx), ...words, ...noCard(words), disable_notification: silent },
+    'Telegram post',
+  )
 const noCard = (words: Words) => words.entities && { link_preview_options: { is_disabled: true } }
 
 /** Sends one file or an album of up to ten, `covered` until tapped, with an optional caption. Returns its messages. */
@@ -119,10 +124,12 @@ async function sendMedia(
   ctx: PlatformCtx,
   media: MediaFile[],
   covered: boolean,
+  silent?: boolean,
   caption?: Words,
 ): Promise<any[]> {
   const fd = new FormData()
   fd.set('chat_id', chat(ctx))
+  if (silent) fd.set('disable_notification', 'true')
   if (media.length === 1) {
     const m = media[0]
     // A GIF sent as a photo stops moving; on its own it can go as an animation.
@@ -258,6 +265,7 @@ export const telegram: Platform = {
   poll: { options: 10, option: 100, question: 300, rest: 1024 },
   covers: true,
   warning: 'covers',
+  silent: true,
   firstComment: false,
   // Bots can upload photos up to 10 MB and other files (a GIF, sent as an animation, too) up to
   // 50 MB; a photo's width and height add up to at most 10000 px, one at most 20 times the other.
@@ -298,7 +306,7 @@ export const telegram: Platform = {
 
   async publish(ctx, parts, progress) {
     // No threads here: the thread comes joined into the one part.
-    const { poll, warning } = parts[0]
+    const { poll, warning, silent } = parts[0]
     const words = wordsOf(parts[0].text, warning)
     const media = pickMedia(parts[0].media, this.media)
     // Item 0: the files (with the text as caption when it fits) or the text. Item 1: longer text.
@@ -308,7 +316,7 @@ export const telegram: Platform = {
     if (!ids[0]) {
       progress.sending(0)
       const sent = media.length
-        ? await sendMedia(ctx, media, !!warning, apart ? undefined : words)
+        ? await sendMedia(ctx, media, !!warning, silent, apart ? undefined : words)
         : poll
           ? [
               await bot(
@@ -320,11 +328,12 @@ export const telegram: Platform = {
                   description: poll.rest || undefined,
                   options: poll.options.map((text) => ({ text })),
                   open_period: poll.days * 86400,
+                  disable_notification: silent,
                 },
                 'Telegram poll',
               ),
             ]
-          : [await sendText(ctx, words)]
+          : [await sendText(ctx, words, silent)]
       first = sent[0]
       // An album is a message per file: all are kept, to take them all down.
       ids[0] = sent.map((m) => m.message_id).join(',')
@@ -336,7 +345,7 @@ export const telegram: Platform = {
     // an edit since made it short enough for a caption, or took the files off.
     if (words.text && ids[1] === undefined) {
       progress.sending(1)
-      const m = await sendText(ctx, words)
+      const m = await sendText(ctx, words, silent)
       first ??= m
       ids[1] = String(m.message_id)
       progress.created(1, ids[1])

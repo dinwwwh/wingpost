@@ -115,6 +115,9 @@ const postInput = z.strictObject({
   paid_partnership: f.paid.describe(
     'True: someone pays for this post, so it gets the platform\'s "paid partnership" label; not on a story. On channels without one, say so in the text',
   ),
+  silent: f.silent.describe(
+    "True: arrives without a sound on readers' phones, on Telegram and Discord",
+  ),
   media_ids: mediaIds
     .optional()
     .describe(
@@ -147,6 +150,7 @@ const OPTIONS = {
   instagram_music: 'music',
   who_can_reply: 'replyFrom',
   content_warning: 'warning',
+  silent: 'silent',
   threads_topic: 'topic',
   repost_after_hours: 'repost',
   poll: 'poll',

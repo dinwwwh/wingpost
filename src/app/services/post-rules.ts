@@ -121,6 +121,8 @@ export const saveInput = z.object({
     .transform((s) => s || null)
     .nullable()
     .optional(),
+  /** Arrives without a sound, on Telegram and Discord. Left out: as it was. */
+  silent: z.boolean().optional(),
   /** Channels that get only the first post of the thread. Left out: as it was. */
   noThread: z.array(z.string()).max(1000).optional(),
   /** The topic it is listed under, on Threads. Left out: as it was. */
@@ -176,6 +178,7 @@ export const OPTIONS = [
   'music',
   'replyFrom',
   'warning',
+  'silent',
   'topic',
   'repost',
   'repeat',

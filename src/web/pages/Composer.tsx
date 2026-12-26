@@ -494,6 +494,7 @@ function Editor({
     music,
     replyFrom: o.replyFrom,
     warning: can('warning') ? o.warning : null,
+    silent: o.silent && can('silent'),
     topic: can('topic') ? o.topic : null,
     repost: can('repost') ? o.repost : null,
     repeat,
