@@ -13,7 +13,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>Calendar and queue</h3>
-<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times (move a post up to send it sooner), and find any post by its words. A post can repeat every day, week or month. A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. So does each new article on your blog, video on your YouTube channel or release of your GitHub project, with its picture for Instagram. It can also go out by itself.</p>
+<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times (move a post up to send it sooner), and find any post by its words. A post can repeat every day, week or month. A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. Pick a batch of photos and videos and each becomes a draft of its own. So does each new article on your blog, video on your YouTube channel or release of your GitHub project, with its picture for Instagram. It can also go out by itself.</p>
 <img src="docs/images/calendar.png" alt="A week of scheduled posts on the calendar">
 </td>
 </tr>
@@ -49,19 +49,20 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 
 ## What works where
 
-|                                  | X   | Facebook | Instagram | Threads | LinkedIn | Bluesky | Mastodon | Telegram | Discord |
-| -------------------------------- | --- | -------- | --------- | ------- | -------- | ------- | -------- | -------- | ------- |
-| Threads                          | ✓   | ✓ ¹      |           | ✓       | ✓ ¹      | ✓       | ✓        |          | ✓       |
-| Polls                            | ✓   |          | ✓ ²       | ✓       | ✓        |         | ✓        | ✓        | ✓       |
-| Stories                          |     | ✓        | ✓         |         |          |         |          |          |         |
-| Replies in the inbox             | ✓   | ✓        | ✓         | ✓       |          | ✓       | ✓        |          |         |
-| Analytics                        | ✓   | ✓        | ✓         | ✓       |          | ✓       | ✓        |          |         |
-| Reposting a post later           | ✓   |          |           | ✓       |          | ✓       | ✓        |          |         |
-| Follower count                   | ✓   | ✓        | ✓         | ✓       |          | ✓       | ✓        | ✓        |         |
-| Fix the text of a sent post      |     | ✓        |           |         | ✓        | ✓ ³     | ✓        | ✓        | ✓       |
-| Deleting a post deletes it there | ✓   | ✓        | ✓ ²       | ✓       | ✓        | ✓       | ✓        | ✓        | ✓       |
+|                                  | X        | Facebook | Instagram | Threads  | LinkedIn | Bluesky         | Mastodon   | Telegram | Discord        |
+| -------------------------------- | -------- | -------- | --------- | -------- | -------- | --------------- | ---------- | -------- | -------------- |
+| To connect it, you need          | an app ⁴ | an app ⁴ | an app ⁴  | an app ⁴ | an app ⁴ | an app password | to sign in | a bot    | a webhook link |
+| Threads                          | ✓        | ✓ ¹      |           | ✓        | ✓ ¹      | ✓               | ✓          |          | ✓              |
+| Polls                            | ✓        |          | ✓ ²       | ✓        | ✓        |                 | ✓          | ✓        | ✓              |
+| Stories                          |          | ✓        | ✓         |          |          |                 |            |          |                |
+| Replies in the inbox             | ✓        | ✓        | ✓         | ✓        |          | ✓               | ✓          |          |                |
+| Analytics                        | ✓        | ✓        | ✓         | ✓        |          | ✓               | ✓          |          |                |
+| Reposting a post later           | ✓        |          |           | ✓        |          | ✓               | ✓          |          |                |
+| Follower count                   | ✓        | ✓        | ✓         | ✓        |          | ✓               | ✓          | ✓        |                |
+| Fix the text of a sent post      |          | ✓        |           |          | ✓        | ✓ ³             | ✓          | ✓        | ✓              |
+| Deleting a post deletes it there | ✓        | ✓        | ✓ ²       | ✓        | ✓        | ✓               | ✓          | ✓        | ✓              |
 
-¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes.
+¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes. ⁴ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste. None is reviewed. X charges for each post. With a [Zernio](https://zernio.com) key, these five need no app.
 
 Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 
