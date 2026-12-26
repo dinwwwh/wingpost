@@ -92,7 +92,7 @@ const plain = (text: string) =>
   text
     .replace(/[\\;,]/g, '\\$&')
     .replace(/\r?\n/g, '\\n')
-    .replace(/\p{Cc}/gu, '')
+    .replace(/[^\P{Cc}\t]/gu, '')
 
 /** A line takes at most 75 bytes: a longer one goes on in the next, after a space. */
 function fold(line: string) {
