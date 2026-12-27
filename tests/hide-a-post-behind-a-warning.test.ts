@@ -1,4 +1,4 @@
-// A content warning: Mastodon, Telegram and Discord show its words until someone opens the post.
+// A content warning: Mastodon, Threads, Telegram and Discord show its words until someone opens the post.
 import { describe, expect, test } from 'bun:test'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
@@ -8,6 +8,7 @@ import {
   connectDiscord,
   connectMastodon,
   connectTelegram,
+  connectThreads,
   mcpClient,
   signIn,
   uploadPng,
@@ -301,6 +302,90 @@ describe('a content warning on Telegram and Discord', () => {
       expect(await pv.locator('.pv-cover', { hasText: warning }).count()).toBe(0)
       await shot(page, `06n-content-warning-${name}`)
     }
+    await page.close()
+    expect(errors).toEqual([])
+  })
+})
+
+describe('a content warning on Threads', () => {
+  const warning = 'Film spoilers 🎬'
+  const send = async (post: object) => {
+    const c = await ready()
+    if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'threads')) {
+      await connectThreads(c)
+      await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    }
+    up.clear()
+    const { id } = await c.ok('posts.save', {
+      channels: ['threads'],
+      action: 'now',
+      warning,
+      ...post,
+    })
+    return waitForPost(c, id, 'published')
+  }
+  /** What was made there: its words, what of them is covered, and whether its files are. */
+  const made = () =>
+    up
+      .find((x) => x.host === 'graph.threads.net' && x.path.endsWith('/77/threads'))
+      .map(({ body: b }) => [
+        b.text,
+        JSON.parse(b.text_entities ?? '[]').map((e: any) => [
+          e.entity_type,
+          b.text.slice(e.offset, e.offset + e.length),
+        ]),
+        b.is_spoiler_media,
+      ])
+
+  test('comes first in each post of a thread, and the words are covered until tapped', async () => {
+    await send({ text: 'The 🚢 sinks', thread: ['And he dies'] })
+    expect(made()).toEqual([
+      [`${warning}\n\nThe 🚢 sinks`, [['SPOILER', 'The 🚢 sinks']], undefined],
+      [`${warning}\n\nAnd he dies`, [['SPOILER', 'And he dies']], undefined],
+    ])
+    await send({ text: 'Nothing to hide', warning: null })
+    expect(made()).toEqual([['Nothing to hide', [], undefined]])
+  })
+
+  test('covers one photo, and all of several', async () => {
+    const c = await ready()
+    const [a, b] = [await uploadPng(c, 'a.png'), await uploadPng(c, 'b.png')]
+    await send({ text: '', media: [{ id: a.id }] })
+    expect(made()).toEqual([[warning, [], 'true']])
+    await send({ text: 'He dies', media: [{ id: a.id }, { id: b.id }] })
+    // The two photos, then the post that holds them.
+    expect(made()).toEqual([
+      [undefined, [], undefined],
+      [undefined, [], undefined],
+      [`${warning}\n\nHe dies`, [['SPOILER', 'He dies']], 'true'],
+    ])
+  })
+
+  test('does not make a post go out twice when the answer of Threads is lost', async () => {
+    up.fail.threads_publish = { status: 200, body: '', method: 'POST', done: true, times: 1 }
+    const p = await send({ text: 'Only once' })
+    expect(p.targets[0].remoteId).toBeTruthy()
+    expect(up.find((x) => x.path.endsWith('/threads_publish'))).toHaveLength(1)
+  })
+
+  test('the preview shows what is covered', async () => {
+    const c = await ready()
+    const png = await uploadPng(c, 'end.png')
+    const { id } = await c.ok('posts.save', {
+      channels: ['threads'],
+      text: 'The ship sinks',
+      media: [{ id: png.id }],
+      warning,
+      action: 'draft',
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(s.base + `?post=${id}`)
+    const pv = page.getByRole('dialog').locator('.pv-p-threads')
+    await see(pv.locator('.pv-cover .pv-text'), 'The ship sinks')
+    await see(pv.locator('.pv-cover img'))
+    await see(pv.getByText(warning))
+    await shot(page, 'threads-warning')
     await page.close()
     expect(errors).toEqual([])
   })

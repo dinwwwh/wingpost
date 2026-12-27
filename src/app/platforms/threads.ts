@@ -13,6 +13,7 @@ import {
 } from './meta'
 import {
   ApiError,
+  behind,
   type MediaFile,
   must,
   PartGoneError,
@@ -80,12 +81,14 @@ async function quoting<T>(
 async function container(
   ctx: PlatformCtx,
   user: string,
-  { text, ai, poll, replyFrom, topic, quotes }: PublishPart,
+  { text: words, warning, ai, poll, replyFrom, topic, quotes }: PublishPart,
   media: MediaFile[],
   replyTo?: string,
 ): Promise<string> {
+  const { text, covers } = behind(words, warning)
   const base = {
     text: text || undefined,
+    text_entities: covers && JSON.stringify([{ entity_type: 'SPOILER', ...covers }]),
     reply_to_id: replyTo,
     is_made_with_ai: ai ? 'true' : undefined,
     // Without one, the first hashtag in the text is the topic.
@@ -103,7 +106,7 @@ async function container(
   if (!media.length) {
     const answers = poll?.options.map((o, i) => [`option_${'abcd'[i]}`, o])
     // A link to a post on Threads shows it as a quote.
-    const link = poll ? undefined : firstLink(text)
+    const link = poll ? undefined : firstLink(words)
     const { id } = await quoting(ctx, link && THREADS_POST.test(link) ? link : undefined, (link) =>
       api(
         ctx,
@@ -120,9 +123,10 @@ async function container(
     await ready(ctx, id, 'the text')
     return id
   }
+  const is_spoiler_media = warning ? 'true' : undefined
   if (media.length === 1) {
     const id = await quoting(ctx, quotes, (quote_post_id) =>
-      mediaContainer(ctx, user, media[0], { ...base, quote_post_id }),
+      mediaContainer(ctx, user, media[0], { ...base, is_spoiler_media, quote_post_id }),
     )
     await ready(ctx, id, media[0].name)
     return id
@@ -135,7 +139,13 @@ async function container(
     api(
       ctx,
       `${user}/threads`,
-      { media_type: 'CAROUSEL', children: items.join(','), ...base, quote_post_id },
+      {
+        media_type: 'CAROUSEL',
+        children: items.join(','),
+        ...base,
+        is_spoiler_media,
+        quote_post_id,
+      },
       'POST',
     ),
   )
@@ -255,6 +265,7 @@ export const threads: Platform = {
   poll: { options: 4, option: 25, ownEnd: true },
   ai: 'all',
   topic: true,
+  warning: 'covers',
   firstComment: true,
   // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.
   media: {
@@ -323,7 +334,11 @@ export const threads: Platform = {
   },
 
   findLags: true,
-  find: (ctx, item) => lost(ctx, item.i ? 'me/replies' : 'me/threads', 'text', item),
+  find: (ctx, item) =>
+    lost(ctx, item.i ? 'me/replies' : 'me/threads', 'text', {
+      ...item,
+      text: behind(item.text, item.parts[item.i]?.warning).text,
+    }),
 
   async remove(ctx, { id }) {
     // Signed in before Wingpost asked for it.
@@ -418,7 +433,7 @@ export const threads: Platform = {
 
   async posts(ctx) {
     const fields =
-      'id,text,permalink,timestamp,media_type,link_attachment_url,poll_attachment,is_quote_post,text_attachment,gif_url'
+      'id,text,permalink,timestamp,media_type,link_attachment_url,poll_attachment,is_quote_post,text_attachment,gif_url,is_spoiler_media,text_entities'
     const { data = [] } = await api(ctx, 'me/threads', { fields, limit: '100' })
     // The later posts of a thread are listed as answers, beside those to others.
     const more = await api(ctx, 'me/replies', {

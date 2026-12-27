@@ -3,6 +3,7 @@ import {
   type Account,
   ApiError,
   AuthExpiredError,
+  behind,
   type MediaFile,
   named,
   type OnAccount,
@@ -199,13 +200,8 @@ async function stills(m: MediaFile): Promise<[string, Blob][]> {
 type Words = { text: string; entities?: object[] }
 /** What a post says. With a warning: its words, then the text covered until someone taps it. */
 function wordsOf(text: string, warning?: string): Words {
-  if (!warning || !text.trim()) return { text: warning ?? text }
-  const before = `${warning}\n\n`
-  // Counted in UTF-16 units, as JavaScript does.
-  return {
-    text: before + text,
-    entities: [{ type: 'spoiler', offset: before.length, length: text.length }],
-  }
+  const all = behind(text, warning)
+  return { text: all.text, entities: all.covers && [{ type: 'spoiler', ...all.covers }] }
 }
 
 /** A message of words only. A covered link gets no card, which would show what is under it. */
