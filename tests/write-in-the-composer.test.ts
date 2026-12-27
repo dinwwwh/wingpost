@@ -1005,15 +1005,17 @@ describe('the composer', () => {
     const story = 'We opened our bakery ten years ago with one oven. Nobody came the first week! '
     const link = 'https://example.com/story?Page=1&Next=2'
     await words.fill(`${story.repeat(4)}Read on: ${link}. Thanks!\n\nSee you soon.`)
-    // Facebook would get the rest as comments: a long text stays whole there.
     await see(dialog.locator('.ring'), /^-/)
-    expect(await split.count()).toBe(0)
-    await dialog.getByRole('button', { name: 'Facebook', exact: true }).click()
     await split.click()
     expect(await words.inputValue()).toBe(story.repeat(3).trim())
     const second = dialog.getByLabel('Thread post 2')
     expect(await second.inputValue()).toBe(`${story}Read on: ${link}. Thanks!\n\nSee you soon.`)
     expect(await split.count()).toBe(0)
+    // Facebook would get the rest as a comment: it keeps the long text whole.
+    await see(
+      dialog,
+      'The thread goes to X and Bluesky as replies; Facebook gets one post with text of its own.',
+    )
     await shot(page, 'split-thread')
     // The link is in the thread, which X's own version of the post would not change.
     await see(dialog.locator('.link-cost'), 'X charges $0.20')
@@ -1022,6 +1024,8 @@ describe('the composer', () => {
     await gone(dialog)
     const [saved] = await c.ok<any[]>('posts.list', { status: ['draft'], q: 'our bakery' })
     expect(saved.thread).toHaveLength(1)
+    expect(saved.overrides.facebook).toStartWith(story.repeat(4))
+    expect(saved.noThread).toEqual(['facebook'])
     await c.ok('posts.remove', { id: saved.id })
     await page.close()
   })
