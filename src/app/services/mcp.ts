@@ -8,6 +8,7 @@ import type { Instance } from '../../core/instance'
 import { allows, SCOPE_LABEL } from '../../core/scopes'
 import { cut } from '../platforms/count'
 import { mcpLog } from '../schema'
+import { isoIn } from '../time'
 import { asked, PROMPTS } from './mcp-prompts'
 import { type Tool, TOOLS, useless, WithImage } from './mcp-tools'
 import { tz } from './settings'
@@ -145,7 +146,7 @@ const LEGACY_METHODS = ['initialize', 'ping', ...METHODS]
 const LIST_TTL = 60_000
 
 const instructions = (inst: Instance, actor: Actor) =>
-  `${BRAND.name} schedules social posts. Times are ISO 8601; one without Z or an offset is in the workspace's time zone, ${tz(inst)}. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}`
+  `${BRAND.name} schedules social posts. Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}`
 
 /** Streamable HTTP MCP endpoint (JSON responses, no server-initiated streams or sessions). */
 export async function handleMcp(
@@ -391,10 +392,15 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
         const answer = await tool.run(inst, parsed.data, actor, () => blocked()?.[1])
         log(inst, actor, tool.id, true, summarize(parsed.data))
         const image = answer instanceof WithImage ? answer : null
-        const result = image ? image.about : answer
+        // Times on the person's own clock: an agent that has to work them out tells a wrong hour.
+        const zone = tz(inst)
+        const text = JSON.stringify(image ? image.about : answer, function (key, value) {
+          return this[key] instanceof Date ? isoIn(this[key], zone) : value
+        })
+        const result = JSON.parse(text)
         return reply({
           content: [
-            { type: 'text', text: JSON.stringify(result) },
+            { type: 'text', text },
             ...(image
               ? [
                   {

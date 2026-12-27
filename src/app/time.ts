@@ -34,6 +34,15 @@ function offsetAt(ms: number, tz: string): number {
   return asUtc - Math.floor(ms / 60_000) * 60_000
 }
 
+/** An instant on the clock of a zone: "2026-12-01T09:00:00.000+07:00". */
+export function isoIn(d: Date, tz: string) {
+  const offset = offsetAt(+d, tz)
+  if (!offset) return d.toISOString()
+  const [hours, minutes] = new Date(Math.abs(offset)).toISOString().slice(11, 16).split(':')
+  const local = new Date(+d + offset).toISOString().slice(0, -1)
+  return `${local}${offset < 0 ? '-' : '+'}${hours}:${minutes}`
+}
+
 /**
  * Instant for a wall-clock date ("2026-11-26") and time ("09:30") in a zone.
  * A time skipped by a clock change (02:30 when clocks jump 02:00 -> 03:00) moves forward by the gap;

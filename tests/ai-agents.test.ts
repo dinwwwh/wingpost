@@ -803,7 +803,8 @@ describe('AI agents over MCP', () => {
       text: 'Nine in Saigon',
       at: '2030-03-01T09:00',
     })
-    expect(local.structuredContent.scheduled_at).toBe('2030-03-01T02:00:00.000Z')
+    // It reads times on the person's clock, so it tells them the right hour.
+    expect(local.structuredContent.scheduled_at).toBe('2030-03-01T09:00:00.000+07:00')
     const found = await call(writer, 'list_posts', { from: '2030-03-01', to: '2030-03-02' })
     expect(found.structuredContent.items.map((p: any) => p.text)).toEqual(['Nine in Saigon'])
     // An agent can move a post, keeping its text.
@@ -814,7 +815,7 @@ describe('AI agents over MCP', () => {
     expect(moved.structuredContent).toMatchObject({
       text: 'Nine in Saigon',
       status: 'scheduled',
-      scheduled_at: '2030-03-02T03:30:00.000Z',
+      scheduled_at: '2030-03-02T10:30:00.000+07:00',
     })
     // Or move and change it in one call.
     const both = await call(writer, 'update_post', {
@@ -824,15 +825,27 @@ describe('AI agents over MCP', () => {
     })
     expect(both.structuredContent).toMatchObject({
       text: 'Later in Saigon',
-      scheduled_at: '2030-03-02T04:30:00.000Z',
+      scheduled_at: '2030-03-02T11:30:00.000+07:00',
     })
     // Seconds count the same with a zone or without one.
-    for (const [at, utc] of [
-      ['2030-03-02T10:31:45', '2030-03-02T03:31:45.000Z'],
-      ['2030-03-02T03:32:45Z', '2030-03-02T03:32:45.000Z'],
+    for (const [at, clock] of [
+      ['2030-03-02T10:31:45', '2030-03-02T10:31:45.000+07:00'],
+      ['2030-03-02T03:32:45Z', '2030-03-02T10:32:45.000+07:00'],
     ]) {
       const r = await call(writer, 'update_post', { id: local.structuredContent.id, at })
-      expect(r.structuredContent.scheduled_at).toBe(utc)
+      expect(r.structuredContent.scheduled_at).toBe(clock)
+    }
+    // Half an hour off, west of London, and in summer time. The time it was read at still counts.
+    for (const [timezone, clock] of [
+      ['Asia/Kolkata', '2030-07-02T15:30:00.000+05:30'],
+      ['America/St_Johns', '2030-07-02T07:30:00.000-02:30'],
+    ]) {
+      await c.ok('settings.saveGeneral', { timezone })
+      const [seen] = (await call(writer, 'list_posts', { q: 'Later in Saigon' })).structuredContent
+        .items
+      const { id, updated_at } = seen
+      const r = await call(writer, 'update_post', { id, updated_at, at: '2030-07-02T10:00:00Z' })
+      expect(r.structuredContent.scheduled_at).toBe(clock)
     }
     await call(writer, 'delete_post', { id: local.structuredContent.id })
     await c.ok('settings.saveGeneral', { timezone: 'UTC' })
@@ -965,9 +978,20 @@ test('an agent asked to publish a scheduled post now does so, and the numbers it
   const again = await call(writer, 'publish_now', { id })
   expect(again.content[0].text).toBe('This post is published: it cannot be sent again.')
 
-  const { days } = (await call(writer, 'get_analytics', { days: 30 })).structuredContent
+  const { days, when, heat, kpis } = (await call(writer, 'get_analytics', { days: 30 }))
+    .structuredContent
   expect(days.length).toBeLessThan(5)
   expect(days.filter((d: any) => !d.impressions && !d.engagements)).toEqual([])
+  // When posts went out is said in words, not as a map to count rows and columns in.
+  expect(when.went_out).toContainEqual({
+    day: expect.any(String),
+    hours: expect.stringMatching(/^\d+–\d+$/),
+    posts: expect.any(Number),
+    typical_engagements: expect.any(Number),
+  })
+  const inAll = when.went_out.reduce((n: number, x: any) => n + x.posts, 0)
+  expect(inAll).toBe(kpis.current.posts)
+  expect(heat).toBeUndefined()
 })
 
 test('an agent asked to hold a scheduled post back makes it a draft again', async () => {
