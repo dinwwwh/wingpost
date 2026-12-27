@@ -84,7 +84,7 @@ describe('notifications on your devices', () => {
     expect(await pushed()).toBe(0)
     await page.reload()
     await until(async () => (await sw.getAttribute('aria-checked')) === 'true')
-    expect(await pushed()).toBe(1)
+    await until(async () => (await pushed()) === 1)
     // Turned off by the person, they stay off.
     await sw.click()
     await see(page.locator('.card-h p'), 'Get a notification when someone replies')

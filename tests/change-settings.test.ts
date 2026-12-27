@@ -348,12 +348,11 @@ describe('settings and setup', () => {
       await until(async () => (await c.ok('state')).urlSource === 'saved')
       // Saved on another device (or with `wingpost url`) while Setup is still open here.
       await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
-      // As when you come back to the tab.
-      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
-      await until(
-        async () =>
-          (await page.locator('#public-url').inputValue()) === 'https://post.example.com/',
-      )
+      await until(async () => {
+        // As when you come back to the tab. A look at the server already on its way is shared.
+        await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+        return (await page.locator('#public-url').inputValue()) === 'https://post.example.com/'
+      })
       await Bun.sleep(1500)
       expect((await c.ok('state')).baseUrl).toBe('https://post.example.com/')
     } finally {
@@ -1506,7 +1505,7 @@ describe('what each control in Settings saves', () => {
     await add.click()
     await see(page.locator('.toast'), `Added ${other.name}`)
     await gone(add)
-    expect(await page.evaluate(() => document.activeElement?.className)).toBe('cd-title')
+    await until(() => page.evaluate(() => document.activeElement?.className === 'cd-title'))
     const [, two] = await all()
     expect([two.accountId, two.status, two.features]).toEqual([other.id, 'ok', first.features])
     expect((await all())[0].accountId).toBe(first.accountId)
@@ -1581,9 +1580,11 @@ describe('what each control in Settings saves', () => {
     await page.goto(s.base + 'settings/mcp')
     const tool = page.getByRole('switch', { name: 'Allow delete_post' })
     await tool.click()
-    await until(async () => (await tool.getAttribute('aria-checked')) === 'false')
-    const { tools } = await c.ok('mcp.state')
-    expect(tools.find((t: any) => t.id === 'delete_post').on).toBe(false)
+    // The switch moves at once, before the server has it.
+    await until(
+      async () => !(await c.ok('mcp.state')).tools.find((t: any) => t.id === 'delete_post').on,
+    )
+    expect(await tool.getAttribute('aria-checked')).toBe('false')
   })
 
   test('disconnecting an account, and signing out the other devices', async () => {
