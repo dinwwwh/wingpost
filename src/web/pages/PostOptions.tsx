@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { BACKGROUND_MAX, BACKGROUND_NAMES, BACKGROUNDS } from '../../app/backgrounds'
-import type { ReplyFrom, Repost, Visibility } from '../../app/platforms/types'
+import { type ReplyFrom, type Repost, VISIBILITY, type Visibility } from '../../app/platforms/types'
 import { filesPerPart, names, type State } from '../lib'
 import { Switch } from '../ui'
 import type { M, Options } from '../unsent'
@@ -108,9 +108,9 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
     },
     {
       id: 'visibility',
-      name: 'Who can see it on YouTube',
+      name: 'Who can see it',
       can: hides.length > 0,
-      fresh: 'unlisted',
+      fresh: hides.some((c) => c.visibility?.unlisted) ? 'unlisted' : 'private',
       see: hides,
     },
     {
@@ -350,26 +350,42 @@ export function PostOptions({
             On Instagram, the video is under Reels but not on the grid of your profile.
           </p>
         )
-      case 'visibility':
+      case 'visibility': {
+        // Of a reminder, the person says so where they post it.
+        const everyone = channels.filter((c) => !c.byHand && !c.visibility?.[o.visibility!])
         return (
           <>
             <select
               className="input"
-              aria-label="Who can see it on YouTube"
+              aria-label="Who can see it"
               value={o.visibility!}
               disabled={readOnly}
               onChange={(e) => set({ visibility: e.target.value as Visibility })}
             >
-              <option value="unlisted">Anyone with the link</option>
-              <option value="private">Only you</option>
+              {VISIBILITY.filter(
+                (v) => v === o.visibility || channels.some((c) => c.visibility?.[v]),
+              ).map((v) => (
+                <option key={v} value={v}>
+                  {v === 'private' ? 'Private' : 'Unlisted'}
+                </option>
+              ))}
             </select>
-            <p className="muted small">
-              {o.visibility === 'private'
-                ? 'To finish it in YouTube Studio, such as with an end screen, and publish it there.'
-                : 'It is not on your channel page or in searches, but on a public playlist people can find it.'}
-            </p>
+            {channels.map((c) => {
+              const whom = c.visibility?.[o.visibility!]
+              return (
+                whom && (
+                  <p key={c.id} className="muted small">
+                    {c.name}: {whom}
+                  </p>
+                )
+              )
+            })}
+            {everyone.length > 0 && (
+              <p className="muted small">Everyone sees it on {names(everyone)}.</p>
+            )}
           </>
         )
+      }
       case 'playlist':
         return (
           <PlaylistPicker

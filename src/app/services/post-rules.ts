@@ -480,7 +480,7 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
   if (
     input.visibility === 'private' &&
     input.firstComment?.trim() &&
-    due.some((id) => gets(id).p.visibility)
+    due.some((id) => gets(id).p.noPrivateComments)
   )
     out.push(
       'A private video on YouTube takes no comments. Take the first comment off, or make the video unlisted.',

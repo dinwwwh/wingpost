@@ -201,7 +201,7 @@ describe('YouTube', () => {
     await waitForPost(c, half.id, 'failed')
     const now = { id: half.id, channels: ['youtube'], text: 'Bread', media, action: 'draft' }
     expect(await c.err('posts.save', { ...now, visibility: 'private' })).toContain(
-      'The video is on YouTube already',
+      'This post is on YouTube already',
     )
   })
 
@@ -373,11 +373,9 @@ describe('YouTube', () => {
     await shot(page, 'youtube')
 
     await dialog.getByRole('button', { name: 'More options' }).click()
-    await dialog.getByRole('button', { name: 'Who can see it on YouTube' }).click()
-    await dialog
-      .getByRole('combobox', { name: 'Who can see it on YouTube' })
-      .selectOption('Only you')
-    await see(dialog.getByText('To finish it in YouTube Studio', { exact: false }))
+    await dialog.getByRole('button', { name: 'Who can see it' }).click()
+    await dialog.getByRole('combobox', { name: 'Who can see it' }).selectOption('Private')
+    await see(dialog.getByText('finish it in YouTube Studio', { exact: false }))
     await dialog.getByRole('button', { name: 'Playlist on YouTube' }).click()
     await dialog.getByRole('combobox', { name: 'Playlist on YouTube' }).selectOption('Bread')
     await dialog.getByRole('combobox', { name: 'Playlist on YouTube' }).scrollIntoViewIfNeeded()

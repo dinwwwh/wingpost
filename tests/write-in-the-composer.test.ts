@@ -1920,7 +1920,7 @@ describe('options few posts need', () => {
     expect(await a.more.count()).toBe(0)
     // The keyboard goes on with the first of them.
     expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe(
-      'Who can reply',
+      'Who can see it',
     )
     await page.keyboard.press('Escape')
     await gone(a.dialog)

@@ -140,7 +140,7 @@ export const tagSpots = (names: string[]) =>
 export const REPLY_FROM = ['following', 'mentioned', 'nobody'] as const
 export type ReplyFrom = (typeof REPLY_FROM)[number]
 
-/** Who can see a video, when not everyone: those with its link, or only its owner. */
+/** Who can see a post, when not everyone. What each means is the platform's: see its `visibility`. */
 export const VISIBILITY = ['unlisted', 'private'] as const
 export type Visibility = (typeof VISIBILITY)[number]
 
@@ -539,8 +539,10 @@ export interface Platform {
   trial?: boolean
   /** A video can be under Reels only, and not on the profile's grid. */
   reelsOnly?: boolean
-  /** A video can be out for those with its link, or for its owner only. */
-  visibility?: boolean
+  /** A post can be for fewer people than everyone: whom each choice it has means here. */
+  visibility?: Partial<Record<Visibility, string>>
+  /** Its private posts take no comments. */
+  noPrivateComments?: boolean
   /** A video can go on one of these playlists of the channel: their names. */
   playlist?(ctx: PlatformCtx): Promise<string[]>
   /** Songs that can go on a video alone in its post: found by words (with none, what is trending), and a link to hear one. */

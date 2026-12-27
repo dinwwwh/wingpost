@@ -86,7 +86,6 @@ export const partsOf = (
     tags: p.tags ? post.tags : [],
     trial: p.trial && post.trial,
     reelsOnly: p.reelsOnly && post.reelsOnly,
-    visibility: (p.visibility && post.visibility) || undefined,
     playlist: (p.playlist && post.playlist) || undefined,
     music: (p.music && post.music) || undefined,
     replyFrom: p.replyFrom?.find((x) => x === post.replyFrom),
@@ -105,6 +104,7 @@ export const partsOf = (
       ai: !!p.ai && !!own.length && madeWithAi(post, post.story ? rows : own.map((n) => rows[n])),
       warning: (p.warning && post.warning) || undefined,
       silent: (p.silent && post.silent) || undefined,
+      visibility: (p.visibility && post.visibility) || undefined,
       ...(!i && first),
     }
   })
