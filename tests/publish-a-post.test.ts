@@ -2626,12 +2626,13 @@ describe('publishing a post', () => {
   })
 
   test('pausing the queue stops posts still waiting their turn on a channel', async () => {
+    const answers = Promise.withResolvers<void>()
     up.fail['com.atproto.repo.createRecord'] = {
       status: 200,
       body: {},
       lost: true,
-      hangMs: 900,
-      times: 3,
+      until: answers.promise,
+      times: 1,
     }
     up.clear()
     const ps = []
@@ -2642,6 +2643,7 @@ describe('publishing a post', () => {
     // Paused while the first is on its way: it goes out, the two behind it wait.
     await until(async () => up.find((x) => x.path.endsWith('createRecord')).length > 0)
     await c.ok('settings.setQueuePaused', { paused: true })
+    answers.resolve()
     await waitForPost(c, ps[0].id, 'published')
     await Bun.sleep(1500)
     for (const p of ps.slice(1)) {
@@ -3309,10 +3311,12 @@ describe('channels and limits', () => {
 
   test('a channel turned off while a post waits its turn there gets nothing', async () => {
     up.clear()
+    const answers = Promise.withResolvers<void>()
     up.fail['com.atproto.repo.createRecord'] = {
       status: 200,
-      body: { uri: 'at://did:plc:me/app.bsky.feed.post/slow', cid: 'c1' },
-      hangMs: 900, // the answer limit here is 1 s
+      body: {},
+      lost: true,
+      until: answers.promise,
       times: 1,
     }
     const first = await c.ok('posts.save', {
@@ -3328,6 +3332,7 @@ describe('channels and limits', () => {
     })
     await waitForPost(c, behind.id, 'publishing')
     await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    answers.resolve()
     try {
       await waitForPost(c, first.id, 'published')
       expect((await waitForPost(c, behind.id, 'failed')).failReason).toContain(

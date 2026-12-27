@@ -1255,7 +1255,14 @@ describe('backups', () => {
       void c.call('backup.now').catch(() => {})
       await Bun.sleep(500)
       s.proc.kill('SIGINT')
-      await Bun.sleep(300)
+      // Two at once count as one: the second comes when the first was heard.
+      await until(() =>
+        fetch(s.base).then(
+          () => false,
+          () => true,
+        ),
+      )
+      expect(s.proc.exitCode).toBe(null)
       s.proc.kill('SIGINT')
       const how = await Promise.race([
         s.proc.exited.then(() => 'stopped'),
