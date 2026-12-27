@@ -202,7 +202,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
         'CONFLICT',
       )
     // Its options too: Zernio is asked for the post as it was sent.
-    const later = ['repeat', 'repost', 'labels', 'note', 'storyToo']
+    const later = ['repeat', 'repeatUntil', 'repost', 'labels', 'note', 'storyToo']
     const sentWith = OPTIONS.filter((k) => !later.includes(k))
     if (
       unsure &&
@@ -334,6 +334,7 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
   const fields = {
     // Drizzle leaves alone what is undefined.
     ...Object.fromEntries(OPTIONS.map((k) => [k, input[k]])),
+    ...(input.repeat === null && { repeatUntil: null }),
     labels: input.labels && labels.spelled(inst, input.labels),
     status,
     text: input.text,

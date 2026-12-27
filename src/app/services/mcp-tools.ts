@@ -123,6 +123,9 @@ const postInput = z.strictObject({
   repeat: f.repeat.describe(
     'Goes out again and again at the same time of day: every "day", "week", "2 weeks" or "month". "queue": it goes back into the queue each time, for the next free posting time a week later or more, so a set of such posts takes turns. Only the next one is in list_posts; a change to it counts for all after it. null stops it',
   ),
+  repeat_until: f.repeatUntil.describe(
+    'The last day it repeats on, such as "2026-12-31". null: until the person stops it',
+  ),
   labels: f.labels.describe(
     'The person\'s own labels for it, such as ["Tips"], to find and compare posts by: never sent. In the queue, a post takes the posting times kept for its label ("09:00 for Tips"), if there are any. Use those that list_posts shows before making a new one',
   ),
@@ -292,6 +295,7 @@ const toSave = (
     ...Object.fromEntries(options.map((k) => [OPTIONS[k], a[k]])),
     firstComment: a.first_comment ?? null,
     repeat: a.repeat,
+    repeatUntil: a.repeat_until,
     storyToo: a.also_story,
     labels: a.labels,
     note: a.note_to_person,
@@ -314,6 +318,7 @@ const fromPost = (p: postList.PostDTO): PostArgs => ({
   }),
   ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k]]])) as Pick<PostArgs, Option>),
   repeat: p.repeat,
+  repeat_until: p.repeatUntil,
   also_story: p.storyToo,
   labels: p.labels,
   note_to_person: p.note,

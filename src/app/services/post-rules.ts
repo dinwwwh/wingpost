@@ -30,7 +30,7 @@ import { needsPublicUrl, reachable } from '../platforms/meta'
 import { leaveOut, REPLY_FROM, REPOSTS } from '../platforms/types'
 import { quotedIn, sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
-import { REPEATS } from '../time'
+import { isDate, REPEATS } from '../time'
 import * as channels from './channels'
 import { fileProblems } from './file-problems'
 import { general } from './settings'
@@ -172,6 +172,12 @@ export const saveInput = z.object({
   repost: z.literal(REPOSTS).nullable().optional(),
   /** Goes out again and again, this long apart or back into the queue. Null: once. Left out: as it was. */
   repeat: z.enum(REPEATS).nullable().optional(),
+  /** The last day it may. Null: until it is stopped. Left out: as it was. */
+  repeatUntil: z
+    .string()
+    .refine(isDate, 'The last day to repeat on must be a real date, such as 2026-12-31.')
+    .nullable()
+    .optional(),
   media: z
     .array(
       z.object({
@@ -224,6 +230,7 @@ export const OPTIONS = [
   'note',
   'repost',
   'repeat',
+  'repeatUntil',
 ] as const
 
 /** A channel or file picked twice (an agent may) is still one, and an empty thread post none. */

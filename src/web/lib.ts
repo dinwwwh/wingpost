@@ -400,9 +400,10 @@ export function when(d: Date, tz: string) {
   const z = zoned(d, tz)
   return `${dayLabel(z.date, tz)}, ${clock(z.time)}`
 }
+const inText = (day: string) => day.replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())
 /** when(), inside a sentence: "Moved to today, 2 PM". */
-export const whenInText = (d: Date, tz: string) =>
-  when(d, tz).replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())
+export const whenInText = (d: Date, tz: string) => inText(when(d, tz))
+export const dayInText = (iso: string, tz: string) => inText(dayLabel(iso, tz))
 export function shortDate(d: Date, tz: string) {
   const p = parts(zoned(d, tz).date)
   return `${p.mon} ${p.num}${otherYear(p.year, tz)}`
