@@ -936,6 +936,22 @@ test('an agent is told when a link it wrote leads nowhere, and the post is kept'
   expect(await draft('Read https://files.example/article')).toBeUndefined()
 })
 
+test('an agent is told what stops its draft from going out, so it can correct it at once', async () => {
+  const writer = await agent('draft', 'Careful writer')
+  const text = 'Fresh bread. '.repeat(24).trim()
+  const { structuredContent: made } = await call(writer, 'create_draft', {
+    channels: ['x', 'bluesky'],
+    text,
+  })
+  expect(made.notes).toEqual([
+    'This draft cannot go out as it is: The Bluesky version is 11 characters too long. The X version is 31 characters too long.',
+  ])
+  const { id, updated_at } = made
+  const shorter = await call(writer, 'update_post', { id, updated_at, text: 'Fresh bread.' })
+  expect(shorter.structuredContent.notes).toBeUndefined()
+  await c.ok('posts.remove', { id })
+})
+
 test('an agent is told when its first comment cannot go out, and nothing is posted', async () => {
   await connectDiscord(c)
   const writer = await agent('write', 'Discord agent')
