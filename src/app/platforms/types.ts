@@ -845,8 +845,9 @@ export async function sendPiece<T>(ctx: PlatformCtx, send: () => Promise<T>): Pr
     try {
       return await send()
     } catch (e) {
-      if (!isRetryable(e) || tries > 4) throw e
       const wait = e instanceof ApiError && e.retryAfterMs
+      // A long wait is the post's: the person sees until when, and other posts go on.
+      if (!isRetryable(e) || tries > 4 || (wait && wait > 60_000)) throw e
       await (wait ? ctx.wait(wait) : pollWait(ctx, tries))
     }
 }

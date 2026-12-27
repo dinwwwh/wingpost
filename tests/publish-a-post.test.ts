@@ -1517,6 +1517,28 @@ describe('publishing a post', () => {
     expect(sent).toEqual(['v1a', 'v1b', 'v1b'])
   })
 
+  test('a platform that wants a long wait in the middle of a big video is asked again later', async () => {
+    const v = await addFile(c, mp4(5, undefined, 9_000_000), 'longer film.mp4')
+    up.fail['/append'] = {
+      status: 429,
+      body: { title: 'Too Many Requests' },
+      headers: { 'retry-after': '3600' },
+      method: 'POST',
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'The longer film',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    const [t] = await until(async () => {
+      const { targets } = await c.ok('posts.get', { id: p.id })
+      return targets[0].retryAt && targets
+    })
+    expect(+new Date(t.retryAt) - Date.now()).toBeGreaterThan(3500_000)
+    await c.ok('posts.remove', { id: p.id })
+  })
+
   test('a video goes to X, Facebook, LinkedIn and Mastodon with the cover picked for it', async () => {
     await connectLinkedIn(c)
     await connectMastodon(c)
