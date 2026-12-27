@@ -539,6 +539,7 @@ function summary(
     editLimit: p.editLimit ?? null,
     /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */
     metrics: !!p.metrics && featureOn(inst, r, 'analytics'),
+    storyMetrics: !!p.storyMetrics && featureOn(inst, r, 'analytics'),
     /** Posts made elsewhere can be brought in, and what reading them costs. */
     brings: p.posts ? { cost: p.postsCost ?? null } : null,
     /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */

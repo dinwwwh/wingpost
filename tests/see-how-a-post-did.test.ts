@@ -10,11 +10,14 @@ import {
   mcpClient,
   serverDb,
   signIn,
+  until,
   uploadPng,
   waitForPost,
 } from './harness'
 
 openBrowser()
+
+const FEW = '(#10) Not enough viewers for the media to show insights'
 
 let c: Client
 const ready = async () => {
@@ -131,7 +134,7 @@ describe('how a post did', () => {
     await page.close()
   })
 
-  test('a story, or a post with numbers nowhere, shows none', async () => {
+  test('a Facebook story, or a post with numbers nowhere, shows none', async () => {
     const c = await ready()
     const media = [{ id: (await uploadPng(c, 'day.png')).id }]
     await send({ channels: ['facebook'], text: 'Behind the scenes', story: true, media })
@@ -143,5 +146,51 @@ describe('how a post did', () => {
       expect(await did.count()).toBe(0)
       await page.close()
     }
+  })
+
+  test('an Instagram story shows its views, answers and shares, and keeps them once it is gone', async () => {
+    const c = await ready()
+    await connectInstagram(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const media = [
+      { id: (await uploadPng(c, 'one.png')).id },
+      { id: (await uploadPng(c, 'two.png')).id },
+    ]
+    const story = { channels: ['instagram'], story: true, media }
+    const few = { status: 400, body: { error: { code: 10, message: FEW } }, times: 2 }
+
+    // Two files are one story: seen by as many as its best one, answered on either.
+    const p = await send({ ...story, text: 'Oven on' })
+    up.fail['/insights'] = { ...few }
+    const { page, did } = await open('Oven on')
+    await see(did.getByText(/^Instagram: fewer\sthan 5 views$/))
+    const db = serverDb(s)
+    db.run('UPDATE metrics SET fetched_at = 0 WHERE post_id = ?', [p.id])
+    await page.goto(`${s.base}queue?filter=published`)
+    await page.locator('.qrow', { hasText: 'Oven on' }).click()
+    await see(did.getByText(/^Instagram: 300\simpressions · 4\sreposts · 6\sreplies$/))
+    await shot(page, 'how-a-story-did')
+
+    // Read by itself shortly before the numbers go, though nobody looked.
+    const quiet = await send({ ...story, text: 'Nobody looked' })
+    const job = "kind = 'story.numbers' AND payload LIKE ?"
+    const due = db.query(`SELECT run_at AS at FROM jobs WHERE ${job}`).get(`%${quiet.id}%`) as any
+    expect(due.at - +quiet.publishedAt).toBe(23.5 * 3600_000)
+    db.run(`UPDATE jobs SET run_at = 0 WHERE ${job}`, [`%${quiet.id}%`])
+    await until(async () => db.query('SELECT 1 FROM metrics WHERE post_id = ?').get(quiet.id))
+
+    // A day later Instagram is not asked again.
+    db.run('UPDATE post_targets SET published_at = published_at - ? WHERE post_id = ?', [
+      86400_000,
+      quiet.id,
+    ])
+    db.run('UPDATE metrics SET fetched_at = 0 WHERE post_id = ?', [quiet.id])
+    up.clear()
+    expect(await c.ok('analytics.post', { id: quiet.id })).toMatchObject([
+      { channelId: 'instagram', impressions: 300, replies: 6 },
+    ])
+    expect(up.find((x) => x.path.includes('insights'))).toEqual([])
+    expect(errors).toEqual([])
+    await page.close()
   })
 })

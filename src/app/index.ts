@@ -3,6 +3,7 @@ import { errMsg } from '../core/errors'
 import type { AppModule } from '../core/instance'
 import { appMigrations } from './migrations'
 import { cut } from './platforms/count'
+import { readPost } from './services/analytics'
 import { renewSignIns, watchDisk } from './services/background'
 import { remindAgain, type Waiting } from './services/by-hand'
 import * as feeds from './services/feeds'
@@ -55,6 +56,9 @@ export const wingpostApp: AppModule = {
       repeatDue(inst, p.postId, new Date(p.at)),
     )
     inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
+    inst.jobs.handle('story.numbers', async (p: { postId: string }) => {
+      await readPost(inst, p.postId)
+    })
     // A slow phone service keeps no post waiting.
     inst.jobs.handle('by-hand.again', (p: Waiting) => remindAgain(inst, p))
     inst.jobs.handle('push.again', (p: Parameters<typeof push.again>[1], job) =>

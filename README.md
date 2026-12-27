@@ -111,6 +111,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
 - Download every post's numbers for a spreadsheet.
+- Open an Instagram story that went out to see its views, shares and replies. They are kept when Instagram drops them after a day.
 
 **For one platform or a few**
 

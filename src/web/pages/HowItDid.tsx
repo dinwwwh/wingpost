@@ -8,11 +8,12 @@ const count = (n: number, word: string) => (n === 1 ? plural(n, word) : `${fmtN(
 /** The numbers of a post that is out, on each channel that has them. */
 export function HowItDid({ post }: { post: Post }) {
   const { state } = useApp()
-  const has =
-    !post.story &&
-    state.channels.some(
-      (c) => c.metrics && post.targets.some((t) => t.channelId === c.id && t.remoteId),
-    )
+  const { story } = post
+  const has = state.channels.some(
+    (c) =>
+      (story ? c.storyMetrics : c.metrics) &&
+      post.targets.some((t) => t.channelId === c.id && t.remoteId),
+  )
   const { data, isPending } = useQuery({
     ...orpc.analytics.post.queryOptions({ input: { id: post.id } }),
     enabled: has,
@@ -25,7 +26,13 @@ export function HowItDid({ post }: { post: Post }) {
       </div>
       {/* Its place is kept while a platform is slow to answer. */}
       {!data?.length && (
-        <p className="muted small">{isPending ? 'Reading the numbers…' : 'No numbers yet.'}</p>
+        <p className="muted small">
+          {isPending
+            ? 'Reading the numbers…'
+            : story
+              ? 'No numbers. Instagram tells them for a day only.'
+              : 'No numbers yet.'}
+        </p>
       )}
       <ul className="did">
         {state.channels.map((c) => {
@@ -35,7 +42,8 @@ export function HowItDid({ post }: { post: Post }) {
           const said = [
             // Not every platform counts them.
             r.impressions && count(r.impressions, 'impression'),
-            count(r.likes, 'like'),
+            // Nor a story's likes, nor views under 5.
+            story ? !r.impressions && 'fewer than 5 views' : count(r.likes, 'like'),
             r.reposts && count(r.reposts, 'repost'),
             r.replies && (r.replies === 1 ? '1 reply' : `${fmtN(r.replies)} replies`),
             r.saves && count(r.saves, 'save'),

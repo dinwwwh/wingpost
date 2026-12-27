@@ -1775,6 +1775,7 @@ export function startUpstream() {
               views: 300,
               likes: 12,
               comments: 3,
+              replies: 3,
               shares: 2,
               saved: state.saves,
             })

@@ -10,6 +10,7 @@ import {
   metaDelete,
   type MetaToken,
   metricsOf,
+  NoInsights,
   NoSuchUser,
   NotThere,
   onAccount,
@@ -595,6 +596,24 @@ export function instagramPosting(meta: MetaApi) {
           reposts: n('shares'),
           replies: n('comments'),
           saves: n('saved'),
+          clicks: 0,
+        }
+      }),
+
+    storyMetrics: (ctx, ids) =>
+      metricsOf(ctx, 'instagram story', ids, async (id) => {
+        const n = insights(
+          await api(ctx, `${id}/insights`, { metric: 'views,replies,shares' }).catch((e) => {
+            // Zeros: it says so of a story with under 5 viewers.
+            if (!(e instanceof NoInsights)) throw e
+          }),
+        )
+        return {
+          impressions: n('views'),
+          likes: 0,
+          reposts: n('shares'),
+          replies: n('replies'),
+          saves: 0,
           clicks: 0,
         }
       }),
