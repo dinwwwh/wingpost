@@ -5,6 +5,7 @@ import { browser, errors, login, openBrowser, s, see, shot, track, up } from './
 import {
   type Client,
   connectAll,
+  connectInstagram,
   connectTelegram,
   mcpClient,
   serverDb,
@@ -69,6 +70,30 @@ describe('how a post did', () => {
     expect(errors).toEqual([])
   })
 
+  test('people who saved a post to look at again are counted, where the platform tells', async () => {
+    const c = await ready()
+    await connectInstagram(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const media = [{ id: (await uploadPng(c, 'plan.png')).id }]
+    up.state.saves = 4
+    await send({ channels: ['instagram', 'x', 'bluesky', 'facebook'], text: 'Keep this', media })
+    await c.ok('settings.savePublicUrl', { url: s.base })
+    const { page, did } = await open('Keep this')
+    for (const name of ['Instagram', 'X', 'Bluesky'])
+      await see(did.getByText(new RegExp(`^${name}: .* · 4\\ssaves$`)))
+    await see(did.getByText(/^Facebook: 300\simpressions/))
+    await shot(page, '06s-saves')
+    expect(await did.getByText(/save/).count()).toBe(3)
+    // They are engagement too: a post people save did well.
+    const { each } = await c.ok('analytics.report', { days: 7, all: true })
+    const on = (channelId: string) =>
+      each.find((x: any) => x.text === 'Keep this' && x.channelId === channelId)
+    expect(on('x')).toMatchObject({ saves: 4, engagements: 17 })
+    expect(on('facebook')).toMatchObject({ saves: 0 })
+    up.state.saves = 0
+    await page.close()
+  })
+
   test('an AI agent can ask how a post did', async () => {
     const c = await ready()
     const p = await send({ channels: ['x', 'telegram'], text: 'Asked about' })
@@ -87,6 +112,7 @@ describe('how a post did', () => {
         likes: 10,
         reposts: 2,
         replies: 1,
+        saves: 0,
         clicks: expect.any(Number),
       },
     ])

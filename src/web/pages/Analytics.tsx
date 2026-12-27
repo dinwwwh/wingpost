@@ -167,6 +167,7 @@ export function Analytics() {
           Likes: t.likes,
           Reposts: t.reposts,
           Replies: t.replies,
+          Saves: t.saves,
           Clicks: t.clicks,
         }
       })

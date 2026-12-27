@@ -38,6 +38,7 @@ export function HowItDid({ post }: { post: Post }) {
             count(r.likes, 'like'),
             r.reposts && count(r.reposts, 'repost'),
             r.replies && (r.replies === 1 ? '1 reply' : `${fmtN(r.replies)} replies`),
+            r.saves && count(r.saves, 'save'),
             r.clicks && count(r.clicks, 'click'),
           ]
           return (

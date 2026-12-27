@@ -193,7 +193,13 @@ describe('photos in replies', () => {
     up.state.xMentions = [
       {
         id: '900',
-        text: 'Look',
+        text: 'Look, like https://t.co/a https://t.co/b',
+        entities: {
+          urls: [
+            { url: 'https://t.co/a', expanded_url: 'https://example.com/kites?n=1' },
+            { url: 'https://t.co/b', expanded_url: 'https://x.com/x', media_key: '3_1' },
+          ],
+        },
         author_id: '7',
         conversation_id: '1',
         created_at: now(),
@@ -201,6 +207,8 @@ describe('photos in replies', () => {
       },
     ]
     expect((await from('Xavier')).messages[0]).toMatchObject({
+      // The short links as they were written, without the one to the files.
+      text: 'Look, like https://example.com/kites?n=1',
       url: 'https://x.com/i/status/900',
       files: ['photo', 'video', 'gif'].map((kind) => ({ kind, shown: false })),
     })
@@ -241,6 +249,9 @@ describe('photos in replies', () => {
       await shot(page, 'reply-gone')
       await open('Xavier')
       await see(page.locator('.msg-files'), 'GIF')
+      const link = page.locator('.bubble').getByRole('link')
+      expect(await link.innerText()).toBe('https://example.com/kites?n=1')
+      expect(await link.getAttribute('href')).toBe('https://example.com/kites?n=1')
       await shot(page, 'reply-x')
     },
     T,
