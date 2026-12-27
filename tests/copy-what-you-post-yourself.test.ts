@@ -548,6 +548,24 @@ describe('what you post on a channel yourself', () => {
       await waitForPost(c, sent.id, 'published')
     })
 
+    test('a post too long for one channel is a thread there, and whole on the others', async () => {
+      await start('now')
+      const text = `${'We start at nine. '.repeat(14)}\n\n${'Bring a friend. '.repeat(9)}`.trim()
+      up.state.tgUpdates.push(post(21, { photo: [{ file_id: 'one.jpg' }], caption: text }))
+      await look()
+      const sent = (await c.ok('posts.list', {})).find((p: any) => p.text.startsWith('We start'))
+      await waitForPost(c, sent.id, 'published')
+      const [first, second] = up
+        .find((x) => x.path.endsWith('createRecord'))
+        .map((x) => x.body.record)
+      expect(first.text).toBe('We start at nine. '.repeat(14).trim())
+      expect(first.embed.images).toHaveLength(1)
+      expect(second.text).toBe('Bring a friend. '.repeat(9).trim())
+      expect(second.reply).toBeDefined()
+      const toots = up.find((x) => x.method === 'POST' && x.path === '/api/v1/statuses')
+      expect(toots.map((x) => x.body.status)).toEqual([text])
+    })
+
     test('it says when another app reads what the bot is told', async () => {
       await start('draft')
       up.state.tgTaken = true

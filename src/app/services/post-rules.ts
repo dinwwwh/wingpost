@@ -22,6 +22,7 @@ import {
   onChannel,
   textFor,
   tidyThread,
+  toThread,
   warningLength,
   X_CASHTAG,
 } from '../platforms/count'
@@ -283,6 +284,40 @@ export const shownAs = (p: { story: boolean; carousel: boolean }, files: { kind:
     : p.carousel && files.length > 1 && files.every((m) => m.kind === 'image')
       ? 'carousel'
       : undefined
+
+/**
+ * A text too long for some of its channels: a thread on those, and whole on the others. Nothing when
+ * it fits everywhere, or one it is too long for has no threads.
+ */
+export function longAsThread(
+  inst: Instance,
+  { channels: ids, text }: Pick<SaveInput, 'channels' | 'text'>,
+) {
+  const { sites } = general(inst)
+  const fits = (id: string, text: string) => {
+    const r = channels.row(inst, id)
+    const p = platform(r.platform)
+    const look = p.look ?? p.id
+    const sent = fromChannel(text, look, sites)
+    return (
+      countFor(look, sent) <= channels.limitsOf(inst, r).limit &&
+      (!p.maxBytes || bytesFor(look, sent) <= p.maxBytes)
+    )
+  }
+  const [whole, short] = [true, false].map((x) => ids.filter((id) => fits(id, text) === x))
+  if (
+    !short.length ||
+    short.some((id) => !filesPerPart(platform(channels.row(inst, id).platform).threads))
+  )
+    return
+  const [first, ...thread] = toThread(text, (part) => short.every((id) => fits(id, part)))
+  return {
+    text: first,
+    thread,
+    overrides: Object.fromEntries(whole.map((id) => [id, text])),
+    noThread: whole,
+  }
+}
 
 /**
  * The text as a channel gets it: a link here to a post of yours becomes that post's link there, or
