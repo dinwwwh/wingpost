@@ -1728,6 +1728,45 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     })
   }
 
+  test('a post deleted by mistake comes back whole with Undo', async () => {
+    const photo = await uploadPng(api, 'undo.png', 'A red door')
+    const all = async () =>
+      (await api.ok<any[]>('posts.list', { status: ['draft', 'scheduled'] })).filter(
+        (x) => x.text === 'Mistake',
+      )
+    const save = {
+      channels: ['x', 'bluesky'],
+      text: 'Mistake',
+      overrides: { bluesky: 'Mistake, for Bluesky' },
+      thread: ['And more'],
+      media: [{ id: photo.id, alt: 'A door' }],
+      labels: ['Tips'],
+    }
+    const scheduledAt = new Date(Date.now() + 5 * 86_400_000)
+    for (const action of ['draft', 'schedule']) {
+      const { id } = await api.ok('posts.save', { ...save, action, scheduledAt })
+      const [was] = await all()
+      const { page, dialog } = await open('Desk', `?post=${id}`)
+      try {
+        await dialog.getByRole('button', { name: 'Delete' }).click()
+        await dialog.getByRole('button', { name: 'Click again to delete' }).click({ delay: 500 })
+        await see(page.locator('.toast'), 'Post deleted')
+        expect(await all()).toEqual([])
+        await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+        await see(page.locator('.toast'), 'The post is back')
+        const [now] = await all()
+        const same = ({ id, key, createdAt, createdBy, updatedAt, targets, ...p }: any) => ({
+          ...p,
+          on: targets.map((t: any) => [t.channelId, t.status]).toSorted(),
+        })
+        expect(same(now)).toEqual(same(was))
+        await api.ok('posts.remove', { id: now.id })
+      } finally {
+        await page.close()
+      }
+    }
+  })
+
   test('deleting the post you are editing says Post deleted, and New post opens empty', async () => {
     const p = await api.ok('posts.save', { channels: ['x'], text: 'Old plan', action: 'draft' })
     const { page, dialog } = await open('Desk', `?post=${p.id}`)

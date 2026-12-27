@@ -54,6 +54,7 @@ import {
   Tile,
   toast,
   toastError,
+  toastUndo,
   useUndo,
   wait,
   Waiting,
@@ -623,7 +624,11 @@ function Editor({
     }
     // Closed before the lists refresh: this composer's own look at the post would find it gone.
     writeUnsent(opened, null)
-    toast(deleted ? 'Post deleted' : 'Taking the post down')
+    // One that never went out can be put back, as it was on the screen.
+    if (deleted && (post!.status === 'draft' || post!.status === 'scheduled')) {
+      const again = { ...input(post!.status === 'draft' ? 'draft' : 'schedule'), id: undefined }
+      toastUndo('Post deleted', () => void act(api.posts.save(again), 'The post is back'))
+    } else toast(deleted ? 'Post deleted' : 'Taking the post down')
     onClose()
     void refresh()
   }

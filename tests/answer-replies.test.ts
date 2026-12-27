@@ -1245,7 +1245,7 @@ describe('the Inbox on a computer', () => {
       await see(page.locator('.ib-pane .bubble').last(), 'To the first')
       await page.locator('.th', { hasText: /Second person asks|To the second/ }).click()
       await see(page.locator('.ib-pane .bubble').last(), 'To the second')
-      expect(await box.inputValue()).toBe('')
+      await until(async () => (await box.inputValue()) === '')
       await page.close()
     })
   })

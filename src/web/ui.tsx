@@ -403,22 +403,27 @@ export function useMinute() {
 
 export const toast = (msg: string) => toaster(msg)
 export const toastError = (e: unknown) => toaster.error(errMsg(e))
-/** Says what was removed, with a button that puts it back while this part of the page is there. */
+/** Says what was removed, with a button that puts it back. */
+export const toastUndo = (msg: string, undo: () => void) =>
+  toaster(msg, {
+    action: {
+      label: 'Undo',
+      onAction: () => {
+        undo()
+        // Focus goes on to the next message, which then stays: not after a click.
+        setTimeout(() => {
+          const on = document.activeElement
+          if (on?.closest('[data-slot="toast-region"]') && !on.matches(':focus-visible'))
+            (on as HTMLElement).blur()
+        })
+      },
+    },
+  })
+/** The same, gone when this part of the page is. */
 export function useUndo() {
   const said = React.useRef<string[]>([])
   React.useEffect(() => () => said.current.forEach((id) => toaster.dismiss(id)), [])
-  return (msg: string, undo: () => void) => {
-    const onAction = () => {
-      undo()
-      // Focus goes on to the next message, which then stays: not after a click.
-      setTimeout(() => {
-        const on = document.activeElement
-        if (on?.closest('[data-slot="toast-region"]') && !on.matches(':focus-visible'))
-          (on as HTMLElement).blur()
-      })
-    }
-    said.current.push(toaster(msg, { action: { label: 'Undo', onAction } }))
-  }
+  return (msg: string, undo: () => void) => void said.current.push(toastUndo(msg, undo))
 }
 
 /** What was typed, once typing pauses: a search does not run on every key. */

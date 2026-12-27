@@ -89,6 +89,8 @@ test('your posts show in your own calendar app by a link, until you turn it off'
   expect(await read(second)).toHaveLength(events.length)
 
   await page.reload()
+  // The button moves while the cards above it load.
+  await page.waitForLoadState('networkidle')
   await card.getByRole('button', { name: 'Turn off' }).click()
   await card.getByRole('button', { name: 'Click again' }).click({ delay: 500 })
   await see(card.getByRole('button', { name: 'Make a link' }))
