@@ -2117,11 +2117,12 @@ test('in Greenland, a queue time the clocks skip past midnight is not offered on
 describe('a long pause', () => {
   test('a post held by a pause over a weekend goes out on resume, not failed as missed', async () => {
     // Bluesky is slow: the first post takes a while, the second waits its turn behind it.
+    const answers = Promise.withResolvers<void>()
     up.fail['com.atproto.repo.createRecord'] = {
       status: 200,
       body: {},
       lost: true,
-      hangMs: 900,
+      until: answers.promise,
       times: 1,
     }
     up.clear()
@@ -2130,6 +2131,7 @@ describe('a long pause', () => {
     await until(async () => up.find((x) => x.path.endsWith('createRecord')).length > 0)
     // Paused while the second one waits its turn: it is held, as scheduled.
     await c.ok('settings.setQueuePaused', { paused: true })
+    answers.resolve()
     await waitForPost(c, first.id, 'published')
     await Bun.sleep(1000)
     expect((await c.ok('posts.get', { id: held.id })).status).toBe('scheduled')
