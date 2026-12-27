@@ -194,7 +194,8 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
         'CONFLICT',
       )
     // Its options too: Zernio is asked for the post as it was sent.
-    const sentWith = OPTIONS.filter((k) => !['repeat', 'repost', 'labels'].includes(k))
+    const later = ['repeat', 'repost', 'labels', 'storyToo']
+    const sentWith = OPTIONS.filter((k) => !later.includes(k))
     if (
       unsure &&
       sentWith.some(

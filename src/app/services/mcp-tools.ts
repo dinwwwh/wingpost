@@ -80,6 +80,9 @@ const postInput = z.strictObject({
   story: f.story.describe(
     'True: a story, only on Instagram and Facebook (story in the options of list_channels): its photos and videos, one after another, for 24 hours (one only through Zernio). The text is then only a note, never shown',
   ),
+  also_story: f.storyToo.describe(
+    'True: once the post is out, its first photo or video follows as a story, a post of its own, on the channels with story',
+  ),
   linkedin_carousel: f.carousel.describe(
     'True: two or more photos go to LinkedIn as one carousel, without alt text',
   ),
@@ -177,6 +180,7 @@ export function useless(inst: Instance): string[] {
   const had = channels.summaries(inst).flatMap((c) => (c.status === 'need' ? [] : has(c)))
   return [
     ...options.filter((k) => !had.includes(k)),
+    ...(had.includes('story') ? [] : ['also_story']),
     ...(had.includes('instagram_music') ? [] : ['find_music']),
   ]
 }
@@ -272,6 +276,7 @@ const toSave = (
     ...Object.fromEntries(options.map((k) => [OPTIONS[k], a[k]])),
     firstComment: a.first_comment ?? null,
     repeat: a.repeat,
+    storyToo: a.also_story,
     labels: a.labels,
     media: filesIn(a),
     action,
@@ -292,6 +297,7 @@ const fromPost = (p: postList.PostDTO): PostArgs => ({
   }),
   ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k]]])) as Pick<PostArgs, Option>),
   repeat: p.repeat,
+  also_story: p.storyToo,
   labels: p.labels,
   no_thread_on: p.noThread,
   media_ids: idsOn(p, 0),

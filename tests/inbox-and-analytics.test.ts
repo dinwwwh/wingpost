@@ -4468,14 +4468,19 @@ describe('Bluesky replies with links', () => {
     void up.stop()
   })
 
-  test('a Bluesky reply with a long link shows the whole address in the inbox', async () => {
+  test('a Bluesky reply with long links shows their whole addresses in the inbox', async () => {
     // bsky.app posts a long link shortened in the text ("example.com/docs/getting-..."), with the
     // whole address only in its link facet, as Wingpost itself does when it posts.
     const full = 'https://example.com/docs/getting-started-with-wingpost?ref=bsky'
-    const text = 'Try example.com/docs/getti... it helped me'
-    const enc = new TextEncoder()
-    const start = enc.encode('Try ').length
-    const end = start + enc.encode('example.com/docs/getti...').length
+    const other = 'https://example.org/a-second-guide/for-later'
+    const text = 'Try example.com/docs/getti... or example.org/a-second-g... – both helped'
+    const link = (shown: string, uri: string) => {
+      const byteStart = text.indexOf(shown)
+      return {
+        index: { byteStart, byteEnd: byteStart + shown.length },
+        features: [{ $type: 'app.bsky.richtext.facet#link', uri }],
+      }
+    }
     const now = new Date().toISOString()
     up.state.bskyNotifications = [
       {
@@ -4488,10 +4493,11 @@ describe('Bluesky replies with links', () => {
           text,
           createdAt: now,
           facets: [
-            {
-              index: { byteStart: start, byteEnd: end },
-              features: [{ $type: 'app.bsky.richtext.facet#link', uri: full }],
-            },
+            link('example.com/docs/getti...', full),
+            link('example.org/a-second-g...', other),
+            // Another app can write a place that is not in the text.
+            { ...link('both', other), index: { byteStart: 60, byteEnd: 900 } },
+            { ...link('both', other), index: { byteStart: -4, byteEnd: 3 } },
           ],
           reply: { root: { uri: root, cid: 'cid1' }, parent: { uri: root, cid: 'cid1' } },
         },
@@ -4502,7 +4508,7 @@ describe('Bluesky replies with links', () => {
       (t: any) => t.author === 'Ann',
     )
     // The person can only follow the link if its address is there: "example.com/docs/getti..." leads nowhere.
-    expect(ann.snippet).toContain(full)
+    expect(ann.snippet).toBe(`Try ${full} or ${other} – both helped`)
   })
 })
 

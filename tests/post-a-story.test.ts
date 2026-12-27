@@ -1,7 +1,7 @@
 // A story: a photo or video that shows for 24 hours on Instagram and Facebook.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -9,6 +9,7 @@ import {
   connectInstagramFb,
   connectZernio,
   mcpClient,
+  mp4,
   photo,
   serverDb,
   signIn,
@@ -302,7 +303,97 @@ describe('posting a story', () => {
     // An edit that does not name it leaves it a story.
     const changed = await tool('update_post', { id: draft.id, text: 'Behind the oven' })
     expect(changed).toMatchObject({ text: 'Behind the oven', story: true })
+    // Or a normal post that a story follows.
+    const both = { story: false, also_story: true }
+    expect(await tool('update_post', { id: draft.id, ...both })).toMatchObject({ also_story: true })
+    const [kept] = await c.ok<any[]>('posts.list', { status: ['draft'] })
+    expect(kept).toMatchObject({ story: false, storyToo: true })
     await c.ok('posts.remove', { id: draft.id })
+  })
+
+  test('a post goes out as a story too: its first photo follows once it is out', async () => {
+    const c = await ready()
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const [cake, menu] = [
+      await upload(c, photo(1080, 1080), 'cake.png'),
+      await upload(c, photo(1080, 1350), 'menu.png'),
+    ]
+    const post = {
+      channels: ['x', 'instagram', 'facebook'],
+      text: 'Cake of the week',
+      storyToo: true,
+      labels: ['Cakes'],
+    }
+    expect((await c.ok('posts.check', { ...post, action: 'now' })).problems).toContain(
+      'To go out as a story too, the post needs a photo or video.',
+    )
+    // Instagram gets only the menu, so that is its story.
+    const media = [{ id: cake.id, skip: ['instagram'] }, { id: menu.id }]
+    const p = await c.ok('posts.save', { ...post, media, action: 'now' })
+    expect((await waitForPost(c, p.id, 'published')).story).toBe(false)
+    const story = await until(async () =>
+      (await c.ok<any[]>('posts.list', { status: ['published'] })).find(
+        (x) => x.story && x.text === 'Cake of the week',
+      ),
+    )
+    expect(story).toMatchObject({ channels: ['facebook', 'instagram'], labels: ['Cakes'] })
+    expect(Object.fromEntries(story.media.map((m: any) => [m.name, m.skip]))).toEqual({
+      'cake.png': ['instagram'],
+      'menu.png': ['facebook'],
+    })
+    expect(container()).toMatchObject({ media_type: 'STORIES' })
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.story' })
+    expect(log.summary).toBe('Sending “Cake of the week” on Facebook and Instagram as a story too')
+    // Only one, and it makes no other.
+    expect(
+      (await c.ok<any[]>('posts.list', {})).filter((x) => x.text === 'Cake of the week'),
+    ).toHaveLength(2)
+  })
+
+  test('what a story cannot show is said before the post that makes one goes out', async () => {
+    const c = await ready()
+    const long = await upload(c, mp4(75, { width: 1080, height: 1920 }), 'talk.mp4')
+    const post = { channels: ['instagram'], text: 'The talk', media: [{ id: long.id }] }
+    expect((await c.ok('posts.check', { ...post, action: 'now' })).problems).toEqual([])
+    const { problems } = await c.ok('posts.check', { ...post, storyToo: true, action: 'now' })
+    expect(problems).toEqual([
+      'As a story: talk.mp4 is 1:15 long; Instagram takes videos up to 1:00.',
+    ])
+  })
+
+  test('the composer offers a story that follows the post, once it has a photo', async () => {
+    const c = await ready()
+    await c.ok('settings.savePublicUrl', { url: s.base })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Notebook')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Fresh from the oven')
+    await dialog.getByRole('button', { name: 'More options' }).click()
+    await see(dialog.getByRole('button', { name: 'Labels' }))
+    const also = dialog.getByRole('button', { name: 'Also as a story' })
+    expect(await also.count()).toBe(0)
+    await dialog
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({ name: 'loaf.png', mimeType: 'image/png', buffer: photo(1080, 1080) })
+    await also.click()
+    await see(dialog.locator('#x-storyToo'), 'as a story for 24 hours on')
+    await shot(page, '06i-also-a-story')
+    // Without its photo there is nothing to show, and nothing wrong.
+    await dialog.getByRole('button', { name: 'Remove loaf.png' }).click()
+    await gone(dialog.locator('#x-storyToo'))
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+    await see(dialog.locator('#x-storyToo'))
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    // The draft still knows it, and nothing went out as a story yet.
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.locator('.qrow', { hasText: 'Fresh from the oven' }).click()
+    const on = dialog.getByRole('switch', { name: 'Also as a story' })
+    expect(await on.getAttribute('aria-checked')).toBe('true')
+    await page.close()
+    expect(errors).toEqual([])
   })
 
   test('the composer turns a post into a story: only its photo, only where there are stories', async () => {

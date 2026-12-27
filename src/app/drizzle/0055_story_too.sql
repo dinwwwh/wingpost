@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `story_too` integer DEFAULT false NOT NULL;

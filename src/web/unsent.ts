@@ -28,6 +28,7 @@ export type Options = {
   fc: string | null
   poll: Poll | null
   story: boolean
+  storyToo: boolean
   carousel: boolean
   /** Usernames as typed: "@anna, ben". */
   collabs: string | null
@@ -121,6 +122,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   fc: o.fc?.trim() ? o.fc : null,
   poll: o.poll ? pollSent(o.poll) : null,
   story: !!o.story,
+  storyToo: !!o.storyToo,
   carousel: !!o.carousel,
   collabs: withAt(usernames(o.collabs ?? '')) || null,
   tags: withAt(usernames(o.tags ?? '')) || null,

@@ -1,15 +1,65 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import { newId } from '../../core/auth/tokens'
 import type { Instance } from '../../core/instance'
+import { shift } from '../../core/time'
 import { postMedia, posts, postTargets } from '../schema'
 import { nextRepeat } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { get, must, type PostRow } from './post-list'
-import { row } from './post-rules'
+import { row, storyOf } from './post-rules'
 import { queuePublish } from './posts'
 import { tz } from './settings'
+
+/**
+ * A post that goes out as a story too is out: its first photo or video follows as a post of its own,
+ * so it is retried, seen and deleted like any other.
+ */
+export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
+  const p = must(inst, id)
+  const t = inst.now()
+  // After a restore, one that went out long ago can be found: its day is over.
+  if (!p.storyToo || p.story || p.publishedAt! < shift(t, -24 * 3600_000)) return
+  const on = inst.db
+    .select()
+    .from(postTargets)
+    .where(and(eq(postTargets.postId, id), eq(postTargets.status, 'published')))
+    .all()
+    .map((tg) => tg.channelId)
+  const files = inst.db.select().from(postMedia).where(eq(postMedia.postId, id)).all()
+  const { channels: to, media } = storyOf(inst, on, {
+    ...p,
+    media: files.map((m) => ({ ...m, id: m.mediaId })),
+  })
+  if (!to.length) return
+  const postId = newId()
+  inst.db.transaction((tx) => {
+    tx.insert(posts)
+      .values({
+        id: postId,
+        status: 'scheduled',
+        story: true,
+        text: p.text,
+        ai: p.ai,
+        tags: p.tags,
+        labels: p.labels,
+        createdBy: p.createdBy,
+        scheduledAt: t,
+        createdAt: t,
+        updatedAt: t,
+      })
+      .run()
+    tx.insert(postTargets)
+      .values(to.map((channelId) => ({ postId, channelId })))
+      .run()
+    tx.insert(postMedia)
+      .values(media.map(({ id: _, ...m }, position) => ({ ...m, postId, position })))
+      .run()
+    queuePublish(inst, postId, t, atOnce)
+  })
+  auditPost(inst, null, 'post.story', get(inst, postId))
+}
 
 /** When a post that repeats goes out again: its next time still to come. */
 const againAt = (inst: Instance, p: PostRow) =>

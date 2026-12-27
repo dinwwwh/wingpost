@@ -37,7 +37,7 @@ import * as media from './media'
 import { counts, get as getPost, mediaOf, missed, overdue } from './post-list'
 import { missingFile, quoting, row as postRow, shownAs } from './post-rules'
 import { notify } from './push'
-import { repeatFailed, repeatLater } from './repeat'
+import { repeatFailed, repeatLater, storyFollows } from './repeat'
 import { repostLater } from './repost'
 import { general, queuePaused, tz } from './settings'
 import { isLive } from './takedown'
@@ -439,6 +439,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   }
 
   if (!errors.length) {
+    const atOnce = !!(job.payload as { atOnce?: boolean }).atOnce
     // All of it or nothing, so a crash in between never ends a post that repeats.
     inst.db.transaction((tx) => {
       // When the last channel got it: one found there later went out before now.
@@ -452,11 +453,11 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         .where(eq(posts.id, postId))
         .run()
       auditPost(inst, null, 'post.published', getPost(inst, postId))
+      storyFollows(inst, postId, atOnce)
       repeatLater(inst, postId)
     })
     void tellOut(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
-    if (!(job.payload as { atOnce?: boolean }).atOnce)
-      void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
+    if (!atOnce) void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return
   }
   const msg = errors.join('\n')
@@ -643,7 +644,10 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
       .where(eq(posts.id, postId))
       .run()
     // Later ones still go to every channel.
-    if (done) repeatLater(inst, postId)
+    if (done) {
+      storyFollows(inst, postId, true)
+      repeatLater(inst, postId)
+    }
     if (!unsure.length) for (const t of left) tx.delete(postTargets).where(target(t)).run()
     auditPost(
       inst,
