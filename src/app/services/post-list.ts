@@ -20,6 +20,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { jobs } from '../../core/schema'
 import { shift } from '../../core/time'
+import { onChannel } from '../platforms/count'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import * as labels from './labels'
 import { row, type SaveInput } from './post-rules'
@@ -357,9 +358,15 @@ const WEEK = 7 * 86400_000
  */
 export function twin(inst: Instance, input: SaveInput) {
   if (input.story || input.repeat) return null
-  const said = (id: string) => input.overrides?.[id] ?? input.text
-  const words = [...new Set(input.channels.map(said))]
-  const files = (list: { id: string }[] = []) => list.map((m) => m.id).join()
+  const words = [...new Set(input.channels.map((id) => input.overrides?.[id] ?? input.text))]
+  // All that one channel gets: its text, the thread and the files of each.
+  const sent = (
+    id: string,
+    p: Pick<SaveInput, 'text' | 'overrides' | 'media' | 'thread' | 'noThread'>,
+  ) => {
+    const { thread, files } = onChannel(id, p, p.media ?? [])
+    return JSON.stringify([p.overrides?.[id] ?? p.text, thread, files.map((m) => [m.id, m.part])])
+  }
   const own = inst.db
     .select({ id: postTargets.postId })
     .from(postTargets)
@@ -371,6 +378,7 @@ export function twin(inst: Instance, input: SaveInput) {
       and(
         ne(posts.id, input.id ?? ''),
         eq(posts.story, false),
+        isNull(posts.repeat),
         or(inArray(posts.text, words), inArray(posts.id, own)),
         or(
           inArray(posts.status, ['draft', 'scheduled', 'publishing']),
@@ -383,10 +391,9 @@ export function twin(inst: Instance, input: SaveInput) {
     .all()
   for (const p of load(inst, like)) {
     const on = p.channels.filter(
-      (id) => input.channels.includes(id) && (p.overrides[id] ?? p.text) === said(id),
+      (id) => input.channels.includes(id) && sent(id, p) === sent(id, input),
     )
-    if (on.length && files(p.media) === files(input.media))
-      return { id: p.id, status: p.status, at: p.publishedAt ?? p.scheduledAt, on }
+    if (on.length) return { id: p.id, status: p.status, at: p.publishedAt ?? p.scheduledAt, on }
   }
   return null
 }

@@ -951,7 +951,7 @@ test('an agent is told when a link it wrote leads nowhere, and the post is kept'
   expect(await draft('Read https://files.example/article')).toBeUndefined()
 })
 
-test('an agent that makes the same post twice is told, with the id of the first', async () => {
+test('an agent that makes the same post twice is told', async () => {
   const writer = await agent('draft', 'Forgetful')
   const args = { channels: ['bluesky'], text: 'Our winter menu is here' }
   const [one, two] = [
@@ -960,7 +960,7 @@ test('an agent that makes the same post twice is told, with the id of the first'
   ].map((r) => r.structuredContent)
   expect(one.notes).toBeUndefined()
   expect(two.notes).toEqual([
-    `Another post is the same: ${one.id} (draft), on bluesky too. Delete one, unless both are meant.`,
+    'Another post (draft) says the same on bluesky. Change this one, unless both are meant.',
   ])
   for (const { id } of [one, two]) await c.ok('posts.remove', { id })
 })

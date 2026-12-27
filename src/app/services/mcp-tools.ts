@@ -393,7 +393,7 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
   if (same) {
     const what = same.status + (same.at ? ` ${isoIn(same.at, tz(inst))}` : '')
     notes.push(
-      `Another post is the same: ${same.id} (${what}), on ${same.on.join(', ')} too. Delete one, unless both are meant.`,
+      `Another post (${what}) says the same on ${same.on.join(', ')}. Change this one, unless both are meant.`,
     )
   }
   // Assistants make links up.

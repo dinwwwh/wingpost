@@ -440,9 +440,23 @@ describe('the composer when an answer is lost or the post is deleted', () => {
         `UPDATE posts SET published_at = published_at - 691200000 WHERE id = '${first.id}'`,
       )
       expect(await twin({ id })).toBeNull()
+      const weekly = await api.ok('posts.save', {
+        ...cake,
+        channels: ['x'],
+        action: 'schedule',
+        repeat: 'week',
+        scheduledAt,
+      })
+      expect(await twin({ id })).toBeNull()
+      await api.ok('posts.remove', { id: weekly.id })
       expect(await twin()).toMatchObject({ id, status: 'draft', on: ['facebook', 'x'] })
       // One that repeats is the same each time.
       expect(await twin({ repeat: 'week' })).toBeNull()
+      // Only what a channel gets counts: another thread, or a file it is left out of.
+      expect(await twin({ thread: ['And tea'] })).toBeNull()
+      expect(await twin({ thread: ['And tea'], noThread: ['x'] })).toMatchObject({ on: ['x'] })
+      const [photo] = draft.media
+      expect(await twin({ media: [{ ...photo, skip: ['x'] }] })).toMatchObject({ on: ['facebook'] })
     } finally {
       await page.close()
       for (const x of [first.id, id]) await api.ok('posts.remove', { id: x })
