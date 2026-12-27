@@ -676,6 +676,7 @@ export async function reply(
     last?.mine &&
     last.text === (text || onlyFiles(last.files)) &&
     last.files?.[0]?.media === photo?.id &&
+    (photo?.alt ?? last.files?.[0]?.alt) === last.files?.[0]?.alt &&
     +inst.now() - +last.createdAt < SAME_REPLY_MS &&
     was === to.id
   )
@@ -779,13 +780,16 @@ async function send(
   const ref = target.replyRef!
   const id = target.channelId
   const { name, p } = checkReply(inst, target, text)
+  const account = channels.find(inst, id)?.accountId
   const file = photo && (await photoFor(inst, target, photo))
+  // Making the photo smaller takes a while.
+  if (channels.find(inst, id)?.accountId !== account)
+    throw new UserError(`${name} moved to another account meanwhile. Nothing was sent.`, 'CONFLICT')
   const files: ReplyFile[] | undefined = file && [
     { kind: file.mime === 'image/gif' ? 'gif' : 'photo', media: file.id, alt: file.alt },
   ]
   const said = text || onlyFiles(files)
   const ctx = channels.ctxFor(inst, id)
-  const account = channels.find(inst, id)?.accountId
   const r = await channels.told(
     ctx,
     Promise.resolve(file && p.replyPhoto!(ctx, file))

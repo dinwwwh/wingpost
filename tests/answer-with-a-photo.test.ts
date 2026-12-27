@@ -81,6 +81,9 @@ describe('answer with a photo', () => {
     expect((await c.ok('inbox.reply', again)).messages).toHaveLength(2)
     expect((await c.ok('inbox.reply', { ...again, text: 'Here' })).messages).toHaveLength(3)
     expect((await c.ok('inbox.reply', { key: t.key, text: 'Here' })).messages).toHaveLength(4)
+    const described = { ...again, photo: { id: photo.id, alt: 'The blue one' } }
+    expect((await c.ok('inbox.reply', described)).messages).toHaveLength(5)
+    expect((await c.ok('inbox.reply', described)).messages).toHaveLength(5)
     expect((await c.ok('audit.list', { action: 'inbox.reply' })).at(-1).summary).toBe(
       'Replied to ana on Bluesky: “(Photo)”',
     )
@@ -150,9 +153,12 @@ describe('answer with a photo', () => {
     expect(up.find((x) => x.method === 'POST')).toEqual([])
 
     // The photo did not go up: nothing is out, so it says why, not "Not sure".
-    up.fail['bsky.social/xrpc/com.atproto.repo.uploadBlob'] = { status: 500, body: {}, times: 9 }
-    expect(await no(photo.id)).not.toContain('Not sure')
-    up.fail = {}
+    up.fail['pds.example/xrpc/com.atproto.repo.uploadBlob'] = {
+      status: 500,
+      body: { message: 'Disk full' },
+    }
+    expect(await no(photo.id)).toBe('400 Bluesky upload failed (500): Disk full')
+    expect((await c.ok('inbox.thread', { key })).messages).toHaveLength(5)
   })
 
   test('through Zernio, it goes with words', async () => {
@@ -215,7 +221,20 @@ describe('answer with a photo in the Inbox', () => {
         page
           .getByLabel('Photo', { exact: true })
           .setInputFiles({ name, mimeType: 'image/png', buffer: PNG })
+      // Left while the photo goes up: it is there on coming back.
+      const free = Promise.withResolvers<void>()
+      await page.route(/api\/media\?/, async (r) => {
+        await free.promise
+        await r.continue()
+      })
       await pick('one.png')
+      await see(page.locator('.replybar'), 'Uploading')
+      const sent = page.waitForResponse(/api\/media\?/)
+      await page.getByRole('button', { name: 'Media' }).first().click()
+      free.resolve()
+      await sent
+      await page.getByRole('button', { name: 'Inbox' }).first().click()
+      await page.locator('.th', { hasText: 'zoe' }).click()
       const alt = page.getByLabel('Alt text for one.png')
       await see(alt)
       await page.getByRole('button', { name: 'Remove one.png' }).click()

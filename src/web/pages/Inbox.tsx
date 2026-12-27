@@ -33,22 +33,33 @@ const FILTERS = [
 /** Conversations listed at first, and added by each Show older. */
 const PAGE = 100
 
-/** Something for each conversation, kept in this tab while another page is open, or the page is reloaded. */
+const kept: Record<string, Record<string, any>> = {}
+const showing = new Set<() => void>()
+const show = (again: () => void) => {
+  showing.add(again)
+  return () => void showing.delete(again)
+}
+/**
+ * Something for each conversation, kept in this tab while another page is open, or the page is
+ * reloaded. A change that comes once the Inbox is closed (a photo that was going up) is kept too.
+ */
 function useKept<T>(name: string) {
   const at = BASE + name
-  const [kept, setKept] = React.useState<Record<string, T>>(() => {
+  const read = (): Record<string, T> => {
     try {
-      return JSON.parse(sessionStorage.getItem(at) ?? '{}') ?? {}
+      return (kept[at] ??= JSON.parse(sessionStorage.getItem(at) ?? '{}') ?? {})
     } catch {
-      return {}
+      return (kept[at] = {})
     }
-  })
-  React.useEffect(() => {
+  }
+  const change = (to: (all: Record<string, T>) => Record<string, T>) => {
+    kept[at] = to(read())
     try {
-      sessionStorage.setItem(at, JSON.stringify(kept))
-    } catch {} // private browsing with storage off: kept until the Inbox closes
-  }, [kept])
-  return [kept, setKept] as const
+      sessionStorage.setItem(at, JSON.stringify(kept[at]))
+    } catch {} // private browsing with storage off: kept until a reload
+    for (const again of showing) again()
+  }
+  return [React.useSyncExternalStore(show, read), change] as const
 }
 
 type Message = Awaited<ReturnType<typeof api.inbox.thread>>['messages'][number]
@@ -228,7 +239,10 @@ export function Inbox() {
       'Reply sent',
     )
     if (ok) {
-      if (photo) setPhoto(key)
+      // Another one picked while it was on its way stays.
+      setPhotos(({ [key]: now, ...rest }) =>
+        now && now !== photo ? { ...rest, [key]: now } : rest,
+      )
       // Words typed while it was on its way stay. At once: a key pressed before the box shows it
       // would put the sent words back.
       flushSync(() =>
