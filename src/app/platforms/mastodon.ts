@@ -556,7 +556,9 @@ export const mastodon: Platform = {
           at: new Date(s.created_at),
           text: plain(s.content ?? ''),
           files: file && (file.type !== 'image' ? 'video' : more ? 'photos' : 'photo'),
-          warning: s.spoiler_text || (s.sensitive ? 'Sensitive' : undefined),
+          warning: s.spoiler_text || undefined,
+          // It does not say why they are covered.
+          sensitive: file && s.sensitive && !s.spoiler_text ? 'suggestive' : undefined,
           closed: s.visibility === 'private',
           after: s.in_reply_to_id ?? undefined,
           poll: s.poll

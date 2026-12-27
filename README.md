@@ -91,7 +91,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 
 - Posting times on every day or on those you pick, for any post or kept for a label, such as Mondays at 9:00 for “Tips”. Move a post up to send it sooner.
 - A post can go first in the queue. Those that wait each move to the next posting time.
-- A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. It stops on the last day you pick, if any.
+- A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next. It stops on the last day you pick, if any.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. A batch of photos and videos becomes a draft for each.
 - Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. The last ten can become drafts too, so you have something to start with.
 - Posted something in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed or Telegram yourself? Your other channels can get it too, photos and videos included, as a draft or right away. A long one becomes a thread on X or Bluesky.
@@ -111,6 +111,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
 - Download every post's numbers for a spreadsheet.
+- At the end of each week, a notification says how your posts did.
 - Open an Instagram story that went out to see its views, shares and replies. They are kept when Instagram drops them after a day.
 
 **For one platform or a few**

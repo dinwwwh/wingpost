@@ -206,7 +206,7 @@ export async function addPiece(inst: Instance, whole: string, from: number, req:
 /** Where a file is while it comes in: left out of backups, and swept up when it never gets whole. */
 const partOf = (inst: Instance, id: string) => inst.files.path(`${id}.part`)
 
-/** A file someone gave the link of. Google Drive's and Dropbox's share links open a page: ask for its file. */
+/** A file someone gave the link of. Google Drive's, Dropbox's and Nextcloud's share links open a page: ask for its file. */
 export async function openLink(inst: Instance, url: string) {
   const u = new URL(url)
   const drive =
@@ -219,8 +219,14 @@ export async function openLink(inst: Instance, url: string) {
     u.searchParams.set('raw', '1')
     url = u.href
   }
-  const res = await openPublic(inst, url, MAX_UPLOAD)
-  if (/^text\/html/i.test(res.headers.get('content-type') ?? ''))
+  const isPage = (res: Response) => /^text\/html/i.test(res.headers.get('content-type') ?? '')
+  let res = await openPublic(inst, url, MAX_UPLOAD)
+  // Nextcloud's, on anyone's server.
+  if (isPage(res) && /\/s\/\w+$/.test(u.pathname)) {
+    await res.body?.cancel()
+    res = await openPublic(inst, `${u.origin}${u.pathname}/download`, MAX_UPLOAD)
+  }
+  if (isPage(res))
     throw new Error('It opens a page, not a file. Is it shared with anyone who has the link?')
   return res
 }
