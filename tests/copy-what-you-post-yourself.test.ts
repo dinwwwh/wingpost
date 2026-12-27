@@ -332,9 +332,12 @@ describe('what you post on a channel yourself', () => {
     // As after signing in with another account.
     const db = serverDb(s)
     db.run("UPDATE channels SET account_id = 'did:plc:other' WHERE id = 'bluesky'")
-    onBluesky({ key: 'before', record: { text: 'There before' } })
+    const embed = { images: [{ image: { ref: { $link: 'blob1' } } }] }
+    onBluesky({ key: 'before', record: { text: 'There before', embed } })
+    up.clear()
     await look()
     expect(await drafts()).toEqual([])
+    expect(up.find((x) => x.path.endsWith('getPosts'))).toEqual([])
     onBluesky(
       { key: 'next', record: { text: 'The next one' } },
       { key: 'before', record: { text: 'There before' } },

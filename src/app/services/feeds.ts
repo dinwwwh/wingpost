@@ -175,8 +175,11 @@ export async function check(inst: Instance) {
   for (const feed of all(inst)) {
     const { id } = feed
     const got = await source(inst, feed).catch((e) => errMsg(e))
+    const moved = !!feed.from && channels.find(inst, feed.from)?.accountId !== feed.account
     const pics =
-      typeof got === 'string' ? null : await pictures(inst, feed, news(inst, feed, got.articles))
+      typeof got === 'string' || moved
+        ? null
+        : await pictures(inst, feed, news(inst, feed, got.articles))
     inst.db.transaction(() => {
       // As it is now: it may have been removed while its feed was read.
       const now = all(inst)
@@ -193,11 +196,11 @@ export async function check(inst: Instance) {
         f.error = null
         delete f.badSince
         f.newest = newestOf(got.articles)
-        const account = f.from && channels.row(inst, f.from).accountId
-        // Moved to another account: what that one has is only remembered.
-        if (account !== f.account) f.seen = got.articles.flatMap(marks)
-        f.account = account
-        write(inst, f, got.articles, pics)
+        // Another account: what that one has is only remembered.
+        if (moved) {
+          f.account = channels.row(inst, f.from!).accountId
+          f.seen = got.articles.flatMap(marks)
+        } else write(inst, f, got.articles, pics)
       }
       inst.settings.set('feeds', now)
     })
