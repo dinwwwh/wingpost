@@ -197,6 +197,33 @@ describe('the composer', () => {
     const save = page.getByRole('button', { name: 'Save draft' })
     await until(() => save.isEnabled())
     held.resolve()
+    // A picture that is here already, dragged a little by accident, is not added again. Some browsers
+    // hand over a file of it.
+    const own = await files('own.png')
+    await own.evaluate((dt) => {
+      const { src } = document.querySelector<HTMLImageElement>('[role=dialog] img[src*="media/"]')!
+      dt.setData('text/uri-list', src)
+      dt.setData('text/html', `<img src="${src}">`)
+    })
+    await page.locator('.cm-prev').dispatchEvent('drop', { dataTransfer: own })
+    // Dropped beside the text, on the preview, it is added too.
+    await page.locator('.cm-prev').dispatchEvent('drop', { dataTransfer: await files('sand.png') })
+    await see(page.locator('.mname', { hasText: 'sand.png' }))
+    // Outside the composer nothing takes it: the browser does not open it in place of the app.
+    const kept = await page
+      .locator('body')
+      .evaluate(
+        (el, dataTransfer) =>
+          ['dragover', 'drop'].map(
+            (kind) =>
+              !el.dispatchEvent(
+                new DragEvent(kind, { dataTransfer, bubbles: true, cancelable: true }),
+              ),
+          ),
+        await files('stray.png'),
+      )
+    expect(kept).toEqual([true, true])
+    expect(await page.locator('.mname', { hasText: /stray|own/ }).count()).toBe(0)
     await page.close()
   })
 

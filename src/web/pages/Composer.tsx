@@ -69,7 +69,7 @@ import {
   writeUnsent,
 } from '../unsent'
 import { SentLabels } from './Labels'
-import { pictureIn, useUploads } from './Media'
+import { droppedIn, useUploads } from './Media'
 import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
 import { optionsOf, PostOptions } from './PostOptions'
@@ -640,10 +640,10 @@ function Editor({
       ? save('now')
       : run(api.posts.retry({ id: post!.id }), state.queuePaused ? paused : 'Trying again')
   /** Files picked, pasted (a screenshot) or dropped on the editor. */
-  async function onFiles(list: FileList | null | undefined, part = 0) {
+  async function onFiles(list: ArrayLike<File> | null | undefined, part = 0) {
     if (!list?.length || readOnly) return
     // Saving waits for the upload: a post saved now would go out without the file.
-    const files = [...list]
+    const files = Array.from(list)
     await upload(files, (ms) => {
       add(ms, part)
       // Its pages are made to swipe through.
@@ -658,17 +658,21 @@ function Editor({
     pickFor.current = part
     from.current?.click()
   }
-  /** Files or a picture from another page dropped on a post of the thread, or pasted in its words, go with it. */
+  /**
+   * Files or a picture from another page dropped on a post of the thread, or pasted in its words, go
+   * with it. Dropped anywhere else here, they go with the first.
+   */
   const dragged = (e: React.DragEvent) => {
     // The text box takes a link by itself, as text; not once this says it takes it.
     const takes = e.target instanceof HTMLTextAreaElement ? ['Files'] : ['Files', 'text/uri-list']
     if (!readOnly && takes.some((t) => e.dataTransfer.types.includes(t))) e.preventDefault()
   }
   const dropped = (e: React.DragEvent, part: number) => {
-    const link = pictureIn(e.dataTransfer)
-    if (readOnly || !(link || e.dataTransfer.files.length)) return
+    const { files, link } = droppedIn(e.dataTransfer)
+    const taken = e.isDefaultPrevented()
+    if (readOnly || taken || !(link || files.length)) return
     e.preventDefault()
-    if (e.dataTransfer.files.length) void onFiles(e.dataTransfer.files, part)
+    if (files.length) void onFiles(files, part)
     else void fromLink(link!, (m) => add([m], part))
   }
   const pasted = (e: React.ClipboardEvent, part: number) => {
@@ -735,7 +739,7 @@ function Editor({
           <Icon n="x" />
         </button>
       </div>
-      <div className="cm-body">
+      <div className="cm-body" onDragOver={dragged} onDrop={(e) => dropped(e, 0)}>
         <div
           className="cm-edit"
           onFocus={(e) => {
@@ -827,7 +831,7 @@ function Editor({
             </div>
           )}
           <div className="cm-sec">
-            <div className="editor" onDragOver={dragged} onDrop={(e) => dropped(e, 0)}>
+            <div className="editor">
               {tabs && (
                 <div className="ctabs">
                   <button

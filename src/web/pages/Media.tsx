@@ -336,13 +336,17 @@ async function asPhotos(files: File[], signal: AbortSignal) {
   return all
 }
 
-/** The link of a picture dragged here from another page: browsers hand over no file of it. */
-export function pictureIn(drag: DataTransfer) {
-  if (!drag.types.includes('text/uri-list')) return
+/**
+ * What was dropped here: files, or the link of a picture dragged from another page, as not every
+ * browser hands over a file of it. A picture of this page is here already.
+ */
+export function droppedIn(drag: DataTransfer): { files: File[]; link?: string } {
+  const files = [...drag.files]
+  if (!drag.types.includes('text/uri-list')) return { files }
   const page = new DOMParser().parseFromString(drag.getData('text/html'), 'text/html')
   const link = page.querySelector('img')?.src ?? ''
-  // One of this page's own is here already.
-  return /^https?:/.test(link) && new URL(link).origin !== location.origin ? link : undefined
+  if (link && new URL(link).origin === location.origin) return { files: [] }
+  return { files, link: /^https?:/.test(link) ? link : undefined }
 }
 
 /** Adds the file a link leads to. */
@@ -534,9 +538,9 @@ export function Media() {
       return `Deleted ${plural(deleted, 'file')}`
     })
 
-  async function onFiles(list: FileList | null) {
+  async function onFiles(list: ArrayLike<File> | null) {
     if (!list?.length) return
-    const files = [...list]
+    const files = Array.from(list)
     if (input.current) input.current.value = ''
     await upload(files, (r) => {
       if (!r.length) return
@@ -559,8 +563,8 @@ export function Media() {
       onDrop={(e) => {
         if (!canDraft) return
         e.preventDefault()
-        const link = pictureIn(e.dataTransfer)
-        if (e.dataTransfer.files.length) void onFiles(e.dataTransfer.files)
+        const { files, link } = droppedIn(e.dataTransfer)
+        if (files.length) void onFiles(files)
         else if (link) void onLink(link)
       }}
     >

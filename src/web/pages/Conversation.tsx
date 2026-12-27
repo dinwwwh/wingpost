@@ -16,7 +16,7 @@ import {
   withMention,
 } from '../lib'
 import { act, ConfirmButton, Icon, useOneAtATime } from '../ui'
-import { Thumb, type Uploaded, useUploads } from './Media'
+import { droppedIn, Thumb, type Uploaded, useUploads } from './Media'
 import { SavedTexts } from './SavedTexts'
 
 type Conversation = Awaited<ReturnType<typeof api.inbox.thread>>
@@ -200,9 +200,9 @@ export function ReplyBox({
   const setPhoto = (m?: Uploaded) =>
     setPhotos(({ [th.key]: _, ...rest }) => (m ? { ...rest, [th.key]: m } : rest))
   /** Puts the first of these files with the reply. */
-  const addPhoto = (files: FileList | null) => {
+  const addPhoto = (files: ArrayLike<File> | null) => {
     if (files?.length && percent === null)
-      void upload([...files].slice(0, 1), ([m]) => {
+      void upload([files[0]], ([m]) => {
         if (m) setPhoto(m)
       })
   }
@@ -247,7 +247,17 @@ export function ReplyBox({
   const canSend = !busy && percent === null && !!(reply.trim() || photo) && left >= 0
 
   return (
-    <>
+    <div
+      onDragOver={(e) => {
+        if (canWrite && th.canPhoto && e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
+      onDrop={(e) => {
+        const { files } = droppedIn(e.dataTransfer)
+        if (!canWrite || !th.canPhoto || !files.length) return
+        e.preventDefault()
+        addPhoto(files)
+      }}
+    >
       {/* Written by an AI agent: looked over here, then sent as it is or changed first. */}
       {th.suggestion && !reply && !photo && (
         <div className="ctx sug">
@@ -441,6 +451,6 @@ export function ReplyBox({
           </div>
         </form>
       )}
-    </>
+    </div>
   )
 }
