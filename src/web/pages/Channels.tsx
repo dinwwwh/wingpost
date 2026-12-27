@@ -68,8 +68,11 @@ export function ChannelsPanel() {
     setSel(id)
   }
   // The account's name where the title already has its handle: "X (@handle)".
-  const subtitle = ({ name, account: a }: Channel) =>
-    (a?.handle && !name.includes(a.handle) ? a.handle : a?.name || a?.handle) ?? 'Not connected'
+  const subtitle = ({ name, account: a, byHand }: Channel) =>
+    byHand && a
+      ? 'You post there'
+      : ((a?.handle && !name.includes(a.handle) ? a.handle : a?.name || a?.handle) ??
+        'Not connected')
   if (!q.data) return null
   if (!cur)
     return (
@@ -162,12 +165,13 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   // A heading comes with its platforms, not before they have loaded.
   const ways = (
     [
-      ['Quick to connect', all.filter((x) => !x.ownApp && !x.appOf)],
+      ['Quick to connect', all.filter((x) => !x.ownApp && !x.appOf && !x.byHand)],
       ['With a developer app of your own (each has a guide)', all.filter((x) => x.ownApp)],
       [
         'Without a developer app: through Zernio, a paid service, with one API key',
         all.filter((x) => x.appOf),
       ],
+      [`Anywhere else: ${BRAND.name} reminds you, and you post it`, all.filter((x) => x.byHand)],
     ] as const
   ).filter(([, list]) => list.length)
   const choose = (x: NonNullable<typeof q.data>[number]) => {
@@ -274,7 +278,9 @@ function Detail({
     c.status === 'ok' && c.account
       ? {
           ok: true,
-          text: `Connected as ${c.account.name}${c.account.handle ? ` (${c.account.handle})` : ''}`,
+          text: c.byHand
+            ? `${BRAND.name} reminds you, and you post it`
+            : `Connected as ${c.account.name}${c.account.handle ? ` (${c.account.handle})` : ''}`,
         }
       : c.lastError
         ? { ok: false, text: c.lastError }
@@ -330,9 +336,11 @@ function Detail({
     ? 'Testing…'
     : needsOAuth
       ? `${direct ? 'Connect' : 'Save and connect'} ${c.platformName}`
-      : dirty
-        ? 'Save and test'
-        : 'Test connection'
+      : c.byHand
+        ? 'Save'
+        : dirty
+          ? 'Save and test'
+          : 'Test connection'
   const fields = (
     <div className="fields">
       {[...appFields, ...own].map((f) => (
@@ -440,7 +448,7 @@ function Detail({
       <div className="stp">
         <span className="stp-n">2</span>
         <div className="stp-b">
-          <div className="stp-t">Paste your keys</div>
+          <div className="stp-t">{c.byHand ? 'Name it' : 'Paste your keys'}</div>
           {appFields.length > 0 && (
             <p className="muted small">
               {c.appOf
@@ -453,7 +461,7 @@ function Detail({
             </p>
           )}
           {fields}
-          {c.keysUpdatedAt && (
+          {c.keysUpdatedAt && !c.byHand && (
             <p className="muted small">
               Saved secrets can't be viewed again, only replaced. Last replaced{' '}
               {whenInText(c.keysUpdatedAt, tz)}.
@@ -465,7 +473,11 @@ function Detail({
         <span className="stp-n">3</span>
         <div className="stp-b">
           <div className="stp-t">
-            {needsOAuth ? `Connect ${c.platformName}` : 'Test the connection'}
+            {needsOAuth
+              ? `Connect ${c.platformName}`
+              : c.byHand
+                ? 'Start using it'
+                : 'Test the connection'}
           </div>
           {testRow}
           {c.connected && c.longer && <p className="muted small">{c.longer}</p>}
@@ -564,7 +576,7 @@ function Detail({
             Setup{' '}
             <span className="muted small">
               {[
-                direct ? 'Server' : 'Keys',
+                c.byHand ? 'Name' : direct ? 'Server' : 'Keys',
                 c.permissions.length > 0 && 'permissions',
                 ...features.map((f) => FEATURES[f].label.split(':')[0]),
               ]

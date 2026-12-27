@@ -9,6 +9,7 @@ import { MAX_ALT, MAX_THREAD } from '../platforms/count'
 import { asSrt, LANGUAGES } from '../subtitles'
 import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
 import * as analytics from './analytics'
+import { waits as waitsForYou } from './by-hand'
 import * as channels from './channels'
 import { deadLink } from './dead-link'
 import { drafted } from './drafted'
@@ -326,7 +327,12 @@ const filled = <T extends object>(o: T): Partial<T> =>
   ) as Partial<T>
 
 const notesOf = (p: postList.PostDTO) =>
-  p.targets.flatMap((t) => (t.status === 'published' && !t.takedown && t.error) || [])
+  p.targets.flatMap((t) => {
+    if (t.status !== 'published' || t.takedown) return []
+    return waitsForYou(t)
+      ? `${t.channelId}: waits for the person to post it there`
+      : (t.error ?? [])
+  })
 
 /** Where a post being deleted stands on each channel: pending, done, hand, failed or manual. */
 const takedownOf = (p: postList.PostDTO) =>
@@ -359,7 +365,7 @@ const slim = (p: postList.PostDTO) => ({
           : [],
       ),
     ),
-    /** Out, but a platform dropped a part of it. */
+    /** Out, but a platform dropped a part of it, or it waits for the person. */
     notes: notesOf(p),
   }),
   updated_at: p.updatedAt,
@@ -533,6 +539,8 @@ const ALL: Tool[] = [
         /** When the person posts there: a draft for a day goes best at one of them. */
         posting_times: timesFor(inst, [c.id]).map(slotText),
         ...filled({
+          /** Nothing is posted there: the person gets a reminder and posts it. */
+          reminder_only: c.byHand,
           threads: c.threads,
           comment_limit: c.commentLimit,
           options: has(c),

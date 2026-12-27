@@ -84,8 +84,12 @@ function labels(rows: Row[]): Map<string, string> {
   const who = numbered(rows, (r) => r.accountHandle ?? r.accountName)
   const out = new Map<string, string>()
   for (const r of rows) {
-    const name = platform(r.platform).name
+    const { name, byHand } = platform(r.platform)
     const same = alike(rows, r)
+    if (byHand && r.accountName) {
+      out.set(r.id, r.accountName)
+      continue
+    }
     out.set(
       r.id,
       same.length === 1 ? name : `${name} (${who.get(r.id) ?? `account ${same.indexOf(r) + 1}`})`,
@@ -195,6 +199,8 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
   if (twin) {
     // Keys pasted name the account themselves; a sign-in takes whoever is signed in there.
     const p = platformOf(inst, id)
+    if (p.byHand)
+      throw new TwinError(`${nameOf(inst, twin.id)} is already there. Give this one another name.`)
     // A login that manages several Pages hands over only the ones ticked in its dialog.
     const how = p.addAnother
       ? p.addAnother
@@ -502,7 +508,8 @@ function summary(
     /** The platform whose posts it looks like, for the preview. */
     look: p.look ?? p.id,
     name,
-    short: p.short,
+    // Several reminders are told apart by the first letter of the place.
+    short: (p.byHand && r.accountName?.match(/^./u)?.[0].toUpperCase()) || p.short,
     enabled: r.enabled,
     status,
     /** Why the last connection test failed, until one works. */
@@ -512,6 +519,8 @@ function summary(
     ...limitsOf(inst, r),
     /** How to write longer posts here, until it can. */
     longer: inst.settings.get(`limit:${r.id}`, 0) ? null : (p.longer ?? null),
+    /** The person posts there, once reminded. */
+    byHand: !!p.byHand,
     threads: p.threads,
     firstComment: p.firstComment,
     /** Who can reply can be limited to these, or null: it cannot. */
@@ -767,6 +776,7 @@ export const platforms = (inst: Instance) => {
       ownApp: p.oauth && p.fields.some((f) => f.app),
       /** Its apps are another service's (Zernio), shared with that service's other platforms. */
       appOf: p.appOf ?? null,
+      byHand: !!p.byHand,
       /** Null when the platform has no app keys (Bluesky, Mastodon): each account brings its own. */
       apps: p.fields.some((f) => f.app)
         ? apps.map((id) => ({
@@ -896,6 +906,12 @@ export function remove(inst: Instance, id: string) {
     inst.db
       .delete(postTargets)
       .where(and(eq(postTargets.channelId, id), ne(postTargets.status, 'published')))
+      .run()
+    // Nothing waits to be posted there by hand any more.
+    inst.db
+      .update(postTargets)
+      .set({ remoteId: null })
+      .where(and(eq(postTargets.channelId, id), eq(postTargets.remoteId, '')))
       .run()
     inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
     inst.db.delete(metrics).where(eq(metrics.channelId, id)).run()

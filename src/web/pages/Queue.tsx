@@ -9,6 +9,7 @@ import {
   DiskFullBar,
   FailBar,
   FirstBar,
+  ForYouBar,
   NotifyBar,
   PausedBar,
   ReconnectBar,
@@ -24,6 +25,7 @@ import {
   canPost,
   clock,
   dayLabel,
+  forYou,
   names,
   newKey,
   orpc,
@@ -48,6 +50,7 @@ import {
   Find,
   Icon,
   Seg,
+  StateMark,
   Switch,
   Tile,
   toastUndo,
@@ -282,6 +285,7 @@ export function Queue() {
       </div>
       <Find value={words} onChange={setWords} what="posts" max={500} />
       {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
+      <ForYouBar />
       <ReconnectBar />
       <DiskFullBar />
       <BackupBar />
@@ -470,9 +474,7 @@ export function Queue() {
                       </span>
                     )}
                     {/* The tab says the rest. */}
-                    {p.status !== filter && (
-                      <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
-                    )}
+                    {(p.status !== filter || forYou(p).length > 0) && <StateMark p={p} />}
                     <span className="qr-go">
                       <Icon n="next" />
                     </span>

@@ -16,6 +16,7 @@ import { firstLink } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { snip } from './audit'
+import { remind } from './by-hand'
 import * as channels from './channels'
 import {
   dueBeforeRestore,
@@ -295,6 +296,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
         accountId: tg.publishedAt ? tg.accountId : r.accountId,
       })
       if (sent) channels.worked(inst, id)
+      if (p.byHand) remind(inst, post, id)
     } catch (e) {
       let msg = said(e, ctx.log)
       // No answer to a create request: it may have gone through. A platform that can look it up

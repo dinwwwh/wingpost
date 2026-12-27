@@ -68,6 +68,8 @@ Each post of a thread can have photos and videos of its own, except where the la
 
 Analytics can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord).
 
+Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself.
+
 Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: threads on Facebook and LinkedIn, polls on Threads, and deleting Instagram posts.
 
 ## What else it does

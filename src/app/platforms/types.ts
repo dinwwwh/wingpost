@@ -428,6 +428,8 @@ export interface Platform {
   linkCost?: string
   /** @mentions one post may hold (Instagram: 20). */
   maxMentions?: number
+  /** Nothing is sent: at its time the person is told, and posts it there. */
+  byHand?: boolean
   about: string
   hint: string
   fields: KeyField[]

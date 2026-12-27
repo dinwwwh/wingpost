@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { useApp, useRoute } from '../ctx'
-import { api, names, orpc, ownClock, type Post, whenInText } from '../lib'
+import { api, forYou, names, orpc, ownClock, type Post, whenInText } from '../lib'
 import { Icon, Linked } from '../ui'
+import { ByHand } from './ByHand'
 import { HowItDid } from './HowItDid'
 import { TakedownBox } from './TakedownBox'
 
@@ -56,6 +57,7 @@ export function PostState({
   const replies = all + done
   const on = (at: (t: (typeof post.targets)[number]) => boolean) =>
     names(state.channels.filter((c) => post.targets.some((t) => t.channelId === c.id && at(t))))
+  const yours = forYou(post)
   const checked = on((t) => t.status === 'pending' && t.sending !== null)
   const out = on((t) => t.status === 'published' || !!t.remoteId)
   /** What is out, or may be, while the rest is still to come. */
@@ -69,7 +71,8 @@ export function PostState({
     if (partOut) stays.push(`What is out${out && ` on ${out}`} stays as it is.`)
   }
   const note =
-    post.status === 'deleting'
+    // Nowhere yet: it waits for the person.
+    post.status === 'deleting' || (yours.length > 0 && yours.length === post.targets.length)
       ? null
       : post.status === 'publishing'
         ? 'This post is going out now.'
@@ -135,6 +138,15 @@ export function PostState({
           onAct={del}
         />
       )}
+      {yours.map((t) => (
+        <ByHand
+          key={t.channelId}
+          post={post}
+          target={t}
+          name={chan(t.channelId)?.name ?? 'the other place'}
+          canWrite={canWrite}
+        />
+      ))}
       {(note || stays.length > 0) && (
         <div className="nochs">
           {note && <Linked text={note} />}{' '}

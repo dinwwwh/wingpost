@@ -40,6 +40,22 @@ body.root {
 .nochs {
   overflow-wrap: anywhere;
 }
+/* A post that waits for the person: what to do, then the buttons. */
+.by-hand {
+  color: var(--text);
+}
+.by-hand h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.by-hand p {
+  margin: 0 0 10px;
+}
+.by-hand a.btn {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .did {
   display: grid;
   gap: 6px;
@@ -707,6 +723,9 @@ select.input:disabled {
 }
 .t-pixelfed {
   --c: #b3366b;
+}
+.t-reminder {
+  --c: #b4530a;
 }
 
 /* Its room is kept while the posts load, so the calendar does not move down when they come. */

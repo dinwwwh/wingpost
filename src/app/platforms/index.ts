@@ -7,6 +7,7 @@ import { instagramFb } from './instagram-fb'
 import { linkedin } from './linkedin'
 import { mastodon } from './mastodon'
 import { pixelfed } from './pixelfed'
+import { reminder } from './reminder'
 import { telegram } from './telegram'
 import { threads } from './threads'
 import type { Platform } from './types'
@@ -29,6 +30,7 @@ export const PLATFORMS: Platform[] = [
   pixelfed,
   telegram,
   discord,
+  reminder,
   ...ZERNIO_PLATFORMS,
 ]
 

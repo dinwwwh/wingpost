@@ -1,0 +1,93 @@
+import * as React from 'react'
+
+import { textFor } from '../../app/platforms/count'
+import { api, type Post, url } from '../lib'
+import { act, copy, CopyButton, Icon, toast, toastError, useOneAtATime } from '../ui'
+
+const fileOf = async (m: Post['media'][number]) => {
+  const r = await fetch(url(m.path))
+  if (!r.ok) throw new Error(`Could not read ${m.name}.`)
+  const b = await r.blob()
+  return new File([b], m.name, { type: b.type })
+}
+
+/** A post due where only the person can post it: its text and files to take there. */
+export function ByHand({
+  post,
+  target,
+  name,
+  canWrite,
+}: {
+  post: Post
+  target: Post['targets'][number]
+  name: string
+  canWrite: boolean
+}) {
+  const [busy, one] = useOneAtATime()
+  // Read on the first press only: a video may be large.
+  const files = React.useRef<File[]>(null)
+  const [text = ''] = textFor(false, target.textOverride ?? post.text, post.thread)
+
+  async function share() {
+    try {
+      if (text) await copy(text)
+      files.current ??= await Promise.all(post.media.map(fileOf))
+      // Most apps take the files or the text, not both: the text is pasted there.
+      const what = files.current.length ? { files: files.current } : { text }
+      if (!navigator.canShare(what))
+        return toast('This browser cannot share these files. Save them.')
+      await navigator.share(what)
+    } catch (e) {
+      const why = e instanceof DOMException ? e.name : ''
+      if (why === 'AbortError') return // closed by the person
+      // The browser wants a press right before it: reading the files took too long.
+      if (why === 'NotAllowedError') toast('The files are ready. Press Share again.')
+      else toastError(e)
+    }
+  }
+  return (
+    <section className="nochs by-hand" aria-label={`Post this on ${name}`}>
+      <h3>Post this on {name}</h3>
+      <p>
+        {'share' in navigator && post.media.length > 0
+          ? 'Share copies the text and sends the files to the app you pick. Paste the text there.'
+          : 'Copy the text and take it there.'}
+      </p>
+      <div className="fail-acts">
+        {'share' in navigator && (
+          <button
+            type="button"
+            className="btn primary sm"
+            aria-disabled={busy}
+            onClick={() => void one(share)}
+          >
+            {busy ? 'Getting it ready…' : 'Share'}
+          </button>
+        )}
+        {text && <CopyButton text={text} className="btn sm" />}
+        {post.media.map((m, i) => (
+          <a key={m.id} className="btn sm" href={url(m.path)} download={m.name}>
+            <Icon n="download" /> Save {m.kind === 'video' ? 'video' : 'photo'}
+            {post.media.length > 1 && ` ${i + 1}`}
+          </a>
+        ))}
+        {canWrite && (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() =>
+              void one(() =>
+                act(
+                  api.posts.posted({ id: post.id, channel: target.channelId }),
+                  `Marked as posted on ${name}`,
+                ),
+              )
+            }
+          >
+            I posted it
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
