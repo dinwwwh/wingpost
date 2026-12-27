@@ -199,69 +199,122 @@ export function dueBeforeRestore(inst: Instance, post: Post, tg: Target) {
   return !!at && +at <= inst.settings.get('restoredAt', 0)
 }
 
-/**
- * What the database a restore replaced knows for sure: what went out since the backup, where and
- * with which words, and the Inbox, so nobody is answered twice.
- * Not what is still waiting there: that folder may be an old copy, and another server have sent it.
- */
+/** Reads the database a restore replaced, as `old`: what it knows for sure is newer than the backup. */
 function takeOver(inst: Instance, replaced: string) {
   const db = inst.sqlite
   db.run('ATTACH ? AS old', [replaced])
   try {
-    db.transaction(() => {
-      db.run(`
-        UPDATE post_targets AS t
-        SET status = iif(o.status = 'published', 'published', t.status), sending = o.sending, sent_at = o.sent_at,
-          remote_id = o.remote_id, remote_url = o.remote_url, remote_parts = o.remote_parts,
-          published_at = o.published_at, account_id = o.account_id
-        FROM old.post_targets AS o
-        WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id AND t.status <> 'published'
-          AND (o.status = 'published' OR o.remote_parts IS NOT NULL OR o.sending IS NOT NULL)`)
-      // One that repeats is finished by its next run, which also plans the next one (`repeatDue`
-      // does when it had failed).
-      db.run(`
-        UPDATE posts
-        SET status = 'published', fail_reason = NULL,
-          published_at = (SELECT max(published_at) FROM post_targets WHERE post_id = posts.id)
-        WHERE status <> 'published' AND (repeat IS NULL OR status = 'failed')
-          AND id IN (SELECT post_id FROM post_targets GROUP BY post_id HAVING min(status = 'published'))`)
-      // Changed since the backup: before it went out, or there afterwards.
-      db.run(`
-        UPDATE posts
-        SET text = o.text, thread = o.thread, no_thread = o.no_thread, first_comment = o.first_comment, repost = o.repost,
-          updated_at = o.updated_at
-        FROM old.posts AS o
-        WHERE o.id = posts.id AND o.updated_at > posts.updated_at
-          AND (o.status = 'published' OR o.id IN (
-            SELECT post_id FROM old.post_targets
-            WHERE remote_parts IS NOT NULL OR sending IS NOT NULL))`)
-      db.run(`
-        UPDATE post_targets AS t
-        SET text_override = o.text_override, as_sent = o.as_sent, sites = o.sites
-        FROM old.post_targets AS o
-        JOIN old.posts AS was ON was.id = o.post_id
-        JOIN posts AS p ON p.id = o.post_id AND p.updated_at = was.updated_at
-        WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id`)
-      db.run(`
-        INSERT INTO inbox
-        SELECT o.* FROM old.inbox AS o
-        JOIN old.channels AS was ON was.id = o.channel_id
-        JOIN channels AS c ON c.id = was.id AND c.account_id = was.account_id
-        WHERE true
-        ON CONFLICT DO UPDATE SET read = max(read, excluded.read), done = max(done, excluded.done),
-          liked = coalesce(excluded.liked, liked)`)
-      // Reposting twice is still one repost.
-      db.run(`
-        INSERT INTO jobs (kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at)
-        SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
-        WHERE kind = 'post.repost' AND status = 'pending'
-        ON CONFLICT DO NOTHING`)
-    })()
-  } catch (e) {
-    // Each post is looked up instead.
-    inst.log.warn('could not read what went out since the backup', errMsg(e))
+    // Each on its own: that of another version may lack what one needs. Without the first, each
+    // post is looked up instead.
+    for (const part of [postsSince, restSince])
+      try {
+        db.transaction(() => part(db))()
+      } catch (e) {
+        inst.log.warn('could not read what happened since the backup', errMsg(e))
+      }
   } finally {
     db.run('DETACH old')
+  }
+}
+
+/**
+ * What went out since the backup, where and with which words, and the Inbox, so nobody is answered
+ * twice. Not what is still waiting there: that folder may be an old copy, and another server have
+ * sent it.
+ */
+function postsSince(db: Instance['sqlite']) {
+  db.run(`
+    UPDATE post_targets AS t
+    SET status = iif(o.status = 'published', 'published', t.status), sending = o.sending, sent_at = o.sent_at,
+      remote_id = o.remote_id, remote_url = o.remote_url, remote_parts = o.remote_parts,
+      published_at = o.published_at, account_id = o.account_id
+    FROM old.post_targets AS o
+    WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id
+      -- '': it waited for the person, who may have posted it since.
+      AND (t.status <> 'published' OR t.remote_id = '')
+      AND (o.status = 'published' OR o.remote_parts IS NOT NULL OR o.sending IS NOT NULL)`)
+  // One that repeats is finished by its next run, which also plans the next one (`repeatDue`
+  // does when it had failed).
+  db.run(`
+    UPDATE posts
+    SET status = 'published', fail_reason = NULL,
+      published_at = (SELECT max(published_at) FROM post_targets WHERE post_id = posts.id)
+    WHERE status <> 'published' AND (repeat IS NULL OR status = 'failed')
+      AND id IN (SELECT post_id FROM post_targets GROUP BY post_id HAVING min(status = 'published'))`)
+  // Changed since the backup: before it went out, or there afterwards.
+  db.run(`
+    UPDATE posts
+    SET text = o.text, thread = o.thread, no_thread = o.no_thread, first_comment = o.first_comment, repost = o.repost,
+      updated_at = o.updated_at
+    FROM old.posts AS o
+    WHERE o.id = posts.id AND o.updated_at > posts.updated_at
+      AND (o.status = 'published' OR o.id IN (
+        SELECT post_id FROM old.post_targets
+        WHERE remote_parts IS NOT NULL OR sending IS NOT NULL))`)
+  db.run(`
+    UPDATE post_targets AS t
+    SET text_override = o.text_override, as_sent = o.as_sent, sites = o.sites
+    FROM old.post_targets AS o
+    JOIN old.posts AS was ON was.id = o.post_id
+    JOIN posts AS p ON p.id = o.post_id AND p.updated_at = was.updated_at
+    WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id`)
+  db.run(`
+    INSERT INTO inbox
+    SELECT o.* FROM old.inbox AS o
+    JOIN old.channels AS was ON was.id = o.channel_id
+    JOIN channels AS c ON c.id = was.id AND c.account_id = was.account_id
+    WHERE true
+    ON CONFLICT DO UPDATE SET read = max(read, excluded.read), done = max(done, excluded.done),
+      liked = coalesce(excluded.liked, liked)`)
+  // Reposting twice is still one repost.
+  db.run(`
+    INSERT INTO jobs (kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at)
+    SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
+    WHERE kind = 'post.repost' AND status = 'pending'
+    ON CONFLICT DO NOTHING`)
+}
+
+/**
+ * How each channel signs in, as the backup's sign-in may have ended since (X's works once), who gets
+ * notifications, which links work without signing in, and the numbers read.
+ */
+function restSince(db: Instance['sqlite']) {
+  // Numbers read since: X charges to read them again, and nobody tells a past follower count.
+  db.run(`
+    INSERT OR REPLACE INTO metrics SELECT o.* FROM old.metrics AS o
+    JOIN post_targets AS t
+      ON t.post_id = o.post_id AND t.channel_id = o.channel_id AND t.status = 'published'
+    LEFT JOIN metrics AS m ON m.post_id = o.post_id AND m.channel_id = o.channel_id
+    WHERE coalesce(m.fetched_at, 0) < o.fetched_at`)
+  db.run(`
+    INSERT OR IGNORE INTO followers
+    SELECT * FROM old.followers WHERE channel_id IN (SELECT id FROM channels)`)
+  // One disconnected since comes back as the backup has it.
+  const same = `old.channels AS was JOIN channels AS c
+    ON c.id = was.id AND c.account_id = was.account_id AND c.app_id IS was.app_id
+    AND was.account_name IS NOT NULL`
+  db.run(`
+    INSERT INTO secrets SELECT DISTINCT o.* FROM ${same}
+    JOIN old.secrets AS o ON o.name IN
+      ('channel:' || c.id || ':keys', 'channel:' || c.id || ':token', 'app:' || c.app_id || ':keys')
+    WHERE true
+    ON CONFLICT DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+      WHERE excluded.updated_at > updated_at`)
+  db.run(`
+    UPDATE channels SET status = n.status, last_error = n.last_error, updated_at = n.updated_at
+    FROM (SELECT was.* FROM ${same}) AS n
+    WHERE n.id = channels.id AND n.updated_at > channels.updated_at`)
+  // A preview you stopped sharing stays closed.
+  db.run(
+    'UPDATE posts SET shared_at = (SELECT o.shared_at FROM old.posts AS o WHERE o.id = posts.id)',
+  )
+  for (const [table, which] of [
+    ['push_subs', 'true'],
+    ['secrets', "name IN ('push:vapid', 'push.hook', 'media:link-key')"],
+    ['settings', "key LIKE 'push:hook:%'"],
+  ]) {
+    db.run(`DELETE FROM main.${table} WHERE ${which}`)
+    db.run(`INSERT INTO main.${table} SELECT * FROM old.${table} WHERE ${which}`)
   }
 }
 

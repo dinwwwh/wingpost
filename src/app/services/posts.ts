@@ -661,7 +661,7 @@ function reschedule(inst: Instance, id: string, at: Date, unsure = true) {
       })
       .where(eq(posts.id, id))
       .run()
-    queuePublish(inst, id, at, true)
+    queuePublish(inst, id, at, unsure)
   })
 }
 

@@ -32,11 +32,13 @@ import {
   type Server,
   serverDb,
   signIn,
+  signInOn,
   startServer,
   tmp,
   until,
   upload,
   uploadPng,
+  waitForPost,
 } from './harness'
 import { holdNext, startS3, startUpstream } from './upstream'
 
@@ -1065,6 +1067,112 @@ describe('backups', () => {
       const st = await client(s.base, { cookie }).ok('mcp.state')
       expect(st.enabled).toBe(false)
       expect(st.tools.find((t: any) => t.id === 'publish_now').on).toBe(false)
+    } finally {
+      await s.stop()
+    }
+  })
+
+  test('restoring an older backup leaves your channels connected and your phone told', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    let c = await signIn(s, 'full', 'Owner')
+    await connectAll(c)
+    const { id } = await c.ok('posts.save', { channels: ['x'], text: 'Hi', action: 'now' })
+    await waitForPost(c, id, 'published')
+    await s.stop()
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
+    c = client(s.base, { cookie: c.cookie })
+    try {
+      // Since then X renewed its sign-in (each renewal ends the one before), and Bluesky got a new
+      // app password.
+      await signInOn(c, 'x')
+      up.state.blueskyPassword = 'app-pass-5678'
+      const keys = { handle: 'me.bsky.social', appPassword: up.state.blueskyPassword }
+      await c.ok('channels.saveKeys', { id: 'bluesky', keys })
+      expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+      const numbers = await c.ok('analytics.report', { days: 7, channel: 'x' })
+      expect(numbers.followers[0].count).toBeGreaterThan(0)
+      const phone = phoneKeys()
+      await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+      await c.ok('push.saveHook', { url: 'https://hooks.slack.com/services/T0/B0/xyz' })
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
+      c = client(s.base, { cookie: c.cookie })
+      up.clear()
+      // X charges for each read: numbers it gave since the backup are not asked again.
+      expect(await c.ok('analytics.report', { days: 7, channel: 'x' })).toEqual(numbers)
+      expect(up.find((x) => x.path.startsWith('/2/'))).toEqual([])
+      for (const ch of ['x', 'bluesky'])
+        expect(await c.ok('channels.test', { id: ch })).toMatchObject({ ok: true })
+      await c.ok('push.test')
+      expect(phone.read(up.find((x) => x.path === '/phone')[0].body).title).toBe('Wingpost')
+      expect((await c.ok('push.hook')).updatedAt).toBeTruthy()
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
+
+  test('a post you made by hand since the backup does not wait for you again', async () => {
+    let s = await startServer({})
+    let c = await signIn(s, 'full', 'Owner')
+    const { id: channel } = await c.ok('channels.add', { platform: 'reminder' })
+    await c.ok('channels.saveKeys', { id: channel, keys: { name: 'TikTok' } })
+    await c.ok('channels.test', { id: channel })
+    const due = async (text: string) => {
+      const { id } = await c.ok('posts.save', { channels: [channel], text, action: 'now' })
+      await waitForPost(c, id, 'published')
+      return id
+    }
+    const posted = await due('Fresh bread')
+    await due('Cold soup')
+    await s.stop()
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    s = await startServer({ dataDir: s.dataDir })
+    c = client(s.base, { cookie: c.cookie })
+    try {
+      await c.ok('posts.posted', { id: posted, channel })
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ dataDir: s.dataDir })
+      const { waiting } = await client(s.base, { cookie: c.cookie }).ok('state')
+      expect(waiting.map((w: any) => w.text)).toEqual(['Cold soup'])
+    } finally {
+      await s.stop()
+    }
+  })
+
+  test('restoring an older backup opens no link you turned off since, and keeps the ones you made', async () => {
+    let s = await startServer({})
+    let c = await signIn(s, 'full', 'Owner')
+    const draft = (text: string) => c.ok('posts.save', { channels: [], text, action: 'draft' })
+    const share = async (p: { id: string }, on = true) =>
+      (await c.ok('posts.share', { id: p.id, on })).link
+    const [closed, opened] = [await draft('For the client'), await draft('For a friend')]
+    const off = [(await c.ok('calendarLink.make')).link, await share(closed)]
+    await s.stop()
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    s = await startServer({ dataDir: s.dataDir, port: s.port })
+    c = client(s.base, { cookie: c.cookie })
+    try {
+      await share(closed, false)
+      const on = [(await c.ok('calendarLink.make')).link, await share(opened)]
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ dataDir: s.dataDir, port: s.port })
+      const visitor = client(s.base)
+      const works = async (link: string) =>
+        link.endsWith('.ics')
+          ? (await fetch(link)).ok
+          : (await visitor.call('posts.shared', { key: link.split('/p/')[1] })).status === 200
+      expect(await Promise.all(on.map(works))).toEqual([true, true])
+      expect(await Promise.all(off.map(works))).toEqual([false, false])
     } finally {
       await s.stop()
     }

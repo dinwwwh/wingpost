@@ -228,8 +228,8 @@ Click Restore next to a backup in Settings › Backup (Full access only). Wingpo
 - The queue starts paused. Posts that went out since that backup are marked as published, so none goes out twice.
 - On a new server, Wingpost looks for them on their platforms once you resume the queue. Where a platform cannot say, it asks you.
 - Moving to a new server? Stop the old one first, or both send your posts.
-- You stay signed in, and sessions and tokens you ended stay ended.
-- The database it replaces is kept in `backups/`. On the same server, your Inbox and the final text of those posts come from it.
+- You stay signed in, and sessions, tokens and links you ended stay ended.
+- The database it replaces is kept in `backups/`. On the same server, your Inbox, the final text of those posts, your channels' sign-ins and your notifications come from it.
 
 Or from the command line, with the server stopped:
 

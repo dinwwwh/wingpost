@@ -1518,9 +1518,20 @@ describe('phone notifications', () => {
     try {
       const c2 = await signIn(s2)
       await connectAll(c2)
+      up2.fail['com.atproto.repo.createRecord'] = { status: 400, body: { error: 'No' }, times: 1 }
+      const failed = await c2.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'One',
+        action: 'now',
+      })
+      await waitForPost(c2, failed.id, 'failed')
       const phone = phoneKeys()
       await c2.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
-      const heard = () => up2.find((x) => x.path === '/phone').map((x) => phone.read(x.body))
+      const heard = () =>
+        up2
+          .find((x) => x.path === '/phone')
+          .map((x) => phone.read(x.body))
+          .filter((x) => x.title !== 'A post failed')
       // The server looks every five minutes: here, now.
       const look = async () => {
         const db = serverDb(s2)
@@ -1561,7 +1572,9 @@ describe('phone notifications', () => {
       await pause(true)
       const endpoint = 'https://push.example/phone'
       await c2.ok('push.unsubscribe', { endpoint })
-      for (const text of ['One', 'Two']) await save(text, 'schedule', new Date(Date.now() + 300))
+      // One failed before, and was given another time.
+      await c2.ok('posts.move', { id: failed.id, at: new Date(Date.now() + 300) })
+      await save('Two', 'schedule', new Date(Date.now() + 300))
       await Bun.sleep(400)
       await look()
       await c2.ok('push.subscribe', { endpoint, keys: phone.keys })
