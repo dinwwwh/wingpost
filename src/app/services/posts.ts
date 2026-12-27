@@ -211,6 +211,13 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       )
     )
       throw refuse('')
+    if (
+      (p.visibility && input.visibility !== undefined && input.visibility !== post.visibility) ||
+      (p.playlist && input.playlist !== undefined && input.playlist !== post.playlist)
+    )
+      throw refuse(
+        `The video is on ${on} already: change who can see it, or its playlist, over there.`,
+      )
     // The photos and videos of what is out: changed, the post would show what is not there.
     // Telegram can still send the text alone.
     const now = onChannel(

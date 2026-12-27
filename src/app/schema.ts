@@ -14,7 +14,14 @@ import {
 
 import { BACKGROUND_NAMES } from './backgrounds'
 import { HEARS } from './hears'
-import { type Music, type Poll, REPLY_FROM, type ReplyFile, type Repost } from './platforms/types'
+import {
+  type Music,
+  type Poll,
+  REPLY_FROM,
+  type ReplyFile,
+  type Repost,
+  VISIBILITY,
+} from './platforms/types'
 import { REPEATS } from './time'
 
 const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
@@ -84,6 +91,10 @@ export const posts = sqliteTable(
     trial: integer({ mode: 'boolean' }).notNull().default(false),
     /** Its one video is only under Reels there, not on the profile's grid (Instagram). */
     reelsOnly: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Who can see it, where the platform can say so (YouTube). Null: everyone. */
+    visibility: text({ enum: VISIBILITY }),
+    /** The name of the playlist it goes on, where the platform has them (YouTube). */
+    playlist: text(),
     /** Made outside Wingpost, and brought in for its words and numbers. */
     outside: integer({ mode: 'boolean' }).notNull().default(false),
     /** What its files were, once one is deleted here after it went out, or when they never were here. */

@@ -224,9 +224,34 @@ async function processed(ctx: PlatformCtx, id: string) {
   return false
 }
 
-/** Gives a video that is out its cover and subtitles. Returns what YouTube did not take. */
-async function finish(ctx: PlatformCtx, video: MediaFile, id: string) {
+/** The playlists of the channel. */
+async function playlists(ctx: PlatformCtx) {
+  const out: { id: string; name: string }[] = []
+  let pageToken: string | undefined
+  do {
+    const q = query({ part: 'snippet', mine: 'true', maxResults: '50', pageToken })
+    const r = await api(ctx, 'YouTube playlists', `playlists?${q}`)
+    for (const x of r.items) out.push({ id: x.id, name: x.snippet.title.normalize('NFC').trim() })
+    pageToken = r.nextPageToken
+  } while (pageToken)
+  return out
+}
+
+/** Gives a video that is out its playlist, subtitles and cover. Returns what YouTube did not take. */
+async function finish(ctx: PlatformCtx, video: MediaFile, id: string, playlist?: string) {
   const left: string[] = []
+  if (playlist)
+    try {
+      const to = (await playlists(ctx)).find((x) => x.name === playlist)
+      if (!to) left.push(`Not put on a playlist: the channel has none named “${playlist}”.`)
+      else
+        await api(ctx, 'YouTube playlist', 'playlistItems?part=snippet', 'POST', {
+          snippet: { playlistId: to.id, resourceId: { kind: 'youtube#video', videoId: id } },
+        })
+    } catch (e) {
+      ctx.log('YouTube playlist', errMsg(e))
+      left.push(`Not put on the playlist “${playlist}”. Add it on YouTube.`)
+    }
   const { subtitles } = video
   if (subtitles)
     try {
@@ -378,6 +403,8 @@ export const youtube: Platform = {
   subtitles: 'any',
   ai: 'all',
   paid: true,
+  visibility: true,
+  playlist: async (ctx) => (await playlists(ctx)).map((x) => x.name),
   media: {
     maxImages: 0,
     needed: true,
@@ -433,7 +460,8 @@ export const youtube: Platform = {
 
   renew: fresh,
 
-  async publish(ctx, [{ text, media, ai, paid }, ...more], progress) {
+  async publish(ctx, [post, ...more], progress) {
+    const { text, media, ai, paid, visibility, playlist } = post
     let id = progress.done[0]
     if (!id) {
       const video = must(
@@ -442,12 +470,15 @@ export const youtube: Platform = {
       )
       const about = {
         snippet: youtubeWords(text || video.name.replace(/\.\w+$/, '')),
-        status: { privacyStatus: 'public', ...(ai && { containsSyntheticMedia: true }) },
+        status: {
+          privacyStatus: visibility ?? 'public',
+          ...(ai && { containsSyntheticMedia: true }),
+        },
         ...(paid && { paidProductPlacementDetails: { hasPaidProductPlacement: true } }),
       }
       id = await upload(ctx, video, about, () => progress.sending(0))
       progress.created(0, id)
-      const left = await finish(ctx, video, id)
+      const left = await finish(ctx, video, id, playlist)
       if (left) progress.created(0, id, left)
     }
     const [comment] = more
@@ -581,8 +612,10 @@ export const youtube: Platform = {
     return { id }
   },
   removeReply: (ctx, id) =>
-    api(ctx, 'Deleting the reply on YouTube', `comments?id=${id}`, 'DELETE').catch((e) => {
-      if (!(e instanceof ApiError) || e.status !== 404) throw e
+    api(ctx, 'Deleting the reply on YouTube', `comments?id=${id}`, 'DELETE').catch(async (e) => {
+      // One that is gone already is a "400 processingFailure", as other faults are.
+      if (!(e instanceof ApiError) || ![400, 404].includes(e.status)) throw e
+      if ((await api(ctx, 'YouTube comments', `comments?part=id&id=${id}`)).items?.length) throw e
     }),
   hide: (ctx, { id }, on) =>
     api(

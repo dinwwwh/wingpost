@@ -1,12 +1,13 @@
 import * as React from 'react'
 
 import { BACKGROUND_MAX, BACKGROUND_NAMES, BACKGROUNDS } from '../../app/backgrounds'
-import type { ReplyFrom, Repost } from '../../app/platforms/types'
+import type { ReplyFrom, Repost, Visibility } from '../../app/platforms/types'
 import { filesPerPart, names, type State } from '../lib'
 import { Switch } from '../ui'
 import type { M, Options } from '../unsent'
 import { LabelFields } from './Labels'
 import { MusicPicker } from './MusicPicker'
+import { PlaylistPicker } from './PlaylistPicker'
 import { PollFields } from './PollFields'
 
 type Channel = State['channels'][number]
@@ -46,6 +47,8 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
   const tags = channels.filter((c) => c.tags)
   const tries = channels.filter((c) => c.trial && reel(c))
   const offGrid = channels.filter((c) => c.reelsOnly && reel(c))
+  const hides = channels.filter((c) => c.visibility)
+  const lists = channels.filter((c) => c.playlist)
   const plays = channels.filter((c) => c.music && reel(c))
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
@@ -102,6 +105,20 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       can: !(canTry && o.trial) && offGrid.length > 0,
       fresh: true,
       see: offGrid,
+    },
+    {
+      id: 'visibility',
+      name: 'Who can see it on YouTube',
+      can: hides.length > 0,
+      fresh: 'unlisted',
+      see: hides,
+    },
+    {
+      id: 'playlist',
+      name: 'Playlist on YouTube',
+      can: lists.length > 0,
+      fresh: '',
+      see: lists,
     },
     { id: 'music', name: 'Music', can: plays.length > 0, fresh: {}, see: plays },
     {
@@ -332,6 +349,35 @@ export function PostOptions({
           <p className="muted small">
             On Instagram, the video is under Reels but not on the grid of your profile.
           </p>
+        )
+      case 'visibility':
+        return (
+          <>
+            <select
+              className="input"
+              aria-label="Who can see it on YouTube"
+              value={o.visibility!}
+              disabled={readOnly}
+              onChange={(e) => set({ visibility: e.target.value as Visibility })}
+            >
+              <option value="unlisted">Anyone with the link</option>
+              <option value="private">Only you</option>
+            </select>
+            <p className="muted small">
+              {o.visibility === 'private'
+                ? 'To finish it in YouTube Studio, such as with an end screen, and publish it there.'
+                : 'It is not on your channel page or in searches, but on a public playlist people can find it.'}
+            </p>
+          </>
+        )
+      case 'playlist':
+        return (
+          <PlaylistPicker
+            channels={channels.filter((c) => c.playlist)}
+            playlist={o.playlist!}
+            readOnly={readOnly}
+            onChange={(playlist) => set({ playlist })}
+          />
         )
       case 'music':
         return (
