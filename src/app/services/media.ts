@@ -222,11 +222,25 @@ function plain(name: string) {
   }
 }
 
+/** The name a server gives the file it sends. */
+function nameIn(disposition: string) {
+  const full = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1]
+  if (full) return plain(full.trim())
+  const said = /filename=(?:"([^"]+)"|([^;]+))/i.exec(disposition)
+  const name = (said?.[1] ?? said?.[2] ?? '').trim()
+  try {
+    // Headers are read one byte a letter, but names are often sent as UTF-8: "Bánh mì.jpg".
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(name, 'latin1'))
+  } catch {
+    return name
+  }
+}
+
 /** Adds the file a link leads to. */
 export async function fromLink(inst: Instance, actor: Actor, url: string) {
   try {
     const res = await openLink(inst, url)
-    const said = /filename="([^"]+)"/i.exec(res.headers.get('content-disposition') ?? '')?.[1]
+    const said = nameIn(res.headers.get('content-disposition') ?? '')
     const { hostname, pathname } = new URL(url)
     const last = plain(pathname.split('/').at(-1)!)
     return await upload(inst, actor, res, said || last || hostname)
@@ -262,8 +276,8 @@ export async function upload(
   alt = alt.trim().normalize('NFC')
   if (Array.from(alt).length > MAX_ALT)
     throw new UserError(`Alt text takes at most ${MAX_ALT} characters.`)
-  const id = newId()
-  const part = partOf(inst, typeof data === 'string' ? data : id)
+  const id = typeof data === 'string' ? data : newId()
+  const part = partOf(inst, id)
   // Where it goes, until it is in the library: refused, no file stays behind.
   let dest = ''
   try {
@@ -365,6 +379,24 @@ export async function upload(
     rmSync(part, { force: true })
     if (dest) for (const f of [dest, `${dest}.thumb.webp`]) rmSync(f, { force: true })
   }
+}
+
+const finishing = new Map<string, ReturnType<typeof upload>>()
+/** Adds a file sent in pieces. Asked again (the answer got lost), it says the same and adds nothing. */
+export async function finish(
+  inst: Instance,
+  actor: Actor,
+  whole: string,
+  ...more: [name: string, alt?: string, stopped?: undefined, of?: string | null]
+) {
+  const had = inst.db.select().from(media).where(eq(media.id, whole)).get()
+  if (had) return dto(had)
+  let now = finishing.get(whole)
+  if (!now) {
+    now = upload(inst, actor, whole, ...more).finally(() => finishing.delete(whole))
+    finishing.set(whole, now)
+  }
+  return now
 }
 
 /**

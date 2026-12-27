@@ -402,12 +402,22 @@ export function startUpstream() {
         return json(u.searchParams.has('max_id') ? [] : state.listed[p])
 
       // Files shared from Google Drive and Dropbox
-      if (host === 'drive.usercontent.google.com')
-        return u.searchParams.get('id') === 'shared1'
+      if (host === 'drive.usercontent.google.com') {
+        // Names as UTF-8, which a header shows one byte a letter.
+        const raw = (name: string) => Buffer.from(name).toString('latin1')
+        const names: Record<string, string> = {
+          shared1: 'filename="Beach.png"',
+          shared2: `filename="${raw('Bánh mì 1.png')}"; filename*=UTF-8''B%C3%A1nh%20m%C3%AC%201.png`,
+          shared3: `filename="${raw('Bánh mì 2.png')}"`,
+          shared4: 'filename=plain.png',
+        }
+        const name = names[u.searchParams.get('id') ?? '']
+        return name
           ? new Response(await png().blob(), {
-              headers: { 'content-disposition': 'attachment; filename="Beach.png"' },
+              headers: { 'content-disposition': `attachment; ${name}` },
             })
           : new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } })
+      }
       if (host === 'www.dropbox.com')
         return u.searchParams.get('raw') === '1' && !u.searchParams.has('dl')
           ? png()

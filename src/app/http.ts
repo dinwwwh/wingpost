@@ -88,16 +88,11 @@ const routes: HttpRoute[] = [
         await media.addPiece(inst, whole, Number(from), req)
         return Response.json({ ok: true })
       }
+      const about = [name, q.get('alt') ?? '', undefined, q.get('of')] as const
       return Response.json(
-        await media.upload(
-          inst,
-          actor,
-          whole ?? new Response(req.body ?? ''),
-          name,
-          q.get('alt') ?? '',
-          undefined,
-          q.get('of'),
-        ),
+        whole
+          ? await media.finish(inst, actor, whole, ...about)
+          : await media.upload(inst, actor, new Response(req.body ?? ''), ...about),
       )
     } catch (e) {
       if (e instanceof UserError) return deny(400, e.message)

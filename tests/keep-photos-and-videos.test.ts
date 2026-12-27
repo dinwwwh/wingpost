@@ -152,6 +152,19 @@ describe('the Media page', () => {
       if (['Beach.png', 'film.mp4'].includes(m.name)) await c.ok('media.remove', { id: m.id })
   })
 
+  test('a file from a link keeps its name, with every accent', async () => {
+    const c = await signIn(s, 'full', 'API')
+    for (const [id, name] of [
+      ['shared2', 'Bánh mì 1.png'],
+      ['shared3', 'Bánh mì 2.png'],
+      ['shared4', 'plain.png'],
+    ]) {
+      const m = await c.ok('media.fromLink', { url: `https://drive.google.com/file/d/${id}/view` })
+      expect(m.name).toBe(name)
+      await c.ok('media.remove', { id: m.id })
+    }
+  })
+
   test('files no post uses can be deleted all at once, and one just put in a post stays', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
@@ -880,6 +893,8 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
         if (bytes > 100_000_000) return new Response('Too large', { status: 413 })
         // One is lost on the way.
         if (pieces.push(bytes) === 2) return new Response('Bad gateway', { status: 502 })
+        // And so is the answer to the last step.
+        if (pieces.length === 5) return 'lost'
       })
       const page = await browser.newPage()
       try {
@@ -887,7 +902,8 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
         await page.goto(tunnel.base + 'media')
         await page.locator('.med-tool input[type=file]').setInputFiles(file)
         await see(page.locator('.mtile', { hasText: 'holiday.mp4' }))
-        expect(pieces).toEqual([50_000_000, 50_000_000, 50_000_000, 25_829_120, 0])
+        expect(pieces).toEqual([50_000_000, 50_000_000, 50_000_000, 25_829_120, 0, 0])
+        expect(await page.locator('.mtile', { hasText: 'holiday.mp4' }).count()).toBe(1)
         const c = await signIn(s, 'full', 'API')
         const got = (await c.ok('media.list')).items.find((m: any) => m.name === 'holiday.mp4')
         const hash = (b: ArrayBuffer) => Bun.SHA256.hash(b, 'hex')
