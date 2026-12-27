@@ -141,25 +141,25 @@ describe('photos in replies', () => {
       permalink: `https://www.threads.com/@${id}`,
       ...more,
     })
-    const video = { media_type: 'VIDEO', media_url: 'https://files.example/film.mp4' }
     up.state.thReplies[await out('threads')] = [
       reply('tom', { media_type: 'TEXT_POST' }),
       reply('tia', {
         media_type: 'CAROUSEL_ALBUM',
-        children: {
-          data: [
-            { media_type: 'IMAGE', media_url: picture },
-            { ...video, thumbnail_url: picture },
-          ],
-        },
+        media_url: picture,
+        children: { data: [{ id: '1' }, { id: '2' }] },
       }),
+      reply('ted', { media_type: 'VIDEO', media_url: 'no', thumbnail_url: picture }),
     ]
     const tia = (await from('tia')).messages[0]
     expect(tia).toMatchObject({
       url: 'https://www.threads.com/@tia',
-      files: [{ kind: 'photo' }, { kind: 'video' }],
+      files: [
+        { kind: 'photo', shown: true },
+        { kind: 'photo', shown: false },
+      ],
     })
-    expect(await seen(tia.id, 1)).toBe(200)
+    expect(await seen(tia.id, 0)).toBe(200)
+    expect((await from('ted')).messages[0].files).toMatchObject([{ kind: 'video', shown: true }])
     expect((await from('tom')).messages[0].files).toEqual([])
 
     await connectMastodon(c)
