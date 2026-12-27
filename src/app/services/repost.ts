@@ -6,7 +6,7 @@ import { PermanentError, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../platforms'
 import { posts, postTargets } from '../schema'
-import { snip } from './audit'
+import { called } from './audit'
 import * as channels from './channels'
 import { get, missed } from './post-list'
 import { notify } from './push'
@@ -46,7 +46,7 @@ export async function repost(inst: Instance, to: ToRepost) {
   const d = due(inst, to)
   if (!d) return
   const name = channels.nameOf(inst, to.channelId)
-  const what = `“${snip(d.post.text)}” on ${name}`
+  const what = `${called(inst, d.post)} on ${name}`
   // The server was off for days, or this is an old backup: they would all go out at once.
   if (d.out && missed(inst, shift(d.out, d.post.repost! * HOUR))) {
     const why = `Did not repost ${what}: its time was over a day ago`
@@ -75,12 +75,12 @@ export function repostFailed(inst: Instance, to: ToRepost, why: string) {
   inst.audit.add(
     null,
     'post.repost.failed',
-    `Could not repost “${snip(d.post.text)}”. ${line}`,
+    `Could not repost ${called(inst, d.post)}. ${line}`,
     to.postId,
   )
   notify(inst, {
     title: 'A post was not reposted',
-    body: `${line} Post: “${snip(d.post.text)}”`,
+    body: `${line} Post: ${called(inst, d.post)}`,
     url: inst.url(`?post=${to.postId}`),
     tag: `repost-${to.postId}`,
   }).catch(() => {})
@@ -91,6 +91,6 @@ export function cancelRepost(inst: Instance, actor: Actor, id: string) {
   const post = get(inst, id)
   if (!post.repost) return post
   inst.db.update(posts).set({ repost: null, updatedAt: inst.now() }).where(eq(posts.id, id)).run()
-  inst.audit.add(actor, 'post.repost.off', `Took the repost off “${snip(post.text)}”`, id)
+  inst.audit.add(actor, 'post.repost.off', `Took the repost off ${called(inst, post)}`, id)
   return get(inst, id)
 }

@@ -132,6 +132,37 @@ describe('a place apps cannot post to', () => {
     await page.close()
   })
 
+  test('it is told and shown with the words and photos made for that place', async () => {
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/mine' })
+    const [wide, tall] = [await uploadPng(c), await uploadPng(c)]
+    const p = await send({
+      channels: ['x', 'reminder'],
+      text: 'New shoes, link in bio',
+      thread: ['In three colours'],
+      noThread: ['reminder'],
+      overrides: { reminder: 'New shoes #fyp' },
+      media: [{ id: wide.id, skip: ['reminder'] }, { id: tall.id }],
+    })
+    await until(async () => ntfy().at(-1)?.includes('New shoes #fyp'))
+    expect((await waiting())[0].text).toBe('New shoes #fyp')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async (t: string) => void ((window as any).copied = t) },
+      })
+    })
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const box = page.getByRole('region', { name: 'Post this on TikTok' })
+    await see(box.getByRole('link', { name: 'Save photo' }))
+    expect(await box.getByRole('link').count()).toBe(1)
+    expect(await box.getByRole('link').getAttribute('href')).toContain(tall.path)
+    await box.getByRole('button', { name: 'Copy' }).click()
+    await until(() => page.evaluate(() => (window as any).copied === 'New shoes #fyp'))
+    await page.close()
+    await c.ok('posts.posted', { id: p.id, channel: 'reminder' })
+  })
+
   test('deleting it asks you to delete it there only once you posted it', async () => {
     const p = await send({ channels: ['reminder'], text: 'Never posted' })
     expect(await c.ok('posts.remove', { id: p.id })).toEqual({ ok: true, deleted: true })

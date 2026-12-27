@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { labelsIn, MAX_LABELS, sameLabel } from '../../app/labels'
+import { tidyThread } from '../../app/platforms/count'
 import { changeSlots, daysText, slotDays, slotOf, slotTime, WEEKDAYS } from '../../app/time'
 import {
   BackupBar,
@@ -445,9 +446,7 @@ export function Queue() {
                         {p.story && <span>Story</span>}
                         {p.poll && <span>Poll</span>}
                         {p.repeat && <span>Every {p.repeat}</span>}
-                        {!p.story && p.thread.some((t) => t.trim()) && (
-                          <span>Thread of {p.thread.filter((t) => t.trim()).length + 1}</span>
-                        )}
+                        {!p.story && parted(p) > 1 && <span>Thread of {parted(p)}</span>}
                         {p.media.length > 0 && <span>{mediaLabel(p.media)}</span>}
                         {p.labels.map((l) => (
                           <span key={l} className="lb">
@@ -523,6 +522,9 @@ export function Queue() {
     </div>
   )
 }
+
+/** The posts of a thread. One may have files only. */
+const parted = (p: Post) => tidyThread(p.thread, p.media).thread.length + 1
 
 function mediaLabel(m: { kind: string }[]) {
   const v = m.filter((x) => x.kind === 'video').length,

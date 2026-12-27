@@ -296,7 +296,13 @@ describe('the calendar and the queue', () => {
         text: 'Written second',
         poll: { options: ['Tea', 'Coffee'], days: 1 as const },
       },
-      { channels: ['x'], text: 'Has its own time', scheduledAt: later },
+      {
+        channels: ['x'],
+        text: 'Has its own time',
+        thread: ['And more', ''],
+        media: [{ id: (await uploadPng(api)).id, part: 2 }],
+        scheduledAt: later,
+      },
       {
         channels: ['x'],
         text: 'Its time has passed',
@@ -313,6 +319,8 @@ describe('the calendar and the queue', () => {
     await see(page.locator('.qrow', { hasText: 'Written first' }), 'No time')
     // What the first words do not show.
     await see(page.locator('.qrow', { hasText: 'Written first' }), 'Thread of 2')
+    // A post of the thread with a photo only is one too.
+    await see(page.locator('.qrow', { hasText: 'Has its own time' }), 'Thread of 3')
     await see(page.locator('.qrow', { hasText: 'Written second' }), 'Poll')
     await shot(page, '04c-queue-drafts')
     await page.setViewportSize({ width: 375, height: 800 })
