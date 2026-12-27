@@ -409,7 +409,10 @@ describe('a post that repeats', () => {
     expect(await tool('update_post', { id, text: 'Hello' })).toMatchObject({ repeat: 'month' })
     const last = { repeat_until: '2027-06-30' }
     expect(await tool('update_post', { id, ...last })).toMatchObject({ repeat: 'month', ...last })
-    expect((await tool('update_post', { id, repeat: null })).repeat).toBeUndefined()
+    const words = { repeat_texts: ['Hey', 'Good day'] }
+    expect(await tool('update_post', { id, ...words })).toMatchObject({ text: 'Hello', ...words })
+    const off = await tool('update_post', { id, repeat: null })
+    expect([off.repeat, off.repeat_texts]).toEqual([undefined, undefined])
   })
 
   test('words put right after it was out on one channel only are the words of the next one everywhere', async () => {
@@ -544,6 +547,100 @@ describe('a post that repeats', () => {
   })
 
   // The last one: X is gone after it.
+  test('with several wordings, each time takes the next, then the first comes again', async () => {
+    let id = await due(new Date(Date.now() - 1000), {
+      text: 'Come to the market',
+      channels: ['bluesky', 'x'],
+      overrides: { x: 'Market on Saturday' },
+      repeat: 'week',
+      repeatTexts: ['See you at the market', 'Fresh bread on Saturday'],
+    })
+    const said = []
+    for (let i = 0; i < 4; i++) {
+      const { text } = await waitForPost(c, id, 'published')
+      said.push(text)
+      await until(async () => (await waiting()).length === 1)
+      ;[{ id }] = await waiting()
+      comeDue(id)
+    }
+    expect(said).toEqual([
+      'Come to the market',
+      'See you at the market',
+      'Fresh bread on Saturday',
+      'Come to the market',
+    ])
+    const [next] = await until(async () => {
+      const all = await waiting()
+      return all.length === 1 && all[0].id !== id && all
+    })
+    expect(next).toMatchObject({
+      text: 'Fresh bread on Saturday',
+      overrides: { x: 'Market on Saturday' },
+      repeatTexts: ['Come to the market', 'See you at the market'],
+    })
+    // The calendar says which words come when.
+    const on = async (from: number, to: number) => {
+      const day = (n: number) => new Date(+new Date(next.scheduledAt) + n * DAY)
+      const all = await c.ok('posts.calendar', { from: day(from), to: day(to) })
+      return all.map((p: any) => p.text)
+    }
+    expect(await on(1, 22)).toEqual([
+      'Come to the market',
+      'See you at the market',
+      'Fresh bread on Saturday',
+    ])
+    expect(await on(8, 15)).toEqual(['See you at the market'])
+    // What is wrong whatever it says is told once.
+    const check = await c.ok('posts.check', {
+      channels: ['facebook'],
+      text: 'Hi',
+      storyToo: true,
+      repeat: 'week',
+      repeatTexts: ['Hello', 'Hey'],
+      action: 'schedule',
+    })
+    expect(check.problems).toEqual(['To go out as a story too, the post needs a photo or video.'])
+  })
+
+  test('the other wordings are written in the composer, and one too long says so', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Notebook')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('The shop is open')
+    await dialog.getByLabel('Date').fill(dayIn(ZONE, Date.now() + 3 * DAY))
+    await dialog.getByLabel('Repeat').selectOption('Every week')
+    await see(dialog.getByText('X and Facebook may refuse the same words twice.'))
+    const more = dialog.getByRole('button', { name: 'Other words for next time' })
+    await more.click()
+    const [first, second] = [1, 2].map((n) => dialog.getByLabel(`Other words ${n}`))
+    // It starts from the text.
+    expect(await first.inputValue()).toBe('The shop is open')
+    await first.fill('Open again this week')
+    expect(await dialog.getByText('may refuse the same words twice').count()).toBe(0)
+    await more.click()
+    await second.fill('word '.repeat(70))
+    await see(dialog.getByRole('alert'), 'Other words 2: The X version is')
+    await second.scrollIntoViewIfNeeded()
+    await shot(page, 'wordings')
+    await second.fill('')
+    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await gone(dialog)
+    expect(await waiting()).toMatchObject([
+      { text: 'The shop is open', repeatTexts: ['Open again this week'] },
+    ])
+    await page.goto(s.base + 'queue')
+    await see(page.locator('.qrow'), 'Every week, 2 wordings in turn')
+    await page.locator('.qrow').click()
+    await see(first)
+    await dialog.getByLabel('Repeat').selectOption('Never')
+    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await gone(dialog)
+    expect(await waiting()).toMatchObject([{ repeat: null, repeatTexts: null }])
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
   test('an account removed meanwhile is left out of the next one', async () => {
     up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'No' }, times: 1 }
     const p = await c.ok('posts.save', {

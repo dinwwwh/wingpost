@@ -300,6 +300,14 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     else if (due.some((id) => gets(id).p.story))
       out.push('To go out as a story too, the post needs a photo or video.')
   }
+  // Found out now, not at one of its next times.
+  if (input.repeat && !input.story)
+    for (const [i, text] of (input.repeatTexts ?? []).entries())
+      out.push(
+        ...problems(inst, { ...input, text, repeatTexts: null }, wordsOnly)
+          .filter((x) => !out.includes(x))
+          .map((x) => `Other words ${i + 1}: ${x}`),
+      )
   // Two files of one name, or two equal answers, can have the same thing wrong.
   return [...new Set(out)]
 }

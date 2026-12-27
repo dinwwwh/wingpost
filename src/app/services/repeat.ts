@@ -70,6 +70,8 @@ export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
   auditPost(inst, null, 'post.story', get(inst, postId))
 }
 
+const NEVER = { repeat: null, repeatUntil: null, repeatTexts: null }
+
 /** When a post that repeats goes out again on these channels: its next time still to come, if any. */
 function againAt(inst: Instance, p: PostRow, on: string[]) {
   const t = inst.now()
@@ -128,10 +130,15 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
   if (!on.length) return
   if (!at) {
     // Its last day came: it was out for the last time.
-    inst.db.update(posts).set({ repeat: null, repeatUntil: null }).where(eq(posts.id, id)).run()
+    inst.db
+      .update(posts)
+      .set({ ...NEVER })
+      .where(eq(posts.id, id))
+      .run()
     return
   }
   const files = inst.db.select().from(postMedia).where(eq(postMedia.postId, id)).all()
+  const [text, ...rest] = [...(p.repeatTexts ?? []), p.text]
   const postId = newId()
   inst.db.transaction((tx) => {
     tx.insert(posts)
@@ -139,6 +146,8 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
         ...p,
         id: postId,
         status: 'scheduled',
+        text,
+        repeatTexts: rest.length ? rest : null,
         repeat,
         repeatFrom: null,
         sharedAt: null,
@@ -167,7 +176,7 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
         .run()
     // A change saved in a composer opened before is refused: it would make this one repeat too.
     tx.update(posts)
-      .set({ repeat: null, repeatUntil: null, updatedAt: t })
+      .set({ ...NEVER, updatedAt: t })
       .where(eq(posts.id, id))
       .run()
     queuePublish(inst, postId, at)

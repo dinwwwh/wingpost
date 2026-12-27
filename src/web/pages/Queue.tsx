@@ -487,6 +487,7 @@ export function Queue() {
                           <span>
                             {repeatText(p.repeat)}
                             {p.repeatUntil && ` until ${dayInText(p.repeatUntil, tz)}`}
+                            {p.repeatTexts && `, ${p.repeatTexts.length + 1} wordings in turn`}
                           </span>
                         )}
                         {!p.story && parted(p) > 1 && <span>Thread of {parted(p)}</span>}
