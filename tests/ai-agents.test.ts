@@ -978,9 +978,20 @@ test('an agent asked to publish a scheduled post now does so, and the numbers it
   const again = await call(writer, 'publish_now', { id })
   expect(again.content[0].text).toBe('This post is published: it cannot be sent again.')
 
-  const { days } = (await call(writer, 'get_analytics', { days: 30 })).structuredContent
+  const { days, when, heat, kpis } = (await call(writer, 'get_analytics', { days: 30 }))
+    .structuredContent
   expect(days.length).toBeLessThan(5)
   expect(days.filter((d: any) => !d.impressions && !d.engagements)).toEqual([])
+  // When posts went out is said in words, not as a map to count rows and columns in.
+  expect(when.went_out).toContainEqual({
+    day: expect.any(String),
+    hours: expect.stringMatching(/^\d+–\d+$/),
+    posts: expect.any(Number),
+    typical_engagements: expect.any(Number),
+  })
+  const inAll = when.went_out.reduce((n: number, x: any) => n + x.posts, 0)
+  expect(inAll).toBe(kpis.current.posts)
+  expect(heat).toBeUndefined()
 })
 
 test('an agent asked to hold a scheduled post back makes it a draft again', async () => {

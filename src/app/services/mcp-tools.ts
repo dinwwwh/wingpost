@@ -934,8 +934,21 @@ const ALL: Tool[] = [
       if (a.post_id) return analytics.ofPost(inst, a.post_id)
       if (a.channel) channels.row(inst, a.channel) // an unknown id says so, not all zeros
       const r = await analytics.report(inst, { days: a.days ?? 30, channel: a.channel })
+      const { dows, blocks, cells, posts: sent, best } = r.heat
       return {
         ...r,
+        // By when posts went out, in words. The map is for looking at: rows of numbers, mostly zeros.
+        heat: undefined,
+        when: {
+          best_hours: best,
+          went_out: dows.flatMap((day, d) =>
+            blocks.flatMap((hours, h) =>
+              sent[d][h]
+                ? [{ day, hours, posts: sent[d][h], typical_engagements: cells[d][h] }]
+                : [],
+            ),
+          ),
+        },
         // A day without a post is a row of zeros: only a chart needs it.
         days: r.days.filter((d) => d.impressions || d.engagements),
         followers: r.followers.map(({ days: _, ...f }) => f),
