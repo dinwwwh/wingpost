@@ -210,7 +210,10 @@ export function PostOptions({
 }) {
   const body = (id: Option['id']): React.ReactNode => {
     switch (id) {
-      case 'fc':
+      case 'fc': {
+        const under = channels.filter((c) => c.firstComment && !c.byHand)
+        const hand = channels.filter((c) => c.byHand)
+        const no = channels.filter((c) => !c.firstComment)
         return (
           <>
             <label className="sr" htmlFor="cm-fc">
@@ -227,12 +230,15 @@ export function PostOptions({
               />
             </div>
             <p className="muted small">
-              {channels.some((c) => c.firstComment && !c.byHand)
-                ? 'Goes under the post as soon as it is out.'
-                : 'Is there to copy when it is time to post.'}
+              {under.length > 0 && `Goes under the post on ${names(under)} as soon as it is out. `}
+              {hand.length > 0 &&
+                `On ${names(hand)}, it is there to copy when it is time to post. `}
+              {no.length > 0 &&
+                `${names(no)} ${no.length > 1 ? 'take' : 'takes'} no first comment.`}
             </p>
           </>
         )
+      }
       case 'poll': {
         const polls = channels.filter((c) => c.poll)
         // Those that show the question on its own, and those that end a poll when they like.

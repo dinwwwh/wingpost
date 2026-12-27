@@ -404,6 +404,7 @@ describe('the composer', () => {
   test('a first comment switched off stays off after closing by accident, and an emptied channel list lists no problems', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)
+    await connectTelegram(c)
     await c.ok('settings.finishSetup')
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'full', 'Desk')
@@ -424,6 +425,15 @@ describe('the composer', () => {
     await addFc.press('Enter')
     await page.waitForFunction(() => document.activeElement?.id === 'cm-fc')
     await page.keyboard.type('Link: https://example.com')
+    // It says where the comment goes, and where there is none.
+    await dialog.getByRole('button', { name: 'Telegram', exact: true }).click()
+    await see(
+      dialog.getByText(
+        'Goes under the post on X as soon as it is out. Telegram takes no first comment.',
+      ),
+    )
+    await only('X')
+    await c.ok('channels.remove', { id: 'telegram' })
     // Only the post scrolls: a screen reader going to a label below never moves the buttons away.
     await page.setViewportSize({ width: 1000, height: 500 })
     expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)

@@ -317,7 +317,7 @@ describe('a place apps cannot post to', () => {
     await see(due, 'First comment: The recipe: https://example.com/bread')
     await due.getByRole('button', { name: 'Copy the comment' }).click()
     await see(due.getByRole('button', { name: 'Copied' }))
-    await see(page.getByText('Is there to copy when it is time to post.'))
+    await see(page.getByText('On TikTok, it is there to copy when it is time to post.'))
     await shot(page, 'by-hand-comment')
     await due.getByRole('button', { name: 'I posted it' }).click()
     await gone(due)
