@@ -1173,6 +1173,24 @@ describe('publishing a post', () => {
     }
   })
 
+  test('a video that broke off on its way to Facebook is not taken for published', async () => {
+    const m = await addFile(c, mp4(5), 'broken-off.mp4')
+    up.state.fbVideoStatus = { video_status: 'upload_failed' }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['facebook'],
+        text: 'Never arrived',
+        media: [{ id: m.id }],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).toBe('Facebook lost broken-off.mp4 on the way. Try again.')
+      await c.ok('posts.remove', { id: p.id })
+    } finally {
+      up.state.fbVideoStatus = { video_status: 'ready' }
+    }
+  })
+
   test('two posts with four big photos each do not run a small server out of memory', async () => {
     await connectMastodon(c)
     // Noise, so each is 18 MB as a PNG: too big for these channels, which get smaller JPEGs.

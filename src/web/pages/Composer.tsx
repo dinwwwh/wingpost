@@ -58,6 +58,7 @@ import {
   toast,
   toastError,
   toastUndo,
+  useOneAtATime,
   useUndo,
   wait,
   Waiting,
@@ -203,7 +204,7 @@ function Editor({
   // still works.
   const sel = chosen.filter((id) => chans.some((c) => c.id === id))
   // The post as opened: a save says which version it changes, and unsent words belong to it.
-  const [opened] = React.useState(post)
+  const [opened, setOpened] = React.useState(post)
   // Sent with each save: a save sent again after a lost answer changes the post it made.
   const [saveKey] = React.useState(() => restored?.key ?? newKey())
   // Kept with the words only once a save was sent: a tab duplicated before then (which copies
@@ -664,6 +665,20 @@ function Editor({
     if (await act(does, said)) onClose()
     else setBusy(false)
   }
+  const many = post?.filesWere === 'photos'
+  const [bringing, bring] = useOneAtATime()
+  /** Its files, back from the channel: Duplicate then takes them along. */
+  const bringFiles = async () => {
+    try {
+      const r = await api.posts.bringFiles({ id: post!.id })
+      setOpened(r.post)
+      setMedia(r.post.media)
+      toast(r.missing ? 'Not all of them could be copied' : 'Copied')
+      void refresh()
+    } catch (e) {
+      toastError(e)
+    }
+  }
   const retry = () =>
     edited
       ? save('now')
@@ -1066,19 +1081,26 @@ function Editor({
                   [pvWords, ...pvGets.thread, o.fc].flatMap((t) => firstLink(t ?? '') ?? []),
                 ),
               ].map((l) => <NoPage key={l} link={l} />)}
-            {post?.outside && (
+            {post && (post.outside || post.filesWere) && (
               <p className="muted small">
-                Made outside Wingpost
-                {post.filesWere &&
-                  `, so its ${post.filesWere === 'photos' ? 'photos are' : `${post.filesWere} is`} only on the channel`}
-                .
-              </p>
-            )}
-            {post?.filesWere && !post.outside && !post.media.length && (
-              <p className="muted small">
-                {post.filesWere === 'photos'
-                  ? 'Its photos were deleted here. They are still on the channel.'
-                  : `Its ${post.filesWere} was deleted here. It is still on the channel.`}
+                {post.outside && 'Made outside Wingpost. '}
+                {post.filesWere && !media.length && (
+                  <>
+                    {post.outside
+                      ? `Its ${post.filesWere} ${many ? 'are' : 'is'} only on the channel. `
+                      : `Its ${post.filesWere} ${many ? 'were' : 'was'} deleted here. ${many ? 'They are' : 'It is'} still on the channel. `}
+                    {canDraft && selC.some((c) => c.filesOn) && !post.story && (
+                      <button
+                        type="button"
+                        className="link"
+                        disabled={bringing}
+                        onClick={() => bring(bringFiles)}
+                      >
+                        Copy {many ? 'them' : 'it'} here
+                      </button>
+                    )}
+                  </>
+                )}
               </p>
             )}
             {quoted && (

@@ -161,6 +161,8 @@ async function processed(ctx: PlatformCtx, id: string, file: string): Promise<st
     post = v?.post_id ?? post
     const phases = [v?.status?.uploading_phase, v?.status?.processing_phase]
     const state = v?.status?.video_status
+    if (state === 'upload_failed')
+      throw new ApiError(`Facebook lost ${file} on the way. Try again.`, 400)
     if (state === 'error' || phases.some((p) => p?.status === 'error')) {
       const why = phases.flatMap((p) => [p?.error, ...(p?.errors ?? [])]).find((e) => e?.message)
       throw new ApiError(

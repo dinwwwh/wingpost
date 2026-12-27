@@ -10,6 +10,7 @@ import {
   connectTelegram,
   connectThreads,
   connectZernio,
+  PNG,
   type Server,
   serverDb,
   signIn,
@@ -81,6 +82,36 @@ describe('posts made outside Wingpost', () => {
     expect(await byText('By a friend')).toBeUndefined()
     // Asked again, it adds only what is new.
     expect(await bring('bluesky')).toBe(0)
+  })
+
+  test('photos deleted here come back from the channel, each on its post of the thread', async () => {
+    const media = [
+      { id: (await uploadPng(c, 'one.png')).id },
+      { id: (await uploadPng(c, 'two.png')).id, part: 1 },
+    ]
+    const { id } = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'A walk',
+      thread: ['And back'],
+      media,
+      action: 'now',
+    })
+    await waitForPost(c, id, 'published')
+    const embed = { images: [{ alt: 'A red dot', image: { ref: { $link: 'blob1' } } }] }
+    up.state.listed['/xrpc/app.bsky.feed.getPosts'] = { posts: [{ record: { embed } }] }
+    for (const m of media) await c.ok('media.remove', { id: m.id })
+    up.state.listed['/xrpc/com.atproto.sync.getBlob'] = 'gone'
+    expect(await c.err('posts.bringFiles', { id })).toContain('They could not be copied.')
+    up.state.listed['/xrpc/com.atproto.sync.getBlob'] = PNG
+    const all = await Promise.all([1, 2].map(() => c.ok('posts.bringFiles', { id })))
+    expect(all.map((r) => r.missing)).toEqual([false, false])
+    const post = await c.ok('posts.get', { id })
+    expect(post.media.map((m: any) => [m.part, m.alt])).toEqual([
+      [0, 'A red dot'],
+      [1, 'A red dot'],
+    ])
+    const said = (await c.ok<any[]>('audit.list', {})).map((a): string => a.summary)
+    expect(said.filter((x) => x === 'Copied the photos or video of “A walk” here')).toHaveLength(1)
   })
 
   test('Mastodon: messages to some people are left out', async () => {
@@ -301,8 +332,19 @@ test('Analytics adds my earlier posts at the press of a button, and counts them'
   await see(page.locator('.toast').first(), 'Nothing new: every post is here already')
   // The post itself says where it was made.
   await page.getByRole('button', { name: 'By hand 1' }).click()
-  await see(page.locator('.cm'), 'Made outside Wingpost, so its photo is only on the channel.')
+  await see(page.locator('.cm'), 'Made outside Wingpost. Its photo is only on the channel.')
   await shot(page, 'bring-in-post')
+  // Duplicate takes its photo along, once it is here.
+  const embed = { images: [{ alt: 'A red dot', image: { ref: { $link: 'blob1' } } }] }
+  up.state.listed['/xrpc/app.bsky.feed.getPosts'] = { posts: [{ record: { embed } }] }
+  up.state.listed['/xrpc/com.atproto.sync.getBlob'] = PNG
+  await page.getByRole('button', { name: 'Copy it here' }).click()
+  await see(page.locator('.cm .thumb'))
+  await see(page.locator('.cm').getByText('Made outside Wingpost.', { exact: true }))
+  await shot(page, 'bring-in-photo')
+  await page.getByRole('button', { name: 'Duplicate' }).click()
+  await see(page.locator('.toast'), 'A copy of the post, as a new post')
+  await see(page.locator('.cm .thumb'))
   await page.keyboard.press('Escape')
   await gone(page.locator('.cm'))
   await page.close()

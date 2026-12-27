@@ -3,13 +3,19 @@ import { and, eq, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
-import { UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { openPublic } from '../../core/public-fetch'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import type { OnAccount } from '../platforms/types'
-import { posts, postTargets } from '../schema'
+import { cut, MAX_UPLOAD } from '../platforms/count'
+import type { FileThere, OnAccount } from '../platforms/types'
+import { postMedia, posts, postTargets } from '../schema'
+import { called, wordsOf } from './audit'
 import * as channels from './channels'
+import { upload } from './media'
+import { get } from './post-list'
+import { oneLine } from './settings'
 
 /** The same words on another channel this soon before or after are one post. */
 const TOGETHER_MS = 3600_000
@@ -111,4 +117,72 @@ function add(inst: Instance, channelId: string, accountId: string | null, x: OnA
       publishedAt: x.at,
     })
     .run()
+}
+
+/** Brings the files of a post on a channel into the library. `missing`: not all could be. */
+export async function copyFiles(inst: Instance, channel: string, id: string, name: string) {
+  const media: { id: string }[] = []
+  let there: FileThere[] = []
+  let missing = false
+  try {
+    const p = platform(channels.row(inst, channel).platform)
+    there = await p.filesOn!(channels.ctxFor(inst, channel), id)
+  } catch (e) {
+    inst.log.warn(`no files of ${id} on ${channel}`, errMsg(e))
+    missing = true
+  }
+  for (const [i, { url, alt }] of there.entries())
+    try {
+      if (!url) throw new Error('Its address is not given out.')
+      const file = await openPublic(inst, url, MAX_UPLOAD)
+      const own = there.length > 1 ? `${name} ${i + 1}` : name
+      media.push({ id: (await upload(inst, null, file, own, alt)).id })
+    } catch (e) {
+      inst.log.warn(`a file of ${id} on ${channel}`, errMsg(e))
+      missing = true
+    }
+  return { media, missing }
+}
+
+/** Gives a post that is out its photos or video back, from a channel it is on: for one like it. */
+export async function bringFiles(inst: Instance, actor: Actor, id: string) {
+  const post = get(inst, id)
+  if (post.media.length) return { post, missing: false }
+  const files: { mediaId: string; part: number }[] = []
+  let missing = false
+  const on = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
+  for (const t of on) {
+    const c = channels.find(inst, t.channelId)
+    if (!c || c.accountId !== t.accountId || t.status !== 'published' || !t.remoteId) continue
+    const p = platform(c.platform)
+    if (!p.filesOn) continue
+    const name = cut(oneLine(wordsOf(inst, post)), 60) || channels.nameOf(inst, c.id)
+    missing = false
+    // A thread's posts each have their own.
+    const parts = (p.threads === 'replies' && t.remoteParts) || [t.remoteId]
+    for (const [part, x] of parts.entries()) {
+      const got = await copyFiles(inst, c.id, x, name)
+      files.push(...got.media.map((m) => ({ mediaId: m.id, part })))
+      missing ||= got.missing
+    }
+    if (files.length) break
+  }
+  if (!files.length)
+    throw new UserError(
+      'They could not be copied. Download them there, then add them to the new post.',
+    )
+  inst.db.transaction((tx) => {
+    // Pressed on two devices: once.
+    if (get(inst, id).media.length) return
+    tx.insert(postMedia)
+      .values(files.map((f, position) => ({ ...f, postId: id, position })))
+      .run()
+    inst.audit.add(
+      actor,
+      'post.files',
+      `Copied the photos or video of ${called(inst, post)} here`,
+      id,
+    )
+  })
+  return { post: get(inst, id), missing }
 }
