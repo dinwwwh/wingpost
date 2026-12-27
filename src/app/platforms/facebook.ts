@@ -264,6 +264,9 @@ async function readLink(ctx: PlatformCtx, text: string): Promise<string | undefi
   return id
 }
 
+/** Lets an app like comments on Instagram, since April 2026. */
+export const LIKES = 'instagram_manage_engagement'
+
 /** Where to sign in with Facebook, asking for `ctx.scopes`. */
 export async function facebookAuthorize(ctx: PlatformCtx, redirectUri: string, state: string) {
   if (!ctx.keys.appId) throw new SetupError('Add the App ID first')
@@ -273,7 +276,8 @@ export async function facebookAuthorize(ctx: PlatformCtx, redirectUri: string, s
   u.searchParams.set('state', state)
   const config = configOf(ctx)
   if (config) u.searchParams.set('config_id', config)
-  else u.searchParams.set('scope', ctx.scopes.join(','))
+  // An app from before configurations may lack the one for likes, and then could not sign in at all.
+  else u.searchParams.set('scope', ctx.scopes.filter((x) => x !== LIKES).join(','))
   u.searchParams.set('response_type', 'code')
   return u.toString()
 }

@@ -5,9 +5,12 @@ import { browser, errors, login, openBrowser, s, see, shot, T, track, up } from 
 import {
   type Client,
   connectAll,
+  connectInstagramFb,
   connectMastodon,
   connectZernio,
   signIn,
+  signInOn,
+  uploadPng,
   waitForPost,
 } from './harness'
 
@@ -98,6 +101,63 @@ describe('like a comment', () => {
       '/api/v1/statuses/s1/favourite',
       '/api/v1/statuses/s1/unfavourite',
     ])
+  })
+
+  test('on Instagram, once your configuration has the permission for it', async () => {
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    await connectInstagramFb(c)
+    // Without a configuration, a permission the app may lack is not asked for: Meta refuses all then.
+    const { url } = await c.ok('channels.connect', { id: 'instagram-fb' })
+    expect(new URL(url).searchParams.get('scope')).toContain('instagram_basic')
+    expect(url).not.toContain('instagram_manage_engagement')
+    const media = [{ id: (await uploadPng(c, 'bread.png')).id }]
+    const p = await c.ok('posts.save', {
+      channels: ['instagram-fb'],
+      text: 'Bread',
+      media,
+      action: 'now',
+    })
+    const post = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    up.state.igComments[post] = [
+      {
+        id: 'igl1',
+        text: 'Yum',
+        timestamp: now(),
+        from: { id: '8', username: 'gina' },
+        username: 'gina',
+      },
+    ]
+    const [{ id }] = (await from('gina')).messages
+    expect(await c.err('inbox.like', { id, on: true })).toBe(
+      '400 To like comments, add the permission instagram_manage_engagement to your Meta app and its configuration, then reconnect Instagram.',
+    )
+
+    up.state.metaToken = {
+      type: 'SYSTEM_USER',
+      expires_at: 0,
+      scopes: [
+        'instagram_basic',
+        'instagram_content_publish',
+        'instagram_manage_comments',
+        'instagram_manage_engagement',
+      ],
+    }
+    up.state.metaShared = ['99']
+    await c.ok('channels.saveKeys', {
+      id: 'instagram-fb',
+      keys: { appId: '123', appSecret: 'sec', configId: '777000' },
+    })
+    await signInOn(c, 'instagram-fb')
+    up.clear()
+    await c.ok('inbox.like', { id, on: true })
+    await c.ok('inbox.like', { id, on: false })
+    const sent = up.find((x) => x.path.endsWith('/99/likes'))
+    expect(sent.map((x) => [x.method, x.body?.comment_id ?? x.query.comment_id])).toEqual([
+      ['POST', 'igl1'],
+      ['DELETE', 'igl1'],
+    ])
+    Object.assign(up.state, { metaToken: undefined, metaShared: [] })
+    await c.ok('channels.remove', { id: 'instagram-fb' })
   })
 
   test('through Zernio, a comment is liked there', async () => {

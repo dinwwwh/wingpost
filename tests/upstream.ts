@@ -1005,6 +1005,7 @@ export function startUpstream() {
                 400,
               )
         if (p.endsWith('/99') && req.method === 'GET') return json(IG_ON_PAGE)
+        if (p.endsWith('/99/likes')) return json({ success: true })
         if (/\/9[89]\/media$/.test(p) && req.method === 'POST') {
           state.igFbContainers.push(body)
           return json({ id: `igc${++seq}` })

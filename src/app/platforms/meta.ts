@@ -324,7 +324,7 @@ export function metaApi(o: {
     return next
   }
 
-  /** GET with `params` in the URL, or POST with them as a form. */
+  /** `params` go in the URL, or as a form with POST. */
   async function api(
     ctx: PlatformCtx,
     path: string,
@@ -335,7 +335,7 @@ export function metaApi(o: {
     const t = await fresh(ctx)
     const url = new URL(`${o.api}/${path}`)
     const set = Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined)
-    if (method === 'GET') for (const [k, v] of set) url.searchParams.set(k, v)
+    if (method !== 'POST') for (const [k, v] of set) url.searchParams.set(k, v)
     // The token goes in a header, never in the URL, where proxies and logs would keep it.
     const res = await ctx.fetch(url, {
       method,
