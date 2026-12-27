@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
+  connectAll,
   connectYouTube,
   FILM,
   mp4,
@@ -387,5 +388,76 @@ describe('YouTube', () => {
     expect(draft).toMatchObject({ visibility: 'private', playlist: 'Bread' })
     await page.close()
     expect(errors).toEqual([])
+  })
+
+  test('Quote on a video starts a post for your other channels, which waits for its link', async () => {
+    await connectAll(c)
+    const at = new Date(Date.now() + 86400_000)
+    const plan = { action: 'schedule', scheduledAt: at }
+    const video = await save({ text: 'Rye bread', media: [{ id: await film() }], ...plan })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(`${s.base}?post=${video.id}`)
+    await page.getByRole('button', { name: 'Quote', exact: true }).click()
+    const note = page.locator('.cm').getByText('Each channel gets its own link')
+    await see(note, 'It is not on X, Facebook, and Bluesky, so its link on YouTube goes there.')
+    await page.keyboard.type('A new video!')
+    // This video has no picture, so the card is only its words.
+    await see(page.locator('.cm .pvc'), 'Rye bread')
+    await gone(page.locator('.cm .pvc img'))
+    await shot(page, 'quote-a-video')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await gone(page.locator('.cm'))
+    const quote = await until(async () =>
+      (await c.ok('posts.list', { status: ['draft'] })).find((x: any) =>
+        x.text.startsWith('A new'),
+      ),
+    )
+    expect(quote.channels.toSorted()).toEqual(['bluesky', 'facebook', 'x'])
+    const early = { ...quote, media: [], ...plan, scheduledAt: new Date(+at - 60_000) }
+    expect((await c.ok('posts.check', early)).problems).toEqual([
+      'The post you quote will not be out on YouTube by then. Publish it first, or take its link out.',
+    ])
+    // At the same time as the video, which takes a while to upload.
+    await c.ok('posts.save', { ...quote, media: [], ...plan })
+    const db = serverDb(s)
+    db.run("UPDATE posts SET status = 'publishing', scheduled_at = ? WHERE id = ?", [
+      Date.now(),
+      video.id,
+    ])
+    db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [Date.now(), quote.id])
+    const go = (id: string) =>
+      db.run("UPDATE jobs SET run_at = ? WHERE status = 'pending' AND payload LIKE ?", [
+        Date.now(),
+        `%${id}%`,
+      ])
+    go(quote.id)
+    await until(
+      async () =>
+        (await c.ok('posts.get', { id: quote.id })).failReason ===
+        'Waiting for the post it quotes, which is going out now.',
+    )
+    go(video.id)
+    const link = (await waitForPost(c, video.id, 'published')).targets[0].remoteUrl
+    expect(link).toContain('youtube.com/')
+    await page.goto(`${s.base}?post=${quote.id}`)
+    await until(async () => (await page.locator('.pv').innerText()).includes('youtube.com/'))
+    go(quote.id)
+    const out = await waitForPost(c, quote.id, 'published')
+    const words = `A new video!\n\n${link}`
+    expect(out.overrides).toEqual({ x: words, facebook: words, bluesky: words })
+
+    // After half an hour it stops waiting, and says why.
+    const stuck = await save({ text: 'Stuck', media: [{ id: await film() }], ...plan })
+    const text = `See ${s.base}?post=${stuck.id}`
+    const late = await c.ok('posts.save', { channels: ['x'], text, ...plan })
+    const ago = Date.now() - 31 * 60_000
+    db.run("UPDATE posts SET status = 'publishing', scheduled_at = ? WHERE id = ?", [ago, stuck.id])
+    db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [ago, late.id])
+    go(late.id)
+    expect((await waitForPost(c, late.id, 'failed')).failReason).toContain(
+      'The post it quotes is not out on YouTube.',
+    )
+    await page.close()
   })
 })

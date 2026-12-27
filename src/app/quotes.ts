@@ -27,12 +27,18 @@ export function withQuotes(
 /** What a post says in a list or a message: without the long link of a post it quotes. */
 export const unquoted = (text: string) => withQuotes(text, () => null) || text
 
-/** Where a quoted post went for a channel: on it, else on another account of the same platform. */
-export const sentFor = <T extends { channelId: string }>(
+/**
+ * Where a quoted post went for a channel: on it, else on another account of the same platform. Else
+ * to YouTube: people anywhere can watch a video there. `look`: the platform of a channel.
+ */
+export function sentFor<T extends { channelId: string }>(
   channelId: string,
   targets: T[],
-  alike: (id: string) => boolean,
-) => targets.find((t) => t.channelId === channelId) ?? targets.find((t) => alike(t.channelId))
+  look: (id: string) => string | undefined,
+) {
+  const on = (x: string | undefined) => x && targets.find((t) => look(t.channelId) === x)
+  return targets.find((t) => t.channelId === channelId) ?? (on(look(channelId)) || on('youtube'))
+}
 
 /** How a post that links to `quoted` looks on a channel, before it goes out there. */
 export function quoteOn(
@@ -42,15 +48,19 @@ export function quoteOn(
     id: string
     targets: { channelId: string; status: string; remoteUrl: string | null; takedown: unknown }[]
   },
-  alike: (id: string) => boolean,
+  look: (id: string) => string | undefined,
 ) {
-  const t = sentFor(channelId, quoted.targets, alike)
+  const t = sentFor(channelId, quoted.targets, look)
+  /** It is not there, and gets the link of the video on YouTube. */
+  const video = !!t && look(t.channelId) === 'youtube' && look(channelId) !== 'youtube'
   /** Null when it has none there, undefined when it is not out yet. */
   const link = !t || t.takedown ? null : t.status === 'published' ? t.remoteUrl : undefined
   return {
     link,
+    video,
     // Not out yet, its link is not known: the post itself shows below the words.
     words: withQuotes(words, (id) => (id === quoted.id ? (link ?? null) : undefined)),
-    shows: link !== null && quotedIn(words).includes(quoted.id),
+    // A link to a video has its own card, once it is known.
+    shows: (video ? link === undefined : link !== null) && quotedIn(words).includes(quoted.id),
   }
 }

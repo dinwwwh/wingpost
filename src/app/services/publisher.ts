@@ -15,12 +15,15 @@ import { lookLater } from './look-again'
 import { itemName } from './lost'
 import { onceOut } from './once-out'
 import { counts, get as getPost, mediaOf, missed, overdue } from './post-list'
-import { missingFile, row as postRow } from './post-rules'
+import { missingFile, quoting, row as postRow } from './post-rules'
 import { notify } from './push'
 import { repeatFailed, repeatLater, storyFollows } from './repeat'
 import { causeOf, type Run, sendTo, unsure, when } from './send'
 import { queuePaused } from './settings'
 import { isLive } from './takedown'
+
+type Post = typeof posts.$inferSelect
+type Target = typeof postTargets.$inferSelect
 
 // Posts being published right now: a safety net so two jobs for one post can never send it twice.
 const busy = new WeakMap<Instance, Set<string>>()
@@ -35,8 +38,8 @@ const PAGE_LOOK_MS = 2 * 60_000
  */
 async function pageToCome(
   inst: Instance,
-  post: typeof posts.$inferSelect,
-  targets: (typeof postTargets.$inferSelect)[],
+  post: Post,
+  targets: Target[],
   job: JobRow,
 ): Promise<{ wait: string; until: Date } | undefined> {
   const until = shift(post.scheduledAt ?? job.runAt, PAGE_WAIT_MS)
@@ -66,6 +69,24 @@ export async function publishPost(inst: Instance, postId: string, job: JobRow) {
   } finally {
     mine.delete(postId)
   }
+}
+
+/** How long a post waits for one it quotes that is going out (a video can take a while to upload). */
+const QUOTE_WAIT_MS = 30 * 60_000
+const QUOTE_LOOK_MS = 3 * 60_000
+
+/** True while a channel needs the link of a post that is going out right now. */
+function quoteToCome(inst: Instance, post: Post, targets: Target[], job: JobRow) {
+  const now = inst.now()
+  if (post.story || now >= shift(post.scheduledAt ?? job.runAt, QUOTE_WAIT_MS)) return false
+  return targets.some((tg) => {
+    const text = tg.textOverride ?? post.text
+    return (
+      tg.status === 'pending' &&
+      quoting(inst, tg.channelId, text, new Date(0)).late &&
+      !quoting(inst, tg.channelId, text, now).late
+    )
+  })
 }
 
 async function publishOnce(inst: Instance, postId: string, job: JobRow) {
@@ -110,6 +131,15 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     .where(eq(posts.id, postId))
     .run()
 
+  if (quoteToCome(inst, post, targets, job)) {
+    const why = 'Waiting for the post it quotes, which is going out now.'
+    inst.db
+      .update(posts)
+      .set({ status: 'scheduled', failReason: why })
+      .where(eq(posts.id, postId))
+      .run()
+    throw new RetryLater(why, QUOTE_LOOK_MS)
+  }
   const toCome = await pageToCome(inst, post, targets, job)
   if (toCome) {
     const why = `${toCome.wait} The post goes out at ${when(inst, toCome.until)} at the latest.`

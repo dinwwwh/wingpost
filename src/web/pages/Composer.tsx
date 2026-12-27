@@ -816,10 +816,14 @@ function Editor({
     enabled: !!quotes && !out,
     retry: false,
   }).data
+  // A video on YouTube quotes nothing: a quote of one is for the other channels.
+  const quoters = usable.filter((c) => c.look !== 'youtube').map((c) => c.id)
+  const on = (id: string) => !!post?.channels.includes(id)
   const looks = (id: string) => state.channels.find((c) => c.id === id)?.look
-  const quoting = (c: { id: string; look: string }, words: string) =>
-    quoted && quoteOn(c.id, words, quoted, (id) => looks(id) === c.look)
+  const quoting = (c: { id: string }, words: string) =>
+    quoted && quoteOn(c.id, words, quoted, looks)
   const unlinked = selC.filter((c) => quoting(c, '')?.link === null)
+  const toVideo = selC.filter((c) => quoting(c, '')?.video)
   const pvWords = pvC ? (newWords?.[pvC.id] ?? ov[pvC.id] ?? text) : ''
   const pvQuote = pvC && quoting(pvC, pvWords)
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
@@ -1158,6 +1162,8 @@ function Editor({
             {quoted && (
               <p className="muted small">
                 Each channel gets its own link to your post “{cut(postText(quoted), 40)}”.
+                {toVideo.length > 0 &&
+                  ` It is not on ${names(toVideo)}, so its link on YouTube goes there.`}
                 {unlinked.length > 0 &&
                   ` It is not on ${names(unlinked)}, so the link is left out there.`}
               </p>
@@ -1689,7 +1695,7 @@ function Editor({
             onClick={() =>
               compose({
                 quote: post.id,
-                channels: post.channels,
+                channels: quoters.some(on) ? quoters.filter(on) : quoters,
                 // The day after that one, when it is not out yet.
                 date: z0 && !out ? addDays(z0.date, 1) : undefined,
               })
