@@ -518,16 +518,31 @@ describe('what you post on a channel yourself', () => {
           caption: 'Our price list',
           document: { file_id: 'p', mime_type: 'application/pdf' },
         }),
-        post(16, { text: 'Goes out' }),
+        post(16, {
+          rich_message: {
+            blocks: [
+              { type: 'heading', text: 'Opening hours', size: 1 },
+              { type: 'paragraph', text: ['From ', { type: 'bold', text: 'nine' }, ' on.'] },
+              { type: 'table', cells: [] },
+            ],
+          },
+        }),
+        post(17, { text: 'Goes out' }),
       )
+      // Five at a time: the sixth comes with the next look.
+      await look()
+      expect(await drafts()).toHaveLength(5)
       await look()
       const got = Object.fromEntries((await drafts()).map((p) => [p.text, p]))
-      expect(Object.keys(got)).toHaveLength(4)
+      expect(Object.keys(got)).toHaveLength(5)
       expect(got['The whole talk'].note).toContain('Add what is missing: https://t.me/mychannel/12')
       expect(got['Who did it']).toMatchObject({ warning: 'Spoiler', media: [{}] })
       expect(got['Tea or coffee?'].poll).toEqual({ options: ['Tea', 'Coffee'], days: 7 })
       expect(got['Our price list'].note).toBe(
         'Its file is not in this copy. See https://t.me/mychannel/15',
+      )
+      expect(got['Opening hours\n\nFrom nine on.'].note).toContain(
+        'Its layout is not in this copy.',
       )
       const sent = (await c.ok('posts.list', {})).find((p: any) => p.text === 'Goes out')
       await waitForPost(c, sent.id, 'published')

@@ -99,6 +99,11 @@ const linkOf = (m: any) =>
 
 /** Its words, with the address of each linked word after it: other platforms show plain text. */
 function plain(m: any): string {
+  if (m.rich_message)
+    return m.rich_message.blocks
+      .map((b: any) => rich(b.text))
+      .filter(Boolean)
+      .join('\n\n')
   let text: string = m.text ?? m.caption ?? ''
   for (const e of (m.entities ?? m.caption_entities ?? []).toReversed()) {
     if (e.type !== 'text_link') continue
@@ -109,6 +114,10 @@ function plain(m: any): string {
   }
   return text
 }
+
+/** The words of a post laid out with headings, lists or tables: of its paragraphs and headings only. */
+const rich = (t: any): string =>
+  typeof t === 'string' ? t : Array.isArray(t) ? t.map(rich).join('') : t ? rich(t.text) : ''
 
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?|\/$/g, '')
 
@@ -147,7 +156,9 @@ function postOf(ctx: PlatformCtx, all: any[]): OnAccount {
     warning: covered ? 'Spoiler' : undefined,
     untold: all.some((x) => x.audio || x.voice || (x.document && !fileIn(x)))
       ? 'Its file'
-      : m.external_reply && 'The post it answers',
+      : m.rich_message
+        ? 'Its layout'
+        : m.external_reply && 'The post it answers',
     poll:
       poll &&
       pollOf(

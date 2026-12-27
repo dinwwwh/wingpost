@@ -186,7 +186,7 @@ export async function check(inst: Instance) {
     const pics =
       typeof got === 'string' || moved
         ? null
-        : await pictures(inst, feed, news(inst, feed, got.articles))
+        : await pictures(inst, feed, news(inst, feed, got.articles).now)
     inst.db.transaction(() => {
       // As it is now: it may have been removed while its feed was read.
       const now = all(inst)
@@ -222,7 +222,10 @@ const tellBad = (inst: Instance, f: Feed) =>
     tag: `feed-bad-${f.id}`,
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
 
-/** The articles not seen before, the newest first. */
+/**
+ * The articles not seen before, the newest first: those to write now, and those for a later check.
+ * Of a blog's only the newest count; what you posted on a channel all goes on, in order.
+ */
 function news(inst: Instance, f: Feed, articles: Article[]) {
   const seen = new Set(f.seen)
   const fresh = articles.filter((a) => {
@@ -232,7 +235,10 @@ function news(inst: Instance, f: Feed, articles: Article[]) {
   })
   const since = +inst.now() - NEWS_MS
   // One without a date may be news.
-  return fresh.filter((a) => !a.at || a.at > since).slice(0, AT_ONCE)
+  const all = fresh.filter((a) => !a.at || a.at > since)
+  return f.from
+    ? { now: all.slice(-AT_ONCE), later: all.slice(0, -AT_ONCE) }
+    : { now: all.slice(0, AT_ONCE), later: [] }
 }
 
 /**
@@ -273,7 +279,8 @@ async function copies(inst: Instance, from: string, a: Article, of: OnAccount[])
 
 /** Makes posts of a feed's new articles, the oldest first, and remembers them as seen. */
 function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, Files> | null) {
-  for (const a of news(inst, f, articles).toReversed()) {
+  const { now, later } = news(inst, f, articles)
+  for (const a of now.toReversed()) {
     const { media, note: files } = pics?.get(a) ?? {}
     const note = [a.note, files].filter(Boolean).join('\n') || undefined
     // One from before a restore may have gone out since the backup was made: you decide.
@@ -295,8 +302,8 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     if (p.status === 'draft') drafted(inst, title, 'post', p.id)
   }
   // All that the feed has now, and what it had last: an article may drop out and come back.
-  const now = new Set(articles.flatMap(marks))
-  f.seen = [...now, ...f.seen.filter((m) => !now.has(m)).slice(0, 500)]
+  const seen = new Set(articles.filter((a) => !later.includes(a)).flatMap(marks))
+  f.seen = [...seen, ...f.seen.filter((m) => !seen.has(m)).slice(0, 500)]
 }
 
 /** Two marks of an article: its id (the title may be changed), and its words (the id may be). */
