@@ -94,6 +94,14 @@ describe('hide a comment', () => {
       hiddenReplies: ['two', 'three'].map((who) => bluesky(who, '').uri),
     })
 
+    // A list that is full says so: none of the others comes back into view.
+    gate().hiddenReplies = Array.from({ length: 300 }, (_, i) => `at://did:plc:x/post/${i}`)
+    const two = (await from('two')).messages[0].id
+    await c.ok('inbox.hide', { id: two, on: false })
+    expect(await c.err('inbox.hide', { id: two, on: true })).toBe(
+      '400 Bluesky hides at most 300 replies to a post.',
+    )
+
     // Under someone else's post it is theirs to hide.
     up.state.bskyNotifications = [bluesky('four', 'at://did:plc:ann/app.bsky.feed.post/9')]
     const four = (await from('four')).messages[0].id
@@ -117,7 +125,7 @@ describe('hide a comment', () => {
     expect([sent.path, sent.body]).toEqual(['/v1.0/straight/manage_reply', { hide: 'true' }])
     const { id } = (await from('dee')).messages[0]
     expect(await c.err('inbox.hide', { id, on: true })).toBe(
-      '400 Threads hides only a reply made straight to your post, with all the replies under it.',
+      '400 Threads hide failed (400): Unsupported request. Threads hides only replies made straight to your post, with all those under them.',
     )
     expect((await from('dee')).messages[0].hidden).toBe(false)
   })

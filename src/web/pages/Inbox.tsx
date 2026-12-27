@@ -17,7 +17,7 @@ import {
   when,
   withMention,
 } from '../lib'
-import { act, Find, Icon, Tile, useFocusNew, useOneAtATime, useSettled } from '../ui'
+import { act, ConfirmButton, Find, Icon, Tile, useFocusNew, useOneAtATime, useSettled } from '../ui'
 import { Thumb } from './Media'
 import { SavedTexts } from './SavedTexts'
 
@@ -459,6 +459,22 @@ export function Inbox() {
                           >
                             <Icon n="heart" size={13} /> {m.liked ? 'Liked' : 'Like'}
                           </button>
+                        )}
+                        {canWrite && th.canDelete && m.mine && (
+                          <ConfirmButton
+                            className="like"
+                            label="Delete this reply"
+                            onConfirm={() =>
+                              void oneLike(() =>
+                                act(
+                                  api.inbox.removeReply({ id: m.id }),
+                                  `Reply deleted on ${chName(th.channelId)}`,
+                                ),
+                              )
+                            }
+                          >
+                            Delete
+                          </ConfirmButton>
                         )}
                         {canWrite && th.canHide && !m.mine && (
                           <button

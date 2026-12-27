@@ -91,6 +91,11 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - See how your Instagram grid will look, and trade two posts' places.
 - A link shows your posts in Apple, Google or Outlook Calendar.
 
+**Answering**
+
+- Like a comment, or delete a reply you sent by mistake: on the platform too.
+- Replies you write often are one click away.
+
 **Looking back**
 
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.

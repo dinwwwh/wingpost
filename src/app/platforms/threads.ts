@@ -1,4 +1,4 @@
-import { errMsg, UserError } from '../../core/errors'
+import { errMsg } from '../../core/errors'
 import { cut, firstLink, THREADS_POST } from './count'
 import {
   insights,
@@ -313,7 +313,7 @@ export const threads: Platform = {
     await metaDelete(
       () => api(ctx, id, {}, 'DELETE', 'Threads delete'),
       () => api(ctx, id, { fields: 'id' }),
-      'Threads would not delete the post. Reconnect Threads, or delete it on Threads.',
+      'Threads would not delete it. Reconnect Threads, or delete it on Threads.',
     )
   },
 
@@ -367,10 +367,9 @@ export const threads: Platform = {
 
   hide: (ctx, { id }, on) =>
     api(ctx, `${id}/manage_reply`, { hide: String(on) }, 'POST', 'Threads hide').catch((e) => {
+      // Threads does not say so itself.
       if (e instanceof ApiError && e.status === 400)
-        throw new UserError(
-          'Threads hides only a reply made straight to your post, with all the replies under it.',
-        )
+        e.message = `${e.message.replace(/\.$/, '')}. Threads hides only replies made straight to your post, with all those under them.`
       throw e
     }),
 

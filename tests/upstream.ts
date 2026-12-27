@@ -1549,6 +1549,7 @@ export function startUpstream() {
           state.igPosts.unshift({ id, container: body.creation_id, at: Date.now() })
           return json({ id, ...(state.igNoCaption && { config_issue: 'CAPTION_NOT_ATTACHED' }) })
         }
+        if (/\/igc\d+$/.test(p) && req.method === 'DELETE') return json({ success: true })
         const comments = p.match(/^\/v26\.0\/(\w+)\/(comments|replies)$/)
         if (comments && req.method === 'POST') return json({ id: `igc${++seq}` })
         if (comments) {
@@ -2016,6 +2017,8 @@ export function startUpstream() {
         }
         if (/^\/comments\/[^/]+$/.test(z) && req.method === 'PATCH')
           return json({ id: decodeURIComponent(z.split('/')[2]), ...body })
+        if (/^\/comments\/[^/]+$/.test(z) && req.method === 'DELETE')
+          return json({ id: decodeURIComponent(z.split('/')[2]) })
         const reply = /^\/comments\/([^/]+)\/replies$/.exec(z)
         if (reply)
           return json({ id: `${decodeURIComponent(reply[1])}:r${++seq}`, isReply: true }, 201)

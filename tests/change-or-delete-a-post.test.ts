@@ -1287,7 +1287,7 @@ describe('deleting a published post', () => {
       const t = await failed()
       return t && t.error.includes('would not delete') && t
     })
-    expect(still.error).toContain('Facebook would not delete the post')
+    expect(still.error).toContain('Facebook would not delete it')
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('deleting')
     // Facebook lets it go now: Try again finishes.
     delete up.fail[`graph.facebook.com/v25.0/${id}`]

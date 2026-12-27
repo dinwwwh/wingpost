@@ -836,6 +836,8 @@ export const bluesky: Platform = {
       throw e
     })
     const others = (was?.value.hiddenReplies ?? []).filter((uri: string) => uri !== id)
+    if (on && others.length >= 300)
+      throw new UserError('Bluesky hides at most 300 replies to a post.')
     await xrpc(ctx, 'com.atproto.repo.putRecord', {
       body: {
         repo: s.did,
@@ -846,8 +848,7 @@ export const bluesky: Platform = {
           post: root,
           createdAt: new Date().toISOString(),
           ...was?.value,
-          // It takes 300.
-          hiddenReplies: on ? [...others.slice(-299), id] : others,
+          hiddenReplies: on ? [...others, id] : others,
         },
         // Changed meanwhile in the Bluesky app: that change is not undone.
         swapRecord: was?.cid ?? null,

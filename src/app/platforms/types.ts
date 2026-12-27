@@ -540,6 +540,8 @@ export interface Platform {
     m: { id: string; ref: string; liked: string | null },
     on: boolean,
   ): Promise<string | void>
+  /** Deletes a reply sent with `reply`, where `remove` does not do it. */
+  removeReply?(ctx: PlatformCtx, id: string): Promise<unknown>
   /** Hides someone's comment on your post from other people, or shows it again (`on` false). */
   hide?(ctx: PlatformCtx, m: { id: string; ref: string }, on: boolean): Promise<unknown>
   /** Reposts a post of the account's own, so more of its followers see it. */

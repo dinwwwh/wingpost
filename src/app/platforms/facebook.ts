@@ -594,7 +594,7 @@ export const facebook: Platform = {
     await metaDelete(
       () => graph(ctx, id, { method: 'DELETE', what: 'Facebook delete' }),
       () => graph(ctx, id, { params: { fields: 'id' } }),
-      'Facebook would not delete the post. Check that Wingpost may still manage your Page, or delete it on Facebook.',
+      'Facebook would not delete it. Check that Wingpost may still manage your Page, or delete it on Facebook.',
     )
   },
 

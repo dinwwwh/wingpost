@@ -8,7 +8,7 @@ import { PartlyRead, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
 import { must } from '../platforms/types'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
-import { auditReply } from './audit'
+import { auditReply, snip } from './audit'
 import { readFailed, rest, resting } from './background'
 import * as channels from './channels'
 import { channelText, mediaOf } from './post-list'
@@ -443,7 +443,11 @@ export function thread(inst: Instance, key: string) {
   const warning = (to && p?.replyWarning?.(to.replyRef!)) || null
   const about = summary(key, msgs)
   const post = postIn(inst, about.channelId, about.postId)
-  const can = { canLike: !!p?.like, canHide: !!p?.hide }
+  const can = {
+    canLike: !!p?.like,
+    canHide: !!p?.hide,
+    canDelete: !!(p?.removeReply ?? p?.remove),
+  }
   return { ...about, messages: messages(msgs), ...can, post, mention, warning, latest }
 }
 
@@ -501,6 +505,27 @@ export async function hide(inst: Instance, actor: Actor, id: string, on: boolean
     actor,
     on ? 'inbox.hide' : 'inbox.unhide',
     `${on ? 'Hid' : 'Showed again'} a reply from ${m.authorName} on ${channels.nameOf(inst, m.channelId)}`,
+    m.threadKey,
+  )
+  return thread(inst, m.threadKey)
+}
+
+/** Deletes a reply of your own, on its platform and here. */
+export async function removeReply(inst: Instance, actor: Actor, id: string) {
+  const m = inst.db.select().from(inbox).where(eq(inbox.id, id)).get()
+  if (!m?.mine) throw new UserError('Reply not found', 'NOT_FOUND')
+  const p = channels.platformOf(inst, m.channelId)
+  await ask(inst, m, async (ctx) => {
+    if (p.removeReply) await p.removeReply(ctx, m.remoteId)
+    else if (p.remove)
+      await p.remove(ctx, { id: m.remoteId, i: 0, first: m.remoteId, at: m.createdAt, alone: true })
+    else throw new UserError(`${p.name} does not let Wingpost delete a reply.`)
+  })
+  inst.db.delete(inbox).where(eq(inbox.id, id)).run()
+  inst.audit.add(
+    actor,
+    'inbox.delete',
+    `Deleted a reply on ${channels.nameOf(inst, m.channelId)}: “${snip(m.text)}”`,
     m.threadKey,
   )
   return thread(inst, m.threadKey)
