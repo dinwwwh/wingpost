@@ -71,9 +71,38 @@ test('while its thread is half out on Mastodon, who can see it stays', async () 
   expect(await c.err('posts.save', { ...post, id, visibility: null, action: 'now' })).toContain(
     'This post is on Mastodon already: who can see it stays as sent.',
   )
+  // The composer holds the choice too.
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'write', 'Tower')
+  await page.goto(`${s.base}queue?filter=failed`)
+  await page.locator('.qrow', { hasText: 'Half out' }).click()
+  const dialog = page.getByRole('dialog')
+  const pick = dialog.getByRole('combobox', { name: 'Who can see it' })
+  await see(pick)
+  expect(await pick.isDisabled()).toBe(true)
+  expect(await dialog.getByRole('switch', { name: 'Who can see it' }).isDisabled()).toBe(true)
+  await page.close()
+
   await c.ok('posts.save', { ...post, id, action: 'now' })
   await waitForPost(c, id, 'published')
   expect(onMastodon().at(-1)).toEqual(['The rest', 'private'])
+})
+
+test('out on Mastodon and not yet on LinkedIn, it stays too', async () => {
+  up.fail['api.linkedin.com/rest/posts'] = {
+    method: 'POST',
+    status: 422,
+    body: { message: 'Not now' },
+  }
+  const post = { channels: ['mastodon', 'linkedin'], text: 'One of two' }
+  const { id } = await c.ok('posts.save', { ...post, action: 'now' })
+  await waitForPost(c, id, 'failed')
+  expect(
+    await c.err('posts.save', { ...post, id, visibility: 'private', action: 'now' }),
+  ).toContain('This post is on Mastodon already: who can see it stays as sent.')
+  await c.ok('posts.save', { ...post, id, action: 'now' })
+  await waitForPost(c, id, 'published')
+  expect(onLinkedIn().at(-1)).toEqual(['One of two', 'PUBLIC'])
 })
 
 test('the composer says whom each choice means on each channel', async () => {
@@ -111,11 +140,8 @@ test('an AI agent can choose it too', async () => {
   const { items } = await tool('list_channels')
   const has = items.filter((x: any) => x.options.includes('visibility')).map((x: any) => x.id)
   expect(has.toSorted()).toEqual(['linkedin', 'mastodon'])
-  await tool('publish_now', {
-    channels: ['mastodon'],
-    text: 'From an agent',
-    visibility: 'private',
-  })
-  await waitForPost(c, (await c.ok('posts.list', { status: ['published'] }))[0].id, 'published')
+  const post = { channels: ['mastodon'], text: 'From an agent', visibility: 'private' }
+  const { id } = await tool('publish_now', post)
+  await waitForPost(c, id, 'published')
   expect(onMastodon().at(-1)).toEqual(['From an agent', 'private'])
 })
