@@ -470,7 +470,8 @@ export const mastodon: Platform = {
   },
   replyWarning: (replyRef) => JSON.parse(replyRef).cw,
 
-  async reply(ctx, replyRef, text) {
+  replyPhoto: upload,
+  async reply(ctx, replyRef, text, photo) {
     const ref = JSON.parse(replyRef)
     // As private as theirs.
     const { id } = await api(ctx, '/api/v1/statuses', {
@@ -478,6 +479,7 @@ export const mastodon: Platform = {
         status: withMention(this.replyMention!(replyRef), text, server(ctx).host),
         language: languageOf(text),
         in_reply_to_id: ref.id,
+        media_ids: photo && [photo],
         visibility: ref.visibility === 'public' ? undefined : ref.visibility,
         // Behind the same content warning, as Mastodon's own app answers.
         spoiler_text: ref.cw,

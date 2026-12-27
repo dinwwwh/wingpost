@@ -95,6 +95,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 **Answering**
 
 - Photos, videos and GIFs people reply with show in your Inbox, and each reply has a link to it. (On X only the link, on Instagram neither.)
+- Answer with words, and with a photo or a GIF where the channel takes one.
 - Like a comment, or delete a reply you sent by mistake: on the platform too.
 - Replies you write often are one click away.
 

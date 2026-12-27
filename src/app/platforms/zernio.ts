@@ -740,13 +740,29 @@ function through(
       return out
     },
 
-    async reply(ctx, replyRef, text) {
+    replyPhoto:
+      net === 'instagram'
+        ? undefined
+        : async (ctx, m) => {
+            const gif = m.mime === 'image/gif'
+            if (gif && net !== 'facebook' && net !== 'twitter')
+              throw new ApiError(`${name} takes no GIF in a reply through Zernio.`, 400)
+            const url = await upload(ctx, m, `reply|${m.id}|${crypto.randomUUID()}`)
+            const attachmentType = net === 'linkedin' ? undefined : gif ? 'gif' : 'image'
+            return { id: m.id, body: { attachmentUrl: url, attachmentType } }
+          },
+    async reply(ctx, replyRef, text, photo) {
+      if (!text)
+        throw new ApiError('Zernio sends no photo without words. Write a few with it.', 400)
       const r = await call(
         ctx,
         `Zernio ${name} reply`,
         'POST',
         `/comments/${encodeURIComponent(replyRef)}/replies`,
-        { key: `reply|${replyRef}|${Bun.hash(text)}`, body: { text } },
+        {
+          key: `reply|${replyRef}|${Bun.hash(text + (photo?.id ?? ''))}`,
+          body: { text, ...photo?.body },
+        },
       )
       return { id: r.id }
     },

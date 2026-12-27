@@ -672,10 +672,15 @@ const appRouter = {
     reply: write
       // `seen`: as for setDone, so a message that came in while you wrote is not the one answered.
       .input(
-        z.object({ key: z.string(), text: rules.words.max(10000), seen: z.string().optional() }),
+        z.object({
+          key: z.string(),
+          text: rules.words.max(10000),
+          seen: z.string().optional(),
+          photo: z.object({ id: z.string(), alt: z.string().max(MAX_ALT).optional() }).optional(),
+        }),
       )
-      .handler(({ input, context }) =>
-        inbox.reply(context.inst, context.actor, input.key, input.text, input.seen),
+      .handler(({ input: { key, text, seen, photo }, context }) =>
+        inbox.reply(context.inst, context.actor, key, text, seen, photo),
       ),
     like: write
       .input(z.object({ id: z.string(), on: z.boolean() }))

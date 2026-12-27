@@ -704,10 +704,19 @@ const ALL: Tool[] = [
     desc: 'Reply to a comment as you',
     scope: 'write',
     hints: { openWorld: true },
-    input: conversation.extend({ text: rules.words.max(10000) }),
+    input: conversation.extend({
+      text: rules.words.max(10000),
+      media_id: z
+        .string()
+        .optional()
+        .describe(
+          'A photo or GIF from list_media or upload_media to send with it. Not on Instagram',
+        ),
+    }),
     run: (inst, a, actor) => {
       checkRead(inst, a)
-      return inbox.reply(inst, actor, a.thread_key, a.text, a.last_read)
+      const photo = a.media_id ? { id: a.media_id } : undefined
+      return inbox.reply(inst, actor, a.thread_key, a.text, a.last_read, photo)
     },
   },
   {

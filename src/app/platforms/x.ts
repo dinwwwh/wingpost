@@ -569,9 +569,11 @@ export const x: Platform = {
     return out
   },
 
-  async reply(ctx, replyRef, text) {
+  replyPhoto: uploadMedia,
+  async reply(ctx, replyRef, text, photo) {
     const r = await call(ctx, 'X reply', 'POST', `${API}/tweets`, {
-      text,
+      text: text || undefined,
+      media: photo && { media_ids: [photo] },
       reply: { in_reply_to_tweet_id: replyRef },
     })
     return { id: r.data.id }

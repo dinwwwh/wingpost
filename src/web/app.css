@@ -2758,6 +2758,23 @@ textarea,
 .replybar > .muted {
   flex: 1;
 }
+.reply-photo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 10px 14px;
+}
+.reply-photo input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid var(--line2);
+}
+/* The box around it shows the focus. */
+.reply-photo input:focus {
+  border-color: var(--line2);
+  box-shadow: none;
+}
 @media (max-width: 760px) {
   .replybar {
     flex-wrap: wrap;
