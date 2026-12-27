@@ -53,7 +53,7 @@ test('a post of only words goes to Instagram as a picture, and everywhere else a
     {
       alt: 'Nobody reads the manual.',
       width: 1080,
-      height: 1440,
+      height: 1350,
       skip: ['x', 'facebook', 'bluesky'],
     },
   ])
@@ -64,11 +64,11 @@ test('a post of only words goes to Instagram as a picture, and everywhere else a
     const img = new Image()
     img.src = src
     await img.decode()
-    const on = Object.assign(document.createElement('canvas'), { width: 1080, height: 1440 })
+    const on = Object.assign(document.createElement('canvas'), { width: 1080, height: 1350 })
     const draw = on.getContext('2d')!
     draw.drawImage(img, 0, 0)
     const corner = [...draw.getImageData(5, 5, 1, 1).data]
-    const middle = draw.getImageData(0, 500, 1080, 440).data
+    const middle = draw.getImageData(0, 455, 1080, 440).data
     let white = 0
     for (let i = 0; i < middle.length; i += 4) if (middle[i] > 240) white++
     return { corner, white: white / (middle.length / 4) }

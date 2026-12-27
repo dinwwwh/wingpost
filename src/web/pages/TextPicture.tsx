@@ -7,8 +7,9 @@ import { MAX_ALT } from '../lib'
 import { act, Icon, Modal, Seg } from '../ui'
 import { sendWhole, type Uploaded } from './Media'
 
+// The tallest that Meta's own guide allows. (It takes a photo of 3:4 too, but does not say so.)
 const SHAPES: [number, string][] = [
-  [3 / 4, 'Tall 3:4'],
+  [4 / 5, 'Tall 4:5'],
   [1, 'Square'],
   [9 / 16, 'Story 9:16'],
 ]
@@ -100,7 +101,7 @@ export function TextPicture({
       .trim(),
   )
   const [look, setLook] = React.useState<Look>('paper')
-  const [shape, setShape] = React.useState(story ? 9 / 16 : 3 / 4)
+  const [shape, setShape] = React.useState(story ? 9 / 16 : 4 / 5)
   const [fits, setFits] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
   // Closed while it uploads: it stops, and changes nothing.
@@ -156,7 +157,7 @@ export function TextPicture({
         <Seg
           value={shape}
           // Instagram takes the tallest one only as a story.
-          options={SHAPES.filter(([x]) => story || x >= 3 / 4)}
+          options={SHAPES.filter(([x]) => story || x > 0.6)}
           onChange={setShape}
           label="Shape"
         />
