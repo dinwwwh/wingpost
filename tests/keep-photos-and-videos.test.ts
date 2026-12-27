@@ -3,9 +3,22 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { type Browser, chromium, type Page, type Route } from 'playwright'
+import type { Browser, Page, Route } from 'playwright'
 
-import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  launch,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  T,
+  track,
+  up,
+} from './browser'
 import {
   connectAll,
   connectInstagram,
@@ -693,7 +706,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
   beforeAll(async () => {
     s = await startServer({ upstream: up.url })
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
-    browser = await chromium.launch()
+    browser = await launch()
   })
   afterAll(async () => {
     await browser?.close()
@@ -914,7 +927,6 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
     test('Media says how much room the server has left once that is little', async () => {
       const page = await browser.newPage({
         viewport: { width: 375, height: 700 },
-        serviceWorkers: 'block',
       })
       try {
         await login(page, 'Small server')

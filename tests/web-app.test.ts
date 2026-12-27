@@ -2,11 +2,24 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createECDH } from 'node:crypto'
 
-import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
+import { type Browser, devices, type Locator, type Page } from 'playwright'
 import { renderSVG } from 'uqr'
 
 import type { Scope } from '../src/core/scopes'
-import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  launch,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  T,
+  track,
+  up,
+} from './browser'
 import {
   connectAll,
   connectLinkedIn,
@@ -747,7 +760,7 @@ describe('the web app', () => {
 
   test('after the server restarts (an upgrade, a restore), the next tab you open loads the app again', async () => {
     const one = await startServer({ upstream: up.url })
-    const page = track(await browser.newPage())
+    const page = track(await browser.newPage({ serviceWorkers: 'allow' }))
     let two: Server | undefined
     try {
       await (await signIn(one, 'full', 'API')).ok('settings.finishSetup')
@@ -810,7 +823,7 @@ describe('first-run setup, signing in and the installed app', () => {
   let s: Server, browser: Browser
   beforeAll(async () => {
     s = await startServer()
-    browser = await chromium.launch()
+    browser = await launch()
   })
   afterAll(async () => {
     await browser?.close()
@@ -941,7 +954,7 @@ describe('first-run setup, signing in and the installed app', () => {
   describe('the installed app', () => {
     test('opened at its sub-path typed without the last slash, notifications can be turned on', async () => {
       const sub = await startServer({ path: '/wp' })
-      const ctx = await browser.newContext()
+      const ctx = await browser.newContext({ serviceWorkers: 'allow' })
       // Headless Chromium has no push service: a stand-in.
       const keys = {
         p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
@@ -1013,7 +1026,7 @@ describe('the app at an unusual address', () => {
 
   test('at a sub-path with an & in it, the app still opens offline after the first visit', async () => {
     const s = await startServer({ path: '/r&d' })
-    const ctx = await browser.newContext()
+    const ctx = await browser.newContext({ serviceWorkers: 'allow' })
     try {
       await (await signIn(s)).ok('settings.finishSetup')
       const page = await ctx.newPage()
@@ -1036,7 +1049,7 @@ describe('the app at an unusual address', () => {
 
   test('opened at a .localhost address, notifications can be turned on', async () => {
     const s = await startServer()
-    const ctx = await browser.newContext()
+    const ctx = await browser.newContext({ serviceWorkers: 'allow' })
     // Headless Chromium has no push service: a stand-in.
     const keys = {
       p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),

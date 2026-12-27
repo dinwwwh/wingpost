@@ -1,9 +1,9 @@
 // The composer's preview: what a person sees before a post goes out, channel by channel.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
+import { type Browser, devices, type Locator, type Page } from 'playwright'
 
-import { gone, shot } from './browser'
+import { gone, launch, shot } from './browser'
 import {
   type Client,
   connectAll,
@@ -42,7 +42,7 @@ beforeAll(async () => {
   await connectTelegram(c)
   await connectDiscord(c)
   await c.ok('settings.finishSetup')
-  browser = await chromium.launch()
+  browser = await launch()
   page = await browser.newPage({ viewport: { width: 1280, height: 1600 } })
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto(s.base)
@@ -436,7 +436,7 @@ describe('the preview shows what is sent, and link cards read safely', () => {
     await connectAll(c)
     await connectInstagram(c)
     await c.ok('settings.finishSetup')
-    browser = await chromium.launch()
+    browser = await launch()
     page = await browser.newPage({ viewport: { width: 1280, height: 1600 } })
     await page.goto(s.base)
     await page.getByRole('button', { name: 'Full', exact: true }).click()

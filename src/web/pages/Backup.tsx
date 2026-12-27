@@ -459,11 +459,11 @@ function Storage({ b }: { b: BackupState }) {
                   <span className="muted small">Updated {shortDate(at, tz)}</span>
                   <span className="grow" />
                   {canFull && k === 'password' && (
-                    <button
-                      type="button"
+                    <ConfirmButton
                       className="ghost sm"
-                      aria-label="Remove the backup password"
-                      onClick={() =>
+                      label="Remove the backup password"
+                      again="Click again to remove"
+                      onConfirm={() =>
                         void act(
                           api.backup.removePassword(),
                           'Backup password removed. New backups are unencrypted.',
@@ -471,7 +471,7 @@ function Storage({ b }: { b: BackupState }) {
                       }
                     >
                       Remove
-                    </button>
+                    </ConfirmButton>
                   )}
                   {canFull && (
                     <button

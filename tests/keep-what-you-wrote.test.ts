@@ -405,6 +405,50 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     }
   })
 
+  test('a post written twice says where it already is, until its words or files differ', async () => {
+    const photo = await uploadPng(api, 'twice.png', 'A cake')
+    const scheduledAt = new Date(Date.now() + 86_400_000)
+    const cake = { text: 'Cake day', media: [{ id: photo.id }] }
+    const first = await api.ok('posts.save', {
+      ...cake,
+      channels: ['x', 'bluesky', 'facebook'],
+      overrides: { facebook: 'Cake day, on Facebook' },
+      action: 'schedule',
+      scheduledAt,
+    })
+    const draft = { ...cake, channels: ['x', 'facebook'], action: 'draft' }
+    const { id } = await api.ok('posts.save', draft)
+    const { page, dialog } = await open('Desk', `?post=${id}`)
+    try {
+      const note = dialog.getByText(/The same post/)
+      await see(note, /The same post is scheduled for tomorrow, .+ on X\.$/)
+      await shot(page, 'the-same-post')
+      await dialog.getByLabel('Post text').fill('Cake day, again')
+      await gone(note)
+      await dialog.getByLabel('Post text').fill('Cake day')
+      await see(note)
+      await dialog.getByRole('button', { name: 'Remove twice.png' }).click()
+      await gone(note)
+      await dialog.getByRole('button', { name: 'Close' }).click()
+      await gone(dialog)
+      // Out in the last week, or only a draft: it says so.
+      await api.ok('posts.save', { ...first, media: cake.media, action: 'now' })
+      await waitForPost(api, first.id, 'published')
+      const twin = async (more = {}) => (await api.ok('posts.check', { ...draft, ...more })).twin
+      expect(await twin({ id })).toMatchObject({ id: first.id, status: 'published', on: ['x'] })
+      serverDb(s10).run(
+        `UPDATE posts SET published_at = published_at - 691200000 WHERE id = '${first.id}'`,
+      )
+      expect(await twin({ id })).toBeNull()
+      expect(await twin()).toMatchObject({ id, status: 'draft', on: ['facebook', 'x'] })
+      // One that repeats is the same each time.
+      expect(await twin({ repeat: 'week' })).toBeNull()
+    } finally {
+      await page.close()
+      for (const x of [first.id, id]) await api.ok('posts.remove', { id: x })
+    }
+  })
+
   test('deleting the post you are editing says Post deleted, and New post opens empty', async () => {
     const p = await api.ok('posts.save', { channels: ['x'], text: 'Old plan', action: 'draft' })
     const { page, dialog } = await open('Desk', `?post=${p.id}`)

@@ -592,9 +592,10 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => slots.openTimes(context.inst, input.dates, input.channels)),
-    check: read
-      .input(rules.saveInput)
-      .handler(({ input, context }) => ({ problems: rules.problems(context.inst, input) })),
+    check: read.input(rules.saveInput).handler(({ input, context }) => ({
+      problems: rules.problems(context.inst, input),
+      twin: postList.twin(context.inst, input),
+    })),
   },
 
   media: {

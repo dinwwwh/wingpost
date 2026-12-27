@@ -328,8 +328,10 @@ export function ConfirmButton({
   )
 }
 
-/** Switch from UI SDK (keyboard, role=switch, aria-checked) with the canvas look. */
-/** Shows what was asked at once, and what is so when the change is done or refused. */
+/**
+ * Switch from UI SDK (keyboard, role=switch, aria-checked) with the canvas look. Shows what was
+ * asked at once, and what is so when the change is done or refused.
+ */
 export function Switch({
   on,
   onChange,

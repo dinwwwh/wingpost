@@ -15,7 +15,7 @@ import {
   uploadPng,
 } from './harness'
 
-openBrowser()
+openBrowser('allow')
 
 describe('the app with no connection', () => {
   test('opens offline after the first visit, says the server cannot be reached rather than asking to sign in, and comes back by itself', async () => {

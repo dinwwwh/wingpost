@@ -1,10 +1,23 @@
 // The Analytics page: numbers, charts and the best hours, on a computer and a phone.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { type Browser, chromium, devices, type Page } from 'playwright'
+import { type Browser, devices, type Page } from 'playwright'
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
-import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  launch,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  T,
+  track,
+  up,
+} from './browser'
 import {
   connectAll,
   connectMastodon,
@@ -145,7 +158,7 @@ describe('the Analytics screen', () => {
   beforeAll(async () => {
     up = startUpstream()
     s = await startServer({ upstream: up.url })
-    browser = await chromium.launch()
+    browser = await launch()
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     await connectAll(c)

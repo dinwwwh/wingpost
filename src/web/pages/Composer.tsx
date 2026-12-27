@@ -562,6 +562,7 @@ function Editor({
   })
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
+  const twin = blank(now) || !sel.length ? null : check.data?.twin
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
   React.useEffect(() => {
@@ -1038,6 +1039,15 @@ function Editor({
                     : mainC.length
                       ? `Goes to ${names(mainC)}. The others have their own version.`
                       : 'Every channel has its own version, so this text is not sent.'}
+              <strong role="status">
+                {twin &&
+                  !readOnly &&
+                  ` The same post ${
+                    twin.status === 'draft'
+                      ? 'is in your drafts'
+                      : `${twin.status === 'published' ? 'went out' : 'is scheduled for'} ${whenInText(twin.at!, tz)}`
+                  } on ${names(selC.filter((c) => twin.on.includes(c.id)))}.`}
+              </strong>
             </p>
             {post?.outside && (
               <p className="muted small">

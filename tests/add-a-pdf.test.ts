@@ -98,7 +98,7 @@ describe('adding a PDF', () => {
   })
 
   test('with no connection it says so, and works once there is one', async () => {
-    const page = await browser.newPage({ serviceWorkers: 'block' })
+    const page = await browser.newPage()
     await login(page, 'write', 'On a train')
     await page.goto(s.base + 'media')
     const add = () =>
