@@ -67,6 +67,16 @@ describe('YouTube', () => {
       'YouTube takes one video on its own, with no images.',
     ])
     expect(await problems({ media: [clip] })).toEqual([])
+    // Over 15 minutes, only once the channel has a confirmed phone number.
+    up.state.ytLong = 'eligible'
+    await c.ok('channels.test', { id: 'youtube' })
+    serverDb(s).run('UPDATE media SET seconds = 1000 WHERE id = ?', [clip.id])
+    expect(await problems({ media: [clip] })).toEqual([
+      'oven.mp4 is 16:40 long; YouTube takes videos up to 15:00. For longer ones, confirm your phone number at youtube.com/verify, then press Test connection in Settings › Channels.',
+    ])
+    up.state.ytLong = 'allowed'
+    await c.ok('channels.test', { id: 'youtube' })
+    expect(await problems({ media: [clip] })).toEqual([])
   })
 
   test('the first line is the title, and the cover, subtitles, labels and first comment go with it', async () => {

@@ -289,6 +289,8 @@ export type Media = {
   videoAlt?: false
   /** The longest video, in seconds. */
   maxVideoSeconds?: number
+  /** How an account comes to take longer videos, said with one that is too long. */
+  longVideos?: string
   /** The shortest video, in seconds (Instagram: 3). */
   minVideoSeconds?: number
   /** The longest video in a post with other files (an Instagram carousel: 60 s). */
@@ -832,4 +834,20 @@ export function isRetryable(e: unknown): boolean {
   if (e instanceof SetupError) return false
   if (!(e instanceof ApiError)) return true
   return e.retryable === true || e.status >= 500 || e.status === 408 || e.status === 429
+}
+
+/**
+ * Sends one piece of a large file, again when it was cut off or the platform is busy: that costs
+ * this piece, not the whole file.
+ */
+export async function sendPiece<T>(ctx: PlatformCtx, send: () => Promise<T>): Promise<T> {
+  for (let tries = 0; ; tries++)
+    try {
+      return await send()
+    } catch (e) {
+      const wait = e instanceof ApiError && e.retryAfterMs
+      // A long wait is the post's: the person sees until when, and other posts go on.
+      if (!isRetryable(e) || tries > 4 || (wait && wait > 60_000)) throw e
+      await (wait ? ctx.wait(wait) : pollWait(ctx, tries))
+    }
 }
