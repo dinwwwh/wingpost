@@ -206,7 +206,7 @@ export async function addPiece(inst: Instance, whole: string, from: number, req:
 /** Where a file is while it comes in: left out of backups, and swept up when it never gets whole. */
 const partOf = (inst: Instance, id: string) => inst.files.path(`${id}.part`)
 
-/** A file someone gave the link of. Google Drive's, Dropbox's and Nextcloud's share links open a page: ask for its file. */
+/** A file someone gave the link of. Google Drive's, Dropbox's, Nextcloud's and Immich's share links open a page: ask for its file. */
 export async function openLink(inst: Instance, url: string) {
   const u = new URL(url)
   const drive =
@@ -219,12 +219,32 @@ export async function openLink(inst: Instance, url: string) {
     u.searchParams.set('raw', '1')
     url = u.href
   }
+  // Nextcloud and Immich are on anyone's server: the path tells.
+  const [, folder, kind, key, photo] =
+    /^(.*)\/(s|share)\/([\w-]+)(?:\/photos\/([\da-f-]{36}))?\/?$/.exec(u.pathname) ?? []
+  const who = `${kind === 's' ? 'slug' : 'key'}=${key}`
+  const original = (id: string) => `${u.origin}/api/assets/${id}/original?${who}`
+  if (photo) url = original(photo)
   const isPage = (res: Response) => /^text\/html/i.test(res.headers.get('content-type') ?? '')
   let res = await openPublic(inst, url, MAX_UPLOAD)
-  // Nextcloud's, on anyone's server.
-  if (isPage(res) && /\/s\/\w+$/.test(u.pathname)) {
-    await res.body?.cancel()
-    res = await openPublic(inst, `${u.origin}${u.pathname}/download`, MAX_UPLOAD)
+  if (isPage(res) && key) {
+    const immich: { assets?: { id: string }[] } | null = await openPublic(
+      inst,
+      `${u.origin}/api/shared-links/me?${who}`,
+      10_000_000,
+    )
+      .then((r) => r.json())
+      .catch(() => null)
+    const files = immich?.assets
+    if (files && files.length !== 1)
+      throw new Error('It holds several files. Open the one you want there, and use its address.')
+    const file = files
+      ? original(files[0].id)
+      : kind === 's' && `${u.origin}${folder}/s/${key}/download`
+    if (file) {
+      await res.body?.cancel()
+      res = await openPublic(inst, file, MAX_UPLOAD)
+    }
   }
   if (isPage(res))
     throw new Error('It opens a page, not a file. Is it shared with anyone who has the link?')

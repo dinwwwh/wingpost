@@ -170,6 +170,18 @@ describe('the Media page', () => {
     await c.ok('media.remove', { id: cloud.id })
     const page = await c.call('media.fromLink', { url: 'https://cloud.example/s/gone' })
     expect(page.error.message).toContain('It opens a page, not a file.')
+    // From someone's Immich: one photo, or the one that is open in an album.
+    for (const [path, name] of [
+      ['share/KQo3Z3-one', 'Bún 1.png'],
+      ['s/my-photo', 'Bún 1.png'],
+      ['share/Agm8-album/photos/37608420-960a-4b42-9baf-7c9089910572', 'Bún 2.png'],
+    ]) {
+      const photo = await c.ok('media.fromLink', { url: `https://photos.example/${path}` })
+      expect(photo.name).toBe(name)
+      await c.ok('media.remove', { id: photo.id })
+    }
+    const album = await c.call('media.fromLink', { url: 'https://photos.example/share/Agm8-album' })
+    expect(album.error.message).toContain('Open the one you want there, and use its address.')
     // The same for an address with accents that the link leads on to.
     const m = await c.ok('media.fromLink', { url: 'https://files.example/moved-accents' })
     await c.ok('media.remove', { id: m.id })
