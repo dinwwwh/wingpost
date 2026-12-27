@@ -1109,6 +1109,37 @@ describe('backups', () => {
     }
   })
 
+  test('restoring an older backup opens no link you turned off since, and keeps the ones you made', async () => {
+    let s = await startServer({})
+    let c = await signIn(s, 'full', 'Owner')
+    const draft = (text: string) => c.ok('posts.save', { channels: [], text, action: 'draft' })
+    const share = async (p: { id: string }, on = true) =>
+      (await c.ok('posts.share', { id: p.id, on })).link
+    const [closed, opened] = [await draft('For the client'), await draft('For a friend')]
+    const off = [(await c.ok('calendarLink.make')).link, await share(closed)]
+    await s.stop()
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    s = await startServer({ dataDir: s.dataDir, port: s.port })
+    c = client(s.base, { cookie: c.cookie })
+    try {
+      await share(closed, false)
+      const on = [(await c.ok('calendarLink.make')).link, await share(opened)]
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ dataDir: s.dataDir, port: s.port })
+      const visitor = client(s.base)
+      const works = async (link: string) =>
+        link.endsWith('.ics')
+          ? (await fetch(link)).ok
+          : (await visitor.call('posts.shared', { key: link.split('/p/')[1] })).status === 200
+      expect(await Promise.all(on.map(works))).toEqual([true, true])
+      expect(await Promise.all(off.map(works))).toEqual([false, false])
+    } finally {
+      await s.stop()
+    }
+  })
+
   test('a file deleted from Media while an export downloads is left out, and the rest arrives whole', async () => {
     const s = await startServer()
     try {

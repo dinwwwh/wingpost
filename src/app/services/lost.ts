@@ -202,7 +202,8 @@ export function dueBeforeRestore(inst: Instance, post: Post, tg: Target) {
 /**
  * What the database a restore replaced knows for sure: what went out since the backup, where and
  * with which words, and the Inbox, so nobody is answered twice. Also how each channel signs in, as
- * the backup's sign-in may have ended since (X's works once), and who gets notifications.
+ * the backup's sign-in may have ended since (X's works once), who gets notifications,
+ * and which links work without signing in.
  * Not what is still waiting there: that folder may be an old copy, and another server have sent it.
  */
 function takeOver(inst: Instance, replaced: string) {
@@ -270,9 +271,13 @@ function takeOver(inst: Instance, replaced: string) {
         UPDATE channels SET status = n.status, last_error = n.last_error, updated_at = n.updated_at
         FROM (SELECT was.* FROM ${same}) AS n
         WHERE n.id = channels.id AND n.updated_at > channels.updated_at`)
+      // A preview you stopped sharing stays closed.
+      db.run(
+        'UPDATE posts SET shared_at = (SELECT o.shared_at FROM old.posts AS o WHERE o.id = posts.id)',
+      )
       for (const [table, which] of [
         ['push_subs', 'true'],
-        ['secrets', "name IN ('push:vapid', 'push.hook')"],
+        ['secrets', "name IN ('push:vapid', 'push.hook', 'media:link-key')"],
         ['settings', "key LIKE 'push:hook:%'"],
       ]) {
         db.run(`DELETE FROM main.${table} WHERE ${which}`)
