@@ -319,15 +319,15 @@ async function made(inst: Instance, from: string) {
   const words = ({ text, link }: OnAccount) =>
     link && !text.includes(link) ? `${text}\n\n${link}`.trim() : text
   const articles = open.map((x): Article => {
-    const parts = [x, ...x.later]
+    const parts = [x, ...x.later.filter((p) => !p.closed)]
     return {
       id: x.id,
       title: words(x),
-      thread: x.later.map(words),
+      thread: parts.slice(1).map(words),
       link: x.url,
       at: +x.at,
       filesOf: parts.some((p) => p.files) ? parts.map((p) => p.id) : undefined,
-      warning: x.warning,
+      warning: parts.find((p) => p.warning)?.warning,
       poll: x.poll,
     }
   })

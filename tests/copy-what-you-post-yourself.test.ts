@@ -341,6 +341,28 @@ describe('what you post on a channel yourself', () => {
     expect(hill.media.map((m: any) => m.part)).toEqual([0, 1, 2])
   })
 
+  test('a later post of a thread that only followers may see stays there', async () => {
+    up.state.listed['/api/v1/accounts/101/statuses'] = []
+    await copy('mastodon', ['bluesky'])
+    const status = (id: string, more: object) => ({
+      id,
+      url: `https://social.example/@me/${id}`,
+      created_at: ago(3),
+      visibility: 'public',
+      media_attachments: [],
+      ...more,
+    })
+    up.state.listed['/api/v1/accounts/101/statuses'] = [
+      status('w3', { content: '<p>The end</p>', spoiler_text: 'Plot', in_reply_to_id: 'w1' }),
+      status('w2', { content: '<p>Secret</p>', visibility: 'private', in_reply_to_id: 'w1' }),
+      status('w1', { content: '<p>The film</p>' }),
+    ]
+    await look()
+    expect(await drafts()).toMatchObject([
+      { text: 'The film', thread: ['The end'], warning: 'Plot' },
+    ])
+  })
+
   test('a poll stays a draft, as not every channel has polls', async () => {
     up.state.listed['/v1.0/me/threads'] = { data: [] }
     await copy('threads', ['bluesky'], 'now')
