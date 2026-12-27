@@ -413,6 +413,8 @@ export type OnAccount = {
   files?: 'photo' | 'photos' | 'video'
   /** Its content warning. */
   warning?: string
+  /** A part of it that is not told here, as the start of a sentence: "Its GIF". */
+  untold?: string
   /** Only for followers. */
   closed?: boolean
   poll?: Poll

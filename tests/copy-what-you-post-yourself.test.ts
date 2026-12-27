@@ -385,6 +385,32 @@ describe('what you post on a channel yourself', () => {
     ])
   })
 
+  test('a post on Threads with a part that cannot be copied waits for you', async () => {
+    up.state.listed['/v1.0/me/threads'] = { data: [] }
+    await copy('threads', ['bluesky'], 'now')
+    const post = (id: string, text: string, more: object) => ({
+      id,
+      text,
+      permalink: `https://t.example/${id}`,
+      timestamp: ago(2),
+      ...more,
+    })
+    up.state.listed['/v1.0/me/threads'] = {
+      data: [
+        post('831', 'So true', { is_quote_post: true }),
+        post('832', 'My long story', { text_attachment: { plaintext: 'Once' } }),
+        post('833', 'This!', { gif_url: 'https://giphy.example/1.gif' }),
+      ],
+    }
+    await look()
+    const notes = Object.fromEntries((await drafts()).map((p) => [p.text, p.note]))
+    expect(notes).toEqual({
+      'So true': 'The post it quotes is not in this copy. See https://t.example/831',
+      'My long story': 'Its text attachment is not in this copy. See https://t.example/832',
+      'This!': 'Its GIF is not in this copy. See https://t.example/833',
+    })
+  })
+
   test('a poll stays a draft, as not every channel has polls', async () => {
     up.state.listed['/v1.0/me/threads'] = { data: [] }
     await copy('threads', ['bluesky'], 'now')

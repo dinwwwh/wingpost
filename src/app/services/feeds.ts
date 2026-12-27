@@ -49,6 +49,8 @@ type Article = { id: string; title: string; link: string; at: number } & Pick<
   OnAccount,
   'warning' | 'poll'
 > & {
+    /** What the person must look at before a copy goes out. */
+    note?: string
     /** The later posts of its thread. */
     thread?: string[]
     /** Its post, or each post of its thread, when they have photos or a video. */
@@ -272,7 +274,8 @@ async function copies(inst: Instance, from: string, a: Article, ids: string[]): 
 /** Makes posts of a feed's new articles, the oldest first, and remembers them as seen. */
 function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, Files> | null) {
   for (const a of news(inst, f, articles).toReversed()) {
-    const { media, note } = pics?.get(a) ?? {}
+    const { media, note: files } = pics?.get(a) ?? {}
+    const note = [a.note, files].filter(Boolean).join('\n') || undefined
     // One from before a restore may have gone out since the backup was made: you decide.
     const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
     const text = f.from
@@ -320,6 +323,7 @@ async function made(inst: Instance, from: string) {
     link && !text.includes(link) ? `${text}\n\n${link}`.trim() : text
   const articles = open.map((x): Article => {
     const parts = [x, ...x.later.filter((p) => !p.closed)]
+    const untold = parts.find((p) => p.untold)?.untold
     return {
       id: x.id,
       title: words(x),
@@ -329,6 +333,7 @@ async function made(inst: Instance, from: string) {
       filesOf: parts.some((p) => p.files) ? parts.map((p) => p.id) : undefined,
       warning: parts.find((p) => p.warning)?.warning,
       poll: x.poll,
+      note: untold && `${untold} is not in this copy. See ${x.url}`,
     }
   })
   return { url: '', title, articles }
