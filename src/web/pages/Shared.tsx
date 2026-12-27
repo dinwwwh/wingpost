@@ -112,6 +112,7 @@ export function Shared({ link }: { link: string }) {
                   tags={c.tags ? post.tags : []}
                   music={c.music ? post.music : null}
                   topic={c.topic ? post.topic : null}
+                  background={c.background ? post.background : null}
                   warning={c.warning ? (post.warning ?? undefined) : undefined}
                   poll={
                     post.poll && c.poll

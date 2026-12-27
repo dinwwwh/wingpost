@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
+import { BACKGROUND_MAX, BACKGROUND_NAMES } from '../backgrounds'
 import { fromChannel } from '../from-channel'
 import { labelsIn, MAX_LABEL, MAX_LABELS } from '../labels'
 import { platform } from '../platforms'
@@ -151,6 +152,8 @@ export const saveInput = z.object({
     .transform((s) => s || null)
     .nullable()
     .optional(),
+  /** The colour a short text stands on, on Facebook. Null: none. Left out: as it was. */
+  background: z.enum(BACKGROUND_NAMES).nullable().optional(),
   /** Your own, to find and compare posts by. Left out: as they were. */
   labels: labels.optional(),
   /** Reposted this many hours after it is out, on X, Threads, Bluesky and Mastodon. Null: not. Left out: as it was. */
@@ -202,6 +205,7 @@ export const OPTIONS = [
   'warning',
   'silent',
   'topic',
+  'background',
   'labels',
   'repost',
   'repeat',
@@ -470,6 +474,18 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     else if (!blank && !input.story && !t.trim() && !each[0].length)
       out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
+    if (
+      p.background &&
+      !input.story &&
+      (input.background === undefined ? was : input)?.background
+    ) {
+      if (files.length)
+        out.push(
+          `A background on ${name} takes no photos or video. Take them off, or turn off the background.`,
+        )
+      const over = count(t) - BACKGROUND_MAX
+      if (over > 0) out.push(`${tooLong('The text on the background', over)} for ${name}.`)
+    }
     // Each part goes out as its own post, so each has its own link, byte, hashtag and mention limits.
     const perPart = (what: string, text: string) => {
       const n = linkCount(text)

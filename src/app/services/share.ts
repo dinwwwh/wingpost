@@ -50,6 +50,7 @@ export const SHOWN = [
   'tags',
   'music',
   'topic',
+  'background',
   'warning',
 ] as const
 
@@ -61,7 +62,7 @@ export function shared(inst: Instance, key: string) {
     throw new UserError('This link does not work any more.', 'NOT_FOUND')
   const p = postList.get(inst, id)
   const { text, thread, noThread, overrides, firstComment, story, carousel, poll } = p
-  const { collaborators, tags, music, topic, warning } = p
+  const { collaborators, tags, music, topic, background, warning } = p
   const list = channels.summaries(inst)
   const { sites } = general(inst)
   const open = ({ path, ...m }: (typeof p.media)[number]) => ({
@@ -113,6 +114,7 @@ export function shared(inst: Instance, key: string) {
       tags,
       music,
       topic,
+      background,
       warning,
       media: p.media.map(open),
     },

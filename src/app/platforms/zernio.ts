@@ -1,3 +1,4 @@
+import { BACKGROUNDS } from '../backgrounds'
 import { facebook } from './facebook'
 import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
@@ -320,7 +321,7 @@ function through(
    * the one made before.
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
-    const { story, paid, topic, poll, trial, music, replyFrom } = parts[0]
+    const { story, paid, topic, background, poll, trial, music, replyFrom } = parts[0]
     const { collaborators = [], tags = [] } = parts[0]
     const ai = parts.some((p) => p.ai)
     const whole = [
@@ -333,6 +334,7 @@ function through(
       ...(ai ? ['ai'] : []),
       ...(paid ? ['paid'] : []),
       ...(topic ? [{ topic }] : []),
+      ...(background ? [{ background }] : []),
       ...(collaborators.length ? [collaborators] : []),
       ...(tags.length ? [{ tags }] : []),
       ...(poll ? [poll] : []),
@@ -596,7 +598,7 @@ function through(
 
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
-      const { story, paid, topic, poll, trial, music, replyFrom } = parts[0]
+      const { story, paid, topic, background, poll, trial, music, replyFrom } = parts[0]
       const { collaborators = [], tags = [] } = parts[0]
       const ai = parts.some((p) => p.ai)
       const key = keyOf(t.accountId, parts, progress.key(0))
@@ -653,6 +655,7 @@ function through(
           ...(ai && { [label]: true }),
           ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
           ...(topic && { topicTag: topic }),
+          ...(background && { textFormatPresetId: BACKGROUNDS[background].id }),
           ...(collaborators.length && { collaborators }),
           // It leaves the places out itself where a video takes none.
           ...(tags.length && { userTags: tagSpots(tags) }),

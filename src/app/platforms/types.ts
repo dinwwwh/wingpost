@@ -3,6 +3,7 @@ import { decodeHTML } from 'entities/decode'
 import { BRAND } from '../../brand'
 import { errMsg, isFault } from '../../core/errors'
 import type { PublicFile } from '../../core/public-fetch'
+import type { Background } from '../backgrounds'
 
 export type KeyField = {
   key: string
@@ -165,6 +166,8 @@ export type PublishPart = {
   replyFrom?: ReplyFrom
   /** The topic it is listed under. Only on the first part, where the platform has `topic`. */
   topic?: string
+  /** The colour the words stand on. Only on the first part, where the platform has `background`. */
+  background?: Background
   /** Shown in place of this part until it is opened. Only where the platform has `warning`. */
   warning?: string
   /** Arrives without a sound. Only where the platform has `silent`. */
@@ -499,6 +502,8 @@ export interface Platform {
   replyFrom?: readonly ReplyFrom[]
   /** A post can be listed under a topic. */
   topic?: boolean
+  /** A short post with no files can stand on a colour. */
+  background?: boolean
   /**
    * A post can hide behind a content warning, whose words count toward the limit. 'own': it has a
    * place for one. 'covers': the words come first, and the text and files are covered until tapped.

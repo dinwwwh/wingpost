@@ -1062,6 +1062,9 @@ export function startUpstream() {
         if (p === '/v25.0/' && req.method === 'POST' && body.scrape === 'true')
           return json({ url: body.id, type: 'website', title: 'A page' })
         if (p.endsWith('/555/feed') && req.method === 'POST') {
+          // A colour to stand on is for words alone.
+          if (body.text_format_preset_id && (body.link || body['attached_media[0]']))
+            return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
           const id = `555_${++seq}`
           state.fbPosts.unshift({
             id,

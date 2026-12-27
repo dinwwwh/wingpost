@@ -1,5 +1,6 @@
 import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
+import { BACKGROUNDS } from '../backgrounds'
 import { firstLink } from './count'
 import {
   graphJson,
@@ -467,6 +468,7 @@ export const facebook: Platform = {
   commentLimit: 8000,
   firstComment: true,
   ai: 'no photo stories',
+  background: true,
   covers: true,
   subtitles: 'any',
   // Page photos: JPEG, PNG or GIF (shown still), up to 10 MB.
@@ -531,11 +533,12 @@ export const facebook: Platform = {
 
   async publish(ctx, parts, progress) {
     const t = page(ctx)
-    const { text, media, story } = parts[0]
+    const { text, media, story, background } = parts[0]
     if (story) return postStory(ctx, t, parts, progress)
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let postId = progress.done[0]
     if (!postId) {
+      let bare: string | undefined
       let videoId: string | undefined
       const video = media.find((m) => m.kind === 'video')
       if (video) {
@@ -559,23 +562,26 @@ export const facebook: Platform = {
         const params: Record<string, string> = { message: text }
         for (const [i, id] of ids.entries())
           params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })
-        const post = (link?: string) =>
-          graph(ctx, `${t.pageId}/feed`, {
-            method: 'POST',
-            params: link ? { ...params, link } : params,
-          })
+        const post = (more: Record<string, string>) =>
+          graph(ctx, `${t.pageId}/feed`, { method: 'POST', params: { ...params, ...more } })
         // Facebook shows a preview only for a link sent as one, not for one in the words.
-        const link = media.length ? undefined : await readLink(ctx, text)
+        const link = media.length || background ? undefined : await readLink(ctx, text)
+        const more = {
+          ...(link && { link }),
+          ...(background && { text_format_preset_id: BACKGROUNDS[background].id }),
+        }
         progress.sending(0)
-        const r = await post(link).catch((e) => {
-          // A page Facebook cannot read or show: the words go out without a preview.
-          if (link && e instanceof ApiError && [400, 403].includes(e.status) && !e.retryable)
-            return post()
-          throw e
+        const r = await post(more).catch((e) => {
+          // A page Facebook cannot read or show, or a background it no longer has: the words go
+          // out without it.
+          const refused = e instanceof ApiError && [400, 403].includes(e.status) && !e.retryable
+          if (!refused || !(link || background)) throw e
+          if (background) bare = 'Facebook left the background off.'
+          return post({})
         })
         postId = r.id as string
       }
-      progress.created(0, postId)
+      progress.created(0, postId, bare)
       if (video?.subtitles && videoId)
         await addSubtitles(ctx, video.subtitles, videoId, postId, progress)
     }

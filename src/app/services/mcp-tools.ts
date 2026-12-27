@@ -107,6 +107,9 @@ const postInput = z.strictObject({
   threads_topic: f.topic.describe(
     'The topic the post is listed under on Threads, such as "Book Threads": up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',
   ),
+  facebook_background: f.background.describe(
+    'The colour a short text stands on, large and centred, on Facebook: no photos or video, at most 130 characters, and a link shows no preview. null takes it off',
+  ),
   poll: f.poll.describe(
     'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only on channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text (its last line on LinkedIn, Telegram and Discord). null takes the poll off',
   ),
@@ -165,6 +168,7 @@ const OPTIONS = {
   content_warning: 'warning',
   silent: 'silent',
   threads_topic: 'topic',
+  facebook_background: 'background',
   repost_after_hours: 'repost',
   poll: 'poll',
   made_with_ai: 'ai',
