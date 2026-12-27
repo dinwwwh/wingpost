@@ -604,6 +604,20 @@ describe('the app on any screen', () => {
     expect(await back(tab(/Calendar/))).not.toBe(await back(tab(/Media/)))
     const view = (name: string) => page.locator('.seg-btn', { hasText: name })
     expect(await back(view('Week'))).not.toBe(await back(view('Month')))
+    // Its words show, not only the plate Chrome puts behind words: a line across it meets many strokes.
+    const strokes = await page.evaluate(
+      async (png) => {
+        const img = await createImageBitmap(
+          new Blob([Uint8Array.from(atob(png), (x) => x.charCodeAt(0))]),
+        )
+        const g = new OffscreenCanvas(img.width, 1).getContext('2d')!
+        g.drawImage(img, 0, -Math.round(img.height / 2))
+        const line = new Uint32Array(g.getImageData(0, 0, img.width, 1).data.buffer)
+        return line.filter((x, i) => i && x !== line[i - 1]).length
+      },
+      (await view('Week').screenshot()).toString('base64'),
+    )
+    expect(strokes).toBeGreaterThan(10)
     await page.goto(s.base + 'settings/channels')
     const on = page.getByRole('switch', { name: 'Use Bluesky' })
     await see(on)
