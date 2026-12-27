@@ -5,6 +5,7 @@ import { and, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
+import { sameLabel } from '../labels'
 import { posts, postTargets } from '../schema'
 import {
   addDays,
@@ -12,8 +13,10 @@ import {
   fromZoned,
   nextRepeat,
   type Repeat,
+  slotLabel,
   slotOn,
   slotTime,
+  withDefault,
   zoned,
 } from '../time'
 import * as channels from './channels'
@@ -44,12 +47,16 @@ export function laterTimes(
 
 /** The posting times of these channels together; a channel with none uses the default time. */
 export function timesFor(inst: Instance, ids: string[]): string[] {
-  const fallback = [general(inst).defaultTime]
-  const all = ids.flatMap((id) => {
-    const own = channels.row(inst, id).postingTimes
-    return own.length ? own : fallback
-  })
-  return changeSlots(all.length ? all : fallback, {})
+  const { defaultTime } = general(inst)
+  const all = ids.flatMap((id) => withDefault(channels.row(inst, id).postingTimes, defaultTime))
+  return changeSlots(all.length ? all : [defaultTime], {})
+}
+
+/** Those of them for a post with these labels: the times kept for one of them, else those for any post. */
+function timesOf(inst: Instance, ids: string[], labels: string[]) {
+  const all = timesFor(inst, ids)
+  const own = all.filter((s) => labels.some((l) => sameLabel(l, slotLabel(s))))
+  return own.length ? own : all.filter((s) => !slotLabel(s))
 }
 
 /** The minutes these channels have a post at, or will: one that repeats has its later times too. */
@@ -88,13 +95,19 @@ function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> 
 
 export const minute = (d: Date) => Math.floor(d.getTime() / 60_000)
 
-/** The next posting time for these channels that no scheduled post uses yet. */
-export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?: string): Date {
+/** The next posting time for a post with these labels, on these channels, that no scheduled post uses yet. */
+export function nextSlot(
+  inst: Instance,
+  ids: string[],
+  labels: string[],
+  after: Date,
+  exceptPost?: string,
+): Date {
   // A post already out on a channel goes again only to the rest, so only their times count.
   const out = outOn(inst, exceptPost)
   ids = ids.filter((c) => !out.has(c))
   const zone = tz(inst)
-  const times = timesFor(inst, ids)
+  const times = timesOf(inst, ids, labels)
   const used = taken(inst, ids, exceptPost)
   const start = zoned(after, zone).date
   const soonest = shift(after, 60_000)
@@ -125,7 +138,7 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
   const now = inst.now()
   const byTime = new Map<string, string[]>()
   // A channel with no posting times of its own uses the default time, as "Add to queue" does.
-  const fallback = [general(inst).defaultTime]
+  const { defaultTime } = general(inst)
   // Only channels a post can be scheduled for: not one still waiting for its keys or sign-in.
   for (const c of channels.all(inst))
     if (
@@ -133,7 +146,7 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
       (!only || only.includes(c.id)) &&
       ['ok', 'ready', 'expired'].includes(channels.statusOf(inst, c))
     )
-      for (const t of c.postingTimes.length ? c.postingTimes : fallback)
+      for (const t of withDefault(c.postingTimes, defaultTime))
         byTime.set(t, [...(byTime.get(t) ?? []), c.id])
   const slots = [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))
   const usedBy = new Map<string, Set<number>>() // one lookup per channel
@@ -145,13 +158,15 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
     dates.map((date) => {
       // A time the clocks skip that day (02:30 when they jump to 03:00) shows as the time it
       // becomes, together with any posting time already there.
-      const byAt = new Map<number, { time: string; at: Date; channels: string[] }>()
+      const byAt = new Map<string, { time: string; label?: string; at: Date; channels: string[] }>()
       for (const [slot, chs] of slots) {
         if (!slotOn(slot, date)) continue
         const at = fromZoned(date, slotTime(slot), zone)
-        const o = byAt.get(+at) ?? { time: zoned(at, zone).time, at, channels: [] }
+        const label = slotLabel(slot) || undefined
+        const key = `${+at} ${label?.toLowerCase()}`
+        const o = byAt.get(key) ?? { time: zoned(at, zone).time, label, at, channels: [] }
         o.channels = [...new Set([...o.channels, ...chs])]
-        byAt.set(+at, o)
+        byAt.set(key, o)
       }
       const open = [...byAt.values()]
         .toSorted((a, b) => +a.at - +b.at)

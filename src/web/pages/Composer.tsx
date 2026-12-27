@@ -3,10 +3,11 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { fromChannel } from '../../app/from-channel'
-import { labelsIn } from '../../app/labels'
+import { labelsIn, sameLabel } from '../../app/labels'
 import { cut, firstLink } from '../../app/platforms/count'
 import { leaveOut, SEE_THROUGH } from '../../app/platforms/types'
 import { quotedIn, quoteOn } from '../../app/quotes'
+import { slotLabel } from '../../app/time'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -556,8 +557,14 @@ function Editor({
     updatedAt: opened?.updatedAt,
   })
 
+  // Only the labels some posting time is kept for: another one changes nothing.
+  const timed = labelsIn(o.labels ?? '').filter((l) =>
+    selC.some((c) => c.postingTimes.some((s) => sameLabel(slotLabel(s), l))),
+  )
   const slot = useQuery({
-    ...orpc.posts.nextSlot.queryOptions({ input: { channels: sel, exceptPost: post?.id } }),
+    ...orpc.posts.nextSlot.queryOptions({
+      input: { channels: sel, labels: timed, exceptPost: post?.id },
+    }),
     enabled: sel.length > 0 && !readOnly && canWrite,
   })
   // Ask the server what is wrong once typing pauses, not on every key. The time cannot make a

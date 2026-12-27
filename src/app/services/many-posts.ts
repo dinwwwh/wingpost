@@ -229,7 +229,7 @@ export const leaveOldTimes = (inst: Instance, actor: Actor, old: OldTimes) =>
       // Two minutes before its day: a posting time at midnight counts too.
       const day = shift(fromZoned(zoned(p.scheduledAt!, zone).date, '00:00', zone), -120_000)
       const from = new Date(Math.max(+day, +inst.now()))
-      move(inst, actor, p.id, nextSlot(inst, p.channels, from, p.id))
+      move(inst, actor, p.id, nextSlot(inst, p.channels, p.labels, from, p.id))
     }
     return all.length
   })
@@ -259,8 +259,10 @@ export async function spread(inst: Instance, actor: Actor) {
   await Promise.all(overdue(inst).map(({ id }) => findLost(inst, id)))
   // One that is out somewhere already goes on as soon as the queue does.
   const due = overdue(inst).filter(({ id }) => !get(inst, id).targets.some((t) => t.remoteId))
-  for (const { id } of due)
-    move(inst, actor, id, nextSlot(inst, get(inst, id).channels, inst.now(), id))
+  for (const { id } of due) {
+    const p = get(inst, id)
+    move(inst, actor, id, nextSlot(inst, p.channels, p.labels, inst.now(), id))
+  }
   return due.length
 }
 

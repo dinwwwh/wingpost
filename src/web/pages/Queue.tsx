@@ -1,9 +1,18 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { labelsIn, MAX_LABELS, sameLabel } from '../../app/labels'
+import { labelsIn, MAX_LABEL, MAX_LABELS, sameLabel } from '../../app/labels'
 import { tidyThread } from '../../app/platforms/count'
-import { changeSlots, daysText, slotDays, slotOf, slotTime, WEEKDAYS } from '../../app/time'
+import {
+  changeSlots,
+  daysText,
+  slotDays,
+  slotLabel,
+  slotOf,
+  slotTime,
+  WEEKDAYS,
+  withDefault,
+} from '../../app/time'
 import {
   BackupBar,
   Chips,
@@ -64,7 +73,7 @@ import { Thumb } from './Media'
 import { Photos } from './Photos'
 import { Sheet } from './Sheet'
 
-type OpenTime = { time: string; channels: string[] }
+type OpenTime = { time: string; label?: string; channels: string[] }
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
 /** Posts listed at first, and added by each Show more. */
 const PAGE = 100
@@ -299,8 +308,8 @@ export function Queue() {
           <div className="qs-head">
             <h3>Posting times</h3>
             <span className="muted small grow">
-              "Add to queue" puts a post in the next free time for its channels. Times are in{' '}
-              {tzLabel(tz)}.
+              "Add to queue" puts a post in the next free time for its channels. A time with a label
+              is kept for posts with that label. Times are in {tzLabel(tz)}.
             </span>
             <span className="muted small">{state.queuePaused ? 'Paused' : 'Running'}</span>
             <Switch
@@ -539,18 +548,18 @@ function OpenTimes({ date, times, all }: { date: string; times?: OpenTime[]; all
   return (
     <div className="qopen">
       <span>Open times</span>
-      {times.map(({ time, channels }) => {
+      {times.map(({ time, label, channels }) => {
         const some = channels.length < all
         const on = some ? ` on ${names(state.channels.filter((c) => channels.includes(c.id)))}` : ''
         return (
           <button
-            key={time}
+            key={`${time} ${label}`}
             type="button"
             className="qopen-chip"
-            aria-label={`Write a post for ${dayLabel(date, tz)} at ${clock(time)}${on}`}
-            onClick={() => compose({ date, time, channels })}
+            aria-label={`Write a post${label ? ` with the label ${label}` : ''} for ${dayLabel(date, tz)} at ${clock(time)}${on}`}
+            onClick={() => compose({ date, time, channels, ...(label && { label }) })}
           >
-            {clock(time)}
+            {clock(time)} {label}
             {some && <Chips ids={channels} max={4} />}
           </button>
         )
@@ -653,7 +662,7 @@ function OldTimes({ on }: { on: State['channels'] }) {
   // Every posting time each channel had since this was opened.
   const [had] = React.useState(() => new Map<string, Set<string>>())
   const old = on.flatMap((c) => {
-    const now = c.postingTimes.length ? c.postingTimes : [state.general.defaultTime]
+    const now = withDefault(c.postingTimes, state.general.defaultTime)
     const all = new Set([...(had.get(c.id) ?? []), ...now])
     had.set(c.id, all)
     return [...all].filter((t) => !now.includes(t)).map((time) => ({ channel: c.id, time }))
@@ -720,7 +729,8 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
           const days = daysText(t)
           const says = (
             <>
-              {clock(slotTime(t))} {days && <span className="muted">{days}</span>}
+              {clock(slotTime(t))} {days && <span className="muted">{days}</span>}{' '}
+              {slotLabel(t) && <span className="lb">{slotLabel(t)}</span>}
             </>
           )
           if (open === t)
@@ -767,8 +777,10 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
             </span>
           )
         })}
-        {!times.length && (
-          <span className="muted small">Default time: {clock(state.general.defaultTime)}</span>
+        {times.every(slotLabel) && (
+          <span className="muted small">
+            {times.length ? 'Other posts' : 'Default time'}: {clock(state.general.defaultTime)}
+          </span>
         )}
         {canFull && <AddTime name={name} btn={addBtn} onAdd={(add) => save({ add })} />}
       </div>
@@ -819,6 +831,8 @@ function SlotForm({
   const { state } = useApp()
   const [time, setTime] = React.useState(slotTime(start ?? '09:00'))
   const [days, setDays] = React.useState(slotDays(start ?? '09:00'))
+  const [kept, setKept] = React.useState(slotLabel(start ?? ''))
+  const known = React.useId()
   // In the order of the calendar's week.
   const first = Math.max(
     0,
@@ -832,7 +846,7 @@ function SlotForm({
       onSubmit={(e) => {
         e.preventDefault()
         onClose()
-        onSave(slotOf(time, days))
+        onSave(slotOf(time, days, labelsIn(kept)[0]))
       }}
     >
       <input
@@ -863,6 +877,21 @@ function SlotForm({
           )
         })}
       </span>
+      <input
+        className="input slot-label"
+        value={kept}
+        onChange={(e) => setKept(e.target.value)}
+        maxLength={MAX_LABEL}
+        placeholder="Any post"
+        aria-label="Only for posts with the label"
+        list={known}
+        onKeyDown={esc}
+      />
+      <datalist id={known}>
+        {state.labels.map((l) => (
+          <option key={l}>{l}</option>
+        ))}
+      </datalist>
       <button className="btn sm primary" type="submit" disabled={!time || !days}>
         {start ? 'Save' : 'Add'}
       </button>
@@ -873,5 +902,8 @@ function SlotForm({
   )
 }
 
-/** "9:00 AM", or "9:00 AM Sat, Sun". */
-const slotName = (slot: string) => `${clock(slotTime(slot))} ${daysText(slot)}`.trim()
+/** "9:00 AM", or "9:00 AM Sat, Sun for Tips". */
+const slotName = (slot: string) =>
+  [clock(slotTime(slot)), daysText(slot), slotLabel(slot) && `for ${slotLabel(slot)}`]
+    .filter(Boolean)
+    .join(' ')
