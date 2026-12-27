@@ -5,17 +5,19 @@ import { eq, inArray, ne, type SQL, sql } from 'drizzle-orm'
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { labelsIn, MAX_LABELS, sameLabel } from '../labels'
-import { posts } from '../schema'
+import { channels, posts } from '../schema'
+import { slotLabel } from '../time'
 import { changedKey } from './posts'
 
-/** Every label some post has, by name. */
-export const used = (inst: Instance) =>
-  inst.db
-    .all<{ name: string }>(
-      sql`select distinct value as name from ${posts}, json_each(${posts.labels}) where ${ne(posts.labels, [])}`,
-    )
-    .map((r) => r.name)
-    .toSorted((a, b) => a.localeCompare(b))
+/** Every label some post or posting time has, by name. */
+export function used(inst: Instance) {
+  const onPosts = inst.db.all<{ name: string }>(
+    sql`select distinct value as name from ${posts}, json_each(${posts.labels}) where ${ne(posts.labels, [])}`,
+  )
+  const times = inst.db.select({ times: channels.postingTimes }).from(channels).all()
+  const all = [...onPosts.map((r) => r.name), ...times.flatMap((c) => c.times.map(slotLabel))]
+  return labelsIn(all.join()).toSorted((a, b) => a.localeCompare(b))
+}
 
 /** These labels, spelled as the posts that have them already do. */
 export function spelled(inst: Instance, labels: string[]) {

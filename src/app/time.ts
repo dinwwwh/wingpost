@@ -1,3 +1,5 @@
+import { labelsIn, MAX_LABEL } from './labels'
+
 // Building a formatter is slow, and the calendar and nextSlot call this many times: keep one per zone.
 const formats = new Map<string, Intl.DateTimeFormat>()
 
@@ -77,26 +79,41 @@ export const isTime = (s: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s)
 /** The days of the week as posting times number them: Monday is 1. */
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 const EVERY_DAY = '1234567'
-/** A posting time: "09:00" on every day, or "09:00 67" on some of them (Saturday and Sunday). */
-export const isSlot = (s: string) => isTime(s.slice(0, 5)) && /^( [1-7]{1,7})?$/.test(s.slice(5))
+/**
+ * A posting time: "09:00" on every day, or "09:00 67" on some of them (Saturday and Sunday). One for
+ * posts with a label ends in it: "09:00 67 #Tips".
+ */
+const SLOT = /^(.{5})(?: ([1-7]{1,7}))?(?: #(.+))?$/
+export function isSlot(s: string) {
+  const [, time = '', , label = ''] = SLOT.exec(s) ?? []
+  return isTime(time) && label.length <= MAX_LABEL && (labelsIn(label)[0] ?? '') === label
+}
 export const slotTime = (s: string) => s.slice(0, 5)
-export const slotDays = (s: string) => s.slice(6) || EVERY_DAY
+export const slotDays = (s: string) => SLOT.exec(s)?.[2] ?? EVERY_DAY
+/** The label of the posts it is for. None: any other post. */
+export const slotLabel = (s: string) => SLOT.exec(s)?.[3] ?? ''
 export const slotOn = (s: string, date: string) =>
   slotDays(s).includes(String(new Date(`${date}T00:00:00Z`).getUTCDay() || 7))
-export function slotOf(time: string, days: string) {
+export function slotOf(time: string, days: string, label = '') {
   const all = [...new Set(days)].toSorted().join('')
-  return all === EVERY_DAY ? time : `${time} ${all}`
+  return [time, all !== EVERY_DAY && all, label && `#${label}`].filter(Boolean).join(' ')
 }
 /** Posting times with one taken off, then others put in: the same time on more days is one. */
 export function changeSlots(
   now: string[],
   { add = [], remove }: { add?: string[]; remove?: string },
 ) {
-  const days = new Map<string, string>()
-  for (const s of [...now.filter((s) => !remove || slotTime(s) !== slotTime(remove)), ...add])
-    days.set(slotTime(s), (days.get(slotTime(s)) ?? '') + slotDays(s))
-  return [...days].map(([time, d]) => slotOf(time, d)).toSorted()
+  const key = (s: string) => slotOf(slotTime(s), EVERY_DAY, slotLabel(s)).toLowerCase()
+  const all = new Map<string, string>()
+  for (const s of [...now.filter((s) => !remove || key(s) !== key(remove)), ...add]) {
+    const had = all.get(key(s)) ?? s
+    all.set(key(s), slotOf(slotTime(s), slotDays(had) + slotDays(s), slotLabel(had)))
+  }
+  return [...all.values()].toSorted()
 }
+/** A channel's posting times. One with none for any post has the default time for those. */
+export const withDefault = (times: string[], defaultTime: string) =>
+  times.some((s) => !slotLabel(s)) ? times : [...times, defaultTime]
 /** The days of a posting time in words: "Mon–Fri", "Mon, Wed", or nothing for every day. */
 export function daysText(slot: string) {
   if (slotDays(slot) === EVERY_DAY) return ''
@@ -110,9 +127,11 @@ export function daysText(slot: string) {
     .join(', ')
 }
 
-/** "09:00", or "09:00 (Sat, Sun)". */
+/** "09:00", or "09:00 (Sat, Sun) for Tips". */
 export const slotText = (slot: string) =>
-  slotTime(slot) + (daysText(slot) && ` (${daysText(slot)})`)
+  slotTime(slot) +
+  (daysText(slot) && ` (${daysText(slot)})`) +
+  (slotLabel(slot) && ` for ${slotLabel(slot)}`)
 
 /** A real calendar date like 2026-11-26 (not 2026-02-30). */
 export const isDate = (s: string) =>

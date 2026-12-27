@@ -591,11 +591,23 @@ const appRouter = {
       .input(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }))
       .handler(({ input, context }) => posts.linkCard(context.inst, input.url)),
     nextSlot: read
-      .input(z.object({ channels: z.array(z.string()), exceptPost: z.string().optional() }))
+      .input(
+        z.object({
+          channels: z.array(z.string()),
+          labels: z.array(z.string()).default([]),
+          exceptPost: z.string().optional(),
+        }),
+      )
       .handler(({ input, context }) => {
         try {
           return {
-            at: slots.nextSlot(context.inst, input.channels, context.inst.now(), input.exceptPost),
+            at: slots.nextSlot(
+              context.inst,
+              input.channels,
+              input.labels,
+              context.inst.now(),
+              input.exceptPost,
+            ),
             reason: null,
           }
         } catch (e) {

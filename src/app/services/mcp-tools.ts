@@ -124,7 +124,7 @@ const postInput = z.strictObject({
     'Goes out again and again at the same time of day: every "day", "week", "2 weeks" or "month". Only the next one is in list_posts; a change to it counts for all after it. null stops it',
   ),
   labels: f.labels.describe(
-    'The person\'s own labels for it, such as ["Tips"], to find and compare posts by: never sent. Use those that list_posts shows before making a new one',
+    'The person\'s own labels for it, such as ["Tips"], to find and compare posts by: never sent. In the queue, a post takes the posting times kept for its label ("09:00 for Tips"), if there are any. Use those that list_posts shows before making a new one',
   ),
   note_to_person: f.note.describe(
     'Never sent: what to do by hand, such as the song to add on a reminder_only channel. null takes it off',

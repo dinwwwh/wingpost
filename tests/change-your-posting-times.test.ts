@@ -1,7 +1,7 @@
 // Posts already in the queue follow when a posting time or the time zone is changed.
 import { expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, shot, track } from './browser'
+import { browser, gone, login, openBrowser, s, see, shot, track } from './browser'
 import { connectAll, mcpClient, signIn, until } from './harness'
 
 openBrowser()
@@ -187,5 +187,87 @@ test('a posting time can be on some days only: 9:00 on weekdays, 11:00 at the we
   )
   const audit = (await c.ok('audit.list', {})).map((a: any) => a.summary)
   expect(audit[0]).toBe('Set X posting times to 09:00, 11:00 (Sun)')
+  await p.context().close()
+})
+
+test('a posting time can be kept for a label, so each subject has its own times', async () => {
+  const c = await signIn(s, 'full', 'Phone')
+  await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+  for (const p of await c.ok<any[]>('posts.list', {})) await c.ok('posts.remove', { id: p.id })
+  for (const id of ['x', 'bluesky', 'facebook'])
+    await c.ok('channels.setPostingTimes', { id, times: [] })
+  const p = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(p, 'full', 'Desk')
+  await p.getByRole('button', { name: /^Queue/ }).click()
+  await p.getByRole('button', { name: 'Posting times' }).click()
+  const row = p.locator('.qs-row', { hasText: 'Me on X' })
+  const press = (name: string) => row.getByRole('button', { name, exact: true }).click()
+  await press('Add time')
+  await row.locator('input[type=time]').fill('10:00')
+  await row.getByLabel('Only for posts with the label').fill('Tips')
+  await shot(p, 'time-for-a-label-form')
+  await press('Add')
+  await see(row, /10:00 AM\s+Tips/)
+  // Every other post still has the default time.
+  await see(row, 'Other posts: 9:00 AM')
+  await until(async () => {
+    const x = (await c.ok<any[]>('channels.list')).find((a) => a.id === 'x')
+    return x.postingTimes.join() === '10:00 #Tips'
+  })
+
+  // Add to queue: a tip goes to its own times, anything else never does.
+  const queue = async (text: string, labels: string[], channels = ['x']) => {
+    const { scheduledAt } = await c.ok('posts.save', { channels, text, labels, action: 'queue' })
+    return new Date(scheduledAt).toISOString().slice(11, 16)
+  }
+  expect(await queue('Tip one', ['tips'])).toBe('10:00')
+  expect(await queue('Tip two', ['Launch', 'Tips'])).toBe('10:00')
+  expect(await queue('Tip three', ['Tips'], ['x', 'bluesky'])).toBe('10:00')
+  expect(await queue('News', ['Launch'])).toBe('09:00')
+  expect(await queue('A thought', [])).toBe('09:00')
+
+  // An open time brings its label, and the composer says when the post would go.
+  const free = p.getByRole('button', { name: /^Write a post with the label Tips .* at 10:00 AM/ })
+  await see(free.first())
+  await shot(p, 'times-for-a-label')
+  await free.first().click()
+  const dialog = p.getByRole('dialog')
+  const labels = dialog.getByRole('textbox', { name: 'Labels', exact: true })
+  expect(await labels.inputValue()).toBe('Tips')
+  await see(dialog, /next free posting time: .*10:00 AM/)
+  await labels.fill('')
+  await see(dialog, /next free posting time: .*9:00 AM/)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await gone(dialog)
+
+  // An assistant hears which time is for what.
+  const { token } = await c.ok('tokens.create', { name: 'Mixer', scope: 'draft' })
+  const { body } = await mcpClient(s.base, token)('tools/call', {
+    name: 'list_channels',
+    arguments: {},
+  })
+  const x = body.result.structuredContent.items.find((x: any) => x.id === 'x')
+  expect(x.posting_times).toEqual(['09:00', '10:00 for Tips'])
+
+  // The same hour can be for a label on one day and for any post on the others.
+  expect(await c.ok('channels.setPostingTimes', { id: 'x', add: '10:00 67' })).toEqual([
+    '10:00 #Tips',
+    '10:00 67',
+  ])
+  expect(await c.ok('channels.setPostingTimes', { id: 'x', add: '10:00 1 #tips' })).toEqual([
+    '10:00 #Tips',
+    '10:00 67',
+  ])
+  expect(await c.err('channels.setPostingTimes', { id: 'x', add: '10:00 #a, b' })).toContain(
+    'is not a time',
+  )
+  expect((await c.ok('audit.list', {}))[0].summary).toBe(
+    'Set X posting times to 10:00 for Tips, 10:00 (Sat, Sun)',
+  )
+  await press('Remove 10:00 AM for Tips for Me on X')
+  await until(async () => {
+    const x = (await c.ok<any[]>('channels.list')).find((a) => a.id === 'x')
+    return x.postingTimes.join() === '10:00 67'
+  })
   await p.context().close()
 })

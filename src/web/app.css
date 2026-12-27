@@ -1956,6 +1956,10 @@ a.like:hover {
 .slot-form .input {
   width: auto;
 }
+.slot-form .slot-label {
+  width: 130px;
+  height: 30px;
+}
 .slot-day {
   height: 30px;
   padding: 0 7px;
