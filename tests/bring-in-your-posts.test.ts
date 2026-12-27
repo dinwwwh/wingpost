@@ -69,10 +69,12 @@ describe('posts made outside Wingpost', () => {
           ],
         }),
         { ...post('theirs', { text: 'By a friend' }), reason: { by: {} } },
+        post('then', { text: 'And a third', reply: { parent: { uri: post('one', {}).post.uri } } }),
       ],
     }
     expect(await bring('bluesky')).toBe(2)
     expect(await byText('Two cups')).toMatchObject({
+      thread: ['And a third'],
       outside: true,
       filesWere: 'photos',
       publishedAt: day(3),
@@ -114,7 +116,7 @@ describe('posts made outside Wingpost', () => {
     expect(said.filter((x) => x === 'Copied the photos or video of “A walk” here')).toHaveLength(1)
   })
 
-  test('Mastodon: messages to some people are left out', async () => {
+  test('Mastodon: a poll comes with its answers, messages to some people are left out', async () => {
     const status = (id: string, more: object) => ({
       id,
       url: `https://social.example/@me/${id}`,
@@ -126,8 +128,13 @@ describe('posts made outside Wingpost', () => {
     up.state.listed['/api/v1/accounts/101/statuses'] = [
       status('s3', { content: '<p>Tea &amp; cake</p>', media_attachments: [{ type: 'image' }] }),
       status('s2', { content: '<p>Only for you</p>', visibility: 'direct' }),
+      status('s1', {
+        content: '<p>Tea?</p>',
+        poll: { options: [{ title: 'Yes' }, { title: 'No' }] },
+      }),
     ]
-    expect(await bring('mastodon')).toBe(1)
+    expect(await bring('mastodon')).toBe(2)
+    expect(await byText('Tea?')).toMatchObject({ poll: { options: ['Yes', 'No'] } })
     expect(await byText('Tea & cake')).toMatchObject({ filesWere: 'photo' })
   })
 

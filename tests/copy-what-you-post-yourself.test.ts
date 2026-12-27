@@ -306,6 +306,66 @@ describe('what you post on a channel yourself', () => {
     expect(all.length).toBe(1)
   })
 
+  test('a thread comes over whole, each photo on its post; answers to others do not', async () => {
+    onBluesky()
+    up.state.listed['/v1.0/me/threads'] = { data: [] }
+    await copy('bluesky', ['mastodon'])
+    await copy('threads', ['mastodon'])
+    const at = (key: string) => `at://did:plc:me/app.bsky.feed.post/${key}`
+    const after = (uri: string) => ({ reply: { root: { uri: at('t1') }, parent: { uri } } })
+    const embed = { images: [{ alt: 'The top', image: { ref: { $link: 'blob1' } } }] }
+    onBluesky(
+      { key: 't3', min: 1, record: { text: 'And down again', embed, ...after(at('t2')) } },
+      { key: 't2', min: 2, record: { text: 'Half way', ...after(at('t1')) } },
+      { key: 'theirs', min: 2, record: { text: 'Well done!', ...after('at://did:plc:ana/x/1') } },
+      { key: 't1', min: 3, record: { text: 'Up the hill' } },
+    )
+    up.state.listed['/v1.0/me/replies'] = {
+      data: [
+        { id: '812', text: 'Threads two', timestamp: ago(1), replied_to: { id: '811' } },
+        { id: '813', text: 'Nice, Ana', timestamp: ago(1), replied_to: { id: '999' } },
+      ],
+    }
+    up.state.listed['/v1.0/me/threads'] = {
+      data: [{ id: '811', text: 'Threads one', permalink: 'https://t.example', timestamp: ago(2) }],
+    }
+    up.state.listed['/xrpc/com.atproto.sync.getBlob'] = PNG
+    // Which post has the photo is asked for each.
+    up.state.listed['/xrpc/app.bsky.feed.getPosts'] = { posts: [{ record: { embed } }] }
+    await look()
+    const made = (await drafts()).map((p) => [p.text, ...p.thread])
+    expect(made).toContainEqual(['Up the hill', 'Half way', 'And down again'])
+    expect(made).toContainEqual(['Threads one', 'Threads two'])
+    expect(made).toHaveLength(2)
+    const hill = (await drafts()).find((p) => p.text === 'Up the hill')
+    expect(hill.media.map((m: any) => m.part)).toEqual([0, 1, 2])
+  })
+
+  test('a poll stays a draft, as not every channel has polls', async () => {
+    up.state.listed['/v1.0/me/threads'] = { data: [] }
+    await copy('threads', ['bluesky'], 'now')
+    up.state.listed['/v1.0/me/threads'] = {
+      data: [
+        {
+          id: '821',
+          text: 'Tea or coffee?',
+          permalink: 'https://t.example/821',
+          timestamp: ago(2),
+          media_type: 'TEXT_POST',
+          poll_attachment: {
+            option_a: 'Tea',
+            option_b: 'Coffee',
+            expiration_timestamp: ago(-3 * 1440),
+          },
+        },
+      ],
+    }
+    await look()
+    expect(await drafts()).toMatchObject([
+      { text: 'Tea or coffee?', poll: { options: ['Tea', 'Coffee'], days: 3 } },
+    ])
+  })
+
   test('it says when a channel cannot be read, and another account there is no news', async () => {
     expect(
       await c.err('feeds.add', {
