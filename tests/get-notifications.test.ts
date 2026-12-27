@@ -329,7 +329,9 @@ describe('notifications on your devices', () => {
         ['A test', undefined],
         ['3 new replies', 'inbox'],
       ]) {
-        const e = new (self as any).PushEvent('push', { data: JSON.stringify({ title, tag }) })
+        const e = new (self as any).PushEvent('push', {
+          data: JSON.stringify({ notification: { title, tag, navigate: self.location.origin } }),
+        })
         let done: Promise<unknown> = Promise.resolve()
         e.waitUntil = (p: Promise<unknown>) => (done = p)
         self.dispatchEvent(e)
@@ -353,16 +355,28 @@ describe('notifications on your devices', () => {
       const said = await worker.evaluate(async () => {
         let body = ''
         ;(self as any).registration.showNotification = async (_: string, o: any) => (body = o.body)
-        const data = { title: 'A post waits', body: '“Live at 8:00 PM” goes out at 9:05 PM.' }
-        const e = new (self as any).PushEvent('push', { data: JSON.stringify(data) })
-        let done: Promise<unknown> = Promise.resolve()
-        e.waitUntil = (p: Promise<unknown>) => (done = p)
-        self.dispatchEvent(e)
-        await done
-        return body
+        const notification = {
+          title: 'A post waits',
+          body: '“Live at 8:00 PM” goes out at 9:05 PM.',
+          navigate: self.location.origin,
+        }
+        const said: string[] = []
+        // Safari hands over the notification it read, other browsers the message.
+        for (const data of [JSON.stringify({ notification }), undefined]) {
+          const e = new (self as any).PushEvent('push', { data })
+          if (!data) Object.defineProperty(e, 'notification', { value: notification })
+          let done: Promise<unknown> = Promise.resolve()
+          e.waitUntil = (p: Promise<unknown>) => (done = p)
+          self.dispatchEvent(e)
+          await done
+          said.push(body)
+          body = ''
+        }
+        return said
       })
       // What the post itself says stays as it was written.
-      expect(said).toBe(`“Live at 8:00 PM” goes out at ${time}.`)
+      const words = `“Live at 8:00 PM” goes out at ${time}.`
+      expect(said).toEqual([words, words])
       await ctx.close()
     }
   })

@@ -168,6 +168,18 @@ export const heard = (inst: Instance) =>
     .limit(1)
     .get()
 
+/**
+ * As a browser can show it by itself (Declarative Web Push, w3.org/TR/push-api). Safari does when
+ * the service worker does not: without this, a third one it misses ends an iPhone's notifications.
+ */
+const declared = (inst: Instance, { title, body, url, tag, badge }: PushMessage) => ({
+  web_push: 8030,
+  // The service worker may still word it for the device.
+  mutable: true,
+  notification: { title, body, tag, navigate: url ?? inst.url('') },
+  app_badge: badge,
+})
+
 /** Sends to one device. `later`: its push service could not be reached or is busy. */
 async function send(
   inst: Instance,
@@ -190,7 +202,7 @@ async function send(
       body: encryptPayload(
         s.p256dh,
         s.auth,
-        new TextEncoder().encode(JSON.stringify({ ...msg, url: msg.url ?? inst.url('') })),
+        new TextEncoder().encode(JSON.stringify(declared(inst, msg))),
       ),
     })
     if (res.ok) return 'sent'
