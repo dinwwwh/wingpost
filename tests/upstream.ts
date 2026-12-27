@@ -1951,8 +1951,15 @@ export function startUpstream() {
         if (what === 'comments') {
           const id = q.get('parentId') ?? body?.snippet.parentId
           const t = state.ytThreads.find((x) => x.id === id)
-          if (req.method === 'GET') return json({ items: t?.answers ?? [] })
-          return t ? json(comment(body.snippet.textOriginal)) : no(404, 'parentCommentNotFound', '')
+          if (req.method === 'GET' && q.has('id')) {
+            const all = state.ytThreads.flatMap((x) => x.answers ?? [])
+            return json({ items: all.filter((x) => x.id === q.get('id')) })
+          }
+          if (req.method === 'GET') return json({ items: t.answers })
+          if (!t) return no(404, 'parentCommentNotFound', '')
+          const c = comment(body.snippet.textOriginal)
+          t.answers?.push(c)
+          return json(c)
         }
       }
 

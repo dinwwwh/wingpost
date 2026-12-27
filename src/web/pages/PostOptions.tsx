@@ -366,7 +366,7 @@ export function PostOptions({
             <p className="muted small">
               {o.visibility === 'private'
                 ? 'To finish it in YouTube Studio, such as with an end screen, and publish it there.'
-                : 'It is not on your channel page or in searches.'}
+                : 'It is not on your channel page or in searches, but on a public playlist people can find it.'}
             </p>
           </>
         )

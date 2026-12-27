@@ -231,9 +231,9 @@ async function playlists(ctx: PlatformCtx) {
   do {
     const q = query({ part: 'snippet', mine: 'true', maxResults: '50', pageToken })
     const r = await api(ctx, 'YouTube playlists', `playlists?${q}`)
-    for (const x of r.items) out.push({ id: x.id, name: x.snippet.title })
+    for (const x of r.items) out.push({ id: x.id, name: x.snippet.title.normalize('NFC').trim() })
     pageToken = r.nextPageToken
-  } while (pageToken && out.length < 500)
+  } while (pageToken)
   return out
 }
 
@@ -242,7 +242,7 @@ async function finish(ctx: PlatformCtx, video: MediaFile, id: string, playlist?:
   const left: string[] = []
   if (playlist)
     try {
-      const to = (await playlists(ctx)).find((x) => x.name.trim() === playlist)
+      const to = (await playlists(ctx)).find((x) => x.name === playlist)
       if (!to) left.push(`Not put on a playlist: the channel has none named “${playlist}”.`)
       else
         await api(ctx, 'YouTube playlist', 'playlistItems?part=snippet', 'POST', {
@@ -404,7 +404,7 @@ export const youtube: Platform = {
   ai: 'all',
   paid: true,
   visibility: true,
-  playlist: async (ctx) => (await playlists(ctx)).map((x) => x.name.trim()),
+  playlist: async (ctx) => (await playlists(ctx)).map((x) => x.name),
   media: {
     maxImages: 0,
     needed: true,

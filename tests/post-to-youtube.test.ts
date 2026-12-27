@@ -157,10 +157,10 @@ describe('YouTube', () => {
   test('a video can go on a playlist, and be for those with the link or for you alone', async () => {
     up.state.ytPlaylists = [
       { id: 'pl1', title: 'Bread', videos: [] },
-      { id: 'pl2', title: 'Cakes', videos: [] },
+      { id: 'pl2', title: 'Cre\u0300mes ', videos: [] },
     ]
     const media = [{ id: await film() }]
-    const cake = await publish({ media, playlist: 'Cakes', visibility: 'unlisted' })
+    const cake = await publish({ media, playlist: 'Cr\u00e8mes', visibility: 'unlisted' })
     const [video] = up.state.ytVideos
     expect(video.status.privacyStatus).toBe('unlisted')
     expect(up.state.ytPlaylists.map((x) => x.videos)).toEqual([[], [video.id]])
@@ -178,6 +178,15 @@ describe('YouTube', () => {
     ])
     await publish(alone)
     expect(up.state.ytVideos[0].status.privacyStatus).toBe('private')
+
+    // Once the video is there, neither changes with the post.
+    up.fail['/youtube/v3/commentThreads'] = { status: 400, body: { error: { message: 'No' } } }
+    const half = await save({ media, firstComment: 'First!' })
+    await waitForPost(c, half.id, 'failed')
+    const now = { id: half.id, channels: ['youtube'], text: 'Bread', media, action: 'draft' }
+    expect(await c.err('posts.save', { ...now, visibility: 'private' })).toContain(
+      'The video is on YouTube already',
+    )
   })
 
   test('comments come to the Inbox, and an answer names whom it is for', async () => {
@@ -214,13 +223,18 @@ describe('YouTube', () => {
     })
     await c.ok('inbox.hide', { id: th.messages[1].id, on: true })
     expect(up.state.edits).toContainEqual({ on: 'youtube', id: 'a2', now: 'rejected' })
-    // An answer you deleted on YouTube yourself can be deleted here too.
-    up.fail['/youtube/v3/comments'] = {
+    // An answer you deleted on YouTube yourself can be deleted here too. One that is still there
+    // is not said to be gone.
+    const refused = {
       method: 'DELETE',
       status: 400,
       body: { error: { message: 'Failed', errors: [{ reason: 'processingFailure' }] } },
     }
     const mine = (await c.ok('inbox.thread', { key: th.key })).messages.at(-1)
+    up.fail['/youtube/v3/comments'] = { ...refused }
+    expect(await c.err('inbox.removeReply', { id: mine.id })).toContain('Failed')
+    answers.pop()
+    up.fail['/youtube/v3/comments'] = { ...refused }
     await c.ok('inbox.removeReply', { id: mine.id })
     // The next look reads the answers again only when there are more.
     up.clear()
