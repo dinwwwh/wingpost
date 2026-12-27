@@ -284,6 +284,8 @@ export function startUpstream() {
     zFail: [] as { message: string; category: string }[],
     zUploads: [] as { size: number; type: string; name: string }[],
     /** Comments by the network's post id. */
+    /** What a sign-in at X may do. */
+    xScopes: 'tweet.read tweet.write users.read media.write offline.access tweet.moderate.write',
     zComments: {} as Record<string, any[]>,
     /** Numbers by the network's post id; `pending` when Zernio has not read them yet. */
     zMetrics: {} as Record<string, any>,
@@ -683,7 +685,7 @@ export function startUpstream() {
             expires_in: state.xExpires,
             access_token: `x-acc-${by}-${n}`,
             refresh_token: `x-ref-${by}-${n}`,
-            scope: 'tweet.read tweet.write users.read media.write offline.access',
+            scope: state.xScopes,
           })
         }
         const me = state.xAccess.get(auth.replace('Bearer ', ''))
@@ -721,6 +723,8 @@ export function startUpstream() {
           state.reposts.add(`x ${body.tweet_id}`)
           return json({ data: { retweeted: true } })
         }
+        if (/^\/2\/tweets\/\w+\/hidden$/.test(p) && req.method === 'PUT')
+          return json({ data: { hidden: body.hidden } })
         if (p.startsWith('/2/tweets/') && req.method === 'DELETE')
           return json({ data: { deleted: true } })
         const xNumbers = {

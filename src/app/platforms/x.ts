@@ -298,6 +298,12 @@ export const x: Platform = {
       need: 'required',
     },
     {
+      id: 'tweet.moderate.write',
+      label: 'tweet.moderate.write',
+      why: 'Hide a reply, such as spam.',
+      need: 'optional',
+    },
+    {
       id: 'dm',
       label: 'Direct messages',
       why: 'Wingpost never reads or sends DMs. Leave it off.',
@@ -482,6 +488,14 @@ export const x: Platform = {
       throw e
     })
     if (r?.data?.deleted === false) throw new ApiError('X did not delete the post', 400)
+  },
+
+  async hide(ctx, { id }, on) {
+    // Signed in before Wingpost asked for it.
+    const asked = tokenOf(ctx).scopes
+    if (asked && !asked.includes('tweet.moderate.write'))
+      throw new SetupError('Reconnect X to let Wingpost hide replies there, then try again.')
+    await call(ctx, 'X hide', 'PUT', `${API}/tweets/${id}/hidden`, { hidden: on })
   },
 
   async repost(ctx, id) {

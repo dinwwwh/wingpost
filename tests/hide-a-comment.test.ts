@@ -5,10 +5,12 @@ import { browser, errors, login, openBrowser, s, see, shot, T, track, up } from 
 import {
   type Client,
   connectAll,
+  connectMastodon,
   connectThreads,
   connectZernio,
   mcpClient,
   signIn,
+  signInOn,
   uploadPng,
   waitForPost,
 } from './harness'
@@ -130,6 +132,44 @@ describe('hide a comment', () => {
     expect((await from('dee')).messages[0].hidden).toBe(false)
   })
 
+  test('on X, a sign-in from before says to reconnect; Mastodon has no such thing', async () => {
+    up.state.xMentions = [
+      { id: '900', text: 'Win', author_id: '7', conversation_id: '1', created_at: now() },
+    ]
+    const { id } = (await from('Xavier')).messages[0]
+    up.clear()
+    await c.ok('inbox.hide', { id, on: true })
+    await c.ok('inbox.hide', { id, on: false })
+    const sent = up.find((x) => x.method === 'PUT')
+    expect(sent.map((x) => [x.path, x.body.hidden])).toEqual([
+      ['/2/tweets/900/hidden', true],
+      ['/2/tweets/900/hidden', false],
+    ])
+    const all = up.state.xScopes
+    up.state.xScopes = all.replace(' tweet.moderate.write', '')
+    await signInOn(c, 'x')
+    expect(await c.err('inbox.hide', { id, on: true })).toBe(
+      '400 Reconnect X to let Wingpost hide replies there, then try again.',
+    )
+    up.state.xScopes = all
+
+    await connectMastodon(c)
+    up.state.mastoNotifications = [
+      {
+        id: 'n1',
+        type: 'mention',
+        created_at: now(),
+        account: { id: '9', username: 'mia', acct: 'mia@other.example', display_name: 'Mia' },
+        status: { id: 's1', in_reply_to_id: await out('mastodon'), content: '<p>Win</p>' },
+      },
+    ]
+    const mia = await from('Mia')
+    expect(mia.canHide).toBe(false)
+    expect(await c.err('inbox.hide', { id: mia.messages[0].id, on: true })).toBe(
+      '400 Mastodon does not let Wingpost hide a reply.',
+    )
+  })
+
   test('an assistant hides a comment through Zernio, and shows it again', async () => {
     await connectZernio(c, 'zernio-instagram')
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
@@ -194,15 +234,6 @@ describe('hide a comment', () => {
       await see(page.locator('.th', { hasText: 'Fiona' }), 'Win a prize')
       const sent = up.find((x) => x.path.endsWith('/555_1_c1') && x.method === 'POST')
       expect(sent.map((x) => x.body.is_hidden)).toEqual(['true', 'false'])
-      // X lets no app hide a reply without one more permission.
-      up.state.xMentions = [
-        { id: '900', text: 'Hi', author_id: '7', conversation_id: '1', created_at: now() },
-      ]
-      const x = await from('Xavier')
-      expect(x.canHide).toBe(false)
-      expect(await c.err('inbox.hide', { id: x.messages[0].id, on: true })).toBe(
-        '400 X does not let Wingpost hide a reply.',
-      )
       expect(errors).toEqual([])
       await page.context().close()
     },
