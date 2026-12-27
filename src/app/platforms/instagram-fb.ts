@@ -110,6 +110,7 @@ export const instagramFb: Platform = {
   ...instagramPosting(login),
   poll: { options: 4, option: 25, files: true, ownEnd: true },
   paid: true,
+  brands: true,
   // Only songs Meta has cleared for other apps, so fewer than in the Instagram app.
   music: {
     async find(ctx, words) {

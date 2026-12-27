@@ -152,6 +152,8 @@ export type PublishPart = {
   ai?: boolean
   /** Goes out with the platform's "paid partnership" label. Only on the first part, where the platform has `paid`. */
   paid?: boolean
+  /** Usernames of the brands named in that label. Only where the platform has `brands`. */
+  brands?: string[]
   /** The photos go out as one carousel to swipe through. Only where the platform has `carousel`. */
   carousel?: boolean
   /** Usernames invited to share the post. Only where the platform has `collaborators`. */
@@ -487,6 +489,8 @@ export interface Platform {
   ai?: 'all' | 'no photo stories'
   /** Has a "paid partnership" label for posts someone pays for (not on stories). */
   paid?: boolean
+  /** The label can name the brands. */
+  brands?: boolean
   /** Other accounts can be invited to share a post. */
   collaborators?: boolean
   /** People can be tagged on photos, videos and stories. */

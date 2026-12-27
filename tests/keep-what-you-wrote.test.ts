@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import type { Locator, Page } from 'playwright'
 
-import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   connectAll,
   connectMastodon,
@@ -764,5 +764,9 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     } finally {
       await page.close()
     }
+  })
+
+  test('no errors in the browser console', () => {
+    expect(errors).toEqual([])
   })
 })

@@ -116,6 +116,8 @@ export const saveInput = z.object({
   ai: z.boolean().nullable().optional(),
   /** Labelled as a paid partnership, on X and Instagram. Left out: as it was. */
   paid: z.boolean().optional(),
+  /** Instagram usernames of the brands that pay for it, named in that label. Left out: as it was. */
+  brands: usernames(2, 'brands').optional(),
   /** Instagram usernames invited to share the post. Left out: as it was. */
   collaborators: usernames(3, 'collaborators').optional(),
   /** Instagram usernames tagged on its first photo or video. Left out: as it was. */
@@ -197,6 +199,7 @@ export const OPTIONS = [
   'poll',
   'ai',
   'paid',
+  'brands',
   'collaborators',
   'tags',
   'trial',
@@ -217,7 +220,9 @@ export function once(input: SaveInput): SaveInput {
     input.thread ?? [],
     (input.media ?? []).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i),
   )
-  return { ...input, channels: [...new Set(input.channels)], thread, media: files }
+  // A brand to name means that it pays.
+  const paid = input.paid ?? (input.brands?.length ? true : undefined)
+  return { ...input, channels: [...new Set(input.channels)], thread, media: files, paid }
 }
 
 /** Channels a saved post is already out on: kept as they are, never checked or sent again. */

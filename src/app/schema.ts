@@ -74,6 +74,8 @@ export const posts = sqliteTable(
     storyToo: integer({ mode: 'boolean' }).notNull().default(false),
     /** Someone pays for it: it gets the platform's "paid partnership" label. */
     paid: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Usernames of the brands that pay for it: Instagram names them in the label. */
+    brands: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Usernames invited to share it: once they accept, it is on their profile too (Instagram). */
     collaborators: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Usernames tagged on its first photo or video (Instagram). */

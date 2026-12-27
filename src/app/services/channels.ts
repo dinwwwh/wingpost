@@ -473,6 +473,7 @@ const HAS = [
   'subtitles',
   'ai',
   'paid',
+  'brands',
   'collaborators',
   'tags',
   'trial',

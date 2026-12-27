@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `brands` text DEFAULT '[]' NOT NULL;

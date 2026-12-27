@@ -322,7 +322,7 @@ function through(
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
     const { story, paid, topic, background, poll, trial, music, replyFrom } = parts[0]
-    const { collaborators = [], tags = [] } = parts[0]
+    const { collaborators = [], tags = [], brands = [] } = parts[0]
     const ai = parts.some((p) => p.ai)
     const whole = [
       accountId,
@@ -333,6 +333,7 @@ function through(
       ...(story ? ['story'] : []),
       ...(ai ? ['ai'] : []),
       ...(paid ? ['paid'] : []),
+      ...(brands.length ? [{ brands }] : []),
       ...(topic ? [{ topic }] : []),
       ...(background ? [{ background }] : []),
       ...(collaborators.length ? [collaborators] : []),
@@ -545,6 +546,7 @@ function through(
         : undefined,
     replyFrom: net === 'twitter' || net === 'instagram' ? native.replyFrom : undefined,
     paid: net === 'twitter' || net === 'instagram',
+    brands: net === 'instagram',
     covers: net === 'instagram',
     linkCost: undefined,
     // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.
@@ -599,7 +601,7 @@ function through(
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
       const { story, paid, topic, background, poll, trial, music, replyFrom } = parts[0]
-      const { collaborators = [], tags = [] } = parts[0]
+      const { collaborators = [], tags = [], brands = [] } = parts[0]
       const ai = parts.some((p) => p.ai)
       const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
@@ -654,6 +656,7 @@ function through(
           ...kind,
           ...(ai && { [label]: true }),
           ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
+          ...(brands.length && { brandedContentSponsors: brands }),
           ...(topic && { topicTag: topic }),
           ...(background && { textFormatPresetId: BACKGROUNDS[background].id }),
           ...(collaborators.length && { collaborators }),

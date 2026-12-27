@@ -87,7 +87,7 @@ export async function graphJson(
       )
     // "Invalid user id".
     if (err.code === 110)
-      throw new ApiError(
+      throw new NoSuchUser(
         `${what} failed: one of the people tagged or invited cannot be. Check the usernames, and that their accounts are public.`,
         400,
       )
@@ -187,6 +187,8 @@ export const SHOWS = /\/(\w+_publish|comments|replies|feed|videos|photo_stories|
 
 /** Meta says the object asked for is not there: deleted, or never this login's. */
 export class NotThere extends ApiError {}
+/** No account has this username, or one that apps cannot see. */
+export class NoSuchUser extends ApiError {}
 /** Facebook counts no views for this post, or for any on a Page with under 100 followers. */
 export class NoInsights extends ApiError {}
 /** Meta says a post it was just given cannot be published yet: nothing went out. */

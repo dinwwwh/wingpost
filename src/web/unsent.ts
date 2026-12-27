@@ -50,6 +50,8 @@ export type Options = {
   /** Null: as its files say. */
   ai: boolean | null
   paid: boolean
+  /** Usernames as typed, of the brands named with `paid`. */
+  brands: string | null
   /** Null: goes out once. */
   repeat: Repeat | null
 }
@@ -139,6 +141,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   repost: o.repost ?? null,
   ai: o.ai ?? null,
   paid: !!o.paid,
+  brands: (o.paid && withAt(usernames(o.brands ?? ''))) || null,
   repeat: o.repeat ?? null,
 })
 
@@ -152,6 +155,7 @@ export const asSaved = (post: Post): Unsent => ({
     fc: post.firstComment,
     collabs: withAt(post.collaborators),
     tags: withAt(post.tags),
+    brands: withAt(post.brands),
     labels: post.labels.join(),
   }),
   channels: post.channels.toSorted(),
