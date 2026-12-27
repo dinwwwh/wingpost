@@ -455,4 +455,34 @@ describe('the Analytics screen', () => {
     )
     await page.close()
   })
+
+  test('the page prints as a report: its days, its charts in colour, and nothing to press', async () => {
+    const page = await browser.newPage({ colorScheme: 'dark' })
+    await page.addInitScript(() => {
+      window.print = () => document.body.setAttribute('data-printed', '')
+    })
+    await login(page, s, 'read', 'Boss')
+    await page.goto(new URL('analytics', s.base).toString())
+    await page.getByRole('button', { name: 'Print or save as PDF' }).click()
+    await page.locator('body[data-printed]').waitFor()
+    const report = page.getByText(
+      /^All channels, \w+ \d+, \d{4} to \w+ \d+, \d{4}, compared with the 30 days before$/,
+    )
+    expect(await report.isVisible()).toBe(false)
+
+    await page.emulateMedia({ media: 'print' })
+    await see(report)
+    expect(await page.getByRole('navigation').isVisible()).toBe(false)
+    expect(await page.getByRole('button', { name: /PDF|CSV|7 days|New post/ }).count()).toBe(0)
+    const look = (css: string) =>
+      page
+        .locator('.bar-fill')
+        .first()
+        .evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), css)
+    expect(await look('print-color-adjust')).toBe('exact')
+    // White paper, also from a device set to dark.
+    expect((await look('--bg')).trim()).toBe('#fff')
+    expect((await look('--text')).trim()).toBe('#1f1b16')
+    await page.close()
+  })
 })

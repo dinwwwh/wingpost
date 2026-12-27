@@ -101,7 +101,7 @@ function BringIn({ from }: { from: State['channels'] }) {
     })
   const text = busy ? 'Adding your posts…' : 'Add my other posts'
   return (
-    <section className="an-sec" aria-label="Posts made outside Wingpost">
+    <section className="an-sec no-print" aria-label="Posts made outside Wingpost">
       <div className="an-h">
         <h3 className="grow">Posts made outside Wingpost</h3>
         {costs ? (
@@ -227,10 +227,18 @@ export function Analytics() {
     setTouched(bars[Math.max(0, Math.min(i, bars.length - 1))].date)
   }
   const every = days === 7 ? 1 : days === 30 ? 5 : days === 90 ? 15 : 9
+  const shown = ({ date }: Day) => {
+    const d = parts(date)
+    return `${d.mon} ${d.num}, ${d.year}`
+  }
   const heatMax = Math.max(1, ...r.heat.cells.flat())
   const best = r.heat.best
   return (
     <div className={uncounted ? 'an an-few' : 'an'}>
+      <p className="print-only">
+        {ch ? accountName(chans.find((c) => c.id === ch)!) : 'All channels'}, {shown(r.days[0])} to{' '}
+        {shown(r.days.at(-1)!)}, compared with the {year ? 'year' : `${days} days`} before
+      </p>
       <div className="an-tool">
         <Seg
           value={days}
@@ -263,13 +271,21 @@ export function Analytics() {
             ))}
           </div>
         )}
-        <span className="grow"></span>
-        <span
-          className="muted small"
-          title="Numbers are fetched when you open this page: at most every 15 minutes, once a day for posts older than two days, and one last time once a post is a month old."
-        >
-          {r.fetchedAt ? `Numbers from ${whenInText(r.fetchedAt, tz)}` : !none && 'No numbers yet'}
-        </span>
+        <div className="an-from">
+          <span
+            className="muted small"
+            title="Numbers are fetched when you open this page: at most every 15 minutes, once a day for posts older than two days, and one last time once a post is a month old."
+          >
+            {r.fetchedAt
+              ? `Numbers from ${whenInText(r.fetchedAt, tz)}`
+              : !none && 'No numbers yet'}
+          </span>
+          {!none && (
+            <button type="button" className="btn sm" onClick={() => window.print()}>
+              Print or save as PDF
+            </button>
+          )}
+        </div>
       </div>
       {r.failed.map((f) => (
         <div key={f.name} className="qpaused" role="status">

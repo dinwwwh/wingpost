@@ -66,7 +66,7 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 
 Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 
-Analytics can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord).
+Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord).
 
 Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself.
 

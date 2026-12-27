@@ -3367,8 +3367,46 @@ input[type='search'],
     transform: translateX(334%);
   }
 }
+.an-from {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .an-from {
+    margin-left: 0;
+  }
+}
+/* On paper, or as a PDF: what a page says, with its bars, and nothing to press. */
+.print-only {
+  display: none;
+}
+@media print {
+  .root {
+    --bg: #fff;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-only {
+    display: block;
+  }
+  .no-print,
+  .e-top,
+  .toast,
+  .btn,
+  .an-tool .seg,
+  .an-chs {
+    display: none;
+  }
+  .an-sec,
+  .trow {
+    break-inside: avoid;
+  }
+}
 /* On a device set to dark: the same paper and ink the other way round. */
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
   }
