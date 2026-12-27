@@ -418,6 +418,13 @@ function fullText(r: { text?: string; facets?: any[] } | undefined): string {
   return new TextDecoder().decode(b)
 }
 
+/** The address of the post a post quotes. */
+function quotedIn(embed: any): string | undefined {
+  const uri: unknown = embed?.record?.record?.uri ?? embed?.record?.uri
+  const [, did] = /^at:\/\/([^/]+)\/app\.bsky\.feed\.post\//.exec(String(uri)) ?? []
+  return did && postUrl(did, String(uri))
+}
+
 /**
  * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>|<words>`: the
  * time and the part give a normal-looking TID, never the same for two parts of a thread. The rest
@@ -511,11 +518,15 @@ const postUrl = (handle: string, uri: string) =>
 /** What its author or Bluesky marked as not for everyone. */
 const SENSITIVE = ['porn', 'sexual', 'nudity', 'graphic-media', '!warn', '!hide']
 
+const marked = (n: any) =>
+  [...(n.labels ?? []), ...(n.record?.labels?.values ?? [])].some((l: { val?: string }) =>
+    SENSITIVE.includes(l.val ?? ''),
+  )
+
 /** The photos and videos in a reply, from its notification. */
 function filesOf(n: any): ReplyFile[] {
   const e = n.record?.embed?.media ?? n.record?.embed
-  const marks: { val?: string }[] = [...(n.labels ?? []), ...(n.record?.labels?.values ?? [])]
-  const hide = marks.some((l) => SENSITIVE.includes(l.val ?? ''))
+  const hide = marked(n)
   const file = (kind: ReplyFile['kind'], blob: any, alt?: string): ReplyFile => {
     const at = `${n.author?.did}/${blob?.ref?.$link}`
     const picture =
@@ -946,6 +957,8 @@ export const bluesky: Platform = {
           // One brought over from elsewhere says when it was written.
           at: new Date(Math.min(Date.parse(record.createdAt), Date.parse(post.indexedAt))),
           text: fullText(record),
+          link: files?.external?.uri ?? quotedIn(record.embed),
+          warning: marked(post) ? 'Sensitive' : undefined,
           files: n ? (n > 1 ? 'photos' : 'photo') : files?.video ? 'video' : undefined,
         })
       }
@@ -953,6 +966,17 @@ export const bluesky: Platform = {
       if (!cursor) break
     }
     return out
+  },
+
+  async filesOn(ctx, id) {
+    const { did, pds } = await session(ctx)
+    const r = await xrpc(ctx, 'app.bsky.feed.getPosts', { query: { uris: [id] } })
+    const embed = r.posts[0]?.record.embed
+    const e = embed?.media ?? embed
+    const files: any[] = e?.video ? [{ image: e.video, alt: e.alt }] : (e?.images ?? e?.items ?? [])
+    // As they were uploaded: Bluesky shows smaller copies.
+    const at = `${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=`
+    return files.map((m) => ({ url: at + m.image.ref.$link, alt: m.alt }))
   },
 
   async followers(ctx) {

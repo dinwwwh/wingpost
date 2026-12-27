@@ -491,6 +491,7 @@ const HAS = [
   'silent',
   'people',
   'profile',
+  'filesOn',
 ] as const
 
 /** What every screen needs about a channel. */

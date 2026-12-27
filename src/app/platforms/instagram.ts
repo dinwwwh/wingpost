@@ -1,6 +1,7 @@
 import { errMsg } from '../../core/errors'
 import { cut, withMention } from './count'
 import {
+  filesOnMeta,
   insights,
   lostStory,
   mediaLink,
@@ -472,6 +473,8 @@ export function instagramPosting(meta: MetaApi) {
       const path = `${tokenOf(ctx).userId}/media`
       return onAccount((await api(ctx, path, { fields, limit: '100' })).data, 'caption')
     },
+
+    filesOn: (ctx, id) => filesOnMeta((x, fields) => api(ctx, x, { fields }), id),
 
     async profile(ctx) {
       const { data = [] } = await api(ctx, `${tokenOf(ctx).userId}/media`, {

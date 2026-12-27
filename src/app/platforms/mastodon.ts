@@ -549,6 +549,8 @@ export const mastodon: Platform = {
           at: new Date(s.created_at),
           text: plain(s.content ?? ''),
           files: file && (file.type !== 'image' ? 'video' : more ? 'photos' : 'photo'),
+          warning: s.spoiler_text || (s.sensitive ? 'Sensitive' : undefined),
+          closed: s.visibility === 'private',
         })
       }
       const next = list.at(-1)?.id
@@ -556,6 +558,14 @@ export const mastodon: Platform = {
       last = next
     }
     return out
+  },
+
+  async filesOn(ctx, id) {
+    const s = await api(ctx, `/api/v1/statuses/${id}`, { what: 'posts' })
+    return (s.media_attachments ?? []).map((m: any) => ({
+      url: m.url ?? undefined,
+      alt: m.description ?? undefined,
+    }))
   },
 
   async metrics(ctx, ids) {

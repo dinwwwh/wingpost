@@ -143,7 +143,7 @@ export function saveFrom(
   inst: Instance,
   from: string,
   become: 'draft' | 'queue' | 'now',
-  input: Pick<SaveInput, 'channels' | 'text' | 'media'>,
+  input: Pick<SaveInput, 'channels' | 'text' | 'media' | 'note' | 'warning'>,
 ) {
   const put = (what: typeof become) => {
     const action = what === 'now' ? 'schedule' : what

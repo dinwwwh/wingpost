@@ -6,6 +6,7 @@ import {
   ApiError,
   AuthExpiredError,
   fewAtATime,
+  type FileThere,
   jsonOrThrow,
   type LostItem,
   type MediaFile,
@@ -548,6 +549,21 @@ export async function metricsOf(
   return out
 }
 
+/** The files of a post on Threads or Instagram; `read` asks for fields of a post or of one of its files. */
+export async function filesOnMeta(
+  read: (id: string, fields: string) => Promise<any>,
+  id: string,
+): Promise<FileThere[]> {
+  const fields = 'media_type,media_url,alt_text'
+  const post = await read(id, `${fields},children`)
+  const files: any[] = post.children
+    ? await Promise.all(post.children.data.map((x: any) => read(x.id, fields)))
+    : [post]
+  return files
+    .filter((x) => ['IMAGE', 'VIDEO'].includes(x.media_type))
+    .map((x) => ({ url: x.media_url, alt: x.alt_text }))
+}
+
 /** Posts as Threads and Instagram list them; `words` is the field with their text. */
 export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccount[] =>
   data.map((x) => ({
@@ -555,6 +571,7 @@ export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccoun
     url: x.permalink,
     at: new Date(x.timestamp),
     text: x[words] ?? '',
+    link: x.link_attachment_url,
     files: ({ IMAGE: 'photo', VIDEO: 'video', CAROUSEL_ALBUM: 'photos' } as const)[
       x.media_type as string
     ],
