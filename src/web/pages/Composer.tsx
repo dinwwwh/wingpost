@@ -401,11 +401,16 @@ function Editor({
     .map(([k, how]) => [threadC.filter((c) => c.threads === k), how] as const)
     .filter(([cs]) => cs.length)
     .map(([cs, how]) => `${names(cs)} ${how}`)
-  const onlyFirst = firstC.length
-    ? `${names(firstC)} get${firstC.length === 1 ? 's' : ''} only the first post`
+  const [ownC, firstOnly] = [true, false].map((x) =>
+    firstC.filter((c) => (ov[c.id] !== undefined) === x),
+  )
+  const s = (cs: unknown[]) => (cs.length === 1 ? 's' : '')
+  const onlyFirst = firstOnly.length
+    ? `${names(firstOnly)} get${s(firstOnly)} only the first post`
     : ''
+  const onlyOwn = ownC.length ? `${names(ownC)} get${s(ownC)} one post with text of its own` : ''
   const together = selC.filter((c) => !filesPerPart(c.threads) && !alone(c))
-  const goes = [ways.length && `The thread goes to ${ways.join('; ')}`, asOne, onlyFirst]
+  const goes = [ways.length && `The thread goes to ${ways.join('; ')}`, asOne, onlyFirst, onlyOwn]
   // A post that can no longer change says where its thread went only when it has one.
   const threadNote =
     story || !selC.length || !(readOnly ? sentThread : thread).length
@@ -474,11 +479,16 @@ function Editor({
   /** A link to your website is longer once it says which channel it is on. */
   const linked = (look: string, words: string) => fromChannel(words, look, state.general.sites)
   const counted = (look: string, words: string) => countFor(look, linked(look, words))
-  // Too long for a channel that takes threads: it can become one. Not offered when some channel
-  // would get the rest as comments.
-  const fits = (part: string) => mainC.every((c) => !c.threads || counted(c.look, part) <= c.limit)
+  // Too long for a channel that takes threads: it can become one. A channel that would get the rest
+  // as comments keeps it whole; not offered when it is too long for that one, or has a thread already.
+  const whole = mainC.filter((c) => c.threads === 'comments' && counted(c.look, text) <= c.limit)
+  const fits = (part: string) =>
+    mainC.every((c) => !c.threads || whole.includes(c) || counted(c.look, part) <= c.limit)
   const tooLong =
-    !story && tab === 'all' && !fits(text) && mainC.every((c) => c.threads !== 'comments')
+    !story &&
+    tab === 'all' &&
+    !fits(text) &&
+    mainC.every((c) => c.threads !== 'comments' || (whole.includes(c) && !thread.length))
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
     counted(c.look, textFor(c.threads, curText, gets(c).thread)[0])
@@ -1291,6 +1301,8 @@ function Editor({
                     setText(first)
                     setThread([...rest, ...thread])
                     setMedia(media.map((m) => (m.part ? { ...m, part: m.part + rest.length } : m)))
+                    setOv({ ...ov, ...Object.fromEntries(whole.map((c) => [c.id, text])) })
+                    set({ noThread: [...o.noThread, ...whole.map((c) => c.id)] })
                     document.getElementById('cm-text')?.focus()
                   }}
                 >
