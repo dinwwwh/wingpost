@@ -103,6 +103,17 @@ describe('sharing the preview of a post', () => {
     expect(seen).toMatchObject({ at: null, out: false, channels: [{ words: 'To show' }] })
     expect(Object.keys(seen).toSorted()).toEqual(['at', 'channels', 'out', 'post', 'tz'])
     expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error/)
+    // The words of a story are a note to find it by.
+    const story = await c.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'My own note',
+      story: true,
+      action: 'draft',
+    })
+    const its = await c.ok('posts.share', { id: story.id, on: true })
+    expect(
+      JSON.stringify(await anyone().ok('posts.shared', { key: keyOf(its.link) })),
+    ).not.toContain('My own note')
     const sig = keyOf(link).split('.')[1]
     for (const key of [`${other.id}.${sig}`, mine.id, `${mine.id}.`, `${mine.id}.${sig}0`, 'x'])
       expect(await anyone().err('posts.shared', { key })).toContain('does not work any more')

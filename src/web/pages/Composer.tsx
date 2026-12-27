@@ -167,7 +167,7 @@ const focusIn = (el: HTMLElement | null) =>
   )?.focus()
 
 /** The options a new composer offers at once; the others are behind More options. */
-const COMMON = ['fc', 'poll', 'story']
+const COMMON = ['fc', 'poll', 'story', 'storyText']
 const MORE = 'composer:more'
 
 function Editor({
@@ -431,6 +431,8 @@ function Editor({
   const options = optionsOf(o, selC, sentFiles, partOut, seen)
   const can = (id: keyof Options) => options.some((x) => x.id === id && x.can)
   const fc = can('fc') ? sent.fc : null
+  // The text of a story is for others to read, not a note.
+  const told = o.storyText && can('storyText')
   const invited = can('collabs') ? usernames(o.collabs ?? '') : []
   const tagged = can('tags') ? usernames(o.tags ?? '') : []
   const named = can('paid') && o.paid && selC.some((c) => c.brands) ? usernames(o.brands ?? '') : []
@@ -535,6 +537,7 @@ function Editor({
     noThread: o.noThread,
     firstComment: fc,
     story,
+    storyText: o.storyText && can('storyText'),
     storyToo: o.storyToo && can('storyToo'),
     carousel: o.carousel,
     poll: sent.poll,
@@ -981,7 +984,13 @@ function Editor({
                   typed(e.target, 0)
                 }}
                 onPaste={(e) => pasted(e, 0)}
-                placeholder={story ? 'A note to find it by' : 'What would you like to share?'}
+                placeholder={
+                  story
+                    ? told
+                      ? 'The text on the story'
+                      : 'A note to find it by'
+                    : 'What would you like to share?'
+                }
               />
               {people(0, tabC ? [tabC] : mainC)}
               <PostFiles
@@ -1107,7 +1116,9 @@ function Editor({
             </div>
             <p className="muted small">
               {story
-                ? 'A story shows only its photos and videos. This text stays in Wingpost, as a note.'
+                ? told
+                  ? 'Instagram shows this text on the story.'
+                  : 'A story shows only its photos and videos. This text stays in Wingpost, as a note.'
                 : tab !== 'all'
                   ? `What you write or add here goes only to ${tabC?.name}.`
                   : mainC.length === dueC.length
@@ -1587,6 +1598,7 @@ function Editor({
               parts={pvParts}
               firstComment={pvC.firstComment && o.fc ? linked(pvC.look, o.fc) : null}
               story={story}
+              storyText={pvC.storyText && o.storyText}
               carousel={o.carousel}
               collaborators={pvC.collaborators ? invited : []}
               tags={pvC.tags ? tagged : []}

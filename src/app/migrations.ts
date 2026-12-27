@@ -62,6 +62,7 @@ import note from './drizzle/0058_note.sql' with { type: 'text' }
 import reelsOnly from './drizzle/0059_reels_only.sql' with { type: 'text' }
 import repeatUntil from './drizzle/0060_repeat_until.sql' with { type: 'text' }
 import visibilityPlaylist from './drizzle/0061_visibility_playlist.sql' with { type: 'text' }
+import storyText from './drizzle/0062_story_text.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -126,4 +127,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0059_reels_only', up: reelsOnly },
   { id: 'app:0060_repeat_until', up: repeatUntil },
   { id: 'app:0061_visibility_playlist', up: visibilityPlaylist },
+  { id: 'app:0062_story_text', up: storyText },
 ]

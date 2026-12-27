@@ -69,6 +69,70 @@ describe('posting a story', () => {
     expect(log.summary).toContain('Winter sale')
   })
 
+  test('the text shows on an Instagram story when you say so', async () => {
+    const c = await ready()
+    await uploadPng(c, 'door.png')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Stories')
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.locator('.cm')
+    await dialog.locator('.chps').getByRole('button', { name: 'X' }).click()
+    await dialog.locator('.chps').getByRole('button', { name: 'Bluesky' }).click()
+    const box = dialog.getByRole('textbox', { name: 'Post text' })
+    await box.fill('Open day on Saturday')
+    const show = dialog.getByRole('button', { name: 'Show the text on Instagram' })
+    expect(await show.count()).toBe(0)
+    await dialog.getByRole('button', { name: 'Story', exact: true }).click()
+    await see(dialog, 'This text stays in Wingpost, as a note.')
+    await show.click()
+    await see(dialog, 'Instagram shows this text on the story.')
+    await dialog.getByRole('button', { name: 'Library' }).click()
+    await dialog.getByRole('button', { name: /door.png/ }).click()
+    await dialog.getByRole('button', { name: 'Preview on Instagram' }).click()
+    await see(dialog.locator('.pv-story'), 'Open day on Saturday')
+    await shot(page, 'story-text')
+    await dialog.getByRole('button', { name: /Preview on (My Page|Facebook)/ }).click()
+    await gone(dialog.locator('.pv-story').getByText('Open day'))
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await gone(dialog)
+    const post = await until(async () =>
+      (await c.ok('posts.list', {})).find((p: any) => p.text === 'Open day on Saturday'),
+    )
+    await waitForPost(c, post.id, 'published')
+    expect(container()).toMatchObject({ media_type: 'STORIES', caption: 'Open day on Saturday' })
+    // Facebook has no such text.
+    expect(JSON.stringify(Object.values(up.state.fbStories).at(-1))).not.toContain('Saturday')
+    // Should Instagram leave it off, you are told.
+    up.state.igNoCaption = true
+    const bare = await c.ok('posts.save', {
+      channels: ['instagram'],
+      text: 'Closed on Monday',
+      media: post.media.map(({ id }: any) => ({ id })),
+      story: true,
+      storyText: true,
+      action: 'now',
+    })
+    const { targets } = await waitForPost(c, bare.id, 'published')
+    expect(targets[0].error).toContain('Instagram left the text off the story.')
+    up.state.igNoCaption = false
+    // It is held to Instagram's limits now, and only then.
+    const check = async (storyText: boolean) =>
+      (
+        await c.ok('posts.check', {
+          channels: ['instagram'],
+          text: 'long '.repeat(500),
+          media: post.media.map(({ id }: any) => ({ id })),
+          story: true,
+          storyText,
+          action: 'now',
+        })
+      ).problems
+    expect(await check(false)).toEqual([])
+    expect((await check(true)).join()).toContain('The Instagram version is')
+    await page.close()
+  })
+
   test('a video goes out as a story on both', async () => {
     const c = await ready()
     const clip = await uploadMp4(c)

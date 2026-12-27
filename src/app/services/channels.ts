@@ -484,6 +484,7 @@ const HAS = [
   'tags',
   'trial',
   'reelsOnly',
+  'storyText',
   'playlist',
   'music',
   'topic',

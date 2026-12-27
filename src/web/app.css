@@ -2884,6 +2884,19 @@ button.mday-more:hover {
 .pvs-bars .on {
   background: #fff;
 }
+.pvs-text {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  padding: 28px 14px 18px;
+  font-size: 13px;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: linear-gradient(#0000, #000a);
+  /* The arrows under it still take the press. */
+  pointer-events: none;
+}
 
 .cover input {
   width: 100%;

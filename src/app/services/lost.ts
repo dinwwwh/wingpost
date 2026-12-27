@@ -29,7 +29,7 @@ export function postOn(post: Post, rows: ReturnType<typeof mediaOf>, channelId: 
 
 /**
  * The words of each item a channel gets, in order: the post, its thread, then the first comment.
- * A story has an item for each of its `files`, with no words: its text stays here, as a note.
+ * A story has an item for each of its `files`. Its text stays here, as a note, unless it is to show.
  */
 export function itemsOf(
   p: Platform,
@@ -37,7 +37,8 @@ export function itemsOf(
   tg: Pick<Target, 'textOverride' | 'sites'>,
   files: number,
 ): string[] {
-  if (post.story) return Array.from({ length: files }, () => '')
+  if (post.story)
+    return Array.from({ length: files }, () => (p.storyText && post.storyText ? post.text : ''))
   const texts = textFor(p.threads, tg.textOverride ?? post.text, post.thread)
   if (p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
   return texts.map((text) => fromChannel(text, p.look ?? p.id, tg.sites ?? []))

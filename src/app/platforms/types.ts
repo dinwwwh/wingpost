@@ -537,6 +537,8 @@ export interface Platform {
   tags?: boolean
   /** A video can go out as a trial reel: only to people who do not follow the account, at first. */
   trial?: boolean
+  /** A story can show the text of the post. */
+  storyText?: boolean
   /** A video can be under Reels only, and not on the profile's grid. */
   reelsOnly?: boolean
   /** A post can be for fewer people than everyone: whom each choice it has means here. */

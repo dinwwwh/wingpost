@@ -435,6 +435,13 @@
       "when": 1798394033404,
       "tag": "0061_visibility_playlist",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1798406595041,
+      "tag": "0062_story_text",
+      "breakpoints": true
     }
   ]
 }

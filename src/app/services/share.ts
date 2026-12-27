@@ -52,6 +52,7 @@ export const SHOWN = [
   'topic',
   'background',
   'warning',
+  'storyText',
 ] as const
 
 /** The post behind such a link: what its readers will see, and when. */
@@ -61,7 +62,9 @@ export function shared(inst: Instance, key: string) {
   if (!since || !isSignature(inst, words(id, since), sig))
     throw new UserError('This link does not work any more.', 'NOT_FOUND')
   const p = postList.get(inst, id)
-  const { text, thread, noThread, overrides, firstComment, story, carousel, poll } = p
+  const { thread, noThread, overrides, firstComment, story, storyText, carousel, poll } = p
+  // A note is for yourself.
+  const text = story && !storyText ? '' : p.text
   const { collaborators, tags, music, topic, background, warning } = p
   const list = channels.summaries(inst)
   const { sites } = general(inst)
@@ -107,6 +110,7 @@ export function shared(inst: Instance, key: string) {
       noThread,
       firstComment,
       story,
+      storyText,
       carousel,
       poll,
       collaborators,
