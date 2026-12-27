@@ -76,20 +76,24 @@ function pick(v: any, fields: Record<string, string>): any {
   if (Array.isArray(v)) return v.map((x) => pick(x, fields))
   if (!v || typeof v !== 'object') return v
   if (v.data) return { ...v, data: pick(v.data, fields) }
+  if (v.items) return { ...v, items: pick(v.items, fields) }
   return Object.fromEntries(
     Object.entries(v)
       .filter(([k]) => k === 'id' || k in fields)
       .map(([k, x]) => [k, fields[k] ? pick(x, fieldsOf(fields[k])) : x]),
   )
 }
-/** Like the real APIs, X and Meta answer only the fields asked for. */
+/** Like the real APIs, X, Meta and YouTube answer only the fields asked for. */
 async function onlyAsked(req: Request, res: Response) {
   const q = new URL(req.url).searchParams
   const host = req.headers.get('x-upstream-host') ?? ''
   const x = host === 'api.x.com' && /\/(tweets|mentions)$/.test(new URL(req.url).pathname)
-  const asked = x ? ['text', q.get('tweet.fields')].filter(Boolean).join() : q.get('fields')
+  const youtube = host === 'www.googleapis.com'
+  const asked = x
+    ? ['text', q.get('tweet.fields')].filter(Boolean).join()
+    : q.get(youtube ? 'part' : 'fields')
   if (req.method !== 'GET' || !res.ok || !asked) return res
-  if (!x && !host.startsWith('graph.')) return res
+  if (!x && !youtube && !host.startsWith('graph.')) return res
   return Response.json(pick(await res.json(), fieldsOf(asked)), { headers: res.headers })
 }
 
@@ -1829,6 +1833,8 @@ export function startUpstream() {
         const q = u.searchParams
         const what = p.split('/youtube/v3/')[1]
         const video = (id: string | null) => state.ytVideos.find((v) => v.id === id)
+        if (['channels', 'playlists'].includes(what) && q.get('mine') !== 'true')
+          return no(400, 'missingRequiredParameter', 'No filter selected.')
         if (p.startsWith('/upload/')) {
           if (what === 'videos' && req.method === 'POST') {
             const { title, description } = body.snippet
@@ -1862,6 +1868,7 @@ export function startUpstream() {
             return json({ id: one.id }, 201)
           }
           if (what === 'thumbnails/set') {
+            if (state.ytWorking > 0) return no(400, 'invalidImage', 'Still working on the video.')
             Object.assign(video(q.get('videoId')), { cover: body })
             return json({ items: [{}] })
           }
@@ -1898,14 +1905,20 @@ export function startUpstream() {
           list.videos.push(body.snippet.resourceId.videoId)
           return json({ id: `item${list.videos.length}` })
         }
-        if (what === 'playlistItems')
+        if (what === 'playlistItems') {
+          if (!state.ytVideos.length)
+            return no(404, 'playlistNotFound', 'The playlist cannot be found.')
+          const from = Number(q.get('pageToken') ?? 0)
+          const to = from + Number(q.get('maxResults'))
           return json({
-            items: state.ytVideos.map((v) => ({
+            items: state.ytVideos.slice(from, to).map((v) => ({
               snippet: v.snippet,
               status: v.status,
               contentDetails: { videoId: v.id, videoPublishedAt: v.at },
             })),
+            nextPageToken: to < state.ytVideos.length ? String(to) : undefined,
           })
+        }
         if (what === 'videos') {
           const v = video(body?.id ?? q.get('id'))
           if (req.method === 'DELETE') {
