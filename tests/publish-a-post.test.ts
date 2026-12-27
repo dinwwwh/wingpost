@@ -974,15 +974,15 @@ describe('publishing a post', () => {
     expect(up.find((x) => x.path.endsWith('/threads_publish'))).toHaveLength(1)
   })
 
-  test('accents pasted as separate characters (from a PDF, a Mac file name) and Windows line ends go out as normal ones', async () => {
+  test('accents pasted as separate characters (from a PDF, a Mac file name), line ends from Windows and Word, and signs nobody sees go out as normal text', async () => {
     const apart = (t: string) => t.normalize('NFD')
     const photo = await addFile(c, PNG, apart('Ảnh Đà Nẵng.png'))
     expect(photo.name).toBe('Ảnh Đà Nẵng.png')
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
-      text: apart('Chào buổi sáng #ĐàNẵng'),
-      thread: [apart('Hẹn gặp\r\nlại')],
+      text: `\uFEFF${apart('Chào buổi sáng #ĐàNẵng')}\u0000`,
+      thread: [apart('Hẹn gặp\r\nlại\vsau')],
       media: [{ id: photo.id, alt: apart('Biển lúc sáng sớm') }],
       action: 'now',
     })
@@ -993,7 +993,7 @@ describe('publishing a post', () => {
     expect(first.text).toBe('Chào buổi sáng #ĐàNẵng')
     expect(first.facets[0].features[0].tag).toBe('ĐàNẵng')
     expect(first.embed.images[0].alt).toBe('Biển lúc sáng sớm')
-    expect(second.text).toBe('Hẹn gặp\nlại')
+    expect(second.text).toBe('Hẹn gặp\nlại\nsau')
   })
 
   test('Bluesky links the hashtags and mentions its own app would, and no others', async () => {

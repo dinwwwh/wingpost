@@ -282,6 +282,8 @@ export async function facebookAuthorize(ctx: PlatformCtx, redirectUri: string, s
   // An app from before configurations may lack the one for likes, and then could not sign in at all.
   else u.searchParams.set('scope', ctx.scopes.filter((x) => x !== LIKES).join(','))
   u.searchParams.set('response_type', 'code')
+  // Without this, Facebook never asks again for a permission that was turned down once.
+  u.searchParams.set('auth_type', 'rerequest')
   return u.toString()
 }
 

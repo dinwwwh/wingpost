@@ -528,6 +528,8 @@ describe('connecting a channel', () => {
       expect(auth.searchParams.has('scope')).toBe(false)
       expect(auth.searchParams.get('client_id')).toBe('123')
       expect(auth.searchParams.get('response_type')).toBe('code')
+      // Else Meta does not ask again for a permission that was turned down once.
+      expect(auth.searchParams.get('auth_type')).toBe('rerequest')
       const ig = await channel(c)
       expect(ig).toMatchObject({
         status: 'ok',
