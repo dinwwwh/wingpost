@@ -606,6 +606,18 @@ describe('changing the words of a published post', () => {
     expect(up.state.edits).toEqual([])
   })
 
+  test('a typo on Telegram alone is put right in a post with a first comment elsewhere', async () => {
+    const p = await publish({
+      channels: ['x', 'telegram'],
+      text: 'Out today',
+      overrides: { telegram: 'Out tody' },
+      firstComment: 'Read more on our blog',
+    })
+    const fixed = { id: p.id, channels: ['telegram'], text: 'Out today!' }
+    expect(await c.ok('posts.reword', fixed)).toEqual({ failed: [] })
+    expect(await words(p.id)).toEqual({ text: 'Out today', own: { telegram: 'Out today!' } })
+  })
+
   test('the photo stays, and words under it that are too long for Telegram are refused', async () => {
     const photo = await uploadPng(c, 'stays.png')
     const p = await publish({
