@@ -97,6 +97,10 @@ describe('a place apps cannot post to', () => {
     await shot(page, 'by-hand-queue')
     await page.getByRole('button', { name: 'Open', exact: true }).click()
     const box = page.getByRole('region', { name: 'Post this on TikTok' })
+    await see(box.getByRole('link'), 'Save photo')
+    const dialog = page.getByRole('dialog')
+    await see(dialog.getByRole('heading', { name: 'Published post' }))
+    await see(dialog.locator('.ps'), 'For you to post')
     await shot(page, 'by-hand')
     await box.getByRole('button', { name: 'Share' }).click()
     const got = await until(() => page.evaluate(() => (window as any).shared))
@@ -105,6 +109,7 @@ describe('a place apps cannot post to', () => {
 
     await box.getByRole('button', { name: 'I posted it' }).click()
     await box.waitFor({ state: 'detached' })
+    await see(dialog.locator('.ps'), 'Published')
     expect(await waiting()).toEqual([])
     const [log] = await c.ok<any[]>('audit.list', { action: 'post.by-hand' })
     expect(log.message ?? log.summary ?? JSON.stringify(log)).toContain(

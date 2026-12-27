@@ -25,6 +25,7 @@ import {
   canPost,
   clock,
   dayLabel,
+  forYou,
   names,
   newKey,
   orpc,
@@ -49,6 +50,7 @@ import {
   Find,
   Icon,
   Seg,
+  StateMark,
   Switch,
   Tile,
   toastUndo,
@@ -57,7 +59,6 @@ import {
   useOneAtATime,
   useSettled,
 } from '../ui'
-import { forYou } from './ByHand'
 import { Thumb } from './Media'
 import { Photos } from './Photos'
 import { Sheet } from './Sheet'
@@ -473,13 +474,7 @@ export function Queue() {
                       </span>
                     )}
                     {/* The tab says the rest. */}
-                    {forYou(p).length > 0 ? (
-                      <span className="ps ps-scheduled">For you to post</span>
-                    ) : (
-                      p.status !== filter && (
-                        <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
-                      )
-                    )}
+                    {(p.status !== filter || forYou(p).length > 0) && <StateMark p={p} />}
                     <span className="qr-go">
                       <Icon n="next" />
                     </span>

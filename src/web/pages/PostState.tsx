@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { useApp, useRoute } from '../ctx'
-import { api, names, orpc, ownClock, type Post, whenInText } from '../lib'
+import { api, forYou, names, orpc, ownClock, type Post, whenInText } from '../lib'
 import { Icon, Linked } from '../ui'
-import { ByHand, forYou } from './ByHand'
+import { ByHand } from './ByHand'
 import { HowItDid } from './HowItDid'
 import { TakedownBox } from './TakedownBox'
 

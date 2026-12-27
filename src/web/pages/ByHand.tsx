@@ -11,10 +11,6 @@ const fileOf = async (m: Post['media'][number]) => {
   return new File([b], m.name, { type: b.type })
 }
 
-/** The channels where the person still has to post it. */
-export const forYou = (post: Post) =>
-  post.targets.filter((t) => t.remoteId === '' && post.status !== 'deleting')
-
 /** A post due where only the person can post it: its text and files to take there. */
 export function ByHand({
   post,
@@ -69,9 +65,10 @@ export function ByHand({
           </button>
         )}
         {text && <CopyButton text={text} className="btn sm" />}
-        {post.media.map((m) => (
+        {post.media.map((m, i) => (
           <a key={m.id} className="btn sm" href={url(m.path)} download={m.name}>
-            <Icon n="download" /> Save {m.name}
+            <Icon n="download" /> Save {m.kind === 'video' ? 'video' : 'photo'}
+            {post.media.length > 1 && ` ${i + 1}`}
           </a>
         ))}
         {canWrite && (

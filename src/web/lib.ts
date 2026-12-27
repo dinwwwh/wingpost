@@ -310,7 +310,11 @@ export const PST: Record<string, string> = {
 /** Known beforehand: it cannot go out as it is. */
 export const willNot = (p: Pick<Post, 'status' | 'failReason'>) =>
   p.status === 'scheduled' && !!p.failReason?.startsWith(WILL_NOT)
-export const stateOf = (p: Post) => (willNot(p) ? WILL_NOT : PST[p.status])
+/** The channels where the person still has to post it. */
+export const forYou = (p: Post) =>
+  p.targets.filter((t) => t.remoteId === '' && p.status !== 'deleting')
+export const stateOf = (p: Post) =>
+  willNot(p) ? WILL_NOT : forYou(p).length ? 'For you to post' : PST[p.status]
 
 /** What a proxy answers for a server that is down: 502 to 504, and Cloudflare's 520 to 530. */
 export const downStatus = (s: number) => (s >= 502 && s <= 504) || (s >= 520 && s <= 530)

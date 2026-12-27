@@ -17,6 +17,7 @@ import {
   countFor,
   errMsg,
   filesPerPart,
+  forYou,
   fromZoned,
   linksOnX,
   MAX_THREAD,
@@ -28,7 +29,6 @@ import {
   PDF_TYPE,
   PHOTO_TYPES,
   type Post,
-  PST,
   refresh,
   type Repeat,
   REPEATS,
@@ -51,6 +51,7 @@ import {
   Icon,
   Modal,
   notConnected,
+  StateMark,
   Tile,
   toast,
   toastError,
@@ -727,7 +728,9 @@ function Editor({
       : post.status === 'publishing'
         ? 'Publishing post'
         : out
-          ? 'Published post'
+          ? forYou(post).length === post.targets.length
+            ? 'Post it yourself'
+            : 'Published post'
           : post.status === 'draft'
             ? 'Edit draft'
             : post.status === 'failed'
@@ -1528,7 +1531,7 @@ function Editor({
             <Icon n="reply" /> Quote
           </button>
         )}
-        {post && <span className={`ps ps-${post.status}`}>{PST[post.status]}</span>}
+        {post && <StateMark p={post} />}
         <span className="grow"></span>
         {readOnly ? (
           <>
