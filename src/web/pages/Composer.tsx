@@ -5,7 +5,7 @@ import * as React from 'react'
 import { fromChannel } from '../../app/from-channel'
 import { labelsIn } from '../../app/labels'
 import { cut, firstLink } from '../../app/platforms/count'
-import { leaveOut } from '../../app/platforms/types'
+import { leaveOut, SEE_THROUGH } from '../../app/platforms/types'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
@@ -76,6 +76,7 @@ import {
   usernames,
   writeUnsent,
 } from '../unsent'
+import { onWhite } from './Crop'
 import { SentLabels } from './Labels'
 import { droppedIn, useUploads } from './Media'
 import { type Naming, naming, People } from './People'
@@ -591,6 +592,8 @@ function Editor({
   const crowded = dueC.filter((c) =>
     roomy.some((m, i) => m.skip?.includes(c.id) && !shown[i].skip?.includes(c.id)),
   )
+  const clear = media.filter((m) => problems.some((p) => p.startsWith(`${m.name} ${SEE_THROUGH}`)))
+  const [whitening, whiten] = useOneAtATime()
   const twin = blank(now) || !sel.length ? null : check.data?.twin
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
@@ -1442,6 +1445,27 @@ function Editor({
               {err || problems.map((p) => <div key={p}>{p}</div>)}
             </div>
           )}
+          {!readOnly &&
+            clear.map((m) => (
+              <div key={m.id}>
+                <button
+                  type="button"
+                  className="btn sm"
+                  aria-disabled={whitening}
+                  onClick={() =>
+                    void whiten(() =>
+                      act(onWhite(m), (made) => {
+                        setMedia((all) =>
+                          all.map((x) => (x.id === m.id ? { ...x, ...made, alt: x.alt } : x)),
+                        )
+                      }),
+                    )
+                  }
+                >
+                  Give {m.name} a white background
+                </button>
+              </div>
+            ))}
           {crowded.length > 0 && !readOnly && (
             <div>
               <button

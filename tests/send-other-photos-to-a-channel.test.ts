@@ -5,6 +5,7 @@ import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } fr
 import {
   type Client,
   connectAll,
+  connectInstagram,
   mcpClient,
   mp4,
   photo as image,
@@ -234,6 +235,38 @@ describe('in the composer', () => {
     const cropped = media.find((m: any) => m.id !== id)
     expect(cropped.skip).toContain('x')
     expect(cropped.skip).not.toContain('bluesky')
+    await page.close()
+  })
+
+  test('a see-through logo gets a white background for Instagram in one press', async () => {
+    await connectInstagram(c)
+    const { id } = await upload(c, image(40, 40, true), 'logo.png', 'Our logo')
+    const p = await c.ok('posts.save', {
+      channels: ['instagram'],
+      text: 'New logo',
+      media: [{ id }],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Studio')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.locator('.cm')
+    await see(dialog, 'logo.png has see-through parts, which would show black on Instagram.')
+    const button = dialog.getByRole('button', { name: 'Give logo.png a white background' })
+    await button.scrollIntoViewIfNeeded()
+    await shot(page, 'see-through')
+    await button.click()
+    await gone(button)
+    expect(await dialog.getByLabel('Alt text for logo on white.png').inputValue()).toBe('Our logo')
+    await shot(page, 'on-white')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    const { media } = await c.ok('posts.get', { id: p.id })
+    expect(media).toMatchObject([{ name: 'logo on white.png', width: 40 }])
+    // The logo itself stays in the library as it was.
+    const { items } = await c.ok('media.list')
+    const clear = (name: string) => items.find((m: any) => m.name === name).seeThrough
+    expect([clear('logo.png'), clear('logo on white.png')]).toEqual([true, false])
     await page.close()
   })
 })
