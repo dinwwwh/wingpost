@@ -46,12 +46,15 @@ export const MAX_FILES = 100
 /**
  * Text as written, each letter with its accents as one character: text copied from a Mac's file name
  * or a PDF may hold them apart, and a #tag written so is another tag. An agent on Windows ends lines
- * with two characters, which would count twice.
+ * with two characters, which would count twice, and Word and PowerPoint have a sign of their own for
+ * a new line. Signs nobody sees are left out: X and some servers refuse a post with one.
  */
 export const words = z
   .string()
   .normalize('NFC')
-  .overwrite((s) => s.replace(/\r\n?/g, '\n'))
+  .overwrite((s) =>
+    s.replace(/\r\n?|\v/g, '\n').replace(/[^\P{Cc}\n\t]|[\uFEFF\uFFFE\uFFFF]/gu, ''),
+  )
 
 /** "The reply is 3 characters too long": every length check says by how much. */
 export const tooLong = (what: string, over: number) =>

@@ -2415,22 +2415,6 @@ button.mday-more:hover {
   letter-spacing: 0;
 }
 
-/* Right-to-left posts and replies (Hebrew, Arabic) read their own way, paragraph by paragraph. */
-textarea,
-.pv-text,
-.pvc-body,
-.pvk-text,
-.pvi-cap,
-.pvt-bubble,
-.bubble,
-.qr-text,
-.th-snip,
-.ev-text,
-.ag-text,
-.mev-text {
-  unicode-bidi: plaintext;
-}
-
 /* While a post is dragged, the other posts (and "+N more") let it drop on the hour under them. */
 .cal-dragging .ev:not(.ev-dragging),
 .cal-dragging .ev-more {
@@ -3314,6 +3298,9 @@ input[type='search'],
 .sheet-text,
 .one-line,
 .pv-text,
+.pvk-text,
+.pvi-cap,
+.pvt-bubble,
 .pv-name,
 .pv-answer .grow,
 .pvc-title,
