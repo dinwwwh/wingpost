@@ -216,6 +216,10 @@ export const mastodon: Platform = {
   covers: true,
   firstComment: true,
   warning: 'own',
+  visibility: {
+    unlisted: 'everyone, but it is not in public timelines, in searches or under hashtags.',
+    private: 'your followers.',
+  },
   // Mastodon 4's limits (3.x took 10 MB images and 40 MB video).
   media: {
     maxImages: 4,
@@ -351,6 +355,7 @@ export const mastodon: Platform = {
           spoiler_text: part.warning,
           // Mastodon takes it from the warning; Pixelfed needs it said.
           sensitive: part.warning ? true : undefined,
+          visibility: part.visibility,
           language: languageOf(part.text),
           media_ids: mediaIds.length ? mediaIds : undefined,
           in_reply_to_id: ids[i - 1],

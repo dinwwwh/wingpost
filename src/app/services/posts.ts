@@ -218,7 +218,6 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     const n = (tg.remoteParts?.length ?? 0) + (unsure ? 1 : 0)
     // Zernio takes a whole thread at once: while one part may be out, none changes.
     const upTo = unsure ? Infinity : n
-    if (!n || tg.status === 'published' || !input.channels.includes(tg.channelId)) continue
     const ch = channels.find(inst, tg.channelId)
     if (!ch) continue
     const p = platform(ch.platform)
@@ -234,6 +233,15 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
           : why,
         'CONFLICT',
       )
+    // What is out for everyone would seem to be for a few, or the other way round.
+    if (
+      (n || tg.status === 'published') &&
+      p.visibility &&
+      input.visibility !== undefined &&
+      input.visibility !== post.visibility
+    )
+      throw refuse(`This post is on ${on} already: who can see it stays as sent.`)
+    if (!n || tg.status === 'published' || !input.channels.includes(tg.channelId)) continue
     // Its options too: Zernio is asked for the post as it was sent.
     const later = ['repeat', 'repeatUntil', 'repost', 'labels', 'note', 'storyToo']
     const sentWith = OPTIONS.filter((k) => !later.includes(k))
@@ -244,13 +252,8 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       )
     )
       throw refuse('')
-    if (
-      (p.visibility && input.visibility !== undefined && input.visibility !== post.visibility) ||
-      (p.playlist && input.playlist !== undefined && input.playlist !== post.playlist)
-    )
-      throw refuse(
-        `The video is on ${on} already: change who can see it, or its playlist, over there.`,
-      )
+    if (p.playlist && input.playlist !== undefined && input.playlist !== post.playlist)
+      throw refuse(`This post is on ${on} already: change its playlist there.`)
     // The photos and videos of what is out: changed, the post would show what is not there.
     // Telegram can still send the text alone.
     const now = onChannel(

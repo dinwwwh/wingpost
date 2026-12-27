@@ -410,7 +410,13 @@ export const youtube: Platform = {
   subtitles: 'any',
   ai: 'all',
   paid: true,
-  visibility: true,
+  visibility: {
+    unlisted:
+      'anyone with the link. It is not on your channel page or in searches, but on a public playlist people can find it.',
+    private:
+      'only you. You can finish it in YouTube Studio, such as with an end screen, and publish it there.',
+  },
+  noPrivateComments: true,
   playlist: async (ctx) => (await playlists(ctx)).map((x) => x.name),
   media: {
     maxImages: 0,

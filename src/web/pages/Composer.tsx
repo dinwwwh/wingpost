@@ -336,7 +336,8 @@ function Editor({
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
   // Out on some channel already: it can be changed and scheduled, but not be a draft again.
-  const partOut = !!post?.targets.some((t) => t.status === 'published' || t.remoteId)
+  const outAt = post?.targets.filter((t) => t.status === 'published' || t.remoteId) ?? []
+  const partOut = outAt.length > 0
   // While a save or an upload is under way the composer stays open, so its answer lands here. (A
   // file on its way from a link ends up in the library.)
   const close = () => {
@@ -425,7 +426,8 @@ function Editor({
             ? ` On ${names(together)}, all photos and videos go with the first post.`
             : ''
         }`
-  const options = optionsOf(o, selC, sentFiles, partOut)
+  const seen = outAt.some((t) => chans.some((c) => c.id === t.channelId && c.visibility))
+  const options = optionsOf(o, selC, sentFiles, partOut, seen)
   const can = (id: keyof Options) => options.some((x) => x.id === id && x.can)
   const fc = can('fc') ? sent.fc : null
   const invited = can('collabs') ? usernames(o.collabs ?? '') : []
@@ -1386,6 +1388,7 @@ function Editor({
             channels={selC}
             readOnly={readOnly}
             partOut={partOut}
+            seen={seen}
           />
           {post && out && canWrite && <SentLabels post={post} />}
           {!readOnly && (

@@ -357,6 +357,7 @@ export const linkedin: Platform = {
   covers: true,
   subtitles: 'English',
   firstComment: true,
+  visibility: { private: 'your connections.' },
   // LinkedIn takes MP4 video of 3 s to 30 min up to 500 MB, and photos up to 36,152,320 pixels.
   media: {
     maxImages: 20,
@@ -474,7 +475,7 @@ export const linkedin: Platform = {
             author: author(ctx),
             // LinkedIn refuses empty words, though a photo needs none.
             commentary: littleText(text) || ' ',
-            visibility: 'PUBLIC',
+            visibility: parts[0].visibility === 'private' ? 'CONNECTIONS' : 'PUBLIC',
             distribution: {
               feedDistribution: 'MAIN_FEED',
               targetEntities: [],

@@ -99,8 +99,8 @@ const postInput = z.strictObject({
   instagram_reels_tab_only: f.reelsOnly.describe(
     'True: its one video is only under Reels on Instagram, not on the grid of the profile (not with a trial reel)',
   ),
-  youtube_visibility: f.visibility.describe(
-    'Who can see the video on YouTube: "unlisted" = anyone with its link, "private" = only the person, who can finish it in YouTube Studio and publish it there (it takes no first comment). null: everyone',
+  visibility: f.visibility.describe(
+    'Who can see it. "unlisted": on YouTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube only the person (no first comment there), on Mastodon and Pixelfed followers, on LinkedIn connections. null: everyone',
   ),
   youtube_playlist: f.playlist.describe(
     'The name of a playlist the channel has on YouTube, for the video to go on. null: none',
@@ -183,7 +183,7 @@ const OPTIONS = {
   instagram_tags: 'tags',
   instagram_trial_reel: 'trial',
   instagram_reels_tab_only: 'reelsOnly',
-  youtube_visibility: 'visibility',
+  visibility: 'visibility',
   youtube_playlist: 'playlist',
   instagram_music: 'music',
   who_can_reply: 'replyFrom',
