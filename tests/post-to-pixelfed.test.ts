@@ -1,0 +1,149 @@
+// Pixelfed: photos and videos on a server like Mastodon's, with a profile like Instagram's.
+import { describe, expect, test } from 'bun:test'
+
+import { browser, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import {
+  type Client,
+  connectPixelfed,
+  mp4,
+  signIn,
+  until,
+  upload,
+  uploadPng,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+const publish = async (more: object) => {
+  const p = await c.ok('posts.save', {
+    channels: ['pixelfed'],
+    text: '',
+    action: 'now',
+    media: [{ id: (await uploadPng(c, 'sea.png', 'The sea at dusk')).id }],
+    ...more,
+  })
+  return waitForPost(c, p.id, 'published')
+}
+const problems = async (post: object) =>
+  (await c.ok('posts.check', { channels: ['pixelfed'], action: 'now', ...post })).problems
+const sent = () =>
+  up.find(
+    (x) => x.host === 'pixels.example' && x.path === '/api/v1/statuses' && x.method === 'POST',
+  )
+
+describe('Pixelfed', () => {
+  test('you type its server and sign in there', async () => {
+    c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectPixelfed(c)
+    // It knows no narrower ones.
+    expect(up.state.pixelApp.scopes).toBe('write read')
+    const channel = (await c.ok('state')).channels.find((x: any) => x.id === 'pixelfed')
+    expect(channel).toMatchObject({
+      status: 'ok',
+      account: { name: 'Ana', handle: '@ana@pixels.example' },
+      limit: 2000,
+    })
+    // You hear before the sign-in runs out, as it does after a year.
+    expect(+new Date(channel.signInEnds)).toBeGreaterThan(Date.now() + 300 * 864e5)
+  })
+
+  test('photos and a video go out in one post, with their alt text and a content warning', async () => {
+    expect(await problems({ text: 'Only words' })).toEqual([
+      expect.stringContaining('Pixelfed needs a photo or video'),
+    ])
+    up.clear()
+    const clip = await upload(c, mp4(5), 'clip.mp4')
+    const post = await publish({
+      text: 'I <3 the sea',
+      warning: 'Water',
+      media: [{ id: (await uploadPng(c, 'sea.png', 'The sea at dusk')).id }, { id: clip.id }],
+    })
+    const [there] = up.state.pixelPosts
+    expect(post.targets[0]).toMatchObject({
+      remoteId: there.id,
+      remoteUrl: `https://pixels.example/p/ana/${there.id}`,
+    })
+    expect(there).toMatchObject({ spoiler_text: 'Water', content: 'I &lt; 3 the sea' })
+    expect(there.media_attachments.map((m: any) => m.type)).toEqual(['image', 'video'])
+    expect(up.state.pixelMedia[there.media_attachments[0].id].description).toBe('The sea at dusk')
+  })
+
+  test('a post whose answer was lost is found there, not sent twice', async () => {
+    up.clear()
+    up.fail['pixels.example/api/v1/statuses'] = {
+      method: 'POST',
+      status: 502,
+      body: '',
+      done: true,
+    }
+    await publish({ text: 'Once\nand only once' })
+    expect(sent()).toHaveLength(1)
+    expect(up.state.pixelPosts.filter((x) => x.content.startsWith('Once'))).toHaveLength(1)
+  })
+
+  test('the first comment goes under it, its words can be changed, and deleting takes it down', async () => {
+    const post = await publish({ text: 'A pier', firstComment: '#sea #pier' })
+    const [comment, there] = up.state.pixelPosts
+    expect(comment).toMatchObject({ content: '#sea #pier', in_reply_to_id: there.id })
+    await c.ok('posts.reword', { id: post.id, channels: ['pixelfed'], text: 'The old pier' })
+    await until(async () => there.content === 'The old pier')
+    await c.ok('posts.remove', { id: post.id })
+    await until(async () => !up.state.pixelPosts.some((x) => x === there || x === comment))
+  })
+
+  test('comments come into the Inbox, and you can answer and like them', async () => {
+    const [there] = up.state.pixelPosts
+    up.state.pixelNotifications = [
+      {
+        id: '1',
+        type: 'mention',
+        created_at: new Date().toISOString(),
+        account: { id: '20', username: 'bob', acct: 'bob', display_name: 'Bob' },
+        status: {
+          id: '777',
+          in_reply_to_id: there.id,
+          content: 'Where is this?',
+          spoiler_text: '',
+          visibility: 'public',
+          media_attachments: [],
+          mentions: [],
+        },
+      },
+    ]
+    await c.ok('inbox.sync')
+    const [t] = (await c.ok('inbox.threads', {})).threads
+    expect(t).toMatchObject({ author: 'Bob', channelId: 'pixelfed' })
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'In Hoi An' })
+    expect(sent()[0].body).toMatchObject({ status: '@bob In Hoi An', in_reply_to_id: '777' })
+  })
+
+  test('its likes and comments are counted', async () => {
+    const likes = async () =>
+      (await c.ok('analytics.report', { days: 7, all: true })).each.map((x: any) => x.likes)
+    await until(async () => (await likes()).includes(3))
+  })
+
+  test(
+    'the composer shows the post photo first, and the Grid shows your profile',
+    async () => {
+      const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+      await login(page, 'full', 'Laptop')
+      await page.getByRole('button', { name: 'Calendar' }).first().click()
+      await page
+        .getByRole('group', { name: 'Calendar view' })
+        .getByRole('button', { name: 'Grid' })
+        .click()
+      await see(page.getByRole('list', { name: 'Profile grid' }).getByRole('button').first())
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      await page.getByRole('dialog').getByLabel('Post text').fill('Hello')
+      await see(page.getByText('Pixelfed needs a photo or video.'))
+      await shot(page, 'pixelfed')
+      await page.close()
+    },
+    T,
+  )
+})

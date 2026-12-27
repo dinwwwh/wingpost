@@ -304,6 +304,8 @@ export type Account = {
 
 /** Stored state for a connection. `keys` are what the user pasted, `token` is what OAuth or login returned. */
 export type PlatformCtx = {
+  /** The platform's name, where one module serves several (Mastodon, Pixelfed). */
+  name: string
   keys: Record<string, string>
   token?: any
   /** Permission ids to ask for: the required ones plus the optional ones whose feature is on. */

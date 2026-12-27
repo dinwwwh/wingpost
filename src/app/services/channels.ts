@@ -410,6 +410,7 @@ export const testedSince = (inst: Instance, ctx: PlatformCtx) => {
  */
 export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
   const ctx: PlatformCtx = {
+    name: platform(r.platform).name,
     keys: keysOf(inst, r),
     token: tokenOf(inst, r.id),
     scopes: scopesFor(inst, r),

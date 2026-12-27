@@ -126,8 +126,8 @@ export function Preview({
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   // Nor what a content warning covers.
   const covers = !!warning && c.threads !== 'replies'
-  const link =
-    story || poll || covers || (files.length && !own) || c.look === 'instagram' ? undefined : first
+  const photoFirst = c.look === 'instagram' || c.look === 'pixelfed'
+  const link = story || poll || covers || (files.length && !own) || photoFirst ? undefined : first
   // A post of yours it links to shows as a quote. Beside files, only Threads, Bluesky and Mastodon have that.
   const quote =
     !story && !poll && !covers && (!files.length || BESIDE_FILES.includes(c.look)) ? quoted : null
@@ -166,7 +166,7 @@ export function Preview({
         {c.threads === 'replies' && <Feed p={p} parts={all} warning={warning} />}
         {c.threads === 'comments' && <CardPost p={p} parts={all} />}
         {c.threads === 'messages' && <Discord p={p} parts={all} warning={warning} />}
-        {c.look === 'instagram' ? (
+        {photoFirst ? (
           <Instagram p={p} parts={all} others={collaborators} tags={tags} music={music} />
         ) : (
           c.threads === false && <Telegram p={p} parts={all} warning={warning} />
@@ -987,7 +987,7 @@ function Story({ p, tags }: { p: Look; tags: string[] }) {
   )
 }
 
-/** Instagram: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
+/** Instagram and Pixelfed: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
 function Instagram({
   p,
   parts: [text, ...comments],
@@ -1002,14 +1002,18 @@ function Instagram({
   tags: string[]
   music: Music | null
 }) {
-  const user = p.handle.replace(/^@/, '') || p.name
+  // Without its server, as Pixelfed shows it.
+  const user = p.handle.replace(/^@/, '').split('@')[0] || p.name
   const [picked, setAt] = React.useState(0)
   const n = p.files.length
   // Photos taken out meanwhile: the last one left.
   const at = Math.min(picked, n - 1)
   // Every photo is cut to the shape of the first, and shown so.
   const shapes = p.files.map((m) => (m.width && m.height ? m.width / m.height : 0))
-  const cuts = shapes[0] > 0 && shapes.some((x) => x && Math.abs(x / shapes[0] - 1) > 0.02)
+  const cuts =
+    p.id === 'instagram' &&
+    shapes[0] > 0 &&
+    shapes.some((x) => x && Math.abs(x / shapes[0] - 1) > 0.02)
   return (
     <div className="pvi">
       <div className="pvi-h">
@@ -1034,7 +1038,9 @@ function Instagram({
           <Arrows at={at} n={n} go={setAt} />
         </div>
       ) : (
-        <div className="pvi-none muted small">Instagram needs a photo or video.</div>
+        <div className="pvi-none muted small">
+          {p.id === 'instagram' ? 'Instagram' : 'Pixelfed'} needs a photo or video.
+        </div>
       )}
       {n > 1 && (
         <div className="pvi-dots" role="img" aria-label={`Photo ${at + 1} of ${n}`}>

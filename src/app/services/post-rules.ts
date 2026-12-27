@@ -295,8 +295,11 @@ export function quoting(inst: Instance, channelId: string, text: string, by: Dat
 /** True when the post's files make a reel: one video, and nothing else. */
 const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kind === 'video'
 
-/** Checks a post can go out on its channels; returns human-readable problems. */
-export function problems(inst: Instance, raw: SaveInput): string[] {
+/**
+ * Checks a post can go out on its channels; returns human-readable problems. `wordsOnly`: it is out,
+ * files and all, and only gets other words.
+ */
+export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
   const input = once(raw)
   const done = outOn(inst, input.id)
   const due = input.channels.filter((c) => !done.has(c))
@@ -461,7 +464,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         )
     }
     const [t] = input.story ? [''] : textFor(p.threads, text, thread)
-    if (takes.needed && !files.length) out.push(`${name} needs a photo or video.`)
+    if (takes.needed && !files.length && !wordsOnly) out.push(`${name} needs a photo or video.`)
     else if (!blank && !input.story && !t.trim() && !each[0].length)
       out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)

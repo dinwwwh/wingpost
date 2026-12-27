@@ -217,6 +217,11 @@ export function startUpstream() {
     mastoNotifications: [] as any[], // newest first
     mastoMedia: {} as Record<string, any>,
     mastoStatuses: new Map<string, any>(), // by idempotency key
+    // Pixelfed (server pixels.example, sign-in code good-code)
+    pixelApp: null as any,
+    pixelMedia: {} as Record<string, any>,
+    pixelPosts: [] as any[], // newest first, its account's and others'
+    pixelNotifications: [] as any[], // newest first
     mastoOld: false, // a server before 4.3: no batch lookup of posts
     mastoMaxChars: 500, // characters per post the server allows
     mastoMaxFiles: 4, // and files
@@ -1383,6 +1388,109 @@ export function startUpstream() {
             })),
           )
         }
+      }
+
+      // Pixelfed: Mastodon's calls, less those it has not, with its own rules (read from its source).
+      if (host === 'pixels.example') {
+        const pixelScopes = (s: unknown) =>
+          String(s)
+            .split(' ')
+            .every((x) => ['read', 'write', 'follow', 'push'].includes(x))
+        if (p === '/api/v1/apps' && req.method === 'POST') {
+          if (!pixelScopes(body.scopes)) return json({ error: 'invalid_scope' }, 400)
+          state.pixelApp = body
+          return json({ id: '7', client_id: 'pixel-app', client_secret: 'pixel-secret' })
+        }
+        if (p === '/oauth/token')
+          return body?.code === 'good-code' &&
+            body.client_secret === 'pixel-secret' &&
+            body.redirect_uri === state.pixelApp?.redirect_uris
+            ? json({
+                token_type: 'Bearer',
+                expires_in: 356 * 86400,
+                access_token: 'pixel-token',
+                refresh_token: 'pixel-again',
+              })
+            : json({ error: 'invalid_grant' }, 400)
+        if (req.headers.get('authorization') !== 'Bearer pixel-token')
+          return json({ error: 'Unauthenticated.' }, 401)
+        if (p === '/api/v1/accounts/verify_credentials')
+          return json({
+            id: '9',
+            username: 'ana',
+            acct: 'ana',
+            display_name: 'Ana',
+            followers_count: 40,
+          })
+        if (p === '/api/v1/apps/verify_credentials')
+          return json({ name: 'Wingpost', website: null, vapid_key: null })
+        if (p === '/api/v2/instance')
+          return json({
+            version: '3.5.3 (compatible; Pixelfed 0.16.0)',
+            configuration: {
+              statuses: { max_characters: 2000, max_media_attachments: 20 },
+              media_attachments: {
+                image_size_limit: 15360000,
+                image_matrix_limit: 2073600,
+                video_size_limit: 15360000,
+                video_matrix_limit: 2073600,
+              },
+            },
+          })
+        if (p === '/api/v2/media') {
+          const id = String(500 + ++seq)
+          const type = String(body?.file ?? '').includes('.mp4') ? 'video' : 'image'
+          state.pixelMedia[id] = { ...body, id, type }
+          return json({ id, type, url: null }, 202)
+        }
+        const file = p.match(/^\/api\/v1\/media\/(\d+)$/)
+        if (file) return json({ id: file[1], url: `https://pixels.example/storage/${file[1]}` })
+        if (p === '/api/v1/statuses') {
+          if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
+          if (!body.media_ids?.length && !body.in_reply_to_id)
+            return json({ error: 'Empty statuses are not allowed' }, 403)
+          const id = String(9000 + ++seq)
+          // What follows a "<" is a tag to it.
+          const text = String(body.status ?? '').replace(/<\S[^>]*(>|$)/g, '')
+          const post = {
+            id,
+            url: `https://pixels.example/p/ana/${id}`,
+            created_at: new Date().toISOString(),
+            content: text.replace('<', '&lt;').replaceAll('\n', '<br />'),
+            // The warning only with this.
+            sensitive: !!body.sensitive,
+            spoiler_text: body.sensitive ? (body.spoiler_text ?? '') : '',
+            in_reply_to_id: body.in_reply_to_id ?? null,
+            media_attachments: (body.media_ids ?? []).map((id: string) => ({
+              id,
+              type: state.pixelMedia[id].type,
+              preview_url: `https://files.example/avatars/${id}.png`,
+            })),
+            reblog: null,
+            visibility: 'public',
+            favourites_count: 3,
+            reblogs_count: 1,
+            replies_count: 2,
+          }
+          state.pixelPosts.unshift(post)
+          return json(post)
+        }
+        if (p === '/api/v1/accounts/9/statuses')
+          return json(
+            state.pixelPosts.filter(
+              (x) =>
+                !(u.searchParams.get('exclude_replies') === 'true' && x.in_reply_to_id) &&
+                !(u.searchParams.get('only_media') === 'true' && !x.media_attachments.length),
+            ),
+          )
+        if (p === '/api/v1/notifications') return json(state.pixelNotifications)
+        const at = p.match(/^\/api\/v1\/statuses\/(\w+)(\/(?:un)?favourite|\/reblog)?$/)
+        const post = at && state.pixelPosts.find((x) => x.id === at[1])
+        if (at?.[2]) return json({ id: at[1] })
+        if (!post) return json({ error: 'Record not found' }, 404)
+        if (req.method === 'DELETE') state.pixelPosts = state.pixelPosts.filter((x) => x !== post)
+        if (req.method === 'PUT') post.content = body.status
+        return json(post)
       }
 
       // Threads

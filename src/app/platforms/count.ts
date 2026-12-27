@@ -260,6 +260,7 @@ const COUNT: Record<string, (text: string) => number> = {
   mastodon: countMastodon,
   threads: countThreads,
   telegram: codeUnits,
+  pixelfed: (text) => Array.from(text).length,
   // As sent: escaped (discordText).
   discord: (text) => discordText(text).length,
 }
