@@ -288,7 +288,7 @@ const MAX_BODY = 20 * 1024 * 1024
 const MAX_BATCH = 20
 
 /** The body as text, or null past `max` bytes (stops reading there). */
-export async function readCapped(req: Request, max: number): Promise<string | null> {
+export async function readCapped(req: Request | Response, max: number): Promise<string | null> {
   const parts: Uint8Array[] = []
   let size = 0
   for await (const part of req.body ?? []) {

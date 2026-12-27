@@ -1470,7 +1470,20 @@ describe('connecting a channel', () => {
     expect(await c.err('channels.remove', { id: 'nope' })).toBe('404 Unknown channel: nope')
     const writer = await signIn(s, 'write')
     expect((await writer.call('channels.remove', { id: 'bluesky-2' })).status).toBe(403)
+    // Its keys and sign-in leave the server with it, and an app's keys with its last account.
+    const own = await c.ok('channels.add', { platform: 'linkedin' })
+    const keys = { clientId: 'other-app', clientSecret: 'other-secret' }
+    await c.ok('channels.saveKeys', { id: own.id, keys })
+    const stored = () => {
+      const all = serverDb(s).query<{ name: string }, []>('SELECT name FROM secrets').all()
+      return all.map((x) => x.name.replace(/:[a-z]+$/, ''))
+    }
+    const theirs = ['channel:bluesky-2', `app:${own.app.id}`]
+    expect(stored()).toEqual(expect.arrayContaining([...theirs, 'channel:bluesky', 'app:linkedin']))
+    await c.ok('channels.remove', { id: own.id })
     await c.ok('channels.remove', { id: 'bluesky-2' })
+    expect(stored()).toEqual(expect.arrayContaining(['channel:bluesky', 'app:linkedin']))
+    expect(stored().filter((x) => theirs.includes(x))).toEqual([])
     expect((await c.ok<any[]>('channels.list')).map((x) => x.id)).not.toContain('bluesky-2')
     expect(await c.ok('posts.get', { id: only.id })).toMatchObject({
       status: 'draft',

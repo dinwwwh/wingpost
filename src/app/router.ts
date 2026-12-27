@@ -720,8 +720,8 @@ const appRouter = {
       .handler(({ input, context }) => signIn.asking(context.inst, input.query)),
     allow: draft
       .input(z.object({ query: linkQuery, scope: z.enum(SCOPES) }))
-      .handler(({ input, context }) => ({
-        url: signIn.allow(context.inst, context.actor, input.query, input.scope),
+      .handler(async ({ input, context }) => ({
+        url: await signIn.allow(context.inst, context.actor, input.query, input.scope),
       })),
   },
 
