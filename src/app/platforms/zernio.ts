@@ -141,7 +141,11 @@ const tokenOf = (ctx: PlatformCtx): Token => {
  * Puts a file in Zernio's storage and returns its link. Zernio takes a file sent with the request
  * only up to 4.48 MB, so every file goes the same way: a reserved upload, the file, then done.
  */
-async function upload(ctx: PlatformCtx, m: MediaFile, key: string): Promise<string> {
+async function upload(
+  ctx: PlatformCtx,
+  m: Pick<MediaFile, 'name' | 'mime' | 'size' | 'file'>,
+  key: string,
+): Promise<string> {
   const send = async (key: string) => {
     const up = await call(ctx, 'Zernio upload', 'POST', '/media/uploads', {
       key,
@@ -321,7 +325,10 @@ function through(
     const ai = parts.some((p) => p.ai)
     const whole = [
       accountId,
-      parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.coverPhoto ?? m.cover])]),
+      parts.map((p) => [
+        p.text,
+        p.media.map((m) => [m.id, m.alt, m.coverPhoto ?? m.cover, ...(takes(m) ? [takes(m)] : [])]),
+      ]),
       ...(story ? ['story'] : []),
       ...(ai ? ['ai'] : []),
       ...(paid ? ['paid'] : []),
@@ -334,6 +341,20 @@ function through(
       ...(replyFrom ? [{ replyFrom }] : []),
     ]
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
+  }
+
+  const takes = ({ subtitles: x }: MediaFile) =>
+    native.subtitles && (native.subtitles === 'any' || x?.lang === 'en') ? x : undefined
+  /** The subtitles of a video, sent to Zernio like a file. */
+  async function subtitlesOf(ctx: PlatformCtx, m: MediaFile, key: string) {
+    const x = takes(m)
+    if (!x) return {}
+    const file = new Blob([x.srt])
+    const srt = { name: 'subtitles.srt', mime: 'application/x-subrip', size: file.size, file }
+    const url = await upload(ctx, srt, key).catch((e) => {
+      throw sentNothing(e)
+    })
+    return { subtitles: [{ url, language: x.lang }] }
   }
 
   /** The Zernio post made with `key`, if any. */
@@ -591,7 +612,12 @@ function through(
               const url = await upload(ctx, m, `${key}|${m.id}`).catch((e) => {
                 throw sentNothing(e)
               })
-              return { type: kindOf(m), url, ...(m.alt && { altText: m.alt }) }
+              return {
+                type: kindOf(m),
+                url,
+                ...(m.alt && { altText: m.alt }),
+                ...(await subtitlesOf(ctx, m, `${key}|${m.id}|subtitles`)),
+              }
             }),
           )
         const [mediaItems, ...rest] = await Promise.all(parts.map(itemsFor))

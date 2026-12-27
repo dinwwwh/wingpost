@@ -1,5 +1,6 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
+import { asVtt } from '../subtitles'
 import {
   BARE_LINK,
   BSKY_POST,
@@ -19,6 +20,7 @@ import {
   type MediaFile,
   type Metrics,
   must,
+  NO_SUBTITLES,
   type OnAccount,
   PartGoneError,
   peekJson,
@@ -191,11 +193,14 @@ const VIDEO = 'https://video.bsky.app'
 const shape = (m: MediaFile) =>
   m.width && m.height ? { aspectRatio: { width: m.width, height: m.height } } : {}
 
-const uploadBlob = async (ctx: PlatformCtx, m: MediaFile) =>
+const uploadBlob = async (ctx: PlatformCtx, m: Pick<MediaFile, 'name' | 'mime' | 'file'>) =>
   must(
     (await xrpc(ctx, 'com.atproto.repo.uploadBlob', { raw: m.file, mime: m.mime })).blob,
     `Bluesky upload of ${m.name}`,
   )
+
+/** The most bytes of subtitles for a video, by Bluesky's own description. */
+const MAX_SUBTITLES = 20_000
 
 /** Uploads a photo, for a post's or a reply's `images`. */
 const uploadImage = async (ctx: PlatformCtx, m: MediaFile) => ({
@@ -534,6 +539,7 @@ export const bluesky: Platform = {
   replyFrom: REPLY_FROM,
   limit: 300,
   maxBytes: 3000,
+  subtitles: 'any',
   about: 'Post to Bluesky with an app password.',
   hint: 'No developer app needed. Create an app password in your Bluesky settings.',
   fields: [
@@ -631,6 +637,7 @@ export const bluesky: Platform = {
     for (const [i, part] of parts.entries()) {
       if (refs[i]) continue
       const record = await newPost(ctx, part.text)
+      let note: string | undefined
       const media = pickMedia(part.media, this.media)
       if (media[0]?.kind === 'video') {
         const v = media[0]
@@ -639,6 +646,18 @@ export const bluesky: Platform = {
           video: await uploadVideo(ctx, v),
           alt: v.alt,
           ...shape(v),
+        }
+        if (v.subtitles) {
+          const { lang, srt } = v.subtitles
+          const file = new Blob([asVtt(srt)])
+          if (file.size > MAX_SUBTITLES)
+            note = `${NO_SUBTITLES} They have ${Math.ceil(file.size / 1000)} KB, and Bluesky takes ${MAX_SUBTITLES / 1000} KB.`
+          else {
+            const name = 'subtitles.vtt'
+            record.embed.captions = [
+              { lang, file: await uploadBlob(ctx, { name, mime: 'text/vtt', file }) },
+            ]
+          }
         }
       } else if (media.length) {
         const images = await Promise.all(media.map((m) => uploadImage(ctx, m)))
@@ -703,7 +722,7 @@ export const bluesky: Platform = {
         return getRecord(ctx, `at://${s.did}/${POST}/${rkey}`).catch(() => Promise.reject(e))
       })
       refs[i] = { uri: r.uri, cid: r.cid }
-      progress.created(i, r.uri)
+      progress.created(i, r.uri, note)
     }
     const uris = refs.map((r) => r.uri)
     return { id: uris[0], url: postUrl(s.handle, uris[0]) }

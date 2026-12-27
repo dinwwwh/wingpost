@@ -469,6 +469,7 @@ const HAS = [
   'story',
   'carousel',
   'covers',
+  'subtitles',
   'ai',
   'paid',
   'collaborators',

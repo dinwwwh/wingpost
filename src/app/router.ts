@@ -48,6 +48,7 @@ import * as slots from './services/slots'
 import * as texts from './services/texts'
 import * as updates from './services/updates'
 import { votes } from './services/votes'
+import { LANGUAGES } from './subtitles'
 import { isDate, slotText, WEEK_STARTS, zoneName } from './time'
 
 const read = authed('read')
@@ -629,6 +630,18 @@ const appRouter = {
       )
       .handler(({ input, context }) =>
         media.setAlt(context.inst, context.actor, input.id, input.alt),
+      ),
+    setSubtitles: draft
+      .input(
+        z.object({
+          id: z.string(),
+          to: z
+            .object({ lang: z.enum(LANGUAGES), text: z.string().max(1_000_000).optional() })
+            .nullable(),
+        }),
+      )
+      .handler(({ input, context }) =>
+        media.setSubtitles(context.inst, context.actor, input.id, input.to),
       ),
     remove: write
       .input(z.object({ id: z.string() }))

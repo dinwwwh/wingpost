@@ -38,6 +38,7 @@ import { Icon } from '../ui'
 import { PickCover } from './Media'
 import { songOf } from './MusicPicker'
 import { days } from './PollFields'
+import { Subtitles } from './Subtitles'
 
 /** Platforms that link an address typed without https:// ("wingpost.app/docs"). */
 const LINKS_BARE = ['x', 'bluesky', 'threads', 'facebook', 'telegram']
@@ -53,6 +54,7 @@ type PvMedia = {
   height: number | null
   cover?: number | null
   coverPhoto?: Date | null
+  subtitlesIn?: string | null
   /** The post of the thread it goes with (0: the first). */
   part?: number
 }
@@ -74,7 +76,7 @@ export function Preview({
   at,
   tz,
   cards,
-  onCover,
+  onVideo,
 }: {
   c: Chan
   tz: string
@@ -101,8 +103,8 @@ export function Preview({
   poll: Asked | null
   quoted?: Quote | null
   at: Date
-  /** The cover of a video was changed; not given where it cannot be. */
-  onCover?: (id: string, now: { cover: number | null; coverPhoto: Date | null }) => void
+  /** The cover or subtitles of a video were changed; not given where they cannot be. */
+  onVideo?: (id: string, now: Pick<PvMedia, 'cover' | 'coverPhoto' | 'subtitlesIn'>) => void
 }) {
   // Each post of a thread shows its own files, where the platform has that.
   const filesOn = (part: number) =>
@@ -170,13 +172,13 @@ export function Preview({
           c.threads === false && <Telegram p={p} parts={all} warning={warning} />
         )}
       </div>
-      {c.covers && files.length === 1 && files[0].kind === 'video' && onCover && (
-        <PickCover
-          key={`${c.id}:${files[0].id}`}
-          m={files[0]}
-          video={video}
-          onSaved={(now) => onCover(files[0].id, now)}
-        />
+      {files.length === 1 && files[0].kind === 'video' && onVideo && (
+        <React.Fragment key={`${c.id}:${files[0].id}`}>
+          {c.covers && (
+            <PickCover m={files[0]} video={video} onSaved={(now) => onVideo(files[0].id, now)} />
+          )}
+          {c.subtitles && <Subtitles m={files[0]} onSaved={(now) => onVideo(files[0].id, now)} />}
+        </React.Fragment>
       )}
     </>
   )

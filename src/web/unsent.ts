@@ -14,6 +14,7 @@ export type M = {
   height: number | null
   cover?: number | null
   coverPhoto?: Date | null
+  subtitlesIn?: string | null
   ai?: boolean
   /** The thread post it goes with; none, or 0: the first post. */
   part?: number
@@ -70,20 +71,37 @@ export type Unsent = Options & {
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
 /** The files as kept with unsent words: what the composer shows of them. */
 export const files = (ms: M[]) =>
-  ms.map(({ id, name, kind, alt, path, width, height, cover, coverPhoto, ai, part, skip }) => ({
-    id,
-    name,
-    kind,
-    alt,
-    path,
-    width,
-    height,
-    cover,
-    coverPhoto,
-    ai,
-    part: part || undefined,
-    skip: skip?.length ? skip.toSorted() : undefined,
-  }))
+  ms.map(
+    ({
+      id,
+      name,
+      kind,
+      alt,
+      path,
+      width,
+      height,
+      cover,
+      coverPhoto,
+      subtitlesIn,
+      ai,
+      part,
+      skip,
+    }) => ({
+      id,
+      name,
+      kind,
+      alt,
+      path,
+      width,
+      height,
+      cover,
+      coverPhoto,
+      subtitlesIn,
+      ai,
+      part: part || undefined,
+      skip: skip?.length ? skip.toSorted() : undefined,
+    }),
+  )
 
 /** Usernames as typed ("@anna, ben") and as sent, each once. */
 const withAt = (names: string[]) => names.map((name) => `@${name}`).join(' ')

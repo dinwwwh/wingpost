@@ -335,6 +335,7 @@ describe('the Media page', () => {
     await read.promise
     await page
       .locator('.med input[type=file]')
+      .first()
       .setInputFiles({ name: 'early.png', mimeType: 'image/png', buffer: PNG })
     await see(page.locator('.med-name'), 'early.png')
     await page.close()
@@ -347,11 +348,12 @@ describe('the Media page', () => {
     await login(page, 'full', 'Laptop')
     await page.getByRole('button', { name: 'Media' }).click()
     // The picker offers only the types Wingpost takes, so an iPhone sends HEIC photos as JPEG.
-    expect(await page.locator('.med input[type=file]').getAttribute('accept')).toBe(
+    expect(await page.locator('.med input[type=file]').first().getAttribute('accept')).toBe(
       'image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/quicktime,video/webm,application/pdf',
     )
     await page
       .locator('.med input[type=file]')
+      .first()
       .setInputFiles({ name: 'sunrise.png', mimeType: 'image/png', buffer: PNG })
     await see(page.locator('.toast'), 'Uploaded sunrise.png')
     const tile = page.locator('.mtile', { hasText: 'sunrise.png' })
@@ -375,7 +377,7 @@ describe('the Media page', () => {
 
     // An iPhone photo (HEIC) goes as a JPEG where the browser can read it (Safari; here a photo
     // Chromium can read stands in), and the server says what to do where it cannot.
-    const file = page.locator('.med input[type=file]')
+    const file = page.locator('.med input[type=file]').first()
     await file.setInputFiles({ name: 'IMG_7.HEIC', mimeType: 'image/heic', buffer: PNG })
     await see(page.locator('.toast'), 'Uploaded IMG_7.jpg')
     const heic = Buffer.from('\0\0\0\x18ftypheic\0\0\0\0mif1heic')

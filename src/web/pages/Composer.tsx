@@ -274,9 +274,11 @@ function Editor({
   const [tabPick, setTab] = React.useState<string>(
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )
-  // A video's cover is the file's, saved at once: not a change to the post.
-  const [covers, setCovers] = React.useState<Record<string, Pick<M, 'cover' | 'coverPhoto'>>>({})
-  const shown = media.map((m) => ({ ...m, ...covers[m.id] }))
+  // A video's cover and subtitles are the file's, saved at once: not a change to the post.
+  const [videos, setVideos] = React.useState<
+    Record<string, Pick<M, 'cover' | 'coverPhoto' | 'subtitlesIn'>>
+  >({})
+  const shown = media.map((m) => ({ ...m, ...videos[m.id] }))
   const [pv, setPv] = React.useState<string | null>(init.show ?? null)
   /** The post of the thread the library is open for. */
   const [libFor, setLibFor] = React.useState<number | null>(null)
@@ -1401,11 +1403,11 @@ function Editor({
                   : null
               }
               media={pvGets.files}
-              onCover={
+              onVideo={
                 readOnly
                   ? undefined
                   : (id, now) => {
-                      setCovers((c) => ({ ...c, [id]: now }))
+                      setVideos((c) => ({ ...c, [id]: { ...c[id], ...now } }))
                       void refresh()
                     }
               }

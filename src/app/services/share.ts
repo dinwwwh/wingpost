@@ -45,6 +45,7 @@ export const SHOWN = [
   'poll',
   'carousel',
   'covers',
+  'subtitles',
   'collaborators',
   'tags',
   'music',

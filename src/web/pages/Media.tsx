@@ -32,6 +32,7 @@ import { isPdf, pagesOf } from '../pdf'
 import { isLink } from '../sheet'
 import { act, ConfirmButton, Find, Icon, Seg, toast, toastError, useFocusNew } from '../ui'
 import { canCrop, Crop } from './Crop'
+import { Subtitles, SubtitleTrack } from './Subtitles'
 
 /** A photo, or what a video shows now, as a JPEG at most `most` px long. */
 function jpegOf(from: CanvasImageSource, w: number, h: number, most = Infinity) {
@@ -763,14 +764,19 @@ function Side({
             controls
             playsInline
             preload="metadata"
-          />
+          >
+            <SubtitleTrack src={url(m.path)} lang={m.subtitlesIn} />
+          </video>
         ) : (
           <Thumb key={m.id} m={m} />
         )}
       </div>
       <h3 className="med-name">{m.name}</h3>
       {m.kind === 'video' && canDraft && (
-        <PickCover m={m} video={video} onSaved={() => void refresh()} />
+        <>
+          <PickCover m={m} video={video} onSaved={() => void refresh()} />
+          <Subtitles m={m} />
+        </>
       )}
       <dl className="kv">
         <dt>Type</dt>

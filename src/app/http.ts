@@ -23,6 +23,7 @@ import { listen } from './services/music'
 import * as postList from './services/post-list'
 import * as profile from './services/profile'
 import { general } from './services/settings'
+import { asVtt } from './subtitles'
 
 /** The largest still of a video: one 640 px wide is about 100 KB. */
 const MAX_STILL = 2 * 1024 ** 2
@@ -140,6 +141,10 @@ const routes: HttpRoute[] = [
       // A video without a still is no fault: an empty answer, and the page shows an icon.
       if (row.kind === 'video' && q.has('thumb') && !(await media.still(inst, key)))
         return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
+      if (q.has('subtitles') && row.subtitles)
+        return new Response(asVtt(row.subtitles), {
+          headers: { 'content-type': 'text/vtt; charset=utf-8', 'cache-control': 'no-store' },
+        })
       // A small copy for tiles and previews, or a JPEG one for Instagram (of a video, its cover); a GIF comes whole, so it
       // keeps moving.
       const copy =
