@@ -3,6 +3,7 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
+import { RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import { PartlyRead, platform } from '../platforms'
 import { firstLink } from '../platforms/count'
@@ -13,6 +14,7 @@ import { readFailed, resting } from './background'
 import * as channels from './channels'
 import * as fans from './followers'
 import { channelText, get } from './post-list'
+import type { ToRepost } from './repost'
 import { general, tz } from './settings'
 
 /**
@@ -25,7 +27,7 @@ const OLD_POST_MS = 2 * 86400_000
 const OLD_FRESH_MS = 86400_000
 const SETTLED_MS = 30 * 86400_000
 /** How long a story shows, and has numbers. */
-const STORY_MS = 86400_000
+export const STORY_MS = 86400_000
 
 /** Leaves out posts from before a channel moved to another account: they were the old one's. */
 function ownedNow(inst: Instance) {
@@ -179,7 +181,11 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
 const storyNumbers =
   (read: NonNullable<Platform['storyMetrics']>, [one]: { remoteParts: string[] | null }[]) =>
   async (ctx: PlatformCtx, [id]: string[]): Promise<Record<string, Metrics>> => {
-    const all = Object.values(await read(ctx, one.remoteParts ?? [id]))
+    const got = await read(ctx, one.remoteParts ?? [id]).catch((e) => {
+      // Some of its files alone would be told as the whole story.
+      throw e instanceof PartlyRead ? e.cause : e
+    })
+    const all = Object.values(got)
     if (!all.length) return {}
     const sum = (k: keyof Metrics) => all.reduce((n, m) => n + (m[k] ?? 0), 0)
     return {
@@ -191,14 +197,6 @@ const storyNumbers =
       },
     }
   }
-
-/** Reads a story's numbers once more just before they are gone. */
-export const storyNumbersLater = (inst: Instance, postId: string, out: Date) =>
-  inst.jobs.enqueue(
-    'story.numbers',
-    { postId },
-    { runAt: shift(out, STORY_MS - 30 * 60_000), dedupeKey: `story.numbers:${postId}` },
-  )
 
 const refreshing = new WeakMap<Instance, Promise<unknown>>()
 
@@ -214,14 +212,25 @@ function look(inst: Instance, which: SQL | undefined) {
   return mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
 }
 
-/** Reads the numbers of a post for when it is looked at. */
-export const readPost = (inst: Instance, id: string) => look(inst, eq(postTargets.postId, id))
+/** Reads a story's numbers once more, shortly before they are gone. */
+export async function lastLook(inst: Instance, { postId, channelId }: ToRepost) {
+  if (channels.cannot(inst, channelId, 'analytics')) return
+  await look(inst, eq(postTargets.postId, postId))
+  const had = inst.db
+    .select({ at: metrics.fetchedAt })
+    .from(metrics)
+    .where(and(eq(metrics.postId, postId), eq(metrics.channelId, channelId)))
+    .get()
+  // Not read: Instagram did not answer, or asked to wait.
+  if (!had || had.at < shift(inst.now(), -STORY_MS / 24))
+    throw new RetryLater('No numbers yet', 5 * 60_000)
+}
 
 /** How one post does on each channel it is out on, where there are numbers. */
 export async function ofPost(inst: Instance, id: string) {
   get(inst, id) // an unknown one says so
   const which = eq(postTargets.postId, id)
-  await readPost(inst, id)
+  await look(inst, which)
   const counted = new Set(channels.summaries(inst).flatMap((c) => (c.metrics ? c.id : [])))
   return inst.db
     .select({

@@ -15,7 +15,6 @@ import {
 import { firstLink } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { zoned } from '../time'
-import { storyNumbersLater } from './analytics'
 import { called } from './audit'
 import { remind } from './by-hand'
 import * as channels from './channels'
@@ -31,10 +30,10 @@ import {
   postOn,
 } from './lost'
 import * as media from './media'
+import { onceOut } from './once-out'
 import type { mediaOf } from './post-list'
 import { quoting, shownAs } from './post-rules'
 import { notify } from './push'
-import { repostLater } from './repost'
 import { general, queuePaused, tz } from './settings'
 
 type Post = typeof posts.$inferSelect
@@ -283,8 +282,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       parts[0].quotes = sentAs(inst, firstLink(parts[0].text))
       const res = await p.publish(ctx, parts, progress)
       // Before it counts as published: a crash in between must not lose it.
-      repostLater(inst, { postId, channelId: id }, post.repost, tg.publishedAt ?? from)
-      if (post.story && p.storyMetrics) storyNumbersLater(inst, postId, tg.publishedAt ?? from)
+      onceOut(inst, { postId, channelId: id }, post, tg.publishedAt ?? from)
       // Together: a crash in between must not leave a post waiting that nobody was told of.
       inst.db.transaction(() => {
         set({

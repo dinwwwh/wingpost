@@ -295,6 +295,13 @@ async function finish(ctx: PlatformCtx, video: MediaFile, id: string, playlist?:
   return left.join(' ')
 }
 
+/** Why YouTube refuses a video once it has looked at it; other reasons are told by their name. */
+const REFUSED: Record<string, string> = {
+  length:
+    'The video was refused. YouTube takes over 15 minutes only from a channel with a confirmed phone number (youtube.com/verify).',
+  duplicate: 'The video was refused: your channel has the same one already.',
+}
+
 const watch = (id: string) => `https://www.youtube.com/watch?v=${id}`
 
 /** The newest videos of the channel, `pages` of 50, a new one within a minute or so. */
@@ -509,6 +516,22 @@ export const youtube: Platform = {
     await api(ctx, 'Deleting from YouTube', `videos?id=${id}`, 'DELETE').catch((e) => {
       if (!(e instanceof ApiError) || e.status !== 404) throw e
     })
+  },
+
+  async takenBack(ctx, id) {
+    const r = await api(ctx, 'YouTube video check', `videos?part=status&id=${id}`)
+    // None: deleted on YouTube, by the person.
+    const { uploadStatus, rejectionReason: why } = r.items?.[0]?.status ?? {}
+    if (uploadStatus === 'uploaded') return undefined
+    if (uploadStatus === 'failed')
+      return 'The video could not be read. Save it again as MP4 (H.264) and post it again.'
+    if (uploadStatus !== 'rejected') return null
+    // termsOfUse: "terms of use".
+    const reason = why?.replace(/[A-Z]/g, (c: string) => ` ${c.toLowerCase()}`)
+    return (
+      REFUSED[why] ??
+      `The video was refused (${reason ?? 'no reason given'}). YouTube Studio says more.`
+    )
   },
 
   async edit(ctx, { ids: [id], text }) {

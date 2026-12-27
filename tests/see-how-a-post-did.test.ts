@@ -176,7 +176,15 @@ describe('how a post did', () => {
     const job = "kind = 'story.numbers' AND payload LIKE ?"
     const due = db.query(`SELECT run_at AS at FROM jobs WHERE ${job}`).get(`%${quiet.id}%`) as any
     expect(due.at - +quiet.publishedAt).toBe(23.5 * 3600_000)
-    db.run(`UPDATE jobs SET run_at = 0 WHERE ${job}`, [`%${quiet.id}%`])
+    const now = () => db.run(`UPDATE jobs SET run_at = 0 WHERE ${job}`, [`%${quiet.id}%`])
+    const next = () =>
+      (db.query(`SELECT run_at AS at FROM jobs WHERE ${job}`).get(`%${quiet.id}%`) as any).at
+    // Instagram answers for the first file only: not told as the whole story, and asked again soon.
+    up.fail['/insights'] = { status: 503, body: {}, after: 1 }
+    now()
+    await until(async () => next() > Date.now())
+    expect(db.query('SELECT 1 FROM metrics WHERE post_id = ?').get(quiet.id)).toBeNull()
+    now()
     await until(async () => db.query('SELECT 1 FROM metrics WHERE post_id = ?').get(quiet.id))
 
     // A day later Instagram is not asked again.

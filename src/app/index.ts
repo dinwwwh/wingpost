@@ -3,7 +3,7 @@ import { errMsg } from '../core/errors'
 import type { AppModule } from '../core/instance'
 import { appMigrations } from './migrations'
 import { cut } from './platforms/count'
-import { readPost } from './services/analytics'
+import { lastLook } from './services/analytics'
 import { renewSignIns, watchDisk } from './services/background'
 import { remindAgain, type Waiting } from './services/by-hand'
 import * as feeds from './services/feeds'
@@ -12,6 +12,7 @@ import { lookAgain } from './services/look-again'
 import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
+import { lookWhetherItStays } from './services/once-out'
 import {
   failedOn,
   markFailed,
@@ -56,9 +57,8 @@ export const wingpostApp: AppModule = {
       repeatDue(inst, p.postId, new Date(p.at)),
     )
     inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
-    inst.jobs.handle('story.numbers', async (p: { postId: string }) => {
-      await readPost(inst, p.postId)
-    })
+    inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
+    inst.jobs.handle('story.numbers', (p: ToRepost) => lastLook(inst, p))
     // A slow phone service keeps no post waiting.
     inst.jobs.handle('by-hand.again', (p: Waiting) => remindAgain(inst, p))
     inst.jobs.handle('push.again', (p: Parameters<typeof push.again>[1], job) =>

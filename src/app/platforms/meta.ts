@@ -104,6 +104,11 @@ export async function graphJson(
       e.message = `${e.message.replace(/\.$/, '')}. ${expired.split('. ')[1]}`
       throw e
     }
+    if (sub === 2207050)
+      throw new ApiError(
+        `${what} failed: Instagram has restricted this account. Open the Instagram app and do what it asks, then try again.`,
+        400,
+      )
     if (REFUSED.includes(sub)) return jsonOrThrow(res, what)
     const tryAgain = TRY_AGAIN.includes(sub)
     const wait = limited

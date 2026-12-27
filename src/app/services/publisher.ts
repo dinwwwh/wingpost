@@ -13,11 +13,11 @@ import * as channels from './channels'
 import { deadLink } from './dead-link'
 import { lookLater } from './look-again'
 import { itemName } from './lost'
+import { onceOut } from './once-out'
 import { counts, get as getPost, mediaOf, missed, overdue } from './post-list'
 import { missingFile, row as postRow } from './post-rules'
 import { notify } from './push'
 import { repeatFailed, repeatLater, storyFollows } from './repeat'
-import { repostLater } from './repost'
 import { causeOf, type Run, sendTo, unsure, when } from './send'
 import { queuePaused } from './settings'
 import { isLive } from './takedown'
@@ -333,10 +333,9 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
         })
         .where(target(t))
         .run()
-    // One marked by hand has no id here to repost.
+    // One marked by hand has no id here to repost, or to look at.
     for (const t of out)
-      if (t.remoteId)
-        repostLater(inst, { postId, channelId: t.channelId }, post.repost, t.publishedAt ?? at)
+      if (t.remoteId) onceOut(inst, { postId, channelId: t.channelId }, post, t.publishedAt ?? at)
     const on = names(left)
     const done = !unsure.length || !left.length
     tx.update(posts)

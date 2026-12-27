@@ -649,6 +649,11 @@ export interface Platform {
    * `made` is the id its first part was reported with (Zernio's own, where `remoteId` is the network's).
    */
   votes?(ctx: PlatformCtx, remoteId: string, made: string): Promise<Votes | null>
+  /**
+   * Whether it kept a post it took a while ago (YouTube works on a video first): why not, or null
+   * when it did. Undefined: not known yet.
+   */
+  takenBack?(ctx: PlatformCtx, remoteId: string): Promise<string | null | undefined>
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** The numbers of a story's files, which are gone with it after a day. Leave out one that is gone. */
   storyMetrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>

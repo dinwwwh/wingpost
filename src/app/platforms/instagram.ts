@@ -171,6 +171,9 @@ export const instagram: Platform = {
   },
 }
 
+const UNREACHABLE =
+  'Instagram does not let Wingpost post to this account. Open the Instagram app, and your Page in the Facebook app if it has one: they may ask you to confirm who you are, or to connect the two again. Then try again.'
+
 /**
  * Posting, the inbox and analytics on an Instagram account: the same calls through Instagram
  * login and through Facebook login, only the host and the token differ.
@@ -205,7 +208,11 @@ export function instagramPosting(meta: MetaApi) {
         params,
         'POST',
         `Instagram upload${file ? ` of ${file}` : ''}`,
-      )
+      ).catch((e) => {
+        // The account itself: its Page has to be confirmed first, or is no longer joined to it.
+        if (e instanceof NotThere) throw new ApiError(UNREACHABLE, e.status)
+        throw e
+      })
     ).id
 
   const linkTo = async (ctx: PlatformCtx, id: string): Promise<PublishResult> => {

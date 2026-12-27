@@ -474,6 +474,7 @@ function through(
     maxCashtags: undefined,
     // The list names no files.
     filesOn: undefined,
+    storyMetrics: undefined,
     // Its pictures come with the list.
     profilePicture: undefined,
     profile:
