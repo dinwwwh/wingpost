@@ -64,7 +64,10 @@ export function notHere(inst: Instance, channel: string, all: Thread[], anew = f
     .innerJoin(posts, eq(posts.id, postTargets.postId))
     .where(and(eq(postTargets.channelId, channel), anew ? eq(posts.outside, false) : undefined))
     .all()
-  const here = new Set(targets.flatMap((t) => [t.id, ...(t.parts ?? [])]))
+  // An album on Telegram is several messages, listed in one.
+  const here = new Set(
+    targets.flatMap((t) => [t.id, ...(t.parts ?? [])]).flatMap((x) => x?.split(',')),
+  )
   // Sent, and its answer lost: what came out then may be that post.
   const unsure = targets.flatMap((t) => (t.sending != null && t.sentAt ? [+t.sentAt] : []))
   const mayBe = (at: number) => unsure.some((t) => at > t - 60_000 && at < t + TOGETHER_MS)
@@ -139,24 +142,29 @@ export function threadsOf(all: OnAccount[]) {
 type Thread = ReturnType<typeof threadsOf>[number]
 
 /** Brings the files of a channel's post, or of each post of a thread, into the library. */
-export async function copyFiles(inst: Instance, channel: string, ids: string[], name: string) {
+export async function copyFiles(
+  inst: Instance,
+  channel: string,
+  of: Pick<OnAccount, 'id' | 'has'>[],
+  name: string,
+) {
   const media: { id: string; part: number }[] = []
   /** Not all could be copied. */
   let missing = false
-  for (const [part, id] of ids.entries()) {
-    let there: FileThere[] = []
+  for (const [part, { id, has }] of of.entries()) {
+    let there: FileThere[] = has ?? []
     try {
       const p = platform(channels.row(inst, channel).platform)
-      there = await p.filesOn!(channels.ctxFor(inst, channel), id)
+      if (!has) there = await p.filesOn!(channels.ctxFor(inst, channel), id)
     } catch (e) {
       inst.log.warn(`no files of ${id} on ${channel}`, errMsg(e))
       missing = true
     }
-    for (const { url, alt } of there)
+    for (const { url, alt, get } of there)
       try {
-        if (!url) throw new Error('Its address is not given out.')
-        const file = await openPublic(inst, url, MAX_UPLOAD)
-        const own = there.length + ids.length > 2 ? `${name} ${media.length + 1}` : name
+        if (!url && !get) throw new Error('Its address is not given out.')
+        const file = get ? await get() : await openPublic(inst, url!, MAX_UPLOAD)
+        const own = there.length + of.length > 2 ? `${name} ${media.length + 1}` : name
         media.push({ id: (await upload(inst, null, file, own, alt)).id, part })
       } catch (e) {
         inst.log.warn(`a file of ${id} on ${channel}`, errMsg(e))
@@ -183,7 +191,12 @@ export async function bringFiles(inst: Instance, actor: Actor, id: string) {
     const name = nameFor(wordsOf(inst, post)) || channels.nameOf(inst, c.id)
     // A thread's posts each have their own.
     const parts = (p.threads === 'replies' && t.remoteParts) || [t.remoteId]
-    got = await copyFiles(inst, c.id, parts, name)
+    got = await copyFiles(
+      inst,
+      c.id,
+      parts.map((id) => ({ id })),
+      name,
+    )
     if (got.media.length) break
   }
   if (!got?.media.length)

@@ -7,6 +7,7 @@ import {
   connectAll,
   connectInstagram,
   connectMastodon,
+  connectTelegram,
   connectThreads,
   mp4,
   PNG,
@@ -23,6 +24,7 @@ beforeAll(async () => {
   c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
   await connectMastodon(c)
+  await connectTelegram(c)
   await connectThreads(c)
   await connectInstagram(c)
   await c.ok('settings.finishSetup')
@@ -434,6 +436,129 @@ describe('what you post on a channel yourself', () => {
     expect(await drafts()).toMatchObject([
       { text: 'Tea or coffee?', poll: { options: ['Tea', 'Coffee'], days: 3 } },
     ])
+  })
+
+  describe('from a Telegram channel', () => {
+    const mine = { id: -1001234, username: 'mychannel', type: 'channel' }
+    const post = (message_id: number, m: object, min = 5) => ({
+      channel_post: {
+        message_id,
+        chat: mine,
+        date: Math.floor(Date.now() / 1000) - min * 60,
+        ...m,
+      },
+    })
+    const start = async (become: string) => {
+      up.state.tgUpdates = [post(1, { text: 'There before' })]
+      up.state.listed['/file/bot42:tg-secret/one.jpg'] = PNG
+      up.state.listed['/file/bot42:tg-secret/clip.mp4'] = mp4(3)
+      await copy('telegram', ['bluesky', 'mastodon'], become)
+    }
+
+    test('it goes to the others with its photos, and each linked word has its address', async () => {
+      await start('draft')
+      const photo = [{ file_id: 'small.jpg' }, { file_id: 'one.jpg' }]
+      up.state.tgUpdates.push(
+        post(2, {
+          text: 'We are open. See the menu or cafe.example.',
+          entities: [
+            { type: 'bold', offset: 0, length: 6 },
+            { type: 'text_link', offset: 21, length: 4, url: 'https://cafe.example/menu' },
+            { type: 'text_link', offset: 29, length: 12, url: 'https://cafe.example/' },
+          ],
+        }),
+        post(3, { media_group_id: 'a', photo, caption: 'Too early' }),
+        post(4, { media_group_id: 'a', video: { file_id: 'clip.mp4' } }),
+        {
+          edited_channel_post: {
+            ...post(3, { photo }).channel_post,
+            media_group_id: 'a',
+            caption: 'New cakes',
+          },
+        },
+        // Not posts of yours to copy.
+        post(5, { text: 'From another channel', chat: { ...mine, id: -1005678, username: 'b' } }),
+        post(6, { text: 'Said by someone else', forward_origin: { type: 'channel' } }),
+        post(7, { sticker: { file_id: 'cat' } }),
+        post(8, { new_chat_title: 'My channel' }),
+        { edited_channel_post: post(0, { text: 'An old one, changed' }, 9000).channel_post },
+        // More of its album may come.
+        post(9, { text: 'Just now' }, 0),
+      )
+      await look()
+      const got = await drafts()
+      const words =
+        'We are open. See the menu (https://cafe.example/menu) or https://cafe.example/.'
+      expect(new Map(got.map((p) => [p.text, p.media.length]))).toEqual(
+        new Map([
+          [words, 0],
+          ['New cakes', 2],
+        ]),
+      )
+      await look()
+      expect(await drafts()).toHaveLength(2)
+      // The bot's messages are left there for other apps.
+      for (const x of up.find((x) => x.path.endsWith('/getUpdates'))) expect(x.body).toEqual({})
+      expect(JSON.stringify([got, await c.ok('audit.list')])).not.toContain('tg-secret')
+    })
+
+    test('a file too large to copy, a covered one or a poll waits for you', async () => {
+      await start('now')
+      up.state.tgUpdates.push(
+        post(12, { caption: 'The whole talk', video: { file_id: 'big' } }),
+        post(13, {
+          caption: 'Who did it',
+          photo: [{ file_id: 'one.jpg' }],
+          has_media_spoiler: true,
+        }),
+        post(14, {
+          poll: { question: 'Tea or coffee?', options: [{ text: 'Tea' }, { text: 'Coffee' }] },
+        }),
+        post(15, {
+          caption: 'Our price list',
+          document: { file_id: 'p', mime_type: 'application/pdf' },
+        }),
+        post(16, {
+          rich_message: {
+            blocks: [
+              { type: 'heading', text: 'Opening hours', size: 1 },
+              { type: 'paragraph', text: ['From ', { type: 'bold', text: 'nine' }, ' on.'] },
+              { type: 'table', cells: [] },
+            ],
+          },
+        }),
+        post(17, { text: 'Goes out' }),
+      )
+      // Five at a time: the sixth comes with the next look.
+      await look()
+      expect(await drafts()).toHaveLength(5)
+      await look()
+      const got = Object.fromEntries((await drafts()).map((p) => [p.text, p]))
+      expect(Object.keys(got)).toHaveLength(5)
+      expect(got['The whole talk'].note).toContain('Add what is missing: https://t.me/mychannel/12')
+      expect(got['Who did it']).toMatchObject({ warning: 'Spoiler', media: [{}] })
+      expect(got['Tea or coffee?'].poll).toEqual({ options: ['Tea', 'Coffee'], days: 7 })
+      expect(got['Our price list'].note).toBe(
+        'Its file is not in this copy. See https://t.me/mychannel/15',
+      )
+      expect(got['Opening hours\n\nFrom nine on.'].note).toContain(
+        'Its layout is not in this copy.',
+      )
+      const sent = (await c.ok('posts.list', {})).find((p: any) => p.text === 'Goes out')
+      await waitForPost(c, sent.id, 'published')
+    })
+
+    test('it says when another app reads what the bot is told', async () => {
+      await start('draft')
+      up.state.tgTaken = true
+      await look()
+      expect((await c.ok('feeds.list'))[0].error).toBe(
+        'Another app reads this bot’s messages, so Wingpost cannot. Give Wingpost a bot of its own.',
+      )
+      up.state.tgTaken = false
+      await look()
+      expect((await c.ok('feeds.list'))[0].error).toBeNull()
+    })
   })
 
   test('it says when a channel cannot be read, and another account there is no news', async () => {

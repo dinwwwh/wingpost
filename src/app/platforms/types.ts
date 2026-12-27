@@ -420,10 +420,17 @@ export type OnAccount = {
   poll?: Poll
   /** The post it answers. One of your own: it is the next post of a thread. */
   after?: string
+  /** Its files, where they can only be had along with it (`newPosts`). */
+  has?: FileThere[]
 }
 
-/** A file of a post on the account. No `url`: the platform does not give it out. */
-export type FileThere = { url?: string; alt?: string }
+/** A file of a post on the account. No `url`, nor `get`: the platform does not give it out. */
+export type FileThere = {
+  url?: string
+  alt?: string
+  /** Gets it where its address is a secret. */
+  get?: () => Promise<Response>
+}
 
 export interface Platform {
   id: string
@@ -637,6 +644,8 @@ export interface Platform {
   postsCost?: string
   /** The files of one of those, so that it can be posted on other channels too. */
   filesOn?(ctx: PlatformCtx, id: string): Promise<FileThere[]>
+  /** The posts made there in the last day, where older ones cannot be read (Telegram). */
+  newPosts?(ctx: PlatformCtx): Promise<OnAccount[]>
   /** Where the picture of a post on `profile` is now, when that does not say. */
   profilePicture?(ctx: PlatformCtx, id: string): Promise<string | undefined>
   /** How many people follow the account now, or nothing when the platform does not say. */

@@ -492,6 +492,7 @@ const HAS = [
   'people',
   'profile',
   'filesOn',
+  'newPosts',
 ] as const
 
 /** What every screen needs about a channel. */
