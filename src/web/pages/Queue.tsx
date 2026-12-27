@@ -287,7 +287,7 @@ export function Queue() {
             <Switch
               on={!state.queuePaused}
               // Not all at once: a post can still be published by hand.
-              onChange={() => void setQueuePaused(!state.queuePaused, 'later')}
+              onChange={(on) => setQueuePaused(!on, 'later')}
               label="Queue is running"
               disabled={!canFull}
             />

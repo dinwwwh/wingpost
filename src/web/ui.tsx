@@ -329,6 +329,7 @@ export function ConfirmButton({
 }
 
 /** Switch from UI SDK (keyboard, role=switch, aria-checked) with the canvas look. */
+/** Shows what was asked at once, and what is so when the change is done or refused. */
 export function Switch({
   on,
   onChange,
@@ -336,15 +337,22 @@ export function Switch({
   disabled,
 }: {
   on: boolean
-  onChange: (v: boolean) => void
+  onChange: (v: boolean) => unknown
   label: string
   disabled?: boolean
 }) {
+  const [asked, setAsked] = React.useState<{ on: boolean } | null>(null)
   return (
     <SdkSwitch
       className="switch"
-      checked={on}
-      onCheckedChange={onChange}
+      checked={asked?.on ?? on}
+      onCheckedChange={async (v) => {
+        const mine = { on: v }
+        setAsked(mine)
+        await onChange(v)
+        // Pressed again meanwhile: that press has the last word.
+        setAsked((now) => (now === mine ? null : now))
+      }}
       aria-label={label}
       disabled={disabled}
     >

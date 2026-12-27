@@ -186,6 +186,35 @@ describe('settings and setup', () => {
     await ctx.close()
   })
 
+  test('on a slow line a switch moves when you press it, and goes back when the change is refused', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Slow switch')
+    await page.goto(s.base + 'settings/mcp')
+    const sw = page.getByRole('switch', { name: 'Allow create_draft' })
+    const is = (on: boolean) =>
+      page.getByRole('switch', { name: 'Allow create_draft', checked: on })
+    await is(true).waitFor()
+    // The answer waits: the switch does not.
+    const answer = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/mcp/setTool', (r) => answer.promise.then(() => r.continue()), {
+      times: 2,
+    })
+    await sw.click()
+    await is(false).waitFor({ timeout: 2000 })
+    await sw.click()
+    await is(true).waitFor({ timeout: 2000 })
+    const saved = page.waitForResponse('**/api/rpc/state')
+    answer.resolve()
+    await saved
+    await page.route('**/api/rpc/mcp/setTool', (r) => r.abort())
+    await sw.click()
+    await see(page.locator('.toast'), 'Check your connection')
+    await is(true).waitFor()
+    await page.close()
+  })
+
   test('the time zone can be UTC, and Enter saves General', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
