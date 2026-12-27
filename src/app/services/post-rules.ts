@@ -351,14 +351,21 @@ function filesThatFit(
   }))
 }
 
-/** What was written for one channel, made to fit the others as far as it goes. */
-export const toFit = (
+/**
+ * What was written for one channel, made to fit the others as far as it goes. Without a photo or
+ * video it goes only to those that need none, when there are any.
+ */
+export function toFit(
   inst: Instance,
   input: Pick<SaveInput, 'channels' | 'text' | 'thread' | 'media'>,
-) => ({
-  ...longAsThread(inst, input),
-  media: filesThatFit(inst, input),
-})
+) {
+  const wordy = input.channels.filter(
+    (id) => !platform(channels.row(inst, id).platform).media.needed,
+  )
+  const ids = input.media?.length || !wordy.length ? input.channels : wordy
+  const to = { ...input, channels: ids }
+  return { channels: ids, ...longAsThread(inst, to), media: filesThatFit(inst, to) }
+}
 
 /**
  * The text as a channel gets it: a link here to a post of yours becomes that post's link there, or

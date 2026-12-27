@@ -566,6 +566,16 @@ describe('what you post on a channel yourself', () => {
       expect(toots.map((x) => x.body.status)).toEqual([text])
     })
 
+    test('one without a photo goes out on all but Instagram', async () => {
+      up.state.tgUpdates = []
+      await copy('telegram', ['bluesky', 'instagram'], 'now')
+      up.state.tgUpdates.push(post(41, { text: 'Closed today' }))
+      await look()
+      const sent = (await c.ok('posts.list', {})).find((p: any) => p.text === 'Closed today')
+      expect(sent.channels).toEqual(['bluesky'])
+      await waitForPost(c, sent.id, 'published')
+    })
+
     test('of more photos than a channel takes, the first go out there', async () => {
       await start('now')
       const album = { media_group_id: 'many', photo: [{ file_id: 'one.jpg' }] }

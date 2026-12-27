@@ -28,8 +28,9 @@ export function Feeds() {
         <p>
           Each new article on your blog, video on your YouTube channel or release of your GitHub
           project becomes a post (any site that has an RSS or Atom feed). What you post yourself on
-          one channel can go to the others too. A text too long for one of them is a thread there;
-          of too many photos, the first go out. Looks every 30 minutes.
+          one channel can go to the others too. A text too long for one of them is a thread there,
+          of too many photos the first go out, and one without a photo skips Instagram. Looks every
+          30 minutes.
         </p>
       </div>
       {(open || !!q.data?.length) && (
