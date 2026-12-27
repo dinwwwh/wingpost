@@ -131,6 +131,9 @@ const postInput = z.strictObject({
   paid_partnership: f.paid.describe(
     'True: someone pays for this post, so it gets the platform\'s "paid partnership" label; not on a story. On channels without one, say so in the text',
   ),
+  instagram_brands: f.brands.describe(
+    'Up to 2 Instagram usernames (Business or Creator accounts) of the brands that pay for this post: the paid partnership label names them once they agree. [] names none',
+  ),
   silent: f.silent.describe(
     "True: arrives without a sound on readers' phones, on Telegram and Discord",
   ),
@@ -173,6 +176,7 @@ const OPTIONS = {
   poll: 'poll',
   made_with_ai: 'ai',
   paid_partnership: 'paid',
+  instagram_brands: 'brands',
 } as const satisfies Partial<Record<keyof PostArgs, keyof rules.SaveInput>>
 type Option = keyof typeof OPTIONS
 const options = Object.keys(OPTIONS) as Option[]

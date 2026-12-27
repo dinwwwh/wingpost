@@ -249,6 +249,8 @@ export function startUpstream() {
     /** Who can reply to posts on Bluesky. */
     bskyGates: [] as any[],
     igFbPosts: [] as string[],
+    /** The Business and Creator accounts it knows, by username: their ids. */
+    igBrands: {} as Record<string, string>,
     /** Posts on the Instagram profile that Wingpost did not make, by id (`older1`...). */
     igOlder: {} as Record<string, Record<string, unknown>>,
     // A Meta configuration: signing in with one gives this token's facts, and these accounts.
@@ -984,6 +986,24 @@ export function startUpstream() {
             400,
           )
         // Instagram through Facebook: account 99, linked to Page 555, with its Page's token.
+        const brand = u.searchParams
+          .get('fields')
+          ?.match(/^business_discovery\.username\((.+)\)\{id\}$/)
+        if (brand && p.endsWith('/99'))
+          return state.igBrands[brand[1]]
+            ? json({ business_discovery: { id: state.igBrands[brand[1]] }, id: '99' })
+            : json(
+                {
+                  error: {
+                    message: 'Invalid user id',
+                    type: 'OAuthException',
+                    code: 110,
+                    error_subcode: 2207013,
+                    error_user_msg: `The user with username: ${brand[1]} cannot be found.`,
+                  },
+                },
+                400,
+              )
         if (p.endsWith('/99') && req.method === 'GET') return json(IG_ON_PAGE)
         if (/\/9[89]\/media$/.test(p) && req.method === 'POST') {
           state.igFbContainers.push(body)

@@ -164,11 +164,13 @@ const labelled = (channels: Channel[], has: (c: Channel) => boolean) => {
 
 const Usernames = ({
   label,
+  hint = '@username, @username',
   value,
   readOnly,
   onChange,
 }: {
   label: string
+  hint?: string
   value: string
   readOnly: boolean
   onChange: (typed: string) => void
@@ -177,7 +179,7 @@ const Usernames = ({
     className="input"
     type="text"
     aria-label={label}
-    placeholder="@username, @username"
+    placeholder={hint}
     autoCapitalize="none"
     autoCorrect="off"
     spellCheck={false}
@@ -466,13 +468,28 @@ export function PostOptions({
           </p>
         )
       }
-      case 'paid':
+      case 'paid': {
+        const brands = channels.filter((c) => c.brands)
         return (
-          <p className="muted small">
-            For a post a brand pays you for. {labelled(channels, (c) => c.paid)}
-            {channels.some((c) => !c.paid) && ' Say it in the text there.'}
-          </p>
+          <>
+            {brands.length > 0 && (
+              <Usernames
+                label="The brand on Instagram (optional)"
+                hint="@brand on Instagram (optional)"
+                value={o.brands ?? ''}
+                readOnly={readOnly}
+                onChange={(brands) => set({ brands })}
+              />
+            )}
+            <p className="muted small">
+              For a post a brand pays you for. {labelled(channels, (c) => c.paid)}
+              {channels.some((c) => !c.paid) && ' Say it in the text there.'}
+              {brands.length > 0 &&
+                ' Instagram names up to 2 brands with a Business or Creator account, once they agree.'}
+            </p>
+          </>
         )
+      }
     }
   }
   return options.map((x) => {

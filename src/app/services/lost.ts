@@ -81,6 +81,7 @@ export const partsOf = (
   const first: Partial<PublishPart> = {
     carousel: p.carousel && shownAs(post, rows) === 'carousel',
     paid: feed && p.paid && post.paid,
+    brands: feed && p.brands && post.paid ? post.brands : [],
     collaborators: feed && p.collaborators ? post.collaborators : [],
     tags: p.tags ? post.tags : [],
     trial: p.trial && post.trial,

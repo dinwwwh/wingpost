@@ -9,6 +9,7 @@ import {
   metaDelete,
   type MetaToken,
   metricsOf,
+  NoSuchUser,
   NotThere,
   onAccount,
 } from './meta'
@@ -282,6 +283,18 @@ export function instagramPosting(meta: MetaApi) {
     byUrl: true,
     jpeg: true,
   }
+  /** Meta takes a brand by its id only, and tells it for Business and Creator accounts. */
+  const brandId = async (ctx: PlatformCtx, userId: string, name: string): Promise<string> => {
+    const fields = `business_discovery.username(${name}){id}`
+    const r = await api(ctx, userId, { fields }, 'GET', 'Instagram').catch((e) => {
+      if (!(e instanceof NoSuchUser)) throw e
+      throw new ApiError(
+        `Instagram cannot name @${name} as the brand. Check the username: it must be a Business or Creator account.`,
+        400,
+      )
+    })
+    return r.business_discovery.id
+  }
   return {
     limit: 2200,
     maxHashtags: 30,
@@ -307,11 +320,16 @@ export function instagramPosting(meta: MetaApi) {
       if (!ids[0]) {
         const media = pickMedia(post.media, MEDIA)
         if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
+        const brands = await Promise.all(
+          (post.brands ?? []).map((name) => brandId(ctx, userId, name)),
+        )
         // On a carousel, only on the whole.
         const whole = {
           caption: post.text || undefined,
           is_ai_generated: post.ai ? 'true' : undefined,
           is_paid_partnership: post.paid ? 'true' : undefined,
+          // Not by JSON.stringify: the ids are longer than a number holds.
+          branded_content_sponsor_ids: brands.length ? `[${brands.join()}]` : undefined,
           collaborators: post.collaborators?.length
             ? JSON.stringify(post.collaborators)
             : undefined,

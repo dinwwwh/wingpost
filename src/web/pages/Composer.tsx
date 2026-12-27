@@ -416,6 +416,7 @@ function Editor({
   const fc = can('fc') ? sent.fc : null
   const invited = can('collabs') ? usernames(o.collabs ?? '') : []
   const tagged = can('tags') ? usernames(o.tags ?? '') : []
+  const named = can('paid') && o.paid && selC.some((c) => c.brands) ? usernames(o.brands ?? '') : []
   const music = can('music') ? sent.music : null
   // The button and the part take each other's place: the keyboard goes along.
   const [turned, setTurned] = React.useState('')
@@ -517,6 +518,7 @@ function Editor({
     poll: sent.poll,
     ai: o.ai,
     paid: o.paid && can('paid'),
+    brands: named,
     collaborators: invited,
     tags: tagged,
     trial: o.trial && can('trial'),
