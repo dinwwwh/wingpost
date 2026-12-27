@@ -724,9 +724,12 @@ export const bluesky: Platform = {
             body: { repo: s.did, collection: POST, rkey, record },
           })
         // Who can reply is a record of its own, made in the same step: the post is never out without.
-        const rule = { following: 'followingRule', mentioned: 'mentionRule', nobody: '' }[
-          part.replyFrom
-        ]
+        const rule = {
+          following: 'followingRule',
+          followers: 'followerRule',
+          mentioned: 'mentionRule',
+          nobody: '',
+        }[part.replyFrom]
         const gate = {
           $type: GATE,
           post: `at://${s.did}/${POST}/${rkey}`,

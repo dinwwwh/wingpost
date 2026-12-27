@@ -92,7 +92,13 @@ async function container(
     topic_tag: topic,
     // Threads has no "nobody": people the post mentions still can.
     reply_control:
-      replyFrom && (replyFrom === 'following' ? 'accounts_you_follow' : 'mentioned_only'),
+      replyFrom &&
+      {
+        following: 'accounts_you_follow',
+        followers: 'followers_only',
+        mentioned: 'mentioned_only',
+        nobody: 'mentioned_only',
+      }[replyFrom],
   }
   if (!media.length) {
     const answers = poll?.options.map((o, i) => [`option_${'abcd'[i]}`, o])

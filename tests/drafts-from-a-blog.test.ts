@@ -29,10 +29,16 @@ beforeEach(async () => {
 const posts = (): Promise<any[]> => c.ok('posts.list', {})
 const texts = async () => (await posts()).map((p): string => p.text).toSorted()
 
-type Item = { n: number | string; title?: string; days?: number; link?: string }
-const item = ({ n, title = `Article ${n}`, days = 0, link = `https://blog.example/${n}` }: Item) =>
+type Item = { n: number | string; title?: string; days?: number; link?: string; more?: string }
+const item = ({
+  n,
+  title = `Article ${n}`,
+  days = 0,
+  link = `https://blog.example/${n}`,
+  more = '',
+}: Item) =>
   `<item><title>${title}</title><link>${link}</link><guid isPermaLink="false">id-${n}</guid>
-  <pubDate>${new Date(Date.now() - days * 86400_000).toUTCString()}</pubDate></item>`
+  <pubDate>${new Date(Date.now() - days * 86400_000).toUTCString()}</pubDate>${more}</item>`
 const rss = (...items: Item[]) =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Ana&#8217;s notes</title><link>https://blog.example</link>${items.map(item).join('')}</channel></rss>`
 
@@ -127,6 +133,65 @@ describe('new articles from a blog', () => {
     up.state.feeds['/blog/feed'] = rss({ n: 4 })
     await look()
     expect(await texts()).toHaveLength(2)
+  })
+
+  test('a post can have the start of the article and its categories as hashtags', async () => {
+    const text = '{title}\n\n{summary}\n\n{tags}\n\n{link}'
+    up.state.feeds['/feed.xml'] = rss({ n: 1 })
+    await follow(FEED, { text })
+    const long = `<p>First, the <b>flour</b>.</p><p>${'Then you wait. '.repeat(20)}</p>`
+    const cats = [
+      'Sour dough',
+      'bread',
+      'Bread',
+      'Uncategorized',
+      '2026',
+      'R&amp;D',
+      'Crème brûlée',
+    ]
+    up.state.feeds['/feed.xml'] = rss(
+      {
+        n: 4,
+        title: 'Rye',
+        more: `<description><![CDATA[${long}]]></description>${cats.map((x) => `<category>${x}</category>`).join('')}`,
+      },
+      {
+        n: 3,
+        title: 'Spelt',
+        more: '<description><![CDATA[<p>All about spelt [&#8230;]</p> <p>The post <a href="/3">Spelt</a> appeared first on <a href="/">Notes</a>.</p>]]></description>',
+      },
+      { n: 2, title: 'Oats' },
+      { n: 1 },
+    )
+    await look()
+    const of = async (title: string) =>
+      (await texts()).find((x) => x.startsWith(title))!.split('\n\n')
+    const [, start, tags, link] = await of('Rye')
+    expect(start).toMatch(/^First, the flour\. Then you wait\. .* wait\.? ?(Then|you)?…$/)
+    expect(start.length).toBeLessThanOrEqual(201)
+    expect(tags).toBe('#SourDough #Bread #RD #CrèmeBrûlée')
+    expect(link).toBe('https://blog.example/4')
+    expect(await of('Spelt')).toEqual(['Spelt', 'All about spelt…', 'https://blog.example/3'])
+    expect(await of('Oats')).toEqual(['Oats', 'https://blog.example/2'])
+    // A feed with signs that only HTML knows, or an "&" alone, is read as browsers do.
+    up.state.feeds['/feed.xml'] = rss({
+      n: 5,
+      title: 'Millet &bull; Teff & more',
+      link: 'https://blog.example/?a=1&b=2',
+      more: '<description><![CDATA[...]]></description>',
+    })
+    await look()
+    expect(await of('Millet')).toEqual(['Millet • Teff & more', 'https://blog.example/?a=1&b=2'])
+    // Atom has the category as an attribute.
+    up.state.feeds['/feed.xml'] =
+      `<feed xmlns="http://www.w3.org/2005/Atom"><title>N</title><entry><id>a9</id><title>Corn</title><link href="https://blog.example/9"/><updated>${new Date().toISOString()}</updated><category term="corn-bread" label="Corn bread"/><category term="maize"/><summary>Yellow.</summary></entry></feed>`
+    await look()
+    expect(await of('Corn')).toEqual([
+      'Corn',
+      'Yellow.',
+      '#CornBread #maize',
+      'https://blog.example/9',
+    ])
   })
 
   test('its posts say what you like around the title and link, and all can be changed later', async () => {
