@@ -233,6 +233,12 @@ export function once(input: SaveInput): SaveInput {
   return { ...input, channels: [...new Set(input.channels)], thread, media: files, paid }
 }
 
+/** With what the save leaves out, as the post has it. */
+function withRest(input: SaveInput, was: ReturnType<typeof row>): SaveInput {
+  const rest = was ? OPTIONS.filter((k) => input[k] === undefined).map((k) => [k, was[k]]) : []
+  return { ...input, ...Object.fromEntries(rest) }
+}
+
 /** Channels a saved post is already out on: kept as they are, never checked or sent again. */
 export function outOn(inst: Instance, id: string | undefined): Set<string> {
   if (!id) return new Set()
@@ -317,7 +323,8 @@ const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kin
  * files and all, and only gets other words.
  */
 export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
-  const input = once(raw)
+  const was = raw.id ? row(inst, raw.id) : undefined
+  const input = withRest(once(raw), was)
   const done = outOn(inst, input.id)
   const due = input.channels.filter((c) => !done.has(c))
   const out: string[] = []
@@ -330,11 +337,7 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
   /** What a channel gets: its platform, thread and files, and the files on each post of the thread. */
   const gets = (id: string) => {
     const p = platform(channels.row(inst, id).platform)
-    const { thread, files } = onChannel(
-      id,
-      { ...input, noThread: input.noThread ?? was?.noThread },
-      media,
-    )
+    const { thread, files } = onChannel(id, input, media)
     const each = filesPerPart(p.threads)
       ? [undefined, ...thread].map((_, i) => files.filter((m) => m.part === i))
       : [files]
@@ -345,7 +348,6 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     const gone = missingFile(inst, m)
     if (gone) out.push(gone)
   }
-  const was = input.id ? row(inst, input.id) : undefined
   const names = channels.namesOf(inst, due)
   if (input.story) {
     if (!input.media?.length) out.push('A story needs a photo or video.')
@@ -354,12 +356,9 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
       [...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) => t?.trim())
     )
       out.push('A story takes no thread, first comment or per-channel text. Leave them empty.')
-    if ((input.collaborators ?? was?.collaborators)?.length)
-      out.push('A story takes no collaborators. Leave them out.')
+    if (input.collaborators?.length) out.push('A story takes no collaborators. Leave them out.')
   }
-  const poll = input.poll === undefined ? was?.poll : input.poll
-  const warning = input.warning === undefined ? was?.warning : input.warning
-  const replyFrom = input.replyFrom === undefined ? was?.replyFrom : input.replyFrom
+  const { poll, warning } = input
   if (poll) {
     if (input.story) out.push('A story takes no poll.')
     if (media.length) {
@@ -376,21 +375,15 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     if (new Set(poll.options).size < poll.options.length)
       out.push('Two answers of the poll are the same.')
   }
-  if ((input.trial ?? was?.trial) && due.some((id) => gets(id).p.trial)) {
+  if (input.trial && due.some((id) => gets(id).p.trial)) {
     if (input.story || due.map(gets).some((x) => x.p.trial && !isReel(x.files)))
       out.push('A trial reel needs one video and no other file, and is not a story.')
-    if ((input.collaborators ?? was?.collaborators)?.length)
+    if (input.collaborators?.length)
       out.push('A trial reel takes no collaborators. Leave them out.')
   }
-  if (
-    (input.music === undefined ? was?.music : input.music) &&
-    due.map(gets).some((x) => x.p.music && (input.story || !isReel(x.files)))
-  )
+  if (input.music && due.map(gets).some((x) => x.p.music && (input.story || !isReel(x.files))))
     out.push('Music needs one video and no other file, and is not for a story.')
-  if (
-    /[.&]/.test((input.topic === undefined ? was?.topic : input.topic) ?? '') &&
-    due.some((id) => gets(id).p.topic)
-  )
+  if (/[.&]/.test(input.topic ?? '') && due.some((id) => gets(id).p.topic))
     out.push('A topic on Threads takes no “.” or “&”. Leave them out.')
   // Nothing written for any channel: say it once, not once per channel.
   const blank =
@@ -419,10 +412,7 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
       out.push(
         `The post you quote will not be out on ${name} by then. Publish it first, or take its link out.`,
       )
-    const as = shownAs(
-      { story: !!input.story, carousel: input.carousel ?? was?.carousel ?? false },
-      files,
-    )
+    const as = shownAs({ story: !!input.story, carousel: input.carousel ?? false }, files)
     const look = p.look ?? p.id
     const count = (text: string) => countFor(look, fromChannel(text, look, sites))
     const { media: takes, ...most } = channels.limitsOf(inst, r, as)
@@ -487,11 +477,7 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     else if (!blank && !input.story && !t.trim() && !each[0].length)
       out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
-    if (
-      p.background &&
-      !input.story &&
-      (input.background === undefined ? was : input)?.background
-    ) {
+    if (p.background && !input.story && input.background) {
       if (files.length)
         out.push(
           `A background on ${name} takes no photos or video. Take them off, or turn off the background.`,
@@ -532,14 +518,14 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
       const over = count(input.firstComment) - commentLimit
       if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
       perPart('The first comment', input.firstComment)
-      if (p.replyFrom?.length === 1 && replyFrom === 'nobody')
+      if (p.replyFrom?.length === 1 && input.replyFrom === 'nobody')
         out.push(
           `With comments off, ${name} hides the first comment too. Leave it empty, or let people reply.`,
         )
     }
     // Found out now, not when the post is due.
     if (takes.byUrl && files.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    const ai = madeWithAi({ ai: input.ai === undefined ? was?.ai : input.ai }, files)
+    const ai = madeWithAi(input, files)
     for (const own of each) out.push(...fileProblems(name, p, takes, own, as, ai))
   }
   // The app hides the field then; an agent would see its comment quietly left out.
@@ -553,13 +539,10 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
       `${new Intl.ListFormat('en').format(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
     )
   // Known now, not once the post is out and its story fails.
-  if (!input.story && (input.storyToo ?? was?.storyToo)) {
+  if (!input.story && input.storyToo) {
     // On the channels the post is out on already too: the story comes once it is out on all.
-    const story = storyOf(inst, input.channels, {
-      ...input,
-      noThread: input.noThread ?? was?.noThread,
-    })
-    const { ai = was?.ai, tags = was?.tags, action } = input
+    const story = storyOf(inst, input.channels, input)
+    const { ai, tags, action } = input
     if (story.channels.length)
       out.push(
         ...problems(inst, { ...story, text: '', story: true, ai, tags, action })

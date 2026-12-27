@@ -190,7 +190,7 @@ describe('a place apps cannot post to', () => {
     // Posted, it is yours to change there.
     await c.ok('posts.posted', { id: p.id, channel: 'reminder' })
     expect((await c.ok('posts.reword', { ...args, text: 'Late' })).failed[0].error).toContain(
-      'does not let Wingpost change a post',
+      'It was posted there by hand, so it can only be changed there.',
     )
   })
 
