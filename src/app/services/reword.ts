@@ -70,6 +70,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
         if ((tg.textOverride ?? post.text) === mine) return
         // It waits for the person, who posts it with the new words.
         if (yours) return done.set(ch, mine)
+        if (p.byHand) return fail('It was posted there by hand, so it can only be changed there.')
         if (!p.edit) return fail(`${name} does not let ${BRAND.name} change a post.`)
         if (channels.fromOther(inst, r, tg))
           return fail('It went out from the account this channel had before.')
