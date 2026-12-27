@@ -341,6 +341,28 @@ describe('what you post on a channel yourself', () => {
     expect(hill.media.map((m: any) => m.part)).toEqual([0, 1, 2])
   })
 
+  test('when one of two photos cannot be copied, the other is there and a note says so', async () => {
+    onInstagram()
+    await copy('instagram', ['mastodon'], 'now')
+    onInstagram({ id: '751', caption: 'Half', media_type: 'CAROUSEL_ALBUM' })
+    up.state.listed['/v26.0/751'] = {
+      id: '751',
+      media_type: 'CAROUSEL_ALBUM',
+      children: { data: [{ id: '761' }, { id: '762' }] },
+    }
+    const file = (id: string, name: string) => ({
+      id,
+      media_type: 'IMAGE',
+      media_url: `https://files.example/${name}.png`,
+    })
+    up.state.listed['/v26.0/761'] = file('761', 'gone')
+    up.state.listed['/v26.0/762'] = file('762', 'one')
+    await look()
+    const [half] = await drafts()
+    expect(half.media.map((m: any) => m.name)).toEqual(['Half 1'])
+    expect(half.note).toStartWith('Not every photo or video could be copied from Instagram.')
+  })
+
   test('a later post of a thread that only followers may see stays there', async () => {
     up.state.listed['/api/v1/accounts/101/statuses'] = []
     await copy('mastodon', ['bluesky'])
