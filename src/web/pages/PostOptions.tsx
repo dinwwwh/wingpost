@@ -1,7 +1,14 @@
 import * as React from 'react'
 
 import { BACKGROUND_MAX, BACKGROUND_NAMES, BACKGROUNDS } from '../../app/backgrounds'
-import { type ReplyFrom, type Repost, VISIBILITY, type Visibility } from '../../app/platforms/types'
+import {
+  type ReplyFrom,
+  type Repost,
+  SENSITIVE,
+  type Sensitive,
+  VISIBILITY,
+  type Visibility,
+} from '../../app/platforms/types'
 import { filesPerPart, names, type State } from '../lib'
 import { Switch } from '../ui'
 import type { M, Options } from '../unsent'
@@ -60,6 +67,7 @@ export function optionsOf(
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
   const warns = channels.filter((c) => c.warning)
+  const covers = channels.filter((c) => c.sensitive)
   // A trial reel is shared with nobody.
   const canTry = o.collabs === null && tries.length > 0
   const list: Omit<Option, 'on'>[] = [
@@ -170,6 +178,13 @@ export function optionsOf(
       see: warns,
     },
     {
+      id: 'sensitive',
+      name: 'Sensitive photos',
+      can: !story && media.length > 0 && covers.length > 0,
+      fresh: 'nudity',
+      see: covers,
+    },
+    {
       id: 'silent',
       name: 'Send silently',
       can: !story && channels.some((c) => c.silent),
@@ -200,6 +215,13 @@ const labelled = (channels: Channel[], has: (c: Channel) => boolean) => {
   return `Labelled on ${names(channels.filter(has))}${
     none.length ? `; ${names(none)} ${none.length > 1 ? 'take' : 'takes'} no label` : ''
   }.`
+}
+
+const SHOWS: Record<Sensitive, string> = {
+  suggestive: 'Suggestive',
+  nudity: 'Nudity that is not sexual, such as art',
+  adult: 'Sexual',
+  graphic: 'Violence or blood',
 }
 
 const Usernames = ({
@@ -582,6 +604,32 @@ export function PostOptions({
             <p className="muted small">
               {names(warn)} {warn.length > 1 ? 'show' : 'shows'} these words, and the rest once
               someone opens it.
+            </p>
+          </>
+        )
+      }
+      case 'sensitive': {
+        const covers = channels.filter((c) => c.sensitive)
+        const open = channels.filter((c) => !c.sensitive && !c.byHand)
+        return (
+          <>
+            <select
+              className="input"
+              aria-label="What they show"
+              value={o.sensitive!}
+              disabled={readOnly}
+              onChange={(e) => set({ sensitive: e.target.value as Sensitive })}
+            >
+              {SENSITIVE.map((v) => (
+                <option key={v} value={v}>
+                  {SHOWS[v]}
+                </option>
+              ))}
+            </select>
+            <p className="muted small">
+              {names(covers)} {covers.length > 1 ? 'cover' : 'covers'} the photos and videos until
+              someone opens them.
+              {open.length > 0 && ` ${names(open)} ${open.length > 1 ? 'do' : 'does'} not.`}
             </p>
           </>
         )

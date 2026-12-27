@@ -491,6 +491,7 @@ const HAS = [
   'background',
   'repost',
   'warning',
+  'sensitive',
   'silent',
   'people',
   'profile',

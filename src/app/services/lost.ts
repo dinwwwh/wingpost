@@ -104,6 +104,7 @@ export const partsOf = (
       story: post.story,
       ai: !!p.ai && !!own.length && madeWithAi(post, post.story ? rows : own.map((n) => rows[n])),
       warning: (p.warning && post.warning) || undefined,
+      sensitive: (p.sensitive && own.length && post.sensitive) || undefined,
       silent: (p.silent && post.silent) || undefined,
       visibility: (p.visibility && post.visibility) || undefined,
       ...(!i && first),

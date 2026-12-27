@@ -1,6 +1,6 @@
 import type { Background } from '../app/backgrounds'
 import { labelsIn } from '../app/labels'
-import type { Music, Poll, ReplyFrom, Repost, Visibility } from '../app/platforms/types'
+import type { Music, Poll, ReplyFrom, Repost, Sensitive, Visibility } from '../app/platforms/types'
 import type { Repeat } from '../app/time'
 import { BASE, type Post } from './lib'
 import { pollSent } from './pages/PollFields'
@@ -46,6 +46,8 @@ export type Options = {
   /** Null: everyone. */
   replyFrom: ReplyFrom | null
   warning: string | null
+  /** Null: for everyone. */
+  sensitive: Sensitive | null
   silent: boolean
   topic: string | null
   background: Background | null
@@ -147,6 +149,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   music: o.music?.id ? o.music : null,
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,
+  sensitive: o.sensitive ?? null,
   silent: !!o.silent,
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
   background: o.background ?? null,

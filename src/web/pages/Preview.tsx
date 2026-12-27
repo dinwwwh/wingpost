@@ -75,6 +75,7 @@ export function Preview({
   topic,
   background,
   warning,
+  sensitive = false,
   poll,
   quoted,
   at,
@@ -107,6 +108,8 @@ export function Preview({
   background: Background | null
   /** Shown in place of the post until it is opened. */
   warning?: string
+  /** Its photos and videos are covered until they are opened. */
+  sensitive?: boolean
   /** Its poll. `rest` is the text without the question, where the channel shows that on its own. */
   poll: Asked | null
   quoted?: Quote | null
@@ -174,7 +177,7 @@ export function Preview({
   ]
   return (
     <>
-      <div className={`pv pv-p-${c.look}`}>
+      <div className={`pv pv-p-${c.look}${sensitive ? ' pv-blur' : ''}`}>
         {c.threads === 'replies' && <Feed p={p} parts={all} warning={warning} />}
         {c.threads === 'comments' && <CardPost p={p} parts={all} />}
         {c.threads === 'messages' && <Discord p={p} parts={all} warning={warning} />}

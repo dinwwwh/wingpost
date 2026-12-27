@@ -162,6 +162,7 @@ export const discord: Platform = {
   threads: 'messages',
   poll: { options: 10, option: 55, question: 300 },
   warning: 'covers',
+  sensitive: true,
   silent: true,
   firstComment: false,
   // Webhooks take up to 10 files of any kind, each up to 20 MiB (since 2026), and 25 MiB in one message.
@@ -222,7 +223,7 @@ export const discord: Platform = {
               id: n,
               filename: fileName(m),
               description: m.alt ? cut(m.alt, 1024) : undefined,
-              is_spoiler: !!part.warning || undefined,
+              is_spoiler: !!(part.warning || part.sensitive) || undefined,
             })),
           }),
         )

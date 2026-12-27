@@ -216,6 +216,7 @@ export const mastodon: Platform = {
   covers: true,
   firstComment: true,
   warning: 'own',
+  sensitive: true,
   visibility: {
     unlisted: 'everyone, but it is not in public timelines, in searches or under hashtags.',
     private: 'your followers.',
@@ -354,7 +355,7 @@ export const mastodon: Platform = {
           status: part.text,
           spoiler_text: part.warning,
           // Mastodon takes it from the warning; Pixelfed needs it said.
-          sensitive: part.warning ? true : undefined,
+          sensitive: part.warning || part.sensitive ? true : undefined,
           visibility: part.visibility,
           language: languageOf(part.text),
           media_ids: mediaIds.length ? mediaIds : undefined,

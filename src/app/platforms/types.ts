@@ -141,6 +141,10 @@ export const REPLY_FROM = ['following', 'followers', 'mentioned', 'nobody'] as c
 export type ReplyFrom = (typeof REPLY_FROM)[number]
 
 /** Who can see a post, when not everyone. What each means is the platform's: see its `visibility`. */
+/** What makes photos and videos not for everyone. */
+export const SENSITIVE = ['suggestive', 'nudity', 'adult', 'graphic'] as const
+export type Sensitive = (typeof SENSITIVE)[number]
+
 export const VISIBILITY = ['unlisted', 'private'] as const
 export type Visibility = (typeof VISIBILITY)[number]
 
@@ -187,6 +191,8 @@ export type PublishPart = {
   background?: Background
   /** Shown in place of this part until it is opened. Only where the platform has `warning`. */
   warning?: string
+  /** Its files are not for everyone. Only on a part with files, where the platform has `sensitive`. */
+  sensitive?: Sensitive
   /** Arrives without a sound. Only where the platform has `silent`. */
   silent?: boolean
   /** The remote id of the post its first link leads to, when Wingpost sent that one. Only on the first part. */
@@ -573,6 +579,8 @@ export interface Platform {
    * place for one. 'covers': the words come first, and the text and files are covered until tapped.
    */
   warning?: 'own' | 'covers'
+  /** Photos and videos can be covered until someone opens them, or marked with what they show. */
+  sensitive?: boolean
   /** Characters a content warning may have, where that is few. */
   maxWarning?: number
   /** A post can arrive without a sound on its readers' phones. */

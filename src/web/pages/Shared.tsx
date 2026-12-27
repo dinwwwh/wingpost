@@ -115,6 +115,7 @@ export function Shared({ link }: { link: string }) {
                   topic={c.topic ? post.topic : null}
                   background={c.background ? post.background : null}
                   warning={c.warning ? (post.warning ?? undefined) : undefined}
+                  sensitive={c.sensitive && !!post.sensitive}
                   poll={
                     post.poll && c.poll
                       ? { ...post.poll, ...(c.poll.question && askFor(c.threads, words, thread)) }
