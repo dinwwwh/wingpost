@@ -38,7 +38,7 @@ import { Settings } from './pages/Settings'
 import { Setup } from './pages/Setup'
 import { Shared } from './pages/Shared'
 import { Unlock, Unreachable } from './pages/Unlock'
-import { afterStep, Brand, Icon, Toasts } from './ui'
+import { afterStep, Brand, Icon, Toasts, WaitBar, Waiting } from './ui'
 
 const SHOW = `${BASE}show`
 /**
@@ -85,7 +85,7 @@ function Root() {
   })
   // Opened with a sign-in code from a QR code: asked about also where someone is signed in already.
   const [code, setCode] = React.useState(() => !!codeFrom(location.hash))
-  if (me.isLoading && !unanswered(me)) return null
+  if (me.isLoading && !unanswered(me)) return <Waiting />
   return (
     <RouteCtx.Provider value={{ path, go }}>
       {me.data?.signedIn && !code ? (
@@ -93,9 +93,10 @@ function Root() {
       ) : me.data ? (
         <Unlock signedIn={me.data.signedIn} close={() => setCode(false)} />
       ) : (
-        <Unreachable retry={() => void me.refetch()} />
+        <Unreachable retry={() => me.refetch()} />
       )}
       <Toasts />
+      <WaitBar />
     </RouteCtx.Provider>
   )
 }
@@ -187,7 +188,7 @@ function Signed() {
   }, [s, show, tab])
   // The first load failed (a bad connection, a restarting server): say so, not a blank page.
   if (!s || !ctx)
-    return unanswered(st) || st.isPaused ? <Unreachable retry={() => void st.refetch()} /> : null
+    return unanswered(st) || st.isPaused ? <Unreachable retry={() => st.refetch()} /> : <Waiting />
   return (
     <Ctx.Provider value={ctx}>
       {path === 'oauth/authorize' ? (

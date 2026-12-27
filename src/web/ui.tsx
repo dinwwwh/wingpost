@@ -492,7 +492,7 @@ export function useOneAtATime() {
     going.current = true
     setBusy(true)
     try {
-      await f()
+      await wait(f())
     } finally {
       going.current = false
       setBusy(false)
@@ -501,11 +501,37 @@ export function useOneAtATime() {
   return [busy, run] as const
 }
 
+let waits = 0
+let waitsChanged = () => {}
+/** While `p` is on its way, a bar at the top of the page says so: a press never seems to do nothing. */
+export async function wait<T>(p: Promise<T>): Promise<T> {
+  waits++
+  waitsChanged()
+  try {
+    return await p
+  } finally {
+    waits--
+    waitsChanged()
+  }
+}
+const onWaits = (f: () => void) => {
+  waitsChanged = f
+  return () => {}
+}
+export const WaitBar = () =>
+  React.useSyncExternalStore(onWaits, () => waits > 0) ? <Waiting /> : null
+/** The bar. It comes into sight after a moment: a quick answer needs none. */
+export const Waiting = () => <div className="waiting" role="progressbar" aria-label="Working" />
+
 /**
  * Wait for a change, then refetch what is on screen. On success it toasts `done` (a message, or a
  * function of the result that returns one); on failure it toasts the error. True when it worked.
  */
-export async function act<T>(
+export const act = <T,>(
+  p: Promise<T>,
+  done?: string | ((r: T) => string | void),
+): Promise<boolean> => wait(change(p, done))
+async function change<T>(
   p: Promise<T>,
   done?: string | ((r: T) => string | void),
 ): Promise<boolean> {

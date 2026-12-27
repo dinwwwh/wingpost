@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
 import { accountName, api, orpc, thumbOf, url, whenInText } from '../lib'
-import { Brand, CopyButton, Icon, Tile, toast, toastError, useMinute } from '../ui'
+import { Brand, CopyButton, Icon, Tile, toast, toastError, useMinute, Waiting } from '../ui'
 import { Preview } from './Preview'
 import { Unreachable } from './Unlock'
 
@@ -70,8 +70,8 @@ export function Shared({ link }: { link: string }) {
     document.title = 'A post to look over · Wingpost'
   }, [])
   const gone = (q.error as { code?: string } | null)?.code === 'NOT_FOUND'
-  if (q.isError && !gone && !q.data) return <Unreachable retry={() => void q.refetch()} />
-  if (q.isLoading) return null
+  if (q.isError && !gone && !q.data) return <Unreachable retry={() => q.refetch()} />
+  if (q.isLoading) return <Waiting />
   const s = gone ? undefined : q.data
   return (
     <div className="shared">

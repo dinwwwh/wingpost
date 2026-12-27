@@ -55,6 +55,8 @@ import {
   toast,
   toastError,
   useUndo,
+  wait,
+  Waiting,
 } from '../ui'
 import {
   asSaved,
@@ -138,7 +140,7 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
     void refresh()
     onClose()
   }, [failed])
-  if (init.id && !opened) return null
+  if (init.id && !opened) return failed ? null : <Waiting />
   const post = existing.data ?? null
   // Gone out meanwhile: it opens again as it went out, not with words that were never sent.
   const fixed = !!post && !canChangePost(scope, post.status)
@@ -571,7 +573,7 @@ function Editor({
     setFail(null)
     setTried(true)
     try {
-      const p = await api.posts.save({ ...input(action), key: saveKey })
+      const p = await wait(api.posts.save({ ...input(action), key: saveKey }))
       if (!fresh) writeUnsent(opened, null)
       toast(
         action === 'draft'
@@ -612,7 +614,7 @@ function Editor({
     setBusy(true)
     let deleted
     try {
-      ;({ deleted } = await api.posts.remove({ id: post!.id, byHand }))
+      ;({ deleted } = await wait(api.posts.remove({ id: post!.id, byHand })))
     } catch (e) {
       setBusy(false)
       toastError(e)

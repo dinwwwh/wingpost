@@ -243,7 +243,8 @@ describe('the composer', () => {
         const over = document.querySelector('[role=dialog]') ?? document.body
         over.append(from)
       }, html)
-      await page.locator('#other-page a').dragTo(page.locator(onto))
+      // A hand moves in steps: the page answers whether it takes it before it is let go.
+      await page.locator('#other-page a').dragTo(page.locator(onto), { steps: 10 })
       await page.locator('#other-page').evaluate((el) => el.remove())
     }
     const picture =

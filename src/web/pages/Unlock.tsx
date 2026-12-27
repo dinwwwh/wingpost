@@ -13,7 +13,7 @@ import {
   SCOPE_LABEL,
   SCOPES,
 } from '../lib'
-import { Brand, CopyButton, Icon, Seg } from '../ui'
+import { Brand, CopyButton, Icon, Seg, wait } from '../ui'
 
 const asCode = (s: string) =>
   s
@@ -204,7 +204,7 @@ export function Unlock({ signedIn, close }: { signedIn: boolean; close: () => vo
 }
 
 /** The server did not answer (offline, down, away from home): signing in again would not help. */
-export function Unreachable({ retry }: { retry: () => void }) {
+export function Unreachable({ retry }: { retry: () => Promise<unknown> }) {
   return (
     <div className="e-login">
       <header className="e-lhead">
@@ -216,7 +216,7 @@ export function Unreachable({ retry }: { retry: () => void }) {
         <p className="muted e-lead">
           Check your connection, or that the server is running. This page tries again by itself.
         </p>
-        <button type="button" className="btn primary" onClick={retry}>
+        <button type="button" className="btn primary" onClick={() => void wait(retry())}>
           Try again
         </button>
       </main>

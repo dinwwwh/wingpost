@@ -3313,6 +3313,38 @@ input[type='search'],
   outline: 2px solid var(--ac);
   outline-offset: 2px;
 }
+/* What was pressed is on its way. */
+.waiting {
+  position: fixed;
+  z-index: 1000;
+  top: env(safe-area-inset-top);
+  right: 0;
+  left: 0;
+  height: 3px;
+  overflow: hidden;
+  animation: waiting-seen 0.01s 0.3s both;
+}
+.waiting::before {
+  content: '';
+  display: block;
+  width: 30%;
+  height: 100%;
+  background: var(--ac);
+  animation: waiting 1.2s ease-in-out infinite;
+}
+@keyframes waiting-seen {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes waiting {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(334%);
+  }
+}
 /* On a device set to dark: the same paper and ink the other way round. */
 @media (prefers-color-scheme: dark) {
   :root {
