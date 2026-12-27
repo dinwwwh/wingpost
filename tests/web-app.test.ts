@@ -103,7 +103,13 @@ describe('the web app', () => {
     const way = (text: string) =>
       page.locator('.add-way', { hasText: text }).locator('.prow-name').allInnerTexts()
     await see(page.locator('.add-way').first(), 'Quick to connect')
-    expect(await way('Quick to connect')).toEqual(['Bluesky', 'Mastodon', 'Telegram', 'Discord'])
+    expect(await way('Quick to connect')).toEqual([
+      'Bluesky',
+      'Mastodon',
+      'Pixelfed',
+      'Telegram',
+      'Discord',
+    ])
     expect(await way('With a developer app of your own')).toContain('LinkedIn')
     expect(await way('Without a developer app')).toContain('LinkedIn via Zernio')
     await page.locator('.add-plats').getByRole('button', { name: 'Bluesky' }).click()

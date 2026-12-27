@@ -250,6 +250,9 @@ export function discordText(text: string) {
   return out + esc(text.slice(at))
 }
 
+/** Pixelfed takes what follows a "<" for a tag, and drops it: "I <3 this" would end at "I". */
+export const pixelfedText = (text: string) => text.replace(/<(?=\S)/g, '< ')
+
 /**
  * How each platform counts characters, by id; the rest count graphemes. The server and the
  * composer (in the browser) both count here, the text as it is saved (NFC).
@@ -262,6 +265,7 @@ const COUNT: Record<string, (text: string) => number> = {
   telegram: codeUnits,
   // As sent: escaped (discordText).
   discord: (text) => discordText(text).length,
+  pixelfed: (text) => Array.from(pixelfedText(text)).length,
 }
 export const countFor = (id: string, text: string) =>
   (COUNT[id] ?? graphemes)(text.normalize('NFC'))

@@ -705,6 +705,9 @@ select.input:disabled {
 .t-discord {
   --c: #5865f2;
 }
+.t-pixelfed {
+  --c: #b3366b;
+}
 
 /* Its room is kept while the posts load, so the calendar does not move down when they come. */
 .cal-sum {

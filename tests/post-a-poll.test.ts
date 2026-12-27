@@ -375,7 +375,8 @@ describe('a post with a poll', () => {
     // X bills each read: asked again soon, it is not read again.
     up.clear()
     await ask()
-    expect(up.find((x) => x.host === 'api.x.com')).toEqual([])
+    // (X may be asked for mentions meanwhile.)
+    expect(up.find((x) => x.host === 'api.x.com' && x.path.startsWith('/2/tweets'))).toEqual([])
 
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'read', 'Phone')

@@ -3061,6 +3061,7 @@ describe('Mastodon', () => {
       status: '@cy@other.example Right?',
       in_reply_to_id: 'cs1',
       spoiler_text: 'Film spoilers',
+      sensitive: true,
     })
     // Mastodon counts the warning with the reply: "@cy " (4) + 484 + "Film spoilers" (13) is 501.
     expect((await c.ok('inbox.thread', { key: t.key })).warning).toBe('Film spoilers')

@@ -2639,6 +2639,7 @@ describe('the keys you save', () => {
         'Instagram: Configuration ID (if your app has one)',
         'LinkedIn: Client ID',
         'Mastodon: Server',
+        'Pixelfed: Server',
         'Telegram: Channel (if it is not found)',
         'Threads: Threads App ID',
         'X: Client ID',

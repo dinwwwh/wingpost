@@ -19,12 +19,14 @@ import {
 import { act, Icon, Seg, useUndo } from '../ui'
 import { Thumb } from './Media'
 
-/** The Instagram accounts whose profile can be looked at ahead of time. */
+/** The platforms whose profile is a grid of photos. */
+const GRIDS: Record<string, string> = { instagram: 'Instagram', pixelfed: 'Pixelfed' }
+/** The accounts whose profile can be looked at ahead of time. */
 const profiles = (state: State) =>
-  state.channels.filter((c) => c.enabled && c.account && c.look.startsWith('instagram'))
+  state.channels.filter((c) => c.enabled && c.account && !!GRIDS[c.look])
 
 type View = 'week' | 'month' | 'grid' | 'list'
-/** Week, Month, Grid (with an Instagram account) and List, over the Calendar. */
+/** Week, Month, Grid (with an Instagram or Pixelfed account) and List, over the Calendar. */
 export function Views({ value, pick }: { value: View; pick: (v: 'week' | 'month') => void }) {
   const { state } = useApp()
   const { go } = useRoute()
@@ -46,7 +48,7 @@ export function Views({ value, pick }: { value: View; pick: (v: 'week' | 'month'
   )
 }
 
-/** How an Instagram profile will look: the posts to come, then those that are out. */
+/** How the profile will look: the posts to come, then those that are out. */
 export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
   const { state, tz, canWrite, compose } = useApp()
   const accounts = profiles(state)
@@ -135,7 +137,7 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
         {(!c?.profile || (now.isError && !there)) && ' Only posts made in Wingpost are here.'}
       </p>
       {!c ? (
-        <div className="empty">No Instagram account is on.</div>
+        <div className="empty">No Instagram or Pixelfed account is on.</div>
       ) : ahead.data && out.data && !now.isLoading && !cells.length ? (
         <div className="empty">No post with a photo or video yet.</div>
       ) : (
@@ -149,7 +151,7 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
                     href={p.url}
                     target="_blank"
                     rel="noreferrer"
-                    aria-label={`On Instagram since ${whenInText(p.at, tz)}`}
+                    aria-label={`On ${GRIDS[c.look]} since ${whenInText(p.at, tz)}`}
                   >
                     <There src={url(`profile/${c.id}/${p.id}`)} video={p.video} />
                     {p.several && <Several />}

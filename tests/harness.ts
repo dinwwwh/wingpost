@@ -386,6 +386,15 @@ export async function connectMastodon(c: Client) {
   return c.ok('channels.test', { id: 'mastodon' })
 }
 
+/** Connects the mock Pixelfed account: its server, then signing in there. */
+export async function connectPixelfed(c: Client) {
+  await have(c, 'pixelfed')
+  await c.ok('channels.saveKeys', { id: 'pixelfed', keys: { server: 'pixels.example' } })
+  const back = await signInOn(c, 'pixelfed')
+  if (!back.headers.get('location')?.includes('connected=1'))
+    throw new Error(`Pixelfed sign-in refused: ${back.headers.get('location')}`)
+}
+
 /** Connects the mock Threads account: its app's keys, then signing in on Threads. */
 export async function connectThreads(c: Client) {
   await have(c, 'threads')

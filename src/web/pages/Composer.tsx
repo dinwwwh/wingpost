@@ -444,7 +444,7 @@ function Editor({
     if (on) {
       set({ [x.id]: was.current[x.id] ?? x.fresh })
       if (x.only) setSel(x.only.map((c) => c.id))
-      if (x.see) setPv(x.see.id)
+      if (x.see && !x.see.some((c) => c.id === pvId)) setPv(x.see[0].id)
     } else {
       was.current = { ...was.current, [x.id]: o[x.id] }
       set({ [x.id]: typeof x.fresh === 'boolean' ? false : null })

@@ -28,11 +28,12 @@ import {
 } from './types'
 
 /**
- * The sign-in: its access token (it does not run out), who it posts as and the scopes it has, and
- * `oneByOne` once the server turns out to have no batch lookup of posts (before 4.3).
+ * The sign-in: its access token and when it runs out (Mastodon's does not), who it posts as and the
+ * scopes it has, and `oneByOne` once the server turns out to have no batch lookup of posts (before 4.3).
  */
 type Token = {
   access: string
+  ends?: number
   id?: string
   acct?: string
   scopes?: string[]
@@ -40,24 +41,25 @@ type Token = {
 }
 /** The app made on a server for one sign-in, until the person is back from it. */
 type App = { origin: string; id: string; secret: string }
-const tokenOf = (ctx: PlatformCtx) => ctx.token as Token | undefined
+export const tokenOf = (ctx: PlatformCtx) => ctx.token as Token | undefined
 
 /** The server address as https://host, from "mastodon.social" or a pasted link. */
-function server(ctx: PlatformCtx): URL {
+export function server(ctx: PlatformCtx): URL {
   let s = (ctx.keys.server ?? '').trim().replace(/\/+$/, '')
-  if (!s) throw new SetupError('Add your Mastodon server, such as mastodon.social')
+  if (!s)
+    throw new SetupError(`Add your ${ctx.name} server, such as ${ctx.name.toLowerCase()}.social`)
   if (!/^https?:\/\//i.test(s)) s = `https://${s}`
   const u = URL.parse(s)
   if (!u || u.protocol !== 'https:' || !u.hostname.includes('.'))
-    throw new SetupError('The Mastodon server should look like mastodon.social')
+    throw new SetupError(`The ${ctx.name} server should look like ${ctx.name.toLowerCase()}.social`)
   return u
 }
 
 const notMastodon = (ctx: PlatformCtx) =>
-  new SetupError(`${server(ctx).host} is not a Mastodon server. Check its address.`)
+  new SetupError(`${server(ctx).host} is not a ${ctx.name} server. Check its address.`)
 
 /** Calls the Mastodon API and returns the answer's body. `open`: a call made before there is a sign-in. */
-async function api(
+export async function api(
   ctx: PlatformCtx,
   path: string,
   opts: {
@@ -70,8 +72,8 @@ async function api(
   } = {},
 ): Promise<any> {
   const token = tokenOf(ctx)?.access
-  if (!token && !opts.open) throw new SetupError('Connect your Mastodon account first')
-  const what = opts.what ?? 'Mastodon'
+  if (!token && !opts.open) throw new SetupError(`Connect your ${ctx.name} account first`)
+  const what = opts.what ? `${ctx.name} ${opts.what}` : ctx.name
   const headers: Record<string, string> = opts.open ? {} : { authorization: `Bearer ${token}` }
   if (opts.json !== undefined) headers['content-type'] = 'application/json'
   // Mastodon keeps a create's answer for an hour under this key: sending it again posts nothing new.
@@ -82,7 +84,7 @@ async function api(
     body: opts.form ?? (opts.json === undefined ? undefined : JSON.stringify(opts.json)),
   })
   if (res.status === 401 && !opts.open)
-    throw new AuthExpiredError('Mastodon ended this sign-in. Reconnect the channel.')
+    throw new AuthExpiredError(`${ctx.name} ended this sign-in. Reconnect the channel.`)
   if (res.status === 403 && String((await peekJson(res))?.error).includes('scope'))
     throw new ApiError(
       `${what} failed: ${BRAND.name} was not allowed this. Reconnect the channel to allow it.`,
@@ -101,20 +103,20 @@ async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   if (m.alt) fd.set('description', cut(m.alt, 1500))
   const cover = m.kind === 'video' && (await m.still())
   if (cover) fd.set('thumbnail', cover, 'cover.jpg')
-  let media = await api(ctx, '/api/v2/media', { form: fd, what: 'Mastodon upload' })
-  const id: string = must(media.id, 'Mastodon upload')
+  let media = await api(ctx, '/api/v2/media', { form: fd, what: 'upload' })
+  const id: string = must(media.id, `${ctx.name} upload`)
   // No url yet means still processing.
   for (let n = 0; !media.url; n++) {
     if (n >= POLLS_10_MIN)
-      throw new Error(`Mastodon is still processing ${m.name}. Try again later.`)
+      throw new Error(`${ctx.name} is still processing ${m.name}. Try again later.`)
     await pollWait(ctx, n)
-    media = await api(ctx, `/api/v1/media/${id}`, { what: 'Mastodon upload' })
+    media = await api(ctx, `/api/v1/media/${id}`, { what: 'upload' })
   }
   return id
 }
 
 /** Post text from Mastodon's HTML: paragraphs and line breaks kept, tags dropped. */
-function plain(html: string): string {
+export function plain(html: string): string {
   // A tag ends somewhere in here: a "<" after the last end is text (and slow to look past each time).
   const end = html.lastIndexOf('>') + 1
   const text = html
@@ -227,7 +229,7 @@ export const mastodon: Platform = {
   async test(ctx) {
     let keepLimits = false
     const [me, app, site] = await Promise.all([
-      api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }).catch((e) => {
+      api(ctx, '/api/v1/accounts/verify_credentials', { what: 'sign-in' }).catch((e) => {
         throw e instanceof ApiError && e.status === 404 ? notMastodon(ctx) : e
       }),
       // Mastodon 4.3+ says which scopes the sign-in has; older servers only as it was made.
@@ -242,9 +244,11 @@ export const mastodon: Platform = {
     const n = (x: unknown) => (Number.isInteger(x) && (x as number) > 0 ? (x as number) : undefined)
     const files = site?.configuration?.media_attachments
     const scopes = Array.isArray(app?.scopes) ? (app.scopes as string[]) : tokenOf(ctx)?.scopes
-    must(me.id, 'Mastodon sign-in')
+    must(me.id, `${ctx.name} sign-in`)
+    const { access, ends } = tokenOf(ctx)!
     ctx.saveToken({
-      access: tokenOf(ctx)!.access,
+      access,
+      ends,
       id: me.id,
       acct: me.acct,
       scopes,
@@ -270,10 +274,17 @@ export const mastodon: Platform = {
 
   /** Makes an app on the person's server, which then asks them to let it in. */
   async authorize(ctx, redirectUri, state) {
+    // Each would only show an error of its own when signed in to as the other.
+    const site = await api(ctx, '/api/v2/instance', { open: true }).catch(() => null)
+    const kind = /pixelfed/i.test(site?.version) ? 'Pixelfed' : 'Mastodon'
+    if (site && kind !== ctx.name)
+      throw new SetupError(
+        `${server(ctx).host} is a ${kind} server. Add it as a ${kind} account instead.`,
+      )
     const scope = ctx.scopes.join(' ')
     const app = await api(ctx, '/api/v1/apps', {
       open: true,
-      what: 'Mastodon sign-in',
+      what: 'sign-in',
       json: {
         client_name: BRAND.name,
         redirect_uris: redirectUri,
@@ -298,14 +309,14 @@ export const mastodon: Platform = {
   },
 
   async callback(ctx, params, redirectUri, keep) {
-    signInRefused(params, 'Mastodon')
+    signInRefused(params, ctx.name)
     const app = keep as App
     // The code and the secret are for the server that made them.
     if (server(ctx).origin !== app.origin)
       throw new Error('The server was changed during this sign-in. Connect again.')
     const got = await api(ctx, '/oauth/token', {
       open: true,
-      what: 'Mastodon sign-in',
+      what: 'sign-in',
       json: {
         grant_type: 'authorization_code',
         code: params.get('code'),
@@ -314,8 +325,12 @@ export const mastodon: Platform = {
         redirect_uri: redirectUri,
       },
     })
-    const access: string = must(got.access_token, 'Mastodon sign-in')
-    ctx.saveToken({ access, scopes: got.scope?.split(' ') } satisfies Token)
+    const access: string = must(got.access_token, `${ctx.name} sign-in`)
+    ctx.saveToken({
+      access,
+      ends: got.expires_in ? Date.now() + got.expires_in * 1000 : undefined,
+      scopes: got.scope?.split(' '),
+    } satisfies Token)
     return this.test(ctx)
   },
 
@@ -324,7 +339,7 @@ export const mastodon: Platform = {
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue // already live from an earlier try
       // As many as its server takes, checked when the post was saved.
-      const media = pickMedia(part.media, { maxImages: Infinity })
+      const media = pickMedia(part.media, { ...this.media, maxImages: Infinity })
       const mediaIds = await Promise.all(media.map((m) => upload(ctx, m)))
       const quoted = await quotedIn(ctx, part.text)
       progress.sending(i)
@@ -333,6 +348,8 @@ export const mastodon: Platform = {
         json: {
           status: part.text,
           spoiler_text: part.warning,
+          // Mastodon takes it from the warning; Pixelfed needs it said.
+          sensitive: part.warning ? true : undefined,
           language: languageOf(part.text),
           media_ids: mediaIds.length ? mediaIds : undefined,
           in_reply_to_id: ids[i - 1],
@@ -343,12 +360,12 @@ export const mastodon: Platform = {
           },
         },
         key: progress.key(i),
-        what: 'Mastodon post',
+        what: 'post',
       }).catch((e) => {
         // The post it replies to was deleted on Mastodon: every try would fail the same way.
         if (i && e instanceof ApiError && e.status === 404)
           throw new PartGoneError(
-            'The post was deleted on Mastodon, so the rest has nothing to go under. Take Mastodon off this post, or delete the post.',
+            `The post was deleted on ${ctx.name}, so the rest has nothing to go under. Take ${ctx.name} off this post, or delete the post.`,
           )
         throw e
       })
@@ -363,20 +380,21 @@ export const mastodon: Platform = {
   async find(ctx, { text, since, done }) {
     const { id: me, scopes } = tokenOf(ctx) ?? {}
     if (!me || (scopes && !covers(scopes, 'read:statuses'))) return undefined
-    const what = 'Mastodon posts'
+    const what = 'posts'
     const q = 'exclude_reblogs=true&limit=20'
     const list: any[] = await api(ctx, `/api/v1/accounts/${me}/statuses?${q}`, { what })
     for (const { id, created_at } of list) {
       if (new Date(created_at) < since || done.includes(id)) continue
       const source = await api(ctx, `/api/v1/statuses/${id}/source`, { what })
-      if (source.text.trim() === text.trim()) return id
+      // One with no words may be another post with no words.
+      if (source.text.trim() === text.trim()) return text.trim() ? id : undefined
     }
     // More were made since than one page holds: it may be further down.
     return list.length >= 20 && new Date(list.at(-1).created_at) >= since ? undefined : null
   },
 
   async edit(ctx, { ids: [id], text }) {
-    const what = 'Mastodon edit'
+    const what = 'edit'
     const st = await api(ctx, `/api/v1/statuses/${id}`, { what })
     // What is left out of an edit is taken off the post: its files and warning are sent back.
     await api(ctx, `/api/v1/statuses/${id}`, {
@@ -393,20 +411,17 @@ export const mastodon: Platform = {
   },
 
   async remove(ctx, { id }) {
-    await api(ctx, `/api/v1/statuses/${id}`, { method: 'DELETE', what: 'Mastodon delete' }).catch(
-      (e) => {
-        // Deleted on Mastodon already.
-        if (!(e instanceof ApiError && e.status === 404)) throw e
-      },
-    )
+    await api(ctx, `/api/v1/statuses/${id}`, { method: 'DELETE', what: 'delete' }).catch((e) => {
+      // Deleted on Mastodon already.
+      if (!(e instanceof ApiError && e.status === 404)) throw e
+    })
   },
 
   async repost(ctx, id) {
     const path = `/api/v1/statuses/${id}`
     // Mastodon keeps one boost, but GoToSocial adds a second. A token may not read it: go on then.
-    const seen = await api(ctx, path, { what: 'Mastodon boost' }).catch(() => null)
-    if (!seen?.reblogged)
-      await api(ctx, `${path}/reblog`, { method: 'POST', what: 'Mastodon boost' })
+    const seen = await api(ctx, path, { what: 'boost' }).catch(() => null)
+    if (!seen?.reblogged) await api(ctx, `${path}/reblog`, { method: 'POST', what: 'boost' })
   },
 
   async fetchReplies(ctx, since) {
@@ -420,7 +435,7 @@ export const mastodon: Platform = {
       const q = new URLSearchParams([...types, ['limit', '40']])
       if (maxId) q.set('max_id', maxId)
       const list: any[] = await api(ctx, `/api/v1/notifications?${q}`, {
-        what: 'Mastodon notifications',
+        what: 'notifications',
       })
       const fresh = list.filter((n) => new Date(n.created_at) >= since)
       for (const n of fresh) {
@@ -482,27 +497,28 @@ export const mastodon: Platform = {
         media_ids: photo && [photo],
         visibility: ref.visibility === 'public' ? undefined : ref.visibility,
         // Behind the same content warning, as Mastodon's own app answers.
-        spoiler_text: ref.cw,
+        spoiler_text: ref.cw && cut(ref.cw, this.maxWarning ?? 500),
+        sensitive: ref.cw ? true : undefined,
       },
-      what: 'Mastodon reply',
+      what: 'reply',
     })
     return { id }
   },
 
   async like(ctx, { id }, on) {
     const path = `/api/v1/statuses/${id}/${on ? 'favourite' : 'unfavourite'}`
-    await api(ctx, path, { method: 'POST', what: 'Mastodon like' })
+    await api(ctx, path, { method: 'POST', what: 'like' })
   },
 
   async votes(ctx, id) {
-    const { poll } = await api(ctx, `/api/v1/statuses/${id}`, { what: 'Mastodon poll' })
+    const { poll } = await api(ctx, `/api/v1/statuses/${id}`, { what: 'poll' })
     return poll ? votesOf(poll.options.map((o: any) => o.votes_count ?? 0)) : null
   },
 
   people: async (ctx, words) =>
     (
       await api(ctx, `/api/v1/accounts/search?${new URLSearchParams({ q: words, limit: '5' })}`, {
-        what: 'Mastodon people',
+        what: 'people',
       })
     ).map((a: { acct: string; display_name: string }) => ({
       // Someone on this server comes as the bare name, which is another person on the next one.
@@ -511,8 +527,7 @@ export const mastodon: Platform = {
     })),
 
   followers: async (ctx) =>
-    (await api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon followers' }))
-      .followers_count,
+    (await api(ctx, '/api/v1/accounts/verify_credentials', { what: 'followers' })).followers_count,
 
   async posts(ctx) {
     const out: OnAccount[] = []
@@ -522,17 +537,17 @@ export const mastodon: Platform = {
       const list: any[] = await api(
         ctx,
         `/api/v1/accounts/${tokenOf(ctx)?.id}/statuses?exclude_reblogs=true&exclude_replies=true&limit=40${last && `&max_id=${last}`}`,
-        { what: 'Mastodon posts' },
+        { what: 'posts' },
       )
       for (const s of list) {
-        // A message to some people is no post.
-        if (s.visibility === 'direct') continue
+        // A message to some people is no post. Pixelfed lists boosts all the same.
+        if (s.visibility === 'direct' || s.reblog) continue
         const [file, more] = s.media_attachments ?? []
         out.push({
           id: s.id,
           url: s.url,
           at: new Date(s.created_at),
-          text: plain(s.content),
+          text: plain(s.content ?? ''),
           files: file && (file.type !== 'image' ? 'video' : more ? 'photos' : 'photo'),
         })
       }
@@ -551,12 +566,11 @@ export const mastodon: Platform = {
       const token = tokenOf(ctx)
       if (!token?.oneByOne) {
         const q = new URLSearchParams(batch.map((id) => ['id[]', id]))
-        const list = await api(ctx, `/api/v1/statuses?${q}`, { what: 'Mastodon metrics' }).catch(
-          (e) => {
-            if (gone(e)) return null
-            throw e
-          },
-        )
+        const list = await api(ctx, `/api/v1/statuses?${q}`, { what: 'metrics' }).catch((e) => {
+          // Pixelfed answers 405.
+          if (gone(e) || (e instanceof ApiError && e.status === 405)) return null
+          throw e
+        })
         if (list) {
           for (const st of list) out[st.id] = metricsOf(st)
           continue
@@ -566,7 +580,7 @@ export const mastodon: Platform = {
       }
       await Promise.all(
         batch.map((id) =>
-          api(ctx, `/api/v1/statuses/${id}`, { what: 'Mastodon metrics' }).then(
+          api(ctx, `/api/v1/statuses/${id}`, { what: 'metrics' }).then(
             (st) => void (out[id] = metricsOf(st)),
             (e) => {
               if (!gone(e)) throw e // a deleted post only skips that post

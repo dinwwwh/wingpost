@@ -6,6 +6,7 @@ import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
 import { linkedin } from './linkedin'
 import { mastodon } from './mastodon'
+import { pixelfed } from './pixelfed'
 import { telegram } from './telegram'
 import { threads } from './threads'
 import type { Platform } from './types'
@@ -25,6 +26,7 @@ export const PLATFORMS: Platform[] = [
   linkedin,
   bluesky,
   mastodon,
+  pixelfed,
   telegram,
   discord,
   ...ZERNIO_PLATFORMS,

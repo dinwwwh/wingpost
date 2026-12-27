@@ -19,8 +19,8 @@ type Option = {
   fresh: Options[keyof Options]
   /** The channels that take it: once on, the post goes only there. */
   only?: Channel[]
-  /** Once on, the preview shows this channel. */
-  see?: Channel
+  /** Once on, the preview shows one of these channels. */
+  see?: Channel[]
 }
 
 /** What a post can have besides its words and files: a button each, and once on, a part of its own. */
@@ -38,17 +38,17 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
     (c) => !!c.poll!.files === got(c).some((m) => !m.part || !filesPerPart(c.threads)),
   )
   const stories = channels.filter((c) => c.story)
-  const swipes = channels.find(
+  const swipes = channels.filter(
     (c) => c.carousel && got(c).length > 1 && got(c).every((m) => m.kind === 'image'),
   )
-  const invites = channels.find((c) => c.collaborators)
-  const tags = channels.find((c) => c.tags)
-  const tries = channels.find((c) => c.trial && reel(c))
-  const plays = channels.find((c) => c.music && reel(c))
-  const topics = channels.find((c) => c.topic)
-  const warns = channels.find((c) => c.warning)
+  const invites = channels.filter((c) => c.collaborators)
+  const tags = channels.filter((c) => c.tags)
+  const tries = channels.filter((c) => c.trial && reel(c))
+  const plays = channels.filter((c) => c.music && reel(c))
+  const topics = channels.filter((c) => c.topic)
+  const warns = channels.filter((c) => c.warning)
   // A trial reel is shared with nobody.
-  const canTry = o.collabs === null && !!tries
+  const canTry = o.collabs === null && tries.length > 0
   const list: Omit<Option, 'on'>[] = [
     {
       id: 'fc',
@@ -79,27 +79,33 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
     {
       id: 'carousel',
       name: 'Carousel on LinkedIn',
-      can: !story && !!swipes,
+      can: !story && swipes.length > 0,
       fresh: true,
       see: swipes,
     },
     {
       id: 'collabs',
       name: 'Collaborators',
-      can: !story && !(canTry && o.trial) && !!invites,
+      can: !story && !(canTry && o.trial) && invites.length > 0,
       fresh: '',
       see: invites,
     },
-    { id: 'tags', name: 'Tag people', can: !!tags, fresh: '', see: tags },
+    { id: 'tags', name: 'Tag people', can: tags.length > 0, fresh: '', see: tags },
     { id: 'trial', name: 'Trial reel', can: canTry, fresh: true, see: tries },
-    { id: 'music', name: 'Music', can: !!plays, fresh: {}, see: plays },
+    { id: 'music', name: 'Music', can: plays.length > 0, fresh: {}, see: plays },
     {
       id: 'replyFrom',
       name: 'Who can reply',
       can: !story && channels.some((c) => c.replyFrom),
       fresh: channels.some((c) => c.replyFrom?.includes('following')) ? 'following' : 'nobody',
     },
-    { id: 'topic', name: 'Topic on Threads', can: !story && !!topics, fresh: '', see: topics },
+    {
+      id: 'topic',
+      name: 'Topic on Threads',
+      can: !story && topics.length > 0,
+      fresh: '',
+      see: topics,
+    },
     { id: 'labels', name: 'Labels', can: true, fresh: '' },
     {
       id: 'repost',
@@ -107,7 +113,13 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       can: !story && channels.some((c) => c.repost),
       fresh: 24,
     },
-    { id: 'warning', name: 'Content warning', can: !story && !!warns, fresh: '', see: warns },
+    {
+      id: 'warning',
+      name: 'Content warning',
+      can: !story && warns.length > 0,
+      fresh: '',
+      see: warns,
+    },
     {
       id: 'silent',
       name: 'Send silently',
