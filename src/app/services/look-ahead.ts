@@ -8,8 +8,8 @@ import { snip } from './audit'
 import { asSaved } from './many-posts'
 import { load } from './post-list'
 import { problems } from './post-rules'
-import { when } from './publisher'
 import { notify } from './push'
+import { when } from './send'
 import { queuePaused } from './settings'
 
 /**

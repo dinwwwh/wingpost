@@ -185,6 +185,23 @@ describe('subtitles', () => {
     expect(sent('repo.createRecord')[0].body.record.embed.captions).toBeUndefined()
   })
 
+  test('when two things are left off, the post names both', async () => {
+    const { id } = await upload(c, FILM, 'glaze.mp4')
+    await c.ok('media.setSubtitles', { id, to: { lang: 'en', text: SRT } })
+    const no = { status: 403, body: { error: { message: 'No', code: 10 } }, method: 'POST' }
+    Object.assign(up.fail, { '/captions': no, '/v27.0/555_': { ...no, times: 2 } })
+    const p = await c.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'The glaze',
+      media: [{ id }],
+      ai: true,
+      action: 'now',
+    })
+    expect((await waitForPost(c, p.id, 'published')).targets[0].error).toBe(
+      'Facebook: The subtitles were left off. Add them on Facebook. The “made with AI” label was left off. Add it on Facebook.',
+    )
+  })
+
   test('through Zernio they go out too', async () => {
     await connectZernio(c)
     const { id } = await upload(c, FILM, 'dough.mp4')
