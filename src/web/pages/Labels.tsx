@@ -51,7 +51,8 @@ export function LabelFields({
         </div>
       )}
       <p className="muted small">
-        Only for you, to find posts by and to see in Analytics which do best.
+        Only for you: to find posts by, to give them posting times of their own, and to see in
+        Analytics which do best.
       </p>
     </>
   )

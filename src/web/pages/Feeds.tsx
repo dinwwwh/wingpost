@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { labelsIn } from '../../app/labels'
 import { Chips, TickChannels, useApp } from '../ctx'
 import { api, orpc } from '../lib'
 import { act, ConfirmButton, Seg, useOneAtATime } from '../ui'
+import { LabelFields } from './Labels'
 
 /** Blogs, and channels you post on yourself, whose news become drafts, posts in the queue, or posts right away. */
 type Feed = Awaited<ReturnType<typeof api.feeds.list>>[number]
@@ -81,6 +83,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [sel, setSel] = React.useState(feed?.channels ?? [])
   const [become, setBecome] = React.useState<Feed['become']>(feed?.become ?? 'draft')
   const [text, setText] = React.useState(feed?.text ?? '{title}\n\n{link}')
+  const [labels, setLabels] = React.useState(feed?.labels.join(', ') ?? '')
   const [saving, one] = useOneAtATime()
   const to = sel.filter((id) => id !== from)
   const what = from ? 'posts' : 'articles'
@@ -91,7 +94,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
       onSubmit={(e) => {
         e.preventDefault()
         void one(async () => {
-          const input = { channels: to, become, text }
+          const input = { channels: to, become, text, labels: labelsIn(labels) }
           const saved = feed
             ? act(api.feeds.change({ ...input, id: feed.id }), `Saved for the ${what} to come`)
             : act(
@@ -162,6 +165,10 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
           </span>
         </label>
       )}
+      <div className="field">
+        <span className="flabel">Labels</span>
+        <LabelFields value={labels} onChange={setLabels} />
+      </div>
       <div className="field">
         <span className="flabel">New {what} become</span>
         <div>

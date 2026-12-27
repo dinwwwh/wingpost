@@ -13,6 +13,7 @@ import * as channels from './channels'
 import { drafted } from './drafted'
 import { upload } from './media'
 import { copyFiles, nameFor, notHere, threadsOf } from './outside'
+import { labels } from './post-rules'
 import * as posts from './posts'
 import { notify } from './push'
 import { oneLine } from './settings'
@@ -39,6 +40,8 @@ type Feed = {
   become: Become
   /** What its posts say. Older ones have none. */
   text?: string
+  /** The labels its posts get. Older ones have none. */
+  labels?: string[]
   newest: string
   error: string | null
   /** When the failures in a row began, until phones heard of them: once, after a day. */
@@ -70,8 +73,9 @@ const all = (inst: Instance) =>
     .filter((f) => !f.from || channels.exists(inst, f.from))
 
 export const list = (inst: Instance) =>
-  all(inst).map(({ seen: _s, badSince: _b, account: _a, text = PLAIN, ...f }) => ({
+  all(inst).map(({ seen: _s, badSince: _b, account: _a, text = PLAIN, labels = [], ...f }) => ({
     ...f,
+    labels,
     title: titleOf(inst, f),
     text,
     channels: f.channels.filter((id) => channels.exists(inst, id)),
@@ -99,6 +103,7 @@ const feedInput = z.object({
     .trim()
     .max(2000)
     .refine((t) => /\{(title|link)\}/.test(t), 'Keep {title} or {link} in the text.'),
+  labels: labels.default([]),
 })
 export const addInput = feedInput
   .extend(sourceInput.shape)
@@ -125,6 +130,7 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     channels: to,
     become: input.become,
     text: input.text,
+    labels: input.labels,
     newest: newestOf(articles),
     error: null,
     seen: articles.flatMap(marks),
@@ -299,6 +305,7 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
       warning: a.warning,
       thread: a.thread,
       poll: a.poll,
+      labels: f.labels,
     }
     // Of an article, the link must stay in the first post.
     const p = posts.saveFrom(inst, title, become, post, !!f.from)
