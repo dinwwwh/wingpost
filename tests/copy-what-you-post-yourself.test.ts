@@ -566,6 +566,30 @@ describe('what you post on a channel yourself', () => {
       expect(toots.map((x) => x.body.status)).toEqual([text])
     })
 
+    test('one without a photo goes out on all but Instagram', async () => {
+      up.state.tgUpdates = []
+      await copy('telegram', ['bluesky', 'instagram'], 'now')
+      up.state.tgUpdates.push(post(41, { text: 'Closed today' }))
+      await look()
+      const sent = (await c.ok('posts.list', {})).find((p: any) => p.text === 'Closed today')
+      expect(sent.channels).toEqual(['bluesky'])
+      await waitForPost(c, sent.id, 'published')
+    })
+
+    test('of more photos than a channel takes, the first go out there', async () => {
+      await start('now')
+      const album = { media_group_id: 'many', photo: [{ file_id: 'one.jpg' }] }
+      up.state.tgUpdates.push(post(31, { ...album, caption: 'Five cakes' }))
+      for (const id of [32, 33, 34, 35]) up.state.tgUpdates.push(post(id, album))
+      await look()
+      const sent = (await c.ok('posts.list', {})).find((p: any) => p.text === 'Five cakes')
+      await waitForPost(c, sent.id, 'published')
+      const [toBluesky] = up.find((x) => x.path.endsWith('createRecord'))
+      expect(toBluesky.body.record.embed).toMatchObject({ items: [{}, {}, {}, {}, {}] })
+      const [toMastodon] = up.find((x) => x.method === 'POST' && x.path === '/api/v1/statuses')
+      expect(toMastodon.body.media_ids).toHaveLength(4)
+    })
+
     test('it says when another app reads what the bot is told', async () => {
       await start('draft')
       up.state.tgTaken = true

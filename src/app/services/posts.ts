@@ -18,7 +18,6 @@ import * as labels from './labels'
 import * as lost from './lost'
 import { get, mediaOf, must, type PostDTO, type PostRow } from './post-list'
 import {
-  longAsThread,
   mediaRows,
   NOT_IN_LIBRARY,
   once,
@@ -29,6 +28,7 @@ import {
   row,
   type SaveInput,
   someOut,
+  toFit,
 } from './post-rules'
 import { minute, nextSlot } from './slots'
 import * as takedown from './takedown'
@@ -141,14 +141,14 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
 
 /**
  * A post the app writes itself, named after what it is `from`. One not ready to go out is a draft;
- * with `split`, one too long for a channel is a thread there.
+ * with `fit`, one too long for a channel is a thread there, and files it has no room for are left out.
  */
 export function saveFrom(
   inst: Instance,
   from: string,
   become: 'draft' | 'queue' | 'now',
   input: Pick<SaveInput, 'channels' | 'text' | 'thread' | 'media' | 'note' | 'warning' | 'poll'>,
-  split = false,
+  fit = false,
 ) {
   const put = (what: typeof become, own?: Partial<SaveInput>) => {
     const action = what === 'now' ? 'schedule' : what
@@ -159,8 +159,7 @@ export function saveFrom(
     return p
   }
   try {
-    const long = split && become !== 'draft' && !input.thread?.length
-    return put(become, long ? longAsThread(inst, input) : undefined)
+    return put(become, fit && become !== 'draft' ? toFit(inst, input) : undefined)
   } catch (e) {
     if (become === 'draft' || !(e instanceof UserError)) throw e
     return put('draft')
