@@ -44,13 +44,15 @@ describe('writing from right to left', () => {
     // A line in English still runs from the left.
     expect(await fromRight(page.locator('.cm-prev'), 'Second line in English.')).toBe(false)
     await shot(page, 'rtl-composer')
+    const at = new Date(Date.now() + 3600e3)
     await c.ok('posts.save', {
       channels: ['x', 'bluesky'],
       text: words,
       action: 'schedule',
-      scheduledAt: new Date(Date.now() + 3600e3),
+      scheduledAt: at,
     })
-    await page.goto(s.base + 'calendar')
+    // Its own week: late on a Sunday that is the next one.
+    await page.goto(`${s.base}calendar?d=${at.toLocaleDateString('en-CA')}`)
     expect(await fromRight(page.locator('.ev-text').first(), words)).toBe(true)
     await shot(page, 'rtl-calendar')
     await page.goto(s.base + 'queue')
