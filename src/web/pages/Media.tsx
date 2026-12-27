@@ -335,6 +335,15 @@ async function asPhotos(files: File[], signal: AbortSignal) {
   return all
 }
 
+/** The link of a picture dragged here from another page: browsers hand over no file of it. */
+export function pictureIn(drag: DataTransfer) {
+  if (!drag.types.includes('text/uri-list')) return
+  const page = new DOMParser().parseFromString(drag.getData('text/html'), 'text/html')
+  const link = page.querySelector('img')?.src ?? ''
+  // One of this page's own is here already.
+  return /^https?:/.test(link) && !link.startsWith(location.origin) ? link : undefined
+}
+
 /** Adds the file a link leads to. */
 async function addLink(link: string): Promise<Uploaded> {
   const got: Uploaded = await whole((wait) => api.media.fromLink({ url: link, wait }))
@@ -528,6 +537,11 @@ export function Media() {
       return r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`
     })
   }
+  const onLink = (link: string) =>
+    fromLink(link, (m) => {
+      setSel((now) => (now === sel ? m.id : now))
+      return `Added ${m.name}`
+    })
   return (
     <div
       className="med"
@@ -537,7 +551,9 @@ export function Media() {
       onDrop={(e) => {
         if (!canDraft) return
         e.preventDefault()
-        void onFiles(e.dataTransfer.files)
+        const link = pictureIn(e.dataTransfer)
+        if (e.dataTransfer.files.length) void onFiles(e.dataTransfer.files)
+        else if (link) void onLink(link)
       }}
     >
       <div className="med-main">
@@ -603,15 +619,7 @@ export function Media() {
           value={words}
           onChange={setWords}
           busy={fetching}
-          onLink={
-            canDraft
-              ? (link) =>
-                  fromLink(link, (m) => {
-                    setSel((now) => (now === sel ? m.id : now))
-                    return `Added ${m.name}`
-                  })
-              : undefined
-          }
+          onLink={canDraft ? onLink : undefined}
         />
         {(f === 'unused' || f === 'old') && canWrite && shown.length > 1 && (
           <div className="row">

@@ -196,6 +196,7 @@ describe('posts made with AI', () => {
       .first()
       .setInputFiles({ name: 'future.png', mimeType: 'image/png', buffer: AI })
     await see(dialog.getByText('The file says it was made with AI.'))
+    await see(dialog.getByText('it is not recommended to new people on'))
     expect(await label.getAttribute('aria-checked')).toBe('true')
     await see(dialog.getByText('and Threads; Bluesky takes no label.'))
     await label.scrollIntoViewIfNeeded()
