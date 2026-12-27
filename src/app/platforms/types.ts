@@ -379,6 +379,16 @@ export class PartlyRead<T = RemoteReply[]> extends Error {
 /** A part already out was deleted on the platform, so the rest has nothing to go under. */
 export class PartGoneError extends SetupError {}
 
+/**
+ * What a post says where a content warning covers it: the warning's words, then the text, and where
+ * that is (in UTF-16 units, as JavaScript counts).
+ */
+export function behind(text: string, warning?: string) {
+  if (!warning || !text.trim()) return { text: warning ?? text }
+  const before = `${warning}\n\n`
+  return { text: before + text, covers: { offset: before.length, length: text.length } }
+}
+
 /** Item `i` of a post, sent with `progress.key(i)` some time after `since`. */
 export type LostItem = {
   i: number

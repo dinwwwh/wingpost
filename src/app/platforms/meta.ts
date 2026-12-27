@@ -583,6 +583,11 @@ export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccoun
     at: new Date(x.timestamp),
     text: x[words] ?? '',
     link: x.link_attachment_url,
+    // On Threads, words or files covered until tapped.
+    warning:
+      x.is_spoiler_media || [x.text_entities?.data ?? x.text_entities].flat().some(Boolean)
+        ? 'Spoiler'
+        : undefined,
     untold: x.is_quote_post
       ? 'The post it quotes'
       : x.text_attachment

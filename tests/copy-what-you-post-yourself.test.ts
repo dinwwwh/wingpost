@@ -303,6 +303,28 @@ describe('what you post on a channel yourself', () => {
     expect((await c.ok('posts.list', { q: 'Just for you' })).length).toBe(0)
   })
 
+  test('a Threads post with a spoiler waits as a draft too', async () => {
+    up.state.listed['/v1.0/me/threads'] = { data: [] }
+    await copy('threads', ['bluesky'], 'now')
+    const made = (id: string, more: object) => ({
+      id,
+      text: `Post ${id}`,
+      permalink: `https://www.threads.com/@me/post/${id}`,
+      timestamp: ago(3),
+      media_type: 'TEXT_POST',
+      ...more,
+    })
+    up.state.listed['/v1.0/me/threads'] = {
+      data: [
+        made('811', { text_entities: [{ entity_type: 'SPOILER', offset: 0, length: 4 }] }),
+        made('812', { is_spoiler_media: false, text_entities: [] }),
+      ],
+    }
+    await look()
+    expect(await drafts()).toMatchObject([{ text: 'Post 811', warning: 'Spoiler' }])
+    expect(await c.ok('posts.list', { q: 'Post 812' })).toMatchObject([{ warning: null }])
+  })
+
   test('two channels can copy each other: a post never comes back', async () => {
     onBluesky()
     up.state.listed['/api/v1/accounts/101/statuses'] = []

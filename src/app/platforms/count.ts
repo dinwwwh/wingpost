@@ -284,7 +284,8 @@ export const countFor = (id: string, text: string) =>
 
 /** How much of a post's limit a content warning takes: its words, and what sets the text apart from them. */
 export const warningLength = (id: string, words: string) =>
-  countFor(id, words) + ({ telegram: '\n\n', discord: '\n\n||||' }[id]?.length ?? 0)
+  countFor(id, words) +
+  ({ telegram: '\n\n', threads: '\n\n', discord: '\n\n||||' }[id]?.length ?? 0)
 
 /** A channel without threads gets the post and every thread post joined into one. */
 const joinThread = (main: string, thread: string[]) =>

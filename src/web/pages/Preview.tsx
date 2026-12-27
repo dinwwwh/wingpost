@@ -133,7 +133,7 @@ export function Preview({
     (c.look === 'mastodon' && mastodonPost(first, c.account?.handle?.split('@').at(-1) ?? '')) ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   // Nor what a content warning covers.
-  const covers = !!warning && c.threads !== 'replies'
+  const covers = !!warning && (c.threads !== 'replies' || c.look === 'threads')
   const photoFirst = c.look === 'instagram' || c.look === 'pixelfed'
   const link =
     story || poll || covers || background || (files.length && !own) || c.media.needed
@@ -734,8 +734,11 @@ function Feed({ p, parts, warning }: { p: Look; parts: string[]; warning?: strin
               chars={p.id === 'x' ? 280 : undefined}
               more="Show more"
             />
-            {i === 0 ? <Attached p={p} /> : <PartAttached p={p} i={i} text={t} />}
-            <Actions id={p.id} />
+            {i === 0 ? (
+              <Attached p={p} />
+            ) : (
+              <PartAttached p={p} i={i} text={t} covered={!!warning && p.id === 'threads'} />
+            )}
           </>
         )
         // Mastodon: name and handle beside the picture, the post under them at full width.
@@ -757,6 +760,7 @@ function Feed({ p, parts, warning }: { p: Look; parts: string[]; warning?: strin
                 </div>
               )}
               {body}
+              <Actions id={p.id} />
             </div>
           )
         return (
@@ -783,7 +787,8 @@ function Feed({ p, parts, warning }: { p: Look; parts: string[]; warning?: strin
                   {p.stamp}
                 </span>
               </div>
-              {body}
+              <Behind warning={warning}>{body}</Behind>
+              <Actions id={p.id} />
             </div>
           </div>
         )
@@ -864,7 +869,7 @@ function CardPost({ p, parts: [text, ...comments] }: { p: Look; parts: string[] 
   )
 }
 
-/** Behind a content warning on Telegram and Discord: its words, then what is covered until tapped. */
+/** Behind a content warning on Threads, Telegram and Discord: its words, then what is covered until tapped. */
 const Behind = ({ warning, children }: { warning?: string; children: React.ReactNode }) =>
   warning ? (
     <>
