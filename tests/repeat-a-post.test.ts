@@ -131,7 +131,8 @@ describe('a post that repeats', () => {
     const id = await refused(was, 'Daily tpi')
     // It is the one that repeats still, on the calendar too.
     expect(await waiting()).toEqual([])
-    const range = { from: new Date(tomorrow - 3600_000), to: new Date(tomorrow + 3600_000) }
+    // An hour off when the clocks change tonight.
+    const range = { from: new Date(tomorrow - 7200_000), to: new Date(tomorrow + 7200_000) }
     expect((await c.ok('posts.calendar', range)).map((p: any) => [p.status, p.again])).toEqual([
       ['scheduled', true],
     ])
@@ -465,6 +466,18 @@ describe('a post that repeats', () => {
     const turn = (await waiting()).toSorted((a, b) => +a.scheduledAt - +b.scheduledAt)
     expect(turn.at(-1)).toMatchObject({ text: 'Tip 2', repeat: 'queue' })
     expect(new Set(turn.map((p) => +p.scheduledAt)).size).toBe(11)
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [] })
+  })
+
+  test('back in the queue, it takes the same posting time a week later, though it went out a little after it', async () => {
+    const was = new Date(Math.floor(Date.now() / 60_000 - 3) * 60_000)
+    const day = dayIn(ZONE, was)
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay() || 7
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [`${clock(was)} ${weekday}`] })
+    await waitForPost(c, await due(was, { repeat: 'queue' }), 'published')
+    const [again] = await waiting()
+    expect(clock(again.scheduledAt)).toBe(clock(was))
+    expect(dayIn(ZONE, new Date(again.scheduledAt))).toBe(addDays(day, 7))
     await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [] })
   })
 

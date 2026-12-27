@@ -4,7 +4,7 @@ import { newId } from '../../core/auth/tokens'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { postMedia, posts, postTargets } from '../schema'
-import { nextRepeat, zoned } from '../time'
+import { addDays, fromZoned, nextRepeat, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { get, must, type PostRow } from './post-list'
@@ -70,6 +70,7 @@ export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
   auditPost(inst, null, 'post.story', get(inst, postId))
 }
 
+const DAY = 24 * 3600_000
 const NEVER = { repeat: null, repeatUntil: null, repeatTexts: null }
 
 /** When a post that repeats goes out again on these channels: its next time still to come, if any. */
@@ -80,13 +81,17 @@ function againAt(inst: Instance, p: PostRow, on: string[]) {
       p.repeat &&
       nextRepeat(p.repeatFrom ?? p.scheduledAt ?? t, p.repeat, tz(inst), t, p.repeatUntil)
     )
-  let at = shift(t, 7 * 24 * 3600_000)
+  // Out a little after its time, it can have the same one a week later.
+  const zone = tz(inst)
+  const planned = p.scheduledAt && +t - +p.scheduledAt < DAY ? p.scheduledAt : t
+  const { date, time } = zoned(planned, zone)
+  let at = fromZoned(addDays(date, 7), time, zone)
   try {
-    at = nextSlot(inst, on, p.labels, at)
+    at = nextSlot(inst, on, p.labels, shift(at, -2 * 60_000))
   } catch {
     // No posting time is free for months: it goes out all the same.
   }
-  return p.repeatUntil && zoned(at, tz(inst)).date > p.repeatUntil ? null : at
+  return p.repeatUntil && zoned(at, zone).date > p.repeatUntil ? null : at
 }
 
 /** The channels of a post that are still here. */

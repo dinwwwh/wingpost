@@ -47,7 +47,8 @@ export function ProblemHook() {
         <h3>Notifications in ntfy, Discord or Slack</h3>
         <p>
           Also sends what goes wrong, such as a failed post, to an ntfy topic or a Discord or Slack
-          webhook, and the links of each published post if you like. Works without https too.
+          webhook, and replies, how your week went and published posts if you like. Works without
+          https too.
         </p>
       </div>
       <div className="card-b">
