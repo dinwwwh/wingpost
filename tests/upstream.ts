@@ -402,12 +402,24 @@ export function startUpstream() {
         return json(u.searchParams.has('max_id') ? [] : state.listed[p])
 
       // Files shared from Google Drive and Dropbox
-      if (host === 'drive.usercontent.google.com')
-        return u.searchParams.get('id') === 'shared1'
+      if (host === 'drive.usercontent.google.com') {
+        // Names as UTF-8, which a header shows one byte a letter.
+        const raw = (name: string) => Buffer.from(name).toString('latin1')
+        const names: Record<string, string> = {
+          shared1: 'filename="Beach.png"',
+          shared2: `filename="${raw('Bánh mì 1.png')}"; filename*=UTF-8''B%C3%A1nh%20m%C3%AC%201.png`,
+          shared3: `filename="${raw('Bánh mì 2.png')}"`,
+          shared4: 'filename=plain.png',
+          // A name that looks like the other way of giving one.
+          shared5: `filename="notes; filename*=UTF-8''photo.png"`,
+        }
+        const name = names[u.searchParams.get('id') ?? '']
+        return name
           ? new Response(await png().blob(), {
-              headers: { 'content-disposition': 'attachment; filename="Beach.png"' },
+              headers: { 'content-disposition': `attachment; ${name}` },
             })
           : new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } })
+      }
       if (host === 'www.dropbox.com')
         return u.searchParams.get('raw') === '1' && !u.searchParams.has('dl')
           ? png()
@@ -2321,6 +2333,13 @@ export function startUpstream() {
           )
         if (p === '/moved')
           return new Response(null, { status: 302, headers: { location: '/dot.png' } })
+        // An address with its accents as they are, as some servers send it.
+        if (p === '/moved-accents')
+          return new Response(null, {
+            status: 302,
+            headers: { location: Buffer.from('/bánh-mì').toString('latin1') },
+          })
+        if (decodeURI(p) === '/bánh-mì') return png()
         if (p === '/to-metadata')
           return new Response(null, {
             status: 302,

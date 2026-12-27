@@ -24,7 +24,7 @@ import { newId, newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import { listFiles } from '../../core/files'
 import type { Instance } from '../../core/instance'
-import { openPublic } from '../../core/public-fetch'
+import { headerText, openPublic } from '../../core/public-fetch'
 import type { Media, MediaFile } from '../platforms'
 import { MAX_ALT, MAX_UPLOAD } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
@@ -222,11 +222,22 @@ function plain(name: string) {
   }
 }
 
+/** The name a server gives the file it sends. */
+function nameIn(disposition: string) {
+  const said: Record<string, string> = {}
+  for (const [, key, quoted, bare] of disposition.matchAll(
+    /(?:^|;)\s*([\w*]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g,
+  ))
+    said[key.toLowerCase()] ??= quoted?.replace(/\\(.)/g, '$1') ?? bare.trim()
+  const full = /^UTF-8'[^']*'(.+)/i.exec(said['filename*'] ?? '')?.[1]
+  return full ? plain(full) : headerText(said.filename ?? '')
+}
+
 /** Adds the file a link leads to. */
 export async function fromLink(inst: Instance, actor: Actor, url: string) {
   try {
     const res = await openLink(inst, url)
-    const said = /filename="([^"]+)"/i.exec(res.headers.get('content-disposition') ?? '')?.[1]
+    const said = nameIn(res.headers.get('content-disposition') ?? '')
     const { hostname, pathname } = new URL(url)
     const last = plain(pathname.split('/').at(-1)!)
     return await upload(inst, actor, res, said || last || hostname)
@@ -365,6 +376,26 @@ export async function upload(
     rmSync(part, { force: true })
     if (dest) for (const f of [dest, `${dest}.thumb.webp`]) rmSync(f, { force: true })
   }
+}
+
+const finished = new WeakMap<Instance, Map<string, ReturnType<typeof upload>>>()
+/** Adds a file sent in pieces. Asked again (the answer got lost), it says the same and adds nothing. */
+export function finish(
+  inst: Instance,
+  actor: Actor,
+  whole: string,
+  ...more: [name: string, alt?: string, stopped?: undefined, of?: string | null]
+) {
+  const all = finished.get(inst) ?? new Map()
+  finished.set(inst, all)
+  const had = all.get(whole)
+  if (had) return had
+  const now = upload(inst, actor, whole, ...more)
+  all.set(whole, now)
+  const forget = () => all.delete(whole)
+  // The page asks again for a minute at most.
+  now.then(() => setTimeout(forget, 600_000).unref(), forget)
+  return now
 }
 
 /**

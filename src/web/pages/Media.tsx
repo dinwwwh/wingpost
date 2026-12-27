@@ -13,6 +13,7 @@ import {
   MAX_ALT,
   MAX_UPLOAD,
   type MediaItem,
+  newKey,
   orpc,
   PDF_TYPE,
   PHOTO_TYPES,
@@ -250,16 +251,12 @@ export async function sendWhole(
 ): Promise<Uploaded> {
   const to = `api/media?${new URLSearchParams({ name: f.name, ...more })}`
   if (f.size <= PIECE) return send(url(to), f, signal, sent)
-  const id = crypto.getRandomValues(new Uint8Array(16)).join('-')
-  const whole = `${to}&whole=${id}`
-  for (let from = 0; from < f.size; from += PIECE) {
-    const piece = f.slice(from, from + PIECE)
-    const up = (p: number) => sent((from + p * piece.size) / f.size)
+  const whole = `${to}&whole=${newKey()}`
+  const surely = async (...what: Parameters<typeof send>) => {
     for (let tries = 1; ; tries++) {
       signal.throwIfAborted()
       try {
-        await send(url(`${whole}&from=${from}`), piece, signal, up)
-        break
+        return await send(...what)
       } catch (e) {
         // A phone changing networks: only this piece goes again.
         if (tries === 4 || signal.aborted || !unreachable(e)) throw e
@@ -270,7 +267,12 @@ export async function sendWhole(
       }
     }
   }
-  return send(url(whole), new Blob(), signal, () => {})
+  for (let from = 0; from < f.size; from += PIECE) {
+    const piece = f.slice(from, from + PIECE)
+    const up = (p: number) => sent((from + p * piece.size) / f.size)
+    await surely(url(`${whole}&from=${from}`), piece, signal, up)
+  }
+  return surely(url(whole), new Blob(), signal, () => {})
 }
 async function send(to: string, body: Blob, signal: AbortSignal, sent: (part: number) => void) {
   const r = await sendFile(to, body, signal, sent)

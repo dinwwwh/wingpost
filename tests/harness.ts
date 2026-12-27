@@ -579,21 +579,25 @@ export const FILM = Buffer.from(
  * A proxy in front of the server at `base`: `answers` may answer a request itself. Returns its
  * address and how to stop it.
  */
-export function proxyTo(base: string, answers: (path: string, bytes: number) => Response | void) {
+export function proxyTo(
+  base: string,
+  answers: (path: string, bytes: number) => Response | 'lost' | void,
+) {
   const proxy = Bun.serve({
     port: 0,
     async fetch(req) {
       const { pathname, search } = new URL(req.url)
       const body = await req.arrayBuffer()
-      return (
-        answers(pathname, body.byteLength) ??
-        fetch(new URL(pathname + search, base), {
-          method: req.method,
-          headers: req.headers,
-          body: body.byteLength ? body : undefined,
-          decompress: false,
-        })
-      )
+      const own = answers(pathname, body.byteLength)
+      if (own instanceof Response) return own
+      const theirs = await fetch(new URL(pathname + search, base), {
+        method: req.method,
+        headers: req.headers,
+        body: body.byteLength ? body : undefined,
+        decompress: false,
+      })
+      // Done there, but its answer never comes back.
+      return own === 'lost' ? new Response('Bad gateway', { status: 502 }) : theirs
     },
   })
   return {
