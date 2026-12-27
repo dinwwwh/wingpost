@@ -1,7 +1,7 @@
 // A post on Threads is listed under a topic, which people can follow.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -118,6 +118,7 @@ describe('a topic on Threads', () => {
     await field.scrollIntoViewIfNeeded()
     await shot(page, '06o-topic')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'Three books' }).click()

@@ -284,6 +284,7 @@ describe('a place apps cannot post to', () => {
     await dialog.getByRole('textbox', { name: 'Note to yourself' }).fill('Song: Let it Snow')
     await shot(page, 'by-hand-note')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await until(async () => (await c.ok('posts.get', { id })).note === 'Song: Let it Snow')
     expect((await c.ok('posts.list', { q: 'let it snow' })).map((x: any) => x.id)).toEqual([id])
 

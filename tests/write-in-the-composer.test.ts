@@ -731,6 +731,7 @@ describe('the composer', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     expect(await page.locator('#cm-text').inputValue()).toBe('My half-written idea')
     await page.keyboard.press('Escape')
+    await gone(dialog)
 
     // A copy made after a channel was turned off goes only where a post can go now.
     await api.ok('channels.setEnabled', { id: 'bluesky', enabled: false })

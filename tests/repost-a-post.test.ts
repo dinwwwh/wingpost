@@ -1,7 +1,7 @@
 // A post reposted by itself some hours after it is out.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -204,6 +204,7 @@ describe('reposting a post later', () => {
     await see(dialog.getByText('by itself, so people who missed it see it.'))
     await shot(page, '06p-repost')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'Twice is nice' }).click()
@@ -211,6 +212,7 @@ describe('reposting a post later', () => {
     expect(await pick.inputValue()).toBe('72')
     // Once it is out, it says when it is reposted, and that can be called off.
     await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await gone(dialog)
     const [{ id }] = await c
       .ok<any[]>('posts.list', { status: ['draft', 'scheduled', 'publishing', 'published'] })
       .then((all) => all.filter((p) => p.text === 'Twice is nice'))

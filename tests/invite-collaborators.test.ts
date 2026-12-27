@@ -1,7 +1,7 @@
 // Other Instagram accounts are invited to share a post: once they accept, it is on their profile too.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -176,6 +176,7 @@ describe('collaborators on Instagram', () => {
     await dialog.getByRole('switch', { name: 'Story' }).click()
     await see(names)
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'A cake for two' }).click()

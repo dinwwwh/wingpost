@@ -210,6 +210,7 @@ describe('the app on any screen', () => {
     })
     expect(short).toBeLessThanOrEqual(0)
     await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
     // Each date shown under the week's chart ends before the next one starts.
     await page.goto(new URL('analytics', s.base).toString())
     await page.getByRole('button', { name: '7 days' }).click()

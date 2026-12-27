@@ -457,6 +457,7 @@ describe('posting a story', () => {
     await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
     await see(dialog.locator('#x-storyToo'))
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     // The draft still knows it, and nothing went out as a story yet.
     await page.goto(s.base + 'queue?filter=draft')
@@ -506,6 +507,7 @@ describe('posting a story', () => {
       'true',
     )
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await see(page.locator('.qrow'), 'Story: Open until nine')

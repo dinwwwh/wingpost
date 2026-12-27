@@ -1,7 +1,7 @@
 // A post with a few answers to vote on.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -471,6 +471,7 @@ describe('a post with a poll', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     expect(await dialog.getByLabel('Answer 2').inputValue()).toBe('Faster search')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'We plan the next release.' }).click()

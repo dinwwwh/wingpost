@@ -194,6 +194,7 @@ describe('in the composer', () => {
     expect(await dialog.locator('.mitem', { hasText: 'gone.png' }).count()).toBe(0)
 
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     const { id } = (await c.ok('posts.list', { status: ['draft'] })).find(
       (p: any) => p.text === 'From the page',

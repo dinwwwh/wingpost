@@ -1,7 +1,7 @@
 // Who can reply to a post, on X, Threads and Bluesky, and comments off on Instagram.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -205,6 +205,7 @@ describe('who can reply', () => {
     await see(dialog.getByText('On Instagram, comments are turned off.'))
     await shot(page, '06o-who-can-reply')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'Closed doors' }).click()

@@ -1,7 +1,7 @@
 // A post that arrives without a sound on people's phones, on Telegram and Discord.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -77,6 +77,7 @@ describe('posts without a sound', () => {
     await dialog.getByRole('switch', { name: 'Send silently' }).scrollIntoViewIfNeeded()
     await shot(page, 'no-sound')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'Late news' }).click()
