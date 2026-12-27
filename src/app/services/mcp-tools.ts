@@ -997,7 +997,13 @@ const ALL: Tool[] = [
         .string()
         .optional()
         .describe('The file, base64-encoded: a small one, 14 MB at most'),
-      url: z.string().url().optional().describe('A public link to the file'),
+      url: z
+        .string()
+        .url()
+        .optional()
+        .describe(
+          'A public link to the file, or a share link from Google Drive, Dropbox, Nextcloud or Immich',
+        ),
       alt: z
         .string()
         .optional()

@@ -458,6 +458,30 @@ export function startUpstream() {
           : new Response('<html>Nextcloud</html>', { headers: { 'content-type': 'text/html' } })
       }
 
+      // Someone's Immich, as version 4 answers: an address with a photo's id is only there for a browser.
+      if (host === 'photos.example') {
+        const q = u.searchParams
+        const known = q.get('key') === 'KQo3Z3-one' || q.get('slug') === 'my-photo'
+        const album = q.get('key') === 'Agm8-album'
+        const id = '37608420-960a-4b42-9baf-7c908991057'
+        if (p === '/api/shared-links/me')
+          return known || album
+            ? json({
+                type: album ? 'ALBUM' : 'INDIVIDUAL',
+                assets: album ? [] : [{ id: `${id}1` }],
+              })
+            : json({ message: 'Invalid share key' }, 401)
+        const nth = p.startsWith(`/api/assets/${id}`) && p.endsWith('/original') && p.at(-10)
+        if (nth && (known || album))
+          return new Response(await png().blob(), {
+            headers: { 'content-disposition': `inline; filename*=UTF-8''B%C3%BAn%20${nth}.png` },
+          })
+        return new Response('<html>Immich</html>', {
+          status: /^\/(share|s)\/[^/]+$/.test(p) ? 200 : 404,
+          headers: { 'content-type': 'text/html' },
+        })
+      }
+
       // The newest Wingpost
       if (host === 'api.github.com')
         return state.release
