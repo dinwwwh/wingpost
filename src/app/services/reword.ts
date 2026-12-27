@@ -42,7 +42,9 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
     )
   if (going.has(id)) throw new UserError('Its text is being changed right now.', 'CONFLICT')
   const media = text.trim() ? [] : dto.media.map(({ id, part, skip }) => ({ id, part, skip }))
-  const words = { ...dto, ...input, id: undefined, media, action: 'now' as const, overrides: {} }
+  // The first comment and the story that followed are out: these channels may never have had them.
+  const as = { action: 'now' as const, overrides: {}, firstComment: null, storyToo: false }
+  const words = { ...dto, ...input, id: undefined, media, ...as }
   const wrong = problems(inst, words, true)
   if (wrong.length) throw new UserError(wrong.join(' '))
 

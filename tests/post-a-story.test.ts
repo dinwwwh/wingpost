@@ -353,6 +353,11 @@ describe('posting a story', () => {
     expect(
       (await c.ok<any[]>('posts.list', {})).filter((x) => x.text === 'Cake of the week'),
     ).toHaveLength(2)
+    // A typo in the post is put right as in any other.
+    const fixed = { id: p.id, channels: ['facebook'], text: 'Cakes of the week' }
+    expect(await c.ok('posts.reword', fixed)).toEqual({ failed: [] })
+    const now = await c.ok('posts.get', { id: p.id })
+    expect(now.overrides.facebook ?? now.text).toBe('Cakes of the week')
   })
 
   test('a story that follows a post is not sent twice after a restore', async () => {
