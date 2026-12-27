@@ -226,7 +226,11 @@ export function PostOptions({
                 placeholder="A link, a source or a call to action"
               />
             </div>
-            <p className="muted small">Goes under the post as soon as it is out.</p>
+            <p className="muted small">
+              {channels.some((c) => c.firstComment && !c.byHand)
+                ? 'Goes under the post as soon as it is out.'
+                : 'Is there to copy when it is time to post.'}
+            </p>
           </>
         )
       case 'poll': {

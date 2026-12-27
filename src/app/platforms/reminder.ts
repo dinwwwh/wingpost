@@ -26,7 +26,8 @@ export const reminder: Platform = {
   ],
   oauth: false,
   threads: false,
-  firstComment: false,
+  // Shown with the text, to add by hand.
+  firstComment: true,
   media: { maxImages: 20, mixed: true },
 
   async test(ctx) {

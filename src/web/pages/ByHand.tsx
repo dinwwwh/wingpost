@@ -28,6 +28,7 @@ export function ByHand({
   const files = React.useRef<File[]>(null)
   const { thread, files: media } = onChannel(target.channelId, post, post.media)
   const [text = ''] = textFor(false, target.textOverride ?? post.text, thread)
+  const comment = !post.story && post.firstComment
 
   async function share() {
     try {
@@ -59,6 +60,11 @@ export function ByHand({
           <b>Your note:</b> {post.note}
         </p>
       )}
+      {comment && (
+        <p className="your-note">
+          <b>First comment:</b> {comment}
+        </p>
+      )}
       <div className="fail-acts">
         {'share' in navigator && (
           <button
@@ -71,6 +77,7 @@ export function ByHand({
           </button>
         )}
         {text && <CopyButton text={text} className="btn sm" />}
+        {comment && <CopyButton text={comment} label="Copy the comment" className="btn sm" />}
         {media.map((m, i) => (
           <a key={m.id} className="btn sm" href={url(m.path)} download={m.name}>
             <Icon n="download" /> Save {m.kind === 'video' ? 'video' : 'photo'}

@@ -606,10 +606,12 @@ export async function copy(text: string): Promise<boolean> {
 
 export function CopyButton({
   text,
+  label = 'Copy',
   what,
   className = 'ghost',
 }: {
   text: string
+  label?: string
   /** What is copied, for a screen reader, where several are in a list. */
   what?: string
   className?: string
@@ -624,7 +626,7 @@ export function CopyButton({
         setTimeout(() => setSaid(''), 2500)
       }}
     >
-      <Icon n="copy" /> {said || 'Copy'}
+      <Icon n="copy" /> {said || label}
       {what && <span className="sr"> {what}</span>}
     </button>
   )

@@ -1,7 +1,7 @@
 // Places Wingpost cannot post to (TikTok, Pinterest...): it reminds you, and you post it there.
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -300,6 +300,28 @@ describe('a place apps cannot post to', () => {
     await shot(page, 'by-hand-note-due')
     await page.close()
     await c.ok('posts.posted', { id, channel: 'reminder' })
+  })
+
+  test('its first comment is there to copy, also when no other channel takes one', async () => {
+    const { id } = await c.ok('posts.save', {
+      channels: ['reminder'],
+      text: 'New video',
+      firstComment: 'The recipe: https://example.com/bread',
+      action: 'now',
+    })
+    await waitForPost(c, id, 'published')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}?post=${id}`)
+    const due = page.getByRole('region', { name: 'Post this on TikTok' })
+    await see(due, 'First comment: The recipe: https://example.com/bread')
+    await due.getByRole('button', { name: 'Copy the comment' }).click()
+    await see(due.getByRole('button', { name: 'Copied' }))
+    await see(page.getByText('Is there to copy when it is time to post.'))
+    await shot(page, 'by-hand-comment')
+    await due.getByRole('button', { name: 'I posted it' }).click()
+    await gone(due)
+    await page.close()
   })
 
   test('a post that failed on another channel says Failed first, and still waits for you', async () => {
