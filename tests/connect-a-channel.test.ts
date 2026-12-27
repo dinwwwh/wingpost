@@ -187,7 +187,7 @@ describe('connecting a channel', () => {
     const auth = new URL((await c.ok('channels.connect', { id: 'x' })).url)
     expect(auth.origin + auth.pathname).toBe('https://x.com/i/oauth2/authorize')
     expect(auth.searchParams.get('scope')).toBe(
-      'tweet.read tweet.write users.read media offline.access',
+      'tweet.read tweet.write users.read media offline.access tweet.moderate.write',
     )
     expect(auth.searchParams.get('code_challenge_method')).toBe('S256')
     const res = await c.fetch(

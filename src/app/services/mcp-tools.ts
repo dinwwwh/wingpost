@@ -740,7 +740,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'hide_comment',
-    desc: 'Hide a comment on a post from other people, such as spam, or show it again. For channels on Facebook, Instagram, Threads and Bluesky, and X through Zernio',
+    desc: 'Hide a comment on a post from other people, such as spam, or show it again. For channels on X, Facebook, Instagram, Threads and Bluesky',
     scope: 'write',
     hints: { openWorld: true, idempotent: true },
     input: z.strictObject({
