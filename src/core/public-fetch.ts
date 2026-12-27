@@ -31,14 +31,9 @@ export function isPrivateAddress(ip: string): boolean {
       nat[1] ?? [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'),
     )
   }
-  return (
-    x === '::' ||
-    x === '::1' ||
-    /^f[cd]/.test(x) ||
-    /^fe[89a-f]/.test(x) ||
-    x.startsWith('ff') ||
-    x.startsWith('::ffff:')
-  )
+  // The rest of public IPv6 is 2000::/3. In it, 6to4 (2002:) and Teredo (2001:0:) also stand for an
+  // IPv4 address, and nobody uses them any more.
+  return !/^[23][\da-f]{3}:/.test(x) || /^(2002:|2001:0?:)/.test(x)
 }
 
 /**
