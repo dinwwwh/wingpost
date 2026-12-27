@@ -121,8 +121,8 @@ export const tagSpots = (names: string[]) =>
     y: Number((0.9 - 0.08 * Math.floor(i / 2)).toFixed(2)),
   }))
 
-/** Who can reply to a post, when not everyone: people the account follows, or people the post names. */
-export const REPLY_FROM = ['following', 'mentioned'] as const
+/** Who can reply to a post, when not everyone: people the account follows, people the post names, or nobody. */
+export const REPLY_FROM = ['following', 'mentioned', 'nobody'] as const
 export type ReplyFrom = (typeof REPLY_FROM)[number]
 
 /** How many hours after a post is out it can be reposted. */
@@ -459,8 +459,8 @@ export interface Platform {
     find(ctx: PlatformCtx, words: string): Promise<Song[]>
     link(ctx: PlatformCtx, id: string): Promise<string | null>
   }
-  /** Who can reply to a post (and its thread) can be limited. */
-  replyFrom?: boolean
+  /** Who can reply to a post (and its thread) can be limited: to these. */
+  replyFrom?: readonly ReplyFrom[]
   /** A post can be listed under a topic. */
   topic?: boolean
   /**

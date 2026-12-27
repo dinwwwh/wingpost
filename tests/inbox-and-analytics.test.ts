@@ -3204,7 +3204,7 @@ describe('Mastodon', () => {
         account: { id: '12', username: 'quin', acct: 'quin', display_name: 'Quin' },
         status: {
           id: 'sq1',
-          content: `<p class="quote-inline">RE: <a href="https://social.example/@me/${id}">social.example/@me/${id}</a></p><p>So true</p>`,
+          content: `<p class="quote-inline">RE: <a href="https://social.example/@me/${id}">social.example/@me/${id}</a></p><p>So true<br>Every word</p>`,
           visibility: 'public',
           quote: { state: 'accepted', quoted_status: { id } },
         },
@@ -3212,7 +3212,11 @@ describe('Mastodon', () => {
     ]
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
     const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads[0]
-    expect(t).toMatchObject({ author: 'Quin', snippet: 'So true', postText: 'Worth quoting' })
+    expect(t).toMatchObject({
+      author: 'Quin',
+      snippet: 'So true\nEvery word',
+      postText: 'Worth quoting',
+    })
     up.clear()
     await c.ok('inbox.reply', { key: t.key, text: 'Thank you!' })
     const [sent] = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')

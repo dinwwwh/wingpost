@@ -17,6 +17,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  REPLY_FROM,
   REPLY_PAGES,
   sentNothing,
   SetupError,
@@ -336,7 +337,7 @@ export const x: Platform = {
   poll: { options: 4, option: 25 },
   ai: 'all',
   paid: true,
-  replyFrom: true,
+  replyFrom: REPLY_FROM,
   firstComment: true,
   covers: true,
   // X takes MP4 and MOV video, not WebM. Its docs still say photos or one video or GIF, but its API
@@ -428,9 +429,8 @@ export const x: Platform = {
       if (part.poll)
         body.poll = { options: part.poll.options, duration_minutes: part.poll.days * 1440 }
       if (part.replyFrom)
-        body.reply_settings = { following: 'following', mentioned: 'mentionedUsers' }[
-          part.replyFrom
-        ]
+        // X has no "nobody": people the post mentions still can.
+        body.reply_settings = part.replyFrom === 'following' ? 'following' : 'mentionedUsers'
       if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] }
       progress.sending(i)
       const post = () => call(ctx, 'X post', 'POST', `${API}/tweets`, body)

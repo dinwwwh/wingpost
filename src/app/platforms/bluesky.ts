@@ -28,6 +28,7 @@ import {
   POLLS_10_MIN,
   pollWait,
   type RemoteReply,
+  REPLY_FROM,
   REPLY_PAGES,
   SetupError,
 } from './types'
@@ -488,7 +489,7 @@ export const bluesky: Platform = {
   id: 'bluesky',
   name: 'Bluesky',
   short: 'bs',
-  replyFrom: true,
+  replyFrom: REPLY_FROM,
   limit: 300,
   maxBytes: 3000,
   about: 'Post to Bluesky with an app password.',
@@ -648,11 +649,13 @@ export const bluesky: Platform = {
             body: { repo: s.did, collection: POST, rkey, record },
           })
         // Who can reply is a record of its own, made in the same step: the post is never out without.
-        const rule = { following: 'followingRule', mentioned: 'mentionRule' }[part.replyFrom]
+        const rule = { following: 'followingRule', mentioned: 'mentionRule', nobody: '' }[
+          part.replyFrom
+        ]
         const gate = {
           $type: GATE,
           post: `at://${s.did}/${POST}/${rkey}`,
-          allow: [{ $type: `${GATE}#${rule}` }],
+          allow: rule ? [{ $type: `${GATE}#${rule}` }] : [],
           createdAt: record.createdAt,
         }
         const create = (collection: string, value: object) => ({

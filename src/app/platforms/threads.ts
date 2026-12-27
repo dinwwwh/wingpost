@@ -20,6 +20,7 @@ import {
   type PlatformCtx,
   type PublishPart,
   type RemoteReply,
+  REPLY_FROM,
   sentNothing,
   SetupError,
 } from './types'
@@ -87,8 +88,9 @@ async function container(
     is_made_with_ai: ai ? 'true' : undefined,
     // Without one, the first hashtag in the text is the topic.
     topic_tag: topic,
+    // Threads has no "nobody": people the post mentions still can.
     reply_control:
-      replyFrom && { following: 'accounts_you_follow', mentioned: 'mentioned_only' }[replyFrom],
+      replyFrom && (replyFrom === 'following' ? 'accounts_you_follow' : 'mentioned_only'),
   }
   if (!media.length) {
     const answers = poll?.options.map((o, i) => [`option_${'abcd'[i]}`, o])
@@ -149,7 +151,7 @@ export const threads: Platform = {
   id: 'threads',
   name: 'Threads',
   short: '@',
-  replyFrom: true,
+  replyFrom: REPLY_FROM,
   limit: 500,
   maxLinks: 5,
   about: 'Post to your Threads profile.',

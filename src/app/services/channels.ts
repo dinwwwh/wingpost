@@ -475,7 +475,6 @@ const HAS = [
   'tags',
   'trial',
   'music',
-  'replyFrom',
   'topic',
   'repost',
   'warning',
@@ -511,6 +510,8 @@ function summary(
     longer: inst.settings.get(`limit:${r.id}`, 0) ? null : (p.longer ?? null),
     threads: p.threads,
     firstComment: p.firstComment,
+    /** Who can reply can be limited to these, or null: it cannot. */
+    replyFrom: p.replyFrom ?? null,
     linkCost: p.linkCost ?? null,
     /** What a poll may hold there, or null: it has none. */
     poll: p.poll ? { ...p.poll, votes: !!p.votes } : null,
