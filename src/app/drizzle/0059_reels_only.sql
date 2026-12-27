@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `reels_only` integer DEFAULT false NOT NULL;

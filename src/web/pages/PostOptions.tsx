@@ -45,6 +45,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
   const invites = channels.filter((c) => c.collaborators)
   const tags = channels.filter((c) => c.tags)
   const tries = channels.filter((c) => c.trial && reel(c))
+  const offGrid = channels.filter((c) => c.reelsOnly && reel(c))
   const plays = channels.filter((c) => c.music && reel(c))
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
@@ -94,6 +95,14 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
     },
     { id: 'tags', name: 'Tag people', can: tags.length > 0, fresh: '', see: tags },
     { id: 'trial', name: 'Trial reel', can: canTry, fresh: true, see: tries },
+    {
+      id: 'reelsOnly',
+      name: 'Reels tab only',
+      // A trial reel is not on the grid either.
+      can: !(canTry && o.trial) && offGrid.length > 0,
+      fresh: true,
+      see: offGrid,
+    },
     { id: 'music', name: 'Music', can: plays.length > 0, fresh: {}, see: plays },
     {
       id: 'replyFrom',
@@ -316,6 +325,12 @@ export function PostOptions({
           <p className="muted small">
             Instagram shows it only to people who do not follow you, and to your followers too if it
             does well. Your account needs about 200 followers.
+          </p>
+        )
+      case 'reelsOnly':
+        return (
+          <p className="muted small">
+            On Instagram, the video is under Reels but not on the grid of your profile.
           </p>
         )
       case 'music':

@@ -167,6 +167,8 @@ export type PublishPart = {
   tags?: string[]
   /** The video goes out as a trial reel. Only where the platform has `trial`. */
   trial?: boolean
+  /** The video stays off the profile's grid. Only where the platform has `reelsOnly`. */
+  reelsOnly?: boolean
   /** The song that plays with its video. Only where the platform has `music`. */
   music?: Music
   /** Who can reply, when not everyone. Only on the first part, where the platform has `replyFrom`. */
@@ -525,6 +527,8 @@ export interface Platform {
   tags?: boolean
   /** A video can go out as a trial reel: only to people who do not follow the account, at first. */
   trial?: boolean
+  /** A video can be under Reels only, and not on the profile's grid. */
+  reelsOnly?: boolean
   /** Songs that can go on a video alone in its post: found by words (with none, what is trending), and a link to hear one. */
   music?: {
     find(ctx: PlatformCtx, words: string): Promise<Song[]>

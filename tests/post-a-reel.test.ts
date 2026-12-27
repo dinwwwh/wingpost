@@ -1,7 +1,8 @@
-// A trial reel: Instagram shows it only to people who do not follow the account, at first.
+// Reels on Instagram: a trial reel is shown only to people who do not follow the account, at first,
+// and one can be under Reels only, not on the grid.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -157,5 +158,105 @@ describe('trial reels on Instagram', () => {
     await see(dialog.getByRole('button', { name: 'Collaborators' }))
     await page.close()
     expect(errors).toEqual([])
+  })
+})
+
+describe('a reel that stays off the grid', () => {
+  test('goes out under Reels only, and to other channels as usual', async () => {
+    const c = await ready()
+    const clip = await uploadMp4(c)
+    const post = { text: 'Only under Reels', media: [{ id: clip.id }], reelsOnly: true }
+    const out = await send({ ...post, channels: ['instagram', 'x'] })
+    expect(out.targets.map((t: any) => t.error)).toEqual([null, null])
+    expect(container()).toMatchObject({ media_type: 'REELS', share_to_feed: 'false' })
+
+    const { id } = await c.ok('channels.add', { platform: 'zernio-instagram' })
+    await c.ok('channels.saveKeys', { id, keys: { apiKey: 'sk_test' } })
+    await c.ok('channels.test', { id })
+    await send({ ...post, channels: [id] })
+    expect(up.state.zPosts.at(-1).platforms[0].platformOptions).toEqual({ shareToFeed: false })
+    await c.ok('channels.remove', { id })
+
+    await send({ ...post, channels: ['instagram'], reelsOnly: false })
+    expect(container().share_to_feed).toBeUndefined()
+  })
+
+  test('needs one video, and is no trial reel', async () => {
+    const c = await ready()
+    const png = await uploadPng(c, 'still.png')
+    const clip = await uploadMp4(c)
+    const problems = async (post: object) =>
+      (
+        await c.ok('posts.check', {
+          channels: ['instagram'],
+          text: 'Hi',
+          reelsOnly: true,
+          action: 'now',
+          ...post,
+        })
+      ).problems
+    const needs = '“Reels tab only” needs one video and no other file, and is not for a story.'
+    expect(await problems({ media: [{ id: png.id }] })).toEqual([needs])
+    expect(await problems({ media: [{ id: clip.id }], story: true })).toEqual([needs])
+    expect(await problems({ media: [{ id: clip.id }], trial: true })).toEqual([
+      'A trial reel is not on your grid either. Turn off “Reels tab only” or the trial.',
+    ])
+    expect(await problems({ media: [{ id: clip.id }] })).toEqual([])
+    expect(await problems({ channels: ['x'], media: [{ id: png.id }] })).toEqual([])
+  })
+
+  test('is picked in the composer, and the Grid leaves it out', async () => {
+    const c = await ready()
+    const at = new Date(Date.now() + 26 * 3600_000)
+    const plan = async (text: string) => {
+      const clip = await uploadMp4(c)
+      const media = [{ id: clip.id }]
+      const post = { channels: ['instagram'], text, media, action: 'schedule', scheduledAt: at }
+      return c.ok('posts.save', post)
+    }
+    await plan('On my grid')
+    const p = await plan('Off my grid')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Tablet')
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'Grid' }).click()
+    const cell = (text: string) => page.getByRole('button', { name: text })
+    await see(cell('On my grid'))
+    await cell('Off my grid').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'More options' }).click()
+    await dialog.getByRole('button', { name: 'Reels tab only' }).click()
+    await see(dialog.getByText('under Reels but not on the grid of your profile'))
+    // A trial reel is not on the grid either: it is one or the other.
+    await dialog.getByRole('button', { name: 'Trial reel' }).click()
+    await gone(dialog.getByRole('switch', { name: 'Reels tab only' }))
+    await dialog.getByRole('switch', { name: 'Trial reel' }).click()
+    const on = dialog.getByRole('switch', { name: 'Reels tab only' })
+    await on.scrollIntoViewIfNeeded()
+    await shot(page, '06m-reels-only')
+    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await gone(dialog)
+    expect(await c.ok('posts.get', { id: p.id })).toMatchObject({ reelsOnly: true, trial: false })
+    await gone(cell('Off my grid'))
+    await see(cell('On my grid'))
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('an AI agent can ask for it', async () => {
+    const c = await ready()
+    const clip = await uploadMp4(c)
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'draft' })
+    const agent = mcpClient(s.base, token)
+    const args = {
+      channels: ['instagram'],
+      text: 'By an agent',
+      media_ids: [clip.id],
+      instagram_reels_tab_only: true,
+    }
+    const { body } = await agent('tools/call', { name: 'create_draft', arguments: args })
+    expect(JSON.parse(body.result.content[0].text)).toMatchObject({
+      instagram_reels_tab_only: true,
+    })
   })
 })

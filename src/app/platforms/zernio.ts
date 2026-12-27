@@ -321,7 +321,7 @@ function through(
    * the one made before.
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
-    const { story, paid, topic, background, poll, trial, music, replyFrom } = parts[0]
+    const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
     const { collaborators = [], tags = [], brands = [] } = parts[0]
     const ai = parts.some((p) => p.ai)
     const whole = [
@@ -340,6 +340,7 @@ function through(
       ...(tags.length ? [{ tags }] : []),
       ...(poll ? [poll] : []),
       ...(trial ? ['trial'] : []),
+      ...(reelsOnly ? ['reelsOnly'] : []),
       ...(music ? [music] : []),
       ...(replyFrom ? [{ replyFrom }] : []),
     ]
@@ -602,7 +603,7 @@ function through(
 
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
-      const { story, paid, topic, background, poll, trial, music, replyFrom } = parts[0]
+      const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
       const { collaborators = [], tags = [], brands = [] } = parts[0]
       const ai = parts.some((p) => p.ai)
       const key = keyOf(t.accountId, parts, progress.key(0))
@@ -664,6 +665,7 @@ function through(
           ...(collaborators.length && { collaborators }),
           // It leaves the places out itself where a video takes none.
           ...(tags.length && { userTags: tagSpots(tags) }),
+          ...(reelsOnly && { shareToFeed: false }),
           ...(trial && { trialParams: { graduationStrategy: 'SS_PERFORMANCE' } }),
           ...(replyFrom &&
             (net === 'instagram'

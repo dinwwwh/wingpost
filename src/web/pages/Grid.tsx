@@ -82,9 +82,10 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
   const cells = [
     ...made.filter(
       (p) =>
-        // Stories and trial reels are not on the profile.
+        // Not on the profile's grid.
         !p.story &&
         !p.trial &&
+        !p.reelsOnly &&
         // Nor is one taken down there, and the grid ends with the oldest post read. One that just
         // went out may not be in the list yet.
         (p.status !== 'published' ||

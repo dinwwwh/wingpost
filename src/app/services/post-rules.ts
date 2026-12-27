@@ -125,6 +125,8 @@ export const saveInput = z.object({
   tags: usernames(20, 'tagged people').optional(),
   /** Its one video goes out on Instagram as a trial reel. Left out: as it was. */
   trial: z.boolean().optional(),
+  /** Its one video is only under Reels on Instagram, not on the profile's grid. Left out: as it was. */
+  reelsOnly: z.boolean().optional(),
   /** The song on its one video, on Instagram. Null: none. Left out: as it was. */
   music: z
     .object({
@@ -211,6 +213,7 @@ export const OPTIONS = [
   'collaborators',
   'tags',
   'trial',
+  'reelsOnly',
   'music',
   'replyFrom',
   'warning',
@@ -445,6 +448,12 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
       out.push('A trial reel needs one video and no other file, and is not a story.')
     if (input.collaborators?.length)
       out.push('A trial reel takes no collaborators. Leave them out.')
+  }
+  if (input.reelsOnly && due.some((id) => gets(id).p.reelsOnly)) {
+    if (input.story || due.map(gets).some((x) => x.p.reelsOnly && !isReel(x.files)))
+      out.push('“Reels tab only” needs one video and no other file, and is not for a story.')
+    if (input.trial)
+      out.push('A trial reel is not on your grid either. Turn off “Reels tab only” or the trial.')
   }
   if (input.music && due.map(gets).some((x) => x.p.music && (input.story || !isReel(x.files))))
     out.push('Music needs one video and no other file, and is not for a story.')

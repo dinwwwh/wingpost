@@ -538,6 +538,7 @@ function Editor({
     collaborators: invited,
     tags: tagged,
     trial: o.trial && can('trial'),
+    reelsOnly: o.reelsOnly && can('reelsOnly'),
     music,
     replyFrom: o.replyFrom,
     warning: can('warning') ? o.warning : null,

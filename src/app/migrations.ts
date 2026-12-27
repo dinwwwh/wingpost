@@ -59,6 +59,7 @@ import storyToo from './drizzle/0055_story_too.sql' with { type: 'text' }
 import background from './drizzle/0056_background.sql' with { type: 'text' }
 import brands from './drizzle/0057_brands.sql' with { type: 'text' }
 import note from './drizzle/0058_note.sql' with { type: 'text' }
+import reelsOnly from './drizzle/0059_reels_only.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -120,4 +121,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0056_background', up: background },
   { id: 'app:0057_brands', up: brands },
   { id: 'app:0058_note', up: note },
+  { id: 'app:0059_reels_only', up: reelsOnly },
 ]

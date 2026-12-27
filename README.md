@@ -111,7 +111,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 
 **For one platform or a few**
 
-- Instagram: collaborators, tagged people, trial reels and songs.
+- Instagram: collaborators, tagged people, trial reels, reels kept off your grid, and songs.
 - X, Threads and Bluesky: who can reply.
 - Instagram: comments turned off.
 - Threads: a topic.

@@ -35,6 +35,7 @@ export type Options = {
   collabs: string | null
   tags: string | null
   trial: boolean
+  reelsOnly: boolean
   /** Without an id: no song is picked yet. */
   music: Music | { id?: undefined } | null
   /** Null: everyone. */
@@ -133,6 +134,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   collabs: withAt(usernames(o.collabs ?? '')) || null,
   tags: withAt(usernames(o.tags ?? '')) || null,
   trial: !!o.trial,
+  reelsOnly: !!o.reelsOnly,
   music: o.music?.id ? o.music : null,
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,
