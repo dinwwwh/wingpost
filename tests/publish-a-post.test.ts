@@ -250,6 +250,27 @@ describe('publishing a post', () => {
     expect(rec2.embed.external.uri).toBe('https://files.example.com/article')
   })
 
+  test('an article on a blog that Bluesky knows gets the fuller card there, and a page that only says so does not', async () => {
+    const cardOf = async (page: string) => {
+      up.clear()
+      const text = `Read https://files.example/${page}`
+      const p = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      return up.find((x) => x.path.endsWith('createRecord'))[0].body.record.embed.external
+    }
+    const refs = ['publication/1', 'document/letter'].map((x) => ({
+      uri: `at://did:plc:blog/site.standard.${x}`,
+      cid: 'cidofit',
+    }))
+    expect(await cardOf('letter')).toMatchObject({ title: 'A letter', associatedRefs: refs })
+    const plain = await cardOf('copied-letter')
+    expect(plain.title).toBe('A letter')
+    expect(plain).not.toHaveProperty('associatedRefs')
+    // Not answered: the card goes out as any other.
+    up.fail['getEmbedExternalView'] = { status: 500, body: {} }
+    expect(await cardOf('letter')).not.toHaveProperty('associatedRefs')
+  })
+
   test('a link to a Bluesky post shows it as a quote there, also beside a photo, unless its author allows none', async () => {
     const photo = await uploadPng(c, 'quote.png', 'A dot')
     const embedOf = async (rkey: string, media: { id: string }[] = []) => {

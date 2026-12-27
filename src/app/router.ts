@@ -522,8 +522,10 @@ const appRouter = {
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => cancelRepost(context.inst, context.actor, input.id)),
     retryAll: write
-      .input(z.object({ ids: postIds }))
-      .handler(({ input, context }) => many.retryAll(context.inst, context.actor, input.ids)),
+      .input(z.object({ ids: postIds, later: z.boolean().optional() }))
+      .handler(({ input, context }) =>
+        many.retryAll(context.inst, context.actor, input.ids, input.later),
+      ),
     music: draft
       .input(z.object({ channel: z.string(), words: z.string().max(200) }))
       .handler(({ input, context }) => music.find(context.inst, input.channel, input.words)),

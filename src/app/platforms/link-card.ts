@@ -8,6 +8,8 @@ export type LinkCard = {
   title: string
   description: string
   image: string | null
+  /** The records on Bluesky's network that an article and its blog say they are (standard.site). */
+  records?: string[]
 }
 
 type Get = (url: string, maxBytes: number, cut?: boolean) => Promise<PublicFile>
@@ -112,7 +114,10 @@ function readCard(page: string, url: string, base = url): LinkCard | null {
     meta('og:title') || decode(page.match(/<title[^<>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
   const description = meta('og:description') || meta('description')
   if (!title && !description) return null
-  return cardOf(url, title, description, meta('og:image'), base)
+  const records = (page.match(/<link\b[^<>]*>/gi) ?? [])
+    .filter((tag) => /^site\.standard\.(document|publication)$/.test(attr(tag, 'rel') ?? ''))
+    .flatMap((tag) => attr(tag, 'href')?.match(/^at:\/\/\S+$/) ?? [])
+  return { ...cardOf(url, title, description, meta('og:image'), base), records }
 }
 
 function cardOf(url: string, title: string, about = '', img = '', base = url): LinkCard {
