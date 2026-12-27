@@ -341,7 +341,7 @@ export function pictureIn(drag: DataTransfer) {
   const page = new DOMParser().parseFromString(drag.getData('text/html'), 'text/html')
   const link = page.querySelector('img')?.src ?? ''
   // One of this page's own is here already.
-  return /^https?:/.test(link) && !link.startsWith(location.origin) ? link : undefined
+  return /^https?:/.test(link) && new URL(link).origin !== location.origin ? link : undefined
 }
 
 /** Adds the file a link leads to. */
@@ -358,12 +358,13 @@ async function addLink(link: string): Promise<Uploaded> {
  */
 export function useUploads() {
   const [percent, setPercent] = React.useState<number | null>(null)
-  const [fetching, setFetching] = React.useState(false)
+  // How many: two pictures dropped one after the other come at once.
+  const [fetching, setFetching] = React.useState(0)
   const going = React.useRef({ batches: 0, sent: 0, all: 0, stop: new AbortController() })
   const fromLink = async (link: string, done: (m: Uploaded) => string | void) => {
-    setFetching(true)
+    setFetching((n) => n + 1)
     const ok = await act(addLink(link), done)
-    setFetching(false)
+    setFetching((n) => n - 1)
     return ok
   }
   const upload = async (files: File[], done: (r: Uploaded[]) => string | void) => {
@@ -413,7 +414,13 @@ export function useUploads() {
     })
     end()
   }
-  return { percent, upload, cancel: () => going.current.stop.abort(), fetching, fromLink }
+  return {
+    percent,
+    upload,
+    cancel: () => going.current.stop.abort(),
+    fetching: fetching > 0,
+    fromLink,
+  }
 }
 
 export function Thumb({

@@ -227,6 +227,19 @@ describe('the composer', () => {
     await drag(picture, '#cm-text')
     await see(page.locator('.mname'), 'dot.png')
     expect(await text.inputValue()).toBe('')
+    // Two at once, the first slow: the post waits for both.
+    const slow = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/media/fromLink', async (r) => (await slow.promise, r.continue()), {
+      times: 1,
+    })
+    await drag(picture.replace('dot.png', 'avatars/slow.png'), '#cm-text')
+    await drag(picture.replace('dot.png', 'avatars/quick.png'), '#cm-text')
+    await see(page.locator('.mname', { hasText: 'quick.png' }))
+    const save = page.getByRole('button', { name: 'Save draft' })
+    expect(await save.isEnabled()).toBe(false)
+    slow.resolve()
+    await see(page.locator('.mname', { hasText: 'slow.png' }))
+    await until(() => save.isEnabled())
     await drag('<a href="https://files.example/article">An article</a>', '#cm-text')
     await until(async () => (await text.inputValue()) === 'https://files.example/article')
     await page.goto(s.base + 'media')
