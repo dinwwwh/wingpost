@@ -3188,6 +3188,36 @@ describe('Mastodon', () => {
     )
     expect(up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')).toHaveLength(0)
   })
+
+  test('a post that quotes yours on Mastodon comes in under your post, without its link', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Worth quoting',
+      action: 'now',
+    })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    up.state.mastoNotifications = [
+      {
+        id: 'q1',
+        type: 'quote',
+        created_at: new Date().toISOString(),
+        account: { id: '12', username: 'quin', acct: 'quin', display_name: 'Quin' },
+        status: {
+          id: 'sq1',
+          content: `<p class="quote-inline">RE: <a href="https://social.example/@me/${id}">social.example/@me/${id}</a></p><p>So true</p>`,
+          visibility: 'public',
+          quote: { state: 'accepted', quoted_status: { id } },
+        },
+      },
+    ]
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+    const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads[0]
+    expect(t).toMatchObject({ author: 'Quin', snippet: 'So true', postText: 'Worth quoting' })
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'Thank you!' })
+    const [sent] = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')
+    expect(sent.body).toMatchObject({ status: '@quin Thank you!', in_reply_to_id: 'sq1' })
+  })
 })
 
 test('an account removed while its replies are being fetched leaves nothing behind, and the others are still checked', async () => {
