@@ -1838,7 +1838,55 @@ select.input:disabled {
 .like-on svg {
   fill: currentColor;
 }
+/* Relative: the words in it for screen readers would else make the page longer than its lists. */
+a.like {
+  position: relative;
+  text-decoration: none;
+}
+a.like:hover {
+  text-decoration: underline;
+}
+/* Photos and videos in a reply. */
+.msg-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bubble + .msg-files {
+  margin-top: 6px;
+}
+.msg-files > * {
+  position: relative;
+  color: inherit;
+  font-size: 13px;
+}
+/* A set height: a picture that arrives late does not push the newest reply out of view. */
+.msg-files img {
+  display: block;
+  height: 160px;
+  min-width: 90px;
+  max-width: 100%;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.msg-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 3px;
+  background: var(--bubble);
+}
+.msg-files img + .msg-kind {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
 /* A comment hidden from other people. */
+.msg-hid .msg-files,
 .msg-hid .bubble {
   opacity: 0.65;
 }

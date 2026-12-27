@@ -6,13 +6,14 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { PartlyRead, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
-import { must } from '../platforms/types'
+import { must, type ReplyFile } from '../platforms/types'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply, snip } from './audit'
 import { readFailed, rest, resting } from './background'
 import * as channels from './channels'
 import { channelText, mediaOf } from './post-list'
 import { tooLong } from './post-rules'
+import { smaller } from './profile'
 import { notify } from './push'
 import { general } from './settings'
 
@@ -229,9 +230,11 @@ async function check(
             authorName: it.authorName,
             authorHandle: it.authorHandle ?? null,
             // A photo or video alone still shows as something.
-            text: it.text.trim() || '(No text, only media)',
+            text: it.text.trim() || onlyFiles(it.files),
             replyRef: it.replyRef,
             createdAt: it.createdAt,
+            url: it.url ?? null,
+            files: it.files?.length ? it.files : null,
           })
           // Here already: its author may have changed the words since.
           .onConflictDoUpdate({
@@ -299,16 +302,38 @@ function summary(key: string, msgs: Row[]) {
     suggestion: last.mine ? null : last.suggestion,
   }
 }
+/** What a reply without words says in lists and notifications. */
+const onlyFiles = (files?: ReplyFile[] | null) =>
+  !files?.length
+    ? '(No text, only media)'
+    : files.length > 1
+      ? `(${files.length} files)`
+      : { photo: '(Photo)', video: '(Video)', gif: '(GIF)' }[files[0].kind]
+
 const messages = (msgs: Row[]) =>
   msgs.map((m) => ({
     id: m.id,
     mine: m.mine,
     author: m.authorName,
-    text: m.text,
+    // Its files say it themselves here.
+    text: m.files && m.text === onlyFiles(m.files) ? '' : m.text,
+    files: m.files?.map((f) => ({ kind: f.kind, alt: f.alt ?? '', shown: !!f.picture })) ?? [],
+    url: m.url,
     at: m.createdAt,
     liked: !!m.liked,
     hidden: m.hidden,
   }))
+
+/** A small copy of file `n` of a reply, or null: its address on the platform may have ended. */
+export async function picture(inst: Instance, id: string, n: number) {
+  const m = inst.db.select({ files: inbox.files }).from(inbox).where(eq(inbox.id, id)).get()
+  const from = m?.files?.[n]?.picture
+  if (!from) return null
+  return smaller(inst, from).catch((e) => {
+    inst.log.warn('reply picture', errMsg(e))
+    return null
+  })
+}
 
 /**
  * Conversations, newest first, with counts for the filters. `withMessages` adds each listed one's

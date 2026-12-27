@@ -30,6 +30,7 @@ import {
   type RemoteReply,
   REPLY_FROM,
   REPLY_PAGES,
+  type ReplyFile,
   SetupError,
 } from './types'
 
@@ -485,6 +486,30 @@ const linksIn = (r: { facets?: Facet[] }) => r.facets?.map((f) => f.features) ??
 const postUrl = (handle: string, uri: string) =>
   `https://bsky.app/profile/${handle}/post/${uri.split('/').pop()}`
 
+/** What its author or Bluesky marked as not for everyone. */
+const SENSITIVE = ['porn', 'sexual', 'nudity', 'graphic-media', '!warn', '!hide']
+
+/** The photos and videos in a reply, from its notification. */
+function filesOf(n: any): ReplyFile[] {
+  const e = n.record?.embed?.media ?? n.record?.embed
+  const marks: { val?: string }[] = [...(n.labels ?? []), ...(n.record?.labels?.values ?? [])]
+  const hide = marks.some((l) => SENSITIVE.includes(l.val ?? ''))
+  const file = (kind: ReplyFile['kind'], blob: any, alt?: string): ReplyFile => {
+    const at = `${n.author?.did}/${blob?.ref?.$link}`
+    const picture =
+      kind === 'video'
+        ? `https://video.bsky.app/watch/${at}/thumbnail.jpg`
+        : `https://cdn.bsky.app/img/feed_thumbnail/plain/${at}@jpeg`
+    return { kind, picture: hide || !blob?.ref?.$link ? undefined : picture, alt: alt || undefined }
+  }
+  if (e?.video) return [file('video', e.video, e.alt)]
+  // Bluesky's own GIFs are links to where they are kept.
+  const link = e?.external
+  if (link && /^https:\/\/(media\.tenor|static\.klipy)\.com\//.test(link.uri))
+    return [file('gif', link.thumb, link.description?.replace(/^alt: /i, ''))]
+  return (e?.images ?? e?.items ?? []).map((m: any) => file('photo', m.image, m.alt))
+}
+
 export const bluesky: Platform = {
   id: 'bluesky',
   name: 'Bluesky',
@@ -771,6 +796,8 @@ export const bluesky: Platform = {
             cid: n.cid,
             root: n.record?.reply?.root ?? { uri: n.uri, cid: n.cid },
           }),
+          url: n.author && postUrl(n.author.did, n.uri),
+          files: filesOf(n),
         })
       }
       // The same cursor again would read the same page over and over.

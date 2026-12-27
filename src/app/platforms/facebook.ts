@@ -29,6 +29,7 @@ import {
   type PublishResult,
   type RemoteReply,
   REPLY_PAGES,
+  type ReplyFile,
   SetupError,
   signInRefused,
 } from './types'
@@ -331,6 +332,19 @@ export function signInEnds(ctx: PlatformCtx) {
   return at ? new Date(at) : undefined
 }
 
+/** The photo, sticker, GIF or video in a comment. A link is one too, but its words have it already. */
+function filesOf(a?: { type?: string; media?: { image?: { src?: string } } }): ReplyFile[] {
+  const kind =
+    a?.type === 'photo' || a?.type === 'sticker'
+      ? 'photo'
+      : a?.type?.startsWith('animated_image')
+        ? 'gif'
+        : a?.type === 'video_inline' || a?.type === 'video'
+          ? 'video'
+          : undefined
+  return kind ? [{ kind, picture: a?.media?.image?.src }] : []
+}
+
 export const facebook: Platform = {
   id: 'facebook',
   name: 'Facebook',
@@ -604,7 +618,8 @@ export const facebook: Platform = {
     // with their newest comments first so a busy post is not cut off at the oldest ones, and
     // replies under comments too (`stream`), so an answer to your reply arrives.
     const comments = 'filter(stream).order(reverse_chronological).limit(100)'
-    const fields = 'id,from,message,created_time,parent{id},is_hidden'
+    const fields =
+      'id,from,message,created_time,parent{id},is_hidden,permalink_url,attachment{type,media}'
     const r = await graph(ctx, `${t.pageId}/feed`, {
       params: { fields: `id,message,comments.${comments}{${fields}}`, limit: '25' },
     })
@@ -643,6 +658,8 @@ export const facebook: Platform = {
           createdAt: at,
           // Facebook threads one level deep: an answer to a reply goes under its comment.
           replyRef: c.parent?.id ?? c.id,
+          url: c.permalink_url,
+          files: filesOf(c.attachment),
         })
       }
     }

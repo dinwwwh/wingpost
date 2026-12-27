@@ -15,6 +15,7 @@ import { cut } from './platforms/count'
 import { inbox, metrics } from './schema'
 import { calendar } from './services/calendar-link'
 import * as channels from './services/channels'
+import { picture as replyPicture } from './services/inbox'
 import * as mcp from './services/mcp'
 import { signInAt, signInRoute } from './services/mcp-sign-in'
 import * as media from './services/media'
@@ -184,11 +185,15 @@ const routes: HttpRoute[] = [
     })
   },
 
+  // Pictures from a platform: of an Instagram profile, or in a reply.
   async ({ inst, path, actor }) => {
-    const [, channel, id] = path.match(/^profile\/([\w-]+)\/(\w+)$/) ?? []
-    if (!id) return
+    const [, of, from, n] = path.match(/^(profile|reply)\/([\w-]+)\/(\w+)$/) ?? []
+    if (!of) return
     if (!actor) return deny(401, 'Sign in first')
-    const webp = await profile.picture(inst, channel, id)
+    const webp =
+      of === 'reply'
+        ? await replyPicture(inst, from, Number(n))
+        : await profile.picture(inst, from, n)
     if (!webp) return deny(404, 'Not found')
     return new Response(webp, {
       headers: {
