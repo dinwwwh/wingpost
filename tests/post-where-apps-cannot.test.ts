@@ -150,6 +150,61 @@ describe('a place apps cannot post to', () => {
     await c.ok('posts.posted', { id: p.id, channel: 'reminder' })
   })
 
+  test('a note to yourself is never sent, and is there when it is time to post', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    const { id } = await c.ok('posts.save', {
+      channels: ['reminder', 'x'],
+      text: 'Snow on the roof',
+      action: 'draft',
+    })
+    // Nothing would tell anyone: this server has no device with notifications.
+    await c.ok('push.removeHook')
+    await page.goto(`${s.base}?post=${id}`)
+    const dialog = page.getByRole('dialog')
+    await see(
+      dialog.getByText('Turn on notifications in Settings › General', { exact: false }),
+      'or nothing tells you when to post on TikTok.',
+    )
+    await dialog.getByRole('button', { name: 'More options' }).click()
+    await dialog.getByRole('button', { name: 'Note to yourself' }).click()
+    await dialog.getByRole('textbox', { name: 'Note to yourself' }).fill('Song: Let it Snow')
+    await shot(page, 'by-hand-note')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await until(async () => (await c.ok('posts.get', { id })).note === 'Song: Let it Snow')
+    expect((await c.ok('posts.list', { q: 'let it snow' })).map((x: any) => x.id)).toEqual([id])
+
+    const { token } = await c.ok('tokens.create', { name: 'Planner', scope: 'write' })
+    const agent = mcpClient(s.base, token)
+    const args = { id, note_to_person: 'Song: Winter' }
+    const r = await agent('tools/call', { name: 'update_post', arguments: args })
+    expect(JSON.stringify(r)).toContain('Song: Winter')
+    await agent('tools/call', { name: 'publish_now', arguments: { id } })
+    await waitForPost(c, id, 'published')
+    expect(JSON.stringify(up.find((x) => x.path === '/2/tweets'))).not.toContain('Winter')
+    await page.goto(`${s.base}?post=${id}`)
+    await see(dialog.getByRole('region', { name: 'Post this on TikTok' }), 'Song: Winter')
+    await shot(page, 'by-hand-note-due')
+    await page.close()
+    await c.ok('posts.posted', { id, channel: 'reminder' })
+  })
+
+  test('a post that failed on another channel says Failed first, and still waits for you', async () => {
+    up.fail['/2/tweets'] = { status: 403, body: { detail: 'Not allowed' } }
+    const p = await c.ok('posts.save', { channels: ['reminder', 'x'], text: 'Half', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    delete up.fail['/2/tweets']
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog.getByRole('region', { name: 'Post this on TikTok' }))
+    await see(dialog.locator('.ps').last(), 'Failed')
+    await shot(page, 'by-hand-failed')
+    await page.close()
+    await c.ok('posts.posted', { id: p.id, channel: 'reminder' })
+  })
+
   test('removing the place ends what waits for you there', async () => {
     const { id } = await connect('Shorts')
     const p = await send({ channels: [id], text: 'No longer needed' })

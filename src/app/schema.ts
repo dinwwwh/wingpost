@@ -100,6 +100,8 @@ export const posts = sqliteTable(
     background: text({ enum: BACKGROUND_NAMES }),
     /** The person's own, to find and compare posts by. Never sent. */
     labels: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
+    /** For the person only, such as the song to add when posting it by hand. Never sent. */
+    note: text(),
     /** Reposted this many hours after it is out, where the platform has reposts. */
     repost: integer().$type<Repost>(),
     /** Since when anyone with its link may see how it will look. Null: nobody. */

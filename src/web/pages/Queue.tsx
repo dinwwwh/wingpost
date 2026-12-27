@@ -25,7 +25,6 @@ import {
   canPost,
   clock,
   dayLabel,
-  forYou,
   names,
   newKey,
   orpc,
@@ -43,6 +42,7 @@ import {
   tzLabel,
   whenInText,
   willNot,
+  yourTurn,
 } from '../lib'
 import {
   act,
@@ -474,7 +474,7 @@ export function Queue() {
                       </span>
                     )}
                     {/* The tab says the rest. */}
-                    {(p.status !== filter || forYou(p).length > 0) && <StateMark p={p} />}
+                    {(p.status !== filter || yourTurn(p)) && <StateMark p={p} />}
                     <span className="qr-go">
                       <Icon n="next" />
                     </span>

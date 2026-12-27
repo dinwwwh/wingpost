@@ -164,10 +164,10 @@ const onChannels = (inst: Instance, ids: string[]) =>
       .where(inArray(postTargets.channelId, ids)),
   )
 
-/** Posts with every word of `q` in what they say on any channel, thread and first comment included, or in their labels. */
+/** Posts with every word of `q` in what they say on any channel, thread and first comment included, or in their labels or note. */
 const saying = (q: string | undefined) =>
   q?.trim()
-    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, ${posts.labels}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})), ${q})`
+    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, ${posts.labels}, ${posts.note}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})), ${q})`
     : undefined
 
 export function list(

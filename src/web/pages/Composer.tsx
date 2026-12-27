@@ -435,7 +435,7 @@ function Editor({
   })
   const offered = options.filter((x) => x.can && !x.on)
   const rare = offered.filter((x) => !COMMON.includes(x.id))
-  const hidden = more || rare.length < 2 ? [] : rare
+  const hidden = more ? [] : rare
   function showMore() {
     setMore(true)
     setTurned(`add-${rare[0].id}`)
@@ -530,6 +530,7 @@ function Editor({
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
     labels: labelsIn(o.labels ?? ''),
+    note: story ? null : o.note,
     repost: can('repost') ? o.repost : null,
     repeat,
     media: sentFiles.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
@@ -563,6 +564,7 @@ function Editor({
   })
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
+  const byHand = dueC.filter((c) => c.byHand)
   const twin = blank(now) || !sel.length ? null : check.data?.twin
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
@@ -1050,6 +1052,10 @@ function Editor({
                       ? 'is in your drafts'
                       : `${twin.status === 'published' ? 'went out' : 'is scheduled for'} ${whenInText(twin.at!, tz)}`
                   } on ${names(selC.filter((c) => twin.on.includes(c.id)))}.`}
+                {!readOnly &&
+                  !state.notified &&
+                  byHand.length > 0 &&
+                  ` Turn on notifications in Settings › General, or nothing tells you when to post on ${names(byHand)}.`}
               </strong>
             </p>
             {!readOnly &&

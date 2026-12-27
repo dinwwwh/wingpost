@@ -158,6 +158,13 @@ export const saveInput = z.object({
   background: z.enum(BACKGROUND_NAMES).nullable().optional(),
   /** Your own, to find and compare posts by. Left out: as they were. */
   labels: labels.optional(),
+  /** For the person only: never sent. Left out: as it was. */
+  note: words
+    .trim()
+    .max(1000, 'A note takes at most 1,000 characters.')
+    .transform((s) => s || null)
+    .nullable()
+    .optional(),
   /** Reposted this many hours after it is out, on X, Threads, Bluesky and Mastodon. Null: not. Left out: as it was. */
   repost: z.literal(REPOSTS).nullable().optional(),
   /** Goes out again and again, this long apart. Null: once. Left out: as it was. */
@@ -210,6 +217,7 @@ export const OPTIONS = [
   'topic',
   'background',
   'labels',
+  'note',
   'repost',
   'repeat',
 ] as const
