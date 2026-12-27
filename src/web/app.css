@@ -2669,7 +2669,9 @@ button.mday-more:hover {
   [aria-current] *,
   [aria-pressed='true'],
   [aria-pressed='true'] * {
-    color: SelectedItemText;
+    /* Chrome puts a plate of the page's colour behind words, which hides them here. */
+    forced-color-adjust: none;
+    color: SelectedItemText !important;
   }
   .e-nav .nav,
   .ctab {

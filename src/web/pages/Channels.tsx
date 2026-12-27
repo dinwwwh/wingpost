@@ -113,7 +113,7 @@ export function ChannelsPanel() {
           </div>
         ))}
         {canFull && (
-          <button type="button" className="btn sm ghost chan-add" onClick={() => setAdding(true)}>
+          <button type="button" className="ghost chan-add" onClick={() => setAdding(true)}>
             <Icon n="plus" /> Add account
           </button>
         )}
@@ -438,7 +438,7 @@ function Detail({
           <div className="cd-acts">
             <Guide c={c} />
             {link && (
-              <a className="btn sm ghost" href={link.href} target="_blank" rel="noreferrer">
+              <a className="ghost" href={link.href} target="_blank" rel="noreferrer">
                 {link.label} <Icon n="ext" />
               </a>
             )}
@@ -700,7 +700,7 @@ function Remove({ c }: { c: Channel }) {
             >
               Remove {c.name}
             </button>
-            <button type="button" className="btn sm ghost" onClick={() => setOpen(false)}>
+            <button type="button" className="ghost" onClick={() => setOpen(false)}>
               Cancel
             </button>
           </div>

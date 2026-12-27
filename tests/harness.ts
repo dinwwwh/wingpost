@@ -11,6 +11,9 @@ import type { Page } from 'playwright'
 export { listFiles } from '../src/core/files'
 import type { Scope } from '../src/core/scopes'
 
+// Bun gives the tests this zone; the server and the browser would take the computer's own.
+process.env.TZ ??= 'UTC'
+
 const ROOT = resolve(import.meta.dir, '..')
 /** Run against a compiled binary with WINGPOST_BIN=dist/wingpost, else the source. */
 export const BIN = process.env.WINGPOST_BIN
