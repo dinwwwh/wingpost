@@ -14,6 +14,7 @@ import { drafted } from './drafted'
 import * as groups from './groups'
 import * as inbox from './inbox'
 import * as labels from './labels'
+import { asSaved } from './many-posts'
 import * as media from './media'
 import * as music from './music'
 import * as postList from './post-list'
@@ -367,7 +368,11 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
   }
   const made = !input.id && posts.byKey(inst, input.key)
   const p = made ? postList.get(inst, made.id) : posts.save(inst, actor, input)
-  const r = slim(p)
+  const notes = notesOf(p)
+  // The composer says so as the person types: here too, while the assistant can still correct it.
+  const wrong =
+    p.status === 'draft' ? rules.problems(inst, { ...asSaved(p), action: 'schedule' }) : []
+  if (wrong.length) notes.push(`This draft cannot go out as it is: ${wrong.join(' ')}`)
   // Assistants make links up.
   const dead = await deadLink(inst, [
     p.text,
@@ -375,15 +380,9 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
     p.firstComment,
     ...Object.values(p.overrides),
   ])
-  return dead
-    ? {
-        ...r,
-        notes: [
-          ...notesOf(p),
-          `There is no page at ${dead}. Correct the link, unless the page is still to come.`,
-        ],
-      }
-    : r
+  if (dead)
+    notes.push(`There is no page at ${dead}. Correct the link, unless the page is still to come.`)
+  return { ...slim(p), ...filled({ notes }) }
 }
 
 /** A post set to go out, saying so when the queue is paused: it waits until resumed. */
