@@ -212,6 +212,10 @@ describe('new articles from a blog', () => {
     const [p] = await posts()
     expect(p).toMatchObject({ status: 'scheduled', labels: ['Blog'] })
     expect(new Date(p.scheduledAt).toISOString()).toContain('T15:00')
+    // A window open since before labels does not take them off.
+    const [{ id }] = await c.ok('feeds.list')
+    await c.ok('feeds.change', { id, channels: ['x'], become: 'draft', text: '{title} {link}' })
+    expect(await c.ok('feeds.list')).toMatchObject([{ become: 'draft', labels: ['Blog'] }])
     await c.ok('channels.setPostingTimes', { id: 'x', times: [] })
     await page.close()
   })

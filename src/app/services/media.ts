@@ -398,6 +398,32 @@ export function finish(
   return now
 }
 
+type Add = (file: Response) => Promise<unknown>
+const links = new WeakMap<Instance, Map<string, Add>>()
+/** An address that takes one file, for an hour: an assistant cannot put a video in its words. */
+export function linkFor(inst: Instance, add: Add) {
+  const all = links.get(inst) ?? new Map<string, Add>()
+  links.set(inst, all)
+  const key = newToken()
+  all.set(key, add)
+  setTimeout(() => all.delete(key), 3600_000).unref()
+  return inst.url(`api/upload/${key}`)
+}
+/** Adds the file sent to such an address. One that is refused can be sent again. */
+export async function sentTo(inst: Instance, key: string, file: Response) {
+  const all = links.get(inst)
+  const add = all?.get(key)
+  if (!all || !add)
+    throw new UserError('This upload link was used, or is over an hour old. Ask for a new one.')
+  all.delete(key)
+  try {
+    return await add(file)
+  } catch (e) {
+    all.set(key, add)
+    throw e
+  }
+}
+
 /**
  * True when the file itself says it was made with AI, as ChatGPT, Gemini, Firefly and others write
  * into theirs (IPTC's "digital source type", in its XMP or its Content Credentials). One only

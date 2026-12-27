@@ -952,7 +952,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'upload_media',
-    desc: 'Add an image or video to the library',
+    desc: 'Add an image or video to the library. By a public link to it, as base64, or, for a file you have yourself, with neither: you get a link to send it to',
     scope: 'draft',
     hints: { openWorld: true },
     input: z.strictObject({
@@ -960,8 +960,8 @@ const ALL: Tool[] = [
       data_base64: z
         .string()
         .optional()
-        .describe('The file, base64-encoded (up to about 14 MB). Or pass url'),
-      url: z.string().url().optional().describe('A public link to the file. Or pass data_base64'),
+        .describe('The file, base64-encoded: a small one, 14 MB at most'),
+      url: z.string().url().optional().describe('A public link to the file'),
       alt: z
         .string()
         .optional()
@@ -975,25 +975,30 @@ const ALL: Tool[] = [
         .describe('Of a video. X, Bluesky, Facebook and LinkedIn (English only) show them'),
     }),
     run: async (inst, a, actor, stopped) => {
-      if (!a.data_base64 === !a.url) throw new UserError('Send either data_base64 or url')
+      if (a.data_base64 && a.url) throw new UserError('Send either data_base64 or url')
       // Wrong ones are said before the video is added.
       if (a.subtitles) asSrt(a.subtitles.text)
       // Agents often send a data URL: its "data:image/png;base64," start is not the file.
       const b64 = (a.data_base64 || undefined)?.replace(/^data:[^,]*,/, '').replace(/\s+/g, '')
       if (b64 !== undefined && !/^[A-Za-z0-9+/_-]*={0,2}$/.test(b64))
         throw new UserError('data_base64 is not base64. Encode the file, or pass url')
-      const data =
-        b64 !== undefined
-          ? new Response(Buffer.from(b64, 'base64'))
-          : await media.openLink(inst, a.url)
-      // upload() reads the type from the bytes.
-      const m = await media.upload(inst, actor, data, a.name, a.alt ?? '', () => {
-        const why = stopped()
-        return why && `${why} The file was not added.`
-      })
-      const { language: lang, text } = a.subtitles ?? {}
-      if (lang) media.setSubtitles(inst, actor, m.id, { lang, text })
-      return { id: m.id, name: m.name, kind: m.kind, size: m.size }
+      const add = async (data: Response) => {
+        // upload() reads the type from the bytes.
+        const m = await media.upload(inst, actor, data, a.name, a.alt ?? '', () => {
+          const why = stopped()
+          return why && `${why} The file was not added.`
+        })
+        const { language: lang, text } = a.subtitles ?? {}
+        if (lang) media.setSubtitles(inst, actor, m.id, { lang, text })
+        return { id: m.id, name: m.name, kind: m.kind, size: m.size }
+      }
+      if (b64 !== undefined) return add(new Response(Buffer.from(b64, 'base64')))
+      if (a.url) return add(await media.openLink(inst, a.url))
+      const link = media.linkFor(inst, add)
+      return {
+        send_to: link,
+        how: `Send the file itself there within an hour: curl -T <file> "${link}". The answer has its id`,
+      }
     },
   },
   {
