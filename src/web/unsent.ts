@@ -28,6 +28,7 @@ export type Options = {
   fc: string | null
   poll: Poll | null
   story: boolean
+  storyToo: boolean
   carousel: boolean
   /** Usernames as typed: "@anna, ben". */
   collabs: string | null
@@ -121,6 +122,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   fc: o.fc?.trim() ? o.fc : null,
   poll: o.poll ? pollSent(o.poll) : null,
   story: !!o.story,
+  storyToo: !!o.storyToo,
   carousel: !!o.carousel,
   collabs: withAt(usernames(o.collabs ?? '')) || null,
   tags: withAt(usernames(o.tags ?? '')) || null,
@@ -158,7 +160,12 @@ export function readUnsent(post: Post | null): Unsent | null {
     // Changed since only in other ways (moved on the calendar, retried, labelled): the words still
     // hold. Labels not changed here are those it has now.
     const now = asSaved(post)
-    const rest = (x: Unsent) => JSON.stringify({ ...x, labels: undefined })
+    // Kept by an older version, it may lack a newer option: that is off.
+    const rest = ({ text, thread, ov, media, channels, ...x }: Unsent) =>
+      JSON.stringify(
+        { text, thread, ov, media, channels, ...tidy(x), labels: null },
+        (_, v) => v ?? undefined,
+      )
     if (rest(u.saved) === rest(now))
       return u.labels === u.saved.labels ? { ...u, labels: now.labels } : u
     localStorage.removeItem(unsentKey(post)) // its words were changed since: as saved, they win

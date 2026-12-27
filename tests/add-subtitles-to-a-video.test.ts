@@ -77,6 +77,8 @@ describe('subtitles', () => {
     await page.locator('.mtile', { hasText: 'oven.mp4' }).click()
     const side = page.locator('.med-side')
     const add = async (name: string, text: string) => {
+      // One at a time: the last one is done once its button can be pressed again.
+      await see(side.getByRole('button', { name: 'Add an .srt or .vtt file', disabled: false }))
       await side.getByLabel('Subtitle file').setInputFiles({
         name,
         mimeType: 'text/plain',

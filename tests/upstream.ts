@@ -528,6 +528,8 @@ export function startUpstream() {
             : json({ canUpload: true, remainingDailyVideos: 25 })
         }
         if (p.endsWith('uploadVideo')) {
+          if (req.method !== 'POST' || !ct.startsWith('video/') || body === '<0 bytes>')
+            return json({ error: 'InvalidRequest', message: 'No video' }, 400)
           if (
             !may('did:web:pds.example', 'com.atproto.repo.uploadBlob') ||
             !u.searchParams.get('did')

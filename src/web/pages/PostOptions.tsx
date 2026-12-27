@@ -71,6 +71,12 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       only: stories,
     },
     {
+      id: 'storyToo',
+      name: 'Also as a story',
+      can: !story && stories.some((c) => got(c).length > 0),
+      fresh: true,
+    },
+    {
       id: 'carousel',
       name: 'Carousel on LinkedIn',
       can: !story && !!swipes,
@@ -227,6 +233,13 @@ export function PostOptions({
           <p className="muted small">
             Shows for 24 hours on Instagram and Facebook. Several photos or videos go out one after
             another.
+          </p>
+        )
+      case 'storyToo':
+        return (
+          <p className="muted small">
+            Once the post is out, its first photo or video follows as a story for 24 hours on{' '}
+            {names(channels.filter((c) => c.story))}. The story is a post of its own in the Queue.
           </p>
         )
       case 'carousel':

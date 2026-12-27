@@ -53,6 +53,7 @@ export function auditPost(
     'post.takedown.retry': `Tried again to take down the post ${what}`,
     'post.takedown.hand': `Said the post ${what} was taken down by hand`,
     'post.repeat': `Scheduled ${what} again for ${when(inst, p.scheduledAt)}`,
+    'post.story': `Sending ${what} as a story too`,
     'post.move': `Moved ${what} to ${when(inst, p.scheduledAt)}`,
     'post.retry': `Retried ${what}`,
     'post.share': `Shared the preview of ${what}`,

@@ -95,6 +95,8 @@ export const saveInput = z.object({
   firstComment: words.max(10000).nullable().optional(),
   /** Shows its photos and videos, one after another, for 24 hours. The text is a note, not sent. Left out: as it was. */
   story: z.boolean().optional(),
+  /** Once it is out, its first photo or video goes out as a story too. Left out: as it was. */
+  storyToo: z.boolean().optional(),
   /** Several photos go out as one carousel, where the platform has it (LinkedIn). Left out: as it was. */
   carousel: z.boolean().optional(),
   /** Answers to vote on, and for how many days. Null: none. Left out: as it was. */
@@ -187,6 +189,7 @@ export type SaveInput = z.infer<typeof saveInput>
 /** What a save may leave out: it stays as it was, and a new post has none of it. */
 export const OPTIONS = [
   'noThread',
+  'storyToo',
   'carousel',
   'poll',
   'ai',
@@ -515,8 +518,47 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     out.push(
       `${new Intl.ListFormat('en').format(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
     )
+  // Known now, not once the post is out and its story fails.
+  if (!input.story && (input.storyToo ?? was?.storyToo)) {
+    // On the channels the post is out on already too: the story comes once it is out on all.
+    const story = storyOf(inst, input.channels, {
+      ...input,
+      noThread: input.noThread ?? was?.noThread,
+    })
+    const { ai = was?.ai, tags = was?.tags, action } = input
+    if (story.channels.length)
+      out.push(
+        ...problems(inst, { ...story, text: '', story: true, ai, tags, action })
+          // What is wrong with the channel is said already.
+          .filter((x) => !out.includes(x))
+          .map((x) => `As a story: ${x}`),
+      )
+    else if (due.some((id) => gets(id).p.story))
+      out.push('To go out as a story too, the post needs a photo or video.')
+  }
   // Two files of one name, or two equal answers, can have the same thing wrong.
   return [...new Set(out)]
+}
+
+/** The story a post makes on these channels: the first photo or video each one gets, where it has stories. */
+export function storyOf<T extends { id: string; part?: number; skip?: string[] }>(
+  inst: Instance,
+  on: string[],
+  post: { thread?: string[]; noThread?: string[]; media?: T[] },
+) {
+  const firsts = new Map<string, string>()
+  for (const id of on) {
+    const r = channels.find(inst, id)
+    const first = r && platform(r.platform).story && onChannel(id, post, post.media ?? []).files[0]
+    if (first) firsts.set(id, first.id)
+  }
+  const ids = [...firsts.keys()]
+  return {
+    channels: ids,
+    media: (post.media ?? [])
+      .filter((m) => ids.some((id) => firsts.get(id) === m.id))
+      .map((m) => ({ ...m, part: 0, skip: ids.filter((id) => firsts.get(id) !== m.id) })),
+  }
 }
 
 export function mediaRows(inst: Instance, refs: { id: string }[]) {

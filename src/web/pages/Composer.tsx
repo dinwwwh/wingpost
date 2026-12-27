@@ -509,6 +509,7 @@ function Editor({
     noThread: o.noThread,
     firstComment: fc,
     story,
+    storyToo: o.storyToo && can('storyToo'),
     carousel: o.carousel,
     poll: sent.poll,
     ai: o.ai,
