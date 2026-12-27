@@ -90,6 +90,7 @@ import { NoPage, Preview } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
 import { SharePreview } from './Shared'
+import { TextPicture } from './TextPicture'
 
 const ring = (r: number | null) =>
   r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
@@ -607,6 +608,16 @@ function Editor({
   const crowded = dueC.filter((c) =>
     roomy.some((m, i) => m.skip?.includes(c.id) && !shown[i].skip?.includes(c.id)),
   )
+  // Channels that take no post without a photo, and get none.
+  const bare = blank(now)
+    ? []
+    : dueC.filter(
+        (c) =>
+          (story || c.media.needed) &&
+          c.media.maxImages > 0 &&
+          !shown.some((m) => !m.part && !m.skip?.includes(c.id)),
+      )
+  const [drawing, setDrawing] = React.useState(false)
   const clear = media.filter((m) => problems.some((p) => p.startsWith(`${m.name} ${SEE_THROUGH}`)))
   const [whitening, whiten] = useOneAtATime()
   const twin = blank(now) || !sel.length ? null : check.data?.twin
@@ -1512,6 +1523,25 @@ function Editor({
                 </button>
               </div>
             ))}
+          {bare.length > 0 && !readOnly && (
+            <div>
+              <button type="button" className="btn sm" onClick={() => setDrawing(true)}>
+                Make a picture of the text{!story && ` for ${names(bare)}`}
+              </button>
+            </div>
+          )}
+          {drawing && (
+            <TextPicture
+              text={bare.map((c) => ov[c.id]).find(Boolean) ?? text}
+              story={story}
+              onDone={(made) => {
+                // The rest have the words themselves.
+                const skip = story ? [] : sel.filter((id) => !bare.some((c) => c.id === id))
+                setMedia((all) => [...all, { ...made, skip }])
+              }}
+              onClose={() => setDrawing(false)}
+            />
+          )}
           {crowded.length > 0 && !readOnly && (
             <div>
               <button

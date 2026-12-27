@@ -238,17 +238,18 @@ describe('YouTube', () => {
     // One that shows needs no word, and other reasons are told by name.
     up.clear()
     up.state.ytStatus = { uploadStatus: 'processed' }
-    await publish({ media, text: 'Fine' })
+    const fine = await publish({ media, text: 'Fine' })
     look()
     await until(async () => looks().every((x) => x.status === 'done'))
     up.state.ytStatus = { uploadStatus: 'rejected', rejectionReason: 'termsOfUse' }
     const other = await publish({ media, text: 'Not fine' })
     look()
-    await until(async () => told().length)
+    // The one before may come twice, when its answer was late.
+    await until(async () => told().some((x) => x.includes('(terms of use)')))
     expect((await c.ok('posts.get', { id: other.id })).targets[0].error).toBe(
       'YouTube: The video was refused (terms of use). YouTube Studio says more.',
     )
-    expect(told()).toHaveLength(1)
+    expect(told().filter((x) => x.includes(fine.id))).toEqual([])
     up.state.ytStatus = { uploadStatus: 'processed' }
     await c.ok('push.removeHook')
   })

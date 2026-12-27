@@ -329,6 +329,10 @@ a.ghost {
   gap: 14px;
   min-height: 260px;
 }
+/* On a low screen too, a choice of shapes keeps its height. */
+.gd-body > .seg {
+  flex: none;
+}
 .gd-t {
   font-family: var(--serif);
   font-weight: 400;
@@ -1637,11 +1641,14 @@ select.input:disabled {
   display: flex;
   justify-content: center;
 }
-.crop img {
+.crop img,
+.crop canvas {
   /* As high as fits, in its shape (--shape), and never wider than the dialog. */
   width: min(100%, min(46vh, 420px) * var(--shape));
   aspect-ratio: var(--shape);
   object-fit: cover;
+}
+.crop img {
   cursor: grab;
   touch-action: none;
 }
@@ -3347,6 +3354,10 @@ input[type='search'],
 .swatches button[aria-pressed='true'] {
   outline: 2px solid var(--ac);
   outline-offset: 2px;
+}
+/* On a phone the composer's buttons stay on top of the preview, also of a story's head. */
+.cm-prev {
+  isolation: isolate;
 }
 /* What was pressed is on its way. */
 .waiting {
