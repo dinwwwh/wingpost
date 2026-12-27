@@ -11,7 +11,14 @@ import { hasWords } from './words'
 
 /** The typed query builder every store and handler uses. */
 export type DB = BunSQLiteDatabase
-export const orm = (sqlite: Database): DB => drizzle({ client: sqlite, casing: 'snake_case' })
+export function orm(sqlite: Database): DB {
+  const db = drizzle({ client: sqlite, casing: 'snake_case' })
+  const transaction = db.transaction.bind(db)
+  // Each takes its turn to write as it begins. One that reads first fails at once if a command
+  // (such as the one that makes a sign-in code) wrote since: SQLite waits only at the start.
+  db.transaction = (work, config) => transaction(work, { behavior: 'immediate', ...config })
+  return db
+}
 
 export type Migration = { id: string; up: string | ((db: Database) => void) }
 

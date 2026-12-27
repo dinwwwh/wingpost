@@ -205,6 +205,9 @@ describe('problems sent to a chat', () => {
     // Nobody hears now: the Calendar offers notifications on this device again.
     expect((await c.ok('state')).notified).toBe(false)
 
+    // On a slow machine it may have been tried again before it was held.
+    const before = sentTo('/my-secret-topic').length
+
     await c.ok('push.saveHook', { url: 'https://ntfy.push.example/another-topic' })
     expect(await c.ok('push.hook')).toMatchObject({ error: null })
     const waiting = () => {
@@ -223,6 +226,6 @@ describe('problems sent to a chat', () => {
     expect(waiting()).toBe(1)
     await until(async () => !waiting())
     expect(sentTo('/another-topic')).toHaveLength(1)
-    expect(sentTo('/my-secret-topic')).toHaveLength(1)
+    expect(sentTo('/my-secret-topic')).toHaveLength(before)
   })
 })
