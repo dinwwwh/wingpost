@@ -34,6 +34,7 @@ import {
   api,
   canPost,
   clock,
+  dayInText,
   dayLabel,
   names,
   newKey,
@@ -455,7 +456,12 @@ export function Queue() {
                         {/* What the first words do not show. */}
                         {p.story && <span>Story</span>}
                         {p.poll && <span>Poll</span>}
-                        {p.repeat && <span>{repeatText(p.repeat)}</span>}
+                        {p.repeat && (
+                          <span>
+                            {repeatText(p.repeat)}
+                            {p.repeatUntil && ` until ${dayInText(p.repeatUntil, tz)}`}
+                          </span>
+                        )}
                         {!p.story && parted(p) > 1 && <span>Thread of {parted(p)}</span>}
                         {p.media.length > 0 && <span>{mediaLabel(p.media)}</span>}
                         {p.labels.map((l) => (

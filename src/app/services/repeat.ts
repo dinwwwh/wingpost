@@ -4,7 +4,7 @@ import { newId } from '../../core/auth/tokens'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { postMedia, posts, postTargets } from '../schema'
-import { nextRepeat } from '../time'
+import { nextRepeat, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { get, must, type PostRow } from './post-list'
@@ -70,18 +70,21 @@ export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
   auditPost(inst, null, 'post.story', get(inst, postId))
 }
 
-/** When a post that repeats goes out again on these channels: its next time still to come. */
+/** When a post that repeats goes out again on these channels: its next time still to come, if any. */
 function againAt(inst: Instance, p: PostRow, on: string[]) {
   const t = inst.now()
   if (p.repeat !== 'queue')
-    return p.repeat && nextRepeat(p.repeatFrom ?? p.scheduledAt ?? t, p.repeat, tz(inst), t)
-  const soonest = shift(t, 7 * 24 * 3600_000)
+    return (
+      p.repeat &&
+      nextRepeat(p.repeatFrom ?? p.scheduledAt ?? t, p.repeat, tz(inst), t, p.repeatUntil)
+    )
+  let at = shift(t, 7 * 24 * 3600_000)
   try {
-    return nextSlot(inst, on, p.labels, soonest)
+    at = nextSlot(inst, on, p.labels, at)
   } catch {
     // No posting time is free for months: it goes out all the same.
-    return soonest
   }
+  return p.repeatUntil && zoned(at, tz(inst)).date > p.repeatUntil ? null : at
 }
 
 /** The channels of a post that are still here. */
@@ -122,7 +125,12 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
   const t = inst.now()
   const on = targetsOf(inst, id)
   const at = due ?? againAt(inst, { ...p, repeat }, idsOf(on))
-  if (!at || !on.length) return
+  if (!on.length) return
+  if (!at) {
+    // Its last day came: it was out for the last time.
+    inst.db.update(posts).set({ repeat: null, repeatUntil: null }).where(eq(posts.id, id)).run()
+    return
+  }
   const files = inst.db.select().from(postMedia).where(eq(postMedia.postId, id)).all()
   const postId = newId()
   inst.db.transaction((tx) => {
@@ -158,7 +166,10 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
         .values(files.map((m) => ({ ...m, postId })))
         .run()
     // A change saved in a composer opened before is refused: it would make this one repeat too.
-    tx.update(posts).set({ repeat: null, updatedAt: t }).where(eq(posts.id, id)).run()
+    tx.update(posts)
+      .set({ repeat: null, repeatUntil: null, updatedAt: t })
+      .where(eq(posts.id, id))
+      .run()
     queuePublish(inst, postId, at)
   })
   auditPost(inst, null, 'post.repeat', get(inst, postId))

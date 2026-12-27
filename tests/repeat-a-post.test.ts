@@ -406,6 +406,8 @@ describe('a post that repeats', () => {
     expect(draft.repeat).toBe('month')
     const { id } = draft
     expect(await tool('update_post', { id, text: 'Hello' })).toMatchObject({ repeat: 'month' })
+    const last = { repeat_until: '2027-06-30' }
+    expect(await tool('update_post', { id, ...last })).toMatchObject({ repeat: 'month', ...last })
     expect((await tool('update_post', { id, repeat: null })).repeat).toBeUndefined()
   })
 
@@ -476,6 +478,66 @@ describe('a post that repeats', () => {
     await gone(dialog)
     await page.goto(s.base + 'queue')
     await see(page.locator('.qrow', { hasText: 'Always true' }), 'Back into the queue')
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('stops by itself after its last day', async () => {
+    const save = (more: object) =>
+      c.ok('posts.save', { channels: ['bluesky'], text: 'Sale', action: 'now', ...more })
+    const inDays = (n: number) => dayIn(ZONE, Date.now() + n * DAY)
+    const p = await save({ repeat: 'day', repeatUntil: inDays(1) })
+    await waitForPost(c, p.id, 'published')
+    const [next, ...more] = await waiting()
+    expect(more).toEqual([])
+    expect(next).toMatchObject({ repeat: 'day', repeatUntil: inDays(1) })
+    // No free posting time is lost to days it does not go out on, and the calendar shows none.
+    const later = await c.ok('posts.calendar', {
+      from: new Date(),
+      to: new Date(Date.now() + 9 * DAY),
+    })
+    expect(later.filter((x: any) => x.again)).toEqual([])
+    comeDue(next.id)
+    const last = await waitForPost(c, next.id, 'published')
+    expect(last).toMatchObject({ repeat: null, repeatUntil: null })
+    expect(await waiting()).toEqual([])
+
+    // Back into the queue: never past its last day either.
+    const q = await save({ repeat: 'queue', repeatUntil: inDays(5) })
+    await waitForPost(c, q.id, 'published')
+    expect(await waiting()).toEqual([])
+    const longer = await save({ repeat: 'queue', repeatUntil: inDays(12) })
+    await waitForPost(c, longer.id, 'published')
+    expect(await waiting()).toMatchObject([{ repeat: 'queue', repeatUntil: inDays(12) }])
+    expect(await save({ repeat: 'day', repeatUntil: '2027-02-30' }).catch(String)).toContain(
+      'The last day to repeat on must be a real date',
+    )
+  })
+
+  test('its last day is set in the composer and shown in the queue', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Desk')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Winter sale')
+    const day = dayIn(ZONE, Date.now() + 3 * DAY)
+    await dialog.getByLabel('Date').fill(day)
+    await dialog.getByLabel('Time', { exact: true }).fill('09:15')
+    expect(await dialog.getByLabel('Last day').count()).toBe(0)
+    await dialog.getByLabel('Repeat').selectOption('Every day')
+    await see(dialog.getByText(/^Goes out again .+ until you delete it or set Repeat to Never\./))
+    await dialog.getByLabel('Last day').fill(day)
+    await see(dialog.getByText('Goes out once: the next time is after its last day.'))
+    await dialog.getByLabel('Last day').fill(addDays(day, 4))
+    await see(dialog.getByText(/^Goes out again .+, and so on, until \w+, \w+ \d+(, \d+)?\./))
+    await dialog.getByLabel('Last day').scrollIntoViewIfNeeded()
+    await shot(page, 'repeat-until')
+    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await gone(dialog)
+    await page.goto(s.base + 'queue')
+    await see(page.locator('.qrow', { hasText: 'Winter sale' }), /Every day until \w+, \w+ \d+/)
+    await shot(page, 'repeat-until-queue')
+    expect(await waiting()).toMatchObject([{ repeat: 'day', repeatUntil: addDays(day, 4) }])
     await page.close()
     expect(errors).toEqual([])
   })

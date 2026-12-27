@@ -17,6 +17,7 @@ import {
   canChangePost,
   canPost,
   countFor,
+  dayInText,
   errMsg,
   filesPerPart,
   forYou,
@@ -227,7 +228,7 @@ function Editor({
   const set = (change: Partial<Options>) => setO((o) => ({ ...o, ...change }))
   const sent = tidy(o)
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
-  const { story, repeat } = o
+  const { story, repeat, repeatUntil } = o
   React.useEffect(() => {
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
     if (init.quote) document.querySelector<HTMLTextAreaElement>('#cm-text')?.setSelectionRange(0, 0)
@@ -518,7 +519,7 @@ function Editor({
   const here = when && timeHere(when, tz)
   // One tried again keeps to its usual time, unless it is given another.
   const usual = (when === post?.scheduledAt && post?.repeatFrom) || when
-  const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual) : null
+  const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual, repeatUntil) : null
   const echo = selC.filter((c) => c.look === 'x' || c.look === 'facebook')
   const untimed = !!post && !post.scheduledAt && date === first[0] && time === first[1]
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
@@ -551,6 +552,7 @@ function Editor({
     note: story ? null : o.note,
     repost: can('repost') ? o.repost : null,
     repeat,
+    repeatUntil: repeat && repeatUntil,
     media: sentFiles.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
@@ -1428,13 +1430,30 @@ function Editor({
                       ))}
                     </select>
                   </label>
+                  {repeat && (
+                    <label className="field">
+                      <span className="flabel">Last day (optional)</span>
+                      <input
+                        className="input"
+                        type="date"
+                        min={date}
+                        value={repeatUntil ?? ''}
+                        onChange={(e) => set({ repeatUntil: e.target.value || null })}
+                      />
+                    </label>
+                  )}
                 </div>
-                {(again || repeat === 'queue') && (
+                {repeat && (
                   <p className="muted small">
                     {again
-                      ? `Goes out again ${whenInText(again, tz)}, and so on,`
-                      : 'Once it is out, it goes back into the queue, for the next free posting time a week later or more,'}{' '}
-                    until you delete it or set Repeat to Never.{' '}
+                      ? `Goes out again ${whenInText(again, tz)}, and so on, `
+                      : repeat === 'queue'
+                        ? 'Once it is out, it goes back into the queue, for the next free posting time a week later or more, '
+                        : usual && 'Goes out once: the next time is after its last day. '}
+                    {(again || repeat === 'queue') &&
+                      (repeatUntil
+                        ? `until ${dayInText(repeatUntil, tz)}. `
+                        : 'until you delete it or set Repeat to Never. ')}
                     {echo.length > 0 && `${names(echo)} may refuse the same words twice.`}
                   </p>
                 )}

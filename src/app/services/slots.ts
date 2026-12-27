@@ -29,7 +29,12 @@ const DAYS_AHEAD = 120
 /** The later times of a post that repeats, from `from` (not before now) until `to`: 120 at most. */
 export function laterTimes(
   inst: Instance,
-  p: { scheduledAt: Date | null; repeat: Repeat | null; repeatFrom: Date | null },
+  p: {
+    scheduledAt: Date | null
+    repeat: Repeat | null
+    repeatFrom: Date | null
+    repeatUntil: string | null
+  },
   from: Date,
   to: Date,
 ) {
@@ -38,7 +43,7 @@ export function laterTimes(
   const times: Date[] = []
   let at = p.repeatFrom ?? p.scheduledAt
   while (at && p.repeat && times.length < DAYS_AHEAD) {
-    at = nextRepeat(at, p.repeat, zone, at > start ? at : start)
+    at = nextRepeat(at, p.repeat, zone, at > start ? at : start, p.repeatUntil)
     if (!at || at >= to) break
     times.push(at)
   }
@@ -68,6 +73,7 @@ function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> 
       scheduledAt: posts.scheduledAt,
       repeat: posts.repeat,
       repeatFrom: posts.repeatFrom,
+      repeatUntil: posts.repeatUntil,
     })
     .from(posts)
     .innerJoin(postTargets, eq(postTargets.postId, posts.id))

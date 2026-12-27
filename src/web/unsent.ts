@@ -57,6 +57,7 @@ export type Options = {
   brands: string | null
   /** Null: goes out once. */
   repeat: Repeat | null
+  repeatUntil: string | null
 }
 
 // Unsent words survive closing the composer by accident (Escape, a tap outside, a reload): a new
@@ -148,6 +149,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   paid: !!o.paid,
   brands: (o.paid && withAt(usernames(o.brands ?? ''))) || null,
   repeat: o.repeat ?? null,
+  repeatUntil: o.repeatUntil ?? null,
 })
 
 export const asSaved = (post: Post): Unsent => ({

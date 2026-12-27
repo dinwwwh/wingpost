@@ -110,6 +110,8 @@ export const posts = sqliteTable(
     sharedAt: integer({ mode: 'timestamp_ms' }),
     /** Goes out again: once it is out, a copy due at the next time takes this over. */
     repeat: text({ enum: REPEATS }),
+    /** The last day it may, such as 2026-12-31. Null: until the person stops it. */
+    repeatUntil: text(),
     /** The time its repeats keep to, when it goes out at another: published at once, or tried again. */
     repeatFrom: integer({ mode: 'timestamp_ms' }),
     scheduledAt: integer({ mode: 'timestamp_ms' }),
