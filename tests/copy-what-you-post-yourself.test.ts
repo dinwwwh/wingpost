@@ -1,0 +1,350 @@
+// What you post on one channel in its own app goes to your other channels too.
+import { beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+
+import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  connectInstagram,
+  connectMastodon,
+  connectThreads,
+  mp4,
+  PNG,
+  serverDb,
+  signIn,
+  until,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+beforeAll(async () => {
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await connectMastodon(c)
+  await connectThreads(c)
+  await connectInstagram(c)
+  await c.ok('settings.finishSetup')
+  up.state.feeds['/one.png'] = Buffer.from(PNG)
+  up.state.feeds['/clip.mp4'] = Buffer.from(mp4(3))
+})
+beforeEach(async () => {
+  for (const f of await c.ok('feeds.list')) await c.ok('feeds.remove', { id: f.id })
+  const left = await c.ok('posts.list', { status: ['draft', 'scheduled', 'failed'] })
+  for (const p of left) await c.ok('posts.remove', { id: p.id })
+  up.state.listed = {}
+  up.clear()
+})
+const drafts = (): Promise<any[]> => c.ok('posts.list', { status: ['draft'] })
+const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+
+/** The 30 minutes until the next look are over; waits until it is done. */
+async function look() {
+  const db = serverDb(s)
+  try {
+    db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'")
+    const next = db.query(
+      "SELECT 1 FROM jobs WHERE kind = 'feeds' AND status = 'pending' AND run_at > ?",
+    )
+    await until(async () => !!next.get(Date.now()))
+  } finally {
+    db.close()
+  }
+}
+const copy = (from: string, channels: string[], become = 'draft') =>
+  c.ok('feeds.add', { from, channels, become, text: '{title}' })
+
+const onBluesky = (...posts: { key: string; min?: number; record: object }[]) => {
+  up.state.listed['/xrpc/app.bsky.feed.getAuthorFeed'] = {
+    feed: posts.map(({ key, min = 5, record }) => ({
+      post: {
+        uri: `at://did:plc:me/app.bsky.feed.post/${key}`,
+        author: { handle: 'me.bsky.social' },
+        record: { createdAt: ago(min), ...record },
+        indexedAt: ago(min),
+      },
+    })),
+  }
+}
+const onInstagram = (...posts: { id: string; caption: string; media_type: string }[]) => {
+  up.state.listed['/v26.0/88/media'] = {
+    data: posts.map((x) => ({
+      permalink: `https://www.instagram.com/p/${x.id}/`,
+      timestamp: ago(5),
+      ...x,
+    })),
+  }
+}
+
+describe('what you post on a channel yourself', () => {
+  test('a new post on Bluesky becomes a draft for the others, with its photo and link', async () => {
+    const old = { key: 'old', record: { text: 'From yesterday' } }
+    onBluesky(old)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'full', 'Notebook')
+    await page.goto(`${s.base}settings/general`)
+    await page.getByRole('button', { name: 'Add a source' }).click()
+    await page.getByLabel('From').selectOption({ label: 'What I post on Bluesky myself' })
+    // It goes to other channels only, as it is.
+    expect(await page.getByRole('checkbox', { name: 'Bluesky' }).count()).toBe(0)
+    expect(await page.getByLabel('Text of each post').count()).toBe(0)
+    await page.getByRole('checkbox', { name: 'Mastodon' }).check()
+    await shot(page, 'copy-new')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await see(page.locator('.feed'), 'What you post on Bluesky')
+    await see(page.locator('.feed'), 'As drafts. Newest now: From yesterday')
+    await shot(page, 'copy')
+    const [line] = await c.ok('audit.list', { action: 'settings.feeds' })
+    expect(line.summary).toBe('New posts you make on Bluesky become drafts for Mastodon')
+    await page.close()
+
+    // One sent from here is on the others already, or was not meant for them.
+    const sent = await c.ok('posts.save', { channels: ['bluesky'], text: 'Sent', action: 'now' })
+    const { targets } = await waitForPost(c, sent.id, 'published')
+    const key = targets[0].remoteId.split('/').at(-1)
+    const embed = { images: [{ alt: 'A red dot', image: { ref: { $link: 'blob1' } } }] }
+    onBluesky(
+      { key: 'photo', min: 1, record: { text: 'Fresh bread', embed } },
+      {
+        key: 'link',
+        min: 2,
+        record: { text: 'Worth a read', embed: { external: { uri: 'https://news.example/a' } } },
+      },
+      {
+        key: 'quote',
+        min: 3,
+        record: {
+          text: 'So true',
+          embed: { record: { uri: 'at://did:plc:ana/app.bsky.feed.post/3abc' } },
+        },
+      },
+      { key, record: { text: 'Sent' } },
+      old,
+    )
+    up.state.listed['/xrpc/app.bsky.feed.getPosts'] = { posts: [{ record: { embed } }] }
+    up.state.listed['/xrpc/com.atproto.sync.getBlob'] = PNG
+    await look()
+    const made = await drafts()
+    expect(made.map((p): string => p.text).toSorted()).toEqual([
+      'Fresh bread',
+      'So true\n\nhttps://bsky.app/profile/did:plc:ana/post/3abc',
+      'Worth a read\n\nhttps://news.example/a',
+    ])
+    const bread = made.find((p) => p.text === 'Fresh bread')
+    expect(bread).toMatchObject({ channels: ['mastodon'], note: null })
+    expect(bread.media).toMatchObject([{ kind: 'image', alt: 'A red dot' }])
+    // Never twice.
+    await look()
+    expect((await drafts()).length).toBe(3)
+  })
+
+  test('a post on Instagram goes out right away; a video it keeps back is left for you to add', async () => {
+    onInstagram()
+    await copy('instagram', ['mastodon', 'bluesky'], 'now')
+    onInstagram(
+      { id: '701', caption: 'Two photos', media_type: 'CAROUSEL_ALBUM' },
+      { id: '702', caption: 'With a hit song', media_type: 'VIDEO' },
+    )
+    const file = (id: string, more = {}) => ({
+      id,
+      media_type: 'IMAGE',
+      media_url: 'https://files.example/one.png',
+      ...more,
+    })
+    up.state.listed['/v26.0/701'] = {
+      id: '701',
+      media_type: 'CAROUSEL_ALBUM',
+      children: { data: [{ id: '711' }, { id: '712' }] },
+    }
+    up.state.listed['/v26.0/711'] = file('711', { alt_text: 'The shop' })
+    up.state.listed['/v26.0/712'] = file('712')
+    up.state.listed['/v26.0/702'] = { id: '702', media_type: 'VIDEO' }
+    await look()
+    const out = await until(async () => {
+      const all = await c.ok<any[]>('posts.list', { status: ['published'] })
+      return all.find((p) => p.text === 'Two photos')
+    })
+    expect(out.media.map((m: any) => m.alt)).toEqual(['The shop', ''])
+    expect(out.targets.map((t: any) => t.channelId).toSorted()).toEqual(['bluesky', 'mastodon'])
+    expect(await drafts()).toMatchObject([
+      {
+        text: 'With a hit song',
+        media: [],
+        note: 'Not every photo or video could be copied from Instagram. Add what is missing: https://www.instagram.com/p/702/',
+      },
+    ])
+  })
+
+  test('posts on Facebook, Threads and Mastodon bring their files too', async () => {
+    const png = 'https://files.example/one.png'
+    up.state.listed['/v25.0/555/posts'] = { data: [] }
+    up.state.listed['/v1.0/me/threads'] = { data: [] }
+    up.state.listed['/api/v1/accounts/101/statuses'] = []
+    await copy('facebook', ['bluesky'])
+    await copy('threads', ['bluesky'])
+    await copy('mastodon', ['bluesky'])
+
+    const album = (more: object) => ({ data: [{ media_type: 'album', ...more }] })
+    up.state.listed['/v25.0/555/posts'] = {
+      data: [
+        {
+          id: '555_80',
+          message: 'On Facebook',
+          permalink_url: 'https://www.facebook.com/555/posts/80',
+          created_time: ago(3),
+          attachments: album({}),
+        },
+        {
+          id: '555_81',
+          message: 'A page I like',
+          permalink_url: 'https://www.facebook.com/555/posts/81',
+          created_time: ago(4),
+          attachments: { data: [{ media_type: 'link', unshimmed_url: 'https://news.example/b' }] },
+        },
+      ],
+    }
+    up.state.listed['/v25.0/555_80'] = {
+      attachments: album({
+        subattachments: {
+          data: [
+            { media_type: 'photo', media: { image: { src: png } }, target: { id: '901' } },
+            { media_type: 'video', media: { source: 'https://files.example/clip.mp4' } },
+          ],
+        },
+      }),
+    }
+    up.state.listed['/v25.0/901'] = {
+      alt_text: 'The full one',
+      images: [
+        { width: 100, source: 'https://files.example/none.png' },
+        { width: 2000, source: png },
+      ],
+    }
+    up.state.listed['/v1.0/me/threads'] = {
+      data: [
+        {
+          id: '801',
+          text: 'On Threads',
+          permalink: 'https://www.threads.com/@me/post/801',
+          timestamp: ago(3),
+          media_type: 'VIDEO',
+        },
+      ],
+    }
+    up.state.listed['/v1.0/801'] = {
+      id: '801',
+      media_type: 'VIDEO',
+      media_url: 'https://files.example/clip.mp4',
+    }
+    const status = {
+      id: 's9',
+      url: 'https://social.example/@me/s9',
+      created_at: ago(3),
+      visibility: 'public',
+      content: '<p>On Mastodon</p>',
+      media_attachments: [{ type: 'image', url: png, description: 'From there' }],
+    }
+    up.state.listed['/api/v1/accounts/101/statuses'] = [status]
+    up.state.listed['/api/v1/statuses/s9'] = status
+    await look()
+    const files = Object.fromEntries(
+      (await drafts()).map((p) => [p.text, p.media.map((m: any) => `${m.kind} ${m.alt}`.trim())]),
+    )
+    expect(files).toEqual({
+      'On Facebook': ['image The full one', 'video'],
+      'A page I like\n\nhttps://news.example/b': [],
+      'On Threads': ['video'],
+      'On Mastodon': ['image From there'],
+    })
+  })
+
+  test('a post for followers only goes nowhere, and one with a warning waits as a draft', async () => {
+    up.state.listed['/api/v1/accounts/101/statuses'] = []
+    await copy('mastodon', ['bluesky'], 'now')
+    const status = (id: string, more: object) => ({
+      id,
+      url: `https://social.example/@me/${id}`,
+      created_at: ago(3),
+      visibility: 'public',
+      media_attachments: [],
+      ...more,
+    })
+    up.state.listed['/api/v1/accounts/101/statuses'] = [
+      status('s21', { content: '<p>Just for you</p>', visibility: 'private' }),
+      status('s22', { content: '<p>He did it</p>', sensitive: true, spoiler_text: 'The ending' }),
+    ]
+    await look()
+    expect(await drafts()).toMatchObject([{ text: 'He did it', warning: 'The ending' }])
+    expect((await c.ok('posts.list', { q: 'Just for you' })).length).toBe(0)
+  })
+
+  test('two channels can copy each other: a post never comes back', async () => {
+    onBluesky()
+    up.state.listed['/api/v1/accounts/101/statuses'] = []
+    await copy('bluesky', ['mastodon'], 'now')
+    await copy('mastodon', ['bluesky'], 'now')
+    onBluesky({ key: 'round', record: { text: 'Round and round' } })
+    await look()
+    const out = await until(async () => {
+      const all = await c.ok<any[]>('posts.list', { status: ['published'] })
+      return all.find((p) => p.text === 'Round and round')
+    })
+    const [there] = out.targets
+    up.state.listed['/api/v1/accounts/101/statuses'] = [
+      {
+        id: there.remoteId,
+        url: there.remoteUrl,
+        created_at: ago(0),
+        visibility: 'public',
+        content: '<p>Round and round</p>',
+        media_attachments: [],
+      },
+    ]
+    await look()
+    const all = await c.ok<any[]>('posts.list', { q: 'round' })
+    expect(all.length).toBe(1)
+  })
+
+  test('it says when a channel cannot be read, and another account there is no news', async () => {
+    expect(
+      await c.err('feeds.add', {
+        from: 'x',
+        channels: ['bluesky'],
+        become: 'draft',
+        text: '{title}',
+      }),
+    ).toContain('X does not let Wingpost copy your posts from there.')
+    expect(
+      await c.err('feeds.add', {
+        from: 'bluesky',
+        channels: ['bluesky'],
+        become: 'draft',
+        text: '{title}',
+      }),
+    ).toContain('Pick another channel for these posts to go to.')
+    onBluesky()
+    await copy('bluesky', ['mastodon'])
+    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    await look()
+    expect((await c.ok('feeds.list'))[0].error).toContain('Bluesky is turned off.')
+    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+    // As after signing in with another account.
+    const db = serverDb(s)
+    db.run("UPDATE channels SET account_id = 'did:plc:other' WHERE id = 'bluesky'")
+    const embed = { images: [{ image: { ref: { $link: 'blob1' } } }] }
+    onBluesky({ key: 'before', record: { text: 'There before', embed } })
+    up.clear()
+    await look()
+    expect(await drafts()).toEqual([])
+    expect(up.find((x) => x.path.endsWith('getPosts'))).toEqual([])
+    onBluesky(
+      { key: 'next', record: { text: 'The next one' } },
+      { key: 'before', record: { text: 'There before' } },
+    )
+    await look()
+    expect((await drafts()).map((p) => p.text)).toEqual(['The next one'])
+    db.run("UPDATE channels SET account_id = 'did:plc:me' WHERE id = 'bluesky'")
+    db.close()
+  })
+})

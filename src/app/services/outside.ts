@@ -33,21 +33,7 @@ export async function bringIn(inst: Instance, actor: Actor, channel: string) {
   const all = await channels.told(ctx, p.posts(ctx, newest ? new Date(newest) : undefined))
   // Moved to another account while they were read.
   if (channels.find(inst, channel)?.accountId !== r.accountId) return { added: 0 }
-  const targets = inst.db
-    .select({
-      id: postTargets.remoteId,
-      parts: postTargets.remoteParts,
-      sending: postTargets.sending,
-      sentAt: postTargets.sentAt,
-    })
-    .from(postTargets)
-    .where(eq(postTargets.channelId, channel))
-    .all()
-  const here = new Set(targets.flatMap((t) => [t.id, ...(t.parts ?? [])]))
-  // Sent, and its answer lost: what came out then may be that post.
-  const unsure = targets.flatMap((t) => (t.sending != null && t.sentAt ? [+t.sentAt] : []))
-  const mayBe = (at: number) => unsure.some((t) => at > t - 60_000 && at < t + TOGETHER_MS)
-  const fresh = all.filter((x) => !here.has(x.id) && !mayBe(+x.at))
+  const fresh = notHere(inst, channel, all)
   inst.db.transaction(() => fresh.forEach((x) => add(inst, channel, r.accountId, x)))
   const added = fresh.length
   if (added)
@@ -57,6 +43,26 @@ export async function bringIn(inst: Instance, actor: Actor, channel: string) {
       `Added ${added === 1 ? 'a post' : `${added} posts`} made outside Wingpost from ${channels.nameOf(inst, channel)}`,
     )
   return { added }
+}
+
+/** Those of a channel's posts that did not go out from here, nor were brought in (unless `anew`). */
+export function notHere(inst: Instance, channel: string, all: OnAccount[], anew = false) {
+  const targets = inst.db
+    .select({
+      id: postTargets.remoteId,
+      parts: postTargets.remoteParts,
+      sending: postTargets.sending,
+      sentAt: postTargets.sentAt,
+    })
+    .from(postTargets)
+    .innerJoin(posts, eq(posts.id, postTargets.postId))
+    .where(and(eq(postTargets.channelId, channel), anew ? eq(posts.outside, false) : undefined))
+    .all()
+  const here = new Set(targets.flatMap((t) => [t.id, ...(t.parts ?? [])]))
+  // Sent, and its answer lost: what came out then may be that post.
+  const unsure = targets.flatMap((t) => (t.sending != null && t.sentAt ? [+t.sentAt] : []))
+  const mayBe = (at: number) => unsure.some((t) => at > t - 60_000 && at < t + TOGETHER_MS)
+  return all.filter((x) => !here.has(x.id) && !mayBe(+x.at))
 }
 
 function add(inst: Instance, channelId: string, accountId: string | null, x: OnAccount) {

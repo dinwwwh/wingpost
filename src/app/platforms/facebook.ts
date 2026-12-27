@@ -15,6 +15,7 @@ import {
 import {
   among,
   ApiError,
+  type FileThere,
   jsonOrThrow,
   type KeyField,
   type MediaFile,
@@ -724,7 +725,7 @@ export const facebook: Platform = {
   noViews: 'Facebook counts views only on a Page with 100 likes or more',
   async posts(ctx) {
     const { pageId } = page(ctx)
-    const fields = 'id,message,permalink_url,created_time,attachments{media_type}'
+    const fields = 'id,message,permalink_url,created_time,attachments{media_type,unshimmed_url}'
     const out: OnAccount[] = []
     let after = ''
     // More at once is often too much for Facebook.
@@ -734,7 +735,8 @@ export const facebook: Platform = {
       })
       for (const x of data) {
         const files = { photo: 'photo', album: 'photos', video: 'video' } as const
-        const kind = files[x.attachments?.data?.[0]?.media_type as keyof typeof files]
+        const [a] = x.attachments?.data ?? []
+        const kind = files[a?.media_type as keyof typeof files]
         // A new cover photo or a birthday is listed too, with nothing to say.
         if (!x.message && !kind) continue
         out.push({
@@ -742,6 +744,7 @@ export const facebook: Platform = {
           url: x.permalink_url,
           at: new Date(x.created_time),
           text: x.message ?? '',
+          link: a?.media_type === 'link' ? a.unshimmed_url : undefined,
           files: kind,
         })
       }
@@ -749,6 +752,25 @@ export const facebook: Platform = {
       if (!after) break
     }
     return out
+  },
+
+  async filesOn(ctx, id) {
+    const file = 'media_type,media,target'
+    const fields = `attachments{${file},subattachments.limit(50){${file}}}`
+    const post = await graph(ctx, id, { params: { fields } })
+    const [a] = post.attachments?.data ?? []
+    const files: any[] = a?.subattachments?.data ?? (a ? [a] : [])
+    return Promise.all(
+      files
+        .filter((x) => ['photo', 'video'].includes(x.media_type))
+        .map(async ({ media_type: type, media, target }): Promise<FileThere> => {
+          if (type === 'video') return { url: media?.source }
+          // The post itself has a smaller copy.
+          const p = await graph(ctx, target.id, { params: { fields: 'images,alt_text' } })
+          const [full] = p.images.toSorted((x: any, y: any) => y.width - x.width)
+          return { url: full.source, alt: p.alt_text }
+        }),
+    )
   },
 
   metrics: (ctx, ids) =>

@@ -1,6 +1,7 @@
 import { errMsg } from '../../core/errors'
 import { cut, firstLink, THREADS_POST } from './count'
 import {
+  filesOnMeta,
   insights,
   mediaLink,
   metaApi,
@@ -410,7 +411,7 @@ export const threads: Platform = {
   },
 
   async posts(ctx) {
-    const fields = 'id,text,permalink,timestamp,media_type'
+    const fields = 'id,text,permalink,timestamp,media_type,link_attachment_url'
     const { data } = await api(ctx, 'me/threads', { fields, limit: '100' })
     // Not what the account reposted.
     return onAccount(
@@ -418,6 +419,8 @@ export const threads: Platform = {
       'text',
     )
   },
+
+  filesOn: (ctx, id) => filesOnMeta((x, fields) => api(ctx, x, { fields }), id),
 
   metrics: (ctx, ids) =>
     metricsOf(ctx, 'threads', ids, async (id) => {

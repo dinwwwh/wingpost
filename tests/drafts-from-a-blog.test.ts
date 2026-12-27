@@ -66,7 +66,7 @@ describe('new articles from a blog', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
     await login(page, 'full', 'Notebook')
     await page.goto(`${s.base}/settings/general`)
-    await page.getByRole('button', { name: 'Add a blog' }).click()
+    await page.getByRole('button', { name: 'Add a source' }).click()
     const blog = page.getByLabel('Address of the blog, channel, project or feed')
     await blog.fill('files.example/dot.png')
     await page.getByRole('checkbox', { name: 'Bluesky' }).check()

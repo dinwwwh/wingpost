@@ -4,14 +4,15 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { fetchPublic } from '../../core/public-fetch'
+import { fetchPublic, openPublic } from '../../core/public-fetch'
 import { platform } from '../platforms'
-import { cut } from '../platforms/count'
+import { cut, MAX_UPLOAD } from '../platforms/count'
 import { attr, loadCard, pageText } from '../platforms/link-card'
-import { decode } from '../platforms/types'
+import { decode, type FileThere, type OnAccount } from '../platforms/types'
 import * as channels from './channels'
 import { drafted } from './drafted'
 import { upload } from './media'
+import { notHere } from './outside'
 import * as posts from './posts'
 import { notify } from './push'
 import { oneLine } from './settings'
@@ -27,7 +28,12 @@ type Become = 'draft' | 'queue' | 'now'
 /** A blog whose new articles become posts. `seen` has what was read already. */
 type Feed = {
   id: string
+  /** Empty for a channel's own posts. */
   url: string
+  /** The channel whose posts, made in its own app, become posts for others. */
+  from?: string
+  /** Its account then: another one's posts are no news. */
+  account?: string | null
   title: string
   channels: string[]
   become: Become
@@ -39,7 +45,14 @@ type Feed = {
   badSince?: number
   seen: string[]
 }
-type Article = { id: string; title: string; link: string; at: number }
+type Article = { id: string; title: string; link: string; at: number } & Pick<
+  OnAccount,
+  'files' | 'warning'
+>
+/** The files an article's post gets, and what the person must add themselves. */
+type Files = { media: { id: string }[]; note?: string }
+
+const newestOf = (all: Article[]) => cut(all[0]?.title ?? '', 200)
 
 const PLAIN = '{title}\n\n{link}'
 const all = (inst: Instance) =>
@@ -47,21 +60,31 @@ const all = (inst: Instance) =>
     .get<(Feed & { queue?: boolean })[]>('feeds', [])
     // Saved before articles could go out right away.
     .map(({ queue, ...f }): Feed => ({ ...f, become: f.become ?? (queue ? 'queue' : 'draft') }))
+    .filter((f) => !f.from || channels.exists(inst, f.from))
 
 export const list = (inst: Instance) =>
-  all(inst).map(({ seen: _s, badSince: _b, text = PLAIN, ...f }) => ({
+  all(inst).map(({ seen: _s, badSince: _b, account: _a, text = PLAIN, ...f }) => ({
     ...f,
+    title: titleOf(inst, f),
     text,
     channels: f.channels.filter((id) => channels.exists(inst, id)),
   }))
 
-export const addInput = z.object({
+const titleOf = (inst: Instance, f: Pick<Feed, 'from' | 'title'>) =>
+  f.from ? channels.nameOf(inst, f.from) : f.title
+
+const sourceInput = z.object({
   url: z
     .string()
     .trim()
     .max(2000)
     .transform((u) => (/^[a-z]+:\/\//i.test(u) ? u : `https://${u}`))
-    .refine((u) => URL.canParse(u), 'Enter the address of your blog.'),
+    .refine((u) => URL.canParse(u), 'Enter the address of your blog.')
+    .optional(),
+  /** Or a channel: what you post there yourself. */
+  from: z.string().optional(),
+})
+const feedInput = z.object({
   channels: z.array(z.string()).min(1, 'Pick at least one channel.').max(100),
   become: z.enum(['draft', 'queue', 'now']),
   text: z
@@ -70,26 +93,32 @@ export const addInput = z.object({
     .max(2000)
     .refine((t) => /\{(title|link)\}/.test(t), 'Keep {title} or {link} in the text.'),
 })
-export const changeInput = addInput.omit({ url: true }).extend({ id: z.string() })
+export const addInput = feedInput
+  .extend(sourceInput.shape)
+  .refine((x) => !x.url !== !x.from, 'Enter an address, or pick a channel.')
+export const changeInput = feedInput.extend({ id: z.string() })
 
 /** Follows a blog. The articles it has now are only remembered: the next one is the first post. */
 export async function add(inst: Instance, actor: Actor, input: z.infer<typeof addInput>) {
-  known(inst, input.channels)
-  const { url, title, articles } = await read(inst, input.url).catch((e) => {
+  const { from } = input
+  const to = targets(inst, input.channels, from)
+  const { url, title, articles } = await source(inst, { url: input.url!, from }).catch((e) => {
     throw new UserError(errMsg(e))
   })
   const now = all(inst)
-  if (now.some((f) => f.url === url))
+  if (now.some((f) => f.url === url && f.from === from))
     throw new UserError(`${title} is in the list already.`, 'CONFLICT')
-  if (now.length >= MAX) throw new UserError(`You can follow ${MAX} blogs at most.`)
+  if (now.length >= MAX) throw new UserError(`You can follow ${MAX} at most.`)
   const f: Feed = {
     id: newId(),
     url,
+    from,
+    account: from && channels.row(inst, from).accountId,
     title,
-    channels: [...new Set(input.channels)],
+    channels: to,
     become: input.become,
     text: input.text,
-    newest: articles[0]?.title ?? '',
+    newest: newestOf(articles),
     error: null,
     seen: articles.flatMap(marks),
   }
@@ -100,19 +129,22 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
 
 /** Its channels, where its posts go and what they say: for the articles to come. */
 export function change(inst: Instance, actor: Actor, input: z.infer<typeof changeInput>) {
-  known(inst, input.channels)
   const now = all(inst)
   const f = now.find((x) => x.id === input.id)
-  if (!f) throw new UserError('This blog is no longer in the list.', 'NOT_FOUND')
-  Object.assign(f, { ...input, channels: [...new Set(input.channels)] })
+  if (!f) throw new UserError('This is no longer in the list.', 'NOT_FOUND')
+  Object.assign(f, { ...input, channels: targets(inst, input.channels, f.from) })
   inst.settings.set('feeds', now)
   log(inst, actor, f)
   return { ok: true }
 }
 
-function known(inst: Instance, ids: string[]) {
+/** Where the posts go, each once and never back to where they are `from`. */
+function targets(inst: Instance, ids: string[], from: string | undefined) {
   const unknown = ids.find((id) => !channels.exists(inst, id))
   if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
+  const to = [...new Set(ids)].filter((id) => id !== from)
+  if (!to.length) throw new UserError('Pick another channel for these posts to go to.')
+  return to
 }
 
 const GO: Record<Become, string> = {
@@ -124,7 +156,7 @@ const log = (inst: Instance, actor: Actor, f: Feed) =>
   inst.audit.add(
     actor,
     'settings.feeds',
-    `New articles from ${f.title} ${GO[f.become]} for ${channels.namesOf(inst, f.channels).join(', ')}`,
+    `New ${f.from ? 'posts you make on' : 'articles from'} ${titleOf(inst, f)} ${GO[f.become]} for ${channels.namesOf(inst, f.channels).join(', ')}`,
   )
 
 export function remove(inst: Instance, actor: Actor, id: string) {
@@ -134,17 +166,20 @@ export function remove(inst: Instance, actor: Actor, id: string) {
     'feeds',
     all(inst).filter((x) => x.id !== id),
   )
-  inst.audit.add(actor, 'settings.feeds', `Stopped making posts from ${f.title}`)
+  inst.audit.add(actor, 'settings.feeds', `Stopped making posts from ${titleOf(inst, f)}`)
   return { ok: true }
 }
 
 /** Looks for new articles in every feed. One that cannot be read says so in Settings. */
 export async function check(inst: Instance) {
   for (const feed of all(inst)) {
-    const { id, url } = feed
-    const got = await read(inst, url).catch((e) => errMsg(e))
+    const { id } = feed
+    const got = await source(inst, feed).catch((e) => errMsg(e))
+    const moved = !!feed.from && channels.find(inst, feed.from)?.accountId !== feed.account
     const pics =
-      typeof got === 'string' ? null : await pictures(inst, feed, news(inst, feed, got.articles))
+      typeof got === 'string' || moved
+        ? null
+        : await pictures(inst, feed, news(inst, feed, got.articles))
     inst.db.transaction(() => {
       // As it is now: it may have been removed while its feed was read.
       const now = all(inst)
@@ -160,8 +195,12 @@ export async function check(inst: Instance) {
       } else {
         f.error = null
         delete f.badSince
-        f.newest = got.articles[0]?.title ?? ''
-        write(inst, f, got.articles, pics)
+        f.newest = newestOf(got.articles)
+        // Another account: what that one has is only remembered.
+        if (moved) {
+          f.account = channels.row(inst, f.from!).accountId
+          f.seen = got.articles.flatMap(marks)
+        } else write(inst, f, got.articles, pics)
       }
       inst.settings.set('feeds', now)
     })
@@ -170,8 +209,8 @@ export async function check(inst: Instance) {
 
 const tellBad = (inst: Instance, f: Feed) =>
   void notify(inst, {
-    title: `No new articles from ${f.title} for a day`,
-    body: cut(`Its feed could not be read: ${f.error}`, 160),
+    title: `No new ${f.from ? 'posts' : 'articles'} from ${titleOf(inst, f)} for a day`,
+    body: cut(`${f.from ? 'They' : 'Its feed'} could not be read: ${f.error}`, 160),
     url: inst.url('settings/general'),
     tag: `feed-bad-${f.id}`,
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
@@ -194,7 +233,11 @@ function news(inst: Instance, f: Feed, articles: Article[]) {
  * one (Instagram). The others show it by the link. One without a picture becomes a draft.
  */
 async function pictures(inst: Instance, f: Feed, articles: Article[]) {
-  const pics = new Map<Article, string>()
+  const pics = new Map<Article, Files>()
+  if (f.from) {
+    for (const a of articles) if (a.files) pics.set(a, await copies(inst, f.from, a))
+    return pics
+  }
   const needed = f.channels.some(
     (id) => channels.exists(inst, id) && platform(channels.row(inst, id).platform).media.needed,
   )
@@ -204,25 +247,61 @@ async function pictures(inst: Instance, f: Feed, articles: Article[]) {
       const pic = a.link ? (await loadCard(get, a.link))?.pic : null
       if (!pic) continue
       const name = cut(a.title, 100) || f.title
-      pics.set(a, (await upload(inst, null, new Response(pic), name, a.title)).id)
+      const { id } = await upload(inst, null, new Response(pic), name, a.title)
+      pics.set(a, { media: [{ id }] })
     } catch (e) {
       inst.log.warn(`no picture for ${a.link}`, errMsg(e))
     }
   return pics
 }
 
+/** The files of a post made on a channel, brought into the library. */
+async function copies(inst: Instance, from: string, a: Article): Promise<Files> {
+  const media: { id: string }[] = []
+  let there: FileThere[] = []
+  let missing = false
+  try {
+    const ctx = channels.ctxFor(inst, from)
+    there = await platform(channels.row(inst, from).platform).filesOn!(ctx, a.id)
+    if (!there.length) missing = true
+  } catch (e) {
+    inst.log.warn(`no files of ${a.link}`, errMsg(e))
+    missing = true
+  }
+  for (const [i, { url, alt }] of there.entries())
+    try {
+      if (!url) throw new Error('Its address is not given out.')
+      const name = `${cut(a.title, 60) || channels.nameOf(inst, from)}${there.length > 1 ? ` ${i + 1}` : ''}`
+      const file = await openPublic(inst, url, MAX_UPLOAD)
+      media.push({ id: (await upload(inst, null, file, name, alt)).id })
+    } catch (e) {
+      inst.log.warn(`a file of ${a.link}`, errMsg(e))
+      missing = true
+    }
+  // Instagram keeps back a video with music from its library.
+  const note = `Not every photo or video could be copied from ${channels.nameOf(inst, from)}. Add what is missing: ${a.link}`
+  return { media, ...(missing && { note }) }
+}
+
 /** Makes posts of a feed's new articles, the oldest first, and remembers them as seen. */
-function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, string> | null) {
+function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, Files> | null) {
   for (const a of news(inst, f, articles).toReversed()) {
-    const pic = pics?.get(a)
+    const { media, note } = pics?.get(a) ?? {}
     // One from before a restore may have gone out since the backup was made: you decide.
     const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
-    const p = posts.saveFrom(inst, f.title, old ? 'draft' : f.become, {
+    const text = f.from
+      ? a.title
+      : (f.text ?? PLAIN).replace(/\{(title|link)\}/g, (_, k: 'title' | 'link') => a[k]).trim()
+    const title = titleOf(inst, f)
+    // Not every channel can show a warning: you decide.
+    const p = posts.saveFrom(inst, title, old || note || a.warning ? 'draft' : f.become, {
       channels: f.channels.filter((id) => channels.exists(inst, id)),
-      text: (f.text ?? PLAIN).replace(/\{(title|link)\}/g, (_, k: 'title' | 'link') => a[k]).trim(),
-      media: pic ? [{ id: pic }] : undefined,
+      text,
+      media,
+      note,
+      warning: a.warning,
     })
-    if (p.status === 'draft') drafted(inst, f.title, 'post', p.id)
+    if (p.status === 'draft') drafted(inst, title, 'post', p.id)
   }
   // All that the feed has now, and what it had last: an article may drop out and come back.
   const now = new Set(articles.flatMap(marks))
@@ -232,6 +311,33 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
 /** Two marks of an article: its id (the title may be changed), and its words (the id may be). */
 const marks = (a: Article) =>
   [a.id || a.link || a.title, `${a.title}\n${a.link}`].map((s) => Bun.hash(s).toString(36))
+
+/** What a blog, or a channel you post on yourself, has now. */
+const source = (inst: Instance, f: Pick<Feed, 'url' | 'from'>) =>
+  f.from ? made(inst, f.from) : read(inst, f.url)
+
+/** The posts on a channel that did not go out from here. */
+async function made(inst: Instance, from: string) {
+  const p = platform(channels.row(inst, from).platform)
+  const title = channels.nameOf(inst, from)
+  if (!p.posts || !p.filesOn)
+    throw new Error(`${p.name} does not let Wingpost copy your posts from there.`)
+  const why = channels.cannot(inst, from, 'analytics')
+  if (why) throw new Error(why)
+  const ctx = channels.ctxFor(inst, from)
+  const all = await channels.told(ctx, p.posts(ctx, undefined))
+  // What only your followers may see goes nowhere else.
+  const open = notHere(inst, from, all, true).filter((x) => !x.closed)
+  const articles = open.map(({ id, text, link, url, at, files, warning }) => ({
+    id,
+    title: link && !text.includes(link) ? `${text}\n\n${link}`.trim() : text,
+    link: url,
+    at: +at,
+    files,
+    warning,
+  }))
+  return { url: '', title, articles }
+}
 
 /** Reads a feed, or the feed that a web page names. */
 async function read(inst: Instance, address: string) {

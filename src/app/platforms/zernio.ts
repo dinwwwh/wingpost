@@ -471,6 +471,8 @@ function through(
     impressions: true,
     // A limit of X's ordinary apps; Zernio's has its own terms.
     maxCashtags: undefined,
+    // The list names no files.
+    filesOn: undefined,
     // Its pictures come with the list.
     profilePicture: undefined,
     profile:

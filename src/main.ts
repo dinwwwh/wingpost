@@ -614,7 +614,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
             if (!ask) throw e
             // The storage may be gone for good.
             lost = filesToGet(cfg.dataDir, opened.file, knownMigrations(), basename(from))
-            if (!(await confirm(`${errMsg(e)} Restore without these ${lost} files?`, false)))
+            if (!(await confirm(`${errMsg(e)} Restore without the missing ones (${lost})?`, false)))
               return console.log('Nothing changed.')
           }
         }
@@ -622,7 +622,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
           name: basename(from),
           lost,
         })
-        if (lost) console.log(`Restored without ${lost} photos and videos.`)
+        if (lost) console.log(`Restored without the missing photos and videos (${lost}).`)
         console.log(`Restored ${from} into ${cfg.dataDir}. Start ${BRAND.bin} again.`)
         if (kept) console.log(`The database it replaced is kept at ${kept}.`)
       } finally {

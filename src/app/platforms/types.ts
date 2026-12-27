@@ -403,8 +403,17 @@ export type OnAccount = {
   url: string
   at: Date
   text: string
+  /** A link shown as a card under it, which its words may not have. */
+  link?: string
   files?: 'photo' | 'photos' | 'video'
+  /** Its content warning. */
+  warning?: string
+  /** Only for followers. */
+  closed?: boolean
 }
+
+/** A file of a post on the account. No `url`: the platform does not give it out. */
+export type FileThere = { url?: string; alt?: string }
 
 export interface Platform {
   id: string
@@ -616,6 +625,8 @@ export interface Platform {
   posts?(ctx: PlatformCtx, since: Date | undefined): Promise<OnAccount[]>
   /** What reading those costs, where reads are paid (X). */
   postsCost?: string
+  /** The files of one of those, so that it can be posted on other channels too. */
+  filesOn?(ctx: PlatformCtx, id: string): Promise<FileThere[]>
   /** Where the picture of a post on `profile` is now, when that does not say. */
   profilePicture?(ctx: PlatformCtx, id: string): Promise<string | undefined>
   /** How many people follow the account now, or nothing when the platform does not say. */

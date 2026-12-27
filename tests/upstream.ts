@@ -399,8 +399,10 @@ export function startUpstream() {
     async function route(): Promise<Response> {
       const json = (v: any, status = 200) => Response.json(v, { status })
       const p = u.pathname
-      if (state.listed[p] && req.method === 'GET')
-        return json(u.searchParams.has('max_id') ? [] : state.listed[p])
+      const listed = req.method === 'GET' && state.listed[p]
+      // A file, as it is.
+      if (listed instanceof Uint8Array) return new Response(Buffer.from(listed))
+      if (listed) return json(u.searchParams.has('max_id') ? [] : listed)
 
       // Files shared from Google Drive and Dropbox
       if (host === 'drive.usercontent.google.com') {
