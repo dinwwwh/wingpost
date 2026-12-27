@@ -85,6 +85,7 @@ const routes: HttpRoute[] = [
     if (from && !/^\d{1,10}$/.test(from)) return deny(400, 'Bad ?from=')
     try {
       if (whole && from) {
+        if (!Number(from)) media.roomFor(inst, Number(q.get('size') ?? 0))
         await media.addPiece(inst, whole, Number(from), req)
         return Response.json({ ok: true })
       }
@@ -106,6 +107,7 @@ const routes: HttpRoute[] = [
     const key = path.match(/^api\/upload\/([\w-]+)$/)?.[1]
     if (!key || !['POST', 'PUT'].includes(req.method)) return
     try {
+      media.roomFor(inst, Number(req.headers.get('content-length') ?? 0))
       return Response.json(await media.sentTo(inst, key, new Response(req.body ?? '')))
     } catch (e) {
       if (e instanceof UserError) return deny(400, e.message)
