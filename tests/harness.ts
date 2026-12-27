@@ -723,7 +723,12 @@ export function phoneKeys() {
     const dec = createDecipheriv('aes-128-gcm', derive('aes128gcm', 16), derive('nonce', 12))
     dec.setAuthTag(ct.subarray(ct.length - 16))
     const plain = Buffer.concat([dec.update(ct.subarray(0, ct.length - 16)), dec.final()])
-    return JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString())
+    const said = JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString())
+    // What Safari asks of one it is to show even when the service worker does not.
+    const { title, body: text, tag, navigate } = said.notification
+    if (said.web_push !== 8030 || !title || !URL.canParse(navigate))
+      throw new Error(`Safari cannot show this by itself: ${JSON.stringify(said)}`)
+    return { title, body: text, tag, url: navigate, badge: said.app_badge }
   }
   return { keys, read }
 }

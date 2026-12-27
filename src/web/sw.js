@@ -100,32 +100,30 @@ const ownClock = (words) =>
   )
 
 self.addEventListener('push', (e) => {
-  let d
-  try {
-    d = e.data ? e.data.json() : {}
-  } catch {
-    d = { title: 'Wingpost', body: e.data ? e.data.text() : '' }
-  }
+  // Safari reads the message itself (`declared` in push.ts) and hands over the notification.
+  const { notification: n, app_badge: badge } = e.notification
+    ? { notification: e.notification, app_badge: e.appBadge }
+    : e.data.json()
   const show = async () => {
     // A newer one takes the place of the one before it under the same tag (more replies). iPhones
     // keep both (webkit.org/b/258922), so the older one is closed here.
-    const old = d.tag
-      ? await self.registration.getNotifications({ tag: d.tag }).catch(() => [])
+    const old = n.tag
+      ? await self.registration.getNotifications({ tag: n.tag }).catch(() => [])
       : []
-    for (const n of old) n.close()
-    await self.registration.showNotification(d.title || 'Wingpost', {
-      body: ownClock(d.body || ''),
-      tag: d.tag,
+    for (const o of old) o.close()
+    await self.registration.showNotification(n.title, {
+      body: ownClock(n.body || ''),
+      tag: n.tag,
       // It alerts again.
-      renotify: !!d.tag,
-      data: { url: d.url || BASE },
+      renotify: !!n.tag,
+      data: { url: n.navigate },
       icon: `${BASE}icon-192.png`,
       badge: `${BASE}icon-192.png`,
     })
   }
   const tasks = [show()]
-  if (typeof d.badge === 'number' && self.navigator.setAppBadge)
-    tasks.push(d.badge > 0 ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge())
+  if (typeof badge === 'number' && self.navigator.setAppBadge)
+    tasks.push(badge > 0 ? self.navigator.setAppBadge(badge) : self.navigator.clearAppBadge())
   e.waitUntil(Promise.all(tasks))
 })
 
