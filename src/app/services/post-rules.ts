@@ -27,7 +27,7 @@ import {
   X_CASHTAG,
 } from '../platforms/count'
 import { needsPublicUrl, reachable } from '../platforms/meta'
-import { REPLY_FROM, REPOSTS } from '../platforms/types'
+import { pickMedia, REPLY_FROM, REPOSTS } from '../platforms/types'
 import { quotedIn, sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { REPEATS } from '../time'
@@ -289,10 +289,11 @@ export const shownAs = (p: { story: boolean; carousel: boolean }, files: { kind:
  * A text too long for some of its channels: a thread on those, and whole on the others. Nothing when
  * it fits everywhere, or one it is too long for has no threads.
  */
-export function longAsThread(
+function longAsThread(
   inst: Instance,
-  { channels: ids, text }: Pick<SaveInput, 'channels' | 'text'>,
+  { channels: ids, text, thread: has }: Pick<SaveInput, 'channels' | 'text' | 'thread'>,
 ) {
+  if (has?.length) return
   const { sites } = general(inst)
   const fits = (id: string, text: string) => {
     const r = channels.row(inst, id)
@@ -318,6 +319,46 @@ export function longAsThread(
     noThread: whole,
   }
 }
+
+/** A post's files, each kept off the channels that take fewer or not photos and a video together. */
+function filesThatFit(
+  inst: Instance,
+  { channels: ids, media: files = [] }: Pick<SaveInput, 'channels' | 'media'>,
+) {
+  const rows = inst.db
+    .select()
+    .from(media)
+    .where(
+      inArray(
+        media.id,
+        files.map((m) => m.id),
+      ),
+    )
+    .all()
+  const kinds = new Map(rows.map((m) => [m.id, m.kind]))
+  const parts = [...Map.groupBy(files, (m) => m.part ?? 0).values()].map((of) =>
+    of.map((m) => ({ ...m, kind: kinds.get(m.id)! })),
+  )
+  const takes = ids.map((id) => {
+    const { media } = channels.limitsOf(inst, channels.row(inst, id))
+    return { id, files: parts.flatMap((of) => pickMedia(of, media)) }
+  })
+  return parts.flat().map(({ kind: _, ...m }) => ({
+    ...m,
+    skip: takes
+      .filter((c) => !c.files.some((x) => x.id === m.id && x.part === m.part))
+      .map((c) => c.id),
+  }))
+}
+
+/** What was written for one channel, made to fit the others as far as it goes. */
+export const toFit = (
+  inst: Instance,
+  input: Pick<SaveInput, 'channels' | 'text' | 'thread' | 'media'>,
+) => ({
+  ...longAsThread(inst, input),
+  media: filesThatFit(inst, input),
+})
 
 /**
  * The text as a channel gets it: a link here to a post of yours becomes that post's link there, or
