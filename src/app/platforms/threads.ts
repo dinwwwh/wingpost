@@ -411,7 +411,8 @@ export const threads: Platform = {
   },
 
   async posts(ctx) {
-    const fields = 'id,text,permalink,timestamp,media_type,link_attachment_url,poll_attachment'
+    const fields =
+      'id,text,permalink,timestamp,media_type,link_attachment_url,poll_attachment,is_quote_post,text_attachment,gif_url'
     const { data = [] } = await api(ctx, 'me/threads', { fields, limit: '100' })
     // The later posts of a thread are listed as answers, beside those to others.
     const more = await api(ctx, 'me/replies', {

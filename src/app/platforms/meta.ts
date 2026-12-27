@@ -573,6 +573,11 @@ export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccoun
     at: new Date(x.timestamp),
     text: x[words] ?? '',
     link: x.link_attachment_url,
+    untold: x.is_quote_post
+      ? 'The post it quotes'
+      : x.text_attachment
+        ? 'Its text attachment'
+        : x.gif_url && 'Its GIF',
     after: x.replied_to?.id,
     poll: x.poll_attachment
       ? pollOf(
