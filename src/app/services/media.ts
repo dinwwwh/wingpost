@@ -24,7 +24,7 @@ import { newId, newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import { listFiles } from '../../core/files'
 import type { Instance } from '../../core/instance'
-import { openPublic } from '../../core/public-fetch'
+import { headerText, openPublic } from '../../core/public-fetch'
 import type { Media, MediaFile } from '../platforms'
 import { MAX_ALT, MAX_UPLOAD } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
@@ -224,16 +224,13 @@ function plain(name: string) {
 
 /** The name a server gives the file it sends. */
 function nameIn(disposition: string) {
-  const full = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1]
-  if (full) return plain(full.trim())
-  const said = /filename=(?:"([^"]+)"|([^;]+))/i.exec(disposition)
-  const name = (said?.[1] ?? said?.[2] ?? '').trim()
-  try {
-    // Headers are read one byte a letter, but names are often sent as UTF-8: "Bánh mì.jpg".
-    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(name, 'latin1'))
-  } catch {
-    return name
-  }
+  const said: Record<string, string> = {}
+  for (const [, key, quoted, bare] of disposition.matchAll(
+    /(?:^|;)\s*([\w*]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g,
+  ))
+    said[key.toLowerCase()] ??= quoted?.replace(/\\(.)/g, '$1') ?? bare.trim()
+  const full = /^UTF-8'[^']*'(.+)/i.exec(said['filename*'] ?? '')?.[1]
+  return full ? plain(full) : headerText(said.filename ?? '')
 }
 
 /** Adds the file a link leads to. */
@@ -276,8 +273,8 @@ export async function upload(
   alt = alt.trim().normalize('NFC')
   if (Array.from(alt).length > MAX_ALT)
     throw new UserError(`Alt text takes at most ${MAX_ALT} characters.`)
-  const id = typeof data === 'string' ? data : newId()
-  const part = partOf(inst, id)
+  const id = newId()
+  const part = partOf(inst, typeof data === 'string' ? data : id)
   // Where it goes, until it is in the library: refused, no file stays behind.
   let dest = ''
   try {
@@ -381,21 +378,23 @@ export async function upload(
   }
 }
 
-const finishing = new Map<string, ReturnType<typeof upload>>()
+const finished = new WeakMap<Instance, Map<string, ReturnType<typeof upload>>>()
 /** Adds a file sent in pieces. Asked again (the answer got lost), it says the same and adds nothing. */
-export async function finish(
+export function finish(
   inst: Instance,
   actor: Actor,
   whole: string,
   ...more: [name: string, alt?: string, stopped?: undefined, of?: string | null]
 ) {
-  const had = inst.db.select().from(media).where(eq(media.id, whole)).get()
-  if (had) return dto(had)
-  let now = finishing.get(whole)
-  if (!now) {
-    now = upload(inst, actor, whole, ...more).finally(() => finishing.delete(whole))
-    finishing.set(whole, now)
-  }
+  const all = finished.get(inst) ?? new Map()
+  finished.set(inst, all)
+  const had = all.get(whole)
+  if (had) return had
+  const now = upload(inst, actor, whole, ...more)
+  all.set(whole, now)
+  const forget = () => all.delete(whole)
+  // The page asks again for a minute at most.
+  now.then(() => setTimeout(forget, 600_000).unref(), forget)
   return now
 }
 

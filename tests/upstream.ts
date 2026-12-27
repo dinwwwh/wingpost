@@ -410,6 +410,8 @@ export function startUpstream() {
           shared2: `filename="${raw('Bánh mì 1.png')}"; filename*=UTF-8''B%C3%A1nh%20m%C3%AC%201.png`,
           shared3: `filename="${raw('Bánh mì 2.png')}"`,
           shared4: 'filename=plain.png',
+          // A name that looks like the other way of giving one.
+          shared5: `filename="notes; filename*=UTF-8''photo.png"`,
         }
         const name = names[u.searchParams.get('id') ?? '']
         return name
@@ -2331,6 +2333,13 @@ export function startUpstream() {
           )
         if (p === '/moved')
           return new Response(null, { status: 302, headers: { location: '/dot.png' } })
+        // An address with its accents as they are, as some servers send it.
+        if (p === '/moved-accents')
+          return new Response(null, {
+            status: 302,
+            headers: { location: Buffer.from('/bánh-mì').toString('latin1') },
+          })
+        if (decodeURI(p) === '/bánh-mì') return png()
         if (p === '/to-metadata')
           return new Response(null, {
             status: 302,

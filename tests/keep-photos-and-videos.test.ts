@@ -158,11 +158,15 @@ describe('the Media page', () => {
       ['shared2', 'Bánh mì 1.png'],
       ['shared3', 'Bánh mì 2.png'],
       ['shared4', 'plain.png'],
+      ['shared5', "notes; filename*=UTF-8''photo.png"],
     ]) {
       const m = await c.ok('media.fromLink', { url: `https://drive.google.com/file/d/${id}/view` })
       expect(m.name).toBe(name)
       await c.ok('media.remove', { id: m.id })
     }
+    // The same for an address with accents that the link leads on to.
+    const m = await c.ok('media.fromLink', { url: 'https://files.example/moved-accents' })
+    await c.ok('media.remove', { id: m.id })
   })
 
   test('files no post uses can be deleted all at once, and one just put in a post stays', async () => {

@@ -36,6 +36,15 @@ export function isPrivateAddress(ip: string): boolean {
   return !/^[23][\da-f]{3}:/.test(x) || /^(2002:|2001:0?:)/.test(x)
 }
 
+/** A header's words. They are read one byte a letter, but often sent as UTF-8: "Bánh mì.jpg". */
+export function headerText(s: string) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(s, 'latin1'))
+  } catch {
+    return s
+  }
+}
+
 /**
  * One request to a URL someone gave us, refusing anything that is not a public http(s)
  * address. It connects to the address it checked, so a name that resolves to a public
@@ -104,7 +113,7 @@ async function openFinal(
     const to = r.headers.get('location')
     if (r.status >= 300 && r.status < 400 && to) {
       if (hop >= 4) throw new Error('Too many redirects.')
-      u = new URL(to, u)
+      u = new URL(headerText(to), u)
       continue
     }
     if (!r.ok)
