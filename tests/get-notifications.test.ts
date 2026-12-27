@@ -17,7 +17,7 @@ import {
   track,
   up,
 } from './browser'
-import { connectAll, signIn, startServer, until, waitForPost } from './harness'
+import { connectAll, phoneKeys, signIn, startServer, until, waitForPost } from './harness'
 
 openBrowser('allow')
 
@@ -406,6 +406,7 @@ describe('notifications on your devices', () => {
         w.shown
           .filter((tag: string) => !o?.tag || o.tag === tag)
           .map((tag: string) => ({
+            tag,
             close: () => (w.shown = w.shown.filter((t: string) => t !== tag)),
           }))
     })
@@ -415,6 +416,47 @@ describe('notifications on your devices', () => {
     await page.reload()
     await until(async () => (await page.evaluate(() => (window as any).shown.join())) === 'post-1')
     await ctx.close()
+  })
+
+  test('a post you are to post by hand counts on the app icon until you posted it, and its notification goes', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/hand', keys: phone.keys })
+    const { id: channel } = await c.ok('channels.add', { platform: 'reminder' })
+    await c.ok('channels.saveKeys', { id: channel, keys: { name: 'TikTok' } })
+    await c.ok('channels.test', { id: channel })
+    const { id } = await c.ok('posts.save', { channels: [channel], text: 'Dance', action: 'now' })
+    const [due] = await until(async () => {
+      const x = up.find((x) => x.path === '/hand')
+      return x.length > 0 && x
+    })
+    const notice = phone.read(due.body)
+    expect(notice).toMatchObject({ title: 'Time to post on TikTok', badge: 1 })
+
+    const ctx = await browser.newContext()
+    await ctx.addInitScript((tag) => {
+      const w = window as any
+      w.shown = [tag, 'post-1']
+      ServiceWorkerRegistration.prototype.getNotifications = async () =>
+        w.shown.map((tag: string) => ({
+          tag,
+          close: () => (w.shown = w.shown.filter((t: string) => t !== tag)),
+        }))
+      ;(navigator as any).setAppBadge = async (n: number) => void (w.icon = n)
+      ;(navigator as any).clearAppBadge = async () => void (w.icon = 0)
+    }, notice.tag)
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Hand phone')
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+    await page.goto(`${s.base}?post=${id}`)
+    const now = () => page.evaluate(() => [(window as any).icon, ...(window as any).shown])
+    await until(async () => (await now())[0] === 1)
+    expect(await now()).toEqual([1, notice.tag, 'post-1'])
+    await page.getByRole('button', { name: 'I posted it' }).click()
+    await until(async () => (await now()).join() === '0,post-1')
+    await ctx.close()
+    await c.ok('channels.remove', { id: channel })
   })
 
   test('a device subscribed for an old server key (before a restore) is subscribed again, and a test that reaches nothing says so', async () => {

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
@@ -20,6 +20,7 @@ import { mediaRows, missingFile, tooLong } from './post-rules'
 import { smaller } from './profile'
 import { notify } from './push'
 import { general } from './settings'
+import { toDo, unreadCount } from './to-do'
 
 const byThread = (key: string) => eq(inbox.threadKey, key)
 type Row = typeof inbox.$inferSelect
@@ -151,7 +152,7 @@ async function tellPhones(inst: Instance) {
     title: unread === 1 ? who : `${unread} unread conversations`,
     body: unread === 1 ? text : `${who}: ${text}`,
     url: unread === 1 ? linkTo(inst, newest.threadKey) : inst.url('inbox'),
-    badge: unread,
+    badge: toDo(inst),
     tag: 'inbox',
     about: 'news',
   })
@@ -852,21 +853,4 @@ async function send(
   sentTo.set(key, target.id)
   markRead(inst, key, seen)
   return thread(inst, key)
-}
-
-/** Open conversations with an unread reply, for the badge. Counted in SQL: `state` asks on every refresh. */
-export function unreadCount(inst: Instance): number {
-  // Only conversations with an unread reply are read (an index keeps them), not the whole inbox.
-  const unread = inst.db
-    .select({ key: inbox.threadKey })
-    .from(inbox)
-    .where(sql`${inbox.mine} = 0 AND ${inbox.read} = 0`)
-  const threads = inst.db
-    .select({ key: inbox.threadKey })
-    .from(inbox)
-    .where(inArray(inbox.threadKey, unread))
-    .groupBy(inbox.threadKey)
-    .having(sql`MIN(${inbox.done}) = 0`)
-    .as('t')
-  return inst.db.select({ n: count() }).from(threads).get()!.n
 }

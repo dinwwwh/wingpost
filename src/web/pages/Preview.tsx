@@ -965,7 +965,6 @@ function Arrows({ at, n, go }: { at: number; n: number; go: (at: number) => void
   )
 }
 
-/** A story: each photo or video whole, on a phone's screen. */
 /** The names of tagged people, as Instagram shows them on a photo once it is tapped. */
 const Tags = ({ names }: { names: string[] }) =>
   tagSpots(names).map(({ username, x, y }) => (
@@ -974,6 +973,7 @@ const Tags = ({ names }: { names: string[] }) =>
     </span>
   ))
 
+/** A story: each photo or video whole, on a phone's screen. */
 function Story({ p, tags }: { p: Look; tags: string[] }) {
   const [picked, setAt] = React.useState(0)
   const n = p.files.length

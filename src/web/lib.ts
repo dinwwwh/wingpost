@@ -313,6 +313,9 @@ export const willNot = (p: Pick<Post, 'status' | 'failReason'>) =>
 /** The channels where the person still has to post it. */
 export const forYou = (p: Post) =>
   p.targets.filter((t) => t.remoteId === '' && p.status !== 'deleting')
+/** Out on this channel, not only waiting for the person to post it. */
+export const isOut = (t: Post['targets'][number]) =>
+  t.remoteId !== '' && (t.status === 'published' || !!t.remoteId)
 /** Out where it could go by itself: the rest is the person's to do. */
 export const yourTurn = (p: Post) => p.status === 'published' && forYou(p).length > 0
 export const stateOf = (p: Post) =>

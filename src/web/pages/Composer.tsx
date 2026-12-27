@@ -19,6 +19,7 @@ import {
   filesPerPart,
   forYou,
   fromZoned,
+  isOut,
   linksOnX,
   MAX_THREAD,
   names,
@@ -29,6 +30,7 @@ import {
   PDF_TYPE,
   PHOTO_TYPES,
   type Post,
+  postText,
   refresh,
   type Repeat,
   REPEATS,
@@ -1081,7 +1083,7 @@ function Editor({
             )}
             {quoted && (
               <p className="muted small">
-                Each channel gets its own link to your post “{cut(quoted.text, 40)}”.
+                Each channel gets its own link to your post “{cut(postText(quoted), 40)}”.
                 {unlinked.length > 0 &&
                   ` It is not on ${names(unlinked)}, so the link is left out there.`}
               </p>
@@ -1473,7 +1475,7 @@ function Editor({
             className="ghost danger"
             // Where it is out, it is taken down first.
             again={
-              partOut
+              post.targets.some(isOut)
                 ? 'Click again to take it down everywhere'
                 : post.targets.some((t) => t.sending !== null)
                   ? 'Click again. If it is out, it is taken down.'

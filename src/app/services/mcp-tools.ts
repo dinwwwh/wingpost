@@ -850,7 +850,7 @@ const ALL: Tool[] = [
     input: z.strictObject({
       id: z.string().describe('Post id from list_posts'),
       channels: rewordInput.shape.channels.describe(
-        'The channels to change it on: those the post is out on whose can_edit_published is true in list_channels',
+        'The channels to change it on: those the post is out on whose can_edit_published is true in list_channels, and those where it waits for the person to post it',
       ),
       text: f.text.describe('The whole new text'),
     }),

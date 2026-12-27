@@ -1,14 +1,15 @@
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { cut } from '../platforms/count'
-import { channels as channelTable, posts, postTargets } from '../schema'
+import { posts, postTargets } from '../schema'
 import { called, snip } from './audit'
 import * as channels from './channels'
 import { notify } from './push'
+import { toDo, waiting } from './to-do'
 
 // A post on a reminder channel counts as out once the person was told of it. Its remote id is ''
 // until they say they posted it.
@@ -40,6 +41,7 @@ const tell = (
     title,
     body: cut(text, 160) || 'Open it to share its files.',
     url: inst.url(`?post=${id}`),
+    badge: toDo(inst),
     tag: `by-hand-${id}-${channelId}`,
   }).catch((e) => inst.log.warn('push failed', e))
 
@@ -50,40 +52,50 @@ export async function remindAgain(inst: Instance, { postId, channelId }: Waiting
   if (post) await tell(inst, `Still to post on ${post.name}`, post, channelId)
 }
 
-/** The posts that wait for the person, the oldest first. */
-export function waiting(inst: Instance) {
-  return inst.db
-    .select({
-      id: posts.id,
-      channelId: postTargets.channelId,
-      text: sql<string>`coalesce(${postTargets.textOverride}, ${posts.text})`,
-      name: channelTable.accountName,
-    })
-    .from(postTargets)
-    .innerJoin(posts, eq(posts.id, postTargets.postId))
-    .innerJoin(channelTable, eq(channelTable.id, postTargets.channelId))
-    .where(and(eq(postTargets.remoteId, ''), ne(posts.status, 'deleting')))
-    .orderBy(asc(postTargets.publishedAt))
-    .all()
-}
+const waitsOn = (id: string, channelId: string) =>
+  and(
+    eq(postTargets.postId, id),
+    eq(postTargets.channelId, channelId),
+    eq(postTargets.remoteId, ''),
+  )
+const OVER = 'This post does not wait for you there any more.'
 
 /** The person posted it there. */
 export function posted(inst: Instance, actor: Actor, id: string, channelId: string) {
   const done = inst.db
     .update(postTargets)
     .set({ remoteId: POSTED, publishedAt: inst.now() })
-    .where(
-      and(
-        eq(postTargets.postId, id),
-        eq(postTargets.channelId, channelId),
-        eq(postTargets.remoteId, ''),
-      ),
-    )
+    .where(waitsOn(id, channelId))
     .returning({ id: postTargets.postId })
     .get()
-  if (!done) throw new UserError('This post does not wait for you there any more.', 'CONFLICT')
+  if (!done) throw new UserError(OVER, 'CONFLICT')
   const post = inst.db.select().from(posts).where(eq(posts.id, id)).get()!
   const name = channels.nameOf(inst, channelId)
   inst.audit.add(actor, 'post.by-hand', `Posted ${called(inst, post)} on ${name} by hand`, id)
   return { ok: true }
+}
+
+/** The person will not post it there. With nowhere else to go, the post is a draft again. */
+export function skip(inst: Instance, actor: Actor, id: string, channelId: string) {
+  const name = channels.nameOf(inst, channelId)
+  const { post, draft } = inst.db.transaction((tx) => {
+    const post = tx.select().from(posts).where(eq(posts.id, id)).get()
+    const targets = tx.select().from(postTargets).where(eq(postTargets.postId, id)).all()
+    if (!post || !targets.some((t) => t.channelId === channelId && waits(t)))
+      throw new UserError(OVER, 'CONFLICT')
+    const draft = targets.length === 1
+    if (draft) {
+      tx.update(postTargets)
+        .set({ status: 'pending', remoteId: null, publishedAt: null, accountId: null })
+        .where(waitsOn(id, channelId))
+        .run()
+      tx.update(posts)
+        .set({ status: 'draft', scheduledAt: null, publishedAt: null, updatedAt: inst.now() })
+        .where(eq(posts.id, id))
+        .run()
+    } else tx.delete(postTargets).where(waitsOn(id, channelId)).run()
+    return { post, draft }
+  })
+  inst.audit.add(actor, 'post.by-hand', `Did not post ${called(inst, post)} on ${name}`, id)
+  return { draft }
 }

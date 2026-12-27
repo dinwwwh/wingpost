@@ -297,7 +297,8 @@ export function failedOn(inst: Instance, postId: string): string[] {
 /**
  * The person settles a failed post. Where it may be out, they saw it there: it counts as published
  * (`sending` stays, so Delete still says that only they can take it down). Nowhere unsure, but out
- * on some channels: nothing more is sent, and it leaves those it never reached.
+ * on some channels (or theirs to post there): nothing more is sent, and it leaves those it never
+ * reached.
  */
 export function markPublished(inst: Instance, actor: Actor, postId: string) {
   const post = postRow(inst, postId)
@@ -309,7 +310,8 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
   // Tried again meanwhile, in another window.
   if (post?.status !== 'failed')
     throw new UserError('This post is no longer failed. Open it again.', 'CONFLICT')
-  if (!all.some(isLive)) throw new UserError('This post is not out anywhere.', 'CONFLICT')
+  if (!all.some((t) => isLive(t) || waitsForYou(t)))
+    throw new UserError('This post is not out anywhere.', 'CONFLICT')
   const names = (ts: typeof all) =>
     channels.namesOf(
       inst,

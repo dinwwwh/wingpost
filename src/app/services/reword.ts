@@ -8,6 +8,7 @@ import type { Instance } from '../../core/instance'
 import { ApiError, AuthExpiredError, platform, said } from '../platforms'
 import { inbox, posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
+import { waits } from './by-hand'
 import * as channels from './channels'
 import { itemsOf } from './lost'
 import { get } from './post-list'
@@ -24,9 +25,10 @@ export const rewordInput = z.object({
 const going = new Set<string>()
 
 /**
- * Changes the words of a post that is out, on channels whose platform lets an app do that. What is
- * kept for each channel is always what is up there: one that keeps its old words gets them as its
- * own version. The later parts of a thread and the first comment stay as they are.
+ * Changes the words of a post that is out, on channels whose platform lets an app do that, or where
+ * it still waits for the person to post it. What is kept for each channel is always what is up
+ * there: one that keeps its old words gets them as its own version. The later parts of a thread and
+ * the first comment stay as they are.
  */
 export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof rewordInput>) {
   const { id, text } = input
@@ -62,9 +64,12 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
         const { name } = p
         const fail = (error: string) => failed.push({ name: channels.nameOf(inst, ch), error })
         const tg = targets.find((t) => t.channelId === ch && t.status === 'published')
-        if (!tg?.remoteId) return fail('The post is not out there.')
+        const yours = !!tg && waits(tg)
+        if (!tg?.remoteId && !yours) return fail('The post is not out there.')
         const mine = quoting(inst, ch, text, new Date(0)).text
         if ((tg.textOverride ?? post.text) === mine) return
+        // It waits for the person, who posts it with the new words.
+        if (yours) return done.set(ch, mine)
         if (!p.edit) return fail(`${name} does not let ${BRAND.name} change a post.`)
         if (channels.fromOther(inst, r, tg))
           return fail('It went out from the account this channel had before.')
@@ -72,7 +77,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
         try {
           const [words] = itemsOf(p, post, { textOverride: mine, sites: tg.sites }, 0)
           await p.edit(ctx, {
-            ids: tg.remoteParts ?? [tg.remoteId],
+            ids: tg.remoteParts ?? [tg.remoteId!],
             text: words,
             warning: (p.warning && post.warning) || undefined,
           })
