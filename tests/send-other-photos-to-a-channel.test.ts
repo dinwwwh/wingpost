@@ -1,11 +1,12 @@
 // One post whose photos and videos are not the same on every channel.
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
   mcpClient,
+  mp4,
   photo as image,
   PNG,
   signIn,
@@ -132,6 +133,32 @@ describe('other photos on one channel', () => {
 })
 
 describe('in the composer', () => {
+  test('what a channel has no room for is left out there in one press', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Facebook', exact: true }).click()
+    await dialog.getByLabel('Post text').fill('A photo and a film')
+    const button = dialog.getByRole('button', {
+      name: 'Leave out the files Bluesky has no room for',
+    })
+    const png = { name: 'cake.png', mimeType: 'image/png', buffer: Buffer.from(PNG) }
+    await dialog.locator('input[type=file][multiple]').setInputFiles(png)
+    await see(dialog.getByLabel('Alt text for cake.png'))
+    expect(await button.count()).toBe(0)
+    const film = { name: 'film.mp4', mimeType: 'video/mp4', buffer: Buffer.from(mp4(3)) }
+    await dialog.locator('input[type=file][accept*=video]').first().setInputFiles(film)
+    await see(dialog, 'Bluesky takes one video on its own, with no images.')
+    await button.scrollIntoViewIfNeeded()
+    await shot(page, 'no-room')
+    await button.click()
+    await see(dialog.locator('.mitem', { hasText: 'cake.png' }), 'Only on X')
+    await gone(button)
+    await gone(dialog.locator('.err'))
+    await page.close()
+  })
+
   test('a photo is left out, put back and added on the tab of one channel', async () => {
     const page = track(await browser.newPage())
     await login(page, 'full', 'Desk')

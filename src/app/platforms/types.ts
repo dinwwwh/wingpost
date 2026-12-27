@@ -713,6 +713,26 @@ export function pickMedia<T extends { kind: string }>(
   return videos.length && !mixed ? videos.slice(0, 1) : media.slice(0, maxImages)
 }
 
+/**
+ * The files of a post, each kept off (`skip`) the channels that have no room for it. `perPart`: each
+ * post of a thread has files of its own there.
+ */
+export function leaveOut<T extends { kind: string; part?: number; skip?: string[] }>(
+  files: T[],
+  channels: { id: string; media: Pick<Media, 'maxImages' | 'mixed'>; perPart: boolean }[],
+): T[] {
+  const room = channels.map((c) => {
+    const there = files.filter((m) => !m.skip?.includes(c.id))
+    const posts = Map.groupBy(there, (m) => (c.perPart ? (m.part ?? 0) : 0))
+    const fit = new Set([...posts.values()].flatMap((of) => pickMedia(of, c.media)))
+    return { id: c.id, not: there.filter((m) => !fit.has(m)) }
+  })
+  return files.map((m) => {
+    const off = room.filter((c) => c.not.includes(m)).map((c) => c.id)
+    return off.length ? { ...m, skip: [...(m.skip ?? []), ...off] } : m
+  })
+}
+
 /** Text from HTML: every named entity (&eacute;, &middot;...) and numeric one (&#8217; is ’). */
 export const decode = (s: string) => decodeHTML(s)
 

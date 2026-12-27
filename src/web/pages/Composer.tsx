@@ -5,6 +5,7 @@ import * as React from 'react'
 import { fromChannel } from '../../app/from-channel'
 import { labelsIn } from '../../app/labels'
 import { cut, firstLink } from '../../app/platforms/count'
+import { leaveOut } from '../../app/platforms/types'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
@@ -578,6 +579,18 @@ function Editor({
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
   const byHand = dueC.filter((c) => c.byHand)
+  // More photos than a channel takes, or a photo beside a video where it takes no mix: one press
+  // keeps the rest off it.
+  const roomy =
+    story || o.carousel
+      ? shown
+      : leaveOut(
+          shown,
+          dueC.map((c) => ({ id: c.id, media: c.media, perPart: filesPerPart(c.threads) })),
+        )
+  const crowded = dueC.filter((c) =>
+    roomy.some((m, i) => m.skip?.includes(c.id) && !shown[i].skip?.includes(c.id)),
+  )
   const twin = blank(now) || !sel.length ? null : check.data?.twin
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
@@ -1427,6 +1440,18 @@ function Editor({
           {(err || (problems.length > 0 && !readOnly)) && (
             <div className="err" role="alert" ref={errBox}>
               {err || problems.map((p) => <div key={p}>{p}</div>)}
+            </div>
+          )}
+          {crowded.length > 0 && !readOnly && (
+            <div>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => setMedia(media.map((m, i) => ({ ...m, skip: roomy[i].skip })))}
+              >
+                Leave out the files {names(crowded)} {crowded.length === 1 ? 'has' : 'have'} no room
+                for
+              </button>
             </div>
           )}
         </div>

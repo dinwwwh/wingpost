@@ -27,7 +27,7 @@ import {
   X_CASHTAG,
 } from '../platforms/count'
 import { needsPublicUrl, reachable } from '../platforms/meta'
-import { pickMedia, REPLY_FROM, REPOSTS } from '../platforms/types'
+import { leaveOut, REPLY_FROM, REPOSTS } from '../platforms/types'
 import { quotedIn, sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { REPEATS } from '../time'
@@ -320,37 +320,6 @@ function longAsThread(
   }
 }
 
-/** A post's files, each kept off the channels that take fewer or not photos and a video together. */
-function filesThatFit(
-  inst: Instance,
-  { channels: ids, media: files = [] }: Pick<SaveInput, 'channels' | 'media'>,
-) {
-  const rows = inst.db
-    .select()
-    .from(media)
-    .where(
-      inArray(
-        media.id,
-        files.map((m) => m.id),
-      ),
-    )
-    .all()
-  const kinds = new Map(rows.map((m) => [m.id, m.kind]))
-  const parts = [...Map.groupBy(files, (m) => m.part ?? 0).values()].map((of) =>
-    of.map((m) => ({ ...m, kind: kinds.get(m.id)! })),
-  )
-  const takes = ids.map((id) => {
-    const { media } = channels.limitsOf(inst, channels.row(inst, id))
-    return { id, files: parts.flatMap((of) => pickMedia(of, media)) }
-  })
-  return parts.flat().map(({ kind: _, ...m }) => ({
-    ...m,
-    skip: takes
-      .filter((c) => !c.files.some((x) => x.id === m.id && x.part === m.part))
-      .map((c) => c.id),
-  }))
-}
-
 /**
  * What was written for one channel, made to fit the others as far as it goes. Without a photo or
  * video it goes only to those that need none, when there are any.
@@ -364,7 +333,20 @@ export function toFit(
   )
   const ids = input.media?.length || !wordy.length ? input.channels : wordy
   const to = { ...input, channels: ids }
-  return { channels: ids, ...longAsThread(inst, to), media: filesThatFit(inst, to) }
+  const kinds = new Map(mediaRows(inst, input.media ?? []).map((m) => [m.id, m.kind]))
+  const files = leaveOut(
+    (input.media ?? []).map((m) => ({ ...m, kind: kinds.get(m.id)! })),
+    ids.map((id) => {
+      const r = channels.row(inst, id)
+      const perPart = filesPerPart(platform(r.platform).threads)
+      return { id, media: channels.limitsOf(inst, r).media, perPart }
+    }),
+  )
+  return {
+    channels: ids,
+    ...longAsThread(inst, to),
+    media: files.map(({ kind: _, ...m }) => m),
+  }
 }
 
 /**
