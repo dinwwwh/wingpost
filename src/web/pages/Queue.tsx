@@ -372,6 +372,14 @@ export function Queue() {
               Write a post
             </button>
           )}
+          {canFull && !find && filter !== 'failed' && on.length > 0 && (
+            <>
+              {' or '}
+              <button type="button" className="link" onClick={() => go('settings/general?source')}>
+                make some from your blog
+              </button>
+            </>
+          )}
         </div>
       )}
       {filter === 'failed' && canWrite && byDay.size > 0 && q.data!.length > 1 && (
