@@ -5,13 +5,14 @@ import {
   facebookSignIn,
   GRAPH,
   graph,
+  LIKES,
   pagesOf,
   type SignedIn,
   signInEnds,
 } from './facebook'
 import { instagramPosting } from './instagram'
 import { metaApi, metaDelete, type MetaToken } from './meta'
-import { type Platform, type PlatformCtx, POLLS_10_MIN } from './types'
+import { type Platform, type PlatformCtx, POLLS_10_MIN, SetupError } from './types'
 
 // Instagram on Facebook's Graph API: the same calls as with Instagram login, and Meta lets apps
 // delete posts only this way. A Meta app made since November 2026 signs in with a configuration
@@ -185,6 +186,12 @@ export const instagramFb: Platform = {
       need: 'required',
     },
     {
+      id: LIKES,
+      label: LIKES,
+      why: 'Like comments from the inbox. Only with a configuration.',
+      need: 'optional',
+    },
+    {
       id: 'business_management',
       label: 'business_management',
       why: 'Find accounts and Pages kept in a business portfolio.',
@@ -303,6 +310,21 @@ export const instagramFb: Platform = {
     const ig = await login.api(ctx, t.userId, { fields: FIELDS }, 'GET', 'Instagram sign-in')
     ctx.saveToken({ ...t, username: ig.username } satisfies Token)
     return asAccount(ig)
+  },
+
+  async like(ctx, { id }, on) {
+    const { userId, granted } = tokenOf(ctx)
+    if (granted && !granted.includes(LIKES))
+      throw new SetupError(
+        `To like comments, add the permission ${LIKES} to your Meta app and its configuration, then reconnect Instagram.`,
+      )
+    await login.api(
+      ctx,
+      `${userId}/likes`,
+      { comment_id: id },
+      on ? 'POST' : 'DELETE',
+      'Instagram like',
+    )
   },
 
   async remove(ctx, { id, i, alone }) {
