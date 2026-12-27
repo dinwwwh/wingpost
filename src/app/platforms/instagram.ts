@@ -308,6 +308,7 @@ export function instagramPosting(meta: MetaApi) {
     collaborators: true,
     tags: true,
     trial: true,
+    reelsOnly: true,
     replyFrom: ['nobody'],
     covers: true,
     inboxEvery: 15,
@@ -387,6 +388,8 @@ export function instagramPosting(meta: MetaApi) {
               trial_params: post.trial
                 ? JSON.stringify({ graduation_strategy: 'SS_PERFORMANCE' })
                 : undefined,
+              // Left out, it is on the grid too.
+              share_to_feed: post.reelsOnly ? 'false' : undefined,
               // 1 is the least it takes.
               audio_configuration:
                 post.music &&

@@ -82,6 +82,8 @@ export const posts = sqliteTable(
     tags: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Its one video goes out as a trial reel, where the platform has them (Instagram). */
     trial: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Its one video is only under Reels there, not on the profile's grid (Instagram). */
+    reelsOnly: integer({ mode: 'boolean' }).notNull().default(false),
     /** Made outside Wingpost, and brought in for its words and numbers. */
     outside: integer({ mode: 'boolean' }).notNull().default(false),
     /** What its files were, once one is deleted here after it went out, or when they never were here. */

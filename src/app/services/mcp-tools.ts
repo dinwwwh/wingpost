@@ -96,6 +96,9 @@ const postInput = z.strictObject({
   instagram_trial_reel: f.trial.describe(
     'True: its one video goes out on Instagram as a trial reel, shown at first only to people who do not follow the account (needs about 200 followers; not with collaborators)',
   ),
+  instagram_reels_tab_only: f.reelsOnly.describe(
+    'True: its one video is only under Reels on Instagram, not on the grid of the profile (not with a trial reel)',
+  ),
   instagram_music: f.music.describe(
     'A song from find_music that plays with its one video on Instagram; not for a story. only: true leaves out the sound of the video itself. null takes it off',
   ),
@@ -170,6 +173,7 @@ const OPTIONS = {
   instagram_collaborators: 'collaborators',
   instagram_tags: 'tags',
   instagram_trial_reel: 'trial',
+  instagram_reels_tab_only: 'reelsOnly',
   instagram_music: 'music',
   who_can_reply: 'replyFrom',
   content_warning: 'warning',

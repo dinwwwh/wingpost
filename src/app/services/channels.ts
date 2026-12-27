@@ -483,6 +483,7 @@ const HAS = [
   'collaborators',
   'tags',
   'trial',
+  'reelsOnly',
   'music',
   'topic',
   'background',

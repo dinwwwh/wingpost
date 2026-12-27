@@ -85,6 +85,7 @@ export const partsOf = (
     collaborators: feed && p.collaborators ? post.collaborators : [],
     tags: p.tags ? post.tags : [],
     trial: p.trial && post.trial,
+    reelsOnly: p.reelsOnly && post.reelsOnly,
     music: (p.music && post.music) || undefined,
     replyFrom: p.replyFrom?.find((x) => x === post.replyFrom),
     topic: (p.topic && post.topic) || undefined,
