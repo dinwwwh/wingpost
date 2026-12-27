@@ -121,7 +121,7 @@ const postInput = z.strictObject({
     'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, Bluesky, Mastodon and Pixelfed. null takes it off',
   ),
   repeat: f.repeat.describe(
-    'Goes out again and again at the same time of day: every "day", "week", "2 weeks" or "month". Only the next one is in list_posts; a change to it counts for all after it. null stops it',
+    'Goes out again and again at the same time of day: every "day", "week", "2 weeks" or "month". "queue": it goes back into the queue each time, for the next free posting time a week later or more, so a set of such posts takes turns. Only the next one is in list_posts; a change to it counts for all after it. null stops it',
   ),
   labels: f.labels.describe(
     'The person\'s own labels for it, such as ["Tips"], to find and compare posts by: never sent. In the queue, a post takes the posting times kept for its label ("09:00 for Tips"), if there are any. Use those that list_posts shows before making a new one',

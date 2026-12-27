@@ -36,6 +36,7 @@ import {
   refresh,
   type Repeat,
   REPEATS,
+  repeatText,
   textFor,
   thumbOf,
   tidyThread,
@@ -1422,16 +1423,18 @@ function Editor({
                       <option value="">Never</option>
                       {REPEATS.map((r) => (
                         <option key={r} value={r}>
-                          Every {r}
+                          {repeatText(r)}
                         </option>
                       ))}
                     </select>
                   </label>
                 </div>
-                {again && (
+                {(again || repeat === 'queue') && (
                   <p className="muted small">
-                    Goes out again {whenInText(again, tz)}, and so on, until you delete it or set
-                    Repeat to Never.{' '}
+                    {again
+                      ? `Goes out again ${whenInText(again, tz)}, and so on,`
+                      : 'Once it is out, it goes back into the queue, for the next free posting time a week later or more,'}{' '}
+                    until you delete it or set Repeat to Never.{' '}
                     {echo.length > 0 && `${names(echo)} may refuse the same words twice.`}
                   </p>
                 )}

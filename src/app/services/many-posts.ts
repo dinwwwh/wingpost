@@ -202,12 +202,18 @@ export function addChannel(inst: Instance, actor: Actor, channel: string) {
 /** Posting times that were changed: each with the channel it was one of. */
 export type OldTimes = { channel: string; time: string }[]
 
-/** Scheduled posts still at an old posting time, the soonest first. One that repeats keeps its time. */
+/** Scheduled posts still at an old posting time, the soonest first. One that repeats at set times keeps its own. */
 export function atOldTimes(inst: Instance, old: OldTimes) {
   const all = inst.db
     .select()
     .from(posts)
-    .where(and(waiting(inst), gt(posts.scheduledAt, inst.now()), isNull(posts.repeat)))
+    .where(
+      and(
+        waiting(inst),
+        gt(posts.scheduledAt, inst.now()),
+        or(isNull(posts.repeat), eq(posts.repeat, 'queue')),
+      ),
+    )
     .orderBy(asc(posts.scheduledAt), asc(posts.createdAt))
     .all()
   return load(inst, all).filter((p) => {

@@ -1,4 +1,4 @@
-// A post that goes out again and again: every day, week, two weeks or month.
+// A post that goes out again and again: every day, week, two weeks or month, or back into the queue.
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { addDays, fromZoned } from '../src/app/time'
@@ -427,6 +427,57 @@ describe('a post that repeats', () => {
     expect(await waiting()).toEqual([
       expect.objectContaining({ text: 'Weekly tip', overrides: { facebook: 'For the page' } }),
     ])
+  })
+
+  test('goes back into the queue when asked, so a set of posts takes turns in your posting times', async () => {
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['10:00 #Tips'] })
+    const tip = async (n: number, action = 'queue') =>
+      (
+        await c.ok('posts.save', {
+          channels: ['bluesky'],
+          text: `Tip ${n}`,
+          labels: ['Tips'],
+          repeat: 'queue',
+          action,
+        })
+      ).id as string
+    // Tip 1 is out: a week later at the soonest, at a time for tips.
+    await waitForPost(c, await tip(1, 'now'), 'published')
+    const [again, ...more] = await waiting()
+    expect(more).toEqual([])
+    expect(again).toMatchObject({ text: 'Tip 1', labels: ['Tips'], repeat: 'queue' })
+    expect(clock(again.scheduledAt)).toBe('10:00')
+    const soonest = Date.now() + 7 * DAY
+    expect(+again.scheduledAt).toBeGreaterThan(soonest - 60_000)
+    expect(+again.scheduledAt).toBeLessThan(soonest + DAY + 3600_000)
+
+    // With the next nine days taken by others, Tip 2 waits behind all of them.
+    const second = await tip(2)
+    for (let n = 3; n < 12; n++) await tip(n)
+    comeDue(second)
+    await waitForPost(c, second, 'published')
+    const turn = (await waiting()).toSorted((a, b) => +a.scheduledAt - +b.scheduledAt)
+    expect(turn.at(-1)).toMatchObject({ text: 'Tip 2', repeat: 'queue' })
+    expect(new Set(turn.map((p) => +p.scheduledAt)).size).toBe(11)
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [] })
+  })
+
+  test('is sent back into the queue from the composer too', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Tablet')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Always true')
+    await dialog.getByLabel('Repeat').selectOption('Back into the queue')
+    await see(dialog.getByText('for the next free posting time a week later or more'))
+    await dialog.getByLabel('Repeat').scrollIntoViewIfNeeded()
+    await shot(page, 'repeat-in-queue')
+    await dialog.getByRole('button', { name: 'Add to queue' }).click()
+    await gone(dialog)
+    await page.goto(s.base + 'queue')
+    await see(page.locator('.qrow', { hasText: 'Always true' }), 'Back into the queue')
+    await page.close()
+    expect(errors).toEqual([])
   })
 
   // The last one: X is gone after it.
