@@ -24,6 +24,8 @@ const DAY = 86400_000
 const NEWS_MS = 7 * DAY
 /** Posts one check may write, so a feed gone wrong never fills the queue. */
 const AT_ONCE = 5
+/** How many of those it has already become drafts, when asked. */
+const PAST = 10
 
 type Become = 'draft' | 'queue' | 'now'
 /** A blog whose new articles become posts. `seen` has what was read already. */
@@ -47,6 +49,8 @@ type Feed = {
   /** When the failures in a row began, until phones heard of them: once, after a day. */
   badSince?: number
   seen: string[]
+  /** What it had already becomes drafts first. */
+  past?: true
 }
 type Article = { id: string; title: string; link: string; at: number } & Pick<
   OnAccount,
@@ -112,11 +116,14 @@ const feedInput = z.object({
   labels: labels.optional(),
 })
 export const addInput = feedInput
-  .extend(sourceInput.shape)
+  .extend({ ...sourceInput.shape, past: z.boolean().optional() })
   .refine((x) => !x.url !== !x.from, 'Enter an address, or pick a channel.')
 export const changeInput = feedInput.extend({ id: z.string() })
 
-/** Follows a blog. The articles it has now are only remembered: the next one is the first post. */
+/**
+ * Follows a blog. The articles it has now are only remembered: the next one is the first post. With
+ * `past`, the last ones become drafts.
+ */
 export async function add(inst: Instance, actor: Actor, input: z.infer<typeof addInput>) {
   const { from } = input
   const to = targets(inst, input.channels, from)
@@ -139,10 +146,15 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     labels: input.labels,
     newest: newestOf(articles),
     error: null,
-    seen: articles.flatMap(marks),
+    ...(input.past ? { past: true, seen: [] } : { seen: articles.flatMap(marks) }),
   }
   inst.settings.set('feeds', [...now, f])
   log(inst, actor, f)
+  // Not waited for: photos and videos may come along. Should it stop halfway, the next look does it.
+  if (input.past)
+    void check(inst, from ? 'channels' : 'blogs', f.id).catch((e) =>
+      inst.log.warn('drafts of a source', errMsg(e)),
+    )
   return { title }
 }
 
@@ -190,8 +202,9 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 }
 
 /** Looks for what is new on every blog, or channel. One that cannot be read says so in Settings. */
-export async function check(inst: Instance, on: 'blogs' | 'channels') {
-  for (const feed of all(inst).filter((f) => !!f.from === (on === 'channels'))) {
+export async function check(inst: Instance, on: 'blogs' | 'channels', only?: string) {
+  const some = all(inst).filter((f) => !!f.from === (on === 'channels') && (!only || f.id === only))
+  for (const feed of some) {
     const { id } = feed
     const got = await source(inst, feed).catch((e) => errMsg(e))
     const moved = !!feed.from && channels.find(inst, feed.from)?.accountId !== feed.account
@@ -239,6 +252,7 @@ const tellBad = (inst: Instance, f: Feed) =>
  * Of a blog's only the newest count; what you posted on a channel all goes on, in order.
  */
 function news(inst: Instance, f: Feed, articles: Article[]) {
+  if (f.past) return { now: articles.slice(0, PAST), later: [] }
   const seen = new Set(f.seen)
   const fresh = articles.filter((a) => {
     const isNew = !marks(a).some((m) => seen.has(m))
@@ -305,7 +319,7 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
           .trim()
     const title = titleOf(inst, f)
     // Not every channel can show a warning or a poll: you decide.
-    const become = old || note || a.warning || a.poll ? 'draft' : f.become
+    const become = f.past || old || note || a.warning || a.poll ? 'draft' : f.become
     const post = {
       channels: f.channels.filter((id) => channels.exists(inst, id)),
       text,
@@ -318,11 +332,12 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     }
     // Of an article, the link must stay in the first post.
     const p = posts.saveFrom(inst, title, become, post, !!f.from)
-    if (p.status === 'draft') drafted(inst, title, 'post', p.id)
+    if (p.status === 'draft' && !f.past) drafted(inst, title, 'post', p.id)
   }
   // All that the feed has now, and what it had last: an article may drop out and come back.
   const seen = new Set(articles.filter((a) => !later.includes(a)).flatMap(marks))
   f.seen = [...seen, ...f.seen.filter((m) => !seen.has(m)).slice(0, 500)]
+  delete f.past
 }
 
 /** Two marks of an article: its id (the title may be changed), and its words (the id may be). */

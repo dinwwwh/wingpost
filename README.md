@@ -93,7 +93,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - A post can go first in the queue. Those that wait each move to the next posting time.
 - A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. It stops on the last day you pick, if any.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. A batch of photos and videos becomes a draft for each.
-- Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself.
+- Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. The last ten can become drafts too, so you have something to start with.
 - Posted something in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed or Telegram yourself? Your other channels can get it too, photos and videos included, as a draft or right away. A long one becomes a thread on X or Bluesky.
 - A link or a date changed? Replace it in every post still to go out. Connect an account later, and one click adds it to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.

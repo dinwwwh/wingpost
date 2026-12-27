@@ -144,6 +144,25 @@ describe('what you post on a channel yourself', () => {
     expect((await drafts()).length).toBe(3)
   })
 
+  test('the last ten you posted there can become drafts too, whatever new ones become', async () => {
+    const day = 24 * 60
+    onBluesky(
+      ...Array.from({ length: 12 }, (_, i) => ({
+        key: `past${i}`,
+        min: (i + 10) * day,
+        record: { text: `${i + 10} days ago` },
+      })),
+    )
+    const input = { from: 'bluesky', channels: ['mastodon'], become: 'now', text: '{title}' }
+    await c.ok('feeds.add', { ...input, past: true })
+    await until(async () => (await drafts()).length === 10)
+    await look()
+    const made = (await drafts()).map((p): string => p.text)
+    expect(made.length).toBe(10)
+    expect(made).toContain('10 days ago')
+    expect(made).not.toContain('20 days ago')
+  })
+
   test('a post on Instagram goes out right away; a video it keeps back is left for you to add', async () => {
     onInstagram()
     await copy('instagram', ['mastodon', 'bluesky'], 'now')

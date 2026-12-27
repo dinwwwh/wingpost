@@ -135,6 +135,39 @@ describe('new articles from a blog', () => {
     expect(await texts()).toHaveLength(2)
   })
 
+  test('the last ten articles it has can become drafts too, also when new ones go out by themselves', async () => {
+    up.state.feeds['/blog/feed'] = rss(
+      ...Array.from({ length: 12 }, (_, i) => ({ n: 112 - i, title: `Old ${12 - i}` })),
+    )
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'full', 'Tablet')
+    await page.goto(`${s.base}/settings/general`)
+    await page.getByRole('button', { name: 'Add a source' }).click()
+    await page
+      .getByLabel('Address of the blog, channel, project or feed')
+      .fill('files.example/blog')
+    await page.getByRole('checkbox', { name: 'Bluesky' }).check()
+    await page.getByRole('button', { name: 'Posts right away' }).click()
+    await page.getByRole('switch', { name: 'Also make drafts of the last 10 articles' }).click()
+    await shot(page, 'blog-past')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await see(page.locator('.toast'), 'Its last articles will be under Drafts in a moment')
+    await until(async () => (await posts()).length === 10)
+    expect((await posts()).map((p: any) => p.text.split('\n')[0])).toEqual(
+      Array.from({ length: 10 }, (_, i) => `Old ${i + 3}`),
+    )
+    expect((await posts()).every((p: any) => p.status === 'draft')).toBe(true)
+    // Once: the next look finds only what is new.
+    up.state.feeds['/blog/feed'] = rss({ n: 113, title: 'Brand new' }, { n: 112, title: 'Old 12' })
+    await look()
+    expect((await posts()).slice(10)).toMatchObject([
+      { text: expect.stringContaining('Brand new') },
+    ])
+    const { id } = (await posts())[10]
+    await waitForPost(c, id, 'published')
+    await page.close()
+  })
+
   test('a post can have the start of the article and its categories as hashtags', async () => {
     const text = '{title}\n\n{summary}\n\n{tags}\n\n{link}'
     up.state.feeds['/feed.xml'] = rss({ n: 1 })

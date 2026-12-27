@@ -4,7 +4,7 @@ import * as React from 'react'
 import { labelsIn } from '../../app/labels'
 import { Chips, TickChannels, useApp } from '../ctx'
 import { api, orpc } from '../lib'
-import { act, ConfirmButton, Seg, useOneAtATime } from '../ui'
+import { act, ConfirmButton, Seg, Switch, useOneAtATime } from '../ui'
 import { LabelFields } from './Labels'
 
 /** Blogs, and channels you post on yourself, whose news become drafts, posts in the queue, or posts right away. */
@@ -84,6 +84,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [become, setBecome] = React.useState<Feed['become']>(feed?.become ?? 'draft')
   const [text, setText] = React.useState(feed?.text ?? '{title}\n\n{link}')
   const [labels, setLabels] = React.useState(feed?.labels.join(', ') ?? '')
+  const [past, setPast] = React.useState(false)
   const [saving, one] = useOneAtATime()
   const to = sel.filter((id) => id !== from)
   const what = from ? 'posts' : 'articles'
@@ -98,8 +99,10 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
           const saved = feed
             ? act(api.feeds.change({ ...input, id: feed.id }), `Saved for the ${what} to come`)
             : act(
-                api.feeds.add(from ? { ...input, from } : { ...input, url }),
-                `Added. The next new ${from ? 'post there goes to the others too' : 'article becomes a post'}.`,
+                api.feeds.add({ ...input, past, ...(from ? { from } : { url }) }),
+                past
+                  ? `Added. Its last ${what} will be under Drafts in a moment.`
+                  : `Added. The next new ${from ? 'post there goes to the others too' : 'article becomes a post'}.`,
               )
           if (await saved) onClose()
         })
@@ -188,6 +191,12 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
           />
         </div>
       </div>
+      {!feed && (
+        <div className="row">
+          <span className="grow">Also make drafts of the last 10 {what}</span>
+          <Switch on={past} label={`Also make drafts of the last 10 ${what}`} onChange={setPast} />
+        </div>
+      )}
       <div className="row">
         {feed ? (
           <ConfirmButton
