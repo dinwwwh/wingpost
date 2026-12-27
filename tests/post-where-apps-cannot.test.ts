@@ -6,6 +6,7 @@ import {
   type Client,
   connectAll,
   mcpClient,
+  serverDb,
   signIn,
   until,
   uploadPng,
@@ -73,7 +74,17 @@ describe('a place apps cannot post to', () => {
     expect(p.targets.find((t: any) => t.channelId === 'x').remoteId).toBeTruthy()
     await until(async () => ntfy().some((x) => x.includes('Time to post on TikTok')))
     expect(ntfy().at(-1)).toContain(`?post=${p.id}`)
-    expect(await waiting()).toEqual([{ id: p.id, text: 'Fresh bread', name: 'TikTok' }])
+    expect(await waiting()).toEqual([
+      { id: p.id, channelId: 'reminder', text: 'Fresh bread', name: 'TikTok' },
+    ])
+    // Missed: said once more an hour later.
+    const anHourLater = () =>
+      serverDb(s).run(
+        "UPDATE jobs SET run_at = 0 WHERE kind = 'by-hand.again' AND status = 'pending'",
+      ).changes
+    expect(anHourLater()).toBe(1)
+    await until(async () => ntfy().some((x) => x.includes('Still to post on TikTok')))
+    expect(anHourLater()).toBe(0)
 
     const page = track(
       await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true }),
