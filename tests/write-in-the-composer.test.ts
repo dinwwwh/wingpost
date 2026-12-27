@@ -2555,6 +2555,7 @@ describe('options few posts need', () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)
     await connectMastodon(c)
+    await connectLinkedIn(c)
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'write', 'Options')
     const open = async () => {
@@ -2588,7 +2589,7 @@ describe('options few posts need', () => {
     const d = await open()
     await see(d.more)
     // One left over needs no button in front of it.
-    for (const name of ['Mastodon', 'X', 'Bluesky'])
+    for (const name of ['Mastodon', 'X', 'Bluesky', 'Facebook'])
       await d.dialog.getByRole('button', { name, exact: true }).click()
     await see(d.dialog.getByRole('button', { name: 'Labels', exact: true }))
     expect(await d.more.count()).toBe(0)

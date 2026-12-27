@@ -1,5 +1,6 @@
 import * as React from 'react'
 
+import { BACKGROUND_MAX, BACKGROUND_NAMES, BACKGROUNDS } from '../../app/backgrounds'
 import type { ReplyFrom, Repost } from '../../app/platforms/types'
 import { filesPerPart, names, type State } from '../lib'
 import { Switch } from '../ui'
@@ -46,6 +47,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
   const tries = channels.filter((c) => c.trial && reel(c))
   const plays = channels.filter((c) => c.music && reel(c))
   const topics = channels.filter((c) => c.topic)
+  const colours = channels.filter((c) => c.background && !got(c).length)
   const warns = channels.filter((c) => c.warning)
   // A trial reel is shared with nobody.
   const canTry = o.collabs === null && tries.length > 0
@@ -105,6 +107,13 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       can: !story && topics.length > 0,
       fresh: '',
       see: topics,
+    },
+    {
+      id: 'background',
+      name: 'Background on Facebook',
+      can: !story && colours.length > 0,
+      fresh: 'blue',
+      see: colours,
     },
     { id: 'labels', name: 'Labels', can: true, fresh: '' },
     {
@@ -360,6 +369,29 @@ export function PostOptions({
             <p className="muted small">
               Shows beside your name, and helps people who follow the topic find the post. Without
               one, the first hashtag in the text is the topic.
+            </p>
+          </>
+        )
+      case 'background':
+        return (
+          <>
+            <div className="swatches" role="group" aria-label="Background on Facebook">
+              {BACKGROUND_NAMES.map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  title={BACKGROUNDS[b].name}
+                  aria-label={BACKGROUNDS[b].name}
+                  aria-pressed={o.background === b}
+                  disabled={readOnly}
+                  style={{ background: BACKGROUNDS[b].css }}
+                  onClick={() => set({ background: b })}
+                />
+              ))}
+            </div>
+            <p className="muted small">
+              For text of up to {BACKGROUND_MAX} characters, with no photos or video. A link shows
+              no preview.
             </p>
           </>
         )

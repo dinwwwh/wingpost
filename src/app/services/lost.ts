@@ -87,6 +87,7 @@ export const partsOf = (
     music: (p.music && post.music) || undefined,
     replyFrom: p.replyFrom?.find((x) => x === post.replyFrom),
     topic: (p.topic && post.topic) || undefined,
+    background: (feed && p.background && post.background) || undefined,
     poll: post.poll
       ? { ...post.poll, ...askFor(p.threads, tg.textOverride ?? post.text, post.thread) }
       : undefined,

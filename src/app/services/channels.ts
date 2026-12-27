@@ -478,6 +478,7 @@ const HAS = [
   'trial',
   'music',
   'topic',
+  'background',
   'repost',
   'warning',
   'silent',

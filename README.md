@@ -112,6 +112,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - X, Threads and Bluesky: who can reply.
 - Instagram: comments turned off.
 - Threads: a topic.
+- Facebook: a short text on a coloured background.
 - Mastodon, Pixelfed, Telegram and Discord: content warnings.
 - Telegram and Discord: a post that arrives without a sound.
 - Bluesky and Mastodon: people to mention, found as you type.

@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { type Background, BACKGROUNDS } from '../../app/backgrounds'
 import {
   BARE_LINK,
   BSKY_POST,
@@ -70,6 +71,7 @@ export function Preview({
   tags,
   music,
   topic,
+  background,
   warning,
   poll,
   quoted,
@@ -97,6 +99,8 @@ export function Preview({
   music: Music | null
   /** The topic it is listed under, as typed. */
   topic: string | null
+  /** The colour the words stand on. */
+  background: Background | null
   /** Shown in place of the post until it is opened. */
   warning?: string
   /** Its poll. `rest` is the text without the question, where the channel shows that on its own. */
@@ -127,7 +131,10 @@ export function Preview({
   // Nor what a content warning covers.
   const covers = !!warning && c.threads !== 'replies'
   const photoFirst = c.look === 'instagram' || c.look === 'pixelfed'
-  const link = story || poll || covers || (files.length && !own) || photoFirst ? undefined : first
+  const link =
+    story || poll || covers || background || (files.length && !own) || photoFirst
+      ? undefined
+      : first
   // A post of yours it links to shows as a quote. Beside files, only Threads, Bluesky and Mastodon have that.
   const quote =
     !story && !poll && !covers && (!files.length || BESIDE_FILES.includes(c.look)) ? quoted : null
@@ -143,6 +150,7 @@ export function Preview({
     handle: c.account?.handle ?? '',
     picture: c.picture,
     topic: topic?.replace(/^[\s#]+/, ''),
+    background: files.length ? undefined : (background ?? undefined),
     stamp: stamp(c.look, at, tz),
     files,
     later: filesPerPart(c.threads) ? parts.slice(1).map((_, i) => filesOn(i + 1)) : [],
@@ -214,6 +222,7 @@ type Look = {
   handle: string
   picture: string | null
   topic: string | undefined
+  background: Background | undefined
   stamp: string
   files: PvMedia[]
   /** The files of the posts of the thread after the first. */
@@ -785,11 +794,14 @@ function CardPost({ p, parts: [text, ...comments] }: { p: Look; parts: string[] 
         </div>
         <Icon n="more" />
       </div>
-      <div className="pvk-text">
+      <div
+        className={p.background ? 'pvk-text pvk-bg' : 'pvk-text'}
+        style={p.background && { background: BACKGROUNDS[p.background].css }}
+      >
         <Clamp
           id={p.id}
           text={text}
-          lines={fb ? 5 : 3}
+          lines={p.background ? 0 : fb ? 5 : 3}
           more={fb ? '… See more' : '…more'}
           className={big ? 'pv-text pv-big' : 'pv-text'}
           main={!p.poll}

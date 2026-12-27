@@ -56,6 +56,7 @@ import replyFiles from './drizzle/0052_reply_files.sql' with { type: 'text' }
 import saves from './drizzle/0053_saves.sql' with { type: 'text' }
 import subtitles from './drizzle/0054_subtitles.sql' with { type: 'text' }
 import storyToo from './drizzle/0055_story_too.sql' with { type: 'text' }
+import background from './drizzle/0056_background.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -114,4 +115,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0053_saves', up: saves },
   { id: 'app:0054_subtitles', up: subtitles },
   { id: 'app:0055_story_too', up: storyToo },
+  { id: 'app:0056_background', up: background },
 ]

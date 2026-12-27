@@ -12,6 +12,7 @@ import {
   unique,
 } from 'drizzle-orm/sqlite-core'
 
+import { BACKGROUND_NAMES } from './backgrounds'
 import { HEARS } from './hears'
 import { type Music, type Poll, REPLY_FROM, type ReplyFile, type Repost } from './platforms/types'
 import { REPEATS } from './time'
@@ -93,6 +94,8 @@ export const posts = sqliteTable(
     silent: integer({ mode: 'boolean' }).notNull().default(false),
     /** The topic it is listed under, where the platform has them (Threads). */
     topic: text(),
+    /** The colour its words stand on, where the platform has them (Facebook). */
+    background: text({ enum: BACKGROUND_NAMES }),
     /** The person's own, to find and compare posts by. Never sent. */
     labels: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Reposted this many hours after it is out, where the platform has reposts. */

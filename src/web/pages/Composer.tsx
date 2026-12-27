@@ -522,6 +522,7 @@ function Editor({
     warning: can('warning') ? o.warning : null,
     silent: o.silent && can('silent'),
     topic: can('topic') ? o.topic : null,
+    background: can('background') ? o.background : null,
     labels: labelsIn(o.labels ?? ''),
     repost: can('repost') ? o.repost : null,
     repeat,
@@ -1383,6 +1384,7 @@ function Editor({
               tags={pvC.tags ? tagged : []}
               music={pvC.music ? music : null}
               topic={pvC.topic ? o.topic : null}
+              background={pvC.background ? o.background : null}
               warning={pvC.warning ? o.warning?.trim() : undefined}
               poll={
                 sent.poll && pvC.poll
