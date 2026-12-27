@@ -1,5 +1,5 @@
 import { letters } from '../platforms/count'
-import type { Media, Platform } from '../platforms/types'
+import { type Media, type Platform, SEE_THROUGH } from '../platforms/types'
 import type { media } from '../schema'
 import { maxPixels, shrinks, tooLarge } from './media'
 
@@ -102,7 +102,7 @@ export function fileProblems(
     // A JPEG copy has no see-through parts: they would show black.
     if (copy && m.seeThrough && asJpeg)
       out.push(
-        `${m.name} has see-through parts, which would show black on ${name}. Save it with a background first.`,
+        `${m.name} ${SEE_THROUGH}, which would show black on ${name}. Save it with a background first.`,
       )
     const alt = letters(m.alt ?? '')
     const sendsAlt = m.kind === 'image' || takes.videoAlt !== false

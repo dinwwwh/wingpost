@@ -14,6 +14,46 @@ const SHAPES: [number, string][] = [
 /** An iPhone draws no picture of more pixels. */
 const MOST = 16_000_000
 
+type Photo = Pick<MediaItem, 'id' | 'name' | 'alt'> & { path?: string }
+
+/** A part of a photo as a new file in the library, with white `behind` its see-through parts. */
+async function sendPart(
+  m: Photo,
+  img: HTMLImageElement,
+  [x, y, w, h]: number[],
+  made: string,
+  signal: AbortSignal,
+  behind?: 'white',
+) {
+  const small = Math.min(1, Math.sqrt(MOST / (w * h)))
+  const c = document.createElement('canvas')
+  c.width = Math.round(w * small)
+  c.height = Math.round(h * small)
+  const on = c.getContext('2d')!
+  if (behind) {
+    on.fillStyle = behind
+    on.fillRect(0, 0, c.width, c.height)
+  }
+  on.drawImage(img, x, y, w, h, 0, 0, c.width, c.height)
+  // A JPEG has no see-through parts: only a photo that was one becomes one.
+  const ext = m.path!.endsWith('.jpg') ? 'jpg' : 'png'
+  const pic = await new Promise<Blob | null>((ok) =>
+    c.toBlob(ok, ext === 'jpg' ? 'image/jpeg' : 'image/png', 0.92),
+  )
+  if (!pic) throw new Error('This photo cannot be changed here. Try on another device.')
+  const name = `${m.name.replace(/\.\w{1,5}$/, '')} ${made}.${ext}`
+  return sendWhole(new File([pic], name), signal, () => {}, { of: m.id, alt: m.alt })
+}
+
+/** The whole photo on a white background. */
+export async function onWhite(m: Photo) {
+  const img = new Image()
+  img.src = url(m.path!)
+  await img.decode()
+  const all = [0, 0, img.naturalWidth, img.naturalHeight]
+  return sendPart(m, img, all, 'on white', new AbortController().signal, 'white')
+}
+
 /** A GIF would stop moving. */
 export const canCrop = (m: { kind: string; path?: string }) =>
   m.kind === 'image' && !!m.path && !m.path.endsWith('.gif')
@@ -25,7 +65,7 @@ export function Crop({
   onDone,
   onClose,
 }: {
-  m: Pick<MediaItem, 'id' | 'name' | 'alt'> & { path?: string }
+  m: Photo
   story?: boolean
   onDone: (made: Uploaded) => void
   onClose: () => void
@@ -49,23 +89,8 @@ export function Crop({
   async function save() {
     setBusy(true)
     const { signal } = (stop.current = new AbortController())
-    const small = Math.min(1, Math.sqrt(MOST / (cw * ch)))
-    const c = document.createElement('canvas')
-    c.width = Math.round(cw * small)
-    c.height = Math.round(ch * small)
-    const [x, y] = [((w - cw) * at) / 100, ((h - ch) * at) / 100]
-    c.getContext('2d')!.drawImage(img.current!, x, y, cw, ch, 0, 0, c.width, c.height)
-    // A JPEG has no see-through parts: only a photo that was one becomes one.
-    const ext = m.path!.endsWith('.jpg') ? 'jpg' : 'png'
-    const cut = async () => {
-      const pic = await new Promise<Blob | null>((ok) =>
-        c.toBlob(ok, ext === 'jpg' ? 'image/jpeg' : 'image/png', 0.92),
-      )
-      if (!pic) throw new Error('This photo cannot be cropped here. Try on another device.')
-      const name = `${m.name.replace(/\.\w{1,5}$/, '')} cropped.${ext}`
-      return sendWhole(new File([pic], name), signal, () => {}, { of: m.id, alt: m.alt })
-    }
-    const made = cut().catch((e) => {
+    const part = [((w - cw) * at) / 100, ((h - ch) * at) / 100, cw, ch]
+    const made = sendPart(m, img.current!, part, 'cropped', signal).catch((e) => {
       if (!signal.aborted) throw e
     })
     const ok = await act(made, (made) => {

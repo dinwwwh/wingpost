@@ -704,6 +704,9 @@ export const peekJson = (res: Response): Promise<any> =>
     .json()
     .catch(() => ({}))
 
+/** How a file that a JPEG copy would blacken is refused, after its name: the composer looks for it. */
+export const SEE_THROUGH = 'has see-through parts'
+
 /** The files one post takes: the first `maxImages` (photos and videos when `mixed`), else a video on its own. */
 export function pickMedia<T extends { kind: string }>(
   media: T[],
