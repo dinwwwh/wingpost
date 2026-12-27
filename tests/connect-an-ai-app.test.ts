@@ -10,7 +10,7 @@ import {
   UnauthorizedError,
 } from '@modelcontextprotocol/client'
 
-import { browser, errors, login, openBrowser, s, see, shot, track } from './browser'
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client as Session,
   connectTelegram,
@@ -319,6 +319,46 @@ describe('what an app is given', () => {
     expect((await c.ok('mcp.asking', { query })).host).toBeNull()
     query.redirect_uri = 'http://localhost:4000/other'
     expect((await c.call('mcp.asking', { query })).status).toBe(400)
+  })
+
+  test('an app that says who it is on its own site is asked about by that name', async () => {
+    const id = 'https://files.example/oauth/client.json'
+    const says = (more = {}) => {
+      const doc = { client_id: id, client_name: 'Claude', redirect_uris: [CLAUDE, 'claude://cb'] }
+      up.state.feeds['/oauth/client.json'] = JSON.stringify({ ...doc, ...more })
+    }
+    says()
+    const claude = app('Not this name')
+    claude.provider.clientMetadataUrl = id
+    const query = Object.fromEntries(new URL(await claude.start()).searchParams)
+    expect(query.client_id).toBe(id)
+    expect(await c.ok('mcp.asking', { query })).toMatchObject({ name: 'Claude', host: 'claude.ai' })
+    const { url } = await c.ok('mcp.allow', { query, scope: 'read' })
+    const client = await claude.finish(url)
+    expect((await client.listTools()).tools.length).toBeGreaterThan(0)
+
+    const refused = 'This link is not complete. Start again from the app you are connecting.'
+    const why = () => c.err('mcp.asking', { query })
+    // Another page's words, or a place to go back to that the app does not name.
+    says({ client_id: 'https://claude.ai/oauth/mcp-oauth-client-metadata' })
+    expect(await why()).toContain(refused)
+    says({ redirect_uris: ['https://claude.ai/other'] })
+    expect(await why()).toContain(refused)
+    // Its site is down, says something else, or leads to another page.
+    const unread =
+      'Wingpost could not read who this app is at files.example. Try again in a minute.'
+    up.state.feeds['/oauth/client.json'] = '<html>'
+    expect(await why()).toContain(unread)
+    says()
+    up.state.feeds['/moved.json'] = up.state.feeds['/oauth/client.json']
+    for (const answer of [
+      { status: 503, body: {} },
+      { status: 302, body: {}, headers: { location: 'https://files.example/moved.json' } },
+    ]) {
+      up.fail['files.example/oauth/client.json'] = { ...answer, times: 1 }
+      expect(await why()).toContain(unread)
+    }
+    expect((await c.ok('mcp.asking', { query })).name).toBe('Claude')
   })
 })
 

@@ -3,10 +3,12 @@
 // gets an ordinary MCP token, listed in Settings › MCP like the others until it is revoked.
 import { z } from 'zod'
 
+import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import { newToken } from '../../core/auth/tokens'
-import { UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { fetchPublicOnce } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
 import type { HttpRoute } from '../../core/server'
 import { cut } from '../platforms/count'
@@ -69,12 +71,42 @@ function appOf(id: string): App | null {
   }
 }
 
+/** What an app says about itself at its own address, which is its id. Other fields are left alone. */
+const metadata = z.object({
+  client_id: z.string(),
+  client_name: appName,
+  redirect_uris: z.array(z.string()),
+})
+
+/**
+ * The app behind an id: an address where it says who it is (a Client ID Metadata Document, as Claude,
+ * ChatGPT and VS Code have), or what `idOf` made. Read each time: people connect an app once.
+ */
+async function appFor(inst: Instance, id: string): Promise<App | null> {
+  if (!id.startsWith('https://')) return appOf(id)
+  const u = URL.parse(id)
+  if (u?.href !== id) return null
+  try {
+    // One that leads elsewhere is refused: a site that forwards anywhere would vouch for any app.
+    const res = await fetchPublicOnce(inst, u)
+    if (!res.ok) throw new Error(`It answered ${res.status}.`)
+    const said = metadata.parse(JSON.parse((await readCapped(res, MAX_BODY)) ?? ''))
+    if (said.client_id !== id) return null
+    return { name: said.client_name, redirects: said.redirect_uris }
+  } catch (e) {
+    inst.log.warn(`who the app at ${id} is`, errMsg(e))
+    throw new UserError(
+      `${BRAND.name} could not read who this app is at ${u.host}. Try again in a minute.`,
+    )
+  }
+}
+
 /** An app on this computer listens on any free port: only the rest of its address must match. */
 function sameRedirect(a: string, b: string): boolean {
   const bare = (s: string) => {
-    const u = new URL(s)
-    if (isLocal(u)) u.port = ''
-    return u.href
+    const u = URL.parse(s)
+    if (u && isLocal(u)) u.port = ''
+    return u?.href
   }
   return bare(a) === bare(b)
 }
@@ -101,11 +133,11 @@ function back(inst: Instance, input: SignIn, q: Record<string, string>): string 
 }
 
 /** The app and link behind a request, or why it cannot go on. */
-function read(inst: Instance, query: Record<string, string>) {
+async function read(inst: Instance, query: Record<string, string>) {
   if (!mcpEnabled(inst))
     throw new UserError('The MCP server is off. Turn it on in Settings › MCP, then connect again.')
   const { data: input } = link.safeParse(query)
-  const app = input && appOf(input.client_id)
+  const app = input && (await appFor(inst, input.client_id))
   if (!input || !app?.redirects.some((r) => sameRedirect(r, input.redirect_uri)))
     throw new UserError('This link is not complete. Start again from the app you are connecting.')
   const u = new URL(input.redirect_uri)
@@ -113,8 +145,8 @@ function read(inst: Instance, query: Record<string, string>) {
 }
 
 /** The app asking, for the page that asks the person. */
-export function asking(inst: Instance, query: Record<string, string>) {
-  const { input, u, name } = read(inst, query)
+export async function asking(inst: Instance, query: Record<string, string>) {
+  const { input, u, name } = await read(inst, query)
   return {
     /** What it calls itself: anyone can write "Claude" there, so the page shows the site too. */
     name,
@@ -125,13 +157,13 @@ export function asking(inst: Instance, query: Record<string, string>) {
 }
 
 /** The person allowed it: where to send them, with a code the app swaps for its token. */
-export function allow(
+export async function allow(
   inst: Instance,
   actor: Actor,
   query: Record<string, string>,
   scope: Scope,
-): string {
-  const { input, name } = read(inst, query)
+): Promise<string> {
+  const { input, name } = await read(inst, query)
   if (!allows(actor.scope, scope))
     throw new UserError(`${SCOPE_LABEL[scope]} access needs a ${SCOPE_LABEL[scope]} session.`)
   const now = inst.now().getTime()
@@ -236,6 +268,7 @@ export const signInRoute: HttpRoute = ({ inst, path, req }) => {
           issuer: issuer(inst),
           authorization_endpoint: inst.url('oauth/authorize'),
           token_endpoint: inst.url('oauth/token'),
+          client_id_metadata_document_supported: true,
           registration_endpoint: inst.url('oauth/register'),
           response_types_supported: ['code'],
           grant_types_supported: ['authorization_code'],
