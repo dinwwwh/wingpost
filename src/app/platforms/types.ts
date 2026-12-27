@@ -441,6 +441,8 @@ export type OnAccount = {
   files?: 'photo' | 'photos' | 'video'
   /** Its content warning. */
   warning?: string
+  /** What its files show that is not for everyone. */
+  sensitive?: Sensitive
   /** A part of it that is not told here, as the start of a sentence: "Its GIF". */
   untold?: string
   /** Only for followers. */

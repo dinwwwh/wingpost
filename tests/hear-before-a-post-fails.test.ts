@@ -65,8 +65,9 @@ test('a post that will not go out tomorrow says so today, and your phone tells y
   await page.getByRole('button', { name: /^Queue/ }).click()
   await see(page.locator('.qline', { hasText: 'Our whole story' }).first(), 'Will not go out: ')
   await shot(page, 'will-not-go-out')
-  // On the calendar it is red, as a failed one is.
-  await page.getByRole('button', { name: 'Calendar' }).click()
+  // On the calendar it is red, as a failed one is. In its own month: tomorrow may be the next one.
+  const day = new Date(Date.now() + 20 * 3600_000).toLocaleDateString('en-CA')
+  await page.goto(`${s.base}calendar?d=${day}`)
   await page.getByRole('button', { name: 'Month', exact: true }).click()
   const red = page.locator('.mev-failed', { hasText: 'Our whole story' })
   await see(red, 'Will not go out')

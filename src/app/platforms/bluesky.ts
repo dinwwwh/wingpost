@@ -33,6 +33,7 @@ import {
   REPLY_FROM,
   REPLY_PAGES,
   type ReplyFile,
+  SENSITIVE,
   SetupError,
 } from './types'
 
@@ -540,12 +541,11 @@ const LABEL_FOR = {
   graphic: 'graphic-media',
 }
 /** What its author or Bluesky marked as not for everyone. */
-const SENSITIVE = ['porn', 'sexual', 'nudity', 'graphic-media', '!warn', '!hide']
+const HIDDEN = ['porn', 'sexual', 'nudity', 'graphic-media', '!warn', '!hide']
 
-const marked = (n: any) =>
-  [...(n.labels ?? []), ...(n.record?.labels?.values ?? [])].some((l: { val?: string }) =>
-    SENSITIVE.includes(l.val ?? ''),
-  )
+const labelsOf = (n: any): string[] =>
+  [...(n.labels ?? []), ...(n.record?.labels?.values ?? [])].map((l) => l.val)
+const marked = (n: any) => labelsOf(n).some((l) => HIDDEN.includes(l))
 
 /** The photos and videos in a reply, from its notification. */
 function filesOf(n: any): ReplyFile[] {
@@ -985,6 +985,8 @@ export const bluesky: Platform = {
         const { record } = post
         const files = record.embed?.media ?? record.embed
         const n = (files?.images ?? files?.items)?.length
+        const kind = SENSITIVE.find((k) => labelsOf(post).includes(LABEL_FOR[k]))
+        const sensitive = n || files?.video ? kind : undefined
         out.push({
           id: post.uri,
           url: postUrl(post.author.handle, post.uri),
@@ -993,7 +995,8 @@ export const bluesky: Platform = {
           text: fullText(record),
           after: record.reply?.parent.uri,
           link: files?.external?.uri ?? quotedIn(record.embed),
-          warning: marked(post) ? 'Sensitive' : undefined,
+          sensitive,
+          warning: marked(post) && !sensitive ? 'Sensitive' : undefined,
           files: n ? (n > 1 ? 'photos' : 'photo') : files?.video ? 'video' : undefined,
         })
       }

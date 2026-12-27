@@ -303,6 +303,36 @@ describe('what you post on a channel yourself', () => {
     expect((await c.ok('posts.list', { q: 'Just for you' })).length).toBe(0)
   })
 
+  test('a photo marked as not for everyone keeps its mark, and waits as a draft', async () => {
+    onBluesky()
+    up.state.listed['/api/v1/accounts/101/statuses'] = []
+    await copy('bluesky', ['mastodon'], 'now')
+    await copy('mastodon', ['bluesky'], 'now')
+    const embed = { images: [{ alt: 'A statue', image: { ref: { $link: 'blob1' } } }] }
+    const labels = { values: [{ val: 'nudity' }] }
+    onBluesky({ key: 'art', record: { text: 'Marble', embed, labels } })
+    const files = [{ id: 'm1', type: 'image', url: 'https://files.example/dot.png' }]
+    up.state.listed['/api/v1/accounts/101/statuses'] = [
+      {
+        id: 's31',
+        url: 'https://social.example/@me/s31',
+        content: '<p>At the beach</p>',
+        created_at: ago(3),
+        visibility: 'public',
+        sensitive: true,
+        spoiler_text: '',
+        media_attachments: files,
+      },
+    ]
+    up.state.listed['/api/v1/statuses/s31'] = { id: 's31', media_attachments: files }
+    await look()
+    const all = await drafts()
+    expect(all.toSorted((a, b) => a.text.localeCompare(b.text))).toMatchObject([
+      { text: 'At the beach', sensitive: 'suggestive', warning: null },
+      { text: 'Marble', sensitive: 'nudity', warning: null },
+    ])
+  })
+
   test('a Threads post with a spoiler waits as a draft too', async () => {
     up.state.listed['/v1.0/me/threads'] = { data: [] }
     await copy('threads', ['bluesky'], 'now')

@@ -164,6 +164,12 @@ describe('the Media page', () => {
       expect(m.name).toBe(name)
       await c.ok('media.remove', { id: m.id })
     }
+    // Shared from someone's Nextcloud.
+    const cloud = await c.ok('media.fromLink', { url: 'https://cloud.example/s/QGeTH6WK8GKbPbW' })
+    expect(cloud.name).toBe('Bánh mì.png')
+    await c.ok('media.remove', { id: cloud.id })
+    const page = await c.call('media.fromLink', { url: 'https://cloud.example/s/gone' })
+    expect(page.error.message).toContain('It opens a page, not a file.')
     // The same for an address with accents that the link leads on to.
     const m = await c.ok('media.fromLink', { url: 'https://files.example/moved-accents' })
     await c.ok('media.remove', { id: m.id })

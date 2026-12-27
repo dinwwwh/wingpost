@@ -445,6 +445,19 @@ export function startUpstream() {
           ? png()
           : new Response('<html>Dropbox</html>', { headers: { 'content-type': 'text/html' } })
 
+      // Someone's Nextcloud, as version 35 answers.
+      if (host === 'cloud.example') {
+        if (p === '/s/QGeTH6WK8GKbPbW/download')
+          return Response.redirect(`https://${host}/public.php/dav/files/QGeTH6WK8GKbPbW`, 303)
+        return p.startsWith('/public.php/')
+          ? new Response(await png().blob(), {
+              headers: {
+                'content-disposition': `attachment; filename*=UTF-8''B%C3%A1nh%20m%C3%AC.png; filename="B%C3%A1nh%20m%C3%AC.png"`,
+              },
+            })
+          : new Response('<html>Nextcloud</html>', { headers: { 'content-type': 'text/html' } })
+      }
+
       // The newest Wingpost
       if (host === 'api.github.com')
         return state.release

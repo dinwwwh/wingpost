@@ -54,7 +54,7 @@ type Feed = {
 }
 type Article = { id: string; title: string; link: string; at: number } & Pick<
   OnAccount,
-  'warning' | 'poll'
+  'warning' | 'sensitive' | 'poll'
 > & {
     /** How it starts, in plain words, and its categories as hashtags. */
     summary?: string
@@ -318,14 +318,15 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
           .replace(/\n{3,}/g, '\n\n') // an article may have no summary or categories
           .trim()
     const title = titleOf(inst, f)
-    // Not every channel can show a warning or a poll: you decide.
-    const become = f.past || old || note || a.warning || a.poll ? 'draft' : f.become
+    // Not every channel can show a warning or a poll, or cover a photo: you decide.
+    const become = f.past || old || note || a.warning || a.sensitive || a.poll ? 'draft' : f.become
     const post = {
       channels: f.channels.filter((id) => channels.exists(inst, id)),
       text,
       media,
       note,
       warning: a.warning,
+      sensitive: a.sensitive,
       thread: a.thread,
       poll: a.poll,
       labels: f.labels,
@@ -373,6 +374,7 @@ async function made(inst: Instance, from: string) {
       at: +x.at,
       filesOf: parts.some((p) => p.files) ? parts : undefined,
       warning: parts.find((p) => p.warning)?.warning,
+      sensitive: parts.find((p) => p.sensitive)?.sensitive,
       poll: x.poll,
       note: untold && `${untold} is not in this copy. See ${x.url}`,
     }
