@@ -117,6 +117,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 
 - Instagram: collaborators, tagged people, trial reels, reels kept off your grid, and songs.
 - X, Threads and Bluesky: who can reply.
+- Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
 - Instagram: comments turned off.
 - Threads: a topic.
 - Facebook: a short text on a coloured background.

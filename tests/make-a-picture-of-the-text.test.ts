@@ -1,0 +1,122 @@
+// A post of only words goes to Instagram as a picture made in Wingpost.
+import { expect, test } from 'bun:test'
+
+import { devices, type Page } from 'playwright'
+
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import { connectAll, connectInstagramFb, signIn, until, waitForPost } from './harness'
+
+openBrowser()
+
+const composerWith = async (page: Page, text: string) => {
+  await page.getByRole('button', { name: 'New post' }).first().click()
+  const composer = page.getByRole('dialog').filter({ hasText: 'New post' })
+  await composer.locator('#cm-text').fill(text)
+  return composer
+}
+
+test('a post of only words goes to Instagram as a picture, and everywhere else as it is', async () => {
+  const c = await signIn(s, 'full', 'API')
+  await c.ok('settings.finishSetup')
+  await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  await connectAll(c)
+  await connectInstagramFb(c)
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'full', 'Writer')
+  const text = 'Nobody reads the manual until the oven is on fire. https://a.example #baking #life'
+  const composer = await composerWith(page, text)
+  await see(composer.getByRole('alert'), 'Instagram needs a photo or video.')
+  await composer.getByRole('button', { name: 'Make a picture of the text for Instagram' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Picture of the text' })
+  // A link cannot be pressed in a picture, and hashtags do nothing there.
+  const words = dialog.getByLabel('Text on the picture')
+  expect(await words.inputValue()).toBe('Nobody reads the manual until the oven is on fire.')
+  expect(await dialog.getByRole('button', { name: 'Story 9:16' }).count()).toBe(0)
+  await words.fill('word '.repeat(700))
+  await see(dialog.getByText('Too long for a picture. Leave some of it out.'))
+  const add = dialog.getByRole('button', { name: 'Add the picture' })
+  expect(await add.isDisabled()).toBe(true)
+  await words.fill('Nobody reads the manual.')
+  await dialog.getByRole('button', { name: 'Blue', exact: true }).click()
+  await shot(page, 'text-picture')
+  await add.click()
+  await gone(dialog)
+  await see(composer.getByText('Only on Instagram', { exact: true }))
+  await gone(composer.getByRole('alert'))
+  up.clear()
+  await composer.getByRole('button', { name: 'Publish now' }).click()
+  await gone(composer)
+  const [post] = await c.ok('posts.list', { status: ['published', 'publishing', 'scheduled'] })
+  const { media, targets } = await waitForPost(c, post.id, 'published')
+  expect(targets).toHaveLength(4)
+  expect(media).toMatchObject([
+    {
+      alt: 'Nobody reads the manual.',
+      width: 1080,
+      height: 1440,
+      skip: ['x', 'facebook', 'bluesky'],
+    },
+  ])
+  const [tweet] = up.find((x) => x.path === '/2/tweets')
+  expect(tweet.body).toEqual({ text })
+  // Blue, with white letters in the middle.
+  const seen = await page.evaluate(async (src) => {
+    const img = new Image()
+    img.src = src
+    await img.decode()
+    const on = Object.assign(document.createElement('canvas'), { width: 1080, height: 1440 })
+    const draw = on.getContext('2d')!
+    draw.drawImage(img, 0, 0)
+    const corner = [...draw.getImageData(5, 5, 1, 1).data]
+    const middle = draw.getImageData(0, 500, 1080, 440).data
+    let white = 0
+    for (let i = 0; i < middle.length; i += 4) if (middle[i] > 240) white++
+    return { corner, white: white / (middle.length / 4) }
+  }, `/${media[0].path}`)
+  expect(seen.corner[2]).toBeGreaterThan(220)
+  expect(seen.corner[0]).toBeLessThan(60)
+  expect(seen.white).toBeGreaterThan(0.05)
+  expect(errors).toEqual([])
+  await page.close()
+}, 60_000)
+
+test('on a phone, the words of a story become a picture as tall as the screen', async () => {
+  const phone = { ...devices['iPhone 14'], defaultBrowserType: undefined }
+  const page = track(await browser.newPage(phone))
+  await login(page, 'full', 'Phone')
+  const composer = await composerWith(page, 'Open on Sunday from nine.')
+  await composer.getByRole('button', { name: 'Story' }).click()
+  // The buttons at the bottom stay on top of the preview, whatever of it is behind them.
+  const foot = (await composer.locator('.cm-foot').boundingBox())!
+  await page.mouse.move(200, 300)
+  await until(async () => {
+    const head = (await composer.locator('.pvs-h').boundingBox())!
+    if (Math.abs(head.y - foot.y) < 20) return true
+    await page.mouse.wheel(0, head.y - foot.y)
+  })
+  const seen = await page.evaluate(
+    ([x, y]) => !!document.elementFromPoint(x, y)?.closest('.cm-foot'),
+    [foot.x + foot.width / 2, foot.y + 30],
+  )
+  expect(seen).toBe(true)
+  await composer.getByRole('button', { name: 'Make a picture of the text' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Picture of the text' })
+  const tall = dialog.getByRole('button', { name: 'Story 9:16' })
+  expect(await tall.getAttribute('aria-pressed')).toBe('true')
+  expect(
+    (await dialog.getByRole('group', { name: 'Shape' }).boundingBox())!.height,
+  ).toBeGreaterThan(28)
+  await dialog.getByRole('button', { name: 'Sunset' }).click()
+  await shot(page, 'text-picture-story')
+  await dialog.getByRole('button', { name: 'Add the picture' }).click()
+  await gone(dialog)
+  await gone(composer.getByRole('alert'))
+  await composer.getByRole('button', { name: 'Save draft' }).click()
+  await gone(composer)
+  const c = await signIn(s, 'full', 'Look')
+  const [draft] = await c.ok('posts.list', { status: ['draft'] })
+  const { media } = await c.ok('posts.get', { id: draft.id })
+  expect(media).toMatchObject([{ width: 1080, height: 1920 }])
+  expect(errors).toEqual([])
+  await page.close()
+}, 60_000)
