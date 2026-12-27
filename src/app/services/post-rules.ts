@@ -182,6 +182,14 @@ export const saveInput = z.object({
     .refine(isDate, 'The last day to repeat on must be a real date, such as 2026-12-31.')
     .nullable()
     .optional(),
+  /** Other words for its next times, taken in turn. Null: the same each time. Left out: as it was. */
+  repeatTexts: z
+    .array(words.max(70000))
+    .max(50, 'A post that repeats takes at most 50 other wordings.')
+    .transform((all) => all.filter((t) => t.trim()))
+    .transform((all) => (all.length ? all : null))
+    .nullable()
+    .optional(),
   media: z
     .array(
       z.object({
@@ -241,6 +249,7 @@ export const OPTIONS = [
   'repost',
   'repeat',
   'repeatUntil',
+  'repeatTexts',
 ] as const
 
 /** A channel or file picked twice (an agent may) is still one, and an empty thread post none. */

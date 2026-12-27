@@ -128,6 +128,8 @@ export const posts = sqliteTable(
     repeat: text({ enum: REPEATS }),
     /** The last day it may, such as 2026-12-31. Null: until the person stops it. */
     repeatUntil: text(),
+    /** Other words for its next times, taken in turn; what it says now comes again after them. */
+    repeatTexts: text({ mode: 'json' }).$type<string[]>(),
     /** The time its repeats keep to, when it goes out at another: published at once, or tried again. */
     repeatFrom: integer({ mode: 'timestamp_ms' }),
     scheduledAt: integer({ mode: 'timestamp_ms' }),

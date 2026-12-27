@@ -139,6 +139,9 @@ const postInput = z.strictObject({
   repeat_until: f.repeatUntil.describe(
     'The last day it repeats on, such as "2026-12-31". null: until the person stops it',
   ),
+  repeat_texts: f.repeatTexts.describe(
+    'Other wordings of text for the next times it repeats, taken in turn, then text again: X and Facebook may refuse the same words twice. A channel in overrides keeps its own. null: the same words each time',
+  ),
   labels: f.labels.describe(
     'The person\'s own labels for it, such as ["Tips"], to find and compare posts by: never sent. In the queue, a post takes the posting times kept for its label ("09:00 for Tips"), if there are any. Use those that list_posts shows before making a new one',
   ),
@@ -313,6 +316,7 @@ const toSave = (
     firstComment: a.first_comment ?? null,
     repeat: a.repeat,
     repeatUntil: a.repeat_until,
+    repeatTexts: a.repeat_texts,
     storyToo: a.also_story,
     labels: a.labels,
     note: a.note_to_person,
@@ -336,6 +340,7 @@ const fromPost = (p: postList.PostDTO): PostArgs => ({
   ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k]]])) as Pick<PostArgs, Option>),
   repeat: p.repeat,
   repeat_until: p.repeatUntil,
+  repeat_texts: p.repeatTexts,
   also_story: p.storyToo,
   labels: p.labels,
   note_to_person: p.note,

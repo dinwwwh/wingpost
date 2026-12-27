@@ -19,7 +19,7 @@ import { PollFields } from './PollFields'
 
 type Channel = State['channels'][number]
 type Option = {
-  id: Exclude<keyof Options, 'repeat' | 'repeatUntil'>
+  id: Exclude<keyof Options, 'repeat' | 'repeatUntil' | 'repeatTexts'>
   name: string
   on: boolean
   /** The post can have it, as it stands and with the channels picked. */

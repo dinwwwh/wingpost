@@ -230,6 +230,8 @@ function Editor({
   const sent = tidy(o)
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
   const { story, repeat, repeatUntil } = o
+  const others = o.repeatTexts ?? []
+  const varied = others.some((t) => t.trim() && t.trim() !== text.trim())
   React.useEffect(() => {
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
     if (init.quote) document.querySelector<HTMLTextAreaElement>('#cm-text')?.setSelectionRange(0, 0)
@@ -525,7 +527,9 @@ function Editor({
   // One tried again keeps to its usual time, unless it is given another.
   const usual = (when === post?.scheduledAt && post?.repeatFrom) || when
   const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual, repeatUntil) : null
-  const echo = selC.filter((c) => c.look === 'x' || c.look === 'facebook')
+  const echo = selC.filter(
+    (c) => (c.look === 'x' || c.look === 'facebook') && !(varied && ov[c.id] === undefined),
+  )
   const untimed = !!post && !post.scheduledAt && date === first[0] && time === first[1]
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
     id: post?.id,
@@ -562,6 +566,7 @@ function Editor({
     repost: can('repost') ? o.repost : null,
     repeat,
     repeatUntil: repeat && repeatUntil,
+    repeatTexts: repeat && !story ? sent.repeatTexts : null,
     media: sentFiles.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
@@ -1490,6 +1495,41 @@ function Editor({
                         : 'until you delete it or set Repeat to Never. ')}
                     {echo.length > 0 && `${names(echo)} may refuse the same words twice.`}
                   </p>
+                )}
+                {repeat && !story && (
+                  <>
+                    {others.map((t, i) => (
+                      <label key={i} className="field">
+                        <span className="flabel">Other words {i + 1}</span>
+                        <textarea
+                          className="input own-note"
+                          rows={3}
+                          value={t}
+                          readOnly={readOnly}
+                          onChange={(e) =>
+                            set({ repeatTexts: others.with(i, e.currentTarget.value) })
+                          }
+                        />
+                      </label>
+                    ))}
+                    <div className="cm-row">
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={() => set({ repeatTexts: [...others, text] })}
+                        >
+                          <Icon n="plus" /> Other words for next time
+                        </button>
+                      )}
+                      {others.length > 0 && (
+                        <span className="muted small">
+                          Each time takes the next, then the text above again.
+                          {selC.some((c) => ov[c.id]) && ' A channel’s own version stays the same.'}
+                        </span>
+                      )}
+                    </div>
+                  </>
                 )}
                 {slot.isEnabled && (
                   <p className="muted small">
