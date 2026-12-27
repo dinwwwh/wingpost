@@ -739,6 +739,22 @@ const ALL: Tool[] = [
     },
   },
   {
+    id: 'hide_comment',
+    desc: 'Hide a comment on a post from other people, such as spam, or show it again. For channels on Facebook, Instagram, Threads and Bluesky, and X through Zernio',
+    scope: 'write',
+    hints: { openWorld: true, idempotent: true },
+    input: z.strictObject({
+      message_id: z
+        .string()
+        .describe('id of one of the messages of a conversation from read_inbox'),
+      hidden: z.boolean().optional().describe('false shows it again; true when left out'),
+    }),
+    run: async (inst, a, actor) => {
+      const t = await inbox.hide(inst, actor, a.message_id, a.hidden ?? true)
+      return { id: a.message_id, hidden: a.hidden ?? true, done: t.done }
+    },
+  },
+  {
     id: 'update_post',
     desc: 'Edit a draft or move it to another time, with Write access also a scheduled or failed post. To send a draft, use schedule_post or publish_now with its id',
     scope: 'draft',

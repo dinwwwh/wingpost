@@ -1,5 +1,5 @@
 import { sha256 } from '../../core/auth/tokens'
-import { errMsg } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import {
   BARE_LINK,
   BSKY_POST,
@@ -822,6 +822,37 @@ export const bluesky: Platform = {
       },
     })
     return r.uri
+  },
+
+  // The post's own list of who may reply also names the replies nobody else sees.
+  async hide(ctx, { id, ref }, on) {
+    const s = await session(ctx)
+    const root: string = JSON.parse(ref).root.uri
+    if (!root.startsWith(`at://${s.did}/`) || root === id)
+      throw new UserError('Bluesky hides only replies to your own posts.')
+    const rkey = root.split('/').at(-1)!
+    const was = await getRecord(ctx, `at://${s.did}/${GATE}/${rkey}`).catch((e) => {
+      if (isGone(e)) return null
+      throw e
+    })
+    const others = (was?.value.hiddenReplies ?? []).filter((uri: string) => uri !== id)
+    await xrpc(ctx, 'com.atproto.repo.putRecord', {
+      body: {
+        repo: s.did,
+        collection: GATE,
+        rkey,
+        record: {
+          $type: GATE,
+          post: root,
+          createdAt: new Date().toISOString(),
+          ...was?.value,
+          // It takes 300.
+          hiddenReplies: on ? [...others.slice(-299), id] : others,
+        },
+        // Changed meanwhile in the Bluesky app: that change is not undone.
+        swapRecord: was?.cid ?? null,
+      },
+    })
   },
 
   async people(ctx, words) {

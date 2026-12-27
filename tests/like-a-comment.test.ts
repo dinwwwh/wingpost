@@ -161,7 +161,7 @@ describe('like a comment', () => {
       await page.locator('#reply-in').fill('Thank you')
       await page.getByRole('button', { name: 'Send', exact: true }).click()
       await see(page.locator('.msg-me'), 'Thank you')
-      expect(await page.locator('.like').count()).toBe(1)
+      expect(await page.getByRole('button', { name: 'Like', exact: true }).count()).toBe(1)
       const own = (await from('Fiona')).messages.at(-1)
       expect(await c.err('inbox.like', { id: own.id, on: true })).toBe('404 Message not found')
       up.state.xMentions = [

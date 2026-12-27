@@ -4,7 +4,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { PartlyRead, platform } from '../platforms'
+import { PartlyRead, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
 import { must } from '../platforms/types'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
@@ -307,6 +307,7 @@ const messages = (msgs: Row[]) =>
     text: m.text,
     at: m.createdAt,
     liked: !!m.liked,
+    hidden: m.hidden,
   }))
 
 /**
@@ -442,26 +443,38 @@ export function thread(inst: Instance, key: string) {
   const warning = (to && p?.replyWarning?.(to.replyRef!)) || null
   const about = summary(key, msgs)
   const post = postIn(inst, about.channelId, about.postId)
-  const canLike = !!p?.like
-  return { ...about, messages: messages(msgs), canLike, post, mention, warning, latest }
+  const can = { canLike: !!p?.like, canHide: !!p?.hide }
+  return { ...about, messages: messages(msgs), ...can, post, mention, warning, latest }
+}
+
+/** One of their messages, and its platform. */
+function theirs(inst: Instance, id: string) {
+  const m = inst.db.select().from(inbox).where(eq(inbox.id, id)).get()
+  if (!m || m.mine) throw new UserError('Message not found', 'NOT_FOUND')
+  return { m, p: channels.platformOf(inst, m.channelId) }
+}
+
+/** Asks a message's platform for something. */
+function ask<T>(inst: Instance, m: Row, what: (ctx: PlatformCtx) => Promise<T>) {
+  const why = channels.cannot(inst, m.channelId, 'inbox')
+  if (why) throw new UserError(why)
+  const ctx = channels.ctxFor(inst, m.channelId)
+  return channels.told(
+    ctx,
+    what(ctx).catch((e) => {
+      rest(inst, ctx, e)
+      throw e
+    }),
+  )
 }
 
 /** Likes one of their messages on its platform, or takes the like back. */
 export async function like(inst: Instance, actor: Actor, id: string, on: boolean) {
-  const m = inst.db.select().from(inbox).where(eq(inbox.id, id)).get()
-  if (!m || m.mine) throw new UserError('Message not found', 'NOT_FOUND')
-  const p = channels.platformOf(inst, m.channelId)
+  const { m, p } = theirs(inst, id)
   if (!p.like) throw new UserError(`${p.name} does not let an app like a reply.`)
-  const why = channels.cannot(inst, m.channelId, 'inbox')
-  if (why) throw new UserError(why)
   if (!!m.liked === on) return thread(inst, m.threadKey)
-  const ctx = channels.ctxFor(inst, m.channelId)
-  const made = await channels.told(
-    ctx,
-    p.like(ctx, { id: m.remoteId, ref: m.replyRef!, liked: m.liked }, on).catch((e) => {
-      rest(inst, ctx, e)
-      throw e
-    }),
+  const made = await ask(inst, m, (ctx) =>
+    p.like!(ctx, { id: m.remoteId, ref: m.replyRef!, liked: m.liked }, on),
   )
   inst.db
     .update(inbox)
@@ -472,6 +485,22 @@ export async function like(inst: Instance, actor: Actor, id: string, on: boolean
     actor,
     on ? 'inbox.like' : 'inbox.unlike',
     `${on ? 'Liked' : 'Took back the like on'} a reply from ${m.authorName} on ${channels.nameOf(inst, m.channelId)}`,
+    m.threadKey,
+  )
+  return thread(inst, m.threadKey)
+}
+
+/** Hides one of their messages from other people on its platform, and is done with it; or shows it again. */
+export async function hide(inst: Instance, actor: Actor, id: string, on: boolean) {
+  const { m, p } = theirs(inst, id)
+  if (!p.hide) throw new UserError(`${p.name} does not let Wingpost hide a reply.`)
+  if (m.hidden === on) return thread(inst, m.threadKey)
+  await ask(inst, m, (ctx) => p.hide!(ctx, { id: m.remoteId, ref: m.replyRef! }, on))
+  inst.db.update(inbox).set({ hidden: on, done: on, read: true }).where(eq(inbox.id, id)).run()
+  inst.audit.add(
+    actor,
+    on ? 'inbox.hide' : 'inbox.unhide',
+    `${on ? 'Hid' : 'Showed again'} a reply from ${m.authorName} on ${channels.nameOf(inst, m.channelId)}`,
     m.threadKey,
   )
   return thread(inst, m.threadKey)

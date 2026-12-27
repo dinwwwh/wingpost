@@ -661,6 +661,9 @@ export const facebook: Platform = {
     await graph(ctx, `${id}/likes`, { method: on ? 'POST' : 'DELETE', what: 'Facebook like' })
   },
 
+  hide: (ctx, { id }, on) =>
+    graph(ctx, id, { method: 'POST', params: { is_hidden: String(on) }, what: 'Facebook hide' }),
+
   followers: async (ctx) =>
     (await graph(ctx, page(ctx).pageId, { params: { fields: 'followers_count' } })).followers_count,
 

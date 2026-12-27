@@ -1,4 +1,4 @@
-import { errMsg } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import { cut, firstLink, THREADS_POST } from './count'
 import {
   insights,
@@ -364,6 +364,15 @@ export const threads: Platform = {
     })
     return { id: await send(ctx, userId, c) }
   },
+
+  hide: (ctx, { id }, on) =>
+    api(ctx, `${id}/manage_reply`, { hide: String(on) }, 'POST', 'Threads hide').catch((e) => {
+      if (e instanceof ApiError && e.status === 400)
+        throw new UserError(
+          'Threads hides only a reply made straight to your post, with all the replies under it.',
+        )
+      throw e
+    }),
 
   async votes(ctx, id) {
     const parts = ['a', 'b', 'c', 'd'].map((x) => `option_${x}_votes_percentage`)

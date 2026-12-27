@@ -1838,6 +1838,10 @@ select.input:disabled {
 .like-on svg {
   fill: currentColor;
 }
+/* A comment hidden from other people. */
+.msg-hid .bubble {
+  opacity: 0.65;
+}
 
 /* A long inbox lists the newest conversations; older ones load on request. */
 .ib-about {

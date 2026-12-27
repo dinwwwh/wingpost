@@ -155,6 +155,12 @@ export function Inbox() {
     setBusy(false)
     return ok
   }
+  /** It leaves the inbox too, but stays open here, to show it again. */
+  const hide = (m: { id: string; hidden: boolean }) =>
+    act(
+      api.inbox.hide({ id: m.id, on: !m.hidden }),
+      `${m.hidden ? 'Shown to everyone again' : 'Hidden from other people'} on ${chName(th!.channelId)}`,
+    )
   async function done() {
     if (!th) return
     const want = !th.done
@@ -432,7 +438,10 @@ export function Inbox() {
                   </div>
                 )}
                 {th.messages.map((m) => (
-                  <div key={m.id} className={m.mine ? 'msg msg-me' : 'msg'}>
+                  <div
+                    key={m.id}
+                    className={m.mine ? 'msg msg-me' : m.hidden ? 'msg msg-hid' : 'msg'}
+                  >
                     <span className="av">{initial(m.author)}</span>
                     <div>
                       <div className="bubble">{m.text}</div>
@@ -449,6 +458,16 @@ export function Inbox() {
                             }
                           >
                             <Icon n="heart" size={13} /> {m.liked ? 'Liked' : 'Like'}
+                          </button>
+                        )}
+                        {canWrite && th.canHide && !m.mine && (
+                          <button
+                            type="button"
+                            className="like"
+                            aria-disabled={liking}
+                            onClick={() => void oneLike(() => hide(m))}
+                          >
+                            {m.hidden ? 'Hidden. Show again' : 'Hide'}
                           </button>
                         )}
                       </div>

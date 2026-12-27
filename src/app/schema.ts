@@ -235,6 +235,8 @@ export const inbox = sqliteTable(
     suggestion: text({ mode: 'json' }).$type<{ text: string; by: string }>(),
     /** Liked from here: what the platform calls the like, or '1' where it needs no name. */
     liked: text(),
+    /** Hidden from others on its platform, from here. */
+    hidden: integer({ mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     unique().on(t.channelId, t.remoteId),

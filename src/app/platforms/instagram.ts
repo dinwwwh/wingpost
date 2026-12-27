@@ -532,6 +532,8 @@ export function instagramPosting(meta: MetaApi) {
       return { id: r.id }
     },
 
+    hide: (ctx, { id }, on) => api(ctx, id, { hide: String(on) }, 'POST', 'Instagram hide'),
+
     followers: async (ctx) =>
       (await api(ctx, tokenOf(ctx).userId, { fields: 'followers_count' })).followers_count,
 

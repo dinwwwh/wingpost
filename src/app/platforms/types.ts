@@ -540,6 +540,8 @@ export interface Platform {
     m: { id: string; ref: string; liked: string | null },
     on: boolean,
   ): Promise<string | void>
+  /** Hides someone's comment on your post from other people, or shows it again (`on` false). */
+  hide?(ctx: PlatformCtx, m: { id: string; ref: string }, on: boolean): Promise<unknown>
   /** Reposts a post of the account's own, so more of its followers see it. */
   repost?(ctx: PlatformCtx, id: string): Promise<unknown>
   /** Who a reply must name to reach them (Mastodon: @name@server; Instagram: who replied under someone else's comment); `withMention` adds it. */

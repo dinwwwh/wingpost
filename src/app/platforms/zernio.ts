@@ -759,6 +759,14 @@ function through(
             })
           },
 
+    hide:
+      net === 'linkedin'
+        ? undefined
+        : (ctx, { id }, on) =>
+            call(ctx, `Zernio ${name} hide`, 'PATCH', `/comments/${encodeURIComponent(id)}`, {
+              body: { hidden: on },
+            }),
+
     // The newest count of the last week: Zernio keeps one a day.
     async followers(ctx) {
       const { data } = await call(ctx, 'Zernio followers', 'GET', '/metrics/accounts', {

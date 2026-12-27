@@ -591,6 +591,15 @@ export function startUpstream() {
           state.reposts.add(`bluesky ${body.record.subject.uri}`)
           return json({ uri: `at://${body.repo}/${body.collection}/${body.rkey}`, cid: 'cidr' })
         }
+        if (body.collection === 'app.bsky.feed.threadgate') {
+          const uri = `at://did:plc:me/${body.collection}/${body.rkey}`
+          const was = state.bskyGates.find((g) => g.uri === uri)
+          if (body.swapRecord !== (was?.cid ?? null))
+            return json({ error: 'InvalidSwap', message: `Record was at ${was?.cid}` }, 400)
+          const gate = { uri, cid: `cid${++seq}`, value: body.record }
+          state.bskyGates = [...state.bskyGates.filter((g) => g !== was), gate]
+          return json({ uri, cid: gate.cid })
+        }
         const was = records.get(body?.rkey)
         if (!was || body.swapRecord !== was.cid)
           return json({ error: 'InvalidSwap', message: `Record was at ${was?.cid}` }, 400)
@@ -605,7 +614,10 @@ export function startUpstream() {
         return json({})
       }
       if (p.endsWith('com.atproto.repo.getRecord')) {
-        const ref = records.get(u.searchParams.get('rkey') ?? '')
+        const [rkey, kind] = ['rkey', 'collection'].map((k) => u.searchParams.get(k) ?? '')
+        const ref = kind.endsWith('.threadgate')
+          ? state.bskyGates.find((g) => g.uri.endsWith(`/${rkey}`))
+          : records.get(rkey)
         return ref
           ? // As a real server: the fields of an object come back in an order of its own.
             json({
@@ -836,6 +848,8 @@ export function startUpstream() {
           )
         if (req.method === 'DELETE') return json({ success: true })
         if (p.endsWith('/likes') && req.method === 'POST') return json({ success: true })
+        if (body?.is_hidden || body?.hide || u.searchParams.has('is_hidden'))
+          return json({ success: true })
         if (u.searchParams.get('fields') === 'followers_count')
           return json({ id: p.split('/').pop(), followers_count: state.followers })
         // A story's video, with the size said before it.
@@ -1368,6 +1382,12 @@ export function startUpstream() {
           const id = `tc${++seq}`
           state.thContainers[id] = { ...body, checks: 0 }
           return json({ id })
+        }
+        if (p.endsWith('/manage_reply')) {
+          // Only a reply straight under a post: one deeper goes with it.
+          if (p.split('/')[2] === 'deeper')
+            return json({ error: { message: 'Unsupported request', code: 100 } }, 400)
+          return json({ success: true })
         }
         if (p.endsWith('/repost')) {
           state.reposts.add(`threads ${p.split('/')[2]}`)
