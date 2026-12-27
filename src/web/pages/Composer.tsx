@@ -69,7 +69,7 @@ import {
   writeUnsent,
 } from '../unsent'
 import { SentLabels } from './Labels'
-import { useUploads } from './Media'
+import { pictureIn, useUploads } from './Media'
 import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
 import { optionsOf, PostOptions } from './PostOptions'
@@ -655,14 +655,18 @@ function Editor({
     pickFor.current = part
     from.current?.click()
   }
-  /** Files dropped on a post of the thread, or pasted in its words, go with it. */
+  /** Files or a picture from another page dropped on a post of the thread, or pasted in its words, go with it. */
   const dragged = (e: React.DragEvent) => {
-    if (!readOnly && e.dataTransfer.types.includes('Files')) e.preventDefault()
+    // The text box takes a link by itself, as text; not once this says it takes it.
+    const takes = e.target instanceof HTMLTextAreaElement ? ['Files'] : ['Files', 'text/uri-list']
+    if (!readOnly && takes.some((t) => e.dataTransfer.types.includes(t))) e.preventDefault()
   }
   const dropped = (e: React.DragEvent, part: number) => {
-    if (!e.dataTransfer.files.length) return
+    const link = pictureIn(e.dataTransfer)
+    if (readOnly || !(link || e.dataTransfer.files.length)) return
     e.preventDefault()
-    void onFiles(e.dataTransfer.files, part)
+    if (e.dataTransfer.files.length) void onFiles(e.dataTransfer.files, part)
+    else void fromLink(link!, (m) => add([m], part))
   }
   const pasted = (e: React.ClipboardEvent, part: number) => {
     // Words copied from a spreadsheet or Word bring a picture of them too: words win.

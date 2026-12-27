@@ -395,15 +395,20 @@ export function PostOptions({
             phones.
           </p>
         )
-      case 'ai':
+      case 'ai': {
+        // Meta said so on December 2, 2026.
+        const meta = channels.filter((c) => c.ai && ['instagram', 'facebook'].includes(c.look))
         return (
           <p className="muted small">
             {o.ai === null
               ? 'The file says it was made with AI. '
               : 'For a photo or video that looks real but was made with AI. '}
+            {meta.length > 0 &&
+              `Without the label, it is not recommended to new people on ${names(meta)}. `}
             {labelled(channels, (c) => c.ai)}
           </p>
         )
+      }
       case 'paid':
         return (
           <p className="muted small">

@@ -75,6 +75,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 **Writing**
 
 - Your usual hashtags and links are one click away. A bookmark starts a post from any page you read.
+- A picture on another page? Drag it into your post, or paste its link.
 - A link shows a post's preview to someone without access.
 - A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
 - Group channels, say per client, to post to them in one click and see only their posts.

@@ -200,6 +200,55 @@ describe('the composer', () => {
     await page.close()
   })
 
+  test('a picture dragged from another page is added to the post, and a link dragged there stays a link', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } })
+    await login(page, 'full', 'Desk')
+    // As on the other page: a picture that is a link too.
+    const drag = async (html: string, onto: string) => {
+      await page.evaluate((html) => {
+        const from = document.createElement('div')
+        from.id = 'other-page'
+        from.style.cssText = 'position:fixed;top:0;left:0;z-index:9999;background:#fff'
+        from.innerHTML = html
+        // An open dialog lets nothing beside it be touched.
+        const over = document.querySelector('[role=dialog]') ?? document.body
+        over.append(from)
+      }, html)
+      await page.locator('#other-page a').dragTo(page.locator(onto))
+      await page.locator('#other-page').evaluate((el) => el.remove())
+    }
+    const picture =
+      '<a href="https://files.example/article"><img src="https://files.example/dot.png" width="90" height="60"></a>'
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const text = page.locator('#cm-text')
+    await see(text)
+    await drag(picture, '#cm-text')
+    await see(page.locator('.mname'), 'dot.png')
+    expect(await text.inputValue()).toBe('')
+    // Two at once, the first slow: the post waits for both.
+    const slow = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/media/fromLink', async (r) => (await slow.promise, r.continue()), {
+      times: 1,
+    })
+    await drag(picture.replace('dot.png', 'avatars/slow.png'), '#cm-text')
+    await drag(picture.replace('dot.png', 'avatars/quick.png'), '#cm-text')
+    await see(page.locator('.mname', { hasText: 'quick.png' }))
+    const save = page.getByRole('button', { name: 'Save draft' })
+    expect(await save.isEnabled()).toBe(false)
+    slow.resolve()
+    await see(page.locator('.mname', { hasText: 'slow.png' }))
+    await until(() => save.isEnabled())
+    await drag('<a href="https://files.example/article">An article</a>', '#cm-text')
+    await until(async () => (await text.inputValue()) === 'https://files.example/article')
+    await page.goto(s.base + 'media')
+    await see(page.locator('.med-main'))
+    await drag(picture.replace('dot.png', 'avatars/one.png'), '.med-main')
+    await see(page.locator('.toast'), 'Added one.png')
+    await page.close()
+  })
+
   test('clearing the date or time keeps the composer open; a bad file among several still adds the others', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
@@ -606,6 +655,7 @@ describe('the composer', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     await page.locator('#cm-text').fill('My half-written idea')
     await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
     await page.goto(`${s.base}?post=${first.id}`)
     const dialog = page.getByRole('dialog')
     await see(dialog.getByRole('heading', { name: 'Edit draft' }))

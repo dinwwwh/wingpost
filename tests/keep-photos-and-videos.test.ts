@@ -512,6 +512,7 @@ describe('the Media page', () => {
     await see(inPost)
     // It is the file's, not a change to the post still to save.
     await page.keyboard.press('Escape')
+    await gone(dialog)
     await page.goto(`${s.base}?post=${p.id}`)
     await preview('Instagram')
     await see(inPost)
