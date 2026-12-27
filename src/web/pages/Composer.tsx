@@ -1049,6 +1049,12 @@ function Editor({
                   } on ${names(selC.filter((c) => twin.on.includes(c.id)))}.`}
               </strong>
             </p>
+            {!readOnly &&
+              [
+                ...new Set(
+                  [pvWords, ...pvGets.thread, o.fc].flatMap((t) => firstLink(t ?? '') ?? []),
+                ),
+              ].map((l) => <NoPage key={l} link={l} />)}
             {post?.outside && (
               <p className="muted small">
                 Made outside Wingpost
@@ -1373,12 +1379,6 @@ function Editor({
               </div>
             </div>
           )}
-          {!readOnly &&
-            [
-              ...new Set(
-                [pvWords, ...pvGets.thread, o.fc].flatMap((t) => firstLink(t ?? '') ?? []),
-              ),
-            ].map((l) => <NoPage key={l} link={l} />)}
           {(err || (problems.length > 0 && !readOnly)) && (
             <div className="err" role="alert" ref={errBox}>
               {err || problems.map((p) => <div key={p}>{p}</div>)}
