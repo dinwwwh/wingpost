@@ -532,6 +532,13 @@ const linksIn = (r: { facets?: Facet[] }) => r.facets?.map((f) => f.features) ??
 const postUrl = (handle: string, uri: string) =>
   `https://bsky.app/profile/${handle}/post/${uri.split('/').pop()}`
 
+/** The labels Bluesky's own app gives photos and videos. */
+const LABEL_FOR = {
+  suggestive: 'sexual',
+  nudity: 'nudity',
+  adult: 'porn',
+  graphic: 'graphic-media',
+}
 /** What its author or Bluesky marked as not for everyone. */
 const SENSITIVE = ['porn', 'sexual', 'nudity', 'graphic-media', '!warn', '!hide']
 
@@ -565,6 +572,7 @@ export const bluesky: Platform = {
   name: 'Bluesky',
   short: 'bs',
   replyFrom: REPLY_FROM,
+  sensitive: true,
   limit: 300,
   maxBytes: 3000,
   subtitles: 'any',
@@ -712,6 +720,11 @@ export const bluesky: Platform = {
         const card = await linkCard(ctx, part.text)
         if (card) record.embed = card
       }
+      if (part.sensitive && media.length)
+        record.labels = {
+          $type: 'com.atproto.label.defs#selfLabels',
+          values: [{ val: LABEL_FOR[part.sensitive] }],
+        }
       if (i > 0) record.reply = { root: refs[0], parent: refs[i - 1] }
       progress.sending(i)
       // A fixed record key makes the create safe to repeat: Bluesky refuses a second one (a 500

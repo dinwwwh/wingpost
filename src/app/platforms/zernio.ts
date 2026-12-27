@@ -465,6 +465,7 @@ function through(
     replyMention: undefined,
     replyWarning: undefined,
     warning: undefined,
+    sensitive: undefined,
     // Zernio bills each X read, as X does.
     inboxNote: native.inboxBackoff
       ? `Zernio bills each ${name} read, so checks slow down (to every 4 hours at most) while no replies come in, and go back to this setting when one does or you post on ${name}.`

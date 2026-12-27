@@ -553,6 +553,7 @@ function Editor({
     music,
     replyFrom: o.replyFrom,
     warning: can('warning') ? o.warning : null,
+    sensitive: can('sensitive') ? o.sensitive : null,
     silent: o.silent && can('silent'),
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
@@ -1606,6 +1607,7 @@ function Editor({
               topic={pvC.topic ? o.topic : null}
               background={pvC.background ? o.background : null}
               warning={pvC.warning ? o.warning?.trim() : undefined}
+              sensitive={pvC.sensitive && !!o.sensitive}
               poll={
                 sent.poll && pvC.poll
                   ? {

@@ -124,6 +124,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Facebook: a short text on a coloured background.
 - YouTube, Mastodon, Pixelfed and LinkedIn: who can see it, such as only your followers.
 - Mastodon, Pixelfed, Threads, Telegram and Discord: content warnings.
+- X, Bluesky, Mastodon, Pixelfed, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram and Discord: a post that arrives without a sound.
 - Bluesky and Mastodon: people to mention, found as you type.
 - Bluesky: the fuller card for articles on blogs it knows, such as Leaflet or WordPress with its plugin.

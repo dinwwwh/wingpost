@@ -52,6 +52,7 @@ export const SHOWN = [
   'topic',
   'background',
   'warning',
+  'sensitive',
   'storyText',
 ] as const
 
@@ -65,7 +66,7 @@ export function shared(inst: Instance, key: string) {
   const { thread, noThread, overrides, firstComment, story, storyText, carousel, poll } = p
   // A note is for yourself.
   const text = story && !storyText ? '' : p.text
-  const { collaborators, tags, music, topic, background, warning } = p
+  const { collaborators, tags, music, topic, background, warning, sensitive } = p
   const list = channels.summaries(inst)
   const { sites } = general(inst)
   const open = ({ path, ...m }: (typeof p.media)[number]) => ({
@@ -119,6 +120,7 @@ export function shared(inst: Instance, key: string) {
       topic,
       background,
       warning,
+      sensitive,
       media: p.media.map(open),
     },
   }

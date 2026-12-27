@@ -391,6 +391,7 @@ export const telegram: Platform = {
   poll: { options: 10, option: 100, question: 300, rest: 1024 },
   covers: true,
   warning: 'covers',
+  sensitive: true,
   silent: true,
   firstComment: false,
   // Bots can upload photos up to 10 MB and other files (a GIF, sent as an animation, too) up to
@@ -445,7 +446,7 @@ export const telegram: Platform = {
 
   async publish(ctx, parts, progress) {
     // No threads here: the thread comes joined into the one part.
-    const { poll, warning, silent } = parts[0]
+    const { poll, warning, sensitive, silent } = parts[0]
     const words = wordsOf(parts[0].text, warning)
     const media = pickMedia(parts[0].media, this.media)
     // Item 0: the files (with the text as caption when it fits) or the text. Item 1: longer text.
@@ -455,7 +456,7 @@ export const telegram: Platform = {
     if (!ids[0]) {
       progress.sending(0)
       const sent = media.length
-        ? await sendMedia(ctx, media, !!warning, silent, apart ? undefined : words)
+        ? await sendMedia(ctx, media, !!(warning || sensitive), silent, apart ? undefined : words)
         : poll
           ? [
               await bot(

@@ -81,7 +81,7 @@ async function quoting<T>(
 async function container(
   ctx: PlatformCtx,
   user: string,
-  { text: words, warning, ai, poll, replyFrom, topic, quotes }: PublishPart,
+  { text: words, warning, sensitive, ai, poll, replyFrom, topic, quotes }: PublishPart,
   media: MediaFile[],
   replyTo?: string,
 ): Promise<string> {
@@ -123,7 +123,7 @@ async function container(
     await ready(ctx, id, 'the text')
     return id
   }
-  const is_spoiler_media = warning ? 'true' : undefined
+  const is_spoiler_media = warning || sensitive ? 'true' : undefined
   if (media.length === 1) {
     const id = await quoting(ctx, quotes, (quote_post_id) =>
       mediaContainer(ctx, user, media[0], { ...base, is_spoiler_media, quote_post_id }),
@@ -266,6 +266,7 @@ export const threads: Platform = {
   ai: 'all',
   topic: true,
   warning: 'covers',
+  sensitive: true,
   firstComment: true,
   // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.
   media: {

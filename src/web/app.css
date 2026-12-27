@@ -1002,7 +1002,7 @@ select.input:disabled {
   padding: 2px 4px;
   background: var(--line);
 }
-.pv-cover .pvm-t > :is(img, video) {
+:is(.pv-cover, .pv-blur) .pvm-t > :is(img, video) {
   filter: blur(16px);
 }
 .pvf-cw {

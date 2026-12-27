@@ -22,6 +22,7 @@ import {
   REPLY_PAGES,
   type ReplyFile,
   sendPiece,
+  type Sensitive,
   sentNothing,
   SetupError,
   signInRefused,
@@ -184,6 +185,7 @@ async function uploadMedia(
   ctx: PlatformCtx,
   m: Pick<MediaFile, 'name' | 'kind' | 'mime' | 'size' | 'alt' | 'file'>,
   category = categoryOf(m),
+  sensitive?: Sensitive,
 ): Promise<string> {
   const init = await call(ctx, 'X media upload', 'POST', `${API}/media/upload/initialize`, {
     media_type: m.mime,
@@ -224,16 +226,26 @@ async function uploadMedia(
       await call(ctx, 'X media status', 'GET', `${API}/media/upload?command=STATUS&media_id=${id}`)
     ).data?.processing_info
   }
-  if (m.alt) {
-    // Tried twice: a photo without its alt text goes out anyway, and is not sent again for it.
-    const alt = () =>
-      call(ctx, 'X alt text', 'POST', `${API}/media/metadata`, {
+  if (m.alt || sensitive) {
+    // Tried twice: a photo without its alt text goes out anyway, and is not sent again for it. One
+    // that is not for everyone never goes out unmarked.
+    const what = sensitive ? 'X mark for sensitive media' : 'X alt text'
+    const tell = () =>
+      call(ctx, what, 'POST', `${API}/media/metadata`, {
         id,
-        metadata: { alt_text: { text: cut(m.alt, 1000) } },
+        metadata: {
+          alt_text: m.alt ? { text: cut(m.alt, 1000) } : undefined,
+          sensitive_media_warning: sensitive && {
+            [sensitive === 'graphic' ? 'graphic_violence' : 'adult_content']: true,
+          },
+        },
       })
-    await alt()
-      .catch(() => Bun.sleep(1000).then(alt))
-      .catch((e) => ctx.log('X alt text', errMsg(e)))
+    await tell()
+      .catch(() => Bun.sleep(1000).then(tell))
+      .catch((e) => {
+        if (sensitive) throw e
+        ctx.log(what, errMsg(e))
+      })
   }
   return id
 }
@@ -384,6 +396,7 @@ export const x: Platform = {
   threads: 'replies',
   poll: { options: 4, option: 25 },
   ai: 'all',
+  sensitive: true,
   paid: true,
   replyFrom: ['following', 'mentioned', 'nobody'],
   firstComment: true,
@@ -470,7 +483,7 @@ export const x: Platform = {
         const media = pickMedia(part.media, this.media)
         const [cover, ...files] = await Promise.all([
           uploadCover(ctx, media),
-          ...media.map((m) => uploadMedia(ctx, m)),
+          ...media.map((m) => uploadMedia(ctx, m, categoryOf(m), part.sensitive)),
         ])
         const added = await Promise.all(media.map((m, n) => addSubtitles(ctx, m, files[n])))
         if (added.includes(false)) note = NO_SUBTITLES

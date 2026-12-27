@@ -20,6 +20,7 @@ import {
   REPLY_FROM,
   type ReplyFile,
   type Repost,
+  SENSITIVE,
   VISIBILITY,
 } from './platforms/types'
 import { REPEATS } from './time'
@@ -107,6 +108,8 @@ export const posts = sqliteTable(
     replyFrom: text({ enum: REPLY_FROM }),
     /** Words shown in place of the post until it is opened, where the platform has them (Mastodon). */
     warning: text(),
+    /** What its photos and videos show that is not for everyone, where the platform can mark or cover them. */
+    sensitive: text({ enum: SENSITIVE }),
     /** Arrives without a sound on its readers' phones, where the platform can (Telegram, Discord). */
     silent: integer({ mode: 'boolean' }).notNull().default(false),
     /** The topic it is listed under, where the platform has them (Threads). */

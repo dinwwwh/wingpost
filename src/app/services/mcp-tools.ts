@@ -118,6 +118,9 @@ const postInput = z.strictObject({
   content_warning: f.warning.describe(
     'A content warning ("Film spoilers") shown over the post, whose text and files stay hidden until someone opens it. Counts toward the limit. null takes it off',
   ),
+  sensitive_media: f.sensitive.describe(
+    'Its photos and videos are not for everyone: "suggestive", "nudity" (not sexual, such as art), "adult" (sexual) or "graphic" (violence, blood). X and Bluesky mark them so, as their rules ask; Mastodon, Pixelfed, Threads, Telegram and Discord cover them until someone opens them; the others show them. null: they are for everyone',
+  ),
   threads_topic: f.topic.describe(
     'The topic the post is listed under on Threads, such as "Book Threads": up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',
   ),
@@ -193,6 +196,7 @@ const OPTIONS = {
   instagram_music: 'music',
   who_can_reply: 'replyFrom',
   content_warning: 'warning',
+  sensitive_media: 'sensitive',
   silent: 'silent',
   threads_topic: 'topic',
   facebook_background: 'background',

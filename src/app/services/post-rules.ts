@@ -19,7 +19,7 @@ import {
   tidyThread,
   toThread,
 } from '../platforms/count'
-import { leaveOut, REPLY_FROM, REPOSTS, VISIBILITY } from '../platforms/types'
+import { leaveOut, REPLY_FROM, REPOSTS, SENSITIVE, VISIBILITY } from '../platforms/types'
 import { sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { isDate, REPEATS } from '../time'
@@ -140,6 +140,8 @@ export const saveInput = z.object({
     .transform((s) => s || null)
     .nullable()
     .optional(),
+  /** Its photos and videos are not for everyone. Null: they are. Left out: as it was. */
+  sensitive: z.enum(SENSITIVE).nullable().optional(),
   /** Arrives without a sound, on Telegram and Discord. Left out: as it was. */
   silent: z.boolean().optional(),
   /** Channels that get only the first post of the thread. Left out: as it was. */
@@ -230,6 +232,7 @@ export const OPTIONS = [
   'music',
   'replyFrom',
   'warning',
+  'sensitive',
   'silent',
   'topic',
   'background',
