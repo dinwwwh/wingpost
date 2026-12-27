@@ -170,7 +170,7 @@ export const saveInput = z.object({
     .optional(),
   /** Reposted this many hours after it is out, on X, Threads, Bluesky and Mastodon. Null: not. Left out: as it was. */
   repost: z.literal(REPOSTS).nullable().optional(),
-  /** Goes out again and again, this long apart. Null: once. Left out: as it was. */
+  /** Goes out again and again, this long apart or back into the queue. Null: once. Left out: as it was. */
   repeat: z.enum(REPEATS).nullable().optional(),
   media: z
     .array(

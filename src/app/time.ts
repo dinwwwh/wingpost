@@ -149,15 +149,19 @@ export function zoneName(tz: string): string | null {
   }
 }
 
-export const REPEATS = ['day', 'week', '2 weeks', 'month'] as const
+/** "queue": back into the queue, for the next free posting time, a week later at the soonest. */
+export const REPEATS = ['day', 'week', '2 weeks', 'month', 'queue'] as const
 export type Repeat = (typeof REPEATS)[number]
+export const repeatText = (r: Repeat) => (r === 'queue' ? 'Back into the queue' : `Every ${r}`)
 const DAYS = { 'day': 1, 'week': 7, '2 weeks': 14 }
 
 /**
  * When a post that went out at `at` goes out again: at the same time of day, the first time after
- * `after`. Every month is on the same day: a month without a 31st is left out.
+ * `after`. Every month is on the same day: a month without a 31st is left out. When one goes back into
+ * the queue is known only once it is out.
  */
 export function nextRepeat(at: Date, repeat: Repeat, tz: string, after: Date): Date | null {
+  if (repeat === 'queue') return null
   const { date, time } = zoned(at, tz)
   const [year, month] = date.split('-').map(Number)
   for (let n = 1; n < 10_000; n++) {

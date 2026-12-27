@@ -11,6 +11,7 @@ import { get, must, type PostRow } from './post-list'
 import { row, storyOf } from './post-rules'
 import { queuePublish } from './posts'
 import { tz } from './settings'
+import { nextSlot } from './slots'
 
 /**
  * A post that goes out as a story too is out: its first photo or video follows as a post of its own,
@@ -69,17 +70,36 @@ export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
   auditPost(inst, null, 'post.story', get(inst, postId))
 }
 
-/** When a post that repeats goes out again: its next time still to come. */
-const againAt = (inst: Instance, p: PostRow) =>
-  p.repeat &&
-  nextRepeat(p.repeatFrom ?? p.scheduledAt ?? inst.now(), p.repeat, tz(inst), inst.now())
+/** When a post that repeats goes out again on these channels: its next time still to come. */
+function againAt(inst: Instance, p: PostRow, on: string[]) {
+  const t = inst.now()
+  if (p.repeat !== 'queue')
+    return p.repeat && nextRepeat(p.repeatFrom ?? p.scheduledAt ?? t, p.repeat, tz(inst), t)
+  const soonest = shift(t, 7 * 24 * 3600_000)
+  try {
+    return nextSlot(inst, on, p.labels, soonest)
+  } catch {
+    // No posting time is free for months: it goes out all the same.
+    return soonest
+  }
+}
+
+/** The channels of a post that are still here. */
+const targetsOf = (inst: Instance, id: string) =>
+  inst.db
+    .select()
+    .from(postTargets)
+    .where(eq(postTargets.postId, id))
+    .all()
+    .filter((tg) => channels.exists(inst, tg.channelId))
+const idsOf = (on: { channelId: string }[]) => on.map((tg) => tg.channelId)
 
 /**
  * A post that repeats failed. It goes on repeating, so once it is mended all later ones are too.
  * Not mended by its next time, a copy of it goes out then.
  */
 export function repeatFailed(inst: Instance, id: string) {
-  const at = againAt(inst, must(inst, id))
+  const at = againAt(inst, must(inst, id), idsOf(targetsOf(inst, id)))
   if (at)
     inst.jobs.enqueue(
       'post.repeat',
@@ -100,13 +120,8 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
   const { repeat, ...p } = must(inst, id)
   if (!repeat) return
   const t = inst.now()
-  const at = due ?? againAt(inst, { ...p, repeat })
-  const on = inst.db
-    .select()
-    .from(postTargets)
-    .where(eq(postTargets.postId, id))
-    .all()
-    .filter((tg) => channels.exists(inst, tg.channelId))
+  const on = targetsOf(inst, id)
+  const at = due ?? againAt(inst, { ...p, repeat }, idsOf(on))
   if (!at || !on.length) return
   const files = inst.db.select().from(postMedia).where(eq(postMedia.postId, id)).all()
   const postId = newId()

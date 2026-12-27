@@ -8,12 +8,21 @@ import { HEARS, type Hears } from '../app/hears'
 import { WILL_NOT } from '../app/platforms/types'
 import { unquoted } from '../app/quotes'
 import type { AppRouter } from '../app/router'
-import { addDays, fromZoned, isDate, nextRepeat, type Repeat, REPEATS, zoned } from '../app/time'
+import {
+  addDays,
+  fromZoned,
+  isDate,
+  nextRepeat,
+  type Repeat,
+  REPEATS,
+  repeatText,
+  zoned,
+} from '../app/time'
 import { BRAND } from '../brand'
 import { errMsg as coreErrMsg } from '../core/errors'
 import { allows, type Scope } from '../core/scopes'
 
-export { addDays, fromZoned, isDate, nextRepeat, type Repeat, REPEATS, zoned }
+export { addDays, fromZoned, isDate, nextRepeat, type Repeat, REPEATS, repeatText, zoned }
 
 /** A browser on an iPhone or iPad, not Wingpost opened from its Home Screen (which signs in by itself). */
 export const inIosBrowser = () =>
