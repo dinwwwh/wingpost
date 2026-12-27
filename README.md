@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Pixelfed, Telegram and Discord**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, Telegram and Discord**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
@@ -22,7 +22,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 <tr>
 <td width="50%" valign="top">
 <h3>One inbox</h3>
-<p>Replies from X, Facebook, Instagram, Threads, Bluesky, Mastodon and Pixelfed in one list, next to the post they answer.</p>
+<p>Replies from X, Facebook, Instagram, Threads, YouTube, Bluesky, Mastodon and Pixelfed in one list, next to the post they answer.</p>
 <img src="docs/images/inbox.png" alt="Replies from Instagram, X, Mastodon and Bluesky in one inbox">
 </td>
 <td width="50%" valign="top">
@@ -49,20 +49,22 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 
 ## What works where
 
-|                                  | X        | Facebook | Instagram | Threads  | LinkedIn | Bluesky         | Mastodon   | Pixelfed   | Telegram | Discord        |
-| -------------------------------- | -------- | -------- | --------- | -------- | -------- | --------------- | ---------- | ---------- | -------- | -------------- |
-| To connect it, you need          | an app ⁴ | an app ⁴ | an app ⁴  | an app ⁴ | an app ⁴ | an app password | to sign in | to sign in | a bot    | a webhook link |
-| Threads                          | ✓        | ✓ ¹      |           | ✓        | ✓ ¹      | ✓               | ✓          |            |          | ✓              |
-| Polls                            | ✓        |          | ✓ ²       | ✓        | ✓        |                 | ✓          |            | ✓        | ✓              |
-| Stories                          |          | ✓        | ✓         |          |          |                 |            |            |          |                |
-| Replies in the inbox             | ✓        | ✓        | ✓         | ✓        |          | ✓               | ✓          | ✓          |          |                |
-| Analytics                        | ✓        | ✓        | ✓         | ✓        |          | ✓               | ✓          | ✓          |          |                |
-| Reposting a post later           | ✓        |          |           | ✓        |          | ✓               | ✓          | ✓          |          |                |
-| Follower count                   | ✓        | ✓        | ✓         | ✓        |          | ✓               | ✓          | ✓          | ✓        |                |
-| Fix the text of a sent post      |          | ✓        |           |          | ✓        | ✓ ³             | ✓          | ✓          | ✓        | ✓              |
-| Deleting a post deletes it there | ✓        | ✓        | ✓ ²       | ✓        | ✓        | ✓               | ✓          | ✓          | ✓        | ✓              |
+|                                  | X        | Facebook | Instagram | Threads  | LinkedIn | YouTube  | Bluesky         | Mastodon   | Pixelfed   | Telegram | Discord        |
+| -------------------------------- | -------- | -------- | --------- | -------- | -------- | -------- | --------------- | ---------- | ---------- | -------- | -------------- |
+| To connect it, you need          | an app ⁴ | an app ⁴ | an app ⁴  | an app ⁴ | an app ⁴ | an app ⁴ | an app password | to sign in | to sign in | a bot    | a webhook link |
+| Threads                          | ✓        | ✓ ¹      |           | ✓        | ✓ ¹      |          | ✓               | ✓          |            |          | ✓              |
+| Polls                            | ✓        |          | ✓ ²       | ✓        | ✓        |          |                 | ✓          |            | ✓        | ✓              |
+| Stories                          |          | ✓        | ✓         |          |          |          |                 |            |            |          |                |
+| Replies in the inbox             | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          |          |                |
+| Analytics                        | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          |          |                |
+| Reposting a post later           | ✓        |          |           | ✓        |          |          | ✓               | ✓          | ✓          |          |                |
+| Follower count                   | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          | ✓        |                |
+| Fix the text of a sent post      |          | ✓        |           |          | ✓        | ✓        | ✓ ³             | ✓          | ✓          | ✓        | ✓              |
+| Deleting a post deletes it there | ✓        | ✓        | ✓ ²       | ✓        | ✓        | ✓        | ✓               | ✓          | ✓          | ✓        | ✓              |
 
-¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes. ⁴ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste. None is reviewed. X charges for each post. With a [Zernio](https://zernio.com) key, these five need no app.
+¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes. ⁴ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste. None is reviewed. X charges for each post, and YouTube takes 100 videos a day. With a [Zernio](https://zernio.com) key, the first five need no app.
+
+On YouTube the first line of a post is the title of the video, and the rest its description.
 
 Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 
@@ -119,7 +121,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Mastodon, Pixelfed, Telegram and Discord: content warnings.
 - Telegram and Discord: a post that arrives without a sound.
 - Bluesky and Mastodon: people to mention, found as you type.
-- Hide a comment, such as spam, from your Inbox: X, Facebook, Instagram, Threads and Bluesky.
+- Hide a comment, such as spam, from your Inbox: X, Facebook, Instagram, Threads, YouTube and Bluesky.
 - Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
 - The “made with AI” and “paid partnership” labels, where there are any.
 - A GoToSocial account connects as a Mastodon one.

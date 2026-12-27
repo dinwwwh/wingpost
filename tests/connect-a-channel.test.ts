@@ -2648,6 +2648,7 @@ describe('the keys you save', () => {
         'Telegram: Channel (if it is not found)',
         'Threads: Threads App ID',
         'X: Client ID',
+        'YouTube: Client ID',
       ])
     } finally {
       await fresh.stop()

@@ -1,0 +1,267 @@
+// YouTube: a video with its title and description, the cover, subtitles, comments and numbers.
+import { describe, expect, test } from 'bun:test'
+
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectYouTube,
+  FILM,
+  mp4,
+  photo,
+  sendStill,
+  signIn,
+  until,
+  upload,
+  uploadPng,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+const film = async (name = 'oven.mp4') => (await upload(c, FILM, name)).id as string
+const save = async (more: object) =>
+  c.ok('posts.save', { channels: ['youtube'], text: 'Bread', action: 'now', ...more })
+const publish = async (more: object) => waitForPost(c, (await save(more)).id, 'published')
+const problems = async (post: object) =>
+  (await c.ok('posts.check', { channels: ['youtube'], action: 'now', text: 'Hi', ...post }))
+    .problems
+const pieces = () =>
+  up.find((x) => x.path === '/upload/youtube/v3/videos' && x.method === 'PUT' && !!x.query)
+
+describe('YouTube', () => {
+  test('you sign in at Google with an app of your own, and tick its one permission', async () => {
+    c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    up.state.ytScope = ''
+    const back = await connectYouTube(c)
+    expect(decodeURIComponent(back.headers.get('location')!.replaceAll('+', ' '))).toContain(
+      'tick the permission',
+    )
+    up.state.ytScope = 'https://www.googleapis.com/auth/youtube.force-ssl'
+    const { url } = await c.ok('channels.connect', { id: 'youtube' })
+    // Google gives a sign-in that lasts only when asked this way.
+    expect(Object.fromEntries(new URL(url).searchParams)).toMatchObject({
+      client_id: 'g-app',
+      scope: up.state.ytScope,
+      access_type: 'offline',
+      prompt: 'select_account consent',
+    })
+    await connectYouTube(c)
+    const channel = (await c.ok('state')).channels.find((x: any) => x.id === 'youtube')
+    expect(channel).toMatchObject({
+      status: 'ok',
+      account: { name: 'Me on YouTube', handle: '@me-tube' },
+      media: { maxVideoSeconds: 12 * 3600 },
+    })
+    expect(JSON.stringify(channel)).not.toContain('g-secret')
+  })
+
+  test('it takes one video, and says so for anything else', async () => {
+    const png = { id: (await uploadPng(c)).id }
+    const clip = { id: await film() }
+    expect(await problems({})).toEqual(['YouTube needs a video.'])
+    expect(await problems({ media: [png] })).toEqual(['YouTube takes a video, not photos.'])
+    expect(await problems({ media: [png, clip] })).toEqual([
+      'YouTube takes one video on its own, with no images.',
+    ])
+    expect(await problems({ media: [clip] })).toEqual([])
+  })
+
+  test('the first line is the title, and the cover, subtitles, labels and first comment go with it', async () => {
+    const id = (await upload(c, mp4(20, { width: 360, height: 640 }), 'tall.mp4')).id
+    await sendStill(c, id, photo(360, 640))
+    await c.ok('media.setSubtitles', {
+      id,
+      to: { lang: 'vi', text: '1\n00:00:00,500 --> 00:00:01,800\nChào buổi sáng!\n' },
+    })
+    // A Short takes a cover only once YouTube has worked on it.
+    up.state.ytWorking = 1
+    const post = await publish({
+      text: 'Bread <3 at dawn\n\nFrom flour to crust.\n#baking',
+      firstComment: 'The recipe: https://bread.example',
+      ai: true,
+      paid: true,
+      media: [{ id }],
+    })
+    const [video] = up.state.ytVideos
+    expect(post.targets[0]).toMatchObject({
+      remoteId: video.id,
+      remoteUrl: `https://www.youtube.com/watch?v=${video.id}`,
+    })
+    expect(video).toMatchObject({
+      snippet: { title: 'Bread ‹3 at dawn', description: 'From flour to crust.\n#baking' },
+      status: { privacyStatus: 'public', containsSyntheticMedia: true },
+      paidProductPlacementDetails: { hasPaidProductPlacement: true },
+      captions: { language: 'vi', name: 'Vietnamese', srt: expect.stringContaining('Chào') },
+      cover: expect.stringMatching(/^<\d+ bytes>$/),
+    })
+    expect(up.state.ytThreads[0].snippet).toMatchObject({
+      videoId: video.id,
+      topLevelComment: { snippet: { textOriginal: 'The recipe: https://bread.example' } },
+    })
+  })
+
+  test('a long first line is cut for the title and kept in the description; with no words the file’s name is the title', async () => {
+    const line = `${'word '.repeat(25)}end`
+    await publish({ text: line, media: [{ id: await film() }] })
+    const { title, description } = up.state.ytVideos[0].snippet
+    expect(title).toMatch(/^(word )+word…$/)
+    expect(title.length).toBeLessThanOrEqual(100)
+    expect(description).toBe(line)
+    await publish({ text: '', media: [{ id: await film('First loaf.mp4') }] })
+    expect(up.state.ytVideos[0].snippet.title).toBe('First loaf')
+  })
+
+  test('a large video goes up in pieces, goes on where it was cut off, and is there once', async () => {
+    const { id } = await upload(c, mp4(60, { width: 640, height: 360 }, 40_000_000), 'long.mp4')
+    const before = up.state.ytVideos.length
+    up.clear()
+    // The second piece is lost on its way, then the answer to the last one.
+    up.fail['/upload/youtube/v3/videos'] = {
+      method: 'PUT',
+      status: 502,
+      body: 'Bad gateway',
+      after: 1,
+    }
+    await publish({ text: 'All of it', media: [{ id }] })
+    const ranges = pieces().map((x) => x.headers['content-range'])
+    expect(ranges).toEqual([
+      'bytes 0-16777215/40000000',
+      'bytes 16777216-33554431/40000000',
+      'bytes */40000000',
+      'bytes 16777216-33554431/40000000',
+      'bytes 33554432-39999999/40000000',
+    ])
+    up.fail['/upload/youtube/v3/videos'] = {
+      method: 'PUT',
+      status: 502,
+      body: 'Bad gateway',
+      done: true,
+    }
+    await publish({ text: 'Once', media: [{ id: await film() }] })
+    expect(up.state.ytVideos.length).toBe(before + 2)
+  })
+
+  test('a channel that may not have covers yet still gets the video, and the post says why', async () => {
+    const id = await film()
+    await sendStill(c, id, photo(640, 360))
+    up.fail['thumbnails/set'] = {
+      status: 403,
+      body: { error: { message: 'No', errors: [{ reason: 'forbidden' }] } },
+    }
+    const post = await publish({ media: [{ id }] })
+    expect(JSON.stringify(post)).toContain('youtube.com/verify')
+  })
+
+  test('comments come to the Inbox, and an answer names whom it is for', async () => {
+    const post = await publish({ text: 'Ask me', media: [{ id: await film() }] })
+    const videoId = post.targets[0].remoteId
+    const comment = (id: string, who: string, text: string) => ({
+      id,
+      snippet: {
+        textDisplay: text,
+        authorDisplayName: who,
+        authorChannelId: { value: who === '@me-tube' ? 'UCme' : `UC${who}` },
+        publishedAt: new Date().toISOString(),
+      },
+    })
+    const answers = [comment('a1', '@me-tube', 'Rye!'), comment('a2', '@ben', 'Me too')]
+    up.state.ytThreads.unshift({
+      id: 'top1',
+      snippet: { videoId, topLevelComment: comment('top1', '@ana', 'Which flour?') },
+      replies: { comments: answers.slice(0, 1) },
+      answers,
+    })
+    // YouTube lists only some of the answers with a comment, and says how many there are.
+    up.state.ytThreads[0].snippet.totalReplyCount = 2
+    await c.ok('inbox.sync')
+    const { threads } = await c.ok('inbox.threads', {})
+    expect(threads).toHaveLength(1)
+    const th = await c.ok('inbox.thread', { key: threads[0].key })
+    expect(th.messages.map((m: any) => m.text)).toEqual(['Which flour?', 'Me too'])
+    expect(th.postId).toBe(post.id)
+    up.clear()
+    await c.ok('inbox.reply', { key: th.key, text: 'Try spelt' })
+    expect(up.find((x) => x.path.endsWith('/comments') && x.method === 'POST')[0].body).toEqual({
+      snippet: { parentId: 'top1', textOriginal: '@ben Try spelt' },
+    })
+    await c.ok('inbox.hide', { id: th.messages[1].id, on: true })
+    expect(up.state.edits).toContainEqual({ on: 'youtube', id: 'a2', now: 'rejected' })
+    // The next look reads the answers again only when there are more.
+    up.clear()
+    await c.ok('inbox.sync')
+    expect(up.find((x) => x.path.endsWith('/comments'))).toEqual([])
+  })
+
+  test('its views and subscribers show in Analytics', async () => {
+    const r = await c.ok('analytics.report', { days: 7, channel: 'youtube' })
+    expect(r.kpis.current.posts).toBeGreaterThan(5)
+    expect(r.kpis.current.impressions).toBe(1200 * r.kpis.current.posts)
+    expect(r.followers).toMatchObject([{ id: 'youtube', count: 1200 }])
+  })
+
+  test('the title and description of a published video can be changed, and deleting the post deletes it', async () => {
+    const post = await publish({ text: 'Bred\nHow to', media: [{ id: await film() }] })
+    const id = post.targets[0].remoteId
+    await c.ok('posts.reword', { id: post.id, channels: ['youtube'], text: 'Bread\nHow to' })
+    const at = () => up.state.ytVideos.find((v) => v.id === id)
+    // YouTube takes off what is left out.
+    expect(at().snippet).toEqual({
+      title: 'Bread',
+      description: 'How to',
+      categoryId: '22',
+      tags: ['kept'],
+    })
+    await c.ok('posts.remove', { id: post.id })
+    await until(async () => !at())
+  })
+
+  test('a sign-in Google dropped early is renewed, and one it ended says what to do', async () => {
+    const no = { status: 401, body: { error: { message: 'Invalid Credentials' } } }
+    up.fail['youtube/v3/channels'] = { ...no }
+    expect((await c.ok('channels.test', { id: 'youtube' })).ok).toBe(true)
+    up.fail['youtube/v3/channels'] = { ...no }
+    up.fail['oauth2.googleapis.com'] = { status: 400, body: { error: 'invalid_grant' } }
+    const { ok, error } = await c.ok('channels.test', { id: 'youtube' })
+    expect(ok).toBe(false)
+    expect(error).toContain('press Publish app')
+    expect((await c.ok('channels.test', { id: 'youtube' })).ok).toBe(true)
+  })
+
+  test('once your app has used up its day, a post waits for the next one', async () => {
+    up.fail['/upload/youtube/v3/videos'] = {
+      status: 403,
+      body: { error: { message: 'Quota', errors: [{ reason: 'quotaExceeded' }] } },
+    }
+    const { id } = await save({ media: [{ id: await film() }] })
+    const wait = await until(async () => {
+      const p = await c.ok('posts.get', { id })
+      return p.targets[0].error && p
+    })
+    expect(wait.status).toBe('scheduled')
+    expect(wait.targets[0].error).toContain('used up what YouTube allows it in a day')
+    await c.ok('posts.remove', { id })
+  })
+
+  test('the composer shows it as a video page, with the title apart', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Studio')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await see(dialog.locator('.pvy'), 'YouTube needs a video.')
+    await dialog.getByLabel('Post text').fill('Bread at dawn\nFrom flour to crust')
+    await dialog
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({ name: 'oven.mp4', mimeType: 'video/mp4', buffer: FILM })
+    await see(dialog.locator('.pvy video'))
+    expect(await dialog.locator('.pvy-title').innerText()).toBe('Bread at dawn')
+    await see(dialog.locator('.pvy .pv-text'), 'From flour to crust')
+    await shot(page, 'youtube')
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+    await page.close()
+    expect(errors).toEqual([])
+  })
+})

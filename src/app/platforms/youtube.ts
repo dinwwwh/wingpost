@@ -1,0 +1,626 @@
+import { errMsg } from '../../core/errors'
+import { languageName } from '../subtitles'
+import { addDays, fromZoned, zoned } from '../time'
+import { withMention, youtubeText, youtubeWords } from './count'
+import {
+  among,
+  ApiError,
+  AuthExpiredError,
+  jsonOrThrow,
+  type MediaFile,
+  type Metrics,
+  must,
+  NO_SUBTITLES,
+  type OnAccount,
+  PartGoneError,
+  peekJson,
+  type Platform,
+  type PlatformCtx,
+  pollWait,
+  type RemoteReply,
+  REPLY_PAGES,
+  sentNothing,
+  SetupError,
+  signInRefused,
+} from './types'
+
+const API = 'https://www.googleapis.com/youtube/v3'
+const UPLOAD = 'https://www.googleapis.com/upload/youtube/v3'
+/** What a piece of a video is: Google takes only whole multiples of 256 KB. */
+const PIECE = 16 * 1024 * 1024
+/** Videos up to this long that are not wider than tall are Shorts. */
+const SHORT_SECONDS = 180
+
+type Token = {
+  token: string
+  refresh: string
+  /** When `token` runs out: an hour after it was made. */
+  exp: number
+  /** The app it belongs to. */
+  clientId: string
+  scopes: string[]
+  /** The channel. */
+  id?: string
+}
+
+const appOf = ({ keys }: PlatformCtx) => {
+  if (!keys.clientId || !keys.clientSecret)
+    throw new SetupError('Add the Google Client ID and Client secret')
+  return { id: keys.clientId.trim(), secret: keys.clientSecret.trim() }
+}
+const tokenOf = (ctx: PlatformCtx): Token => {
+  const t = ctx.token as Token | undefined
+  if (!t?.token) throw new SetupError('Connect your YouTube channel first')
+  if (t.clientId !== appOf(ctx).id)
+    throw new AuthExpiredError('This sign-in belongs to another Google app. Reconnect YouTube.')
+  return t
+}
+
+/** Asks Google for tokens, with a code from its sign-in page or the refresh token. */
+async function getToken(ctx: PlatformCtx, what: string, form: Record<string, string>) {
+  const { id, secret } = appOf(ctx)
+  const res = await ctx.fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    body: new URLSearchParams({ ...form, client_id: id, client_secret: secret }),
+  })
+  if ([400, 401].includes(res.status)) {
+    const { error } = await peekJson(res)
+    if (/client/.test(error ?? ''))
+      throw new AuthExpiredError(
+        `${what} failed: Google refused the Client ID or Client secret. Copy both again.`,
+      )
+    if (error === 'invalid_grant' && form.refresh_token)
+      throw new AuthExpiredError(
+        'Google signed Wingpost out. Reconnect YouTube. If this comes back every week, your Google app is still in testing: open Audience there and press Publish app.',
+      )
+  }
+  const r = await jsonOrThrow(res, what)
+  return {
+    token: must<string>(r.access_token, what),
+    // It comes with the first one only.
+    refresh: r.refresh_token as string | undefined,
+    exp: Date.now() + Number(r.expires_in ?? 3600) * 1000,
+    clientId: id,
+    scopes: (r.scope ?? '').split(' ').map((s: string) => s.replace(SCOPE, '')),
+  }
+}
+const SCOPE = 'https://www.googleapis.com/auth/'
+
+async function renew(ctx: PlatformCtx) {
+  const old = tokenOf(ctx)
+  const { refresh, ...next } = await getToken(ctx, 'YouTube sign-in renewal', {
+    grant_type: 'refresh_token',
+    refresh_token: old.refresh,
+  })
+  const t: Token = { ...old, ...next, refresh: refresh ?? old.refresh }
+  ctx.saveToken(t)
+  return (ctx.token = t)
+}
+/** The account's token, renewed when it has less than five minutes left. */
+const fresh = async (ctx: PlatformCtx) =>
+  tokenOf(ctx).exp - Date.now() < 300_000 ? renew(ctx) : tokenOf(ctx)
+
+/** Until Google counts from 0 again: midnight in California. */
+function toMidnight() {
+  const zone = 'America/Los_Angeles'
+  const now = new Date()
+  return +fromZoned(addDays(zoned(now, zone).date, 1), '00:01', zone) - +now
+}
+
+/** Any call as the account. The answer as it is: some say where to go on, in a header. */
+async function send(ctx: PlatformCtx, what: string, url: string, init: RequestInit = {}) {
+  const go = (t: Token) => {
+    const headers = new Headers(init.headers)
+    headers.set('authorization', `Bearer ${t.token}`)
+    return ctx.fetch(url, { ...init, headers })
+  }
+  // Nothing goes out while the token is renewed, so a failure there is safe to try again.
+  const no = (e: unknown) => {
+    throw sentNothing(e)
+  }
+  let res = await go(await fresh(ctx).catch(no))
+  if (res.status === 401) res = await go(await renew(ctx).catch(no))
+  // 308: go on with the upload.
+  if (res.ok || res.status === 308) return res
+  const reason = (await peekJson(res)).error?.errors?.[0]?.reason as string | undefined
+  if (reason === 'youtubeSignupRequired')
+    throw new SetupError(
+      'This Google account has no YouTube channel. Create one at youtube.com, or connect again and pick another account.',
+    )
+  if (/quota|^dailyLimit|^uploadLimit/i.test(reason ?? ''))
+    throw Object.assign(
+      new ApiError(
+        reason === 'uploadLimitExceeded'
+          ? `${what} failed: YouTube takes no more videos on this channel today.`
+          : `${what} failed: your Google app has used up what YouTube allows it in a day. It starts again at midnight in California.`,
+        res.status,
+      ),
+      { retryable: true, retryAfterMs: toMidnight() },
+    )
+  const wait = reason === 'rateLimitExceeded' ? 60_000 : 0
+  await jsonOrThrow(res, what, wait).catch((e) => {
+    throw wait ? Object.assign(e as Error, { retryable: true }) : e
+  })
+  return res
+}
+
+/** A call of the Data API: `path?query`, with JSON both ways. */
+async function api(ctx: PlatformCtx, what: string, path: string, method = 'GET', body?: unknown) {
+  const res = await send(ctx, what, `${API}/${path}`, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  return jsonOrThrow(res, what)
+}
+const query = (q: Record<string, string | undefined>) =>
+  new URLSearchParams(Object.entries(q).filter((x): x is [string, string] => !!x[1])).toString()
+
+/** The channel signed in to. */
+async function me(ctx: PlatformCtx, part: string) {
+  const r = await api(ctx, 'YouTube account check', `channels?mine=true&part=${part}`)
+  if (!r.items?.[0])
+    throw new SetupError(
+      'This Google account has no YouTube channel. Create one at youtube.com, or connect again and pick another account.',
+    )
+  return r.items[0]
+}
+
+/**
+ * Sends the video in pieces and returns its id. It is there once the last piece is, so a piece cut
+ * off before that posts nothing. Google says how far it got, and it goes on from there.
+ */
+async function upload(ctx: PlatformCtx, video: MediaFile, about: object, last: () => void) {
+  const what = `YouTube upload of ${video.name}`
+  const { size } = video
+  const part = Object.keys(about).join(',')
+  const opened = await send(ctx, what, `${UPLOAD}/videos?uploadType=resumable&part=${part}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json; charset=UTF-8',
+      'x-upload-content-length': String(size),
+      'x-upload-content-type': video.mime,
+    },
+    body: JSON.stringify(about),
+  })
+  const to = must(opened.headers.get('location'), what)
+  /** Up to where Google has it: "bytes=0-999". */
+  const got = (res: Response) => Number(res.headers.get('range')?.split('-')[1] ?? -1) + 1
+  for (let at = 0, tries = 0; ;) {
+    const end = Math.min(at + PIECE, size)
+    if (end === size) last()
+    let res: Response
+    try {
+      res = await send(ctx, what, to, {
+        method: 'PUT',
+        headers: { 'content-range': `bytes ${at}-${end - 1}/${size}` },
+        body: video.file.slice(at, end),
+      })
+    } catch (e) {
+      // Cut off, or a fault at Google's: it says what it has, or that the video is there.
+      if ((e instanceof ApiError && e.status < 500) || tries++ > 4) throw e
+      await pollWait(ctx, tries)
+      res = await send(ctx, what, to, {
+        method: 'PUT',
+        headers: { 'content-range': `bytes */${size}` },
+      })
+    }
+    if (res.status !== 308) return must<string>((await jsonOrThrow(res, what)).id, what)
+    const next = got(res)
+    if (next > at) tries = 0
+    else if (tries++ > 4) throw new ApiError(`${what} failed: YouTube takes no more of it`, 503)
+    at = next
+  }
+}
+
+/** Waits up to 5 minutes for YouTube to work on a video. False: it is not done, or it failed. */
+async function processed(ctx: PlatformCtx, id: string) {
+  for (let n = 0; n < 62; n++) {
+    await pollWait(ctx, n)
+    const r = await api(ctx, 'YouTube video check', `videos?part=processingDetails&id=${id}`)
+    const now = r.items?.[0]?.processingDetails?.processingStatus
+    if (now !== 'processing') return now === 'succeeded'
+  }
+  return false
+}
+
+/** Gives a video that is out its cover and subtitles. Returns what YouTube did not take. */
+async function finish(ctx: PlatformCtx, video: MediaFile, id: string) {
+  const left: string[] = []
+  const { subtitles } = video
+  if (subtitles)
+    try {
+      const form = `wingpost${crypto.randomUUID()}`
+      const about = {
+        snippet: {
+          videoId: id,
+          language: subtitles.lang,
+          name: languageName(subtitles.lang),
+        },
+      }
+      await send(ctx, 'YouTube subtitles', `${UPLOAD}/captions?uploadType=multipart&part=snippet`, {
+        method: 'POST',
+        headers: { 'content-type': `multipart/related; boundary=${form}` },
+        body: `--${form}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(about)}\r\n--${form}\r\nContent-Type: application/octet-stream\r\n\r\n${subtitles.srt}\r\n--${form}--\r\n`,
+      })
+    } catch (e) {
+      ctx.log('YouTube subtitles', errMsg(e))
+      left.push(NO_SUBTITLES)
+    }
+  const cover = await video.still(1280)
+  if (cover)
+    try {
+      // A Short takes one only once YouTube has worked on it.
+      const short =
+        (video.seconds ?? 0) <= SHORT_SECONDS && (video.width ?? 0) <= (video.height ?? 0)
+      if (short && !(await processed(ctx, id))) throw new Error('YouTube is still working on it')
+      await send(ctx, 'YouTube cover', `${UPLOAD}/thumbnails/set?videoId=${id}`, {
+        method: 'POST',
+        headers: { 'content-type': 'image/jpeg' },
+        body: cover,
+      })
+    } catch (e) {
+      ctx.log('YouTube cover', errMsg(e))
+      left.push(
+        e instanceof ApiError && e.status === 403
+          ? 'The cover was left off: YouTube takes one only from a channel with a confirmed phone number (youtube.com/verify).'
+          : 'The cover was left off.',
+      )
+    }
+  return left.join(' ')
+}
+
+const watch = (id: string) => `https://www.youtube.com/watch?v=${id}`
+
+/** The newest videos of the channel, `pages` of 50, a new one within a minute or so. */
+async function uploads(ctx: PlatformCtx, pages: number) {
+  const { contentDetails } = await me(ctx, 'contentDetails')
+  const list = contentDetails.relatedPlaylists.uploads as string
+  const out: { id: string; at: Date; title: string; description: string; open: boolean }[] = []
+  let pageToken: string | undefined
+  for (let n = 0; n < pages && (!n || pageToken); n++) {
+    const part = 'snippet,contentDetails,status'
+    const q = query({ part, playlistId: list, maxResults: '50', pageToken })
+    // A channel with no video yet has no such list.
+    const r = await api(ctx, 'YouTube videos', `playlistItems?${q}`).catch((e) => {
+      if (e instanceof ApiError && e.status === 404) return { items: [] }
+      throw e
+    })
+    for (const x of r.items)
+      out.push({
+        id: x.contentDetails.videoId,
+        at: new Date(x.contentDetails.videoPublishedAt ?? x.snippet.publishedAt),
+        title: x.snippet.title,
+        description: x.snippet.description,
+        open: x.status?.privacyStatus === 'public',
+      })
+    pageToken = r.nextPageToken
+  }
+  return out
+}
+
+/** An answer goes under the first comment, and names whom it is for when that is another one. */
+type Ref = { parent: string; who?: string }
+
+export const youtube: Platform = {
+  id: 'youtube',
+  name: 'YouTube',
+  short: 'yt',
+  // Of the description. The first line is the title.
+  limit: 5000,
+  about: 'Post videos and Shorts to your YouTube channel, and answer comments.',
+  hint: 'Uses your own free app at Google, made in about 10 minutes. It can send 100 videos a day.',
+  fields: [
+    {
+      key: 'clientId',
+      label: 'Client ID',
+      placeholder: '1234-abc.apps.googleusercontent.com',
+      secret: false,
+      app: true,
+    },
+    { key: 'clientSecret', label: 'Client secret', secret: true, app: true },
+  ],
+  permissions: [
+    {
+      id: 'youtube.force-ssl',
+      label:
+        'See, edit, and permanently delete your YouTube videos, ratings, comments and captions',
+      why: 'Post videos with their subtitles, answer comments, and read the numbers. Google has no narrower one for all of it.',
+      need: 'required',
+    },
+  ],
+  guide: ({ callbackUrl }) => [
+    {
+      title: 'Turn on the YouTube API',
+      text: 'Open Google Cloud with any Google account. Create a project if it asks for one, then press Enable on YouTube Data API v3. It is free.',
+      link: {
+        href: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
+        label: 'Open Google Cloud',
+      },
+    },
+    {
+      title: 'Set up the sign-in page',
+      text: 'Press Get started. Name the app Wingpost, give your email, and pick External. Then open Audience and press Publish app: while the app is in testing, Google signs you out every 7 days. It needs no review, as only you use it.',
+      link: {
+        href: 'https://console.cloud.google.com/auth/overview',
+        label: 'Open Google Auth Platform',
+      },
+    },
+    {
+      title: 'Create the client',
+      text: 'Pick Web application, and paste this under Authorized redirect URIs.',
+      link: {
+        href: 'https://console.cloud.google.com/auth/clients/create',
+        label: 'Create a client',
+      },
+      copy: { label: 'Authorized redirect URI', value: callbackUrl },
+    },
+    {
+      title: 'Copy the Client ID and secret',
+      text: 'Google shows the secret only now. Paste both here and save.',
+    },
+    {
+      title: 'Connect',
+      text: 'Pick the account or channel to post to. Google says it has not verified the app: it is your own, so press Advanced, then Go to Wingpost. Tick the permission and continue.',
+      perms: true,
+    },
+    {
+      title: 'Say whether your videos are for kids',
+      text: 'In YouTube Studio, open Settings, Channel, Advanced settings. Wingpost leaves it as you set it there.',
+      link: { href: 'https://studio.youtube.com', label: 'Open YouTube Studio' },
+    },
+  ],
+  oauth: true,
+  httpsCallback: true,
+  threads: false,
+  firstComment: true,
+  covers: true,
+  subtitles: 'any',
+  ai: 'all',
+  paid: true,
+  media: {
+    maxImages: 0,
+    needed: true,
+    videoAlt: false,
+    // 12 hours once the channel has a confirmed phone number (see test).
+    maxVideoSeconds: 15 * 60,
+  },
+  inboxEvery: 15,
+
+  granted: (ctx) => (ctx.token as Token | undefined)?.scopes,
+
+  async test(ctx) {
+    const c = await me(ctx, 'snippet,status')
+    const id = must<string>(c.id, 'YouTube account check')
+    const t = tokenOf(ctx)
+    if (t.id !== id) ctx.saveToken((ctx.token = { ...t, id }))
+    return {
+      id,
+      name: c.snippet.title,
+      handle: c.snippet.customUrl,
+      picture: c.snippet.thumbnails?.medium?.url ?? c.snippet.thumbnails?.default?.url,
+      media: c.status?.longUploadsStatus === 'allowed' ? { maxVideoSeconds: 12 * 3600 } : undefined,
+    }
+  },
+
+  async authorize(ctx, redirectUri, state) {
+    return `https://accounts.google.com/o/oauth2/v2/auth?${query({
+      client_id: appOf(ctx).id,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: ctx.scopes.map((s) => SCOPE + s).join(' '),
+      state,
+      // For a token that can be renewed, each time.
+      access_type: 'offline',
+      prompt: 'select_account consent',
+    })}`
+  },
+
+  async callback(ctx, params, redirectUri) {
+    signInRefused(params, 'Google')
+    const t = await getToken(ctx, 'Google sign-in', {
+      grant_type: 'authorization_code',
+      code: must(params.get('code'), 'Google sign-in'),
+      redirect_uri: redirectUri,
+    })
+    if (!t.scopes.includes('youtube.force-ssl'))
+      throw new SetupError(
+        'Google did not let Wingpost use your YouTube channel. Connect again and tick the permission.',
+      )
+    ctx.saveToken((ctx.token = { ...t, refresh: must(t.refresh, 'Google sign-in') }))
+    return this.test(ctx)
+  },
+
+  renew: fresh,
+
+  async publish(ctx, [{ text, media, ai, paid }, ...more], progress) {
+    let id = progress.done[0]
+    if (!id) {
+      const video = must(
+        media.find((m) => m.kind === 'video'),
+        'YouTube upload',
+      )
+      const about = {
+        snippet: youtubeWords(text || video.name.replace(/\.\w+$/, '')),
+        status: { privacyStatus: 'public', ...(ai && { containsSyntheticMedia: true }) },
+        ...(paid && { paidProductPlacementDetails: { hasPaidProductPlacement: true } }),
+      }
+      id = await upload(ctx, video, about, () => progress.sending(0))
+      progress.created(0, id)
+      const left = await finish(ctx, video, id)
+      if (left) progress.created(0, id, left)
+    }
+    const [comment] = more
+    if (comment && !progress.done[1]) {
+      progress.sending(1)
+      const r = await api(ctx, 'YouTube comment', 'commentThreads?part=snippet', 'POST', {
+        snippet: {
+          videoId: id,
+          topLevelComment: { snippet: { textOriginal: youtubeText(comment.text) } },
+        },
+      }).catch(async (e) => {
+        if (!(e instanceof ApiError) || e.status !== 404) throw e
+        // A new video may take a moment to be found.
+        if ((await api(ctx, 'YouTube video check', `videos?part=id&id=${id}`)).items?.length)
+          throw Object.assign(e, { retryable: true })
+        throw new PartGoneError(
+          'The video was deleted on YouTube, so the first comment has nothing to go under. Take YouTube off this post, or delete the post.',
+        )
+      })
+      progress.created(1, r.id)
+    }
+    return { id, url: watch(id) }
+  },
+
+  async remove(ctx, { id, i }) {
+    // Its comments go with the video.
+    if (i) return
+    await api(ctx, 'Deleting from YouTube', `videos?id=${id}`, 'DELETE').catch((e) => {
+      if (!(e instanceof ApiError) || e.status !== 404) throw e
+    })
+  },
+
+  async edit(ctx, { ids: [id], text }) {
+    const r = await api(ctx, 'YouTube video check', `videos?part=snippet&id=${id}`)
+    const now = r.items?.[0]?.snippet
+    if (!now) throw new ApiError('The video is not on YouTube any more', 404)
+    // What is left out is taken off, and the title and category must be there.
+    const { categoryId, tags, defaultLanguage, defaultAudioLanguage } = now
+    const kept = { categoryId, tags, defaultLanguage, defaultAudioLanguage }
+    return api(ctx, 'Changing the video on YouTube', 'videos?part=snippet', 'PUT', {
+      id,
+      snippet: { ...kept, ...youtubeWords(text) },
+    })
+  },
+
+  findLags: true,
+  async find(ctx, { i, text, parts, since, done }) {
+    if (i) {
+      const words = youtubeText(text)
+      const q = query({ part: 'snippet', videoId: done[0], order: 'time', maxResults: '100' })
+      const r = await api(ctx, 'YouTube comments', `commentThreads?${q}`)
+      const mine = r.items
+        .map((x: any) => x.snippet.topLevelComment)
+        .filter((c: any) => c.snippet.authorChannelId?.value === tokenOf(ctx).id)
+      return among(mine, done, (c) => c.snippet.textOriginal === words)
+    }
+    const { title } = youtubeWords(text || parts[0].media[0].name.replace(/\.\w+$/, ''))
+    const list = (await uploads(ctx, 1)).filter((v) => v.at >= since)
+    return among(list, done, (v) => v.title === title)
+  },
+
+  async fetchReplies(ctx, since) {
+    const { id: own } = tokenOf(ctx)
+    const out: RemoteReply[] = []
+    /** How many answers each comment had, where YouTube listed only some of them. */
+    const before = ctx.memo.get<Record<string, number>>() ?? {}
+    const seen: typeof before = {}
+    let pageToken: string | undefined
+    for (let page = 0; page < REPLY_PAGES && (!page || pageToken); page++) {
+      const q = query({
+        part: 'snippet,replies',
+        allThreadsRelatedToChannelId: own,
+        order: 'time',
+        maxResults: '100',
+        textFormat: 'plainText',
+        pageToken,
+      })
+      const r = await api(ctx, 'YouTube comments', `commentThreads?${q}`)
+      for (const t of r.items as any[]) {
+        const { topLevelComment: top, videoId, totalReplyCount: total } = t.snippet
+        let answers: any[] = t.replies?.comments ?? []
+        if (total > answers.length) {
+          seen[t.id] = total
+          if (before[t.id] !== total) {
+            const all = query({
+              part: 'snippet',
+              parentId: t.id,
+              maxResults: '100',
+              textFormat: 'plainText',
+            })
+            answers = (await api(ctx, 'YouTube comments', `comments?${all}`)).items
+          }
+        }
+        for (const c of [top, ...answers]) {
+          const { snippet: s } = c
+          const at = new Date(s.publishedAt)
+          if (at < since || s.authorChannelId?.value === own) continue
+          const ref: Ref = {
+            parent: top.id,
+            who: c === top ? undefined : s.authorDisplayName,
+          }
+          out.push({
+            remoteId: c.id,
+            threadKey: top.id,
+            postRemoteId: videoId,
+            authorName: s.authorDisplayName,
+            authorHandle: s.authorDisplayName,
+            text: s.textDisplay ?? '',
+            createdAt: at,
+            replyRef: JSON.stringify(ref),
+            url: `${watch(videoId)}&lc=${c.id}`,
+            files: s.imageUrl ? [{ kind: 'photo' }] : undefined,
+          })
+        }
+      }
+      // Newest first. An answer under an older comment is found on the first page, if anywhere.
+      const oldest = r.items.at(-1)?.snippet.topLevelComment.snippet.publishedAt
+      if (!oldest || new Date(oldest) < since) break
+      pageToken = r.nextPageToken
+    }
+    ctx.memo.set(seen)
+    return out
+  },
+
+  replyMention: (ref) => (JSON.parse(ref) as Ref).who,
+  async reply(ctx, ref, text) {
+    const { parent, who } = JSON.parse(ref) as Ref
+    const { id } = await api(ctx, 'YouTube reply', 'comments?part=snippet', 'POST', {
+      snippet: { parentId: parent, textOriginal: youtubeText(withMention(who, text)) },
+    })
+    return { id }
+  },
+  removeReply: (ctx, id) =>
+    api(ctx, 'Deleting the reply on YouTube', `comments?id=${id}`, 'DELETE').catch((e) => {
+      if (!(e instanceof ApiError) || e.status !== 404) throw e
+    }),
+  hide: (ctx, { id }, on) =>
+    api(
+      ctx,
+      'YouTube comment',
+      `comments/setModerationStatus?${query({ id, moderationStatus: on ? 'rejected' : 'published' })}`,
+      'POST',
+    ),
+
+  async metrics(ctx, ids) {
+    const out: Record<string, Metrics> = {}
+    for (let i = 0; i < ids.length; i += 50) {
+      const some = ids.slice(i, i + 50).join(',')
+      const r = await api(ctx, 'YouTube numbers', `videos?part=statistics&maxResults=50&id=${some}`)
+      for (const { id, statistics: n } of r.items)
+        out[id] = {
+          impressions: Number(n.viewCount ?? 0),
+          likes: Number(n.likeCount ?? 0),
+          reposts: 0,
+          replies: Number(n.commentCount ?? 0),
+        }
+    }
+    return out
+  },
+
+  async followers(ctx) {
+    const { statistics: n } = await me(ctx, 'statistics')
+    return n.hiddenSubscriberCount ? undefined : Number(n.subscriberCount)
+  },
+
+  posts: async (ctx) =>
+    (await uploads(ctx, 2))
+      .filter((v) => v.open)
+      .map((v): OnAccount => ({
+        id: v.id,
+        url: watch(v.id),
+        at: v.at,
+        text: [v.title, v.description].filter(Boolean).join('\n\n'),
+        files: 'video',
+      })),
+}

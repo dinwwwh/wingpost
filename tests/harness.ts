@@ -432,6 +432,16 @@ export async function connectLinkedIn(c: Client) {
   await signInOn(c, 'linkedin')
 }
 
+/** Connects the mock YouTube channel: its app's keys, then signing in at Google. */
+export async function connectYouTube(c: Client) {
+  await have(c, 'youtube')
+  await c.ok('channels.saveKeys', {
+    id: 'youtube',
+    keys: { clientId: 'g-app', clientSecret: 'g-secret' },
+  })
+  return signInOn(c, 'youtube')
+}
+
 /** Connects the mock Telegram channel @mychannel with the bot token. */
 export async function connectTelegram(c: Client) {
   await have(c, 'telegram')

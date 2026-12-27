@@ -50,7 +50,9 @@ export function fileProblems(
     out.push(`${name} takes one video on its own, with no images.`)
   else if (takes.gifAlone && media.length > 1 && media.some((m) => m.mime === 'image/gif'))
     out.push(`${name} takes one GIF on its own, with no other files.`)
-  if (takes.mixed ? media.length > takes.maxImages : media.length - vids > takes.maxImages)
+  if (!takes.maxImages) {
+    if (media.length && !vids) out.push(`${name} takes a video, not photos.`)
+  } else if (takes.mixed ? media.length > takes.maxImages : media.length - vids > takes.maxImages)
     out.push(
       `${name} takes ${
         as === 'story' && takes.maxImages === 1
