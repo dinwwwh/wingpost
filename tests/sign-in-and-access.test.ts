@@ -218,6 +218,34 @@ describe('signing in with a code from the server', () => {
     expect(JSON.stringify(log)).not.toContain(code)
   })
 
+  test('signing in works while a command on the server writes too', async () => {
+    const full = await signIn(s, 'full', 'Desk')
+    const codes = await Promise.all(
+      Array.from(
+        { length: 40 },
+        async () => (await full.ok('access.newCode', { scope: 'read' })).code,
+      ),
+    )
+    const script = `
+      const { Database } = require('bun:sqlite')
+      const db = new Database(process.argv[1], { strict: true })
+      db.run('PRAGMA busy_timeout = 5000')
+      db.run('PRAGMA synchronous = OFF')
+      console.log('on')
+      for (;;) {
+        db.run("INSERT INTO _meta VALUES ('beside', 1) ON CONFLICT DO UPDATE SET value = value + 1")
+        Bun.sleepSync(1)
+      }`
+    await using beside = Bun.spawn(
+      [process.execPath, '-e', script, join(s.dataDir, 'wingpost.sqlite')],
+      { stdout: 'pipe' },
+    )
+    await beside.stdout.getReader().read()
+    const said: number[] = []
+    for (const code of codes) said.push((await client(s.base).call('auth.redeem', { code })).status)
+    expect(said.filter((x) => x !== 200)).toEqual([])
+  })
+
   test('a stolen device cannot keep a way back in: signing it out ends the codes it made', async () => {
     const laptop = await signIn(s, 'full', 'Laptop')
     for (const signOut of ['one', 'others']) {
