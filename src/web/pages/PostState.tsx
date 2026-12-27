@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { useApp, useRoute } from '../ctx'
-import { api, forYou, names, orpc, ownClock, type Post, whenInText } from '../lib'
+import { api, forYou, isOut, names, orpc, ownClock, type Post, whenInText } from '../lib'
 import { Icon, Linked } from '../ui'
 import { ByHand } from './ByHand'
 import { HowItDid } from './HowItDid'
@@ -35,7 +35,7 @@ export function PostState({
     go(to)
   }
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
-  const partOut = post.targets.some((t) => t.status === 'published' || t.remoteId)
+  const partOut = post.targets.some(isOut)
   const failCh = post.targets.find((t) => t.status === 'failed')
   const failC = chan(failCh?.channelId)
   /** It may be out where it failed. */
@@ -59,7 +59,7 @@ export function PostState({
     names(state.channels.filter((c) => post.targets.some((t) => t.channelId === c.id && at(t))))
   const yours = forYou(post)
   const checked = on((t) => t.status === 'pending' && t.sending !== null)
-  const out = on((t) => t.status === 'published' || !!t.remoteId)
+  const out = on(isOut)
   /** What is out, or may be, while the rest is still to come. */
   const stays: string[] = []
   if (['draft', 'scheduled', 'failed'].includes(post.status)) {
@@ -116,7 +116,7 @@ export function PostState({
                 Retry now
               </button>
             )}
-            {canWrite && (unsure || partOut) && (
+            {canWrite && (unsure || partOut || yours.length > 0) && (
               <button
                 type="button"
                 className="btn sm"

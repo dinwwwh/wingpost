@@ -48,6 +48,7 @@ import * as settings from './services/settings'
 import * as share from './services/share'
 import * as slots from './services/slots'
 import * as texts from './services/texts'
+import { unreadCount, waiting } from './services/to-do'
 import * as updates from './services/updates'
 import { votes } from './services/votes'
 import { LANGUAGES } from './subtitles'
@@ -96,8 +97,8 @@ const appRouter = {
       undated: postList.undated(inst),
       publishingSoon: postList.publishingSoon(inst),
       /** Posts that are due where only the person can post them. */
-      waiting: byHand.waiting(inst).map((w) => ({ ...w, text: snip(w.text) })),
-      unread: inbox.unreadCount(inst),
+      waiting: waiting(inst).map((w) => ({ ...w, text: snip(w.text) })),
+      unread: unreadCount(inst),
       // For Full sessions, who can fix it: backups set up and the last try failed, with when the
       // last good one was (null if none yet).
       backupFailing:

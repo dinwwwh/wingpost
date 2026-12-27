@@ -192,7 +192,7 @@ export function Notifications() {
               'needs-install':
                 'On iPhone and iPad, add Wingpost to your Home Screen first (Share › Add to Home Screen), then open it from there, sign in with a new code, and turn on notifications.',
               'off':
-                'Get a notification when someone replies, a post fails to publish, your queue is empty, or an AI assistant wrote something for you to look over. The app icon shows how many replies are unread.',
+                'Get a notification when someone replies, a post fails to publish, your queue is empty, or an AI assistant wrote something for you to look over. The app icon counts unread replies and posts that wait for you to post them.',
               'on': `This device gets a notification ${
                 what === 'problems'
                   ? 'only when something goes wrong, such as a failed post or a channel that signed you out.'

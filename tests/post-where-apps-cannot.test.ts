@@ -242,6 +242,11 @@ describe('a place apps cannot post to', () => {
     const dialog = page.getByRole('dialog')
     await see(dialog.getByRole('region', { name: 'Post this on TikTok' }))
     await see(dialog.locator('.ps').last(), 'Failed')
+    // Nothing is out yet, and trying again can be given up.
+    expect(await dialog.textContent()).not.toContain('What is out')
+    await see(dialog.getByRole('button', { name: 'Stop trying' }))
+    await dialog.getByRole('button', { name: 'Delete' }).click()
+    await see(dialog.getByRole('button', { name: 'Click again to delete' }))
     await shot(page, 'by-hand-failed')
     await page.close()
     await c.ok('posts.posted', { id: p.id, channel: 'reminder' })

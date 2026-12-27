@@ -223,18 +223,22 @@ const Shell = React.memo(() => {
   React.useEffect(() => {
     document.title = `${cur[1]} · ${state.general.workspaceName}`
   }, [cur, state.general.workspaceName])
-  // Unread replies show on the app icon too (Safari and installed PWAs).
+  // What waits for the person shows on the app icon too (Safari and installed PWAs): unread replies,
+  // and posts to post by hand.
+  const byHand = state.waiting.map((w) => `by-hand-${w.id}-${w.channelId}`)
   React.useEffect(() => {
     const nav = navigator as any
-    ;(state.unread ? nav.setAppBadge?.(state.unread) : nav.clearAppBadge?.())?.catch?.(() => {})
-    // All read: the notification about them goes too.
-    if (!state.unread)
-      navigator.serviceWorker
-        ?.getRegistration()
-        .then((r) => r?.getNotifications({ tag: 'inbox' }))
-        .then((list) => list?.forEach((n) => n.close()))
-        .catch(() => {})
-  }, [state.unread])
+    const n = state.unread + byHand.length
+    ;(n ? nav.setAppBadge?.(n) : nav.clearAppBadge?.())?.catch?.(() => {})
+    // Done: the notification about it goes too.
+    const over = (tag: string) =>
+      tag === 'inbox' ? !state.unread : tag.startsWith('by-hand-') && !byHand.includes(tag)
+    navigator.serviceWorker
+      ?.getRegistration()
+      .then((r) => r?.getNotifications())
+      .then((list) => list?.forEach((n) => over(n.tag) && n.close()))
+      .catch(() => {})
+  }, [state.unread, byHand.join()])
   // Opened from a notification or a deep link: ?post=<id>. Opened once: a reload keeps the page.
   React.useEffect(() => {
     const words = wordsFrom(location.hash)

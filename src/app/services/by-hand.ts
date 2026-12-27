@@ -1,14 +1,15 @@
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { cut } from '../platforms/count'
-import { channels as channelTable, posts, postTargets } from '../schema'
+import { posts, postTargets } from '../schema'
 import { called, snip } from './audit'
 import * as channels from './channels'
 import { notify } from './push'
+import { toDo, waiting } from './to-do'
 
 // A post on a reminder channel counts as out once the person was told of it. Its remote id is ''
 // until they say they posted it.
@@ -40,6 +41,7 @@ const tell = (
     title,
     body: cut(text, 160) || 'Open it to share its files.',
     url: inst.url(`?post=${id}`),
+    badge: toDo(inst),
     tag: `by-hand-${id}-${channelId}`,
   }).catch((e) => inst.log.warn('push failed', e))
 
@@ -48,23 +50,6 @@ export type Waiting = { postId: string; channelId: string }
 export async function remindAgain(inst: Instance, { postId, channelId }: Waiting) {
   const post = waiting(inst).find((w) => w.id === postId && w.channelId === channelId)
   if (post) await tell(inst, `Still to post on ${post.name}`, post, channelId)
-}
-
-/** The posts that wait for the person, the oldest first. */
-export function waiting(inst: Instance) {
-  return inst.db
-    .select({
-      id: posts.id,
-      channelId: postTargets.channelId,
-      text: sql<string>`coalesce(${postTargets.textOverride}, ${posts.text})`,
-      name: channelTable.accountName,
-    })
-    .from(postTargets)
-    .innerJoin(posts, eq(posts.id, postTargets.postId))
-    .innerJoin(channelTable, eq(channelTable.id, postTargets.channelId))
-    .where(and(eq(postTargets.remoteId, ''), ne(posts.status, 'deleting')))
-    .orderBy(asc(postTargets.publishedAt))
-    .all()
 }
 
 /** The person posted it there. */

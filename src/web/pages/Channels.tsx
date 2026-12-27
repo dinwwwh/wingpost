@@ -678,8 +678,10 @@ function Remove({ c }: { c: Channel }) {
       {open ? (
         <div className="bk-restore" ref={warning} tabIndex={-1}>
           <span className="fhelp">
-            Removes {c.name} with its keys, replies and stats. Posts not out yet stop going there,
-            and those with no other channel go back to drafts. Published ones stay in your history.
+            Removes {c.name}
+            {c.byHand ? '' : ' with its keys, replies and stats'}. Posts not out yet stop going
+            there, and those with no other channel go back to drafts. Published ones stay in your
+            history.
           </span>
           <div className="row">
             <button

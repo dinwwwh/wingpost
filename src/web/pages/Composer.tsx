@@ -19,6 +19,7 @@ import {
   filesPerPart,
   forYou,
   fromZoned,
+  isOut,
   linksOnX,
   MAX_THREAD,
   names,
@@ -1473,7 +1474,7 @@ function Editor({
             className="ghost danger"
             // Where it is out, it is taken down first.
             again={
-              partOut
+              post.targets.some(isOut)
                 ? 'Click again to take it down everywhere'
                 : post.targets.some((t) => t.sending !== null)
                   ? 'Click again. If it is out, it is taken down.'
