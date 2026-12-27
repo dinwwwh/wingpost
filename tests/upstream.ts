@@ -268,6 +268,7 @@ export function startUpstream() {
     ytMade: 0,
     ytUpload: null as null | { about: any; size: number; got: number; id?: string },
     ytStatus: { uploadStatus: 'processed' } as Record<string, string>,
+    ytLong: 'allowed', // or 'eligible': no confirmed phone number
     ytWorking: 0, // looks at a new video until YouTube has worked on it
     ytThreads: [] as any[], // comments, newest first
     /** Its playlists, and the videos put on them. */
@@ -1873,7 +1874,7 @@ export function startUpstream() {
                   customUrl: '@me-tube',
                   thumbnails: { medium: { url: 'https://files.example/avatars/youtube.jpg' } },
                 },
-                status: { longUploadsStatus: 'allowed' },
+                status: { longUploadsStatus: state.ytLong },
                 contentDetails: { relatedPlaylists: { uploads: 'UUme' } },
                 statistics: { subscriberCount: String(state.followers) },
               },

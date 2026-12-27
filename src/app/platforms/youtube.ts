@@ -418,6 +418,8 @@ export const youtube: Platform = {
     videoAlt: false,
     // 12 hours once the channel has a confirmed phone number (see test).
     maxVideoSeconds: 15 * 60,
+    longVideos:
+      'For longer ones, confirm your phone number at youtube.com/verify, then press Test connection in Settings › Channels.',
   },
   inboxEvery: 15,
 
@@ -433,7 +435,10 @@ export const youtube: Platform = {
       name: c.snippet.title,
       handle: c.snippet.customUrl,
       picture: c.snippet.thumbnails?.medium?.url ?? c.snippet.thumbnails?.default?.url,
-      media: c.status?.longUploadsStatus === 'allowed' ? { maxVideoSeconds: 12 * 3600 } : undefined,
+      media:
+        c.status?.longUploadsStatus === 'allowed'
+          ? { maxVideoSeconds: 12 * 3600, longVideos: '' }
+          : undefined,
     }
   },
 

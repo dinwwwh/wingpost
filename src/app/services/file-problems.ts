@@ -117,7 +117,7 @@ export function fileProblems(
       ((media.length > 1 && takes.maxMixedVideoSeconds) || takes.maxVideoSeconds)
     if (longest && m.seconds && m.seconds > longest)
       out.push(
-        `${m.name} is ${clock(m.seconds)} long; ${name} takes videos up to ${clock(longest)}${longest === takes.maxMixedVideoSeconds ? ' with other files' : ''}.`,
+        `${m.name} is ${clock(m.seconds)} long; ${name} takes videos up to ${clock(longest)}${longest === takes.maxMixedVideoSeconds ? ' with other files' : ''}.${takes.longVideos ? ` ${takes.longVideos}` : ''}`,
       )
     const shortest = m.kind === 'video' && takes.minVideoSeconds
     if (shortest && m.seconds != null && m.seconds < shortest)

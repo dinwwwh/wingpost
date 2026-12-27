@@ -22,6 +22,7 @@ import {
   REPLY_FROM,
   REPLY_PAGES,
   type ReplyFile,
+  sendPiece,
   sentNothing,
   SetupError,
   signInRefused,
@@ -191,18 +192,22 @@ async function uploadMedia(
     media_category: category,
   })
   const id: string = init.data.id
-  const CHUNK = 4 * 1024 * 1024
+  // X advises 5 MB at most, and takes 1,875 of them in 15 minutes: more than 8 GB.
+  const CHUNK = 5_000_000
   for (let i = 0, seg = 0; i < m.size; i += CHUNK, seg++) {
     const fd = new FormData()
     fd.append('segment_index', String(seg))
     // Never past the end: Bun reports such a slice of a file on disk at the full chunk size.
     fd.append('media', m.file.slice(i, Math.min(i + CHUNK, m.size)), m.name)
-    await send(ctx, 'X media upload', 'POST', `${API}/media/upload/${id}/append`, fd)
+    await sendPiece(ctx, () =>
+      send(ctx, 'X media upload', 'POST', `${API}/media/upload/${id}/append`, fd),
+    )
   }
   let info = (await call(ctx, 'X media upload', 'POST', `${API}/media/upload/${id}/finalize`)).data
     ?.processing_info
-  // At most 10 minutes, whatever X says to wait: posts after this one on X wait for it.
-  const until = Date.now() + 10 * 60_000
+  // At most 10 minutes and one more for each 100 MB, whatever X says to wait: posts after this one
+  // on X wait for it.
+  const until = Date.now() + (10 + m.size / 1e8) * 60_000
   while (info && info.state !== 'succeeded') {
     // A file X turns down fails the same way every time, so it is not tried again. Mostly it is the
     // video's format (iPhones film in HEVC, X takes H.264), and X does not say what to do.

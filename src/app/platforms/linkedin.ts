@@ -16,6 +16,7 @@ import {
   type PlatformCtx,
   POLLS_10_MIN,
   pollWait,
+  sendPiece,
   SetupError,
   signInRefused,
   TWICE,
@@ -238,7 +239,9 @@ async function uploadVideo(
     firstByte: number
     lastByte: number
   }[])
-    parts.push(await put(ctx, u.uploadUrl, m.file.slice(u.firstByte, u.lastByte + 1)))
+    parts.push(
+      await sendPiece(ctx, () => put(ctx, u.uploadUrl, m.file.slice(u.firstByte, u.lastByte + 1))),
+    )
   if (srt) {
     const fd = new FormData()
     fd.set('metadata', JSON.stringify(ENGLISH_SRT))

@@ -1489,7 +1489,7 @@ describe('publishing a post', () => {
       .find((x) => /^\/2\/media\/upload\/[^/]+\/append$/.test(x.path))
       .map((x) => x.body)
       .toSorted((a, b) => Number(a.segment_index) - Number(b.segment_index))
-    expect(onX.map((x) => x.segment_index)).toEqual(['0', '1', '2'])
+    expect(onX.map((x) => x.segment_index)).toEqual(['0', '1'])
     // X takes at most 5 MB at once.
     expect(Math.max(...onX.map((x) => x.media.size))).toBeLessThanOrEqual(5_000_000)
     const same = async (parts: BlobPart[]) =>
@@ -1497,6 +1497,24 @@ describe('publishing a post', () => {
     expect(await same(onX.map((x) => x.media))).toBe(true)
     const onLinkedIn = up.find((x) => x.path.startsWith('/dms-uploads/')).map((x) => x.body)
     expect(await same(onLinkedIn)).toBe(true)
+  })
+
+  test('a piece of a big video that got lost is sent again, not the whole video', async () => {
+    const v = await addFile(c, mp4(5, undefined, 9_000_000), 'long film.mp4')
+    up.clear()
+    up.fail['/append'] = { status: 503, body: {}, method: 'POST', after: 1 }
+    up.fail['/dms-uploads/v1b'] = { status: 503, body: {} }
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'linkedin'],
+      text: 'The long film',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    expect((await waitForPost(c, p.id, 'published')).attempts).toBe(1)
+    const pieces = up.find((x) => x.path.endsWith('/append')).map((x) => x.body.segment_index)
+    expect(pieces).toEqual(['0', '1', '1'])
+    const sent = up.find((x) => x.path.startsWith('/dms-uploads/')).map((x) => x.path.slice(-3))
+    expect(sent).toEqual(['v1a', 'v1b', 'v1b'])
   })
 
   test('a video goes to X, Facebook, LinkedIn and Mastodon with the cover picked for it', async () => {
