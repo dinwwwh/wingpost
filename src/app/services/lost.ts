@@ -201,7 +201,8 @@ export function dueBeforeRestore(inst: Instance, post: Post, tg: Target) {
 
 /**
  * What the database a restore replaced knows for sure: what went out since the backup, where and
- * with which words, and the Inbox, so nobody is answered twice.
+ * with which words, and the Inbox, so nobody is answered twice. Also how each channel signs in, as
+ * the backup's sign-in may have ended since (X's works once), and who gets notifications.
  * Not what is still waiting there: that folder may be an old copy, and another server have sent it.
  */
 function takeOver(inst: Instance, replaced: string) {
@@ -256,6 +257,27 @@ function takeOver(inst: Instance, replaced: string) {
         SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
         WHERE kind = 'post.repost' AND status = 'pending'
         ON CONFLICT DO NOTHING`)
+      const same = `old.channels AS was JOIN channels AS c
+        ON c.id = was.id AND c.account_id = was.account_id AND c.app_id IS was.app_id`
+      db.run(`
+        INSERT INTO secrets SELECT DISTINCT o.* FROM ${same}
+        JOIN old.secrets AS o ON o.name IN
+          ('channel:' || c.id || ':keys', 'channel:' || c.id || ':token', 'app:' || c.app_id || ':keys')
+        WHERE true
+        ON CONFLICT DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+          WHERE excluded.updated_at > updated_at`)
+      db.run(`
+        UPDATE channels SET status = n.status, last_error = n.last_error, updated_at = n.updated_at
+        FROM (SELECT was.* FROM ${same}) AS n
+        WHERE n.id = channels.id AND n.updated_at > channels.updated_at`)
+      for (const [table, which] of [
+        ['push_subs', 'true'],
+        ['secrets', "name IN ('push:vapid', 'push.hook')"],
+        ['settings', "key LIKE 'push:hook:%'"],
+      ]) {
+        db.run(`DELETE FROM main.${table} WHERE ${which}`)
+        db.run(`INSERT INTO main.${table} SELECT * FROM old.${table} WHERE ${which}`)
+      }
     })()
   } catch (e) {
     // Each post is looked up instead.

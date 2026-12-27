@@ -32,6 +32,7 @@ import {
   type Server,
   serverDb,
   signIn,
+  signInOn,
   startServer,
   tmp,
   until,
@@ -1067,6 +1068,44 @@ describe('backups', () => {
       expect(st.tools.find((t: any) => t.id === 'publish_now').on).toBe(false)
     } finally {
       await s.stop()
+    }
+  })
+
+  test('restoring an older backup leaves your channels connected and your phone told', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    let c = await signIn(s, 'full', 'Owner')
+    await connectAll(c)
+    await s.stop()
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
+    c = client(s.base, { cookie: c.cookie })
+    try {
+      // Since then X renewed its sign-in (each renewal ends the one before), and Bluesky got a new
+      // app password.
+      await signInOn(c, 'x')
+      up.state.blueskyPassword = 'app-pass-5678'
+      const keys = { handle: 'me.bsky.social', appPassword: up.state.blueskyPassword }
+      await c.ok('channels.saveKeys', { id: 'bluesky', keys })
+      expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+      const phone = phoneKeys()
+      await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+      await c.ok('push.saveHook', { url: 'https://hooks.slack.com/services/T0/B0/xyz' })
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
+      c = client(s.base, { cookie: c.cookie })
+      up.clear()
+      for (const id of ['x', 'bluesky'])
+        expect(await c.ok('channels.test', { id })).toMatchObject({ ok: true })
+      await c.ok('push.test')
+      expect(phone.read(up.find((x) => x.path === '/phone')[0].body).title).toBe('Wingpost')
+      expect((await c.ok('push.hook')).updatedAt).toBeTruthy()
+    } finally {
+      await s.stop()
+      void up.stop()
     }
   })
 

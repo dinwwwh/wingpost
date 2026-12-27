@@ -178,6 +178,7 @@ export function startUpstream() {
     /** X's tokens that work, and whose they are. */
     xAccess: new Map<string, string>(),
     xRefresh: new Map<string, string>(),
+    blueskyPassword: 'app-pass-1234',
     xExpires: 7200, // seconds a new one lasts
     /** What a path answers, as it is: the posts already on an account. */
     listed: {} as Record<string, unknown>,
@@ -469,7 +470,7 @@ export function startUpstream() {
             },
             401,
           )
-        if (body?.password !== 'app-pass-1234')
+        if (body?.password !== state.blueskyPassword)
           return json(
             { error: 'AuthenticationRequired', message: 'Invalid identifier or password' },
             401,
