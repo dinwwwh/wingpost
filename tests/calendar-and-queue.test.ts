@@ -1488,6 +1488,35 @@ describe('the Calendar and Queue screens', () => {
     await page.context().close()
   })
 
+  test('on a slow line a bar says that what you pressed is on its way: a post opening, a setting being saved', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    await c.ok('posts.save', { channels: ['x'], text: 'Opens slowly', action: 'draft' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Slow line')
+    const bar = page.getByRole('progressbar', { name: 'Working' })
+    const held = async (path: string, press: () => Promise<void>, then: Locator) => {
+      const answer = Promise.withResolvers<void>()
+      await page.route(`**/api/rpc/${path}`, (r) => answer.promise.then(() => r.continue()), {
+        times: 1,
+      })
+      await press()
+      await see(bar)
+      answer.resolve()
+      await see(then)
+      await gone(bar)
+    }
+    await page.goto(s.base + 'queue?filter=draft')
+    const row = page.locator('.qrow', { hasText: 'Opens slowly' })
+    await held('posts/get', () => row.click(), page.getByRole('dialog').getByLabel('Post text'))
+    await page.goto(s.base + 'settings/general')
+    const save = page.getByRole('button', { name: 'Save changes' })
+    await page.getByLabel('Workspace name').fill('Slowly')
+    await held('settings/saveGeneral', () => save.click(), page.locator('.toast'))
+    await page.close()
+  })
+
   test('on a slow line, the week stays where it is when its posts come in', async () => {
     const api = await signIn(s2, 'full', 'API')
     for (const [day, action] of [

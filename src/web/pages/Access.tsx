@@ -17,7 +17,7 @@ import {
   signInLink,
   signOut,
 } from '../lib'
-import { act, CmdLine, ConfirmButton, Seg, toastError } from '../ui'
+import { act, CmdLine, ConfirmButton, Seg, toastError, wait } from '../ui'
 
 /** " and ended the 2 MCP tokens they made", when signing out ended any. */
 const ended = (n: number, who: 'it' | 'they') =>
@@ -210,7 +210,7 @@ export function Access() {
             <button
               type="button"
               className="btn sm"
-              onClick={() => void signOut().catch(toastError)}
+              onClick={() => void wait(signOut()).catch(toastError)}
             >
               Sign out here
             </button>
