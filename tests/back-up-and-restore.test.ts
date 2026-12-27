@@ -38,6 +38,7 @@ import {
   until,
   upload,
   uploadPng,
+  waitForPost,
 } from './harness'
 import { holdNext, startS3, startUpstream } from './upstream'
 
@@ -1076,6 +1077,8 @@ describe('backups', () => {
     let s = await startServer({ upstream: up.url })
     let c = await signIn(s, 'full', 'Owner')
     await connectAll(c)
+    const { id } = await c.ok('posts.save', { channels: ['x'], text: 'Hi', action: 'now' })
+    await waitForPost(c, id, 'published')
     await s.stop()
     const file = join(tmp('wp-file'), 'b.tar')
     expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
@@ -1089,6 +1092,8 @@ describe('backups', () => {
       const keys = { handle: 'me.bsky.social', appPassword: up.state.blueskyPassword }
       await c.ok('channels.saveKeys', { id: 'bluesky', keys })
       expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+      const numbers = await c.ok('analytics.report', { days: 7, channel: 'x' })
+      expect(numbers.followers[0].count).toBeGreaterThan(0)
       const phone = phoneKeys()
       await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
       await c.ok('push.saveHook', { url: 'https://hooks.slack.com/services/T0/B0/xyz' })
@@ -1098,8 +1103,11 @@ describe('backups', () => {
       s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
       c = client(s.base, { cookie: c.cookie })
       up.clear()
-      for (const id of ['x', 'bluesky'])
-        expect(await c.ok('channels.test', { id })).toMatchObject({ ok: true })
+      // X charges for each read: numbers it gave since the backup are not asked again.
+      expect(await c.ok('analytics.report', { days: 7, channel: 'x' })).toEqual(numbers)
+      expect(up.find((x) => x.path.startsWith('/2/'))).toEqual([])
+      for (const ch of ['x', 'bluesky'])
+        expect(await c.ok('channels.test', { id: ch })).toMatchObject({ ok: true })
       await c.ok('push.test')
       expect(phone.read(up.find((x) => x.path === '/phone')[0].body).title).toBe('Wingpost')
       expect((await c.ok('push.hook')).updatedAt).toBeTruthy()

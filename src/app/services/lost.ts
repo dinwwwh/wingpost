@@ -202,8 +202,8 @@ export function dueBeforeRestore(inst: Instance, post: Post, tg: Target) {
 /**
  * What the database a restore replaced knows for sure: what went out since the backup, where and
  * with which words, and the Inbox, so nobody is answered twice. Also how each channel signs in, as
- * the backup's sign-in may have ended since (X's works once), who gets notifications, and which
- * links work without signing in.
+ * the backup's sign-in may have ended since (X's works once), who gets notifications, which links
+ * work without signing in, and the numbers read.
  * Not what is still waiting there: that folder may be an old copy, and another server have sent it.
  */
 function takeOver(inst: Instance, replaced: string) {
@@ -258,6 +258,16 @@ function takeOver(inst: Instance, replaced: string) {
         SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
         WHERE kind = 'post.repost' AND status = 'pending'
         ON CONFLICT DO NOTHING`)
+      // Numbers read since: X charges to read them again, and nobody tells a past follower count.
+      db.run(`
+        INSERT OR REPLACE INTO metrics SELECT o.* FROM old.metrics AS o
+        JOIN post_targets AS t
+          ON t.post_id = o.post_id AND t.channel_id = o.channel_id AND t.status = 'published'
+        LEFT JOIN metrics AS m ON m.post_id = o.post_id AND m.channel_id = o.channel_id
+        WHERE coalesce(m.fetched_at, 0) < o.fetched_at`)
+      db.run(`
+        INSERT OR IGNORE INTO followers
+        SELECT * FROM old.followers WHERE channel_id IN (SELECT id FROM channels)`)
       // One disconnected since comes back as the backup has it.
       const same = `old.channels AS was JOIN channels AS c
         ON c.id = was.id AND c.account_id = was.account_id AND c.app_id IS was.app_id
