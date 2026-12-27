@@ -30,7 +30,7 @@ import {
   someOut,
   toFit,
 } from './post-rules'
-import { minute, nextSlot } from './slots'
+import { inLine, minute, nextSlot } from './slots'
 import * as takedown from './takedown'
 
 type TargetRow = typeof postTargets.$inferSelect
@@ -134,9 +134,42 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   // another window is not refused because of it.
   if (input.id && input.action === 'draft' && unchanged(inst, input.id, input))
     return get(inst, input.id)
-  const p = store(inst, input, actor.name)
-  auditPost(inst, actor, `post.${input.action}`, p)
-  return p
+  return inst.db.transaction(() => {
+    let p = store(inst, input, actor.name)
+    const later =
+      input.first && input.action === 'queue'
+        ? inLine(inst, p.channels, p.labels, p.scheduledAt!, p.id)
+        : []
+    if (later.length) p = putFirst(inst, p, later)
+    auditPost(inst, actor, `post.${input.action}`, p)
+    if (later.length)
+      inst.audit.add(
+        actor,
+        'post.move',
+        `Moved ${later.length === 1 ? 'the post' : `${later.length} posts`} after it in the queue to the next posting time`,
+        p.id,
+      )
+    return p
+  })
+}
+
+/** Puts a post at the time of the first of `line`, and each of those at the time of the next. */
+function putFirst(inst: Instance, p: PostDTO, line: { id: string; at: Date }[]) {
+  const times = [...line.map((x) => x.at), p.scheduledAt!]
+  for (const [i, { id }] of [p, ...line].entries()) {
+    inst.db
+      .update(posts)
+      .set({
+        scheduledAt: times[i],
+        // Its own save can still be sent again.
+        ...(i && { saveKey: changedKey(must(inst, id).saveKey) }),
+        updatedAt: inst.now(),
+      })
+      .where(eq(posts.id, id))
+      .run()
+    queuePublish(inst, id, times[i])
+  }
+  return get(inst, p.id)
 }
 
 /**

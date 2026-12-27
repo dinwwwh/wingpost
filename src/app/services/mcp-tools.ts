@@ -704,22 +704,32 @@ const ALL: Tool[] = [
         .describe(
           "When to post: ISO 8601, in the workspace's time zone unless it has Z or an offset like +07:00. Omit to use the time a draft has, else the next free queue time",
         ),
+      put_first: z
+        .boolean()
+        .optional()
+        .describe(
+          'True, with no time: before the posts that wait in the queue for the same channels. Each of those takes the time of the next',
+        ),
       updated_at: updatedAtInput,
       key: keyInput,
     }),
-    run: (inst, { id, at, updated_at, key, ...a }, actor) => {
+    run: (inst, { id, at, put_first: first, updated_at, key, ...a }, actor) => {
+      if (at && first) throw new UserError('To put the post first, leave out at.')
       const action = at ? 'schedule' : 'queue'
       const scheduledAt = timeIn(inst, at)
       if (id) {
         const { cur, next, more } = toSend(inst, actor, id, a, updated_at)
         // A draft planned for a time goes then, as Schedule in the app does.
         const planned =
-          !at && cur.scheduledAt && +cur.scheduledAt > +inst.now() ? cur.scheduledAt : undefined
+          !at && !first && cur.scheduledAt && +cur.scheduledAt > +inst.now()
+            ? cur.scheduledAt
+            : undefined
         return send(
           inst,
           actor,
           toSave(next, planned ? 'schedule' : action, {
             ...more,
+            first,
             scheduledAt: scheduledAt ?? planned,
           }),
         )
@@ -727,7 +737,7 @@ const ALL: Tool[] = [
       return send(
         inst,
         actor,
-        toSave(newPost(a), action, { scheduledAt, key: saveKey(actor, key) }),
+        toSave(newPost(a), action, { scheduledAt, first, key: saveKey(actor, key) }),
       )
     },
   },
