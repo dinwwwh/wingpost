@@ -32,6 +32,9 @@ describe('hearing of a new version', () => {
 
     up.state.release = 'v99.1.0'
     await look.click()
+    // Asked in the background: the page shows it at its next look.
+    await until(async () => (await c.ok('state')).updates.newer)
+    await page.reload()
     await see(card, 'Wingpost 99.1.0 is out.')
     await see(card, ':99.1.0 && docker stop')
     await see(page.getByRole('navigation', { name: 'Settings' }), 'New version')
