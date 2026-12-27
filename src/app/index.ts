@@ -66,7 +66,8 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
       await inbox.sync(inst, { due: true })
     })
-    inst.jobs.every('feeds', 30 * MINUTE, 2 * MINUTE, () => feeds.check(inst))
+    inst.jobs.every('feeds', 30 * MINUTE, 2 * MINUTE, () => feeds.check(inst, 'blogs'))
+    inst.jobs.every('feeds.own', 10 * MINUTE, 3 * MINUTE, () => feeds.check(inst, 'channels'))
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('posts.ahead', HOUR, 4 * MINUTE, () => lookAhead(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))

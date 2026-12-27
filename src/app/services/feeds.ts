@@ -177,9 +177,9 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   return { ok: true }
 }
 
-/** Looks for new articles in every feed. One that cannot be read says so in Settings. */
-export async function check(inst: Instance) {
-  for (const feed of all(inst)) {
+/** Looks for what is new on every blog, or channel. One that cannot be read says so in Settings. */
+export async function check(inst: Instance, on: 'blogs' | 'channels') {
+  for (const feed of all(inst).filter((f) => !!f.from === (on === 'channels'))) {
     const { id } = feed
     const got = await source(inst, feed).catch((e) => errMsg(e))
     const moved = !!feed.from && channels.find(inst, feed.from)?.accountId !== feed.account

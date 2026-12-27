@@ -28,9 +28,8 @@ export function Feeds() {
         <p>
           Each new article on your blog, video on your YouTube channel or release of your GitHub
           project becomes a post (any site that has an RSS or Atom feed). What you post yourself on
-          one channel can go to the others too. A text too long for one of them is a thread there,
-          of too many photos the first go out, and one without a photo skips Instagram. Looks every
-          30 minutes.
+          one channel can go to the others too. Looks at blogs every 30 minutes and at channels
+          every 10.
         </p>
       </div>
       {(open || !!q.data?.length) && (
@@ -136,6 +135,12 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
       <div className="field">
         <span className="flabel">Channels</span>
         <TickChannels sel={to} onPick={setSel} without={from} />
+        {from && become !== 'draft' && (
+          <span className="fhelp">
+            A text too long for a channel is a thread there. Of too many photos, the first go out. A
+            post without a photo skips channels that need one.
+          </span>
+        )}
         {photo && (
           <span className="fhelp">
             {photo.name} needs a photo, so each post gets the picture of its article.
