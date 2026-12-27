@@ -45,6 +45,8 @@ export type Options = {
   background: Background | null
   /** As typed: "Tips, Launch". */
   labels: string | null
+  /** For the person only. */
+  note: string | null
   /** Hours after it is out. Null: not reposted. */
   repost: Repost | null
   /** Null: as its files say. */
@@ -138,6 +140,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
   background: o.background ?? null,
   labels: labelsIn(o.labels ?? '').join(', ') || null,
+  note: o.note?.trim() || null,
   repost: o.repost ?? null,
   ai: o.ai ?? null,
   paid: !!o.paid,

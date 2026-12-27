@@ -313,8 +313,10 @@ export const willNot = (p: Pick<Post, 'status' | 'failReason'>) =>
 /** The channels where the person still has to post it. */
 export const forYou = (p: Post) =>
   p.targets.filter((t) => t.remoteId === '' && p.status !== 'deleting')
+/** Out where it could go by itself: the rest is the person's to do. */
+export const yourTurn = (p: Post) => p.status === 'published' && forYou(p).length > 0
 export const stateOf = (p: Post) =>
-  willNot(p) ? WILL_NOT : forYou(p).length ? 'For you to post' : PST[p.status]
+  willNot(p) ? WILL_NOT : yourTurn(p) ? 'For you to post' : PST[p.status]
 
 /** What a proxy answers for a server that is down: 502 to 504, and Cloudflare's 520 to 530. */
 export const downStatus = (s: number) => (s >= 502 && s <= 504) || (s >= 520 && s <= 530)

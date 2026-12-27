@@ -53,6 +53,11 @@ export function ByHand({
           ? 'Share copies the text and sends the files to the app you pick. Paste the text there.'
           : 'Copy the text and take it there.'}
       </p>
+      {post.note && (
+        <p className="your-note">
+          <b>Your note:</b> {post.note}
+        </p>
+      )}
       <div className="fail-acts">
         {'share' in navigator && (
           <button

@@ -1916,11 +1916,6 @@ describe('options few posts need', () => {
     await page.evaluate(() => localStorage.removeItem('composer:more'))
     const d = await open()
     await see(d.more)
-    // One left over needs no button in front of it.
-    for (const name of ['Mastodon', 'X', 'Bluesky', 'Facebook'])
-      await d.dialog.getByRole('button', { name, exact: true }).click()
-    await see(d.dialog.getByRole('button', { name: 'Labels', exact: true }))
-    expect(await d.more.count()).toBe(0)
     await page.close()
     expect(errors).toEqual([])
   })

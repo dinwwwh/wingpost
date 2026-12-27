@@ -116,6 +116,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       see: colours,
     },
     { id: 'labels', name: 'Labels', can: true, fresh: '' },
+    { id: 'note', name: 'Note to yourself', can: !story, fresh: '' },
     {
       id: 'repost',
       name: 'Repost',
@@ -404,6 +405,25 @@ export function PostOptions({
             readOnly={readOnly}
             onChange={(labels) => set({ labels })}
           />
+        )
+      case 'note':
+        return (
+          <>
+            <textarea
+              className="input own-note"
+              aria-label="Note to yourself"
+              placeholder="Add the song, tag the shop"
+              rows={2}
+              maxLength={1000}
+              value={o.note!}
+              readOnly={readOnly}
+              onChange={(e) => set({ note: e.target.value })}
+            />
+            <p className="muted small">
+              Never sent.
+              {channels.some((c) => c.byHand) && ' You see it again when it is time to post.'}
+            </p>
+          </>
         )
       case 'repost':
         return (

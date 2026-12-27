@@ -51,10 +51,8 @@ body.root {
 .by-hand p {
   margin: 0 0 10px;
 }
-.by-hand a.btn {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.your-note {
+  white-space: pre-wrap;
 }
 .did {
   display: grid;
@@ -2878,7 +2876,8 @@ textarea,
   gap: 6px;
 }
 .reword-box textarea,
-.grp-edit textarea {
+.grp-edit textarea,
+textarea.own-note {
   height: auto;
   padding: 8px 10px;
   line-height: 1.5;

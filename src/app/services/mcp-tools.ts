@@ -123,6 +123,9 @@ const postInput = z.strictObject({
   labels: f.labels.describe(
     'The person\'s own labels for it, such as ["Tips"], to find and compare posts by: never sent. Use those that list_posts shows before making a new one',
   ),
+  note_to_person: f.note.describe(
+    'Never sent: what to do by hand, such as the song to add on a reminder_only channel. null takes it off',
+  ),
   made_with_ai: z
     .boolean()
     .optional()
@@ -287,6 +290,7 @@ const toSave = (
     repeat: a.repeat,
     storyToo: a.also_story,
     labels: a.labels,
+    note: a.note_to_person,
     media: filesIn(a),
     action,
     ...more,
@@ -308,6 +312,7 @@ const fromPost = (p: postList.PostDTO): PostArgs => ({
   repeat: p.repeat,
   also_story: p.storyToo,
   labels: p.labels,
+  note_to_person: p.note,
   no_thread_on: p.noThread,
   media_ids: idsOn(p, 0),
   skip_media: Object.fromEntries(

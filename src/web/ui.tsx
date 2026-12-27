@@ -3,7 +3,7 @@ import { Switch as SdkSwitch, SwitchThumb } from '@ui-sdk/react/switch'
 import { createToaster, Toast, ToastAction, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
 import * as React from 'react'
 
-import { type Channel, errMsg, forYou, plural, type Post, PST, refresh } from './lib'
+import { type Channel, errMsg, plural, type Post, PST, refresh, yourTurn } from './lib'
 
 const P: Record<string, React.ReactNode> = {
   plane: <path d="m22 2-7 20-4-9-9-4 20-7z" />,
@@ -180,7 +180,7 @@ export const Linked = ({ text }: { text: string }) =>
 
 /** What a post's state is, as a small mark. */
 export const StateMark = ({ p }: { p: Post }) =>
-  forYou(p).length ? (
+  yourTurn(p) ? (
     <span className="ps ps-scheduled">For you to post</span>
   ) : (
     <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
