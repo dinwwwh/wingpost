@@ -2083,7 +2083,11 @@ describe('a sign-in that stops working', () => {
     }
     const renewals = () => up.find((r) => r.path === '/refresh_access_token').length
     up.clear()
-    await c.ok('inbox.sync')
+    // A check already on its way, with the sign-in as it was, is shared by the first.
+    await until(async () => {
+      await c.ok('inbox.sync')
+      return renewals() > 0
+    })
     expect(renewals()).toBe(1)
     // A carousel sends its photos at once: they share one renewal too. (Threads fetches them from
     // the server's public address.)
