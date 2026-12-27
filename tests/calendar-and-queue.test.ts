@@ -173,9 +173,9 @@ describe('the calendar and the queue', () => {
   test('on a phone, the week starts at the days that matter, and Today brings today into view', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
-    // The next Sunday: the last day of the week.
+    // The next Sunday: the last day of the week. Not today: it has the posts of the tests above.
     const sunday = new Date()
-    sunday.setUTCDate(sunday.getUTCDate() + ((7 - sunday.getUTCDay()) % 7))
+    sunday.setUTCDate(sunday.getUTCDate() + 7 - sunday.getUTCDay())
     sunday.setUTCHours(12)
     const page = track(await browser.newPage(devices['iPhone 13']))
     await page.clock.install({ time: sunday })
