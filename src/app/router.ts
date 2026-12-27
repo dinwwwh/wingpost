@@ -37,6 +37,7 @@ import * as music from './services/music'
 import * as outside from './services/outside'
 import * as people from './services/people'
 import * as postList from './services/post-list'
+import { problems } from './services/post-problems'
 import * as rules from './services/post-rules'
 import * as posts from './services/posts'
 import * as hook from './services/problem-hook'
@@ -629,7 +630,7 @@ const appRouter = {
       )
       .handler(({ input, context }) => slots.openTimes(context.inst, input.dates, input.channels)),
     check: read.input(rules.saveInput).handler(({ input, context }) => ({
-      problems: rules.problems(context.inst, input),
+      problems: problems(context.inst, input),
       twin: postList.twin(context.inst, input),
     })),
   },

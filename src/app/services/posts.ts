@@ -17,13 +17,13 @@ import * as channels from './channels'
 import * as labels from './labels'
 import * as lost from './lost'
 import { get, mediaOf, must, type PostDTO, type PostRow } from './post-list'
+import { problems } from './post-problems'
 import {
   mediaRows,
   NOT_IN_LIBRARY,
   once,
   OPTIONS,
   outOn,
-  problems,
   quoting,
   row,
   type SaveInput,

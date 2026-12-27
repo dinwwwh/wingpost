@@ -312,6 +312,26 @@ describe('YouTube', () => {
     expect(up.find((x) => x.path.endsWith('/comments'))).toEqual([])
   })
 
+  test('a first comment is there once, also when YouTube never says it got it', async () => {
+    const comments = (text: string) =>
+      up.state.ytThreads.filter((t) => t.snippet.topLevelComment.snippet.textOriginal === text)
+        .length
+    const with500 = (more: object) => {
+      up.fail['youtube/v3/commentThreads'] = { method: 'POST', status: 500, body: {}, ...more }
+    }
+    with500({ done: true })
+    await publish({ text: 'Rye', firstComment: 'Got it', media: [{ id: await film() }] })
+    expect(comments('Got it')).toBe(1)
+    // Not there: YouTube did not find the new video yet.
+    with500({ status: 404 })
+    const post = await publish({ text: 'Oat', firstComment: 'Soon', media: [{ id: await film() }] })
+    expect(comments('Soon')).toBe(1)
+    // Deleting a post whose video you deleted on YouTube is no trouble.
+    up.state.ytVideos = up.state.ytVideos.filter((v) => v.id !== post.targets[0].remoteId)
+    await c.ok('posts.remove', { id: post.id })
+    await until(async () => !(await c.ok('posts.list')).some((p: any) => p.id === post.id))
+  })
+
   test('its views and subscribers show in Analytics', async () => {
     const r = await c.ok('analytics.report', { days: 7, channel: 'youtube' })
     expect(r.kpis.current.posts).toBeGreaterThan(5)

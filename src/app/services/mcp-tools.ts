@@ -20,6 +20,7 @@ import { asSaved } from './many-posts'
 import * as media from './media'
 import * as music from './music'
 import * as postList from './post-list'
+import { problems } from './post-problems'
 import * as rules from './post-rules'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
@@ -418,8 +419,7 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
   const p = made ? postList.get(inst, made.id) : posts.save(inst, actor, input)
   const notes = notesOf(p)
   // The composer says so as the person types: here too, while the assistant can still correct it.
-  const wrong =
-    p.status === 'draft' ? rules.problems(inst, { ...asSaved(p), action: 'schedule' }) : []
+  const wrong = p.status === 'draft' ? problems(inst, { ...asSaved(p), action: 'schedule' }) : []
   if (wrong.length) notes.push(`This draft cannot go out as it is: ${wrong.join(' ')}`)
   const same = postList.twin(inst, { ...asSaved(p), action: 'schedule' })
   if (same) {
