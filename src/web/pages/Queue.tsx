@@ -25,6 +25,7 @@ import {
   clock,
   dayLabel,
   names,
+  newKey,
   orpc,
   ownClock,
   parts,
@@ -49,6 +50,7 @@ import {
   Seg,
   Switch,
   Tile,
+  toastUndo,
   useFocusNew,
   useMinute,
   useOneAtATime,
@@ -224,7 +226,19 @@ export function Queue() {
     document.getElementById(`sooner-${moved.current}`)?.focus()
   }, [q.data])
   const removeDrafts = (ids: string[]) =>
-    act(api.posts.removeDrafts({ ids }), ({ deleted }) => `Deleted ${plural(deleted, 'draft')}`)
+    act(api.posts.removeDrafts({ ids }), ({ deleted }) => {
+      const said = `Deleted ${plural(deleted.length, 'draft')}`
+      if (!deleted.length || deleted.length > 500) return said
+      const back = { posts: deleted, of: 'deleted' as const, key: newKey() }
+      toastUndo(
+        said,
+        () =>
+          void act(
+            api.posts.saveDrafts(back),
+            deleted.length > 1 ? 'The drafts are back' : 'The draft is back',
+          ),
+      )
+    })
   return (
     <div className="queue">
       <div className="qtool">

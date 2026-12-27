@@ -333,6 +333,7 @@ describe('the calendar and the queue', () => {
     const posts = ['Wrong plan, one', 'Wrong plan, two', 'Wrong plan, three', 'A good idea'].map(
       (text) => ({ text, scheduledAt: null, channels: ['x'] }),
     )
+    Object.assign(posts[1], { thread: ['And more'], warning: 'Spoilers' })
     await api.ok('posts.saveDrafts', { posts, key: 'added-by-mistake' })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
     await login(page, 'draft', 'Tidy')
@@ -361,8 +362,17 @@ describe('the calendar and the queue', () => {
       summary: 'Deleted 2 drafts',
       actor: 'Tidy (Draft)',
     })
+    // Not meant: the two are back with all they had, and the one kept is not there twice.
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await see(page.locator('.toast'), 'The drafts are back')
+    const back = await api.ok('posts.list', { q: 'wrong plan', status: ['draft'] })
+    expect(back.map((p: any) => [p.text, p.channels, p.thread, p.warning])).toEqual([
+      ['Wrong plan, one', ['x'], [], null],
+      ['Wrong plan, two', ['x'], ['And more'], 'Spoilers'],
+    ])
+    expect((await api.ok('audit.list', { limit: 1 }))[0].summary).toBe('Put back 2 drafts')
     await page.close()
-    for (const p of left) await api.ok('posts.remove', { id: p.id })
+    for (const p of [...left, ...back]) await api.ok('posts.remove', { id: p.id })
   })
 
   test('posts planned in a spreadsheet are added as drafts, pasted or from a CSV file', async () => {
