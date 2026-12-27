@@ -577,6 +577,10 @@ const appRouter = {
     bringIn: write
       .input(z.object({ channel: z.string() }))
       .handler(({ input, context }) => outside.bringIn(context.inst, context.actor, input.channel)),
+    /** Copies the photos or video of a post that is out from its channel, for a post like it. */
+    bringFiles: draft
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => outside.bringFiles(context.inst, context.actor, input.id)),
     toDrafts: write
       .input(z.object({ ids: postIds }))
       .handler(({ input, context }) => many.toDrafts(context.inst, context.actor, input.ids)),

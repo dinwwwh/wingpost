@@ -4,15 +4,15 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { fetchPublic, openPublic } from '../../core/public-fetch'
+import { fetchPublic } from '../../core/public-fetch'
 import { platform } from '../platforms'
-import { cut, MAX_UPLOAD } from '../platforms/count'
+import { cut } from '../platforms/count'
 import { attr, loadCard, pageText } from '../platforms/link-card'
-import { decode, type FileThere, type OnAccount } from '../platforms/types'
+import { decode, type OnAccount } from '../platforms/types'
 import * as channels from './channels'
 import { drafted } from './drafted'
 import { upload } from './media'
-import { notHere } from './outside'
+import { copyFiles, notHere } from './outside'
 import * as posts from './posts'
 import { notify } from './push'
 import { oneLine } from './settings'
@@ -52,7 +52,7 @@ type Article = { id: string; title: string; link: string; at: number } & Pick<
 /** The files an article's post gets, and what the person must add themselves. */
 type Files = { media: { id: string }[]; note?: string }
 
-const newestOf = (all: Article[]) => cut(all[0]?.title ?? '', 200)
+const newestOf = (all: Article[]) => cut(all[0]?.title ?? '', 80)
 
 const PLAIN = '{title}\n\n{link}'
 const all = (inst: Instance) =>
@@ -257,30 +257,11 @@ async function pictures(inst: Instance, f: Feed, articles: Article[]) {
 
 /** The files of a post made on a channel, brought into the library. */
 async function copies(inst: Instance, from: string, a: Article): Promise<Files> {
-  const media: { id: string }[] = []
-  let there: FileThere[] = []
-  let missing = false
-  try {
-    const ctx = channels.ctxFor(inst, from)
-    there = await platform(channels.row(inst, from).platform).filesOn!(ctx, a.id)
-    if (!there.length) missing = true
-  } catch (e) {
-    inst.log.warn(`no files of ${a.link}`, errMsg(e))
-    missing = true
-  }
-  for (const [i, { url, alt }] of there.entries())
-    try {
-      if (!url) throw new Error('Its address is not given out.')
-      const name = `${cut(a.title, 60) || channels.nameOf(inst, from)}${there.length > 1 ? ` ${i + 1}` : ''}`
-      const file = await openPublic(inst, url, MAX_UPLOAD)
-      media.push({ id: (await upload(inst, null, file, name, alt)).id })
-    } catch (e) {
-      inst.log.warn(`a file of ${a.link}`, errMsg(e))
-      missing = true
-    }
+  const there = channels.nameOf(inst, from)
+  const { media, missing } = await copyFiles(inst, from, a.id, cut(a.title, 60) || there)
   // Instagram keeps back a video with music from its library.
-  const note = `Not every photo or video could be copied from ${channels.nameOf(inst, from)}. Add what is missing: ${a.link}`
-  return { media, ...(missing && { note }) }
+  const note = `Not every photo or video could be copied from ${there}. Add what is missing: ${a.link}`
+  return { media, ...((missing || !media.length) && { note }) }
 }
 
 /** Makes posts of a feed's new articles, the oldest first, and remembers them as seen. */
