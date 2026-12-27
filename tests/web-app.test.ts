@@ -618,12 +618,13 @@ describe('the web app', () => {
     await see(page.getByText('Restored your unsaved changes'))
     await page.getByRole('dialog').getByRole('button', { name: 'Save draft' }).click()
     await gone(page.getByRole('dialog'))
-    // Toasts wait while the pointer is on them.
+    // Toasts wait while the pointer is on them. (What a screen reader was told last stays in the page.)
+    const toast = page.locator('.toast', { hasText: 'Restored your unsaved changes' })
     await page.mouse.move(0, 0)
-    await gone(page.getByText('Restored your unsaved changes'))
+    await gone(toast)
     await page.locator('.qrow', { hasText: 'A whole thought' }).click()
     await see(page.locator('#cm-text'))
-    expect(await page.getByText('Restored your unsaved changes').count()).toBe(0)
+    expect(await toast.count()).toBe(0)
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
     await page
       .getByRole('dialog')
