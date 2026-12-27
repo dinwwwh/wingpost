@@ -1216,6 +1216,38 @@ describe('the Inbox on a computer', () => {
       expect(await box.inputValue()).toContain('Out on Friday.')
       await page.close()
     })
+
+    test('another person can be answered while a reply is on its way', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [
+        mention('826', '8', 'Second person asks', 0),
+        mention('825', '7', 'First person asks', 60_000),
+      ]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Second person asks')
+      // X takes a while to answer the first of the two.
+      up.fail['api.x.com/2/tweets'] = {
+        status: 200,
+        body: null,
+        lost: true,
+        hangMs: 5000,
+        method: 'POST',
+      }
+      const box = page.locator('#reply-in')
+      await box.fill('To the second')
+      await box.press('Enter')
+      await page.locator('.th', { hasText: 'First person asks' }).click()
+      await see(page.locator('.ib-pane .bubble'), 'First person asks')
+      await box.fill('To the first')
+      await page.getByRole('button', { name: 'Send', exact: true }).click({ timeout: 2000 })
+      await see(page.locator('.ib-pane .bubble').last(), 'To the first')
+      await page.locator('.th', { hasText: /Second person asks|To the second/ }).click()
+      await see(page.locator('.ib-pane .bubble').last(), 'To the second')
+      expect(await box.inputValue()).toBe('')
+      await page.close()
+    })
   })
 
   describe('the Inbox counts', () => {
