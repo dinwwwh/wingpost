@@ -310,7 +310,7 @@ export const instagramFb: Platform = {
     await metaDelete(
       () => login.api(ctx, id, {}, 'DELETE', 'Instagram delete'),
       () => login.api(ctx, id, { fields: 'id' }),
-      'Instagram would not delete the post. Check that Wingpost may still manage the account, or delete it in the Instagram app.',
+      'Instagram would not delete it. Check that Wingpost may still manage the account, or delete it in the Instagram app.',
     )
   },
 }

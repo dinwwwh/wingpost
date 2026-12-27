@@ -91,6 +91,11 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - See how your Instagram grid will look, and trade two posts' places.
 - A link shows your posts in Apple, Google or Outlook Calendar.
 
+**Answering**
+
+- Like a comment, or delete a reply you sent by mistake: on the platform too.
+- Replies you write often are one click away.
+
 **Looking back**
 
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
@@ -105,6 +110,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Mastodon, Telegram and Discord: content warnings.
 - Telegram and Discord: a post that arrives without a sound.
 - Bluesky and Mastodon: people to mention, found as you type.
+- Hide a comment, such as spam, from your Inbox: Facebook, Instagram, Threads and Bluesky, and X through Zernio.
 - Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
 - The “made with AI” and “paid partnership” labels, where there are any.
 - A GoToSocial account connects as a Mastodon one.

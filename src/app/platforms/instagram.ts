@@ -5,6 +5,7 @@ import {
   mediaLink,
   type MetaApi,
   metaApi,
+  metaDelete,
   type MetaToken,
   metricsOf,
   NotThere,
@@ -531,6 +532,15 @@ export function instagramPosting(meta: MetaApi) {
       const r = await api(ctx, `${id}/replies`, { message }, 'POST', 'Instagram reply')
       return { id: r.id }
     },
+
+    removeReply: (ctx, id) =>
+      metaDelete(
+        () => api(ctx, id, {}, 'DELETE', 'Instagram delete'),
+        () => api(ctx, id, { fields: 'id' }),
+        'Instagram would not delete it. Delete it in the Instagram app.',
+      ),
+
+    hide: (ctx, { id }, on) => api(ctx, id, { hide: String(on) }, 'POST', 'Instagram hide'),
 
     followers: async (ctx) =>
       (await api(ctx, tokenOf(ctx).userId, { fields: 'followers_count' })).followers_count,

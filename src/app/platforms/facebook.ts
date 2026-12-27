@@ -594,7 +594,7 @@ export const facebook: Platform = {
     await metaDelete(
       () => graph(ctx, id, { method: 'DELETE', what: 'Facebook delete' }),
       () => graph(ctx, id, { params: { fields: 'id' } }),
-      'Facebook would not delete the post. Check that Wingpost may still manage your Page, or delete it on Facebook.',
+      'Facebook would not delete it. Check that Wingpost may still manage your Page, or delete it on Facebook.',
     )
   },
 
@@ -660,6 +660,9 @@ export const facebook: Platform = {
   async like(ctx, { id }, on) {
     await graph(ctx, `${id}/likes`, { method: on ? 'POST' : 'DELETE', what: 'Facebook like' })
   },
+
+  hide: (ctx, { id }, on) =>
+    graph(ctx, id, { method: 'POST', params: { is_hidden: String(on) }, what: 'Facebook hide' }),
 
   followers: async (ctx) =>
     (await graph(ctx, page(ctx).pageId, { params: { fields: 'followers_count' } })).followers_count,

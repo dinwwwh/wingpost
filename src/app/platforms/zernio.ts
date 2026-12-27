@@ -749,6 +749,14 @@ function through(
       return { id: r.id }
     },
 
+    removeReply: (ctx, id) =>
+      call(ctx, `Zernio ${name} delete`, 'DELETE', `/comments/${encodeURIComponent(id)}`).catch(
+        (e) => {
+          // Deleted there already.
+          if (!(e instanceof ApiError && e.status === 404)) throw e
+        },
+      ),
+
     // Threads lets no app like a reply.
     like:
       net === 'threads'
@@ -758,6 +766,14 @@ function through(
               body: { liked: on },
             })
           },
+
+    hide:
+      net === 'linkedin'
+        ? undefined
+        : (ctx, { id }, on) =>
+            call(ctx, `Zernio ${name} hide`, 'PATCH', `/comments/${encodeURIComponent(id)}`, {
+              body: { hidden: on },
+            }),
 
     // The newest count of the last week: Zernio keeps one a day.
     async followers(ctx) {

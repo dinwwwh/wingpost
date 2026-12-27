@@ -2618,3 +2618,33 @@ describe('a sign-in while the public URL changes', () => {
     }
   })
 })
+
+describe('the keys you save', () => {
+  test('on every platform, only what is no secret can be read again', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(fresh, 'full', 'Laptop')
+      const readable: string[] = []
+      for (const p of await c.ok('channels.platforms')) {
+        const own = await c.ok('channels.add', { platform: p.id })
+        for (const f of own.fields) if (!f.secret) readable.push(`${p.name}: ${f.label}`)
+      }
+      expect(readable.toSorted()).toEqual([
+        'Bluesky: Handle',
+        'Bluesky: Server (only if not on bsky.social)',
+        'Facebook: App ID',
+        'Facebook: Configuration ID (if your app has one)',
+        'Instagram (older Meta app): Instagram App ID',
+        'Instagram: App ID',
+        'Instagram: Configuration ID (if your app has one)',
+        'LinkedIn: Client ID',
+        'Mastodon: Server',
+        'Telegram: Channel (if it is not found)',
+        'Threads: Threads App ID',
+        'X: Client ID',
+      ])
+    } finally {
+      await fresh.stop()
+    }
+  })
+})

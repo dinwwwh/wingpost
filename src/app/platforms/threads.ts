@@ -313,7 +313,7 @@ export const threads: Platform = {
     await metaDelete(
       () => api(ctx, id, {}, 'DELETE', 'Threads delete'),
       () => api(ctx, id, { fields: 'id' }),
-      'Threads would not delete the post. Reconnect Threads, or delete it on Threads.',
+      'Threads would not delete it. Reconnect Threads, or delete it on Threads.',
     )
   },
 
@@ -364,6 +364,14 @@ export const threads: Platform = {
     })
     return { id: await send(ctx, userId, c) }
   },
+
+  hide: (ctx, { id }, on) =>
+    api(ctx, `${id}/manage_reply`, { hide: String(on) }, 'POST', 'Threads hide').catch((e) => {
+      // Threads does not say so itself.
+      if (e instanceof ApiError && e.status === 400)
+        e.message = `${e.message.replace(/\.$/, '')}. Threads hides only replies made straight to your post, with all those under them.`
+      throw e
+    }),
 
   async votes(ctx, id) {
     const parts = ['a', 'b', 'c', 'd'].map((x) => `option_${x}_votes_percentage`)
