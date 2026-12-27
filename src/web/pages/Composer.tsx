@@ -626,8 +626,21 @@ function Editor({
     writeUnsent(opened, null)
     // One that never went out can be put back, as it was on the screen.
     if (deleted && (post!.status === 'draft' || post!.status === 'scheduled')) {
-      const again = { ...input(post!.status === 'draft' ? 'draft' : 'schedule'), id: undefined }
-      toastUndo('Post deleted', () => void act(api.posts.save(again), 'The post is back'))
+      const put = (action: 'draft' | 'schedule') =>
+        api.posts.save({ ...input(action), id: undefined })
+      const back = () =>
+        post!.status === 'draft'
+          ? put('draft')
+          : // Changed here to what cannot go out: the words are kept all the same.
+            put('schedule').catch((e) => {
+              if (e.code !== 'BAD_REQUEST') throw e
+              return put('draft')
+            })
+      toastUndo(
+        'Post deleted',
+        () =>
+          void act(back(), (p) => `The post is back${p.status === 'draft' ? ' as a draft' : ''}`),
+      )
     } else toast(deleted ? 'Post deleted' : 'Taking the post down')
     onClose()
     void refresh()
