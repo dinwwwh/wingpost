@@ -5,19 +5,21 @@ import {
   AuthExpiredError,
   type MediaFile,
   named,
+  type OnAccount,
   pickMedia,
   type Platform,
   type PlatformCtx,
+  pollOf,
   SetupError,
 } from './types'
 
-/** The channel's picture (160 px). Its file link holds the bot token, so the bot downloads it. */
-async function photo(ctx: PlatformCtx, fileId: string) {
+/** A file on Telegram, up to 20 MB. Its link holds the bot token: it is never told or kept. */
+async function file(ctx: PlatformCtx, fileId: string) {
   const f = await bot(ctx, 'getFile', { file_id: fileId })
   const token = ctx.keys.botToken.trim()
   const res = await ctx.fetch(`https://api.telegram.org/file/bot${token}/${f.file_path}`)
-  if (!res.ok) throw new Error(`Telegram picture failed (${res.status})`)
-  return res.blob()
+  if (!res.ok) throw new Error(`Telegram file failed (${res.status})`)
+  return res
 }
 
 /** Calls the Bot API. The token is part of the address; ctx.fetch keeps it out of network errors. */
@@ -94,6 +96,68 @@ const linkOf = (m: any) =>
   m.chat?.username
     ? `https://t.me/${m.chat.username}/${m.message_id}`
     : `https://t.me/c/${String(m.chat?.id ?? '').replace(/^-100/, '')}/${m.message_id}`
+
+/** Its words, with the address of each linked word after it: other platforms show plain text. */
+function plain(m: any): string {
+  let text: string = m.text ?? m.caption ?? ''
+  for (const e of (m.entities ?? m.caption_entities ?? []).toReversed()) {
+    if (e.type !== 'text_link') continue
+    const end = e.offset + e.length
+    const word = text.slice(e.offset, end)
+    const said = bare(e.url) === bare(word) ? e.url : `${word} (${e.url})`
+    text = text.slice(0, e.offset) + said + text.slice(end)
+  }
+  return text
+}
+
+const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?|\/$/g, '')
+
+/** The photo or video of a message, also one sent as a file. */
+function fileIn(m: any): { id: string; video: boolean } | undefined {
+  if (m.photo) return { id: m.photo.at(-1).file_id, video: false }
+  const v = m.video ?? m.animation ?? m.video_note
+  if (v) return { id: v.file_id, video: true }
+  const [, kind] = /^(image|video)\//.exec(m.document?.mime_type) ?? []
+  if (kind) return { id: m.document.file_id, video: kind === 'video' }
+}
+
+/** One post of the channel: a message, or the messages of an album. */
+function postOf(ctx: PlatformCtx, all: any[]): OnAccount {
+  const [m] = all
+  const files = all.flatMap((x) => fileIn(x) ?? [])
+  const covered = all.some(
+    (x) =>
+      x.has_media_spoiler ||
+      (x.entities ?? x.caption_entities)?.some((e: any) => e.type === 'spoiler'),
+  )
+  const { poll } = m
+  return {
+    id: String(m.message_id),
+    url: linkOf(m),
+    at: new Date(m.date * 1000),
+    text: poll ? poll.question : all.map(plain).filter(Boolean).join('\n\n'),
+    files: files.some((f) => f.video)
+      ? 'video'
+      : files.length > 1
+        ? 'photos'
+        : files.length
+          ? 'photo'
+          : undefined,
+    has: files.map((f) => ({ get: () => file(ctx, f.id) })),
+    warning: covered ? 'Spoiler' : undefined,
+    untold: all.some((x) => x.audio || x.voice || (x.document && !fileIn(x)))
+      ? 'Its file'
+      : m.external_reply && 'The post it answers',
+    poll:
+      poll &&
+      pollOf(
+        poll.options.map((o: any) => o.text),
+        iso(m.date),
+        poll.close_date ? iso(poll.close_date) : undefined,
+      ),
+  }
+}
+const iso = (seconds: number) => new Date(seconds * 1000).toISOString()
 
 /**
  * A video's size and length, so Telegram shows it in shape and plays it while it loads: over 10 MB
@@ -253,7 +317,11 @@ async function check(ctx: PlatformCtx): Promise<Account> {
     id: String(c.id),
     name: c.title,
     handle: c.username ? `@${c.username}` : undefined,
-    picture: c.photo ? await photo(ctx, c.photo.small_file_id).catch(() => undefined) : undefined,
+    picture: c.photo
+      ? await file(ctx, c.photo.small_file_id)
+          .then((r) => r.blob())
+          .catch(() => undefined)
+      : undefined,
   }
 }
 
@@ -442,6 +510,38 @@ export const telegram: Platform = {
           )
         throw e
       })
+  },
+
+  /**
+   * What people post in the channel; what a bot posts it is not told. Of more than 100 messages a
+   * day the later ones come later: asking past those would take them from others on this bot.
+   */
+  async newPosts(ctx) {
+    const told: any[] = await bot(ctx, 'getUpdates', {}, 'Telegram posts').catch((e) => {
+      throw e instanceof ApiError && e.status === 409
+        ? new Error(
+            `Another app reads this bot’s messages, so ${BRAND.name} cannot. Give ${BRAND.name} a bot of its own.`,
+          )
+        : e
+    })
+    const here = chat(ctx).toLowerCase()
+    const posts = new Map<number, any>()
+    for (const { channel_post: made, edited_channel_post: edited } of told) {
+      const m = made ?? edited
+      if (!m || ![String(m.chat.id), `@${m.chat.username}`.toLowerCase()].includes(here)) continue
+      // As it was last changed.
+      if (made || posts.has(m.message_id)) posts.set(m.message_id, m)
+    }
+    const albums = Map.groupBy(posts.values(), (m) => m.media_group_id ?? m.message_id)
+    return (
+      [...albums.values()]
+        // Someone else's post shared. And one just made, of whose album more may come: next time.
+        .filter(([m]) => !m.forward_origin && m.date * 1000 < Date.now() - 60_000)
+        .map((all) => postOf(ctx, all))
+        // Stickers, places, a new name of the channel.
+        .filter((x) => x.text || x.files)
+        .toReversed()
+    )
   },
 
   followers: (ctx) =>

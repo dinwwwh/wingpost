@@ -91,7 +91,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - A post can repeat every day, week or month.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. A batch of photos and videos becomes a draft for each.
 - Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself.
-- Posted something in the app of Instagram, Facebook, Threads, Bluesky, Mastodon or Pixelfed yourself? Your other channels can get it too, photos and videos included, as a draft or right away.
+- Posted something in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed or Telegram yourself? Your other channels can get it too, photos and videos included, as a draft or right away.
 - A link or a date changed? Replace it in every post still to go out. Connect an account later, and one click adds it to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
 - A link shows your posts in Apple, Google or Outlook Calendar.

@@ -54,7 +54,7 @@ type Article = { id: string; title: string; link: string; at: number } & Pick<
     /** The later posts of its thread. */
     thread?: string[]
     /** Its post, or each post of its thread, when they have photos or a video. */
-    filesOf?: string[]
+    filesOf?: OnAccount[]
   }
 /** The files an article's post gets, and what the person must add themselves. */
 type Files = { media: { id: string; part?: number }[]; note?: string }
@@ -263,9 +263,9 @@ async function pictures(inst: Instance, f: Feed, articles: Article[]) {
 }
 
 /** The files of a post made on a channel, brought into the library. */
-async function copies(inst: Instance, from: string, a: Article, ids: string[]): Promise<Files> {
+async function copies(inst: Instance, from: string, a: Article, of: OnAccount[]): Promise<Files> {
   const there = channels.nameOf(inst, from)
-  const { media, missing } = await copyFiles(inst, from, ids, nameFor(a.title) || there)
+  const { media, missing } = await copyFiles(inst, from, of, nameFor(a.title) || there)
   // Instagram keeps back a video with music from its library.
   const note = `Not every photo or video could be copied from ${there}. Add what is missing: ${a.link}`
   return { media, ...(missing && { note }) }
@@ -311,12 +311,12 @@ const source = (inst: Instance, f: Pick<Feed, 'url' | 'from'>) =>
 async function made(inst: Instance, from: string) {
   const p = platform(channels.row(inst, from).platform)
   const title = channels.nameOf(inst, from)
-  if (!p.posts || !p.filesOn)
-    throw new Error(`${p.name} does not let Wingpost copy your posts from there.`)
+  const get = p.newPosts ?? (p.filesOn && p.posts)
+  if (!get) throw new Error(`${p.name} does not let Wingpost copy your posts from there.`)
   const why = channels.cannot(inst, from, 'analytics')
   if (why) throw new Error(why)
   const ctx = channels.ctxFor(inst, from)
-  const all = await channels.told(ctx, p.posts(ctx, undefined))
+  const all = await channels.told(ctx, get.call(p, ctx, undefined))
   // What only your followers may see goes nowhere else.
   const open = notHere(inst, from, threadsOf(all), true).filter((x) => !x.closed)
   const words = ({ text, link }: OnAccount) =>
@@ -330,7 +330,7 @@ async function made(inst: Instance, from: string) {
       thread: parts.slice(1).map(words),
       link: x.url,
       at: +x.at,
-      filesOf: parts.some((p) => p.files) ? parts.map((p) => p.id) : undefined,
+      filesOf: parts.some((p) => p.files) ? parts : undefined,
       warning: parts.find((p) => p.warning)?.warning,
       poll: x.poll,
       note: untold && `${untold} is not in this copy. See ${x.url}`,

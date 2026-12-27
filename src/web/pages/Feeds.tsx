@@ -74,7 +74,7 @@ export function Feeds() {
 function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [url, setUrl] = React.useState('')
   const { channels } = useApp().state
-  const own = channels.filter((c) => c.filesOn && c.enabled)
+  const own = channels.filter((c) => (c.filesOn || c.newPosts) && c.enabled)
   /** The channel whose posts go to others, or '' for a blog. */
   const [from, setFrom] = React.useState(feed?.from ?? '')
   const [sel, setSel] = React.useState(feed?.channels ?? [])
