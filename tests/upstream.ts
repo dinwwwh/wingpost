@@ -1242,6 +1242,19 @@ export function startUpstream() {
             ? json({ access_token: token, scope: state.mastoApp.scopes })
             : json({ error: 'invalid_grant', error_description: 'The code is not valid.' }, 400)
         }
+        if (p === '/api/v2/instance')
+          return json({
+            configuration: {
+              statuses: {
+                max_characters: state.mastoMaxChars,
+                max_media_attachments: state.mastoMaxFiles,
+              },
+              media_attachments: {
+                image_size_limit: state.mastoMaxImage,
+                image_matrix_limit: state.mastoMaxPixels,
+              },
+            },
+          })
         // masto-token-2 is a second account on the same server.
         const auth = req.headers.get('authorization')
         if (auth !== 'Bearer masto-token' && auth !== 'Bearer masto-token-2')
@@ -1270,19 +1283,6 @@ export function startUpstream() {
               display_name: x,
             })),
           )
-        if (p === '/api/v2/instance')
-          return json({
-            configuration: {
-              statuses: {
-                max_characters: state.mastoMaxChars,
-                max_media_attachments: state.mastoMaxFiles,
-              },
-              media_attachments: {
-                image_size_limit: state.mastoMaxImage,
-                image_matrix_limit: state.mastoMaxPixels,
-              },
-            },
-          })
         if (p === '/api/v1/apps/verify_credentials')
           return json({
             name: 'Wingpost',
@@ -1412,18 +1412,6 @@ export function startUpstream() {
                 refresh_token: 'pixel-again',
               })
             : json({ error: 'invalid_grant' }, 400)
-        if (req.headers.get('authorization') !== 'Bearer pixel-token')
-          return json({ error: 'Unauthenticated.' }, 401)
-        if (p === '/api/v1/accounts/verify_credentials')
-          return json({
-            id: '9',
-            username: 'ana',
-            acct: 'ana',
-            display_name: 'Ana',
-            followers_count: 40,
-          })
-        if (p === '/api/v1/apps/verify_credentials')
-          return json({ name: 'Wingpost', website: null, vapid_key: null })
         if (p === '/api/v2/instance')
           return json({
             version: '3.5.3 (compatible; Pixelfed 0.16.0)',
@@ -1437,6 +1425,18 @@ export function startUpstream() {
               },
             },
           })
+        if (req.headers.get('authorization') !== 'Bearer pixel-token')
+          return json({ error: 'Unauthenticated.' }, 401)
+        if (p === '/api/v1/accounts/verify_credentials')
+          return json({
+            id: '9',
+            username: 'ana',
+            acct: 'ana',
+            display_name: 'Ana',
+            followers_count: 40,
+          })
+        if (p === '/api/v1/apps/verify_credentials')
+          return json({ name: 'Wingpost', website: null, vapid_key: null })
         if (p === '/api/v2/media') {
           const id = String(500 + ++seq)
           const type = String(body?.file ?? '').includes('.mp4') ? 'video' : 'image'

@@ -167,7 +167,14 @@ export function Preview({
         {c.threads === 'comments' && <CardPost p={p} parts={all} />}
         {c.threads === 'messages' && <Discord p={p} parts={all} warning={warning} />}
         {photoFirst ? (
-          <Instagram p={p} parts={all} others={collaborators} tags={tags} music={music} />
+          <Instagram
+            p={p}
+            parts={all}
+            others={collaborators}
+            tags={tags}
+            music={music}
+            warning={warning}
+          />
         ) : (
           c.threads === false && <Telegram p={p} parts={all} warning={warning} />
         )}
@@ -994,6 +1001,7 @@ function Instagram({
   others,
   tags,
   music,
+  warning,
 }: {
   p: Look
   parts: string[]
@@ -1001,6 +1009,8 @@ function Instagram({
   others: string[]
   tags: string[]
   music: Music | null
+  /** Pixelfed only. */
+  warning?: string
 }) {
   // Without its server, as Pixelfed shows it.
   const user = p.handle.replace(/^@/, '').split('@')[0] || p.name
@@ -1025,8 +1035,9 @@ function Instagram({
         </span>
         <Icon n="more" />
       </div>
+      {warning && <div className="pvi-cap pvi-cw">{warning}</div>}
       {n ? (
-        <div className="pvm pvm-one pvi-pics">
+        <div className={`pvm pvm-one pvi-pics${warning ? ' pv-cover' : ''}`}>
           {/* It gives the shape, also while another one covers it. */}
           <Pic key={p.files[0].id} m={p.files[0]} alt={false} covered={at > 0} video={p.video} />
           {at === 0 && <Tags names={tags} />}

@@ -504,6 +504,8 @@ export interface Platform {
    * place for one. 'covers': the words come first, and the text and files are covered until tapped.
    */
   warning?: 'own' | 'covers'
+  /** Characters a content warning may have, where that is few. */
+  maxWarning?: number
   /** A post can arrive without a sound on its readers' phones. */
   silent?: boolean
 

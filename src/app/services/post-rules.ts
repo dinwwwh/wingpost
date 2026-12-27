@@ -411,6 +411,8 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     const { media: takes, ...most } = channels.limitsOf(inst, r, as)
     // Every part goes out with the warning, whose words count too.
     const warned = p.warning && warning ? warningLength(p.look ?? p.id, warning) : 0
+    if (p.maxWarning && warned > p.maxWarning)
+      out.push(`${tooLong('The content warning', warned - p.maxWarning)} for ${name}.`)
     const limit = most.limit - warned
     const commentLimit = most.commentLimit - warned
     const status = channels.statusOf(inst, r)

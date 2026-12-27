@@ -1,4 +1,4 @@
-import { cut } from './count'
+import { pixelfedText } from './count'
 import { api, mastodon, plain, server, tokenOf } from './mastodon'
 import type { Media, OnProfile, Platform } from './types'
 
@@ -14,8 +14,6 @@ const media: Media = {
   maxAlt: 1000,
 }
 
-/** Pixelfed takes what follows a "<" for a tag, and drops it: "I <3 this" would end at "I". */
-const written = (text: string) => text.replace(/<(?=\S)/g, '< ')
 const words = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** Pixelfed speaks Mastodon's language: only what it does in its own way is here. */
@@ -42,6 +40,7 @@ export const pixelfed: Platform = {
     },
   ],
   threads: false,
+  maxWarning: 140,
   media,
   poll: undefined,
   votes: undefined,
@@ -62,12 +61,7 @@ export const pixelfed: Platform = {
     const { id } = await mastodon.publish.call(
       this,
       ctx,
-      parts.map((p) => ({
-        ...p,
-        text: written(p.text),
-        // The most it takes.
-        warning: p.warning && cut(p.warning, 140),
-      })),
+      parts.map((p) => ({ ...p, text: pixelfedText(p.text) })),
       progress,
     )
     return { id, url: `${server(ctx).origin}/p/${tokenOf(ctx)?.acct}/${id}` }
@@ -82,13 +76,15 @@ export const pixelfed: Platform = {
         new Date(s.created_at) >= since &&
         !done.includes(s.id) &&
         !s.reblog &&
-        words(plain(s.content ?? '')) === words(written(text)),
+        words(plain(s.content ?? '')) === words(pixelfedText(text)),
     )
-    return found?.id ?? null
+    if (!found) return null
+    // One with no words may be another post with no words.
+    return text.trim() ? found.id : undefined
   },
-  edit: (ctx, post) => mastodon.edit!(ctx, { ...post, text: written(post.text) }),
+  edit: (ctx, post) => mastodon.edit!(ctx, { ...post, text: pixelfedText(post.text) }),
   reply(ctx, ref, text, photo) {
-    return mastodon.reply!.call(this, ctx, ref, written(text), photo)
+    return mastodon.reply!.call(this, ctx, ref, pixelfedText(text), photo)
   },
 
   async profile(ctx) {

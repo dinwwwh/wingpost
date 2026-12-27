@@ -4,8 +4,10 @@ import { describe, expect, test } from 'bun:test'
 import { browser, login, openBrowser, s, see, shot, T, track, up } from './browser'
 import {
   type Client,
+  connectMastodon,
   connectPixelfed,
   mp4,
+  PNG,
   signIn,
   until,
   upload,
@@ -50,9 +52,33 @@ describe('Pixelfed', () => {
     expect(+new Date(channel.signInEnds)).toBeGreaterThan(Date.now() + 300 * 864e5)
   })
 
+  test('a Pixelfed server typed under Mastodon, or the other way round, is told apart', async () => {
+    await c.ok('channels.add', { platform: 'mastodon' })
+    const move = (id: string, server: string) =>
+      c
+        .ok('channels.saveKeys', { id, keys: { server } })
+        .then(() => c.err('channels.connect', { id }))
+    expect(await move('mastodon', 'pixels.example')).toBe(
+      '400 pixels.example is a Pixelfed server. Add it as a Pixelfed account instead.',
+    )
+    const { id } = await c.ok('channels.add', { platform: 'pixelfed' })
+    expect(await move(id, 'social.example')).toBe(
+      '400 social.example is a Mastodon server. Add it as a Mastodon account instead.',
+    )
+    for (const x of ['mastodon', id]) await c.ok('channels.remove', { id: x })
+  })
+
   test('photos and a video go out in one post, with their alt text and a content warning', async () => {
     expect(await problems({ text: 'Only words' })).toEqual([
       expect.stringContaining('Pixelfed needs a photo or video'),
+    ])
+    const media = [{ id: (await uploadPng(c, 'one.png')).id }]
+    // As it is sent: with the space Pixelfed needs after "<".
+    expect(await problems({ text: `${'a'.repeat(1998)}<3`, media })).toEqual([
+      'The Pixelfed version is 1 character too long.',
+    ])
+    expect(await problems({ text: '', warning: 'a'.repeat(141), media })).toEqual([
+      'The content warning is 1 character too long for Pixelfed.',
     ])
     up.clear()
     const clip = await upload(c, mp4(5), 'clip.mp4')
@@ -83,6 +109,26 @@ describe('Pixelfed', () => {
     expect(sent()).toHaveLength(1)
     expect(up.state.pixelPosts.filter((x) => x.content.startsWith('Once'))).toHaveLength(1)
   })
+
+  for (const [channel, call] of [
+    ['pixelfed', 'pixels.example/api/v1/statuses'],
+    ['mastodon', 'social.example/api/v1/statuses'],
+  ])
+    test(`a photo with no words that may not have reached ${channel} is not taken for the one before it`, async () => {
+      if (channel === 'mastodon') await connectMastodon(c)
+      const before = await publish({ channels: [channel] })
+      up.fail[call] = { method: 'POST', status: 502, body: '' }
+      const { id } = await c.ok('posts.save', {
+        channels: [channel],
+        text: '',
+        action: 'now',
+        media: [{ id: (await uploadPng(c, 'other.png', 'Another')).id }],
+      })
+      const after = await waitForPost(c, id, 'failed')
+      expect(after.targets[0].error).toContain('Not sure')
+      expect(after.targets[0].remoteId).not.toBe(before.targets[0].remoteId)
+      await c.ok('posts.remove', { id, byHand: true })
+    })
 
   test('the first comment goes under it, its words can be changed, and deleting takes it down', async () => {
     const post = await publish({ text: 'A pier', firstComment: '#sea #pier' })
@@ -140,7 +186,16 @@ describe('Pixelfed', () => {
       await see(page.getByRole('list', { name: 'Profile grid' }).getByRole('button').first())
       await page.getByRole('button', { name: 'New post', exact: true }).click()
       await page.getByRole('dialog').getByLabel('Post text').fill('Hello')
+      await page.getByRole('button', { name: 'Preview on Pixelfed' }).click()
+      await page.getByRole('button', { name: 'More options' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Content warning' }).click()
+      await page.getByRole('textbox', { name: 'Content warning' }).fill('Bright lights')
+      await see(page.locator('.pvi-cw'), 'Bright lights')
       await see(page.getByText('Pixelfed needs a photo or video.'))
+      await page
+        .locator('[role=dialog] input[type=file][multiple]')
+        .setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG })
+      await see(page.locator('.pvi-pics.pv-cover img'))
       await shot(page, 'pixelfed')
       await page.close()
     },

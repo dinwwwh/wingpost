@@ -274,6 +274,13 @@ export const mastodon: Platform = {
 
   /** Makes an app on the person's server, which then asks them to let it in. */
   async authorize(ctx, redirectUri, state) {
+    // Each would only show an error of its own when signed in to as the other.
+    const site = await api(ctx, '/api/v2/instance', { open: true }).catch(() => null)
+    const kind = /pixelfed/i.test(site?.version) ? 'Pixelfed' : 'Mastodon'
+    if (site && kind !== ctx.name)
+      throw new SetupError(
+        `${server(ctx).host} is a ${kind} server. Add it as a ${kind} account instead.`,
+      )
     const scope = ctx.scopes.join(' ')
     const app = await api(ctx, '/api/v1/apps', {
       open: true,
@@ -379,7 +386,8 @@ export const mastodon: Platform = {
     for (const { id, created_at } of list) {
       if (new Date(created_at) < since || done.includes(id)) continue
       const source = await api(ctx, `/api/v1/statuses/${id}/source`, { what })
-      if (source.text.trim() === text.trim()) return id
+      // One with no words may be another post with no words.
+      if (source.text.trim() === text.trim()) return text.trim() ? id : undefined
     }
     // More were made since than one page holds: it may be further down.
     return list.length >= 20 && new Date(list.at(-1).created_at) >= since ? undefined : null
@@ -489,7 +497,7 @@ export const mastodon: Platform = {
         media_ids: photo && [photo],
         visibility: ref.visibility === 'public' ? undefined : ref.visibility,
         // Behind the same content warning, as Mastodon's own app answers.
-        spoiler_text: ref.cw,
+        spoiler_text: ref.cw && cut(ref.cw, this.maxWarning ?? 500),
         sensitive: ref.cw ? true : undefined,
       },
       what: 'reply',
