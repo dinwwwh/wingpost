@@ -66,6 +66,20 @@ describe('who can reply', () => {
     expect(up.state.bskyGates.at(-1).uri.split('/').at(-1)).toBe(post.split('/').at(-1))
   })
 
+  test('only your followers can on Threads and Bluesky; X has no such choice', async () => {
+    await ready()
+    up.clear()
+    await send({
+      channels: ['x', 'threads', 'bluesky'],
+      text: 'For those who follow',
+      replyFrom: 'followers',
+    })
+    expect([onX(), onThreads()]).toEqual([[undefined], ['followers_only']])
+    expect(up.state.bskyGates.at(-1).value.allow).toEqual([
+      { $type: 'app.bsky.feed.threadgate#followerRule' },
+    ])
+  })
+
   test('only people the post mentions can, or everyone', async () => {
     await ready()
     up.clear()
@@ -199,6 +213,8 @@ describe('who can reply', () => {
     await offer.click()
     await see(dialog.getByText('for the whole thread. You can always reply.'))
     expect(await pick.inputValue()).toBe('following')
+    await pick.selectOption('People who follow you')
+    await see(dialog.getByText('Everyone can on X, which has no such choice.'))
     await pick.selectOption('People you mention in the post')
     await pick.selectOption('Nobody')
     await see(dialog.getByText('people you mention still can.'))

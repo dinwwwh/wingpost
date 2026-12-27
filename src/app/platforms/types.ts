@@ -137,7 +137,7 @@ export const tagSpots = (names: string[]) =>
   }))
 
 /** Who can reply to a post, when not everyone: people the account follows, people the post names, or nobody. */
-export const REPLY_FROM = ['following', 'mentioned', 'nobody'] as const
+export const REPLY_FROM = ['following', 'followers', 'mentioned', 'nobody'] as const
 export type ReplyFrom = (typeof REPLY_FROM)[number]
 
 /** Who can see a post, when not everyone. What each means is the platform's: see its `visibility`. */

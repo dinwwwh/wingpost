@@ -426,6 +426,11 @@ export function PostOptions({
         const open = does.filter((c) => !closed.includes(c))
         const more = channels.some((c) => c.replyFrom?.includes('following'))
         const named = open.filter((c) => from === 'nobody' && c.look !== 'bluesky')
+        // X has no choice for followers.
+        const all =
+          from === 'followers'
+            ? channels.filter((c) => c.replyFrom?.includes('following') && !does.includes(c))
+            : []
         return (
           <>
             <select
@@ -438,6 +443,10 @@ export function PostOptions({
               {(more || from !== 'nobody') && (
                 <>
                   <option value="following">People you follow</option>
+                  {(from === 'followers' ||
+                    channels.some((c) => c.replyFrom?.includes('followers'))) && (
+                    <option value="followers">People who follow you</option>
+                  )}
                   <option value="mentioned">People you mention in the post</option>
                 </>
               )}
@@ -446,8 +455,9 @@ export function PostOptions({
             <p className="muted small">
               {open.length > 0 && `On ${names(open)}, for the whole thread. You can always reply. `}
               {named.length > 0 && `On ${names(named)}, people you mention still can. `}
+              {all.length > 0 && `Everyone can on ${names(all)}, which has no such choice. `}
               {closed.length > 0 && `On ${names(closed)}, comments are turned off.`}
-              {!does.length && 'Nothing changes on these channels.'}
+              {!does.length && !all.length && 'Nothing changes on these channels.'}
             </p>
           </>
         )

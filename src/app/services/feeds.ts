@@ -52,6 +52,9 @@ type Article = { id: string; title: string; link: string; at: number } & Pick<
   OnAccount,
   'warning' | 'poll'
 > & {
+    /** How it starts, in plain words, and its categories as hashtags. */
+    summary?: string
+    tags?: string
     /** What the person must look at before a copy goes out. */
     note?: string
     /** The later posts of its thread. */
@@ -65,6 +68,8 @@ type Files = { media: { id: string; part?: number }[]; note?: string }
 const newestOf = (all: Article[]) => cut(all[0]?.title ?? '', 80)
 
 const PLAIN = '{title}\n\n{link}'
+/** What a blog's text can have of an article. */
+type Word = 'title' | 'link' | 'summary' | 'tags'
 const all = (inst: Instance) =>
   inst.settings
     .get<(Feed & { queue?: boolean })[]>('feeds', [])
@@ -294,7 +299,10 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
     const text = f.from
       ? a.title
-      : (f.text ?? PLAIN).replace(/\{(title|link)\}/g, (_, k: 'title' | 'link') => a[k]).trim()
+      : (f.text ?? PLAIN)
+          .replace(/\{(title|link|summary|tags)\}/g, (_, k: Word) => a[k] ?? '')
+          .replace(/\n{3,}/g, '\n\n') // an article may have no summary or categories
+          .trim()
     const title = titleOf(inst, f)
     // Not every channel can show a warning or a poll: you decide.
     const become = old || note || a.warning || a.poll ? 'draft' : f.become
@@ -425,9 +433,50 @@ const note = (it: El) =>
     .map((html) => oneLine(decode(html.replace(/<\/?[a-z][^<>]*>/gi, ''))))
     .find(Boolean) ?? ''
 
+/** The start of an article, up to a whole word, without the line WordPress puts under it. */
+function summary(it: El) {
+  const all = note(it).replace(
+    /\s*The post .{1,300} (?:appeared first on|first appeared on) .*$/,
+    '',
+  )
+  const start = cut(all, 200)
+  // A blog may have shortened it itself: "[…]".
+  const end = start === all ? /\s*(?:\[(?:…|\.\.\.)\]|…|\.\.\.)$/ : /\s+\S*$/
+  if (start === all && !end.test(all)) return all
+  const words = start.replace(end, '')
+  return words && `${words}…`
+}
+
+/** The first five categories of an article as hashtags: "Sour dough" is #SourDough. */
+function hashtags(it: El) {
+  const names = [...many(child(it, 'category')), ...many(child(it, 'dc:subject'))].map(
+    (c) => own(child(c, '@label')) || own(child(c, '@term')) || own(c),
+  )
+  const tags = names
+    .filter((n) => n && n !== 'Uncategorized')
+    .map((n) => decode(n).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
+    .map((ws) =>
+      ws.length > 1 ? ws.map((w) => w[0].toUpperCase() + w.slice(1)).join('') : (ws[0] ?? ''),
+    )
+    .filter((t) => /\p{L}/u.test(t))
+  return [...new Map(tags.map((t) => [t.toLowerCase(), `#${t}`])).values()].slice(0, 5).join(' ')
+}
+
+/** A feed with what only HTML has, as browsers and readers take it: a "&bull;" or an "&" alone. */
+const mended = (text: string) =>
+  text.replace(/<!\[CDATA\[[^]*?\]\]>|&(#?\w+;)?/g, (all, name) => {
+    if (all[0] === '<' || /^(?:#|(?:amp|lt|gt|quot|apos);)/.test(name)) return all
+    return name ? decode(all).replace(/^&/, '&amp;') : '&amp;'
+  })
+
 /** An RSS or Atom feed's name, and its articles with the newest first. */
 function parse(text: string, url: string) {
-  const doc = Bun.XML.parse(text.trim())
+  let doc: Record<string, Bun.XML.Value>
+  try {
+    doc = Bun.XML.parse(text.trim())
+  } catch {
+    doc = Bun.XML.parse(mended(text.trim()))
+  }
   const [root] = Object.values(doc)
   const top = child(root, 'channel') ?? root
   const items = [child(top, 'item'), child(root, 'item'), child(root, 'entry')].flatMap(many)
@@ -438,9 +487,13 @@ function parse(text: string, url: string) {
     const id = own(child(it, 'guid') ?? child(it, 'id'))
     const link = own(page) || own(child(page, '@href')) || (/^https?:/.test(id) ? id : '')
     const at = ['pubDate', 'published', 'updated', 'dc:date'].map((n) => own(child(it, n)))
+    const title = plain(child(it, 'title'))
     return {
       id,
-      title: cut(plain(child(it, 'title')) || note(it), 300),
+      title: cut(title || note(it), 300),
+      // The words of one with no title are its title.
+      summary: title && summary(it),
+      tags: hashtags(it),
       link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
       at: Date.parse(at.find(Boolean) ?? '') || 0,
     }

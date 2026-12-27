@@ -163,7 +163,9 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
             onChange={(e) => setText(e.target.value)}
           />
           <span className="fhelp">
-            {'{title} and {link} become those of the article. Add your own words or hashtags.'}
+            {
+              '{title} and {link} become those of the article, {summary} how it starts, and {tags} its categories as hashtags. Add your own words.'
+            }
           </span>
         </label>
       )}
