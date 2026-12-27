@@ -195,6 +195,8 @@ export type ReplyFile = {
   /** A small picture of it, unless the platform gives none or marks it as sensitive. */
   picture?: string
   alt?: string
+  /** The id in the library of one sent from here. */
+  media?: string
 }
 
 export type RemoteReply = {
@@ -543,7 +545,10 @@ export interface Platform {
   longer?: string
   /** Each check costs money (X): wait longer between checks while no replies come in. */
   inboxBackoff?: boolean
-  reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>
+  /** `photo`: what `replyPhoto` gave for the photo that goes with it; there may be no words then. */
+  reply?(ctx: PlatformCtx, replyRef: string, text: string, photo?: any): Promise<{ id: string }>
+  /** Readies a photo for a reply, where a reply can have one. Nothing is out yet. */
+  replyPhoto?(ctx: PlatformCtx, photo: MediaFile): Promise<unknown>
   /**
    * Likes someone's message, or takes the like back (`on` false). What the platform calls the like
    * (Bluesky: its address) comes back as `liked`, to take it back.

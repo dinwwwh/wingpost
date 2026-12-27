@@ -43,8 +43,9 @@ export function itemsOf(
   return texts.map((text) => fromChannel(text, p.look ?? p.id, tg.sites ?? []))
 }
 
-export const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): MediaFile[] =>
-  rows.map(({ postId: _, fileKey, ...m }) => ({
+type FileData = Omit<MediaFile, 'file' | 'publicUrl' | 'still'>
+export const mediaFiles = (inst: Instance, rows: (FileData & { fileKey: string })[]): MediaFile[] =>
+  rows.map(({ fileKey, ...m }) => ({
     ...m,
     file: inst.files.file(fileKey),
     publicUrl: (jpeg) => media.publicLink(inst, fileKey, jpeg),

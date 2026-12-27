@@ -666,10 +666,11 @@ export const facebook: Platform = {
     return out
   },
 
-  async reply(ctx, replyRef, text) {
+  replyPhoto: (ctx, m) => uploadPhoto(ctx, page(ctx).pageId, m),
+  async reply(ctx, replyRef, text, photo) {
     const r = await graph(ctx, `${replyRef}/comments`, {
       method: 'POST',
-      params: { message: text },
+      params: { ...(text && { message: text }), ...(photo && { attachment_id: photo }) },
     })
     return { id: r.id }
   },

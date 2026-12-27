@@ -12,7 +12,9 @@ import {
   countFor,
   initial,
   isPhone,
+  MAX_ALT,
   orpc,
+  PHOTO_TYPES,
   refresh,
   showDetail,
   url,
@@ -20,7 +22,7 @@ import {
   withMention,
 } from '../lib'
 import { act, ConfirmButton, Find, Icon, Tile, useFocusNew, useOneAtATime, useSettled } from '../ui'
-import { Thumb } from './Media'
+import { Thumb, type Uploaded, useUploads } from './Media'
 import { SavedTexts } from './SavedTexts'
 
 const FILTERS = [
@@ -31,13 +33,22 @@ const FILTERS = [
 /** Conversations listed at first, and added by each Show older. */
 const PAGE = 100
 
-const REPLIES = `${BASE}replies`
-function readReplies(): Record<string, string> {
-  try {
-    return JSON.parse(sessionStorage.getItem(REPLIES) ?? '{}') ?? {}
-  } catch {
-    return {}
-  }
+/** Something for each conversation, kept in this tab while another page is open, or the page is reloaded. */
+function useKept<T>(name: string) {
+  const at = BASE + name
+  const [kept, setKept] = React.useState<Record<string, T>>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(at) ?? '{}') ?? {}
+    } catch {
+      return {}
+    }
+  })
+  React.useEffect(() => {
+    try {
+      sessionStorage.setItem(at, JSON.stringify(kept))
+    } catch {} // private browsing with storage off: kept until the Inbox closes
+  }, [kept])
+  return [kept, setKept] as const
 }
 
 type Message = Awaited<ReturnType<typeof api.inbox.thread>>['messages'][number]
@@ -113,14 +124,11 @@ export function Inbox() {
     if (location.search) history.replaceState(history.state, '', location.pathname)
   }, [])
   const [sel, setSel] = React.useState<string | null>(asked)
-  // Each conversation keeps its own unsent reply, so words meant for one never go to another. Kept
-  // in this tab while another page is open, or the page is reloaded.
-  const [drafts, setDrafts] = React.useState<Record<string, string>>(readReplies)
-  React.useEffect(() => {
-    try {
-      sessionStorage.setItem(REPLIES, JSON.stringify(drafts))
-    } catch {} // private browsing with storage off: kept until the Inbox closes
-  }, [drafts])
+  // Each conversation keeps its own unsent reply, so words meant for one never go to another.
+  const [drafts, setDrafts] = useKept<string>('replies')
+  const [photos, setPhotos] = useKept<Uploaded>('reply-photos')
+  const { percent, upload } = useUploads()
+  const pick = React.useRef<HTMLInputElement>(null)
   const [busy, setBusy] = React.useState(false)
   const [savedOpen, setSavedOpen] = React.useState(false)
   const [limit, setLimit] = React.useState(PAGE)
@@ -146,6 +154,16 @@ export function Inbox() {
   if (!sel && cur && !q.isPlaceholderData) setSel(cur)
   const reply = (cur && drafts[cur]) || ''
   const setReply = (text: string) => cur && setDrafts((d) => ({ ...d, [cur]: text }))
+  const photo = cur ? photos[cur] : undefined
+  const setPhoto = (key: string, m?: Uploaded) =>
+    setPhotos(({ [key]: _, ...rest }) => (m ? { ...rest, [key]: m } : rest))
+  /** Puts the first of these files with the reply. */
+  const addPhoto = (files: FileList | null) => {
+    if (cur && files?.length && percent === null)
+      void upload([...files].slice(0, 1), ([m]) => {
+        if (m) setPhoto(cur, m)
+      })
+  }
   const listed = threads.find((x) => x.key === cur)
   const t = useQuery({
     ...orpc.inbox.thread.queryOptions({ input: { key: cur ?? '' } }),
@@ -196,12 +214,21 @@ export function Inbox() {
     if (listed?.unread) void refresh(orpc.inbox.threads.key())
   }, [t.dataUpdatedAt])
 
-  async function send(text: string) {
-    if (!cur || !text.trim() || busy) return false
+  async function send(text: string, photo?: Uploaded) {
+    if (!cur || !(text.trim() || photo) || busy || percent !== null) return false
     setBusy(true)
     const key = cur
-    const ok = await act(api.inbox.reply({ key, text, seen: th?.latest }), 'Reply sent')
-    if (ok)
+    const ok = await act(
+      api.inbox.reply({
+        key,
+        text,
+        seen: th?.latest,
+        photo: photo && { id: photo.id, alt: photo.alt },
+      }),
+      'Reply sent',
+    )
+    if (ok) {
+      if (photo) setPhoto(key)
       // Words typed while it was on its way stay. At once: a key pressed before the box shows it
       // would put the sent words back.
       flushSync(() =>
@@ -210,6 +237,7 @@ export function Inbox() {
           return more ? { ...rest, [key]: more } : rest
         }),
       )
+    }
     setBusy(false)
     return ok
   }
@@ -260,6 +288,7 @@ export function Inbox() {
       ) -
       countFor(replyC.look, th?.warning ?? '')
     : Infinity
+  const canSend = !busy && percent === null && !!(reply.trim() || photo) && left >= 0
   // It asks every platform, so it can take a while: it says so, and a second click waits for it.
   const [checking, one] = useOneAtATime()
   const [liking, oneLike] = useOneAtATime()
@@ -557,7 +586,7 @@ export function Inbox() {
                 ))}
               </div>
               {/* Written by an AI agent: looked over here, then sent as it is or changed first. */}
-              {th.suggestion && !reply && (
+              {th.suggestion && !reply && !photo && (
                 <div className="ctx sug">
                   <div className="ctx-l">{th.suggestion.by} wrote a reply</div>
                   <p>{th.suggestion.text}</p>
@@ -613,7 +642,7 @@ export function Inbox() {
                     // Send is off while it sends: the keyboard goes back to the reply box, not the
                     // top of the page.
                     document.getElementById('reply-in')?.focus()
-                    void send(reply)
+                    void send(reply, photo)
                   }}
                 >
                   <label className="sr" htmlFor="reply-in">
@@ -640,6 +669,12 @@ export function Inbox() {
                         e.currentTarget.form?.requestSubmit()
                       }
                     }}
+                    onPaste={(e) => {
+                      // As in a post: words win over a picture of them.
+                      if (!th.canPhoto || e.clipboardData.getData('text/plain')) return
+                      if (e.clipboardData.files.length) e.preventDefault()
+                      addPhoto(e.clipboardData.files)
+                    }}
                     placeholder="Write a reply…"
                   />
                   {savedOpen && (
@@ -648,10 +683,39 @@ export function Inbox() {
                       onDone={() => setSavedOpen(false)}
                     />
                   )}
+                  {photo && (
+                    <div className="reply-photo">
+                      <span className="ctx-pic">
+                        <Thumb m={photo} />
+                      </span>
+                      <input
+                        className="input"
+                        type="text"
+                        aria-label={`Alt text for ${photo.name}`}
+                        placeholder="Alt text"
+                        maxLength={MAX_ALT}
+                        value={photo.alt}
+                        onChange={(e) => setPhoto(th.key, { ...photo, alt: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="ghost icon"
+                        title="Remove"
+                        aria-label={`Remove ${photo.name}`}
+                        onClick={() => {
+                          setPhoto(th.key)
+                          document.getElementById('reply-in')?.focus()
+                        }}
+                      >
+                        <Icon n="x" />
+                      </button>
+                    </div>
+                  )}
                   <div className="replybar">
                     <span className="muted small">
-                      Replies as {chan(th.channelId)?.account?.name ?? state.general.workspaceName}{' '}
-                      on {chName(th.channelId)}
+                      {percent !== null
+                        ? `Uploading… ${percent}%`
+                        : `Replies as ${replyC?.account?.name ?? state.general.workspaceName} on ${chName(th.channelId)}`}
                     </span>
                     {left <= 20 && (
                       <span
@@ -661,22 +725,18 @@ export function Inbox() {
                         {left < 0 ? `${-left} over` : `${left} left`}
                       </span>
                     )}
-                    <button
-                      className="btn primary sm"
-                      type="submit"
-                      disabled={busy || !reply.trim() || left < 0}
-                    >
+                    <button className="btn primary sm" type="submit" disabled={!canSend}>
                       <Icon n="plane" /> Send
                     </button>
                     {!th.done && (
                       <button
                         type="button"
                         className="btn sm"
-                        disabled={busy || !reply.trim() || left < 0}
+                        disabled={!canSend}
                         onClick={async (e) => {
                           if (e.detail > 1) return // as for Done
                           pane.current?.focus()
-                          if (await send(reply)) await done()
+                          if (await send(reply, photo)) await done()
                         }}
                       >
                         Send and done
@@ -693,6 +753,31 @@ export function Inbox() {
                     >
                       <Icon n="bookmark" />
                     </button>
+                    {th.canPhoto && (
+                      <>
+                        <input
+                          ref={pick}
+                          type="file"
+                          accept={PHOTO_TYPES}
+                          hidden
+                          aria-label="Photo"
+                          onChange={(e) => {
+                            addPhoto(e.target.files)
+                            e.target.value = ''
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="ghost icon"
+                          title="Add a photo"
+                          aria-label="Add a photo"
+                          aria-disabled={percent !== null}
+                          onClick={() => percent === null && pick.current?.click()}
+                        >
+                          <Icon n="image" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </form>
               )}

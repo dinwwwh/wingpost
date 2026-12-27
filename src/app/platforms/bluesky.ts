@@ -187,6 +187,23 @@ async function xrpc(
 
 const VIDEO = 'https://video.bsky.app'
 
+/** Without its shape bsky.app shows a file in a square frame, cropped. */
+const shape = (m: MediaFile) =>
+  m.width && m.height ? { aspectRatio: { width: m.width, height: m.height } } : {}
+
+const uploadBlob = async (ctx: PlatformCtx, m: MediaFile) =>
+  must(
+    (await xrpc(ctx, 'com.atproto.repo.uploadBlob', { raw: m.file, mime: m.mime })).blob,
+    `Bluesky upload of ${m.name}`,
+  )
+
+/** Uploads a photo, for a post's or a reply's `images`. */
+const uploadImage = async (ctx: PlatformCtx, m: MediaFile) => ({
+  alt: m.alt || '',
+  image: await uploadBlob(ctx, m),
+  ...shape(m),
+})
+
 /**
  * Sends a video through Bluesky's video service, as its own app does: it makes the copies that play,
  * and says what is wrong before the post goes out. (Uploaded straight to the account's server, one
@@ -615,14 +632,6 @@ export const bluesky: Platform = {
       if (refs[i]) continue
       const record = await newPost(ctx, part.text)
       const media = pickMedia(part.media, this.media)
-      // Without its shape bsky.app shows the file in a square frame, cropped.
-      const shape = (m: (typeof media)[number]) =>
-        m.width && m.height ? { aspectRatio: { width: m.width, height: m.height } } : {}
-      const upload = async (m: (typeof media)[number]) =>
-        must(
-          (await xrpc(ctx, 'com.atproto.repo.uploadBlob', { raw: m.file, mime: m.mime })).blob,
-          `Bluesky upload of ${m.name}`,
-        )
       if (media[0]?.kind === 'video') {
         const v = media[0]
         record.embed = {
@@ -632,13 +641,7 @@ export const bluesky: Platform = {
           ...shape(v),
         }
       } else if (media.length) {
-        const images = await Promise.all(
-          media.map(async (img) => ({
-            alt: img.alt || '',
-            image: await upload(img),
-            ...shape(img),
-          })),
-        )
+        const images = await Promise.all(media.map((m) => uploadImage(ctx, m)))
         // Up to 4 as before galleries came (June 2026), so older apps show them too. A gallery wants
         // each photo's shape.
         record.embed =
@@ -807,10 +810,15 @@ export const bluesky: Platform = {
     return out
   },
 
-  async reply(ctx, replyRef, text) {
+  replyPhoto: async (ctx, m) => ({
+    $type: 'app.bsky.embed.images',
+    images: [await uploadImage(ctx, m)],
+  }),
+  async reply(ctx, replyRef, text, photo) {
     const s = await session(ctx)
     const ref = JSON.parse(replyRef)
     const record = await newPost(ctx, text)
+    if (photo) record.embed = photo
     record.reply = { root: ref.root, parent: { uri: ref.uri, cid: ref.cid } }
     const r = await xrpc(ctx, 'com.atproto.repo.createRecord', {
       body: { repo: s.did, collection: POST, record },

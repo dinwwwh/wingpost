@@ -6,13 +6,17 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { PartlyRead, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
-import { must, type ReplyFile } from '../platforms/types'
+import { needsPublicUrl, reachable } from '../platforms/meta'
+import { must, type ReplyFile, sentNothing } from '../platforms/types'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply, snip } from './audit'
 import { readFailed, rest, resting } from './background'
 import * as channels from './channels'
+import { fileProblems } from './file-problems'
+import { mediaFiles } from './lost'
+import * as media from './media'
 import { channelText, mediaOf } from './post-list'
-import { tooLong } from './post-rules'
+import { mediaRows, missingFile, tooLong } from './post-rules'
 import { smaller } from './profile'
 import { notify } from './push'
 import { general } from './settings'
@@ -317,7 +321,9 @@ const messages = (msgs: Row[]) =>
     author: m.authorName,
     // Its files say it themselves here.
     text: m.files && m.text === onlyFiles(m.files) ? '' : m.text,
-    files: m.files?.map((f) => ({ kind: f.kind, alt: f.alt ?? '', shown: !!f.picture })) ?? [],
+    files:
+      m.files?.map((f) => ({ kind: f.kind, alt: f.alt ?? '', shown: !!(f.picture ?? f.media) })) ??
+      [],
     url: m.url,
     at: m.createdAt,
     liked: !!m.liked,
@@ -327,7 +333,11 @@ const messages = (msgs: Row[]) =>
 /** A small copy of file `n` of a reply, or null: its address on the platform may have ended. */
 export async function picture(inst: Instance, id: string, n: number) {
   const m = inst.db.select({ files: inbox.files }).from(inbox).where(eq(inbox.id, id)).get()
-  const from = m?.files?.[n]?.picture
+  const f = m?.files?.[n]
+  // Sent from here: as long as it is in the library.
+  const [own] = f?.media ? mediaRows(inst, [{ id: f.media }]) : []
+  if (own) return media.thumb(inst, own.fileKey)
+  const from = f?.picture
   if (!from) return null
   return smaller(inst, from).catch((e) => {
     inst.log.warn('reply picture', errMsg(e))
@@ -472,6 +482,7 @@ export function thread(inst: Instance, key: string) {
     canLike: !!p?.like,
     canHide: !!p?.hide,
     canDelete: !!(p?.removeReply ?? p?.remove),
+    canPhoto: !!p?.replyPhoto,
   }
   return { ...about, messages: messages(msgs), ...can, post, mention, warning, latest }
 }
@@ -619,6 +630,9 @@ export function setDone(inst: Instance, actor: Actor, key: string, done: boolean
   return { ok: true, done: t.done }
 }
 
+/** A photo that goes with a reply: its id in the library, and its alt text when changed for this reply. */
+export type ReplyPhoto = { id: string; alt?: string }
+
 /** Conversations with a reply on its way, per server. */
 const replying = new WeakMap<Instance, Set<string>>()
 /** The message each conversation's last reply answered, per server. */
@@ -636,9 +650,10 @@ export async function reply(
   key: string,
   text: string,
   seen?: string,
+  photo?: ReplyPhoto,
 ) {
-  if (!text.trim()) throw new UserError('Write a reply first.')
-  text = text.normalize('NFC') // as posts are saved
+  if (!text.trim() && !photo) throw new UserError('Write a reply first.')
+  text = text.trim() && text.normalize('NFC') // as posts are saved
   const to = inst.db
     .select()
     .from(inbox)
@@ -659,7 +674,8 @@ export async function reply(
   const was = answered.get(inst)?.get(key) ?? to.id
   if (
     last?.mine &&
-    last.text === text &&
+    last.text === (text || onlyFiles(last.files)) &&
+    last.files?.[0]?.media === photo?.id &&
     +inst.now() - +last.createdAt < SAME_REPLY_MS &&
     was === to.id
   )
@@ -673,7 +689,7 @@ export async function reply(
     )
   busy.add(key)
   try {
-    return await send(inst, actor, key, text, to, seen)
+    return await send(inst, actor, key, text, to, seen, photo)
   } finally {
     busy.delete(key)
   }
@@ -728,7 +744,27 @@ function checkReply(inst: Instance, target: Row, text: string) {
   const links = linkCount(sent)
   if (p.maxLinks && links > p.maxLinks)
     throw new UserError(`The reply has ${links} links; ${name} takes at most ${p.maxLinks}.`)
-  return { name, reply: p.reply.bind(p) }
+  return { name, p }
+}
+
+/** The photo as its channel takes it. */
+async function photoFor(inst: Instance, target: Row, { id, alt }: ReplyPhoto) {
+  const p = channels.platformOf(inst, target.channelId)
+  const name = channels.nameOf(inst, target.channelId)
+  if (!p.replyPhoto) throw new UserError(`${name} takes no photo in a reply.`)
+  const [row] = mediaRows(inst, [{ id }])
+  if (!row)
+    throw new UserError('The photo is not in the media library: it was deleted. Add it again.')
+  if (row.kind !== 'image') throw new UserError('A reply takes a photo or a GIF, not a video.')
+  const file = { ...row, alt: alt ?? row.alt }
+  const { media: takes } = channels.limitsOf(inst, channels.row(inst, target.channelId))
+  const wrong =
+    missingFile(inst, file) ??
+    (takes.byUrl && !reachable(inst.baseUrl) ? needsPublicUrl(name) : undefined) ??
+    fileProblems(name, p, takes, [file], undefined, file.ai)[0]
+  if (wrong) throw new UserError(wrong)
+  const [ready] = mediaFiles(inst, [file])
+  return takes.byUrl ? ready : media.fit(ready, takes)
 }
 
 async function send(
@@ -738,15 +774,25 @@ async function send(
   text: string,
   target: Row,
   seen?: string,
+  photo?: ReplyPhoto,
 ) {
   const ref = target.replyRef!
   const id = target.channelId
-  const { name, reply } = checkReply(inst, target, text)
+  const { name, p } = checkReply(inst, target, text)
+  const file = photo && (await photoFor(inst, target, photo))
+  const files: ReplyFile[] | undefined = file && [
+    { kind: file.mime === 'image/gif' ? 'gif' : 'photo', media: file.id, alt: file.alt },
+  ]
+  const said = text || onlyFiles(files)
   const ctx = channels.ctxFor(inst, id)
   const account = channels.find(inst, id)?.accountId
   const r = await channels.told(
     ctx,
-    reply(ctx, ref, text)
+    Promise.resolve(file && p.replyPhoto!(ctx, file))
+      .catch((e) => {
+        throw sentNothing(e)
+      })
+      .then((ready) => p.reply!(ctx, ref, text, ready))
       .then((r) => ({ ...r, id: must(r.id, name) }))
       .catch((e) => {
         rest(inst, ctx, e)
@@ -759,7 +805,7 @@ async function send(
       }),
   )
   // Out, so Activity says so whatever happens next.
-  auditReply(inst, actor, key, { author: target.authorName, channel: name }, text)
+  auditReply(inst, actor, key, { author: target.authorName, channel: name }, said)
   // The account was removed, or moved to another one, while the reply went out: it is out, but
   // there is nowhere to keep it (the new account's inbox starts afresh).
   const ch = channels.find(inst, id)
@@ -781,7 +827,8 @@ async function send(
         postText: target.postText,
         // Sent from the connected account, so it carries the account's name.
         authorName: ch.accountName ?? general(inst).workspaceName,
-        text,
+        text: said,
+        files,
         mine: true,
         createdAt: inst.now(),
         read: true,

@@ -374,10 +374,13 @@ export const threads: Platform = {
     return out
   },
 
-  async reply(ctx, replyRef, text) {
+  // Threads fetches it with the reply itself.
+  replyPhoto: async (_, m) => m,
+  async reply(ctx, replyRef, text, photo) {
     const { userId } = tokenOf(ctx)
+    const files = photo ? [photo] : []
     // Only a draft until published: if making it fails, nothing went out.
-    const c = await container(ctx, userId, { text, media: [] }, [], replyRef).catch((e) => {
+    const c = await container(ctx, userId, { text, media: [] }, files, replyRef).catch((e) => {
       throw sentNothing(e)
     })
     return { id: await send(ctx, userId, c) }
