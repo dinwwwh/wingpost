@@ -18,6 +18,7 @@ import * as labels from './labels'
 import * as lost from './lost'
 import { get, mediaOf, must, type PostDTO, type PostRow } from './post-list'
 import {
+  longAsThread,
   mediaRows,
   NOT_IN_LIBRARY,
   once,
@@ -138,23 +139,28 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   return p
 }
 
-/** A post the app writes itself, named after what it is `from`. One not ready to go out is a draft. */
+/**
+ * A post the app writes itself, named after what it is `from`. One not ready to go out is a draft;
+ * with `split`, one too long for a channel is a thread there.
+ */
 export function saveFrom(
   inst: Instance,
   from: string,
   become: 'draft' | 'queue' | 'now',
   input: Pick<SaveInput, 'channels' | 'text' | 'thread' | 'media' | 'note' | 'warning' | 'poll'>,
+  split = false,
 ) {
-  const put = (what: typeof become) => {
+  const put = (what: typeof become, own?: Partial<SaveInput>) => {
     const action = what === 'now' ? 'schedule' : what
     // Scheduled for now, not published now: a paused queue holds it.
     const at = what === 'now' ? { scheduledAt: inst.now() } : {}
-    const p = store(inst, { ...input, ...at, action }, from)
+    const p = store(inst, { ...input, ...own, ...at, action }, from)
     auditPost(inst, null, `post.${action}`, p)
     return p
   }
   try {
-    return put(become)
+    const long = split && become !== 'draft' && !input.thread?.length
+    return put(become, long ? longAsThread(inst, input) : undefined)
   } catch (e) {
     if (become === 'draft' || !(e instanceof UserError)) throw e
     return put('draft')
