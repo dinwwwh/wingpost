@@ -7,7 +7,7 @@ import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import { channels as channelTable, posts, postTargets } from '../schema'
-import { auditPost, snip } from './audit'
+import { auditPost, called, snip, wordsOf } from './audit'
 import { waits as waitsForYou } from './by-hand'
 import * as channels from './channels'
 import { deadLink } from './dead-link'
@@ -122,7 +122,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     if (!post.failReason?.startsWith(toCome.wait))
       void notify(inst, {
         title: 'A post waits for its link',
-        body: `“${snip(post.text)}” ${why}`,
+        body: `${called(inst, post)} ${why}`,
         url: inst.url(`?post=${postId}`),
         tag: `waits-${postId}`,
       }).catch((e) => inst.log.warn('push failed', errMsg(e)))
@@ -218,7 +218,7 @@ async function tellOut(inst: Instance, postId: string) {
   if (!on.length) return
   await notify(inst, {
     title: `Published on ${new Intl.ListFormat('en').format(channels.namesOf(inst, on))}`,
-    body: snip(p.text || (p.story ? 'Story' : '')),
+    body: snip(wordsOf(inst, p)),
     url: inst.url(`?post=${postId}`),
     links: p.targets.flatMap((t) => t.remoteUrl ?? []),
     tag: `out-${postId}`,
@@ -265,7 +265,7 @@ export async function tellHeld(inst: Instance) {
   if (!first) return
   const told = await notify(inst, {
     title: 'The queue is paused',
-    body: `${more.length ? `${more.length + 1} posts` : `“${snip(first.text)}”`} came due and ${more.length ? 'were' : 'was'} not published. Resume the queue when you are ready.`,
+    body: `${more.length ? `${more.length + 1} posts` : called(inst, first)} came due and ${more.length ? 'were' : 'was'} not published. Resume the queue when you are ready.`,
     url: inst.url('queue'),
     tag: 'queue-held',
   })

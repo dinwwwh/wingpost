@@ -19,6 +19,7 @@ import { MAX_ALT } from './platforms/count'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
+import { snip } from './services/audit'
 import * as byHand from './services/by-hand'
 import * as calendarLink from './services/calendar-link'
 import * as channels from './services/channels'
@@ -95,7 +96,7 @@ const appRouter = {
       undated: postList.undated(inst),
       publishingSoon: postList.publishingSoon(inst),
       /** Posts that are due where only the person can post them. */
-      waiting: byHand.waiting(inst),
+      waiting: byHand.waiting(inst).map((w) => ({ ...w, text: snip(w.text) })),
       unread: inbox.unreadCount(inst),
       // For Full sessions, who can fix it: backups set up and the last try failed, with when the
       // last good one was (null if none yet).

@@ -15,7 +15,7 @@ import {
 import { firstLink } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { zoned } from '../time'
-import { snip } from './audit'
+import { called } from './audit'
 import { remind } from './by-hand'
 import * as channels from './channels'
 import {
@@ -265,7 +265,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
         if (!note) return
         // Said at once: however the rest goes, this needs a look there.
         if (!left?.includes(note)) left = left ? `${left} ${note}` : line(note)
-        inst.audit.add(null, 'post.incomplete', `${line(note)} Post: “${snip(post.text)}”`, postId)
+        inst.audit.add(null, 'post.incomplete', `${line(note)} Post: ${called(inst, post)}`, postId)
         notify(inst, {
           title: 'A post went out incomplete',
           body: left,
@@ -296,7 +296,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
         accountId: tg.publishedAt ? tg.accountId : r.accountId,
       })
       if (sent) channels.worked(inst, id)
-      if (p.byHand) remind(inst, post, id)
+      if (p.byHand) remind(inst, { id: postId, text: tg.textOverride ?? post.text }, id)
     } catch (e) {
       let msg = said(e, ctx.log)
       // No answer to a create request: it may have gone through. A platform that can look it up

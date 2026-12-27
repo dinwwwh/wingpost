@@ -4,7 +4,7 @@ import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { WILL_NOT } from '../platforms/types'
 import { posts } from '../schema'
-import { snip } from './audit'
+import { called } from './audit'
 import { asSaved } from './many-posts'
 import { load } from './post-list'
 import { problems } from './post-rules'
@@ -43,7 +43,7 @@ export async function lookAhead(inst: Instance, tell = true) {
     if (why && !p.failReason)
       found.push({
         id: p.id,
-        says: `“${snip(p.text)}”, due ${when(inst, p.scheduledAt!)}: ${why}`,
+        says: `${called(inst, p)}, due ${when(inst, p.scheduledAt!)}: ${why}`,
       })
   }
   const [first, ...more] = found

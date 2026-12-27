@@ -159,6 +159,22 @@ describe('problems sent to a chat', () => {
     await page.close()
   })
 
+  test('a post written only for its channels is named by those words everywhere', async () => {
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/own' })
+    await c.ok('push.changeHook', { hears: 'all' })
+    const own = { channels: ['bluesky'], text: '', overrides: { bluesky: 'Only for the sky' } }
+    const p = await c.ok('posts.save', { ...own, action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const told = await until(async () => sentTo('/own').map(words)[1])
+    expect(told).toStartWith('Published on Bluesky\nOnly for the sky\n')
+    await c.ok('posts.remove', { id: p.id })
+    const lines = async () => (await c.ok<any[]>('audit.list')).map((x) => x.summary)
+    await until(async () => (await lines())[0].includes('deleted'))
+    const about = (await lines()).filter((x) => x.includes('“Only for the sky” on Bluesky'))
+    expect(about.length).toBeGreaterThan(2)
+    expect((await lines()).filter((x) => x.includes('(no text)'))).toEqual([])
+  })
+
   test('one that cannot be reached for a while gets it later, and Settings says why', async () => {
     await c.ok('push.saveHook', { url: NTFY })
     up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {}, times: 1000 }

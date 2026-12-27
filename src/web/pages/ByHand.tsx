@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { textFor } from '../../app/platforms/count'
+import { onChannel, textFor } from '../../app/platforms/count'
 import { api, type Post, url } from '../lib'
 import { act, copy, CopyButton, Icon, toast, toastError, useOneAtATime } from '../ui'
 
@@ -26,12 +26,13 @@ export function ByHand({
   const [busy, one] = useOneAtATime()
   // Read on the first press only: a video may be large.
   const files = React.useRef<File[]>(null)
-  const [text = ''] = textFor(false, target.textOverride ?? post.text, post.thread)
+  const { thread, files: media } = onChannel(target.channelId, post, post.media)
+  const [text = ''] = textFor(false, target.textOverride ?? post.text, thread)
 
   async function share() {
     try {
       if (text) await copy(text)
-      files.current ??= await Promise.all(post.media.map(fileOf))
+      files.current ??= await Promise.all(media.map(fileOf))
       // Most apps take the files or the text, not both: the text is pasted there.
       const what = files.current.length ? { files: files.current } : { text }
       if (!navigator.canShare(what))
@@ -49,7 +50,7 @@ export function ByHand({
     <section className="nochs by-hand" aria-label={`Post this on ${name}`}>
       <h3>Post this on {name}</h3>
       <p>
-        {'share' in navigator && post.media.length > 0
+        {'share' in navigator && media.length > 0
           ? 'Share copies the text and sends the files to the app you pick. Paste the text there.'
           : 'Copy the text and take it there.'}
       </p>
@@ -70,10 +71,10 @@ export function ByHand({
           </button>
         )}
         {text && <CopyButton text={text} className="btn sm" />}
-        {post.media.map((m, i) => (
+        {media.map((m, i) => (
           <a key={m.id} className="btn sm" href={url(m.path)} download={m.name}>
             <Icon n="download" /> Save {m.kind === 'video' ? 'video' : 'photo'}
-            {post.media.length > 1 && ` ${i + 1}`}
+            {media.length > 1 && ` ${i + 1}`}
           </a>
         ))}
         {canWrite && (

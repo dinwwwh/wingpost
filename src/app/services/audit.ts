@@ -1,7 +1,10 @@
+import { eq } from 'drizzle-orm'
+
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { cut } from '../platforms/count'
 import { unquoted } from '../quotes'
+import { type posts, postTargets } from '../schema'
 import { namesOf } from './channels'
 import type { PostDTO } from './post-list'
 import { tz } from './settings'
@@ -13,6 +16,26 @@ export const snip = (t: string) => {
   // Whole characters: an emoji is never cut in half.
   return s === cut(s, 60) ? s || '(no text)' : cut(s, 57) + '…'
 }
+/** What a post says: its own words, else those of a channel that has others, else of its thread. */
+export function wordsOf(
+  inst: Instance,
+  p: Pick<typeof posts.$inferSelect, 'id' | 'text' | 'thread' | 'story'> &
+    Partial<Pick<PostDTO, 'overrides'>>,
+) {
+  const own = () =>
+    p.overrides
+      ? Object.values(p.overrides)
+      : inst.db
+          .select({ text: postTargets.textOverride })
+          .from(postTargets)
+          .where(eq(postTargets.postId, p.id))
+          .all()
+          .map((t) => t.text)
+  const text = [p.text, ...(p.text.trim() ? [] : own()), ...p.thread].find((t) => t?.trim())
+  return unquoted(text ?? (p.story ? 'Story' : ''))
+}
+/** A post by its first words, as notices and the activity log name it. */
+export const called = (...a: Parameters<typeof wordsOf>) => `“${snip(wordsOf(...a))}”`
 /** In the workspace's time zone, as the app shows times: "Nov 29, 2026, 9:00 AM (Asia/Saigon)". */
 function when(inst: Instance, d: Date | null) {
   if (!d) return 'no time'
@@ -40,7 +63,7 @@ export function auditPost(
   const left = p.targets.filter((t) => t.status !== 'published').map((t) => t.channelId)
   const all =
     action === 'post.published' || /^post\.(seen|delete|takedown|share|unshare)/.test(action)
-  const what = `“${snip(p.text || (p.story ? 'Story' : ''))}”${on(inst, all || !left.length ? p.channels : left)}`
+  const what = `${called(inst, p)}${on(inst, all || !left.length ? p.channels : left)}`
   const verbs: Record<string, string> = {
     'post.draft': `Saved a draft: ${what}`,
     'post.schedule': `Scheduled ${what} for ${when(inst, p.scheduledAt)}`,

@@ -1,4 +1,4 @@
-import { and, asc, eq, ne } from 'drizzle-orm'
+import { and, asc, eq, ne, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
@@ -6,7 +6,7 @@ import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { cut } from '../platforms/count'
 import { channels as channelTable, posts, postTargets } from '../schema'
-import { snip } from './audit'
+import { called, snip } from './audit'
 import * as channels from './channels'
 import { notify } from './push'
 
@@ -56,7 +56,7 @@ export function waiting(inst: Instance) {
     .select({
       id: posts.id,
       channelId: postTargets.channelId,
-      text: posts.text,
+      text: sql<string>`coalesce(${postTargets.textOverride}, ${posts.text})`,
       name: channelTable.accountName,
     })
     .from(postTargets)
@@ -65,7 +65,6 @@ export function waiting(inst: Instance) {
     .where(and(eq(postTargets.remoteId, ''), ne(posts.status, 'deleting')))
     .orderBy(asc(postTargets.publishedAt))
     .all()
-    .map((w) => ({ ...w, text: snip(w.text) }))
 }
 
 /** The person posted it there. */
@@ -83,8 +82,8 @@ export function posted(inst: Instance, actor: Actor, id: string, channelId: stri
     .returning({ id: postTargets.postId })
     .get()
   if (!done) throw new UserError('This post does not wait for you there any more.', 'CONFLICT')
-  const post = inst.db.select({ text: posts.text }).from(posts).where(eq(posts.id, id)).get()!
+  const post = inst.db.select().from(posts).where(eq(posts.id, id)).get()!
   const name = channels.nameOf(inst, channelId)
-  inst.audit.add(actor, 'post.by-hand', `Posted “${snip(post.text)}” on ${name} by hand`, id)
+  inst.audit.add(actor, 'post.by-hand', `Posted ${called(inst, post)} on ${name} by hand`, id)
   return { ok: true }
 }

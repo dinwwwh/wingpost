@@ -3,7 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
 import { posts, postTargets } from '../schema'
-import { snip } from './audit'
+import { called } from './audit'
 import * as channels from './channels'
 import { itemName } from './lost'
 import { row } from './post-rules'
@@ -97,7 +97,7 @@ export async function lookAgain(inst: Instance, { postId, since, n }: Look) {
     title: none.length ? 'A post never went out' : 'A post is out after all',
     body: [
       ...(found.length
-        ? [`“${snip(post.text)}” is on ${new Intl.ListFormat('en').format(found.map(name))}.`]
+        ? [`${called(inst, post)} is on ${new Intl.ListFormat('en').format(found.map(name))}.`]
         : []),
       ...never.values(),
     ].join(' '),

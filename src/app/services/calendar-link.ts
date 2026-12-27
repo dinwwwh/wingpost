@@ -2,8 +2,7 @@ import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
-import { unquoted } from '../quotes'
-import { snip } from './audit'
+import { snip, wordsOf } from './audit'
 import * as channels from './channels'
 import { isSignature, signature } from './media'
 import * as postList from './post-list'
@@ -63,8 +62,8 @@ export function calendar(inst: Instance, sig: string): string | null {
       'DURATION:PT15M',
       // It takes none of the person's own time.
       'TRANSP:TRANSPARENT',
-      `SUMMARY:${plain((NOTE[p.status] ?? '') + snip(p.text))}`,
-      `DESCRIPTION:${plain(`${channels.namesOf(inst, p.channels).join(', ')}\n\n${unquoted(p.text)}`)}`,
+      `SUMMARY:${plain((NOTE[p.status] ?? '') + snip(wordsOf(inst, p)))}`,
+      `DESCRIPTION:${plain(`${channels.namesOf(inst, p.channels).join(', ')}\n\n${wordsOf(inst, p)}`)}`,
       `URL:${inst.url(`?post=${p.id}`)}`,
       'END:VEVENT',
     ]
