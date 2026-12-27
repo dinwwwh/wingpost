@@ -52,23 +52,50 @@ export async function remindAgain(inst: Instance, { postId, channelId }: Waiting
   if (post) await tell(inst, `Still to post on ${post.name}`, post, channelId)
 }
 
+const waitsOn = (id: string, channelId: string) =>
+  and(
+    eq(postTargets.postId, id),
+    eq(postTargets.channelId, channelId),
+    eq(postTargets.remoteId, ''),
+  )
+const OVER = 'This post does not wait for you there any more.'
+
 /** The person posted it there. */
 export function posted(inst: Instance, actor: Actor, id: string, channelId: string) {
   const done = inst.db
     .update(postTargets)
     .set({ remoteId: POSTED, publishedAt: inst.now() })
-    .where(
-      and(
-        eq(postTargets.postId, id),
-        eq(postTargets.channelId, channelId),
-        eq(postTargets.remoteId, ''),
-      ),
-    )
+    .where(waitsOn(id, channelId))
     .returning({ id: postTargets.postId })
     .get()
-  if (!done) throw new UserError('This post does not wait for you there any more.', 'CONFLICT')
+  if (!done) throw new UserError(OVER, 'CONFLICT')
   const post = inst.db.select().from(posts).where(eq(posts.id, id)).get()!
   const name = channels.nameOf(inst, channelId)
   inst.audit.add(actor, 'post.by-hand', `Posted ${called(inst, post)} on ${name} by hand`, id)
   return { ok: true }
+}
+
+/** The person will not post it there. With nowhere else to go, the post is a draft again. */
+export function skip(inst: Instance, actor: Actor, id: string, channelId: string) {
+  const name = channels.nameOf(inst, channelId)
+  const { post, draft } = inst.db.transaction((tx) => {
+    const post = tx.select().from(posts).where(eq(posts.id, id)).get()
+    const targets = tx.select().from(postTargets).where(eq(postTargets.postId, id)).all()
+    if (!post || !targets.some((t) => t.channelId === channelId && waits(t)))
+      throw new UserError(OVER, 'CONFLICT')
+    const draft = targets.length === 1
+    if (draft) {
+      tx.update(postTargets)
+        .set({ status: 'pending', remoteId: null, publishedAt: null, accountId: null })
+        .where(waitsOn(id, channelId))
+        .run()
+      tx.update(posts)
+        .set({ status: 'draft', scheduledAt: null, publishedAt: null, updatedAt: inst.now() })
+        .where(eq(posts.id, id))
+        .run()
+    } else tx.delete(postTargets).where(waitsOn(id, channelId)).run()
+    return { post, draft }
+  })
+  inst.audit.add(actor, 'post.by-hand', `Did not post ${called(inst, post)} on ${name}`, id)
+  return { draft }
 }

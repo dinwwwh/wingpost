@@ -283,20 +283,23 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       const res = await p.publish(ctx, parts, progress)
       // Before it counts as published: a crash in between must not lose it.
       repostLater(inst, { postId, channelId: id }, post.repost, tg.publishedAt ?? from)
-      set({
-        status: 'published',
-        sending: null,
-        remoteId: res.id,
-        remoteUrl: res.url ?? null,
-        remoteParts: done,
-        error: left ?? null,
-        retryAt: null,
-        // When its first part went out (on an earlier try, for a thread finished by Retry).
-        publishedAt: tg.publishedAt ?? from,
-        accountId: tg.publishedAt ? tg.accountId : r.accountId,
+      // Together: a crash in between must not leave a post waiting that nobody was told of.
+      inst.db.transaction(() => {
+        set({
+          status: 'published',
+          sending: null,
+          remoteId: res.id,
+          remoteUrl: res.url ?? null,
+          remoteParts: done,
+          error: left ?? null,
+          retryAt: null,
+          // When its first part went out (on an earlier try, for a thread finished by Retry).
+          publishedAt: tg.publishedAt ?? from,
+          accountId: tg.publishedAt ? tg.accountId : r.accountId,
+        })
+        if (p.byHand) remind(inst, { id: postId, text: tg.textOverride ?? post.text }, id)
       })
       if (sent) channels.worked(inst, id)
-      if (p.byHand) remind(inst, { id: postId, text: tg.textOverride ?? post.text }, id)
     } catch (e) {
       let msg = said(e, ctx.log)
       // No answer to a create request: it may have gone through. A platform that can look it up

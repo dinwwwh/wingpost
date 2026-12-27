@@ -1,18 +1,24 @@
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, errMsg, names, type Post, postAt, refresh, type State } from '../lib'
+import { api, errMsg, forYou, names, type Post, postAt, refresh, type State } from '../lib'
 import { toast } from '../ui'
 
-/** The channels a post is out on. */
+/** It waits there for the person to post it. */
+const waits = (post: Post, id: string) => forYou(post).some((t) => t.channelId === id)
+
+/** The channels a post is out on, or waits to be posted by hand. */
 const outOn = (post: Post, channels: State['channels']) =>
   channels.filter((c) =>
-    post.targets.some((t) => t.channelId === c.id && t.status === 'published' && t.remoteId),
+    post.targets.some(
+      (t) => t.channelId === c.id && t.status === 'published' && (t.remoteId || waits(post, c.id)),
+    ),
   )
 
 /** Its text can be changed there, now. */
-const editable = (post: Post, { edits, editLimit }: State['channels'][number]) =>
-  edits && (!editLimit || Date.now() - +postAt(post) < editLimit.minutes * 60_000)
+const editable = (post: Post, { id, edits, editLimit }: State['channels'][number]) =>
+  waits(post, id) ||
+  (edits && (!editLimit || Date.now() - +postAt(post) < editLimit.minutes * 60_000))
 
 /** Its text can be changed on some channel it is out on. */
 export const canReword = (post: Post, channels: State['channels']) =>
@@ -48,7 +54,7 @@ export function Reword({
   const [versions] = React.useState(() => [
     ...Map.groupBy(can, (c) => post.overrides[c.id] ?? post.text),
   ])
-  const cannot = out.filter((c) => !c.edits)
+  const cannot = out.filter((c) => !c.edits && !waits(post, c.id))
   const limits = new Set(out.flatMap((c) => c.editLimit?.rules ?? []))
   const wordsOf = ([text, cs]: (typeof versions)[number]) => words[cs[0].id] ?? text
   const [errors, setErrors] = React.useState<string[]>([])

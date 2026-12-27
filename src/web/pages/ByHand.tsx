@@ -2,7 +2,7 @@ import * as React from 'react'
 
 import { onChannel, textFor } from '../../app/platforms/count'
 import { api, type Post, url } from '../lib'
-import { act, copy, CopyButton, Icon, toast, toastError, useOneAtATime } from '../ui'
+import { act, ConfirmButton, copy, CopyButton, Icon, toast, toastError, useOneAtATime } from '../ui'
 
 const fileOf = async (m: Post['media'][number]) => {
   const r = await fetch(url(m.path))
@@ -92,6 +92,25 @@ export function ByHand({
           >
             I posted it
           </button>
+        )}
+        {canWrite && (
+          <ConfirmButton
+            className="ghost"
+            again={
+              post.targets.length > 1
+                ? `Click again to leave ${name} out`
+                : 'Click again. It goes back to Drafts.'
+            }
+            onConfirm={() =>
+              void one(() =>
+                act(api.posts.skip({ id: post.id, channel: target.channelId }), ({ draft }) =>
+                  draft ? 'The post is a draft again' : `Left out on ${name}`,
+                ),
+              )
+            }
+          >
+            Skip
+          </ConfirmButton>
         )}
       </div>
     </section>

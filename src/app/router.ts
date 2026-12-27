@@ -538,6 +538,11 @@ const appRouter = {
       .handler(({ input, context }) =>
         byHand.posted(context.inst, context.actor, input.id, input.channel),
       ),
+    skip: write
+      .input(z.object({ id: z.string(), channel: z.string() }))
+      .handler(({ input, context }) =>
+        byHand.skip(context.inst, context.actor, input.id, input.channel),
+      ),
     reword: write
       .input(rewordInput)
       .handler(({ input, context }) => reword(context.inst, context.actor, input)),

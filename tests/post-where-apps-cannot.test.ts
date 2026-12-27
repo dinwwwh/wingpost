@@ -163,6 +163,77 @@ describe('a place apps cannot post to', () => {
     await c.ok('posts.posted', { id: p.id, channel: 'reminder' })
   })
 
+  test('a mistake in it can still be corrected while it waits for you', async () => {
+    const p = await send({ channels: ['x', 'reminder'], text: 'Fersh rolls' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Edit text' }).click()
+    const box = dialog.getByRole('textbox', { name: 'New text on TikTok' })
+    expect(await box.inputValue()).toBe('Fersh rolls')
+    await box.fill('Fresh rolls')
+    await shot(page, 'by-hand-edit')
+    await dialog.getByRole('button', { name: 'Change', exact: true }).click()
+    await see(page.locator('.toast'), 'Text changed')
+    expect((await waiting())[0].text).toBe('Fresh rolls')
+    // What is out on X stays as it went out.
+    const now = await c.ok('posts.get', { id: p.id })
+    expect(now.overrides.x ?? now.text).toBe('Fersh rolls')
+    await page.close()
+
+    const { token } = await c.ok('tokens.create', { name: 'Helper', scope: 'write' })
+    const args = { id: p.id, channels: ['reminder'], text: 'Fresh rolls, until noon' }
+    const agent = mcpClient(s.base, token)
+    await agent('tools/call', { name: 'edit_published_post', arguments: args })
+    expect((await waiting())[0].text).toBe('Fresh rolls, until noon')
+    // Posted, it is yours to change there.
+    await c.ok('posts.posted', { id: p.id, channel: 'reminder' })
+    expect((await c.ok('posts.reword', { ...args, text: 'Late' })).failed[0].error).toContain(
+      'does not let Wingpost change a post',
+    )
+  })
+
+  test('you can skip it: with nowhere else to go, it is a draft again', async () => {
+    const both = await send({ channels: ['x', 'reminder'], text: 'Only on X after all' })
+    const alone = await send({ channels: ['reminder'], text: 'Not today' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'write', 'Desk')
+    const dialog = page.getByRole('dialog')
+    const skip = async (id: string, again: string) => {
+      await page.goto(`${s.base}?post=${id}`)
+      await dialog.getByRole('button', { name: 'Skip' }).click()
+      const sure = dialog.getByRole('button', { name: again })
+      await see(sure)
+      await shot(page, 'by-hand-skip')
+      await sure.click({ delay: 500 })
+    }
+    await skip(both.id, 'Click again to leave TikTok out')
+    await see(page.locator('.toast'), 'Left out on TikTok')
+    await see(dialog.locator('.ps'), 'Published')
+    expect((await c.ok('posts.get', { id: both.id })).channels).toEqual(['x'])
+
+    await skip(alone.id, 'It goes back to Drafts.')
+    await see(dialog.getByRole('heading', { name: 'Edit draft' }))
+    expect(await c.ok('posts.get', { id: alone.id })).toMatchObject({
+      status: 'draft',
+      text: 'Not today',
+      scheduledAt: null,
+      channels: ['reminder'],
+    })
+    expect(await waiting()).toEqual([])
+    const again = await c.call('posts.skip', { id: both.id, channel: 'reminder' })
+    expect(again.error?.message).toBe('This post does not wait for you there any more.')
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.by-hand' })
+    expect(log.summary).toBe('Did not post “Not today” on TikTok')
+    await page.close()
+    // Sent again, it waits again.
+    const p = await c.ok('posts.get', { id: alone.id })
+    await c.ok('posts.save', { ...p, media: [], action: 'now' })
+    await until(async () => (await waiting()).length === 1)
+    await c.ok('posts.posted', { id: alone.id, channel: 'reminder' })
+  })
+
   test('deleting it asks you to delete it there only once you posted it', async () => {
     const p = await send({ channels: ['reminder'], text: 'Never posted' })
     expect(await c.ok('posts.remove', { id: p.id })).toEqual({ ok: true, deleted: true })
@@ -248,7 +319,12 @@ describe('a place apps cannot post to', () => {
     await dialog.getByRole('button', { name: 'Delete' }).click()
     await see(dialog.getByRole('button', { name: 'Click again to delete' }))
     await shot(page, 'by-hand-failed')
+    await dialog.getByRole('button', { name: 'Stop trying' }).click()
+    await see(page.locator('.toast'), 'Marked as published')
     await page.close()
+    const after = await c.ok('posts.get', { id: p.id })
+    expect(after).toMatchObject({ status: 'published', channels: ['reminder'] })
+    expect((await waiting()).length).toBe(1)
     await c.ok('posts.posted', { id: p.id, channel: 'reminder' })
   })
 
