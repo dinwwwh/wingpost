@@ -263,6 +263,7 @@ export const metrics = sqliteTable(
     likes: integer().notNull().default(0),
     reposts: integer().notNull().default(0),
     replies: integer().notNull().default(0),
+    saves: integer().notNull().default(0),
     clicks: integer().notNull().default(0),
     fetchedAt: integer({ mode: 'timestamp_ms' }).notNull(),
   },

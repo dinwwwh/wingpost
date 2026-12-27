@@ -239,6 +239,14 @@ const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').re
  */
 const fullText = (t: any): string => unescape((t.note_tweet ?? t.note_post)?.text ?? t.text)
 
+/** The same with its short links as they were written. The one X adds for photos and videos goes. */
+function asWritten(t: any) {
+  let text = fullText(t)
+  for (const l of [...(t.entities?.urls ?? []), ...(t.note_tweet?.entities?.urls ?? [])])
+    text = text.replaceAll(l.url, l.media_key ? '' : (l.expanded_url ?? l.url))
+  return text.trim()
+}
+
 /** What a file is, by its key: 3_ is a photo, 16_ a GIF and the rest are videos. */
 const fileOf = (key: string): ReplyFile => ({
   kind: key.startsWith('3_') ? 'photo' : key.startsWith('16_') ? 'gif' : 'video',
@@ -511,7 +519,7 @@ export const x: Platform = {
 
   async fetchReplies(ctx, since) {
     const uid = tokenOf(ctx).userId ?? (await this.test(ctx)).id
-    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=author_id,created_at,conversation_id,note_tweet,attachments&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
+    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=author_id,created_at,conversation_id,note_tweet,entities,attachments&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
     const out: RemoteReply[] = []
     // X bills each person's name ($0.010 in December 2026, ten times the reply itself), so names are
     // kept, and only people not seen before are asked for.
@@ -544,7 +552,7 @@ export const x: Platform = {
           postRemoteId: t.conversation_id,
           authorName: u?.name ?? 'Someone',
           authorHandle: u?.username ? '@' + u.username : undefined,
-          text: fullText(t),
+          text: asWritten(t),
           createdAt: new Date(t.created_at),
           replyRef: t.id,
           url: `https://x.com/i/status/${t.id}`,
@@ -599,15 +607,11 @@ export const x: Platform = {
     return data.map((t: any) => {
       // A photo's key begins with 3, a film's with 7 or 13, a GIF's with 16.
       const keys: string[] = t.attachments?.media_keys ?? []
-      let text = fullText(t)
-      // Short links as they were written. The one X adds for photos and videos goes.
-      for (const l of [...(t.entities?.urls ?? []), ...(t.note_tweet?.entities?.urls ?? [])])
-        text = text.replaceAll(l.url, l.media_key ? '' : (l.expanded_url ?? l.url))
       return {
         id: t.id,
         url: `https://x.com/${username ?? 'i'}/status/${t.id}`,
         at: new Date(t.created_at),
-        text: text.trim(),
+        text: asWritten(t),
         files:
           keys.length === 0
             ? undefined
@@ -630,6 +634,7 @@ export const x: Platform = {
           likes: m.like_count ?? 0,
           reposts: (m.retweet_count ?? m.repost_count ?? 0) + (m.quote_count ?? 0),
           replies: m.reply_count ?? 0,
+          saves: m.bookmark_count ?? 0,
           clicks: 0,
         }
       }

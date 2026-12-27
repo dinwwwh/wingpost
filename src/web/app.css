@@ -1838,6 +1838,10 @@ select.input:disabled {
 .like-on svg {
   fill: currentColor;
 }
+/* On the accent colour of your own replies too. */
+.bubble a {
+  color: inherit;
+}
 /* Relative: the words in it for screen readers would else make the page longer than its lists. */
 a.like {
   position: relative;

@@ -219,6 +219,8 @@ export type Metrics = {
   likes: number
   reposts: number
   replies: number
+  /** People who kept it to look at again: a save on Instagram, a bookmark on X and Bluesky. */
+  saves?: number
   clicks?: number
 }
 

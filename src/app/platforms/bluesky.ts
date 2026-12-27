@@ -943,6 +943,7 @@ export const bluesky: Platform = {
           likes: p.likeCount ?? 0,
           reposts: (p.repostCount ?? 0) + (p.quoteCount ?? 0),
           replies: p.replyCount ?? 0,
+          saves: p.bookmarkCount ?? 0,
           clicks: 0,
         }
     }

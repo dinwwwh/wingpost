@@ -141,25 +141,25 @@ describe('photos in replies', () => {
       permalink: `https://www.threads.com/@${id}`,
       ...more,
     })
-    const video = { media_type: 'VIDEO', media_url: 'https://files.example/film.mp4' }
     up.state.thReplies[await out('threads')] = [
       reply('tom', { media_type: 'TEXT_POST' }),
       reply('tia', {
         media_type: 'CAROUSEL_ALBUM',
-        children: {
-          data: [
-            { media_type: 'IMAGE', media_url: picture },
-            { ...video, thumbnail_url: picture },
-          ],
-        },
+        media_url: picture,
+        children: { data: [{ id: '1' }, { id: '2' }] },
       }),
+      reply('ted', { media_type: 'VIDEO', media_url: 'no', thumbnail_url: picture }),
     ]
     const tia = (await from('tia')).messages[0]
     expect(tia).toMatchObject({
       url: 'https://www.threads.com/@tia',
-      files: [{ kind: 'photo' }, { kind: 'video' }],
+      files: [
+        { kind: 'photo', shown: true },
+        { kind: 'photo', shown: false },
+      ],
     })
-    expect(await seen(tia.id, 1)).toBe(200)
+    expect(await seen(tia.id, 0)).toBe(200)
+    expect((await from('ted')).messages[0].files).toMatchObject([{ kind: 'video', shown: true }])
     expect((await from('tom')).messages[0].files).toEqual([])
 
     await connectMastodon(c)
@@ -193,7 +193,13 @@ describe('photos in replies', () => {
     up.state.xMentions = [
       {
         id: '900',
-        text: 'Look',
+        text: 'Look, like https://t.co/a https://t.co/b',
+        entities: {
+          urls: [
+            { url: 'https://t.co/a', expanded_url: 'https://example.com/kites?n=1' },
+            { url: 'https://t.co/b', expanded_url: 'https://x.com/x', media_key: '3_1' },
+          ],
+        },
         author_id: '7',
         conversation_id: '1',
         created_at: now(),
@@ -201,6 +207,8 @@ describe('photos in replies', () => {
       },
     ]
     expect((await from('Xavier')).messages[0]).toMatchObject({
+      // The short links as they were written, without the one to the files.
+      text: 'Look, like https://example.com/kites?n=1',
       url: 'https://x.com/i/status/900',
       files: ['photo', 'video', 'gif'].map((kind) => ({ kind, shown: false })),
     })
@@ -241,6 +249,9 @@ describe('photos in replies', () => {
       await shot(page, 'reply-gone')
       await open('Xavier')
       await see(page.locator('.msg-files'), 'GIF')
+      const link = page.locator('.bubble').getByRole('link')
+      expect(await link.innerText()).toBe('https://example.com/kites?n=1')
+      expect(await link.getAttribute('href')).toBe('https://example.com/kites?n=1')
       await shot(page, 'reply-x')
     },
     T,

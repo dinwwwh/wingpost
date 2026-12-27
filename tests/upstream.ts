@@ -211,6 +211,7 @@ export function startUpstream() {
     // Mastodon (server social.example, sign-in code good-code; work-code is a second account)
     mastoApp: undefined as any, // the app last made there
     followers: 1200, // of every account
+    saves: 0, // of every post, where the platform counts them
     people: ['Ana', 'Anatole'], // found by any words
     mastoScopes: undefined as string[] | undefined, // what the token has; the server says nothing if unset
     mastoNotifications: [] as any[], // newest first
@@ -650,7 +651,13 @@ export function startUpstream() {
         return json({
           posts: u.searchParams.getAll('uris').map((uri) => {
             const { indexedAt, editedAt } = records.get(uri.split('/').pop()!) ?? {}
-            const counts = { likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 }
+            const counts = {
+              likeCount: 7,
+              repostCount: 2,
+              quoteCount: 1,
+              replyCount: 3,
+              bookmarkCount: state.saves,
+            }
             const viewer = { embeddingDisabled: uri.endsWith('/noquotes') }
             return { uri, cid: 'cidofit', ...counts, indexedAt, editedAt, viewer }
           }),
@@ -737,6 +744,7 @@ export function startUpstream() {
             retweet_count: 2,
             quote_count: 0,
             reply_count: 1,
+            bookmark_count: state.saves,
           },
         }
         // Newest first, in pages, only what was asked for.
@@ -1008,7 +1016,13 @@ export function startUpstream() {
         const igFb = p.match(/\/(igm\d+|c\d+)\/(comments|replies|insights)$/)
         if (igFb?.[2] === 'insights')
           return json({
-            data: Object.entries({ views: 500, likes: 20, comments: 4, shares: 1 })
+            data: Object.entries({
+              views: 500,
+              likes: 20,
+              comments: 4,
+              shares: 1,
+              saved: state.saves,
+            })
               .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
               .map(([name, value]) => ({ name, values: [{ value }] })),
           })
@@ -1580,7 +1594,13 @@ export function startUpstream() {
         const ins = p.match(/^\/v26\.0\/(\w+)\/insights$/)
         if (ins)
           return json({
-            data: Object.entries({ views: 300, likes: 12, comments: 3, shares: 2 })
+            data: Object.entries({
+              views: 300,
+              likes: 12,
+              comments: 3,
+              shares: 2,
+              saved: state.saves,
+            })
               .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
               .map(([name, value]) => ({ name, values: [{ value }] })),
           })

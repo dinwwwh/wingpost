@@ -53,6 +53,7 @@ import labels from './drizzle/0049_labels.sql' with { type: 'text' }
 import outside from './drizzle/0050_outside.sql' with { type: 'text' }
 import hidden from './drizzle/0051_hidden.sql' with { type: 'text' }
 import replyFiles from './drizzle/0052_reply_files.sql' with { type: 'text' }
+import saves from './drizzle/0053_saves.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -108,4 +109,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0050_outside', up: outside },
   { id: 'app:0051_hidden', up: hidden },
   { id: 'app:0052_reply_files', up: replyFiles },
+  { id: 'app:0053_saves', up: saves },
 ]

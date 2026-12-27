@@ -199,6 +199,7 @@ export async function ofPost(inst: Instance, id: string) {
       likes: metrics.likes,
       reposts: metrics.reposts,
       replies: metrics.replies,
+      saves: metrics.saves,
       clicks: metrics.clicks,
     })
     .from(postTargets)
@@ -288,6 +289,7 @@ export async function report(
       likes: n(metrics.likes),
       reposts: n(metrics.reposts),
       replies: n(metrics.replies),
+      saves: n(metrics.saves),
       clicks: n(metrics.clicks),
       fetchedAt: metrics.fetchedAt,
     })
@@ -317,7 +319,7 @@ export async function report(
   type Row = (typeof all)[number]
   const cur = all.filter((r) => r.publishedAt >= from)
   const prev = all.filter((r) => r.publishedAt < from)
-  const eng = (r: Row) => r.likes + r.reposts + r.replies + r.clicks
+  const eng = (r: Row) => r.likes + r.reposts + r.replies + r.saves + r.clicks
   const sum = (rs: Row[], f: (r: Row) => number) => rs.reduce((a, r) => a + f(r), 0)
   const kpi = (rs: Row[]) => {
     const impressions = sum(rs, (r) => r.impressions)
@@ -404,6 +406,7 @@ export async function report(
     likes: sum(rs, (r) => r.likes),
     reposts: sum(rs, (r) => r.reposts),
     replies: sum(rs, (r) => r.replies),
+    saves: sum(rs, (r) => r.saves),
     clicks: sum(rs, (r) => r.clicks),
   })
   const told = (r: Row) => ({

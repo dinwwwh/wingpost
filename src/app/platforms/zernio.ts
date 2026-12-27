@@ -810,6 +810,7 @@ function through(
               likes: m.likes ?? 0,
               reposts: m.reposts ?? m.shares ?? 0,
               replies: m.comments ?? 0,
+              saves: m.saves ?? 0,
               clicks: m.clicks ?? 0,
             }
           }

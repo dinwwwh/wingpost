@@ -563,13 +563,14 @@ export function instagramPosting(meta: MetaApi) {
     metrics: (ctx, ids) =>
       metricsOf(ctx, 'instagram', ids, async (id) => {
         const n = insights(
-          await api(ctx, `${id}/insights`, { metric: 'views,likes,comments,shares' }),
+          await api(ctx, `${id}/insights`, { metric: 'views,likes,comments,shares,saved' }),
         )
         return {
           impressions: n('views'),
           likes: n('likes'),
           reposts: n('shares'),
           replies: n('comments'),
+          saves: n('saved'),
           clicks: 0,
         }
       }),

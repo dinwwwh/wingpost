@@ -4695,10 +4695,11 @@ describe('channels through Zernio', () => {
       likes: 9,
       comments: 2,
       shares: 1,
+      saves: 3,
       clicks: 4,
     }
     const r = await c.ok('analytics.report', { days: 7 })
-    expect(r.kpis.current.impressions).toBe(120)
+    expect(r.kpis.current).toMatchObject({ impressions: 120, engagements: 19 })
     expect(r.byChannel[0]).toMatchObject({ id: 'zernio-linkedin', impressions: 120 })
     // Asked by the network's own post id.
     expect(up.find((x) => x.path === '/v2/metrics/posts')[0].query).toEqual({

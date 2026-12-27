@@ -139,13 +139,11 @@ async function container(
 /** The photos and videos in a reply. */
 function filesOf(c: any): ReplyFile[] {
   if (c.gif_url) return [{ kind: 'gif', picture: c.gif_url }]
-  return (c.children?.data ?? [c]).flatMap((m: any): ReplyFile[] =>
-    m.media_type === 'IMAGE'
-      ? [{ kind: 'photo', picture: m.media_url }]
-      : m.media_type === 'VIDEO'
-        ? [{ kind: 'video', picture: m.thumbnail_url }]
-        : [],
-  )
+  if (c.media_type === 'IMAGE') return [{ kind: 'photo', picture: c.media_url }]
+  if (c.media_type === 'VIDEO') return [{ kind: 'video', picture: c.thumbnail_url }]
+  // Of a carousel's files only the first one's address comes, and the ids of all.
+  const all: unknown[] = c.media_type === 'CAROUSEL_ALBUM' ? (c.children?.data ?? [c]) : []
+  return all.map((_, i) => ({ kind: 'photo', picture: i ? undefined : c.media_url }))
 }
 
 /** Publishes a container: a post, or a reply. */
@@ -349,7 +347,7 @@ export const threads: Platform = {
         `${post.id}/conversation`,
         {
           fields:
-            'id,text,username,timestamp,hide_status,permalink,media_type,media_url,thumbnail_url,gif_url,children{media_type,media_url,thumbnail_url}',
+            'id,text,username,timestamp,hide_status,permalink,media_type,media_url,thumbnail_url,gif_url,children',
         },
         since,
       )

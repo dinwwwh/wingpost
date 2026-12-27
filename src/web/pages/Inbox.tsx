@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 
+import { LINK_RE } from '../../app/platforms/count'
 import { useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -55,6 +56,27 @@ function ReplyFile({ src, f }: { src: string; f: Message['files'][number] }) {
         </span>
       )}
     </>
+  )
+}
+
+/** What someone wrote, with its links to press. */
+function Said({ text }: { text: string }) {
+  const out: React.ReactNode[] = []
+  let last = 0
+  for (const m of text.matchAll(LINK_RE)) {
+    out.push(
+      text.slice(last, m.index),
+      <a key={m.index} href={m[0]} target="_blank" rel="noreferrer">
+        {m[0]}
+      </a>,
+    )
+    last = m.index + m[0].length
+  }
+  return (
+    <div className="bubble">
+      {out}
+      {text.slice(last)}
+    </div>
   )
 }
 
@@ -480,7 +502,7 @@ export function Inbox() {
                   >
                     <span className="av">{initial(m.author)}</span>
                     <div>
-                      {m.text && <div className="bubble">{m.text}</div>}
+                      {m.text && <Said text={m.text} />}
                       {m.files.length > 0 && <Files m={m} />}
                       <div className="mtime">
                         {m.mine ? 'You' : m.author} · {when(m.at, tz)}
