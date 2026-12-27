@@ -104,6 +104,13 @@ test('Quote starts a post that links to yours on each channel, and leaves the li
   const sent = up.find((r) => r.path === '/2/tweets' && r.method === 'POST').at(-1)
   expect(JSON.stringify(sent?.body)).toContain(link('x'))
   expect(JSON.stringify(up.find(() => true))).not.toContain(`post=${first.id}`)
+  // One with words of its own on each channel is named by those.
+  const own = { channels: ['x'], text: '', overrides: { x: 'Only written for X' } }
+  const { id } = await c.ok('posts.save', { ...own, scheduledAt: inDays(4), action: 'schedule' })
+  await page.goto(`${s.base}?post=${id}`)
+  await page.getByRole('button', { name: 'Quote', exact: true }).click()
+  await see(page.locator('.cm'), 'its own link to your post “Only written for X”.')
+  await c.ok('posts.remove', { id })
   await page.context().close()
   expect(errors).toEqual([])
 })

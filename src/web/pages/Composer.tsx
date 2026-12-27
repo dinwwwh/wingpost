@@ -30,6 +30,7 @@ import {
   PDF_TYPE,
   PHOTO_TYPES,
   type Post,
+  postText,
   refresh,
   type Repeat,
   REPEATS,
@@ -1082,7 +1083,7 @@ function Editor({
             )}
             {quoted && (
               <p className="muted small">
-                Each channel gets its own link to your post “{cut(quoted.text, 40)}”.
+                Each channel gets its own link to your post “{cut(postText(quoted), 40)}”.
                 {unlinked.length > 0 &&
                   ` It is not on ${names(unlinked)}, so the link is left out there.`}
               </p>
