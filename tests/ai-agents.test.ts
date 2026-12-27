@@ -458,8 +458,7 @@ describe('AI agents over MCP', () => {
       status: 'scheduled',
       scheduled_at: at.toISOString(),
     })
-    // schedule_post and publish_now send drafts and failed posts only: a scheduled post changes
-    // through update_post, so switching that tool off keeps it as it is.
+    // A scheduled post changes only through update_post, so switching that tool off keeps it as it is.
     for (const tool of ['schedule_post', 'publish_now']) {
       const again = await call(writer, tool, { id, text: 'Rewritten' })
       expect(again.content[0].text).toBe(
@@ -949,6 +948,46 @@ test('an agent is told what stops its draft from going out, so it can correct it
   const { id, updated_at } = made
   const shorter = await call(writer, 'update_post', { id, updated_at, text: 'Fresh bread.' })
   expect(shorter.structuredContent.notes).toBeUndefined()
+  await c.ok('posts.remove', { id })
+})
+
+test('an agent asked to publish a scheduled post now does so, and the numbers it reads leave out empty days', async () => {
+  const writer = await agent('write', 'Early bird')
+  const planned = await call(writer, 'schedule_post', {
+    channels: ['bluesky'],
+    text: 'Out sooner than planned',
+    at: new Date(Date.now() + 3 * 86400_000),
+  })
+  const { id } = planned.structuredContent
+  const now = await call(writer, 'publish_now', { id })
+  expect(now.isError).toBeFalsy()
+  expect(await waitForPost(c, id, 'published')).toMatchObject({ text: 'Out sooner than planned' })
+  const again = await call(writer, 'publish_now', { id })
+  expect(again.content[0].text).toBe('This post is published: it cannot be sent again.')
+
+  const { days } = (await call(writer, 'get_analytics', { days: 30 })).structuredContent
+  expect(days.length).toBeLessThan(5)
+  expect(days.filter((d: any) => !d.impressions && !d.engagements)).toEqual([])
+})
+
+test('an agent asked to hold a scheduled post back makes it a draft again', async () => {
+  const writer = await agent('write', 'Careful')
+  const planned = await call(writer, 'schedule_post', {
+    channels: ['bluesky'],
+    text: 'Not yet',
+    at: new Date(Date.now() + 86400_000),
+  })
+  const { id } = planned.structuredContent
+  const held = await call(writer, 'update_post', { id, at: null })
+  expect(held.structuredContent).toMatchObject({ text: 'Not yet', status: 'draft' })
+  expect(held.structuredContent.scheduled_at).toBeUndefined()
+  expect(await c.ok('posts.get', { id })).toMatchObject({ status: 'draft', scheduledAt: null })
+  // Draft access still leaves scheduled posts alone.
+  const other = await call(writer, 'schedule_post', { id, at: new Date(Date.now() + 86400_000) })
+  expect(other.structuredContent.status).toBe('scheduled')
+  const drafter = await agent('draft', 'Drafter')
+  const denied = await call(drafter, 'update_post', { id, at: null })
+  expect(denied.content[0].text).toBe('Draft access can only change drafts.')
   await c.ok('posts.remove', { id })
 })
 

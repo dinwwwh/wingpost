@@ -6,7 +6,7 @@ import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
 import { MAX_ALT, MAX_THREAD } from '../platforms/count'
-import { addDays, fromZoned, isDate, isTime } from '../time'
+import { addDays, fromZoned, isDate, isTime, slotText } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
 import { deadLink } from './dead-link'
@@ -22,6 +22,7 @@ import * as rules from './post-rules'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
 import { queuePaused, tz } from './settings'
+import { timesFor } from './slots'
 import { votes } from './votes'
 
 export type Tool = {
@@ -395,15 +396,21 @@ const waits = <T extends { status: string }>(inst: Instance, r: T) =>
 const send = async (inst: Instance, actor: Actor, input: rules.SaveInput) =>
   waits(inst, await save(inst, actor, input))
 
-/** A post schedule_post or publish_now sends by its id: a draft or a failed one, as they say. */
+/**
+ * A post schedule_post or publish_now sends by its id: a draft or a failed one, as they say. With
+ * `now` also a scheduled one, as it is: only update_post, which may be off, changes that.
+ */
 function toSend(
   inst: Instance,
   actor: Actor,
   id: string,
   a: Partial<PostArgs>,
   since: string | undefined,
+  now = false,
 ) {
   const e = edited(inst, actor, id, a, since)
+  if (now && e.cur.status === 'scheduled' && Object.values(a).every((v) => v === undefined))
+    return e
   if (e.cur.status !== 'draft' && e.cur.status !== 'failed')
     throw new UserError(
       e.cur.status === 'scheduled'
@@ -501,6 +508,8 @@ const ALL: Tool[] = [
         last_error: c.lastError,
         account: c.account,
         limit: c.limit,
+        /** When the person posts there: a draft for a day goes best at one of them. */
+        posting_times: timesFor(inst, [c.id]).map(slotText),
         ...filled({
           threads: c.threads,
           comment_limit: c.commentLimit,
@@ -675,10 +684,16 @@ const ALL: Tool[] = [
     desc: 'Publish a post right away',
     scope: 'write',
     hints: { openWorld: true },
-    input: postInput.partial().extend({ id: postId, updated_at: updatedAtInput, key: keyInput }),
+    input: postInput.partial().extend({
+      id: postId.describe(
+        'Post id from list_posts: sends this draft, scheduled or failed post instead of a new one. A scheduled one goes as it is',
+      ),
+      updated_at: updatedAtInput,
+      key: keyInput,
+    }),
     run: (inst, { id, updated_at, key, ...a }, actor) => {
       if (id) {
-        const { next, more } = toSend(inst, actor, id, a, updated_at)
+        const { next, more } = toSend(inst, actor, id, a, updated_at, true)
         return send(inst, actor, toSave(next, 'now', more))
       }
       return send(inst, actor, toSave(newPost(a), 'now', { key: saveKey(actor, key) }))
@@ -731,14 +746,15 @@ const ALL: Tool[] = [
     input: postInput.partial().extend({
       id: z.string().describe('Post id from list_posts'),
       at: isoAt
+        .nullable()
         .optional()
         .describe(
-          "A new time for the post: ISO 8601, in the workspace's time zone unless it has Z or an offset like +07:00. A failed post given a time is tried again then",
+          "A new time for the post: ISO 8601, in the workspace's time zone unless it has Z or an offset like +07:00. A failed post given a time is tried again then. null takes the time off: a scheduled post is a draft again and does not go out",
         ),
       updated_at: updatedAtInput,
     }),
     run: async (inst, { id, at, updated_at, ...a }, actor) => {
-      if (!at && Object.values(a).every((v) => v === undefined))
+      if (at === undefined && Object.values(a).every((v) => v === undefined))
         throw new UserError('Nothing to change. Name what to change, or a new time with at.')
       // An edit keeps what it does not name, and the post's status and time.
       const { cur, next, more } = edited(inst, actor, id, a, updated_at)
@@ -747,7 +763,7 @@ const ALL: Tool[] = [
           'This post is out already. Change its text with edit_published_post.',
           'CONFLICT',
         )
-      if (cur.status === 'failed' && !at)
+      if (cur.status === 'failed' && at === undefined)
         throw new UserError(
           'This post failed. Give it a new time with at, or send it with publish_now and its id.',
         )
@@ -761,8 +777,8 @@ const ALL: Tool[] = [
         await posts.findLost(inst, id)
         return waits(inst, slim(posts.move(inst, actor, id, same ? cur.scheduledAt! : to)))
       }
-      const action = cur.status === 'draft' ? 'draft' : 'schedule'
-      const scheduledAt = timeIn(inst, at) ?? cur.scheduledAt
+      const action = at === null || cur.status === 'draft' ? 'draft' : 'schedule'
+      const scheduledAt = at === null ? null : (timeIn(inst, at) ?? cur.scheduledAt)
       return send(inst, actor, toSave(next, action, { ...more, scheduledAt }))
     },
   },
@@ -918,8 +934,12 @@ const ALL: Tool[] = [
       if (a.post_id) return analytics.ofPost(inst, a.post_id)
       if (a.channel) channels.row(inst, a.channel) // an unknown id says so, not all zeros
       const r = await analytics.report(inst, { days: a.days ?? 30, channel: a.channel })
-      // Every day's count is only for drawing.
-      return { ...r, followers: r.followers.map(({ days: _, ...f }) => f) }
+      return {
+        ...r,
+        // A day without a post is a row of zeros: only a chart needs it.
+        days: r.days.filter((d) => d.impressions || d.engagements),
+        followers: r.followers.map(({ days: _, ...f }) => f),
+      }
     },
   },
   {

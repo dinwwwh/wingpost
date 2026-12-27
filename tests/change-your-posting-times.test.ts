@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track } from './browser'
-import { connectAll, signIn, until } from './harness'
+import { connectAll, mcpClient, signIn, until } from './harness'
 
 openBrowser()
 
@@ -140,6 +140,16 @@ test('a posting time can be on some days only: 9:00 on weekdays, 11:00 at the we
     return x.postingTimes.join() === '09:00 12345,11:00 67'
   })
   await shot(p, 'times-on-days')
+  // An assistant planning your week knows them too.
+  const { token } = await c.ok('tokens.create', { name: 'Planner', scope: 'draft' })
+  const seen = await mcpClient(s.base, token)('tools/call', {
+    name: 'list_channels',
+    arguments: {},
+  })
+  const times = seen.body.result.structuredContent.items.map((x: any) => [x.id, x.posting_times])
+  expect(times).toContainEqual(['x', ['09:00 (Mon–Fri)', '11:00 (Sat, Sun)']])
+  // One without its own has the usual one.
+  expect(times).toContainEqual(['bluesky', ['09:00']])
 
   // Add to queue: nine posts are more than a week.
   const got: string[] = []
