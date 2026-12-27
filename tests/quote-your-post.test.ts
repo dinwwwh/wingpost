@@ -91,6 +91,7 @@ test('Quote starts a post that links to yours on each channel, and leaves the li
   await page.goto(`${s.base}?post=${quote.id}`)
   await see(page.locator('.cm'), 'Each channel gets its own link')
   await until(async () => (await page.locator('.pv').innerText()).includes('/status/'))
+  await see(card, 'Our new shoes are out')
   await page.keyboard.press('Escape')
 
   const again = await c.ok('posts.get', { id: quote.id })

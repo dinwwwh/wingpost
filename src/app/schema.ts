@@ -89,6 +89,8 @@ export const posts = sqliteTable(
     tags: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Its one video goes out as a trial reel, where the platform has them (Instagram). */
     trial: integer({ mode: 'boolean' }).notNull().default(false),
+    /** A story shows the post's text too, where the platform can (Instagram). Else that is a note. */
+    storyText: integer({ mode: 'boolean' }).notNull().default(false),
     /** Its one video is only under Reels there, not on the profile's grid (Instagram). */
     reelsOnly: integer({ mode: 'boolean' }).notNull().default(false),
     /** Who can see it, where the platform can say so (YouTube). Null: everyone. */

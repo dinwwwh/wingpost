@@ -130,6 +130,8 @@ export const saveInput = z.object({
   trial: z.boolean().optional(),
   /** Its one video is only under Reels on Instagram, not on the profile's grid. Left out: as it was. */
   reelsOnly: z.boolean().optional(),
+  /** A story shows the post's text, where the platform can: else that is only a note. */
+  storyText: z.boolean().optional(),
   /** The song on its one video, on Instagram. Null: none. Left out: as it was. */
   music: z
     .object({
@@ -233,6 +235,7 @@ export const OPTIONS = [
   'tags',
   'trial',
   'reelsOnly',
+  'storyText',
   'visibility',
   'playlist',
   'music',
@@ -579,7 +582,9 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
           `${tooLong('The text beside the poll’s question', letters(ask.rest) - rest)} for ${name}.`,
         )
     }
-    const [t] = input.story ? [''] : textFor(p.threads, text, thread)
+    const [t] = !input.story
+      ? textFor(p.threads, text, thread)
+      : [p.storyText && input.storyText ? text : '']
     if (takes.needed && !files.length && !wordsOnly)
       out.push(`${name} needs a ${takes.maxImages ? 'photo or video' : 'video'}.`)
     else if (!blank && !input.story && !t.trim() && !each[0].length)

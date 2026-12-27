@@ -84,6 +84,12 @@ export function optionsOf(
       only: stories,
     },
     {
+      id: 'storyText',
+      name: 'Show the text on Instagram',
+      can: story && channels.some((c) => c.storyText),
+      fresh: true,
+    },
+    {
       id: 'storyToo',
       name: 'Also as a story',
       can: !story && stories.some((c) => got(c).length > 0),
@@ -302,6 +308,13 @@ export function PostOptions({
           <p className="muted small">
             Shows for 24 hours on Instagram and Facebook. Several photos or videos go out one after
             another.
+          </p>
+        )
+      case 'storyText':
+        return (
+          <p className="muted small">
+            Instagram puts the text above on each photo or video of the story. Links in it cannot be
+            pressed.
           </p>
         )
       case 'storyToo':

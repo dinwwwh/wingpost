@@ -475,6 +475,7 @@ function through(
     // The list names no files.
     filesOn: undefined,
     storyMetrics: undefined,
+    storyText: undefined,
     visibility: undefined,
     // Its pictures come with the list.
     profilePicture: undefined,

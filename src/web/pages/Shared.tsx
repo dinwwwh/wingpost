@@ -107,6 +107,7 @@ export function Shared({ link }: { link: string }) {
                   firstComment={c.firstComment ? post.firstComment : null}
                   media={files}
                   story={post.story}
+                  storyText={c.storyText && post.storyText}
                   carousel={post.carousel}
                   collaborators={c.collaborators ? post.collaborators : []}
                   tags={c.tags ? post.tags : []}

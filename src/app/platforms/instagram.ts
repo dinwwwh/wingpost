@@ -240,6 +240,8 @@ export function instagramPosting(meta: MetaApi) {
             [photo ? 'image_url' : 'video_url']: mediaLink(m, 'Instagram', photo),
             is_ai_generated: parts[i].ai ? 'true' : undefined,
             user_tags: tagged(parts[i]),
+            // Shown on the story since October 2026.
+            caption: parts[i].text || undefined,
           },
           m.name,
         )
@@ -256,7 +258,13 @@ export function instagramPosting(meta: MetaApi) {
         `${user}/stories`,
         'Instagram story',
       )
-      created(i, r.id)
+      created(
+        i,
+        r.id,
+        r.config_issue === 'CAPTION_NOT_ATTACHED'
+          ? 'Instagram left the text off the story. To have it, delete the story and post it again.'
+          : undefined,
+      )
     }
     return linkTo(ctx, done[0])
   }
@@ -317,6 +325,7 @@ export function instagramPosting(meta: MetaApi) {
     tags: true,
     trial: true,
     reelsOnly: true,
+    storyText: true,
     replyFrom: ['nobody'],
     covers: true,
     inboxEvery: 15,

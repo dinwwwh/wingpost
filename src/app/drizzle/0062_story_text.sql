@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `story_text` integer DEFAULT false NOT NULL;

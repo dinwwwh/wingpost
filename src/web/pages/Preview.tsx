@@ -67,6 +67,7 @@ export function Preview({
   firstComment,
   media,
   story,
+  storyText = false,
   carousel,
   collaborators,
   tags,
@@ -90,6 +91,8 @@ export function Preview({
   firstComment: string | null
   media: PvMedia[]
   story: boolean
+  /** The story shows the text too. */
+  storyText?: boolean
   /** Several photos go out as pages to swipe through, where the channel has that. */
   carousel: boolean
   /** The accounts invited to share it. */
@@ -162,7 +165,7 @@ export function Preview({
     poll: poll && { ...poll, ownEnd: c.poll?.ownEnd },
     video,
   }
-  if (story) return <Story p={p} tags={tags} />
+  if (story) return <Story p={p} tags={tags} text={storyText ? parts[0] : ''} />
   // The post, its thread posts, then the first comment: each layout shows them its own way.
   const all = [
     poll?.rest ?? parts[0] ?? '',
@@ -986,7 +989,7 @@ const Tags = ({ names }: { names: string[] }) =>
   ))
 
 /** A story: each photo or video whole, on a phone's screen. */
-function Story({ p, tags }: { p: Look; tags: string[] }) {
+function Story({ p, tags, text }: { p: Look; tags: string[]; text?: string }) {
   const [picked, setAt] = React.useState(0)
   const n = p.files.length
   // Files taken out meanwhile: the last one left.
@@ -1014,6 +1017,7 @@ function Story({ p, tags }: { p: Look; tags: string[] }) {
       ) : (
         <div className="small">Your photo or video appears here.</div>
       )}
+      {text?.trim() && <div className="pvs-text">{text}</div>}
     </div>
   )
 }

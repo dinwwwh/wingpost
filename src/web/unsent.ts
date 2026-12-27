@@ -36,6 +36,7 @@ export type Options = {
   tags: string | null
   trial: boolean
   reelsOnly: boolean
+  storyText: boolean
   /** Null: everyone. */
   visibility: Visibility | null
   /** Its name. Empty: not picked yet. */
@@ -140,6 +141,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   tags: withAt(usernames(o.tags ?? '')) || null,
   trial: !!o.trial,
   reelsOnly: !!o.reelsOnly,
+  storyText: !!o.storyText,
   visibility: o.visibility ?? null,
   playlist: o.playlist || null,
   music: o.music?.id ? o.music : null,

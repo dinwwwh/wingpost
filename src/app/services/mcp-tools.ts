@@ -79,7 +79,10 @@ const postInput = z.strictObject({
     ),
   first_comment: f.firstComment.describe('A comment posted under the post'),
   story: f.story.describe(
-    'True: a story, only on Instagram and Facebook (story in the options of list_channels): its photos and videos, one after another, for 24 hours (one only through Zernio). The text is then only a note, never shown',
+    'True: a story, only on Instagram and Facebook (story in the options of list_channels): its photos and videos, one after another, for 24 hours (one only through Zernio). The text is then only a note, never shown, unless instagram_story_text is true',
+  ),
+  instagram_story_text: f.storyText.describe(
+    'True: Instagram shows the text on each photo or video of a story. Only with story',
   ),
   also_story: f.storyToo.describe(
     'True: once the post is out, its first photo or video follows as a story, a post of its own, on the channels with story',
@@ -183,6 +186,7 @@ const OPTIONS = {
   instagram_tags: 'tags',
   instagram_trial_reel: 'trial',
   instagram_reels_tab_only: 'reelsOnly',
+  instagram_story_text: 'storyText',
   visibility: 'visibility',
   youtube_playlist: 'playlist',
   instagram_music: 'music',
