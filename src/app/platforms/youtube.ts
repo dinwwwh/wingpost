@@ -19,6 +19,7 @@ import {
   pollWait,
   type RemoteReply,
   REPLY_PAGES,
+  sendPiece,
   sentNothing,
   SetupError,
   signInRefused,
@@ -200,10 +201,12 @@ async function upload(ctx: PlatformCtx, video: MediaFile, about: object, last: (
       // Cut off, or a fault at Google's: it says what it has, or that the video is there.
       if ((e instanceof ApiError && e.status < 500) || tries++ > 4) throw e
       await pollWait(ctx, tries)
-      res = await send(ctx, what, to, {
-        method: 'PUT',
-        headers: { 'content-range': `bytes */${size}` },
-      })
+      res = await sendPiece(ctx, () =>
+        send(ctx, what, to, {
+          method: 'PUT',
+          headers: { 'content-range': `bytes */${size}` },
+        }),
+      )
     }
     if (res.status !== 308) return must<string>((await jsonOrThrow(res, what)).id, what)
     const next = got(res)

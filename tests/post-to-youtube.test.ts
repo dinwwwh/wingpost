@@ -12,11 +12,13 @@ import {
   sendStill,
   serverDb,
   signIn,
+  startServer,
   until,
   upload,
   uploadPng,
   waitForPost,
 } from './harness'
+import { startUpstream } from './upstream'
 
 openBrowser()
 
@@ -129,18 +131,20 @@ describe('YouTube', () => {
     const { id } = await upload(c, mp4(60, { width: 640, height: 360 }, 40_000_000), 'long.mp4')
     const before = up.state.ytVideos.length
     up.clear()
-    // The second piece is lost on its way, then the answer to the last one.
+    // The second piece is lost on its way, and the question how far it got. Then the last answer.
     up.fail['/upload/youtube/v3/videos'] = {
       method: 'PUT',
       status: 502,
       body: 'Bad gateway',
       after: 1,
+      times: 2,
     }
     await publish({ text: 'All of it', media: [{ id }] })
     const ranges = pieces().map((x) => x.headers['content-range'])
     expect(ranges).toEqual([
       'bytes 0-16777215/40000000',
       'bytes 16777216-33554431/40000000',
+      'bytes */40000000',
       'bytes */40000000',
       'bytes 16777216-33554431/40000000',
       'bytes 33554432-39999999/40000000',
@@ -331,6 +335,23 @@ describe('YouTube', () => {
     await until(async () => !at())
   })
 
+  test('its sign-in, good for an hour, is renewed by itself and kept', async () => {
+    const renewals = () => up.find((r) => r.body?.grant_type === 'refresh_token').length
+    const works = async () => expect((await c.ok('channels.test', { id: 'youtube' })).ok).toBe(true)
+    await works()
+    const before = renewals()
+    const db = serverDb(s)
+    db.run(
+      "UPDATE secrets SET value = json_set(value, '$.exp', ?) WHERE name = 'channel:youtube:token'",
+      [Date.now() + 60_000],
+    )
+    db.close()
+    await works()
+    expect(renewals()).toBe(before + 1)
+    await works()
+    expect(renewals()).toBe(before + 1)
+  })
+
   test('a sign-in Google dropped early is renewed, and one it ended says what to do', async () => {
     const no = { status: 401, body: { error: { message: 'Invalid Credentials' } } }
     up.fail['youtube/v3/channels'] = { ...no }
@@ -466,5 +487,62 @@ describe('YouTube', () => {
       'The post it quotes is not out on YouTube.',
     )
     await page.close()
+  })
+
+  test('videos you made yourself can be added to Analytics, but not a private one', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2, 'full', 'API')
+      await connectYouTube(c2)
+      const bring = async () => (await c2.ok('posts.bringIn', { channel: 'youtube' })).added
+      // Google has no list of videos for a channel without any.
+      expect(await bring()).toBe(0)
+      up2.state.ytVideos = Array.from({ length: 60 }, (_, i) => ({
+        id: `mine${i}`,
+        snippet: { title: `Loaf ${i}`, description: i ? '' : 'With seeds' },
+        status: { privacyStatus: i === 1 ? 'private' : 'public' },
+        at: new Date(Date.now() - (i + 1) * 3600_000).toISOString(),
+      }))
+      expect(await bring()).toBe(59)
+      expect(await bring()).toBe(0)
+      const texts = (await c2.ok('posts.list', { status: ['published'] })).map((p: any) => p.text)
+      expect(texts).toContain('Loaf 0\n\nWith seeds')
+      expect(texts).toContain('Loaf 59')
+      expect(texts).not.toContain('Loaf 1')
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
+  test('a video sent just before the server crashed is found on the channel, not sent again', async () => {
+    const up2 = startUpstream()
+    const a = await startServer({ upstream: up2.url })
+    const c2 = await signIn(a, 'full', 'API')
+    await connectYouTube(c2)
+    const videos = () => up2.state.ytVideos
+    up2.fail['/upload/youtube/v3/videos'] = {
+      method: 'PUT',
+      status: 0,
+      body: null,
+      lost: true,
+      hangMs: 60_000,
+    }
+    const media = [{ id: (await upload(c2, FILM, 'oven.mp4')).id }]
+    const text = 'Crust\nHow to'
+    const post = await c2.ok('posts.save', { channels: ['youtube'], text, media, action: 'now' })
+    await until(async () => videos().length > 0)
+    a.proc.kill(9)
+    await a.proc.exited
+    const b = await startServer({ upstream: up2.url, dataDir: a.dataDir })
+    try {
+      const { targets } = await waitForPost(await signIn(b, 'full', 'API'), post.id, 'published')
+      expect(targets[0].remoteId).toBe(videos()[0].id)
+      expect(videos().length).toBe(1)
+    } finally {
+      await b.stop()
+      void up2.stop()
+    }
   })
 })
