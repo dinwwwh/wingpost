@@ -284,6 +284,7 @@ const DOING: Record<string, string> = {
   listNotifications: 'replies check',
   getProfile: 'profile check',
   resolveHandle: 'mention lookup',
+  getEmbedExternalView: 'article lookup',
 }
 
 /** Deleting a record that is gone already works too. */
@@ -462,9 +463,25 @@ async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
           (e) => ctx.log('link card picture', errMsg(e)),
         )
       : undefined
+    // An article on a blog that Bluesky knows gets a fuller card: the blog's name, how long it takes
+    // to read, a way to subscribe. Bluesky checks that the page and the records name each other.
+    const associatedRefs = card.records?.length
+      ? await xrpc(ctx, 'app.bsky.embed.getEmbedExternalView', {
+          query: { url, uris: [...new Set(card.records)].slice(0, 4) },
+        }).then(
+          (r) => r.associatedRefs,
+          (e) => ctx.log('link card article', errMsg(e)),
+        )
+      : undefined
     return {
       $type: 'app.bsky.embed.external',
-      external: { uri: url, title: card.title, description: card.description, thumb },
+      external: {
+        uri: url,
+        title: card.title,
+        description: card.description,
+        thumb,
+        associatedRefs,
+      },
     }
   } catch (e) {
     ctx.log('link card', errMsg(e))

@@ -689,6 +689,14 @@ export function startUpstream() {
           cursor: from + n < state.bskyNotifications.length ? String(from + n) : undefined,
         })
       }
+      if (p.endsWith('app.bsky.embed.getEmbedExternalView')) {
+        const refs = u.searchParams.getAll('uris').map((uri) => ({ uri, cid: 'cidofit' }))
+        return json(
+          u.searchParams.get('url')!.endsWith('/letter')
+            ? { associatedRefs: refs }
+            : { unverifiedAssociatedRefs: refs },
+        )
+      }
       if (p.endsWith('app.bsky.feed.getPosts'))
         return json({
           posts: u.searchParams.getAll('uris').map((uri) => {
@@ -2519,6 +2527,12 @@ export function startUpstream() {
         if (p === '/article')
           return new Response(
             `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
+            { headers: { 'content-type': 'text/html' } },
+          )
+        // On a blog that Bluesky knows. The second names an article that is not its own.
+        if (p === '/letter' || p === '/copied-letter')
+          return new Response(
+            `<title>A letter</title><link rel="stylesheet" href="/a.css"><link rel="site.standard.publication" href="at://did:plc:blog/site.standard.publication/1"><link href='at://did:plc:blog/site.standard.document/letter' rel='site.standard.document'>`,
             { headers: { 'content-type': 'text/html' } },
           )
         if (p === '/hero')

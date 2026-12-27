@@ -256,7 +256,7 @@ describe('the calendar and the queue', () => {
     await page.goto(s.base + 'queue?filter=failed')
     await see(page.locator('.qrow'), 'Weekend one')
     await shot(page, '04b-queue-failed')
-    await page.getByRole('button', { name: 'Retry these 3' }).click()
+    await page.getByRole('button', { name: 'Retry these 3 now' }).click()
     await page.waitForTimeout(600)
     await page.getByRole('button', { name: 'Click again to publish 3 posts now' }).click()
     await see(
@@ -278,6 +278,37 @@ describe('the calendar and the queue', () => {
       why: ['X is turned off.'],
     })
     await api.ok('channels.setEnabled', { id: 'x', enabled: true })
+    await page.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+  })
+
+  test('failed posts can wait for the next free posting times instead of all going out at once', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('channels.setPostingTimes', { id: 'x', times: ['09:00'] })
+    up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'Nope' }, times: 2 }
+    const ids: string[] = []
+    // The second is out on Bluesky: only X is still to come.
+    for (const [text, ...rest] of [['Missed one'], ['Missed two', 'bluesky']]) {
+      const p = await api.ok('posts.save', { channels: ['x', ...rest], text, action: 'now' })
+      await waitForPost(api, p.id, 'failed')
+      ids.push(p.id)
+    }
+    up.clear()
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
+    await login(page, 'full', 'Tuesday')
+    await page.goto(s.base + 'queue?filter=failed')
+    await see(page.locator('.qrow'), 'Missed one')
+    await shot(page, 'retry-later')
+    await page.getByRole('button', { name: 'Retry at the next free times' }).click()
+    await see(page.locator('.toast'), '2 posts moved to the next free posting times.')
+    const all = await Promise.all(ids.map((id) => api.ok('posts.get', { id })))
+    expect(all.map((p) => p.status)).toEqual(['scheduled', 'scheduled'])
+    const [one, two] = all.map((p) => +new Date(p.scheduledAt))
+    expect(one).toBeGreaterThan(Date.now())
+    expect(two - one).toBe(86400_000)
+    expect(up.find((x) => x.path === '/2/tweets')).toEqual([])
     await page.close()
     for (const id of ids) await api.ok('posts.remove', { id })
   })

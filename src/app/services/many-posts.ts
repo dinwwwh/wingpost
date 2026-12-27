@@ -283,8 +283,20 @@ export function removeDrafts(inst: Instance, actor: Actor, ids: string[]) {
   return { deleted }
 }
 
-export async function retryAll(inst: Instance, actor: Actor, ids: string[]) {
-  const all = await Promise.allSettled(ids.map((id) => retry(inst, actor, id, false)))
+/**
+ * Tries failed posts again: now, or `later`, at the next free posting times, the oldest the soonest.
+ * One that may be out already is left. Says why some are.
+ */
+export async function retryAll(inst: Instance, actor: Actor, ids: string[], later = false) {
+  const oldest = inst.db
+    .select({ id: posts.id })
+    .from(posts)
+    .where(inArray(posts.id, ids))
+    .orderBy(asc(posts.scheduledAt))
+    .all()
+  const all = await Promise.allSettled(
+    oldest.map((p) => retry(inst, actor, p.id, { unsure: false, later })),
+  )
   const left = all.flatMap((r) => (r.status === 'rejected' ? [errMsg(r.reason)] : []))
-  return { retried: ids.length - left.length, why: [...new Set(left)] }
+  return { retried: all.length - left.length, why: [...new Set(left)] }
 }

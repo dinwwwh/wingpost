@@ -192,14 +192,16 @@ export function Queue() {
     setFilter(f)
     history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
   }
-  const retryAll = (ids: string[]) =>
-    act(api.posts.retryAll({ ids }), ({ retried, why }) =>
+  const retryAll = (ids: string[], later: boolean) =>
+    act(api.posts.retryAll({ ids, later }), ({ retried, why }) =>
       [
         !retried
           ? 'No post is tried again.'
-          : state.queuePaused
-            ? `The queue is paused: ${plural(retried, 'post')} will go out when you resume it.`
-            : `Trying ${plural(retried, 'post')} again.`,
+          : later
+            ? `${plural(retried, 'post')} moved to the next free posting times.`
+            : state.queuePaused
+              ? `The queue is paused: ${plural(retried, 'post')} will go out when you resume it.`
+              : `Trying ${plural(retried, 'post')} again.`,
         ...why,
       ].join(' '),
     )
@@ -377,10 +379,27 @@ export function Queue() {
           <ConfirmButton
             className="btn sm"
             again={`Click again to publish ${q.data!.length} posts now`}
-            onConfirm={() => void retryAll(q.data!.map((p) => p.id))}
+            onConfirm={() =>
+              void retryAll(
+                q.data!.map((p) => p.id),
+                false,
+              )
+            }
           >
-            Retry these {q.data!.length}
+            Retry these {q.data!.length} now
           </ConfirmButton>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() =>
+              void retryAll(
+                q.data!.map((p) => p.id),
+                true,
+              )
+            }
+          >
+            Retry at the next free times
+          </button>
           <span className="muted small">Once what was wrong is fixed.</span>
         </div>
       )}

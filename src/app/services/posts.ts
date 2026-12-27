@@ -612,10 +612,15 @@ export const swap = (inst: Instance, actor: Actor, id: string, other: string) =>
   })
 
 /**
- * Tries a failed post again now, for `actor`, and logs it. What may be out already is looked for
- * first: found, it is not sent twice.
+ * Tries a failed post again, for `actor`, and logs it: now, or `later`, at its next free posting time.
+ * What may be out already is looked for first: found, it is not sent twice.
  */
-export async function retry(inst: Instance, actor: Actor, id: string, unsure = true) {
+export async function retry(
+  inst: Instance,
+  actor: Actor,
+  id: string,
+  { unsure = true, later = false } = {},
+) {
   const failed = () => {
     if (must(inst, id).status !== 'failed')
       throw new UserError('Only failed posts can be retried.', 'CONFLICT')
@@ -626,6 +631,10 @@ export async function retry(inst: Instance, actor: Actor, id: string, unsure = t
   const maybeOut = and(eq(postTargets.postId, id), isNotNull(postTargets.sending))
   if (!unsure && inst.db.select().from(postTargets).where(maybeOut).get())
     throw new UserError('A post that may be out already is left: open it to check.')
+  if (later) {
+    const { channels: on, labels } = get(inst, id)
+    return move(inst, actor, id, nextSlot(inst, on, labels, inst.now(), id))
+  }
   reschedule(inst, id, inst.now())
   const p = get(inst, id)
   auditPost(inst, actor, 'post.retry', p)
