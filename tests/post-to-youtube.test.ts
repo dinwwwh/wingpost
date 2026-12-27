@@ -180,7 +180,12 @@ describe('YouTube', () => {
     expect(up.state.ytVideos[0].status.privacyStatus).toBe('private')
 
     // Once the video is there, neither changes with the post.
-    up.fail['/youtube/v3/commentThreads'] = { status: 400, body: { error: { message: 'No' } } }
+    // Sending the comment, not the Inbox reading them.
+    up.fail['/youtube/v3/commentThreads'] = {
+      method: 'POST',
+      status: 400,
+      body: { error: { message: 'No' } },
+    }
     const half = await save({ media, firstComment: 'First!' })
     await waitForPost(c, half.id, 'failed')
     const now = { id: half.id, channels: ['youtube'], text: 'Bread', media, action: 'draft' }
