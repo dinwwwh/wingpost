@@ -1,4 +1,17 @@
-import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
+import {
+  and,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
@@ -40,8 +53,8 @@ function ownedNow(inst: Instance) {
 }
 
 /**
- * Numbers are fetched only when someone looks at them (Analytics, an agent), never in the
- * background: X charges for every read. Fetches the numbers of these posts that are missing or no
+ * Numbers are fetched when someone looks at them (Analytics, an agent), and those that cost nothing
+ * once a week (week.ts): X charges for every read. Fetches the numbers of these posts that are missing or no
  * longer fresh, and returns the channels it asked.
  */
 async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<string>> {
@@ -290,8 +303,11 @@ export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90), z.liter
 
 export async function report(
   inst: Instance,
-  /** `all`: also `each`, every post on every channel (to download them). */
-  opts: { days: z.infer<typeof DAYS>; channel?: string; all?: boolean },
+  /**
+   * `all`: also `each`, every post on every channel (to download them). `free`: reads only what
+   * costs nothing (X bills each read); the rest is as last read.
+   */
+  opts: { days: z.infer<typeof DAYS>; channel?: string; all?: boolean; free?: boolean },
 ) {
   const zone = tz(inst)
   const now = inst.now()
@@ -310,9 +326,10 @@ export async function report(
         // A story is no post to compare others with.
         eq(posts.story, false),
         opts.channel ? eq(postTargets.channelId, opts.channel) : undefined,
+        opts.free ? notInArray(postTargets.channelId, channels.paidReads(inst)) : undefined,
       ),
     ),
-    fans.report(inst, first, opts.channel),
+    fans.report(inst, first, opts),
   ])
   const rows = inst.db
     .select({

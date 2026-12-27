@@ -10,9 +10,15 @@ import { tz } from './settings'
 
 /**
  * The followers of each channel that tells, and how many came or went since `first` (a date). Read
- * once a day at most, and only when someone looks: X charges for every read.
+ * once a day at most, and only when someone looks or for the weekly summary (`free`: not where a read
+ * costs money, as on X).
  */
-export async function report(inst: Instance, first: string, channel?: string) {
+export async function report(
+  inst: Instance,
+  first: string,
+  { channel, free }: { channel?: string; free?: boolean },
+) {
+  const paid = free ? channels.paidReads(inst) : []
   const day = zoned(inst.now(), tz(inst)).date
   const all = await Promise.all(
     channels.summaries(inst).map(async (c) => {
@@ -27,7 +33,7 @@ export async function report(inst: Instance, first: string, channel?: string) {
           .where(and(eq(followers.channelId, c.id), eq(followers.accountId, accountId)))
           .orderBy(asc(followers.day))
           .all()
-      if (kept().at(-1)?.day !== day && !resting(inst, c.id)) {
+      if (kept().at(-1)?.day !== day && !paid.includes(c.id) && !resting(inst, c.id)) {
         const ctx = channels.ctxFor(inst, c.id)
         const count = await p.followers(ctx).catch((e) => ctx.log('followers', errMsg(e)))
         // Not after the channel was removed or moved to another account meanwhile.
