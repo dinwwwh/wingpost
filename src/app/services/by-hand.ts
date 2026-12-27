@@ -3,6 +3,7 @@ import { and, asc, eq, ne } from 'drizzle-orm'
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { shift } from '../../core/time'
 import { cut } from '../platforms/count'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { snip } from './audit'
@@ -23,18 +24,41 @@ export function remind(inst: Instance, post: { id: string; text: string }, chann
     `“${snip(post.text)}” is due on ${name}, for you to post`,
     post.id,
   )
-  void notify(inst, {
-    title: `Time to post on ${name}`,
-    body: cut(post.text, 160) || 'Open it to share its files.',
-    url: inst.url(`?post=${post.id}`),
-    tag: `by-hand-${post.id}-${channelId}`,
+  void tell(inst, `Time to post on ${name}`, post, channelId)
+  inst.jobs.enqueue('by-hand.again', { postId: post.id, channelId } satisfies Waiting, {
+    runAt: shift(inst.now(), 3600_000),
+  })
+}
+
+const tell = (
+  inst: Instance,
+  title: string,
+  { id, text }: { id: string; text: string },
+  channelId: string,
+) =>
+  notify(inst, {
+    title,
+    body: cut(text, 160) || 'Open it to share its files.',
+    url: inst.url(`?post=${id}`),
+    tag: `by-hand-${id}-${channelId}`,
   }).catch((e) => inst.log.warn('push failed', e))
+
+export type Waiting = { postId: string; channelId: string }
+/** An hour later, once: for who missed it. */
+export async function remindAgain(inst: Instance, { postId, channelId }: Waiting) {
+  const post = waiting(inst).find((w) => w.id === postId && w.channelId === channelId)
+  if (post) await tell(inst, `Still to post on ${post.name}`, post, channelId)
 }
 
 /** The posts that wait for the person, the oldest first. */
 export function waiting(inst: Instance) {
   return inst.db
-    .select({ id: posts.id, text: posts.text, name: channelTable.accountName })
+    .select({
+      id: posts.id,
+      channelId: postTargets.channelId,
+      text: posts.text,
+      name: channelTable.accountName,
+    })
     .from(postTargets)
     .innerJoin(posts, eq(posts.id, postTargets.postId))
     .innerJoin(channelTable, eq(channelTable.id, postTargets.channelId))

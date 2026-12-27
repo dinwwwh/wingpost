@@ -4,6 +4,7 @@ import type { AppModule } from '../core/instance'
 import { appMigrations } from './migrations'
 import { cut } from './platforms/count'
 import { renewSignIns, watchDisk } from './services/background'
+import { remindAgain, type Waiting } from './services/by-hand'
 import * as feeds from './services/feeds'
 import * as inbox from './services/inbox'
 import { lookAgain } from './services/look-again'
@@ -55,6 +56,7 @@ export const wingpostApp: AppModule = {
     )
     inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
     // A slow phone service keeps no post waiting.
+    inst.jobs.handle('by-hand.again', (p: Waiting) => remindAgain(inst, p))
     inst.jobs.handle('push.again', (p: Parameters<typeof push.again>[1], job) =>
       inst.jobs.aside(job.id, push.again(inst, p)),
     )

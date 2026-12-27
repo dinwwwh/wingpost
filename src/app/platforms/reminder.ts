@@ -21,7 +21,7 @@ export const reminder: Platform = {
     },
     {
       title: 'When a post is due',
-      text: 'Tap the notification. Share copies the text and opens your phone’s share sheet with the files: pick the app, then paste the text. Once it is out, press “I posted it”.',
+      text: 'Tap the notification. Share copies the text and opens your phone’s share sheet with the files: pick the app, then paste the text. Once it is out, press “I posted it”: until then you are told once more, an hour later.',
     },
   ],
   oauth: false,
