@@ -2,7 +2,7 @@
 // Set SHOTS=<dir> to save screenshots of each screen (desktop and phone).
 import { afterAll, beforeAll } from 'bun:test'
 
-import { type Browser, chromium, type Locator, type Page } from 'playwright'
+import { type Browser, chromium, type LaunchOptions, type Locator, type Page } from 'playwright'
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import { type Server, startServer } from './harness'
@@ -74,12 +74,25 @@ export async function login(page: Page, scope: Scope, name: string) {
   await gone(page.locator('#code-in'))
 }
 
+type Workers = 'allow' | 'block'
+/**
+ * Chromium, its pages without the service worker: as that takes over a page just opened, a request
+ * can slip past `page.route`. Tests about it ask for it ('allow').
+ */
+export async function launch(serviceWorkers: Workers = 'block', options?: LaunchOptions) {
+  const b = await chromium.launch(options)
+  const [newPage, newContext] = [b.newPage.bind(b), b.newContext.bind(b)]
+  b.newPage = (o) => newPage({ serviceWorkers, ...o })
+  b.newContext = (o) => newContext({ serviceWorkers, ...o })
+  return b
+}
+
 /** Starts the server `s`, its mocked platforms `up` and Chromium for a test file, and stops them after. */
-export function openBrowser() {
+export function openBrowser(serviceWorkers?: Workers) {
   beforeAll(async () => {
     up = startUpstream()
     s = await startServer({ upstream: up.url })
-    browser = await chromium.launch()
+    browser = await launch(serviceWorkers)
   })
   afterAll(async () => {
     await browser?.close()

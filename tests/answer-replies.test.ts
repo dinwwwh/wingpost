@@ -1,13 +1,14 @@
 // The Inbox page: conversations read, found, answered and finished, on a computer and a phone.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { type Browser, chromium, devices, type Locator, type Route } from 'playwright'
+import { type Browser, devices, type Locator, type Route } from 'playwright'
 
 import { SCOPE_LABEL } from '../src/core/scopes'
 import {
   browser,
   errors,
   gone,
+  launch,
   login,
   nextLook,
   openBrowser,
@@ -948,7 +949,7 @@ describe('the Inbox screen', () => {
   let browser2: Browser
   const live: { s: Server; up: ReturnType<typeof startUpstream> }[] = []
   beforeAll(async () => {
-    browser2 = await chromium.launch()
+    browser2 = await launch()
   })
   afterAll(async () => {
     await browser2?.close()
@@ -1105,7 +1106,7 @@ describe('the Inbox on a computer', () => {
   let browser: Browser
   const live: { s: Server; up: ReturnType<typeof startUpstream> }[] = []
   beforeAll(async () => {
-    browser = await chromium.launch()
+    browser = await launch()
   })
   afterAll(async () => {
     await browser?.close()

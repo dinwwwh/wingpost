@@ -1,10 +1,22 @@
 // Setup and Settings in the browser: channels, groups, backups, access and activity.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { type Browser, chromium, devices, type Page } from 'playwright'
+import { type Browser, devices, type Page } from 'playwright'
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
-import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  launch,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  track,
+  up,
+} from './browser'
 import {
   connectAll,
   connectLinkedIn,
@@ -1055,7 +1067,7 @@ describe('the Channels settings screen', () => {
   let browser2: Browser
   const servers: Server[] = []
   beforeAll(async () => {
-    browser2 = await chromium.launch()
+    browser2 = await launch()
   })
   afterAll(async () => {
     await browser2?.close()
@@ -1168,7 +1180,7 @@ describe('the Backups screen', () => {
   })
   beforeAll(async () => {
     s2 = await startServer()
-    browser2 = await chromium.launch()
+    browser2 = await launch()
     const api = await signIn(s2, 'full', 'API')
     await api.ok('settings.finishSetup')
     await api.ok(
@@ -1333,7 +1345,7 @@ describe('the Access screen', () => {
   let s: Server, browser: Browser
   beforeAll(async () => {
     s = await startServer()
-    browser = await chromium.launch()
+    browser = await launch()
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
   })
   afterAll(async () => {
@@ -1470,6 +1482,8 @@ describe('what each control in Settings saves', () => {
       return schedule.keep === 30 && schedule.every === 6
     })
     await page.getByRole('button', { name: 'Remove the backup password' }).click()
+    // It cannot be read or put back: one press alone does nothing.
+    await page.getByRole('button', { name: 'Click again to remove' }).click({ delay: 500 })
     await see(page.locator('.toast'), 'New backups are unencrypted')
     expect((await c.ok('backup.state')).passwordUpdatedAt).toBeNull()
   })
@@ -1611,7 +1625,7 @@ describe('Settings from the keyboard', () => {
 
   beforeAll(async () => {
     s = await startServer()
-    browser = await chromium.launch()
+    browser = await launch()
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
   })
   afterAll(async () => {

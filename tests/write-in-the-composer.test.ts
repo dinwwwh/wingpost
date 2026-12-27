@@ -1,10 +1,23 @@
 // Writing a post in the browser: the composer, its channels, files, threads and preview.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
+import { type Browser, devices, type Locator, type Page } from 'playwright'
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
-import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  launch,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  T,
+  track,
+  up,
+} from './browser'
 import {
   type Client,
   connectAll,
@@ -1411,7 +1424,7 @@ describe('the composer with groups, threads and a keyboard', () => {
   let api: Awaited<ReturnType<typeof signIn>>
   beforeAll(async () => {
     s2 = await startServer({ upstream: up2.url })
-    browser2 = await chromium.launch()
+    browser2 = await launch()
     api = await signIn(s2, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -1557,7 +1570,7 @@ describe('composer against the server', () => {
   beforeAll(async () => {
     up = startUpstream()
     s = await startServer({ upstream: up.url })
-    browser = await chromium.launch()
+    browser = await launch()
     c = await signIn(s, 'full', 'API')
     await connectAll(c)
     await c.ok('settings.finishSetup')
@@ -1750,7 +1763,7 @@ describe('previews as each platform links, and an unchanged save', () => {
     await connectAll(c)
     await connectLinkedIn(c)
     await c.ok('settings.finishSetup')
-    browser = await chromium.launch()
+    browser = await launch()
   })
   afterAll(async () => {
     await browser?.close()

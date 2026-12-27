@@ -7,7 +7,7 @@ import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
 import { MAX_ALT, MAX_THREAD } from '../platforms/count'
 import { asSrt, LANGUAGES } from '../subtitles'
-import { addDays, fromZoned, isDate, isTime, slotText } from '../time'
+import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
 import { deadLink } from './dead-link'
@@ -389,6 +389,13 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
   const wrong =
     p.status === 'draft' ? rules.problems(inst, { ...asSaved(p), action: 'schedule' }) : []
   if (wrong.length) notes.push(`This draft cannot go out as it is: ${wrong.join(' ')}`)
+  const same = postList.twin(inst, { ...asSaved(p), action: 'schedule' })
+  if (same) {
+    const what = same.status + (same.at ? ` ${isoIn(same.at, tz(inst))}` : '')
+    notes.push(
+      `Another post (${what}) says the same on ${same.on.join(', ')}. Change this one, unless both are meant.`,
+    )
+  }
   // Assistants make links up.
   const dead = await deadLink(inst, [
     p.text,

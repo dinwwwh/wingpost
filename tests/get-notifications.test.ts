@@ -2,12 +2,24 @@
 import { describe, expect, test } from 'bun:test'
 import { createECDH } from 'node:crypto'
 
-import { chromium, type Page } from 'playwright'
+import type { Page } from 'playwright'
 
-import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  launch,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  track,
+  up,
+} from './browser'
 import { connectAll, signIn, startServer, until, waitForPost } from './harness'
 
-openBrowser()
+openBrowser('allow')
 
 /**
  * Headless Chromium has no push service and blocks notifications: a browser with a stand-in push
@@ -450,7 +462,7 @@ describe('notifications on your devices', () => {
     await see(page.getByText('add Wingpost to your Home Screen', { exact: false }))
     await ctx.close()
     // At a plain-http address on the home network, notifications need https, whatever the browser.
-    const lan = await chromium.launch({
+    const lan = await launch('allow', {
       args: ['--host-resolver-rules=MAP wingpost.lan 127.0.0.1'],
     })
     try {

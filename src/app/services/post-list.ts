@@ -10,6 +10,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   or,
   type SQL,
   sql,
@@ -19,9 +20,10 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { jobs } from '../../core/schema'
 import { shift } from '../../core/time'
+import { onChannel } from '../platforms/count'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import * as labels from './labels'
-import { row } from './post-rules'
+import { row, type SaveInput } from './post-rules'
 import { queuePaused } from './settings'
 import { laterTimes } from './slots'
 
@@ -348,3 +350,50 @@ export const undated = (inst: Instance) =>
 
 /** In SQL over post_targets joined with posts: the text a channel got (its own version, else the post's). */
 export const channelText = sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`
+
+const WEEK = 7 * 86400_000
+/**
+ * A post with the same words and files on one of the same channels: still to go out (the soonest
+ * first), out in the last week, or a draft. One that repeats is the same each time.
+ */
+export function twin(inst: Instance, input: SaveInput) {
+  if (input.story || input.repeat) return null
+  const words = [...new Set(input.channels.map((id) => input.overrides?.[id] ?? input.text))]
+  // All that one channel gets: its text, the thread and the files of each.
+  const sent = (
+    id: string,
+    p: Pick<SaveInput, 'text' | 'overrides' | 'media' | 'thread' | 'noThread'>,
+  ) => {
+    const { thread, files } = onChannel(id, p, p.media ?? [])
+    return JSON.stringify([p.overrides?.[id] ?? p.text, thread, files.map((m) => [m.id, m.part])])
+  }
+  const own = inst.db
+    .select({ id: postTargets.postId })
+    .from(postTargets)
+    .where(inArray(postTargets.textOverride, words))
+  const like = inst.db
+    .select()
+    .from(posts)
+    .where(
+      and(
+        ne(posts.id, input.id ?? ''),
+        eq(posts.story, false),
+        isNull(posts.repeat),
+        or(inArray(posts.text, words), inArray(posts.id, own)),
+        or(
+          inArray(posts.status, ['draft', 'scheduled', 'publishing']),
+          and(eq(posts.status, 'published'), gt(posts.publishedAt, shift(inst.now(), -WEEK))),
+        ),
+      ),
+    )
+    // As they are spelled: scheduled, published or publishing, draft.
+    .orderBy(desc(posts.status), asc(when))
+    .all()
+  for (const p of load(inst, like)) {
+    const on = p.channels.filter(
+      (id) => input.channels.includes(id) && sent(id, p) === sent(id, input),
+    )
+    if (on.length) return { id: p.id, status: p.status, at: p.publishedAt ?? p.scheduledAt, on }
+  }
+  return null
+}

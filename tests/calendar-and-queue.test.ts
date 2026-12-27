@@ -1,11 +1,24 @@
 // The calendar and the queue in the browser: finding, moving and retrying posts.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
+import { type Browser, devices, type Locator, type Page } from 'playwright'
 
 import { fromZoned } from '../src/app/time'
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
-import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  launch,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  T,
+  track,
+  up,
+} from './browser'
 import {
   type Client,
   connectAll,
@@ -1443,7 +1456,7 @@ describe('the Calendar and Queue screens', () => {
     (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
   beforeAll(async () => {
     s2 = await startServer({ upstream: up2.url })
-    browser2 = await chromium.launch()
+    browser2 = await launch()
     const api = await signIn(s2, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -1637,7 +1650,7 @@ describe('the Queue and Calendar with a keyboard and on a phone', () => {
     await connectAll(c)
     await c.ok('settings.finishSetup')
     await c.ok('settings.saveGeneral', { timezone: 'UTC' })
-    browser = await chromium.launch()
+    browser = await launch()
   })
   afterAll(async () => {
     await browser?.close()
@@ -1763,7 +1776,7 @@ describe('many posts at one time, and Back after a closed post', () => {
   beforeAll(async () => {
     up = startUpstream()
     s = await startServer({ upstream: up.url })
-    browser = await chromium.launch()
+    browser = await launch()
     api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -1915,7 +1928,7 @@ describe('what is next stays in view on a phone', () => {
   beforeAll(async () => {
     up = startUpstream()
     s = await startServer({ upstream: up.url })
-    browser = await chromium.launch()
+    browser = await launch()
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -2057,7 +2070,7 @@ describe('the Calendar and Queue from the keyboard and when dropping', () => {
 
   beforeAll(async () => {
     s = await startServer({ upstream: up.url })
-    browser = await chromium.launch()
+    browser = await launch()
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')

@@ -11,9 +11,10 @@ import {
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 
-import { type Browser, chromium, type Page } from 'playwright'
+import type { Browser, Page } from 'playwright'
 
 import { indexTar } from '../src/core/tar'
+import { launch } from './browser'
 import {
   client,
   connectAll,
@@ -647,7 +648,7 @@ describe('the Media page says what the limits count', () => {
   let page: Page
   beforeAll(async () => {
     await c.ok('settings.finishSetup')
-    browser = await chromium.launch()
+    browser = await launch()
     page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
     await page.goto(s.base)
     await page.getByRole('button', { name: 'Full', exact: true }).click()

@@ -951,6 +951,20 @@ test('an agent is told when a link it wrote leads nowhere, and the post is kept'
   expect(await draft('Read https://files.example/article')).toBeUndefined()
 })
 
+test('an agent that makes the same post twice is told', async () => {
+  const writer = await agent('draft', 'Forgetful')
+  const args = { channels: ['bluesky'], text: 'Our winter menu is here' }
+  const [one, two] = [
+    await call(writer, 'create_draft', args),
+    await call(writer, 'create_draft', args),
+  ].map((r) => r.structuredContent)
+  expect(one.notes).toBeUndefined()
+  expect(two.notes).toEqual([
+    'Another post (draft) says the same on bluesky. Change this one, unless both are meant.',
+  ])
+  for (const { id } of [one, two]) await c.ok('posts.remove', { id })
+})
+
 test('an agent is told what stops its draft from going out, so it can correct it at once', async () => {
   const writer = await agent('draft', 'Careful writer')
   const text = 'Fresh bread. '.repeat(24).trim()
