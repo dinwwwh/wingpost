@@ -19,14 +19,16 @@ import {
   sql,
 } from 'drizzle-orm'
 
+import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import { listFiles } from '../../core/files'
 import type { Instance } from '../../core/instance'
 import { headerText, openPublic } from '../../core/public-fetch'
+import { freeOn } from '../../core/running'
 import type { Media, MediaFile } from '../platforms'
-import { MAX_ALT, MAX_UPLOAD } from '../platforms/count'
+import { MAX_ALT, MAX_UPLOAD, PIECE } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
 import { asSrt, languageName } from '../subtitles'
 
@@ -179,6 +181,16 @@ const NOT_VIDEO = new Set([
   'f4b ',
 ])
 
+/** Nothing is published once the disk is full: a large file has to leave some of it free. */
+export function roomFor(inst: Instance, size: number) {
+  const free = freeOn(inst.dataDir)
+  if (free === null || size <= PIECE || free - size > 500_000_000) return
+  const mb = (n: number) => Math.round(n / 1e6)
+  throw new UserError(
+    `The server has no room for this file: it is ${mb(size)} MB, and the disk has ${mb(free)} MB left, of which ${BRAND.name} keeps 500 MB free.`,
+  )
+}
+
 /**
  * Keeps bytes `from` on of a large file sent in pieces, until `upload` takes the whole. A piece sent
  * again (its answer got lost) lands on itself.
@@ -187,7 +199,7 @@ export async function addPiece(inst: Instance, whole: string, from: number, req:
   const path = partOf(inst, whole)
   if (from && !(existsSync(path) && statSync(path).size >= from))
     throw new UserError('Part of this file is missing. Upload it again.')
-  if (from > MAX_UPLOAD) throw new UserError('This file is larger than 512 MB.')
+  if (from > MAX_UPLOAD) throw new UserError('This file is larger than 8 GB.')
   if (req.body)
     await pipeline(req.body, createWriteStream(path, { flags: from ? 'r+' : 'w', start: from }))
 }
@@ -281,7 +293,7 @@ export async function upload(
     if (typeof data !== 'string') await Bun.write(part, data)
     else if (!existsSync(part)) throw new UserError('This file is missing. Upload it again.')
     const { size } = statSync(part)
-    if (size > MAX_UPLOAD) throw new UserError(`${fileName} is larger than 512 MB.`)
+    if (size > MAX_UPLOAD) throw new UserError(`${fileName} is larger than 8 GB.`)
     if (!size) throw new UserError(`${fileName} is empty.`)
     const head = await Bun.file(part).slice(0, 64).bytes()
     const mime = sniff(head)

@@ -251,7 +251,7 @@ export async function sendWhole(
 ): Promise<Uploaded> {
   const to = `api/media?${new URLSearchParams({ name: f.name, ...more })}`
   if (f.size <= PIECE) return send(url(to), f, signal, sent)
-  const whole = `${to}&whole=${newKey()}`
+  const whole = `${to}&whole=${newKey()}&size=${f.size}`
   const surely = async (...what: Parameters<typeof send>) => {
     for (let tries = 1; ; tries++) {
       signal.throwIfAborted()
@@ -259,7 +259,7 @@ export async function sendWhole(
         return await send(...what)
       } catch (e) {
         // A phone changing networks: only this piece goes again.
-        if (tries === 4 || signal.aborted || !unreachable(e)) throw e
+        if (tries === 10 || signal.aborted || !unreachable(e)) throw e
         await new Promise((ok) => {
           setTimeout(ok, tries * 2000)
           signal.addEventListener('abort', ok)
@@ -310,7 +310,7 @@ async function uploadFiles(
     try {
       const f = await readable(file)
       // The server stops larger ones before reading them, with no word on why.
-      if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
+      if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 8 GB.`)
       if (signal.aborted) break
       const got = await sendWhole(f, signal, upTo, alt ? { alt } : undefined)
       // Before the file shows, so its picture is there; without one it shows an icon.

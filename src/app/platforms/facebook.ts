@@ -483,6 +483,8 @@ export const facebook: Platform = {
     maxImages: 10,
     imageTypes: ['image/jpeg', 'image/png', 'image/gif'],
     maxImageBytes: 10_000_000,
+    // Of one sent in one go.
+    maxVideoBytes: 1_000_000_000,
   },
   story: {
     maxImages: 10,

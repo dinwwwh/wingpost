@@ -22,6 +22,7 @@ import {
   connectThreads,
   freePort,
   listFiles,
+  mp4,
   phoneKeys,
   runCli,
   serverDb,
@@ -651,6 +652,27 @@ describe('starting on a disk in trouble', () => {
         expect((await cli(data, ['restore', good, '--yes'])).code).toBe(0)
       },
     )
+
+    test.skipIf(!root)('a video that would fill the disk is refused at once', async () => {
+      const dataDir = join(smallDisk(700).dir, 'data')
+      expect((await cli(dataDir, ['migrate'])).code).toBe(0)
+      const s = await startServer({ dataDir })
+      const c = await signIn(s, 'full', 'Desk')
+      // Sent in pieces, as the app sends a large file: refused at the first one.
+      const first = await c.fetch(
+        'api/media?name=long.mp4&whole=0123456789abcdef&from=0&size=3e9',
+        {
+          method: 'POST',
+          body: new Blob([mp4(1)]),
+        },
+      )
+      expect((await first.json()).error).toMatch(
+        /^The server has no room for this file: it is 3000 MB, and the disk has 7\d\d MB left/,
+      )
+      // A small one still fits.
+      await uploadPng(c)
+      await s.stop()
+    })
 
     test.skipIf(!root)(
       'an export that could not be saved (a full disk) is not in Activity as exported',

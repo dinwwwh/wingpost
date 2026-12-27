@@ -21,6 +21,7 @@ import {
   connectLinkedIn,
   connectTelegram,
   connectThreads,
+  connectYouTube,
   mcpClient,
   memoryRise,
   mp4,
@@ -683,6 +684,17 @@ describe('the Media page says what the limits count', () => {
     )
     expect(await detail('clip.mp4', 'Size')).toBe('52.0 MB')
     expect(await page.locator('.mtile', { hasText: 'clip.mp4' }).innerText()).toContain('52.0 MB')
+  })
+
+  test('a video too large for LinkedIn can still go to YouTube and X', async () => {
+    await connectYouTube(c)
+    await connectLinkedIn(c)
+    const m = await upload(c, mp4(600, { width: 1920, height: 1080 }, 600_000_000), 'talk.mp4')
+    expect(await check('linkedin', m.id)).toContain(
+      'talk.mp4 is larger than 500 MB, the LinkedIn limit.',
+    )
+    for (const ch of ['youtube', 'x']) expect(await check(ch, m.id)).toEqual([])
+    await c.ok('media.remove', { id: m.id })
   })
 
   test("a video's length is rounded up, as the limits count it", async () => {
