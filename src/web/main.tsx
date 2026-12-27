@@ -310,6 +310,14 @@ const Shell = React.memo(() => {
   )
 })
 
+// A file dropped beside its place would open in this tab, in place of the app.
+for (const kind of ['dragover', 'drop'] as const)
+  document.addEventListener(kind, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'none'
+  })
+
 // ---- PWA: service worker scoped to the base path ----
 // Where the browser allows one: https, or this computer (localhost, *.localhost, 127.x, [::1]).
 if ('serviceWorker' in navigator && isSecureContext) {

@@ -251,6 +251,19 @@ describe('answer with a photo in the Inbox', () => {
         [...PNG],
       )
       const described = page.getByLabel('Alt text for two.png')
+      await see(described)
+      await page.getByRole('button', { name: 'Remove two.png' }).click()
+      // Dropped on the reply.
+      await page.locator('.replybox').dispatchEvent('drop', {
+        dataTransfer: await page.evaluateHandle(
+          (bytes) => {
+            const dt = new DataTransfer()
+            dt.items.add(new File([Uint8Array.from(bytes)], 'two.png', { type: 'image/png' }))
+            return dt
+          },
+          [...PNG],
+        ),
+      })
       await described.fill('A red kite')
       await shot(page, 'answer-with-a-photo')
       // Kept with its conversation, also over a reload.

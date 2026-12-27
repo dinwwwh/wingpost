@@ -571,6 +571,9 @@ export function startUpstream() {
         // As a real server: a key in use fails inside it, as an internal error.
         if (records.has(rkey))
           return json({ error: 'InternalServerError', message: 'Internal Server Error' }, 500)
+        // It names each post it replies to by its cid too.
+        if (Object.values<any>(body?.record?.reply ?? {}).some((to) => !to.cid))
+          return json({ error: 'InvalidRequest', message: 'reply has no cid' }, 400)
         const ref = {
           uri: `at://did:plc:me/${body?.collection ?? 'app.bsky.feed.post'}/${rkey}`,
           cid: `cid${n}`,
