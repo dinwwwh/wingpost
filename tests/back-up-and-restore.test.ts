@@ -1117,6 +1117,36 @@ describe('backups', () => {
     }
   })
 
+  test('a post you made by hand since the backup does not wait for you again', async () => {
+    let s = await startServer({})
+    let c = await signIn(s, 'full', 'Owner')
+    const { id: channel } = await c.ok('channels.add', { platform: 'reminder' })
+    await c.ok('channels.saveKeys', { id: channel, keys: { name: 'TikTok' } })
+    await c.ok('channels.test', { id: channel })
+    const due = async (text: string) => {
+      const { id } = await c.ok('posts.save', { channels: [channel], text, action: 'now' })
+      await waitForPost(c, id, 'published')
+      return id
+    }
+    const posted = await due('Fresh bread')
+    await due('Cold soup')
+    await s.stop()
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    s = await startServer({ dataDir: s.dataDir })
+    c = client(s.base, { cookie: c.cookie })
+    try {
+      await c.ok('posts.posted', { id: posted, channel })
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ dataDir: s.dataDir })
+      const { waiting } = await client(s.base, { cookie: c.cookie }).ok('state')
+      expect(waiting.map((w: any) => w.text)).toEqual(['Cold soup'])
+    } finally {
+      await s.stop()
+    }
+  })
+
   test('restoring an older backup opens no link you turned off since, and keeps the ones you made', async () => {
     let s = await startServer({})
     let c = await signIn(s, 'full', 'Owner')
