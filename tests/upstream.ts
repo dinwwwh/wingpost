@@ -1284,8 +1284,10 @@ export function startUpstream() {
           if (!has('read:notifications')) return outside
           const max = u.searchParams.get('max_id'),
             n = Number(u.searchParams.get('limit') ?? 40)
-          const from = max ? state.mastoNotifications.findIndex((x) => x.id === max) + 1 : 0
-          return json(state.mastoNotifications.slice(from, from + n))
+          const kinds = u.searchParams.getAll('types[]')
+          const all = state.mastoNotifications.filter((x) => kinds.includes(x.type))
+          const from = max ? all.findIndex((x) => x.id === max) + 1 : 0
+          return json(all.slice(from, from + n))
         }
         if (/^\/api\/v1\/accounts\/\w+\/statuses$/.test(p)) {
           if (!has('read:statuses')) return outside

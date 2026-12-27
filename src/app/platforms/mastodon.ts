@@ -118,6 +118,8 @@ function plain(html: string): string {
   const end = html.lastIndexOf('>') + 1
   const text = html
     .slice(0, end)
+    // The link to a quoted post, for apps that show no quotes.
+    .replace(/<p class="quote-inline">.*?<\/p>/s, '')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
     .replace(/<[^>]+>/g, '')
@@ -412,7 +414,9 @@ export const mastodon: Platform = {
     // Newest first, in pages: keep going until a page reaches back past `since`.
     let maxId: string | undefined
     for (let page = 0; page < REPLY_PAGES; page++) {
-      const q = new URLSearchParams({ 'types[]': 'mention', 'limit': '40' })
+      // Quotes come from Mastodon 4.5 on; an older server passes over a type it does not know.
+      const types = ['mention', 'quote'].map((t) => ['types[]', t])
+      const q = new URLSearchParams([...types, ['limit', '40']])
       if (maxId) q.set('max_id', maxId)
       const list: any[] = await api(ctx, `/api/v1/notifications?${q}`, {
         what: 'Mastodon notifications',
@@ -421,10 +425,12 @@ export const mastodon: Platform = {
       for (const n of fresh) {
         const st = n.status
         if (!st || !n.account || n.account.id === me) continue
+        // What it answers, or quotes.
+        const about = st.in_reply_to_id ?? st.quote?.quoted_status?.id ?? undefined
         out.push({
           remoteId: st.id,
-          threadKey: `mastodon:${n.account.id}:${st.in_reply_to_id ?? st.id}`,
-          postRemoteId: st.in_reply_to_id ?? undefined,
+          threadKey: `mastodon:${n.account.id}:${about ?? st.id}`,
+          postRemoteId: about,
           authorName: n.account.display_name || n.account.username,
           authorHandle: '@' + n.account.acct,
           // A content warning is shown first, as Mastodon shows it over the post.
