@@ -39,7 +39,7 @@ export async function bringIn(inst: Instance, actor: Actor, channel: string) {
   const all = await channels.told(ctx, p.posts(ctx, newest ? new Date(newest) : undefined))
   // Moved to another account while they were read.
   if (channels.find(inst, channel)?.accountId !== r.accountId) return { added: 0 }
-  const fresh = notHere(inst, channel, all)
+  const fresh = notHere(inst, channel, threadsOf(all))
   inst.db.transaction(() => fresh.forEach((x) => add(inst, channel, r.accountId, x)))
   const added = fresh.length
   if (added)
@@ -52,7 +52,7 @@ export async function bringIn(inst: Instance, actor: Actor, channel: string) {
 }
 
 /** Those of a channel's posts that did not go out from here, nor were brought in (unless `anew`). */
-export function notHere(inst: Instance, channel: string, all: OnAccount[], anew = false) {
+export function notHere(inst: Instance, channel: string, all: Thread[], anew = false) {
   const targets = inst.db
     .select({
       id: postTargets.remoteId,
@@ -71,7 +71,7 @@ export function notHere(inst: Instance, channel: string, all: OnAccount[], anew 
   return all.filter((x) => !here.has(x.id) && !mayBe(+x.at))
 }
 
-function add(inst: Instance, channelId: string, accountId: string | null, x: OnAccount) {
+function add(inst: Instance, channelId: string, accountId: string | null, x: Thread) {
   const near = (ms: number) => +shift(x.at, ms)
   // Said on several channels at about the same time: one post.
   const same =
@@ -97,8 +97,10 @@ function add(inst: Instance, channelId: string, accountId: string | null, x: OnA
         id: postId,
         status: 'published',
         text: x.text,
+        thread: x.later.map((t) => t.text),
+        poll: x.poll,
         outside: true,
-        filesWere: x.files,
+        filesWere: [x, ...x.later].find((t) => t.files)?.files,
         publishedAt: x.at,
         createdAt: x.at,
         updatedAt: x.at,
@@ -112,70 +114,88 @@ function add(inst: Instance, channelId: string, accountId: string | null, x: OnA
       accountId,
       status: 'published',
       remoteId: x.id,
-      remoteParts: [x.id],
+      remoteParts: [x, ...x.later].map((t) => t.id),
       remoteUrl: x.url,
       publishedAt: x.at,
     })
     .run()
 }
 
-/** Brings the files of a post on a channel into the library. `missing`: not all could be. */
-export async function copyFiles(inst: Instance, channel: string, id: string, name: string) {
-  const media: { id: string }[] = []
-  let there: FileThere[] = []
-  let missing = false
-  try {
-    const p = platform(channels.row(inst, channel).platform)
-    there = await p.filesOn!(channels.ctxFor(inst, channel), id)
-  } catch (e) {
-    inst.log.warn(`no files of ${id} on ${channel}`, errMsg(e))
-    missing = true
+/** Each post with the later posts of its thread, the first of them first. Answers to others are left out. */
+export function threadsOf(all: OnAccount[]) {
+  const byId = new Map(all.map((x) => [x.id, x]))
+  const first = (x: OnAccount): OnAccount | undefined => {
+    const before = x.after && byId.get(x.after)
+    return before ? first(before) : x.after ? undefined : x
   }
-  for (const [i, { url, alt }] of there.entries())
+  // Listed the newest first, also those of one second.
+  const later = all.filter((x) => x.after).toReversed()
+  const parts = Map.groupBy(
+    later.toSorted((a, b) => +a.at - +b.at),
+    first,
+  )
+  return all.filter((x) => !x.after).map((x) => ({ ...x, later: parts.get(x) ?? [] }))
+}
+type Thread = ReturnType<typeof threadsOf>[number]
+
+/** Brings the files of a channel's post, or of each post of a thread, into the library. */
+export async function copyFiles(inst: Instance, channel: string, ids: string[], name: string) {
+  const media: { id: string; part: number }[] = []
+  /** Not all could be copied. */
+  let missing = false
+  for (const [part, id] of ids.entries()) {
+    let there: FileThere[] = []
     try {
-      if (!url) throw new Error('Its address is not given out.')
-      const file = await openPublic(inst, url, MAX_UPLOAD)
-      const own = there.length > 1 ? `${name} ${i + 1}` : name
-      media.push({ id: (await upload(inst, null, file, own, alt)).id })
+      const p = platform(channels.row(inst, channel).platform)
+      there = await p.filesOn!(channels.ctxFor(inst, channel), id)
     } catch (e) {
-      inst.log.warn(`a file of ${id} on ${channel}`, errMsg(e))
+      inst.log.warn(`no files of ${id} on ${channel}`, errMsg(e))
       missing = true
     }
-  return { media, missing }
+    for (const { url, alt } of there)
+      try {
+        if (!url) throw new Error('Its address is not given out.')
+        const file = await openPublic(inst, url, MAX_UPLOAD)
+        const own = there.length + ids.length > 2 ? `${name} ${media.length + 1}` : name
+        media.push({ id: (await upload(inst, null, file, own, alt)).id, part })
+      } catch (e) {
+        inst.log.warn(`a file of ${id} on ${channel}`, errMsg(e))
+        missing = true
+      }
+  }
+  return { media, missing: missing || !media.length }
 }
+
+/** What a file of a post with these words is called: no links. */
+export const nameFor = (words: string) => cut(oneLine(words.replace(/https?:\S+/g, '')), 60)
 
 /** Gives a post that is out its photos or video back, from a channel it is on: for one like it. */
 export async function bringFiles(inst: Instance, actor: Actor, id: string) {
   const post = get(inst, id)
   if (post.media.length) return { post, missing: false }
-  const files: { mediaId: string; part: number }[] = []
-  let missing = false
+  let got: Awaited<ReturnType<typeof copyFiles>> | undefined
   const on = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
   for (const t of on) {
     const c = channels.find(inst, t.channelId)
     if (!c || c.accountId !== t.accountId || t.status !== 'published' || !t.remoteId) continue
     const p = platform(c.platform)
     if (!p.filesOn) continue
-    const name = cut(oneLine(wordsOf(inst, post)), 60) || channels.nameOf(inst, c.id)
-    missing = false
+    const name = nameFor(wordsOf(inst, post)) || channels.nameOf(inst, c.id)
     // A thread's posts each have their own.
     const parts = (p.threads === 'replies' && t.remoteParts) || [t.remoteId]
-    for (const [part, x] of parts.entries()) {
-      const got = await copyFiles(inst, c.id, x, name)
-      files.push(...got.media.map((m) => ({ mediaId: m.id, part })))
-      missing ||= got.missing
-    }
-    if (files.length) break
+    got = await copyFiles(inst, c.id, parts, name)
+    if (got.media.length) break
   }
-  if (!files.length)
+  if (!got?.media.length)
     throw new UserError(
       'They could not be copied. Download them there, then add them to the new post.',
     )
+  const { media, missing } = got
   inst.db.transaction((tx) => {
     // Pressed on two devices: once.
     if (get(inst, id).media.length) return
     tx.insert(postMedia)
-      .values(files.map((f, position) => ({ ...f, postId: id, position })))
+      .values(media.map((m, position) => ({ mediaId: m.id, part: m.part, postId: id, position })))
       .run()
     inst.audit.add(
       actor,

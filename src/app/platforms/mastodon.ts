@@ -17,6 +17,7 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
+  pollOf,
   POLLS_10_MIN,
   pollWait,
   type RemoteReply,
@@ -551,6 +552,14 @@ export const mastodon: Platform = {
           files: file && (file.type !== 'image' ? 'video' : more ? 'photos' : 'photo'),
           warning: s.spoiler_text || (s.sensitive ? 'Sensitive' : undefined),
           closed: s.visibility === 'private',
+          after: s.in_reply_to_id ?? undefined,
+          poll: s.poll
+            ? pollOf(
+                s.poll.options.map((o: any) => o.title),
+                s.created_at,
+                s.poll.expires_at ?? undefined,
+              )
+            : undefined,
         })
       }
       const next = list.at(-1)?.id

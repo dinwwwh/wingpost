@@ -112,6 +112,11 @@ export const WILL_NOT = 'Will not go out'
 
 /** Two or more answers to vote on, for a number of days. */
 export type Poll = { options: string[]; days: 1 | 3 | 7 }
+/** A poll made on the platform. It may be open for any time there: the nearest one here. */
+export const pollOf = (options: string[], from: string, to: string | undefined): Poll => {
+  const days = to ? (Date.parse(to) - Date.parse(from)) / 86400_000 : 7
+  return { options, days: days < 2 ? 1 : days < 5 ? 3 : 7 }
+}
 
 /** How a poll stands: its votes, and each answer's share of them (0 to 1), in order. */
 export type Votes = { total: number; shares: number[] }
@@ -410,6 +415,9 @@ export type OnAccount = {
   warning?: string
   /** Only for followers. */
   closed?: boolean
+  poll?: Poll
+  /** The post it answers. One of your own: it is the next post of a thread. */
+  after?: string
 }
 
 /** A file of a post on the account. No `url`: the platform does not give it out. */

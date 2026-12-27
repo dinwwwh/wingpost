@@ -941,7 +941,8 @@ export const bluesky: Platform = {
     for (let page = 0; page < 5 && out.length < 100; page++) {
       const query = {
         actor: did,
-        filter: 'posts_no_replies',
+        // Answers to others are left out.
+        filter: 'posts_and_author_threads',
         limit: '100',
         ...(cursor && { cursor }),
       }
@@ -957,6 +958,7 @@ export const bluesky: Platform = {
           // One brought over from elsewhere says when it was written.
           at: new Date(Math.min(Date.parse(record.createdAt), Date.parse(post.indexedAt))),
           text: fullText(record),
+          after: record.reply?.parent.uri,
           link: files?.external?.uri ?? quotedIn(record.embed),
           warning: marked(post) ? 'Sensitive' : undefined,
           files: n ? (n > 1 ? 'photos' : 'photo') : files?.video ? 'video' : undefined,

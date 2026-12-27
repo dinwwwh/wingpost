@@ -411,11 +411,16 @@ export const threads: Platform = {
   },
 
   async posts(ctx) {
-    const fields = 'id,text,permalink,timestamp,media_type,link_attachment_url'
-    const { data } = await api(ctx, 'me/threads', { fields, limit: '100' })
-    // Not what the account reposted.
+    const fields = 'id,text,permalink,timestamp,media_type,link_attachment_url,poll_attachment'
+    const { data = [] } = await api(ctx, 'me/threads', { fields, limit: '100' })
+    // The later posts of a thread are listed as answers, beside those to others.
+    const more = await api(ctx, 'me/replies', {
+      fields: `${fields},replied_to`,
+      limit: '100',
+    }).catch((e) => ctx.log('threads replies', errMsg(e)))
     return onAccount(
-      data?.filter((x: any) => x.media_type !== 'REPOST_FACADE'),
+      // Not what the account reposted.
+      [...data.filter((x: any) => x.media_type !== 'REPOST_FACADE'), ...(more?.data ?? [])],
       'text',
     )
   },

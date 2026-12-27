@@ -12,7 +12,7 @@ import { decode, type OnAccount } from '../platforms/types'
 import * as channels from './channels'
 import { drafted } from './drafted'
 import { upload } from './media'
-import { copyFiles, notHere } from './outside'
+import { copyFiles, nameFor, notHere, threadsOf } from './outside'
 import * as posts from './posts'
 import { notify } from './push'
 import { oneLine } from './settings'
@@ -47,10 +47,15 @@ type Feed = {
 }
 type Article = { id: string; title: string; link: string; at: number } & Pick<
   OnAccount,
-  'files' | 'warning'
->
+  'warning' | 'poll'
+> & {
+    /** The later posts of its thread. */
+    thread?: string[]
+    /** Its post, or each post of its thread, when they have photos or a video. */
+    filesOf?: string[]
+  }
 /** The files an article's post gets, and what the person must add themselves. */
-type Files = { media: { id: string }[]; note?: string }
+type Files = { media: { id: string; part?: number }[]; note?: string }
 
 const newestOf = (all: Article[]) => cut(all[0]?.title ?? '', 80)
 
@@ -235,7 +240,7 @@ function news(inst: Instance, f: Feed, articles: Article[]) {
 async function pictures(inst: Instance, f: Feed, articles: Article[]) {
   const pics = new Map<Article, Files>()
   if (f.from) {
-    for (const a of articles) if (a.files) pics.set(a, await copies(inst, f.from, a))
+    for (const a of articles) if (a.filesOf) pics.set(a, await copies(inst, f.from, a, a.filesOf))
     return pics
   }
   const needed = f.channels.some(
@@ -256,12 +261,12 @@ async function pictures(inst: Instance, f: Feed, articles: Article[]) {
 }
 
 /** The files of a post made on a channel, brought into the library. */
-async function copies(inst: Instance, from: string, a: Article): Promise<Files> {
+async function copies(inst: Instance, from: string, a: Article, ids: string[]): Promise<Files> {
   const there = channels.nameOf(inst, from)
-  const { media, missing } = await copyFiles(inst, from, a.id, cut(a.title, 60) || there)
+  const { media, missing } = await copyFiles(inst, from, ids, nameFor(a.title) || there)
   // Instagram keeps back a video with music from its library.
   const note = `Not every photo or video could be copied from ${there}. Add what is missing: ${a.link}`
-  return { media, ...((missing || !media.length) && { note }) }
+  return { media, ...(missing && { note }) }
 }
 
 /** Makes posts of a feed's new articles, the oldest first, and remembers them as seen. */
@@ -274,13 +279,15 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
       ? a.title
       : (f.text ?? PLAIN).replace(/\{(title|link)\}/g, (_, k: 'title' | 'link') => a[k]).trim()
     const title = titleOf(inst, f)
-    // Not every channel can show a warning: you decide.
-    const p = posts.saveFrom(inst, title, old || note || a.warning ? 'draft' : f.become, {
+    // Not every channel can show a warning or a poll: you decide.
+    const p = posts.saveFrom(inst, title, old || note || a.warning || a.poll ? 'draft' : f.become, {
       channels: f.channels.filter((id) => channels.exists(inst, id)),
       text,
       media,
       note,
       warning: a.warning,
+      thread: a.thread,
+      poll: a.poll,
     })
     if (p.status === 'draft') drafted(inst, title, 'post', p.id)
   }
@@ -308,15 +315,22 @@ async function made(inst: Instance, from: string) {
   const ctx = channels.ctxFor(inst, from)
   const all = await channels.told(ctx, p.posts(ctx, undefined))
   // What only your followers may see goes nowhere else.
-  const open = notHere(inst, from, all, true).filter((x) => !x.closed)
-  const articles = open.map(({ id, text, link, url, at, files, warning }) => ({
-    id,
-    title: link && !text.includes(link) ? `${text}\n\n${link}`.trim() : text,
-    link: url,
-    at: +at,
-    files,
-    warning,
-  }))
+  const open = notHere(inst, from, threadsOf(all), true).filter((x) => !x.closed)
+  const words = ({ text, link }: OnAccount) =>
+    link && !text.includes(link) ? `${text}\n\n${link}`.trim() : text
+  const articles = open.map((x): Article => {
+    const parts = [x, ...x.later.filter((p) => !p.closed)]
+    return {
+      id: x.id,
+      title: words(x),
+      thread: parts.slice(1).map(words),
+      link: x.url,
+      at: +x.at,
+      filesOf: parts.some((p) => p.files) ? parts.map((p) => p.id) : undefined,
+      warning: parts.find((p) => p.warning)?.warning,
+      poll: x.poll,
+    }
+  })
   return { url: '', title, articles }
 }
 

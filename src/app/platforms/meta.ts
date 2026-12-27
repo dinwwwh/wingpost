@@ -16,6 +16,7 @@ import {
   PartlyRead,
   peekJson,
   type PlatformCtx,
+  pollOf,
   pollWait,
   REPLY_PAGES,
   SetupError,
@@ -572,6 +573,14 @@ export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccoun
     at: new Date(x.timestamp),
     text: x[words] ?? '',
     link: x.link_attachment_url,
+    after: x.replied_to?.id,
+    poll: x.poll_attachment
+      ? pollOf(
+          ['a', 'b', 'c', 'd'].map((k) => x.poll_attachment[`option_${k}`]).filter(Boolean),
+          x.timestamp,
+          x.poll_attachment.expiration_timestamp,
+        )
+      : undefined,
     files: ({ IMAGE: 'photo', VIDEO: 'video', CAROUSEL_ALBUM: 'photos' } as const)[
       x.media_type as string
     ],
