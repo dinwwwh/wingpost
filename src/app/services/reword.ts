@@ -12,7 +12,8 @@ import { waits } from './by-hand'
 import * as channels from './channels'
 import { itemsOf } from './lost'
 import { get } from './post-list'
-import { problems, quoting, row, saveInput } from './post-rules'
+import { problems } from './post-problems'
+import { quoting, row, saveInput } from './post-rules'
 
 export const rewordInput = z.object({
   id: z.string(),

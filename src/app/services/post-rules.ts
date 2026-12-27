@@ -1,44 +1,33 @@
-// What a post may hold, and whether it can go out on its channels as it is.
+// What a post may hold.
 import { existsSync } from 'node:fs'
 
 import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
-import { shift } from '../../core/time'
-import { BACKGROUND_MAX, BACKGROUND_NAMES } from '../backgrounds'
+import { BACKGROUND_NAMES } from '../backgrounds'
 import { fromChannel } from '../from-channel'
 import { labelsIn, MAX_LABEL, MAX_LABELS } from '../labels'
 import { platform } from '../platforms'
 import {
-  askFor,
   bytesFor,
   countFor,
   filesPerPart,
-  letters,
-  linkCount,
   MAX_ALT,
   MAX_THREAD,
   onChannel,
-  textFor,
   tidyThread,
   toThread,
-  warningLength,
-  X_CASHTAG,
 } from '../platforms/count'
-import { needsPublicUrl, reachable } from '../platforms/meta'
 import { leaveOut, REPLY_FROM, REPOSTS, VISIBILITY } from '../platforms/types'
-import { quotedIn, sentFor, withQuotes } from '../quotes'
+import { sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { isDate, REPEATS } from '../time'
 import * as channels from './channels'
-import { fileProblems } from './file-problems'
 import { general } from './settings'
 
 export const row = (inst: Instance, id: string) =>
   inst.db.select().from(posts).where(eq(posts.id, id)).get()
-
-const YEAR = 366 * 24 * 3600_000
 
 /** Files one post and its thread may hold. Each platform takes fewer in one post. */
 export const MAX_FILES = 100
@@ -263,7 +252,7 @@ export function once(input: SaveInput): SaveInput {
 }
 
 /** With what the save leaves out, as the post has it. */
-function withRest(input: SaveInput, was: ReturnType<typeof row>): SaveInput {
+export function withRest(input: SaveInput, was: ReturnType<typeof row>): SaveInput {
   const rest = was ? OPTIONS.filter((k) => input[k] === undefined).map((k) => [k, was[k]]) : []
   return { ...input, ...Object.fromEntries(rest) }
 }
@@ -410,264 +399,6 @@ export function quoting(inst: Instance, channelId: string, text: string, by: Dat
     return undefined
   })
   return { text: said, late }
-}
-
-/** True when the post's files make a reel: one video, and nothing else. */
-const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kind === 'video'
-
-/**
- * Checks a post can go out on its channels; returns human-readable problems. `wordsOnly`: it is out,
- * files and all, and only gets other words.
- */
-export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
-  const was = raw.id ? row(inst, raw.id) : undefined
-  const input = withRest(once(raw), was)
-  const done = outOn(inst, input.id)
-  const due = input.channels.filter((c) => !done.has(c))
-  const out: string[] = []
-  if (!input.channels.length) out.push('Pick at least one channel.')
-  // Each file with the alt text written for this post, else its own, and the thread post it is on.
-  const media = mediaRows(inst, input.media ?? []).map((m) => {
-    const { alt, part = 0, skip } = input.media!.find((r) => r.id === m.id)!
-    return { ...m, alt: alt ?? m.alt, part, skip }
-  })
-  /** What a channel gets: its platform, thread and files, and the files on each post of the thread. */
-  const gets = (id: string) => {
-    const p = platform(channels.row(inst, id).platform)
-    const { thread, files } = onChannel(id, input, media)
-    const each = filesPerPart(p.threads)
-      ? [undefined, ...thread].map((_, i) => files.filter((m) => m.part === i))
-      : [files]
-    return { p, thread, files, each }
-  }
-  if (media.length !== (input.media?.length ?? 0)) out.push(NOT_IN_LIBRARY)
-  for (const m of media) {
-    const gone = missingFile(inst, m)
-    if (gone) out.push(gone)
-  }
-  const names = channels.namesOf(inst, due)
-  if (input.story) {
-    if (!input.media?.length) out.push('A story needs a photo or video.')
-    if (
-      input.firstComment?.trim() ||
-      [...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) => t?.trim())
-    )
-      out.push('A story takes no thread, first comment or per-channel text. Leave them empty.')
-    if (input.collaborators?.length) out.push('A story takes no collaborators. Leave them out.')
-  }
-  const { poll, warning } = input
-  if (poll) {
-    if (input.story) out.push('A story takes no poll.')
-    if (media.length) {
-      const without = due.flatMap((id, i) => {
-        const { p, each } = gets(id)
-        return p.poll && !p.poll.files && each[0].length ? [names[i]] : []
-      })
-      if (without.length)
-        out.push(
-          `A poll on ${new Intl.ListFormat('en').format(without)} takes no photos or video. Take them off, or turn off the poll.`,
-        )
-    }
-    if (poll.options.length < 2) out.push('A poll needs at least two answers.')
-    if (new Set(poll.options).size < poll.options.length)
-      out.push('Two answers of the poll are the same.')
-  }
-  if (input.trial && due.some((id) => gets(id).p.trial)) {
-    if (input.story || due.map(gets).some((x) => x.p.trial && !isReel(x.files)))
-      out.push('A trial reel needs one video and no other file, and is not a story.')
-    if (input.collaborators?.length)
-      out.push('A trial reel takes no collaborators. Leave them out.')
-  }
-  if (input.reelsOnly && due.some((id) => gets(id).p.reelsOnly)) {
-    if (input.story || due.map(gets).some((x) => x.p.reelsOnly && !isReel(x.files)))
-      out.push('“Reels tab only” needs one video and no other file, and is not for a story.')
-    if (input.trial)
-      out.push('A trial reel is not on your grid either. Turn off “Reels tab only” or the trial.')
-  }
-  if (input.music && due.map(gets).some((x) => x.p.music && (input.story || !isReel(x.files))))
-    out.push('Music needs one video and no other file, and is not for a story.')
-  if (
-    input.visibility === 'private' &&
-    input.firstComment?.trim() &&
-    due.some((id) => gets(id).p.noPrivateComments)
-  )
-    out.push(
-      'A private video on YouTube takes no comments. Take the first comment off, or make the video unlisted.',
-    )
-  if (/[.&]/.test(input.topic ?? '') && due.some((id) => gets(id).p.topic))
-    out.push('A topic on Threads takes no “.” or “&”. Leave them out.')
-  // Nothing written for any channel: say it once, not once per channel.
-  const blank =
-    !input.story &&
-    !media.length &&
-    ![input.text, ...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) =>
-      t?.trim(),
-    )
-  if (blank && input.channels.length) out.push('Write the post first.')
-  // These are the same words on every channel, so they cannot hold a link of each.
-  if ([...(input.thread ?? []), input.firstComment ?? ''].some((t) => quotedIn(t).length))
-    out.push('A link to a post of yours here works in the first post only. Move it there.')
-  // When it goes out at the latest, as far as known: the look a day before knows a queued one's time.
-  const by =
-    input.action === 'now'
-      ? inst.now()
-      : (input.action === 'schedule' && (input.scheduledAt ?? was?.scheduledAt)) ||
-        shift(inst.now(), YEAR)
-  const { sites } = general(inst)
-  for (const [n, id] of due.entries()) {
-    const r = channels.row(inst, id)
-    const { p, thread, files, each } = gets(id)
-    const name = names[n]
-    const { text, late } = quoting(inst, id, input.overrides?.[id] ?? input.text, by)
-    const wait = `The post you quote will not be out on ${late} by then. Publish it first, or take its link out.`
-    // Said once, though several channels may get the link of one video.
-    if (late && !input.story && !out.includes(wait)) out.push(wait)
-    const as = shownAs({ story: !!input.story, carousel: input.carousel ?? false }, files)
-    const look = p.look ?? p.id
-    const count = (text: string) => countFor(look, fromChannel(text, look, sites))
-    const { media: takes, ...most } = channels.limitsOf(inst, r, as)
-    // Every part goes out with the warning, whose words count too.
-    const warned = p.warning && warning ? warningLength(p.look ?? p.id, warning) : 0
-    if (p.maxWarning && warned > p.maxWarning)
-      out.push(`${tooLong('The content warning', warned - p.maxWarning)} for ${name}.`)
-    const limit = most.limit - warned
-    const commentLimit = most.commentLimit - warned
-    const status = channels.statusOf(inst, r)
-    if (status === 'off') out.push(`${name} is turned off.`)
-    // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
-    if (status === 'need') out.push(`${name} is not set up yet. Finish it in Settings › Channels.`)
-    const unticked = status === 'need' ? [] : channels.notGranted(inst, r)
-    if (unticked.length)
-      out.push(
-        `${name} was not given ${unticked.join(', ')}. Connect it again and allow every permission it asks for.`,
-      )
-    if (input.story && !p.story) {
-      out.push(`${name} has no stories. Take it off, or send this as a normal post.`)
-      continue
-    }
-    if (input.story && media.length && !files.length)
-      out.push(`${name} gets no photo or video, and a story needs one.`)
-    if (poll && !input.story) {
-      if (!p.poll) {
-        out.push(`${name} has no polls. Take it off, or turn off the poll.`)
-        continue
-      }
-      if (warning && p.warning === 'covers')
-        out.push(`${name} cannot hide a poll. Turn off the content warning or the poll.`)
-      const { options, option, question = Infinity, rest = Infinity, alone } = p.poll
-      if (alone) {
-        // The first comment goes out as a thread too.
-        if (thread.length || input.firstComment?.trim())
-          out.push(
-            `${name} takes no thread or first comment after a poll. Leave them out, or turn off the poll.`,
-          )
-        const over = count(text) - alone
-        if (over > 0 && limit > alone)
-          out.push(`${tooLong('The text of the poll', over)} for ${name}.`)
-      }
-      if (poll.options.length > options)
-        out.push(`${name} takes at most ${options} answers in a poll.`)
-      for (const o of poll.options)
-        if (letters(o) > option)
-          out.push(`${tooLong(`The poll answer “${o}”`, letters(o) - option)} for ${name}.`)
-      const ask = askFor(p.threads, text, thread)
-      if (!ask.question && files.length)
-        out.push(`The poll on ${name} needs a question. Write it as the text of the post.`)
-      if (letters(ask.question) > question)
-        out.push(
-          `${tooLong('The poll’s question (the last line of the post)', letters(ask.question) - question)} for ${name}.`,
-        )
-      if (letters(ask.rest) > rest)
-        out.push(
-          `${tooLong('The text beside the poll’s question', letters(ask.rest) - rest)} for ${name}.`,
-        )
-    }
-    const [t] = !input.story
-      ? textFor(p.threads, text, thread)
-      : [p.storyText && input.storyText ? text : '']
-    if (takes.needed && !files.length && !wordsOnly)
-      out.push(`${name} needs a ${takes.maxImages ? 'photo or video' : 'video'}.`)
-    else if (!blank && !input.story && !t.trim() && !each[0].length)
-      out.push(`The ${name} version is empty.`)
-    if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
-    if (p.background && !input.story && input.background) {
-      if (files.length)
-        out.push(
-          `A background on ${name} takes no photos or video. Take them off, or turn off the background.`,
-        )
-      const over = count(t) - BACKGROUND_MAX
-      if (over > 0) out.push(`${tooLong('The text on the background', over)} for ${name}.`)
-    }
-    // Each part goes out as its own post, so each has its own link, byte, hashtag and mention limits.
-    const perPart = (what: string, text: string) => {
-      const n = linkCount(text)
-      if (p.maxLinks && n > p.maxLinks)
-        out.push(`${what} has ${n} links; ${name} takes at most ${p.maxLinks}.`)
-      // Emoji and some letters take several bytes, so a post can fit the characters but not the bytes.
-      const b = p.maxBytes ? bytesFor(p.look ?? p.id, text) : 0
-      if (p.maxBytes && b > p.maxBytes)
-        out.push(`${what} is ${b} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`)
-      const tags = text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0
-      if (p.maxHashtags && tags > p.maxHashtags)
-        out.push(`${what} has ${tags} hashtags; ${name} takes at most ${p.maxHashtags}.`)
-      const stocks = new Set(text.toUpperCase().match(X_CASHTAG)).size
-      if (p.maxCashtags && stocks > p.maxCashtags)
-        out.push(
-          `${what} names ${stocks} stocks with a $; ${name} takes at most ${p.maxCashtags} from an app. Write the others without the $.`,
-        )
-      const mentions = text.match(/(?<![\w@])@[\w.]+/g)?.length ?? 0
-      if (p.maxMentions && mentions > p.maxMentions)
-        out.push(`${what} mentions ${mentions} accounts; ${name} takes at most ${p.maxMentions}.`)
-    }
-    perPart(`The ${name} version`, t)
-    // Thread posts and the first comment go out as replies or comments, which may be shorter.
-    if (p.threads && !input.story)
-      for (const [i, part] of thread.entries()) {
-        if (count(part) > commentLimit)
-          out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
-        perPart(`Thread post ${i + 2}`, part)
-      }
-    if (p.firstComment && !input.story && input.firstComment?.trim()) {
-      const over = count(input.firstComment) - commentLimit
-      if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
-      perPart('The first comment', input.firstComment)
-      if (p.replyFrom?.length === 1 && input.replyFrom === 'nobody')
-        out.push(
-          `With comments off, ${name} hides the first comment too. Leave it empty, or let people reply.`,
-        )
-    }
-    // Found out now, not when the post is due.
-    if (takes.byUrl && files.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    const ai = madeWithAi(input, files)
-    for (const own of each) out.push(...fileProblems(name, p, takes, own, as, ai))
-  }
-  // The app hides the field then; an agent would see its comment quietly left out.
-  // One already out with it (X) keeps it: the rest go out without.
-  if (
-    input.firstComment?.trim() &&
-    due.length &&
-    !input.channels.some((id) => platform(channels.row(inst, id).platform).firstComment)
-  )
-    out.push(
-      `${new Intl.ListFormat('en').format(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
-    )
-  // Known now, not once the post is out and its story fails.
-  if (!input.story && input.storyToo) {
-    // On the channels the post is out on already too: the story comes once it is out on all.
-    const story = storyOf(inst, input.channels, input)
-    const { ai, tags, action } = input
-    if (story.channels.length)
-      out.push(
-        ...problems(inst, { ...story, text: '', story: true, ai, tags, action })
-          // What is wrong with the channel is said already.
-          .filter((x) => !out.includes(x))
-          .map((x) => `As a story: ${x}`),
-      )
-    else if (due.some((id) => gets(id).p.story))
-      out.push('To go out as a story too, the post needs a photo or video.')
-  }
-  // Two files of one name, or two equal answers, can have the same thing wrong.
-  return [...new Set(out)]
 }
 
 /** The story a post makes on these channels: the first photo or video each one gets, where it has stories. */
