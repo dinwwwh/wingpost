@@ -77,8 +77,8 @@ export function Subtitles({
         </button>
       )}
       <span className="fhelp">
-        For people who watch without sound. X, Bluesky, Facebook and LinkedIn show them, LinkedIn in
-        English only.
+        For people who watch without sound. X, Bluesky, Facebook, YouTube and LinkedIn show them,
+        LinkedIn in English only.
       </span>
       <input
         ref={pick}

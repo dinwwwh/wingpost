@@ -722,6 +722,9 @@ select.input:disabled {
 .t-pixelfed {
   --c: #b3366b;
 }
+.t-youtube {
+  --c: #c4302b;
+}
 .t-reminder {
   --c: #b4530a;
 }
@@ -2099,6 +2102,29 @@ button.mday-more:hover {
   justify-content: flex-start;
   gap: 16px;
   padding: 10px 12px 4px;
+}
+/* YouTube */
+.pvy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.pvy > :not(.pvm, .pvi-none) {
+  margin: 0 12px;
+}
+.pvy .pvm {
+  border: 0;
+  border-radius: 0;
+}
+.pvy-title {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pvy-row {
+  display: flex;
+  gap: 10px;
 }
 /* A carousel, one photo at a time, each cut to the shape of the first */
 .pvi-pics {

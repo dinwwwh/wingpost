@@ -331,19 +331,20 @@ function longAsThread(
 }
 
 /**
- * What was written for one channel, made to fit the others as far as it goes. Without a photo or
- * video it goes only to those that need none, when there are any.
+ * What was written for one channel, made to fit the others as far as it goes. Without the photo or
+ * video some need, it goes only to the rest, when there are any.
  */
 export function toFit(
   inst: Instance,
   input: Pick<SaveInput, 'channels' | 'text' | 'thread' | 'media'>,
 ) {
-  const wordy = input.channels.filter(
-    (id) => !platform(channels.row(inst, id).platform).media.needed,
-  )
-  const ids = input.media?.length || !wordy.length ? input.channels : wordy
-  const to = { ...input, channels: ids }
   const kinds = new Map(mediaRows(inst, input.media ?? []).map((m) => [m.id, m.kind]))
+  const able = input.channels.filter((id) => {
+    const { needed, maxImages } = platform(channels.row(inst, id).platform).media
+    return !needed || (maxImages ? kinds.size : [...kinds.values()].includes('video'))
+  })
+  const ids = able.length ? able : input.channels
+  const to = { ...input, channels: ids }
   const files = leaveOut(
     (input.media ?? []).map((m) => ({ ...m, kind: kinds.get(m.id)! })),
     ids.map((id) => {
@@ -554,7 +555,8 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
         )
     }
     const [t] = input.story ? [''] : textFor(p.threads, text, thread)
-    if (takes.needed && !files.length && !wordsOnly) out.push(`${name} needs a photo or video.`)
+    if (takes.needed && !files.length && !wordsOnly)
+      out.push(`${name} needs a ${takes.maxImages ? 'photo or video' : 'video'}.`)
     else if (!blank && !input.story && !t.trim() && !each[0].length)
       out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)

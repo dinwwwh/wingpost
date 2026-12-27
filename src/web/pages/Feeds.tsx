@@ -87,7 +87,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [saving, one] = useOneAtATime()
   const to = sel.filter((id) => id !== from)
   const what = from ? 'posts' : 'articles'
-  const photo = !from && channels.find((c) => sel.includes(c.id) && c.media.needed)
+  const needy = !from && channels.find((c) => sel.includes(c.id) && c.media.needed)
   return (
     <form
       className="grp-edit"
@@ -144,9 +144,11 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
             post without a photo skips channels that need one.
           </span>
         )}
-        {photo && (
+        {needy && (
           <span className="fhelp">
-            {photo.name} needs a photo, so each post gets the picture of its article.
+            {needy.media.maxImages
+              ? `${needy.name} needs a photo, so each post gets the picture of its article.`
+              : `${needy.name} needs a video, and articles have none.`}
           </span>
         )}
       </div>

@@ -57,7 +57,7 @@ const postInput = z.strictObject({
       'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
-    'The main text. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel; it may still be scheduled, for before this one',
+    'The main text. On YouTube its first line is the title, and the rest the description. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel; it may still be scheduled, for before this one',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())
@@ -793,7 +793,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'hide_comment',
-    desc: 'Hide a comment on a post from other people, such as spam, or show it again. For channels on X, Facebook, Instagram, Threads and Bluesky',
+    desc: 'Hide a comment on a post from other people, such as spam, or show it again. For channels on X, Facebook, Instagram, Threads, YouTube and Bluesky',
     scope: 'write',
     hints: { openWorld: true, idempotent: true },
     input: z.strictObject({
@@ -977,7 +977,9 @@ const ALL: Tool[] = [
           text: z.string().max(1_000_000).describe('The whole .srt or .vtt file'),
         })
         .optional()
-        .describe('Of a video. X, Bluesky, Facebook and LinkedIn (English only) show them'),
+        .describe(
+          'Of a video. X, Bluesky, Facebook, YouTube and LinkedIn (English only) show them',
+        ),
     }),
     run: async (inst, a, actor, stopped) => {
       if (a.data_base64 && a.url) throw new UserError('Send either data_base64 or url')

@@ -253,6 +253,17 @@ export function discordText(text: string) {
 /** Pixelfed takes what follows a "<" for a tag, and drops it: "I <3 this" would end at "I". */
 export const pixelfedText = (text: string) => text.replace(/<(?=\S)/g, '< ')
 
+/** YouTube takes no "<" and ">": it gets signs that look like them. */
+export const youtubeText = (text: string) => text.replaceAll('<', '‹').replaceAll('>', '›')
+/** A video's title is the first line, and the rest its description. A longer line stays there whole. */
+export function youtubeWords(text: string) {
+  const all = youtubeText(text).trim()
+  const line = all.split('\n')[0].trim()
+  if (line.length <= 100) return { title: line, description: all.slice(line.length).trim() }
+  const start = cut(line, 99).slice(0, 99)
+  return { title: `${start.replace(/\s+\S*$/, '') || start}…`, description: all }
+}
+
 /**
  * How each platform counts characters, by id; the rest count graphemes. The server and the
  * composer (in the browser) both count here, the text as it is saved (NFC).
@@ -263,6 +274,7 @@ const COUNT: Record<string, (text: string) => number> = {
   mastodon: countMastodon,
   threads: countThreads,
   telegram: codeUnits,
+  youtube: codeUnits,
   // As sent: escaped (discordText).
   discord: (text) => discordText(text).length,
   pixelfed: (text) => Array.from(pixelfedText(text)).length,

@@ -18,6 +18,7 @@ import {
   shownLink,
   warningLength,
   X_CASHTAG,
+  youtubeWords,
 } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
 import { type Music, pickMedia, type Poll, tagSpots } from '../../app/platforms/types'
@@ -132,7 +133,7 @@ export function Preview({
   const covers = !!warning && c.threads !== 'replies'
   const photoFirst = c.look === 'instagram' || c.look === 'pixelfed'
   const link =
-    story || poll || covers || background || (files.length && !own) || photoFirst
+    story || poll || covers || background || (files.length && !own) || c.media.needed
       ? undefined
       : first
   // A post of yours it links to shows as a quote. Beside files, only Threads, Bluesky and Mastodon have that.
@@ -183,6 +184,8 @@ export function Preview({
             music={music}
             warning={warning}
           />
+        ) : c.look === 'youtube' ? (
+          <YouTube p={p} parts={all} />
         ) : (
           c.threads === false && <Telegram p={p} parts={all} warning={warning} />
         )}
@@ -1002,6 +1005,38 @@ function Story({ p, tags }: { p: Look; tags: string[] }) {
       ) : (
         <div className="small">Your photo or video appears here.</div>
       )}
+    </div>
+  )
+}
+
+/** YouTube: the first line is the title, and the rest the description. */
+function YouTube({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
+  const { title, description } = youtubeWords(text)
+  return (
+    <div className="pvy">
+      {p.files.length ? (
+        <Gallery p={p} />
+      ) : (
+        <div className="pvi-none muted small">YouTube needs a video.</div>
+      )}
+      <div className={title ? 'pvy-title' : 'muted'}>{title || 'The first line is the title.'}</div>
+      <div className="pvy-row">
+        <Av p={p} size={32} />
+        <div className="grow">
+          <div className="pv-name">{p.name}</div>
+          <div className="muted small">{p.stamp}</div>
+        </div>
+      </div>
+      <Clamp id={p.id} text={description} lines={3} more="...more" />
+      {comments.map((t, i) => (
+        <div key={i} className="pvy-row">
+          <Av p={p} size={32} />
+          <div className="grow">
+            <div className="muted small">{p.handle}</div>
+            <Clamp id={p.id} text={t} lines={3} more="Read more" />
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

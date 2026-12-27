@@ -12,10 +12,11 @@ import { telegram } from './telegram'
 import { threads } from './threads'
 import type { Platform } from './types'
 import { x } from './x'
+import { youtube } from './youtube'
 import { ZERNIO_PLATFORMS } from './zernio'
 
 /**
- * Supported platforms, in display order. To add one (YouTube, TikTok...),
+ * Supported platforms, in display order. To add one (Pinterest, TikTok...),
  * write a module that implements `Platform` and add it here. Nothing else needs to change.
  */
 export const PLATFORMS: Platform[] = [
@@ -25,6 +26,7 @@ export const PLATFORMS: Platform[] = [
   instagram,
   threads,
   linkedin,
+  youtube,
   bluesky,
   mastodon,
   pixelfed,

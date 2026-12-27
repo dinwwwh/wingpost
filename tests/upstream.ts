@@ -1,4 +1,4 @@
-// Fake X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram, Discord and Zernio APIs for end-to-end tests. The server under test sends every
+// Fake X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Telegram, Discord and Zernio APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
 export type Seen = {
@@ -262,6 +262,13 @@ export function startUpstream() {
     metaOwned: [] as string[], // in the business portfolio, which business_management may read
     // LinkedIn (sign-in code good-code, app secret li-secret)
     liVideoChecks: 0,
+    // YouTube (sign-in code good-code, client secret g-secret)
+    ytScope: 'https://www.googleapis.com/auth/youtube.force-ssl',
+    ytVideos: [] as any[], // newest first
+    ytMade: 0,
+    ytUpload: null as null | { about: any; size: number; got: number; id?: string },
+    ytWorking: 0, // looks at a new video until YouTube has worked on it
+    ytThreads: [] as any[], // comments, newest first
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
     tgAdmin: true, // the bot can post in the channels
     tgTaken: false, // another app reads what the bot is told
@@ -330,6 +337,7 @@ export function startUpstream() {
     if (ct.includes('json')) body = await req.json().catch(() => null)
     else if (ct.includes('form-urlencoded'))
       body = Object.fromEntries(new URLSearchParams(await req.text()))
+    else if (ct.includes('multipart/related')) body = await req.text()
     else if (ct.includes('multipart')) {
       const f = await req.formData()
       body = Object.fromEntries(
@@ -1784,6 +1792,156 @@ export function startUpstream() {
         }
         if (one && state.igPosts.some((x) => x.id === one[1]))
           return json({ permalink: `https://www.instagram.com/p/${one[1]}/` })
+      }
+
+      // YouTube
+      if (host === 'oauth2.googleapis.com') {
+        if (body.client_secret !== 'g-secret')
+          return json({ error: 'invalid_client', error_description: 'Unauthorized' }, 401)
+        const first = body.grant_type === 'authorization_code'
+        if (first ? body.code !== 'good-code' : body.refresh_token !== 'yt-refresh')
+          return json({ error: 'invalid_grant', error_description: 'Bad Request' }, 400)
+        return json({
+          access_token: 'yt-token',
+          expires_in: 3599,
+          scope: state.ytScope,
+          ...(first && { refresh_token: 'yt-refresh' }),
+        })
+      }
+      if (host === 'www.googleapis.com' && p.includes('/youtube/v3/')) {
+        const no = (status: number, reason: string, message: string) =>
+          json({ error: { code: status, message, errors: [{ reason, message }] } }, status)
+        if (req.headers.get('authorization') !== 'Bearer yt-token')
+          return no(401, 'authError', 'Invalid Credentials')
+        const q = u.searchParams
+        const what = p.split('/youtube/v3/')[1]
+        const video = (id: string | null) => state.ytVideos.find((v) => v.id === id)
+        if (p.startsWith('/upload/')) {
+          if (what === 'videos' && req.method === 'POST') {
+            const { title, description } = body.snippet
+            if (!title || title.length > 100 || /[<>]/.test(title + description))
+              return no(400, 'invalidTitle', 'The request metadata specifies an invalid title.')
+            const size = Number(req.headers.get('x-upload-content-length'))
+            state.ytUpload = { about: body, size, got: 0 }
+            const location = 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=1'
+            return new Response(null, { headers: { location } })
+          }
+          if (what === 'videos') {
+            const one = state.ytUpload!
+            const [, from, to, size] = req.headers
+              .get('content-range')!
+              .match(/^bytes (?:(\d+)-(\d+)|\*)\/(\d+)$/)!
+            if (Number(size) !== one.size) return no(400, 'badContent', 'Wrong size')
+            if (from) {
+              if (Number(from) !== one.got || body !== `<${Number(to) - Number(from) + 1} bytes>`)
+                return no(400, 'badContent', 'Not the next piece')
+              one.got = Number(to) + 1
+            }
+            if (one.got < one.size)
+              return new Response(null, {
+                status: 308,
+                headers: one.got ? { range: `bytes=0-${one.got - 1}` } : {},
+              })
+            if (!one.id) {
+              one.id = `yt${++state.ytMade}`
+              state.ytVideos.unshift({ id: one.id, ...one.about, at: new Date().toISOString() })
+            }
+            return json({ id: one.id }, 201)
+          }
+          if (what === 'thumbnails/set') {
+            Object.assign(video(q.get('videoId')), { cover: body })
+            return json({ items: [{}] })
+          }
+          if (what === 'captions') {
+            const [about, srt] = [...body.matchAll(/\r\n\r\n([\s\S]*?)\r\n--/g)].map((m) => m[1])
+            const { videoId, ...track } = JSON.parse(about).snippet
+            Object.assign(video(videoId), { captions: { ...track, srt } })
+            return json({ id: 'track1' })
+          }
+        }
+        if (what === 'channels')
+          return json({
+            items: [
+              {
+                id: 'UCme',
+                snippet: {
+                  title: 'Me on YouTube',
+                  customUrl: '@me-tube',
+                  thumbnails: { medium: { url: 'https://files.example/avatars/youtube.jpg' } },
+                },
+                status: { longUploadsStatus: 'allowed' },
+                contentDetails: { relatedPlaylists: { uploads: 'UUme' } },
+                statistics: { subscriberCount: String(state.followers) },
+              },
+            ],
+          })
+        if (what === 'playlistItems')
+          return json({
+            items: state.ytVideos.map((v) => ({
+              snippet: v.snippet,
+              status: v.status,
+              contentDetails: { videoId: v.id, videoPublishedAt: v.at },
+            })),
+          })
+        if (what === 'videos') {
+          const v = video(body?.id ?? q.get('id'))
+          if (req.method === 'DELETE') {
+            if (!v) return no(404, 'videoNotFound', 'The video cannot be found.')
+            state.ytVideos = state.ytVideos.filter((x) => x !== v)
+            return new Response(null, { status: 204 })
+          }
+          if (req.method === 'PUT') {
+            if (!body.snippet.categoryId) return no(400, 'invalidCategoryId', 'No category')
+            v.snippet = body.snippet
+            return json(v)
+          }
+          const working = q.get('part') === 'processingDetails' && state.ytWorking-- > 0
+          return json({
+            items: q
+              .get('id')!
+              .split(',')
+              .map(video)
+              .filter(Boolean)
+              .map((x) => ({
+                id: x.id,
+                snippet: { categoryId: '22', tags: ['kept'], ...x.snippet },
+                processingDetails: { processingStatus: working ? 'processing' : 'succeeded' },
+                statistics: { viewCount: '1200', likeCount: '30', commentCount: '2' },
+              })),
+          })
+        }
+        const comment = (text: string) => ({
+          id: `ytc${seen.length}`,
+          snippet: {
+            textOriginal: text,
+            textDisplay: text,
+            authorDisplayName: '@me-tube',
+            authorChannelId: { value: 'UCme' },
+            publishedAt: new Date().toISOString(),
+          },
+        })
+        if (what === 'commentThreads') {
+          if (req.method === 'GET') return json({ items: state.ytThreads })
+          const { videoId, topLevelComment } = body.snippet
+          if (!video(videoId)) return no(404, 'videoNotFound', 'The video cannot be found.')
+          const c = comment(topLevelComment.snippet.textOriginal)
+          state.ytThreads.unshift({
+            id: c.id,
+            snippet: { videoId, topLevelComment: c, totalReplyCount: 0 },
+          })
+          return json({ id: c.id })
+        }
+        if (what === 'comments/setModerationStatus' || req.method === 'DELETE') {
+          const now = q.get('moderationStatus') ?? 'deleted'
+          state.edits.push({ on: 'youtube', id: q.get('id')!, now })
+          return new Response(null, { status: 204 })
+        }
+        if (what === 'comments') {
+          const id = q.get('parentId') ?? body?.snippet.parentId
+          const t = state.ytThreads.find((x) => x.id === id)
+          if (req.method === 'GET') return json({ items: t.answers })
+          return t ? json(comment(body.snippet.textOriginal)) : no(404, 'parentCommentNotFound', '')
+        }
       }
 
       // LinkedIn
