@@ -17,6 +17,7 @@ bun install
 bun run dev                  # server on ./.data with reload
 bun run test                 # every e2e test (4 files at a time, a 60 s limit per test unless it needs more)
 bun run test tests/<file>    # one test file
+bun run test --update-timings # after adding long tests: CI shares the files out by these times
 bun run check                # bun lint: type-aware lint and type check (config in bunfig.toml)
 bun run fix                  # check, applying fixes
 bun run format               # bun fmt (config in bunfig.toml)

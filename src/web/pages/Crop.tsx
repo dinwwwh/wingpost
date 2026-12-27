@@ -16,7 +16,10 @@ const MOST = 16_000_000
 
 type Photo = Pick<MediaItem, 'id' | 'name' | 'alt'> & { path?: string }
 
-/** A part of a photo as a new file in the library, with white `behind` its see-through parts. */
+/**
+ * A part of a photo as a new file in the library, with white `behind` its see-through parts. A part
+ * larger than the photo has it at the edges too.
+ */
 async function sendPart(
   m: Photo,
   img: HTMLImageElement,
@@ -34,7 +37,7 @@ async function sendPart(
     on.fillStyle = behind
     on.fillRect(0, 0, c.width, c.height)
   }
-  on.drawImage(img, x, y, w, h, 0, 0, c.width, c.height)
+  on.drawImage(img, -x * small, -y * small, img.naturalWidth * small, img.naturalHeight * small)
   // A JPEG has no see-through parts: only a photo that was one becomes one.
   const ext = m.path!.endsWith('.jpg') ? 'jpg' : 'png'
   const pic = await new Promise<Blob | null>((ok) =>
@@ -75,11 +78,14 @@ export function Crop({
   const [picked, setShape] = React.useState<number | null>(null)
   // What is left out: 0 is all of it after the part kept, 100 all before.
   const [at, setAt] = React.useState(50)
+  // Nothing is cut off: the photo gets white edges instead.
+  const [rest, setRest] = React.useState<'cut' | 'edges'>('cut')
+  const edges = rest === 'edges'
   const [busy, setBusy] = React.useState(false)
   const { w, h } = size
   const shape = picked ?? (story ? 9 / 16 : w / h < 3 / 4 ? 3 / 4 : w / h > 16 / 9 ? 16 / 9 : 1)
-  const [cw, ch] = w / h > shape ? [h * shape, h] : [w, w / shape]
-  const spare = Math.max(w - cw, h - ch)
+  const [cw, ch] = w / h > shape === edges ? [w, w / shape] : [h * shape, h]
+  const spare = Math.max(Math.abs(w - cw), Math.abs(h - ch))
   // Where the finger or mouse that drags the photo was last.
   const held = React.useRef(0)
   // Closed while it uploads: it stops, and changes nothing.
@@ -89,14 +95,16 @@ export function Crop({
   async function save() {
     setBusy(true)
     const { signal } = (stop.current = new AbortController())
-    const part = [((w - cw) * at) / 100, ((h - ch) * at) / 100, cw, ch]
-    const made = sendPart(m, img.current!, part, 'cropped', signal).catch((e) => {
+    const share = edges ? 0.5 : at / 100
+    const part = [(w - cw) * share, (h - ch) * share, cw, ch]
+    const [name, behind] = edges ? (['with edges', 'white'] as const) : ['cropped']
+    const made = sendPart(m, img.current!, part, name, signal, behind).catch((e) => {
       if (!signal.aborted) throw e
     })
     const ok = await act(made, (made) => {
       if (!made || signal.aborted) return
       onDone(made)
-      return 'Photo cropped'
+      return edges ? 'White edges added' : 'Photo cropped'
     })
     setBusy(false)
     if (ok && !signal.aborted) onClose()
@@ -114,7 +122,16 @@ export function Crop({
       </div>
       <div className="gd-body">
         <Seg value={shape} options={SHAPES} onChange={setShape} label="Shape" />
-        <div className="crop">
+        <Seg
+          value={rest}
+          options={[
+            ['cut', 'Cut the rest off'],
+            ['edges', 'Keep it all, with white edges'],
+          ]}
+          onChange={setRest}
+          label="The rest of the photo"
+        />
+        <div className={edges ? 'crop crop-all' : 'crop'}>
           <img
             ref={img}
             src={url(m.path!)}
@@ -129,7 +146,7 @@ export function Crop({
               held.current = w > cw ? e.clientX : e.clientY
             }}
             onPointerMove={(e) => {
-              if (!e.buttons || spare < 1) return
+              if (!e.buttons || edges || spare < 1) return
               const now = w > cw ? e.clientX : e.clientY
               const by = ((held.current - now) * cw) / e.currentTarget.clientWidth
               held.current = now
@@ -137,17 +154,19 @@ export function Crop({
             }}
           />
         </div>
-        <label className="field cover">
-          <span className="flabel">Part to keep</span>
-          <input
-            type="range"
-            min={0}
-            value={at}
-            disabled={spare < 1}
-            onChange={(e) => setAt(Number(e.target.value))}
-          />
-          <span className="fhelp">Or drag the photo. The whole photo stays in your library.</span>
-        </label>
+        {!edges && (
+          <label className="field cover">
+            <span className="flabel">Part to keep</span>
+            <input
+              type="range"
+              min={0}
+              value={at}
+              disabled={spare < 1}
+              onChange={(e) => setAt(Number(e.target.value))}
+            />
+            <span className="fhelp">Or drag the photo. The whole photo stays in your library.</span>
+          </label>
+        )}
         <div className="fail-acts">
           <button
             type="button"
@@ -155,7 +174,7 @@ export function Crop({
             disabled={busy || spare < 1}
             onClick={() => void save()}
           >
-            {busy ? 'Cropping…' : 'Crop'}
+            {busy ? 'Saving…' : edges ? 'Add white edges' : 'Crop'}
           </button>
           <button type="button" className="btn" onClick={onClose}>
             Cancel

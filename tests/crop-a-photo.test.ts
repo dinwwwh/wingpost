@@ -1,6 +1,8 @@
 // A photo of the wrong shape for a platform is cropped in Wingpost.
 import { expect, test } from 'bun:test'
 
+import type { Page } from 'playwright'
+
 import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
 import { connectAll, connectInstagramFb, FILM, signIn, until, upload } from './harness'
 
@@ -27,6 +29,20 @@ async function bands(type: 'image/png' | 'image/jpeg', wide = false) {
   )
   await page.close()
   return Buffer.from(data, 'base64')
+}
+
+/** The colours of a photo at these spots, once it is made this small. */
+async function colorsOf(page: Page, file: Response, [w, h]: number[], spots: number[][]) {
+  const small = await new Bun.Image(await file.bytes()).resize(w, h).png().bytes()
+  return page.evaluate(
+    async ({ png, w, h, spots }) => {
+      const img = await createImageBitmap(new Blob([Uint8Array.from(png)]))
+      const draw = new OffscreenCanvas(w, h).getContext('2d')!
+      draw.drawImage(img, 0, 0)
+      return spots.map(([x, y]) => draw.getImageData(x, y, 1, 1).data.slice(0, 3).join())
+    },
+    { png: [...small], w, h, spots },
+  )
 }
 
 test('a photo too tall for Instagram is cropped in the post: pick a shape and the part to keep', async () => {
@@ -78,18 +94,11 @@ test('a photo too tall for Instagram is cropped in the post: pick a shape and th
   expect(media.map((m: any) => m.name)).toEqual(['film.mp4', 'screen cropped.png'])
   expect(media[1]).toMatchObject({ width: 900, height: 1200, alt: 'Our new home page', ai: true })
   // Its last 1200 rows: 550 of the green band, then the blue one.
-  const small = await new Bun.Image(await (await c.fetch(media[1].path)).bytes())
-    .resize(9, 12)
-    .png()
-    .bytes()
-  const colors = await page.evaluate(
-    async (png) => {
-      const img = await createImageBitmap(new Blob([Uint8Array.from(png)]))
-      const draw = new OffscreenCanvas(9, 12).getContext('2d')!
-      draw.drawImage(img, 0, 0)
-      return [1, 4, 7, 10].map((y) => draw.getImageData(4, y, 1, 1).data.slice(0, 3).join())
-    },
-    [...small],
+  const colors = await colorsOf(
+    page,
+    await c.fetch(media[1].path),
+    [9, 12],
+    [1, 4, 7, 10].map((y) => [4, y]),
   )
   expect(colors).toEqual(['0,255,0', '0,255,0', '0,0,255', '0,0,255'])
   await page.close()
@@ -184,3 +193,37 @@ test('a wide photo starts at 16:9 and is dragged sideways', async () => {
 })
 
 test('no errors in the browser console', () => expect(errors).toEqual([]))
+
+test('a photo is kept whole, with white edges to fit the shape', async () => {
+  const c = await signIn(s, 'full', 'API')
+  await c.ok('settings.finishSetup')
+  await upload(c, await bands('image/png', true), 'chart.png', 'Sales by month')
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'full', 'Edges')
+  await page.goto(`${s.base}media`)
+  await page.locator('.mtile', { hasText: 'chart.png' }).click()
+  const details = page.getByRole('complementary', { name: 'File details' })
+  await details.getByRole('button', { name: 'Crop' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Crop photo' })
+  await dialog.getByRole('button', { name: 'Keep it all, with white edges' }).click()
+  await dialog.getByRole('button', { name: 'Square' }).click()
+  // There is no part to choose.
+  expect(await dialog.getByLabel('Part to keep').count()).toBe(0)
+  await shot(page, 'crop-edges')
+  await dialog.getByRole('button', { name: 'Add white edges' }).click()
+  await gone(dialog)
+  await see(details.getByRole('heading', { name: 'chart with edges.png' }))
+  await see(details, '1950 × 1950')
+  const made = (await c.ok('media.list')).items.find((m: any) => m.name === 'chart with edges.png')
+  expect(made.alt).toBe('Sales by month')
+  const spots = [
+    [7, 1],
+    [1, 7],
+    [7, 7],
+    [13, 7],
+    [7, 13],
+  ]
+  const colors = await colorsOf(page, await c.fetch(made.path), [15, 15], spots)
+  expect(colors).toEqual(['255,255,255', '255,0,0', '0,255,0', '0,0,255', '255,255,255'])
+  await page.close()
+})

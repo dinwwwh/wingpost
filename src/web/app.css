@@ -1652,6 +1652,13 @@ select.input:disabled {
   cursor: grab;
   touch-action: none;
 }
+.crop-all img {
+  object-fit: contain;
+  background: #fff;
+  /* So the white edges show on a white dialog. */
+  outline: 1px solid var(--line2);
+  cursor: default;
+}
 .mx-back[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
