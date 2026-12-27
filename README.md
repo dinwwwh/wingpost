@@ -64,7 +64,7 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 
 ¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes. ⁴ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste. None is reviewed. X charges for each post, and YouTube takes 100 videos a day. With a [Zernio](https://zernio.com) key, the first five need no app.
 
-On YouTube the first line of a post is the title of the video, and the rest its description.
+On YouTube the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted, or private until you finish it in YouTube Studio.
 
 Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 

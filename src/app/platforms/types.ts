@@ -140,6 +140,10 @@ export const tagSpots = (names: string[]) =>
 export const REPLY_FROM = ['following', 'mentioned', 'nobody'] as const
 export type ReplyFrom = (typeof REPLY_FROM)[number]
 
+/** Who can see a video, when not everyone: those with its link, or only its owner. */
+export const VISIBILITY = ['unlisted', 'private'] as const
+export type Visibility = (typeof VISIBILITY)[number]
+
 /** How many hours after a post is out it can be reposted. */
 export const REPOSTS = [8, 24, 72, 168] as const
 export type Repost = (typeof REPOSTS)[number]
@@ -169,6 +173,10 @@ export type PublishPart = {
   trial?: boolean
   /** The video stays off the profile's grid. Only where the platform has `reelsOnly`. */
   reelsOnly?: boolean
+  /** Who can see it, when not everyone. Only where the platform has `visibility`. */
+  visibility?: Visibility
+  /** The name of the playlist it goes on. Only where the platform has `playlist`. */
+  playlist?: string
   /** The song that plays with its video. Only where the platform has `music`. */
   music?: Music
   /** Who can reply, when not everyone. Only on the first part, where the platform has `replyFrom`. */
@@ -529,6 +537,10 @@ export interface Platform {
   trial?: boolean
   /** A video can be under Reels only, and not on the profile's grid. */
   reelsOnly?: boolean
+  /** A video can be out for those with its link, or for its owner only. */
+  visibility?: boolean
+  /** A video can go on one of these playlists of the channel: their names. */
+  playlist?(ctx: PlatformCtx): Promise<string[]>
   /** Songs that can go on a video alone in its post: found by words (with none, what is trending), and a link to hear one. */
   music?: {
     find(ctx: PlatformCtx, words: string): Promise<Song[]>

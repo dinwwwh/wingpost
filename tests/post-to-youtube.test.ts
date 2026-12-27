@@ -154,6 +154,32 @@ describe('YouTube', () => {
     expect(JSON.stringify(post)).toContain('youtube.com/verify')
   })
 
+  test('a video can go on a playlist, and be for those with the link or for you alone', async () => {
+    up.state.ytPlaylists = [
+      { id: 'pl1', title: 'Bread', videos: [] },
+      { id: 'pl2', title: 'Cakes', videos: [] },
+    ]
+    const media = [{ id: await film() }]
+    const cake = await publish({ media, playlist: 'Cakes', visibility: 'unlisted' })
+    const [video] = up.state.ytVideos
+    expect(video.status.privacyStatus).toBe('unlisted')
+    expect(up.state.ytPlaylists.map((x) => x.videos)).toEqual([[], [video.id]])
+    expect(cake.targets[0].error).toBeNull()
+
+    // One that is gone meanwhile holds nothing up.
+    const lost = await publish({ media, playlist: 'Pies' })
+    expect(lost.targets[0].error).toBe(
+      'YouTube: Not put on a playlist: the channel has none named “Pies”.',
+    )
+
+    const alone = { media, visibility: 'private' }
+    expect(await problems({ ...alone, firstComment: 'First!' })).toEqual([
+      'A private video on YouTube takes no comments. Take the first comment off, or make the video unlisted.',
+    ])
+    await publish(alone)
+    expect(up.state.ytVideos[0].status.privacyStatus).toBe('private')
+  })
+
   test('comments come to the Inbox, and an answer names whom it is for', async () => {
     const post = await publish({ text: 'Ask me', media: [{ id: await film() }] })
     const videoId = post.targets[0].remoteId
@@ -188,6 +214,14 @@ describe('YouTube', () => {
     })
     await c.ok('inbox.hide', { id: th.messages[1].id, on: true })
     expect(up.state.edits).toContainEqual({ on: 'youtube', id: 'a2', now: 'rejected' })
+    // An answer you deleted on YouTube yourself can be deleted here too.
+    up.fail['/youtube/v3/comments'] = {
+      method: 'DELETE',
+      status: 400,
+      body: { error: { message: 'Failed', errors: [{ reason: 'processingFailure' }] } },
+    }
+    const mine = (await c.ok('inbox.thread', { key: th.key })).messages.at(-1)
+    await c.ok('inbox.removeReply', { id: mine.id })
     // The next look reads the answers again only when there are more.
     up.clear()
     await c.ok('inbox.sync')
@@ -259,8 +293,21 @@ describe('YouTube', () => {
     expect(await dialog.locator('.pvy-title').innerText()).toBe('Bread at dawn')
     await see(dialog.locator('.pvy .pv-text'), 'From flour to crust')
     await shot(page, 'youtube')
-    await page.keyboard.press('Escape')
+
+    await dialog.getByRole('button', { name: 'More options' }).click()
+    await dialog.getByRole('button', { name: 'Who can see it on YouTube' }).click()
+    await dialog
+      .getByRole('combobox', { name: 'Who can see it on YouTube' })
+      .selectOption('Only you')
+    await see(dialog.getByText('To finish it in YouTube Studio', { exact: false }))
+    await dialog.getByRole('button', { name: 'Playlist on YouTube' }).click()
+    await dialog.getByRole('combobox', { name: 'Playlist on YouTube' }).selectOption('Bread')
+    await dialog.getByRole('combobox', { name: 'Playlist on YouTube' }).scrollIntoViewIfNeeded()
+    await shot(page, 'youtube-options')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
     await gone(dialog)
+    const [draft] = await c.ok('posts.list', { status: ['draft'] })
+    expect(draft).toMatchObject({ visibility: 'private', playlist: 'Bread' })
     await page.close()
     expect(errors).toEqual([])
   })

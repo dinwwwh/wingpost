@@ -269,6 +269,8 @@ export function startUpstream() {
     ytUpload: null as null | { about: any; size: number; got: number; id?: string },
     ytWorking: 0, // looks at a new video until YouTube has worked on it
     ytThreads: [] as any[], // comments, newest first
+    /** Its playlists, and the videos put on them. */
+    ytPlaylists: [] as { id: string; title: string; videos: string[] }[],
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
     tgAdmin: true, // the bot can post in the channels
     tgTaken: false, // another app reads what the bot is told
@@ -1875,6 +1877,16 @@ export function startUpstream() {
               },
             ],
           })
+        if (what === 'playlists')
+          return json({
+            items: state.ytPlaylists.map(({ id, title }) => ({ id, snippet: { title } })),
+          })
+        if (what === 'playlistItems' && req.method === 'POST') {
+          const list = state.ytPlaylists.find((x) => x.id === body.snippet.playlistId)
+          if (!list) return no(404, 'playlistNotFound', 'The playlist cannot be found.')
+          list.videos.push(body.snippet.resourceId.videoId)
+          return json({ id: `item${list.videos.length}` })
+        }
         if (what === 'playlistItems')
           return json({
             items: state.ytVideos.map((v) => ({
@@ -1939,7 +1951,7 @@ export function startUpstream() {
         if (what === 'comments') {
           const id = q.get('parentId') ?? body?.snippet.parentId
           const t = state.ytThreads.find((x) => x.id === id)
-          if (req.method === 'GET') return json({ items: t.answers })
+          if (req.method === 'GET') return json({ items: t?.answers ?? [] })
           return t ? json(comment(body.snippet.textOriginal)) : no(404, 'parentCommentNotFound', '')
         }
       }

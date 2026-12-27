@@ -1,28 +1,19 @@
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { openPublic } from '../../core/public-fetch'
-import { type Platform, type PlatformCtx, said } from '../platforms'
-import { rest, resting } from './background'
+import type { Platform, PlatformCtx } from '../platforms'
+import { asked } from './ask'
 import * as channels from './channels'
 
-async function ask<T>(
+const ask = <T>(
   inst: Instance,
   channel: string,
   read: (music: NonNullable<Platform['music']>, ctx: PlatformCtx) => Promise<T>,
-): Promise<T> {
-  const r = channels.row(inst, channel)
-  const p = channels.platformOf(inst, channel)
-  if (!p.music) throw new UserError(`${channels.nameOf(inst, channel)} takes no music.`)
-  if (resting(inst, channel))
-    throw new UserError(`${p.name} asked to wait. Try again in some minutes.`)
-  const ctx = channels.ctxOf(inst, r)
-  try {
-    return await read(p.music, ctx)
-  } catch (e) {
-    rest(inst, ctx, e)
-    throw new UserError(said(e, ctx.log))
-  }
-}
+) =>
+  asked(inst, channel, (p, ctx) => {
+    if (!p.music) throw new UserError(`${channels.nameOf(inst, channel)} takes no music.`)
+    return read(p.music, ctx)
+  })
 
 /** Songs a channel can put on a video: by words, or with none what is trending there. */
 export const find = (inst: Instance, channel: string, words: string) =>

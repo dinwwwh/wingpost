@@ -1,6 +1,6 @@
 import type { Background } from '../app/backgrounds'
 import { labelsIn } from '../app/labels'
-import type { Music, Poll, ReplyFrom, Repost } from '../app/platforms/types'
+import type { Music, Poll, ReplyFrom, Repost, Visibility } from '../app/platforms/types'
 import type { Repeat } from '../app/time'
 import { BASE, type Post } from './lib'
 import { pollSent } from './pages/PollFields'
@@ -36,6 +36,10 @@ export type Options = {
   tags: string | null
   trial: boolean
   reelsOnly: boolean
+  /** Null: everyone. */
+  visibility: Visibility | null
+  /** Its name. Empty: not picked yet. */
+  playlist: string | null
   /** Without an id: no song is picked yet. */
   music: Music | { id?: undefined } | null
   /** Null: everyone. */
@@ -136,6 +140,8 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   tags: withAt(usernames(o.tags ?? '')) || null,
   trial: !!o.trial,
   reelsOnly: !!o.reelsOnly,
+  visibility: o.visibility ?? null,
+  playlist: o.playlist || null,
   music: o.music?.id ? o.music : null,
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,

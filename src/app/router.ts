@@ -19,6 +19,7 @@ import { MAX_ALT } from './platforms/count'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
+import { asked } from './services/ask'
 import { snip } from './services/audit'
 import * as byHand from './services/by-hand'
 import * as calendarLink from './services/calendar-link'
@@ -526,6 +527,12 @@ const appRouter = {
     music: draft
       .input(z.object({ channel: z.string(), words: z.string().max(200) }))
       .handler(({ input, context }) => music.find(context.inst, input.channel, input.words)),
+    /** The names of a channel's playlists. */
+    playlists: draft
+      .input(z.object({ channel: z.string() }))
+      .handler(({ input, context }) =>
+        asked(context.inst, input.channel, (p, ctx) => p.playlist?.(ctx) ?? []),
+      ),
     people: draft
       .input(z.object({ channel: z.string(), words: z.string().min(1).max(200) }))
       .handler(({ input, context }) => people.find(context.inst, input.channel, input.words)),

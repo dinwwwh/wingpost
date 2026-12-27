@@ -27,7 +27,7 @@ import {
   X_CASHTAG,
 } from '../platforms/count'
 import { needsPublicUrl, reachable } from '../platforms/meta'
-import { leaveOut, REPLY_FROM, REPOSTS } from '../platforms/types'
+import { leaveOut, REPLY_FROM, REPOSTS, VISIBILITY } from '../platforms/types'
 import { quotedIn, sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { isDate, REPEATS } from '../time'
@@ -150,6 +150,14 @@ export const saveInput = z.object({
   silent: z.boolean().optional(),
   /** Channels that get only the first post of the thread. Left out: as it was. */
   noThread: z.array(z.string()).max(1000).optional(),
+  /** Who can see it, on YouTube. Null: everyone. Left out: as it was. */
+  visibility: z.enum(VISIBILITY).nullable().optional(),
+  /** The name of the playlist it goes on, on YouTube. Null: none. Left out: as it was. */
+  playlist: words
+    .max(150)
+    .transform((s) => s.trim() || null)
+    .nullable()
+    .optional(),
   /** The topic it is listed under, on Threads. Left out: as it was. */
   topic: words
     .transform((s) => s.replace(/^[\s#]+/, '').trim())
@@ -220,6 +228,8 @@ export const OPTIONS = [
   'tags',
   'trial',
   'reelsOnly',
+  'visibility',
+  'playlist',
   'music',
   'replyFrom',
   'warning',
@@ -465,6 +475,14 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
   }
   if (input.music && due.map(gets).some((x) => x.p.music && (input.story || !isReel(x.files))))
     out.push('Music needs one video and no other file, and is not for a story.')
+  if (
+    input.visibility === 'private' &&
+    input.firstComment?.trim() &&
+    due.some((id) => gets(id).p.visibility)
+  )
+    out.push(
+      'A private video on YouTube takes no comments. Take the first comment off, or make the video unlisted.',
+    )
   if (/[.&]/.test(input.topic ?? '') && due.some((id) => gets(id).p.topic))
     out.push('A topic on Threads takes no “.” or “&”. Leave them out.')
   // Nothing written for any channel: say it once, not once per channel.
