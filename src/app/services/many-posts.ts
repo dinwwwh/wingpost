@@ -17,22 +17,14 @@ import { byKey, findLost, move, retry, save, store } from './posts'
 import { tz } from './settings'
 import { nextSlot, timesFor } from './slots'
 
-/** Many posts at once, as drafts (rows of a spreadsheet, or photos): all of them, or none. */
+/** Many posts at once, as drafts: all of them, or none. */
 export const draftsInput = z.object({
   posts: z
-    .array(
-      z.object({
-        text: saveInput.shape.text,
-        scheduledAt: z.date().nullable(),
-        channels: saveInput.shape.channels,
-        media: saveInput.shape.media,
-        firstComment: saveInput.shape.firstComment,
-        labels: saveInput.shape.labels,
-      }),
-    )
+    .array(saveInput.omit({ id: true, action: true, key: true, updatedAt: true }))
     .min(1)
     .max(500, 'Add at most 500 posts at once.'),
-  of: z.enum(['rows', 'files']).default('rows'),
+  /** Rows of a spreadsheet, photos, or drafts deleted a moment ago. */
+  of: z.enum(['rows', 'files', 'deleted']).default('rows'),
   /** Sent again with the same key after a lost answer, they are not added twice. */
   key: z.string().min(16).max(60),
 })
@@ -44,17 +36,18 @@ export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof d
       store(inst, { ...p, action: 'draft', key: `${input.key}-${i}` }, actor.name)
   })
   const what = added === 1 ? 'a draft' : `${added} drafts`
-  const from = input.of === 'files' ? 'from photos and videos' : 'from a spreadsheet'
-  inst.audit.add(actor, 'post.drafts', `Added ${what} ${from}`)
+  const did = {
+    rows: `Added ${what} from a spreadsheet`,
+    files: `Added ${what} from photos and videos`,
+    deleted: `Put back ${what}`,
+  }
+  inst.audit.add(actor, 'post.drafts', did[input.of])
   return { added }
 }
 
-/**
- * Schedules these drafts: one planned for a time still to come goes out then, the others at the
- * next free posting times, the one written first the soonest. One not ready to go out is left.
- */
-export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
-  const drafts = load(
+/** Those of these posts that are drafts, the one written first at the front. */
+const drafts = (inst: Instance, ids: string[]) =>
+  load(
     inst,
     inst.db
       .select()
@@ -63,7 +56,13 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
       .orderBy(asc(posts.createdAt), asc(posts.id))
       .all(),
   )
-  return saveEach(inst, drafts, (p) => {
+
+/**
+ * Schedules these drafts: one planned for a time still to come goes out then, the others at the
+ * next free posting times, the one written first the soonest. One not ready to go out is left.
+ */
+export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
+  return saveEach(inst, drafts(inst, ids), (p) => {
     const planned = p.scheduledAt && p.scheduledAt > inst.now()
     save(inst, actor, { ...asSaved(p), action: planned ? 'schedule' : 'queue' })
   })
@@ -267,14 +266,13 @@ export async function spread(inst: Instance, actor: Actor) {
 
 /** Deletes these drafts. One scheduled meanwhile is left. */
 export function removeDrafts(inst: Instance, actor: Actor, ids: string[]) {
-  const gone = inst.db
-    .delete(posts)
-    .where(and(inArray(posts.id, ids), eq(posts.status, 'draft')))
-    .returning({ id: posts.id })
-    .all().length
-  if (gone)
-    inst.audit.add(actor, 'post.delete', `Deleted ${gone === 1 ? 'a draft' : `${gone} drafts`}`)
-  return { deleted: gone }
+  const deleted = drafts(inst, ids)
+  const n = deleted.length
+  if (!n) return { deleted }
+  const gone = deleted.map((p) => p.id)
+  inst.db.delete(posts).where(inArray(posts.id, gone)).run()
+  inst.audit.add(actor, 'post.delete', `Deleted ${n === 1 ? 'a draft' : `${n} drafts`}`)
+  return { deleted }
 }
 
 export async function retryAll(inst: Instance, actor: Actor, ids: string[]) {
