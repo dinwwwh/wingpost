@@ -13,7 +13,7 @@ import {
 } from 'drizzle-orm/sqlite-core'
 
 import { HEARS } from './hears'
-import { type Music, type Poll, REPLY_FROM, type Repost } from './platforms/types'
+import { type Music, type Poll, REPLY_FROM, type ReplyFile, type Repost } from './platforms/types'
 import { REPEATS } from './time'
 
 const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
@@ -237,6 +237,10 @@ export const inbox = sqliteTable(
     liked: text(),
     /** Hidden from others on its platform, from here. */
     hidden: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Where it is on its platform. */
+    url: text(),
+    /** The photos and videos in it. */
+    files: text({ mode: 'json' }).$type<ReplyFile[]>(),
   },
   (t) => [
     unique().on(t.channelId, t.remoteId),

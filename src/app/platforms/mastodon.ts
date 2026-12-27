@@ -21,6 +21,7 @@ import {
   pollWait,
   type RemoteReply,
   REPLY_PAGES,
+  type ReplyFile,
   SetupError,
   signInRefused,
   votesOf,
@@ -445,6 +446,14 @@ export const mastodon: Platform = {
               .map((m: any) => m.acct),
             visibility: st.visibility,
             cw: st.spoiler_text || undefined,
+          }),
+          url: st.url ?? undefined,
+          files: (st.media_attachments ?? []).flatMap((m: any): ReplyFile[] => {
+            const kind = ({ image: 'photo', video: 'video', gifv: 'gif' } as const)[
+              m.type as string
+            ]
+            const picture = (!st.sensitive && m.preview_url) || undefined
+            return kind ? [{ kind, picture, alt: m.description || undefined }] : []
           }),
         })
       }

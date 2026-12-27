@@ -725,6 +725,7 @@ function through(
                   text: c.message ?? '',
                   createdAt: at,
                   replyRef: c.id,
+                  url: c.url ?? undefined,
                 })
               // Facebook sends only a few of a comment's replies with it.
               if (c.repliesHasMore && !parent) await read(c.id)

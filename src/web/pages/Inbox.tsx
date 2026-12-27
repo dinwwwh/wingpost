@@ -14,6 +14,7 @@ import {
   orpc,
   refresh,
   showDetail,
+  url,
   when,
   withMention,
 } from '../lib'
@@ -37,6 +38,41 @@ function readReplies(): Record<string, string> {
     return {}
   }
 }
+
+type Message = Awaited<ReturnType<typeof api.inbox.thread>>['messages'][number]
+
+/** A photo or video in a reply. Without its picture (the platform's address for it ended), its name. */
+function ReplyFile({ src, f }: { src: string; f: Message['files'][number] }) {
+  const [none, setNone] = React.useState(!f.shown)
+  const name = { photo: 'Photo', video: 'Video', gif: 'GIF' }[f.kind]
+  return (
+    <>
+      {!none && <img src={src} alt={f.alt || name} loading="lazy" onError={() => setNone(true)} />}
+      {(none || f.kind !== 'photo') && (
+        <span className="msg-kind">
+          <Icon n={f.kind === 'photo' ? 'image' : 'video'} size={14} /> {name}
+          {none && f.alt && `: ${f.alt}`}
+        </span>
+      )}
+    </>
+  )
+}
+
+const Files = ({ m }: { m: Message }) => (
+  <div className="msg-files">
+    {m.files.map((f, i) => {
+      const file = <ReplyFile src={url(`reply/${m.id}/${i}`)} f={f} />
+      // Its full size, or the video itself, is on the platform.
+      return m.url ? (
+        <a key={i} href={m.url} target="_blank" rel="noreferrer">
+          {file}
+        </a>
+      ) : (
+        <span key={i}>{file}</span>
+      )
+    })}
+  </div>
+)
 
 export function Inbox() {
   const { state, tz, canDraft, canWrite, canFull } = useApp()
@@ -444,9 +480,16 @@ export function Inbox() {
                   >
                     <span className="av">{initial(m.author)}</span>
                     <div>
-                      <div className="bubble">{m.text}</div>
+                      {m.text && <div className="bubble">{m.text}</div>}
+                      {m.files.length > 0 && <Files m={m} />}
                       <div className="mtime">
                         {m.mine ? 'You' : m.author} · {when(m.at, tz)}
+                        {m.url && (
+                          <a className="like" href={m.url} target="_blank" rel="noreferrer">
+                            Open
+                            <span className="sr"> this reply on {chName(th.channelId)}</span>
+                          </a>
+                        )}
                         {canWrite && th.canLike && !m.mine && (
                           <button
                             type="button"

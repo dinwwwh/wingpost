@@ -21,6 +21,7 @@ import {
   type PublishPart,
   type RemoteReply,
   REPLY_FROM,
+  type ReplyFile,
   sentNothing,
   SetupError,
 } from './types'
@@ -133,6 +134,18 @@ async function container(
   )
   await ready(ctx, id)
   return id
+}
+
+/** The photos and videos in a reply. */
+function filesOf(c: any): ReplyFile[] {
+  if (c.gif_url) return [{ kind: 'gif', picture: c.gif_url }]
+  return (c.children?.data ?? [c]).flatMap((m: any): ReplyFile[] =>
+    m.media_type === 'IMAGE'
+      ? [{ kind: 'photo', picture: m.media_url }]
+      : m.media_type === 'VIDEO'
+        ? [{ kind: 'video', picture: m.thumbnail_url }]
+        : [],
+  )
 }
 
 /** Publishes a container: a post, or a reply. */
@@ -334,7 +347,10 @@ export const threads: Platform = {
       const replies = await newest(
         ctx,
         `${post.id}/conversation`,
-        { fields: 'id,text,username,timestamp,hide_status' },
+        {
+          fields:
+            'id,text,username,timestamp,hide_status,permalink,media_type,media_url,thumbnail_url,gif_url,children{media_type,media_url,thumbnail_url}',
+        },
         since,
       )
       for (const c of replies) {
@@ -351,6 +367,8 @@ export const threads: Platform = {
           text: c.text ?? '',
           createdAt: at,
           replyRef: c.id,
+          url: c.permalink,
+          files: filesOf(c),
         })
       }
     }

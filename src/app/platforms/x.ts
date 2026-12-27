@@ -19,6 +19,7 @@ import {
   type RemoteReply,
   REPLY_FROM,
   REPLY_PAGES,
+  type ReplyFile,
   sentNothing,
   SetupError,
   signInRefused,
@@ -237,6 +238,11 @@ const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').re
  * (note_post in X's newest API description, which says post for tweet).
  */
 const fullText = (t: any): string => unescape((t.note_tweet ?? t.note_post)?.text ?? t.text)
+
+/** What a file is, by its key: 3_ is a photo, 16_ a GIF and the rest are videos. */
+const fileOf = (key: string): ReplyFile => ({
+  kind: key.startsWith('3_') ? 'photo' : key.startsWith('16_') ? 'gif' : 'video',
+})
 
 /** The secret that ties a sign-in to its answer (PKCE), made again from `state` rather than kept. */
 const verifier = (ctx: PlatformCtx, state: string) =>
@@ -505,7 +511,7 @@ export const x: Platform = {
 
   async fetchReplies(ctx, since) {
     const uid = tokenOf(ctx).userId ?? (await this.test(ctx)).id
-    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=author_id,created_at,conversation_id,note_tweet&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
+    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=author_id,created_at,conversation_id,note_tweet,attachments&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
     const out: RemoteReply[] = []
     // X bills each person's name ($0.010 in December 2026, ten times the reply itself), so names are
     // kept, and only people not seen before are asked for.
@@ -541,6 +547,9 @@ export const x: Platform = {
           text: fullText(t),
           createdAt: new Date(t.created_at),
           replyRef: t.id,
+          url: `https://x.com/i/status/${t.id}`,
+          // Their pictures would have to be asked for as well: only what they are.
+          files: (t.attachments?.media_keys ?? []).map(fileOf),
         })
       }
       // The same token again ends it (X charges for every read); an empty page with a new token

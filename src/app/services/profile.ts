@@ -12,6 +12,15 @@ export async function profile(inst: Instance, channel: string) {
   return channels.told(ctx, p.profile(ctx))
 }
 
+/** A small copy of a picture at a public address. */
+export async function smaller(inst: Instance, from: string) {
+  const got = await fetchPublic(inst, from, 10_000_000)
+  return new Bun.Image(await got.bytes(), { maxPixels: 40_000_000 })
+    .resize(360, 480, { fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 80 })
+    .blob()
+}
+
 /**
  * A small copy of a post's picture, or null. Its address at Instagram ends after a while, so it is
  * asked for each time; the browser keeps the copy.
@@ -21,11 +30,7 @@ export async function picture(inst: Instance, channel: string, id: string) {
     const p = channels.platformOf(inst, channel)
     const from = await p.profilePicture?.(channels.ctxFor(inst, channel), id)
     if (!from) return null
-    const got = await fetchPublic(inst, from, 10_000_000)
-    return await new Bun.Image(await got.bytes(), { maxPixels: 40_000_000 })
-      .resize(360, 480, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 80 })
-      .blob()
+    return await smaller(inst, from)
   } catch (e) {
     inst.log.warn(`[${channel}] profile picture`, errMsg(e))
     return null

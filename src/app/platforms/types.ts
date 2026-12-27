@@ -189,6 +189,14 @@ export type Progress = {
 /** `alone`: part `i` does not go with the first one (each photo of a story is its own). */
 export type RemoveItem = { id: string; i: number; first: string; at: Date; alone: boolean }
 
+/** A file someone put in a reply. */
+export type ReplyFile = {
+  kind: 'photo' | 'video' | 'gif'
+  /** A small picture of it, unless the platform gives none or marks it as sensitive. */
+  picture?: string
+  alt?: string
+}
+
 export type RemoteReply = {
   remoteId: string
   /** Groups messages into one inbox conversation. */
@@ -201,6 +209,9 @@ export type RemoteReply = {
   createdAt: Date
   /** Whatever the platform needs to reply to this message (uri/cid, comment id...). */
   replyRef: string
+  /** Where it is on the platform. */
+  url?: string
+  files?: ReplyFile[]
 }
 
 export type Metrics = {
