@@ -19,6 +19,7 @@ import {
   type MediaFile,
   must,
   named,
+  NO_SUBTITLES,
   type OnAccount,
   PartGoneError,
   type Platform,
@@ -181,6 +182,26 @@ async function labelAi(ctx: PlatformCtx, id: string, progress: Progress) {
     ctx.log('facebook ai label', e)
     progress.created(0, id, 'The “made with AI” label was left off. Add it on Facebook.')
   }
+}
+
+/** Gives a video its subtitles: Facebook takes them only for one it has. */
+async function addSubtitles(
+  ctx: PlatformCtx,
+  { lang, srt }: NonNullable<MediaFile['subtitles']>,
+  videoId: string,
+  postId: string,
+  progress: Progress,
+) {
+  // Facebook names a language with a country: the one with most speakers, but for these.
+  const own = { ar: 'ar_AR', bn: 'bn_IN' }[lang]
+  const locale = own ?? `${lang}_${new Intl.Locale(lang).maximize().region}`
+  const fd = new FormData()
+  fd.set('captions_file', new Blob([srt]), `subtitles.${locale}.srt`)
+  fd.set('default_locale', locale)
+  await graph(ctx, `${videoId}/captions`, { form: fd }).catch((e) => {
+    ctx.log('facebook subtitles', errMsg(e))
+    progress.created(0, postId, `${NO_SUBTITLES} Add them on Facebook.`)
+  })
 }
 
 /** Posts each photo or video as a story of the Page: the file first, then the story that shows it. */
@@ -447,6 +468,7 @@ export const facebook: Platform = {
   firstComment: true,
   ai: 'no photo stories',
   covers: true,
+  subtitles: 'any',
   // Page photos: JPEG, PNG or GIF (shown still), up to 10 MB.
   media: {
     maxImages: 10,
@@ -514,6 +536,7 @@ export const facebook: Platform = {
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let postId = progress.done[0]
     if (!postId) {
+      let videoId: string | undefined
       const video = media.find((m) => m.kind === 'video')
       if (video) {
         const fd = new FormData()
@@ -523,6 +546,7 @@ export const facebook: Platform = {
         if (cover) fd.set('thumb', cover, 'cover.jpg')
         progress.sending(0)
         const { id } = await graph(ctx, `${t.pageId}/videos`, { form: fd })
+        videoId = id
         // The post has its own id, not the video's.
         const post = id && String((await processed(ctx, id, video.name)) ?? id)
         postId = !post || post.includes('_') ? post : `${t.pageId}_${post}`
@@ -552,6 +576,8 @@ export const facebook: Platform = {
         postId = r.id as string
       }
       progress.created(0, postId)
+      if (video?.subtitles && videoId)
+        await addSubtitles(ctx, video.subtitles, videoId, postId, progress)
     }
     if (parts[0].ai) await labelAi(ctx, postId, progress)
     for (const [i, part] of parts.entries()) {

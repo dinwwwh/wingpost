@@ -61,6 +61,8 @@ export type MediaFile = {
   cover?: number | null
   /** Its cover is a photo of the person's own, since then. */
   coverPhoto?: Date | null
+  /** A video's subtitles, as SRT, and their language (ISO 639-1). */
+  subtitles?: { lang: string; srt: string }
   /** The picture of a video at its cover, a JPEG at most `side` px long, when it has one. */
   still(side?: number): Promise<Blob | null>
   /**
@@ -70,6 +72,9 @@ export type MediaFile = {
    */
   publicUrl(jpeg?: boolean): string
 }
+
+/** Said on a post whose video went out without its subtitles. */
+export const NO_SUBTITLES = 'The subtitles were left off.'
 
 /** Waits before look `n` at an upload still processing: 1, 2, 4, then every 5 seconds. */
 export const pollWait = (ctx: PlatformCtx, n: number) => ctx.wait(Math.min(1000 * 2 ** n, 5000))
@@ -86,12 +91,16 @@ export async function fewAtATime<T>(items: T[], fn: (x: T) => Promise<void>) {
   for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map(fn))
 }
 
-const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'video/quicktime': 'mov' }
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'video/quicktime': 'mov',
+  'application/x-subrip': 'srt',
+}
 /**
  * The file's name with the extension of what it is now (a photo sent smaller is a JPEG, and a
  * file from a link may have none), as Discord shows a file by its name.
  */
-export const fileName = (m: MediaFile) =>
+export const fileName = (m: Pick<MediaFile, 'name' | 'mime'>) =>
   `${m.name.replace(/\.[a-z0-9]{1,5}$/i, '') || 'file'}.${EXT[m.mime] ?? m.mime.split('/')[1]}`
 
 /** The file under its own name, for a form: a file on disk would otherwise go under its path. */
@@ -467,6 +476,8 @@ export interface Platform {
   }
   /** Shows the cover picked for a video, alone in its post. */
   covers?: boolean
+  /** Shows the subtitles of a video: in any language, or in English only. */
+  subtitles?: 'any' | 'English'
   /** Has a label for photos and videos made with AI: on every post, or on all but photo stories. */
   ai?: 'all' | 'no photo stories'
   /** Has a "paid partnership" label for posts someone pays for (not on stories). */

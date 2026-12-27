@@ -6,6 +6,7 @@ import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
 import { MAX_ALT, MAX_THREAD } from '../platforms/count'
+import { asSrt, LANGUAGES } from '../subtitles'
 import { addDays, fromZoned, isDate, isTime, slotText } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
@@ -927,9 +928,18 @@ const ALL: Tool[] = [
         .string()
         .optional()
         .describe('Alt text: what the image shows, for people who cannot see it'),
+      subtitles: z
+        .strictObject({
+          language: z.enum(LANGUAGES).describe('Two letters: en'),
+          text: z.string().max(1_000_000).describe('The whole .srt or .vtt file'),
+        })
+        .optional()
+        .describe('Of a video. X, Bluesky, Facebook and LinkedIn (English only) show them'),
     }),
     run: async (inst, a, actor, stopped) => {
       if (!a.data_base64 === !a.url) throw new UserError('Send either data_base64 or url')
+      // Wrong ones are said before the video is added.
+      if (a.subtitles) asSrt(a.subtitles.text)
       // Agents often send a data URL: its "data:image/png;base64," start is not the file.
       const b64 = (a.data_base64 || undefined)?.replace(/^data:[^,]*,/, '').replace(/\s+/g, '')
       if (b64 !== undefined && !/^[A-Za-z0-9+/_-]*={0,2}$/.test(b64))
@@ -943,6 +953,8 @@ const ALL: Tool[] = [
         const why = stopped()
         return why && `${why} The file was not added.`
       })
+      const { language: lang, text } = a.subtitles ?? {}
+      if (lang) media.setSubtitles(inst, actor, m.id, { lang, text })
       return { id: m.id, name: m.name, kind: m.kind, size: m.size }
     },
   },

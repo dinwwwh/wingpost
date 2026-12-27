@@ -5,7 +5,19 @@ import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { inflateSync } from 'node:zlib'
 
-import { and, desc, eq, inArray, isNull, ne, not, or, type SQL, sql } from 'drizzle-orm'
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  ne,
+  not,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
@@ -16,6 +28,7 @@ import { openPublic } from '../../core/public-fetch'
 import type { Media, MediaFile } from '../platforms'
 import { MAX_ALT, MAX_UPLOAD } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
+import { asSrt, languageName } from '../subtitles'
 
 type MediaRow = typeof media.$inferSelect
 
@@ -40,16 +53,18 @@ const needed = (inst: Instance) => sql<number>`EXISTS (
   AND (p.status <> 'published' OR p.published_at IS NULL OR p.published_at > ${+inst.now() - OLD}))`
 
 export function list(inst: Instance) {
+  // Their words are read only where they are needed.
+  const { subtitles: _, ...columns } = getTableColumns(media)
   const used = sql<number>`(SELECT COUNT(*) FROM ${postMedia} WHERE ${postMedia.mediaId} = ${media.id})`
   return inst.db
-    .select({ m: media, used, needed: needed(inst) })
+    .select({ m: columns, used, needed: needed(inst) })
     .from(media)
     .orderBy(desc(media.createdAt), desc(media.id))
     .all()
     .map((r) => dto({ ...r.m, used: r.used, needed: r.needed }))
 }
 
-function dto(m: MediaRow & { used?: number; needed?: number }) {
+function dto(m: Omit<MediaRow, 'subtitles'> & { used?: number; needed?: number }) {
   return {
     id: m.id,
     name: m.name,
@@ -61,6 +76,8 @@ function dto(m: MediaRow & { used?: number; needed?: number }) {
     seconds: m.seconds,
     cover: m.cover,
     coverPhoto: m.coverPhoto,
+    /** The language of its subtitles, when it has them. */
+    subtitlesIn: m.subtitlesIn,
     ai: m.ai,
     seeThrough: m.seeThrough,
     alt: m.alt,
@@ -747,6 +764,38 @@ export async function setStill(
   const coverPhoto = at === null ? inst.now() : null
   inst.db.update(media).set({ cover: at, coverPhoto }).where(eq(media.id, id)).run()
   if (had) inst.audit.add(actor, 'media.cover', `Changed the cover of ${m.name}`, id)
+}
+
+/**
+ * Gives a video subtitles from an SRT or WebVTT file, says what language those it has are in (no
+ * `text`), or takes them off (null).
+ */
+export function setSubtitles(
+  inst: Instance,
+  actor: Actor,
+  id: string,
+  to: { lang: string; text?: string } | null,
+) {
+  const m = get(inst, id)
+  if (m.kind !== 'video') throw new UserError('Only a video has subtitles.')
+  const srt = to && (to.text === undefined ? m.subtitles : asSrt(to.text))
+  if (to && !srt) throw new UserError('This video has no subtitles yet.')
+  const now = inst.db
+    .update(media)
+    .set({ subtitles: srt, subtitlesIn: to && to.lang })
+    .where(eq(media.id, id))
+    .returning()
+    .get()
+  if (!to && !m.subtitles) return dto(now)
+  inst.audit.add(
+    actor,
+    'media.subtitles',
+    to
+      ? `${m.subtitles ? 'Changed the subtitles of' : 'Added subtitles to'} ${m.name} (${languageName(to.lang)})`
+      : `Removed the subtitles of ${m.name}`,
+    id,
+  )
+  return dto(now)
 }
 
 /** A video's still, when it has one. */

@@ -331,6 +331,8 @@ export function startUpstream() {
           k === 'thumbnail' ||
           k === 'thumb' ||
           k === 'cover' ||
+          k === 'captions_file' ||
+          u.pathname.startsWith('/dms-uploads/') ||
           u.pathname.startsWith('/2/media/') ||
           (u.pathname === '/api/v2/media' && (v as File).type.startsWith('image/'))
             ? v
@@ -814,6 +816,13 @@ export function startUpstream() {
               processing_info: { state: 'succeeded', progress_percent: 100 },
             },
           })
+        if (p === '/2/media/subtitles') {
+          const track = state.xMedia[body?.subtitles?.id]
+          if (track?.media_category !== 'subtitles' || !state.xMedia[body.id])
+            return json({ detail: 'Not a subtitle file' }, 400)
+          state.xMedia[body.id].subtitles = body.subtitles
+          return json({ data: { id: body.id } })
+        }
         if (p === '/2/media/metadata') {
           if (state.xMedia[body?.id]) state.xMedia[body.id].alt = body.metadata?.alt_text?.text
           return json({ data: { id: body?.id } })
@@ -1052,6 +1061,11 @@ export function startUpstream() {
           })
           return json({ id })
         }
+        const film = /\/(v\d+)\/captions$/.exec(p)?.[1]
+        if (film)
+          return state.fbVideos[film] && /\.[a-z]{2}_[A-Z]{2}\.srt$/.test(body.captions_file?.name)
+            ? json({ success: true })
+            : json({ error: { message: 'Incorrect file name', code: 386 } }, 400)
         // Facebook takes a video at once and processes it after; its post has an id of its own.
         if (p.endsWith('/555/videos')) {
           const id = `555_${++seq}`
@@ -1629,6 +1643,8 @@ export function startUpstream() {
                 scope: 'openid,profile,w_member_social',
               })
             : json({ error: 'invalid_request', error_description: 'Invalid code' }, 400)
+        if (p === '/dms-uploads/captions' && req.method === 'POST')
+          return new Response(null, { status: body.file && body.metadata ? 201 : 400 })
         if (p.startsWith('/dms-uploads/') && req.method === 'PUT')
           return new Response(null, { status: 201, headers: { etag: `etag-${p.slice(13)}` } })
       }
@@ -1669,6 +1685,9 @@ export function startUpstream() {
               uploadToken: '',
               ...(body.initializeUploadRequest.uploadThumbnail && {
                 thumbnailUploadUrl: 'https://www.linkedin.com/dms-uploads/cover',
+              }),
+              ...(body.initializeUploadRequest.uploadCaptions && {
+                captionsUploadUrl: 'https://www.linkedin.com/dms-uploads/captions',
               }),
               uploadInstructions: [
                 {

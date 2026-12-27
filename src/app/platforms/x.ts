@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto'
 
 import { errMsg } from '../../core/errors'
+import { languageName } from '../subtitles'
 import { cut } from './count'
 import {
   among,
@@ -10,6 +11,7 @@ import {
   type MediaFile,
   type Metrics,
   must,
+  NO_SUBTITLES,
   PartGoneError,
   PartlyRead,
   peekJson,
@@ -181,11 +183,12 @@ const categoryOf = (m: Pick<MediaFile, 'kind' | 'mime'>) =>
 async function uploadMedia(
   ctx: PlatformCtx,
   m: Pick<MediaFile, 'name' | 'kind' | 'mime' | 'size' | 'alt' | 'file'>,
+  category = categoryOf(m),
 ): Promise<string> {
   const init = await call(ctx, 'X media upload', 'POST', `${API}/media/upload/initialize`, {
     media_type: m.mime,
     total_bytes: m.size,
-    media_category: categoryOf(m),
+    media_category: category,
   })
   const id: string = init.data.id
   const CHUNK = 4 * 1024 * 1024
@@ -264,6 +267,33 @@ async function uploadCover(ctx: PlatformCtx, [film, ...more]: MediaFile[]) {
   return uploadMedia(ctx, { ...cover, size: file.size, file }).catch((e) =>
     ctx.log('X video cover', errMsg(e)),
   )
+}
+
+/** Gives a video that went up its subtitles. False when X does not take them: it goes out without. */
+async function addSubtitles(ctx: PlatformCtx, { subtitles }: MediaFile, id: string) {
+  if (!subtitles) return true
+  const { lang, srt } = subtitles
+  try {
+    const file = new Blob([srt])
+    const track = await uploadMedia(
+      ctx,
+      { name: 'subtitles.srt', kind: 'video', mime: 'text/srt', size: file.size, alt: '', file },
+      'subtitles',
+    )
+    await call(ctx, 'X subtitles', 'POST', `${API}/media/subtitles`, {
+      id,
+      media_category: 'TweetVideo',
+      subtitles: {
+        id: track,
+        language_code: lang.toUpperCase(),
+        display_name: languageName(lang),
+      },
+    })
+    return true
+  } catch (e) {
+    ctx.log('X subtitles', errMsg(e))
+    return false
+  }
 }
 
 /** X counts every URL as 23 characters. */
@@ -354,6 +384,7 @@ export const x: Platform = {
   replyFrom: REPLY_FROM,
   firstComment: true,
   covers: true,
+  subtitles: 'any',
   // X takes MP4 and MOV video, not WebM. Its docs still say photos or one video or GIF, but its API
   // takes any mix of them, as Typefully, Buffer and Publer post.
   media: {
@@ -430,12 +461,15 @@ export const x: Platform = {
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue // already live from an earlier try
       const body: any = { text: part.text }
+      let note: string | undefined
       if (part.media.length) {
         const media = pickMedia(part.media, this.media)
         const [cover, ...files] = await Promise.all([
           uploadCover(ctx, media),
           ...media.map((m) => uploadMedia(ctx, m)),
         ])
+        const added = await Promise.all(media.map((m, n) => addSubtitles(ctx, m, files[n])))
+        if (added.includes(false)) note = NO_SUBTITLES
         body.media = { media_ids: files, preview_media_id: cover || undefined }
         if (part.ai) body.made_with_ai = true
       }
@@ -471,7 +505,7 @@ export const x: Platform = {
           throw e
         })
       ids[i] = r.data?.id
-      progress.created(i, ids[i])
+      progress.created(i, ids[i], note)
     }
     const user = tokenOf(ctx).username ?? 'i'
     return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}` }

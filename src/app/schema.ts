@@ -182,6 +182,9 @@ export const media = sqliteTable(
     cover: real(),
     /** Its cover is a photo of the person's own instead, since then. */
     coverPhoto: integer({ mode: 'timestamp_ms' }),
+    /** A video's subtitles, as SRT, and their language. */
+    subtitles: text(),
+    subtitlesIn: text(),
     /** The file says it was made with AI (ChatGPT, Gemini, Firefly... write it in). */
     ai: integer({ mode: 'boolean' }).notNull().default(false),
     /** A PNG or WebP with see-through parts, which a JPEG copy turns black. */

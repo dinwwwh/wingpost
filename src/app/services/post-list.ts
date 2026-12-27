@@ -46,6 +46,7 @@ function toDTO(
     height: number | null
     cover: number | null
     coverPhoto: Date | null
+    subtitlesIn: string | null
     ai: boolean
     part: number
     skip: string[]
@@ -79,6 +80,7 @@ export const mediaOf = (inst: Instance, ids: string[]) =>
       seconds: media.seconds,
       cover: media.cover,
       coverPhoto: media.coverPhoto,
+      subtitlesIn: media.subtitlesIn,
       ai: media.ai,
       part: postMedia.part,
       skip: postMedia.skip,
@@ -107,7 +109,21 @@ export function load(inst: Instance, rows: PostRow[]): PostDTO[] {
       r,
       targetsOf.get(r.id) ?? [],
       (filesOf.get(r.id) ?? []).map(
-        ({ fileKey, id, name, kind, alt, width, height, cover, coverPhoto, ai, part, skip }) => ({
+        ({
+          fileKey,
+          id,
+          name,
+          kind,
+          alt,
+          width,
+          height,
+          cover,
+          coverPhoto,
+          subtitlesIn,
+          ai,
+          part,
+          skip,
+        }) => ({
           id,
           name,
           kind,
@@ -117,6 +133,7 @@ export function load(inst: Instance, rows: PostRow[]): PostDTO[] {
           height,
           cover,
           coverPhoto,
+          subtitlesIn,
           ai,
           part,
           skip,

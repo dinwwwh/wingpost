@@ -43,10 +43,15 @@ export function itemsOf(
   return texts.map((text) => fromChannel(text, p.look ?? p.id, tg.sites ?? []))
 }
 
-type FileData = Omit<MediaFile, 'file' | 'publicUrl' | 'still'>
+type FileData = Omit<MediaFile, 'file' | 'publicUrl' | 'still' | 'subtitles'> & {
+  subtitlesIn?: string | null
+}
 export const mediaFiles = (inst: Instance, rows: (FileData & { fileKey: string })[]): MediaFile[] =>
-  rows.map(({ fileKey, ...m }) => ({
+  rows.map(({ fileKey, subtitlesIn, ...m }) => ({
     ...m,
+    subtitles: subtitlesIn
+      ? { lang: subtitlesIn, srt: media.get(inst, m.id).subtitles! }
+      : undefined,
     file: inst.files.file(fileKey),
     publicUrl: (jpeg) => media.publicLink(inst, fileKey, jpeg),
     still: (side) => media.stillAsJpeg(inst, fileKey, side),

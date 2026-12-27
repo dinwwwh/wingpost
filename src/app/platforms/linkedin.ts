@@ -8,6 +8,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   must,
+  NO_SUBTITLES,
   PartGoneError,
   peekJson,
   pickMedia,
@@ -105,11 +106,12 @@ async function answer(res: Response, what: string): Promise<any> {
 async function put(
   ctx: PlatformCtx,
   url: string,
-  body: Blob,
+  body: Blob | FormData,
   headers: Record<string, string> = {},
+  method = 'PUT',
 ): Promise<string> {
   const res = await ctx.fetch(url, {
-    method: 'PUT',
+    method,
     headers: { authorization: `Bearer ${tokenOf(ctx).token}`, ...headers },
     body,
   })
@@ -194,9 +196,27 @@ async function article(ctx: PlatformCtx, text: string) {
   }
 }
 
-/** Uploads a video in the parts LinkedIn asks for, then waits until it can be posted. */
-async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
+/** What LinkedIn wants to know of subtitles, as its docs have it. It takes only English ones. */
+const ENGLISH_SRT = {
+  format: 'SRT',
+  formattedForEasyReader: true,
+  largeText: true,
+  source: 'USER_PROVIDED',
+  locale: { variant: 'AMERICAN', country: 'US', language: 'EN' },
+  transcriptType: 'CLOSED_CAPTION',
+}
+
+/**
+ * Uploads a video in the parts LinkedIn asks for, then waits until it can be posted. `left` hears
+ * what LinkedIn did not take.
+ */
+async function uploadVideo(
+  ctx: PlatformCtx,
+  m: MediaFile,
+  left: (note: string) => void,
+): Promise<string> {
   const cover = await m.still()
+  const srt = m.subtitles?.lang === 'en' && m.subtitles.srt
   const { body } = await api(
     ctx,
     '/rest/videos?action=initializeUpload',
@@ -204,13 +224,14 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
       initializeUploadRequest: {
         owner: author(ctx),
         fileSizeBytes: m.file.size,
-        uploadCaptions: false,
+        uploadCaptions: !!srt,
         uploadThumbnail: !!cover,
       },
     },
     'LinkedIn upload',
   )
-  const { video, uploadToken, uploadInstructions, thumbnailUploadUrl } = body.value
+  const { video, uploadToken, uploadInstructions, thumbnailUploadUrl, captionsUploadUrl } =
+    body.value
   const parts: string[] = []
   for (const u of uploadInstructions as {
     uploadUrl: string
@@ -218,6 +239,15 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     lastByte: number
   }[])
     parts.push(await put(ctx, u.uploadUrl, m.file.slice(u.firstByte, u.lastByte + 1)))
+  if (srt) {
+    const fd = new FormData()
+    fd.set('metadata', JSON.stringify(ENGLISH_SRT))
+    fd.set('file', new Blob([srt], { type: 'text/plain' }), 'subtitles.srt')
+    await put(ctx, captionsUploadUrl, fd, {}, 'POST').catch((e) => {
+      ctx.log('subtitles', errMsg(e))
+      left(NO_SUBTITLES)
+    })
+  }
   // Without it LinkedIn picks one itself: no reason to stop a post.
   if (cover && thumbnailUploadUrl)
     await put(ctx, thumbnailUploadUrl, cover, {
@@ -322,6 +352,7 @@ export const linkedin: Platform = {
   poll: { options: 4, option: 30, question: 140 },
   commentLimit: 1250,
   covers: true,
+  subtitles: 'English',
   firstComment: true,
   // LinkedIn takes MP4 video of 3 s to 30 min up to 500 MB, and photos up to 36,152,320 pixels.
   media: {
@@ -399,11 +430,12 @@ export const linkedin: Platform = {
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let urn = progress.done[0]
     if (!urn) {
+      let note: string | undefined
       const files = pickMedia(media, this.media)
       const video = files[0]?.kind === 'video'
       const { carousel } = parts[0]
       const ids = video
-        ? [await uploadVideo(ctx, files[0])]
+        ? [await uploadVideo(ctx, files[0], (x) => (note = x))]
         : carousel
           ? [await uploadCarousel(ctx, files)]
           : await Promise.all(files.map((m) => upload(ctx, 'images', m.file)))
@@ -461,7 +493,7 @@ export const linkedin: Platform = {
       // A success with no id: the post is likely live, so this is never retried on a guess.
       if (!id) throw new Error('LinkedIn did not say which post it made')
       urn = id
-      progress.created(0, urn)
+      progress.created(0, urn, note)
     }
     for (const [i, part] of parts.entries()) {
       if (!i || progress.done[i]) continue
