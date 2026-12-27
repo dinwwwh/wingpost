@@ -341,6 +341,32 @@ describe('notifications on your devices', () => {
     await ctx.close()
   })
 
+  test('a notification says the time as the phone does: 21:05, or 9:05 PM', async () => {
+    for (const [locale, time] of [
+      ['de-DE', '21:05'],
+      ['en-US', '9:05 PM'],
+    ]) {
+      const ctx = await browser.newContext({ locale })
+      const page = await ctx.newPage()
+      await login(page, 'full', 'Clock phone')
+      const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
+      const said = await worker.evaluate(async () => {
+        let body = ''
+        ;(self as any).registration.showNotification = async (_: string, o: any) => (body = o.body)
+        const data = { title: 'A post waits', body: '“Live at 8:00 PM” goes out at 9:05 PM.' }
+        const e = new (self as any).PushEvent('push', { data: JSON.stringify(data) })
+        let done: Promise<unknown> = Promise.resolve()
+        e.waitUntil = (p: Promise<unknown>) => (done = p)
+        self.dispatchEvent(e)
+        await done
+        return body
+      })
+      // What the post itself says stays as it was written.
+      expect(said).toBe(`“Live at 8:00 PM” goes out at ${time}.`)
+      await ctx.close()
+    }
+  })
+
   test('once every message is read, opening the app clears the notification about them', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

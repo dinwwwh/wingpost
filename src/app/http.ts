@@ -110,7 +110,8 @@ const routes: HttpRoute[] = [
     if (!id || req.method !== 'POST') return
     if (!actor || !allows(actor.scope, 'draft'))
       return deny(actor ? 403 : 401, 'Uploading needs draft access')
-    if (!(Number(req.headers.get('content-length')) <= MAX_STILL))
+    // One that does not say its size is not read either.
+    if (!(Number(req.headers.get('content-length') ?? NaN) <= MAX_STILL))
       return deny(413, 'This picture is too large.')
     try {
       // Without a moment it is a photo of the person's own.

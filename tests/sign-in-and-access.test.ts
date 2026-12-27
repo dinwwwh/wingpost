@@ -363,6 +363,20 @@ describe('signing in with a code from the server', () => {
       body: JSON.stringify({ json: { code: 'x'.repeat(2 * 1024 * 1024) } }),
     })
     expect(r.status).toBe(413)
+    // A video's cover that does not say how large it is.
+    const c = await signIn(s, 'draft')
+    let left = 1
+    const cover = await c.fetch('api/media/any/still', {
+      method: 'POST',
+      body: new ReadableStream({
+        async pull(to) {
+          await Bun.sleep(20)
+          to.enqueue(new Uint8Array(1))
+          if (!left--) to.close()
+        },
+      }),
+    })
+    expect(cover.status).toBe(413)
   })
 
   test('reset-access signs out every device and ends every agent token and unused code', async () => {

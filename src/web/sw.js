@@ -91,6 +91,14 @@ self.addEventListener('fetch', (e) => {
   }
 })
 
+// Times of day as this device shows them, as `ownClock` in lib.ts does. Quoted words stay.
+const { hourCycle } = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
+const H24 = hourCycle?.startsWith('h2')
+const ownClock = (words) =>
+  words.replace(/“[^”]*”|\b(\d{1,2}):(\d\d) ([AP])M\b/g, (all, h, m, half) =>
+    H24 && h ? `${`${(h % 12) + (half === 'P' ? 12 : 0)}`.padStart(2, '0')}:${m}` : all,
+  )
+
 self.addEventListener('push', (e) => {
   let d
   try {
@@ -106,7 +114,7 @@ self.addEventListener('push', (e) => {
       : []
     for (const n of old) n.close()
     await self.registration.showNotification(d.title || 'Wingpost', {
-      body: d.body || '',
+      body: ownClock(d.body || ''),
       tag: d.tag,
       // It alerts again.
       renotify: !!d.tag,

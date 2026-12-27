@@ -923,6 +923,19 @@ test('an agent sees why a channel cannot post, before it schedules there', async
   expect(await lastError('app-pass-1234')).toBe(null)
 })
 
+test('an agent is told when a link it wrote leads nowhere, and the post is kept', async () => {
+  const writer = await agent('draft', 'Link writer')
+  const draft = async (text: string) => {
+    const r = await call(writer, 'create_draft', { channels: ['bluesky'], text })
+    await c.ok('posts.remove', { id: r.structuredContent.id })
+    return r.structuredContent.notes
+  }
+  expect(await draft('Read https://files.example/made-up')).toEqual([
+    'There is no page at https://files.example/made-up. Correct the link, unless the page is still to come.',
+  ])
+  expect(await draft('Read https://files.example/article')).toBeUndefined()
+})
+
 test('an agent is told when its first comment cannot go out, and nothing is posted', async () => {
   await connectDiscord(c)
   const writer = await agent('write', 'Discord agent')
