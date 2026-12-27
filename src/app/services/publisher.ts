@@ -8,6 +8,7 @@ import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs
 import { shift } from '../../core/time'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
+import { waits as waitsForYou } from './by-hand'
 import * as channels from './channels'
 import { deadLink } from './dead-link'
 import { lookLater } from './look-again'
@@ -169,7 +170,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         .set({ status: 'published', publishedAt: at ?? inst.now(), failReason: null })
         .where(eq(posts.id, postId))
         .run()
-      auditPost(inst, null, 'post.published', getPost(inst, postId))
+      const { p, on } = outOf(inst, postId)
+      if (on.length) auditPost(inst, null, 'post.published', { ...p, channels: on })
       storyFollows(inst, postId, atOnce)
       repeatLater(inst, postId)
     })
@@ -204,11 +206,18 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       : new Error(msg)
 }
 
-/** A post is out: for who wants to be there for the first replies, or to share it on. */
-function tellOut(inst: Instance, postId: string) {
+/** A post and the channels it is out on: not those where it waits for the person. */
+function outOf(inst: Instance, postId: string) {
   const p = getPost(inst, postId)
-  return notify(inst, {
-    title: `Published on ${new Intl.ListFormat('en').format(channels.namesOf(inst, p.channels))}`,
+  return { p, on: p.targets.filter((t) => !waitsForYou(t)).map((t) => t.channelId) }
+}
+
+/** A post is out: for who wants to be there for the first replies, or to share it on. */
+async function tellOut(inst: Instance, postId: string) {
+  const { p, on } = outOf(inst, postId)
+  if (!on.length) return
+  await notify(inst, {
+    title: `Published on ${new Intl.ListFormat('en').format(channels.namesOf(inst, on))}`,
     body: snip(p.text || (p.story ? 'Story' : '')),
     url: inst.url(`?post=${postId}`),
     links: p.targets.flatMap((t) => t.remoteUrl ?? []),

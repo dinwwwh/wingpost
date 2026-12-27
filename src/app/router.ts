@@ -19,6 +19,7 @@ import { MAX_ALT } from './platforms/count'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
+import * as byHand from './services/by-hand'
 import * as calendarLink from './services/calendar-link'
 import * as channels from './services/channels'
 import * as feeds from './services/feeds'
@@ -93,6 +94,8 @@ const appRouter = {
       counts: c,
       undated: postList.undated(inst),
       publishingSoon: postList.publishingSoon(inst),
+      /** Posts that are due where only the person can post them. */
+      waiting: byHand.waiting(inst),
       unread: inbox.unreadCount(inst),
       // For Full sessions, who can fix it: backups set up and the last try failed, with when the
       // last good one was (null if none yet).
@@ -527,6 +530,12 @@ const appRouter = {
     votes: read
       .input(z.object({ id: z.string(), channel: z.string() }))
       .handler(({ input, context }) => votes(context.inst, input.id, input.channel)),
+    /** A post on a reminder channel, once the person posted it there. */
+    posted: write
+      .input(z.object({ id: z.string(), channel: z.string() }))
+      .handler(({ input, context }) =>
+        byHand.posted(context.inst, context.actor, input.id, input.channel),
+      ),
     reword: write
       .input(rewordInput)
       .handler(({ input, context }) => reword(context.inst, context.actor, input)),

@@ -9,6 +9,7 @@ import {
   DiskFullBar,
   FailBar,
   FirstBar,
+  ForYouBar,
   NotifyBar,
   PausedBar,
   ReconnectBar,
@@ -56,6 +57,7 @@ import {
   useOneAtATime,
   useSettled,
 } from '../ui'
+import { forYou } from './ByHand'
 import { Thumb } from './Media'
 import { Photos } from './Photos'
 import { Sheet } from './Sheet'
@@ -282,6 +284,7 @@ export function Queue() {
       </div>
       <Find value={words} onChange={setWords} what="posts" max={500} />
       {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
+      <ForYouBar />
       <ReconnectBar />
       <DiskFullBar />
       <BackupBar />
@@ -470,8 +473,12 @@ export function Queue() {
                       </span>
                     )}
                     {/* The tab says the rest. */}
-                    {p.status !== filter && (
-                      <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
+                    {forYou(p).length > 0 ? (
+                      <span className="ps ps-scheduled">For you to post</span>
+                    ) : (
+                      p.status !== filter && (
+                        <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
+                      )
                     )}
                     <span className="qr-go">
                       <Icon n="next" />

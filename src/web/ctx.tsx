@@ -144,6 +144,24 @@ export function FailBar({ review }: { review?: () => void }) {
   )
 }
 
+/** The posts that are due where only the person can post them, one at a time. */
+export function ForYouBar() {
+  const { state, compose } = useApp()
+  const [first, ...more] = state.waiting
+  if (!first) return null
+  return (
+    <div className="ask-bar" role="status">
+      <span className="grow">
+        “{first.text}” is due on {first.name}, for you to post there.
+        {more.length > 0 && ` ${plural(more.length, 'more post')} after it.`}
+      </span>
+      <button type="button" className="btn sm primary" onClick={() => compose({ id: first.id })}>
+        Open
+      </button>
+    </div>
+  )
+}
+
 /** Shown to Full sessions while a channel is signed out, or in the last week before it will be. */
 export function ReconnectBar() {
   const { state, canFull } = useApp()

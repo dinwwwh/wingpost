@@ -573,7 +573,7 @@ export function Toasts() {
  * Copies `text`. On a plain-http address (a home network) browsers have no clipboard API, so
  * it copies the old way; it says Copied only when that worked.
  */
-async function copy(text: string): Promise<boolean> {
+export async function copy(text: string): Promise<boolean> {
   if (
     await navigator.clipboard?.writeText(text).then(
       () => true,

@@ -1562,7 +1562,7 @@ describe('connecting a channel', () => {
 
   test('on every platform, only names, IDs and addresses you saved are shown again', async () => {
     const c = await signIn(s)
-    const shown = ['handle', 'pds', 'server', 'appId', 'configId', 'clientId', 'chat']
+    const shown = ['name', 'handle', 'pds', 'server', 'appId', 'configId', 'clientId', 'chat']
     for (const { id: platform } of await c.ok<any[]>('channels.platforms')) {
       const ch = await c.ok('channels.add', { platform })
       const keys = Object.fromEntries(ch.fields.map((f: any) => [f.key, `my-${f.key}`]))
@@ -2644,6 +2644,7 @@ describe('the keys you save', () => {
         'LinkedIn: Client ID',
         'Mastodon: Server',
         'Pixelfed: Server',
+        'Reminder: Where you post',
         'Telegram: Channel (if it is not found)',
         'Threads: Threads App ID',
         'X: Client ID',

@@ -8,6 +8,7 @@ import {
   DiskFullBar,
   FailBar,
   FirstBar,
+  ForYouBar,
   NotifyBar,
   PausedBar,
   ReconnectBar,
@@ -393,6 +394,7 @@ function Dates() {
         <Views value={view} pick={pickView} />
       </div>
       <FailBar />
+      <ForYouBar />
       <ReconnectBar />
       <DiskFullBar />
       <BackupBar />
