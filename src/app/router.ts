@@ -607,19 +607,14 @@ const appRouter = {
       )
       .handler(({ input, context }) => {
         try {
-          return {
-            at: slots.nextSlot(
-              context.inst,
-              input.channels,
-              input.labels,
-              context.inst.now(),
-              input.exceptPost,
-            ),
-            reason: null,
-          }
+          const { channels, labels, exceptPost } = input
+          const at = slots.nextSlot(context.inst, channels, labels, context.inst.now(), exceptPost)
+          // The time it can have by going before those that wait.
+          const [next] = slots.inLine(context.inst, channels, labels, at, exceptPost)
+          return { at, first: next?.at ?? null, reason: null }
         } catch (e) {
           if (!(e instanceof UserError)) throw e
-          return { at: null, reason: e.message }
+          return { at: null, first: null, reason: e.message }
         }
       }),
     openTimes: read

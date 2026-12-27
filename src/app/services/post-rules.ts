@@ -204,6 +204,8 @@ export const saveInput = z.object({
     .max(MAX_FILES, `A post takes at most ${MAX_FILES} files.`)
     .optional(),
   action: z.enum(['draft', 'schedule', 'now', 'queue']),
+  /** With `queue`: before the posts that wait there, each of which takes the time of the next. */
+  first: z.boolean().optional(),
   scheduledAt: z.date().nullable().optional(),
   /** The post's updatedAt when it was opened: if it changed since, the save is refused. */
   updatedAt: z.date().optional(),

@@ -1,8 +1,8 @@
 // Which queued post goes out first can be changed in the Queue.
 import { expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track } from './browser'
-import { connectAll, cutOff, signIn, until } from './harness'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
+import { connectAll, cutOff, mcpClient, signIn, until } from './harness'
 
 openBrowser()
 
@@ -80,6 +80,73 @@ test('a post in the queue is moved up, trading times with the one before it', as
   await see(up('First'), '')
   expect(await cutOff(page, 360)).toEqual([])
   await shot(page, 'queue-order-phone')
+  expect(errors).toEqual([])
+  await page.close()
+})
+
+test('a new post is put first, and those that wait each move one posting time on', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  for (const p of await c.ok('posts.list', {})) await c.ok('posts.remove', { id: p.id })
+  for (const id of ['x', 'bluesky'])
+    await c.ok('channels.setPostingTimes', { id, times: ['09:00'] })
+  const queue = (text: string, more: object = {}) =>
+    c.ok('posts.save', { channels: ['x'], text, action: 'queue', ...more })
+  const one = await queue('One')
+  await queue('Two')
+  // Neither one with a time of its own nor another channel's moves.
+  const noon = new Date(+one.scheduledAt + 3 * 3600_000)
+  await c.ok('posts.save', { channels: ['x'], text: 'Noon', action: 'schedule', scheduledAt: noon })
+  await queue('Elsewhere', { channels: ['bluesky'] })
+  const plan = async () =>
+    Object.fromEntries(
+      (await c.ok('posts.list', { status: ['scheduled'] })).map((p: any) => [
+        p.text,
+        (+p.scheduledAt - +one.scheduledAt) / 3600_000,
+      ]),
+    )
+  expect(await plan()).toEqual({ One: 0, Elsewhere: 0, Noon: 3, Two: 24 })
+
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'write', 'Desk')
+  await page.goto(`${s.base}queue`)
+  await page.getByRole('button', { name: 'New post', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Facebook', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Bluesky', exact: true }).click()
+  await dialog.getByLabel('Post text').fill('News')
+  const first = dialog.getByRole('button', { name: /^Put it first: .*9:00 AM/ })
+  await see(first, '')
+  await shot(page, 'put-it-first')
+  await first.click()
+  await gone(dialog)
+  expect(await plan()).toEqual({ News: 0, Elsewhere: 0, Noon: 3, One: 24, Two: 48 })
+  expect((await c.ok('audit.list', {})).map((x: any) => x.summary)).toContain(
+    'Moved 2 posts after it in the queue to the next posting time',
+  )
+
+  // One that waits can go first too, and so can an assistant's.
+  await page.locator('.qrow', { hasText: 'Two' }).click()
+  await first.click()
+  await gone(dialog)
+  expect(await plan()).toEqual({ Two: 0, Elsewhere: 0, Noon: 3, News: 24, One: 48 })
+  const { token } = await c.ok('tokens.create', { name: 'Planner', scope: 'write' })
+  const args = { channels: ['x'], text: 'Urgent', put_first: true }
+  const schedule = (more: object = {}) =>
+    mcpClient(s.base, token)('tools/call', {
+      name: 'schedule_post',
+      arguments: { ...args, ...more },
+    })
+  expect((await schedule({ at: '2030-01-01T09:00' })).body.result.content[0].text).toContain(
+    'To put the post first, leave out at.',
+  )
+  await schedule()
+  expect(await plan()).toMatchObject({ Urgent: 0, Two: 24, News: 48, One: 72 })
+
+  // The first of the queue has nothing to go before.
+  await page.goto(`${s.base}queue`)
+  await page.locator('.qrow', { hasText: 'Urgent' }).click()
+  await see(dialog.getByText('Add to queue takes the next free posting time'), '')
+  expect(await first.count()).toBe(0)
   expect(errors).toEqual([])
   await page.close()
 })

@@ -617,12 +617,12 @@ function Editor({
 
   // Nothing goes out while the queue is paused, not even "Publish now".
   const paused = 'The queue is paused: this post goes out when you resume it'
-  async function save(action: 'draft' | 'schedule' | 'now' | 'queue') {
+  async function save(action: 'draft' | 'schedule' | 'now' | 'queue', first?: boolean) {
     setBusy(true)
     setFail(null)
     setTried(true)
     try {
-      const p = await wait(api.posts.save({ ...input(action), key: saveKey }))
+      const p = await wait(api.posts.save({ ...input(action), first, key: saveKey }))
       if (!fresh) writeUnsent(opened, null)
       toast(
         action === 'draft'
@@ -1465,8 +1465,19 @@ function Editor({
                     {!slot.data
                       ? '\u00a0'
                       : slot.data.at
-                        ? `Add to queue takes the next free posting time: ${whenInText(slot.data.at, tz)}.`
+                        ? `Add to queue takes the next free posting time: ${whenInText(slot.data.at, tz)}. `
                         : slot.data.reason}
+                    {slot.data?.first && (
+                      <button
+                        type="button"
+                        className="link"
+                        title="The posts before it each take the next one’s time"
+                        disabled={held}
+                        onClick={() => save('queue', true)}
+                      >
+                        Put it first: {whenInText(slot.data.first, tz)}
+                      </button>
+                    )}
                   </p>
                 )}
               </div>

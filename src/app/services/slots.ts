@@ -1,6 +1,6 @@
 // Posting times: which of them are free, for "Add to queue" and "Open times".
 
-import { and, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm'
 
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
@@ -133,6 +133,54 @@ export function nextSlot(
   throw new UserError(
     `No free posting time in the next ${DAYS_AHEAD} days. Add more posting times.`,
   )
+}
+
+/**
+ * The posts that wait before `end` at the posting times a post with these labels could take, for
+ * these same channels: it can go before them, and each takes the time of the next. Not one put at
+ * a time of its own, one that repeats, or one that is held to try again.
+ */
+export function inLine(
+  inst: Instance,
+  ids: string[],
+  labels: string[],
+  end: Date,
+  exceptPost?: string,
+) {
+  const out = outOn(inst, exceptPost)
+  const mine = ids.filter((c) => !out.has(c)).toSorted()
+  const zone = tz(inst)
+  const times = timesOf(inst, mine, labels)
+  const rows = inst.db
+    .select({ id: posts.id, at: posts.scheduledAt })
+    .from(posts)
+    .where(
+      and(
+        eq(posts.status, 'scheduled'),
+        isNull(posts.repeat),
+        isNull(posts.failReason),
+        gt(posts.scheduledAt, shift(inst.now(), 60_000)),
+        lt(posts.scheduledAt, end),
+        ne(posts.id, exceptPost ?? ''),
+      ),
+    )
+    .orderBy(posts.scheduledAt)
+    .all()
+  return rows.flatMap(({ id, at }) => {
+    const { date, time } = zoned(at!, zone)
+    if (!times.some((s) => slotOn(s, date) && slotTime(s) === time)) return []
+    const to = inst.db
+      .select({ c: postTargets.channelId })
+      .from(postTargets)
+      .where(eq(postTargets.postId, id))
+      .all()
+    return to
+      .map((x) => x.c)
+      .toSorted()
+      .join() === mine.join()
+      ? [{ id, at: at! }]
+      : []
+  })
 }
 
 /**
