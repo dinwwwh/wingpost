@@ -256,19 +256,19 @@ describe('YouTube', () => {
   test('comments come to the Inbox, and an answer names whom it is for', async () => {
     const post = await publish({ text: 'Ask me', media: [{ id: await film() }] })
     const videoId = post.targets[0].remoteId
-    const comment = (id: string, who: string, text: string) => ({
+    const comment = (id: string, who: string, text: string, msAgo = 0) => ({
       id,
       snippet: {
         textDisplay: text,
         authorDisplayName: who,
         authorChannelId: { value: who === '@me-tube' ? 'UCme' : `UC${who}` },
-        publishedAt: new Date().toISOString(),
+        publishedAt: new Date(Date.now() - msAgo).toISOString(),
       },
     })
-    const answers = [comment('a1', '@me-tube', 'Rye!'), comment('a2', '@ben', 'Me too')]
+    const answers = [comment('a1', '@me-tube', 'Rye!', 200), comment('a2', '@ben', 'Me too', 100)]
     up.state.ytThreads.unshift({
       id: 'top1',
-      snippet: { videoId, topLevelComment: comment('top1', '@ana', 'Which flour?') },
+      snippet: { videoId, topLevelComment: comment('top1', '@ana', 'Which flour?', 300) },
       replies: { comments: answers.slice(0, 1) },
       answers,
     })
