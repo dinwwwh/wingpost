@@ -2,14 +2,21 @@
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
+import type { OnProfile } from '../platforms/types'
 import * as channels from './channels'
+
+/** The last list read of each profile, for its pictures. */
+const lists = new WeakMap<Instance, Map<string, Promise<OnProfile[]>>>()
 
 /** The newest posts on the profile, made here or not. */
 export async function profile(inst: Instance, channel: string) {
   const p = channels.platformOf(inst, channel)
   if (!p.profile) throw new UserError(`${p.name} has no profile grid.`)
   const ctx = channels.ctxFor(inst, channel)
-  return channels.told(ctx, p.profile(ctx))
+  const list = p.profile(ctx)
+  const all = lists.get(inst) ?? new Map()
+  lists.set(inst, all.set(channel, list))
+  return channels.told(ctx, list)
 }
 
 /** A small copy of a picture at a public address. */
@@ -28,7 +35,10 @@ export async function smaller(inst: Instance, from: string) {
 export async function picture(inst: Instance, channel: string, id: string) {
   try {
     const p = channels.platformOf(inst, channel)
-    const from = await p.profilePicture?.(channels.ctxFor(inst, channel), id)
+    const from = p.profilePicture
+      ? await p.profilePicture(channels.ctxFor(inst, channel), id)
+      : (await (lists.get(inst)?.get(channel) ?? profile(inst, channel))).find((x) => x.id === id)
+          ?.picture
     if (!from) return null
     return await smaller(inst, from)
   } catch (e) {

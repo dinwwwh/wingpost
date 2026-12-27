@@ -371,7 +371,15 @@ export function among(list: any[], done: string[], isIt: (x: any) => boolean) {
 }
 
 /** A post on a profile, made here or not. */
-export type OnProfile = { id: string; at: Date; url: string; video: boolean; several: boolean }
+export type OnProfile = {
+  id: string
+  at: Date
+  url: string
+  video: boolean
+  several: boolean
+  /** Where its picture is, unless `profilePicture` finds it. */
+  picture?: string
+}
 
 /** A post on the account, whoever or whatever made it. Not an answer, nor someone else's post shared. */
 export type OnAccount = {
@@ -582,7 +590,7 @@ export interface Platform {
   posts?(ctx: PlatformCtx, since: Date | undefined): Promise<OnAccount[]>
   /** What reading those costs, where reads are paid (X). */
   postsCost?: string
-  /** Where the picture of one of them is now. */
+  /** Where the picture of a post on `profile` is now, when that does not say. */
   profilePicture?(ctx: PlatformCtx, id: string): Promise<string | undefined>
   /** How many people follow the account now, or nothing when the platform does not say. */
   followers?(ctx: PlatformCtx): Promise<number | undefined>
