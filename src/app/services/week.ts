@@ -1,0 +1,62 @@
+import type { Instance } from '../../core/instance'
+import { addDays, fromZoned, WEEKDAYS, zoned } from '../time'
+import { report } from './analytics'
+import { snip } from './audit'
+import * as channels from './channels'
+import { heard, notify } from './push'
+import { general, tz } from './settings'
+
+const DAY = 86400_000
+const num = new Intl.NumberFormat('en')
+const many = (n: number, what: string) => `${num.format(n)} ${what}${n === 1 ? '' : 's'}`
+
+/** The next time a week ends: 6 PM on its last day, in the person's time zone. */
+function nextEnd(inst: Instance): number {
+  const zone = tz(inst)
+  const now = inst.now()
+  const last = WEEKDAYS.at(WEEKDAYS.findIndex((d) => general(inst).weekStart.startsWith(d)) - 1)
+  const today = zoned(now, zone).date
+  for (let i = 0; ; i++) {
+    const at = fromZoned(addDays(today, i), '18:00', zone)
+    if (at > now && zoned(at, zone).weekday === last) return +at
+  }
+}
+
+/**
+ * Tells how the week went, once at its end. Only from what costs nothing to read: X bills each
+ * read, so its numbers are those of the last look.
+ */
+export async function tellWeek(inst: Instance) {
+  const end = inst.settings.get('weekEnds', 0)
+  const next = nextEnd(inst)
+  if (end !== next) inst.settings.set('weekEnds', next)
+  // Not yet, the first run, or the server was off for a day since.
+  const ago = +inst.now() - end
+  if (ago < 0 || ago > DAY || !heard(inst)) return
+  const { kpis, followers, top, byChannel } = await report(inst, { days: 7, free: true })
+  const { posts, engagements, impressions } = kpis.current
+  if (!posts) return
+  // Not where the count before is from longer ago.
+  const lately = addDays(zoned(inst.now(), tz(inst)).date, -8)
+  const came = followers.reduce((n, f) => n + (f.since >= lately ? (f.change ?? 0) : 0), 0)
+  const got = [
+    ...(impressions ? [many(impressions, 'impression')] : []),
+    ...(engagements ? [many(engagements, 'engagement')] : []),
+    ...(came ? [many(Math.abs(came), `${came > 0 ? 'more' : 'fewer'} follower`)] : []),
+  ]
+  if (!got.length) return
+  const before = kpis.previous.engagements
+  const paid = byChannel.find((c) => c.posts && channels.paidReads(inst).includes(c.id))
+  await notify(inst, {
+    title: `Your week: ${many(posts, 'post')}`,
+    body: [
+      `${new Intl.ListFormat('en').format(got)}.`,
+      ...(before ? [`${many(before, 'engagement')} the week before.`] : []),
+      ...(posts > 1 && top[0].engagements ? [`The best: “${snip(top[0].text)}”.`] : []),
+      ...(paid ? [`Open it for the newest numbers from ${paid.name}.`] : []),
+    ].join(' '),
+    url: inst.url('analytics?days=7'),
+    tag: 'week',
+    about: 'news',
+  })
+}

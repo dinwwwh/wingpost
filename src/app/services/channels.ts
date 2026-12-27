@@ -738,6 +738,10 @@ export const list = (inst: Instance) => {
   return rows.map((r) => describe(inst, r.id, rows))
 }
 
+/** Channels where each read costs money (X). */
+export const paidReads = (inst: Instance) =>
+  all(inst).flatMap((r) => (platform(r.platform).inboxBackoff ? [r.id] : []))
+
 /** What every screen needs about each channel. Far cheaper than list(): `state` asks on every poll. */
 export const summaries = (inst: Instance) => {
   const rows = all(inst)

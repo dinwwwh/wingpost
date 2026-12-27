@@ -130,7 +130,10 @@ function BringIn({ from }: { from: State['channels'] }) {
 export function Analytics() {
   const { state, tz, compose, canWrite } = useApp()
   const { go } = useRoute()
-  const [days, setDays] = React.useState<7 | 30 | 90 | 365>(30)
+  // The weekly summary opens the week it tells of.
+  const [days, setDays] = React.useState<7 | 30 | 90 | 365>(() =>
+    new URLSearchParams(location.search).get('days') === '7' ? 7 : 30,
+  )
   // The day under a finger on the chart: a bar is too thin to tap, so it follows the finger.
   const [touched, setTouched] = React.useState<string>()
   const [pick, setCh] = React.useState<string | undefined>()
@@ -482,7 +485,7 @@ export function Analytics() {
         <section className="an-sec">
           <div className="an-h">
             <h3>Followers</h3>
-            <span className="muted small">Counted once a day, when you open this page.</span>
+            <span className="muted small">Counted once a day at most.</span>
           </div>
           <div className="fans">
             {r.followers.map((x) => (

@@ -26,6 +26,7 @@ import { repost, repostFailed, type ToRepost } from './services/repost'
 import { queuePaused, setQueuePaused } from './services/settings'
 import * as takedown from './services/takedown'
 import * as updates from './services/updates'
+import { tellWeek } from './services/week'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -75,6 +76,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('posts.ahead', HOUR, 4 * MINUTE, () => lookAhead(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))
+    inst.jobs.every('week', HOUR, 6 * MINUTE, () => tellWeek(inst))
     inst.jobs.every('disk', HOUR, 3 * MINUTE, () => watchDisk(inst))
     inst.jobs.every('updates', 24 * HOUR, 10 * MINUTE, () => updates.check(inst))
     // Checks every hour; backs up once the last good backup is older than the schedule says.
