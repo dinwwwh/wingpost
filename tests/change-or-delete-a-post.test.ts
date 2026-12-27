@@ -1554,6 +1554,29 @@ describe('LinkedIn photos and a deleted post', () => {
     }
   })
 
+  test('when only the first comment on LinkedIn fails, Retry sends the comment and not the post again', async () => {
+    up.fail['api.linkedin.com/v2/socialActions/'] = {
+      status: 403,
+      method: 'POST',
+      body: { status: 403, code: 'ACCESS_DENIED', message: 'Not now' },
+    }
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Post once',
+      firstComment: 'Comment later',
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.targets[0].error).toContain('The first comment failed (the post is out)')
+    await c.ok('posts.retry', { id: p.id })
+    const done = await waitForPost(c, p.id, 'published')
+    expect(done.targets[0].remoteId).toBe(failed.targets[0].remoteId)
+    const to = (path: string) => up.find((x) => x.method === 'POST' && x.path.startsWith(path))
+    expect(to('/rest/posts')).toHaveLength(1)
+    expect(to('/v2/socialActions/')).toHaveLength(2)
+  })
+
   test('a 24-megapixel camera photo goes to LinkedIn at full size, as LinkedIn takes up to 36 megapixels', async () => {
     // A Nikon Z6 photo: 6048 x 4024, 24.3 megapixels, well under LinkedIn's 36,152,320 pixels.
     const big = await addFile(c, photo(6048, 4024, false, true), 'camera.png')

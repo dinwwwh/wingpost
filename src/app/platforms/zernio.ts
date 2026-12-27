@@ -478,7 +478,7 @@ function through(
             link: async (ctx, id) => (await sounds(ctx, `/${encodeURIComponent(id)}`)).downloadUrl,
           }
         : undefined,
-    replyFrom: net === 'twitter',
+    replyFrom: net === 'twitter' || net === 'instagram' ? native.replyFrom : undefined,
     paid: net === 'twitter' || net === 'instagram',
     covers: net === 'instagram',
     linkCost: undefined,
@@ -589,9 +589,10 @@ function through(
           // It leaves the places out itself where a video takes none.
           ...(tags.length && { userTags: tagSpots(tags) }),
           ...(trial && { trialParams: { graduationStrategy: 'SS_PERFORMANCE' } }),
-          ...(replyFrom && {
-            replySettings: { following: 'following', mentioned: 'mentionedUsers' }[replyFrom],
-          }),
+          ...(replyFrom &&
+            (net === 'instagram'
+              ? { commentsEnabled: false }
+              : { replySettings: replyFrom === 'following' ? 'following' : 'mentionedUsers' })),
           ...(music && {
             audioConfiguration: { audioId: music.id, videoVolume: music.only ? 0 : 100 },
           }),

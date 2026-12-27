@@ -1550,6 +1550,8 @@ export function startUpstream() {
               ),
             })),
           })
+        if (/\/ig\d+$/.test(p) && req.method === 'POST' && body.comment_enabled)
+          return json({ success: true })
         if (p === '/v26.0/88/media_publish') {
           const id = `ig${++seq}`
           state.igPosts.unshift({ id, container: body.creation_id, at: Date.now() })

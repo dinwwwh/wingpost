@@ -1,3 +1,4 @@
+import { errMsg } from '../../core/errors'
 import { cut, withMention } from './count'
 import {
   insights,
@@ -293,6 +294,7 @@ export function instagramPosting(meta: MetaApi) {
     collaborators: true,
     tags: true,
     trial: true,
+    replyFrom: ['nobody'],
     covers: true,
     inboxEvery: 15,
 
@@ -398,6 +400,19 @@ export function instagramPosting(meta: MetaApi) {
               ? 'The poll was left off, and cannot be added later. To have it, delete the post and post it again.'
               : undefined
         progress.created(0, ids[0], bare)
+      }
+      if (post.replyFrom) {
+        const off = () => api(ctx, ids[0], { comment_enabled: 'false' }, 'POST', 'Comments off')
+        await off()
+          .catch(off)
+          .catch((e) => {
+            ctx.log('comments off', errMsg(e))
+            progress.created(
+              0,
+              ids[0],
+              'Comments are still on. Turn them off in the Instagram app.',
+            )
+          })
       }
       // The first comment, under the post.
       if (comment && !ids[1]) {

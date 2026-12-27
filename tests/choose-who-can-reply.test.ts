@@ -1,14 +1,16 @@
-// Who can reply to a post, on X, Threads and Bluesky.
+// Who can reply to a post, on X, Threads and Bluesky, and comments off on Instagram.
 import { describe, expect, test } from 'bun:test'
 
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
+  connectInstagram,
   connectThreads,
   connectZernio,
   mcpClient,
   signIn,
+  uploadPng,
   waitForPost,
 } from './harness'
 
@@ -20,6 +22,8 @@ const ready = async () => {
   c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
   await connectThreads(c)
+  await connectInstagram(c)
+  await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
   await c.ok('settings.finishSetup')
   return c
 }
@@ -37,6 +41,9 @@ const onThreads = () =>
   up
     .find((x) => x.method === 'POST' && x.path === '/v1.0/77/threads')
     .map((x) => x.body.reply_control)
+/** The Instagram posts whose comments were turned off. */
+const commentsOff = () =>
+  up.find((x) => x.method === 'POST' && x.body?.comment_enabled === 'false').map((x) => x.path)
 
 describe('who can reply', () => {
   test('only people you follow can, on the whole thread; Facebook gets it as usual', async () => {
@@ -75,6 +82,58 @@ describe('who can reply', () => {
     expect(up.state.bskyGates).toHaveLength(gates)
   })
 
+  test('nobody can: comments are off on Instagram, and X and Threads leave it to people the post mentions', async () => {
+    const c = await ready()
+    up.clear()
+    const photo = await uploadPng(c)
+    const out = await send({
+      channels: ['x', 'threads', 'bluesky', 'instagram'],
+      text: 'Just so you know',
+      media: [{ id: photo.id }],
+      replyFrom: 'nobody',
+    })
+    expect([onX(), onThreads()]).toEqual([['mentionedUsers'], ['mentioned_only']])
+    expect(up.state.bskyGates.at(-1).value.allow).toEqual([])
+    const { remoteId } = out.targets.find((t: any) => t.channelId === 'instagram')
+    expect(commentsOff()).toEqual([`/v26.0/${remoteId}`])
+  })
+
+  test('Instagram says when comments are still on, and does not turn them off for "people you follow"', async () => {
+    const c = await ready()
+    const media = [{ id: (await uploadPng(c)).id }]
+    up.clear()
+    await send({ channels: ['instagram'], text: 'As usual', media, replyFrom: 'following' })
+    expect(commentsOff()).toEqual([])
+    up.fail['graph.instagram.com/v26.0/ig'] = {
+      status: 403,
+      method: 'POST',
+      body: { error: { message: 'Not allowed', code: 10 } },
+      times: 2,
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['instagram'],
+      text: 'Hush',
+      media,
+      replyFrom: 'nobody',
+      action: 'now',
+    })
+    const post = await waitForPost(c, p.id, 'published')
+    expect(post.targets[0].error).toBe(
+      'Instagram: Comments are still on. Turn them off in the Instagram app.',
+    )
+    expect(commentsOff()).toHaveLength(2)
+    expect(
+      await c.err('posts.save', {
+        channels: ['instagram'],
+        text: 'Hush',
+        media,
+        replyFrom: 'nobody',
+        firstComment: '#quiet',
+        action: 'now',
+      }),
+    ).toContain('With comments off, Instagram hides the first comment too.')
+  })
+
   test.each([
     ['was lost', 502],
     ['does not name it', 200],
@@ -88,7 +147,7 @@ describe('who can reply', () => {
     expect(all.filter((r: any) => r.value.text === text)).toHaveLength(1)
   })
 
-  test('through Zernio it works on X', async () => {
+  test('through Zernio it works on X and Instagram', async () => {
     const c = await ready()
     await connectZernio(c, 'zernio-x')
     await send({ channels: ['zernio-x'], text: 'Through Zernio', replyFrom: 'mentioned' })
@@ -96,6 +155,13 @@ describe('who can reply', () => {
       replySettings: 'mentionedUsers',
     })
     await c.ok('channels.remove', { id: 'zernio-x' })
+    await connectZernio(c, 'zernio-instagram')
+    const media = [{ id: (await uploadPng(c)).id }]
+    await send({ channels: ['zernio-instagram'], text: 'Hush', media, replyFrom: 'nobody' })
+    expect(up.state.zPosts.at(-1).platforms[0].platformOptions).toMatchObject({
+      commentsEnabled: false,
+    })
+    await c.ok('channels.remove', { id: 'zernio-instagram' })
   })
 
   test('an AI agent sets it, and an edit that does not say leaves it so', async () => {
@@ -107,7 +173,7 @@ describe('who can reply', () => {
     const list: any[] = await tool('list_channels', {})
     expect(
       new Set(list.filter((x) => x.options?.includes('who_can_reply')).map((x) => x.id)),
-    ).toEqual(new Set(['x', 'threads', 'bluesky']))
+    ).toEqual(new Set(['x', 'threads', 'bluesky', 'instagram']))
     const draft = await tool('create_draft', {
       channels: ['x'],
       text: 'A try',
@@ -134,14 +200,16 @@ describe('who can reply', () => {
     await see(dialog.getByText('for the whole thread. You can always reply.'))
     expect(await pick.inputValue()).toBe('following')
     await pick.selectOption('People you mention in the post')
-    await see(dialog.getByText('Mention nobody, and nobody else can.'))
+    await pick.selectOption('Nobody')
+    await see(dialog.getByText('people you mention still can.'))
+    await see(dialog.getByText('On Instagram, comments are turned off.'))
     await shot(page, '06o-who-can-reply')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'Closed doors' }).click()
     await see(pick)
-    expect(await pick.inputValue()).toBe('mentioned')
+    expect(await pick.inputValue()).toBe('nobody')
     await dialog.getByRole('switch', { name: 'Who can reply' }).click()
     await see(offer)
     await page.close()

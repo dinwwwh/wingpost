@@ -91,7 +91,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       id: 'replyFrom',
       name: 'Who can reply',
       can: !story && channels.some((c) => c.replyFrom),
-      fresh: 'following',
+      fresh: channels.some((c) => c.replyFrom?.includes('following')) ? 'following' : 'nobody',
     },
     { id: 'topic', name: 'Topic on Threads', can: !story && !!topics, fresh: '', see: topics },
     { id: 'labels', name: 'Labels', can: true, fresh: '' },
@@ -285,26 +285,40 @@ export function PostOptions({
             </p>
           </>
         )
-      case 'replyFrom':
+      case 'replyFrom': {
+        const from = o.replyFrom!
+        const does = channels.filter((c) => c.replyFrom?.includes(from))
+        // Instagram can only turn comments off.
+        const closed = does.filter((c) => c.replyFrom!.length === 1)
+        const open = does.filter((c) => !closed.includes(c))
+        const more = channels.some((c) => c.replyFrom?.includes('following'))
+        const named = open.filter((c) => from === 'nobody' && c.look !== 'bluesky')
         return (
           <>
             <select
               className="input"
               aria-label="Who can reply"
-              value={o.replyFrom!}
+              value={from}
               disabled={readOnly}
               onChange={(e) => set({ replyFrom: e.target.value as ReplyFrom })}
             >
-              <option value="following">People you follow</option>
-              <option value="mentioned">People you mention in the post</option>
+              {(more || from !== 'nobody') && (
+                <>
+                  <option value="following">People you follow</option>
+                  <option value="mentioned">People you mention in the post</option>
+                </>
+              )}
+              <option value="nobody">Nobody</option>
             </select>
             <p className="muted small">
-              On {names(channels.filter((c) => c.replyFrom))}, for the whole thread. You can always
-              reply.
-              {o.replyFrom === 'mentioned' && ' Mention nobody, and nobody else can.'}
+              {open.length > 0 && `On ${names(open)}, for the whole thread. You can always reply. `}
+              {named.length > 0 && `On ${names(named)}, people you mention still can. `}
+              {closed.length > 0 && `On ${names(closed)}, comments are turned off.`}
+              {!does.length && 'Nothing changes on these channels.'}
             </p>
           </>
         )
+      }
       case 'topic':
         return (
           <>

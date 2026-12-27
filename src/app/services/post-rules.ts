@@ -129,7 +129,7 @@ export const saveInput = z.object({
     })
     .nullable()
     .optional(),
-  /** Who can reply, on X, Threads and Bluesky. Null: everyone. Left out: as it was. */
+  /** Who can reply, on X, Threads, Bluesky and Instagram (nobody). Null: everyone. Left out: as it was. */
   replyFrom: z.enum(REPLY_FROM).nullable().optional(),
   /** Shown in place of the post until it is opened, on Mastodon. Left out: as it was. */
   warning: words
@@ -336,6 +336,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   }
   const poll = input.poll === undefined ? was?.poll : input.poll
   const warning = input.warning === undefined ? was?.warning : input.warning
+  const replyFrom = input.replyFrom === undefined ? was?.replyFrom : input.replyFrom
   if (poll) {
     if (input.story) out.push('A story takes no poll.')
     if (media.length) {
@@ -494,6 +495,10 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       const over = count(input.firstComment) - commentLimit
       if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
       perPart('The first comment', input.firstComment)
+      if (p.replyFrom?.length === 1 && replyFrom === 'nobody')
+        out.push(
+          `With comments off, ${name} hides the first comment too. Leave it empty, or let people reply.`,
+        )
     }
     // Found out now, not when the post is due.
     if (takes.byUrl && files.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))

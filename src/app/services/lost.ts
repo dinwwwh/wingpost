@@ -79,7 +79,7 @@ export const partsOf = (
     tags: p.tags ? post.tags : [],
     trial: p.trial && post.trial,
     music: (p.music && post.music) || undefined,
-    replyFrom: (p.replyFrom && post.replyFrom) || undefined,
+    replyFrom: p.replyFrom?.find((x) => x === post.replyFrom),
     topic: (p.topic && post.topic) || undefined,
     poll: post.poll
       ? { ...post.poll, ...askFor(p.threads, tg.textOverride ?? post.text, post.thread) }
