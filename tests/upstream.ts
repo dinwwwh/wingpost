@@ -421,7 +421,8 @@ export function startUpstream() {
           : new Response('Not Found', { status: 404 })
       }
       // Bluesky's own pictures, of photos and of videos.
-      if (host === 'cdn.bsky.app' || host === 'video.bsky.app') return png()
+      if (host === 'cdn.bsky.app' || (host === 'video.bsky.app' && p.endsWith('/thumbnail.jpg')))
+        return png()
       if (host === 'i.ytimg.com')
         return p === '/vi/oldvideo/maxresdefault.jpg' ? new Response(null, { status: 404 }) : png()
       if (p === '/@anacooks' && req.headers.get('cookie') === 'SOCS=CAI')
