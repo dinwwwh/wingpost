@@ -1,7 +1,7 @@
 // A song from Instagram's library on a video, for accounts connected through Facebook.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -204,6 +204,7 @@ describe('music on a reel', () => {
     await dialog.getByRole('switch', { name: 'Leave out the sound' }).click()
     await shot(page, '06n-music-picked')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
 
     await page.goto(s.base + 'queue?filter=draft')

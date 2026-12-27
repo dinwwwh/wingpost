@@ -1,7 +1,7 @@
 // A content warning: Mastodon, Telegram and Discord show its words until someone opens the post.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -144,10 +144,11 @@ describe('a content warning on Mastodon', () => {
     await shot(page, '06n-content-warning')
 
     // Closed by accident, the words come back.
-    await page.reload()
+    await page.goto(s.base + 'queue')
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     expect(await words.inputValue()).toBe('Titanic spoilers')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'The ship sinks' }).click()

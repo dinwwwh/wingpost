@@ -290,10 +290,11 @@ describe('a post that repeats', () => {
     await dialog.getByLabel('Repeat').scrollIntoViewIfNeeded()
     await shot(page, 'repeat')
     // Closed by accident, it comes back.
-    await page.reload()
+    await page.goto(s.base + 'queue')
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     expect(await dialog.getByLabel('Repeat').inputValue()).toBe('2 weeks')
     await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Scheduled for')
     await page.goto(s.base + 'queue')
     const row = page.locator('.qrow', { hasText: 'Newsletter is out' })

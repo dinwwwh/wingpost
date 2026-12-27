@@ -1,7 +1,7 @@
 // People are tagged on a photo, a video or a story on Instagram.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -185,6 +185,7 @@ describe('tagging people on Instagram', () => {
     await shot(page, '06n-tag-people-story')
     await dialog.getByRole('switch', { name: 'Story' }).click()
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'A cake for two' }).click()

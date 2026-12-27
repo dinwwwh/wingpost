@@ -745,7 +745,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
         await page.locator('.lib-item', { hasText: 'kept.png' }).click()
         await see(page.getByLabel('Alt text for kept.png'))
         await page.keyboard.press('Escape')
-        await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: T })
+        await gone(page.getByRole('dialog'))
         // The alt text is written in Media, then the file is used in a new post.
         await page.goto(s.base + 'media')
         await page.locator('.mtile', { hasText: 'kept.png' }).click()

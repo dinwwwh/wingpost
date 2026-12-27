@@ -149,6 +149,7 @@ describe('trial reels on Instagram', () => {
     await on.scrollIntoViewIfNeeded()
     await shot(page, '06m-trial-reel')
     await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'A first cut' }).click()

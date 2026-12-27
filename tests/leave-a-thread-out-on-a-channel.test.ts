@@ -1,7 +1,7 @@
 // A thread on one channel, and one post with words of its own on another.
 import { beforeAll, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -106,6 +106,7 @@ test('is chosen on the tab of the channel, and seen in the preview', async () =>
   await dlg.locator('.ctab', { hasText: 'All channels' }).click()
   expect(await dlg.locator('.tp-text').inputValue()).toBe('And more')
   await dlg.getByRole('button', { name: 'Save draft' }).click()
+  await gone(dlg)
   await see(page.locator('.toast'), 'Draft saved')
   expect((await c.ok('posts.get', { id: p.id })).noThread).toEqual(['linkedin'])
   // And put back.
