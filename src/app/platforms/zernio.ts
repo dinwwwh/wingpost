@@ -332,6 +332,7 @@ function through(
       ]),
       ...(story ? ['story'] : []),
       ...(ai ? ['ai'] : []),
+      ...(parts.some((p) => p.sensitive) ? parts.map((p) => p.sensitive ?? null) : []),
       ...(paid ? ['paid'] : []),
       ...(brands.length ? [{ brands }] : []),
       ...(topic ? [{ topic }] : []),
@@ -465,7 +466,7 @@ function through(
     replyMention: undefined,
     replyWarning: undefined,
     warning: undefined,
-    sensitive: undefined,
+    sensitive: net === 'twitter',
     // Zernio bills each X read, as X does.
     inboxNote: native.inboxBackoff
       ? `Zernio bills each ${name} read, so checks slow down (to every 4 hours at most) while no replies come in, and go back to this setting when one does or you post on ${name}.`
@@ -611,6 +612,7 @@ function through(
       const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
       const { collaborators = [], tags = [], brands = [] } = parts[0]
       const ai = parts.some((p) => p.ai)
+      const sensitive = parts.find((p) => p.sensitive)?.sensitive
       const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
@@ -665,6 +667,11 @@ function through(
           ...(ai && { [label]: true }),
           ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
           ...(brands.length && { brandedContentSponsors: brands }),
+          ...(sensitive && {
+            sensitiveMedia: {
+              [sensitive === 'graphic' ? 'graphicViolence' : 'adultContent']: true,
+            },
+          }),
           ...(topic && { topicTag: topic }),
           ...(background && { textFormatPresetId: BACKGROUNDS[background].id }),
           ...(collaborators.length && { collaborators }),

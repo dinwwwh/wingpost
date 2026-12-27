@@ -9,6 +9,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  connectZernio,
   mcpClient,
   signIn,
   uploadPng,
@@ -102,6 +103,23 @@ describe('sensitive photos', () => {
     await send({ channels: ['x', 'bluesky'], text: 'Peace', media: [{ id }] })
     expect(sent('api.x.com', '/media/metadata')[0].metadata.sensitive_media_warning).toBeUndefined()
     expect(labels()).toEqual([undefined])
+  })
+
+  test('through Zernio, X gets the mark, also when it is added after a post failed', async () => {
+    const c = await ready()
+    await connectZernio(c)
+    const { id } = await uploadPng(c, 'zernio.png')
+    const sent = () => up.state.zPosts.at(-1).platforms[0].platformOptions?.sensitiveMedia
+    await send({ channels: ['zernio-x'], text: 'War', media: [{ id }], sensitive: 'graphic' })
+    expect(sent()).toEqual({ graphicViolence: true })
+    // Made at Zernio, but X turned it away: sent again with the mark, it is another post.
+    up.state.zFail = [{ message: 'X did not take it', category: 'platform_rejected' }]
+    const post = { channels: ['zernio-x'], text: 'A nude', media: [{ id }], action: 'now' }
+    const p = await c.ok('posts.save', post)
+    await waitForPost(c, p.id, 'failed')
+    await c.ok('posts.save', { ...post, id: p.id, sensitive: 'adult' })
+    await waitForPost(c, p.id, 'published')
+    expect(sent()).toEqual({ adultContent: true })
   })
 
   test('never go out on X without the mark', async () => {
