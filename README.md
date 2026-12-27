@@ -66,7 +66,7 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 
 Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 
-Analytics can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram, Discord or through Zernio).
+Analytics can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord).
 
 Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: threads on Facebook and LinkedIn, polls on Threads, and deleting Instagram posts.
 

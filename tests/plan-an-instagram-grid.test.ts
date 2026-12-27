@@ -139,17 +139,27 @@ test('the grid shows the posts to come above those that are out, and two can tra
   await see(page.getByText('Only posts made in Wingpost are here.'))
   await until(async () => (await texts()).join() === 'Idea,Door,Hill,Sea')
   delete up.fail['graph.facebook.com/v25.0/99/media']
-  // Zernio does not tell what is on the profile, so it is not asked.
+  // Through Zernio the profile is there too, with its pictures.
   await connectZernio(c, 'zernio-instagram')
-  const asked: string[] = []
-  page.on('request', (r) => {
-    if (r.url().includes('channels/profile')) asked.push(r.url() + (r.postData() ?? ''))
-  })
+  up.state.listed['/v2/accounts/zi1/posts'] = {
+    data: ['VIDEO', 'CAROUSEL_ALBUM'].map((mediaType, i) => ({
+      id: `z${i}`,
+      platform: 'instagram',
+      message: '',
+      createdTime: old(i + 1),
+      permalink: `https://www.instagram.com/p/z${i}/`,
+      picture: 'https://files.example/avatars/photo.png',
+      mediaType,
+    })),
+  }
   await page.reload()
   await page.getByLabel('Profile of').selectOption('zernio-instagram')
-  await see(page.getByText('Only posts made in Wingpost are here.'))
-  await until(async () => asked.length > 0)
-  expect(asked.join()).not.toContain('zernio')
+  await see(page.locator('a[href="https://www.instagram.com/p/z1/"]'))
+  await until(() =>
+    links
+      .locator('img')
+      .evaluateAll((all) => all.length === 2 && all.every((x: any) => x.naturalWidth)),
+  )
 
   await views.getByRole('button', { name: 'Month' }).click()
   await see(page.getByRole('grid', { name: 'Month' }))

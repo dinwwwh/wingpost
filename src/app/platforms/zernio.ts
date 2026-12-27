@@ -166,6 +166,25 @@ async function upload(ctx: PlatformCtx, m: MediaFile, key: string): Promise<stri
 const kindOf = (m: MediaFile) =>
   m.kind === 'video' ? 'video' : m.mime === 'image/gif' ? 'gif' : 'image'
 
+/** The newest posts on the account, read from the network now. */
+async function live(ctx: PlatformCtx, limit: number): Promise<any[]> {
+  const path = `/accounts/${tokenOf(ctx).accountId}/posts`
+  const { data } = await call(ctx, 'Zernio posts', 'GET', path, { query: { limit: `${limit}` } })
+  // Another Page's, that this one only takes part in.
+  return data.filter((x: any) => x.isOwner !== false && x.permalink)
+}
+/** Zernio passes on each network's own word for it. */
+const filesOf = ({ mediaType: t }: { mediaType?: string | null }) =>
+  !t
+    ? undefined
+    : /video|reel/i.test(t)
+      ? 'video'
+      : /carousel|album/i.test(t)
+        ? 'photos'
+        : /image|photo/i.test(t)
+          ? 'photo'
+          : undefined
+
 /** A network Zernio posts to, built on Wingpost's own platform for it. */
 function through(
   net: Net,
@@ -428,10 +447,33 @@ function through(
     impressions: true,
     // A limit of X's ordinary apps; Zernio's has its own terms.
     maxCashtags: undefined,
-    profile: undefined,
-    posts: undefined,
-    postsCost: undefined,
+    // Its pictures come with the list.
     profilePicture: undefined,
+    profile:
+      net === 'instagram'
+        ? async (ctx) =>
+            (await live(ctx, 30)).map((x) => ({
+              id: x.id,
+              at: new Date(x.createdTime),
+              url: x.permalink,
+              video: filesOf(x) === 'video',
+              several: filesOf(x) === 'photos',
+              picture: x.picture ?? undefined,
+            }))
+        : undefined,
+    // LinkedIn tells no app what a person posted.
+    posts:
+      net === 'linkedin'
+        ? undefined
+        : // X counts each one read: after the first time, fewer.
+          async (ctx, since) =>
+            (await live(ctx, since && native.postsCost ? 25 : 100)).map((x) => ({
+              id: x.id,
+              url: x.permalink,
+              at: new Date(x.createdTime),
+              text: x.message,
+              files: filesOf(x),
+            })),
     carousel: undefined,
     // On X it goes out without a thread, and long posts have none.
     poll:

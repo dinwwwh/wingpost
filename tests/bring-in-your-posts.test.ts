@@ -9,6 +9,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  connectZernio,
   type Server,
   serverDb,
   signIn,
@@ -174,6 +175,41 @@ describe('posts made outside Wingpost', () => {
     expect(await byText('Tea & https://example.com/tea')).toMatchObject({ filesWere: 'video' })
     expect(await bring('x')).toBe(0)
     expect(asked().start_time).toBe(day(2).toISOString())
+  })
+
+  test('through Zernio: read from the network, fewer the second time where each read is paid', async () => {
+    await connectZernio(c)
+    const row = (id: string, more: object) => ({
+      id,
+      platform: 'twitter',
+      message: id,
+      createdTime: day(6).toISOString(),
+      permalink: `https://x.com/me_x/status/${id}`,
+      mediaType: null,
+      ...more,
+    })
+    up.state.listed['/v2/accounts/zx1/posts'] = {
+      data: [
+        row('Sent by hand', { mediaType: 'photo' }),
+        row('A film', { mediaType: 'VIDEO' }),
+        row('By another Page', { isOwner: false }),
+      ],
+      pagination: { nextCursor: null, hasMore: false },
+    }
+    const asked = () => up.find((r) => r.path === '/v2/accounts/zx1/posts').at(-1)!.query.limit
+    expect(await bring('zernio-x')).toBe(2)
+    expect(asked()).toBe('100')
+    expect(await byText('Sent by hand')).toMatchObject({
+      filesWere: 'photo',
+      targets: [{ remoteUrl: 'https://x.com/me_x/status/Sent by hand' }],
+    })
+    expect(await byText('A film')).toMatchObject({ filesWere: 'video' })
+    expect(await bring('zernio-x')).toBe(0)
+    expect(asked()).toBe('25')
+    await connectZernio(c, 'zernio-linkedin')
+    expect(await c.err('posts.bringIn', { channel: 'zernio-linkedin' })).toContain(
+      'does not let apps read your posts',
+    )
   })
 
   test('a post sent from here is not added again, even one Wingpost is not sure of', async () => {
