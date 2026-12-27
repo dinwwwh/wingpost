@@ -1515,6 +1515,15 @@ describe('the composer keeps what was written and picked', () => {
     await page.locator('#cm-text').fill('Launch, with the long text I wrote')
     await page.keyboard.press('Escape')
     await gone(dialog)
+    // Kept before an update brought this option.
+    const key = await page.evaluate((id) => {
+      const key = Object.keys(localStorage).find((k) => k.endsWith(id))!
+      const { storyToo, saved, ...kept } = JSON.parse(localStorage.getItem(key)!)
+      const { storyToo: _, ...was } = saved
+      localStorage.setItem(key, JSON.stringify({ ...kept, saved: was }))
+      return storyToo === false && key
+    }, p.id)
+    expect(key).toContain(p.id)
     await c.ok('posts.move', { id: p.id, at: new Date(+at + 3600_000) })
     await page.goto(`${s.base}?post=${p.id}`)
     await see(page.locator('.toast'), 'Restored your unsaved changes')

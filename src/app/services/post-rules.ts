@@ -520,7 +520,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     )
   // Known now, not once the post is out and its story fails.
   if (!input.story && (input.storyToo ?? was?.storyToo)) {
-    const story = storyOf(inst, due, { ...input, noThread: input.noThread ?? was?.noThread })
+    // On the channels the post is out on already too: the story comes once it is out on all.
+    const story = storyOf(inst, input.channels, {
+      ...input,
+      noThread: input.noThread ?? was?.noThread,
+    })
     const { ai = was?.ai, tags = was?.tags, action } = input
     if (story.channels.length)
       out.push(

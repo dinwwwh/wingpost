@@ -27,13 +27,21 @@ export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
     .where(and(eq(postTargets.postId, id), eq(postTargets.status, 'published')))
     .all()
     .map((tg) => tg.channelId)
-  const files = inst.db.select().from(postMedia).where(eq(postMedia.postId, id)).all()
+  const files = inst.db
+    .select()
+    .from(postMedia)
+    .where(eq(postMedia.postId, id))
+    .orderBy(postMedia.position)
+    .all()
   const { channels: to, media } = storyOf(inst, on, {
     ...p,
     media: files.map((m) => ({ ...m, id: m.mediaId })),
   })
   if (!to.length) return
   const postId = newId()
+  // Out before a restore: its story may be too, so it is looked for first.
+  const sentAt = p.publishedAt!
+  const before = +sentAt <= inst.settings.get('restoredAt', 0)
   inst.db.transaction((tx) => {
     tx.insert(posts)
       .values({
@@ -45,13 +53,13 @@ export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
         tags: p.tags,
         labels: p.labels,
         createdBy: p.createdBy,
-        scheduledAt: t,
+        scheduledAt: before ? sentAt : t,
         createdAt: t,
         updatedAt: t,
       })
       .run()
     tx.insert(postTargets)
-      .values(to.map((channelId) => ({ postId, channelId })))
+      .values(to.map((channelId) => ({ postId, channelId, ...(before && { sending: 0, sentAt }) })))
       .run()
     tx.insert(postMedia)
       .values(media.map(({ id: _, ...m }, position) => ({ ...m, postId, position })))

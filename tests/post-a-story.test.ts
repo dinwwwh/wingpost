@@ -1,5 +1,6 @@
 // A story: a photo or video that shows for 24 hours on Instagram and Facebook.
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
@@ -11,14 +12,18 @@ import {
   mcpClient,
   mp4,
   photo,
+  runCli,
   serverDb,
   signIn,
+  startServer,
+  tmp,
   until,
   upload,
   uploadMp4,
   uploadPng,
   waitForPost,
 } from './harness'
+import { startUpstream } from './upstream'
 
 openBrowser()
 
@@ -348,6 +353,67 @@ describe('posting a story', () => {
     expect(
       (await c.ok<any[]>('posts.list', {})).filter((x) => x.text === 'Cake of the week'),
     ).toHaveLength(2)
+  })
+
+  test('a story that follows a post is not sent twice after a restore', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    let c = await signIn(s, 'full', 'Laptop')
+    // Each start of a test server gives it a local address, where Instagram fetches nothing.
+    const start = async (dataDir: string) => {
+      s = await startServer({ upstream: up.url, dataDir })
+      c = await signIn(s, 'full', 'Laptop')
+      await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      await c.ok('settings.setQueuePaused', { paused: false })
+    }
+    const stories = () =>
+      up.state.igPosts.filter(
+        (x: any) => up.state.igContainers[x.container].media_type === 'STORIES',
+      )
+    const story = () =>
+      until(async () =>
+        (await c.ok<any[]>('posts.list', { status: ['published'] })).find((x) => x.story),
+      )
+    try {
+      await connectInstagram(c)
+      await c.ok('settings.finishSetup')
+      await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      const older = await upload(c, photo(1080, 1080), 'older.png')
+      const newer = await upload(c, photo(1080, 1080), 'newer.png')
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Two loaves',
+        media: [{ id: newer.id }, { id: older.id }],
+        storyToo: true,
+        action: 'schedule',
+        scheduledAt: new Date(Date.now() + 3600_000),
+      })
+      await c.ok('settings.setQueuePaused', { paused: true })
+      await s.stop()
+      // The backup is made as the post comes due.
+      const db = serverDb(s)
+      const t = Date.now()
+      db.run('UPDATE posts SET scheduled_at = ?', [t])
+      db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending'`, [t])
+      db.close()
+      const file = join(tmp('wp-story'), 'old.tar')
+      expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+      await start(s.dataDir)
+      await waitForPost(c, p.id, 'published')
+      expect((await story()).media.map((m: any) => m.name)).toEqual(['newer.png'])
+      expect(stories()).toHaveLength(1)
+      await s.stop()
+      // Restored on a new server, which does not know that both went out.
+      const dataDir = tmp('wp-story-new')
+      expect((await runCli(dataDir, 'restore', file, '--yes')).code).toBe(0)
+      await start(dataDir)
+      await waitForPost(c, p.id, 'published')
+      expect((await story()).targets[0].remoteId).toBe(stories()[0].id)
+      expect(stories()).toHaveLength(1)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
   })
 
   test('what a story cannot show is said before the post that makes one goes out', async () => {
