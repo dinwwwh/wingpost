@@ -447,13 +447,20 @@ describe('YouTube', () => {
     const words = `A new video!\n\n${link}`
     expect(out.overrides).toEqual({ x: words, facebook: words, bluesky: words })
 
-    // After half an hour it stops waiting, and says why.
+    // Late, as after the server was off, it still waits. After half an hour it stops, and says why.
     const stuck = await save({ text: 'Stuck', media: [{ id: await film() }], ...plan })
     const text = `See ${s.base}?post=${stuck.id}`
     const late = await c.ok('posts.save', { channels: ['x'], text, ...plan })
-    const ago = Date.now() - 31 * 60_000
+    const ago = Date.now() - 2 * 3600_000
     db.run("UPDATE posts SET status = 'publishing', scheduled_at = ? WHERE id = ?", [ago, stuck.id])
     db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [ago, late.id])
+    go(late.id)
+    await until(async () =>
+      (await c.ok('posts.get', { id: late.id })).failReason?.startsWith('Waiting for the post'),
+    )
+    db.run("UPDATE jobs SET waits = 10 WHERE status = 'pending' AND payload LIKE ?", [
+      `%${late.id}%`,
+    ])
     go(late.id)
     expect((await waitForPost(c, late.id, 'failed')).failReason).toContain(
       'The post it quotes is not out on YouTube.',

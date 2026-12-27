@@ -71,14 +71,17 @@ export async function publishPost(inst: Instance, postId: string, job: JobRow) {
   }
 }
 
-/** How long a post waits for one it quotes that is going out (a video can take a while to upload). */
-const QUOTE_WAIT_MS = 30 * 60_000
+/**
+ * How often a post looks whether one it quotes is out, and how many times: a video can take a while
+ * to upload. Counted, as both may be late after the server was off.
+ */
 const QUOTE_LOOK_MS = 3 * 60_000
+const QUOTE_LOOKS = 10
 
 /** True while a channel needs the link of a post that is going out right now. */
 function quoteToCome(inst: Instance, post: Post, targets: Target[], job: JobRow) {
+  if (post.story || job.waits >= QUOTE_LOOKS) return false
   const now = inst.now()
-  if (post.story || now >= shift(post.scheduledAt ?? job.runAt, QUOTE_WAIT_MS)) return false
   return targets.some((tg) => {
     const text = tg.textOverride ?? post.text
     return (
