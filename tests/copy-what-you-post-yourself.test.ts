@@ -41,13 +41,13 @@ beforeEach(async () => {
 const drafts = (): Promise<any[]> => c.ok('posts.list', { status: ['draft'] })
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
-/** The 30 minutes until the next look are over; waits until it is done. */
+/** The 10 minutes until the next look are over; waits until it is done. */
 async function look() {
   const db = serverDb(s)
   try {
-    db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'")
+    db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds.own' AND status = 'pending'")
     const next = db.query(
-      "SELECT 1 FROM jobs WHERE kind = 'feeds' AND status = 'pending' AND run_at > ?",
+      "SELECT 1 FROM jobs WHERE kind = 'feeds.own' AND status = 'pending' AND run_at > ?",
     )
     await until(async () => !!next.get(Date.now()))
   } finally {
@@ -92,7 +92,10 @@ describe('what you post on a channel yourself', () => {
     expect(await page.getByRole('checkbox', { name: 'Bluesky' }).count()).toBe(0)
     expect(await page.getByLabel('Text of each post').count()).toBe(0)
     await page.getByRole('checkbox', { name: 'Mastodon' }).check()
+    await page.getByRole('button', { name: 'Posts right away' }).click()
+    await see(page.locator('.grp-edit'), 'A text too long for a channel is a thread there.')
     await shot(page, 'copy-new')
+    await page.getByRole('button', { name: 'Drafts' }).click()
     await page.getByRole('button', { name: 'Add', exact: true }).click()
     await see(page.locator('.feed'), 'What you post on Bluesky')
     await see(page.locator('.feed'), 'As drafts. Newest now: From yesterday')
