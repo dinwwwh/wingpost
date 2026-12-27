@@ -1,7 +1,7 @@
 // New articles of a blog become drafts, posts in the queue, or posts right away.
 import { beforeEach, describe, expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -189,6 +189,31 @@ describe('new articles from a blog', () => {
     db.run(`UPDATE settings SET value = replace(value, '"become":"queue"', '"queue":true')`)
     db.close()
     expect(await c.ok('feeds.list')).toMatchObject([{ become: 'queue' }])
+  })
+
+  test('its posts get the labels you give it, and the posting times kept for them', async () => {
+    await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+    await c.ok('channels.setPostingTimes', { id: 'x', times: ['09:00', '15:00 #Blog'] })
+    up.state.feeds['/feed.xml'] = rss()
+    await follow(FEED, { become: 'queue', channels: ['x'] })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'full', 'Labels')
+    await page.goto(`${s.base}/settings/general`)
+    await page.getByRole('button', { name: 'Edit Ana’s notes' }).click()
+    const form = page.locator('.feed ~ form')
+    // The label a posting time is kept for is offered.
+    await form.getByRole('button', { name: 'Blog', exact: true }).click()
+    await shot(page, 'blog-labels')
+    await form.getByRole('button', { name: 'Save' }).click()
+    await gone(form)
+    expect(await c.ok('feeds.list')).toMatchObject([{ labels: ['Blog'] }])
+    up.state.feeds['/feed.xml'] = rss({ n: 1 })
+    await look()
+    const [p] = await posts()
+    expect(p).toMatchObject({ status: 'scheduled', labels: ['Blog'] })
+    expect(new Date(p.scheduledAt).toISOString()).toContain('T15:00')
+    await c.ok('channels.setPostingTimes', { id: 'x', times: [] })
+    await page.close()
   })
 
   test('articles go out right away when asked, but not while the queue is paused', async () => {

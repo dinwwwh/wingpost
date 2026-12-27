@@ -147,7 +147,10 @@ export function saveFrom(
   inst: Instance,
   from: string,
   become: 'draft' | 'queue' | 'now',
-  input: Pick<SaveInput, 'channels' | 'text' | 'thread' | 'media' | 'note' | 'warning' | 'poll'>,
+  input: Pick<
+    SaveInput,
+    'channels' | 'text' | 'thread' | 'media' | 'note' | 'warning' | 'poll' | 'labels'
+  >,
   fit = false,
 ) {
   const put = (what: typeof become, own?: Partial<SaveInput>) => {
