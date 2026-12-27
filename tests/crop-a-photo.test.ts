@@ -205,8 +205,11 @@ test('a photo is kept whole, with white edges to fit the shape', async () => {
   const details = page.getByRole('complementary', { name: 'File details' })
   await details.getByRole('button', { name: 'Crop' }).click()
   const dialog = page.getByRole('dialog', { name: 'Crop photo' })
-  await dialog.getByRole('button', { name: 'Keep it all, with white edges' }).click()
   await dialog.getByRole('button', { name: 'Square' }).click()
+  await dialog.getByLabel('Part to keep').fill('0')
+  await dialog.getByRole('button', { name: 'Keep it all, with white edges' }).click()
+  // In the middle, as it is saved, whatever part was picked before.
+  expect(await dialog.locator('.crop img').evaluate((x) => x.style.objectPosition)).toBe('50% 50%')
   // There is no part to choose.
   expect(await dialog.getByLabel('Part to keep').count()).toBe(0)
   await shot(page, 'crop-edges')

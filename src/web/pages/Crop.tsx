@@ -81,6 +81,7 @@ export function Crop({
   // Nothing is cut off: the photo gets white edges instead.
   const [rest, setRest] = React.useState<'cut' | 'edges'>('cut')
   const edges = rest === 'edges'
+  const place = edges ? 50 : at
   const [busy, setBusy] = React.useState(false)
   const { w, h } = size
   const shape = picked ?? (story ? 9 / 16 : w / h < 3 / 4 ? 3 / 4 : w / h > 16 / 9 ? 16 / 9 : 1)
@@ -95,8 +96,7 @@ export function Crop({
   async function save() {
     setBusy(true)
     const { signal } = (stop.current = new AbortController())
-    const share = edges ? 0.5 : at / 100
-    const part = [(w - cw) * share, (h - ch) * share, cw, ch]
+    const part = [((w - cw) * place) / 100, ((h - ch) * place) / 100, cw, ch]
     const [name, behind] = edges ? (['with edges', 'white'] as const) : ['cropped']
     const made = sendPart(m, img.current!, part, name, signal, behind).catch((e) => {
       if (!signal.aborted) throw e
@@ -136,7 +136,9 @@ export function Crop({
             ref={img}
             src={url(m.path!)}
             alt={m.alt || m.name}
-            style={{ '--shape': shape, 'objectPosition': `${at}% ${at}%` } as React.CSSProperties}
+            style={
+              { '--shape': shape, 'objectPosition': `${place}% ${place}%` } as React.CSSProperties
+            }
             draggable={false}
             onLoad={(e) =>
               setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
