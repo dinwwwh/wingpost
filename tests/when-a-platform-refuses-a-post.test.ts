@@ -424,6 +424,40 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     },
   )
 
+  test('an Instagram account that is restricted or not reachable says what to do in the apps', async () => {
+    const img = await addFile(c2, photo(40, 40), 'held.png')
+    const post = {
+      channels: ['instagram'],
+      text: 'Photo',
+      media: [{ id: img.id }],
+      action: 'now',
+    }
+    for (const [error, said] of [
+      [
+        {
+          message: "Unsupported post request. Object with ID '178414' does not exist.",
+          type: 'GraphMethodException',
+          code: 100,
+          error_subcode: 33,
+        },
+        'Instagram does not let Wingpost post to this account. Open the Instagram app, and your Page in the Facebook app if it has one: they may ask you to confirm who you are, or to connect the two again. Then try again.',
+      ],
+      [
+        { message: 'User is unavailable', code: 25, error_subcode: 2207050 },
+        'Instagram upload of held.png failed: Instagram has restricted this account. Open the Instagram app and do what it asks, then try again.',
+      ],
+    ] as const)
+      await failing(
+        'graph.instagram.com/v26.0/',
+        { status: 400, method: 'POST', body: { error } },
+        async () => {
+          const p = await c2.ok('posts.save', post)
+          expect((await failed(p.id)).targets[0].error).toBe(said)
+          await c2.ok('posts.remove', { id: p.id })
+        },
+      )
+  })
+
   test('an Instagram post deleted before its first comment goes out says so', async () => {
     const img = await addFile(c2, photo(40, 40), 'sq.png')
     await failing(

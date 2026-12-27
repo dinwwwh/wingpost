@@ -3,16 +3,18 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
+import { RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import { PartlyRead, platform } from '../platforms'
 import { firstLink } from '../platforms/count'
-import type { Metrics } from '../platforms/types'
+import type { Metrics, Platform, PlatformCtx } from '../platforms/types'
 import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import { readFailed, resting } from './background'
 import * as channels from './channels'
 import * as fans from './followers'
 import { channelText, get } from './post-list'
+import type { ToRepost } from './repost'
 import { general, tz } from './settings'
 
 /**
@@ -24,6 +26,8 @@ const FRESH_MS = 15 * 60_000
 const OLD_POST_MS = 2 * 86400_000
 const OLD_FRESH_MS = 86400_000
 const SETTLED_MS = 30 * 86400_000
+/** How long a story shows, and has numbers. */
+export const STORY_MS = 86400_000
 
 /** Leaves out posts from before a channel moved to another account: they were the old one's. */
 function ownedNow(inst: Instance) {
@@ -50,6 +54,7 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
       remoteParts: postTargets.remoteParts,
       publishedAt: postTargets.publishedAt,
       accountId: postTargets.accountId,
+      story: posts.story,
     })
     .from(postTargets)
     .innerJoin(posts, eq(posts.id, postTargets.postId))
@@ -60,8 +65,7 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
     .where(
       and(
         eq(postTargets.status, 'published'),
-        // Gone after a day, a story has numbers for that day only.
-        eq(posts.story, false),
+        or(eq(posts.story, false), gte(postTargets.publishedAt, shift(now, -STORY_MS))),
         // Being taken down: gone there, or about to be.
         isNull(postTargets.takedown),
         isNotNull(postTargets.remoteId),
@@ -89,7 +93,10 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
   const one = async (ch: string, list: typeof rows) => {
     if (channels.cannot(inst, ch, 'analytics')) return
     const p = channels.platformOf(inst, ch)
-    if (!p.metrics) return
+    // Only a story's own page asks for its numbers, so it comes alone.
+    const { story } = list[0]
+    const readAll = story ? p.storyMetrics && storyNumbers(p.storyMetrics, list) : p.metrics
+    if (!readAll) return
     // The platform asked to wait (a reply check ran out of credits or went too fast): numbers that
     // are due say why they are missing, unless an earlier failure already does.
     if (resting(inst, ch)) {
@@ -105,6 +112,7 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
     // Your own thread parts and first comment are not replies from others: on X a thread's next
     // part is one reply to the first, on Facebook every part is a comment on the post.
     const own = (parts: string[] | null) => {
+      if (story) return 0
       const n = Math.max((parts?.length ?? 1) - 1, 0)
       return p.threads === 'replies' ? Math.min(n, 1) : n
     }
@@ -127,6 +135,7 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
         for (const r of list) {
           if (!live.has(r.postId)) continue
           const v = m[r.remoteId!]
+          if (story && !v) continue // taken down there
           // A post the platform no longer shows keeps its last numbers, but is not asked again
           // until they are old: on X every ask costs money.
           const set = v
@@ -143,21 +152,19 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
     try {
       for (let i = 0; i < list.length; i += 100) {
         const part = list.slice(i, i + 100)
-        const read = await p
-          .metrics(
-            ctx,
-            part.map((r) => r.remoteId!),
+        const read = await readAll(
+          ctx,
+          part.map((r) => r.remoteId!),
+        ).catch((e) => {
+          // Stopped partway (a rate limit): the numbers read before it are kept, the rest read next time.
+          if (!(e instanceof PartlyRead)) throw e
+          const got = e.read as Record<string, Metrics>
+          save(
+            part.filter((r) => Object.hasOwn(got, r.remoteId!)),
+            got,
           )
-          .catch((e) => {
-            // Stopped partway (a rate limit): the numbers read before it are kept, the rest read next time.
-            if (!(e instanceof PartlyRead)) throw e
-            const got = e.read as Record<string, Metrics>
-            save(
-              part.filter((r) => Object.hasOwn(got, r.remoteId!)),
-              got,
-            )
-            throw e.cause
-          })
+          throw e.cause
+        })
         save(part, read)
       }
       inst.settings.delete(`analytics:error:${ch}`)
@@ -169,6 +176,27 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
   await Promise.all([...due].map(([ch, list]) => one(ch, list)))
   return new Set(due.keys())
 }
+
+/** A story of several files is told as one: seen as often as the file most people saw. */
+const storyNumbers =
+  (read: NonNullable<Platform['storyMetrics']>, [one]: { remoteParts: string[] | null }[]) =>
+  async (ctx: PlatformCtx, [id]: string[]): Promise<Record<string, Metrics>> => {
+    const got = await read(ctx, one.remoteParts ?? [id]).catch((e) => {
+      // Some of its files alone would be told as the whole story.
+      throw e instanceof PartlyRead ? e.cause : e
+    })
+    const all = Object.values(got)
+    if (!all.length) return {}
+    const sum = (k: keyof Metrics) => all.reduce((n, m) => n + (m[k] ?? 0), 0)
+    return {
+      [id]: {
+        ...all[0],
+        impressions: Math.max(...all.map((m) => m.impressions ?? 0)),
+        reposts: sum('reposts'),
+        replies: sum('replies'),
+      },
+    }
+  }
 
 const refreshing = new WeakMap<Instance, Promise<unknown>>()
 
@@ -182,6 +210,20 @@ function look(inst: Instance, which: SQL | undefined) {
     .then(() => refresh(inst, which))
   refreshing.set(inst, mine)
   return mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
+}
+
+/** Reads a story's numbers once more, shortly before they are gone. */
+export async function lastLook(inst: Instance, { postId, channelId }: ToRepost) {
+  if (channels.cannot(inst, channelId, 'analytics')) return
+  await look(inst, eq(postTargets.postId, postId))
+  const had = inst.db
+    .select({ at: metrics.fetchedAt })
+    .from(metrics)
+    .where(and(eq(metrics.postId, postId), eq(metrics.channelId, channelId)))
+    .get()
+  // Not read: Instagram did not answer, or asked to wait.
+  if (!had || had.at < shift(inst.now(), -STORY_MS / 24))
+    throw new RetryLater('No numbers yet', 5 * 60_000)
 }
 
 /** How one post does on each channel it is out on, where there are numbers. */
@@ -265,6 +307,8 @@ export async function report(
       inst,
       and(
         gte(postTargets.publishedAt, prevFrom),
+        // A story is no post to compare others with.
+        eq(posts.story, false),
         opts.channel ? eq(postTargets.channelId, opts.channel) : undefined,
       ),
     ),

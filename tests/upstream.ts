@@ -267,6 +267,7 @@ export function startUpstream() {
     ytVideos: [] as any[], // newest first
     ytMade: 0,
     ytUpload: null as null | { about: any; size: number; got: number; id?: string },
+    ytStatus: { uploadStatus: 'processed' } as Record<string, string>,
     ytWorking: 0, // looks at a new video until YouTube has worked on it
     ytThreads: [] as any[], // comments, newest first
     /** Its playlists, and the videos put on them. */
@@ -1775,6 +1776,7 @@ export function startUpstream() {
               views: 300,
               likes: 12,
               comments: 3,
+              replies: 3,
               shares: 2,
               saved: state.saves,
             })
@@ -1917,6 +1919,7 @@ export function startUpstream() {
               .map((x) => ({
                 id: x.id,
                 snippet: { categoryId: '22', tags: ['kept'], ...x.snippet },
+                status: { ...x.status, ...state.ytStatus },
                 processingDetails: { processingStatus: working ? 'processing' : 'succeeded' },
                 statistics: { viewCount: '1200', likeCount: '30', commentCount: '2' },
               })),

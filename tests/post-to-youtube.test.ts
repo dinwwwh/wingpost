@@ -9,6 +9,7 @@ import {
   mp4,
   photo,
   sendStill,
+  serverDb,
   signIn,
   until,
   upload,
@@ -192,6 +193,54 @@ describe('YouTube', () => {
     expect(await c.err('posts.save', { ...now, visibility: 'private' })).toContain(
       'The video is on YouTube already',
     )
+  })
+
+  test('a video YouTube refuses minutes later is told, on the post and by a notification', async () => {
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/video' })
+    const told = () =>
+      up.find((x) => x.path === '/video').map((x) => new TextDecoder().decode(x.body))
+    const db = serverDb(s)
+    const looks = () => db.query("SELECT * FROM jobs WHERE kind = 'post.stays'").all() as any[]
+    db.run("DELETE FROM jobs WHERE kind = 'post.stays'")
+    const look = () => db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.stays'")
+    const media = [{ id: await film() }]
+
+    // Still being worked on ten minutes later: looked at again an hour after that.
+    const long = await publish({ media, text: 'All day baking' })
+    expect(looks()[0].run_at - +long.publishedAt).toBe(10 * 60_000)
+    up.state.ytStatus = { uploadStatus: 'uploaded' }
+    look()
+    await until(async () => looks()[0].run_at > Date.now() + 50 * 60_000)
+    up.clear()
+    up.state.ytStatus = { uploadStatus: 'rejected', rejectionReason: 'length' }
+    look()
+    await until(async () => told().length)
+    const why =
+      'YouTube: The video was refused. YouTube takes over 15 minutes only from a channel with a confirmed phone number (youtube.com/verify).'
+    expect(told()).toEqual([expect.stringContaining(why)])
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(`${s.base}?post=${long.id}`)
+    await see(page.getByRole('dialog').getByText(why, { exact: false }))
+    await shot(page, 'youtube-refused')
+    await page.close()
+
+    // One that shows needs no word, and other reasons are told by name.
+    up.clear()
+    up.state.ytStatus = { uploadStatus: 'processed' }
+    await publish({ media, text: 'Fine' })
+    look()
+    await until(async () => looks().every((x) => x.status === 'done'))
+    up.state.ytStatus = { uploadStatus: 'rejected', rejectionReason: 'termsOfUse' }
+    const other = await publish({ media, text: 'Not fine' })
+    look()
+    await until(async () => told().length)
+    expect((await c.ok('posts.get', { id: other.id })).targets[0].error).toBe(
+      'YouTube: The video was refused (terms of use). YouTube Studio says more.',
+    )
+    expect(told()).toHaveLength(1)
+    up.state.ytStatus = { uploadStatus: 'processed' }
+    await c.ok('push.removeHook')
   })
 
   test('comments come to the Inbox, and an answer names whom it is for', async () => {

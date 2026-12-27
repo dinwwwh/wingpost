@@ -420,7 +420,11 @@ describe('a post with a poll', () => {
 
   test('the poll stays as it is once the post is out somewhere: its votes are for those answers', async () => {
     const c = await ready()
-    up.fail['social.example/api/v1/statuses'] = { status: 422, body: { error: 'Not now' } }
+    up.fail['social.example/api/v1/statuses'] = {
+      method: 'POST',
+      status: 422,
+      body: { error: 'Not now' },
+    }
     const post = { channels: ['x', 'mastodon'], text: 'Cats or dogs, again?' }
     const poll = { options: ['Cats', 'Dogs'], days: 3 }
     const { id } = await c.ok('posts.save', { ...post, poll, action: 'now' })

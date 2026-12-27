@@ -77,6 +77,8 @@ export async function graphJson(
     }
     if ([err.code, sub].some((x) => x === 2874008 || (x >= 2932001 && x <= 2932010)))
       throw new NoInsights('Facebook counts no views here', res.status)
+    if (err.code === 10 && /not enough viewers/i.test(err.message))
+      throw new NoInsights('Not enough viewers yet', res.status)
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError(expired)
     if (err.code === 9004 || sub === 2207052)
@@ -102,6 +104,11 @@ export async function graphJson(
       e.message = `${e.message.replace(/\.$/, '')}. ${expired.split('. ')[1]}`
       throw e
     }
+    if (sub === 2207050)
+      throw new ApiError(
+        `${what} failed: Instagram has restricted this account. Open the Instagram app and do what it asks, then try again.`,
+        400,
+      )
     if (REFUSED.includes(sub)) return jsonOrThrow(res, what)
     const tryAgain = TRY_AGAIN.includes(sub)
     const wait = limited
@@ -191,7 +198,10 @@ export const SHOWS = /\/(\w+_publish|comments|replies|feed|videos|photo_stories|
 export class NotThere extends ApiError {}
 /** No account has this username, or one that apps cannot see. */
 export class NoSuchUser extends ApiError {}
-/** Facebook counts no views for this post, or for any on a Page with under 100 followers. */
+/**
+ * No views are told: for a Facebook post, for any on a Page with under 100 followers, or for an
+ * Instagram story with under 5 viewers.
+ */
 export class NoInsights extends ApiError {}
 /** Meta says a post it was just given cannot be published yet: nothing went out. */
 class NotReady extends ApiError {
