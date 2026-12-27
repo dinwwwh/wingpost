@@ -73,10 +73,11 @@ describe('labels', () => {
   })
 
   test('the calendar shows the posts of one label', async () => {
-    const at = new Date(Date.now() + 600_000)
+    // A day without the drafts above, as a month shows three posts a day.
+    const at = new Date(Date.now() + 7 * 86_400_000)
     await write('A tip for later', { labels: ['tips'], scheduledAt: at, action: 'schedule' })
     await write('No label for later', { scheduledAt: at, action: 'schedule' })
-    const page = await open()
+    const page = await open(`?d=${at.toISOString().slice(0, 10)}`)
     await page.getByRole('button', { name: 'Month', exact: true }).click()
     await see(page.getByText('No label for later').first())
     // Written as "tips", it is one of "Tips".
