@@ -101,6 +101,19 @@ const routes: HttpRoute[] = [
     }
   },
 
+  // A file an assistant was given a link for: the link is all it needs (see upload_media).
+  async ({ inst, path, req }) => {
+    const key = path.match(/^api\/upload\/([\w-]+)$/)?.[1]
+    if (!key || !['POST', 'PUT'].includes(req.method)) return
+    try {
+      return Response.json(await media.sentTo(inst, key, new Response(req.body ?? '')))
+    } catch (e) {
+      if (e instanceof UserError) return deny(400, e.message)
+      inst.log.error('upload failed', e)
+      return deny(500, serverError(e))
+    }
+  },
+
   // The cover of a video: a still the browser took of it, or a photo.
   async ({ inst, path, req, actor }) => {
     const id = path.match(/^api\/media\/([^/]+)\/still$/)?.[1]

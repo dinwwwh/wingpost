@@ -103,7 +103,8 @@ const feedInput = z.object({
     .trim()
     .max(2000)
     .refine((t) => /\{(title|link)\}/.test(t), 'Keep {title} or {link} in the text.'),
-  labels: labels.default([]),
+  /** Left out: as they were. */
+  labels: labels.optional(),
 })
 export const addInput = feedInput
   .extend(sourceInput.shape)

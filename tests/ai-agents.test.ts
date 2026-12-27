@@ -1465,6 +1465,48 @@ describe('what an agent is told', () => {
     expect(both.content[0].text).toBe('Send either data_base64 or url')
   })
 
+  test('a file on the computer of the agent, too large for its words, goes to a link that takes it once', async () => {
+    const d = await agent('draft', 'Own files')
+    const ask = async (more: object = {}) =>
+      (await call(d, 'upload_media', { name: 'launch.mp4', alt: 'A rocket', ...more }))
+        .structuredContent
+    const { send_to: link, how } = await ask()
+    expect(link).toStartWith(`${s.base}api/upload/`)
+    expect(how).toContain(`curl -T <file> "${link}"`)
+    // Sent with no sign-in, as curl does. What is no photo or video is refused, and can be mended.
+    const send = async (to: string, body: BodyInit) => {
+      const r = await fetch(to, { method: 'PUT', body })
+      return [r.status, await r.json()] as [number, any]
+    }
+    expect((await send(link, 'hello'))[0]).toBe(400)
+    const [ok, video] = await send(link, mp4(5, undefined, 20_000_000))
+    expect(ok).toBe(200)
+    expect(video).toMatchObject({ name: 'launch.mp4', kind: 'video', size: 20_000_000 })
+    const draft = await call(d, 'create_draft', {
+      channels: ['bluesky'],
+      text: 'Lift-off',
+      media_ids: [video.id],
+    })
+    expect(draft.isError).toBeFalsy()
+    const { items } = await c.ok('media.list', {})
+    expect(items.find((m: any) => m.id === video.id)).toMatchObject({ alt: 'A rocket' })
+    expect(await send(link, PNG)).toEqual([
+      400,
+      { error: 'This upload link was used, or is over an hour old. Ask for a new one.' },
+    ])
+    // A link handed out before the tool was turned off adds nothing.
+    const { send_to: late } = await ask()
+    await c.ok('mcp.setTool', { id: 'upload_media', on: false })
+    const [no, why] = await send(late, PNG)
+    await c.ok('mcp.setTool', { id: 'upload_media', on: true })
+    expect([no, why.error]).toEqual([
+      400,
+      'upload_media is turned off in Wingpost settings. The file was not added.',
+    ])
+    // The link is nowhere to be read later.
+    expect(JSON.stringify(await c.ok('audit.list', {}))).not.toContain('api/upload')
+  })
+
   test("an agent's reply answers the comment it read, and leaves a newer one unread", async () => {
     const root = post.targets.find((t: any) => t.channelId === 'bluesky').remoteId
     const reply = (n: number, text: string) => {
