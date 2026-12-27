@@ -233,10 +233,13 @@ export function repeats(
   })
   return all.flatMap((p) => {
     const says = [p.text, ...(p.repeatTexts ?? [])]
-    const before = says.length > 1 ? laterTimes(inst, p, new Date(0), from).length : 0
+    const before = says.length > 1 ? laterTimes(inst, p, new Date(0), from, Infinity).length : 0
+    // Words that are only what went out are not those of its next times.
+    const sent = p.targets.flatMap((t) => (t.asSent ? [[t.channelId, null]] : []))
     return laterTimes(inst, p, from, to).map((scheduledAt, i) => ({
       ...p,
       text: says[(before + i + 1) % says.length],
+      overrides: { ...p.overrides, ...Object.fromEntries(sent) },
       status: 'scheduled' as const,
       failReason: null,
       scheduledAt,

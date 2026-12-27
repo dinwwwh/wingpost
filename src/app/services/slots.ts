@@ -26,7 +26,7 @@ import { general, tz } from './settings'
 /** How far ahead a free posting time is looked for. */
 const DAYS_AHEAD = 120
 
-/** The later times of a post that repeats, from `from` (not before now) until `to`: 120 at most. */
+/** The later times of a post that repeats, from `from` (not before now) until `to`: `most` at most. */
 export function laterTimes(
   inst: Instance,
   p: {
@@ -37,12 +37,13 @@ export function laterTimes(
   },
   from: Date,
   to: Date,
+  most = DAYS_AHEAD,
 ) {
   const zone = tz(inst)
   const start = new Date(Math.max(+from - 1, +inst.now()))
   const times: Date[] = []
   let at = p.repeatFrom ?? p.scheduledAt
-  while (at && p.repeat && times.length < DAYS_AHEAD) {
+  while (at && p.repeat && times.length < most) {
     at = nextRepeat(at, p.repeat, zone, at > start ? at : start, p.repeatUntil)
     if (!at || at >= to) break
     times.push(at)

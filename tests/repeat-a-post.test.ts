@@ -590,6 +590,8 @@ describe('a post that repeats', () => {
       'Fresh bread on Saturday',
     ])
     expect(await on(8, 15)).toEqual(['See you at the market'])
+    await c.ok('posts.save', { id: next.id, ...next, repeat: 'day', action: 'schedule' })
+    expect(await on(200, 201)).toEqual((await on(150, 201)).slice(-1))
     // What is wrong whatever it says is told once.
     const check = await c.ok('posts.check', {
       channels: ['facebook'],
@@ -600,6 +602,27 @@ describe('a post that repeats', () => {
       action: 'schedule',
     })
     expect(check.problems).toEqual(['To go out as a story too, the post needs a photo or video.'])
+  })
+
+  test('a wording too long for a channel it is out on already is refused: the next goes there too', async () => {
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'No' }, times: 1 }
+    const id = await due(new Date(Date.now() - 1000), {
+      channels: ['x', 'bluesky'],
+      repeat: 'week',
+    })
+    await waitForPost(c, id, 'failed')
+    const long = 'word '.repeat(57)
+    const { problems } = await c.ok('posts.check', {
+      id,
+      channels: ['x', 'bluesky'],
+      text: 'Weekly notes',
+      repeat: 'week',
+      repeatTexts: ['Fine', long],
+      action: 'schedule',
+    })
+    expect(problems).toEqual([
+      expect.stringMatching(/^“word .*…”: The X version is 5 characters too long/),
+    ])
   })
 
   test('the other wordings are written in the composer, and one too long says so', async () => {
@@ -620,10 +643,17 @@ describe('a post that repeats', () => {
     expect(await dialog.getByText('may refuse the same words twice').count()).toBe(0)
     await more.click()
     await second.fill('word '.repeat(70))
-    await see(dialog.getByRole('alert'), 'Other words 2: The X version is')
+    await see(dialog.getByRole('alert'), /“word word .*…”: The X version is/)
     await second.scrollIntoViewIfNeeded()
     await shot(page, 'wordings')
     await second.fill('')
+    // A channel with words of its own says those each time.
+    await dialog.getByRole('button', { name: 'Me on X' }).last().click()
+    await dialog.getByLabel('Post text').fill('Open, says X')
+    await see(dialog.getByText('X may refuse the same words twice.'))
+    await see(dialog.getByText('A channel’s own version stays the same.'))
+    await dialog.getByRole('button', { name: 'Use main text' }).click()
+    await gone(dialog.getByText('may refuse the same words twice'))
     await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
     await gone(dialog)
     expect(await waiting()).toMatchObject([

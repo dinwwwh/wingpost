@@ -19,6 +19,7 @@ import {
 import { needsPublicUrl, reachable } from '../platforms/meta'
 import type { Platform } from '../platforms/types'
 import { quotedIn } from '../quotes'
+import { snip } from './audit'
 import * as channels from './channels'
 import { fileProblems } from './file-problems'
 import {
@@ -300,14 +301,17 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     else if (due.some((id) => gets(id).p.story))
       out.push('To go out as a story too, the post needs a photo or video.')
   }
-  // Found out now, not at one of its next times.
-  if (input.repeat && !input.story)
-    for (const [i, text] of (input.repeatTexts ?? []).entries())
+  // Found out now, not at one of its next times, which go to every channel again.
+  if (input.repeat && input.repeatTexts) {
+    const next = { ...input, id: undefined, repeatTexts: null }
+    const same = problems(inst, next, wordsOnly)
+    for (const text of input.repeatTexts)
       out.push(
-        ...problems(inst, { ...input, text, repeatTexts: null }, wordsOnly)
-          .filter((x) => !out.includes(x))
-          .map((x) => `Other words ${i + 1}: ${x}`),
+        ...problems(inst, { ...next, text }, wordsOnly)
+          .filter((x) => !same.includes(x) && !out.includes(x))
+          .map((x) => `“${snip(text)}”: ${x}`),
       )
+  }
   // Two files of one name, or two equal answers, can have the same thing wrong.
   return [...new Set(out)]
 }

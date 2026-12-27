@@ -231,6 +231,7 @@ function Editor({
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
   const { story, repeat, repeatUntil } = o
   const others = o.repeatTexts ?? []
+  const varied = others.some((t) => t.trim() && t.trim() !== text.trim())
   React.useEffect(() => {
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
     if (init.quote) document.querySelector<HTMLTextAreaElement>('#cm-text')?.setSelectionRange(0, 0)
@@ -526,7 +527,9 @@ function Editor({
   // One tried again keeps to its usual time, unless it is given another.
   const usual = (when === post?.scheduledAt && post?.repeatFrom) || when
   const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual, repeatUntil) : null
-  const echo = selC.filter((c) => c.look === 'x' || c.look === 'facebook')
+  const echo = selC.filter(
+    (c) => (c.look === 'x' || c.look === 'facebook') && !(varied && ov[c.id] === undefined),
+  )
   const untimed = !!post && !post.scheduledAt && date === first[0] && time === first[1]
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
     id: post?.id,
@@ -1490,9 +1493,7 @@ function Editor({
                       (repeatUntil
                         ? `until ${dayInText(repeatUntil, tz)}. `
                         : 'until you delete it or set Repeat to Never. ')}
-                    {echo.length > 0 &&
-                      !others.some((t) => t.trim() && t.trim() !== text.trim()) &&
-                      `${names(echo)} may refuse the same words twice.`}
+                    {echo.length > 0 && `${names(echo)} may refuse the same words twice.`}
                   </p>
                 )}
                 {repeat && !story && (
