@@ -140,14 +140,15 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
 }
 
 /**
- * A post the app writes itself, named after what it is `from`. One too long for a channel goes out as
- * a thread there, and one not ready to go out is a draft.
+ * A post the app writes itself, named after what it is `from`. One not ready to go out is a draft;
+ * with `split`, one too long for a channel is a thread there.
  */
 export function saveFrom(
   inst: Instance,
   from: string,
   become: 'draft' | 'queue' | 'now',
   input: Pick<SaveInput, 'channels' | 'text' | 'thread' | 'media' | 'note' | 'warning' | 'poll'>,
+  split = false,
 ) {
   const put = (what: typeof become, own?: Partial<SaveInput>) => {
     const action = what === 'now' ? 'schedule' : what
@@ -158,8 +159,8 @@ export function saveFrom(
     return p
   }
   try {
-    const split = become !== 'draft' && !input.thread?.length && longAsThread(inst, input)
-    return put(become, split || undefined)
+    const long = split && become !== 'draft' && !input.thread?.length
+    return put(become, long ? longAsThread(inst, input) : undefined)
   } catch (e) {
     if (become === 'draft' || !(e instanceof UserError)) throw e
     return put('draft')

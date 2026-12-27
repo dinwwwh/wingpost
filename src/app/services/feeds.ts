@@ -290,7 +290,8 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
       : (f.text ?? PLAIN).replace(/\{(title|link)\}/g, (_, k: 'title' | 'link') => a[k]).trim()
     const title = titleOf(inst, f)
     // Not every channel can show a warning or a poll: you decide.
-    const p = posts.saveFrom(inst, title, old || note || a.warning || a.poll ? 'draft' : f.become, {
+    const become = old || note || a.warning || a.poll ? 'draft' : f.become
+    const post = {
       channels: f.channels.filter((id) => channels.exists(inst, id)),
       text,
       media,
@@ -298,7 +299,9 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
       warning: a.warning,
       thread: a.thread,
       poll: a.poll,
-    })
+    }
+    // Of an article, the link must stay in the first post.
+    const p = posts.saveFrom(inst, title, become, post, !!f.from)
     if (p.status === 'draft') drafted(inst, title, 'post', p.id)
   }
   // All that the feed has now, and what it had last: an article may drop out and come back.
