@@ -14,7 +14,13 @@ const GOES = { draft: 'As drafts', queue: 'To the queue', now: 'Right away' }
 export function Feeds() {
   const q = useQuery(orpc.feeds.list.queryOptions())
   /** The id of the blog being changed, or 'new'. */
-  const [open, setOpen] = React.useState<string | null>(null)
+  const [open, setOpen] = React.useState<string | null>(() =>
+    new URLSearchParams(location.search).has('source') ? 'new' : null,
+  )
+  // Asked for in the link, once: a reload must not open it again.
+  React.useEffect(() => {
+    if (open) history.replaceState(history.state, '', location.pathname)
+  }, [])
   const close = () => setOpen(null)
   return (
     <section className="card">
