@@ -85,7 +85,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Group channels, say per client, to post to them in one click and see only their posts.
 - A video can be up to 8 GB, and have a cover of your own, and subtitles from an .srt or .vtt file.
 - A PDF becomes photos, or a carousel on LinkedIn.
-- Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there.
+- Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there. Quote a YouTube video, and your other channels get its link once it is up.
 
 **Planning**
 

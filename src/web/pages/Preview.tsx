@@ -427,7 +427,16 @@ const Attached = ({ p }: { p: Look }) => (
           <span className="pvc-title">{p.name}</span>
           <span className="pvc-desc">{p.quote.text}</span>
         </div>
-        {p.quote.image && <img className="pvc-img" src={p.quote.image} alt="" />}
+        {p.quote.image && (
+          // A video may have no picture.
+          <img
+            key={p.quote.image}
+            className="pvc-img"
+            src={p.quote.image}
+            alt=""
+            onError={(e) => (e.currentTarget.style.display = 'none')}
+          />
+        )}
       </div>
     )}
   </>

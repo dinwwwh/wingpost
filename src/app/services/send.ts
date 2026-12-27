@@ -32,7 +32,7 @@ import {
 import * as media from './media'
 import { onceOut } from './once-out'
 import type { mediaOf } from './post-list'
-import { quoting, shownAs } from './post-rules'
+import { lookOf, quoting, shownAs } from './post-rules'
 import { notify } from './push'
 import { general, queuePaused, tz } from './settings'
 
@@ -75,15 +75,14 @@ function inLane<T>(
   return run
 }
 
-/** The remote id of the post that went out from here with this link. */
-const sentAs = (inst: Instance, link: string | undefined) =>
-  link
-    ? (inst.db
-        .select({ id: postTargets.remoteId })
-        .from(postTargets)
-        .where(eq(postTargets.remoteUrl, link))
-        .get()?.id ?? undefined)
+/** The remote id of the post that went out from here with this link, on the platform of `channelId`. */
+function sentAs(inst: Instance, link: string | undefined, channelId: string) {
+  if (!link) return
+  const t = inst.db.select().from(postTargets).where(eq(postTargets.remoteUrl, link)).get()
+  return t?.remoteId && lookOf(inst, t.channelId) === lookOf(inst, channelId)
+    ? t.remoteId
     : undefined
+}
 
 /** As the app shows times: "2:00 PM" today, else "Nov 29, 2:00 PM". */
 export function when(inst: Instance, at: Date) {
@@ -190,7 +189,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       const { text, late } = quoting(inst, id, words, new Date(0))
       if (late)
         return fail(
-          `The post it quotes is not out on ${name}. Publish that one or take its link out, then use Retry.`,
+          `The post it quotes is not out on ${late}. Publish that one or take its link out, then use Retry.`,
         )
       if (text !== words) {
         const now = { textOverride: text, asSent: tg.asSent || tg.textOverride === null }
@@ -279,7 +278,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       const files = mediaFiles(inst, own)
       const fitted = takes.byUrl ? files : await Promise.all(files.map((f) => media.fit(f, takes)))
       const parts = partsOf(p, mine, tg, fitted, own)
-      parts[0].quotes = sentAs(inst, firstLink(parts[0].text))
+      parts[0].quotes = sentAs(inst, firstLink(parts[0].text), id)
       const res = await p.publish(ctx, parts, progress)
       // Before it counts as published: a crash in between must not lose it.
       onceOut(inst, { postId, channelId: id }, post, tg.publishedAt ?? from)

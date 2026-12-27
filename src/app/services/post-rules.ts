@@ -375,32 +375,35 @@ export function toFit(
   }
 }
 
+/** The platform of a channel, also when it is there through Zernio. */
+export function lookOf(inst: Instance, channelId: string) {
+  const r = channels.find(inst, channelId)
+  const p = r && platform(r.platform)
+  return p && (p.look ?? p.id)
+}
+
 /**
  * The text as a channel gets it: a link here to a post of yours becomes that post's link there, or
- * goes where it has none. `late`: that post should be there, but is not out nor due before `by`, or
- * was deleted.
+ * goes where it has none (a video on YouTube has one for all). `late`: where that post should be,
+ * but is not out nor due by then, or was deleted.
  */
 export function quoting(inst: Instance, channelId: string, text: string, by: Date) {
-  const looks = (id: string) => {
-    const r = channels.find(inst, id)
-    const p = r && platform(r.platform)
-    return p && (p.look ?? p.id)
-  }
-  let late = false
+  let late: string | undefined
   const said = withQuotes(text, (id, link) => {
     const post = row(inst, id)
     if (!post) {
       // Of another site, which has posts too.
-      late ||= link.startsWith(inst.baseUrl.href)
+      if (link.startsWith(inst.baseUrl.href)) late ??= channels.nameOf(inst, channelId)
       return undefined
     }
     const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
-    const t = sentFor(channelId, targets, (other) => looks(other) === looks(channelId))
+    const t = sentFor(channelId, targets, (id) => lookOf(inst, id))
     if (!t) return null
     if (t.status === 'published' && !t.takedown) return t.remoteUrl
     const coming = post.status === 'scheduled' || post.status === 'publishing'
     const due = coming && t.status === 'pending' ? post.scheduledAt : null
-    late ||= !due || due >= by
+    // At the same time will do: this one waits while that one goes out.
+    if (!due || due > by) late ??= channels.nameOf(inst, t.channelId)
     return undefined
   })
   return { text: said, late }
@@ -513,10 +516,9 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     const { p, thread, files, each } = gets(id)
     const name = names[n]
     const { text, late } = quoting(inst, id, input.overrides?.[id] ?? input.text, by)
-    if (late && !input.story)
-      out.push(
-        `The post you quote will not be out on ${name} by then. Publish it first, or take its link out.`,
-      )
+    const wait = `The post you quote will not be out on ${late} by then. Publish it first, or take its link out.`
+    // Said once, though several channels may get the link of one video.
+    if (late && !input.story && !out.includes(wait)) out.push(wait)
     const as = shownAs({ story: !!input.story, carousel: input.carousel ?? false }, files)
     const look = p.look ?? p.id
     const count = (text: string) => countFor(look, fromChannel(text, look, sites))

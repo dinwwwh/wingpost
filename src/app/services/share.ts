@@ -84,8 +84,7 @@ export function shared(inst: Instance, key: string) {
         const face = channels.picture(inst, c.id)
         const words = overrides[c.id] ?? text
         const quote =
-          quoted &&
-          quoteOn(c.id, words, quoted, (id) => list.find((x) => x.id === id)?.look === c.look)
+          quoted && quoteOn(c.id, words, quoted, (id) => list.find((x) => x.id === id)?.look)
         return {
           words:
             p.status === 'published' ? words : fromChannel(quote?.words ?? words, c.look, sites),
