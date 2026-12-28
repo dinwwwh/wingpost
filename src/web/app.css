@@ -339,11 +339,9 @@ a.ghost {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  /* Never less than what is in it: the dialog scrolls, with the buttons in view. */
+  flex: 1 0 auto;
   min-height: 260px;
-}
-/* On a low screen too, a choice of shapes keeps its height. */
-.gd-body > .seg {
-  flex: none;
 }
 .gd-t {
   font-family: var(--serif);
@@ -368,19 +366,14 @@ a.ghost {
   padding: 12px 22px;
   border-top: 1px solid var(--line);
   background: var(--panel2);
+  position: sticky;
+  bottom: 0;
 }
 @media (max-width: 640px) {
   .gd {
     max-width: none;
     border: 0;
     border-radius: 0;
-  }
-  .gd-body {
-    flex: 1;
-  }
-  .gd-foot {
-    position: sticky;
-    bottom: 0;
   }
   .gd-t {
     font-size: 24px;
@@ -2674,6 +2667,11 @@ button.mday-more:hover {
     top: 48px;
     bottom: auto;
     max-width: min(600px, 100vw - 32px);
+  }
+  /* The other large dialogs have their buttons there too: above their title. */
+  body:has(.gd) [data-slot='toast-region'] {
+    top: 4px;
+    bottom: auto;
   }
 }
 @media (max-width: 640px) {

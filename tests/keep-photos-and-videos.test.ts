@@ -112,8 +112,9 @@ describe('the Media page', () => {
     expect(await box.inputValue()).toBe('https://files.example/IMG_8.HEIC')
     await box.fill('https://files.example/IMG_9.HEIC')
     await byLink.click()
-    await see(page.locator('.toast'), 'Added IMG_9.jpg')
+    // The next link, put there before that one is in, stays.
     await box.fill(` ${drive('shared1')} `)
+    await see(page.locator('.toast'), 'Added IMG_9.jpg')
     await byLink.click()
     await see(page.locator('.toast'), 'Added Beach.png')
     await see(page.locator('.mtile-on'), 'Beach.png')
