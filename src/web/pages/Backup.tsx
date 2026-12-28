@@ -6,7 +6,7 @@ import type { Schedule } from '../../core/backup'
 import { useApp } from '../ctx'
 import { ago, api, bytes, errMsg, orpc, shortDate, url, when, whenInText, whole } from '../lib'
 import { act, CmdLine, ConfirmButton, Icon, Switch, toastError, useOneAtATime } from '../ui'
-import { RestoreFile } from './RestoreFile'
+import { BackupPassword, RestoreFile } from './RestoreFile'
 
 const EVERY = [
   [6, 'Every 6 hours'],
@@ -29,6 +29,8 @@ export function Backup() {
     refetchOnWindowFocus: false,
   })
   const [open, setOpen] = React.useState('')
+  // For the open one: null until the password saved here did not open it.
+  const [password, setPassword] = React.useState<string | null>(null)
   const [restoring, setRestoring] = React.useState<'' | 'wait' | 'slow'>('')
   // The backup downloads and is checked before the restart: one at a time, and said meanwhile.
   const [fetching, fetch1] = useOneAtATime()
@@ -158,41 +160,57 @@ export function Backup() {
                       className="ghost"
                       aria-expanded={open === x.name}
                       aria-label={`Restore ${x.name}`}
-                      onClick={() => setOpen(open === x.name ? '' : x.name)}
+                      onClick={() => {
+                        setOpen(open === x.name ? '' : x.name)
+                        setPassword(x.name.endsWith('.age') && !b.passwordUpdatedAt ? '' : null)
+                      }}
                     >
                       Restore
                     </button>
                   )}
                   {open === x.name && (
-                    <div className="bk-restore">
+                    <form
+                      className="bk-restore"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        void fetch1(async () => {
+                          try {
+                            await whole((wait) =>
+                              api.backup.restore({
+                                name: x.name,
+                                password: password || undefined,
+                                wait,
+                              }),
+                            )
+                            setOpen('')
+                            setRestoring('wait')
+                          } catch (e) {
+                            toastError(e)
+                            if (/password/.test(errMsg(e))) setPassword((p) => p ?? '')
+                          }
+                        })
+                      }}
+                    >
                       <span className="fhelp">
                         Replaces all data with this backup, then Wingpost restarts with the queue
                         paused. Posts due since the backup are looked for first, so none goes out
                         twice.
                       </span>
+                      {password !== null && (
+                        <BackupPassword value={password} onChange={setPassword} />
+                      )}
                       <div className="row">
                         <button
-                          type="button"
+                          type="submit"
                           className="btn sm bk-danger"
                           disabled={!!restoring || fetching}
-                          onClick={() =>
-                            fetch1(async () => {
-                              try {
-                                await whole((wait) => api.backup.restore({ name: x.name, wait }))
-                                setOpen('')
-                                setRestoring('wait')
-                              } catch (e) {
-                                toastError(e)
-                              }
-                            })
-                          }
                         >
                           {fetching ? 'Getting the backup…' : 'Restore this backup'}
                         </button>
                       </div>
                       <span className="fhelp">Or run it on the server:</span>
                       <CmdLine cmd={restoreCmd(x.name)} />
-                    </div>
+                    </form>
                   )}
                 </div>
               ))}

@@ -135,6 +135,50 @@ test('an encrypted backup asks for its password, and a wrong one can be correcte
   }
 })
 
+test('a backup in the storage, made with another password, asks for that one', async () => {
+  const s3 = startS3()
+  const storage = {
+    endpoint: s3.endpoint,
+    bucket: s3.bucket,
+    region: '',
+    prefix: '',
+    accessKeyId: s3.accessKeyId,
+    secretAccessKey: 's3-secret-value',
+  }
+  const old = await startServer({ upstream: up.url })
+  let own = await startServer({ upstream: up.url })
+  try {
+    const c = await signIn(old, 'full', 'Old computer')
+    await c.ok('backup.saveStorage', { ...storage, password: 'correct horse battery' })
+    const photo = await uploadPng(c, 'encrypted-too.png')
+    const { name } = await c.ok('backup.now')
+
+    const api = await signIn(own, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await api.ok('backup.saveStorage', { ...storage, password: 'a new one for here' })
+    const page = await first(own)
+    await page.goto(`${own.base}settings/backup`)
+    await page.getByRole('button', { name: `Restore ${name}` }).click()
+    const password = page.getByLabel('Its backup password')
+    // The one saved here is tried first.
+    expect(await password.count()).toBe(0)
+    await page.getByRole('button', { name: 'Restore this backup' }).click()
+    await see(page.locator('.toast'), 'needs a password other than the one saved here')
+    await password.fill('correct horse battery')
+    await shot(page, 'restore-with-password')
+    await password.press('Enter')
+    await see(page.locator('.bk-status'), 'Restoring…')
+    own = await backUp(own)
+    const now = await signIn(own, 'full', 'API')
+    expect((await now.fetch(photo.path)).status).toBe(200)
+    await page.context().close()
+  } finally {
+    await own.stop()
+    await old.stop()
+    void s3.stop()
+  }
+})
+
 test('a file that is no backup changes nothing, and only full access can restore one', async () => {
   const own = await startServer({ upstream: up.url })
   try {

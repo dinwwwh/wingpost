@@ -5,6 +5,21 @@ import { api, whole } from '../lib'
 import { Icon, toastError, useOneAtATime } from '../ui'
 import { sendPieces } from './Media'
 
+/** For a backup that the password saved here does not open. */
+export const BackupPassword = (p: { value: string; onChange: (v: string) => void }) => (
+  <label className="field bk-pass">
+    <span className="flabel">Its backup password</span>
+    <input
+      className="input mono"
+      type="password"
+      autoComplete="off"
+      autoFocus
+      value={p.value}
+      onChange={(e) => p.onChange(e.target.value)}
+    />
+  </label>
+)
+
 /** Restores a backup that was downloaded, here or on another server. */
 export function RestoreFile({ onRestart }: { onRestart: () => void }) {
   const input = React.useRef<HTMLInputElement>(null)
@@ -81,19 +96,7 @@ export function RestoreFile({ onRestart }: { onRestart: () => void }) {
             Replaces all data here with this backup, then Wingpost restarts with the queue paused.
             If another server runs with the same data, stop it first, or both send your posts.
           </span>
-          {file.locked && (
-            <label className="field">
-              <span className="flabel">Its backup password</span>
-              <input
-                className="input mono"
-                type="password"
-                autoComplete="off"
-                autoFocus
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
-          )}
+          {file.locked && <BackupPassword value={password} onChange={setPassword} />}
           <div className="row">
             <button type="submit" className="btn sm bk-danger" disabled={busy}>
               {!busy

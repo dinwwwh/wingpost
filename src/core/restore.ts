@@ -661,12 +661,8 @@ export async function stageRestore(
   const b = await openBackup(inst.dataDir, file ? { file } : { name }, {
     here: () => inst,
     ask: password ? () => Promise.resolve(password) : undefined,
-    locked: file
-      ? 'This backup needs a password other than the one saved here. Enter it.'
-      : 'This backup needs a password other than the one saved here. Restore it with the command below.',
-    noPassword: file
-      ? 'This backup is encrypted. Enter its password.'
-      : 'This backup is encrypted, and no backup password is saved here. Restore it with the command below, which asks for it.',
+    locked: 'This backup needs a password other than the one saved here. Enter it.',
+    noPassword: 'This backup is encrypted. Enter its password.',
   })
   try {
     // A file may come from a server with a storage of its own: the backup says which.
