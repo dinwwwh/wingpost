@@ -2668,7 +2668,8 @@ button.mday-more:hover {
 
 /* Focused only to keep the keyboard in place: no ring around the whole pane. */
 .ib-pane:focus,
-.med-side:focus {
+.med-side:focus,
+.chan-detail:focus {
   outline: none;
 }
 
@@ -3588,12 +3589,12 @@ input[type='search'],
   }
 }
 
-/* On a phone, an opened conversation or file is there alone, with a way back to the list. */
+/* On a phone, an opened conversation, file or account is there alone, with a way back to the list. */
 .to-list {
   display: none;
 }
 @media (max-width: 640px) {
-  .one-open > :not(.ib-pane, .med-side) {
+  .one-open > :not(.ib-pane, .med-side, .chan-detail) {
     display: none;
   }
   .one-open .to-list {

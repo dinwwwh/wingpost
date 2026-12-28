@@ -6,9 +6,10 @@ import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
 import { andList } from '../../core/words'
 import { useApp, useRoute } from '../ctx'
-import { api, betterUrl, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
+import { api, betterUrl, type Channel, isPhone, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
+  BackToList,
   ConfirmButton,
   CopyButton,
   endsIn,
@@ -19,6 +20,7 @@ import {
   Tile,
   toast,
   toastError,
+  useInPlaceOfList,
   useOneAtATime,
 } from '../ui'
 import { PasteBack } from './PasteBack'
@@ -30,7 +32,8 @@ export function ChannelsPanel() {
   const params = new URLSearchParams(location.search)
   const [sel, setSel] = React.useState(params.get('ch'))
   const [adding, setAdding] = React.useState(false)
-  React.useEffect(() => {
+  // Before a phone's step for the account in the link: Back leads to the list.
+  React.useLayoutEffect(() => {
     if (params.get('connected'))
       toast(`${state.channels.find((c) => c.id === params.get('ch'))?.name ?? 'Channel'} connected`)
     if (params.get('error')) toastError(params.get('error'))
@@ -46,9 +49,13 @@ export function ChannelsPanel() {
     void q.refetch()
   }, [seen])
   const list = q.data ?? []
-  const cur = list.find((c) => c.id === sel) ?? list[0]
-  // An account picked in the list, just added or named in the link comes into view where it sits
-  // under the list, once it is shown (a new one shows when the list has loaded again).
+  // On a phone an account takes the place of the list, so none is open until one is tapped.
+  const cur = list.find((c) => c.id === sel) ?? (isPhone() ? undefined : list[0])
+  const page = React.useRef<HTMLDivElement>(null)
+  const close = () => setSel(null)
+  useInPlaceOfList(page, !!cur, close)
+  // An account picked in the list, just added or named in the link comes into view, once it is
+  // shown (a new one shows when the list has loaded again).
   const reveal = React.useRef(params.get('ch'))
   const detail = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
@@ -76,7 +83,7 @@ export function ChannelsPanel() {
       : ((a?.handle && !name.includes(a.handle) ? a.handle : a?.name || a?.handle) ??
         'Not connected')
   if (!q.data) return null
-  if (!cur)
+  if (!list.length)
     return (
       <div className="chan">
         <div className="chan-detail">
@@ -85,16 +92,16 @@ export function ChannelsPanel() {
       </div>
     )
   return (
-    <div className="chan">
+    <div className="chan" ref={page}>
       <div className="chan-list">
         {list.map((c) => (
-          <div key={c.id} className={c.id === cur.id ? 'prow prow-on' : 'prow'}>
+          <div key={c.id} className={c.id === cur?.id ? 'prow prow-on' : 'prow'}>
             <button
               type="button"
               className="prow-main"
-              aria-pressed={c.id === cur.id}
+              aria-pressed={c.id === cur?.id}
               onClick={() => {
-                if (c.id === cur.id) return showDetail(detail.current)
+                if (c.id === cur?.id) return showDetail(detail.current)
                 reveal.current = c.id
                 setSel(c.id)
               }}
@@ -120,7 +127,15 @@ export function ChannelsPanel() {
           </button>
         )}
       </div>
-      <Detail key={cur.id} c={cur} onToggle={(v) => toggle(cur, v)} box={detail} />
+      {cur && (
+        <Detail
+          key={cur.id}
+          c={cur}
+          onClose={close}
+          onToggle={(v) => toggle(cur, v)}
+          box={detail}
+        />
+      )}
       {adding && (
         <Modal onClose={() => setAdding(false)} className="cm-dialog gd">
           <div className="gd-head">
@@ -250,10 +265,12 @@ const kept = (c: Channel) =>
   Object.fromEntries(c.fields.map((f) => [f.key, f.secret ? '' : (f.value ?? '')]))
 function Detail({
   c,
+  onClose,
   onToggle,
   box,
 }: {
   c: Channel
+  onClose: () => void
   onToggle: (v: boolean) => Promise<unknown>
   box: React.Ref<HTMLDivElement>
 }) {
@@ -501,7 +518,8 @@ function Detail({
     </div>
   )
   return (
-    <div className="chan-detail" ref={box}>
+    <div className="chan-detail" ref={box} tabIndex={-1}>
+      <BackToList what="All accounts" onClick={onClose} />
       {signIn && <PasteBack c={c} link={signIn} onClose={() => setSignIn('')} />}
       <div className="cd-head">
         <Tile id={c.platform} short={c.short} />
