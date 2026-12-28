@@ -164,6 +164,17 @@ describe('the Media page', () => {
       expect(m.name).toBe(name)
       await c.ok('media.remove', { id: m.id })
     }
+    // From Giphy: its page, or the picture on it, which is a WebP.
+    for (const path of [
+      'giphy.com/gifs/cat-computer-typing-JIX9t2j0ZTN9S',
+      'giphy.com/gifs/JIX9t2j0ZTN9S',
+      'i.giphy.com/JIX9t2j0ZTN9S.webp',
+      'media4.giphy.com/media/v1.Y2lkPTc5MGI3NjEx-x_y/JIX9t2j0ZTN9S/giphy.webp',
+    ]) {
+      const m = await c.ok('media.fromLink', { url: `https://${path}` })
+      expect(m.mime).toBe('image/gif')
+      await c.ok('media.remove', { id: m.id })
+    }
     // Shared from someone's Nextcloud.
     const cloud = await c.ok('media.fromLink', { url: 'https://cloud.example/s/QGeTH6WK8GKbPbW' })
     expect(cloud.name).toBe('Bánh mì.png')
@@ -391,6 +402,31 @@ describe('the Media page', () => {
     await page.close()
   })
 
+  test('a recording as MKV and a picture that moves as WebP go up as videos', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: 'Media' }).click()
+    const file = page.locator('.med input[type=file]').first()
+    for (const [from, seconds] of [
+      ['film.mkv', 2],
+      ['wave.webp', 3],
+    ] as const) {
+      await file.setInputFiles(join(import.meta.dir, from))
+      const name = from.replace(/\w+$/, 'mp4')
+      await see(page.locator('.toast'), `Uploaded ${name}`)
+      const film = (await api.ok('media.list')).items.find((m: any) => m.name === name)
+      expect(film).toMatchObject({ mime: 'video/mp4', seconds: expect.closeTo(seconds, 0) })
+      expect(film.cover).toBeTruthy()
+      await api.ok('media.remove', { id: film.id })
+    }
+    // One it cannot read says what to do.
+    await file.setInputFiles({ name: 'talk.mkv', mimeType: '', buffer: Buffer.from('no film') })
+    await see(page.locator('.toast'), 'talk.mkv. Save it as MP4 first (in OBS: File › Remux')
+    await page.close()
+  })
+
   test('a file uploaded on the Media page gets alt text, and can be deleted; an iPhone photo goes as a JPEG', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
@@ -399,7 +435,7 @@ describe('the Media page', () => {
     await page.getByRole('button', { name: 'Media' }).click()
     // The picker offers only the types Wingpost takes. (An iPhone is not told of HEIC: it sends JPEG then.)
     expect(await page.locator('.med input[type=file]').first().getAttribute('accept')).toBe(
-      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,application/pdf',
+      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,application/pdf',
     )
     await page
       .locator('.med input[type=file]')

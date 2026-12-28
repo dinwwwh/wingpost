@@ -5,7 +5,7 @@ import { asLength } from '../../core/words'
 import { thumbOf, url } from '../lib'
 import { act, Icon, Modal } from '../ui'
 import type { M } from '../unsent'
-import { canMakeVideos, copyOf, gifAsVideo } from '../video'
+import { canMakeVideos, copyOf, movingAsVideo } from '../video'
 import { firstCover, sendWhole, type Uploaded } from './Media'
 
 export const canCut = (m: { kind: string; path?: string }) =>
@@ -28,7 +28,9 @@ export async function sendCopy(
   upTo(0)
   const make = (part: number) => upTo(part * 0.9)
   const film = await (m.kind === 'image'
-    ? gifAsVideo(m, signal, make)
+    ? fetch(url(m.path!), { signal })
+        .then((r) => r.blob())
+        .then((gif) => movingAsVideo(gif, signal, make))
     : copyOf(m, part, signal, make))
   const file = new File([film], `${m.name.replace(/\.\w{1,5}$/, '')} ${made}.mp4`)
   const more = { of: m.id, alt: m.alt, start: `${part.from ?? 0}` }

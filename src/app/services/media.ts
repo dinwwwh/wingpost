@@ -215,7 +215,7 @@ export function sentPieces(inst: Instance, id: string) {
   return path
 }
 
-/** A file someone gave the link of. Google Drive's, Dropbox's, Nextcloud's and Immich's share links open a page: ask for its file. */
+/** A file someone gave the link of. Google Drive's, Dropbox's, Giphy's, Nextcloud's and Immich's share links open a page: ask for its file. */
 export async function openLink(inst: Instance, url: string) {
   const u = new URL(url)
   const drive =
@@ -228,6 +228,13 @@ export async function openLink(inst: Instance, url: string) {
     u.searchParams.set('raw', '1')
     url = u.href
   }
+  // A page there, or a picture dragged from one: a WebP, which no channel takes.
+  const giphy =
+    /(^|\.)giphy\.com$/.test(u.hostname) &&
+    /^\/(?:(?:gifs|stickers)\/(?:.*-)?|media\/(?:v1\.[^/]+\/)?)?(\w+)(?:\/[^/]*|\.\w+)?$/.exec(
+      u.pathname,
+    )
+  if (giphy) url = `https://i.giphy.com/${giphy[1]}.gif`
   // Nextcloud and Immich are on anyone's server: the path tells.
   const [, folder, kind, key, photo] =
     /^(.*)\/(s|share)\/([\w-]+)(?:\/photos\/([\da-f-]{36}))?\/?$/.exec(u.pathname) ?? []

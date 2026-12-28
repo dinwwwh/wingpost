@@ -461,6 +461,9 @@ export function startUpstream() {
           : new Response('<html>Nextcloud</html>', { headers: { 'content-type': 'text/html' } })
       }
 
+      if (host === 'i.giphy.com' && p === '/JIX9t2j0ZTN9S.gif')
+        return new Response(Bun.file(`${import.meta.dir}/wave.gif`))
+
       // Someone's Immich, as version 4 answers: an address with a photo's id is only there for a browser.
       if (host === 'photos.example') {
         const q = u.searchParams

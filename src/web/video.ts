@@ -39,7 +39,7 @@ export async function copyOf(
     source: new mb.UrlSource(new URL(url(m.path!), document.baseURI)),
   })
   try {
-    const video = await input.getPrimaryVideoTrack()
+    const video = (await input.canRead()) && (await input.getPrimaryVideoTrack())
     if (!video || !(await video.canDecode()))
       throw new Error(
         `This browser cannot read ${m.name}. Open Wingpost in Safari or Chrome, or save the video again as MP4 (H.264).`,
@@ -121,18 +121,48 @@ export async function copyOf(
   }
 }
 
+export const isMkv = (f: File) => f.type === 'video/x-matroska' || /\.mkv$/i.test(f.name)
+
+/** An MKV, as OBS records, as MP4. What is H.264 and AAC in it stays as it is, so that takes a moment. */
+export async function mkvAsMp4(f: File, signal: AbortSignal): Promise<Blob> {
+  const say = 'Save it as MP4 first (in OBS: File › Remux Recordings).'
+  if (f.size > MOST) throw new Error(`${f.name} is too large to turn into an MP4 here. ${say}`)
+  const mb = await mediabunny()
+  const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(f) })
+  const unread = new Error(`This browser cannot read ${f.name}. ${say}`)
+  try {
+    if (!(await input.canRead())) throw unread
+    const target = new mb.BufferTarget()
+    const making = await mb.Conversion.init({
+      input,
+      output: new mb.Output({ format: new mb.Mp4OutputFormat(), target }),
+      tracks: 'primary',
+      video: { codec: 'avc' },
+      audio: { codec: 'aac' },
+      showWarnings: false,
+    })
+    if (!making.isValid || making.discardedTracks.length) throw unread
+    const stop = () => void making.cancel()
+    signal.addEventListener('abort', stop)
+    signal.throwIfAborted()
+    await making.execute().finally(() => signal.removeEventListener('abort', stop))
+    return new Blob([target.buffer!])
+  } finally {
+    input.dispose()
+  }
+}
+
 /** Instagram takes no shorter video. */
 const SHORTEST = 3
 
-/** A GIF as MP4 (H.264), played as often as it takes to be long enough. */
-export async function gifAsVideo(
-  m: { path?: string },
+/** A GIF or a WebP that moves as MP4 (H.264), played as often as it takes to be long enough. */
+export async function movingAsVideo(
+  picture: Blob,
   signal: AbortSignal,
-  done: (part: number) => void,
+  done = (_part: number) => {},
 ): Promise<Blob> {
   const mb = await mediabunny()
-  const data = await (await fetch(url(m.path!), { signal })).arrayBuffer()
-  const gif = new ImageDecoder({ data, type: 'image/gif' })
+  const gif = new ImageDecoder({ data: await picture.arrayBuffer(), type: picture.type })
   try {
     await Promise.all([gif.completed, gif.tracks.ready])
     const frames = gif.tracks.selectedTrack!.frameCount
