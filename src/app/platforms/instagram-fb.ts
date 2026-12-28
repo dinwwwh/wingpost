@@ -108,7 +108,7 @@ const asAccount = (ig: any) => ({
 const tokenOf = (ctx: PlatformCtx) => login.tokenOf(ctx) as Token
 
 export const instagramFb: Platform = {
-  ...instagramPosting(login),
+  ...instagramPosting(login, true),
   poll: { options: 4, option: 25, files: true, ownEnd: true },
   paid: true,
   brands: true,

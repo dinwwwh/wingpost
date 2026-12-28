@@ -1,18 +1,21 @@
 // Instagram and Threads download a post's files. A server they cannot reach lends them from the
-// backup storage.
+// backup storage. Videos can also be sent to Instagram itself.
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 
 import {
   type Client,
   connectDiscord,
   connectInstagram,
+  connectInstagramFb,
   connectThreads,
   photo,
+  sendStill,
   serverDb,
   signIn,
   startServer,
   until,
   upload,
+  uploadMp4,
   waitForPost,
 } from './harness'
 import { startS3, startUpstream } from './upstream'
@@ -129,4 +132,56 @@ test('when Instagram cannot download from this server after all, it gets the pho
   await send('More pie')
   const links = up.find((x) => !!x.body?.image_url).map((x) => new URL(x.body.image_url).hostname)
   expect(links).toEqual(['post.example.com', 's3.example.com', 's3.example.com'])
+})
+
+test('a video goes to Instagram with no public address and no storage', async () => {
+  await c.ok('settings.savePublicUrl', { url: s.base })
+  await c.ok('backup.removeStorage')
+  await c.ok('channels.remove', { id: 'instagram' })
+  await connectInstagramFb(c)
+  const film = await uploadMp4(c)
+  const pic = await upload(c, photo(1080, 1080), 'oven.png')
+  const send = async (post: object) => {
+    up.clear()
+    const input = { channels: ['instagram-fb'], text: 'Baking', action: 'now', ...post }
+    const out = await waitForPost(c, (await c.ok('posts.save', input)).id, 'published')
+    expect(up.find((x) => x.path.includes('/ig-api-upload/'))).toHaveLength(1)
+    return out
+  }
+  await send({ media: [{ id: film.id }] })
+  expect(up.state.igFbContainers.at(-1)).toMatchObject({
+    media_type: 'REELS',
+    caption: 'Baking',
+    upload_type: 'resumable',
+  })
+  await send({ media: [{ id: film.id }], story: true })
+  expect(up.state.igFbContainers.at(-1)).toMatchObject({ media_type: 'STORIES' })
+
+  // Meta downloads photos in any case.
+  const check = async (...media: { id: string }[]) =>
+    (await c.ok('posts.check', { channels: ['instagram-fb'], text: '', media, action: 'now' }))
+      .problems
+  expect(await check(film)).toEqual([])
+  const why =
+    'are downloaded from this server, so it needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they go through that.'
+  expect(await check(film, pic)).toEqual([`Photos for Instagram ${why}`])
+
+  // What Meta says of a file it does not take is shown.
+  up.fail['rupload.facebook.com/ig-api-upload/'] = {
+    status: 400,
+    body: { debug_info: { retriable: false, message: 'The video is damaged.' } },
+  }
+  const bad = await c.ok('posts.save', {
+    channels: ['instagram-fb'],
+    text: 'Burnt',
+    media: [{ id: film.id }],
+    action: 'now',
+  })
+  expect((await waitForPost(c, bad.id, 'failed')).targets[0].error).toEndWith(
+    ' failed (400): The video is damaged.',
+  )
+  delete up.fail['rupload.facebook.com/ig-api-upload/']
+
+  expect((await sendStill(c, film.id, photo(108, 192), null)).status).toBe(200)
+  expect(await check(film)).toEqual([`Photos (also the cover of a video) for Instagram ${why}`])
 })

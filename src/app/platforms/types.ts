@@ -303,8 +303,11 @@ export type Media = {
   maxMixedVideoSeconds?: number
   /** The most text that can go with the files in one message (Telegram); more goes on its own. */
   caption?: number
-  /** Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first, unless `jpeg`. */
-  byUrl?: boolean
+  /**
+   * Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first, unless
+   * `jpeg`. 'photos': a video can also be sent itself (Instagram).
+   */
+  byUrl?: boolean | 'photos'
   /** Shows a photo's file as sent, EXIF (such as where it was taken) and all (Bluesky). */
   keepsExif?: boolean
   /** Photos go as JPEG copies, so any size works (Threads, Instagram). */
@@ -822,6 +825,8 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
           (body?.error?.error_user_msg ??
           body?.error?.message ??
           body?.error_message ??
+          // Meta's upload server.
+          body?.debug_info?.message ??
           body?.message ??
           // OAuth errors (LinkedIn, X): error_description says more than error's "invalid_request".
           body?.error_description ??

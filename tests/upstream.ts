@@ -252,6 +252,8 @@ export function startUpstream() {
     igTokens: new Set(['ig-long']),
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
     igFbContainers: [] as any[],
+    /** Bytes that came for a video sent itself, by container. */
+    igFbUploads: {} as Record<string, number>,
     /** Who can reply to posts on Bluesky. */
     bskyGates: [] as any[],
     igFbPosts: [] as string[],
@@ -976,6 +978,19 @@ export function startUpstream() {
           state.fbVideos[file] = { post: `555_${seq}`, checks: 0 }
           return json({ success: true })
         }
+        // Instagram's too: it says yes only to the whole file.
+        const reel = p.match(/^\/ig-api-upload\/v25\.0\/(igc\d+)$/)?.[1]
+        if (reel) {
+          const size = req.headers.get('file_size')
+          if (
+            token !== 'OAuth page-token' ||
+            req.headers.get('offset') !== '0' ||
+            body !== `<${size} bytes>`
+          )
+            return json({ debug_info: { retriable: false, message: 'mock: not the file' } }, 400)
+          state.igFbUploads[reel] = Number(size)
+          return json({ success: true, message: 'Upload successful.' })
+        }
         if (p.endsWith('/oauth/access_token')) {
           if (u.searchParams.get('grant_type') === 'fb_exchange_token')
             return json({ access_token: 'long-user-token' })
@@ -1085,10 +1100,16 @@ export function startUpstream() {
         if (p.endsWith('/99') && req.method === 'GET') return json(IG_ON_PAGE)
         if (p.endsWith('/99/likes')) return json({ success: true })
         if (/\/9[89]\/media$/.test(p) && req.method === 'POST') {
+          const id = `igc${++seq}`
           state.igFbContainers.push(body)
-          return json({ id: `igc${++seq}` })
+          if (!body.upload_type) return json({ id })
+          // Its video comes next, to another server.
+          state.igFbUploads[id] = 0
+          return json({ id, uri: `https://rupload.facebook.com/ig-api-upload/v25.0/${id}` })
         }
-        if (/\/igc\d+$/.test(p)) return json({ status_code: 'FINISHED' })
+        const made = p.match(/\/(igc\d+)$/)?.[1]
+        if (made)
+          return json({ status_code: state.igFbUploads[made] === 0 ? 'IN_PROGRESS' : 'FINISHED' })
         if (/\/9[89]\/media_publish$/.test(p)) {
           const id = `igm${++seq}`
           state.igFbPosts.unshift(id)
