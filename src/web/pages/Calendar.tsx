@@ -582,7 +582,7 @@ function Dates() {
                     <span className="ag-dow" aria-hidden="true">
                       {p.dow}
                     </span>
-                    <span className="grow"></span>
+                    <span className="grow muted small">{q.data && !list.length && 'No posts'}</span>
                     {canDraft && (
                       <button
                         type="button"
@@ -610,7 +610,6 @@ function Dates() {
                       </span>
                     </button>
                   ))}
-                  {q.data && !list.length && <p className="muted small">No posts</p>}
                 </section>
               )
             })}

@@ -185,10 +185,42 @@ a.ghost {
 }
 
 /* Queue: an open time, with the channels it is free on when that is not all of them */
+.qg-list + .qopen {
+  padding: 0 4px;
+}
 .qopen-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* A phone's week: a day without posts says so on its own line, so the week fits the screen. */
+.ag-h .grow {
+  text-align: right;
+}
+
+/* A day with only open times takes one line, so the posts below it stay in sight. */
+.qg.bare {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.qg.bare:has(+ :not(.bare)) {
+  margin-bottom: 24px;
+}
+.qg.bare .qg-head {
+  flex: none;
+  min-width: 140px;
+  padding-bottom: 0;
+}
+.qg.bare .qopen {
+  margin-top: 0;
+}
+@media (max-width: 640px) {
+  .qg .qg-head,
+  .qg .qopen {
+    padding-inline: 0;
+  }
 }
 
 /* Channel permissions: required, optional per feature, leave off (from the design canvas) */

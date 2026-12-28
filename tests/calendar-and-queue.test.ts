@@ -1389,6 +1389,19 @@ describe('the calendar and queue over time', () => {
     await page.context().close()
   })
 
+  test('a day with nothing planned takes one line in the Queue on a phone', async () => {
+    await setUp('UTC')
+    const page = await open()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    // Of the week ahead, at most a few days have a post of the tests before.
+    const empty = page.locator('.qg', { hasNot: page.locator('.qrow') })
+    await see(empty.filter({ hasText: 'Open times' }).nth(2))
+    for (const day of await empty.all()) expect((await day.boundingBox())!.height).toBeLessThan(40)
+    await shot(page, 'next-week')
+    await page.context().close()
+  })
+
   test('an open time that a post takes on one channel shows the channels it is still free on', async () => {
     const api = await setUp('UTC')
     const ids = ['bluesky', 'x', 'facebook']
