@@ -152,7 +152,7 @@ function sniff(b: Uint8Array): string | null {
   // A voice message of WhatsApp or Telegram, among others.
   if (ascii(0, 'OggS')) return 'audio/ogg'
   if (ascii(0, 'fLaC')) return 'audio/flac'
-  if (b[0] === 0xff && [0xf1, 0xf9].includes(b[1])) return 'audio/aac'
+  if (b[0] === 0xff && [0xf0, 0xf1, 0xf8, 0xf9].includes(b[1])) return 'audio/aac'
   // Matroska (.mkv, as OBS records) starts the same way; only its WebM kind is taken. Its kind
   // (DocType) sits in the header, within the first 64 bytes.
   if (at(0, 0x1a, 0x45, 0xdf, 0xa3))

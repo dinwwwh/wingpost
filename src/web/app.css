@@ -2585,6 +2585,8 @@ button.mday-more:hover {
   bottom: calc(24px + var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px));
   width: max-content;
   max-width: calc(100vw - 32px);
+  /* On iOS 16, which has no popovers, a dialog gets one less than this from the UI SDK. */
+  z-index: 2147483001;
 }
 [data-slot='toast-list'] {
   display: flex;

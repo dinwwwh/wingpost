@@ -78,11 +78,11 @@ export function licences(): Blob {
     const p = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     for (const d of Object.keys(p.dependencies ?? {})) names.add(d)
     const own = readdirSync(dir).filter((f) => /^(licen[sc]e|copying|notice)/i.test(f))
-    texts.push(
-      [`${name} ${p.version} (${p.license})`, ...own.map((f) => readFileSync(join(dir, f), 'utf8'))]
-        .map((t) => t.trim())
-        .join('\n\n'),
-    )
+    const said = own.map((f) => readFileSync(join(dir, f), 'utf8'))
+    // omggif says it at the top of its code instead.
+    if (!own.length)
+      said.push(readFileSync(join(dir, p.main), 'utf8').match(/^(\/\/.*\n)+/)?.[0] ?? '')
+    texts.push([`${name} ${p.version} (${p.license})`, ...said].map((t) => t.trim()).join('\n\n'))
   }
   return new Blob([texts.join(`\n\n${'-'.repeat(72)}\n\n`)], { type: 'text/plain;charset=utf-8' })
 }

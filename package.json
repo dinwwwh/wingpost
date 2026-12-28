@@ -34,6 +34,7 @@
     "entities": "9.0.0",
     "libheif-js": "1.23.7",
     "mediabunny": "1.66.8",
+    "omggif": "1.0.10",
     "papaparse": "5.7.2",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
@@ -45,6 +46,7 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",
     "@types/bun": "1.5.0",
+    "@types/omggif": "1.0.5",
     "@types/papaparse": "5.5.3",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
