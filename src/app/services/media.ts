@@ -203,8 +203,17 @@ export async function addPiece(inst: Instance, whole: string, from: number, req:
   if (req.body)
     await pipeline(req.body, createWriteStream(path, { flags: from ? 'r+' : 'w', start: from }))
 }
+/** The id a file's pieces are sent under. */
+export const PIECES_ID = /^[\w-]{16,64}$/
 /** Where a file is while it comes in: left out of backups, and swept up when it never gets whole. */
 const partOf = (inst: Instance, id: string) => inst.files.path(`${id}.part`)
+
+/** A file sent in pieces that is not for the library: a backup to restore. */
+export function sentPieces(inst: Instance, id: string) {
+  const path = partOf(inst, id)
+  if (!existsSync(path)) throw new UserError('The file is not here any more. Pick it again.')
+  return path
+}
 
 /** A file someone gave the link of. Google Drive's, Dropbox's, Nextcloud's and Immich's share links open a page: ask for its file. */
 export async function openLink(inst: Instance, url: string) {

@@ -83,7 +83,7 @@ const routes: HttpRoute[] = [
     // A large file comes in pieces (`from` says where each starts), then once more without one.
     const whole = q.get('whole')
     const from = q.get('from')
-    if (whole && !/^[\w-]{16,64}$/.test(whole)) return deny(400, 'Bad ?whole=')
+    if (whole && !media.PIECES_ID.test(whole)) return deny(400, 'Bad ?whole=')
     if (from && !/^\d{1,10}$/.test(from)) return deny(400, 'Bad ?from=')
     try {
       if (whole && from) {

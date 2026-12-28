@@ -512,6 +512,20 @@ a.ghost {
   width: 100%;
   padding: 4px 0 6px;
 }
+/* A file picked to restore: on a row of its own, under the buttons. */
+.bk-file {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 100%;
+  gap: 10px;
+  padding-top: 8px;
+}
+.bk-pass {
+  max-width: 480px;
+}
+.bk-name {
+  overflow-wrap: anywhere;
+}
 .bk-failbar {
   margin-bottom: 0;
   flex-wrap: nowrap;

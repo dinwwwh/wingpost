@@ -647,30 +647,33 @@ export function rollback(
 const PENDING = 'restore-pending.tar'
 
 /**
- * Restore from Settings while running: fetches a stored backup, opens it with the saved
- * password, checks it, and leaves it in backups/ for the next start. The caller then restarts
- * the server, and `applyPendingRestore` puts it in place before the database opens.
+ * Restore from Settings while running: fetches a stored backup, or takes a file sent from the
+ * browser, opens it with the saved password or the one given, checks it, and leaves it in backups/
+ * for the next start. The caller then restarts the server, and `applyPendingRestore` puts it in
+ * place before the database opens.
  */
 export async function stageRestore(
   inst: Instance,
-  name: string,
+  { name, file, password }: { name: string; file?: string; password?: string },
   known: string[],
   actor: Actor | null,
 ) {
-  const b = await openBackup(
-    inst.dataDir,
-    { name },
-    {
-      here: () => inst,
-      locked:
-        'This backup needs a password other than the one saved here. Restore it with the command below.',
-      noPassword:
-        'This backup is encrypted, and no backup password is saved here. Restore it with the command below, which asks for it.',
-    },
-  )
+  const b = await openBackup(inst.dataDir, file ? { file } : { name }, {
+    here: () => inst,
+    ask: password ? () => Promise.resolve(password) : undefined,
+    locked: 'This backup needs a password other than the one saved here. Enter it.',
+    noPassword: 'This backup is encrypted. Enter its password.',
+  })
+  let opened = b.file
   try {
-    const lost = filesToGet(inst.dataDir, b.file, known, name)
-      ? await getFiles(inst.dataDir, b.file, connect(inst))
+    if (opened === file) {
+      // Unfinished uploads are swept up after an hour, and getting the photos can take longer.
+      opened = join(backupsDir(inst.dataDir), `.open-${Date.now()}-sent.tar`)
+      renameSync(file, opened)
+    }
+    // A file may come from a server with a storage of its own: the backup says which.
+    const lost = filesToGet(inst.dataDir, opened, known, name)
+      ? await getFiles(inst.dataDir, opened, file ? null : connect(inst))
       : 0
     stillSignedIn(inst, actor)
     const dir = backupsDir(inst.dataDir)
@@ -678,9 +681,11 @@ export async function stageRestore(
       join(dir, `${PENDING}.json`),
       JSON.stringify({ name, by: actor?.name ?? 'Someone', lost } satisfies RestoreNote),
     )
-    renameSync(b.file, join(dir, PENDING))
+    renameSync(opened, join(dir, PENDING))
+    if (file) rmSync(file, { force: true })
   } finally {
     b.done()
+    if (file) rmSync(opened, { force: true })
   }
 }
 

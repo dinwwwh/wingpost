@@ -2113,7 +2113,7 @@ describe('backup storage that goes wrong', () => {
       const enc = await c.ok('backup.now')
       await c.ok('backup.removePassword')
       expect(await c.err('backup.restore', { name: enc.name })).toBe(
-        '400 This backup is encrypted, and no backup password is saved here. Restore it with the command below, which asks for it.',
+        '400 This backup is encrypted. Enter its password.',
       )
     } finally {
       await s.stop()
