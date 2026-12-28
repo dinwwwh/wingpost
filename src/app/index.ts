@@ -5,7 +5,7 @@ import { andList } from '../core/words'
 import { appMigrations } from './migrations'
 import { cut } from './platforms/count'
 import { lastLook } from './services/analytics'
-import { renewSignIns, watchDisk } from './services/background'
+import { renewSignIns, tellOut, watchDisk } from './services/background'
 import { remindAgain, type Waiting } from './services/by-hand'
 import * as feeds from './services/feeds'
 import * as inbox from './services/inbox'
@@ -64,6 +64,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
     inst.jobs.handle('lent.drop', (p: { as: string }) => dropLent(inst, p.as))
     inst.jobs.handle('story.numbers', (p: ToRepost) => lastLook(inst, p))
+    inst.jobs.handle('channels.out', () => tellOut(inst))
     // A slow phone service keeps no post waiting.
     inst.jobs.handle('by-hand.again', (p: Waiting) => remindAgain(inst, p))
     inst.jobs.handle('push.again', (p: Parameters<typeof push.again>[1], job) =>

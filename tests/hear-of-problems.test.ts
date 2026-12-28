@@ -10,6 +10,7 @@ import {
   serverDb,
   signIn,
   signInOn,
+  startServer,
   until,
   waitForPost,
 } from './harness'
@@ -314,4 +315,42 @@ test('a changed Facebook password: the Calendar names every account it signed ou
   await page.close()
   for (const id of [side, 'instagram-fb']) await c.ok('channels.remove', { id })
   expect(errors).toEqual([])
+})
+
+test('a changed Facebook password makes one notification, not one for each account', async () => {
+  const own = await startServer({ upstream: up.url, env: { WINGPOST_RETRY_BASE_MS: '3000' } })
+  try {
+    const c = await signIn(own, 'full', 'Laptop')
+    await connectAll(c)
+    await connectInstagramFb(c)
+    const { id: side } = await c.ok('channels.add', { platform: 'facebook', app: 'facebook' })
+    await signInOn(c, side, 'facebook')
+    await c.ok('push.saveHook', { url: NTFY })
+    const error = { message: 'The user changed their password', type: 'OAuthException', code: 190 }
+    const signedOut = async () => {
+      up.clear()
+      up.fail['graph.facebook.com'] = { status: 400, body: { error }, times: 99 }
+      await c.ok('inbox.sync')
+      delete up.fail['graph.facebook.com']
+    }
+    const told = () => sentTo('/my-secret-topic').map(words)
+
+    await signedOut()
+    await until(async () => told().length)
+    expect(told()).toEqual([
+      `Reconnect 3 channels\nFacebook (@mypage), Facebook (@sidepage), and Instagram signed Wingpost out. Scheduled posts there will fail until you reconnect them.\n${own.base}settings/channels`,
+    ])
+
+    // One of them reconnected before the notification went out is left out of it.
+    await signInOn(c, 'facebook')
+    await signInOn(c, 'instagram-fb')
+    await signedOut()
+    await signInOn(c, 'facebook')
+    await until(async () => told().length)
+    expect(told()).toEqual([
+      `Reconnect Instagram\nInstagram signed Wingpost out. Scheduled posts there will fail until you reconnect it.\n${own.base}settings/channels?ch=instagram-fb`,
+    ])
+  } finally {
+    await own.stop()
+  }
 })
