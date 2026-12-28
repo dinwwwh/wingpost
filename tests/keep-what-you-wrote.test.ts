@@ -167,6 +167,25 @@ describe('the composer keeps what was written and picked', () => {
     await c.ok('posts.remove', { id: draft.id })
   })
 
+  test('a draft with no channel yet keeps its first comment for the channel picked later', async () => {
+    const { page, dialog } = await open()
+    const firstComment = 'The recipe is on my site'
+    const draft = await c.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'New bread',
+      firstComment,
+      action: 'draft',
+    })
+    await page.goto(`${s.base}?post=${draft.id}`)
+    await dialog.getByRole('button', { name: 'Facebook', exact: true }).click()
+    await page.locator('#cm-text').fill('Newest bread')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    expect(await c.ok('posts.get', { id: draft.id })).toMatchObject({ channels: [], firstComment })
+    await c.ok('posts.remove', { id: draft.id })
+    await page.close()
+  })
+
   test('a new post in a duplicated tab is a post of its own, not saved over the first', async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
     const a = await ctx.newPage()

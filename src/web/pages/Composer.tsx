@@ -440,7 +440,8 @@ function Editor({
         }`
   const seen = outAt.some((t) => chans.some((c) => c.id === t.channelId && c.visibility))
   const options = optionsOf(o, selC, sentFiles, partOut, seen)
-  const can = (id: keyof Options) => options.some((x) => x.id === id && x.can)
+  // A draft with no channel yet keeps them all: they are for the one picked later.
+  const can = (id: keyof Options) => !selC.length || options.some((x) => x.id === id && x.can)
   const fc = can('fc') ? sent.fc : null
   // The text of a story is for others to read, not a note.
   const told = o.storyText && can('storyText')
