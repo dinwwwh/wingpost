@@ -112,10 +112,19 @@ export const causeOf = (inst: Instance, post: Post, tg: Target) =>
     ? ': it may have gone out before the restore'
     : ': the answer never came'
 
-/** A long wait (a daily limit) says when the next try is (`at`), in the person's time zone. */
+/** What went wrong, and when the next try is, in the person's time zone. A line of its own under several. */
+export const again = (inst: Instance, msg: string, at: Date) =>
+  `${/[.!?]$/.test(msg) ? msg : `${msg}.`}${msg.includes('\n') ? '\n' : ' '}Trying again at ${when(inst, at)}.`
+
+/** A channel with a long wait of its own (a daily limit) says when it goes on, which is never before the next try. */
+export const LONG_WAIT_MS = 10 * 60_000
 const next = ({ inst, job, t }: Run, msg: string, ms: number, at = shift(t, ms)) =>
-  ms >= 10 * 60_000 && job.attempts < 2 * job.maxAttempts
-    ? `${/[.!?]$/.test(msg) ? msg : `${msg}.`} Trying again at ${when(inst, at)}.`
+  ms >= LONG_WAIT_MS && job.attempts < 2 * job.maxAttempts
+    ? again(
+        inst,
+        msg,
+        new Date(Math.max(+at, +inst.now() + inst.jobs.backoff(job.attempts - job.waits))),
+      )
     : msg
 
 /** Sends the post to one channel, or what is left of it. Returns what went wrong, if anything. */
@@ -330,23 +339,20 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
             : `Part ${at + 1} of ${of} failed (${at === 1 ? 'part 1 is' : `parts 1-${at} are`} out)`
         }: ${msg}`
       // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
-      const again = (!lost || settleLater) && isRetryable(e)
-      const ms = again && e instanceof ApiError ? (e.retryAfterMs ?? 0) : 0
+      const later = (!lost || settleLater) && isRetryable(e)
+      const ms = later && e instanceof ApiError ? (e.retryAfterMs ?? 0) : 0
       // From now, when the platform answered: the run may have started long before.
       const retryAt = shift(inst.now(), ms)
       // Nothing is out: it follows the main text again, which may be changed before the next try.
       set({
-        status: again ? 'pending' : 'failed',
+        status: later ? 'pending' : 'failed',
         error: msg,
         retryAt: ms ? retryAt : null,
         ...(tg.asSent && !lost && !at && { textOverride: null, asSent: false }),
       })
-      if (again) waits.set(id, ms)
+      if (later) waits.set(id, ms)
       inst.log.warn(`publish ${postId} to ${id} failed`, msg)
-      // The queue waits its usual time too, unless this was the last try.
-      const usual = again && !last ? inst.jobs.backoff(job.attempts - job.waits) : 0
-      const wait = Math.max(ms, usual)
-      return line(next(run, msg, wait, shift(inst.now(), wait)))
+      return line(next(run, msg, ms, retryAt))
     }
   })
 }

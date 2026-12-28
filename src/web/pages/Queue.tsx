@@ -500,7 +500,7 @@ export function Queue() {
                         ))}
                         {/* Failed, or held to try again later ("Trying again at 3:22 AM"). */}
                         {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
-                          <span className={willNot(p) ? 'tnote danger' : 'muted small'}>
+                          <span className={`why ${willNot(p) ? 'tnote danger' : 'muted small'}`}>
                             {ownClock(p.failReason)}
                           </span>
                         )}

@@ -4,7 +4,14 @@ import { expect, test } from 'bun:test'
 import { devices, type Page } from 'playwright'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
-import { connectAll, connectInstagramFb, signIn, until, waitForPost } from './harness'
+import {
+  connectAll,
+  connectDiscord,
+  connectInstagramFb,
+  signIn,
+  until,
+  waitForPost,
+} from './harness'
 
 openBrowser()
 
@@ -107,6 +114,12 @@ test('a post of only words goes everywhere but Instagram with one press', async 
     problems: ['The X version is 120 characters too long.'],
     leaveOut: [],
   })
+  // Discord goes out without the first comment that X takes.
+  await connectDiscord(c)
+  expect(
+    await check(['x', 'discord'], { text: 'Word '.repeat(80), firstComment: 'More' }),
+  ).toMatchObject({ problems: ['The X version is 120 characters too long.'], leaveOut: [] })
+  await c.ok('channels.remove', { id: 'discord' })
   const poll = { options: ['One'], days: 1 }
   expect(await check(['x', insta.id], { poll })).toMatchObject({ leaveOut: [] })
 })

@@ -18,7 +18,7 @@ import { counts, get as getPost, mediaOf, missed, overdue } from './post-list'
 import { missingFile, quoting, row as postRow } from './post-rules'
 import { notify } from './push'
 import { repeatFailed, repeatLater, storyFollows } from './repeat'
-import { causeOf, type Run, sendTo, unsure, when } from './send'
+import { again, causeOf, LONG_WAIT_MS, type Run, sendTo, unsure, when } from './send'
 import { queuePaused } from './settings'
 import { isLive } from './takedown'
 
@@ -92,10 +92,25 @@ function quoteToCome(inst: Instance, post: Post, targets: Target[], job: JobRow)
   })
 }
 
+/** What went wrong on each channel, a line each. Where none of `all` was reached, it is this server. */
+function reasons(errors: string[], all: number) {
+  const away = errors.map((e) => /^(.+?): Could not reach \S+$/.exec(e)?.[1])
+  return all > 1 && away.length === all && away.every((name) => name !== undefined)
+    ? `Could not reach ${new Intl.ListFormat('en').format(away)}. Check this server’s internet connection.`
+    : errors.join('\n')
+}
+
 async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const post = postRow(inst, postId)
   if (!post || (post.status !== 'scheduled' && post.status !== 'publishing')) return
-  const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
+  // What goes wrong is said in the order the channels have everywhere.
+  const order = channels.all(inst).map((c) => c.id)
+  const targets = inst.db
+    .select()
+    .from(postTargets)
+    .where(eq(postTargets.postId, postId))
+    .all()
+    .toSorted((a, b) => order.indexOf(a.channelId) - order.indexOf(b.channelId))
   // All out before its time (as a restore may find): only finished here, however late.
   if (missed(inst, job.runAt) && targets.some((tg) => tg.status !== 'published')) {
     // A channel it was going out on when the server stopped may have it already: say so there,
@@ -183,7 +198,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   if (held.size) {
     inst.db
       .update(posts)
-      .set({ status: 'scheduled', failReason: errors.join('\n') || null })
+      .set({ status: 'scheduled', failReason: reasons(errors, targets.length) || null })
       .where(eq(posts.id, postId))
       .run()
     throw new NotNow('The queue is paused.')
@@ -212,7 +227,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     if (!atOnce) void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return
   }
-  const msg = errors.join('\n')
+  const msg = reasons(errors, targets.length)
   // On the last try a channel that only had a blip is done; one waiting out a known reset (a rate
   // limit) waits on, so a quick retry elsewhere never uses up its tries.
   if (last && [...waits.values()].some(Boolean)) {
@@ -224,14 +239,20 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       .where(and(eq(postTargets.postId, postId), inArray(postTargets.channelId, blips)))
       .run()
   }
-  inst.db
-    .update(posts)
-    .set({ status: 'scheduled', failReason: msg })
-    .where(eq(posts.id, postId))
-    .run()
   // Retrying only helps when some target failed for a reason that can pass; the next try is
   // when the first of them may go.
   const soonest = Math.min(...waits.values())
+  const nextTry = shift(inst.now(), Math.max(inst.jobs.backoff(job.attempts - job.waits), soonest))
+  // Each long wait has said so itself.
+  const said = !waits.size || soonest >= LONG_WAIT_MS
+  inst.db
+    .update(posts)
+    .set({
+      status: 'scheduled',
+      failReason: said ? msg : again(inst, msg, nextTry),
+    })
+    .where(eq(posts.id, postId))
+    .run()
   throw !waits.size
     ? new PermanentError(msg)
     : soonest

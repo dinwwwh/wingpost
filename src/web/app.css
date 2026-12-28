@@ -40,6 +40,12 @@ body.root {
 .nochs {
   overflow-wrap: anywhere;
 }
+/* What went wrong, a line for each channel. */
+.fail-box p,
+.nochs,
+.why {
+  white-space: pre-line;
+}
 /* A post that waits for the person: what to do, then the buttons. */
 .by-hand {
   color: var(--text);
