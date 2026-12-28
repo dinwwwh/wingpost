@@ -236,7 +236,11 @@ function Editor({
   const others = o.repeatTexts ?? []
   const varied = others.some((t) => t.trim() && t.trim() !== text.trim())
   React.useEffect(() => {
-    if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
+    if (restored)
+      toast(
+        (post ? 'Restored your unsaved changes' : 'Restored your unsent post') +
+          (restored.goingUp ? '. A file was still uploading: add it again' : ''),
+      )
     if (init.quote) document.querySelector<HTMLTextAreaElement>('#cm-text')?.setSelectionRange(0, 0)
     else if (init.copy) toast('A copy of the post, as a new post')
   }, [])
@@ -279,18 +283,20 @@ function Editor({
         ...change(all.filter(mine)).map((m) => ({ ...m, part })),
       ].toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0))
     })
+  const { percent, upload, cancel, fetching, fromLink } = useUploads()
   // As asSaved() has them. An option switched off is not kept, so it never comes back on.
   const words = { text, thread, ov, media: files(media), ...sent }
+  const goingUp = percent !== null || undefined
   React.useEffect(() => {
     if (fresh) return
     const key = tried ? saveKey : undefined
     writeUnsent(
       opened,
       opened
-        ? { ...words, channels: chosen.toSorted() }
-        : { ...words, channels: chosen, date, time, key },
+        ? { ...words, channels: chosen.toSorted(), goingUp }
+        : { ...words, channels: chosen, goingUp, date, time, key },
     )
-  }, [opened, JSON.stringify(words), chosen, date, time, tried])
+  }, [opened, JSON.stringify(words), chosen, goingUp, date, time, tried])
   const [tabPick, setTab] = React.useState<string>(
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )
@@ -338,7 +344,6 @@ function Editor({
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
   const undo = useUndo()
-  const { percent, upload, cancel, fetching, fromLink } = useUploads()
   const uploading = percent !== null || fetching
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
