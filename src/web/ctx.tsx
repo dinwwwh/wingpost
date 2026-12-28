@@ -499,7 +499,7 @@ export function TickChannels({
                 onPick(e.target.checked ? [...sel, c.id] : sel.filter((x) => x !== c.id))
               }
             />
-            <Tile id={c.platform} short={c.short} size="xs" />
+            <Tile id={c.platform} short={c.short} size="xs" title={c.name} />
             <span className="one-line" title={accountName(c)}>
               {accountName(c)}
             </span>

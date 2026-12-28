@@ -193,7 +193,7 @@ export function Inbox() {
             title={accountName(c)}
             onClick={() => show('all', c.id)}
           >
-            <Tile id={c.platform} short={c.short} size="sm" />
+            <Tile id={c.platform} short={c.short} size="sm" title={c.name} />
             <span className="one-line">{accountName(c)}</span>
             <span className="fcount">{counts && (counts.byChannel[c.id] ?? 0)}</span>
           </button>
@@ -318,7 +318,7 @@ export function Inbox() {
             <>
               <div className="ib-head">
                 <span className="av">
-                  {initial(th.author)}
+                  <span aria-hidden="true">{initial(th.author)}</span>
                   {chTile(th.channelId)}
                 </span>
                 <div className="grow">

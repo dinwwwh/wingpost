@@ -954,7 +954,7 @@ function Editor({
                         setPv(c.id)
                       }}
                     >
-                      <Tile id={c.platform} short={c.short} size="xs" />
+                      <Tile id={c.platform} short={c.short} size="xs" title={c.name} />
                       {accountName(c)}
                       {hasOwn(c) && (
                         <>

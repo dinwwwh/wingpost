@@ -270,7 +270,7 @@ export function Analytics() {
                 title={accountName(c)}
                 onClick={() => setCh(c.id)}
               >
-                <Tile id={c.platform} short={c.short} size="xs" />
+                <Tile id={c.platform} short={c.short} size="xs" title={c.name} />
                 <span className="one-line">{accountName(c)}</span>
               </button>
             ))}
@@ -408,7 +408,7 @@ export function Analytics() {
                   {r.byChannel.map((x) => (
                     <div key={x.id} className="chrow">
                       <span className="chn" title={x.account ?? x.name}>
-                        <Tile id={x.platform} short={x.short} size="sm" />
+                        <Tile id={x.platform} short={x.short} size="sm" title={x.name} />
                         <span className="one-line">{x.account ?? x.name}</span>
                       </span>
                       <span>{x.posts}</span>
@@ -493,7 +493,7 @@ export function Analytics() {
             {r.followers.map((x) => (
               <div key={x.id} className="fan">
                 <span className="chn" title={x.account ?? x.name}>
-                  <Tile id={x.platform} short={x.short} size="sm" />
+                  <Tile id={x.platform} short={x.short} size="sm" title={x.name} />
                   <span className="one-line">{x.account ?? x.name}</span>
                 </span>
                 {/* Two counts say no more than the change beside them. */}

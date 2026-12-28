@@ -186,6 +186,7 @@ export const StateMark = ({ p }: { p: Post }) =>
     <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
   )
 
+/** The mark of a channel. `title` is its name, for where nothing beside it says the platform. */
 export function Tile({
   id,
   short,
@@ -200,7 +201,7 @@ export function Tile({
   return (
     <span className={['tile', size, `t-${id}`].filter(Boolean).join(' ')} title={title}>
       {/* A screen reader says the name, not the two letters. */}
-      <span aria-hidden={!!title}>{short}</span>
+      <span aria-hidden="true">{short}</span>
       {title && <span className="sr">{title}</span>}
     </span>
   )

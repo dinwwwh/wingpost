@@ -416,7 +416,7 @@ function Clamp({
 
 /** The account's profile picture, else its first letter. */
 const Av = ({ p, size }: { p: Look; size?: 32 | 48 }) => (
-  <span className={size ? `pv-av pv-av-${size}` : 'pv-av'}>
+  <span className={size ? `pv-av pv-av-${size}` : 'pv-av'} aria-hidden="true">
     {p.picture ? <img src={url(p.picture)} alt="" /> : p.name.trim() ? initial(p.name) : 'W'}
   </span>
 )

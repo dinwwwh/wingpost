@@ -2784,6 +2784,10 @@ button.mday-more:hover {
 .ask-bar .grow {
   flex: 1 1 240px;
 }
+/* Holds its spoken name, which else widens the page where a row of them scrolls sideways. */
+.tile {
+  position: relative;
+}
 /* What needs a look: close together, so the posts under them stay in sight. */
 .needs-look {
   display: grid;
