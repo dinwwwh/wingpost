@@ -53,6 +53,7 @@ import {
   Tile,
   toastUndo,
   useFocusNew,
+  useKept,
   useMinute,
   useOneAtATime,
   useSettled,
@@ -96,11 +97,11 @@ export function Queue() {
     new URLSearchParams(location.search).has('times'),
   )
   const [sheet, setSheet] = React.useState(false)
-  const [words, setWords] = React.useState('')
+  const [words, setWords] = useKept('words', '')
   const find = useSettled(words).trim() || undefined
   // How many posts are listed; another tab or other channels start again from the first page.
   const listKey = `${filter} ${show} ${find}`
-  const [shown, setShown] = React.useState({ key: listKey, limit: PAGE })
+  const [shown, setShown] = useKept('shown', { key: listKey, limit: PAGE })
   const limit = shown.key === listKey ? shown.limit : PAGE
   // Published posts are listed newest first, days and posts alike. Drafts: those planned by their
   // time, then the others newest first.
@@ -177,7 +178,11 @@ export function Queue() {
   )
   const pick = (f: F) => {
     setFilter(f)
-    history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
+    history.replaceState(
+      history.state,
+      '',
+      location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`),
+    )
   }
   const retryAll = (ids: string[], later: boolean) =>
     act(api.posts.retryAll({ ids, later }), ({ retried, why }) =>

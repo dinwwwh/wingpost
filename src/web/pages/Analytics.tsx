@@ -20,7 +20,7 @@ import {
   zoned,
 } from '../lib'
 import { saveSheet } from '../sheet'
-import { ConfirmButton, Icon, Seg, Tile, toast, toastError, useOneAtATime } from '../ui'
+import { ConfirmButton, Icon, Seg, Tile, toast, toastError, useKept, useOneAtATime } from '../ui'
 
 const KINDS: Record<string, string> = {
   words: 'Words only',
@@ -133,12 +133,13 @@ export function Analytics() {
   const { state, tz, compose, canWrite } = useApp()
   const { go } = useRoute()
   // The weekly summary opens the week it tells of.
-  const [days, setDays] = React.useState<7 | 30 | 90 | 365>(() =>
+  const [days, setDays] = useKept<7 | 30 | 90 | 365>(
+    'days',
     new URLSearchParams(location.search).get('days') === '7' ? 7 : 30,
   )
   // The day under a finger on the chart: a bar is too thin to tap, so it follows the finger.
   const [touched, setTouched] = React.useState<string>()
-  const [pick, setCh] = React.useState<string | undefined>()
+  const [pick, setCh] = useKept<string | undefined>('channel', undefined)
   // Accounts never connected, and platforms with no numbers, have nothing to show.
   const chans = state.channels.filter((c) => c.enabled && c.account && c.metrics)
   // A channel removed or turned off meanwhile leaves All channels.

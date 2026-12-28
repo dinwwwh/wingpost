@@ -43,6 +43,7 @@ import {
   toastError,
   useFocusNew,
   useInPlaceOfList,
+  useKept,
 } from '../ui'
 import { canCrop, Crop } from './Crop'
 import { Subtitles, SubtitleTrack } from './Subtitles'
@@ -529,11 +530,11 @@ const PAGE = 100
 export function Media() {
   const { canDraft, canWrite } = useApp()
   const q = useQuery(orpc.media.list.queryOptions())
-  const [words, setWords] = React.useState('')
+  const [words, setWords] = useKept('words', '')
   const all = q.data?.items ?? []
   const items = withWords(all, words)
-  const [f, setF] = React.useState<Filter>('all')
-  const [limit, setLimit] = React.useState(PAGE)
+  const [f, setF] = useKept<Filter>('filter', 'all')
+  const [limit, setLimit] = useKept('limit', PAGE)
   const [sel, setSel] = React.useState<string | null>(null)
   const selNow = React.useRef(sel)
   React.useEffect(() => void (selNow.current = sel), [sel])

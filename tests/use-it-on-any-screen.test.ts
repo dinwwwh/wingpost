@@ -512,6 +512,48 @@ describe('the app on any screen', () => {
     }
   })
 
+  test('what you searched for and picked on a page is still there when you come Back to it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    await c.ok('posts.save', { channels: ['x'], text: 'Rye bread', action: 'draft' })
+    await uploadPng(c, 'bread.png', '')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Comes back')
+    const away = async () => {
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await see(page.getByRole('heading', { name: 'Settings', level: 1 }))
+      await page.goBack()
+    }
+    const on = (name: string | RegExp) =>
+      page.getByRole('button', { name, pressed: true }).waitFor({ timeout: 10_000 })
+    await page.goto(`${s.base}queue`)
+    const find = page.getByRole('searchbox')
+    await find.fill('bread')
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await away()
+    await on(/^Drafts/)
+    expect(await find.inputValue()).toBe('bread')
+    await page.goto(`${s.base}analytics`)
+    await page.getByRole('button', { name: '90 days' }).click()
+    await away()
+    await on('90 days')
+    await page.goto(`${s.base}inbox`)
+    await page.getByRole('button', { name: /^Done/ }).click()
+    await away()
+    await on(/^Done/)
+    await page.goto(`${s.base}media`)
+    await page.getByRole('button', { name: /^Images/ }).click()
+    await away()
+    await on(/^Images/)
+    // Opened from the top bar, a page starts afresh.
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    await see(page.getByRole('heading', { name: 'Queue', level: 1 }))
+    await page.getByRole('button', { name: 'Media', exact: true }).click()
+    await on(/^All/)
+    await page.close()
+  })
+
   test('every screen passes an accessibility check, on a computer and on a phone', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

@@ -259,6 +259,7 @@ describe('the Inbox page', () => {
     await page.locator('.th', { hasText: 'Ten euros' }).click()
     await see(pane.getByRole('button', { name: 'Reopen' }))
     expect(await both.count()).toBe(0)
+    await page.getByRole('button', { name: /^Open \d/ }).click()
     await page.setViewportSize({ width: 360, height: 780 })
     await page.goto(s.base + 'inbox')
     await page.locator('.th', { hasText: 'Which one?' }).click()

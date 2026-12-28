@@ -281,8 +281,14 @@ function useStep(onBack: () => void, on = true, name: 'dialog' | 'over' = 'dialo
     const id = Math.random()
     // Closed again before the step before it was gone: it needs none.
     let open = true
-    afterStep(() => open && history.pushState({ [name]: id }, ''))
-    const pop = () => !stepping && history.state?.[name] !== id && back()
+    const step = () => open && history.pushState({ [name]: id }, '')
+    afterStep(step)
+    const pop = () => {
+      if (stepping || history.state?.[name] === id) return
+      back()
+      // It stays open while a save is on its way: the next Back is for it too.
+      setTimeout(step)
+    }
     addEventListener('popstate', pop)
     return () => {
       open = false
@@ -345,6 +351,26 @@ function stepBack() {
 export const afterStep = (f: () => void) => {
   if (stepping) void stepping.then(f)
   else f()
+}
+
+/**
+ * As `useState`, for what is picked on a page: kept with the page's step in history, so Back from
+ * another page, or a reload, finds the page as it was left.
+ */
+export function useKept<T>(name: string, first: T) {
+  const kept = (): T => history.state?.[name] ?? first
+  const [value, set] = React.useState(kept)
+  React.useEffect(
+    () =>
+      afterStep(() => {
+        if (value === kept()) return
+        try {
+          history.replaceState({ ...history.state, [name]: value }, '')
+        } catch {} // Safari takes no more than 100 in 10 seconds.
+      }),
+    [value],
+  )
+  return [value, set] as const
 }
 
 /** A step that cannot be undone asks once: the first click arms it ("Click again to delete"), a second click does it. */
