@@ -425,6 +425,20 @@ async function run(cmd: string, args: string[], flags: Flags) {
       console.log(
         `\n  ${code.slice(0, 3)} ${code.slice(3)}\n\n  One-time code for ${SCOPE_LABEL[scope]} access. Enter it at ${inst.baseUrl} within ${mins} minutes.\n`,
       )
+      if (!ask) return
+      // The console of Portainer closes once a command ends, and the code would be gone unread.
+      console.log(
+        '  Waiting for you to sign in. Enter stops the waiting, and the code still works.',
+      )
+      const enter = new Promise<'enter'>((ok) =>
+        process.stdin.resume().once('data', () => ok('enter')),
+      )
+      const soon = () => Promise.race([enter, Bun.sleep(300).then(() => null)])
+      let end: 'enter' | 'used' | 'ended' | null = null
+      while (!end) end = inst.auth.codeOver(code) ?? (await soon())
+      process.stdin.pause()
+      if (end === 'used') console.log('  Signed in.')
+      if (end === 'ended') console.log('  This code no longer works. Make a new one.')
       return
     }
     case 'sessions': {

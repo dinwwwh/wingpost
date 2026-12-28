@@ -49,11 +49,14 @@ describe('the command line asks for what it needs in a terminal', () => {
     t.send('iPad')
     t.send(KEY.enter)
     const w = (await t.see(CODE)).match(CODE)!
-    expect(await t.exit()).toBe(0)
+    // It stays open until then: some consoles close with the command, and take the code along.
+    await t.see('Waiting for you to sign in.')
     expect((await client(s.base).call('auth.redeem', { code: w[1] + w[2] })).data).toEqual({
       scope: 'write',
       name: 'iPad',
     })
+    await t.see('Signed in.')
+    expect(await t.exit()).toBe(0)
 
     const t2 = pty(['access-code', '--data', s.dataDir])
     await t2.see('What can this session do?')
@@ -64,6 +67,8 @@ describe('the command line asks for what it needs in a terminal', () => {
     t2.send('iPad')
     t2.send(KEY.enter)
     const out = await t2.see(CODE)
+    await t2.see('Waiting for you to sign in.')
+    t2.send(KEY.enter)
     expect(await t2.exit()).toBe(0)
     const m = out.match(CODE)!
     const r = await client(s.base).call('auth.redeem', { code: m[1] + m[2] })
@@ -80,10 +85,12 @@ describe('the command line asks for what it needs in a terminal', () => {
     await t.see('Name this device')
     t.send(KEY.enter)
     const m = (await t.see(CODE)).match(CODE)!
+    await t.see('Waiting for you to sign in.')
+    // Every unused code ends: nothing is left to wait for.
+    await s.cli('reset-access')
+    await t.see('This code no longer works.')
     expect(await t.exit()).toBe(0)
-    expect((await client(s.base).call('auth.redeem', { code: m[1] + m[2] })).data).toMatchObject({
-      scope: 'read',
-    })
+    expect((await client(s.base).call('auth.redeem', { code: m[1] + m[2] })).status).toBe(400)
   })
 
   test('flags and --yes skip the questions', async () => {

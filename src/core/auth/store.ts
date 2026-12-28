@@ -107,6 +107,17 @@ export class AuthStore {
     return { code, createdAt: t, expiresAt }
   }
 
+  /** What became of a code: null while someone can still sign in with it. */
+  codeOver(code: string): 'used' | 'ended' | null {
+    const row = this.db
+      .select()
+      .from(accessCodes)
+      .where(eq(accessCodes.codeHash, sha256(normalizeCode(code))))
+      .get()
+    if (row?.usedAt) return 'used'
+    return row && row.expiresAt > this.now() ? null : 'ended'
+  }
+
   /** Consumes a code and returns a new session token, or null when the code is wrong, used or expired. */
   redeemCode(
     input: string,
