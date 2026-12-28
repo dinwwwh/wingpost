@@ -181,7 +181,7 @@ See and end sessions in Settings › Access, or with `docker exec -it wingpost w
 
 Links and sign-in callbacks are built from Wingpost's public URL. Change it in Settings › General, or with `docker exec wingpost wingpost url https://post.example.com`.
 
-- **Facebook, Instagram, Threads and YouTube** send you back only to an https address once you signed in there. Without one, Wingpost has you paste the address of the page you end at.
+- **Facebook, Instagram, Threads, LinkedIn and YouTube** send you back only to an https address once you signed in there. Without one, Wingpost has you paste the address of the page you end at.
 - **Instagram and Threads** download your photos and videos, from Wingpost when its public URL is one the internet can reach. For a server at home or behind a VPN, save [backup storage](#back-up) that is on the internet: they get a copy there, which is deleted after 6 hours. The same when they cannot download from a public address after all, as a firewall or a sign-in page is in the way.
 - **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Gotify, Apprise, Discord, Slack, Mattermost or Rocket.Chat in Settings › General. There you also pick what each tells you: only what goes wrong, replies and how your week went too, or also each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.

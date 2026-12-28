@@ -1,4 +1,4 @@
-// Meta and Google send people back only to an https address. A server without one asks for the
+// Meta, LinkedIn and Google send people back only to an https address. A server without one asks for the
 // address the browser ended at.
 import { expect, test } from 'bun:test'
 
@@ -45,4 +45,23 @@ test('Threads connects on a server without https, by the address of the page tha
     callbackUrl: 'https://post.example.com/oauth/threads/callback',
     pastesBack: false,
   })
+})
+
+test('LinkedIn and YouTube send you back to localhost, but not to a home network address', async () => {
+  const c = await signIn(s, 'full', 'Owner')
+  const ids = ['linkedin', 'youtube']
+  for (const platform of ids) await c.ok('channels.add', { platform })
+  const at = async (url: string) => {
+    await c.ok('settings.savePublicUrl', { url })
+    const list = (await c.ok('channels.list')).filter((ch: any) => ids.includes(ch.id))
+    return list.map((ch: any) => [ch.callbackUrl, ch.pastesBack])
+  }
+  expect(await at('http://localhost:8080')).toEqual([
+    ['http://localhost:8080/oauth/linkedin/callback', false],
+    ['http://localhost:8080/oauth/youtube/callback', false],
+  ])
+  expect(await at('http://192.168.1.5:8080')).toEqual([
+    ['http://localhost/oauth/linkedin/callback', true],
+    ['http://localhost/oauth/youtube/callback', true],
+  ])
 })

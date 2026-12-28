@@ -294,6 +294,7 @@ export const linkedin: Platform = {
   short: 'in',
   limit: 3000,
   about: 'Post to your personal LinkedIn profile.',
+  httpsCallback: 'but on localhost',
   hint: 'No review needed. Create a LinkedIn app, add Share on LinkedIn and Sign In with LinkedIn, and paste its Client ID and secret. Company pages are not supported: they need LinkedIn to approve the app.',
   fields: [
     { key: 'clientId', label: 'Client ID', placeholder: '78abc123xyz', secret: false, app: true },
