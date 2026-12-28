@@ -3212,6 +3212,10 @@ textarea.own-note {
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
+.card > .cd-setup {
+  padding-top: 12px;
+  border-top: 0;
+}
 .cd-setup > summary {
   font-weight: 600;
   cursor: pointer;

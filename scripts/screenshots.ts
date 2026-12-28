@@ -247,10 +247,6 @@ try {
   await shot(page, 'mcp')
   await page.locator('.set-nav').getByRole('button', { name: 'Backup' }).click()
   await page.locator('.drow', { hasText: 'wingpost-' }).first().waitFor()
-  await page.evaluate(() => {
-    const h = [...document.querySelectorAll('h3')].find((e) => e.textContent === 'Backups')
-    window.scrollBy(0, h!.getBoundingClientRect().top - 90)
-  })
   await page
     .locator('.drow', { hasText: 'wingpost-' })
     .first()

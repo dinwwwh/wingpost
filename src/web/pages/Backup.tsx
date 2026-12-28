@@ -386,6 +386,9 @@ const S3_FIELDS = [
 
 function Storage({ b }: { b: BackupState }) {
   const { tz, canFull } = useApp()
+  // Set up already as this opened: its backups matter more than its keys, which fold away.
+  const [settled] = React.useState(!!b.storage)
+  const [unfolded, setUnfolded] = React.useState(false)
   const blank = { endpoint: '', bucket: '', region: '', prefix: '', accessKeyId: '' }
   // As opened: only the fields changed here are sent, so a change made elsewhere meanwhile stays.
   const [was, setWas] = React.useState({ ...blank, ...b.storage })
@@ -450,27 +453,8 @@ function Storage({ b }: { b: BackupState }) {
     : b.error
       ? ['st st-need', 'Failing']
       : ['st st-ok', 'Connected']
-  return (
-    <section className="card">
-      <div className="card-h">
-        <div className="row">
-          <h3 className="grow">Backup storage</h3>
-          <span className={cls}>{label}</span>
-        </div>
-        <p>
-          Backups go to S3-compatible storage: AWS S3, Cloudflare R2, Backblaze B2, MinIO. Backups
-          include account tokens. Set a password to encrypt them.
-        </p>
-        <p>
-          If this server has no public address, Instagram and Threads download your photos and
-          videos from here too.
-        </p>
-        {!canFull && (
-          <p className="lock-p">
-            <Icon n="lock" /> Only a Full session can change backups.
-          </p>
-        )}
-      </div>
+  const setup = (
+    <>
       <div className="card-b">
         <div className="fields">
           {S3_FIELDS.map(([k, name, ph, opt]) => (
@@ -592,6 +576,49 @@ function Storage({ b }: { b: BackupState }) {
             {saving ? 'Saving…' : 'Save'}
           </button>
         </form>
+      )}
+    </>
+  )
+  return (
+    <section className="card">
+      <div className="card-h">
+        <div className="row">
+          <h3 className="grow">Backup storage</h3>
+          <span className={cls}>{label}</span>
+        </div>
+        <p>
+          Backups go to S3-compatible storage: AWS S3, Cloudflare R2, Backblaze B2, MinIO. Backups
+          include account tokens. Set a password to encrypt them.
+        </p>
+        <p>
+          If this server has no public address, Instagram and Threads download your photos and
+          videos from here too.
+        </p>
+        {!canFull && (
+          <p className="lock-p">
+            <Icon n="lock" /> Only a Full session can change backups.
+          </p>
+        )}
+      </div>
+      {settled ? (
+        <details
+          className="cd-setup"
+          // Something is wrong with it, or it was removed: the way on is in there.
+          open={unfolded || !b.storage || !!b.error}
+          onToggle={(e) => setUnfolded(e.currentTarget.open)}
+        >
+          <summary>
+            Setup{' '}
+            {b.storage && (
+              <span className="muted small">
+                {b.storage.bucket} at {b.storage.endpoint.replace(/^https?:\/\//, '')}
+              </span>
+            )}
+          </summary>
+          {setup}
+        </details>
+      ) : (
+        setup
       )}
     </section>
   )

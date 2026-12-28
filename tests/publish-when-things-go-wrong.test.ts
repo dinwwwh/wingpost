@@ -1260,8 +1260,6 @@ describe('a post is never sent twice', () => {
       action: 'now',
     })
     await until(async () => up.find((x) => x.path.endsWith('getRecord')).length > 0)
-    // The lookup failed: once this try ends (X too), the post waits for its next one.
-    await until(async () => (await c.ok('posts.get', { id: q.id })).status !== 'publishing')
     const change = {
       id: q.id,
       channels: ['bluesky'],
@@ -1269,7 +1267,10 @@ describe('a post is never sent twice', () => {
       overrides: { bluesky: 'New Bluesky text' },
       action: 'now',
     }
-    expect(await c.err('posts.save', change)).toContain('This post may already be on Bluesky')
+    // The lookup failed: once a try ends (X too), the post waits for its next one.
+    let no = ''
+    await until(async () => !(no = await c.err('posts.save', change)).includes('right now'))
+    expect(no).toContain('This post may already be on Bluesky')
     delete up.fail['com.atproto.repo.getRecord']
     await c.ok('posts.save', change)
     const toX = tweets('Old text').length
