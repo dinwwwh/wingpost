@@ -301,7 +301,7 @@ function Editor({
     )
   }, [opened, JSON.stringify(words), chosen, goingUp, date, time, tried])
   // Closed by the person: a page loaded again later does not open it.
-  React.useEffect(() => stopWriting, [])
+  React.useEffect(() => () => stopWriting(post), [])
   const [tabPick, setTab] = React.useState<string>(
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )

@@ -219,9 +219,10 @@ export function keepAsNew(id: string) {
 
 /** The post being written, by its id (none: a new one), while it has words not saved yet. */
 const WRITING = `${BASE}writing`
-export const stopWriting = () => {
+/** Only that post's: a phone's other tab may be at another. */
+export const stopWriting = (post: Post | null) => {
   try {
-    wordsStore().removeItem(WRITING)
+    if (wordsStore().getItem(WRITING) === (post?.id ?? '')) wordsStore().removeItem(WRITING)
   } catch {}
 }
 /**
@@ -231,7 +232,7 @@ export const stopWriting = () => {
 export function leftWriting(): { id?: string } | null {
   try {
     const id = wordsStore().getItem(WRITING)
-    stopWriting()
+    wordsStore().removeItem(WRITING)
     const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
     if (id === null || (nav.type === 'navigate' && wordsStore() !== localStorage)) return null
     return { id: id || undefined }
@@ -248,7 +249,6 @@ export function writeUnsent(post: Post | null, u: Unsent | null) {
           u.goingUp ||
           [u.text, u.fc, ...u.thread, ...Object.values(u.ov)].some((t) => t?.trim()))
     if (keep) {
-      wordsStore().setItem(WRITING, post?.id ?? '')
       storeFor(post).setItem(
         unsentKey(post),
         JSON.stringify({
@@ -257,8 +257,10 @@ export function writeUnsent(post: Post | null, u: Unsent | null) {
           saved: post && asSaved(post),
         }),
       )
+      // After the words: they are kept also where this one finds no room.
+      wordsStore().setItem(WRITING, post?.id ?? '')
     } else {
-      stopWriting()
+      stopWriting(post)
       storeFor(post).removeItem(unsentKey(post))
     }
   } catch {}
