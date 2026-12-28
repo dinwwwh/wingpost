@@ -58,6 +58,8 @@ docker exec -it wingpost wingpost access-code --scope full
 
 Open http://localhost:8080 (or your server's address) and enter the code. Wingpost asks you to confirm its address, then to add your first channel.
 
+Docker says that port 8080 is already in use? Run `docker rm wingpost`, start it again with `-p 9000:8080`, and open http://localhost:9000.
+
 Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [More about running it](#on-your-server): signing in, https, what the image holds.
 
 ## What works where

@@ -994,6 +994,41 @@ describe('the calendar and the queue', () => {
     await api.ok('settings.saveGeneral', { timezone })
   })
 
+  test('Back from a day opened in the month goes to that month, also by way of the Queue', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const now = new Date()
+    const ids: string[] = []
+    for (let i = 0; i < 4; i++) {
+      const scheduledAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 15, 9 + i))
+      const post = { channels: ['bluesky'], text: `Mid-month ${i}`, action: 'draft', scheduledAt }
+      ids.push((await api.ok('posts.save', post)).id)
+    }
+    for (const device of [{}, devices['iPhone 13']]) {
+      const ctx = await browser.newContext(device)
+      const page = track(await ctx.newPage())
+      await login(page, 'full', 'Back to the month')
+      await page.getByRole('button', { name: 'Month', exact: true }).click()
+      await page.getByRole('button', { name: 'Next month', exact: true }).click()
+      const range = page.locator('.cal-range')
+      const month = (await range.textContent())!
+      await page.getByRole('button', { name: / more on | 15: 4 posts/ }).click()
+      await gone(range.filter({ hasText: month }))
+      const week = (await range.textContent())!
+      await page.getByRole('button', { name: /^Queue/ }).click()
+      await see(page.getByRole('heading', { name: 'Queue', level: 1 }))
+      await page.goBack()
+      await see(range.filter({ hasText: week }))
+      await page.goBack()
+      await see(range.filter({ hasText: month }))
+      await page.goForward()
+      await see(range.filter({ hasText: week }))
+      await ctx.close()
+    }
+    for (const id of ids) await api.ok('posts.remove', { id })
+  })
+
   test('a post early in the morning or late at night shows at its own hour in the week', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
