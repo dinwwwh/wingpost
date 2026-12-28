@@ -369,8 +369,9 @@ function Detail({
         <label key={f.key} className="field">
           <span className="flabel">{f.label}</span>
           <input
-            className="input mono"
-            type={f.secret ? 'password' : 'text'}
+            // Not a password field: the browser would offer to save the key, and later put the
+            // old one back in here.
+            className={f.secret ? 'input mono dots' : 'input mono'}
             autoComplete="off"
             autoCapitalize="off"
             autoCorrect="off"

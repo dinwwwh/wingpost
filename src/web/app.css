@@ -3768,3 +3768,8 @@ input[type='search'],
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A key as it is pasted: dots, but not a password for the browser to keep. */
+.dots:not(:placeholder-shown) {
+  -webkit-text-security: disc;
+}

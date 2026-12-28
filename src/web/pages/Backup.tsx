@@ -518,12 +518,15 @@ function Storage({ b }: { b: BackupState }) {
                 </div>
               ) : (
                 <input
-                  className="input mono"
-                  type="password"
+                  // Worth keeping in the browser: the password. The key is not.
+                  {...(k === 'password'
+                    ? { type: 'password', className: 'input mono', autoComplete: 'new-password' }
+                    : { className: 'input mono dots', autoComplete: 'off', spellCheck: false })}
+                  autoCapitalize="off"
+                  autoCorrect="off"
                   value={sec[k]}
                   placeholder={ph}
                   aria-labelledby={`s3-${k}`}
-                  autoComplete="new-password"
                   disabled={!canFull}
                   form="s3"
                   // Replace pressed: typing goes here, not to the top of the page.

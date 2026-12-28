@@ -158,6 +158,12 @@ describe('the web app', () => {
     await gone(page.getByRole('dialog'))
     await page.getByLabel('Handle').fill('me.bsky.social')
     await page.getByLabel('App password').fill('app-pass-1234')
+    // Dots, but no password field: the browser would keep the key and put the old one back later.
+    const key = page.getByLabel('App password')
+    expect(await key.getAttribute('type')).toBeNull()
+    expect(
+      await key.evaluate((e) => getComputedStyle(e).getPropertyValue('-webkit-text-security')),
+    ).toBe('disc')
     await page.getByRole('button', { name: 'Save and test' }).click()
     await see(page.locator('.tnote-ok'), 'Connected as')
     // The saved password is shown as "Saved" once the channel reloads, never as its value.
