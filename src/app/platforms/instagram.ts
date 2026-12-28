@@ -181,8 +181,8 @@ const UNREACHABLE =
 export function instagramPosting(meta: MetaApi) {
   const { tokenOf, fresh, api, newest, ready, publish, lost } = meta
   /** A photo's container fields: its JPEG copy, and its alt text. */
-  const photo = (m: MediaFile) => ({
-    image_url: mediaLink(m, 'Instagram', true),
+  const photo = async (m: MediaFile) => ({
+    image_url: await mediaLink(m, 'Instagram', true),
     alt_text: cut(m.alt, 1000) || undefined,
   })
 
@@ -237,7 +237,7 @@ export function instagramPosting(meta: MetaApi) {
           user,
           {
             media_type: 'STORIES',
-            [photo ? 'image_url' : 'video_url']: mediaLink(m, 'Instagram', photo),
+            [photo ? 'image_url' : 'video_url']: await mediaLink(m, 'Instagram', photo),
             is_ai_generated: parts[i].ai ? 'true' : undefined,
             user_tags: tagged(parts[i]),
             // Shown on the story since October 2026.
@@ -364,14 +364,14 @@ export function instagramPosting(meta: MetaApi) {
         if (media.length > 1) {
           // A carousel: each photo or video is its own item first.
           const items = await Promise.all(
-            media.map((m, i) =>
+            media.map(async (m, i) =>
               container(
                 ctx,
                 userId,
                 {
                   ...(m.kind === 'video'
-                    ? { media_type: 'VIDEO', video_url: mediaLink(m, 'Instagram') }
-                    : photo(m)),
+                    ? { media_type: 'VIDEO', video_url: await mediaLink(m, 'Instagram') }
+                    : await photo(m)),
                   is_carousel_item: 'true',
                   user_tags: i ? undefined : tagged(post),
                 },
@@ -389,7 +389,7 @@ export function instagramPosting(meta: MetaApi) {
           id = await container(
             ctx,
             userId,
-            { ...photo(one), ...whole, user_tags: tagged(post) },
+            { ...(await photo(one)), ...whole, user_tags: tagged(post) },
             one.name,
           )
         else
@@ -398,7 +398,7 @@ export function instagramPosting(meta: MetaApi) {
             userId,
             {
               media_type: 'REELS',
-              video_url: mediaLink(one, 'Instagram'),
+              video_url: await mediaLink(one, 'Instagram'),
               ...whole,
               user_tags: tagged(post),
               // Followers get it too once it does well, or when the person shares it in the app.
@@ -415,7 +415,7 @@ export function instagramPosting(meta: MetaApi) {
                   audio_volume: 100,
                   video_volume: post.music.only ? 1 : 100,
                 }),
-              cover_url: one.coverPhoto ? mediaLink(one, 'Instagram', true) : undefined,
+              cover_url: one.coverPhoto ? await mediaLink(one, 'Instagram', true) : undefined,
               // Else its cover is the first frame, often a black one.
               thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
             },

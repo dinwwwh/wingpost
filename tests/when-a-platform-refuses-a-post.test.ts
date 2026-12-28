@@ -107,7 +107,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
           return x.status === 'failed' && x
         }, 40_000)
         expect(done.targets[0].error).toBe(
-          "Threads could not use beach.png: it could not download the file from this server. Check that its address is open to the internet, with no sign-in page or bot check (Cloudflare's Bot Fight Mode) in the way.",
+          "Threads could not use beach.png: it could not download the file from this server. Check that its address is open to the internet, with no sign-in page or bot check (Cloudflare's Bot Fight Mode) in the way. Or save storage in Settings, Backup: it is then downloaded from there.",
         )
       },
     )

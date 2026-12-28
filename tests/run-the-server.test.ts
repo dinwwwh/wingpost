@@ -529,7 +529,7 @@ describe('the public URL', () => {
         action: 'now',
       })
       expect(problems).toContain(
-        'Threads downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.',
+        'Threads downloads images and video, so this server needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they are downloaded from there.',
       )
     } finally {
       await s.stop()

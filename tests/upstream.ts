@@ -2705,6 +2705,7 @@ export function startUpstream() {
  */
 export function startS3(accessKeyId = 'AKTEST', region?: string) {
   const objects = new Map<string, Uint8Array>()
+  const types = new Map<string, string>()
   const uploads = new Map<string, Map<number, Uint8Array>>()
   // writes: objects stored, in one request or as a finished multipart upload. slowMs: a slow line.
   // failDeletes: deletes refused next; deleteMs: how long a delete takes.
@@ -2735,7 +2736,12 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
       state.requests++
       if (state.slowMs) await Bun.sleep(state.slowMs)
       const u = new URL(req.url)
-      if (!(req.headers.get('authorization') ?? '').includes(`Credential=${accessKeyId}/`))
+      // A link made to share one file is signed in its address.
+      const signed = u.searchParams.get('X-Amz-Credential')?.startsWith(`${accessKeyId}/`)
+      if (
+        !signed &&
+        !(req.headers.get('authorization') ?? '').includes(`Credential=${accessKeyId}/`)
+      )
         return error('InvalidAccessKeyId', 403)
       if (region && !req.headers.get('authorization')!.includes(`/${region}/s3/`))
         return error('AuthorizationHeaderMalformed', 400)
@@ -2812,6 +2818,7 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
       }
       if (req.method === 'PUT') {
         objects.set(key, new Uint8Array(await req.arrayBuffer()))
+        types.set(key, req.headers.get('content-type') ?? '')
         state.writes++
         return new Response(null, { headers: { etag: '"x"' } })
       }
@@ -2828,7 +2835,7 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
       if (!obj) return error('NoSuchKey', 404)
       if (req.method === 'HEAD')
         return new Response(null, { headers: { 'content-length': String(obj.length) } })
-      return new Response(Buffer.from(obj))
+      return new Response(Buffer.from(obj), { headers: { 'content-type': types.get(key) ?? '' } })
     },
   })
   return {

@@ -14,11 +14,13 @@ import {
   said,
 } from '../platforms'
 import { firstLink } from '../platforms/count'
+import { NoDownload } from '../platforms/meta'
 import { posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { called } from './audit'
 import { remind } from './by-hand'
 import * as channels from './channels'
+import { noDownload } from './lend'
 import {
   dueBeforeRestore,
   find as findLost,
@@ -308,6 +310,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       if (sent) channels.worked(inst, id)
     } catch (e) {
       let msg = said(e, ctx.log)
+      if (e instanceof NoDownload && noDownload(inst)) e.retryable = true
       // No answer to a create request: it may have gone through. A platform that can look it up
       // settles it on the next try; anywhere else it is never sent again on a guess.
       const lost = inflight !== null && !channels.answered(e)
