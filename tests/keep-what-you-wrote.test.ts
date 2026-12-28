@@ -1,7 +1,7 @@
 // What a person wrote is not lost: a composer closed by accident, a lost answer, another device, a post deleted.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import type { Locator, Page } from 'playwright'
+import { devices, type Locator, type Page } from 'playwright'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
@@ -100,6 +100,44 @@ describe('the composer keeps what was written and picked', () => {
       await dialog.getByLabel('Time').inputValue(),
     ]).toEqual([day, '15:45'])
     await page.close()
+  })
+
+  test('on a phone, what you were writing is still there after the phone ended the app', async () => {
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Bus timetable', action: 'now' })
+    const conversation_id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const created_at = new Date().toISOString()
+    up.state.xMentions = [
+      { id: '990', text: 'Which bus?', author_id: '7', conversation_id, created_at },
+    ]
+    await c.ok('inbox.sync')
+    const ctx = await browser.newContext(devices['iPhone 15'])
+    const inbox = async (page: Page) => {
+      await page.getByRole('button', { name: /^Inbox/ }).tap()
+      await page.locator('.th', { hasText: 'Which bus?' }).tap()
+      return page.locator('#reply-in')
+    }
+    const first = track(await ctx.newPage())
+    await login(first, 'full', 'Ended phone')
+    await first.getByRole('button', { name: 'New post', exact: true }).tap()
+    await first.locator('#cm-text').fill('Written on the bus')
+    await first.getByRole('dialog').getByLabel('Date').fill('2026-12-01')
+    await first.keyboard.press('Escape')
+    await gone(first.getByRole('dialog'))
+    await (await inbox(first)).fill('The one at')
+    // Its tab, and all that was kept with it, is gone.
+    await first.close()
+    const again = track(await ctx.newPage())
+    await again.goto(s.base)
+    await again.getByRole('button', { name: 'New post', exact: true }).tap()
+    await see(again.locator('.toast'), 'Restored your unsent post')
+    expect(await again.locator('#cm-text').inputValue()).toBe('Written on the bus')
+    // The day it was meant for has passed: it is a time to come again.
+    const date = again.getByRole('dialog').getByLabel('Date')
+    expect(Date.parse(await date.inputValue())).toBeGreaterThan(Date.now() - 86_400_000)
+    await again.keyboard.press('Escape')
+    await gone(again.getByRole('dialog'))
+    expect(await (await inbox(again)).inputValue()).toBe('The one at')
+    await ctx.close()
   })
 
   test('a new post in a duplicated tab is a post of its own, not saved over the first', async () => {

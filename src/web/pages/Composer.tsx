@@ -255,10 +255,12 @@ function Editor({
   // the Calendar after the default time is the next full hour.
   const [first] = React.useState((): [string, string] => {
     if (z0) return [z0.date, z0.time]
-    // Back as it was picked, unless opened at a time picked now (in the Calendar).
-    if (restored?.date && restored.time && !init.date && !init.time)
-      return [restored.date, restored.time]
     const now = zoned(new Date(), tz)
+    // Back as it was picked, unless that has passed or it is opened at a time picked now (in the
+    // Calendar).
+    const { date, time } = restored ?? {}
+    if (date && time && !init.date && !init.time && date + time > now.date + now.time)
+      return [date, time]
     const def = state.general.defaultTime
     const day = init.date ?? now.date
     if (init.time) return [day, init.time]

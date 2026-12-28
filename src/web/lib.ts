@@ -468,6 +468,16 @@ export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif`
 export const PDF_TYPE = 'application/pdf'
 export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm'
 
+/**
+ * Where words not sent yet are kept: with the tab on a computer, where each may write its own post.
+ * A phone or an installed app ends when the system likes, and what was kept with the tab ends with
+ * it, so there they are kept for good.
+ */
+export const wordsStore = () =>
+  matchMedia('(pointer: coarse), (display-mode: standalone)').matches
+    ? localStorage
+    : sessionStorage
+
 /** Phone width, where a conversation or file takes the place of its list, instead of beside it. */
 export const isPhone = () => matchMedia('(max-width: 640px)').matches
 
