@@ -1,5 +1,5 @@
 import { errMsg } from '../../core/errors'
-import { cut, withMention } from './count'
+import { cut, tagCount, withMention } from './count'
 import {
   filesOnMeta,
   insights,
@@ -506,6 +506,10 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
             throw new PartGoneError(
               'The post was deleted on Instagram, so its first comment has nothing to go under. Take Instagram off this post, or delete the post.',
             )
+          // The app's limit since December 2025. Reports differ on whether Meta holds an app's comments to it.
+          const tags = tagCount(comment.text)
+          if (e instanceof ApiError && e.status === 400 && tags > 5)
+            e.message = `${e.message.replace(/\.$/, '')}. It may be the ${tags} hashtags: Instagram's own app takes at most 5.`
           throw e
         })
         ids[1] = r.id

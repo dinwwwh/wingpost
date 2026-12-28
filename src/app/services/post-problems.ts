@@ -13,6 +13,7 @@ import {
   letters,
   linkCount,
   onChannel,
+  tagCount,
   textFor,
   warningLength,
   X_CASHTAG,
@@ -57,7 +58,7 @@ function textProblems(name: string, p: Platform, what: string, text: string, lim
   const b = p.maxBytes && countFor(look, text) <= limit ? bytesFor(look, text) : 0
   if (p.maxBytes && b > p.maxBytes)
     out.push(`${what} is ${b} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`)
-  const tags = text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0
+  const tags = tagCount(text)
   if (p.maxHashtags && tags > p.maxHashtags)
     out.push(`${what} has ${tags} hashtags; ${name} takes at most ${p.maxHashtags}.`)
   const stocks = new Set(text.toUpperCase().match(X_CASHTAG)).size

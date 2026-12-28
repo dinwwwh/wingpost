@@ -113,6 +113,9 @@ function countX(text: string): number {
   return n + weigh(text.slice(last))
 }
 
+/** How many hashtags a text has. */
+export const tagCount = (text: string) => text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0
+
 /** Whether X makes a link of something in the text (it charges more for the post then). */
 export const linksOnX = (text: string) => text.search(X_LINK) >= 0
 
