@@ -257,8 +257,8 @@ export function reachable(url: string | URL): boolean {
 }
 
 /** What to fix when a platform that downloads media (Threads, Instagram) cannot reach this server. */
-export const needsPublicUrl = (platform: string) =>
-  `${platform} downloads images and video, so this server needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they are downloaded from there.`
+export const needsPublicUrl = (name: string) =>
+  `Photos and videos for ${name} are downloaded from this server, so it needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they go through that.`
 
 /** The link Meta downloads a file from (Threads, Instagram). `jpeg`: a JPEG copy of the photo. */
 export async function mediaLink(m: MediaFile, platform: string, jpeg = false): Promise<string> {

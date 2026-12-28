@@ -155,7 +155,7 @@ describe('the app on any screen', () => {
     // The composer, and why the post cannot go out yet.
     await page.locator('.qrow').click()
     await page.getByRole('dialog').getByRole('button', { name: 'Schedule' }).click()
-    await see(page.getByRole('alert'), 'is not set up yet')
+    await see(page.getByRole('alert'), 'are not set up yet')
     expect(await cut()).toEqual([])
     await page.goto(new URL('settings/channels', s.base).toString())
     await see(page.locator('.prow-name'))

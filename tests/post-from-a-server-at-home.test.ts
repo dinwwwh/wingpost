@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 
 import {
   type Client,
+  connectDiscord,
   connectInstagram,
   connectThreads,
   photo,
@@ -53,13 +54,17 @@ test('a photo for Instagram and Threads goes through the backup storage, and is 
   const input = { channels: ['instagram', 'threads'], text: 'Bread', media: [{ id }] }
   const check = async () => (await c.ok('posts.check', { ...input, action: 'now' })).problems
   expect(await check()).toEqual([
-    'Instagram downloads images and video, so this server needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they are downloaded from there.',
-    'Threads downloads images and video, so this server needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they are downloaded from there.',
+    'Photos and videos for Instagram and Threads are downloaded from this server, so it needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they go through that.',
   ])
+
+  // The other channels can have it without those two.
+  await connectDiscord(c)
+  const all = { ...input, channels: ['discord', 'instagram', 'threads'], action: 'now' }
+  expect((await c.ok('posts.check', all)).leaveOut).toEqual(['instagram', 'threads'])
 
   // Storage at home is as far away for them as this server.
   await c.ok('backup.saveStorage', { ...storage, endpoint: s3.endpoint })
-  expect(await check()).toHaveLength(2)
+  expect(await check()).toHaveLength(1)
 
   await c.ok('backup.saveStorage', storage)
   expect(await check()).toEqual([])

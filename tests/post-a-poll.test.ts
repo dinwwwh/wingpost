@@ -288,8 +288,7 @@ describe('a post with a poll', () => {
     const poll = (...options: string[]) => ({ poll: { options, days: 1 } })
     expect(await wrong({})).toEqual([])
     expect(await wrong({ channels: ['x', 'bluesky', 'facebook'] })).toEqual([
-      'Bluesky has no polls. Take it off, or turn off the poll.',
-      'Facebook has no polls. Take it off, or turn off the poll.',
+      'Bluesky and Facebook have no polls. Take them off, or turn off the poll.',
     ])
     expect(await wrong(poll('One', ''))).toEqual(['A poll needs at least two answers.'])
     expect(await wrong(poll('One', 'Two', 'One'))).toEqual([

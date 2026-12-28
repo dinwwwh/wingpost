@@ -484,7 +484,7 @@ describe('publishing a post', () => {
     // On a private address Threads could not download the images: the post is refused at once,
     // saying how to fix it, not when it is due.
     expect(await c.err('posts.save', input)).toBe(
-      '400 Threads downloads images and video, so this server needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they are downloaded from there.',
+      '400 Photos and videos for Threads are downloaded from this server, so it needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they go through that.',
     )
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     try {
@@ -836,7 +836,7 @@ describe('publishing a post', () => {
     const square = await addFile(c, photo(40, 40), 'square.png')
     // Instagram downloads the photos from this server, which must be on a public address.
     expect(await check('Photo', [square])).toEqual([
-      'Instagram downloads images and video, so this server needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they are downloaded from there.',
+      'Photos and videos for Instagram are downloaded from this server, so it needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they go through that.',
     ])
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     const tags = Array.from({ length: 31 }, (_, i) => `#tag${i}`).join(' ')
@@ -3611,8 +3611,8 @@ describe('channels and limits', () => {
       action: 'now',
     })
     expect(r.status).toBe(400)
-    expect(r.error.message).toContain('Bluesky takes one video on its own, with no images.')
-    expect(r.error.message).toContain('Facebook takes one video on its own')
+    // Said once for both.
+    expect(r.error.message).toBe('Bluesky and Facebook take one video on its own, with no images.')
     const alone = await c.ok('posts.check', {
       channels: ['x'],
       text: 'Clip',

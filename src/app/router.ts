@@ -659,7 +659,7 @@ const appRouter = {
       const wrong = problems(context.inst, input)
       return {
         problems: wrong,
-        leaveOut: toLeaveOut(context.inst, input, wrong),
+        leaveOut: wrong.length ? toLeaveOut(context.inst, input) : [],
         twin: postList.twin(context.inst, input),
       }
     }),

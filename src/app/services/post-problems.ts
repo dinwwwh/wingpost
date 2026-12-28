@@ -46,13 +46,14 @@ const YEAR = 366 * 24 * 3600_000
 const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kind === 'video'
 
 /** What is wrong with a text by itself: each goes out as its own post, with limits of its own. */
-function textProblems(name: string, p: Platform, what: string, text: string) {
+function textProblems(name: string, p: Platform, what: string, text: string, limit: number) {
   const out: string[] = []
   const n = linkCount(text)
   if (p.maxLinks && n > p.maxLinks)
     out.push(`${what} has ${n} links; ${name} takes at most ${p.maxLinks}.`)
   // Emoji and some letters take several bytes, so a post can fit the characters but not the bytes.
-  const b = p.maxBytes ? bytesFor(p.look ?? p.id, text) : 0
+  const look = p.look ?? p.id
+  const b = p.maxBytes && countFor(look, text) <= limit ? bytesFor(look, text) : 0
   if (p.maxBytes && b > p.maxBytes)
     out.push(`${what} is ${b} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`)
   const tags = text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0
@@ -91,11 +92,51 @@ function pollProblems(
   return out
 }
 
+/** Around a channel's name while problems are gathered, for `together` to find it. */
+const MARK = '\0'
+const VERBS: Record<string, string> = {
+  takes: 'take',
+  has: 'have',
+  needs: 'need',
+  gets: 'get',
+  is: 'are',
+  are: 'are',
+}
+const VERB = /^( |, which )(takes|has|needs|gets|is|are)\b/
+
+/**
+ * Says once what is wrong with several channels alike: "X and Bluesky have no polls." The same of
+ * two files of one name, or two equal answers, is said once too.
+ */
+function together(found: string[]): string[] {
+  const alike = new Map<string, Set<string>>()
+  for (const x of found) {
+    const [before, name, after, ...more] = x.split(MARK)
+    // Where the name is not the one that "takes" or "has" ("The poll on X needs…"), it stays.
+    const joins =
+      !more.length && (after === '.' || (/^$|[:;] $| for $/.test(before) && VERB.test(after ?? '')))
+    const key = joins ? before + MARK + after : x.replaceAll(MARK, '')
+    const names = alike.get(key) ?? new Set()
+    alike.set(key, joins ? names.add(name) : names)
+  }
+  return [...alike].map(([key, set]) => {
+    const names = new Intl.ListFormat('en').format(set)
+    if (set.size < 2) return key.replace(MARK, () => names)
+    const [before, after] = key.split(MARK)
+    const many = after.replace(VERB, (_, link, verb) => link + VERBS[verb])
+    return before + names + many.replace(/\b(Take|Finish) it\b/, '$1 them')
+  })
+}
+
 /**
  * Checks a post can go out on its channels; returns human-readable problems. `wordsOnly`: it is out,
  * files and all, and only gets other words.
  */
-export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
+export const problems = (inst: Instance, input: SaveInput, wordsOnly = false) =>
+  together(found(inst, input, wordsOnly))
+
+/** The same, each channel by itself and its name marked. */
+function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
   const was = raw.id ? row(inst, raw.id) : undefined
   const input = withRest(once(raw), was)
   const done = outOn(inst, input.id)
@@ -193,7 +234,7 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
   for (const [n, id] of due.entries()) {
     const r = channels.row(inst, id)
     const { p, files, each, ...rest } = gets(id)
-    const name = names[n]
+    const name = MARK + names[n] + MARK
     const { text: words, late } = quoting(inst, id, input.overrides?.[id] ?? input.text, by)
     const wait = `The post you quote will not be out on ${late} by then. Publish it first, or take its link out.`
     // Said once, though several channels may get the link of one video.
@@ -260,18 +301,18 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
       const over = count(t) - BACKGROUND_MAX
       if (over > 0) out.push(`${tooLong('The text on the background', over)} for ${name}.`)
     }
-    out.push(...textProblems(name, p, `The ${name} version`, t))
+    out.push(...textProblems(name, p, `The ${name} version`, t, limit))
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads && !input.story)
       for (const [i, part] of thread.entries()) {
         if (count(part) > commentLimit)
           out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
-        out.push(...textProblems(name, p, `Thread post ${i + 2}`, part))
+        out.push(...textProblems(name, p, `Thread post ${i + 2}`, part, commentLimit))
       }
     if (p.firstComment && !input.story && firstComment.trim()) {
       const over = count(firstComment) - commentLimit
       if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
-      out.push(...textProblems(name, p, 'The first comment', firstComment))
+      out.push(...textProblems(name, p, 'The first comment', firstComment, commentLimit))
       if (p.replyFrom?.length === 1 && input.replyFrom === 'nobody')
         out.push(
           `With comments off, ${name} hides the first comment too. Leave it empty, or let people reply.`,
@@ -299,7 +340,7 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     const { ai, tags, action } = input
     if (story.channels.length)
       out.push(
-        ...problems(inst, { ...story, text: '', story: true, ai, tags, action })
+        ...found(inst, { ...story, text: '', story: true, ai, tags, action })
           // What is wrong with the channel is said already.
           .filter((x) => !out.includes(x))
           .map((x) => `As a story: ${x}`),
@@ -310,25 +351,22 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
   // Found out now, not at one of its next times, which go to every channel again.
   if (input.repeat && input.repeatTexts) {
     const next = { ...input, id: undefined, repeatTexts: null }
-    const same = problems(inst, next, wordsOnly)
+    const same = found(inst, next, wordsOnly)
     for (const text of input.repeatTexts)
       out.push(
-        ...problems(inst, { ...next, text }, wordsOnly)
+        ...found(inst, { ...next, text }, wordsOnly)
           .filter((x) => !same.includes(x) && !out.includes(x))
           .map((x) => `“${snip(text)}”: ${x}`),
       )
   }
-  // Two files of one name, or two equal answers, can have the same thing wrong.
-  return [...new Set(out)]
+  return out
 }
 
 /** The channels that cannot take the post, for others to have it. Too long is no reason: it can be cut. */
-export function toLeaveOut(inst: Instance, input: SaveInput, wrong: string[]): string[] {
-  const why = wrong.filter((x) => !x.includes('too long'))
-  if (!why.length) return []
+export function toLeaveOut(inst: Instance, input: SaveInput): string[] {
   const due = input.channels.filter((id) => !outOn(inst, input.id).has(id))
   const out = due.filter((id) =>
-    problems(inst, { ...input, channels: [id] }).some((x) => why.includes(x)),
+    problems(inst, { ...input, channels: [id] }).some((x) => !x.includes('too long')),
   )
   // On every channel, something else is wrong.
   return out.length < due.length ? out : []

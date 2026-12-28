@@ -2040,6 +2040,41 @@ describe('when a platform cannot be reached', () => {
     }
   })
 
+  test('with no internet at all, a post for several channels says so once, and when it is tried again', async () => {
+    const up2 = startUpstream()
+    const a = await startServer({ upstream: up2.url })
+    const c1 = await signIn(a, 'full', 'Laptop')
+    await connectAll(c1)
+    await connectTelegram(c1)
+    await a.stop()
+    await up2.stop()
+    const b = await startServer({
+      upstream: 'http://127.0.0.1:1',
+      dataDir: a.dataDir,
+      env: { WINGPOST_RETRY_BASE_MS: '60000' },
+    })
+    try {
+      const c2 = await signIn(b, 'full', 'Laptop')
+      const why = async (channels: string[]) => {
+        const { id } = await c2.ok('posts.save', { channels, text: 'Hello', action: 'now' })
+        const got = await until(async () => {
+          const x = await c2.ok('posts.get', { id })
+          return x.failReason && x
+        })
+        expect(got.status).toBe('scheduled')
+        return got.failReason
+      }
+      expect(await why(['telegram', 'bluesky', 'x'])).toMatch(
+        /^Could not reach X, Bluesky, and Telegram\. Check this server’s internet connection\. Trying again at [^\n]+\.$/,
+      )
+      expect(await why(['telegram'])).toMatch(
+        /^Telegram: Could not reach api\.telegram\.org\. Trying again at [^\n]+\.$/,
+      )
+    } finally {
+      await b.stop()
+    }
+  })
+
   test('a post outlives a platform that is down for a while', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
