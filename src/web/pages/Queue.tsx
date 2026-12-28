@@ -116,8 +116,9 @@ export function Queue() {
   const listKey = `${filter} ${show} ${find}`
   const [shown, setShown] = React.useState({ key: listKey, limit: PAGE })
   const limit = shown.key === listKey ? shown.limit : PAGE
-  // Drafts and published posts are listed newest first, days and posts alike.
-  const newest = filter === 'published' || filter === 'draft'
+  // Published posts are listed newest first, days and posts alike. Drafts: those planned by their
+  // time, then the others newest first.
+  const order = filter === 'published' ? 'newest' : filter === 'draft' ? 'next' : undefined
   const q = useQuery({
     ...orpc.posts.list.queryOptions({
       input: {
@@ -131,7 +132,7 @@ export function Queue() {
         channels: showChannels ?? undefined,
         label: showLabel ?? undefined,
         q: find,
-        order: newest ? 'newest' : undefined,
+        order,
         limit,
       },
     }),
@@ -183,7 +184,7 @@ export function Queue() {
   }
   // Days with posts, and coming days with only open times.
   const days = [...new Set([...byDay.keys(), ...openDates.filter((d) => open.data?.[d]?.length)])]
-    .toSorted((a, b) => (newest ? b.localeCompare(a) : a.localeCompare(b)))
+    .toSorted((a, b) => (order ? 0 : a.localeCompare(b)))
     .map((d) => [d, byDay.get(d) ?? []] as const)
   const on = state.channels.filter(
     (c) => c.enabled && (!showChannels || showChannels.includes(c.id)),

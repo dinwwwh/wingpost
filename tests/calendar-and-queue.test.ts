@@ -690,6 +690,18 @@ describe('the calendar and the queue', () => {
     expect(made.map((p: any) => +p.scheduledAt)).toEqual([at, at, at])
     expect(made.find((p: any) => p.text.startsWith('Home')).media).toEqual([])
     expect(made.find((p: any) => p.text === 'Daily from Postiz').channels).toEqual(['x'])
+
+    // More than the server takes in one call.
+    await gone(page.locator('.gd'))
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page
+      .getByLabel('Rows')
+      .fill(Array.from({ length: 501 }, (_, i) => `Many ${i}`).join('\n'))
+    await page.getByRole('button', { name: 'Add 501 drafts' }).click()
+    await see(page.locator('.toast', { hasText: 'Added 501 drafts' }))
+    const many = await api.ok('posts.list', { status: ['draft'], q: 'Many ' })
+    expect(new Set(many.map((p: any) => p.text)).size).toBe(501)
+    await api.ok('posts.removeDrafts', { ids: many.map((p: any) => p.id) })
     await page.close()
   })
 
@@ -1086,23 +1098,25 @@ describe('the calendar and the queue', () => {
     for (const id of ids) await api.ok('posts.remove', { id })
   })
 
-  test('drafts are listed newest first, and a day in another year shows its year', async () => {
+  test('drafts are listed by their planned time, then those without one, and a day in another year shows its year', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
     const year = new Date().getFullYear() + 2
-    const draft = async (text: string, at: string) =>
+    const draft = async (text: string, at?: string) =>
       (
         await api.ok('posts.save', {
           channels: [],
           text,
           action: 'draft',
-          scheduledAt: new Date(`${year}-${at}Z`),
+          scheduledAt: at ? new Date(`${year}-${at}Z`) : null,
         })
       ).id
     const ids = [
-      await draft('Far off, early', '03-10T08:00:00'),
-      await draft('Far off', '03-10T12:00:00'),
       await draft('Further off', '03-12T12:00:00'),
+      await draft('Not planned, written first, off'),
+      await draft('Far off', '03-10T12:00:00'),
+      await draft('Far off, early', '03-10T08:00:00'),
+      await draft('Not planned, off'),
     ]
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Far ahead')
@@ -1111,9 +1125,11 @@ describe('the calendar and the queue', () => {
     await see(day, `Mar 10, ${year}`)
     const texts = await page.locator('.qrow .qr-text').allInnerTexts()
     expect(texts.filter((t) => t.includes(' off'))).toEqual([
-      'Further off',
-      'Far off',
       'Far off, early',
+      'Far off',
+      'Further off',
+      'Not planned, off',
+      'Not planned, written first, off',
     ])
     await page.close()
     for (const id of ids) await api.ok('posts.remove', { id })

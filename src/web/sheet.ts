@@ -199,7 +199,7 @@ export function postizCells(json: string, tz: string) {
       Alt: files.map((f) => f.alt ?? '').join('||'),
       Label: (p.tags ?? []).map((t) => t.tag.name).join(', '),
     }
-    const key = JSON.stringify([p.publishDate, row.Text, row.Image])
+    const key = JSON.stringify([row.Date, row.Text, row.Image])
     const same = rows.get(key)
     if (!same) rows.set(key, row)
     else same.Channel += `, ${row.Channel}`
