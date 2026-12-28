@@ -446,6 +446,15 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         { message: 'User is unavailable', code: 25, error_subcode: 2207050 },
         'Instagram upload of held.png failed: Instagram has restricted this account. Open the Instagram app and do what it asks, then try again.',
       ],
+      // About the post, not a permission that is missing: connecting again would not help.
+      [
+        {
+          message: 'The user anna cannot be tagged on this media.',
+          code: 210,
+          error_subcode: 2207066,
+        },
+        'Instagram upload of held.png failed (400): The user anna cannot be tagged on this media.',
+      ],
     ] as const)
       await failing(
         'graph.instagram.com/v26.0/',
@@ -898,19 +907,23 @@ describe('a platform that answers oddly', () => {
     },
   )
 
-  test('a permission taken away on Threads says to reconnect', async () => {
+  test('a permission taken away on Threads, or an account it restricted, says what to do', async () => {
     const message = '(#10) Application does not have permission for this action'
-    up5.fail['graph.threads.net/v1.0/77/threads'] = {
-      status: 403,
-      method: 'POST',
-      body: { error: { message, type: 'THApiException', code: 10 } },
-    }
-    try {
-      const p = await c5.ok('posts.save', { channels: ['threads'], text: 'Hi', action: 'now' })
-      expect((await settled(p.id)).targets[0].error).toEndWith(`${message}. Reconnect Threads.`)
-    } finally {
-      delete up5.fail['graph.threads.net/v1.0/77/threads']
-    }
+    const at = 'graph.threads.net/v1.0/77/threads'
+    for (const [error, said] of [
+      [{ message, type: 'THApiException', code: 10 }, `${message}. Reconnect Threads.`],
+      [
+        { message: 'Restricted', code: 25, error_subcode: 4279013 },
+        'Threads has restricted this account. Open the Threads app and do what it asks, then try again.',
+      ],
+    ] as const)
+      try {
+        up5.fail[at] = { status: 403, method: 'POST', body: { error } }
+        const p = await c5.ok('posts.save', { channels: ['threads'], text: 'Hi', action: 'now' })
+        expect((await settled(p.id)).targets[0].error).toEndWith(said)
+      } finally {
+        delete up5.fail[at]
+      }
   })
 
   test('a post that may be out, on an account signed out meanwhile, says so and asks to reconnect', async () => {
@@ -920,11 +933,14 @@ describe('a platform that answers oddly', () => {
       status: 400,
       method: 'GET',
       times: 9,
-      body: { error: { message: 'Session expired', type: 'OAuthException', code: 190 } },
+      body: {
+        error: { message: 'Checkpoint', type: 'OAuthException', code: 190, error_subcode: 459 },
+      },
     }
     try {
       const p = await c5.ok('posts.save', { channels: ['facebook'], text: 'Out?', action: 'now' })
       const { error } = (await settled(p.id)).targets[0]
+      expect(error).toContain('Meta asks something of you first: sign in at facebook.com')
       expect(error).toContain('Reconnect Facebook')
       expect(error).toContain('Not sure Facebook got the post')
       expect(up5.fail[read].times).toBe(8) // not asked again
