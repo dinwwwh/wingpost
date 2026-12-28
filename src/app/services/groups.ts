@@ -5,6 +5,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { andList } from '../../core/words'
 import { channelGroups, channels as channelTable, groupChannels } from '../schema'
 import * as channels from './channels'
 import { oneLine } from './settings'
@@ -56,7 +57,7 @@ export const saveInput = z.object({
   channels: z.array(z.string()).max(100, 'A group holds at most 100 channels.').optional(),
 })
 
-const names = (inst: Instance, ids: string[]) => channels.namesOf(inst, ids).join(', ')
+const names = (inst: Instance, ids: string[]) => andList(channels.namesOf(inst, ids))
 
 /** Creates a group, or renames it and sets its channels. */
 export function save(inst: Instance, actor: Actor, input: z.infer<typeof saveInput>): Group {

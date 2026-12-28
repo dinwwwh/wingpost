@@ -284,7 +284,7 @@ describe('new articles from a blog', () => {
     const last = (await posts()).find((p) => p.text.endsWith('/4'))
     expect(last).toMatchObject({ status: 'scheduled', channels: ['x'] })
     const said = await c.ok('audit.list', { action: 'settings.*' })
-    expect(said[0].summary).toBe('New articles from Ana’s notes go to the queue for X, Bluesky')
+    expect(said[0].summary).toBe('New articles from Ana’s notes go to the queue for X and Bluesky')
     // One added before articles could go out right away was saved in other words.
     const db = serverDb(s)
     db.run(`UPDATE settings SET value = replace(value, '"become":"queue"', '"queue":true')`)

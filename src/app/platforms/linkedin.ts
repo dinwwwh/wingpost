@@ -263,7 +263,6 @@ async function uploadVideo(
     { finalizeUploadRequest: { video, uploadToken: uploadToken ?? '', uploadedPartIds: parts } },
     'LinkedIn upload',
   )
-<<<<<<< Updated upstream
   return ready(
     ctx,
     'videos',
@@ -271,21 +270,6 @@ async function uploadVideo(
     (why) =>
       `LinkedIn could not process ${m.name}${why ? `: ${why}` : '. Save it again as MP4 (H.264) and replace it.'}`,
   )
-=======
-  for (let n = 0; n < POLLS_10_MIN; n++) {
-    const v = (
-      await api(ctx, `/rest/videos/${encodeURIComponent(video)}`, undefined, 'LinkedIn upload')
-    ).body
-    if (v.status === 'AVAILABLE') return video
-    if (v.status === 'PROCESSING_FAILED')
-      throw new ApiError(
-        `LinkedIn could not process ${m.name}${v.processingFailureReason ? `: ${v.processingFailureReason}` : '. Save it again as MP4 (H.264) and replace it.'}`,
-        400,
-      )
-    await pollWait(n)
-  }
-  throw new Error(`LinkedIn is still processing ${m.name}. Try again later.`)
->>>>>>> Stashed changes
 }
 
 /**

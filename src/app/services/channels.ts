@@ -7,6 +7,7 @@ import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { settings as settingsTable } from '../../core/schema'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
+import { andList } from '../../core/words'
 import {
   type Account,
   ApiError,
@@ -1278,9 +1279,7 @@ export async function finishOAuth(
     actor,
     'channel.connect',
     `Connected ${nameOf(inst, r.id)} as ${account.name}` +
-      (also.length
-        ? `. The same sign-in now serves ${new Intl.ListFormat('en').format(also)}`
-        : ''),
+      (also.length ? `. The same sign-in now serves ${andList(also)}` : ''),
     r.id,
   )
   return describe(inst, r.id)

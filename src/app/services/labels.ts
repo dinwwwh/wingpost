@@ -4,6 +4,7 @@ import { eq, inArray, ne, type SQL, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
+import { andList } from '../../core/words'
 import { labelsIn, MAX_LABELS, sameLabel } from '../labels'
 import { channels, posts } from '../schema'
 import { slotLabel } from '../time'
@@ -58,7 +59,7 @@ export function change(
       }
     }
   })
-  const list = (all: string[]) => all.map((l) => `“${l}”`).join(', ')
+  const list = (all: string[]) => andList(all.map((l) => `“${l}”`))
   if (done)
     inst.audit.add(
       actor,

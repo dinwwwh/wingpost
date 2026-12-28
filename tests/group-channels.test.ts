@@ -53,7 +53,7 @@ describe('channel groups', () => {
     const log = (await c.ok<any[]>('audit.list', { q: 'group' })).map((e) => e.summary)
     expect(log).toEqual([
       'Renamed the group Clients to Clients A. Set the group Clients A to Bluesky',
-      'Made the group Clients: X, Facebook',
+      'Made the group Clients: X and Facebook',
     ])
 
     await c.ok('groups.remove', { id: g.id })
@@ -235,7 +235,7 @@ describe('group names', () => {
     try {
       expect(g.name).toBe('Corner shop')
       const said = (await c.ok<any[]>('audit.list', { q: 'made the group' }))[0].summary
-      expect(said).toBe('Made the group Corner shop: X, Facebook')
+      expect(said).toBe('Made the group Corner shop: X and Facebook')
     } finally {
       await c.ok('groups.remove', { id: g.id })
     }

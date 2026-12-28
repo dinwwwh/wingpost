@@ -76,7 +76,7 @@ describe('connecting a channel', () => {
     expect(ch.status).toBe('ready')
     // Activity names the fields as the form does, never their values.
     const keysLine = (await c.ok<any[]>('audit.list', { action: 'channel.keys' }))[0].summary
-    expect(keysLine).toMatch(/^Changed .+ keys: Handle, App password$/)
+    expect(keysLine).toMatch(/^Changed .+ keys: Handle and App password$/)
     const bad = await c.ok('channels.test', { id: 'bluesky' })
     expect(bad.ok).toBe(false)
     expect(bad.error).toContain('rejected')
@@ -148,13 +148,13 @@ describe('connecting a channel', () => {
     const line = async () =>
       (await c.ok<any[]>('audit.list', { action: 'channel.keys' }))[0].summary as string
     expect(await line()).toEndWith(
-      'keys: Server (only if not on bsky.social), App password (removed)',
+      'keys: Server (only if not on bsky.social) and App password (removed)',
     )
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(false)
     expect(JSON.stringify(up.seen)).not.toContain(BSKY_SECRET)
     await c.ok('channels.saveKeys', { id: 'bluesky', keys: { pds: '', appPassword: BSKY_SECRET } })
     expect(await line()).toEndWith(
-      'keys: App password, Server (only if not on bsky.social) (cleared)',
+      'keys: App password and Server (only if not on bsky.social) (cleared)',
     )
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
     // The form sends every field: nothing changed, so nothing is logged.

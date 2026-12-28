@@ -1,6 +1,7 @@
 // Whether a post can go out on its channels as it is, and if not, why.
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
+import { andList } from '../../core/words'
 import { BACKGROUND_MAX } from '../backgrounds'
 import { fromChannel } from '../from-channel'
 import { platform } from '../platforms'
@@ -120,7 +121,7 @@ function together(found: string[]): string[] {
     alike.set(key, joins ? names.add(name) : names)
   }
   return [...alike].map(([key, set]) => {
-    const names = new Intl.ListFormat('en').format(set)
+    const names = andList(set)
     if (set.size < 2) return key.replace(MARK, () => names)
     const [before, after] = key.split(MARK)
     const many = after.replace(VERB, (_, link, verb) => link + VERBS[verb])
@@ -182,7 +183,7 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
       })
       if (without.length)
         out.push(
-          `A poll on ${new Intl.ListFormat('en').format(without)} takes no photos or video. Take them off, or turn off the poll.`,
+          `A poll on ${andList(without)} takes no photos or video. Take them off, or turn off the poll.`,
         )
     }
     if (poll.options.length < 2) out.push('A poll needs at least two answers.')
@@ -261,7 +262,7 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     const unticked = status === 'need' ? [] : channels.notGranted(inst, r)
     if (unticked.length)
       out.push(
-        `${name} was not given ${unticked.join(', ')}. Connect it again and allow every permission it asks for.`,
+        `${name} was not given ${andList(unticked)}. Connect it again and allow every permission it asks for.`,
       )
     if (input.story && !p.story) {
       out.push(`${name} has no stories. Take it off, or send this as a normal post.`)
@@ -331,7 +332,7 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     !input.channels.some((id) => platform(channels.row(inst, id).platform).firstComment)
   )
     out.push(
-      `${new Intl.ListFormat('en').format(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
+      `${andList(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
     )
   // Known now, not once the post is out and its story fails.
   if (!input.story && input.storyToo) {

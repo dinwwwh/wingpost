@@ -2346,7 +2346,9 @@ describe('publishing a post', () => {
     // Activity names only X, where it failed and was tried again: Bluesky had it already.
     const log = (await c.ok<any[]>('audit.list', { q: 'Flaky' })).map((e) => e.summary)
     expect(log).toContain('Retried “Flaky” on X')
-    expect(log.some((e) => e.startsWith('Could not publish “Flaky” on X.'))).toBe(true)
+    expect(log).toContain(
+      'Could not publish “Flaky” on X. It is out on Bluesky. X post failed (503): Service Unavailable.',
+    )
   })
 
   test('a failed post dragged to a later time goes out then', async () => {

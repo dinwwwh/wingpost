@@ -2,6 +2,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
+import { andList } from '../../core/words'
 import { posts, postTargets } from '../schema'
 import { called } from './audit'
 import * as channels from './channels'
@@ -96,9 +97,7 @@ export async function lookAgain(inst: Instance, { postId, since, n }: Look) {
   await notify(inst, {
     title: none.length ? 'A post never went out' : 'A post is out after all',
     body: [
-      ...(found.length
-        ? [`${called(inst, post)} is on ${new Intl.ListFormat('en').format(found.map(name))}.`]
-        : []),
+      ...(found.length ? [`${called(inst, post)} is on ${andList(found.map(name))}.`] : []),
       ...never.values(),
     ].join(' '),
     url: inst.url(`?post=${postId}`),

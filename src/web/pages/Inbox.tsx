@@ -1,11 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { andList } from '../../core/words'
 import { useApp, useRoute } from '../ctx'
 import {
   accountName,
   ago,
-  andList,
   api,
   byReason,
   initial,

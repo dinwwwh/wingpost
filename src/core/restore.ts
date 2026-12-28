@@ -631,7 +631,7 @@ export function rollback(
   const before = waiting(dataDir)
   const kept = before ? before.access : keepCopy(dataDir, 'pre-rollback', Date.now())
   const note: RestoreNote = {
-    name: `the database from before the upgrade (${copiedAt.toISOString()})`,
+    name: `the database from before the upgrade (${copiedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC)`,
     access: kept && basename(kept),
   }
   writeFileSync(join(dir, NOTE), JSON.stringify(note))

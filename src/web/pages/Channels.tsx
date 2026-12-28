@@ -4,8 +4,9 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
+import { andList } from '../../core/words'
 import { useApp, useRoute } from '../ctx'
-import { andList, api, betterUrl, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
+import { api, betterUrl, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
   ConfirmButton,

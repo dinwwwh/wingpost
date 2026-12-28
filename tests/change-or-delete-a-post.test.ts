@@ -1066,7 +1066,10 @@ describe('deleting a published post', () => {
       })
       expect(stuck.targets.find((t: any) => t.channelId === 'bluesky').takedown).toBe('done')
       const [log] = await c.ok<any[]>('audit.list', { action: 'post.takedown.failed' })
-      expect(log.summary).toContain(`. Instagram does not let Wingpost delete posts.`)
+      // Only where it is still up: Bluesky took it down.
+      expect(log.summary).toStartWith(
+        'Could not take down the post “On Instagram” on Instagram. Instagram does not let Wingpost delete posts.',
+      )
       expect(log.summary).toContain(ig.remoteUrl)
       // Nothing to try again; once deleted there by hand, it is deleted here too.
       expect((await c.call('posts.remove', { id: p.id })).error?.message).toBe(
