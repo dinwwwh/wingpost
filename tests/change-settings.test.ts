@@ -988,6 +988,7 @@ describe('settings saved from a page left open', () => {
     try {
       await c.ok('backup.saveStorage', { ...storage, secretAccessKey: 's3-secret-value' })
       const page = await open('settings/backup')
+      await page.locator('summary', { hasText: 'Setup' }).click()
       await see(page.getByLabel('Folder'))
       // Meanwhile, on another device, backups move to another folder.
       await c.ok('backup.saveStorage', { ...storage, prefix: 'new/' })
@@ -1209,6 +1210,11 @@ describe('the Backups screen', () => {
 
   test('a screen reader hears the Test connection result, and which backup each Restore restores', async () => {
     const page = await open()
+    // Set up already, so its backups come first and its keys are folded away.
+    const setup = page.locator('summary', { hasText: 'Setup' })
+    await see(setup)
+    await gone(page.getByRole('button', { name: 'Test connection' }))
+    await setup.click()
     const card = page.locator('.card', { hasText: 'Backup storage' })
     await page.getByRole('button', { name: 'Test connection' }).click()
     await see(card.getByRole('status'), 'Connected.')
@@ -1217,8 +1223,27 @@ describe('the Backups screen', () => {
     await page.close()
   })
 
+  test('the storage keys are folded away while backups work, and in sight when one fails', async () => {
+    const page = await open()
+    const test = page.getByRole('button', { name: 'Test connection' })
+    await see(page.getByRole('button', { name: 'Back up now' }))
+    expect(await test.isVisible()).toBe(false)
+    s3.state.refuse = ['InvalidAccessKeyId', 'No such key']
+    await page.getByRole('button', { name: 'Back up now' }).click()
+    await see(test)
+    // Folded away again the next time the page opens.
+    s3.state.refuse = null
+    await page.getByRole('button', { name: 'Back up now' }).click()
+    await see(page.getByText('Connected'))
+    await page.reload()
+    await see(page.getByRole('button', { name: 'Back up now' }))
+    expect(await test.isVisible()).toBe(false)
+    await page.close()
+  })
+
   test('Replace pressed with the keyboard puts the cursor in the new field', async () => {
     const page = await open()
+    await page.locator('summary', { hasText: 'Setup' }).press('Enter')
     await page.getByRole('button', { name: 'Replace Secret access key' }).press('Enter')
     await see(page.getByLabel('Secret access key'))
     expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-labelledby'))).toBe(
@@ -1481,6 +1506,7 @@ describe('what each control in Settings saves', () => {
       const { schedule } = await c.ok('backup.state')
       return schedule.keep === 30 && schedule.every === 6
     })
+    await page.locator('summary', { hasText: 'Setup' }).click()
     await page.getByRole('button', { name: 'Remove the backup password' }).click()
     // It cannot be read or put back: one press alone does nothing.
     await page.getByRole('button', { name: 'Click again to remove' }).click({ delay: 500 })
