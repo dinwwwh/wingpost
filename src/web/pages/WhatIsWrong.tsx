@@ -38,6 +38,8 @@ export function WhatIsWrong({
     still: string[]
     most: number
     seconds: number | null
+    length: number
+    parts: number
   }[]
   story: boolean
   carousel: boolean

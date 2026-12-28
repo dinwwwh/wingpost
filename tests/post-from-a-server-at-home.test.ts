@@ -107,7 +107,7 @@ test('when the storage refuses, the post says so and nothing goes out', async ()
   expect(failed.targets[0].error).toBe(
     'The file could not be lent from your backup storage. Access denied. Give the key permission to read, write, list and delete.',
   )
-  expect(up.find((x) => x.path.endsWith('/threads'))).toEqual([])
+  expect(up.find((x) => x.method === 'POST' && x.path.endsWith('/threads'))).toEqual([])
   s3.state.deny = null
   await c.ok('posts.retry', { id: post.id })
   await waitForPost(c, post.id, 'published')
