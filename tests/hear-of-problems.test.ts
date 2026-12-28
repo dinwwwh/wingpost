@@ -1,4 +1,4 @@
-// Problems sent to ntfy, Discord or Slack, also from a server without https.
+// Problems sent to another app (ntfy, Discord, Gotify), also from a server without https.
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
@@ -75,8 +75,8 @@ describe('problems sent to a chat', () => {
     await see(box)
     const log = await c.ok('audit.list', { action: 'settings.notifications', limit: 2 })
     expect(log.map((x: any) => x.summary)).toEqual([
-      'Removed the ntfy, Discord or Slack address for notifications',
-      'Set an ntfy, Discord or Slack address to send notifications to',
+      'Removed the address notifications were sent to',
+      'Set an address to send notifications to',
     ])
     up.clear()
     await failAPost('Nobody hears')
@@ -127,6 +127,33 @@ describe('problems sent to a chat', () => {
     expect(sentTo('/api/webhooks/111/dc-secret')).toHaveLength(2)
   })
 
+  test('Gotify, Apprise and Mattermost get it their own way too', async () => {
+    const heard = async (url: string) => {
+      await c.ok('push.saveHook', { url })
+      const id = await failAPost('Hello @channel')
+      const path = new URL(url).pathname
+      const [, got] = await until(async () => {
+        const x = sentTo(path)
+        return x.length > 1 && x
+      })
+      return { got, link: `${s.base}?post=${id}` }
+    }
+    const gotify = await heard('https://gotify.push.example/message?token=g')
+    expect(gotify.got).toEqual({
+      title: 'A post failed',
+      message: expect.stringMatching(/^[^\n]+\n/),
+      priority: 5,
+    })
+    expect(gotify.got.message).toEndWith(gotify.link)
+    const apprise = await heard('https://apprise.push.example/notify/me')
+    expect(apprise.got).toEqual({ title: 'A post failed', body: expect.any(String) })
+    expect(apprise.got.body).toEndWith(apprise.link)
+    const mattermost = await heard('https://chat.push.example/hooks/abc')
+    expect(mattermost.got).toEqual({ text: expect.stringMatching(/^A post failed\n/) })
+    // Words of a post never call everyone.
+    expect(mattermost.got.text).not.toContain('@channel')
+  })
+
   test('it can also get each published post, with its links', async () => {
     await c.ok('push.saveHook', { url: 'https://ntfy.push.example/out' })
     const page = track(await browser.newPage())
@@ -154,7 +181,7 @@ describe('problems sent to a chat', () => {
       ].join('\n'),
     )
     expect((await c.ok<any[]>('audit.list')).map((x) => x.summary)).toContain(
-      'Set what the ntfy, Discord or Slack address hears to “Everything, also each published post”',
+      'Set what the address for notifications gets to “Everything, also each published post”',
     )
     await page.close()
   })

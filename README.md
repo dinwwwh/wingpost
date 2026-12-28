@@ -134,7 +134,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 ## When something goes wrong
 
 - A channel that fails holds up no other. Trouble that passes, such as a platform that is down or a rate limit, is tried again by itself.
-- For anything else, the post says why and what to do, and your phone tells you (or ntfy, Discord or Slack).
+- For anything else, the post says why and what to do, and your phone tells you (or an app such as ntfy, Gotify or Discord).
 - The posts of the next day are checked every hour. One that will not go out, because an account was turned off or now takes less, says so before it is due, and your phone tells you.
 - Nothing goes out twice on a guess. When a platform never answers, Wingpost looks for the post there. Where it cannot tell, it asks you.
 - If the server was off, posts up to a day late go out when it is back. Later ones wait for you, and reposts that late are left out.
@@ -194,7 +194,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 
 - **Facebook, Instagram and Threads** sign in only over https (`localhost` aside).
 - **Instagram and Threads** download your photos and videos from Wingpost, so it must be reachable from the internet. Wingpost refuses such a post when its address is clearly private, but it cannot see a firewall.
-- **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Discord or Slack in Settings › General. There you also pick what each tells you: only what goes wrong, replies and how your week went too, or also each published post, with its links.
+- **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Gotify, Apprise, Discord, Slack, Mattermost or Rocket.Chat in Settings › General. There you also pick what each tells you: only what goes wrong, replies and how your week went too, or also each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
 - **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/assets/` and `/api/rpc/posts/shared`, and for your calendar app, `/calendar/`.
