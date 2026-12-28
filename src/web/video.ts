@@ -1,4 +1,5 @@
 import type * as Mediabunny from 'mediabunny'
+import { GifReader } from 'omggif'
 
 import { dependencies } from '../../package.json'
 import { COPY_SIDE } from '../app/platforms/types'
@@ -160,6 +161,60 @@ export async function mkvAsMp4(f: File, signal: AbortSignal): Promise<Blob> {
 /** Instagram takes no shorter video. */
 const SHORTEST = 3
 
+/** The pictures of a GIF or a WebP that moves, for browsers that read them. */
+async function framesOf(picture: Blob) {
+  const file = new ImageDecoder({ data: await picture.arrayBuffer(), type: picture.type })
+  await Promise.all([file.completed, file.tracks.ready])
+  const { image } = await file.decode()
+  const [width, height] = [image.displayWidth, image.displayHeight]
+  image.close()
+  return {
+    width,
+    height,
+    count: file.tracks.selectedTrack!.frameCount,
+    /** Draws picture `i`, and says how many seconds it shows. */
+    async draw(i: number, on: OffscreenCanvasRenderingContext2D) {
+      const { image } = await file.decode({ frameIndex: i })
+      on.drawImage(image, 0, 0, on.canvas.width, on.canvas.height)
+      image.close()
+      return (image.duration ?? 0) / 1_000_000
+    },
+    close: () => file.close(),
+  }
+}
+
+/** The same of a GIF, for Safari before 27.3. Each picture only says what changes. */
+async function framesOfGif(picture: Blob): ReturnType<typeof framesOf> {
+  const gif = new GifReader(new Uint8Array(await picture.arrayBuffer()))
+  const { width, height } = gif
+  const seen = new ImageData(width, height)
+  const canvas = new OffscreenCanvas(width, height)
+  // What the picture before leaves behind.
+  let after = () => {}
+  return {
+    width,
+    height,
+    count: gif.numFrames(),
+    async draw(i, on) {
+      after()
+      if (!i) seen.data.fill(0)
+      const { x, y, width: w, height: h, disposal, delay } = gif.frameInfo(i)
+      const before = disposal === 3 ? seen.data.slice() : undefined
+      after = () => {
+        if (before) seen.data.set(before)
+        if (disposal === 2)
+          for (let row = y; row < y + h; row++)
+            seen.data.fill(0, 4 * (row * width + x), 4 * (row * width + x + w))
+      }
+      gif.decodeAndBlitFrameRGBA(i, seen.data)
+      canvas.getContext('2d')!.putImageData(seen, 0, 0)
+      on.drawImage(canvas, 0, 0, on.canvas.width, on.canvas.height)
+      return delay / 100
+    },
+    close() {},
+  }
+}
+
 /** A GIF or a WebP that moves as MP4 (H.264), played as often as it takes to be long enough. */
 export async function movingAsVideo(
   picture: Blob,
@@ -167,16 +222,12 @@ export async function movingAsVideo(
   done = (_part: number) => {},
 ): Promise<Blob> {
   const mb = await mediabunny()
-  const gif = new ImageDecoder({ data: await picture.arrayBuffer(), type: picture.type })
+  const frames = await ('ImageDecoder' in window ? framesOf : framesOfGif)(picture)
   try {
-    await Promise.all([gif.completed, gif.tracks.ready])
-    const frames = gif.tracks.selectedTrack!.frameCount
-    const first = (await gif.decode()).image
-    const small = Math.min(1, COPY_SIDE / Math.max(first.displayWidth, first.displayHeight))
+    const small = Math.min(1, COPY_SIDE / Math.max(frames.width, frames.height))
     // H.264 takes even sizes only.
     const even = (n: number) => Math.max(1, Math.round((n * small) / 2)) * 2
-    const canvas = new OffscreenCanvas(even(first.displayWidth), even(first.displayHeight))
-    first.close()
+    const canvas = new OffscreenCanvas(even(frames.width), even(frames.height))
     const on = canvas.getContext('2d')!
     const target = new mb.BufferTarget()
     const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target })
@@ -188,25 +239,23 @@ export async function movingAsVideo(
     await output.start()
     let at = 0
     do {
-      for (let i = 0; i < frames; i++) {
+      for (let i = 0; i < frames.count; i++) {
         signal.throwIfAborted()
-        const { image } = await gif.decode({ frameIndex: i })
         // A video has no see-through parts.
         on.fillStyle = '#fff'
         on.fillRect(0, 0, canvas.width, canvas.height)
-        on.drawImage(image, 0, 0, canvas.width, canvas.height)
+        const said = await frames.draw(i, on)
         // As browsers do with one that says to hurry.
-        const seconds = (image.duration ?? 0) > 10_000 ? image.duration! / 1_000_000 : 0.1
-        image.close()
+        const seconds = said > 0.01 ? said : 0.1
         await film.add(at, seconds)
         at += seconds
-        done((i + 1) / frames)
+        done((i + 1) / frames.count)
       }
     } while (at < SHORTEST)
     await output.finalize()
     return new Blob([target.buffer!])
   } finally {
-    gif.close()
+    frames.close()
   }
 }
 

@@ -359,7 +359,12 @@ describe('the app on any screen', () => {
     try {
       const c = await signIn(s)
       await c.ok('settings.finishSetup')
-      const p = await c.ok('posts.save', { channels: [], text: 'From long ago', action: 'draft' })
+      const p = await c.ok('posts.save', {
+        channels: [],
+        text: 'From long ago',
+        media: [await uploadPng(c, 'old.png')],
+        action: 'draft',
+      })
       await login(page, 'full', 'Old iPhone')
       for (const [path, shows] of [
         ['calendar', '.cal-agenda'],
@@ -377,6 +382,11 @@ describe('the app on any screen', () => {
       await page.goto(`${s.base}calendar?d=2030-06-16&post=${p.id}`)
       await see(page.getByRole('dialog'), 'From long ago')
       expect(new URL(page.url()).search).toBe('?d=2030-06-16')
+      // A note shows above the open post, not under it.
+      const photo = page.getByRole('button', { name: 'Remove old.png' })
+      await photo.click()
+      await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+      await see(photo)
       expect(wrong).toEqual([])
     } finally {
       await page.close()

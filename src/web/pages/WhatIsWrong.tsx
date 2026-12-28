@@ -116,8 +116,7 @@ export function WhatIsWrong({
         copies.map((c) => {
           const m = media.find((m) => m.id === c.id)
           return (
-            m &&
-            (m.kind === 'video' || 'ImageDecoder' in window) && (
+            m && (
               <SmallerCopy
                 key={`${c.id} ${!!c.seconds}`}
                 m={m}

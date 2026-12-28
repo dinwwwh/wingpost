@@ -366,6 +366,8 @@ describe('in the composer', () => {
       action: 'draft',
     })
     const page = track(await browser.newPage())
+    // As in Safari before 27.3, which cannot take a GIF apart by itself.
+    await page.addInitScript(() => delete (window as any).ImageDecoder)
     await login(page, 'full', 'Studio')
     await page.goto(`${s.base}?post=${p.id}`)
     const dialog = page.locator('.cm')
