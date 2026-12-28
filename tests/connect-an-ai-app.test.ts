@@ -9,6 +9,7 @@ import {
   StreamableHTTPClientTransport,
   UnauthorizedError,
 } from '@modelcontextprotocol/client'
+import { devices } from 'playwright'
 
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
@@ -112,6 +113,25 @@ describe('connecting Claude by the address alone', () => {
     await row.getByRole('button', { name: 'Click again to revoke' }).click({ delay: 500 })
     await see(page.locator('.empty'), 'No tokens yet.')
     expect(await client.listTools().catch((e) => e)).toBeInstanceOf(Error)
+    await context.close()
+  })
+
+  test('an app with an address of its own, as Cursor has, is opened again once you allow it', async () => {
+    const context = await browser.newContext(devices['iPhone 15'])
+    const page = track(await context.newPage())
+    await login(page, 'full', 'Phone with Cursor')
+    const cursor = app('Cursor', 'cursor://anysphere.cursor-mcp/oauth/callback')
+    await page.goto(await cursor.start())
+    await see(
+      page.locator('main'),
+      'Allow it only if you just asked for this in an app on this device',
+    )
+    await page.getByRole('button', { name: 'Allow' }).tap()
+    await see(page.getByRole('heading', { name: 'Go back to Cursor' }))
+    await shot(page, 'connect-cursor')
+    const open = page.getByRole('link', { name: 'Open Cursor' })
+    const client = await cursor.finish((await open.getAttribute('href'))!)
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain('create_draft')
     await context.close()
   })
 
@@ -299,7 +319,7 @@ describe('what an app is given', () => {
     expect((await swap(s.base, code)).status).toBe(400)
   })
 
-  test('an app may only go back to an https address, or to this computer on any port', async () => {
+  test('an app may only go back to an https address, or to an app on this device', async () => {
     const register = async (...redirect_uris: unknown[]) =>
       (
         await fetch(new URL('oauth/register', s.base), {
@@ -308,7 +328,22 @@ describe('what an app is given', () => {
         })
       ).status
     expect(await register('http://claude.ai/cb')).toBe(400)
-    expect(await register('javascript:alert(1)')).toBe(400)
+    for (const bad of [
+      'javascript:alert(1)',
+      'java\nscript://x/%0aalert(1)',
+      ' JavaScript:alert(1)',
+      'data:text/html,hi',
+      'file:///etc/passwd',
+      'no address',
+    ])
+      expect(await register(bad)).toBe(400)
+    // As Cursor sends them.
+    expect(
+      await register(
+        'cursor://anysphere.cursor-mcp/oauth/callback',
+        'http://localhost:8787/callback',
+      ),
+    ).toBe(201)
     expect(await register(7)).toBe(400)
     expect(await register()).toBe(400)
     expect(await register('http://localhost:3118/callback')).toBe(201)
