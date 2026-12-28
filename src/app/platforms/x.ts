@@ -412,6 +412,7 @@ export const x: Platform = {
     maxSide: 8192,
     maxGifBytes: 15_000_000,
     videoTypes: ['video/mp4', 'video/quicktime'],
+    noHevc: true,
     // 125 minutes on a paid account (see test).
     maxVideoSeconds: 1200,
   },

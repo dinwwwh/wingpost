@@ -5,7 +5,7 @@ import { maxPixels, shrinks, tooLarge } from './media'
 
 type File = Pick<
   typeof media.$inferSelect,
-  'name' | 'kind' | 'mime' | 'size' | 'alt' | 'width' | 'height' | 'seconds' | 'seeThrough'
+  'name' | 'kind' | 'mime' | 'size' | 'alt' | 'width' | 'height' | 'seconds' | 'seeThrough' | 'hevc'
 >
 
 /** 10_000_000 -> 10, in MB with at most one decimal. */
@@ -105,6 +105,10 @@ export function fileProblems(
     if (copy && m.seeThrough && asJpeg)
       out.push(
         `${m.name} ${SEE_THROUGH}, which would show black on ${name}. Save it with a background first.`,
+      )
+    if (m.hevc && takes.noHevc)
+      out.push(
+        `${m.name} is in HEVC, as iPhones and Macs film, which ${name} does not take. Save it again as MP4 (H.264).`,
       )
     const alt = letters(m.alt ?? '')
     const sendsAlt = m.kind === 'image' || takes.videoAlt !== false

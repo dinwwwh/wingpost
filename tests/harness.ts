@@ -627,11 +627,11 @@ export const uploadMp4 = (c: Client) => upload(c, mp4(0), 'clip.mp4')
  * A small MP4 that says it is `seconds` long, with its header (moov) after the video data, as many
  * cameras write it, and that data in a box with a 64-bit size. With `size`, a sound track and then
  * a picture track of that size (`turned`: stored sideways, as phones film upright video). `bytes`:
- * how big the file is.
+ * how big the file is. `format`: how the picture is written ('hvc1' for HEVC).
  */
 export function mp4(
   seconds: number,
-  size?: { width: number; height: number; turned?: boolean },
+  size?: { width: number; height: number; turned?: boolean; format?: string },
   bytes = 0,
 ) {
   const box = (type: string, ...parts: Uint8Array[]) => {
@@ -645,7 +645,7 @@ export function mp4(
   mvhd.writeUInt32BE(600, 12)
   mvhd.writeUInt32BE(Math.round(seconds * 600), 16)
   // A track header (version 0): its matrix at 40, then width and height at 76 and 80 (16.16).
-  const track = (w: number, h: number, turned = false) => {
+  const track = (w: number, h: number, turned = false, format = 'avc1') => {
     const tkhd = Buffer.alloc(84)
     tkhd.writeInt32BE(turned ? 0 : 0x10000, 40)
     tkhd.writeInt32BE(turned ? 0x10000 : 0, 44)
@@ -653,9 +653,11 @@ export function mp4(
     tkhd.writeInt32BE(turned ? 0 : 0x10000, 56)
     tkhd.writeUInt32BE(w * 65536, 76)
     tkhd.writeUInt32BE(h * 65536, 80)
-    return box('trak', box('tkhd', tkhd))
+    const stsd = box('stsd', Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), box(format, Buffer.alloc(78)))
+    const mdia = box('mdia', box('minf', box('stbl', stsd)))
+    return box('trak', box('tkhd', tkhd), mdia)
   }
-  const tracks = size ? [track(0, 0), track(size.width, size.height, size.turned)] : []
+  const tracks = size ? [track(0, 0), track(size.width, size.height, size.turned, size.format)] : []
   const ftyp = box('ftyp', Buffer.from('isom\0\0\0\0'))
   const moov = box('moov', box('mvhd', mvhd), ...tracks)
   const mdat = Buffer.alloc(bytes ? bytes - ftyp.length - moov.length : 1016)

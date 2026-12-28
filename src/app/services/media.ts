@@ -409,6 +409,7 @@ export async function upload(
         height: dims?.height ?? video?.height ?? null,
         seconds: video?.seconds ?? null,
         seeThrough: see,
+        hevc: !!video?.hevc,
         // A crop loses what the file said of itself.
         ai: (await saysAi(dest)) || (!!of && get(inst, of).ai),
         alt,
@@ -508,14 +509,14 @@ export function dropOrphans(inst: Instance) {
  * once, at the first start after the upgrade, so their posts get the same checks as new ones.
  */
 export async function measureOld(inst: Instance) {
-  // Bumped when a new measure is added (video sizes: 2).
-  if (inst.settings.get('mediaMeasured', 0) >= 2) return
+  // Bumped when a new measure is added (video sizes: 2, HEVC: 3).
+  if (inst.settings.get('mediaMeasured', 0) >= 3) return
   const rows = inst.db
     .select()
     .from(media)
     .where(
       or(
-        and(eq(media.kind, 'video'), or(isNull(media.seconds), isNull(media.width))),
+        eq(media.kind, 'video'),
         and(inArray(media.mime, ['image/png', 'image/webp']), eq(media.seeThrough, false)),
       ),
     )
@@ -525,18 +526,19 @@ export async function measureOld(inst: Instance) {
     const set =
       m.kind === 'video'
         ? await videoInfo(path)
-            .then(({ seconds, width, height }) => ({ seconds, width, height }))
+            .then(({ seconds, width, height, hevc }) => ({ seconds, width, height, hevc }))
             .catch(() => ({ seconds: null }))
         : { seeThrough: await oneAtATime(() => seeThrough(path)).catch(() => false) }
     inst.db.update(media).set(set).where(eq(media.id, m.id)).run()
   }
-  inst.settings.set('mediaMeasured', 2)
+  inst.settings.set('mediaMeasured', 3)
 }
 
 /**
  * A video's length in seconds (to the millisecond) and its size as shown, from the header of an MP4
  * or MOV (the `mvhd` and track `tkhd` boxes inside `moov`), which may sit at either end of the file.
  * Each is null when it cannot be found (WebM). `cut`: the header or the end of the video is missing.
+ * `hevc`: the picture is in HEVC.
  * Reads only box headers, never the video itself.
  */
 async function videoInfo(path: string) {
@@ -546,6 +548,7 @@ async function videoInfo(path: string) {
     height: null as number | null,
     tracks: 0,
     cut: false,
+    hevc: false,
   }
   const f = Bun.file(path)
   const read = async (at: number, n: number) => {
@@ -603,6 +606,11 @@ async function videoInfo(path: string) {
         if (w && h) {
           const turned = v.getInt32(m) === 0 // a = cos(angle): 0 when turned a quarter
           ;[info.width, info.height] = turned ? [h, w] : [w, h]
+          let box: number[] | null = trak
+          for (const x of ['mdia', 'minf', 'stbl', 'stsd']) box &&= await find(x, box[0], box[1])
+          // How it is written comes first in the last one. The last two are Dolby Vision's.
+          const first = box && (await read(box[0] + 12, 4)).b
+          if (first) info.hevc = /^(hvc1|hev1|dvh1|dvhe)$/.test(String.fromCharCode(...first))
           break
         }
       }

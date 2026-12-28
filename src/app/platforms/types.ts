@@ -297,6 +297,8 @@ export type Media = {
   maxVideoSeconds?: number
   /** How an account comes to take longer videos, said with one that is too long. */
   longVideos?: string
+  /** Takes no video in HEVC, as iPhones and Macs film (X). */
+  noHevc?: true
   /** The shortest video, in seconds (Instagram: 3). */
   minVideoSeconds?: number
   /** The longest video in a post with other files (an Instagram carousel: 60 s). */

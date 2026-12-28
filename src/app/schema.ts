@@ -223,6 +223,8 @@ export const media = sqliteTable(
     ai: integer({ mode: 'boolean' }).notNull().default(false),
     /** A PNG or WebP with see-through parts, which a JPEG copy turns black. */
     seeThrough: integer({ mode: 'boolean' }).notNull().default(false),
+    /** A video in HEVC, as iPhones and Macs film. */
+    hevc: integer({ mode: 'boolean' }).notNull().default(false),
     alt: text().notNull().default(''),
     fileKey: text().notNull(),
     createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
