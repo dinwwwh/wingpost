@@ -25,13 +25,32 @@ export async function readHeic(f: File) {
   const file = new Uint8Array(await f.arrayBuffer())
   const photos = new libheif.HeifDecoder().decode(file)
   const photo = photos.find((p) => p.is_primary()) ?? photos[0]
-  // An iPhone keeps the wider colours of its screen, and names them in the file (some as UTF-16).
-  const wide = new TextDecoder('latin1').decode(file).replaceAll('\0', '').includes('Display P3')
-  const picture = new ImageData(photo.get_width(), photo.get_height(), {
-    colorSpace: wide ? 'display-p3' : 'srgb',
-  })
+  const picture = new ImageData(photo.get_width(), photo.get_height())
   await new Promise<void>((ok, fail) =>
     photo.display(picture, (done) => (done ? ok() : fail(new Error('Damaged')))),
   )
+  // An iPhone keeps the wider colours of its screen, and names them in the file (some as UTF-16).
+  if (new TextDecoder('latin1').decode(file).replaceAll('\0', '').includes('Display P3'))
+    fromP3(picture.data)
   return createImageBitmap(picture)
+}
+
+/** Display P3 as the sRGB of every other photo. Done here, as a canvas in Firefox knows no P3. */
+function fromP3(data: Uint8ClampedArray) {
+  // Both keep a brightness the same way; the colours are mixed as light.
+  const light = Float32Array.from({ length: 256 }, (_, i) =>
+    i > 10 ? ((i / 255 + 0.055) / 1.055) ** 2.4 : i / 255 / 12.92,
+  )
+  const STEPS = 4095
+  const kept = Uint8ClampedArray.from({ length: STEPS + 1 }, (_, i) => {
+    const x = i / STEPS
+    return 255 * (x > 0.0031308 ? 1.055 * x ** (1 / 2.4) - 0.055 : 12.92 * x)
+  })
+  const back = (x: number) => kept[x <= 0 ? 0 : x >= 1 ? STEPS : Math.round(x * STEPS)]
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [light[data[i]], light[data[i + 1]], light[data[i + 2]]]
+    data[i] = back(1.2249 * r - 0.2249 * g)
+    data[i + 1] = back(1.042 * g - 0.042 * r)
+    data[i + 2] = back(1.0982 * b - 0.0196 * r - 0.0786 * g)
+  }
 }
