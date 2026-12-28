@@ -554,6 +554,27 @@ describe('the app on any screen', () => {
     await page.close()
   })
 
+  test('the box you write in grows with a long text, up to half the screen', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    for (const device of [{ viewport: { width: 1280, height: 900 } }, devices['iPhone 13']]) {
+      const page = track(await browser.newPage(device))
+      await login(page, 'full', 'Writes long posts')
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      const box = page.getByLabel('Post text')
+      const tall = async () => (await box.boundingBox())!.height
+      await box.fill('Short')
+      const short = await tall()
+      await box.fill('One more line of a long story.\n'.repeat(80))
+      expect(await tall()).toBeGreaterThan(short + 80)
+      expect(await tall()).toBeLessThan(page.viewportSize()!.height / 2)
+      await box.fill('Short again')
+      expect(await tall()).toBeLessThan(short + 2)
+      await page.close()
+    }
+  })
+
   test('every screen passes an accessibility check, on a computer and on a phone', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
