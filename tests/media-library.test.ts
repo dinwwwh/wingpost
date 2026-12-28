@@ -242,10 +242,12 @@ describe('media library', () => {
       const plain = await upload(c2, photo(40, 40), 'plain.png')
       const clip = await upload(c2, mp4(12.5), 'clip.mp4')
       expect(clip.seconds).toBe(12.5)
+      const size = { width: 1080, height: 1920, format: 'hvc1' }
+      const phone = await upload(c2, mp4(9, size), 'IMG_1.MOV')
       await s2.stop()
       // As uploaded before see-through parts were looked for, and videos measured.
       const db = serverDb(s2)
-      db.query('UPDATE media SET see_through = 0, seconds = NULL').run()
+      db.query('UPDATE media SET see_through = 0, seconds = NULL, hevc = 0').run()
       db.query("DELETE FROM settings WHERE key = 'mediaMeasured'").run()
       db.close()
       const s3 = await startServer({ dataDir: s2.dataDir })
@@ -256,8 +258,14 @@ describe('media library', () => {
         expect(now(logo).seeThrough).toBe(true)
         expect(now(plain).seeThrough).toBe(false)
         expect(now(clip).seconds).toBe(12.5)
+        expect(now(phone).seconds).toBe(9)
+        const after = serverDb(s3)
+        const hevc = after.query('SELECT name FROM media WHERE hevc').all()
+        after.close()
+        expect(hevc).toEqual([{ name: 'IMG_1.MOV' }])
         // The newest first.
         expect(items.map((m: any) => m.name)).toEqual([
+          'IMG_1.MOV',
           'clip.mp4',
           'plain.png',
           'logo.png',
@@ -695,6 +703,18 @@ describe('the Media page says what the limits count', () => {
     )
     for (const ch of ['youtube', 'x']) expect(await check(ch, m.id)).toEqual([])
     await c.ok('media.remove', { id: m.id })
+  })
+
+  test('a video as an iPhone films it is told of at once for X, which does not take it', async () => {
+    const size = { width: 1080, height: 1920, turned: true }
+    const film = await upload(c, mp4(9, { ...size, format: 'hvc1' }), 'IMG_1.MOV')
+    expect(await check('x', film.id)).toEqual([
+      'IMG_1.MOV is in HEVC, as iPhones and Macs film, which X does not take. Save it again as MP4 (H.264).',
+    ])
+    expect(await check('facebook', film.id)).toEqual([])
+    const again = await upload(c, mp4(9, size), 'IMG_1.mp4')
+    expect(await check('x', again.id)).toEqual([])
+    for (const { id } of [film, again]) await c.ok('media.remove', { id })
   })
 
   test("a video's length is rounded up, as the limits count it", async () => {

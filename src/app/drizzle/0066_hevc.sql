@@ -1,0 +1,1 @@
+ALTER TABLE `media` ADD `hevc` integer DEFAULT false NOT NULL;
