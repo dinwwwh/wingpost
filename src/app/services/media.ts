@@ -149,6 +149,10 @@ function sniff(b: Uint8Array): string | null {
   if (ascii(0, 'RIFF') && ascii(8, 'WAVE')) return 'audio/wav'
   // An MP3, with or without a title and a picture before its sound.
   if (ascii(0, 'ID3') || (b[0] === 0xff && [0xfb, 0xf3, 0xf2].includes(b[1]))) return 'audio/mpeg'
+  // A voice message of WhatsApp or Telegram, among others.
+  if (ascii(0, 'OggS')) return 'audio/ogg'
+  if (ascii(0, 'fLaC')) return 'audio/flac'
+  if (b[0] === 0xff && [0xf1, 0xf9].includes(b[1])) return 'audio/aac'
   // Matroska (.mkv, as OBS records) starts the same way; only its WebM kind is taken. Its kind
   // (DocType) sits in the header, within the first 64 bytes.
   if (at(0, 0x1a, 0x45, 0xdf, 0xa3))
@@ -298,7 +302,11 @@ export async function upload(
       )
     if (!mime || !(mime in EXT)) {
       const why = `${fileName}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`
-      throw mime ? refused(why) : new UserError(why)
+      throw mime
+        ? refused(
+            `${why} Convert it first, or add it from your device in Wingpost, which converts it.`,
+          )
+        : new UserError(why)
     }
     // A WebP that moves: it cannot be made smaller or turned into a JPEG, and few channels show it.
     if (

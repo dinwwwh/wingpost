@@ -150,6 +150,8 @@ export async function mkvAsMp4(f: File, signal: AbortSignal): Promise<Blob> {
     signal.throwIfAborted()
     await making.execute().finally(() => signal.removeEventListener('abort', stop))
     return new Blob([target.buffer!])
+  } catch (e) {
+    throw signal.aborted ? e : unread
   } finally {
     input.dispose()
   }
@@ -227,16 +229,21 @@ export async function soundAsVideo(
   const mb = await mediabunny()
   const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(f) })
   try {
-    const track = (await input.canRead()) && (await input.getPrimaryAudioTrack())
+    const track =
+      (await input.canRead()) &&
+      (await input.getPrimaryAudioTrack().catch(() => {
+        throw new Error(`${f.name} is damaged, or not all of it is there. Save it again.`)
+      }))
     // AAC goes in as it is. Not every browser can make it of something else.
     const asIs = track && (await track.getCodec()) === 'aac'
     const unread = new Error(
       `This browser cannot turn ${f.name} into a video. Save it as M4A (AAC) first, or open Wingpost in Safari or Chrome on a Mac or Windows PC.`,
     )
-    if (!track || !(asIs || ((await track.canDecode()) && (await mb.canEncodeAudio('aac')))))
-      throw unread
-    // To draw it, a little of the sound is enough: an hour whole would not fit on a phone.
-    const sound = await new OfflineAudioContext(1, 1, 8000)
+    if (!track || !(asIs || (await mb.canEncodeAudio('aac')))) throw unread
+    // Decoded whole, more kinds of sound can be read. An hour of it would not fit on a phone.
+    const whole = (await input.computeDuration()) < 600
+    // To draw it, a little of the sound is enough.
+    const sound = await new OfflineAudioContext(1, 1, whole && !asIs ? 48000 : 8000)
       .decodeAudioData(await f.arrayBuffer())
       .catch(() => {
         throw unread
@@ -288,8 +295,10 @@ export async function soundAsVideo(
       const audio = new mb.AudioBufferSource({ codec: 'aac', bitrate: 128_000 })
       output.addAudioTrack(audio)
       await output.start()
-      for await (const { buffer } of new mb.AudioBufferSink(track).buffers())
-        await audio.add(buffer)
+      if (whole) await audio.add(sound)
+      else
+        for await (const { buffer } of new mb.AudioBufferSink(track).buffers())
+          await audio.add(buffer)
     }
     const frames = Math.max(1, Math.floor(sound.duration * FPS))
     for (let i = 0; i < frames; i++) {

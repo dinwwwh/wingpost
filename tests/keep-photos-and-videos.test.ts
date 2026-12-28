@@ -459,14 +459,28 @@ describe('the Media page', () => {
       page.locator('.toast'),
       'cannot turn song.mp3 into a video. Save it as M4A (AAC) first',
     )
+    const voice = await Bun.file(join(import.meta.dir, 'voice.m4a')).bytes()
+    await file.setInputFiles({
+      name: 'half.m4a',
+      mimeType: 'audio/mp4',
+      buffer: Buffer.from(voice.slice(0, 3000)),
+    })
+    await see(page.locator('.toast'), 'half.m4a is damaged, or not all of it is there.')
     // The same from a link, such as an episode of a podcast.
-    up.state.listed['/episode.m4a'] = await Bun.file(join(import.meta.dir, 'voice.m4a')).bytes()
+    up.state.listed['/episode.m4a'] = voice
     await page
       .getByRole('searchbox', { name: 'Find files' })
       .fill('https://files.example/episode.m4a')
     await page.getByRole('button', { name: 'Add the file at this link' }).click()
     await see(page.locator('.toast'), 'Added episode.mp4')
     await shot(page, 'media-sound')
+    // A voice message, as WhatsApp keeps it: this browser is asked to turn it into a video too.
+    up.state.listed['/PTT-1.opus'] = new TextEncoder().encode('OggS and no sound')
+    await page
+      .getByRole('searchbox', { name: 'Find files' })
+      .fill('https://files.example/PTT-1.opus')
+    await page.getByRole('button', { name: 'Add the file at this link' }).click()
+    await see(page.locator('.toast'), 'cannot turn PTT-1.opus into a video')
     // Its details are taller than this screen: the video still shows in full.
     const video = await page.locator('.med-prev').boundingBox()
     expect(video!.height).toBeCloseTo(video!.width * 0.75, 0)
@@ -481,7 +495,7 @@ describe('the Media page', () => {
     await page.getByRole('button', { name: 'Media' }).click()
     // The picker offers only the types Wingpost takes. (An iPhone is not told of HEIC: it sends JPEG then.)
     expect(await page.locator('.med input[type=file]').first().getAttribute('accept')).toBe(
-      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,application/pdf',
+      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac,application/pdf',
     )
     await page
       .locator('.med input[type=file]')

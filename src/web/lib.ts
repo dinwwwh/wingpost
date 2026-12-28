@@ -467,7 +467,8 @@ export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif${IOS ? '' : ',image/heic,.
 /** Beside photos and videos: each page of a PDF goes up as a photo. */
 export const PDF_TYPE = 'application/pdf'
 /** An MKV goes up as an MP4, and so does a sound. */
-export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav'
+export const VIDEO_TYPES =
+  'video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac'
 
 /**
  * Where words not sent yet are kept: with the tab on a computer, where each may write its own post.
