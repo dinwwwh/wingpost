@@ -15,6 +15,20 @@ body {
   /* The hint in an empty field, at 4.5:1. */
   --ph: #7a7164;
 }
+/* What index.html says when the app has not started after ten seconds. */
+.late {
+  animation: late 0s 10s both;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}
+@media (scripting: none) {
+  .late {
+    display: none;
+  }
+}
 body.root {
   min-height: 100vh;
   min-height: 100dvh;
