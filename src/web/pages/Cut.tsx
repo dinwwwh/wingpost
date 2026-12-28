@@ -6,7 +6,7 @@ import { thumbOf, url } from '../lib'
 import { act, Icon, Modal } from '../ui'
 import type { M } from '../unsent'
 import { canMakeVideos, copyOf, movingAsVideo } from '../video'
-import { firstCover, sendWhole, type Uploaded } from './Media'
+import { firstCover, lengthOf, sendWhole, type Uploaded } from './Media'
 
 export const canCut = (m: { kind: string; path?: string }) =>
   m.kind === 'video' && !!m.path && canMakeVideos()
@@ -127,8 +127,10 @@ export function Cut({
           poster={url(thumbOf(m))}
           controls
           playsInline
-          onLoadedMetadata={(e) => {
-            const { duration } = e.currentTarget
+          onDurationChange={(e) => {
+            const duration = lengthOf(e.currentTarget)
+            // Only once: it may turn out a moment longer, after an end is picked.
+            if (!duration || length) return
             setLength(duration)
             setTo(Math.min(duration, limit?.seconds ?? duration))
           }}
@@ -147,6 +149,7 @@ export function Cut({
             type="range"
             min={0}
             max={length}
+            disabled={!length}
             step={0.1}
             value={from}
             aria-valuetext={at(from)}
@@ -159,6 +162,7 @@ export function Cut({
             type="range"
             min={0}
             max={length}
+            disabled={!length}
             step={0.1}
             value={to}
             aria-valuetext={at(to)}
