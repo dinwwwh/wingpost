@@ -92,10 +92,10 @@ function quoteToCome(inst: Instance, post: Post, targets: Target[], job: JobRow)
   })
 }
 
-/** What went wrong on each channel, a line each. Where none was reached at all, it is this server. */
-function reasons(errors: string[]) {
+/** What went wrong on each channel, a line each. Where none of `all` was reached, it is this server. */
+function reasons(errors: string[], all: number) {
   const away = errors.map((e) => /^(.+?): Could not reach \S+$/.exec(e)?.[1])
-  return away.length > 1 && away.every((name) => name !== undefined)
+  return all > 1 && away.length === all && away.every((name) => name !== undefined)
     ? `Could not reach ${new Intl.ListFormat('en').format(away)}. Check this server’s internet connection.`
     : errors.join('\n')
 }
@@ -198,7 +198,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   if (held.size) {
     inst.db
       .update(posts)
-      .set({ status: 'scheduled', failReason: reasons(errors) || null })
+      .set({ status: 'scheduled', failReason: reasons(errors, targets.length) || null })
       .where(eq(posts.id, postId))
       .run()
     throw new NotNow('The queue is paused.')
@@ -227,7 +227,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     if (!atOnce) void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return
   }
-  const msg = reasons(errors)
+  const msg = reasons(errors, targets.length)
   // On the last try a channel that only had a blip is done; one waiting out a known reset (a rate
   // limit) waits on, so a quick retry elsewhere never uses up its tries.
   if (last && [...waits.values()].some(Boolean)) {

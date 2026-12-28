@@ -2070,8 +2070,51 @@ describe('when a platform cannot be reached', () => {
       expect(await why(['telegram'])).toMatch(
         /^Telegram: Could not reach api\.telegram\.org\. Trying again at [^\n]+\.$/,
       )
+      // One of them was reached: it is not this server's internet.
+      const { id: shop } = await c2.ok('channels.add', { platform: 'reminder' })
+      await c2.ok('channels.saveKeys', { id: shop, keys: { name: 'TikTok' } })
+      await c2.ok('channels.test', { id: shop })
+      expect(await why(['telegram', 'bluesky', shop])).toMatch(
+        /^Bluesky: Could not reach pds\.example\nTelegram: Could not reach api\.telegram\.org\.\nTrying again at [^\n]+\.$/,
+      )
     } finally {
       await b.stop()
+    }
+  })
+
+  test('a post says when it is tried again, also where the platform would take it sooner', async () => {
+    const up2 = startUpstream()
+    // The wait after the first try, as long as it is after the sixth.
+    const s2 = await startServer({
+      upstream: up2.url,
+      env: { WINGPOST_RETRY_BASE_MS: String(16 * 60_000) },
+    })
+    try {
+      const c2 = await signIn(s2, 'full', 'Laptop')
+      await connectTelegram(c2)
+      up2.fail['/sendMessage'] = {
+        status: 429,
+        body: { ok: false, parameters: { retry_after: 600 } },
+      }
+      const { id } = await c2.ok('posts.save', {
+        channels: ['telegram'],
+        text: 'Hi',
+        action: 'now',
+      })
+      const { failReason } = await until(async () => {
+        const x = await c2.ok('posts.get', { id })
+        return x.failReason && x
+      })
+      const inMinutes = (n: number) =>
+        new Date(Date.now() + n * 60_000).toLocaleTimeString('en-US', {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'UTC',
+        })
+      expect([inMinutes(15), inMinutes(16)]).toContain(/([\d:]+ [AP]M)\.$/.exec(failReason)![1])
+    } finally {
+      await s2.stop()
+      await up2.stop()
     }
   })
 

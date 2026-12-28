@@ -301,7 +301,7 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
       const over = count(t) - BACKGROUND_MAX
       if (over > 0) out.push(`${tooLong('The text on the background', over)} for ${name}.`)
     }
-    out.push(...textProblems(name, p, `The ${name} version`, t, limit))
+    out.push(...textProblems(name, p, 'The text', t, limit))
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads && !input.story)
       for (const [i, part] of thread.entries()) {
@@ -365,9 +365,13 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
 /** The channels that cannot take the post, for others to have it. Too long is no reason: it can be cut. */
 export function toLeaveOut(inst: Instance, input: SaveInput): string[] {
   const due = input.channels.filter((id) => !outOn(inst, input.id).has(id))
-  const out = due.filter((id) =>
-    problems(inst, { ...input, channels: [id] }).some((x) => !x.includes('too long')),
-  )
+  const out = due.filter((id) => {
+    // One that takes no first comment goes out without it.
+    const takes = platform(channels.row(inst, id).platform).firstComment
+    const firstComment = takes ? input.firstComment : null
+    const alone = { ...input, channels: [id], firstComment }
+    return problems(inst, alone).some((x) => !x.includes('too long'))
+  })
   // On every channel, something else is wrong.
   return out.length < due.length ? out : []
 }

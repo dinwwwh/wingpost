@@ -116,10 +116,16 @@ export const causeOf = (inst: Instance, post: Post, tg: Target) =>
 export const again = (inst: Instance, msg: string, at: Date) =>
   `${/[.!?]$/.test(msg) ? msg : `${msg}.`}${msg.includes('\n') ? '\n' : ' '}Trying again at ${when(inst, at)}.`
 
-/** A channel with a long wait of its own (a daily limit) says when that ends. */
+/** A channel with a long wait of its own (a daily limit) says when it goes on, which is never before the next try. */
 export const LONG_WAIT_MS = 10 * 60_000
 const next = ({ inst, job, t }: Run, msg: string, ms: number, at = shift(t, ms)) =>
-  ms >= LONG_WAIT_MS && job.attempts < 2 * job.maxAttempts ? again(inst, msg, at) : msg
+  ms >= LONG_WAIT_MS && job.attempts < 2 * job.maxAttempts
+    ? again(
+        inst,
+        msg,
+        new Date(Math.max(+at, +inst.now() + inst.jobs.backoff(job.attempts - job.waits))),
+      )
+    : msg
 
 /** Sends the post to one channel, or what is left of it. Returns what went wrong, if anything. */
 export async function sendTo(run: Run, tg: Target, name: string): Promise<string | undefined> {

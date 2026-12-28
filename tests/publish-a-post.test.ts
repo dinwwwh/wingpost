@@ -398,7 +398,7 @@ describe('publishing a post', () => {
           action: 'now',
         })
       ).problems,
-    ).toEqual(['The Bluesky version is 3750 bytes; Bluesky takes at most 3000. Use fewer emoji.'])
+    ).toEqual(['The text is 3750 bytes; Bluesky takes at most 3000. Use fewer emoji.'])
   })
 
   test('Mastodon gets the thread as replies, with the image, its alt text and a first comment', async () => {
@@ -841,7 +841,7 @@ describe('publishing a post', () => {
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     const tags = Array.from({ length: 31 }, (_, i) => `#tag${i}`).join(' ')
     expect(await check(tags, [square])).toEqual([
-      'The Instagram version has 31 hashtags; Instagram takes at most 30.',
+      'The text has 31 hashtags; Instagram takes at most 30.',
     ])
     // Where hashtags often go instead, the first comment takes as many.
     expect(
@@ -858,7 +858,7 @@ describe('publishing a post', () => {
     // An email address is no mention.
     const people = Array.from({ length: 21 }, (_, i) => `@friend.${i}`).join(' ')
     expect(await check(`${people} me@example.com`, [square])).toEqual([
-      'The Instagram version mentions 21 accounts; Instagram takes at most 20.',
+      'The text mentions 21 accounts; Instagram takes at most 20.',
     ])
     // A video goes alone as a reel of 3 s to 15 min, or in a carousel for up to 60 s.
     const short = await addFile(c, mp4(2), 'short.mp4')
@@ -1239,7 +1239,7 @@ describe('publishing a post', () => {
       (await c.ok('posts.check', { channels: [channel], text, thread, action: 'now' })).problems
     const why = (what: string) =>
       `${what} names 2 stocks with a $; X takes at most 1 from an app. Write the others without the $.`
-    expect(await problems('Bought $AAPL and $brk.a')).toEqual([why('The X version')])
+    expect(await problems('Bought $AAPL and $brk.a')).toEqual([why('The text')])
     // The same stock again, an amount or a word joined to something else is not another one.
     expect(await problems('$AAPL up, $aapl again, for $100 or US$MSFT')).toEqual([])
     // Each post of a thread has its own.
@@ -1258,11 +1258,9 @@ describe('publishing a post', () => {
     expect(await problems(`${links(5)} https://example.com/0 example.com/1`)).toEqual([])
     // A link written without https:// counts too, as Threads counts it.
     expect(await problems(`${links(5)} www.example.org`)).toEqual([
-      'The Threads version has 6 links; Threads takes at most 5.',
+      'The text has 6 links; Threads takes at most 5.',
     ])
-    expect(await problems(links(6))).toEqual([
-      'The Threads version has 6 links; Threads takes at most 5.',
-    ])
+    expect(await problems(links(6))).toEqual(['The text has 6 links; Threads takes at most 5.'])
     // Threads takes photos up to 10:1 either way.
     const strip = await addFile(c, photo(100, 1100), 'strip.png')
     expect(
@@ -1289,7 +1287,7 @@ describe('publishing a post', () => {
     ])
     expect(
       await c.err('posts.save', { channels: ['threads'], text: links(6), action: 'now' }),
-    ).toBe('400 The Threads version has 6 links; Threads takes at most 5.')
+    ).toBe('400 The text has 6 links; Threads takes at most 5.')
   })
 
   test('an empty post asks once to be written, not once per channel', async () => {
