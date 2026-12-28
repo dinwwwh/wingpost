@@ -46,6 +46,7 @@ import {
   useKept,
 } from '../ui'
 import { canCrop, Crop } from './Crop'
+import { canCut, Cut } from './Cut'
 import { Subtitles, SubtitleTrack } from './Subtitles'
 
 /** A photo, or what a video shows now, as a JPEG at most `most` px long. */
@@ -254,13 +255,13 @@ export type Uploaded = Pick<
 
 /**
  * Sends one file, a large one in pieces, and returns it as the library has it. `of`: the id of the
- * photo it is a part of.
+ * file it was made from, and `start` the second of that video it starts at.
  */
 export async function sendWhole(
   f: File,
   signal: AbortSignal,
   sent: (part: number) => void,
-  more?: { of?: string; alt?: string },
+  more?: { of?: string; alt?: string; start?: string },
 ): Promise<Uploaded> {
   const to = `api/media?${new URLSearchParams({ name: f.name, ...more })}`
   if (f.size <= PIECE) return send(url(to), f, signal, sent)
@@ -795,13 +796,12 @@ function Side({
   return (
     <aside className="med-side" aria-label="File details" ref={side} tabIndex={-1}>
       <BackToList what="All files" onClick={onClose} />
-      {cropping && (
-        <Crop
-          m={{ ...m, alt }}
-          onDone={(made) => onPick(made.id)}
-          onClose={() => setCropping(false)}
-        />
-      )}
+      {cropping &&
+        React.createElement(canCut(m) ? Cut : Crop, {
+          m: { ...m, alt },
+          onDone: (made) => onPick(made.id),
+          onClose: () => setCropping(false),
+        })}
       <div className="med-prev">
         {m.kind === 'video' ? (
           <video
@@ -888,9 +888,9 @@ function Side({
             Use in new post
           </button>
         )}
-        {canDraft && canCrop(m) && (
+        {canDraft && (canCrop(m) || canCut(m)) && (
           <button type="button" className="btn sm" onClick={() => setCropping(true)}>
-            Crop
+            {canCut(m) ? 'Cut' : 'Crop'}
           </button>
         )}
         {canWrite && (

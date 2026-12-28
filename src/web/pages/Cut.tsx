@@ -1,0 +1,158 @@
+import { DialogTitle } from '@ui-sdk/react/dialog'
+import * as React from 'react'
+
+import { asLength } from '../../core/words'
+import { thumbOf, url } from '../lib'
+import { act, Icon, Modal } from '../ui'
+import type { M } from '../unsent'
+import { canMakeVideos, copyOf } from '../video'
+import { firstCover, sendWhole, type Uploaded } from './Media'
+
+export const canCut = (m: { kind: string; path?: string }) =>
+  m.kind === 'video' && !!m.path && canMakeVideos()
+
+/** Makes a copy of a video, or of the part of it from second `from` on, and adds it to the library. */
+export async function sendCopy(
+  m: Pick<M, 'id' | 'name' | 'alt' | 'path' | 'coverPhoto'>,
+  part: { most?: number; from?: number; to?: number },
+  /** Goes after the video's own name. */
+  made: string,
+  signal: AbortSignal,
+  percent: (n: number) => void,
+) {
+  // Making it takes far longer than sending it.
+  const upTo = (part: number) => percent(Math.floor(part * 100))
+  upTo(0)
+  const film = await copyOf(m, part, signal, (part) => upTo(part * 0.9))
+  const file = new File([film], `${m.name.replace(/\.\w{1,5}$/, '')} ${made}.mp4`)
+  const more = { of: m.id, alt: m.alt, start: `${part.from ?? 0}` }
+  const copy = await sendWhole(file, signal, (part) => upTo(0.9 + part / 10), more)
+  // It has the cover of the video, unless that is not in this part or no browser could read it yet.
+  if (!m.coverPhoto) copy.cover ??= await firstCover(URL.createObjectURL(film), copy.id)
+  return copy
+}
+
+/** A moment as m:ss, to the nearest second. */
+const at = (seconds: number) => asLength(Math.round(seconds))
+
+/** Cuts a video to the part between two moments, as a new file: the video itself stays as it is. */
+export function Cut({
+  m,
+  most,
+  limit,
+  onDone,
+  onClose,
+}: {
+  m: Pick<M, 'id' | 'name' | 'alt' | 'cover' | 'coverPhoto'> & { path?: string }
+  /** The most bytes it may have. */
+  most?: number
+  /** What some channels take at most. */
+  limit?: { seconds: number; on: string }
+  onDone: (made: Uploaded) => void
+  onClose: () => void
+}) {
+  const video = React.useRef<HTMLVideoElement>(null)
+  const [length, setLength] = React.useState(0)
+  const [from, setFrom] = React.useState(0)
+  const [to, setTo] = React.useState(0)
+  const [percent, setPercent] = React.useState<number | null>(null)
+  const kept = to - from
+  const tooLong = !!limit && kept > limit.seconds
+  // Closed while it is made: it stops, and changes nothing.
+  const stop = React.useRef(new AbortController())
+  React.useEffect(() => () => stop.current.abort(), [])
+  const show = (seconds: number) => {
+    video.current!.pause()
+    video.current!.currentTime = seconds
+  }
+
+  async function save() {
+    const { signal } = (stop.current = new AbortController())
+    const made = sendCopy(m, { most, from, to }, 'cut', signal, setPercent).catch((e) => {
+      if (!signal.aborted) throw e
+    })
+    const ok = await act(made, (made) => {
+      if (!made || signal.aborted) return
+      onDone(made)
+      return 'Video cut'
+    })
+    setPercent(null)
+    if (ok && !signal.aborted) onClose()
+  }
+
+  return (
+    <Modal onClose={onClose} className="cm-dialog gd">
+      <div className="gd-head">
+        <div className="grow">
+          <DialogTitle>Cut video</DialogTitle>
+        </div>
+        <button type="button" className="ghost icon" aria-label="Close" onClick={onClose}>
+          <Icon n="x" />
+        </button>
+      </div>
+      <div className="gd-body">
+        <video
+          ref={video}
+          className="cut"
+          src={url(m.path!)}
+          poster={url(thumbOf(m))}
+          controls
+          playsInline
+          onLoadedMetadata={(e) => {
+            const { duration } = e.currentTarget
+            setLength(duration)
+            setTo(Math.min(duration, limit?.seconds ?? duration))
+          }}
+        />
+        <label className="field cover">
+          <span className="flabel">Start: {at(from)}</span>
+          <input
+            type="range"
+            min={0}
+            max={length}
+            step={0.1}
+            value={from}
+            onChange={(e) => {
+              const now = Math.max(0, Math.min(Number(e.target.value), to - 0.5))
+              setFrom(now)
+              show(now)
+            }}
+          />
+        </label>
+        <label className="field cover">
+          <span className="flabel">End: {at(to)}</span>
+          <input
+            type="range"
+            min={0}
+            max={length}
+            step={0.1}
+            value={to}
+            onChange={(e) => {
+              const now = Math.min(length, Math.max(Number(e.target.value), from + 0.5))
+              setTo(now)
+              show(now)
+            }}
+          />
+          <span className="fhelp">
+            Keeps {at(kept)} of {at(length)}.
+            {limit && ` ${limit.on} takes up to ${at(limit.seconds)}.`} The whole video stays in
+            your library.
+          </span>
+        </label>
+        <div className="fail-acts">
+          <button
+            type="button"
+            className="btn primary"
+            disabled={percent !== null || !length || tooLong || (!from && to === length)}
+            onClick={() => void save()}
+          >
+            {percent === null ? 'Cut' : `Cutting: ${percent}%`}
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}

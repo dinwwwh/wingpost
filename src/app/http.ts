@@ -91,7 +91,8 @@ const routes: HttpRoute[] = [
         await media.addPiece(inst, whole, Number(from), req)
         return Response.json({ ok: true })
       }
-      const about = [name, q.get('alt') ?? '', undefined, q.get('of')] as const
+      const start = Number(q.get('start')) || 0
+      const about = [name, q.get('alt') ?? '', undefined, q.get('of'), start] as const
       return Response.json(
         whole
           ? await media.finish(inst, actor, whole, ...about)

@@ -396,24 +396,28 @@ export function toLeaveOut(inst: Instance, input: SaveInput): string[] {
 const MOST = 500_000_000
 
 /**
- * The videos some channels refuse as they are, but take as a smaller copy in H.264, which the
- * composer can make: those channels, and the most bytes it may have.
+ * The videos some channels refuse as they are, but take as a copy the composer can make: those
+ * channels, the most bytes it may have, and the most `seconds` for those it is too long for.
  */
 export function toCopy(inst: Instance, input: SaveInput) {
   const done = outOn(inst, input.id)
   const media = filesOf(inst, input)
   const due = input.channels
     .filter((id) => !done.has(id))
-    .map((id) => {
+    .flatMap((id) => {
       const { p, files } = getsOn(inst, input, media, id)
       const as = shownAs({ story: !!input.story, carousel: input.carousel ?? false }, files)
       const { media: takes } = channels.limitsOf(inst, channels.row(inst, id), as)
-      return { id, takes, refused: files.filter((m) => copyHelps(p, takes, m, as)) }
+      return files.flatMap((m) => {
+        const copy = copyHelps(p, takes, m, as)
+        return copy ? [{ id, of: m.id, most: takes.maxVideoBytes ?? MOST, ...copy }] : []
+      })
     })
-  return media.flatMap(({ id }) => {
-    const on = due.filter((c) => c.refused.some((m) => m.id === id))
-    if (!on.length) return []
-    const most = Math.min(MOST, ...on.map((c) => c.takes.maxVideoBytes ?? MOST))
-    return { id, channels: on.map((c) => c.id), most }
-  })
+  // The person picks what stays of one that is too long, so those are asked about by themselves.
+  return [...Map.groupBy(due, (c) => `${c.of} ${!!c.seconds}`).values()].map((on) => ({
+    id: on[0].of,
+    channels: on.map((c) => c.id),
+    most: Math.min(MOST, ...on.map((c) => c.most)),
+    seconds: on[0].seconds && Math.min(...on.map((c) => c.seconds!)),
+  }))
 }
