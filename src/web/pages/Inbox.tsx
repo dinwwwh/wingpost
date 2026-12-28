@@ -224,7 +224,7 @@ export function Inbox() {
         {canWrite && listening.length > 0 && (
           <button
             type="button"
-            className="fi"
+            className="fi fi-check"
             aria-disabled={checking}
             onClick={() => void one(sync)}
           >

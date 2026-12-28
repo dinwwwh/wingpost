@@ -6,6 +6,8 @@ import { devices, type Locator, type Page } from 'playwright'
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   connectAll,
+  connectMastodon,
+  connectThreads,
   cutOff,
   serverDb,
   signIn,
@@ -852,6 +854,25 @@ describe('the app on any screen', () => {
       return page
     }
     const y = (page: Page) => page.evaluate(() => scrollY)
+
+    test('replies can be checked for without a swipe, however many channels there are', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await connectAll(c)
+      await connectMastodon(c)
+      await connectThreads(c)
+      await c.ok('settings.finishSetup')
+      const page = await phone('Many channels')
+      await page.goto(s.base + 'inbox')
+      const check = page.getByRole('button', { name: 'Check for replies' })
+      await see(check)
+      const mastodon = (await page.getByRole('button', { name: /Mastodon/ }).boundingBox())!
+      const { x } = (await check.boundingBox())!
+      expect(x).toBeLessThan(300)
+      expect(mastodon.x).toBeGreaterThan(x)
+      await check.tap()
+      await see(page.locator('.toast'), 'No new replies')
+      await page.close()
+    })
 
     test('after a conversation, the Inbox is where you left it', async () => {
       const c = await signIn(s, 'full', 'API')
