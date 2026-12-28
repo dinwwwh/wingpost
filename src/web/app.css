@@ -12,6 +12,8 @@ body {
 .root {
   --font: 'Inter Variable', system-ui, -apple-system, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  /* The hint in an empty field, at 4.5:1. */
+  --ph: #7a7164;
 }
 body.root {
   min-height: 100vh;
@@ -772,7 +774,7 @@ select.input:disabled {
 
 /* Tile colours for platforms the canvas has none for. */
 .t-telegram {
-  --c: #1c8ad6;
+  --c: #187ab8;
 }
 .t-discord {
   --c: #5865f2;
@@ -3609,7 +3611,7 @@ input[type='search'],
     --text: #f1ece3;
     --text2: #cfc7ba;
     --muted: #a89f91;
-    --ph: #7d7467;
+    --ph: #8f8677;
     --hover: #28231d;
     --sel: #342d25;
     --field: #1b1815;
@@ -3650,6 +3652,9 @@ input[type='search'],
   .tile {
     background: color-mix(in srgb, var(--c) 30%, #1f1b17);
     color: color-mix(in srgb, var(--c) 40%, #fff);
+  }
+  .ptag-optional {
+    color: var(--text);
   }
   .t-x,
   .t-threads {

@@ -17,7 +17,7 @@ import {
   track,
   up,
 } from './browser'
-import { connectAll, phoneKeys, signIn, startServer, until, waitForPost } from './harness'
+import { connectAll, phoneKeys, serverDb, signIn, startServer, until, waitForPost } from './harness'
 
 openBrowser('allow')
 
@@ -69,20 +69,28 @@ describe('notifications on your devices', () => {
     // Something every device hears (a failed post), seen first on the API's own device.
     await connectAll(c)
     await c.ok('push.subscribe', { endpoint: 'https://push.example/desk', keys: sub.keys })
-    const pushed = async () => {
+    // Devices are told at the same moment, so one can hear of it just after `desk`: wait for `also`.
+    // One that turns them on by itself does so a moment later: wait for `turnedOn` first.
+    const pushed = async (also = '/desk') => {
       up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', times: 1 }
       up.clear()
       const p = await c.ok('posts.save', { channels: ['x'], text: 'Fails', action: 'now' })
       await waitForPost(c, p.id, 'failed')
-      await until(async () => up.find((x) => x.path === '/desk').length > 0)
+      for (const to of ['/desk', also])
+        await until(async () => up.find((x) => x.path === to).length > 0)
       await c.ok('posts.remove', { id: p.id })
       return up.find((x) => x.path === '/this-browser').length
     }
+    const turnedOn = () =>
+      until(async () => {
+        using db = serverDb(s)
+        return !!db.query("SELECT 1 FROM push_subs WHERE endpoint LIKE '%/this-browser'").get()
+      })
     await login(page, 'full', 'Push laptop')
     await page.goto(s.base + 'settings/general')
     await sw.click()
     await see(page.locator('.card-h p'), 'This device gets a notification')
-    expect(await pushed()).toBe(1)
+    expect(await pushed('/this-browser')).toBe(1)
     // Turned off with the switch, and on again.
     await sw.click()
     await see(page.locator('.card-h p'), 'Get a notification when someone replies')
@@ -96,7 +104,8 @@ describe('notifications on your devices', () => {
     expect(await pushed()).toBe(0)
     await page.reload()
     await until(async () => (await sw.getAttribute('aria-checked')) === 'true')
-    await until(async () => (await pushed()) === 1)
+    await turnedOn()
+    expect(await pushed('/this-browser')).toBe(1)
     // Turned off by the person, they stay off.
     await sw.click()
     await see(page.locator('.card-h p'), 'Get a notification when someone replies')
@@ -128,7 +137,8 @@ describe('notifications on your devices', () => {
     await page.locator('#code-in').fill(await s.code('full', 'Push laptop'))
     await page.getByRole('button', { name: 'Unlock workspace' }).click()
     await gone(page.locator('#code-in'))
-    await until(async () => (await pushed()) === 1)
+    await turnedOn()
+    expect(await pushed('/this-browser')).toBe(1)
     await page.goto(s.base + 'settings/general')
     await see(page.locator('.card-h p'), 'This device gets a notification')
 
@@ -144,7 +154,7 @@ describe('notifications on your devices', () => {
       self.dispatchEvent(e)
       await done
     }, sub.keys)
-    expect(await pushed()).toBe(0)
+    expect(await pushed('/renewed')).toBe(0)
     expect(up.find((x) => x.path === '/renewed')).toHaveLength(1)
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/renewed' })
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/desk' })
