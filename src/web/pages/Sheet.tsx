@@ -47,12 +47,15 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     setRaw(rows)
     setSel(channels)
     setKey(newKey())
+    setFailed(false)
   }
   const [busy, one] = useOneAtATime()
   const file = React.useRef<HTMLInputElement>(null)
   /** The files added already, by link: not again when another one failed. */
   const got = React.useRef(new Map<string, string>())
   const [adding, setAdding] = React.useState('')
+  // A file that cannot be had stops it, until the person says to go on without.
+  const [failed, setFailed] = React.useState(false)
   const links = [...new Set(posts.flatMap((p) => p.files.map((f) => f.url)))]
   const open = async (f?: File) => {
     if (!f) return
@@ -69,20 +72,29 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     if (cells && isJson && !text.includes('"attachments"'))
       toast('This list has no pictures. Postiz gives them from version 2.31 on: see the README.')
   }
-  const add = () =>
+  const add = (leaveOut = false) =>
     one(async () => {
+      setFailed(false)
       for (const [i, url] of links.entries()) {
         if (got.current.has(url)) continue
         setAdding(`Adding file ${i + 1} of ${links.length}…`)
-        const m = await whole((wait) => api.media.fromLink({ url, wait })).catch(toastError)
+        const m = await whole((wait) => api.media.fromLink({ url, wait })).catch((e) => {
+          if (!leaveOut) toastError(e)
+        })
         setAdding('')
-        if (typeof m === 'string' || !file.current) return
-        got.current.set(url, m.id)
+        if (!file.current) return
+        if (m) got.current.set(url, m.id)
+        else if (!leaveOut) return setFailed(true)
       }
-      const done = `Added ${plural(posts.length, 'draft')}`
+      const lost = links.filter((url) => !got.current.has(url)).length
+      const done =
+        `Added ${plural(posts.length, 'draft')}` + (lost ? `, without ${plural(lost, 'file')}` : '')
       const save = posts.map(({ files, ...p }) => ({
         ...p,
-        media: files.map(({ url, alt }) => ({ id: got.current.get(url)!, alt })),
+        media: files.flatMap(({ url, alt }) => {
+          const id = got.current.get(url)
+          return id ? { id, alt } : []
+        }),
       }))
       const added = await act(api.posts.saveDrafts({ posts: save, key }), done)
       // Closed meanwhile: another one may be open now.
@@ -172,7 +184,13 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         >
           {adding || (posts.length ? `Add ${plural(posts.length, 'draft')}` : 'Add drafts')}
         </button>
-        <span className="muted small">You look them over before they are scheduled.</span>
+        {failed ? (
+          <button type="button" className="btn" disabled={busy} onClick={() => void add(true)}>
+            Leave out files that fail
+          </button>
+        ) : (
+          <span className="muted small">You look them over before they are scheduled.</span>
+        )}
       </div>
     </Modal>
   )

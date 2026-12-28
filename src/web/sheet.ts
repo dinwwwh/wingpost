@@ -154,7 +154,7 @@ export const asCells = (csv: string) =>
   unparse(parse<string[]>(csv, { skipEmptyLines: 'greedy' }).data, { delimiter: '\t' })
 
 type PostizPost = {
-  group: string
+  id: string
   content: string
   publishDate: string
   state: string
@@ -180,12 +180,15 @@ export function postizCells(json: string, tz: string) {
     posts = JSON.parse(json).posts
   } catch {}
   if (!Array.isArray(posts)) return null
+  // It lists a post once for each channel, and one that repeats again for each time.
+  const seen = new Set<string>()
   const rows = new Map<
     string,
     Record<'Text' | 'Date' | 'Channel' | 'Image' | 'Alt' | 'Label', string>
   >()
   for (const p of posts) {
-    if (!/^(QUEUE|DRAFT)$/.test(p.state)) continue
+    if (seen.has(p.id) || !/^(QUEUE|DRAFT)$/.test(p.state)) continue
+    seen.add(p.id)
     const files = p.attachments ?? []
     const { date, time } = zoned(new Date(p.publishDate), tz)
     const row = {
@@ -196,11 +199,10 @@ export function postizCells(json: string, tz: string) {
       Alt: files.map((f) => f.alt ?? '').join('||'),
       Label: (p.tags ?? []).map((t) => t.tag.name).join(', '),
     }
-    // It lists a post once for each channel, and one that repeats for each time.
-    const key = JSON.stringify([p.group, row.Text, row.Image])
+    const key = JSON.stringify([p.publishDate, row.Text, row.Image])
     const same = rows.get(key)
     if (!same) rows.set(key, row)
-    else if (!same.Channel.split(', ').includes(row.Channel)) same.Channel += `, ${row.Channel}`
+    else same.Channel += `, ${row.Channel}`
   }
   return unparse([...rows.values()], { delimiter: '\t' })
 }

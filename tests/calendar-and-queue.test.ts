@@ -632,9 +632,9 @@ describe('the calendar and the queue', () => {
     await see(page.locator('.toast'), 'other.json is not a list of posts from Postiz.')
 
     // As its API lists them: a post once for each channel, and one that repeats for each time.
-    const post = (group: string, on: string, content: string, more = {}) => ({
-      id: `${group}-${on}`,
-      group,
+    const post = (name: string, on: string, content: string, more = {}) => ({
+      id: `${name}-${on}`,
+      group: `${name}-${on}`,
       content,
       publishDate: '2031-06-02T09:30:00.000Z',
       state: 'QUEUE',
@@ -668,10 +668,17 @@ describe('the calendar and the queue', () => {
         publishDate: '2031-06-03T09:30:00.000Z',
       }),
       post('g3', 'x', '<p>Out already</p>', { state: 'PUBLISHED' }),
+      // Postiz at home: its pictures are out of reach.
+      post('g4', 'x', '<p>Home, from Postiz</p>', {
+        attachments: [{ path: 'http://localhost:4007/uploads/home.png' }],
+      }),
     ]
     await load('postiz.json', Buffer.from(JSON.stringify({ posts, total: 5, hasMore: false })))
-    await page.getByRole('button', { name: 'Add 2 drafts' }).click()
-    await see(page.locator('.toast', { hasText: 'Added 2 drafts' }))
+    await page.getByRole('button', { name: 'Add 3 drafts' }).click()
+    await see(page.locator('.toast', { hasText: 'http://localhost:4007/uploads/home.png' }))
+    await shot(page, 'sheet-postiz')
+    await page.getByRole('button', { name: 'Leave out files that fail' }).click()
+    await see(page.locator('.toast', { hasText: 'Added 3 drafts, without 1 file' }))
     const made = await api.ok('posts.list', { status: ['draft'], q: 'from Postiz' })
     const at = +new Date('2031-06-02T09:30:00.000Z')
     expect(made.find((p: any) => p.text.startsWith('Tea'))).toMatchObject({
@@ -680,7 +687,8 @@ describe('the calendar and the queue', () => {
       labels: ['Spring'],
       media: [{ name: 'dot.png', alt: 'A dot' }],
     })
-    expect(made.map((p: any) => +p.scheduledAt)).toEqual([at, at])
+    expect(made.map((p: any) => +p.scheduledAt)).toEqual([at, at, at])
+    expect(made.find((p: any) => p.text.startsWith('Home')).media).toEqual([])
     expect(made.find((p: any) => p.text === 'Daily from Postiz').channels).toEqual(['x'])
     await page.close()
   })

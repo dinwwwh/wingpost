@@ -153,7 +153,7 @@ The posts that wait there become drafts here, with their dates, channels, pictur
 curl -o postiz.json -H "Authorization: YOUR_API_KEY" "https://YOUR-POSTIZ/api/public/v1/posts?startDate=2026-01-01&endDate=2030-01-01&includeAttachments=true"
 ```
 
-Then open `postiz.json` in Queue › Add from a spreadsheet. Pictures need Postiz 2.31 or later, on an address the internet can reach. Of a thread, Postiz gives only the first post. Connect your channels here first, and stop Postiz before you schedule the drafts, or they go out twice.
+Then open `postiz.json` in Queue › Add from a spreadsheet. Pictures need Postiz 2.31 or later, on an address the internet can reach; you can also go on without them. Of a thread, Postiz gives only the first post. Connect your channels here first, and stop Postiz before you schedule the drafts, or they go out twice.
 
 ## When something goes wrong
 
