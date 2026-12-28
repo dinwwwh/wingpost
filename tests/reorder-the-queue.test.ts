@@ -1,7 +1,9 @@
 // Which queued post goes out first can be changed in the Queue.
 import { expect, test } from 'bun:test'
 
-import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
+import { devices } from 'playwright'
+
+import { browser, errors, gone, login, nextLook, openBrowser, s, see, shot, track } from './browser'
 import { connectAll, cutOff, mcpClient, signIn, until } from './harness'
 
 openBrowser()
@@ -148,5 +150,33 @@ test('a new post is put first, and those that wait each move one posting time on
   await see(dialog.getByText('Add to queue takes the next free posting time'), '')
   expect(await first.count()).toBe(0)
   expect(errors).toEqual([])
+  await page.close()
+})
+
+test('after a post is moved up, the Queue stays where you scroll to', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await c.ok('settings.finishSetup')
+  const at = (n: number) => new Date(Date.now() + n * 86_400_000)
+  const add = (text: string, n: number) =>
+    c.ok('posts.save', { channels: ['x'], text, scheduledAt: at(n), action: 'schedule' })
+  for (let i = 1; i <= 15; i++) await add(`Tip ${i}`, i + 5)
+  const page = track(await browser.newPage(devices['iPhone 13']))
+  await page.clock.install()
+  await login(page, 'write', 'Phone')
+  await page.goto(`${s.base}queue`)
+  // Safari gives a tapped button no focus.
+  await page.evaluate(() => addEventListener('mousedown', (e) => e.preventDefault()))
+  await page.getByRole('button', { name: 'Move up: Tip 14' }).tap()
+  await see(page.locator('.toast').first(), 'Moved up: it goes out')
+  await until(async () => {
+    const all = await page.locator('.qrow').allInnerTexts()
+    const place = (t: string) => all.findIndex((r) => r.split('\n').includes(t))
+    return place('Tip 14') < place('Tip 13')
+  })
+  await page.evaluate(() => ((document.activeElement as HTMLElement).blur(), scrollTo(0, 0)))
+  await add('Tip from an agent', 2)
+  await nextLook(page.locator('.qrow'), 'Tip from an agent')
+  expect(await page.evaluate(() => scrollY)).toBe(0)
   await page.close()
 })
