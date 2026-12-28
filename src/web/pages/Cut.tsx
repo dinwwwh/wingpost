@@ -68,7 +68,8 @@ export function Cut({
   const [to, setTo] = React.useState(0)
   const [percent, setPercent] = React.useState<number | null>(null)
   const kept = to - from
-  const tooLong = !!limit && kept > limit.seconds
+  // The end minus the start is rarely round.
+  const tooLong = !!limit && kept > limit.seconds + 0.01
   // Closed while it is made: it stops, and changes nothing.
   const stop = React.useRef(new AbortController())
   React.useEffect(() => () => stop.current.abort(), [])
@@ -94,7 +95,9 @@ export function Cut({
 
   async function save() {
     const { signal } = (stop.current = new AbortController())
-    const made = sendCopy(m, { most, from, to }, 'cut', signal, setPercent).catch((e) => {
+    // Its last picture and sound end a moment later, which may be too long.
+    const last = limit ? Math.min(to, from + limit.seconds - 0.1) : to
+    const made = sendCopy(m, { most, from, to: last }, 'cut', signal, setPercent).catch((e) => {
       if (!signal.aborted) throw e
     })
     const ok = await act(made, (made) => {

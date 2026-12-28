@@ -16,12 +16,13 @@ beforeAll(async () => {
 const film = (name: string) => Bun.file(join(import.meta.dir, name))
 const inLibrary = async (id: string) =>
   (await c.ok('media.list')).items.find((m: any) => m.id === id)
-async function draft(channels: string[], id: string) {
+async function draft(channels: string[], id: string, more = {}) {
   const p = await c.ok('posts.save', {
     channels,
     text: 'Our launch, the short version',
     media: [{ id }],
     action: 'draft',
+    ...more,
   })
   const page = track(await browser.newPage())
   await login(page, 'full', 'Studio')
@@ -68,6 +69,26 @@ describe('in the composer', () => {
     expect(media[1].skip).not.toContain('bluesky')
     // It shows a picture every two seconds.
     expect(Math.abs((await inLibrary(media[1].id)).seconds - 560)).toBeLessThan(3)
+    await page.close()
+  })
+
+  test('a cut as long as a story may be is not too long', async () => {
+    const { id } = await upload(c, film('minute-film.mp4'), 'tour.mp4')
+    const { p, page, dialog } = await draft(['facebook'], id, { story: true })
+    await dialog.getByRole('button', { name: 'Cut tour.mp4 for Facebook' }).click()
+    const cut = page.getByRole('dialog', { name: 'Cut video' })
+    await cut.getByLabel(/^End/).fill('1')
+    await cut.getByLabel(/^Start/).fill('3.3')
+    await see(cut, 'Keeps 1:00 of 1:04.')
+    await cut.getByRole('button', { name: 'Cut', exact: true }).click()
+    await gone(cut)
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    const { media } = await c.ok('posts.get', { id: p.id })
+    expect(media[0].name).toBe('tour cut.mp4')
+    const { seconds } = await inLibrary(media[0].id)
+    expect(seconds).toBeGreaterThan(59)
+    expect(seconds).toBeLessThanOrEqual(60)
     await page.close()
   })
 
