@@ -1,0 +1,131 @@
+import * as React from 'react'
+
+import { MAX_UPLOAD } from '../../app/platforms/count'
+import { api, whole } from '../lib'
+import { Icon, toastError, useOneAtATime } from '../ui'
+import { sendPieces } from './Media'
+
+/** Restores a backup that was downloaded, here or on another server. */
+export function RestoreFile({ onRestart }: { onRestart: () => void }) {
+  const input = React.useRef<HTMLInputElement>(null)
+  const [file, setFile] = React.useState<{ f: File; locked: boolean } | null>(null)
+  const [password, setPassword] = React.useState('')
+  const [part, setPart] = React.useState(0)
+  const [busy, one] = useOneAtATime()
+  // The id it was sent under: after a wrong password it does not go up again.
+  const sent = React.useRef('')
+  const stop = React.useRef<AbortController>(null)
+  React.useEffect(() => () => stop.current?.abort(), [])
+  // Sent here for this (`?restore`): the button is far down the page.
+  const button = React.useRef<HTMLButtonElement>(null)
+  React.useEffect(() => {
+    if (!new URLSearchParams(location.search).has('restore')) return
+    button.current?.scrollIntoView({ block: 'center' })
+    button.current?.focus({ preventScroll: true })
+  }, [])
+
+  const pick = async (f: File) => {
+    sent.current = ''
+    setPassword('')
+    setPart(0)
+    if (f.size > MAX_UPLOAD) {
+      toastError(new Error(`${f.name} is larger than 8 GB. Restore it on the command line.`))
+      return
+    }
+    try {
+      setFile({ f, locked: (await f.slice(0, 18).text()) === 'age-encryption.org' })
+    } catch {
+      toastError(new Error(`${f.name} cannot be read.`))
+    }
+  }
+  const restore = (f: File) =>
+    one(async () => {
+      const { signal } = (stop.current = new AbortController())
+      try {
+        sent.current ||= await sendPieces(f, signal, setPart)
+        await whole((wait) =>
+          api.backup.restore({ name: f.name, sent: sent.current, password, wait }),
+        )
+        setFile(null)
+        onRestart()
+      } catch (e) {
+        if (!signal.aborted) toastError(e)
+      }
+    })
+
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept=".tar,.age"
+        hidden
+        aria-label="Backup file"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          // The same file can be picked again.
+          e.target.value = ''
+          if (f) void pick(f)
+        }}
+      />
+      {file ? (
+        <form
+          className="bk-file"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void restore(file.f)
+          }}
+        >
+          <b className="bk-name">{file.f.name}</b>
+          <span className="fhelp">
+            Replaces all data here with this backup, then Wingpost restarts with the queue paused.
+            If another server runs with the same data, stop it first, or both send your posts.
+          </span>
+          {file.locked && (
+            <label className="field">
+              <span className="flabel">Its backup password</span>
+              <input
+                className="input mono"
+                type="password"
+                autoComplete="off"
+                autoFocus
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+          )}
+          <div className="row">
+            <button type="submit" className="btn sm bk-danger" disabled={busy}>
+              {!busy
+                ? 'Restore this file'
+                : part < 1
+                  ? `Sending… ${Math.floor(part * 100)}%`
+                  : 'Checking the backup…'}
+            </button>
+            {(!busy || part < 1) && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  stop.current?.abort()
+                  setFile(null)
+                }}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      ) : (
+        <button
+          ref={button}
+          type="button"
+          className="btn sm"
+          onClick={() => input.current?.click()}
+        >
+          <Icon n="upload" /> Restore a file
+        </button>
+      )}
+    </>
+  )
+}

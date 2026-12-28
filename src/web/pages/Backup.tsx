@@ -6,6 +6,7 @@ import type { Schedule } from '../../core/backup'
 import { useApp } from '../ctx'
 import { ago, api, bytes, errMsg, orpc, shortDate, url, when, whenInText, whole } from '../lib'
 import { act, CmdLine, ConfirmButton, Icon, Switch, toastError, useOneAtATime } from '../ui'
+import { RestoreFile } from './RestoreFile'
 
 const EVERY = [
   [6, 'Every 6 hours'],
@@ -208,7 +209,7 @@ export function Backup() {
           )}
           {canFull && (
             <p className="fhelp">
-              Download holds everything in one file. It works without storage.
+              Download holds everything in one file. Keep it safe, or restore it on another server.
             </p>
           )}
         </div>
@@ -232,6 +233,7 @@ export function Backup() {
             >
               {backingUp ? 'Backing up…' : 'Back up now'}
             </button>
+            {!restoring && <RestoreFile onRestart={() => setRestoring('wait')} />}
           </div>
         )}
       </section>

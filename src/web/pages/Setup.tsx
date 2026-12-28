@@ -15,9 +15,9 @@ export function Setup() {
   }, [])
   // The browser's time zone, so posts are not scheduled in the server's (often UTC).
   // Then the calendar, also when a channel's sign-in brought the browser back to Settings.
-  const finish = async () => {
+  const finish = async (to = '') => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (await act(api.settings.finishSetup({ timezone: tz }))) go('')
+    if (await act(api.settings.finishSetup({ timezone: tz }))) go(to)
   }
   return (
     <div className="e-page">
@@ -32,6 +32,16 @@ export function Setup() {
         <div className="e-head">
           <h1 className="serif e-h1">Where do you post?</h1>
           <p className="muted">Add the accounts you post from.</p>
+          <p className="muted small">
+            Moving from another server?{' '}
+            <button
+              type="button"
+              className="lnk"
+              onClick={() => void finish('settings/backup?restore')}
+            >
+              Restore a backup
+            </button>
+          </p>
         </div>
         <PublicUrl setup className="e-url" />
         <OfflineBar />

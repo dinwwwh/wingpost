@@ -894,12 +894,21 @@ const appRouter = {
     ),
     // Restore from Settings: checked now, put in place when the server starts again (see stageRestore).
     restore: full
-      .input(z.object({ name: z.string(), wait: z.string().optional() }))
-      .handler(({ input: { name, wait }, context: { inst, actor } }) =>
+      .input(
+        z.object({
+          name: z.string().max(300),
+          /** A file from this device, by the id its pieces were sent under (api/media). */
+          sent: z.string().regex(media.PIECES_ID).optional(),
+          password: z.string().optional(),
+          wait: z.string().optional(),
+        }),
+      )
+      .handler(({ input: { name, sent, password, wait }, context: { inst, actor } }) =>
         longWork(inst, wait, async () => {
           if (!inst.restart)
             throw new UserError('This server can’t restart itself. Use the command.')
-          await stageRestore(inst, name, inst.migrationIds, actor)
+          const file = sent && media.sentPieces(inst, sent)
+          await stageRestore(inst, { name, file, password }, inst.migrationIds, actor)
           inst.audit.add(actor, 'backup.restore', `Started restoring ${name}. Wingpost restarts.`)
           setTimeout(() => inst.restart?.(), 500)
           return { ok: true }

@@ -251,28 +251,37 @@ export async function sendWhole(
 ): Promise<Uploaded> {
   const to = `api/media?${new URLSearchParams({ name: f.name, ...more })}`
   if (f.size <= PIECE) return send(url(to), f, signal, sent)
-  const whole = `${to}&whole=${newKey()}&size=${f.size}`
-  const surely = async (...what: Parameters<typeof send>) => {
-    for (let tries = 1; ; tries++) {
-      signal.throwIfAborted()
-      try {
-        return await send(...what)
-      } catch (e) {
-        // A phone changing networks: only this piece goes again.
-        if (tries === 10 || signal.aborted || !unreachable(e)) throw e
-        await new Promise((ok) => {
-          setTimeout(ok, tries * 2000)
-          signal.addEventListener('abort', ok)
-        })
-      }
-    }
-  }
+  const whole = await sendPieces(f, signal, sent)
+  return surely(url(`${to}&whole=${whole}`), new Blob(), signal, () => {})
+}
+
+/** Sends a file in pieces, and returns the id the server has it under for an hour. */
+export async function sendPieces(f: File, signal: AbortSignal, sent: (part: number) => void) {
+  const whole = newKey()
+  const to = `api/media?${new URLSearchParams({ name: f.name, whole, size: `${f.size}` })}`
   for (let from = 0; from < f.size; from += PIECE) {
     const piece = f.slice(from, from + PIECE)
     const up = (p: number) => sent((from + p * piece.size) / f.size)
-    await surely(url(`${whole}&from=${from}`), piece, signal, up)
+    await surely(url(`${to}&from=${from}`), piece, signal, up)
   }
-  return surely(url(whole), new Blob(), signal, () => {})
+  return whole
+}
+
+/** A phone changing networks: only this piece goes again. */
+async function surely(...what: Parameters<typeof send>) {
+  const signal = what[2]
+  for (let tries = 1; ; tries++) {
+    signal.throwIfAborted()
+    try {
+      return await send(...what)
+    } catch (e) {
+      if (tries === 10 || signal.aborted || !unreachable(e)) throw e
+      await new Promise((ok) => {
+        setTimeout(ok, tries * 2000)
+        signal.addEventListener('abort', ok)
+      })
+    }
+  }
 }
 async function send(to: string, body: Blob, signal: AbortSignal, sent: (part: number) => void) {
   const r = await sendFile(to, body, signal, sent)

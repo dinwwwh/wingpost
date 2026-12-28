@@ -240,19 +240,16 @@ Click Restore next to a backup in Settings › Backup (Full access only). Wingpo
 - You stay signed in, and sessions, tokens and links you ended stay ended.
 - The database it replaces is kept in `backups/`. On the same server, your Inbox, the final text of those posts, your channels' sign-ins and your notifications come from it.
 
-Or from the command line, with the server stopped:
+A file you downloaded, or took from the storage, goes in with Restore a file on the same page. That is also the way to move: start Wingpost on the new server as in [Run it](#run-it), sign in, and restore the file there.
+
+Or from the command line, with the server stopped. This also takes files over 8 GB:
 
 ```sh
 docker stop wingpost && docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0 restore wingpost-20261127-030000.tar && docker start wingpost
+docker stop wingpost && docker run --rm -it -v wingpost:/data -v "$PWD":/in ghcr.io/dinwwwh/wingpost:0.1.0 restore /in/<file> && docker start wingpost
 ```
 
-On a new server, put the backup file in the current folder and run:
-
-```sh
-docker run --rm -it -v wingpost:/data -v "$PWD":/in ghcr.io/dinwwwh/wingpost:0.1.0 restore /in/<file>
-```
-
-It asks for the backup password if there is one, and gets the photos and videos from the storage the backup came from. Then start Wingpost as in [Run it](#run-it).
+The first takes a backup from the storage, the second a file in the current folder. It asks for the backup password if there is one, and gets the photos and videos from the storage the backup came from.
 
 ## Upgrade
 
