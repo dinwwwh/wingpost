@@ -548,7 +548,7 @@ export function FindFiles({
   busy,
 }: {
   value: string
-  onChange: (v: string) => void
+  onChange: React.Dispatch<React.SetStateAction<string>>
   /** True once it is in. */
   onLink?: (link: string) => Promise<boolean>
   busy: boolean
@@ -567,7 +567,11 @@ export function FindFiles({
           type="button"
           className="btn sm by-link"
           aria-disabled={busy}
-          onClick={() => busy || void onLink(value.trim()).then((ok) => ok && onChange(''))}
+          // The next link may stand there by the time this one is in.
+          onClick={() =>
+            busy ||
+            void onLink(value.trim()).then((ok) => ok && onChange((v) => (v === value ? '' : v)))
+          }
         >
           <Icon n="plus" /> {busy ? 'Adding the file…' : 'Add the file at this link'}
         </button>

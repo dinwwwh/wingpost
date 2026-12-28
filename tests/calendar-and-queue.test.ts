@@ -677,6 +677,12 @@ describe('the calendar and the queue', () => {
     await page.getByRole('button', { name: 'Add 3 drafts' }).click()
     await see(page.locator('.toast', { hasText: 'http://localhost:4007/uploads/home.png' }))
     await shot(page, 'sheet-postiz')
+    // In a low window the list ends above the buttons, and no note lies over them.
+    await page.setViewportSize({ width: 1100, height: 600 })
+    const lastRow = page.locator('.sheet-rows li').last()
+    await lastRow.evaluate((el) => el.closest('[role=dialog]')!.scrollTo(0, 1e6))
+    const [row, foot] = [await lastRow.boundingBox(), await page.locator('.gd-foot').boundingBox()]
+    expect(row!.y + row!.height).toBeLessThanOrEqual(foot!.y)
     await page.getByRole('button', { name: 'Leave out files that fail' }).click()
     await see(page.locator('.toast', { hasText: 'Added 3 drafts, without 1 file' }))
     const made = await api.ok('posts.list', { status: ['draft'], q: 'from Postiz' })
