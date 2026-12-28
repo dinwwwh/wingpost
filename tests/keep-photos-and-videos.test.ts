@@ -530,7 +530,7 @@ describe('the Media page', () => {
     // One the browser can play gets a picture in the library; this one keeps the icon.
     const tileOf = (name: string) => page.locator('.mtile', { hasText: name })
     await see(tileOf('walk.mp4').locator('svg'))
-    expect(await tileOf('walk.mp4').locator('img').count()).toBe(0)
+    await gone(tileOf('walk.mp4').locator('img'))
     const film = await page.evaluate(async () => {
       const c = document.createElement('canvas')
       c.width = 320

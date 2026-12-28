@@ -108,6 +108,8 @@ test('the grid shows the posts to come above those that are out, and two can tra
     older1: { timestamp: old(3), media_type: 'CAROUSEL_ALBUM' },
     older2: { timestamp: old(9), media_type: 'VIDEO' },
     older3: { timestamp: old(5), media_type: 'VIDEO', is_shared_to_feed: false },
+    // One Instagram gives no address for is a picture without a link.
+    older4: { timestamp: old(4), permalink: undefined },
   }
   await page.reload()
   const links = page.getByRole('list', { name: 'Profile grid' }).getByRole('link')

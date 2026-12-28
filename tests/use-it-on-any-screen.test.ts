@@ -714,11 +714,34 @@ describe('the app on any screen', () => {
     const lit = await back(on)
     await on.click()
     await until(async () => (await back(on)) !== lit)
+    await gone(page.locator('.waiting'))
     // Off, it keeps an edge to be seen by.
     expect(await on.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe('1px')
     await on.click()
     await until(async () => (await back(on)) === lit)
+    await gone(page.locator('.waiting'))
     await ctx.close()
+  })
+
+  test('a page that cannot be shown says so, and the others still open', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = await browser.newPage()
+    await login(page, 'full', 'Broken')
+    // An answer no page can make sense of.
+    await page.route('**/api/rpc/posts/list*', (r) => r.fulfill({ json: { json: [{}] } }))
+    const open = (name: string) =>
+      page.getByRole('navigation').getByRole('button', { name }).click()
+    await open('Queue')
+    await see(page.getByText('This page cannot be shown'))
+    await shot(page, 'page-broken')
+    await open('Media')
+    await see(page.getByRole('button', { name: 'Upload', exact: true }))
+    await page.unroute('**/api/rpc/posts/list*')
+    await open('Queue')
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await see(page.getByLabel(/Find posts/))
+    await page.close()
   })
 
   test('on a device set to dark the app is dark too, and every word stays readable', async () => {

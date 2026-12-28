@@ -3648,3 +3648,8 @@ input[type='search'],
     margin: 12px 0 0;
   }
 }
+
+/* A page that cannot be shown. */
+.empty p + .btn {
+  margin-top: 14px;
+}

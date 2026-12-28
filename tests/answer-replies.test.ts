@@ -574,7 +574,7 @@ describe('the Inbox page', () => {
     up.state.xMentions = [mention('971', 'Second question'), mention('970', 'First question')]
     await c.ok('inbox.sync')
     await nextLook(page.locator('.ib-pane'), 'Second question')
-    await gone(page.locator('.th .udot'))
+    await gone(page.locator('.th', { hasText: 'Second question' }).locator('.udot'))
     // A third comes in while Done is on its way: that one keeps it open, and it shows.
     const third = async (r: Route) => {
       up.state.xMentions = [mention('972', 'Third question'), ...up.state.xMentions]

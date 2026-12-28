@@ -430,7 +430,7 @@ export function among(list: any[], done: string[], isIt: (x: any) => boolean) {
 export type OnProfile = {
   id: string
   at: Date
-  url: string
+  url?: string
   video: boolean
   several: boolean
   /** Where its picture is, unless `profilePicture` finds it. */
