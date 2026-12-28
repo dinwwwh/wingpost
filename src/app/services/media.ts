@@ -146,6 +146,9 @@ function sniff(b: Uint8Array): string | null {
   if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'image/gif'
   if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp'
   if (ascii(0, '%PDF')) return 'application/pdf'
+  if (ascii(0, 'RIFF') && ascii(8, 'WAVE')) return 'audio/wav'
+  // An MP3, with or without a title and a picture before its sound.
+  if (ascii(0, 'ID3') || (b[0] === 0xff && [0xfb, 0xf3, 0xf2].includes(b[1]))) return 'audio/mpeg'
   // Matroska (.mkv, as OBS records) starts the same way; only its WebM kind is taken. Its kind
   // (DocType) sits in the header, within the first 64 bytes.
   if (at(0, 0x1a, 0x45, 0xdf, 0xa3))
@@ -162,6 +165,7 @@ function sniff(b: Uint8Array): string | null {
     if (brand === 'avif' || brand === 'avis') return 'image/avif'
     if (HEIC.has(brand)) return 'image/heic'
     if (NOT_VIDEO.has(brand)) return null
+    if (/^(M4[ABPR]|f4[ab]) $/.test(brand)) return 'audio/mp4'
     return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4'
   }
   // Older QuickTime files (older cameras) have no ftyp box: they start with another one.
@@ -170,8 +174,8 @@ function sniff(b: Uint8Array): string | null {
 }
 // prettier-ignore
 const HEIC = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'])
-// Photos and audio in the same box: Canon raw (CR3), JPEG 2000, M4A and other audio.
-const NOT_VIDEO = new Set(['crx ', 'jp2 ', 'jpx ', 'M4A ', 'M4B ', 'M4P ', 'M4R ', 'f4a ', 'f4b '])
+// Photos in the same box: Canon raw (CR3) and JPEG 2000.
+const NOT_VIDEO = new Set(['crx ', 'jp2 ', 'jpx '])
 
 /** Nothing is published once the disk is full: a large file has to leave some of it free. */
 export function roomFor(inst: Instance, size: number) {

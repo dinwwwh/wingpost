@@ -663,6 +663,10 @@ select.input:disabled {
   width: 14px;
   height: 14px;
 }
+/* Details taller than the screen scroll: they do not press the preview flat. */
+.med-prev {
+  flex: none;
+}
 .med-prev video {
   width: 100%;
   height: 100%;
