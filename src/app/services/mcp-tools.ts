@@ -1012,7 +1012,7 @@ const ALL: Tool[] = [
         .url()
         .optional()
         .describe(
-          'A public link to the file, or a share link from Google Drive, Dropbox, Nextcloud or Immich',
+          'A public link to the file, or a share link from Google Drive, Dropbox, Giphy, Nextcloud or Immich',
         ),
       alt: z
         .string()

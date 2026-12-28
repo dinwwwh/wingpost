@@ -46,6 +46,7 @@ import {
   useInPlaceOfList,
   useKept,
 } from '../ui'
+import { canMakeVideos, isMkv, mkvAsMp4, movingAsVideo } from '../video'
 import { canCrop, Crop } from './Crop'
 import { canCut, Cut } from './Cut'
 import { Subtitles, SubtitleTrack } from './Subtitles'
@@ -64,11 +65,23 @@ function jpegOf(from: CanvasImageSource, w: number, h: number, most = Infinity) 
   return new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.9))
 }
 
+/** Whether a WebP has more than one picture: it says so near its start. */
+async function moves(f: File) {
+  if (f.type !== 'image/webp') return false
+  const head = new Uint8Array(await f.slice(0, 21).arrayBuffer())
+  return String.fromCharCode(...head.slice(12, 16)) === 'VP8X' && !!(head[20] & 2)
+}
+
 /**
- * A photo no channel takes as a JPEG: an iPhone photo (HEIC), or an AVIF saved from a web page. One
- * that cannot be read goes as it is, and the server says what to do.
+ * A file no channel takes as one they do: an iPhone photo (HEIC) or an AVIF saved from a web page as
+ * a JPEG, a WebP that moves or an MKV as an MP4. A photo that cannot be read goes as it is, and the
+ * server says what to do.
  */
-async function readable(f: File): Promise<File> {
+async function readable(f: File, signal: AbortSignal): Promise<File> {
+  const named = (made: Blob, type: string) => new File([made], f.name.replace(/\.\w+$/, '') + type)
+  if (isMkv(f)) return named(await mkvAsMp4(f, signal), '.mp4')
+  if ('ImageDecoder' in window && canMakeVideos() && (await moves(f)))
+    return named(await movingAsVideo(f, signal), '.mp4')
   const other = f.type.startsWith('image/') && !IMAGE_TYPES.split(',').includes(f.type)
   if (!other && !isHeic(f)) return f
   try {
@@ -78,7 +91,7 @@ async function readable(f: File): Promise<File> {
     })
     const jpeg = await jpegOf(img, img.width, img.height)
     img.close()
-    return jpeg ? new File([jpeg], f.name.replace(/\.(hei[cf]|avif)$/i, '') + '.jpg') : f
+    return jpeg ? named(jpeg, '.jpg') : f
   } catch {
     return f
   }
@@ -334,7 +347,7 @@ async function uploadFiles(
       part = p
     }
     try {
-      const f = await readable(file)
+      const f = await readable(file, signal)
       // The server stops larger ones before reading them, with no word on why.
       if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 8 GB.`)
       if (signal.aborted) break
