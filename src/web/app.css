@@ -2729,6 +2729,14 @@ button.mday-more:hover {
   }
 }
 
+/* The Inbox's filters are one line to swipe: what is pressed most comes before the channels. */
+@media (max-width: 640px) {
+  .ib-filters > :nth-child(-n + 3),
+  .fi-check {
+    order: -1;
+  }
+}
+
 /* A new post comes into view above the note that says it is on its way. */
 [data-post] {
   scroll-margin: 76px 0 80px;
