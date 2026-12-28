@@ -27,6 +27,37 @@ export const RouteCtx = React.createContext<{ path: string; go: (p: string) => v
 })
 export const useRoute = () => React.useContext(RouteCtx)
 
+/** A link to a page of the app: with Ctrl or the middle button it opens in a new tab, as any link. */
+export function PageLink({
+  to,
+  on,
+  className,
+  children,
+}: {
+  to: string
+  /** The page that is open. */
+  on: boolean
+  className: string
+  children: React.ReactNode
+}) {
+  const { go } = useRoute()
+  return (
+    <a
+      href={BASE + to}
+      className={className}
+      aria-current={on ? 'page' : undefined}
+      draggable={false}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        go(to)
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
 export type AppCtx = {
   state: State
   scope: Scope

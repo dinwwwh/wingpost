@@ -284,10 +284,10 @@ describe('the app on any screen', () => {
     expect(await inView(send)).toBeGreaterThan(20)
     await page.keyboard.press('Escape')
     // The newest conversation is open already, under the list: a tap on it brings it into view.
-    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await page.getByRole('link', { name: /^Inbox/ }).click()
     await page.locator('.th', { hasText: 'Hello from the side' }).click()
     await until(async () => (await inView(page.locator('.ib-head'))) > 40)
-    await page.getByRole('button', { name: 'Media' }).click()
+    await page.getByRole('link', { name: 'Media' }).click()
     const file = page.locator('.mtile', { hasText: 'side.png' })
     await file.click()
     await until(async () => (await inView(page.locator('.med-prev'))) > 100)
@@ -295,7 +295,7 @@ describe('the app on any screen', () => {
     await until(async () => (await inView(page.locator('.med-prev'))) > 100)
     // On a tablet the Settings tabs sit in one row, not a column over the page.
     await page.setViewportSize({ width: 768, height: 1024 })
-    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('link', { name: 'Settings' }).click()
     await see(page.locator('.set-body .card'))
     expect((await page.locator('.set-nav').boundingBox())!.height).toBeLessThan(60)
     await page.close()
@@ -317,7 +317,7 @@ describe('the app on any screen', () => {
     await shot(page, '11-phone-composer')
     // Settings: the open tab scrolls into view, and only one line sits under the tabs.
     await page.goto(new URL('settings/backup', s.base).toString())
-    const tab = page.locator('.set-nav').getByRole('button', { name: 'Backup' })
+    const tab = page.locator('.set-nav').getByRole('link', { name: 'Backup' })
     await see(tab)
     await until(async () => {
       const b = (await tab.boundingBox())!
@@ -475,7 +475,7 @@ describe('the app on any screen', () => {
       expect(await range.textContent()).toBe(later)
       // Another tab and Back: the same week.
       await page
-        .getByRole('button', { name: /^Queue/ })
+        .getByRole('link', { name: /^Queue/ })
         .first()
         .click()
       await see(page.locator('.e-pt', { hasText: 'Queue' }))
@@ -505,13 +505,13 @@ describe('the app on any screen', () => {
       await gone(page.getByRole('dialog'))
       // A reply being written survives a look at another tab.
       await page
-        .getByRole('button', { name: /^Inbox/ })
+        .getByRole('link', { name: /^Inbox/ })
         .first()
         .click()
       await page.locator('.th', { hasText: 'Back question' }).click()
       await page.locator('#reply-in').fill('A long answer')
       await page
-        .getByRole('button', { name: /^Queue/ })
+        .getByRole('link', { name: /^Queue/ })
         .first()
         .click()
       await see(page.locator('.e-pt', { hasText: 'Queue' }))
@@ -533,7 +533,7 @@ describe('the app on any screen', () => {
     const page = track(await browser.newPage())
     await login(page, 'full', 'Comes back')
     const away = async () => {
-      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await page.getByRole('link', { name: 'Settings', exact: true }).click()
       await see(page.getByRole('heading', { name: 'Settings', level: 1 }))
       await page.goBack()
     }
@@ -559,9 +559,9 @@ describe('the app on any screen', () => {
     await away()
     await on(/^Images/)
     // Opened from the top bar, a page starts afresh.
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     await see(page.getByRole('heading', { name: 'Queue', level: 1 }))
-    await page.getByRole('button', { name: 'Media', exact: true }).click()
+    await page.getByRole('link', { name: 'Media', exact: true }).click()
     await on(/^All/)
     await page.close()
   })
@@ -575,7 +575,7 @@ describe('the app on any screen', () => {
     const page = track(await browser.newPage())
     await login(page, 'full', 'Loads again')
     const drafts = page.getByRole('button', { name: /^Drafts/, pressed: true })
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     await page.getByRole('button', { name: /^Drafts/ }).click()
     await page.getByRole('button', { name: 'Rye bread' }).first().click()
     // One dialog over another.
@@ -759,8 +759,7 @@ describe('the app on any screen', () => {
     await login(page, 'full', 'Broken')
     // An answer no page can make sense of.
     await page.route('**/api/rpc/posts/list*', (r) => r.fulfill({ json: { json: [{}] } }))
-    const open = (name: string) =>
-      page.getByRole('navigation').getByRole('button', { name }).click()
+    const open = (name: string) => page.getByRole('navigation').getByRole('link', { name }).click()
     await open('Queue')
     await see(page.getByText('This page cannot be shown'))
     await shot(page, 'page-broken')
@@ -933,10 +932,10 @@ describe('the app on any screen', () => {
       // The tab of the page itself leads to the list too, and one Back from another page.
       await row(14).tap()
       await see(page.locator('.bubble'), 'Is it rye?')
-      await page.getByRole('button', { name: /^Inbox/ }).tap()
+      await page.getByRole('link', { name: /^Inbox/ }).tap()
       await see(list)
       await row(14).tap()
-      await page.getByRole('button', { name: /^Queue/ }).tap()
+      await page.getByRole('link', { name: /^Queue/ }).tap()
       await gone(page.locator('.ib'))
       await page.goBack()
       await see(list)

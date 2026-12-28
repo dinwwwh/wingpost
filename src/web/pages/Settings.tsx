@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { WEEK_STARTS, type WeekStart } from '../../app/time'
-import { useApp, useRoute } from '../ctx'
+import { PageLink, useApp, useRoute } from '../ctx'
 import { api, NEW_POST, orpc, tzLabel } from '../lib'
 import { act, CopyButton, toast } from '../ui'
 import { Access } from './Access'
@@ -27,7 +27,7 @@ const TABS = [
 
 export function Settings() {
   const { state } = useApp()
-  const { path, go } = useRoute()
+  const { path } = useRoute()
   // An unknown tab, such as one from an old link, opens General.
   const [tab, , Body] = TABS.find(([id]) => id === path.split('/')[1]) ?? TABS[0]
   // On a phone the tabs scroll sideways: the open one is brought into view, only sideways (the
@@ -45,18 +45,17 @@ export function Settings() {
     <div className="set">
       <nav className="set-nav" aria-label="Settings" ref={nav}>
         {TABS.map(([id, l]) => (
-          <button
+          <PageLink
             key={id}
-            type="button"
+            to={`settings/${id}`}
+            on={tab === id}
             className={tab === id ? 'snav snav-on' : 'snav'}
-            aria-current={tab === id ? 'page' : undefined}
-            onClick={() => go(`settings/${id}`)}
           >
             {l}
             {id === 'backup' && state.updates?.newer && (
               <span className="snav-new">New version</span>
             )}
-          </button>
+          </PageLink>
         ))}
       </nav>
       <div className="set-body">

@@ -10,6 +10,7 @@ import {
   Ctx,
   labelFor,
   OfflineBar,
+  PageLink,
   RouteCtx,
   useApp,
   useRoute,
@@ -218,7 +219,7 @@ const TABS = [
 ] as const
 
 const Shell = React.memo(() => {
-  const { path, go } = useRoute()
+  const { path } = useRoute()
   const { state, scope, canDraft, compose } = useApp()
   const tab = path.split('/')[0]
   const cur = TABS.find((t) => t[0] === tab) ?? TABS[0]
@@ -268,12 +269,11 @@ const Shell = React.memo(() => {
           <Brand />
           <nav className="e-nav" aria-label="Main">
             {TABS.map(([id, label, icon]) => (
-              <button
+              <PageLink
                 key={id}
-                type="button"
+                to={id}
+                on={cur[0] === id}
                 className={cur[0] === id ? 'nav nav-on' : 'nav'}
-                aria-current={cur[0] === id ? 'page' : undefined}
-                onClick={() => go(id)}
               >
                 <Icon n={icon} />
                 <span>{label}</span>
@@ -290,7 +290,7 @@ const Shell = React.memo(() => {
                     {state.unread}
                   </span>
                 )}
-              </button>
+              </PageLink>
             ))}
           </nav>
           <span className="grow"></span>

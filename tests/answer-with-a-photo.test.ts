@@ -230,10 +230,10 @@ describe('answer with a photo in the Inbox', () => {
       await pick('one.png')
       await see(page.locator('.replybar'), 'Uploading')
       const sent = page.waitForResponse(/api\/media\?/)
-      await page.getByRole('button', { name: 'Media' }).first().click()
+      await page.getByRole('link', { name: 'Media' }).first().click()
       free.resolve()
       await sent
-      await page.getByRole('button', { name: 'Inbox' }).first().click()
+      await page.getByRole('link', { name: 'Inbox' }).first().click()
       await page.locator('.th', { hasText: 'zoe' }).click()
       const alt = page.getByLabel('Alt text for one.png')
       await see(alt)

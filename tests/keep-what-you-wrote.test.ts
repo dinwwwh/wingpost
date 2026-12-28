@@ -56,7 +56,7 @@ describe('the composer keeps what was written and picked', () => {
       await r.abort()
     })
     await page
-      .getByRole('button', { name: /^Queue/ })
+      .getByRole('link', { name: /^Queue/ })
       .first()
       .click()
     await page.getByRole('button', { name: 'New post', exact: true }).click()
@@ -112,7 +112,7 @@ describe('the composer keeps what was written and picked', () => {
     await c.ok('inbox.sync')
     const ctx = await browser.newContext(devices['iPhone 15'])
     const inbox = async (page: Page) => {
-      await page.getByRole('button', { name: /^Inbox/ }).tap()
+      await page.getByRole('link', { name: /^Inbox/ }).tap()
       await page.locator('.th', { hasText: 'Which bus?' }).tap()
       return page.locator('#reply-in')
     }

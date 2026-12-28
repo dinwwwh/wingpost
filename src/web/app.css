@@ -3773,3 +3773,15 @@ input[type='search'],
 .dots:not(:placeholder-shown) {
   -webkit-text-security: disc;
 }
+
+/* The menus are links. */
+.nav,
+.snav {
+  text-decoration: none;
+  /* Held on a phone, they show no preview of the page. */
+  -webkit-touch-callout: none;
+}
+.snav {
+  display: flex;
+  align-items: center;
+}

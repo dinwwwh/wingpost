@@ -317,7 +317,7 @@ test('Analytics adds my earlier posts at the press of a button, and counts them'
   up.state.listed['/2/users/42/tweets'] = { meta: {} }
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(page, 'full', 'Desk')
-  await page.getByRole('button', { name: 'Analytics' }).click()
+  await page.getByRole('link', { name: 'Analytics' }).click()
   await see(page.locator('.empty').first(), 'No published posts')
   await shot(page, 'bring-in-empty')
   // X charges for reading: the price is said before anything is read.
