@@ -896,6 +896,18 @@ select.input:disabled {
     flex: 1;
     width: 100%;
   }
+  /* In the Queue it shares its row with Posting times, so the posts start higher. */
+  .queue .showfor {
+    position: relative;
+    flex: 1 1 150px;
+    order: 0;
+  }
+  .queue .showfor > span {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 /* A post to many channels and its previews show every channel, in rows. */
