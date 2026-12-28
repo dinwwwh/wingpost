@@ -120,7 +120,7 @@ describe('the calendar and the queue', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Publish now' }).click()
     await see(page.locator('.toast'), 'The queue is paused: this post goes out when you resume it')
     // The Calendar says so too, and resumes it.
-    await page.getByRole('button', { name: /^Calendar/ }).click()
+    await page.getByRole('link', { name: /^Calendar/ }).click()
     await see(page.locator('.qpaused'), '1 post came due meanwhile: publish it now, or at')
     await page
       .locator('.qpaused')
@@ -787,7 +787,7 @@ describe('the calendar and the queue', () => {
     page.on('request', (r) => {
       if (r.url().endsWith('/posts/openTimes')) asked++
     })
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     const days = page.locator('.qg', { has: page.locator('.qopen', { hasText: '3:47 PM' }) })
     await see(days)
     // Today's time may have passed already.
@@ -808,7 +808,7 @@ describe('the calendar and the queue', () => {
     )
     await login(vi, 'full', 'Laptop')
     await see(vi.locator('.hours .hl'), '14:00')
-    await vi.getByRole('button', { name: /^Queue/ }).click()
+    await vi.getByRole('link', { name: /^Queue/ }).click()
     await see(vi.locator('.qopen'), '15:47')
     expect(await vi.locator('.qopen', { hasText: /[AP]M/ }).count()).toBe(0)
     // So do the times in what the server wrote, but not in the words of a post.
@@ -1029,7 +1029,7 @@ describe('the calendar and the queue', () => {
       await page.getByRole('button', { name: / more on | 15: 4 posts/ }).click()
       await gone(range.filter({ hasText: month }))
       const week = (await range.textContent())!
-      await page.getByRole('button', { name: /^Queue/ }).click()
+      await page.getByRole('link', { name: /^Queue/ }).click()
       await see(page.getByRole('heading', { name: 'Queue', level: 1 }))
       await page.goBack()
       await see(range.filter({ hasText: week }))
@@ -1408,7 +1408,7 @@ describe('the calendar and queue over time', () => {
     for (const id of ['bluesky', 'x', 'facebook'])
       await api.ok('channels.setPostingTimes', { id, times: ['15:47'] })
     const page = await open()
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     const tomorrow = page.locator('.qg', { hasText: 'Tomorrow' })
     await see(tomorrow.locator('.qopen'))
     const d = new Date()
@@ -1458,7 +1458,7 @@ describe('the calendar and queue over time', () => {
     await setUp('UTC')
     const page = await open()
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     // Of the week ahead, at most a few days have a post of the tests before.
     const empty = page.locator('.qg', { hasNot: page.locator('.qrow') })
     await see(empty.filter({ hasText: 'Open times' }).nth(2))
@@ -1480,7 +1480,7 @@ describe('the calendar and queue over time', () => {
       scheduledAt: at,
     })
     const page = await open()
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     const free = page.getByRole('button', {
       name: /at 3:47 PM on (X and Facebook|Facebook and X)$/,
     })
@@ -1835,15 +1835,15 @@ describe('the Calendar and Queue screens', () => {
     await page.getByRole('button', { name: 'Next week' }).click()
     await shows(range, 'Mar 8 – 14, 2027')
     const steps = await page.evaluate(() => history.length)
-    await nav.getByRole('button', { name: /^Calendar/ }).click()
+    await nav.getByRole('link', { name: /^Calendar/ }).click()
     expect(new URL(page.url()).search).toBe('?d=2027-03-10')
     expect(await page.evaluate(() => history.length)).toBe(steps)
     await page.reload()
     await shows(range, 'Mar 8 – 14, 2027')
-    await nav.getByRole('button', { name: /^Queue/ }).click()
+    await nav.getByRole('link', { name: /^Queue/ }).click()
     const tabs = page.getByRole('group', { name: 'Filter posts' })
     await tabs.getByRole('button', { name: /^Failed/ }).click()
-    await nav.getByRole('button', { name: /^Queue/ }).click()
+    await nav.getByRole('link', { name: /^Queue/ }).click()
     expect(new URL(page.url()).search).toBe('?filter=failed')
     await page.reload()
     await shows(tabs.getByRole('button', { name: /^Failed/, pressed: true }))
@@ -2128,7 +2128,7 @@ describe('many posts at one time, and Back after a closed post', () => {
       })
       const page = await open('Laptop')
       const nav = page.getByRole('navigation', { name: 'Main' })
-      await nav.getByRole('button', { name: /^Queue/ }).click()
+      await nav.getByRole('link', { name: /^Queue/ }).click()
       await page.locator('.qrow', { hasText: 'Open and close me' }).click()
       const dialog = page.getByRole('dialog')
       await dialog.waitFor({ timeout: T })
@@ -2136,7 +2136,7 @@ describe('many posts at one time, and Back after a closed post', () => {
       await dialog.waitFor({ state: 'hidden', timeout: T })
       const tabs = page.getByRole('group', { name: 'Filter posts' })
       await tabs.getByRole('button', { name: /^Drafts/ }).click()
-      await nav.getByRole('button', { name: /^Calendar/ }).click()
+      await nav.getByRole('link', { name: /^Calendar/ }).click()
       await page.locator('.cal-range').waitFor({ timeout: T })
       // Back: the queue, on the Drafts tab it was left on.
       await page.goBack()
@@ -2168,7 +2168,7 @@ describe('many posts at one time, and Back after a closed post', () => {
       const looked = await range.textContent()
       await page
         .getByRole('navigation', { name: 'Main' })
-        .getByRole('button', { name: /^Queue/ })
+        .getByRole('link', { name: /^Queue/ })
         .click()
       await page.locator('.queue').waitFor({ timeout: T })
       await page.goBack()

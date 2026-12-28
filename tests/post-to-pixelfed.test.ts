@@ -178,7 +178,7 @@ describe('Pixelfed', () => {
     async () => {
       const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
       await login(page, 'full', 'Laptop')
-      await page.getByRole('button', { name: 'Calendar' }).first().click()
+      await page.getByRole('link', { name: 'Calendar' }).first().click()
       await page
         .getByRole('group', { name: 'Calendar view' })
         .getByRole('button', { name: 'Grid' })

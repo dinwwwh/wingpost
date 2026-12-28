@@ -62,7 +62,7 @@ test('a post that will not go out tomorrow says so today, and your phone tells y
 
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(page, 'write', 'Desk')
-  await page.getByRole('button', { name: /^Queue/ }).click()
+  await page.getByRole('link', { name: /^Queue/ }).click()
   await see(page.locator('.qline', { hasText: 'Our whole story' }).first(), 'Will not go out: ')
   await shot(page, 'will-not-go-out')
   // On the calendar it is red, as a failed one is. In its own month: tomorrow may be the next one.

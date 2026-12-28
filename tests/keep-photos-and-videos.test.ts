@@ -424,7 +424,7 @@ describe('the Media page', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'full', 'Alt')
     await page.goto(s.base + 'calendar')
-    await page.getByRole('button', { name: 'Media' }).click()
+    await page.getByRole('link', { name: 'Media' }).click()
     await page.locator('.mtile', { hasText: 'back.png' }).click()
     await page.getByLabel('Alt text').fill('A blue square')
     await page.goBack()
@@ -454,7 +454,7 @@ describe('the Media page', () => {
       },
       { times: 1 },
     )
-    await page.getByRole('button', { name: 'Media' }).click()
+    await page.getByRole('link', { name: 'Media' }).click()
     await read.promise
     await page
       .locator('.med input[type=file]')
@@ -469,7 +469,7 @@ describe('the Media page', () => {
     await api.ok('settings.finishSetup')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
-    await page.getByRole('button', { name: 'Media' }).click()
+    await page.getByRole('link', { name: 'Media' }).click()
     const file = page.locator('.med input[type=file]').first()
     for (const [from, seconds] of [
       ['film.mkv', 2],
@@ -559,7 +559,7 @@ describe('the Media page', () => {
     await api.ok('settings.finishSetup')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
-    await page.getByRole('button', { name: 'Media' }).click()
+    await page.getByRole('link', { name: 'Media' }).click()
     // The picker offers only the types Wingpost takes. (An iPhone is not told of HEIC: it sends JPEG then.)
     expect(await page.locator('.med input[type=file]').first().getAttribute('accept')).toBe(
       'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac,application/pdf',

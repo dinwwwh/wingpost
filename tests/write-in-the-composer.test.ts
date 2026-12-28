@@ -50,7 +50,7 @@ describe('the composer', () => {
     })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'draft', 'Notebook')
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     await page.locator('.qrow', { hasText: 'Scheduled by someone with Write' }).click()
     const dialog = page.getByRole('dialog')
     await see(dialog, 'This session cannot change this post.')
@@ -396,7 +396,7 @@ describe('the composer', () => {
     await dialog.getByRole('button', { name: 'Save draft' }).click()
     await gone(dialog)
     expect((await c.ok('posts.get', { id: d.id })).thread).toEqual(['Part two'])
-    await page.getByRole('button', { name: 'Queue' }).first().click()
+    await page.getByRole('link', { name: 'Queue' }).first().click()
     await see(page.locator('.qr-text'), /^Launch day on/)
     await page.close()
     await c.ok('channels.remove', { id: 'telegram' }) // later tests list the channels
@@ -764,7 +764,7 @@ describe('the composer', () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } })
     const page = track(await ctx.newPage())
     await login(page, 'full', 'Desk')
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     await page.getByRole('button', { name: /^Drafts/ }).click()
     await page.locator('.qrow', { hasText: 'Launch notes' }).click()
     await page.locator('#cm-text').fill('Launch notes, my version')
@@ -820,7 +820,7 @@ describe('the composer', () => {
     const d = await c.ok('posts.save', { channels: ['x'], text: 'Plan A', action: 'draft' })
     lose = true
     await page
-      .getByRole('button', { name: /^Queue/ })
+      .getByRole('link', { name: /^Queue/ })
       .first()
       .click()
     await page.getByRole('button', { name: /^Drafts/ }).click()

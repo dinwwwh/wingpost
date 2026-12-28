@@ -38,7 +38,7 @@ test('words found in the Queue are replaced in all waiting posts at once, or tho
 
   const p = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(p, 'write', 'Desk')
-  await p.getByRole('button', { name: /^Queue/ }).click()
+  await p.getByRole('link', { name: /^Queue/ }).click()
   const by = p.getByPlaceholder('Replace with')
   await see(p.locator('.qrow').first())
   expect(await by.count()).toBe(0)

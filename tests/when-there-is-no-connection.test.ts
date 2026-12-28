@@ -174,9 +174,9 @@ describe('the app with no connection', () => {
     try {
       await login(page, 'full', 'Behind Access')
       await page.goto(front.base + 'queue')
-      await see(page.getByRole('button', { name: /^Inbox/ }))
+      await see(page.getByRole('link', { name: /^Inbox/ }))
       ended = true
-      await page.getByRole('button', { name: /^Inbox/ }).click()
+      await page.getByRole('link', { name: /^Inbox/ }).click()
       const bar = page.locator('.fail-bar', { hasText: 'asks you to sign in again' })
       await see(bar, 'The sign-in page in front of Wingpost asks you to sign in again.')
       await bar.getByRole('button', { name: 'Sign in' }).click()
@@ -266,7 +266,7 @@ describe('the app with no connection', () => {
     // The phone knows it is offline.
     await ctx.setOffline(true)
     await page
-      .getByRole('button', { name: /^Media/ })
+      .getByRole('link', { name: /^Media/ })
       .first()
       .click()
     await see(strip)
@@ -276,7 +276,7 @@ describe('the app with no connection', () => {
     // The phone thinks it is online, but the server does not answer.
     await page.route('**/api/rpc/inbox/**', (r) => r.abort('internetdisconnected'))
     await page
-      .getByRole('button', { name: /^Inbox/ })
+      .getByRole('link', { name: /^Inbox/ })
       .first()
       .click()
     await see(strip)
@@ -296,7 +296,7 @@ describe('the app with no connection', () => {
       const wifi = (r: Route) =>
         r.fulfill({ contentType: 'text/html', body: '<html>Sign in to Wi-Fi</html>' })
       await page.route('**/api/**', wifi)
-      await page.getByRole('button', { name: /^Media/ }).click()
+      await page.getByRole('link', { name: /^Media/ }).click()
       await see(page.locator('.fail-bar', { hasText: "Can't reach Wingpost" }))
       await page
         .locator('input[type=file]')
@@ -362,7 +362,7 @@ describe('the app with no connection', () => {
         r.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad Gateway</html>' }),
       )
       await page
-        .getByRole('button', { name: /^Media/ })
+        .getByRole('link', { name: /^Media/ })
         .first()
         .click()
       await see(page.locator('.fail-bar', { hasText: "Can't reach Wingpost" }))
@@ -370,7 +370,7 @@ describe('the app with no connection', () => {
       // Tapping Queue again and again: one Back leaves it.
       for (let i = 0; i < 3; i++)
         await page
-          .getByRole('button', { name: /^Queue/ })
+          .getByRole('link', { name: /^Queue/ })
           .first()
           .click()
       await page.goBack()

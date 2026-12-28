@@ -215,7 +215,7 @@ describe('the web app', () => {
     await page.getByRole('button', { name: 'Today', exact: true }).click()
 
     // Queue lists it. Planned already, it is saved, or taken off the plan in so many words.
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     await see(page.locator('.qrow'), 'Hello from the browser test')
     await shot(page, '04-queue')
     // A posting time for Bluesky shows under tomorrow as an open time.
@@ -246,17 +246,17 @@ describe('the web app', () => {
     expect(up.find((x) => x.path.endsWith('createRecord')).length).toBeGreaterThan(0)
 
     // Settings tabs render.
-    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('link', { name: 'Settings' }).click()
     await shot(page, '05-settings-general')
     for (const tab of ['Channels', 'MCP', 'Access', 'Activity', 'Backup']) {
-      await page.locator('.set-nav').getByRole('button', { name: tab }).click()
+      await page.locator('.set-nav').getByRole('link', { name: tab }).click()
       await shot(page, `06-settings-${tab.toLowerCase()}`)
     }
-    await page.locator('.set-nav').getByRole('button', { name: 'Access' }).click()
+    await page.locator('.set-nav').getByRole('link', { name: 'Access' }).click()
     await see(page.getByRole('button', { name: 'Make a code' }))
-    await page.locator('.set-nav').getByRole('button', { name: 'Activity' }).click()
+    await page.locator('.set-nav').getByRole('link', { name: 'Activity' }).click()
     await see(page.locator('.drow'), 'Laptop (Full)')
-    await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
+    await page.locator('.set-nav').getByRole('link', { name: 'MCP' }).click()
     await page.getByLabel('Token name').fill('Claude Desktop')
     await page.getByRole('button', { name: 'Create token' }).click()
     await see(page.locator('.newtok code'), 'wpt_')
@@ -274,8 +274,8 @@ describe('the web app', () => {
     await page.getByRole('button', { name: 'New post' }).first().click()
     await see(page.getByRole('button', { name: 'Publish now' }))
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await page.locator('.set-nav').getByRole('link', { name: 'MCP' }).click()
     await see(page.locator('.scope-note'), 'manage tokens up to Write')
     const opt = (scope: string) =>
       page.locator(`option[value="${scope}"]`).evaluate((o: HTMLOptionElement) => o.disabled)
@@ -291,8 +291,8 @@ describe('the web app', () => {
   test('a draft session manages MCP up to its own access', async () => {
     const page = track(await browser.newPage())
     await login(page, 'draft', 'Tablet')
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await page.locator('.set-nav').getByRole('link', { name: 'MCP' }).click()
     await see(page.locator('.scope-note'), 'manage tokens up to Draft')
     expect(
       await page.locator('option[value="full"]').evaluate((o: HTMLOptionElement) => o.disabled),
@@ -478,7 +478,7 @@ describe('the web app', () => {
       .getByRole('button', { name: 'Click again to sign it out and end its MCP tokens' })
       .click({ delay: 500 })
     await see(desk.locator('.toast, [role=status]'), 'Signed out Old phone')
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     await see(page.locator('#code-in'))
     // With no connection it says so, and stays signed in rather than seeming signed out.
     await desk.context().setOffline(true)
@@ -566,7 +566,7 @@ describe('the web app', () => {
     await see(page.locator('.scope-chip'), 'Read')
     await see(page.getByRole('heading', { name: 'Calendar' }))
     expect(await page.getByRole('button', { name: 'New post', exact: true }).count()).toBe(0)
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     await page.getByRole('button', { name: /^Published/ }).click()
     await page.locator('.qrow', { hasText: 'Seen by a reader' }).click()
     await see(page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }))
@@ -585,6 +585,23 @@ describe('the web app', () => {
     await see(page.locator('.e-nav'))
     expect(page.url()).toBe(`${s.base}queue?filter=failed`)
     await page.close()
+  })
+
+  test('a page of the menu can be opened in a new tab', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'read', 'Two tabs')
+    for (const name of ['Queue', 'Settings']) {
+      const tab = page.context().waitForEvent('page')
+      await page
+        .getByRole('navigation', { name: 'Main' })
+        .getByRole('link', { name })
+        .click({ modifiers: ['ControlOrMeta'] })
+      const opened = track(await tab)
+      await see(opened.locator('.e-pt', { hasText: name }))
+      // The first tab stays where it is.
+      await see(page.locator('.e-pt', { hasText: 'Calendar' }))
+    }
+    await page.context().close()
   })
 
   test("a post's unsaved words survive closing the composer by accident", async () => {
@@ -633,7 +650,7 @@ describe('the web app', () => {
     await page.evaluate(() => localStorage.clear())
     await page.reload()
     // Changes to a saved draft come back too, until they are saved.
-    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('link', { name: /^Queue/ }).click()
     await page.getByRole('button', { name: /^Drafts/ }).click()
     const draft = page.locator('.qrow', { hasText: 'Half a thought' })
     await draft.click()
@@ -755,7 +772,7 @@ describe('the web app', () => {
       // And back to the root: the app open at /wp/ follows too.
       expect((await fresh.cli('url', fresh.base)).code).toBe(0)
       await app
-        .getByRole('button', { name: /^Queue/ })
+        .getByRole('link', { name: /^Queue/ })
         .first()
         .click()
       await app.waitForURL(fresh.base)
@@ -802,11 +819,11 @@ describe('the web app', () => {
       const stays = async () => {
         await page.evaluate(() => ((window as any).still = true))
         await page
-          .getByRole('button', { name: /^Queue/ })
+          .getByRole('link', { name: /^Queue/ })
           .first()
           .click()
         await see(page.getByRole('heading', { name: 'Queue' }))
-        await page.getByRole('button', { name: 'Calendar' }).first().click()
+        await page.getByRole('link', { name: 'Calendar' }).first().click()
         await see(page.getByRole('heading', { name: 'Calendar' }))
         return page.evaluate(() => (window as any).still === true)
       }
@@ -1009,7 +1026,7 @@ describe('first-run setup, signing in and the installed app', () => {
         await unlock(page, sub, sub.base.replace(/\/$/, ''))
         await see(page.getByRole('heading', { name: 'Calendar' }))
         await page
-          .getByRole('button', { name: /^Settings/ })
+          .getByRole('link', { name: /^Settings/ })
           .first()
           .click()
         await page.getByRole('switch', { name: 'Notifications on this device' }).click()
@@ -1030,7 +1047,7 @@ describe('first-run setup, signing in and the installed app', () => {
         await see(page.getByRole('heading', { name: 'Settings' }))
         // The server restarts (an upgrade) while the phone stays online.
         await page.route('**/api/rpc/**', (r) => r.abort('connectionrefused'))
-        await page.getByRole('button', { name: 'MCP', exact: true }).click()
+        await page.getByRole('link', { name: 'MCP', exact: true }).click()
         const bar = page.locator('.fail-bar', { hasText: "Can't reach Wingpost" })
         await see(bar)
         await page.waitForRequest('**/api/rpc/**')

@@ -62,7 +62,7 @@ describe('the Analytics page', () => {
 
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Desk')
-    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await page.getByRole('link', { name: /^Inbox/ }).click()
     await see(page.locator('.th'), 'Xavier')
     await see(page.locator('.th', { hasText: 'Xavier' }).locator('.th-time'), /^1 hour ago$/)
     // A reply says when it is close to the channel's limit, and can't be sent past it.
@@ -84,11 +84,11 @@ describe('the Analytics page', () => {
     await see(page.locator('.msg-me'), 'See you')
     expect(await page.locator('.msg-me .bubble').last().textContent()).toBe('Thanks!\nSee you')
     await shot(page, '07-inbox')
-    await page.getByRole('button', { name: 'Media' }).click()
+    await page.getByRole('link', { name: 'Media' }).click()
     await see(page.locator('.mtile'), 'cover.png')
     await page.locator('.mtile').first().click()
     await shot(page, '08-media')
-    await page.getByRole('button', { name: 'Analytics', exact: true }).click()
+    await page.getByRole('link', { name: 'Analytics', exact: true }).click()
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09-analytics')
     // By channel, Bluesky has no views to show, but its engagements count like X's.
@@ -390,7 +390,7 @@ describe('the Analytics screen', () => {
     // Bluesky takes 5 seconds to give the numbers (a few hundred Facebook posts take as long).
     up2.fail['app.bsky.feed.getPosts'] = { status: 200, body: null, lost: true, hangMs: 5000 }
     await page.goto(new URL('analytics', s2.base).toString())
-    await page.getByRole('button', { name: 'Analytics' }).first().waitFor({ timeout: T })
+    await page.getByRole('link', { name: 'Analytics' }).first().waitFor({ timeout: T })
     await Bun.sleep(2000)
     await see(page.getByRole('status'), 'Loading the numbers…')
     await page.locator('.an').waitFor({ timeout: T })

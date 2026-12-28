@@ -54,7 +54,7 @@ describe('the Inbox page', () => {
     await c.ok('inbox.sync')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Desk')
-    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await page.getByRole('link', { name: /^Inbox/ }).click()
     await see(page.locator('.ib-pane'), 'First to reply')
     const box = page.locator('#reply-in')
     await box.fill('Thanks, first!')
@@ -568,7 +568,7 @@ describe('the Inbox page', () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await page.clock.install()
     await login(page, 'full', 'Desk')
-    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await page.getByRole('link', { name: /^Inbox/ }).click()
     await see(page.locator('.ib-pane .bubble'), 'First question')
     // A background check brings the next message; the list's next look shows it in the pane too.
     up.state.xMentions = [mention('971', 'Second question'), mention('970', 'First question')]
@@ -659,7 +659,7 @@ describe('the Inbox page', () => {
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })
     const page = track(await ctx.newPage())
     await login(page, 'full', 'iPhone')
-    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await page.getByRole('link', { name: /^Inbox/ }).click()
     const row = page.locator('.th', { hasText: 'Seen on my phone' })
     await see(row)
     // Listing it does not open it, so it stays unread, and no empty pane sits under the list.
@@ -697,7 +697,7 @@ describe('the Inbox page', () => {
     expect(await page.locator('.ib-pane').count()).toBe(0)
     serverDb(s).run("delete from inbox where id like 'more%'")
     // An uploaded file's details open at once, to add its alt text.
-    await page.getByRole('button', { name: 'Media' }).click()
+    await page.getByRole('link', { name: 'Media' }).click()
     await page
       .locator('.med input[type=file]')
       .setInputFiles({ name: 'pocket.png', mimeType: 'image/png', buffer: PNG })
@@ -708,8 +708,8 @@ describe('the Inbox page', () => {
       return b.y > 0 && b.y < page.viewportSize()!.height / 2
     })
     // An account tapped in Settings › Channels opens under the list, in view.
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.locator('.set-nav').getByRole('button', { name: 'Channels' }).click()
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await page.locator('.set-nav').getByRole('link', { name: 'Channels' }).click()
     await page.locator('.prow-main').last().click()
     await until(async () => {
       const b = (await page.locator('.cd-title').boundingBox())!
@@ -810,7 +810,7 @@ describe('the Inbox page', () => {
       await page.goto(fresh.base)
       await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
       await page.getByRole('button', { name: 'Unlock workspace' }).click()
-      await page.getByRole('button', { name: /^Inbox/ }).click()
+      await page.getByRole('link', { name: /^Inbox/ }).click()
       await see(page.locator('.empty'), 'No channel gets replies yet.')
       await page.locator('.empty').getByRole('button', { name: 'Set up channels' }).click()
       await until(async () => page.url().endsWith('/settings/channels'))
@@ -843,7 +843,7 @@ describe('the Inbox page', () => {
       await page.goto(fresh.base)
       await page.locator('#code-in').fill(await fresh.code('full', 'Phone'))
       await page.getByRole('button', { name: 'Unlock workspace' }).click()
-      await page.getByRole('button', { name: /^Inbox/ }).click()
+      await page.getByRole('link', { name: /^Inbox/ }).click()
       await page.locator('.th', { hasText: 'Dee' }).click()
       // 498 letters fit Mastodon's 500, but "@dee@other.example " goes first (counted as "@dee ").
       await page.locator('#reply-in').fill('a'.repeat(498))
@@ -895,7 +895,7 @@ describe('the Inbox page', () => {
         await page.goto(fresh.base)
         await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
         await page.getByRole('button', { name: 'Unlock workspace' }).click()
-        await page.getByRole('button', { name: /^Inbox/ }).click()
+        await page.getByRole('link', { name: /^Inbox/ }).click()
         await page.locator('.th', { hasText: 'number 40' }).click()
         await see(page.locator('.bubble'), 'question 25')
         await inView(page.locator('.bubble', { hasText: 'number 40' }))
@@ -906,7 +906,7 @@ describe('the Inbox page', () => {
             1000,
           )
         }
-        await page.getByRole('button', { name: 'Media' }).click()
+        await page.getByRole('link', { name: 'Media' }).click()
         await page.locator('.mtile').last().click()
         await inView(page.locator('.med-side .med-name'))
         // Beside its files, with the one picked still in view.
@@ -942,7 +942,7 @@ describe('the Inbox page', () => {
         await page.goto(fresh.base)
         await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
         await page.getByRole('button', { name: 'Unlock workspace' }).click()
-        await page.getByRole('button', { name: /^Inbox/ }).click()
+        await page.getByRole('link', { name: /^Inbox/ }).click()
         await page.locator('.th', { hasText: 'do you ship' }).click()
         const box = async (s: string) => (await page.locator(s).boundingBox())!
         await until(async () => {
@@ -1155,7 +1155,7 @@ describe('the Inbox screen', () => {
     await api.ok('inbox.sync')
     const page = await open()
     expect(await page.locator('.e-nav .nav', { hasText: 'Inbox' }).ariaSnapshot()).toStartWith(
-      '- button "Inbox 2 unread"',
+      '- link "Inbox 2 unread"',
     )
     await page.goto(base + 'inbox')
     await see(page.locator('.th'), 'Love it')
