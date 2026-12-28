@@ -39,6 +39,16 @@ describe('in the composer', () => {
     // As much as Bluesky takes is picked already.
     await see(cut, 'Keeps 10:00 of 10:30. Bluesky takes up to 10:00.')
     const button = cut.getByRole('button', { name: 'Cut', exact: true })
+    // The moment the video is at becomes the start or the end; one that passes the other moves it.
+    const at = (seconds: number) =>
+      cut.locator('video').evaluate((v: HTMLVideoElement, to) => void (v.currentTime = to), seconds)
+    await at(3)
+    await cut.getByRole('button', { name: 'End here' }).click()
+    await see(cut, 'Keeps 0:03 of 10:30.')
+    await at(5)
+    await cut.getByRole('button', { name: 'Start here' }).click()
+    await see(cut, 'Keeps 10:00 of 10:30.')
+    expect(await cut.getByLabel(/^End/).getAttribute('aria-valuetext')).toBe('10:05')
     await cut.getByLabel(/^End/).fill('620')
     expect(await button.isDisabled()).toBe(true)
     await cut.getByLabel(/^Start/).fill('60')

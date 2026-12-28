@@ -43,6 +43,9 @@ export async function sendCopy(
 /** A moment as m:ss, to the nearest second. */
 const at = (seconds: number) => asLength(Math.round(seconds))
 
+/** The least that can be kept, in seconds. */
+const SHORTEST = 0.5
+
 /** Cuts a video to the part between two moments, as a new file: the video itself stays as it is. */
 export function Cut({
   m,
@@ -69,6 +72,21 @@ export function Cut({
   // Closed while it is made: it stops, and changes nothing.
   const stop = React.useRef(new AbortController())
   React.useEffect(() => () => stop.current.abort(), [])
+  // One that passes the other takes it along, as far as fits.
+  const longest = limit?.seconds ?? Infinity
+  const start = (seconds: number) => {
+    const at = Math.max(0, Math.min(seconds, length - SHORTEST))
+    setFrom(at)
+    if (to < at + SHORTEST) setTo(Math.min(length, at + longest))
+    return at
+  }
+  const end = (seconds: number) => {
+    const at = Math.min(length, Math.max(seconds, SHORTEST))
+    setTo(at)
+    if (from > at - SHORTEST) setFrom(Math.max(0, at - longest))
+    return at
+  }
+  const now = () => video.current!.currentTime
   const show = (seconds: number) => {
     video.current!.pause()
     video.current!.currentTime = seconds
@@ -112,6 +130,14 @@ export function Cut({
             setTo(Math.min(duration, limit?.seconds ?? duration))
           }}
         />
+        <div className="fail-acts">
+          <button type="button" className="btn" disabled={!length} onClick={() => start(now())}>
+            Start here
+          </button>
+          <button type="button" className="btn" disabled={!length} onClick={() => end(now())}>
+            End here
+          </button>
+        </div>
         <label className="field cover">
           <span className="flabel">Start: {at(from)}</span>
           <input
@@ -120,11 +146,8 @@ export function Cut({
             max={length}
             step={0.1}
             value={from}
-            onChange={(e) => {
-              const now = Math.max(0, Math.min(Number(e.target.value), to - 0.5))
-              setFrom(now)
-              show(now)
-            }}
+            aria-valuetext={at(from)}
+            onChange={(e) => show(start(Number(e.target.value)))}
           />
         </label>
         <label className="field cover">
@@ -135,11 +158,8 @@ export function Cut({
             max={length}
             step={0.1}
             value={to}
-            onChange={(e) => {
-              const now = Math.min(length, Math.max(Number(e.target.value), from + 0.5))
-              setTo(now)
-              show(now)
-            }}
+            aria-valuetext={at(to)}
+            onChange={(e) => show(end(Number(e.target.value)))}
           />
           <span className="fhelp">
             Keeps {at(kept)} of {at(length)}.
