@@ -331,7 +331,7 @@ describe('connecting a channel', () => {
     ['Sharkey', 'sharkey'],
     ['Akkoma', 'akkoma'],
   ] as const)
-    test(`an account on ${server} connects as a Mastodon one, with its longer posts, replies and numbers`, async () => {
+    test(`an account on ${server} connects as a Mastodon one, with its longer posts, links, replies and numbers`, async () => {
       const c = await signIn(s)
       up.state.mastoKind = kind
       up.state.mastoMaxChars = 3000
@@ -340,7 +340,9 @@ describe('connecting a channel', () => {
       expect(r.channel.permissions.filter((p: any) => p.granted === false)).toEqual([])
       const text = `${server} `.padEnd(3000, 'a')
       const { id } = await c.ok('posts.save', { channels: ['mastodon'], text, action: 'now' })
-      const [{ remoteId }] = (await waitForPost(c, id, 'published')).targets
+      const [{ remoteId, remoteUrl }] = (await waitForPost(c, id, 'published')).targets
+      // Its links are not like Mastodon's.
+      expect(remoteUrl).toBe(`https://social.example/notes/${remoteId}`)
       const from = (name: string, type: string, status: object) => ({
         id: `${kind}-${type}`,
         type,

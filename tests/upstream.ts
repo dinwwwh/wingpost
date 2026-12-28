@@ -1412,6 +1412,8 @@ export function startUpstream() {
             done ? 200 : 206,
           )
         }
+        const mastoLink = (id: string) =>
+          `https://social.example/${state.mastoKind ? 'notes' : '@me'}/${id}`
         if (p === '/api/v1/statuses' && req.method === 'POST') {
           // Like Mastodon, a create sent again with the same Idempotency-Key gets the first answer.
           const k = req.headers.get('idempotency-key') ?? `none${++seq}`
@@ -1420,7 +1422,7 @@ export function startUpstream() {
             state.mastoStatuses.set(k, {
               ...body,
               id,
-              url: `https://social.example/@me/${id}`,
+              url: mastoLink(id),
               created_at: new Date().toISOString(),
             })
           }
@@ -1473,6 +1475,7 @@ export function startUpstream() {
         if (one && req.method === 'GET')
           return json({
             id: one[1],
+            url: mastoLink(one[1]),
             favourites_count: 1,
             reblogs_count: 0,
             reblogged: state.reposts.has(`mastodon ${one[1]}`),
