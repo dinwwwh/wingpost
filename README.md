@@ -153,7 +153,7 @@ The posts that wait there become drafts here, with their dates, channels, pictur
 curl -o postiz.json -H "Authorization: YOUR_API_KEY" "https://YOUR-POSTIZ/api/public/v1/posts?startDate=2026-01-01&endDate=2030-01-01&includeAttachments=true"
 ```
 
-Then open `postiz.json` in Queue › Add from a spreadsheet. Pictures need Postiz 2.31 or later, on an address the internet can reach; you can also go on without them. Of a thread, Postiz gives only the first post. Connect your channels here first, and stop Postiz before you schedule the drafts, or they go out twice.
+(In PowerShell on Windows, write `curl.exe`.) Then open `postiz.json` in Queue › Add from a spreadsheet. Pictures need Postiz 2.31 or later, on an address the internet can reach; you can also go on without them. Of a thread, Postiz gives only the first post. Connect your channels here first, and stop Postiz before you schedule the drafts, or they go out twice.
 
 ## When something goes wrong
 
@@ -247,8 +247,8 @@ A file you downloaded, or took from the storage, goes in with Restore a file on 
 Or from the command line, with the server stopped. This also takes files over 8 GB:
 
 ```sh
-docker stop wingpost && docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0 restore wingpost-20261127-030000.tar && docker start wingpost
-docker stop wingpost && docker run --rm -it -v wingpost:/data -v "$PWD":/in ghcr.io/dinwwwh/wingpost:0.1.0 restore /in/<file> && docker start wingpost
+docker stop wingpost; docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0 restore wingpost-20261127-030000.tar; docker start wingpost
+docker stop wingpost; docker run --rm -it -v wingpost:/data -v "${PWD}:/in" ghcr.io/dinwwwh/wingpost:0.1.0 restore /in/<file>; docker start wingpost
 ```
 
 The first takes a backup from the storage, the second a file in the current folder. It asks for the backup password if there is one, and gets the photos and videos from the storage the backup came from.
@@ -259,8 +259,8 @@ Wingpost asks GitHub once a day for a newer version. When one is out, Settings �
 
 Pin a version tag (like `:0.1.0`, not `:latest`), so you choose when to upgrade and always know which version to go back to. To upgrade, change the tag and start the container again:
 
-- Compose: change `image:` in `compose.yaml`, then `docker compose pull && docker compose up -d`.
-- `docker run`: `docker pull ghcr.io/dinwwwh/wingpost:<new>`, `docker stop wingpost && docker rm wingpost` (not `rm -f`, which cuts off a post being sent), then your `docker run` with the new tag.
+- Compose: change `image:` in `compose.yaml`, then `docker compose pull; docker compose up -d`.
+- `docker run`: `docker stop wingpost; docker rm wingpost` (not `rm -f`, which cuts off a post being sent), then your `docker run` with the new tag.
 
 The data volume stays. Before the new version changes the database, it keeps a copy in `backups/`.
 
@@ -271,7 +271,7 @@ If the upgrade of the database fails, nothing is changed and the server stops wi
 If the new version upgraded the database but you want the old one back, stop the server and run `rollback` with the old version. It puts back the copy made before the upgrade (changes made since then are lost) and keeps the replaced database in `backups/`. Who can sign in stays as it is now, so a session or token ended since stays ended:
 
 ```sh
-docker stop wingpost && docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:<old> rollback
+docker stop wingpost; docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:<old> rollback
 ```
 
 Then start the old version as usual. An older version that finds a newer database refuses to start and prints this command.

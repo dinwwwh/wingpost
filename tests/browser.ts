@@ -79,7 +79,12 @@ export const alsoAt = (page: Page, address: string, base = s.base) =>
   page.route(`${address}**`, async (route) => {
     const url = route.request().url().replace(address, base)
     const headers = { ...route.request().headers(), 'sec-fetch-site': 'same-origin' }
-    await route.fulfill({ response: await route.fetch({ url, headers }) })
+    try {
+      await route.fulfill({ response: await route.fetch({ url, headers }) })
+    } catch (e) {
+      // The page was closed, or went on to another one, with this still on its way.
+      if (!/disposed|closed/.test(String(e))) throw e
+    }
   })
 
 type Workers = 'allow' | 'block'

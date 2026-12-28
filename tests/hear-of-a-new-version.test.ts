@@ -36,7 +36,12 @@ describe('hearing of a new version', () => {
     await until(async () => (await c.ok('state')).updates.newer)
     await page.reload()
     await see(card, 'Wingpost 99.1.0 is out.')
-    await see(card, ':99.1.0 && docker stop')
+    await see(card, 'command with the new tag (99.1.0).')
+    // Windows PowerShell does not know `&&`.
+    expect(await card.locator('.cmdline').allInnerTexts()).toEqual([
+      expect.stringContaining('docker compose pull; docker compose up -d'),
+      expect.stringContaining('docker stop wingpost; docker rm wingpost'),
+    ])
     await see(page.getByRole('navigation', { name: 'Settings' }), 'New version')
     expect(await card.getByRole('link', { name: 'See what is new' }).getAttribute('href')).toBe(
       'https://github.com/dinwwwh/wingpost/releases/tag/v99.1.0',

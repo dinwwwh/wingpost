@@ -84,11 +84,12 @@ export function Backup() {
     : !lastAt
       ? 'No backups yet.'
       : `${b.error ? 'Last good backup' : 'Last backup'}: ${whenInText(lastAt, tz)}. ${nextText}`
-  // Restore needs the server stopped, so it runs in a one-off container on the same volume.
+  // Restore needs the server stopped, so it runs in a one-off container on the same volume. With
+  // `;`, as Windows PowerShell does not know `&&`.
   const image = `${BRAND.image}:${state.version}`
   const newer = state.updates?.newer
   const restoreCmd = (name: string) =>
-    `docker stop ${BRAND.bin} && docker run --rm -it -v ${BRAND.bin}:/data ${image} restore ${name} && docker start ${BRAND.bin}`
+    `docker stop ${BRAND.bin}; docker run --rm -it -v ${BRAND.bin}:/data ${image} restore ${name}; docker start ${BRAND.bin}`
   return (
     <>
       <Storage b={b} />
@@ -341,18 +342,17 @@ export function Backup() {
           </p>
         </div>
         <div className="card-b">
-          <CmdLine cmd="docker compose pull && docker compose up -d" />
+          <CmdLine cmd="docker compose pull; docker compose up -d" />
           <span className="fhelp">
             With Compose: change the image tag in <code>compose.yaml</code>
             {newer && ` to ${newer}`}, then run this.
           </span>
-          <CmdLine
-            cmd={`docker pull ${BRAND.image}:${newer ?? '<new>'} && docker stop ${BRAND.bin} && docker rm ${BRAND.bin}`}
-          />
+          <CmdLine cmd={`docker stop ${BRAND.bin}; docker rm ${BRAND.bin}`} />
           <span className="fhelp">
             With <code>docker run</code>: run this, then your <code>docker run</code> command with
-            the new tag. Either way, Wingpost keeps a safety copy in <code>backups/</code> before it
-            updates the database. To go back, see Roll back in the README.
+            the new tag{newer && ` (${newer})`}. Either way, Wingpost keeps a safety copy in{' '}
+            <code>backups/</code> before it updates the database. To go back, see Roll back in the
+            README.
           </span>
         </div>
       </section>

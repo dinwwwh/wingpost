@@ -74,7 +74,7 @@ function lastVersion(db: Database): string | null {
 const rollbackHint = (file: string) =>
   `To go back to ${BRAND.name} ${BRAND.version}, run: ${
     existsSync('/.dockerenv')
-      ? `docker stop ${BRAND.bin} && docker run --rm -v ${BRAND.bin}:/data ${BRAND.image}:${BRAND.version} rollback`
+      ? `docker stop ${BRAND.bin}; docker run --rm -v ${BRAND.bin}:/data ${BRAND.image}:${BRAND.version} rollback`
       : `${BRAND.bin} rollback --data ${shellArg(dirname(file))}`
   }. It puts back the copy made before the upgrade.`
 
