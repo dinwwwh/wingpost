@@ -386,7 +386,7 @@ function Dates() {
           <div className="calw">
             <div className="cal-scroll">
               <div className="cal-in">
-                <div className="cal-head">
+                <div className="cal-head" aria-hidden="true">
                   <div className="gutter"></div>
                   {days.map((d) => {
                     const p = parts(d)
@@ -399,7 +399,7 @@ function Dates() {
                   })}
                 </div>
                 <div className={dragId ? 'cal-body cal-dragging' : 'cal-body'}>
-                  <div className="hours">
+                  <div className="hours" aria-hidden="true">
                     {hours.map((h) => (
                       <div key={h} className="hl">
                         <span>{hourLabel(h)}</span>
@@ -420,29 +420,10 @@ function Dates() {
                     )
                     return (
                       <div key={d} className={d === t ? 'dcol dcol-today' : 'dcol'}>
-                        {hours.map((h) => {
-                          const key = `${d} ${h}`
-                          const time = `${String(h).padStart(2, '0')}:00`
-                          if (!canDraft)
-                            return <div key={h} className="slot" aria-hidden="true"></div>
-                          return (
-                            <button
-                              key={h}
-                              type="button"
-                              className={over === key ? 'slot slot-over' : 'slot'}
-                              aria-label={`New post on ${p.dow} ${p.num} at ${hourLabel(h)}`}
-                              // A mouse shortcut: the keyboard reaches the posts, and New post, without
-                              // a hundred hours in between.
-                              tabIndex={-1}
-                              onClick={() => compose({ date: d, time })}
-                              {...dropZone(key, d, time)}
-                            >
-                              <span className="slot-plus">
-                                <Icon n="plus" />
-                              </span>
-                            </button>
-                          )
-                        })}
+                        {/* A screen reader goes from day to day, and hears the posts before the empty hours. */}
+                        <h2 className="sr">
+                          {p.dow} {p.num}
+                        </h2>
                         {d === t && nowH >= hStart && nowH < hEnd && (
                           <div
                             className="now"
@@ -537,6 +518,29 @@ function Dates() {
                             </div>
                           )
                         })}
+                        {hours.map((h) => {
+                          const key = `${d} ${h}`
+                          const time = `${String(h).padStart(2, '0')}:00`
+                          if (!canDraft)
+                            return <div key={h} className="slot" aria-hidden="true"></div>
+                          return (
+                            <button
+                              key={h}
+                              type="button"
+                              className={over === key ? 'slot slot-over' : 'slot'}
+                              aria-label={`New post on ${p.dow} ${p.num} at ${hourLabel(h)}`}
+                              // A mouse shortcut: the keyboard reaches the posts, and New post, without
+                              // a hundred hours in between.
+                              tabIndex={-1}
+                              onClick={() => compose({ date: d, time })}
+                              {...dropZone(key, d, time)}
+                            >
+                              <span className="slot-plus">
+                                <Icon n="plus" />
+                              </span>
+                            </button>
+                          )
+                        })}
                       </div>
                     )
                   })}
@@ -554,8 +558,15 @@ function Dates() {
               return (
                 <section key={d} data-day={d} className={d === t ? 'ag-day ag-today' : 'ag-day'}>
                   <div className="ag-h">
-                    <span className="ag-num">{p.num}</span>
-                    <span className="ag-dow">{p.dow}</span>
+                    <h2 className="sr">
+                      {p.dow} {p.num}
+                    </h2>
+                    <span className="ag-num" aria-hidden="true">
+                      {p.num}
+                    </span>
+                    <span className="ag-dow" aria-hidden="true">
+                      {p.dow}
+                    </span>
                     <span className="grow"></span>
                     {canDraft && (
                       <button

@@ -82,7 +82,9 @@ export function Msg({ m, th, channel }: { m: Message; th: Conversation; channel:
   const [busy, one] = useOneAtATime()
   return (
     <div className={m.mine ? 'msg msg-me' : m.hidden ? 'msg msg-hid' : 'msg'}>
-      <span className="av">{initial(m.author)}</span>
+      <span className="av" aria-hidden="true">
+        {initial(m.author)}
+      </span>
       <div>
         {m.text && <Said text={m.text} />}
         {m.files.length > 0 && <Files m={m} />}

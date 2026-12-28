@@ -1105,6 +1105,8 @@ describe('the Inbox screen', () => {
     const name = (id: string) => channels.find((x) => x.id === id).name
     expect(names[0]).toStartWith(`- button "${name('bluesky')} Ann`)
     expect(names[1]).toStartWith(`- button "${name('facebook')} Fiona`)
+    // The filters by channel say it too, not the letters of its mark.
+    await see(page.getByRole('button', { name: `${name('facebook')} My Page 1`, exact: true }))
     await page.close()
   })
 })

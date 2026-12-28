@@ -1749,6 +1749,10 @@ describe('the Calendar and Queue screens', () => {
         exact: true,
       }),
     )
+    // Each day is a heading, with its posts before its empty hours.
+    expect(await page.locator('.dcol', { hasText: 'Name my day' }).ariaSnapshot()).toStartWith(
+      '- heading "Wed 10" [level=2]\n- button "2:00 PM Bluesky Name my day Scheduled, Wed 10"\n- button "New post on',
+    )
     await page
       .getByRole('group', { name: 'Calendar view' })
       .getByRole('button', { name: 'Month' })

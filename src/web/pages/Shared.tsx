@@ -97,7 +97,7 @@ export function Shared({ link }: { link: string }) {
             return (
               <section key={c.id} aria-label={c.name}>
                 <h2 className="shared-ch">
-                  <Tile id={c.platform} short={c.short} size="sm" /> {accountName(c)}
+                  <Tile id={c.platform} short={c.short} size="sm" title={c.name} /> {accountName(c)}
                 </h2>
                 <Preview
                   c={c}

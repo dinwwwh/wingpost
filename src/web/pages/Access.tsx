@@ -163,7 +163,9 @@ export function Access() {
           <div className="sess-list">
             {(q.data ?? []).map((x) => (
               <div key={x.id} className="sess-row">
-                <span className="av">{initial(x.name)}</span>
+                <span className="av" aria-hidden="true">
+                  {initial(x.name)}
+                </span>
                 <div className="grow">
                   <div className="th-author">{x.name}</div>
                   <div className="muted small">
