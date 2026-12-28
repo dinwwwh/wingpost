@@ -289,7 +289,7 @@ export async function upload(
     if (!size) throw new UserError(`${fileName} is empty.`)
     const head = await Bun.file(part).slice(0, 64).bytes()
     const mime = sniff(head)
-    // The browser converts these (see `readable` in web/pages/Media.tsx), so an agent cannot bring one.
+    // The browser converts these (see `readable` in web/uploads.ts), so an agent cannot bring one.
     const refused = (why: string) =>
       new UserError(why, 'BAD_REQUEST', { convert: { name: fileName, type: mime } })
     if (mime === 'image/heic')

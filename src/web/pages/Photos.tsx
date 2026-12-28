@@ -2,7 +2,7 @@ import * as React from 'react'
 
 import { api, newKey, PHOTO_TYPES, plural, type State, VIDEO_TYPES } from '../lib'
 import { act, Icon } from '../ui'
-import { type Uploaded, useUploads } from './Media'
+import { type Uploaded, useUploads } from '../uploads'
 
 /** Adds photos and videos, each as a draft of its own: a batch made in one go, to write words for. */
 export function Photos({ channels }: { channels: State['channels'] }) {

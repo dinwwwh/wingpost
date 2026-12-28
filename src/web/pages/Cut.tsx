@@ -5,8 +5,8 @@ import { asLength } from '../../core/words'
 import { thumbOf, url } from '../lib'
 import { act, Icon, Modal } from '../ui'
 import type { M } from '../unsent'
+import { firstCover, lengthOf, sendWhole, type Uploaded } from '../uploads'
 import { canMakeVideos, copyOf, movingAsVideo } from '../video'
-import { firstCover, lengthOf, sendWhole, type Uploaded } from './Media'
 
 export const canCut = (m: { kind: string; path?: string }) =>
   m.kind === 'video' && !!m.path && canMakeVideos()

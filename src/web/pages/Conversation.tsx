@@ -17,7 +17,8 @@ import {
   wordsStore,
 } from '../lib'
 import { act, ConfirmButton, Icon, useOneAtATime } from '../ui'
-import { droppedIn, Thumb, type Uploaded, useUploads } from './Media'
+import { droppedIn, type Uploaded, useUploads } from '../uploads'
+import { Thumb } from './Media'
 import { SavedTexts } from './SavedTexts'
 
 type Conversation = Awaited<ReturnType<typeof api.inbox.thread>>

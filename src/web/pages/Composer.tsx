@@ -73,8 +73,8 @@ import {
   usernames,
   writeUnsent,
 } from '../unsent'
+import { droppedIn, useUploads } from '../uploads'
 import { SentLabels } from './Labels'
-import { droppedIn, useUploads } from './Media'
 import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
 import { optionsOf, PostOptions } from './PostOptions'
