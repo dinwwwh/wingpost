@@ -296,6 +296,8 @@ function summary(key: string, msgs: Row[]) {
     handle: first.authorHandle,
     // Whole characters: an emoji is never cut in half.
     snippet: cut(last.text, 140),
+    // The last words are yours.
+    mine: last.mine,
     at: last.createdAt,
     unread: theirs.some((m) => !m.read),
     // A late message can be dated before the last one: the count still says it came.

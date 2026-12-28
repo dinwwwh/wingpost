@@ -258,7 +258,10 @@ export function Inbox() {
                 <span className="th-author">{x.author}</span>
                 <span className="th-time">{ago(x.at)}</span>
               </span>
-              <span className="th-snip">{x.snippet}</span>
+              <span className="th-snip">
+                {x.mine && 'You: '}
+                <bdi>{x.snippet}</bdi>
+              </span>
               {x.suggestion && (
                 <span className="muted small one-line">{x.suggestion.by} wrote a reply</span>
               )}

@@ -349,6 +349,8 @@ describe('the Inbox page', () => {
     await page.getByRole('button', { name: 'Send', exact: true }).tap()
     await see(page.locator('.toast'), 'Reply sent')
     expect(JSON.stringify(sent()[0].body)).toContain('Two ways:\\nthe shop or the site.')
+    // In the list, the last words are not taken for theirs.
+    await see(page.locator('.th-on .th-snip'), /^You: Two ways:/)
     await ctx.close()
   })
 

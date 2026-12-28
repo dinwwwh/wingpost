@@ -93,10 +93,16 @@ function quoteToCome(inst: Instance, post: Post, targets: Target[], job: JobRow)
   })
 }
 
+/** The channels of `errors` when nothing at all reached any of `all`, with no part of the post out. */
+function unreached(errors: string[], all: number) {
+  const names = errors.flatMap((e) => /^([^:]+): Could not reach \S+$/.exec(e)?.[1] ?? [])
+  return names.length === all ? names : null
+}
+
 /** What went wrong on each channel, a line each. Where none of `all` was reached, it is this server. */
 function reasons(errors: string[], all: number) {
-  const away = errors.map((e) => /^(.+?): Could not reach \S+$/.exec(e)?.[1])
-  return all > 1 && away.length === all && away.every((name) => name !== undefined)
+  const away = all > 1 && unreached(errors, all)
+  return away
     ? `Could not reach ${andList(away)}. Check this server’s internet connection.`
     : errors.join('\n')
 }
@@ -241,9 +247,12 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       .run()
   }
   // Retrying only helps when some target failed for a reason that can pass; the next try is
-  // when the first of them may go.
-  const soonest = Math.min(...waits.values())
-  const nextTry = shift(inst.now(), Math.max(inst.jobs.backoff(job.attempts - job.waits), soonest))
+  // when the first of them may go. With the internet away a try costs nothing: after a few, it is
+  // tried every 5 minutes for the same hour, so the post goes out soon after it is back.
+  const tries = job.attempts - job.waits
+  const away = tries >= 4 && unreached(errors, targets.length)
+  const soonest = away ? 10 * inst.jobs.retryBaseMs : Math.min(...waits.values())
+  const nextTry = shift(inst.now(), Math.max(inst.jobs.backoff(tries), soonest))
   // Each long wait has said so itself.
   const said = !waits.size || soonest >= LONG_WAIT_MS
   inst.db

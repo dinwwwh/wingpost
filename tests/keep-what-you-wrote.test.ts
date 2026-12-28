@@ -59,6 +59,12 @@ describe('the composer keeps what was written and picked', () => {
     await gone(dialog)
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     await see(page.locator('.toast'), 'Restored your unsent post')
+    // Again right away: said once, not stacked.
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('#cm-text'))
+    expect(await page.locator('.toast').count()).toBe(1)
     expect(await page.locator('#cm-text').inputValue()).toBe('Pi day, for X followers')
     expect(await picked(dialog)).toEqual(['X'])
     expect([
