@@ -16,6 +16,7 @@ import { drafted } from './drafted'
 import * as groups from './groups'
 import * as inbox from './inbox'
 import * as labels from './labels'
+import { openLink } from './links'
 import { asSaved } from './many-posts'
 import * as media from './media'
 import * as music from './music'
@@ -1012,7 +1013,7 @@ const ALL: Tool[] = [
         .url()
         .optional()
         .describe(
-          'A public link to the file, or a share link from Google Drive, Dropbox, Giphy, Nextcloud or Immich',
+          'A public link to the file, or a share link from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud or Immich',
         ),
       alt: z
         .string()
@@ -1047,7 +1048,7 @@ const ALL: Tool[] = [
         return { id: m.id, name: m.name, kind: m.kind, size: m.size }
       }
       if (b64 !== undefined) return add(new Response(Buffer.from(b64, 'base64')))
-      if (a.url) return add(await media.openLink(inst, a.url))
+      if (a.url) return add(await openLink(inst, a.url))
       const link = media.linkFor(inst, add)
       return {
         send_to: link,

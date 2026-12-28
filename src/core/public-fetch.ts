@@ -63,8 +63,8 @@ export async function fetchPublicOnce(inst: Instance, u: URL, init: RequestInit 
   headers.set('host', u.host)
   // Some sites refuse a program that does not say its own name.
   if (!headers.has('user-agent')) headers.set('user-agent', BRAND.name)
-  // In Europe YouTube first asks about cookies. This answers: only those it needs.
-  if (/(^|\.)youtube\.com$/.test(host)) headers.set('cookie', 'SOCS=CAI')
+  // In Europe YouTube first asks about cookies, as Google may. This answers: only those it needs.
+  if (/(^|\.)(youtube|google)\.com$/.test(host)) headers.set('cookie', 'SOCS=CAI')
   const ask = (addr: string) => {
     const to = new URL(u)
     to.hostname = isIP(addr) === 6 ? `[${addr}]` : addr
