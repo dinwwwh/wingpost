@@ -3,7 +3,7 @@ import { Switch as SdkSwitch, SwitchThumb } from '@ui-sdk/react/switch'
 import { createToaster, Toast, ToastAction, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
 import * as React from 'react'
 
-import { type Channel, errMsg, plural, type Post, PST, refresh, yourTurn } from './lib'
+import { type Channel, errMsg, isPhone, plural, type Post, PST, refresh, yourTurn } from './lib'
 
 const P: Record<string, React.ReactNode> = {
   plane: <path d="m22 2-7 20-4-9-9-4 20-7z" />,
@@ -220,21 +220,12 @@ export function Modal({
   initialFocus?: string
   children: React.ReactNode
 }) {
-  // Back (a phone's back gesture) closes the dialog, not the page behind it: the dialog is a step
-  // in history. Closed another way, it steps back off its own step, so the page's own step is the
-  // one a page or week change lands on. A dialog over it has its own.
-  const close = React.useEffectEvent(onClose)
-  React.useEffect(() => {
-    const id = Math.random()
-    afterStep(() => history.pushState({ dialog: id }, ''))
-    const pop = () => !stepping && history.state?.dialog !== id && close()
-    addEventListener('popstate', pop)
-    return () => {
-      removeEventListener('popstate', pop)
-      if (history.state?.dialog === id) stepBack()
-      // The control that opened it may be gone, or go when the list refreshes (a deleted post's
-      // row): the page's title takes the focus, not the top of the document.
-      setTimeout(() => {
+  useStep(onClose)
+  // The control that opened it may be gone, or go when the list refreshes (a deleted post's row):
+  // the page's title takes the focus, not the top of the document.
+  React.useEffect(
+    () => () =>
+      void setTimeout(() => {
         const back = document.activeElement
         const lost = () =>
           document.activeElement === document.body && document.getElementById('page-title')?.focus()
@@ -246,9 +237,9 @@ export function Modal({
         })
         watch.observe(document.body, { childList: true, subtree: true })
         setTimeout(() => watch.disconnect(), 5000)
-      })
-    }
-  }, [])
+      }),
+    [],
+  )
   return (
     <Dialog
       open
@@ -263,6 +254,57 @@ export function Modal({
     </Dialog>
   )
 }
+
+/**
+ * Back (a phone's back gesture) closes what is open over the page, not the page: while `on`, that is
+ * a step in history. Closed another way, it steps back off its own step, so the page's own step is
+ * the one a page or week change lands on. A dialog over it has its own.
+ */
+function useStep(onBack: () => void, on = true, name: 'dialog' | 'over' = 'dialog') {
+  const back = React.useEffectEvent(onBack)
+  // Before the page changes under it: the browser keeps how far it was scrolled with the step.
+  React.useLayoutEffect(() => {
+    if (!on) return
+    const id = Math.random()
+    afterStep(() => history.pushState({ [name]: id }, ''))
+    const pop = () => !stepping && history.state?.[name] !== id && back()
+    addEventListener('popstate', pop)
+    return () => {
+      removeEventListener('popstate', pop)
+      if (history.state?.[name] === id) stepBack()
+    }
+  }, [on])
+}
+
+/**
+ * On a phone, an opened conversation or file takes the place of its list. Back goes to the list,
+ * where it was. The page's element gets the class `one-open`.
+ */
+export function useInPlaceOfList(
+  page: React.RefObject<HTMLElement | null>,
+  open: boolean,
+  close: () => void,
+) {
+  const on = open && isPhone()
+  useStep(close, on, 'over')
+  const was = React.useRef<{ y: number; focus: Element | null } | null>(null)
+  React.useLayoutEffect(() => {
+    if (on) was.current = { y: scrollY, focus: document.activeElement }
+    page.current?.classList.toggle('one-open', on)
+    if (on) (page.current?.lastElementChild as HTMLElement | null)?.focus({ preventScroll: true })
+    if (on || !was.current) return
+    scrollTo(0, was.current.y)
+    ;(was.current.focus as HTMLElement | null)?.focus({ preventScroll: true })
+    was.current = null
+  }, [on])
+}
+
+/** Above what `useInPlaceOfList` shows, on a phone only. */
+export const BackToList = ({ what, onClick }: { what: string; onClick: () => void }) => (
+  <button type="button" className="btn sm to-list" onClick={onClick}>
+    <Icon n="back" /> {what}
+  </button>
+)
 
 /** Set while a closed dialog steps back off its history step: what comes next waits for it. */
 let stepping: Promise<void> | null = null
