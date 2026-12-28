@@ -11,6 +11,7 @@ import {
   type MetaToken,
   metricsOf,
   needsPublicUrl,
+  NoDownload,
   NoInsights,
   NoSuchUser,
   NotThere,
@@ -237,6 +238,25 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     return id
   }
 
+  /** A container that is ready to be published. A video Meta could not download is sent to it. */
+  const made = async (
+    ctx: PlatformCtx,
+    user: string,
+    params: Record<string, string | undefined>,
+    m?: MediaFile,
+  ): Promise<string> => {
+    const make = async (p: typeof params) => {
+      const id = await container(ctx, user, p, m)
+      await ready(ctx, id, m?.name)
+      return id
+    }
+    const { video_url, ...rest } = params
+    return make(params).catch((e) => {
+      if (!(sendsVideos && video_url && e instanceof NoDownload)) throw e
+      return make({ ...rest, upload_type: 'resumable' })
+    })
+  }
+
   const linkTo = async (ctx: PlatformCtx, id: string): Promise<PublishResult> => {
     const post = await api(ctx, id, { fields: 'permalink' }).catch(() => null)
     return { id, url: post?.permalink }
@@ -253,7 +273,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     const ids = await Promise.all(
       left.map(async (i) => {
         const [m] = parts[i].media
-        const id = await container(
+        return made(
           ctx,
           user,
           {
@@ -268,8 +288,6 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
           },
           m,
         )
-        await ready(ctx, id, m.name)
-        return id
       }),
     )
     for (const [n, i] of left.entries()) {
@@ -388,7 +406,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
           // A carousel: each photo or video is its own item first.
           const items = await Promise.all(
             media.map(async (m, i) =>
-              container(
+              made(
                 ctx,
                 userId,
                 {
@@ -402,21 +420,20 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
               ),
             ),
           )
-          await Promise.all(items.map((x, i) => ready(ctx, x, media[i].name)))
-          id = await container(ctx, userId, {
+          id = await made(ctx, userId, {
             media_type: 'CAROUSEL',
             children: items.join(','),
             ...whole,
           })
         } else if (one.kind === 'image')
-          id = await container(
+          id = await made(
             ctx,
             userId,
             { ...(await photo(one)), ...whole, user_tags: tagged(post) },
             one,
           )
         else
-          id = await container(
+          id = await made(
             ctx,
             userId,
             {
@@ -444,7 +461,6 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
             },
             one,
           )
-        await ready(ctx, id, media.length > 1 ? undefined : one.name)
         progress.sending(0)
         const r = await publish(
           ctx,

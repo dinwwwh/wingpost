@@ -154,7 +154,7 @@ const show = (again: () => void) => {
  * Something for each conversation, kept while another page is open, or the page is loaded
  * again (see `wordsStore`). A change that comes once the Inbox is closed (a photo that was going up) is kept too.
  */
-function useKept<T>(name: string) {
+function useUnsent<T>(name: string) {
   const at = BASE + name
   const read = (): Record<string, T> => {
     try {
@@ -191,8 +191,8 @@ export function ReplyBox({
 }) {
   const { state, canWrite } = useApp()
   // Each conversation keeps its own unsent reply, so words meant for one never go to another.
-  const [drafts, setDrafts] = useKept<string>('replies')
-  const [photos, setPhotos] = useKept<Uploaded>('reply-photos')
+  const [drafts, setDrafts] = useUnsent<string>('replies')
+  const [photos, setPhotos] = useUnsent<Uploaded>('reply-photos')
   const { percent, upload } = useUploads()
   const pick = React.useRef<HTMLInputElement>(null)
   const [busy, setBusy] = React.useState(false)
