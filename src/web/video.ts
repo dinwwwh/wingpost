@@ -148,13 +148,10 @@ export async function mkvAsMp4(f: File, signal: AbortSignal): Promise<Blob> {
     const stop = () => void making.cancel()
     signal.addEventListener('abort', stop)
     signal.throwIfAborted()
-    await making
-      .execute()
-      .catch((e) => {
-        throw signal.aborted ? e : unread
-      })
-      .finally(() => signal.removeEventListener('abort', stop))
+    await making.execute().finally(() => signal.removeEventListener('abort', stop))
     return new Blob([target.buffer!])
+  } catch (e) {
+    throw signal.aborted ? e : unread
   } finally {
     input.dispose()
   }
