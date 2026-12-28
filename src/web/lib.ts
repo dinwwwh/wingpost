@@ -55,12 +55,15 @@ export const url = (p: string) => new URL(p, document.baseURI).toString()
 export const onlyHere = (address: string) =>
   /^(localhost|127\.|\[::1\])/.test(new URL(address).hostname)
 
-/** Where this page is open, if that is a better public URL than the saved one: for other devices, or over https. */
+/**
+ * Where this page is open, if that is a better public URL than the saved one: for other devices, or
+ * over https. Of two plain http ones it is the one that works: a home network gives new addresses.
+ */
 export const betterUrl = (saved: string) => {
   const here = url('./')
-  const better =
-    (onlyHere(saved) && !onlyHere(here)) || (saved.startsWith('http:') && here.startsWith('https:'))
-  return better ? here : null
+  const rank = (u: string) => (onlyHere(u) ? 0 : u.startsWith('https:') ? 2 : 1)
+  const moved = here !== saved && rank(here) === 1
+  return rank(here) > rank(saved) || (moved && rank(saved) === 1) ? here : null
 }
 
 /**
