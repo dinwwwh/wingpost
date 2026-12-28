@@ -2891,6 +2891,7 @@ describe('publishing a post', () => {
     expect(next.at.getTime()).toBeGreaterThan(b.scheduledAt.getTime())
     expect(await c.ok('posts.nextSlot', { channels: ['bluesky'], exceptPost: b.id })).toEqual({
       at: b.scheduledAt,
+      own: [],
       first: a.scheduledAt,
       reason: null,
     })
@@ -2960,6 +2961,7 @@ describe('publishing a post', () => {
     const why = 'No free posting time in the next 120 days. Add more posting times.'
     expect(await c.ok('posts.nextSlot', { channels: ['facebook'] })).toEqual({
       at: null,
+      own: [],
       first: null,
       reason: why,
     })

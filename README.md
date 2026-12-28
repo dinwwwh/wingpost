@@ -91,6 +91,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 **Planning**
 
 - Posting times on every day or on those you pick, for any post or kept for a label, such as Mondays at 9:00 for “Tips”. Move a post up to send it sooner.
+- A post for several channels can go out on each at its own next posting time.
 - A post can go first in the queue. Those that wait each move to the next posting time.
 - A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next. It stops on the last day you pick, if any.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. A batch of photos and videos becomes a draft for each.

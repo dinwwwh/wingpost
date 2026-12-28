@@ -492,6 +492,14 @@ const appRouter = {
         queuePaused: settings.queuePaused(context.inst),
       }
     }),
+    /** Into the queue as one post for each time its channels have next. */
+    saveApart: write.input(rules.saveInput).handler(async ({ input, context }) => {
+      if (input.id) await posts.findLost(context.inst, input.id)
+      return {
+        ...posts.saveApart(context.inst, context.actor, input),
+        queuePaused: settings.queuePaused(context.inst),
+      }
+    }),
     saveDrafts: draft
       .input(many.draftsInput)
       .handler(({ input, context }) => many.saveDrafts(context.inst, context.actor, input)),
@@ -625,10 +633,11 @@ const appRouter = {
           const at = slots.nextSlot(context.inst, channels, labels, context.inst.now(), exceptPost)
           // The time it can have by going before those that wait.
           const [next] = slots.inLine(context.inst, channels, labels, at, exceptPost)
-          return { at, first: next?.at ?? null, reason: null }
+          const own = slots.ownSlots(context.inst, channels, labels, exceptPost)
+          return { at, first: next?.at ?? null, own, reason: null }
         } catch (e) {
           if (!(e instanceof UserError)) throw e
-          return { at: null, first: null, reason: e.message }
+          return { at: null, first: null, own: [], reason: e.message }
         }
       }),
     openTimes: read

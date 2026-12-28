@@ -137,6 +137,26 @@ export function nextSlot(
 }
 
 /**
+ * The next posting time of each of these channels by itself, soonest first, with the channels that
+ * share it. Empty when they all have the same, or one has none free.
+ */
+export function ownSlots(inst: Instance, ids: string[], labels: string[], exceptPost?: string) {
+  const own: { at: Date; channels: string[] }[] = []
+  try {
+    for (const id of ids) {
+      const at = nextSlot(inst, [id], labels, inst.now(), exceptPost)
+      const same = own.find((o) => +o.at === +at)
+      if (same) same.channels.push(id)
+      else own.push({ at, channels: [id] })
+    }
+  } catch (e) {
+    if (!(e instanceof UserError)) throw e
+    return []
+  }
+  return own.length > 1 ? own.toSorted((a, b) => +a.at - +b.at) : []
+}
+
+/**
  * The posts that wait before `end` at the posting times a post with these labels could take, for
  * these same channels: it can go before them, and each takes the time of the next. Not one put at
  * a time of its own, one that repeats, or one that is held to try again.

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, like, ne, notInArray, sql } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
@@ -30,7 +30,7 @@ import {
   someOut,
   toFit,
 } from './post-rules'
-import { inLine, minute, nextSlot } from './slots'
+import { inLine, minute, nextSlot, ownSlots } from './slots'
 import * as takedown from './takedown'
 
 type TargetRow = typeof postTargets.$inferSelect
@@ -150,6 +150,44 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
         p.id,
       )
     return p
+  })
+}
+
+/**
+ * Puts a post in the queue at each channel's own next posting time: one post for each of these
+ * times. The first is the post itself. Answers with how many there are.
+ */
+export function saveApart(inst: Instance, actor: Actor, input: SaveInput) {
+  if (input.id && someOut(inst, input.id))
+    throw new UserError(
+      'This post is out on some channels already, so it stays one post.',
+      'CONFLICT',
+    )
+  const wrong = problems(inst, input)
+  if (wrong.length) throw new UserError(wrong.join(' '))
+  return inst.db.transaction(() => {
+    // Sent again after its answer was lost: those it made that still wait are made afresh.
+    if (input.key) {
+      const made = inst.db
+        .delete(posts)
+        .where(and(like(posts.saveKey, `${input.key}#%`), eq(posts.status, 'scheduled')))
+        .returning({ id: posts.id })
+        .all()
+      for (const p of made) inst.jobs.cancel(`post:${p.id}`)
+    }
+    const id = byKey(inst, input.key)?.id ?? input.id
+    const own = ownSlots(inst, input.channels, input.labels ?? [], id)
+    if (!own.length) return { posts: [save(inst, actor, { ...input, action: 'queue' })] }
+    return {
+      posts: own.map(({ channels: to }, i) =>
+        save(inst, actor, {
+          ...input,
+          action: 'queue',
+          channels: to,
+          ...(i && { id: undefined, updatedAt: undefined, key: input.key && `${input.key}#${i}` }),
+        }),
+      ),
+    }
   })
 }
 
