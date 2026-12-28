@@ -80,6 +80,37 @@ test('a post of only words goes to Instagram as a picture, and everywhere else a
   await page.close()
 }, 60_000)
 
+test('a post of only words goes everywhere but Instagram with one press', async () => {
+  const c = await signIn(s, 'full', 'API')
+  const page = track(await browser.newPage(devices['iPhone 13']))
+  await login(page, 'full', 'Phone')
+  const composer = await composerWith(page, 'Words are enough')
+  await see(composer.getByRole('alert'), 'Instagram needs a photo or video.')
+  await shot(page, 'leave-out')
+  await composer.getByRole('button', { name: 'Leave out Instagram', exact: true }).click()
+  await gone(composer.getByRole('alert'))
+  await see(composer.getByText('3 of 4 selected'))
+  await composer.getByRole('button', { name: 'Publish now' }).click()
+  await gone(composer)
+  const all = await c.ok('posts.list', { status: ['published', 'publishing', 'scheduled'] })
+  const post = all.find((p: any) => p.text === 'Words are enough')
+  const { targets } = await waitForPost(c, post.id, 'published')
+  expect(targets.map((t: any) => t.channelId).toSorted()).toEqual(['bluesky', 'facebook', 'x'])
+  await page.close()
+  // Not where no channel would be left, something else is wrong, or the text only needs a cut.
+  const check = (channels: string[], more = {}) =>
+    c.ok('posts.check', { channels, text: 'Words', action: 'now', ...more })
+  const [insta] = (await c.ok('channels.list')).filter((x: any) => x.look === 'instagram')
+  expect(await check([insta.id])).toMatchObject({ leaveOut: [] })
+  expect(await check(['x', insta.id])).toMatchObject({ leaveOut: [insta.id] })
+  expect(await check(['x', 'facebook'], { text: 'Word '.repeat(80) })).toMatchObject({
+    problems: ['The X version is 120 characters too long.'],
+    leaveOut: [],
+  })
+  const poll = { options: ['One'], days: 1 }
+  expect(await check(['x', insta.id], { poll })).toMatchObject({ leaveOut: [] })
+})
+
 test('on a phone, the words of a story become a picture as tall as the screen', async () => {
   const phone = { ...devices['iPhone 14'], defaultBrowserType: undefined }
   const page = track(await browser.newPage(phone))
