@@ -16,7 +16,6 @@ import {
 } from '../lib'
 import {
   act,
-  afterStep,
   BackToList,
   Find,
   Icon,
@@ -388,11 +387,11 @@ export function Inbox() {
                                 show('all')
                                 setAbout(th.postId!)
                                 setSel(phone ? null : th.key)
-                                // Another list: from its top.
-                                if (phone)
-                                  setTimeout(() =>
-                                    afterStep(() => requestAnimationFrame(() => scrollTo(0, 0))),
-                                  )
+                                if (!phone) return
+                                // Another list, from its top. Its step stays: going back off it,
+                                // the browser would scroll to where the last list was.
+                                history.replaceState(null, '')
+                                setTimeout(() => scrollTo(0, 0))
                               }}
                             >
                               All its replies
