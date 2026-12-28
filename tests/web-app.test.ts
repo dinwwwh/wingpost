@@ -606,14 +606,15 @@ describe('the web app', () => {
   test('a page of the menu can be opened in a new tab', async () => {
     const page = track(await browser.newPage())
     await login(page, 'read', 'Two tabs')
+    // Asked of the browser itself: now and then Playwright never tells of a tab opened by a click.
+    const cdp = await browser.newBrowserCDPSession()
+    const tabs = async () => (await cdp.send('Target.getTargets')).targetInfos.map((t) => t.url)
     for (const name of ['Queue', 'Settings']) {
-      const tab = page.context().waitForEvent('page')
       await page
         .getByRole('navigation', { name: 'Main' })
         .getByRole('link', { name })
-        .click({ modifiers: ['ControlOrMeta'], timeout: 10_000 })
-      const opened = track(await tab)
-      await see(opened.locator('.e-pt', { hasText: name }))
+        .click({ modifiers: ['ControlOrMeta'] })
+      await until(async () => (await tabs()).includes(`${s.base}${name.toLowerCase()}`))
       // The first tab stays where it is.
       await see(page.locator('.e-pt', { hasText: 'Calendar' }))
     }
