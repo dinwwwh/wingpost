@@ -5,9 +5,10 @@ import { MAX_ALT, names, orpc } from '../lib'
 import { isLink } from '../sheet'
 import { Icon, useUndo } from '../ui'
 import type { M } from '../unsent'
+import type { Uploaded } from '../uploads'
 import { canCrop, Crop } from './Crop'
 import { canCut, Cut } from './Cut'
-import { FindFiles, Thumb, type Uploaded, withWords } from './Media'
+import { FindFiles, Thumb, withWords } from './Media'
 
 /**
  * The photos and videos of one post in the composer: their order, crop or cut, and alt text. On the tab of

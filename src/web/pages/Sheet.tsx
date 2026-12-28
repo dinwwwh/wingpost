@@ -5,7 +5,7 @@ import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
 import { asCells, postizCells, readSheet } from '../sheet'
 import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime } from '../ui'
-import { addLink } from './Media'
+import { addLink } from '../uploads'
 
 /** Rows shown before they are added. */
 const SHOWN = 50

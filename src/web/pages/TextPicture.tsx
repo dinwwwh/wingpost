@@ -5,7 +5,7 @@ import { BACKGROUNDS } from '../../app/backgrounds'
 import { cut } from '../../app/platforms/count'
 import { MAX_ALT } from '../lib'
 import { act, Icon, Modal, Seg } from '../ui'
-import { sendWhole, type Uploaded } from './Media'
+import { sendWhole, type Uploaded } from '../uploads'
 
 // The tallest that Meta's own guide allows. (It takes a photo of 3:4 too, but does not say so.)
 const SHAPES: [number, string][] = [

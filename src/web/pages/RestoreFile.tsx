@@ -3,7 +3,7 @@ import * as React from 'react'
 import { MAX_UPLOAD } from '../../app/platforms/count'
 import { api, errMsg, whole } from '../lib'
 import { Icon, toastError } from '../ui'
-import { sendPieces } from './Media'
+import { sendPieces } from '../uploads'
 
 /** For a backup that the password saved here does not open. */
 export const BackupPassword = (p: { value: string; onChange: (v: string) => void }) => (

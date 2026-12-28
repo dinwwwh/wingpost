@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { type MediaItem, url } from '../lib'
 import { act, Icon, Modal, Seg } from '../ui'
-import { sendWhole, type Uploaded } from './Media'
+import { sendWhole, type Uploaded } from '../uploads'
 
 const SHAPES: [number, string][] = [
   [3 / 4, 'Tall 3:4'],

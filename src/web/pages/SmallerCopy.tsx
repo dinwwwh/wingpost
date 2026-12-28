@@ -4,8 +4,8 @@ import { useApp } from '../ctx'
 import { names } from '../lib'
 import { act, useOneAtATime } from '../ui'
 import type { M } from '../unsent'
+import type { Uploaded } from '../uploads'
 import { Cut, sendCopy } from './Cut'
-import type { Uploaded } from './Media'
 
 /**
  * For a video or GIF that some `channels` refuse as it is: makes a copy for them. The rest keep the
