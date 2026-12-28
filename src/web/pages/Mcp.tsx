@@ -26,6 +26,9 @@ const plainHttp = (u: string) => {
 const SIGN_IN_NOTE = 'No token needed: it opens Wingpost, where you pick what it can do.'
 const WEB_NOTE = `${SIGN_IN_NOTE} For the web, desktop and phone apps. Their servers call yours, so this address must be https and open to the internet. On Cloudflare, turn off Block AI bots.`
 
+const NO_WEB_NOTE =
+  'Its servers call yours, so it needs an https address open to the internet, which this server does not have. From here, connect Claude Desktop, Claude Code or Codex.'
+
 /** What an agent with each token can do: only the tools below, so Full adds nothing to Write. */
 export const TOKEN_HELP: Record<Scope, string> = {
   read: 'Agents can look at channels, posts, the inbox, media and analytics. They cannot change anything.',
@@ -45,7 +48,7 @@ export function Mcp() {
   const [made, setMade] = React.useState<{ id: string; name: string; token: string } | null>(null)
   // Done or a revoke takes away the button pressed: focus moves to the list's heading.
   const heading = React.useRef<HTMLHeadingElement>(null)
-  const [client, setClient] = React.useState('claude')
+  const [picked, setClient] = React.useState('')
   const [creating, one] = useOneAtATime()
   const s = st.data
   // With its tokens, not before: they would push what is under them away.
@@ -54,20 +57,22 @@ export function Mcp() {
   const fresh = made && toks.data?.some((k) => k.id === made.id) ? made : null
   const tok = fresh?.token ?? '<your-token>'
   const channel = state.channels.find((c) => c.enabled)?.id ?? 'x'
+  const https = s.url.startsWith('https:')
+  const client = picked || (https ? 'claude' : 'claude-desktop')
   const CLIENTS: { id: string; label: string; where: string; code: string; note?: string }[] = [
     {
       id: 'claude',
       label: 'Claude',
       where: 'Customize › Connectors › Add custom connector',
       code: s.url,
-      note: WEB_NOTE,
+      note: https ? WEB_NOTE : NO_WEB_NOTE,
     },
     {
       id: 'chatgpt',
       label: 'ChatGPT',
       where: 'chatgpt.com/plugins › + › Add custom MCP server',
       code: s.url,
-      note: WEB_NOTE,
+      note: https ? WEB_NOTE : NO_WEB_NOTE,
     },
     {
       id: 'claude-code',

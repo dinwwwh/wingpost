@@ -110,3 +110,21 @@ test('opened at an https address later, Wingpost offers it as the public URL', a
   expect(facebook.callbackUrl).toBe(`${https}oauth/facebook/callback`)
   await page.close()
 })
+
+test('an AI assistant that needs https says so, and the page opens on one that does not', async () => {
+  const c = await signIn(s, 'full', 'Owner')
+  await c.ok('settings.finishSetup')
+  await c.ok('settings.savePublicUrl', { url: s.base })
+  const page = await browser.newPage()
+  await login(page, 'full', 'Laptop')
+  await page.goto(`${s.base}settings/mcp`)
+  await see(page.getByText('claude_desktop_config.json'))
+  await shot(page, 'mcp-at-home')
+  await page.getByRole('button', { name: 'Claude', exact: true }).click()
+  await see(page.getByText('it needs an https address open to the internet, which this server'))
+
+  await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  await page.goto(`${s.base}settings/mcp`)
+  await see(page.getByText('Customize › Connectors › Add custom connector'))
+  await page.close()
+})
