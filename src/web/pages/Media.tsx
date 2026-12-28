@@ -400,11 +400,23 @@ export function droppedIn(drag: DataTransfer): { files: File[]; link?: string } 
   return { files, link: /^https?:/.test(link) ? link : undefined }
 }
 
-/** Adds the file a link leads to. */
-async function addLink(link: string): Promise<Uploaded> {
-  const got: Uploaded = await whole((wait) => api.media.fromLink({ url: link, wait }))
-  if (got.kind === 'video') got.cover = await firstCover(url(got.path), got.id)
-  return got
+/** Adds the file a link leads to, or the photos in a PDF. */
+export async function addLink(link: string): Promise<Uploaded[]> {
+  try {
+    const got: Uploaded = await whole((wait) => api.media.fromLink({ url: link, wait }))
+    if (got.kind === 'video') got.cover = await firstCover(url(got.path), got.id)
+    return [got]
+  } catch (e) {
+    // One that has to be converted here first.
+    const { data } = e as { data?: { convert?: { name: string; type: string } } }
+    if (!data?.convert) throw e
+    const { name, type } = data.convert
+    const res = await fetch(url(`api/link?url=${encodeURIComponent(link)}`))
+    if (!res.ok) throw e
+    const file = new File([await res.blob()], name, { type })
+    const { signal } = new AbortController()
+    return uploadFiles(await asPhotos([file], signal), signal, () => {})
+  }
 }
 
 /**
@@ -417,11 +429,16 @@ export function useUploads() {
   // How many: two pictures dropped one after the other come at once.
   const [fetching, setFetching] = React.useState(0)
   const going = React.useRef({ batches: 0, sent: 0, all: 0, stop: new AbortController() })
-  const fromLink = async (link: string, done: (m: Uploaded) => string | void) => {
+  const fromLink = async (link: string, done: (r: Uploaded[]) => string | void) => {
     setFetching((n) => n + 1)
-    const ok = await act(addLink(link), done)
+    // One that fails says why, and its link stays.
+    let some = false
+    const ok = await act(addLink(link), (r) => {
+      some = r.length > 0
+      return some ? done(r) : undefined
+    })
     setFetching((n) => n - 1)
-    return ok
+    return ok && some
   }
   const upload = async (files: File[], done: (r: Uploaded[]) => string | void) => {
     // Files added after Cancel are new ones, even while the cancelled ones wind down.
@@ -605,9 +622,9 @@ export function Media() {
     })
   }
   const onLink = (link: string) =>
-    fromLink(link, (m) => {
-      setSel((now) => (now === sel ? m.id : now))
-      return `Added ${m.name}`
+    fromLink(link, (r) => {
+      setSel((now) => (now === sel ? r[0].id : now))
+      return r.length === 1 ? `Added ${r[0].name}` : `Added ${r.length} files`
     })
   return (
     <div

@@ -17,7 +17,6 @@ import {
   canChangePost,
   canPost,
   countFor,
-  dayInText,
   errMsg,
   filesPerPart,
   forYou,
@@ -27,7 +26,6 @@ import {
   MAX_THREAD,
   names,
   newKey,
-  nextRepeat,
   onChannel,
   orpc,
   PDF_TYPE,
@@ -36,15 +34,10 @@ import {
   type Post,
   postText,
   refresh,
-  type Repeat,
-  REPEATS,
-  repeatText,
   textFor,
   thumbOf,
   tidyThread,
-  timeHere,
   toThread,
-  tzLabel,
   url,
   VIDEO_TYPES,
   warningLength,
@@ -91,6 +84,7 @@ import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
 import { SharePreview } from './Shared'
 import { WhatIsWrong } from './WhatIsWrong'
+import { When } from './When'
 
 const ring = (r: number | null) =>
   r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
@@ -233,8 +227,6 @@ function Editor({
   const sent = tidy(o)
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
   const { story, repeat, repeatUntil } = o
-  const others = o.repeatTexts ?? []
-  const varied = others.some((t) => t.trim() && t.trim() !== text.trim())
   React.useEffect(() => {
     if (restored)
       toast(
@@ -533,13 +525,6 @@ function Editor({
       : isNaN(+at)
         ? undefined
         : at
-  const here = when && timeHere(when, tz)
-  // One tried again keeps to its usual time, unless it is given another.
-  const usual = (when === post?.scheduledAt && post?.repeatFrom) || when
-  const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual, repeatUntil) : null
-  const echo = selC.filter(
-    (c) => (c.look === 'x' || c.look === 'facebook') && !(varied && ov[c.id] === undefined),
-  )
   const untimed = !!post && !post.scheduledAt && date === first[0] && time === first[1]
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
     id: post?.id,
@@ -777,7 +762,7 @@ function Editor({
     if (readOnly || taken || !(link || files.length)) return
     e.preventDefault()
     if (files.length) void onFiles(files, part)
-    else void fromLink(link!, (m) => add([m], part))
+    else void fromLink(link!, (r) => add(r, part))
   }
   const pasted = (e: React.ClipboardEvent, part: number) => {
     // Words copied from a spreadsheet or Word bring a picture of them too: words win.
@@ -794,7 +779,7 @@ function Editor({
     <Library
       but={media}
       onPick={(m) => add([m], libFor)}
-      onLink={(link) => fromLink(link, (m) => add([m], libFor))}
+      onLink={(link) => fromLink(link, (r) => add(r, libFor))}
       busy={fetching}
     />
   )
@@ -1435,143 +1420,52 @@ function Editor({
           />
           {post && out && canWrite && <SentLabels post={post} />}
           {!readOnly && (
-            <div className="cm-sec">
-              <div className="cm-label">
-                <span>When</span>
-                <span className="muted small">
-                  <Icon n="clock" /> {tzLabel(tz)}
-                  {here && ` (${here} here)`}
-                </span>
-              </div>
-              <div className="when">
-                <div className="fields">
-                  <label className="field">
-                    <span className="flabel">Date</span>
-                    <input
-                      className="input"
-                      type="date"
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    <span className="flabel">Time</span>
-                    <input
-                      className="input"
-                      type="time"
-                      value={time}
-                      onChange={(e) => setTime(e.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    <span className="flabel">Repeat</span>
-                    <select
-                      className="input"
-                      value={repeat ?? ''}
-                      onChange={(e) => set({ repeat: (e.target.value || null) as Repeat | null })}
+            <When
+              date={date}
+              setDate={setDate}
+              time={time}
+              setTime={setTime}
+              when={when}
+              // One tried again keeps to its usual time, unless it is given another.
+              usual={(when === post?.scheduledAt && post?.repeatFrom) || when}
+              o={o}
+              set={set}
+              text={text}
+              ov={ov}
+              channels={selC}
+              tz={tz}
+            >
+              {slot.isEnabled && (
+                <p className="muted small">
+                  {/* Its line is there while it loads, so nothing moves. */}
+                  {!slot.data
+                    ? '\u00a0'
+                    : slot.data.at
+                      ? `Add to queue takes the next free posting time: ${whenInText(slot.data.at, tz)}. `
+                      : slot.data.reason}
+                  {slot.data?.first && (
+                    <button
+                      type="button"
+                      className="link"
+                      title="The posts before it each take the next one’s time"
+                      disabled={held}
+                      onClick={() => save('queue', true)}
                     >
-                      <option value="">Never</option>
-                      {REPEATS.map((r) => (
-                        <option key={r} value={r}>
-                          {repeatText(r)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {repeat && (
-                    <label className="field">
-                      <span className="flabel">Last day (optional)</span>
-                      <input
-                        className="input"
-                        type="date"
-                        min={date}
-                        value={repeatUntil ?? ''}
-                        onChange={(e) => set({ repeatUntil: e.target.value || null })}
-                      />
-                    </label>
-                  )}
-                </div>
-                {repeat && (
-                  <p className="muted small">
-                    {again
-                      ? `Goes out again ${whenInText(again, tz)}, and so on, `
-                      : repeat === 'queue'
-                        ? 'Once it is out, it goes back into the queue, for the next free posting time a week later or more, '
-                        : usual && 'Goes out once: the next time is after its last day. '}
-                    {(again || repeat === 'queue') &&
-                      (repeatUntil
-                        ? `until ${dayInText(repeatUntil, tz)}. `
-                        : 'until you delete it or set Repeat to Never. ')}
-                    {echo.length > 0 && `${names(echo)} may refuse the same words twice.`}
-                  </p>
-                )}
-                {repeat && !story && (
-                  <>
-                    {others.map((t, i) => (
-                      <label key={i} className="field">
-                        <span className="flabel">Other words {i + 1}</span>
-                        <textarea
-                          className="input own-note"
-                          rows={3}
-                          value={t}
-                          readOnly={readOnly}
-                          onChange={(e) =>
-                            set({ repeatTexts: others.with(i, e.currentTarget.value) })
-                          }
-                        />
-                      </label>
-                    ))}
-                    <div className="cm-row">
-                      {!readOnly && (
-                        <button
-                          type="button"
-                          className="btn sm"
-                          onClick={() => set({ repeatTexts: [...others, text] })}
-                        >
-                          <Icon n="plus" /> Other words for next time
-                        </button>
-                      )}
-                      {others.length > 0 && (
-                        <span className="muted small">
-                          Each time takes the next, then the text above again.
-                          {selC.some((c) => ov[c.id]) && ' A channel’s own version stays the same.'}
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
-                {slot.isEnabled && (
-                  <p className="muted small">
-                    {/* Its line is there while it loads, so nothing moves. */}
-                    {!slot.data
-                      ? '\u00a0'
-                      : slot.data.at
-                        ? `Add to queue takes the next free posting time: ${whenInText(slot.data.at, tz)}. `
-                        : slot.data.reason}
-                    {slot.data?.first && (
-                      <button
-                        type="button"
-                        className="link"
-                        title="The posts before it each take the next one’s time"
-                        disabled={held}
-                        onClick={() => save('queue', true)}
-                      >
-                        Put it first: {whenInText(slot.data.first, tz)}
-                      </button>
-                    )}
-                  </p>
-                )}
-                {own.length > 0 && !partOut && (
-                  <p className="muted small">
-                    <button type="button" className="link" disabled={held} onClick={saveApart}>
-                      Each channel at its own next time
+                      Put it first: {whenInText(slot.data.first, tz)}
                     </button>
-                    : {own.slice(0, OWN).map(ownTime).join('; ')}
-                    {own.length > OWN && `; and ${own.length - OWN} more`}.
-                  </p>
-                )}
-              </div>
-            </div>
+                  )}
+                </p>
+              )}
+              {own.length > 0 && !partOut && (
+                <p className="muted small">
+                  <button type="button" className="link" disabled={held} onClick={saveApart}>
+                    Each channel at its own next time
+                  </button>
+                  : {own.slice(0, OWN).map(ownTime).join('; ')}
+                  {own.length > OWN && `; and ${own.length - OWN} more`}.
+                </p>
+              )}
+            </When>
           )}
           <WhatIsWrong
             err={err}

@@ -1,7 +1,7 @@
 // A PDF, such as a carousel made in Canva: each of its pages goes up as a photo.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track } from './browser'
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
 import { connectAll, connectLinkedIn, signIn, until } from './harness'
 
 openBrowser()
@@ -117,5 +117,21 @@ describe('adding a PDF', () => {
 
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
+  })
+
+  test('one on another site is added by its link', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    up.state.listed['/My%20deck.pdf'] = deck.buffer
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'By link')
+    await page.goto(s.base + 'media')
+    const box = page.getByRole('searchbox', { name: 'Find files' })
+    await box.fill('https://files.example/My%20deck.pdf')
+    await page.getByRole('button', { name: 'Add the file at this link' }).click()
+    await see(page.locator('.toast'), 'Added 3 files')
+    await until(async () => (await box.inputValue()) === '')
+    expect(errors).toEqual([])
+    await page.close()
   })
 })

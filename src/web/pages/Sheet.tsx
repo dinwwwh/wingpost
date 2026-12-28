@@ -2,9 +2,10 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { PickChannels, useApp } from '../ctx'
-import { api, canPost, newKey, plural, type State, tzLabel, whenInText, whole } from '../lib'
+import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
 import { asCells, postizCells, readSheet } from '../sheet'
 import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime } from '../ui'
+import { addLink } from './Media'
 
 /** Rows shown before they are added. */
 const SHOWN = 50
@@ -54,7 +55,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const [busy, one] = useOneAtATime()
   const file = React.useRef<HTMLInputElement>(null)
   /** The files added already, by link: not again when another one failed. */
-  const got = React.useRef(new Map<string, string>())
+  const got = React.useRef(new Map<string, string[]>())
   const [adding, setAdding] = React.useState('')
   // A file that cannot be had stops it, until the person says to go on without.
   const [failed, setFailed] = React.useState(false)
@@ -80,12 +81,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
       for (const [i, url] of links.entries()) {
         if (got.current.has(url)) continue
         setAdding(`Adding file ${i + 1} of ${links.length}…`)
-        const m = await whole((wait) => api.media.fromLink({ url, wait })).catch((e) => {
+        const made = await addLink(url).catch((e) => {
           if (!leaveOut) toastError(e)
         })
         setAdding('')
         if (!file.current) return
-        if (m) got.current.set(url, m.id)
+        if (made?.length)
+          got.current.set(
+            url,
+            made.map((m) => m.id),
+          )
         else if (!leaveOut) return setFailed(true)
       }
       const lost = links.filter((url) => !got.current.has(url)).length
@@ -93,10 +98,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         `Added ${plural(posts.length, 'draft')}` + (lost ? `, without ${plural(lost, 'file')}` : '')
       const save = posts.map(({ files, ...p }) => ({
         ...p,
-        media: files.flatMap(({ url, alt }) => {
-          const id = got.current.get(url)
-          return id ? { id, alt } : []
-        }),
+        media: files.flatMap(({ url, alt }) =>
+          (got.current.get(url) ?? []).map((id) => ({ id, alt })),
+        ),
       }))
       const saveAll = async () => {
         for (let i = 0; i < save.length; i += AT_ONCE)
