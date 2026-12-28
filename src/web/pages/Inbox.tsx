@@ -14,7 +14,18 @@ import {
   refresh,
   showDetail,
 } from '../lib'
-import { act, Find, Icon, Tile, toastError, useFocusNew, useOneAtATime, useSettled } from '../ui'
+import {
+  act,
+  BackToList,
+  Find,
+  Icon,
+  Tile,
+  toastError,
+  useFocusNew,
+  useInPlaceOfList,
+  useOneAtATime,
+  useSettled,
+} from '../ui'
 import { Msg, ReplyBox } from './Conversation'
 import { Thumb } from './Media'
 
@@ -38,8 +49,8 @@ export function Inbox() {
   const asked = query.get('c')
   /** Only conversations about this post. */
   const [about, setAbout] = React.useState(query.get('about') ?? undefined)
-  // Opened once: a reload keeps the page.
-  React.useEffect(() => {
+  // Opened once: a reload keeps the page. Before a phone's step for it: Back leads to the list.
+  React.useLayoutEffect(() => {
     if (location.search) history.replaceState(history.state, '', location.pathname)
   }, [])
   const [sel, setSel] = React.useState<string | null>(asked)
@@ -57,11 +68,14 @@ export function Inbox() {
   const focusNew = useFocusNew('.th', q.isPlaceholderData)
   // None until they load: 0 would say there are no replies.
   const counts = q.data?.counts
-  // Side by side, the newest conversation opens at once. On a phone the conversation sits under
-  // the list, so it opens only when tapped (opening one marks it read).
+  // Side by side, the newest conversation opens at once. On a phone the conversation takes the
+  // place of the list, so it opens only when tapped (opening one marks it read).
   const phone = isPhone()
   // While another filter's list loads, the old list's first one is not opened (that marks it read).
   const cur = sel ?? (phone || q.isPlaceholderData ? null : (threads[0]?.key ?? null))
+  const page = React.useRef<HTMLDivElement>(null)
+  const close = () => setSel(null)
+  useInPlaceOfList(page, !!cur, close)
   // The one opened by itself stays open when a newer conversation comes in.
   if (!sel && cur && !q.isPlaceholderData) setSel(cur)
   const listed = threads.find((x) => x.key === cur)
@@ -169,7 +183,7 @@ export function Inbox() {
     setLimit(PAGE)
   }
   return (
-    <div className="ib">
+    <div className="ib" ref={page}>
       <div className="ib-filters">
         {FILTERS.map(([f, l]) => (
           <button
@@ -314,9 +328,10 @@ export function Inbox() {
           </div>
         )}
       </div>
-      {/* On a phone the conversation opens under the list, so there is no pane until one is tapped. */}
+      {/* On a phone there is no pane until a conversation is tapped. */}
       {(cur || !phone) && (
         <div className="ib-pane" ref={pane} tabIndex={-1}>
+          <BackToList what="All conversations" onClick={close} />
           {th ? (
             <>
               <div className="ib-head">
@@ -371,7 +386,12 @@ export function Inbox() {
                               onClick={() => {
                                 show('all')
                                 setAbout(th.postId!)
-                                setSel(th.key)
+                                setSel(phone ? null : th.key)
+                                if (!phone) return
+                                // Another list, from its top. Its step stays: going back off it,
+                                // the browser would scroll to where the last list was.
+                                history.replaceState(null, '')
+                                setTimeout(() => scrollTo(0, 0))
                               }}
                             >
                               All its replies

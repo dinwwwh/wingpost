@@ -2666,8 +2666,9 @@ button.mday-more:hover {
   outline: none;
 }
 
-/* Focused only to keep the keyboard in place after Done: no ring around the whole pane. */
-.ib-pane:focus {
+/* Focused only to keep the keyboard in place: no ring around the whole pane. */
+.ib-pane:focus,
+.med-side:focus {
   outline: none;
 }
 
@@ -3584,5 +3585,20 @@ input[type='search'],
   }
   .nav-f {
     color: var(--bg);
+  }
+}
+
+/* On a phone, an opened conversation or file is there alone, with a way back to the list. */
+.to-list {
+  display: none;
+}
+@media (max-width: 640px) {
+  .one-open > :not(.ib-pane, .med-side) {
+    display: none;
+  }
+  .one-open .to-list {
+    display: inline-flex;
+    align-self: flex-start;
+    margin: 12px 0 0;
   }
 }

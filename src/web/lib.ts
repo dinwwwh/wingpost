@@ -468,12 +468,12 @@ export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif`
 export const PDF_TYPE = 'application/pdf'
 export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm'
 
-/** Phone width, where a list's detail sits under the list instead of beside it. */
+/** Phone width, where a conversation or file takes the place of its list, instead of beside it. */
 export const isPhone = () => matchMedia('(max-width: 640px)').matches
 
 /**
- * Brings a list's detail (an opened conversation or file) into view: always on a phone, where it
- * sits under the list; elsewhere only when it is out of view or low in the window, as when it wraps under the list.
+ * Brings a list's detail (an opened conversation, file or account) into view: always on a phone;
+ * elsewhere only when it is out of view or low in the window, as when it wraps under the list.
  */
 export function showDetail(el: HTMLElement | null) {
   const top = el?.getBoundingClientRect().top ?? 0

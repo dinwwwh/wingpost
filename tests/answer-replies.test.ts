@@ -350,7 +350,8 @@ describe('the Inbox page', () => {
     await see(page.locator('.toast'), 'Reply sent')
     expect(JSON.stringify(sent()[0].body)).toContain('Two ways:\\nthe shop or the site.')
     // In the list, the last words are not taken for theirs.
-    await see(page.locator('.th-on .th-snip'), /^You: Two ways:/)
+    await page.getByRole('button', { name: 'All conversations' }).tap()
+    await see(page.locator('.th-snip'), /^You: Two ways:/)
     await ctx.close()
   })
 
@@ -622,7 +623,7 @@ describe('the Inbox page', () => {
     await opened()
     expect(await unread()).toBe(false)
     // The notification of a new reply opens that conversation, once: a reload shows the list.
-    // The list above it is long, and comes in a moment after it.
+    // The list is long, and comes in a moment after it.
     const add = serverDb(s).prepare(
       "insert into inbox (id, channel_id, remote_id, thread_key, author_name, text, created_at, read) values (?1, 'x', ?1, ?1, 'Ann', 'Hi', ?2, 1)",
     )
@@ -632,14 +633,16 @@ describe('the Inbox page', () => {
       await r.continue().catch(() => {})
     })
     await page.goto(`${s.base}inbox?c=${encodeURIComponent((await seen()).key)}`)
-    await see(row)
     await opened()
+    expect(page.url()).toBe(`${s.base}inbox`)
+    await page.goBack()
+    await see(row)
     expect(page.url()).toBe(`${s.base}inbox`)
     await page.reload()
     await see(row)
     expect(await page.locator('.ib-pane').count()).toBe(0)
     serverDb(s).run("delete from inbox where id like 'more%'")
-    // An uploaded file's details open under the files, in view, to add its alt text.
+    // An uploaded file's details open at once, to add its alt text.
     await page.getByRole('button', { name: 'Media' }).click()
     await page
       .locator('.med input[type=file]')

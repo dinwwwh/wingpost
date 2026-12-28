@@ -63,10 +63,13 @@ function Root() {
       // After a dialog just closed has stepped back off its step (see Modal).
       afterStep(() => {
         if (restarted) return location.assign(BASE + p)
+        // A conversation or file open in place of its list: its step is the one that goes.
+        const over = !!history.state?.over
         // The page already open (a tab tapped again) stays as it is, on its week or tab, with no
         // step for Back.
-        if (!p.includes('?') && BASE + p === location.pathname) return scrollTo(0, 0)
-        if (BASE + p === location.pathname + location.search)
+        if (!p.includes('?') && BASE + p === location.pathname)
+          return over ? history.back() : scrollTo(0, 0)
+        if (over || BASE + p === location.pathname + location.search)
           history.replaceState(null, '', BASE + p)
         else history.pushState(null, '', BASE + p)
         setPath(p.split('?')[0])

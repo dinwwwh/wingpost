@@ -1,7 +1,7 @@
 // The web app on phones, tablets and big screens, in light and dark, and for people who see or type otherwise.
 import { describe, expect, test } from 'bun:test'
 
-import { devices, type Locator } from 'playwright'
+import { devices, type Locator, type Page } from 'playwright'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
@@ -700,6 +700,100 @@ describe('the app on any screen', () => {
     await page.emulateMedia({ colorScheme: 'light' })
     expect((await look()).page).toBeGreaterThan(0.8)
     await page.context().close()
+  })
+
+  describe('on a phone, what you open takes the place of its list', () => {
+    const phone = async (name: string) => {
+      const page = track(await browser.newPage({ ...devices['iPhone 13'] }))
+      await login(page, 'full', name)
+      return page
+    }
+    const y = (page: Page) => page.evaluate(() => scrollY)
+
+    test('after a conversation, the Inbox is where you left it', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await connectAll(c)
+      await c.ok('settings.finishSetup')
+      const p = await c.ok('posts.save', { channels: ['x'], text: 'New bread', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const db = serverDb(s)
+      const add = db.prepare(
+        `INSERT INTO inbox (id, channel_id, remote_id, thread_key, post_id, post_text, author_name, text, mine, reply_ref, created_at, read, done)
+         VALUES (?1, 'x', ?1, 'x:' || ?1, ?2, 'New bread', ?1, 'Is it rye?', 0, '"1"', ?3, 0, 0)`,
+      )
+      for (let i = 1; i <= 25; i++) add.run(`Guest ${i}`, p.id, Date.now() - i * 60_000)
+      db.close()
+      const page = await phone('Inbox phone')
+      await page.goto(s.base + 'inbox')
+      const row = (n: number) =>
+        page.locator('.th', { has: page.getByText(`Guest ${n}`, { exact: true }) })
+      const list = page.getByLabel('Find conversations')
+      await row(12).scrollIntoViewIfNeeded()
+      const at = await y(page)
+      expect(at).toBeGreaterThan(300)
+      await row(12).tap()
+      await see(page.locator('.bubble'), 'Is it rye?')
+      await list.waitFor({ state: 'hidden' })
+      expect(await y(page)).toBeLessThan(120)
+      await shot(page, 'phone-conversation')
+      // The phone's own Back, the button, and Done all lead there.
+      await page.goBack()
+      await see(row(12))
+      expect(await y(page)).toBe(at)
+      await row(13).tap()
+      await page.getByRole('button', { name: 'All conversations' }).tap()
+      await see(row(13))
+      await until(async () => (await y(page)) === at)
+      await row(13).tap()
+      await page.locator('.ib-head').getByRole('button', { name: 'Done' }).tap()
+      await gone(row(13))
+      await see(row(12))
+      await until(async () => (await y(page)) === at)
+      // The tab of the page itself leads to the list too, and one Back from another page.
+      await row(14).tap()
+      await see(page.locator('.bubble'), 'Is it rye?')
+      await page.getByRole('button', { name: /^Inbox/ }).tap()
+      await see(list)
+      await row(14).tap()
+      await page.getByRole('button', { name: /^Queue/ }).tap()
+      await gone(page.locator('.ib'))
+      await page.goBack()
+      await see(list)
+      // All about the same post: a list again, from its top.
+      await row(14).tap()
+      await page.getByRole('button', { name: 'All its replies' }).tap()
+      await see(page.getByText('Replies to “New bread”'))
+      await until(async () => (await y(page)) === 0)
+      await page.close()
+    })
+
+    test('after a file, Media is where you left it', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      for (let i = 1; i <= 20; i++) await uploadPng(c, `shelf-${i}.png`)
+      const page = await phone('Media phone')
+      await page.goto(s.base + 'media')
+      const file = (n: number) => page.locator('.mtile', { hasText: `shelf-${n}.png` })
+      await file(5).scrollIntoViewIfNeeded()
+      const at = await y(page)
+      expect(at).toBeGreaterThan(300)
+      await file(5).tap()
+      await see(page.locator('.med-name'), 'shelf-5.png')
+      await page.getByLabel('Find files').waitFor({ state: 'hidden' })
+      await shot(page, 'phone-file')
+      await page.getByRole('button', { name: 'All files' }).tap()
+      await see(file(5))
+      await until(async () => (await y(page)) === at)
+      // Deleted: the files again, with the keyboard on the next one.
+      await file(5).tap()
+      await page.getByRole('button', { name: 'Delete' }).tap()
+      await page.waitForTimeout(600)
+      await page.getByRole('button', { name: 'Click again to delete' }).tap()
+      await gone(file(5))
+      await see(file(4))
+      expect(await page.evaluate(() => document.activeElement?.textContent)).toContain('shelf-4')
+      await page.close()
+    })
   })
 
   test('no errors in the browser console', () => {

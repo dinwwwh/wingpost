@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 
 import { BRAND } from '../../brand'
 import { hasWords } from '../../core/words'
@@ -31,7 +32,18 @@ import {
 } from '../lib'
 import { isPdf, pagesOf } from '../pdf'
 import { isLink } from '../sheet'
-import { act, ConfirmButton, Find, Icon, Seg, toast, toastError, useFocusNew } from '../ui'
+import {
+  act,
+  BackToList,
+  ConfirmButton,
+  Find,
+  Icon,
+  Seg,
+  toast,
+  toastError,
+  useFocusNew,
+  useInPlaceOfList,
+} from '../ui'
 import { canCrop, Crop } from './Crop'
 import { Subtitles, SubtitleTrack } from './Subtitles'
 
@@ -530,6 +542,9 @@ export function Media() {
   const input = React.useRef<HTMLInputElement>(null)
   const shown = items.filter(matches(f))
   const cur = all.find((m) => m.id === sel) ?? null
+  const page = React.useRef<HTMLDivElement>(null)
+  const close = () => setSel(null)
+  useInPlaceOfList(page, !!cur, close)
   const uploadBtn = React.useRef<HTMLButtonElement>(null)
   const focusNew = useFocusNew('.mtile', false)
   // The details close with the file: the keyboard goes on to the next file, not the top of the page.
@@ -538,8 +553,9 @@ export function Media() {
     if (selNow.current !== id) return
     const tile = document.querySelector(`.mtile[data-id="${id}"]`)
     const next = tile?.nextElementSibling ?? tile?.previousElementSibling ?? uploadBtn.current
+    // On a phone the files show again first.
+    flushSync(close)
     ;(next as HTMLElement | null)?.focus()
-    setSel(null)
   }
 
   const deleteAll = () =>
@@ -556,7 +572,7 @@ export function Media() {
     await upload(files, (r) => {
       if (!r.length) return
       // Another one opened while it went up stays open.
-      setSel((now) => (now === sel ? r[0].id : now))
+      if (r.length === 1 || !isPhone()) setSel((now) => (now === sel ? r[0].id : now))
       return r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`
     })
   }
@@ -568,6 +584,7 @@ export function Media() {
   return (
     <div
       className="med"
+      ref={page}
       onDragOver={(e) => {
         if (canDraft) e.preventDefault()
       }}
@@ -722,17 +739,27 @@ export function Media() {
           </div>
         )}
       </div>
-      {cur && <Side key={cur.id} m={cur} onDeleted={() => deleted(cur.id)} onPick={setSel} />}
+      {cur && (
+        <Side
+          key={cur.id}
+          m={cur}
+          onClose={close}
+          onDeleted={() => deleted(cur.id)}
+          onPick={setSel}
+        />
+      )}
     </div>
   )
 }
 
 function Side({
   m,
+  onClose,
   onDeleted,
   onPick,
 }: {
   m: MediaItem
+  onClose: () => void
   onDeleted: () => void
   onPick: (id: string) => void
 }) {
@@ -761,7 +788,8 @@ function Side({
   const video = React.useRef<HTMLVideoElement>(null)
   React.useEffect(() => showDetail(side.current), [])
   return (
-    <aside className="med-side" aria-label="File details" ref={side}>
+    <aside className="med-side" aria-label="File details" ref={side} tabIndex={-1}>
+      <BackToList what="All files" onClick={onClose} />
       {cropping && (
         <Crop
           m={{ ...m, alt }}
