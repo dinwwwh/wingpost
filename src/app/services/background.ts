@@ -2,6 +2,7 @@ import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { freeOn } from '../../core/running'
+import { andList } from '../../core/words'
 import { ApiError, AuthExpiredError, platform, type PlatformCtx, said } from '../platforms'
 import * as channels from './channels'
 import { notify } from './push'
@@ -11,6 +12,8 @@ import { notify } from './push'
 // A login that no longer works marks the channel "needs reconnecting", so the user sees it and
 // background syncs stop calling with it until they reconnect.
 
+/** Channels found signed out that nobody was told of yet. */
+const OUT = 'channels:out'
 const key = (ch: string) => `rest:${ch}`
 
 export const resting = (inst: Instance, ch: string) =>
@@ -20,15 +23,15 @@ export const resting = (inst: Instance, ch: string) =>
 export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {
   const ch = channels.channelOf(ctx)
   if (e instanceof AuthExpiredError) {
-    // Say so once, before a scheduled post finds out the hard way.
+    // Said once, before a scheduled post finds out the hard way. A changed password signs out every
+    // account of a login, each found by its own read: told together.
     if (channels.markExpired(inst, ctx, e.message)) {
-      const name = channels.nameOf(inst, ch)
-      notify(inst, {
-        title: `Reconnect ${name}`,
-        body: `${name} signed ${BRAND.name} out. Scheduled posts to ${name} will fail until you reconnect.`,
-        url: inst.url(`settings/channels?ch=${ch}`),
-        tag: `expired-${ch}`,
-      }).catch(() => {})
+      inst.settings.set(OUT, [...inst.settings.get<string[]>(OUT, []), ch])
+      inst.jobs.enqueue(
+        'channels.out',
+        {},
+        { runAt: new Date(+inst.now() + inst.jobs.retryBaseMs), dedupeKey: 'channels.out' },
+      )
     }
     return
   }
@@ -39,6 +42,26 @@ export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {
   // A shorter wait does not end a longer one the platform asked for before.
   inst.settings.set(key(ch), Math.max(inst.now().getTime() + ms, channels.restEnds(inst, ch)))
   inst.log.info(`${ch}: background syncs rest for ${Math.round(ms / 60_000)} min (${status})`)
+}
+
+/** Tells the owner which channels background reads found signed out. */
+export async function tellOut(inst: Instance) {
+  const found = inst.settings.get<string[]>(OUT, [])
+  inst.settings.delete(OUT)
+  // One reconnected, turned off or removed since is nothing to tell of.
+  const ids = channels
+    .all(inst)
+    .filter((r) => found.includes(r.id) && r.enabled && r.status === 'expired')
+    .map((r) => r.id)
+  if (!ids.length) return
+  const one = ids.length === 1
+  const names = andList(channels.namesOf(inst, ids))
+  await notify(inst, {
+    title: one ? `Reconnect ${names}` : `Reconnect ${ids.length} channels`,
+    body: `${names} signed ${BRAND.name} out. Scheduled posts there will fail until you reconnect ${one ? 'it' : 'them'}.`,
+    url: inst.url(`settings/channels${one ? `?ch=${ids[0]}` : ''}`),
+    tag: one ? `expired-${ids[0]}` : 'expired',
+  })
 }
 
 /** A background read with `ctx` failed: why is kept, to show on its page until one works. */
