@@ -286,9 +286,11 @@ export async function soundAsVideo(
     // AAC goes in as it is. Not every browser can make it of something else.
     const asIs = track && (await track.getCodec()) === 'aac'
     const unread = new Error(
-      `This browser cannot turn ${f.name} into a video. Save it as M4A (AAC) first, or open Wingpost in Safari or Chrome on a Mac or Windows PC.`,
+      isSecureContext
+        ? `This browser cannot turn ${f.name} into a video. Save it as M4A (AAC) first, or open Wingpost in Safari or Chrome on a Mac or Windows PC.`
+        : `Your browser can turn ${f.name} into a video only with Wingpost open over https.`,
     )
-    if (!track || !(asIs || (await mb.canEncodeAudio('aac')))) throw unread
+    if (!canMakeVideos() || !track || !(asIs || (await mb.canEncodeAudio('aac')))) throw unread
     // Decoded whole, more kinds of sound can be read. An hour of it would not fit on a phone.
     const whole = (await input.computeDuration()) < 600
     // To draw it, a little of the sound is enough.

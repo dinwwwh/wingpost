@@ -112,22 +112,29 @@ export function WhatIsWrong({
           )}
         </React.Fragment>
       ))}
-      {canMakeVideos() &&
-        copies.map((c) => {
-          const m = media.find((m) => m.id === c.id)
+      {copies.map((c) => {
+        const m = media.find((m) => m.id === c.id)
+        if (!m) return
+        if (canMakeVideos())
           return (
-            m && (
-              <SmallerCopy
-                key={`${c.id} ${!!c.seconds}`}
-                m={m}
-                {...c}
-                story={story}
-                sel={sel}
-                setMedia={setMedia}
-              />
-            )
+            <SmallerCopy
+              key={`${c.id} ${!!c.seconds}`}
+              m={m}
+              {...c}
+              story={story}
+              sel={sel}
+              setMedia={setMedia}
+            />
           )
-        })}
+        if (!isSecureContext)
+          return (
+            <p key={c.id} className="muted small">
+              With Wingpost open over https, your browser can make a{' '}
+              {m.kind === 'image' ? 'video' : 'copy'} of {m.name} for{' '}
+              {names(due.filter((d) => c.channels.includes(d.id)))}.
+            </p>
+          )
+      })}
       {bare.length > 0 &&
         fix(`Make a picture of the text${story ? '' : ` for ${names(bare)}`}`, () =>
           setDrawing(true),

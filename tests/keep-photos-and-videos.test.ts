@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { Browser, Page, Route } from 'playwright'
 
 import {
+  alsoAt,
   browser,
   errors,
   gone,
@@ -484,6 +485,35 @@ describe('the Media page', () => {
     // Its details are taller than this screen: the video still shows in full.
     const video = await page.locator('.med-prev').boundingBox()
     expect(video!.height).toBeCloseTo(video!.width * 0.75, 0)
+    await page.close()
+  })
+
+  test('on a server at home without https, it says that making a video needs it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const gif = await upload(c, Bun.file(join(import.meta.dir, 'wave.gif')), 'party.gif')
+    const { id } = await c.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Party',
+      media: [{ id: gif.id }],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage())
+    await alsoAt(page, 'http://nas.local:8080/')
+    await login(page, 'full', 'Kitchen', 'http://nas.local:8080/')
+    await page.goto('http://nas.local:8080/media')
+    await page
+      .locator('.med input[type=file]')
+      .first()
+      .setInputFiles(join(import.meta.dir, 'voice.m4a'))
+    await see(page.locator('.toast'), 'voice.m4a into a video only with Wingpost open over https.')
+    await page.goto(`http://nas.local:8080/?post=${id}`)
+    await see(
+      page.locator('.cm'),
+      'With Wingpost open over https, your browser can make a video of party.gif for Facebook.',
+    )
+    await shot(page, 'no-https')
     await page.close()
   })
 
