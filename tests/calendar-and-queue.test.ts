@@ -1428,6 +1428,18 @@ describe('the calendar and queue over time', () => {
     await page.context().close()
   })
 
+  test('on a laptop, the last days of a month are in sight in the month view', async () => {
+    await setUp('UTC')
+    const page = await open(new Date('2027-04-30T10:00:00Z'))
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
+    const today = page.locator('.mday-today')
+    await see(today, '30')
+    const { y, height } = (await today.boundingBox())!
+    expect(y + height).toBeLessThan(720)
+    await page.context().close()
+  })
+
   test('today can be read in the month after it too', async () => {
     await setUp('UTC')
     const page = await open(new Date('2027-04-30T10:00:00Z'))

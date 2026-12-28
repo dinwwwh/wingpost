@@ -2180,6 +2180,12 @@ a.like:hover {
   scroll-margin: 76px 0 16px;
 }
 
+/* On a laptop the whole month is in sight: a week with few posts is lower there. */
+@media (min-width: 641px) {
+  .mday {
+    min-height: clamp(64px, (100dvh - 260px) / 6, 118px);
+  }
+}
 /* A month day's "+N more" and its phone dots are buttons that open the day's week. */
 button.mday-more,
 button.mdots {
