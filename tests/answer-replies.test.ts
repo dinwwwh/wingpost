@@ -241,13 +241,15 @@ describe('the Inbox page', () => {
     expect(await page.locator('#reply-in').inputValue()).toBe('Ten euros')
     await both.click()
     await see(page.locator('.toast'), 'Marked as done')
-    // It says both, one above the other with space between.
-    const [done, sent] = await Promise.all(
-      ['Marked as done', 'Reply sent'].map((t) =>
-        page.locator('.toast', { hasText: t }).boundingBox(),
-      ),
-    )
-    expect(sent!.y - done!.y - done!.height).toBeGreaterThan(4)
+    // It says both, one above the other with space between, once they stand still.
+    await until(async () => {
+      const [done, sent] = await Promise.all(
+        ['Marked as done', 'Reply sent'].map((t) =>
+          page.locator('.toast', { hasText: t }).boundingBox(),
+        ),
+      )
+      return !!done && !!sent && sent.y - done.y - done.height > 4
+    })
     await see(pane.locator('.bubble'), 'Which one?')
     expect(await page.locator('#reply-in').inputValue()).toBe('')
     const { threads } = await c.ok('inbox.threads', { filter: 'done' })

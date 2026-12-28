@@ -5,7 +5,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { andList } from '../../core/words'
+import { andList, byName } from '../../core/words'
 import { channelGroups, channels as channelTable, groupChannels } from '../schema'
 import * as channels from './channels'
 import { oneLine } from './settings'
@@ -27,7 +27,7 @@ export function list(inst: Instance): Group[] {
         .map((m) => m.channelId)
         .toSorted((a, b) => order.get(a)! - order.get(b)!),
     }))
-    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .toSorted((a, b) => byName(a.name, b.name))
 }
 
 /** The group's channel ids, or a "not found" error. */

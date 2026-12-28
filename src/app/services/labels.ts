@@ -4,7 +4,7 @@ import { eq, inArray, ne, type SQL, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
-import { andList } from '../../core/words'
+import { andList, byName } from '../../core/words'
 import { labelsIn, MAX_LABELS, sameLabel } from '../labels'
 import { channels, posts } from '../schema'
 import { slotLabel } from '../time'
@@ -17,7 +17,7 @@ export function used(inst: Instance) {
   )
   const times = inst.db.select({ times: channels.postingTimes }).from(channels).all()
   const all = [...onPosts.map((r) => r.name), ...times.flatMap((c) => c.times.map(slotLabel))]
-  return labelsIn(all.join()).toSorted((a, b) => a.localeCompare(b))
+  return labelsIn(all.join()).toSorted(byName)
 }
 
 /** These labels, spelled as the posts that have them already do. */

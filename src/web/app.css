@@ -775,6 +775,21 @@ select.input:disabled {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* On a phone the groups are one line that scrolls sideways: many would push the text out of view. */
+@media (max-width: 640px) {
+  .grp-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Room for the ring of the one in focus, and for the last one beside the fade. */
+    margin: -4px;
+    padding: 4px 28px 4px 4px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .grp-row > .grp-btn {
+    flex: none;
+  }
+}
 .grp-btn {
   display: inline-flex;
   align-items: center;
