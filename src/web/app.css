@@ -2680,7 +2680,7 @@ button.mday-more:hover {
 }
 
 /* Text that reads at 4.5:1 on its background. */
-.mday-out .mday-num {
+.mday-out:not(.mday-today) .mday-num {
   color: var(--muted);
 }
 .prow-on .st-need {

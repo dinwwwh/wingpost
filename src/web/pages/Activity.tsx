@@ -73,7 +73,7 @@ export function Activity() {
           value={qs}
           onChange={(e) => setQs(e.target.value)}
           maxLength={100}
-          placeholder="Search by name or words, like “Laptop” or “Bluesky”"
+          placeholder="Find by name or words"
           aria-label="Search activity"
         />
       </div>

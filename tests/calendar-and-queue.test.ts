@@ -1389,6 +1389,20 @@ describe('the calendar and queue over time', () => {
     await page.context().close()
   })
 
+  test('today can be read in the month after it too', async () => {
+    await setUp('UTC')
+    const page = await open(new Date('2027-04-30T10:00:00Z'))
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
+    const today = page.locator('.mday-today .mday-num')
+    const colour = () => today.evaluate((e) => getComputedStyle(e).color)
+    await see(today, '30')
+    const own = await colour()
+    await page.getByRole('button', { name: 'Next month' }).click()
+    await see(page.getByText('May 2027', { exact: true }))
+    expect(await colour()).toBe(own)
+    await page.context().close()
+  })
+
   test('a day with nothing planned takes one line in the Queue on a phone', async () => {
     await setUp('UTC')
     const page = await open()

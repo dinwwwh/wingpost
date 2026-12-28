@@ -136,7 +136,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="yourblog.com, youtube.com/@you or github.com/you/project"
+            placeholder="yourblog.com or youtube.com/@you"
             value={url}
             maxLength={2000}
             onChange={(e) => setUrl(e.target.value)}

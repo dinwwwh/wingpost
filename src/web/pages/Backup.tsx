@@ -399,7 +399,7 @@ function Storage({ b }: { b: BackupState }) {
     [
       'password',
       'Backup password (optional)',
-      'Leave empty to keep backups unencrypted',
+      'Pick a password',
       b.passwordUpdatedAt
         ? 'Keep it somewhere safe. Without it, backups can’t be restored.'
         : 'Without one, backups rely on your storage provider’s encryption.',
