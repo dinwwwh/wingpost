@@ -183,6 +183,10 @@ const postInput = z.strictObject({
     ),
 })
 type PostArgs = z.infer<typeof postInput>
+/** What four tools take. The first of them in a tool list explains it, for the others too. */
+export const POST_FIELDS = Object.keys(postInput.shape).filter(
+  (k) => k !== 'channels' && k !== 'media_ids',
+)
 
 /** The options of a post, as an agent names them: what the post, and a channel that has it, call each. */
 const OPTIONS = {

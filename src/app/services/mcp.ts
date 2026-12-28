@@ -10,7 +10,7 @@ import { cut } from '../platforms/count'
 import { mcpLog } from '../schema'
 import { isoIn } from '../time'
 import { asked, PROMPTS } from './mcp-prompts'
-import { type Tool, TOOLS, useless, WithImage } from './mcp-tools'
+import { POST_FIELDS, type Tool, TOOLS, useless, WithImage } from './mcp-tools'
 import { tz } from './settings'
 
 export const mcpEnabled = (inst: Instance) => inst.settings.get('mcpEnabled', true)
@@ -69,19 +69,29 @@ function refusal(t: Tool, actor: Actor, off: Set<string>): [note: string, msg: s
 
 // Built once, as they never change.
 const SCHEMAS = new Map(TOOLS.map((t) => [t.id, z.toJSONSchema(t.input, { io: 'input' })]))
+const takesPost = (t: Tool) => 'thread' in t.input.shape
 
-/** What tools/list shows for a tool, without the inputs in `skip`. */
-function listed(t: Tool, skip: string[]) {
+/**
+ * What tools/list shows for a tool, without the inputs in `skip`. The fields of a post are long to
+ * explain, and an agent reads every word: they are explained once, in the tool `explains`.
+ */
+function listed(t: Tool, skip: string[], explains: Tool | undefined) {
   const schema = SCHEMAS.get(t.id)!
+  const brief = explains && explains !== t && takesPost(t)
   return {
     name: t.id,
     // list_posts reads "List posts".
     title: t.id[0].toUpperCase() + t.id.slice(1).replaceAll('_', ' '),
-    description: `${t.desc}. Needs ${SCOPE_LABEL[t.scope]} access.`,
+    description: `${t.desc}. ${brief ? `${explains.id} explains the fields of a post. ` : ''}Needs ${SCOPE_LABEL[t.scope]} access.`,
     inputSchema: {
       ...schema,
       properties: Object.fromEntries(
-        Object.entries(schema.properties ?? {}).filter(([k]) => !skip.includes(k)),
+        Object.entries(schema.properties ?? {})
+          .filter(([k]) => !skip.includes(k))
+          .map(([k, v]) => [
+            k,
+            brief && POST_FIELDS.includes(k) ? { ...(v as object), description: undefined } : v,
+          ]),
       ),
     },
     annotations:
@@ -353,10 +363,10 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
     case 'tools/list': {
       const off = disabledTools(inst)
       const skip = useless(inst)
+      const tools = TOOLS.filter((t) => !refusal(t, actor, off) && !skip.includes(t.id))
+      const explains = tools.find(takesPost)
       return reply({
-        tools: TOOLS.filter((t) => !refusal(t, actor, off) && !skip.includes(t.id)).map((t) =>
-          listed(t, skip),
-        ),
+        tools: tools.map((t) => listed(t, skip, explains)),
         ...cache,
       })
     }
