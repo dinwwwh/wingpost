@@ -893,7 +893,7 @@ const appRouter = {
   },
 
   push: {
-    /** Notifications also go to ntfy, Discord or Slack. Its address is never told. */
+    /** Notifications also go to another app, such as ntfy. Its address is never told. */
     hook: full.handler(({ context }) => hook.status(context.inst)),
     saveHook: full
       .input(hook.saveInput)

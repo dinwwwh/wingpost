@@ -33,7 +33,7 @@ function HearsPick({ value, set }: { value: Hears; set: (h: Hears) => void }) {
   )
 }
 
-/** Notifications also go to ntfy, Discord or Slack: for a server without https, or a team's chat. */
+/** Notifications also go to another app, such as ntfy or Discord: for a server without https, or a team's chat. */
 export function ProblemHook() {
   const { tz } = useApp()
   const q = useQuery(orpc.push.hook.queryOptions())
@@ -44,11 +44,11 @@ export function ProblemHook() {
   return (
     <section className="card">
       <div className="card-h">
-        <h3>Notifications in ntfy, Discord or Slack</h3>
+        <h3>Notifications in another app</h3>
         <p>
-          Also sends what goes wrong, such as a failed post, to an ntfy topic or a Discord or Slack
-          webhook, and replies, how your week went and published posts if you like. Works without
-          https too.
+          Also sends what goes wrong, such as a failed post, to ntfy, Gotify or Apprise, or a
+          webhook of Discord, Slack, Mattermost or Rocket.Chat. Replies, how your week went and
+          published posts too, if you like. Works without https.
         </p>
       </div>
       <div className="card-b">

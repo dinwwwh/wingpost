@@ -53,18 +53,14 @@ export async function save(inst: Instance, actor: Actor, { url }: z.infer<typeof
   }
   inst.secrets.set(URL_OF, url)
   inst.settings.delete(ERROR)
-  inst.audit.add(
-    actor,
-    'settings.notifications',
-    'Set an ntfy, Discord or Slack address to send notifications to',
-  )
+  inst.audit.add(actor, 'settings.notifications', 'Set an address to send notifications to')
   return { ok: true }
 }
 
 export function change(inst: Instance, actor: Actor, { hears }: { hears: Hears }) {
   if (hears === status(inst).hears) return { ok: true }
   inst.settings.set(HEARS_IT, hears)
-  const said = `Set what the ntfy, Discord or Slack address hears to “${HEARS_LABEL[hears]}”`
+  const said = `Set what the address for notifications gets to “${HEARS_LABEL[hears]}”`
   inst.audit.add(actor, 'settings.notifications', said)
   return { ok: true }
 }
@@ -74,11 +70,7 @@ export function remove(inst: Instance, actor: Actor) {
   inst.secrets.delete(URL_OF)
   inst.settings.delete(ERROR)
   inst.settings.delete(HEARS_IT)
-  inst.audit.add(
-    actor,
-    'settings.notifications',
-    'Removed the ntfy, Discord or Slack address for notifications',
-  )
+  inst.audit.add(actor, 'settings.notifications', 'Removed the address notifications were sent to')
   return { ok: true }
 }
 
@@ -111,28 +103,39 @@ export async function send(
   return res.status === 429 || res.status >= 500 ? 'later' : 'refused'
 }
 
-/** Discord and Slack take their own JSON. Others, such as ntfy, take the words as they are. */
+const DISCORD = /(^|\.)discord(app)?\.com$/
+
+/** What each app takes. ntfy and any other takes the words as they are. */
+function bodyFor({ hostname, pathname, searchParams }: URL, title: string, body: string) {
+  const text = `${title}\n${body}`
+  if (DISCORD.test(hostname))
+    // Words of a post never call everyone.
+    return { content: text.slice(0, 2000), allowed_mentions: { parse: [] } }
+  if (hostname === 'hooks.slack.com')
+    return { text: text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
+  // Mattermost and Rocket.Chat. Words of a post never call everyone here either.
+  if (pathname.includes('/hooks/'))
+    return { text: text.replace(/@(?=(all|channel|here)\b)/gi, '@\u200B') }
+  // Gotify.
+  if (pathname.endsWith('/message') && searchParams.has('token'))
+    return { title, message: body, priority: 5 }
+  // Apprise, which passes it on to a hundred others.
+  if (pathname.includes('/notify/')) return { title, body }
+  return text
+}
 async function post(inst: Instance, url: string, msg: HookMessage) {
   const to = new URL(url)
-  const { hostname } = to
-  const text = [msg.title, msg.body, ...(msg.links?.length ? msg.links : [msg.url])]
-    .filter(Boolean)
-    .join('\n')
-  const discord = /(^|\.)discord(app)?\.com$/.test(hostname)
+  const lines = [msg.body, ...(msg.links?.length ? msg.links : [msg.url])]
+  const body = bodyFor(to, msg.title, lines.filter(Boolean).join('\n'))
+  const plain = typeof body === 'string'
   // Without it, Discord says yes even to a message it then drops.
-  if (discord) to.searchParams.set('wait', 'true')
-  const json = discord
-    ? // Words of a post never call everyone.
-      { content: text.slice(0, 2000), allowed_mentions: { parse: [] } }
-    : hostname === 'hooks.slack.com'
-      ? { text: text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
-      : null
+  if (DISCORD.test(to.hostname)) to.searchParams.set('wait', 'true')
   // It may be on your own network: only a Full session sets it.
   const res = await inst.fetch(to, {
     method: 'POST',
     redirect: 'manual',
-    headers: { 'content-type': json ? 'application/json' : 'text/plain; charset=utf-8' },
-    body: json ? JSON.stringify(json) : text,
+    headers: { 'content-type': plain ? 'text/plain; charset=utf-8' : 'application/json' },
+    body: plain ? body : JSON.stringify(body),
   })
   // The link of a Discord channel, or a sign-in page in front of ntfy, also answers "fine".
   const answer = res.ok ? await res.text().catch(() => '') : ''
