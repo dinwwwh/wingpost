@@ -58,8 +58,8 @@ export const gone = async (l: Locator) => {
     )
 }
 
-export async function login(page: Page, scope: Scope, name: string) {
-  await page.goto(s.base)
+export async function login(page: Page, scope: Scope, name: string, at = s.base) {
+  await page.goto(at)
   await page
     .getByRole('button', {
       name: SCOPE_LABEL[scope],

@@ -51,6 +51,10 @@ export const signInLink = (base: string, code: string) => `${base}#code=${code}`
 export const codeFrom = (hash: string) => (hash.startsWith('#code=') ? hash.slice(6) : '')
 export const url = (p: string) => new URL(p, document.baseURI).toString()
 
+/** Where this page is open, if that is over https and the saved public URL is not: better to save it. */
+export const httpsHere = (publicUrl: string) =>
+  location.protocol === 'https:' && publicUrl.startsWith('http:') ? url('./') : null
+
 /**
  * `fetch` for the app's own calls, which the server always answers with JSON (so a procedure never
  * returns nothing). A Wi-Fi sign-in page, or a proxy's, answers any address with a web page or an

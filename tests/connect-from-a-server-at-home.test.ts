@@ -65,3 +65,30 @@ test('LinkedIn and YouTube send you back to localhost, but not to a home network
     ['http://localhost/oauth/youtube/callback', true],
   ])
 })
+
+test('opened at an https address later, Wingpost offers it as the public URL', async () => {
+  const c = await signIn(s, 'full', 'Owner')
+  await c.ok('settings.finishSetup')
+  await c.ok('settings.savePublicUrl', { url: s.base })
+  await c.ok('channels.add', { platform: 'facebook' })
+  const page = await browser.newPage()
+  // The https address, as a tunnel gives one: it leads to the same server.
+  const https = 'https://post.example.com/'
+  await page.route(`${https}**`, async (route) => {
+    const url = route.request().url().replace(https, s.base)
+    const headers = { ...route.request().headers(), 'sec-fetch-site': 'same-origin' }
+    await route.fulfill({ response: await route.fetch({ url, headers }) })
+  })
+  await login(page, 'full', 'Laptop', https)
+  await page.goto(`${https}settings/channels?ch=facebook`)
+  await page.getByRole('button', { name: 'Change it first' }).click()
+  await see(page.getByText(`You opened this page at ${https}.`))
+  await shot(page, 'https-here')
+  await page.getByRole('button', { name: 'Use that' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await see(page.getByText('Public URL saved'))
+  await gone(page.getByText('You opened this page at'))
+  const facebook = (await c.ok('channels.list')).find((ch: any) => ch.id === 'facebook')
+  expect(facebook.callbackUrl).toBe(`${https}oauth/facebook/callback`)
+  await page.close()
+})
