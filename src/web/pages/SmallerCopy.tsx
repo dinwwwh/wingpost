@@ -8,12 +8,13 @@ import { Cut, sendCopy } from './Cut'
 import type { Uploaded } from './Media'
 
 /**
- * For a video that some `channels` refuse as it is: makes a copy for them. The rest keep the video
- * itself. Of one that is too long, the person picks the part.
+ * For a video or GIF that some `channels` refuse as it is: makes a copy for them. The rest keep the
+ * file itself. Of one that is too long, the person picks the part.
  */
 export function SmallerCopy({
   m,
   channels,
+  still,
   most,
   seconds,
   story,
@@ -22,6 +23,8 @@ export function SmallerCopy({
 }: {
   m: M
   channels: string[]
+  /** Those that take it as it is, a GIF, but show it still. */
+  still: string[]
   /** The most bytes it may have. */
   most: number
   /** What it has to be cut to. */
@@ -31,7 +34,8 @@ export function SmallerCopy({
   setMedia: React.Dispatch<React.SetStateAction<M[]>>
 }) {
   const { state } = useApp()
-  const on = names(state.channels.filter((c) => channels.includes(c.id)))
+  const named = (ids: string[]) => names(state.channels.filter((c) => ids.includes(c.id)))
+  const on = named(channels)
   const [busy, run] = useOneAtATime()
   const [percent, setPercent] = React.useState(0)
   const [cutting, setCutting] = React.useState(false)
@@ -44,12 +48,12 @@ export function SmallerCopy({
     picked.current = sel
   })
 
-  const put = ({ id, name, path, width, height, cover }: Uploaded) => {
+  const put = ({ id, name, kind, path, width, height, cover }: Uploaded) => {
     const others = state.channels.map((c) => c.id).filter((c) => !channels.includes(c))
     setMedia((all) =>
       all.flatMap((x) => {
         if (x.id !== m.id) return [x]
-        const copy = { ...x, id, name, path, width, height, cover }
+        const copy = { ...x, id, name, kind, path, width, height, cover }
         const { skip = [] } = x
         if (story || !picked.current.some((c) => others.includes(c) && !skip.includes(c)))
           return [copy]
@@ -73,6 +77,11 @@ export function SmallerCopy({
 
   return (
     <div>
+      {still.length > 0 && (
+        <p className="muted small">
+          {named(still)} {still.length === 1 ? 'shows' : 'show'} {m.name} as a still picture.
+        </p>
+      )}
       <button
         type="button"
         className="btn sm"
@@ -83,7 +92,9 @@ export function SmallerCopy({
           ? `Cut ${m.name} for ${on}`
           : busy
             ? `Making the copy: ${percent}%`
-            : `Make a copy of ${m.name} that fits ${on}`}
+            : m.kind === 'image'
+              ? `Make a video of ${m.name} for ${on}`
+              : `Make a copy of ${m.name} that fits ${on}`}
       </button>
       {cutting && (
         <Cut

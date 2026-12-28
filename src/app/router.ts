@@ -655,7 +655,7 @@ const appRouter = {
       return {
         problems: wrong,
         leaveOut: wrong.length ? toLeaveOut(context.inst, input) : [],
-        copies: wrong.length ? toCopy(context.inst, input) : [],
+        copies: toCopy(context.inst, input),
         twin: postList.twin(context.inst, input),
       }
     }),

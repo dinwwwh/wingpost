@@ -11,12 +11,21 @@ export const canMakeVideos = () => 'VideoEncoder' in window
 const GOOD = 6_000_000
 const POOR = 300_000
 
+/** Mediabunny is large, so it is loaded when the first video is made. */
+async function mediabunny(): Promise<typeof Mediabunny> {
+  const at = `assets/mediabunny-${dependencies.mediabunny}/mediabunny.min.mjs`
+  const lib = new URL(at, document.baseURI).href
+  // As in pdf.ts: a browser may keep an import that failed.
+  await fetch(lib)
+  return import(lib)
+}
+
 /** As much as a browser holds in memory. */
 const MOST = 500_000_000
 
 /**
  * A copy of a video as MP4 (H.264), of at most `most` bytes, or of the part between two seconds. The browser makes it: nothing on the
- * server reads video. Mediabunny is large, so it is loaded when the first one is made.
+ * server reads video.
  */
 export async function copyOf(
   m: { name: string; path?: string },
@@ -24,11 +33,7 @@ export async function copyOf(
   signal: AbortSignal,
   done: (part: number) => void,
 ): Promise<Blob> {
-  const at = `assets/mediabunny-${dependencies.mediabunny}/mediabunny.min.mjs`
-  const lib = new URL(at, document.baseURI).href
-  // As in pdf.ts: a browser may keep an import that failed.
-  await fetch(lib)
-  const mb: typeof Mediabunny = await import(lib)
+  const mb = await mediabunny()
   const input = new mb.Input({
     formats: mb.ALL_FORMATS,
     source: new mb.UrlSource(new URL(url(m.path!), document.baseURI)),
@@ -113,5 +118,59 @@ export async function copyOf(
     }
   } finally {
     input.dispose()
+  }
+}
+
+/** Instagram takes no shorter video. */
+const SHORTEST = 3
+
+/** A GIF as MP4 (H.264), played as often as it takes to be long enough. */
+export async function gifAsVideo(
+  m: { path?: string },
+  signal: AbortSignal,
+  done: (part: number) => void,
+): Promise<Blob> {
+  const mb = await mediabunny()
+  const data = await (await fetch(url(m.path!), { signal })).arrayBuffer()
+  const gif = new ImageDecoder({ data, type: 'image/gif' })
+  try {
+    await Promise.all([gif.completed, gif.tracks.ready])
+    const frames = gif.tracks.selectedTrack!.frameCount
+    const first = (await gif.decode()).image
+    const small = Math.min(1, COPY_SIDE / Math.max(first.displayWidth, first.displayHeight))
+    // H.264 takes even sizes only.
+    const even = (n: number) => Math.max(1, Math.round((n * small) / 2)) * 2
+    const canvas = new OffscreenCanvas(even(first.displayWidth), even(first.displayHeight))
+    first.close()
+    const on = canvas.getContext('2d')!
+    const target = new mb.BufferTarget()
+    const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target })
+    const film = new mb.CanvasSource(canvas, {
+      codec: 'avc',
+      quality: new mb.Quality({ bitrate: GOOD }),
+    })
+    output.addVideoTrack(film)
+    await output.start()
+    let at = 0
+    do {
+      for (let i = 0; i < frames; i++) {
+        signal.throwIfAborted()
+        const { image } = await gif.decode({ frameIndex: i })
+        // A video has no see-through parts.
+        on.fillStyle = '#fff'
+        on.fillRect(0, 0, canvas.width, canvas.height)
+        on.drawImage(image, 0, 0, canvas.width, canvas.height)
+        // As browsers do with one that says to hurry.
+        const seconds = (image.duration ?? 0) > 10_000 ? image.duration! / 1_000_000 : 0.1
+        image.close()
+        await film.add(at, seconds)
+        at += seconds
+        done((i + 1) / frames)
+      }
+    } while (at < SHORTEST)
+    await output.finalize()
+    return new Blob([target.buffer!])
+  } finally {
+    gif.close()
   }
 }

@@ -484,6 +484,7 @@ export const facebook: Platform = {
   media: {
     maxImages: 10,
     imageTypes: ['image/jpeg', 'image/png', 'image/gif'],
+    stillGifs: true,
     maxImageBytes: 10_000_000,
     // Of one sent in one go.
     maxVideoBytes: 1_000_000_000,

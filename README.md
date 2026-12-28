@@ -100,7 +100,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
 - Group channels, say per client, to post to them in one click and see only their posts.
 - A video can be up to 8 GB, and have a cover of your own, and subtitles from an .srt or .vtt file.
-- A video too large for a channel, or filmed in a format it refuses (HEVC on X), gets a copy that fits in one press, and you can cut one to the part you want. Your browser does it, so Wingpost has to be open over https.
+- A video too large for a channel, or filmed in a format it refuses (HEVC on X), gets a copy that fits in one press, and a GIF becomes a video for Bluesky, Instagram, Threads, Pixelfed and Facebook. You can cut a video to the part you want. Your browser does it, so Wingpost has to be open over https.
 - A PDF becomes photos, or a carousel on LinkedIn.
 - Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there. Quote a YouTube video, and your other channels get its link once it is up.
 

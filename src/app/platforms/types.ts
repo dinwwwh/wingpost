@@ -284,6 +284,8 @@ export type Media = {
   maxVideoPixels?: number
   /** Animated GIFs may be larger than other images (X: 15 MB); maxImageBytes when not set. */
   maxGifBytes?: number
+  /** Takes an animated GIF, but shows it still (Facebook). */
+  stillGifs?: true
   /** An animated GIF goes on its own, with no other files (Telegram). */
   gifAlone?: boolean
   maxVideoBytes?: number

@@ -326,6 +326,63 @@ describe('in the composer', () => {
     await page.close()
   })
 
+  test('a GIF goes to Bluesky as a video, and stays a GIF on X', async () => {
+    const wave = Bun.file(join(import.meta.dir, 'wave.gif'))
+    const { id } = await upload(c, wave, 'wave.gif', 'Hello')
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Hello there',
+      media: [{ id }],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Studio')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.locator('.cm')
+    await see(dialog, 'wave.gif: Bluesky takes only JPEG, PNG or WebP images.')
+    await dialog.getByRole('button', { name: 'Make a video of wave.gif for Bluesky' }).click()
+    await gone(dialog.getByText('Bluesky takes only'))
+    await shot(page, 'gif-as-video')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    const { media } = await c.ok('posts.get', { id: p.id })
+    expect(media).toMatchObject([
+      { id, kind: 'image', skip: ['bluesky'] },
+      { kind: 'video', name: 'wave for Bluesky.mp4', alt: 'Hello', width: 122, height: 82 },
+    ])
+    expect(media[1].skip).not.toContain('bluesky')
+    // Played three times: Instagram takes no video shorter than three seconds.
+    const { items } = await c.ok('media.list')
+    expect(items.find((m: any) => m.id === media[1].id).seconds).toBeCloseTo(3, 1)
+    await page.close()
+  })
+
+  test('a GIF that would stand still on Facebook can go there as a video', async () => {
+    const { id } = await upload(c, Bun.file(join(import.meta.dir, 'wave.gif')), 'party.gif')
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'facebook'],
+      text: 'Party',
+      media: [{ id }],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Studio')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.locator('.cm')
+    const note = dialog.getByText('Facebook shows party.gif as a still picture.')
+    await see(note)
+    // Nothing stops the post.
+    expect(await dialog.getByRole('alert').count()).toBe(0)
+    await shot(page, 'still-gif')
+    await dialog.getByRole('button', { name: 'Make a video of party.gif for Facebook' }).click()
+    await gone(note)
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    const { media } = await c.ok('posts.get', { id: p.id })
+    expect(media).toMatchObject([{ id, skip: ['facebook'] }, { name: 'party for Facebook.mp4' }])
+    await page.close()
+  })
+
   test('a browser that cannot read a video says where a copy of it can be made', async () => {
     const { id } = await upload(
       c,

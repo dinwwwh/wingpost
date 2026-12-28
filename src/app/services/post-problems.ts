@@ -396,8 +396,9 @@ export function toLeaveOut(inst: Instance, input: SaveInput): string[] {
 const MOST = 500_000_000
 
 /**
- * The videos some channels refuse as they are, but take as a copy the composer can make: those
- * channels, the most bytes it may have, and the most `seconds` for those it is too long for.
+ * The videos and GIFs some channels refuse as they are, but take as a copy the composer can make:
+ * those channels, the most bytes it may have, and the most `seconds` for those it is too long for.
+ * `still`: those that take a GIF, but show it still.
  */
 export function toCopy(inst: Instance, input: SaveInput) {
   const done = outOn(inst, input.id)
@@ -409,6 +410,8 @@ export function toCopy(inst: Instance, input: SaveInput) {
       const as = shownAs({ story: !!input.story, carousel: input.carousel ?? false }, files)
       const { media: takes } = channels.limitsOf(inst, channels.row(inst, id), as)
       return files.flatMap((m) => {
+        // A GIF beside photos would be a video beside photos.
+        if (m.kind === 'image' && files.length > 1 && !takes.mixed) return []
         const copy = copyHelps(p, takes, m, as)
         return copy ? [{ id, of: m.id, most: takes.maxVideoBytes ?? MOST, ...copy }] : []
       })
@@ -418,6 +421,7 @@ export function toCopy(inst: Instance, input: SaveInput) {
     id: on[0].of,
     channels: on.map((c) => c.id),
     most: Math.min(MOST, ...on.map((c) => c.most)),
+    still: on.filter((c) => c.still).map((c) => c.id),
     seconds: on[0].seconds && Math.min(...on.map((c) => c.seconds!)),
   }))
 }
