@@ -65,12 +65,13 @@ function timesOf(inst: Instance, ids: string[], labels: string[]) {
   return own.length ? own : all.filter((s) => !slotLabel(s))
 }
 
-/** The minutes these channels have a post at, or will: one that repeats has its later times too. */
-function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> {
-  if (!ids.length) return new Set()
+/** The minutes each of these channels has a post at, or will: one that repeats has its later times too. */
+function taken(inst: Instance, ids: string[], exceptPost?: string) {
+  const by = new Map(ids.map((id) => [id, new Set<number>()]))
   const rows = inst.db
-    .selectDistinct({
+    .select({
       id: posts.id,
+      channel: postTargets.channelId,
       scheduledAt: posts.scheduledAt,
       repeat: posts.repeat,
       repeatFrom: posts.repeatFrom,
@@ -93,11 +94,12 @@ function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> 
     .all()
   const now = inst.now()
   const until = shift(now, (DAYS_AHEAD + 1) * 86400_000)
-  return new Set(
-    rows.flatMap((r) =>
-      [r.scheduledAt ?? new Date(0), ...laterTimes(inst, r, now, until)].map(minute),
-    ),
-  )
+  for (const of of Map.groupBy(rows, (r) => r.id).values()) {
+    const [p] = of
+    const times = [p.scheduledAt ?? new Date(0), ...laterTimes(inst, p, now, until)].map(minute)
+    for (const { channel } of of) for (const t of times) by.get(channel)!.add(t)
+  }
+  return by
 }
 
 export const minute = (d: Date) => Math.floor(d.getTime() / 60_000)
@@ -113,9 +115,18 @@ export function nextSlot(
   // A post already out on a channel goes again only to the rest, so only their times count.
   const out = outOn(inst, exceptPost)
   ids = ids.filter((c) => !out.has(c))
+  return freeAfter(inst, ids, labels, after, taken(inst, ids, exceptPost))
+}
+
+function freeAfter(
+  inst: Instance,
+  ids: string[],
+  labels: string[],
+  after: Date,
+  used: ReturnType<typeof taken>,
+): Date {
   const zone = tz(inst)
   const times = timesOf(inst, ids, labels)
-  const used = taken(inst, ids, exceptPost)
   const start = zoned(after, zone).date
   const soonest = shift(after, 60_000)
   for (let d = 0; d < DAYS_AHEAD; d++) {
@@ -127,9 +138,8 @@ export function nextSlot(
       .map((s) => fromZoned(date, slotTime(s), zone))
       .filter((at) => zoned(at, zone).date === date)
       .toSorted((a, b) => +a - +b)
-    for (const at of ats) {
-      if (at > soonest && !used.has(minute(at))) return at
-    }
+    for (const at of ats)
+      if (at > soonest && !ids.some((id) => used.get(id)!.has(minute(at)))) return at
   }
   throw new UserError(
     `No free posting time in the next ${DAYS_AHEAD} days. Add more posting times.`,
@@ -142,9 +152,10 @@ export function nextSlot(
  */
 export function ownSlots(inst: Instance, ids: string[], labels: string[], exceptPost?: string) {
   const own: { at: Date; channels: string[] }[] = []
+  const used = taken(inst, ids, exceptPost)
   try {
     for (const id of ids) {
-      const at = nextSlot(inst, [id], labels, inst.now(), exceptPost)
+      const at = freeAfter(inst, [id], labels, inst.now(), used)
       const same = own.find((o) => +o.at === +at)
       if (same) same.channels.push(id)
       else own.push({ at, channels: [id] })
@@ -224,11 +235,7 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
       for (const t of withDefault(c.postingTimes, defaultTime))
         byTime.set(t, [...(byTime.get(t) ?? []), c.id])
   const slots = [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))
-  const usedBy = new Map<string, Set<number>>() // one lookup per channel
-  const used = (c: string) => {
-    if (!usedBy.has(c)) usedBy.set(c, taken(inst, [c]))
-    return usedBy.get(c)!
-  }
+  const used = taken(inst, [...new Set(slots.flatMap(([, chs]) => chs))])
   return Object.fromEntries(
     dates.map((date) => {
       // A time the clocks skip that day (02:30 when they jump to 03:00) shows as the time it
@@ -246,7 +253,7 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
       const open = [...byAt.values()]
         .toSorted((a, b) => +a.at - +b.at)
         // Open for the channels free at that minute; another channel's post there takes only its own.
-        .map((o) => ({ ...o, channels: o.channels.filter((c) => !used(c).has(minute(o.at))) }))
+        .map((o) => ({ ...o, channels: o.channels.filter((c) => !used.get(c)!.has(minute(o.at))) }))
         // One the clocks skip past midnight (Greenland) is the next day's: not offered on this one.
         .filter((o) => o.at > now && o.channels.length && zoned(o.at, zone).date === date)
       return [date, open]
