@@ -32,6 +32,7 @@ import {
   orpc,
   PDF_TYPE,
   PHOTO_TYPES,
+  plural,
   type Post,
   postText,
   refresh,
@@ -164,6 +165,9 @@ const focusIn = (el: HTMLElement | null) =>
     el?.querySelector<HTMLElement>('[role=switch]') ??
     el
   )?.focus()
+
+/** Channels' own times named in full. */
+const OWN = 3
 
 /** The options a new composer offers at once; the others are behind More options. */
 const COMMON = ['fc', 'poll', 'story', 'storyText']
@@ -582,6 +586,9 @@ function Editor({
     }),
     enabled: sel.length > 0 && !readOnly && canWrite,
   })
+  const own = slot.data?.own ?? []
+  const ownTime = (o: (typeof own)[number]) =>
+    `${names(selC.filter((c) => o.channels.includes(c.id)))} ${whenInText(o.at, tz)}`
   // Ask the server what is wrong once typing pauses, not on every key. The time cannot make a
   // problem, so changing it asks nothing.
   const now = { ...input('schedule'), scheduledAt: undefined }
@@ -614,22 +621,15 @@ function Editor({
 
   // Nothing goes out while the queue is paused, not even "Publish now".
   const paused = 'The queue is paused: this post goes out when you resume it'
-  async function save(action: 'draft' | 'schedule' | 'now' | 'queue', first?: boolean) {
+  /** Runs a save, says how it went, and closes. */
+  async function saving<T>(does: () => Promise<T>, said: (saved: T) => string) {
     setBusy(true)
     setFail(null)
     setTried(true)
     try {
-      const p = await wait(api.posts.save({ ...input(action), first, key: saveKey }))
+      const saved = await wait(does())
       if (!fresh) writeUnsent(opened, null)
-      toast(
-        action === 'draft'
-          ? 'Draft saved'
-          : action === 'now'
-            ? p.queuePaused
-              ? paused
-              : 'Publishing now'
-            : `Scheduled for ${whenInText(p.scheduledAt!, tz)}${p.queuePaused ? `. ${paused}` : ''}`,
-      )
+      toast(said(saved))
       onClose()
       void refresh()
     } catch (e) {
@@ -643,6 +643,22 @@ function Editor({
       }
     }
   }
+  const save = (action: 'draft' | 'schedule' | 'now' | 'queue', first?: boolean) =>
+    saving(
+      () => api.posts.save({ ...input(action), first, key: saveKey }),
+      (p) => {
+        if (action === 'draft') return 'Draft saved'
+        if (action === 'now') return p.queuePaused ? paused : 'Publishing now'
+        return `Scheduled for ${whenInText(p.scheduledAt!, tz)}${p.queuePaused ? `. ${paused}` : ''}`
+      },
+    )
+  /** One post for each of the times its channels have next. */
+  const saveApart = () =>
+    saving(
+      () => api.posts.saveApart({ ...input('queue'), key: saveKey }),
+      (r) =>
+        `Scheduled as ${plural(r.posts.length, 'post')}${r.queuePaused ? '. The queue is paused' : ''}`,
+    )
   // Ctrl+Enter (⌘ on a Mac) is the last button. A dialog opened from here (Library, a crop) has its
   // own keys.
   const onKey = React.useEffectEvent((e: KeyboardEvent) => {
@@ -1532,6 +1548,15 @@ function Editor({
                         Put it first: {whenInText(slot.data.first, tz)}
                       </button>
                     )}
+                  </p>
+                )}
+                {own.length > 0 && !partOut && (
+                  <p className="muted small">
+                    <button type="button" className="link" disabled={held} onClick={saveApart}>
+                      Each channel at its own next time
+                    </button>
+                    : {own.slice(0, OWN).map(ownTime).join('; ')}
+                    {own.length > OWN && `; and ${own.length - OWN} more`}.
                   </p>
                 )}
               </div>
