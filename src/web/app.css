@@ -2729,6 +2729,11 @@ button.mday-more:hover {
   }
 }
 
+/* A new post comes into view above the note that says it is on its way. */
+[data-post] {
+  scroll-margin: 76px 0 80px;
+}
+
 /* The long "Click again…" confirmations wrap on a small phone instead of running off it. */
 .sess-row .btn,
 .card-f .btn {

@@ -57,11 +57,15 @@ export function ChannelsPanel() {
   // An account picked in the list, just added or named in the link comes into view, once it is
   // shown (a new one shows when the list has loaded again).
   const reveal = React.useRef(params.get('ch'))
+  const fresh = React.useRef('')
   const detail = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     if (!reveal.current || cur?.id !== reveal.current) return
     reveal.current = null
     showDetail(detail.current)
+    // The account just added is to be set up next.
+    if (fresh.current === cur.id) detail.current?.focus({ preventScroll: true })
+    fresh.current = ''
   }, [cur?.id])
   const toggle = async (c: Channel, on: boolean) => {
     const warn = (r: { scheduled: number }) =>
@@ -73,7 +77,7 @@ export function ChannelsPanel() {
   }
   const added = (id: string) => {
     setAdding(false)
-    reveal.current = id
+    reveal.current = fresh.current = id
     setSel(id)
   }
   // The account's name where the title already has its handle: "X (@handle)".
@@ -172,12 +176,7 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   const p = q.data?.find((x) => x.id === pick)
   const [, one] = useOneAtATime()
   const add = (platform: string, app: string | null) =>
-    one(() =>
-      act(api.channels.add({ platform, app }), (ch) => {
-        onAdded(ch.id)
-        return ch.byHand ? 'Added a reminder' : `Added a new ${ch.platformName} account`
-      }),
-    )
+    one(() => act(api.channels.add({ platform, app }), (ch) => onAdded(ch.id)))
   const all = q.data ?? []
   // A heading comes with its platforms, not before they have loaded.
   const ways = (

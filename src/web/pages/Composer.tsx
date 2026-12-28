@@ -152,6 +152,16 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
   return <Editor key={`${init.id ?? 'new'}:${fixed}`} init={init} post={post} onClose={onClose} />
 }
 
+/** Brings a post just made into view, where it stands on the Calendar behind the composer. */
+const showNew = (id: string) =>
+  // The lists draw what they were just told in a timer of their own, before this one.
+  setTimeout(() =>
+    // The week is there twice, for a computer and a phone, and one is hidden.
+    [...document.querySelectorAll<HTMLElement>(`[data-post="${id}"]`)]
+      .find((e) => e.offsetParent)
+      ?.scrollIntoView({ block: 'nearest' }),
+  )
+
 /** Puts the keyboard in a part just added: its first field, else its switch. */
 const focusIn = (el: HTMLElement | null) =>
   (
@@ -615,7 +625,10 @@ function Editor({
   // Nothing goes out while the queue is paused, not even "Publish now".
   const paused = 'The queue is paused: this post goes out when you resume it'
   /** Runs a save, says how it went, and closes. */
-  async function saving<T>(does: () => Promise<T>, said: (saved: T) => string) {
+  async function saving<T extends { id: string } | { posts: { id: string }[] }>(
+    does: () => Promise<T>,
+    said: (saved: T) => string,
+  ) {
     setBusy(true)
     setFail(null)
     setTried(true)
@@ -624,7 +637,7 @@ function Editor({
       if (!fresh) writeUnsent(opened, null)
       toast(said(saved))
       onClose()
-      void refresh()
+      void refresh().then(() => post || showNew('posts' in saved ? saved.posts[0].id : saved.id))
     } catch (e) {
       setFail({ msg: errMsg(e), key: editKey })
       setBusy(false)
