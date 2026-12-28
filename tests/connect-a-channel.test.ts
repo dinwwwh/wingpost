@@ -321,11 +321,54 @@ describe('connecting a channel', () => {
     expect(up.find((x) => x.host === 'social.example')).toHaveLength(0)
     // The broad read scope covers both.
     up.state.mastoScopes = ['read', 'write:statuses', 'write:media']
-    const all = await c.ok('channels.test', { id: 'mastodon' })
+    const all = await connectMastodon(c)
     expect(all.channel.permissions.every((p: any) => p.granted !== false)).toBe(true)
     up.state.mastoScopes = undefined
-    await c.ok('channels.test', { id: 'mastodon' })
+    await connectMastodon(c)
   })
+
+  for (const [server, kind] of [
+    ['Sharkey', 'sharkey'],
+    ['Akkoma', 'akkoma'],
+  ] as const)
+    test(`an account on ${server} connects as a Mastodon one, with its longer posts, replies and numbers`, async () => {
+      const c = await signIn(s)
+      up.state.mastoKind = kind
+      up.state.mastoMaxChars = 3000
+      const r = await connectMastodon(c)
+      expect(r.channel.limit).toBe(3000)
+      expect(r.channel.permissions.filter((p: any) => p.granted === false)).toEqual([])
+      const text = `${server} `.padEnd(3000, 'a')
+      const { id } = await c.ok('posts.save', { channels: ['mastodon'], text, action: 'now' })
+      const [{ remoteId }] = (await waitForPost(c, id, 'published')).targets
+      const from = (name: string, type: string, status: object) => ({
+        id: `${kind}-${type}`,
+        type,
+        created_at: new Date().toISOString(),
+        account: { id: name, username: name, acct: name, display_name: name },
+        status: { visibility: 'public', ...status },
+      })
+      up.state.mastoNotifications = [
+        from(`${server} Mia`, 'mention', {
+          id: `${kind}-1`,
+          in_reply_to_id: remoteId,
+          content: '<p>Nice</p>',
+        }),
+        // Not something to answer.
+        from(`${server} Bo`, 'favourite', { id: remoteId, content: `<p>${text}</p>` }),
+      ]
+      await c.ok('inbox.sync')
+      const { threads } = await c.ok('inbox.threads', {})
+      expect(
+        threads.filter((t: any) => t.author.startsWith(server)).map((t: any) => t.snippet),
+      ).toEqual(['Nice'])
+      const { top } = await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+      expect(top.find((x: any) => x.postId === id).engagements).toBeGreaterThan(0)
+      up.state.mastoNotifications = []
+      up.state.mastoKind = undefined
+      up.state.mastoMaxChars = 500
+      await connectMastodon(c)
+    })
 
   test('a Mastodon server that allows longer posts gets them', async () => {
     const c = await signIn(s)

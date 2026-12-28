@@ -218,7 +218,8 @@ export function startUpstream() {
     followers: 1200, // of every account
     saves: 0, // of every post, where the platform counts them
     people: ['Ana', 'Anatole'], // found by any words
-    mastoScopes: undefined as string[] | undefined, // what the token has; the server says nothing if unset
+    mastoScopes: undefined as string[] | undefined, // what a sign-in gets; all it asks for if unset
+    mastoKind: undefined as 'sharkey' | 'akkoma' | undefined, // a relative with ways of its own
     mastoNotifications: [] as any[], // newest first
     mastoMedia: {} as Record<string, any>,
     mastoStatuses: new Map<string, any>(), // by idempotency key
@@ -1340,12 +1341,19 @@ export function startUpstream() {
           return token &&
             body.client_secret === 'masto-secret' &&
             body.redirect_uri === state.mastoApp?.redirect_uris
-            ? json({ access_token: token, scope: state.mastoApp.scopes })
+            ? json({
+                access_token: token,
+                scope:
+                  state.mastoKind === 'sharkey'
+                    ? 'read write follow push'
+                    : (state.mastoScopes?.join(' ') ?? state.mastoApp.scopes),
+              })
             : json({ error: 'invalid_grant', error_description: 'The code is not valid.' }, 400)
         }
-        if (p === '/api/v2/instance')
+        if (p === `/api/${state.mastoKind ? 'v1' : 'v2'}/instance`)
           return json({
-            configuration: {
+            max_toot_chars: state.mastoKind === 'akkoma' ? state.mastoMaxChars : undefined,
+            configuration: state.mastoKind !== 'akkoma' && {
               statuses: {
                 max_characters: state.mastoMaxChars,
                 max_media_attachments: state.mastoMaxFiles,
@@ -1384,11 +1392,8 @@ export function startUpstream() {
               display_name: x,
             })),
           )
-        if (p === '/api/v1/apps/verify_credentials')
-          return json({
-            name: 'Wingpost',
-            ...(state.mastoScopes && { scopes: state.mastoScopes }),
-          })
+        if (p === '/api/v1/apps/verify_credentials' && state.mastoKind === 'sharkey')
+          return json({ name: 'Wingpost', scopes: ['write:notes', 'write:drive', 'read:account'] })
         if (p === '/api/v2/media') {
           const id = `m${++seq}`
           const video = String(body?.file ?? '').includes('.mp4')
@@ -1427,7 +1432,9 @@ export function startUpstream() {
           const max = u.searchParams.get('max_id'),
             n = Number(u.searchParams.get('limit') ?? 40)
           const kinds = u.searchParams.getAll('types[]')
-          const all = state.mastoNotifications.filter((x) => kinds.includes(x.type))
+          const all = state.mastoNotifications.filter(
+            (x) => state.mastoKind === 'akkoma' || kinds.includes(x.type),
+          )
           const from = max ? all.findIndex((x) => x.id === max) + 1 : 0
           return json(all.slice(from, from + n))
         }
@@ -1480,6 +1487,8 @@ export function startUpstream() {
         if (p === '/api/v1/statuses' && req.method === 'GET') {
           if (!has('read:statuses')) return outside
           if (state.mastoOld) return json({ error: 'Record not found' }, 404)
+          if (state.mastoKind === 'akkoma')
+            return json({ errors: { detail: 'Internal server error' } }, 400)
           return json(
             u.searchParams.getAll('id[]').map((id) => ({
               id,
@@ -1536,8 +1545,6 @@ export function startUpstream() {
             display_name: 'Ana',
             followers_count: 40,
           })
-        if (p === '/api/v1/apps/verify_credentials')
-          return json({ name: 'Wingpost', website: null, vapid_key: null })
         if (p === '/api/v2/media') {
           const id = String(500 + ++seq)
           const type = String(body?.file ?? '').includes('.mp4') ? 'video' : 'image'
