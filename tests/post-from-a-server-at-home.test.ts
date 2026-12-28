@@ -185,3 +185,19 @@ test('a video goes to Instagram with no public address and no storage', async ()
   expect((await sendStill(c, film.id, photo(108, 192), null)).status).toBe(200)
   expect(await check(film)).toEqual([`Photos (also the cover of a video) for Instagram ${why}`])
 })
+
+test('a video Instagram cannot download from this server after all is sent to it', async () => {
+  await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  const film = await uploadMp4(c)
+  up.fail['graph.facebook.com/v25.0/99/media'] = {
+    status: 400,
+    method: 'POST',
+    times: 1,
+    body: { error: { message: 'Only photo or video can be accepted.', code: 9004 } },
+  }
+  const input = { channels: ['instagram-fb'], text: 'Rising', media: [{ id: film.id }] }
+  await waitForPost(c, (await c.ok('posts.save', { ...input, action: 'now' })).id, 'published')
+  const { video_url, ...last } = up.state.igFbContainers.at(-1)
+  expect(video_url).toBeUndefined()
+  expect(last).toMatchObject({ media_type: 'REELS', caption: 'Rising', upload_type: 'resumable' })
+})
