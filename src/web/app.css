@@ -2107,6 +2107,9 @@ a.like:hover {
 .chan-detail {
   scroll-margin-top: 76px;
 }
+.mtile {
+  scroll-margin: 76px 0 16px;
+}
 
 /* A month day's "+N more" and its phone dots are buttons that open the day's week. */
 button.mday-more,
@@ -2450,11 +2453,18 @@ button.mday-more:hover {
     overflow-y: auto;
   }
 }
-/* A file's details stay in view beside a long list of files (narrower, they sit under it). */
-@media (min-width: 944px) {
+/* A file's details stay in view beside a long list of files (on a phone held sideways, under it). */
+@media (min-width: 641px) and (min-height: 481px) {
+  .med {
+    flex-wrap: nowrap;
+  }
+  .med-main {
+    flex: 1 1 0;
+  }
   .med-side {
     position: sticky;
     top: 77px;
+    flex: 0 0 clamp(250px, 36%, 300px);
     max-height: calc(100dvh - 93px);
     overflow-y: auto;
   }
@@ -3270,8 +3280,9 @@ textarea.own-note {
   .fsec {
     display: none;
   }
-  .med-prev {
-    max-width: 420px;
+  /* Two files in a row beside the details, also on a small tablet. */
+  .med-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
   /* A day is as wide as the time: the post itself tells its channels. */
   .ev-chs {

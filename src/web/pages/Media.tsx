@@ -786,7 +786,11 @@ function Side({
   const [cropping, setCropping] = React.useState(false)
   const side = React.useRef<HTMLElement>(null)
   const video = React.useRef<HTMLVideoElement>(null)
-  React.useEffect(() => showDetail(side.current), [])
+  React.useEffect(() => {
+    // Beside the files, which make room for it: the one picked stays in view.
+    document.querySelector(`.mtile[data-id="${m.id}"]`)?.scrollIntoView({ block: 'nearest' })
+    showDetail(side.current)
+  }, [])
   return (
     <aside className="med-side" aria-label="File details" ref={side} tabIndex={-1}>
       <BackToList what="All files" onClick={onClose} />

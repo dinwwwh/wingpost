@@ -887,7 +887,7 @@ describe('the Inbox page', () => {
           return b.y >= 0 && b.y + b.height <= 800
         })
       }
-      // A laptop, and a tablet, where the inbox's filters go above and a file's details below.
+      // A laptop, and a tablet, where the inbox's filters go above.
       for (const width of [1280, 800]) {
         const page = track(await browser.newPage({ viewport: { width, height: 800 } }))
         await page.goto(fresh.base)
@@ -907,6 +907,8 @@ describe('the Inbox page', () => {
         await page.getByRole('button', { name: 'Media' }).click()
         await page.locator('.mtile').last().click()
         await inView(page.locator('.med-side .med-name'))
+        // Beside its files, with the one picked still in view.
+        await inView(page.locator('.mtile').last())
         await page.close()
       }
     } finally {
