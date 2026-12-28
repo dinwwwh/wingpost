@@ -4,7 +4,19 @@ import * as React from 'react'
 import { BRAND } from '../../brand'
 import type { Schedule } from '../../core/backup'
 import { useApp } from '../ctx'
-import { ago, api, bytes, errMsg, orpc, shortDate, url, when, whenInText, whole } from '../lib'
+import {
+  ago,
+  api,
+  bytes,
+  errMsg,
+  orpc,
+  shortDate,
+  unreachable,
+  url,
+  when,
+  whenInText,
+  whole,
+} from '../lib'
 import { act, CmdLine, ConfirmButton, Icon, Switch, toastError, useOneAtATime } from '../ui'
 import { BackupPassword, RestoreFile } from './RestoreFile'
 
@@ -43,19 +55,13 @@ export function Backup() {
     let down = false
     const start = Date.now()
     const check = async () => {
-      const ok = await fetch(url('healthz'), { cache: 'no-store' }).then(
-        (r) => r.ok,
-        () => false,
+      // Its boot id, null when it answers without one (signed out), or that it did not answer.
+      const boot = await api.state().then(
+        (s) => s.boot,
+        (e) => (unreachable(e) ? 'down' : null),
       )
-      if (!ok) down = true
-      else if (
-        down ||
-        (await api.state().then(
-          (s) => s.boot,
-          () => null,
-        )) !== was
-      )
-        location.reload()
+      if (boot === 'down') down = true
+      else if (down || boot !== was) location.reload()
       if (Date.now() - start > 30_000) setRestoring('slow')
     }
     const t = setInterval(() => void check(), 1000)

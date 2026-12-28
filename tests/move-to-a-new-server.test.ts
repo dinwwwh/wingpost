@@ -58,7 +58,12 @@ test('a downloaded backup brings everything to a new server, from its first scre
     await page.getByRole('button', { name: 'Cancel' }).click()
     await gone(page.locator('.bk-file'))
     await page.getByLabel('Backup file').setInputFiles(file)
+    // The old server says it is well, and is gone a moment later: too early to reload.
+    await page.route('**/healthz', (r) => r.fulfill({ body: 'ok' }))
     await page.getByRole('button', { name: 'Restore this file' }).click()
+    await see(page.locator('.bk-status'), 'Restoring…')
+    await own.proc.exited
+    await Bun.sleep(1500)
     await see(page.locator('.bk-status'), 'Restoring…')
     own = await backUp(own)
     // The page reloads by itself, still signed in.
