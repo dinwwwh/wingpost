@@ -3,6 +3,7 @@ import {
   chmodSync,
   existsSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
@@ -10,6 +11,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 
 import { Command, InvalidArgumentError, Option } from 'commander'
 
@@ -162,6 +164,17 @@ Run with no command in a terminal to pick one from a menu.`,
   return program
 }
 
+/** What a container was started with (`serve --port 9000`), for its health check, which is given nothing. */
+function startedWith(): Flags {
+  try {
+    const args = readFileSync('/proc/1/cmdline', 'utf8').split('\0')
+    const type = 'string'
+    return parseArgs({ args, strict: false, options: { port: { type }, host: { type } } }).values
+  } catch {
+    return {} // not on Linux
+  }
+}
+
 async function run(cmd: string, args: string[], flags: Flags) {
   const ask = canPrompt(flags)
   const picked = !cmd
@@ -199,7 +212,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       }),
     )
   }
-  const cfg = readConfig(flags as Record<string, string | boolean>)
+  const cfg = readConfig({ ...(cmd === 'health' && startedWith()), ...flags })
   // Tuning knobs, mostly for end-to-end tests.
   const n = (k: string) => {
     const v = env(k)
