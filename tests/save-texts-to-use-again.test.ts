@@ -84,6 +84,11 @@ describe('saved texts', () => {
     expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height)
     await shot(page, '06g-saved-texts-phone')
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+    // Escape closes them alone, not the post.
+    await page.keyboard.press('Escape')
+    await dialog.getByRole('group', { name: 'Saved texts' }).waitFor({ state: 'hidden' })
+    expect(await dialog.getByLabel('Post text').inputValue()).toBe('Open on Sunday')
+    await dialog.getByRole('button', { name: 'Saved texts' }).click()
     await dialog.getByRole('button', { name: '#weekend', exact: true }).click()
     expect(await dialog.getByLabel('Post text').inputValue()).toBe('Open on Sunday #weekend')
     await page.close()

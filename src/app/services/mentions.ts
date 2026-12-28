@@ -1,6 +1,7 @@
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { byName } from '../../core/words'
 import { isName, NAMED_ON, type Person, sameName } from '../from-channel'
 import { general } from './settings'
 
@@ -22,7 +23,7 @@ export function save(inst: Instance, actor: Actor, { name, on }: Person) {
   const people = [...others, { name, on: handles }]
   inst.settings.set(
     'people',
-    people.toSorted((a, b) => a.name.localeCompare(b.name)),
+    people.toSorted((a, b) => byName(a.name, b.name)),
   )
   inst.audit.add(actor, 'settings.people', `Set who @${name} is on each platform`)
   return { name }

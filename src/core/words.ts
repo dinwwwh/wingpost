@@ -23,5 +23,8 @@ export function hasWords(text: string, q: string) {
     .every((w) => t.includes(w))
 }
 
+/** In the order of the alphabet, "Client 2" before "Client 10". */
+export const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
+
 /** "X, Bluesky, and Threads". */
 export const andList = (words: Iterable<string>) => new Intl.ListFormat('en').format(words)

@@ -702,6 +702,31 @@ describe('the app on any screen', () => {
     await page.context().close()
   })
 
+  test('many channel groups leave room for the text on a phone', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const ids: string[] = []
+    for (let i = 1; i <= 12; i++)
+      ids.push((await c.ok('groups.save', { name: `Client ${i}`, channels: ['x'] })).id)
+    const page = track(await browser.newPage({ ...devices['iPhone 13'] }))
+    await login(page, 'full', 'Agency phone')
+    await page.getByRole('button', { name: 'New post' }).first().tap()
+    const dialog = page.getByRole('dialog')
+    const groups = dialog.getByRole('group', { name: 'Groups' })
+    await shot(page, 'phone-many-groups')
+    expect((await groups.getByRole('button').allTextContents()).map((x) => x.trim())).toEqual(
+      ids.map((_, i) => `Client ${i + 1}`),
+    )
+    expect((await groups.boundingBox())!.height).toBeLessThan(50)
+    // The last one is a swipe away.
+    await groups.getByRole('button', { name: 'Client 12' }).tap()
+    await see(dialog.getByText('1 of 3 selected'))
+    await shot(page, 'phone-many-groups-end')
+    await page.close()
+    for (const id of ids) await c.ok('groups.remove', { id })
+  })
+
   describe('on a phone, what you open takes the place of its list', () => {
     const phone = async (name: string) => {
       const page = track(await browser.newPage({ ...devices['iPhone 13'] }))

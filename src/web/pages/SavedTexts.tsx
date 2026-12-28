@@ -21,6 +21,19 @@ export function SavedTexts({
   React.useEffect(() => {
     if (ready) panel.current?.scrollIntoView({ block: 'nearest' })
   }, [ready])
+  // Escape closes these, not the whole composer around them.
+  const escape = React.useEffectEvent((e: KeyboardEvent) => {
+    const dialog = (e.target as Element).closest?.('[role=dialog]')
+    if (e.key !== 'Escape' || (dialog && !dialog.contains(panel.current))) return
+    e.preventDefault()
+    e.stopPropagation()
+    into()?.focus()
+    onDone()
+  })
+  React.useEffect(() => {
+    addEventListener('keydown', escape, true)
+    return () => removeEventListener('keydown', escape, true)
+  }, [])
   const insert = (t: string) => {
     const box = into()
     if (!box) return
