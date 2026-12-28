@@ -3,7 +3,19 @@ import { describe, expect, test } from 'bun:test'
 
 import { devices, type Locator, type Page } from 'playwright'
 
-import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  launch,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  track,
+  up,
+} from './browser'
 import {
   connectAll,
   connectMastodon,
@@ -863,6 +875,20 @@ describe('the app on any screen', () => {
     await shot(page, 'phone-many-groups-end')
     await page.close()
     for (const id of ids) await c.ok('groups.remove', { id })
+  })
+
+  test('on Windows, which shows scrollbars, the composer has none beside its channel tabs', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const windows = await launch('block', { ignoreDefaultArgs: ['--hide-scrollbars'] })
+    const page = track(await windows.newPage({ viewport: { width: 1280, height: 720 } }))
+    await login(page, 'full', 'Windows')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const tabs = page.locator('.ctabs')
+    await see(tabs)
+    expect(await tabs.evaluate((e) => (e as HTMLElement).offsetWidth - e.clientWidth)).toBe(0)
+    await windows.close()
   })
 
   describe('on a phone, what you open takes the place of its list', () => {
