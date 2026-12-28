@@ -302,7 +302,11 @@ export async function upload(
       )
     if (!mime || !(mime in EXT)) {
       const why = `${fileName}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`
-      throw mime ? refused(why) : new UserError(why)
+      throw mime
+        ? refused(
+            `${why} Convert it first, or add it from your device in Wingpost, which converts it.`,
+          )
+        : new UserError(why)
     }
     // A WebP that moves: it cannot be made smaller or turned into a JPEG, and few channels show it.
     if (

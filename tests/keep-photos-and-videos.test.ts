@@ -495,7 +495,7 @@ describe('the Media page', () => {
     await page.getByRole('button', { name: 'Media' }).click()
     // The picker offers only the types Wingpost takes. (An iPhone is not told of HEIC: it sends JPEG then.)
     expect(await page.locator('.med input[type=file]').first().getAttribute('accept')).toBe(
-      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,application/pdf',
+      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac,application/pdf',
     )
     await page
       .locator('.med input[type=file]')

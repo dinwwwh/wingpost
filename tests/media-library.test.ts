@@ -146,7 +146,7 @@ describe('media library', () => {
     // Any other file is refused with what is taken.
     const audio = await sendFile(c, '\0\0\0\x18ftypM4A \0\0\0\0', 'song.m4a')
     expect((await audio.json()).error).toBe(
-      'song.m4a: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
+      'song.m4a: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported. Convert it first, or add it from your device in Wingpost, which converts it.',
     )
     // A Canon raw photo starts like an MP4 too, and is no video either.
     const raw = await sendFile(c, '\0\0\0\x18ftypcrx \0\0\0\x01crx isom', 'IMG_0001.CR3')
@@ -177,7 +177,7 @@ describe('media library', () => {
       ])
     const mkv = await sendFile(c, ebml('matroska'), 'Recording.mkv')
     expect((await mkv.json()).error).toBe(
-      'Recording.mkv: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
+      'Recording.mkv: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported. Convert it first, or add it from your device in Wingpost, which converts it.',
     )
     expect((await (await sendFile(c, ebml('webm'), 'clip.webm')).json()).mime).toBe('video/webm')
     // A phone photo taken upright is stored on its side with an EXIF note to turn it: its size is
@@ -505,7 +505,7 @@ describe('odd files and files in use', () => {
     // An AVIF may name the brand it shares with HEIC first.
     const avif = await sendFile(c, '\0\0\0\x1cftypmif1\0\0\0\0mif1avifmiaf', 'photo.avif')
     expect((await avif.json()).error).toBe(
-      'photo.avif: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
+      'photo.avif: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported. Convert it first, or add it from your device in Wingpost, which converts it.',
     )
   })
 
