@@ -412,8 +412,8 @@ describe('upgrading', () => {
     expect((await c2.ok('posts.get', { id: 'p1' })).text).toBe('Old post')
     expect((await c2.call('posts.get', { id: later.id })).status).toBe(404)
     const log = await c2.ok<{ summary: string }[]>('audit.list', {})
-    expect(log.map((e) => e.summary).join('\n')).toContain(
-      'Restored the database from before the upgrade',
+    expect(log.map((e) => e.summary).join('\n')).toMatch(
+      /Restored the database from before the upgrade \(\d{4}-\d\d-\d\d \d\d:\d\d UTC\) from the command line\./,
     )
     await s2.stop()
   })

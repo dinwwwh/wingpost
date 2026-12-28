@@ -1,6 +1,7 @@
 import * as backup from '../core/backup'
 import { errMsg } from '../core/errors'
 import type { AppModule } from '../core/instance'
+import { andList } from '../core/words'
 import { appMigrations } from './migrations'
 import { cut } from './platforms/count'
 import { lastLook } from './services/analytics'
@@ -135,9 +136,7 @@ export const wingpostApp: AppModule = {
       return push.notify(inst, {
         title: one ? 'A post failed' : `${all.length} posts failed`,
         body: cut(
-          names.length && lines.length > 1
-            ? `Failed on ${names.join(', ')}. ${lines[0]}`
-            : lines[0],
+          names.length && lines.length > 1 ? `Failed on ${andList(names)}. ${lines[0]}` : lines[0],
           160,
         ),
         url: inst.url(one ? `?post=${postId}` : 'queue?filter=failed'),

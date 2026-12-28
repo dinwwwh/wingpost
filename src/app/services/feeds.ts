@@ -5,6 +5,7 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
+import { andList } from '../../core/words'
 import { platform } from '../platforms'
 import { cut } from '../platforms/count'
 import { attr, loadCard, pageText } from '../platforms/link-card'
@@ -187,7 +188,7 @@ const log = (inst: Instance, actor: Actor, f: Feed) =>
   inst.audit.add(
     actor,
     'settings.feeds',
-    `New ${f.from ? 'posts you make on' : 'articles from'} ${titleOf(inst, f)} ${GO[f.become]} for ${channels.namesOf(inst, f.channels).join(', ')}`,
+    `New ${f.from ? 'posts you make on' : 'articles from'} ${titleOf(inst, f)} ${GO[f.become]} for ${andList(channels.namesOf(inst, f.channels))}`,
   )
 
 export function remove(inst: Instance, actor: Actor, id: string) {

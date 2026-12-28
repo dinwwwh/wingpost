@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
+import { andList } from '../../core/words'
 import { cut } from '../platforms/count'
 import { unquoted } from '../quotes'
 import { type posts, postTargets } from '../schema'
@@ -10,7 +11,7 @@ import type { PostDTO } from './post-list'
 import { tz } from './settings'
 
 const on = (inst: Instance, ids: string[]) =>
-  ids.length ? ` on ${new Intl.ListFormat('en').format(namesOf(inst, ids))}` : ''
+  ids.length ? ` on ${andList(namesOf(inst, ids))}` : ''
 export const snip = (t: string) => {
   const s = unquoted(t).replace(/\s+/g, ' ').trim()
   // Whole characters: an emoji is never cut in half.

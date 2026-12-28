@@ -22,3 +22,6 @@ export function hasWords(text: string, q: string) {
     .split(/\s+/)
     .every((w) => t.includes(w))
 }
+
+/** "X, Bluesky, and Threads". */
+export const andList = (words: Iterable<string>) => new Intl.ListFormat('en').format(words)

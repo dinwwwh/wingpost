@@ -186,7 +186,7 @@ test('a posting time can be on some days only: 9:00 on weekdays, 11:00 at the we
     '09:00 8 is not a time.',
   )
   const audit = (await c.ok('audit.list', {})).map((a: any) => a.summary)
-  expect(audit[0]).toBe('Set X posting times to 09:00, 11:00 (Sun)')
+  expect(audit[0]).toBe('Set X posting times to 09:00 and 11:00 (Sun)')
   await p.context().close()
 })
 
@@ -262,7 +262,7 @@ test('a posting time can be kept for a label, so each subject has its own times'
     'is not a time',
   )
   expect((await c.ok('audit.list', {}))[0].summary).toBe(
-    'Set X posting times to 10:00 for Tips, 10:00 (Sat, Sun)',
+    'Set X posting times to 10:00 for Tips and 10:00 (Sat, Sun)',
   )
   await press('Remove 10:00 AM for Tips for Me on X')
   await until(async () => {

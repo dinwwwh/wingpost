@@ -1,4 +1,5 @@
 import type { Instance } from '../../core/instance'
+import { andList } from '../../core/words'
 import { addDays, fromZoned, WEEKDAYS, zoned } from '../time'
 import { report } from './analytics'
 import { snip } from './audit'
@@ -50,7 +51,7 @@ export async function tellWeek(inst: Instance) {
   await notify(inst, {
     title: `Your week: ${many(posts, 'post')}`,
     body: [
-      `${new Intl.ListFormat('en').format(got)}.`,
+      `${andList(got)}.`,
       ...(before ? [`${many(before, 'engagement')} the week before.`] : []),
       ...(posts > 1 && top[0].engagements ? [`The best: “${snip(top[0].text)}”.`] : []),
       ...(paid ? [`Open it for the newest numbers from ${paid.name}.`] : []),

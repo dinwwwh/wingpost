@@ -6,6 +6,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
+import { andList } from '../../core/words'
 import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../platforms'
 import { posts, postTargets, type Takedown } from '../schema'
 import { auditPost } from './audit'
@@ -186,7 +187,7 @@ export function again(inst: Instance, actor: Actor, p: PostDTO, byHand: boolean)
     .set({ takedown: byHand ? 'hand' : 'pending', ...(byHand ? {} : { error: null }) })
     .where(and(eq(postTargets.postId, p.id), inArray(postTargets.channelId, ids)))
     .run()
-  const on = channels.namesOf(inst, ids).join(', ')
+  const on = andList(channels.namesOf(inst, ids))
   if (byHand) {
     auditPost(inst, actor, 'post.takedown.hand', p, `By hand: ${on}`)
     return finish(inst, p.id)
@@ -197,7 +198,7 @@ export function again(inst: Instance, actor: Actor, p: PostDTO, byHand: boolean)
 }
 
 const names = (inst: Instance, ts: { channelId: string }[]) =>
-  new Intl.ListFormat('en').format(
+  andList(
     channels.namesOf(
       inst,
       ts.map((t) => t.channelId),
@@ -226,7 +227,8 @@ function finish(inst: Instance, postId: string): boolean {
       channels.line(channels.nameOf(inst, t.channelId), t.error ?? 'failed') +
       (t.remoteUrl ? ` ${t.remoteUrl}` : ''),
   )
-  auditPost(inst, null, 'post.takedown.failed', p, lines.join(' '))
+  const up = { ...p, channels: stuck.map((t) => t.channelId) }
+  auditPost(inst, null, 'post.takedown.failed', up, lines.join(' '))
   notify(inst, {
     title: 'A post is still up',
     body: `Could not take it down on ${names(inst, stuck)}. Open it to try again or delete it there yourself.`,

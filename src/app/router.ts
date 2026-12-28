@@ -14,6 +14,7 @@ import { authed, pub } from '../core/rpc'
 import { freeOn } from '../core/running'
 import { allows, SCOPES } from '../core/scopes'
 import { BOOT } from '../core/server'
+import { andList } from '../core/words'
 import { HEARS } from './hears'
 import { MAX_ALT } from './platforms/count'
 import { type Feature, FEATURES } from './platforms/types'
@@ -147,14 +148,10 @@ const appRouter = {
           r.defaultTime !== before.defaultTime && `the default posting time to ${r.defaultTime}`,
           r.weekStart !== before.weekStart && `the first day of the week to ${r.weekStart}`,
           String(r.sites) !== String(before.sites) &&
-            (r.sites.length ? `your website to ${r.sites.join(', ')}` : 'your website to none'),
+            (r.sites.length ? `your website to ${andList(r.sites)}` : 'your website to none'),
         ].filter((x) => x !== false)
         if (changed.length)
-          context.inst.audit.add(
-            context.actor,
-            'settings.general',
-            `Changed ${new Intl.ListFormat('en').format(changed)}`,
-          )
+          context.inst.audit.add(context.actor, 'settings.general', `Changed ${andList(changed)}`)
         return r
       }),
     savePublicUrl: full
@@ -227,10 +224,8 @@ const appRouter = {
         context.inst.audit.add(
           context.actor,
           'channel.add',
-          `Added a new account on ${ch.platformName}` +
-            (ch.app?.shared.length
-              ? `, on the same app as ${new Intl.ListFormat('en').format(ch.app.shared)}`
-              : ''),
+          (ch.byHand ? 'Added a reminder' : `Added a new account on ${ch.platformName}`) +
+            (ch.app?.shared.length ? `, on the same app as ${andList(ch.app.shared)}` : ''),
           ch.id,
         )
         return ch
@@ -273,7 +268,7 @@ const appRouter = {
           context.inst.audit.add(
             context.actor,
             'channel.keys',
-            `Changed ${ch.name} keys: ${changes.join(', ')}`,
+            `Changed ${ch.name} keys: ${andList(changes)}`,
             input.id,
           )
         return ch
@@ -386,7 +381,7 @@ const appRouter = {
           context.inst.audit.add(
             context.actor,
             'channel.times',
-            `Set ${channels.nameOf(context.inst, input.id)} posting times to ${t.map(slotText).join(', ') || 'none'}`,
+            `Set ${channels.nameOf(context.inst, input.id)} posting times to ${andList(t.map(slotText)) || 'none'}`,
             input.id,
           )
         return t

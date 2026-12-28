@@ -6,6 +6,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
+import { andList } from '../../core/words'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { auditPost, called, snip, wordsOf } from './audit'
 import { waits as waitsForYou } from './by-hand'
@@ -96,7 +97,7 @@ function quoteToCome(inst: Instance, post: Post, targets: Target[], job: JobRow)
 function reasons(errors: string[], all: number) {
   const away = errors.map((e) => /^(.+?): Could not reach \S+$/.exec(e)?.[1])
   return all > 1 && away.length === all && away.every((name) => name !== undefined)
-    ? `Could not reach ${new Intl.ListFormat('en').format(away)}. Check this server’s internet connection.`
+    ? `Could not reach ${andList(away)}. Check this server’s internet connection.`
     : errors.join('\n')
 }
 
@@ -271,7 +272,7 @@ async function tellOut(inst: Instance, postId: string) {
   const { p, on } = outOf(inst, postId)
   if (!on.length) return
   await notify(inst, {
-    title: `Published on ${new Intl.ListFormat('en').format(channels.namesOf(inst, on))}`,
+    title: `Published on ${andList(channels.namesOf(inst, on))}`,
     body: snip(wordsOf(inst, p)),
     url: inst.url(`?post=${postId}`),
     links: p.targets.flatMap((t) => t.remoteUrl ?? []),
@@ -416,9 +417,7 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
       actor,
       'post.seen',
       getPost(inst, postId),
-      unsure.length
-        ? `Seen on ${names(out).join(', ')}`
-        : `Stopped trying ${names(failed).join(', ')}`,
+      unsure.length ? `Seen on ${andList(names(out))}` : `Stopped trying ${andList(names(failed))}`,
     )
   })
   return getPost(inst, postId)
@@ -446,7 +445,12 @@ export function markFailed(inst: Instance, postId: string, reason: string) {
       .get()
     if (!r) return
     if (unsure) lookLater(inst, postId)
-    auditPost(inst, null, 'post.failed', getPost(inst, postId), reason.split('\n')[0].slice(0, 200))
+    const p = getPost(inst, postId)
+    const out = p.targets.filter((t) => t.status === 'published').map((t) => t.channelId)
+    const lines = reason.split('\n')
+    if (out.length) lines.unshift(`It is out on ${andList(channels.namesOf(inst, out))}`)
+    const said = lines.map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(' ')
+    auditPost(inst, null, 'post.failed', p, said)
     repeatFailed(inst, postId)
   })
 }
