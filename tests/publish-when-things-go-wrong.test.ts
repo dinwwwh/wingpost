@@ -2082,6 +2082,43 @@ describe('when a platform cannot be reached', () => {
     }
   })
 
+  test('without internet, a post is tried every few minutes for an hour, then fails', async () => {
+    const up2 = startUpstream()
+    const a = await startServer({ upstream: up2.url })
+    await connectAll(await signIn(a, 'full', 'Laptop'))
+    await a.stop()
+    await up2.stop()
+    // Here 30 seconds are 60 ms.
+    const base = 60
+    const b = await startServer({
+      upstream: 'http://127.0.0.1:1',
+      dataDir: a.dataDir,
+      env: { WINGPOST_RETRY_BASE_MS: String(base) },
+    })
+    try {
+      const c2 = await signIn(b, 'full', 'Laptop')
+      const channels = ['bluesky', 'x']
+      const p = await c2.ok('posts.save', { channels, text: 'Hello', action: 'now' })
+      const tries = new Set<number>()
+      const got = await until(async () => {
+        const x = await c2.ok('posts.get', { id: p.id })
+        if (x.lastTryAt) tries.add(+x.lastTryAt)
+        return x.status === 'failed' && x
+      })
+      expect(got.failReason).toBe(
+        'Could not reach X and Bluesky. Check this server’s internet connection.',
+      )
+      // An hour is 120 of them, 5 minutes are 10 (more on a busy machine).
+      const all = [...tries]
+      expect(all.length).toBeGreaterThan(12)
+      expect(all.at(-1)! - all[0]).toBeGreaterThan(120 * base)
+      const longest = Math.max(...all.slice(1).map((t, i) => t - all[i]))
+      expect(longest).toBeLessThan(50 * base)
+    } finally {
+      await b.stop()
+    }
+  })
+
   test('a post says when it is tried again, also where the platform would take it sooner', async () => {
     const up2 = startUpstream()
     // The wait after the first try, as long as it is after the sixth.

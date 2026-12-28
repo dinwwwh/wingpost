@@ -412,7 +412,8 @@ export function useMinute() {
   }, [])
 }
 
-export const toast = (msg: string) => toaster(msg)
+/** Said again while it still shows, it is not stacked twice. */
+export const toast = (msg: string) => toaster(msg, { id: msg })
 export const toastError = (e: unknown) => toaster.error(errMsg(e))
 /** Says what was removed, with a button that puts it back. */
 export const toastUndo = (msg: string, undo: () => void) =>
