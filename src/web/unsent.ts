@@ -80,6 +80,8 @@ export type Unsent = Options & {
   ov: Record<string, string>
   media: M[]
   channels?: string[]
+  // The page ended while a file was going up: that one is not among `media`.
+  goingUp?: boolean
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
   // have made already.
   date?: string
@@ -189,7 +191,7 @@ export function readUnsent(post: Post | null): Unsent | null {
     // hold. Labels not changed here are those it has now.
     const now = asSaved(post)
     // Kept by an older version, it may lack a newer option: that is off.
-    const rest = ({ text, thread, ov, media, channels, ...x }: Unsent) =>
+    const rest = ({ text, thread, ov, media, channels, goingUp: _, ...x }: Unsent) =>
       JSON.stringify(
         { text, thread, ov, media, channels, ...tidy(x), labels: null },
         (_, v) => v ?? undefined,
@@ -220,6 +222,7 @@ export function writeUnsent(post: Post | null, u: Unsent | null) {
       ? u && JSON.stringify(u) !== JSON.stringify(asSaved(post))
       : u &&
         (u.media.length > 0 ||
+          u.goingUp ||
           [u.text, u.fc, ...u.thread, ...Object.values(u.ov)].some((t) => t?.trim()))
     if (keep)
       storeFor(post).setItem(

@@ -140,6 +140,33 @@ describe('the composer keeps what was written and picked', () => {
     await ctx.close()
   })
 
+  test('a video still going up when the phone ended the app is asked for again', async () => {
+    const draft = await c.ok('posts.save', { channels: ['x'], text: 'A film', action: 'draft' })
+    const ctx = await browser.newContext(devices['iPhone 15'])
+    const page = async () => {
+      const page = track(await ctx.newPage())
+      await page.route('**/api/media?*', () => {}) // a slow line: it never ends
+      await page.goto(`${s.base}?post=${draft.id}`)
+      return page
+    }
+    const first = track(await ctx.newPage())
+    await login(first, 'full', 'Slow phone')
+    await first.close()
+    const uploading = await page()
+    await uploading.locator('#cm-text').waitFor()
+    const film = { name: 'film.png', mimeType: 'image/png', buffer: Buffer.from(PNG) }
+    await uploading.getByRole('dialog').locator('input[type=file]').first().setInputFiles(film)
+    await see(uploading.getByRole('button', { name: 'Cancel', exact: true }))
+    await uploading.close()
+    const again = await page()
+    await see(
+      again.locator('.toast'),
+      'Restored your unsaved changes. A file was still uploading: add it again',
+    )
+    await ctx.close()
+    await c.ok('posts.remove', { id: draft.id })
+  })
+
   test('a new post in a duplicated tab is a post of its own, not saved over the first', async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
     const a = await ctx.newPage()
