@@ -320,7 +320,12 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
         )
     }
     // Found out now, not when the post is due.
-    if (takes.byUrl && files.length && !downloadable(inst)) out.push(needsPublicUrl(name))
+    if (takes.byUrl === 'photos' && !downloadable(inst)) {
+      // A video goes there itself, but not the photo picked as its cover.
+      if (files.some((m) => m.kind === 'image')) out.push(needsPublicUrl(name, 'Photos'))
+      else if (isReel(files) && files[0].coverPhoto && !input.story)
+        out.push(needsPublicUrl(name, 'Photos (also the cover of a video)'))
+    } else if (takes.byUrl && files.length && !downloadable(inst)) out.push(needsPublicUrl(name))
     const ai = madeWithAi(input, files)
     for (const own of each) out.push(...fileProblems(name, p, takes, own, as, ai))
   }

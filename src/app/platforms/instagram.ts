@@ -10,13 +10,16 @@ import {
   metaDelete,
   type MetaToken,
   metricsOf,
+  needsPublicUrl,
   NoInsights,
   NoSuchUser,
   NotThere,
   onAccount,
+  reachable,
 } from './meta'
 import {
   ApiError,
+  jsonOrThrow,
   type Media,
   type MediaFile,
   must,
@@ -176,15 +179,24 @@ const UNREACHABLE =
 
 /**
  * Posting, the inbox and analytics on an Instagram account: the same calls through Instagram
- * login and through Facebook login, only the host and the token differ.
+ * login and through Facebook login, only the host and the token differ. `sendsVideos`: Meta also
+ * takes a video itself, which it offers only with Facebook login.
  */
-export function instagramPosting(meta: MetaApi) {
+export function instagramPosting(meta: MetaApi, sendsVideos = false) {
   const { tokenOf, fresh, api, newest, ready, publish, lost } = meta
   /** A photo's container fields: its JPEG copy, and its alt text. */
   const photo = async (m: MediaFile) => ({
     image_url: await mediaLink(m, 'Instagram', true),
     alt_text: cut(m.alt, 1000) || undefined,
   })
+
+  /** A video's container fields: its link, or that the file itself comes next. */
+  const video = async (m: MediaFile): Promise<Record<string, string>> => {
+    const url = await m.publicUrl()
+    if (reachable(url)) return { video_url: url }
+    if (sendsVideos) return { upload_type: 'resumable' }
+    throw new ApiError(needsPublicUrl('Instagram'), 400)
+  }
 
   /** The people tagged on its first file. A video in the feed takes no places, only names. */
   const tagged = ({ tags = [], media: [m], story }: PublishPart) =>
@@ -194,26 +206,36 @@ export function instagramPosting(meta: MetaApi) {
         )
       : undefined
 
-  /** Creates a media container; returns its id. `file` names it in an error (which one to replace). */
+  /**
+   * Creates a media container, and sends its video where Meta does not download it; returns its id.
+   * An error names the file, so it is clear which one to replace.
+   */
   const container = async (
     ctx: PlatformCtx,
     user: string,
     params: Record<string, string | undefined>,
-    file?: string,
-  ): Promise<string> =>
-    (
-      await api(
-        ctx,
-        `${user}/media`,
-        params,
-        'POST',
-        `Instagram upload${file ? ` of ${file}` : ''}`,
-      ).catch((e) => {
-        // The account itself: its Page has to be confirmed first, or is no longer joined to it.
-        if (e instanceof NotThere) throw new ApiError(UNREACHABLE, e.status)
-        throw e
+    m?: MediaFile,
+  ): Promise<string> => {
+    const what = `Instagram upload${m ? ` of ${m.name}` : ''}`
+    const { id, uri } = await api(ctx, `${user}/media`, params, 'POST', what).catch((e) => {
+      // The account itself: its Page has to be confirmed first, or is no longer joined to it.
+      if (e instanceof NotThere) throw new ApiError(UNREACHABLE, e.status)
+      throw e
+    })
+    if (m && params.upload_type) {
+      const res = await ctx.fetch(must(uri, what), {
+        method: 'POST',
+        headers: {
+          authorization: `OAuth ${tokenOf(ctx).token}`,
+          offset: '0',
+          file_size: String(m.file.size),
+        },
+        body: m.file,
       })
-    ).id
+      await jsonOrThrow(res, what)
+    }
+    return id
+  }
 
   const linkTo = async (ctx: PlatformCtx, id: string): Promise<PublishResult> => {
     const post = await api(ctx, id, { fields: 'permalink' }).catch(() => null)
@@ -231,19 +253,20 @@ export function instagramPosting(meta: MetaApi) {
     const ids = await Promise.all(
       left.map(async (i) => {
         const [m] = parts[i].media
-        const photo = m.kind === 'image'
         const id = await container(
           ctx,
           user,
           {
             media_type: 'STORIES',
-            [photo ? 'image_url' : 'video_url']: await mediaLink(m, 'Instagram', photo),
+            ...(m.kind === 'image'
+              ? { image_url: await mediaLink(m, 'Instagram', true) }
+              : await video(m)),
             is_ai_generated: parts[i].ai ? 'true' : undefined,
             user_tags: tagged(parts[i]),
             // Shown on the story since October 2026.
             caption: parts[i].text || undefined,
           },
-          m.name,
+          m,
         )
         await ready(ctx, id, m.name)
         return id
@@ -282,7 +305,7 @@ export function instagramPosting(meta: MetaApi) {
     maxVideoSeconds: 900,
     minVideoSeconds: 3,
     maxMixedVideoSeconds: 60,
-    byUrl: true,
+    byUrl: sendsVideos ? 'photos' : true,
     jpeg: true,
     needed: true,
     // Meta's docs still say 4:5, but it takes 3:4, a phone's own shape (other schedulers post it).
@@ -297,7 +320,7 @@ export function instagramPosting(meta: MetaApi) {
     maxVideoBytes: 100_000_000,
     maxVideoSeconds: 60,
     minVideoSeconds: 3,
-    byUrl: true,
+    byUrl: sendsVideos ? 'photos' : true,
     jpeg: true,
   }
   /** Meta takes a brand by its id only, and tells it for Business and Creator accounts. */
@@ -370,12 +393,12 @@ export function instagramPosting(meta: MetaApi) {
                 userId,
                 {
                   ...(m.kind === 'video'
-                    ? { media_type: 'VIDEO', video_url: await mediaLink(m, 'Instagram') }
+                    ? { media_type: 'VIDEO', ...(await video(m)) }
                     : await photo(m)),
                   is_carousel_item: 'true',
                   user_tags: i ? undefined : tagged(post),
                 },
-                m.name,
+                m,
               ),
             ),
           )
@@ -390,7 +413,7 @@ export function instagramPosting(meta: MetaApi) {
             ctx,
             userId,
             { ...(await photo(one)), ...whole, user_tags: tagged(post) },
-            one.name,
+            one,
           )
         else
           id = await container(
@@ -398,7 +421,7 @@ export function instagramPosting(meta: MetaApi) {
             userId,
             {
               media_type: 'REELS',
-              video_url: await mediaLink(one, 'Instagram'),
+              ...(await video(one)),
               ...whole,
               user_tags: tagged(post),
               // Followers get it too once it does well, or when the person shares it in the app.
@@ -419,7 +442,7 @@ export function instagramPosting(meta: MetaApi) {
               // Else its cover is the first frame, often a black one.
               thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
             },
-            one.name,
+            one,
           )
         await ready(ctx, id, media.length > 1 ? undefined : one.name)
         progress.sending(0)
