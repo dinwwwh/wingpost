@@ -2,6 +2,7 @@ import type * as PdfJs from 'pdfjs-dist'
 import { version } from 'pdfjs-dist/package.json'
 
 import { cut } from '../app/platforms/count'
+import { fileOf } from './canvas'
 
 export const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
@@ -33,7 +34,7 @@ export async function pagesOf(file: File, signal: AbortSignal) {
       canvas.width = Math.round(viewport.width)
       canvas.height = Math.round(viewport.height)
       await page.render({ canvas, viewport }).promise
-      const photo = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.92))
+      const photo = await fileOf(canvas, 'image/jpeg', 0.92)
       if (!photo) throw new Error(`Page ${n} of ${file.name} could not be read.`)
       // iPhones keep the memory of a canvas until it is made small.
       canvas.width = canvas.height = 0

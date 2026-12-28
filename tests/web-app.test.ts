@@ -348,6 +348,22 @@ describe('the web app', () => {
     await page.close()
   })
 
+  test('signing in with cookies blocked says what to allow', async () => {
+    const page = await browser.newPage()
+    await page.route('**/api/rpc/auth/redeem', async (r) => {
+      const answer = await r.fetch()
+      expect(answer.ok()).toBe(true)
+      const { 'set-cookie': _, ...headers } = answer.headers()
+      await page.context().clearCookies()
+      await r.fulfill({ response: answer, headers })
+    })
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', 'No cookies'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await see(page.getByRole('alert'), 'Allow cookies for this site')
+    await page.close()
+  })
+
   test('a phone signs in by scanning the code a computer shows, and the computer says so', async () => {
     const own = await startServer()
     try {
@@ -590,14 +606,15 @@ describe('the web app', () => {
   test('a page of the menu can be opened in a new tab', async () => {
     const page = track(await browser.newPage())
     await login(page, 'read', 'Two tabs')
+    // Asked of the browser itself: now and then Playwright never tells of a tab opened by a click.
+    const cdp = await browser.newBrowserCDPSession()
+    const tabs = async () => (await cdp.send('Target.getTargets')).targetInfos.map((t) => t.url)
     for (const name of ['Queue', 'Settings']) {
-      const tab = page.context().waitForEvent('page')
       await page
         .getByRole('navigation', { name: 'Main' })
         .getByRole('link', { name })
         .click({ modifiers: ['ControlOrMeta'] })
-      const opened = track(await tab)
-      await see(opened.locator('.e-pt', { hasText: name }))
+      await until(async () => (await tabs()).includes(`${s.base}${name.toLowerCase()}`))
       // The first tab stays where it is.
       await see(page.locator('.e-pt', { hasText: 'Calendar' }))
     }

@@ -2,6 +2,7 @@
 import * as React from 'react'
 
 import { BRAND } from '../brand'
+import { fileOf } from './canvas'
 import { isHeic, readHeic } from './heic'
 import {
   api,
@@ -32,7 +33,7 @@ export function jpegOf(from: CanvasImageSource, w: number, h: number, most = Inf
   draw.fillStyle = '#fff'
   draw.fillRect(0, 0, c.width, c.height)
   draw.drawImage(from, 0, 0, c.width, c.height)
-  return new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.9))
+  return fileOf(c, 'image/jpeg', 0.9)
 }
 
 /** Whether a WebP has more than one picture: it says so near its start. */
@@ -60,8 +61,7 @@ async function readable(f: File, signal: AbortSignal, done: (part: number) => vo
       if (isHeic(f)) return readHeic(f)
       throw e
     })
-    const jpeg = await jpegOf(img, img.width, img.height)
-    img.close()
+    const jpeg = await jpegOf(img, img.width, img.height).finally(() => img.close())
     return jpeg ? named(jpeg, '.jpg') : f
   } catch {
     return f

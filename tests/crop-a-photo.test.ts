@@ -232,3 +232,29 @@ test('a photo is kept whole, with white edges to fit the shape', async () => {
   expect(colors).toEqual(['255,255,255', '255,0,0', '0,255,0', '0,0,255', '255,255,255'])
   await page.close()
 })
+
+test('a browser that hides pictures from websites says so, and does not add noise', async () => {
+  const c = await signIn(s, 'full', 'API')
+  await c.ok('settings.finishSetup')
+  await upload(c, await bands('image/png'), 'hidden.png')
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  // As LibreWolf and Tor do to every canvas.
+  await page.addInitScript(() => {
+    const read = CanvasRenderingContext2D.prototype.getImageData
+    CanvasRenderingContext2D.prototype.getImageData = function (...at) {
+      const seen = read.apply(this, at)
+      crypto.getRandomValues(seen.data)
+      return seen
+    }
+  })
+  await login(page, 'full', 'LibreWolf')
+  await page.goto(`${s.base}media`)
+  await page.locator('.mtile', { hasText: 'hidden.png' }).click()
+  await page.getByRole('button', { name: 'Crop', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Crop photo' })
+  await dialog.getByRole('button', { name: 'Crop', exact: true }).click()
+  await see(page.getByText('Your browser does not let websites read pictures'))
+  const files = await c.ok('media.list', {})
+  expect(files.items.filter((m: any) => m.name.startsWith('hidden'))).toHaveLength(1)
+  await page.close()
+})
