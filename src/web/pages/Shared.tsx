@@ -93,7 +93,7 @@ export function Shared({ link }: { link: string }) {
           {s?.channels.map((c) => {
             const { post } = s
             const { words, quoted } = c
-            const { thread, files } = onChannel(c.id, post, post.media)
+            const { thread, files } = onChannel(c.id, { ...post, thread: c.thread }, post.media)
             return (
               <section key={c.id} aria-label={c.name}>
                 <h2 className="shared-ch">
@@ -104,7 +104,7 @@ export function Shared({ link }: { link: string }) {
                   tz={s.tz}
                   cards={false}
                   parts={textFor(c.threads, words, thread)}
-                  firstComment={c.firstComment ? post.firstComment : null}
+                  firstComment={c.comment}
                   media={files}
                   story={post.story}
                   storyText={c.storyText && post.storyText}

@@ -323,12 +323,12 @@ function longAsThread(
   { channels: ids, text, thread: has }: Pick<SaveInput, 'channels' | 'text' | 'thread'>,
 ) {
   if (has?.length) return
-  const { sites } = general(inst)
+  const own = general(inst)
   const fits = (id: string, text: string) => {
     const r = channels.row(inst, id)
     const p = platform(r.platform)
     const look = p.look ?? p.id
-    const sent = fromChannel(text, look, sites)
+    const sent = fromChannel(text, look, own)
     return (
       countFor(look, sent) <= channels.limitsOf(inst, r).limit &&
       (!p.maxBytes || bytesFor(look, sent) <= p.maxBytes)

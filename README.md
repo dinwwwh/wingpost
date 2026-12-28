@@ -124,7 +124,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Mastodon, Pixelfed, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram and Discord: a post that arrives without a sound.
-- Bluesky and Mastodon: people to mention, found as you type.
+- Mentions: say once who @Bun is on each platform, and each channel gets the right name. On Bluesky and Mastodon, people are found as you type.
 - Bluesky: the fuller card for articles on blogs it knows, such as Leaflet or WordPress with its plugin.
 - Hide a comment, such as spam, from your Inbox: X, Facebook, Instagram, Threads, YouTube and Bluesky.
 - Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.

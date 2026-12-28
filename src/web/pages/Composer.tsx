@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 
-import { fromChannel } from '../../app/from-channel'
+import { fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
 import { cut, firstLink } from '../../app/platforms/count'
 import { leaveOut, SEE_THROUGH } from '../../app/platforms/types'
@@ -489,7 +490,7 @@ function Editor({
   // The main text goes only to channels without their own version, so only their limits count.
   const mainC = dueC.filter((c) => ov[c.id] === undefined)
   /** A link to your website is longer once it says which channel it is on. */
-  const linked = (look: string, words: string) => fromChannel(words, look, state.general.sites)
+  const linked = (look: string, words: string) => fromChannel(words, look, state.general)
   const counted = (look: string, words: string) => countFor(look, linked(look, words))
   // Too long for a channel that takes threads: it can become one. A channel that would get the rest
   // as comments keeps it whole; not offered when it is too long for that one, or has a thread already.
@@ -836,9 +837,16 @@ function Editor({
   const pvWords = pvC ? (newWords?.[pvC.id] ?? ov[pvC.id] ?? text) : ''
   const pvQuote = pvC && quoting(pvC, pvWords)
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
+  const shownAs = (look: string, words: string) => {
+    if (!pvOut) return linked(look, words)
+    const own = whenSent(pvOut)
+    // New words may name someone else.
+    if (newWords) own.people = namedIn([words], state.general.people, own.people)
+    return fromChannel(words, look, own)
+  }
   const pvParts = pvC
     ? textFor(pvC.threads, pvQuote?.words ?? pvWords, pvGets.thread).map((words) =>
-        pvOut ? words : linked(pvC.look, words),
+        shownAs(pvC.look, words),
       )
     : []
   return (
@@ -1308,6 +1316,7 @@ function Editor({
                         )}
                       </div>
                       <textarea
+                        id={`post-${part}`}
                         className="ed-text tp-text"
                         aria-label={`Thread post ${n}${empty}`}
                         value={t}
@@ -1335,7 +1344,15 @@ function Editor({
             )}
             <div className="cm-row">
               {canThread && !readOnly && thread.length < MAX_THREAD && !(tabC && alone(tabC)) && (
-                <button type="button" className="btn sm" onClick={() => setThread([...thread, ''])}>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    // Typing goes on in it: an iPhone opens its keyboard only within the tap.
+                    flushSync(() => setThread([...thread, '']))
+                    document.getElementById(`post-${thread.length + 1}`)?.focus()
+                  }}
+                >
                   <Icon n="plus" /> Add to thread
                 </button>
               )}
@@ -1637,7 +1654,7 @@ function Editor({
               tz={tz}
               cards={canDraft}
               parts={pvParts}
-              firstComment={pvC.firstComment && o.fc ? linked(pvC.look, o.fc) : null}
+              firstComment={pvC.firstComment && o.fc ? shownAs(pvC.look, o.fc) : null}
               story={story}
               storyText={pvC.storyText && o.storyText}
               carousel={o.carousel}

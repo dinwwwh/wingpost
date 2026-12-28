@@ -1,0 +1,39 @@
+import type { Actor } from '../../core/auth/provider'
+import { UserError } from '../../core/errors'
+import type { Instance } from '../../core/instance'
+import { isName, NAMED_ON, type Person, sameName } from '../from-channel'
+import { general } from './settings'
+
+const MAX = 500
+
+/** Keeps who `@name` is on each platform, in place of what was kept under that name. */
+export function save(inst: Instance, actor: Actor, { name, on }: Person) {
+  if (!isName(name)) throw new UserError('Use one word of letters and digits for the name.')
+  const handles: Record<string, string> = {}
+  for (const [look, typed] of Object.entries(on)) {
+    const handle = typed.trim().replace(/^@/, '')
+    if (!handle || !(look in NAMED_ON)) continue
+    if (/[\s/]/.test(handle)) throw new UserError(`Enter the @name alone, not “${typed.trim()}”.`)
+    handles[look] = handle
+  }
+  if (!Object.keys(handles).length) throw new UserError('Enter the name on one platform or more.')
+  const others = general(inst).people.filter((p) => !sameName(p.name, name))
+  if (others.length >= MAX) throw new UserError(`You have ${MAX} names. Delete one first.`)
+  const people = [...others, { name, on: handles }]
+  inst.settings.set(
+    'people',
+    people.toSorted((a, b) => a.name.localeCompare(b.name)),
+  )
+  inst.audit.add(actor, 'settings.people', `Set who @${name} is on each platform`)
+  return { name }
+}
+
+export function remove(inst: Instance, actor: Actor, name: string) {
+  const { people } = general(inst)
+  const left = people.filter((p) => !sameName(p.name, name))
+  if (left.length < people.length) {
+    inst.settings.set('people', left)
+    inst.audit.add(actor, 'settings.people', `Deleted who @${name} is on each platform`)
+  }
+  return { count: left.length }
+}

@@ -24,7 +24,7 @@ import { problems } from './post-problems'
 import * as rules from './post-rules'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
-import { queuePaused, tz } from './settings'
+import { general, queuePaused, tz } from './settings'
 import { timesFor } from './slots'
 import { votes } from './votes'
 
@@ -557,7 +557,7 @@ function checkRead(inst: Instance, a: z.infer<typeof conversation>) {
 const ALL: Tool[] = [
   {
     id: 'list_channels',
-    desc: 'See which channels are connected. Each is one account, with what it can do; a platform can have several',
+    desc: 'See which channels are connected. Each is one account, with what it can do; a platform can have several. mentions: people the person has named; write the short @name in a post, and each channel gets the one they have there',
     scope: 'read',
     input: z.strictObject({}),
     run: (inst) =>
@@ -589,6 +589,12 @@ const ALL: Tool[] = [
           edit_limit: c.editLimit?.rules,
           // An override without the link saves the person money.
           link_cost: c.linkCost,
+          /** Written @Bun in a post, each channel gets the name that person has there. */
+          mentions: Object.fromEntries(
+            general(inst).people.flatMap(({ name, on }) =>
+              on[c.look] ? [[`@${name}`, `@${on[c.look]}`]] : [],
+            ),
+          ),
         }),
       })),
   },

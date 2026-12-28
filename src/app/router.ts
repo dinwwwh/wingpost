@@ -33,6 +33,7 @@ import * as many from './services/many-posts'
 import * as mcp from './services/mcp'
 import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
+import * as mentions from './services/mentions'
 import * as music from './services/music'
 import * as outside from './services/outside'
 import * as people from './services/people'
@@ -425,6 +426,16 @@ const appRouter = {
     remove: draft
       .input(z.object({ text: z.string() }))
       .handler(({ input, context }) => texts.remove(context.inst, context.actor, input.text)),
+  },
+
+  /** Who an @name of the person's own is on each platform. */
+  mentions: {
+    save: draft
+      .input(z.object({ name: z.string(), on: z.record(z.string(), z.string().max(300)) }))
+      .handler(({ input, context }) => mentions.save(context.inst, context.actor, input)),
+    remove: draft
+      .input(z.object({ name: z.string() }))
+      .handler(({ input, context }) => mentions.remove(context.inst, context.actor, input.name)),
   },
 
   posts: {
