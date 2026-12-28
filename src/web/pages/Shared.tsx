@@ -7,6 +7,12 @@ import { Brand, CopyButton, Icon, Tile, toast, toastError, useMinute, Waiting } 
 import { Preview } from './Preview'
 import { Unreachable } from './Unlock'
 
+/** Just made, the link comes into view whole, with the keyboard on Copy. */
+const showLink = (el: HTMLElement | null) => {
+  el?.querySelector('button')?.focus({ preventScroll: true })
+  el?.scrollIntoView({ block: 'nearest' })
+}
+
 /** Under the preview of a saved post: a link that shows it to someone who has no access here. */
 export function SharePreview({ post }: { post: { id: string; sharedAt: Date | null } }) {
   const [now, setNow] = React.useState<{ link: string | null }>()
@@ -32,12 +38,19 @@ export function SharePreview({ post }: { post: { id: string; sharedAt: Date | nu
   }
   if (!link)
     return (
-      <button type="button" className="btn sm share-on" disabled={busy} onClick={() => set(true)}>
+      <button
+        type="button"
+        className="btn sm share-on"
+        // The sharing just stopped: the keyboard stays here.
+        autoFocus={!!now}
+        disabled={busy}
+        onClick={() => set(true)}
+      >
         <Icon n="globe" /> Share this preview
       </button>
     )
   return (
-    <div className="share-link">
+    <div className="share-link" ref={now && showLink}>
       <input
         className="input mono"
         readOnly
@@ -86,7 +99,7 @@ export function Shared({ link }: { link: string }) {
             : s.out
               ? `It went out ${whenInText(s.at!, s.tz)}.`
               : s.at
-                ? `It ${+s.at > Date.now() ? 'is' : 'was'} planned for ${whenInText(s.at, s.tz)} (${s.tz.replaceAll('_', ' ')}).`
+                ? `It ${s.draft ? 'is a draft' : `${+s.at > Date.now() ? 'is' : 'was'} planned`} for ${whenInText(s.at, s.tz)} (${s.tz.replaceAll('_', ' ')}).`
                 : 'It has no time to go out yet.'}
         </p>
         <div className="shared-all">

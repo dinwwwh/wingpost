@@ -1,6 +1,8 @@
 // A link that shows how one post will look, to someone who has no access.
 import { describe, expect, test } from 'bun:test'
 
+import { devices } from 'playwright'
+
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
@@ -109,7 +111,7 @@ describe('sharing the preview of a post', () => {
     const { link } = await c.ok('posts.share', { id: mine.id, on: true })
     const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
     expect(seen).toMatchObject({ at: null, out: false, channels: [{ words: 'To show' }] })
-    expect(Object.keys(seen).toSorted()).toEqual(['at', 'channels', 'out', 'post', 'tz'])
+    expect(Object.keys(seen).toSorted()).toEqual(['at', 'channels', 'draft', 'out', 'post', 'tz'])
     expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error/)
     // The words of a story are a note to find it by.
     const story = await c.ok('posts.save', {
@@ -132,6 +134,35 @@ describe('sharing the preview of a post', () => {
     // Deleted, it is gone for them too.
     await c.ok('posts.remove', { id: mine.id })
     expect(await anyone().err('posts.shared', { key: keyOf(link) })).toContain('any more')
+  })
+
+  test('on a phone, the link just made shows with its buttons, and a draft says what day it is for', async () => {
+    const c = await ready()
+    const { id } = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'What do you think?',
+      action: 'draft',
+      scheduledAt: tomorrow(),
+    })
+    const page = track(await browser.newPage(devices['iPhone 13']))
+    await login(page, 'write', 'Shares on a phone')
+    await page.goto(`${s.base}?post=${id}`)
+    await page.getByRole('button', { name: 'Share this preview' }).tap()
+    const note = page.getByText('Anyone with this link sees the post')
+    await see(note)
+    const [end, foot] = [await note.boundingBox(), await page.locator('.cm-foot').boundingBox()]
+    expect(end!.y + end!.height).toBeLessThanOrEqual(foot!.y)
+    const inHand = () => page.evaluate(() => document.activeElement?.textContent?.trim())
+    expect(await inHand()).toBe('Copy')
+    const link = await page.getByLabel('Link to the preview').inputValue()
+    const guest = track(await (await browser.newContext()).newPage())
+    await guest.goto(link)
+    await see(guest.getByText('It is a draft for tomorrow'))
+    await guest.context().close()
+    await page.getByRole('button', { name: 'Stop sharing' }).tap()
+    await gone(note)
+    expect(await inHand()).toBe('Share this preview')
+    await page.close()
   })
 
   test('a shared post can still be changed and goes out as usual; its next repeat is not shared', async () => {

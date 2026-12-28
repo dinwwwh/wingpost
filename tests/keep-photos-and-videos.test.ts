@@ -275,6 +275,43 @@ describe('the Media page', () => {
     await c.ok('media.removeUnneeded', { ids: [one.id, two.id, other.id] })
   })
 
+  test('a file in Media shows the posts it is on, and the one it is needed for opens from there', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const pic = await uploadPng(c, 'shop-window.png')
+    const save = (text: string, more: object) =>
+      c.ok('posts.save', { channels: ['x'], text, media: [{ id: pic.id }], ...more })
+    for (let i = 1; i <= 5; i++) await save(`Window idea ${i}`, { channels: [], action: 'draft' })
+    await save('The shop window for spring', {
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 3 * 864e5),
+    })
+    const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+    await login(page, 'full', 'Asks where a photo is')
+    await page.goto(s.base + 'media')
+    await page.locator('.mtile', { hasText: 'shop-window.png' }).click()
+    const side = page.getByRole('complementary', { name: 'File details' })
+    const on = side.getByRole('listitem')
+    // The one still to come first.
+    await see(on.first(), 'The shop window for spring')
+    await see(on.first(), 'Scheduled')
+    expect(await on.count()).toBe(3)
+    await shot(page, 'media-used-in')
+    await side.getByRole('button', { name: 'Show all' }).click()
+    await see(on.nth(5), 'Window idea')
+    // Taken off that post, the file is no longer on it.
+    await on.first().getByRole('button').click()
+    const post = page.getByRole('dialog')
+    await see(post.getByLabel('Post text'))
+    await post.getByRole('button', { name: 'Remove shop-window.png' }).click()
+    await post.getByRole('button', { name: 'Save', exact: true }).click()
+    await gone(post)
+    await see(side.getByText('5 posts'))
+    await gone(on.nth(5))
+    await page.close()
+  })
+
   test('files only on posts that went out long ago are found under Old, and deleted together to make room', async () => {
     const c = await signIn(s, 'full', 'API')
     const [old1, old2, reused, recent] = [

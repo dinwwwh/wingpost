@@ -78,9 +78,10 @@ export function shared(inst: Instance, key: string) {
   const quoted = about[0] && row(inst, about[0]) ? postList.get(inst, about[0]) : null
   return {
     tz: tz(inst),
-    /** When it went out, or will. Null: not planned yet. */
-    at: p.publishedAt ?? (p.status === 'draft' ? null : p.scheduledAt),
+    /** When it went out, or is meant to. Null: no time yet. */
+    at: p.publishedAt ?? p.scheduledAt,
     out: p.status === 'published',
+    draft: p.status === 'draft',
     channels: list
       .filter((c) => p.channels.includes(c.id))
       .map((c) => {
