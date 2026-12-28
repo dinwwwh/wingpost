@@ -279,10 +279,13 @@ function useStep(onBack: () => void, on = true, name: 'dialog' | 'over' = 'dialo
   React.useLayoutEffect(() => {
     if (!on) return
     const id = Math.random()
-    afterStep(() => history.pushState({ [name]: id }, ''))
+    // Closed again before the step before it was gone: it needs none.
+    let open = true
+    afterStep(() => open && history.pushState({ [name]: id }, ''))
     const pop = () => !stepping && history.state?.[name] !== id && back()
     addEventListener('popstate', pop)
     return () => {
+      open = false
       removeEventListener('popstate', pop)
       if (history.state?.[name] === id) stepBack()
     }
