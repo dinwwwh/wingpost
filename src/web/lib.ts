@@ -24,13 +24,13 @@ import { allows, type Scope } from '../core/scopes'
 
 export { addDays, fromZoned, isDate, nextRepeat, type Repeat, REPEATS, repeatText, zoned }
 
-/** A browser on an iPhone or iPad, not Wingpost opened from its Home Screen (which signs in by itself). */
+/** An iPhone or iPad. Safari on an iPad says it is a Mac: a Mac with a touch screen is an iPad. */
+const IOS =
+  /iPhone|iPad/.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+/** A browser there, not Wingpost opened from its Home Screen (which signs in by itself). */
 export const inIosBrowser = () =>
-  // Safari on an iPad says it is a Mac: a Mac with a touch screen is an iPad.
-  (/iPhone|iPad/.test(navigator.userAgent) ||
-    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) &&
-  !matchMedia('(display-mode: standalone)').matches &&
-  !(navigator as any).standalone
+  IOS && !matchMedia('(display-mode: standalone)').matches && !(navigator as any).standalone
 
 /** The app's base path, from the <base href> the server injects ("/" or "/wp/"). */
 export const BASE = new URL(document.baseURI).pathname
@@ -459,11 +459,11 @@ const letters = new Intl.Segmenter()
 export const initial = (name: string) =>
   letters.segment(name.trim()).containing(0)?.segment.toUpperCase() ?? '?'
 
-/** The file types the media library takes (see src/app/services/media.ts). Listing them steers file
- * pickers to these, and makes iPhones send HEIC photos as JPEG. */
+/** The file types the media library keeps (see src/app/services/media.ts). */
 export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp'
-/** What the photo picker offers: an AVIF, as many web pages use, goes up as a JPEG. */
-export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif`
+/** What the photo picker offers: an AVIF, as many web pages use, and an iPhone photo (HEIC) become a
+ * JPEG. An iPhone makes that JPEG itself, as long as HEIC is not in this list. */
+export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif${IOS ? '' : ',image/heic,.heic'}`
 /** Beside photos and videos: each page of a PDF goes up as a photo. */
 export const PDF_TYPE = 'application/pdf'
 export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm'

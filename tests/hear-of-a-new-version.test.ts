@@ -28,6 +28,7 @@ describe('hearing of a new version', () => {
     for (const [name, licence] of Object.entries({
       'react': 'MIT',
       'pdfjs-dist': 'Apache-2.0',
+      'libheif-js': 'LGPL-3.0',
       'mediabunny': 'MPL-2.0',
     }))
       expect(text).toMatch(new RegExp(`^${name} [\\d.]+ \\(${licence}\\)$`, 'm'))

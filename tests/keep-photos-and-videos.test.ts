@@ -175,6 +175,8 @@ describe('the Media page', () => {
       ['share/KQo3Z3-one', 'Bún 1.png'],
       ['s/my-photo', 'Bún 1.png'],
       ['share/Agm8-album/photos/37608420-960a-4b42-9baf-7c9089910572', 'Bún 2.png'],
+      // An iPhone photo (HEIC) comes as a JPEG.
+      ['share/Agm8-album/photos/37608420-960a-4b42-9baf-7c9089910573', 'IMG_3_preview.jpeg'],
     ]) {
       const photo = await c.ok('media.fromLink', { url: `https://photos.example/${path}` })
       expect(photo.name).toBe(name)
@@ -395,9 +397,9 @@ describe('the Media page', () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
     await page.getByRole('button', { name: 'Media' }).click()
-    // The picker offers only the types Wingpost takes, so an iPhone sends HEIC photos as JPEG.
+    // The picker offers only the types Wingpost takes. (An iPhone is not told of HEIC: it sends JPEG then.)
     expect(await page.locator('.med input[type=file]').first().getAttribute('accept')).toBe(
-      'image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/quicktime,video/webm,application/pdf',
+      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,application/pdf',
     )
     await page
       .locator('.med input[type=file]')
@@ -424,16 +426,32 @@ describe('the Media page', () => {
     await gone(tile)
 
     // An iPhone photo (HEIC) goes as a JPEG where the browser can read it (Safari; here a photo
-    // Chromium can read stands in), and the server says what to do where it cannot.
+    // Chromium can read stands in), and elsewhere with a part of Wingpost that is loaded for it.
     const file = page.locator('.med input[type=file]').first()
     await file.setInputFiles({ name: 'IMG_7.HEIC', mimeType: 'image/heic', buffer: PNG })
     await see(page.locator('.toast'), 'Uploaded IMG_7.jpg')
+    await file.setInputFiles(join(import.meta.dir, 'iphone-photo.heic'))
+    await see(page.locator('.toast'), 'Uploaded iphone-photo.jpg')
+    const photo = (await api.ok('media.list')).items.find((m: any) => m.name === 'iphone-photo.jpg')
+    expect(photo).toMatchObject({ mime: 'image/jpeg', width: 96, height: 64 })
+    // Red on the left and blue on the right, as strong as on the iPhone: its 230 is more here.
+    const [left, right] = await page.evaluate(async (path) => {
+      const img = await createImageBitmap(await (await fetch(path)).blob())
+      const draw = new OffscreenCanvas(img.width, img.height).getContext('2d')!
+      draw.drawImage(img, 0, 0)
+      return [10, 80].map((x) => [...draw.getImageData(x, 30, 1, 1).data])
+    }, photo.path)
+    expect(left[0]).toBeGreaterThan(240)
+    expect(left[2]).toBeLessThan(80)
+    expect(right[2]).toBeGreaterThan(170)
+    expect(right[0]).toBeLessThan(80)
+    // One that is damaged is not kept.
     const heic = Buffer.from('\0\0\0\x18ftypheic\0\0\0\0mif1heic')
     await file.setInputFiles({ name: 'IMG_8.HEIC', mimeType: 'image/heic', buffer: heic })
     await see(page.locator('.toast'), 'IMG_8.HEIC is an iPhone photo (HEIC).')
-    const after = (await api.ok('media.list')).items.map((m: any) => [m.name, m.mime])
-    expect(after).toContainEqual(['IMG_7.jpg', 'image/jpeg'])
-    expect(after.map((m: any) => m[0])).not.toContain('IMG_8.HEIC')
+    const after = (await api.ok('media.list')).items.map((m: any) => m.name)
+    expect(after).toContain('IMG_7.jpg')
+    expect(after).not.toContain('IMG_8.HEIC')
     // So does an AVIF, as many web pages use; its see-through half turns white, not black.
     await file.setInputFiles({ name: 'logo.avif', mimeType: 'image/avif', buffer: AVIF })
     await see(page.locator('.toast'), 'Uploaded logo.jpg')

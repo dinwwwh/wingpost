@@ -48,16 +48,18 @@ export function fontFiles(): Map<string, BunFile> {
   return m
 }
 
-/** Large libraries, which the app loads when they are needed (see pdf.ts and video.ts). */
+/** Large libraries, which the app loads when they are needed (see pdf.ts, video.ts and heic.ts). */
 export function laterFiles(): Map<string, BunFile> {
   const modules = join(import.meta.dir, '../../node_modules')
   const pdfjs = `assets/pdfjs-${dependencies['pdfjs-dist']}`
   const mediabunny = `assets/mediabunny-${dependencies.mediabunny}`
+  const libheif = `assets/libheif-${dependencies['libheif-js']}`
   return new Map(
     [
       [`${pdfjs}/pdf.min.mjs`, 'pdfjs-dist/legacy/build/pdf.min.mjs'],
       [`${pdfjs}/pdf.worker.min.mjs`, 'pdfjs-dist/legacy/build/pdf.worker.min.mjs'],
       [`${mediabunny}/mediabunny.min.mjs`, 'mediabunny/dist/bundles/mediabunny.min.mjs'],
+      [`${libheif}/libheif-bundle.mjs`, 'libheif-js/libheif-wasm/libheif-bundle.mjs'],
     ].map(([to, from]) => [to, Bun.file(join(modules, from))]),
   )
 }

@@ -49,6 +49,7 @@ const SECURITY_HEADERS = {
 /** The app runs only its own scripts (no inline ones), and loads nothing from other servers. Link-card pictures are data: URLs. */
 const APP_CSP = [
   "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'", // WebAssembly, which reads iPhone photos (web/heic.ts)
   "style-src 'self' 'unsafe-inline'", // UI parts add <style> tags
   "img-src 'self' data:",
   // blob: a video picked for upload, to take its still.

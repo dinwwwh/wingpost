@@ -101,7 +101,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Group channels, say per client, to post to them in one click and see only their posts.
 - A video can be up to 8 GB, and have a cover of your own, and subtitles from an .srt or .vtt file.
 - A video too large for a channel, or filmed in a format it refuses (HEVC on X), gets a copy that fits in one press, and a GIF becomes a video for Bluesky, Instagram, Threads, Pixelfed and Facebook. You can cut a video to the part you want. Your browser does it, so Wingpost has to be open over https.
-- A PDF becomes photos, or a carousel on LinkedIn.
+- A PDF becomes photos, or a carousel on LinkedIn. An iPhone photo (HEIC) becomes a JPEG.
 - Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there. Quote a YouTube video, and your other channels get its link once it is up.
 
 **Planning**
@@ -300,7 +300,7 @@ One file, one data folder, no database server, no Redis. The `--aot` build is th
 
 |                   | `--aot` | `--no-aot` |
 | ----------------- | ------- | ---------- |
-| Binary            | 78 MB   | 159 MB     |
+| Binary            | 80 MB   | 159 MB     |
 | Cold start        | ~50 ms  | ~170 ms    |
 | Memory, idle      | 48 MB   | 69 MB      |
 | Memory, peak load | 55 MB   | 136 MB     |

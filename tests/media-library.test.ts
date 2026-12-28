@@ -112,7 +112,7 @@ describe('media library', () => {
     const refused = await sendFile(c, '\0\0\0\x18ftypheic\0\0\0\0mif1heic', 'IMG_0001.HEIC')
     expect(refused.status).toBe(400)
     expect((await refused.json()).error).toBe(
-      'IMG_0001.HEIC is an iPhone photo (HEIC). Save it as JPEG first, or upload it from Safari, which turns it into a JPEG.',
+      'IMG_0001.HEIC is an iPhone photo (HEIC). Save it as JPEG first, or add it from your device in Wingpost, which makes it a JPEG.',
     )
     // An empty file (a cloud placeholder not downloaded yet) says so.
     expect((await (await sendFile(c, '', 'placeholder.jpg')).json()).error).toBe(
