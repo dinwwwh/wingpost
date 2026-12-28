@@ -387,9 +387,9 @@ export const mastodon: Platform = {
       progress.created(i, id)
     }
     // Each kind of server has links of its own shape.
-    link ??= (await api(ctx, `/api/v1/statuses/${ids[0]}`, { what: 'post' }).catch(() => null))?.url
+    link ||= (await api(ctx, `/api/v1/statuses/${ids[0]}`, { what: 'post' }).catch(() => null))?.url
     const acct = tokenOf(ctx)?.acct
-    return { id: ids[0], url: link ?? (acct && `${server(ctx).origin}/@${acct}/${ids[0]}`) }
+    return { id: ids[0], url: link || (acct && `${server(ctx).origin}/@${acct}/${ids[0]}`) }
   },
 
   /** Mastodon is asked for the words of each post made since, as they were typed. */
