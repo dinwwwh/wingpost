@@ -34,7 +34,7 @@ test('links to your website say which channel they are on, others stay as they a
   await until(async () => (await site.inputValue()) === 'shop.com, ana.blog')
   await shot(page, 'your-website')
   expect((await c.ok<any[]>('audit.list', { action: 'settings.general' }))[0].summary).toBe(
-    'Changed your website to shop.com, ana.blog',
+    'Changed your website to shop.com and ana.blog',
   )
 
   const text = [
