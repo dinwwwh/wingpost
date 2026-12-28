@@ -2018,6 +2018,11 @@ describe('many posts at one time, and Back after a closed post', () => {
       expect(cut).toEqual([false, false])
       // The other four are a tap away, each opening its post.
       const more = page.getByRole('button', { name: /^4 more posts from 10:00 AM/ })
+      // In a narrow window its words stay in its box.
+      const { width, height } = page.viewportSize()!
+      await page.setViewportSize({ width: 720, height })
+      expect(await more.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      await page.setViewportSize({ width, height })
       await more.click()
       const items = page.locator('.ev-more-item')
       expect(await items.count()).toBe(4)
