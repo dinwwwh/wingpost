@@ -550,7 +550,7 @@ describe('a post is never sent twice', () => {
     await final(id, 'published')
     expect(tweets(text)).toHaveLength(1)
     const log = (await c.ok<any[]>('audit.list', { q: text })).map((x: any) => x.summary)
-    expect(log).toContain(`Marked “${text}” on Bluesky and X as published. Seen on X`)
+    expect(log).toContain(`Marked “${text}” on X and Bluesky as published. Seen on X`)
   })
 
   test('a post that X refused and Bluesky took can be left at that; later ones still go to X', async () => {

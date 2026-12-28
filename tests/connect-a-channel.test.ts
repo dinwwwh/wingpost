@@ -1553,7 +1553,7 @@ describe('connecting a channel', () => {
     })
     // The composer sends the post's channels as they are; the gone account is not checked again.
     const left = await c.ok('posts.get', { id: other.id })
-    expect(left.channels).toEqual(['bluesky-2', 'x'])
+    expect(left.channels).toEqual(['x', 'bluesky-2'])
     const fixed = await c.ok('posts.save', {
       id: other.id,
       channels: left.channels,

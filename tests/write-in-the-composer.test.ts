@@ -721,7 +721,7 @@ describe('the composer', () => {
     const copy = all.find((p: any) => p.text === 'Our best tip, again' && p.id !== first.id)
     expect(copy).toMatchObject({
       status: 'draft',
-      channels: ['bluesky', 'x'],
+      channels: ['x', 'bluesky'],
       overrides: { bluesky: 'Our best tip, for Bluesky' },
       thread: ['And one more thing'],
       firstComment: 'Read more: example.com',

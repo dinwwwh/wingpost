@@ -88,7 +88,7 @@ describe('sharing the preview of a post', () => {
     await page.close()
     await guest.context().close()
     const said = (await c.ok<any[]>('audit.list', { action: 'post.*' })).map((x) => x.summary)
-    const what = 'the preview of “New shoes https://example.com” on Bluesky, Telegram, and X'
+    const what = 'the preview of “New shoes https://example.com” on X, Bluesky, and Telegram'
     expect(said).toContain(`Shared ${what}`)
     expect(said).toContain(`Stopped sharing ${what}`)
     expect(errors).toEqual([])

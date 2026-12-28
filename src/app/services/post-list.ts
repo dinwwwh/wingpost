@@ -22,6 +22,7 @@ import { jobs } from '../../core/schema'
 import { shift } from '../../core/time'
 import { onChannel } from '../platforms/count'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
+import * as channels from './channels'
 import * as labels from './labels'
 import { row, type SaveInput } from './post-rules'
 import { queuePaused } from './settings'
@@ -103,7 +104,15 @@ export function load(inst: Instance, rows: PostRow[]): PostDTO[] {
       load(inst, rows.slice(i * 1000, (i + 1) * 1000)),
     ).flat()
   const ids = rows.map((r) => r.id)
-  const targets = inst.db.select().from(postTargets).where(inArray(postTargets.postId, ids)).all()
+  // Channels in the order they have everywhere, removed ones last.
+  const order = channels.all(inst).map((c) => c.id)
+  const place = (t: TargetRow) => order.indexOf(t.channelId) + 1 || order.length + 1
+  const targets = inst.db
+    .select()
+    .from(postTargets)
+    .where(inArray(postTargets.postId, ids))
+    .all()
+    .toSorted((a, b) => place(a) - place(b))
   const targetsOf = Map.groupBy(targets, (t) => t.postId)
   const filesOf = Map.groupBy(mediaOf(inst, ids), (m) => m.postId)
   return rows.map((r) =>
