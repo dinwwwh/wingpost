@@ -437,7 +437,7 @@ export function Queue() {
       )}
       {find && canWrite && !!q.data?.length && <LabelThese key={listKey} posts={q.data} />}
       {days.map(([date, list]) => (
-        <section key={date} className="qg">
+        <section key={date} className={list.length ? 'qg' : 'qg bare'}>
           <div className="qg-head">
             <div className="row">
               <span className="qg-label" role="heading" aria-level={3}>
