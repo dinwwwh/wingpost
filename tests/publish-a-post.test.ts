@@ -1383,11 +1383,9 @@ describe('publishing a post', () => {
       action: 'now',
     })
     await c.ok('settings.savePublicUrl', { url: s.base })
-    expect(clipCheck.problems.filter((p: string) => p.includes('alt text'))).toEqual(
-      ['X', 'Threads'].map(
-        (n) => `${clip.name}: its alt text is 1,200 characters; ${n} takes up to 1,000.`,
-      ),
-    )
+    expect(clipCheck.problems.filter((p: string) => p.includes('alt text'))).toEqual([
+      `${clip.name}: its alt text is 1,200 characters; X and Threads take up to 1,000.`,
+    ])
     // Two videos where one is taken say just that.
     const other = await uploadMp4(c)
     const two = await c.ok('posts.check', {
