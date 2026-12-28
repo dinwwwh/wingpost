@@ -1326,6 +1326,38 @@ describe('the calendar and queue over time', () => {
     await page.context().close()
   })
 
+  test('a post just made is in view on the Calendar, however late in the week it goes out', async () => {
+    const api = await setUp('UTC')
+    const page = await open(null)
+    const now = new Date()
+    const friday = new Date(+now + (((8 - now.getUTCDay()) % 7 || 7) + 4) * 86_400_000) // next week
+    for (const [text, width, height] of [
+      ['Late on a laptop', 1280, 600],
+      ['Late on a phone', 390, 500],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      await page.goto(s2.base)
+      await page.getByRole('button', { name: 'Next week' }).click()
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.locator('.ed-text').fill(text)
+      await dialog.getByLabel('Date').fill(friday.toISOString().slice(0, 10))
+      await dialog.getByLabel('Time', { exact: true }).fill('22:30')
+      await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+      const post = page.locator('[data-post]:visible', { hasText: text })
+      await see(post)
+      const whole = () =>
+        post.evaluate((e) => {
+          const { top, bottom } = e.getBoundingClientRect()
+          return top > 60 && bottom < innerHeight - 50
+        })
+      await until(whole)
+      await shot(page, `new-post-in-view-${width}`)
+      await api.ok('posts.remove', { id: await post.getAttribute('data-post') })
+    }
+    await page.context().close()
+  })
+
   test('a post moved by someone else while you drag it ends the drag, and other posts still open', async () => {
     const api = await setUp('UTC')
     const now = new Date()

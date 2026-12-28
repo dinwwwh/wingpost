@@ -822,6 +822,9 @@ describe('settings and setup', () => {
     await gone(dialog)
     // The app keys are already there; this account only signs in.
     await see(page.locator('.cd-title'), 'X (account 2)')
+    // The next Tab and a screen reader go on from it, and no note covers what to fill in.
+    await until(() => page.evaluate(() => document.activeElement?.className === 'chan-detail'))
+    expect(await page.locator('.toast').count()).toBe(0)
     await see(page.locator('.chan-detail'), 'The app keys are shared with X (@me_x)')
     await see(page.getByRole('button', { name: 'Save and connect X' }))
     await shot(page, '03-add-account')

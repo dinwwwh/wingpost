@@ -466,6 +466,7 @@ function Dates() {
                             <button
                               key={x.key}
                               type="button"
+                              data-post={x.id}
                               className={`ev ev-${x.look}${of > 1 ? ' ev-narrow' : ''}${dragId === x.key ? ' ev-dragging' : ''}`}
                               style={{ top: tops[i], ...side }}
                               {...dragProps(x)}
@@ -598,6 +599,7 @@ function Dates() {
                     <button
                       key={x.key}
                       type="button"
+                      data-post={x.id}
                       className={`ag-row ag-${x.look}`}
                       onClick={() => compose({ id: x.id })}
                     >
