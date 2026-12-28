@@ -2,7 +2,17 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
-import { type Client, connectAll, phoneKeys, serverDb, signIn, until, waitForPost } from './harness'
+import {
+  type Client,
+  connectAll,
+  connectInstagramFb,
+  phoneKeys,
+  serverDb,
+  signIn,
+  signInOn,
+  until,
+  waitForPost,
+} from './harness'
 
 openBrowser()
 
@@ -271,4 +281,31 @@ describe('problems sent to a chat', () => {
     expect(sentTo('/another-topic')).toHaveLength(1)
     expect(sentTo('/my-secret-topic')).toHaveLength(before)
   })
+})
+
+test('a changed Facebook password: the Calendar names every account it signed out', async () => {
+  await connectInstagramFb(c)
+  const { id: side } = await c.ok('channels.add', { platform: 'facebook', app: 'facebook' })
+  await signInOn(c, side, 'facebook')
+  const error = { message: 'The user changed their password', type: 'OAuthException', code: 190 }
+  up.fail['graph.facebook.com'] = { status: 400, body: { error }, times: 99 }
+  for (const id of ['facebook', side, 'instagram-fb']) await c.ok('channels.test', { id })
+  delete up.fail['graph.facebook.com']
+
+  const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+  await login(page, 'full', 'Phone')
+  const bar = page.locator('.fail-bar', { hasText: 'signed Wingpost out' })
+  await see(
+    bar,
+    'Facebook (@mypage), Facebook (@sidepage), and Instagram signed Wingpost out. Posts there will fail until you reconnect them.',
+  )
+  await shot(page, 'signed-out')
+  // Signing in once is enough for both Pages.
+  await signInOn(c, 'facebook')
+  await page.reload()
+  await see(bar, 'Instagram signed Wingpost out. Posts there will fail until you reconnect it.')
+  expect(await bar.textContent()).not.toContain('Facebook')
+  await page.close()
+  for (const id of [side, 'instagram-fb']) await c.ok('channels.remove', { id })
+  expect(errors).toEqual([])
 })

@@ -5,7 +5,7 @@ import * as React from 'react'
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
 import { useApp, useRoute } from '../ctx'
-import { api, betterUrl, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
+import { andList, api, betterUrl, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
   ConfirmButton,
@@ -467,10 +467,10 @@ function Detail({
             <p className="muted small">
               {c.appOf
                 ? c.app?.shared.length
-                  ? `The ${c.appOf} API key is shared with ${new Intl.ListFormat('en').format(c.app.shared)}: a change here changes it there too.`
+                  ? `The ${c.appOf} API key is shared with ${andList(c.app.shared)}: a change here changes it there too.`
                   : `The ${c.appOf} API key is shared by every channel you add on this ${c.appOf} account.`
                 : c.app?.shared.length
-                  ? `The app keys are shared with ${new Intl.ListFormat('en').format(c.app.shared)}: a change here changes them there too.`
+                  ? `The app keys are shared with ${andList(c.app.shared)}: a change here changes them there too.`
                   : 'The app keys are shared by every account you add on this app.'}
             </p>
           )}
