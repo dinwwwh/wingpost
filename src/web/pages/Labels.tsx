@@ -68,7 +68,7 @@ export function SentLabels({ post }: { post: Post }) {
   const [busy, setBusy] = React.useState(false)
   if (!open && !saved)
     return (
-      <div className="cm-sec">
+      <div>
         <button type="button" className="btn sm" onClick={() => setOpen(true)}>
           <Icon n="plus" /> Labels
         </button>

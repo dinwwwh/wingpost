@@ -418,7 +418,7 @@ export function Queue() {
               <Icon n="grid" /> Add from a spreadsheet
             </button>
           )}
-          {!find && <Photos channels={on.filter(canPost).map((c) => c.id)} />}
+          {!find && <Photos channels={on.filter(canPost)} />}
           {canWrite && q.data.length > 1 && (
             <ConfirmButton
               className="btn sm"
