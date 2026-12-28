@@ -32,6 +32,15 @@ const TRY_AGAIN = [2207001, 2207003, 2207032, 2207053]
  * role on the Page that may not post.
  */
 const REFUSED = [1404102, 1404132, 1346003, 1404078, 4854002, 1404112, 2853006]
+const CONFIRM =
+  'Meta asks something of you first: sign in at facebook.com, or open the Instagram app, and do what it says.'
+/** What to do before a lost sign-in is made again, by Meta's subcode: else the new one ends too. */
+const FIRST: Record<number, string> = {
+  459: CONFIRM,
+  464: CONFIRM, // an account not confirmed yet
+  490: CONFIRM,
+  492: 'You no longer have a role on the Page, or it wants two-factor authentication on your Facebook account.',
+}
 /**
  * Meta cannot publish what it was just given yet: Instagram's "not ready" and "does not exist",
  * Threads' "Media Not Found".
@@ -41,7 +50,7 @@ const NOT_READY = [2207027, 2207008, 4279009]
 /**
  * The JSON answer of Meta's Graph API (Facebook, Instagram, Threads), or the error to throw. Its
  * error codes:
- * - 190 is a lost sign-in (`expired` says what to do).
+ * - 190 is a lost sign-in (`expired` says what to do), sometimes with something to do first.
  * - 4, 17, 32, 341, 613 and 80000-80099 (per Page or Instagram account) are rate limits, sent as
  *   400 or 403 and treated as a 429, so background work rests instead of trying every few minutes.
  *   Not Instagram's 4/2207051 ("we restrict certain activity"): sending it again makes it worse,
@@ -79,6 +88,8 @@ export async function graphJson(
       throw new NoInsights('Facebook counts no views here', res.status)
     if (err.code === 10 && /not enough viewers/i.test(err.message))
       throw new NoInsights('Not enough viewers yet', res.status)
+    const reconnect = expired.split('. ')[1]
+    if (err.code === 190 && FIRST[sub]) throw new AuthExpiredError(`${FIRST[sub]} ${reconnect}`)
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError(expired)
     if (err.code === 9004 || sub === 2207052)
@@ -99,16 +110,21 @@ export async function graphJson(
       sub !== 2207051 &&
       ([4, 17, 32, 341, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100))
     // A permission never given, or taken away since (on Threads, a private profile's end after 90 days).
-    if (err.code === 10 || (err.code >= 200 && err.code < 300)) {
+    // Not with Instagram's numbers for a post itself: someone who cannot be tagged (210), an account
+    // with too few followers for a trial reel (10).
+    const ofPost = sub >= 2207000 && sub < 2208000
+    if (!ofPost && (err.code === 10 || (err.code >= 200 && err.code < 300))) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      e.message = `${e.message.replace(/\.$/, '')}. ${expired.split('. ')[1]}`
+      e.message = `${e.message.replace(/\.$/, '')}. ${reconnect}`
       throw e
     }
-    if (sub === 2207050)
+    if (sub === 2207050 || sub === 4279013) {
+      const app = sub === 2207050 ? 'Instagram' : 'Threads'
       throw new ApiError(
-        `${what} failed: Instagram has restricted this account. Open the Instagram app and do what it asks, then try again.`,
+        `${what} failed: ${app} has restricted this account. Open the ${app} app and do what it asks, then try again.`,
         400,
       )
+    }
     if (REFUSED.includes(sub)) return jsonOrThrow(res, what)
     const tryAgain = TRY_AGAIN.includes(sub)
     const wait = limited
