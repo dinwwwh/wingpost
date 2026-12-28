@@ -3357,12 +3357,12 @@ textarea.own-note {
 .share-on {
   align-self: flex-start;
 }
-.share {
+.share-link {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.share .input {
+.share-link .input {
   flex: none;
   font-size: 12px;
 }

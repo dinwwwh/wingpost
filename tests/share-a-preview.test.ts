@@ -49,6 +49,14 @@ describe('sharing the preview of a post', () => {
     await see(box)
     await box.scrollIntoViewIfNeeded()
     await shot(page, 'share-composer')
+    // On a phone all of it can be scrolled clear of the composer's buttons.
+    await page.setViewportSize({ width: 390, height: 844 })
+    const note = page.getByText('Anyone with this link sees the post')
+    await page.locator('.cm-dialog').evaluate((el) => el.scrollTo(0, 1e6))
+    const [end, foot] = [await note.boundingBox(), await page.locator('.cm-foot').boundingBox()]
+    expect(end!.y + end!.height).toBeLessThanOrEqual(foot!.y)
+    await shot(page, 'share-composer-phone')
+    await page.setViewportSize({ width: 1280, height: 900 })
     const link = await box.inputValue()
 
     const guest = track(
