@@ -7,6 +7,7 @@ import {
   BASE,
   canPost,
   initial,
+  names,
   plural,
   pushStart,
   queryClient,
@@ -166,7 +167,8 @@ export function ForYouBar() {
 export function ReconnectBar() {
   const { state, canFull } = useApp()
   const on = state.channels.filter((c) => c.enabled)
-  const c = on.find((x) => x.status === 'expired') ?? on.find(endsIn)
+  const out = on.filter((x) => x.status === 'expired')
+  const c = out[0] ?? on.find(endsIn)
   if (!c || !canFull) return null
   const ends = endsIn(c)
   return (
@@ -174,7 +176,7 @@ export function ReconnectBar() {
       text={
         ends
           ? `${c.name} signs ${BRAND.name} out ${ends}. Reconnect it before then, or posts there will fail.`
-          : `${c.name} signed ${BRAND.name} out. Posts there will fail until you reconnect it.`
+          : `${names(out)} signed ${BRAND.name} out. Posts there will fail until you reconnect ${out.length > 1 ? 'them' : 'it'}.`
       }
       button="Reconnect"
       to={`settings/channels?ch=${c.id}`}

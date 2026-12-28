@@ -437,8 +437,24 @@ export const accountName = (c: { name: string; account: { name: string } | null 
   c.account?.name ?? c.name
 
 /** "X, Bluesky, and Threads". */
-export const names = (cs: { name: string }[]) =>
-  new Intl.ListFormat('en').format(cs.map((c) => c.name))
+export const names = (cs: { name: string }[]) => andList(cs.map((c) => c.name))
+export const andList = (words: string[]) => new Intl.ListFormat('en').format(words)
+
+/**
+ * What could not be read, by its reason: the same one often stops several channels. Several out of
+ * reach at once is this server without internet, not one of them.
+ */
+export function byReason(failed: { name: string; error: string }[]) {
+  const away = failed.filter((f) => f.error.startsWith('Could not reach '))
+  const why = (f: (typeof failed)[number]) =>
+    away.length > 1 && away.includes(f)
+      ? 'The server could not reach them. Check its internet connection.'
+      : f.error
+  return [...new Set(failed.map(why))].map((error) => ({
+    names: names(failed.filter((f) => why(f) === error)),
+    error,
+  }))
+}
 
 const letters = new Intl.Segmenter()
 /** The first letter for an avatar, whole even when it is an emoji or an accented letter: "😀 Bob" gives "😀". */

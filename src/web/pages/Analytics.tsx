@@ -4,7 +4,9 @@ import * as React from 'react'
 import { Chips, useApp, useRoute } from '../ctx'
 import {
   accountName,
+  andList,
   api,
+  byReason,
   errMsg,
   fmtN,
   orpc,
@@ -290,11 +292,11 @@ export function Analytics() {
           )}
         </div>
       </div>
-      {r.failed.map((f) => (
-        <div key={f.name} className="qpaused" role="status">
+      {byReason(r.failed).map((f) => (
+        <div key={f.error} className="qpaused" role="status">
           <Icon n="warn" />
           <span className="grow">
-            Numbers from {f.name} could not be fetched: {f.error}
+            Numbers from {f.names} could not be fetched: {f.error}
           </span>
         </div>
       ))}
@@ -322,10 +324,10 @@ export function Analytics() {
               <span className="muted small">
                 {year ? 'Per week, by the week' : 'Per day, by the day'} each post went out
                 {r.noImpressions.length > 0 &&
-                  `. ${new Intl.ListFormat('en').format(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
+                  `. ${andList(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
                 {r.noViews.map((why) => `. ${why}`)}
                 {r.noNumbers.length > 0 &&
-                  `. ${new Intl.ListFormat('en').format(r.noNumbers)} ${r.noNumbers.length > 1 ? 'have' : 'has'} no numbers, so ${r.noNumbers.length > 1 ? 'they are' : 'it is'} left out`}
+                  `. ${andList(r.noNumbers)} ${r.noNumbers.length > 1 ? 'have' : 'has'} no numbers, so ${r.noNumbers.length > 1 ? 'they are' : 'it is'} left out`}
                 .
               </span>
             </div>

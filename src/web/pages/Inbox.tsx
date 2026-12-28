@@ -2,8 +2,19 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp, useRoute } from '../ctx'
-import { accountName, ago, api, initial, isPhone, orpc, refresh, showDetail } from '../lib'
-import { act, Find, Icon, Tile, useFocusNew, useOneAtATime, useSettled } from '../ui'
+import {
+  accountName,
+  ago,
+  andList,
+  api,
+  byReason,
+  initial,
+  isPhone,
+  orpc,
+  refresh,
+  showDetail,
+} from '../lib'
+import { act, Find, Icon, Tile, toastError, useFocusNew, useOneAtATime, useSettled } from '../ui'
 import { Msg, ReplyBox } from './Conversation'
 import { Thumb } from './Media'
 
@@ -142,11 +153,13 @@ export function Inbox() {
         r.added
           ? `${r.added} new ${r.added === 1 ? 'reply' : 'replies'}`
           : !r.failed.length && 'No new replies',
-        r.failed.length && `${r.failed.join(' and ')} could not be checked`,
+        r.failed.length && `${andList(r.failed)} could not be checked`,
         r.off.length &&
-          `${r.off.join(' and ')} ${one ? 'was' : 'were'} not checked: ${one ? 'its' : 'their'} reply checks are off`,
+          `${andList(r.off)} ${one ? 'was' : 'were'} not checked: ${one ? 'its' : 'their'} reply checks are off`,
       ].filter(Boolean)
-      return said.join('. ') + (r.failed.length || r.off.length ? '.' : '')
+      const all = said.join('. ') + (r.failed.length || r.off.length ? '.' : '')
+      if (r.added || !r.failed.length) return all
+      toastError(new Error(all))
     })
 
   const show = (f: typeof filter, c?: string) => {
@@ -209,16 +222,16 @@ export function Inbox() {
             </button>
           </div>
         )}
-        {listening
-          .filter((c) => c.inboxError)
-          .map((c) => (
-            <div key={c.id} className="qpaused" role="status">
-              <Icon n="warn" />
-              <span className="grow">
-                Replies on {c.name} could not be checked: {c.inboxError}
-              </span>
-            </div>
-          ))}
+        {byReason(
+          listening.flatMap((c) => (c.inboxError ? { name: c.name, error: c.inboxError } : [])),
+        ).map((f) => (
+          <div key={f.error} className="qpaused" role="status">
+            <Icon n="warn" />
+            <span className="grow">
+              Replies on {f.names} could not be checked: {f.error}
+            </span>
+          </div>
+        ))}
         {filter === 'unread' && !find && !about && canDraft && threads.length > 1 && (
           <div className="ib-more">
             <button type="button" className="btn sm" onClick={() => void readAll()}>
