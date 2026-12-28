@@ -46,7 +46,7 @@ import {
   useInPlaceOfList,
   useKept,
 } from '../ui'
-import { canMakeVideos, isMkv, mkvAsMp4, movingAsVideo } from '../video'
+import { canMakeVideos, isMkv, isSound, mkvAsMp4, movingAsVideo, soundAsVideo } from '../video'
 import { canCrop, Crop } from './Crop'
 import { canCut, Cut } from './Cut'
 import { Subtitles, SubtitleTrack } from './Subtitles'
@@ -74,14 +74,15 @@ async function moves(f: File) {
 
 /**
  * A file no channel takes as one they do: an iPhone photo (HEIC) or an AVIF saved from a web page as
- * a JPEG, a WebP that moves or an MKV as an MP4. A photo that cannot be read goes as it is, and the
+ * a JPEG, a WebP that moves, an MKV or a sound as an MP4. A photo that cannot be read goes as it is, and the
  * server says what to do.
  */
-async function readable(f: File, signal: AbortSignal): Promise<File> {
+async function readable(f: File, signal: AbortSignal, done: (part: number) => void): Promise<File> {
   const named = (made: Blob, type: string) => new File([made], f.name.replace(/\.\w+$/, '') + type)
   if (isMkv(f)) return named(await mkvAsMp4(f, signal), '.mp4')
+  if (isSound(f) && canMakeVideos()) return named(await soundAsVideo(f, signal, done), '.mp4')
   if ('ImageDecoder' in window && canMakeVideos() && (await moves(f)))
-    return named(await movingAsVideo(f, signal), '.mp4')
+    return named(await movingAsVideo(f, signal, done), '.mp4')
   const other = f.type.startsWith('image/') && !IMAGE_TYPES.split(',').includes(f.type)
   if (!other && !isHeic(f)) return f
   try {
@@ -357,11 +358,18 @@ async function uploadFiles(
       part = p
     }
     try {
-      const f = await readable(file, signal)
+      // Making it another kind of file is the first half of the way.
+      let made = 0
+      const f = await readable(file, signal, (p) => upTo((made = p / 2)))
       // The server stops larger ones before reading them, with no word on why.
       if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 8 GB.`)
       if (signal.aborted) break
-      const got = await sendWhole(f, signal, upTo, alt ? { alt } : undefined)
+      const got = await sendWhole(
+        f,
+        signal,
+        (p) => upTo(made + p * (1 - made)),
+        alt ? { alt } : undefined,
+      )
       // Before the file shows, so its picture is there; without one it shows an icon.
       if (got.kind === 'video') got.cover = await firstCover(URL.createObjectURL(f), got.id)
       out.push(got)

@@ -207,3 +207,98 @@ export async function movingAsVideo(
     gif.close()
   }
 }
+
+export const isSound = (f: File) =>
+  f.type.startsWith('audio/') || /\.(mp3|m4a|wav|aac|flac|ogg|opus)$/i.test(f.name)
+
+/** The side of its picture, the bars its sound wave has, and the pictures each second has. */
+const [SIDE, BARS, FPS] = [1080, 60, 25]
+
+/**
+ * A voice memo or a song as MP4, as most platforms take no sound alone: with the picture it carries, as
+ * podcasts do, or else its sound wave. What has played turns orange.
+ */
+export async function soundAsVideo(
+  f: File,
+  signal: AbortSignal,
+  done: (part: number) => void,
+): Promise<Blob> {
+  if (f.size > MOST) throw new Error(`${f.name} is too large to turn into a video here.`)
+  const mb = await mediabunny()
+  const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(f) })
+  try {
+    const track = (await input.canRead()) && (await input.getPrimaryAudioTrack())
+    // AAC goes in as it is. Not every browser can make it of something else.
+    const asIs = track && (await track.getCodec()) === 'aac'
+    const unread = new Error(
+      `This browser cannot turn ${f.name} into a video. Save it as M4A (AAC) first, or open Wingpost in Safari or Chrome on a Mac or Windows PC.`,
+    )
+    if (!track || !(asIs || (await mb.canEncodeAudio('aac')))) throw unread
+    // To draw it, a little of the sound is enough.
+    const sound = await new OfflineAudioContext(1, 1, asIs ? 8000 : 48000)
+      .decodeAudioData(await f.arrayBuffer())
+      .catch(() => {
+        throw unread
+      })
+    const cover = (await input.getMetadataTags()).images?.[0]
+    const picture =
+      cover && (await createImageBitmap(new Blob([cover.data as BlobPart])).catch(() => null))
+    const canvas = new OffscreenCanvas(SIDE, SIDE)
+    const on = canvas.getContext('2d')!
+    const wave = sound.getChannelData(0)
+    const each = Math.ceil(wave.length / BARS)
+    const bars = Array.from({ length: BARS }, (_, i) =>
+      wave.subarray(i * each, (i + 1) * each).reduce((most, x) => Math.max(most, Math.abs(x)), 0),
+    )
+    const loudest = Math.max(...bars) || 1
+    const draw = (played: number) => {
+      on.fillStyle = '#1c1a17'
+      on.fillRect(0, 0, SIDE, SIDE)
+      if (picture) {
+        const by = SIDE / Math.min(picture.width, picture.height)
+        const [w, h] = [picture.width * by, picture.height * by]
+        on.drawImage(picture, (SIDE - w) / 2, (SIDE - h) / 2, w, h)
+        on.fillStyle = '#c2410c'
+        on.fillRect(0, SIDE - 12, SIDE * played, 12)
+        return
+      }
+      const step = (SIDE * 0.8) / BARS
+      for (const [i, loud] of bars.entries()) {
+        const h = Math.max(6, (loud / loudest) * SIDE * 0.4)
+        on.fillStyle = i < played * BARS ? '#c2410c' : '#faf7f2'
+        on.fillRect(SIDE * 0.1 + i * step, (SIDE - h) / 2, step * 0.6, h)
+      }
+    }
+    const target = new mb.BufferTarget()
+    const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target })
+    const film = new mb.CanvasSource(canvas, {
+      codec: 'avc',
+      quality: new mb.Quality({ bitrate: 1_000_000 }),
+    })
+    output.addVideoTrack(film, { frameRate: FPS })
+    if (asIs) {
+      const audio = new mb.EncodedAudioPacketSource('aac')
+      output.addAudioTrack(audio)
+      await output.start()
+      const meta = { decoderConfig: (await track.getDecoderConfig())! }
+      for await (const packet of new mb.EncodedPacketSink(track).packets())
+        await audio.add(packet, meta)
+    } else {
+      const audio = new mb.AudioBufferSource({ codec: 'aac', bitrate: 128_000 })
+      output.addAudioTrack(audio)
+      await output.start()
+      await audio.add(sound)
+    }
+    const frames = Math.max(1, Math.floor(sound.duration * FPS))
+    for (let i = 0; i < frames; i++) {
+      signal.throwIfAborted()
+      draw(i / frames)
+      await film.add(i / FPS, 1 / FPS)
+      done(i / frames)
+    }
+    await output.finalize()
+    return new Blob([target.buffer!])
+  } finally {
+    input.dispose()
+  }
+}

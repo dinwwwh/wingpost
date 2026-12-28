@@ -12,9 +12,14 @@ const isHeic = (res: Response) => /^image\/hei[cf]/i.test(typeOf(res))
  * Nextcloud and Immich open a page: this asks for its file.
  */
 export async function openLink(inst: Instance, url: string) {
-  const res = await fileOf(inst, new URL(url))
+  const u = new URL(url)
+  const res = await fileOf(inst, u)
   if (isPage(res))
-    throw new Error('It opens a page, not a file. Is it shared with anyone who has the link?')
+    throw new Error(
+      /(^|\.)(1drv\.ms|onedrive\.live\.com|sharepoint\.com|icloud\.com)$/.test(u.hostname)
+        ? 'OneDrive and iCloud links open only a page. Download the file there, then add it here.'
+        : 'It opens a page, not a file. Is it shared with anyone who has the link?',
+    )
   return res
 }
 

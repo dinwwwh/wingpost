@@ -201,6 +201,9 @@ describe('the Media page', () => {
     await c.ok('media.remove', { id: cloud.id })
     const page = await c.call('media.fromLink', { url: 'https://cloud.example/s/gone' })
     expect(page.error.message).toContain('It opens a page, not a file.')
+    // OneDrive has no file for it, however it is shared.
+    const drive = await c.call('media.fromLink', { url: 'https://1drv.ms/i/c/abc' })
+    expect(drive.error.message).toContain('Download the file there, then add it here.')
     // From someone's Immich: one photo, or the one that is open in an album.
     for (const [path, name] of [
       ['share/KQo3Z3-one', 'Bún 1.png'],
@@ -422,7 +425,7 @@ describe('the Media page', () => {
     await page.close()
   })
 
-  test('a recording as MKV and a picture that moves as WebP go up as videos', async () => {
+  test('a recording as MKV, a picture that moves as WebP and a voice memo go up as videos', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
@@ -432,6 +435,8 @@ describe('the Media page', () => {
     for (const [from, seconds] of [
       ['film.mkv', 2],
       ['wave.webp', 3],
+      // A voice memo: its sound wave is the picture.
+      ['voice.m4a', 3],
     ] as const) {
       await file.setInputFiles(join(import.meta.dir, from))
       const name = from.replace(/\w+$/, 'mp4')
@@ -444,6 +449,26 @@ describe('the Media page', () => {
     // One it cannot read says what to do.
     await file.setInputFiles({ name: 'talk.mkv', mimeType: '', buffer: Buffer.from('no film') })
     await see(page.locator('.toast'), 'talk.mkv. Save it as MP4 first (in OBS: File › Remux')
+    await file.setInputFiles({
+      name: 'song.mp3',
+      mimeType: 'audio/mpeg',
+      buffer: Buffer.from('la'),
+    })
+    await see(
+      page.locator('.toast'),
+      'cannot turn song.mp3 into a video. Save it as M4A (AAC) first',
+    )
+    // The same from a link, such as an episode of a podcast.
+    up.state.listed['/episode.m4a'] = await Bun.file(join(import.meta.dir, 'voice.m4a')).bytes()
+    await page
+      .getByRole('searchbox', { name: 'Find files' })
+      .fill('https://files.example/episode.m4a')
+    await page.getByRole('button', { name: 'Add the file at this link' }).click()
+    await see(page.locator('.toast'), 'Added episode.mp4')
+    await shot(page, 'media-sound')
+    // Its details are taller than this screen: the video still shows in full.
+    const video = await page.locator('.med-prev').boundingBox()
+    expect(video!.height).toBeCloseTo(video!.width * 0.75, 0)
     await page.close()
   })
 
@@ -455,7 +480,7 @@ describe('the Media page', () => {
     await page.getByRole('button', { name: 'Media' }).click()
     // The picker offers only the types Wingpost takes. (An iPhone is not told of HEIC: it sends JPEG then.)
     expect(await page.locator('.med input[type=file]').first().getAttribute('accept')).toBe(
-      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,application/pdf',
+      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,application/pdf',
     )
     await page
       .locator('.med input[type=file]')
