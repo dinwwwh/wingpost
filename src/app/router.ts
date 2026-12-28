@@ -291,6 +291,12 @@ const appRouter = {
     connect: full.input(z.object({ id: z.string() })).handler(async ({ input, context }) => ({
       url: await channels.startOAuth(context.inst, input.id),
     })),
+    /** The address the browser ended at, where the platform cannot send people back to this server. */
+    pasteBack: full
+      .input(z.object({ id: z.string(), address: z.string().max(5000) }))
+      .handler(({ input, context }) =>
+        channels.pasteBack(context.inst, context.actor, input.id, input.address),
+      ),
     setFeature: full
       .input(
         z.object({

@@ -56,18 +56,7 @@ const routes: HttpRoute[] = [
         `error=${encodeURIComponent('Open this link in a browser that is signed in with full access.')}`,
       )
     try {
-      const r = await channels.finishOAuth(inst, pid, params)
-      const name = channels.nameOf(inst, r.id)
-      const also = channels.namesOf(inst, r.also)
-      inst.audit.add(
-        actor,
-        'channel.connect',
-        `Connected ${name} as ${r.account.name}` +
-          (also.length
-            ? `. The same sign-in now serves ${new Intl.ListFormat('en').format(also)}`
-            : ''),
-        r.id,
-      )
+      await channels.finishOAuth(inst, actor, pid, params)
       return back('connected=1')
     } catch (e) {
       const msg = said(e, (m, x) => inst.log.warn(`oauth ${pid}: ${m}`, x))

@@ -248,7 +248,7 @@ export function lostStory(stories: { id: string; at: Date }[], { since, done }: 
 }
 
 /** A name only this machine or network can reach. */
-const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home|home\.arpa))$/i
+const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|test|lan|home|home\.arpa))$/i
 
 /** Whether the internet can reach this address: not a private IP, nor a name only this network knows. */
 export function reachable(url: string | URL): boolean {

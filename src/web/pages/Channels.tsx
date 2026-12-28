@@ -20,6 +20,7 @@ import {
   toastError,
   useOneAtATime,
 } from '../ui'
+import { PasteBack } from './PasteBack'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
 export function ChannelsPanel() {
@@ -246,11 +247,6 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
 /** The form's values as saved: secrets start empty (they are never sent back). */
 const kept = (c: Channel) =>
   Object.fromEntries(c.fields.map((f) => [f.key, f.secret ? '' : (f.value ?? '')]))
-/** Off to the platform to approve; it sends the person back to Settings › Channels. */
-async function goConnect(c: Channel) {
-  location.href = (await api.channels.connect({ id: c.id })).url
-}
-
 function Detail({
   c,
   onToggle,
@@ -267,6 +263,8 @@ function Detail({
   const [base, setBase] = React.useState(() => kept(c))
   const [vals, setVals] = React.useState(base)
   const [busy, setBusy] = React.useState(false)
+  // The page to sign in on, where the person pastes back what it answers.
+  const [signIn, setSignIn] = React.useState('')
   // Opened once all of its setup is done: the steps are folded. They stay as they are while the
   // person is at them.
   const fine = c.status === 'ok' && !c.permissions.some((p) => p.granted === false)
@@ -320,10 +318,16 @@ function Detail({
   }
   async function saveAndTest() {
     await save()
-    if (needsOAuth) await goConnect(c)
+    if (needsOAuth) await goConnect()
     else await api.channels.test({ id: c.id })
   }
-  const reconnect = () => goConnect(c).catch(toastError)
+  /** Off to the platform to approve; it sends the person back to Settings › Channels. */
+  async function goConnect() {
+    const { url } = await api.channels.connect({ id: c.id })
+    if (c.pastesBack) setSignIn(url)
+    else location.assign(url)
+  }
+  const reconnect = () => goConnect().catch(toastError)
   const ends = endsIn(c)
   const disconnect = () =>
     act(api.channels.disconnect({ id: c.id }), (r) =>
@@ -427,6 +431,12 @@ function Detail({
                 <code>{c.callbackUrl}</code>
                 <CopyButton text={c.callbackUrl} />
               </div>
+              {c.pastesBack && (
+                <p className="muted small">
+                  {c.platformName} takes only https addresses, and this server has none. This one
+                  leads nowhere, which is fine: Connect shows you what to do.
+                </p>
+              )}
               {c.callbackNote && (
                 <p className="ed-warn">
                   <Icon n="warn" />
@@ -487,6 +497,7 @@ function Detail({
   )
   return (
     <div className="chan-detail" ref={box}>
+      {signIn && <PasteBack c={c} link={signIn} onClose={() => setSignIn('')} />}
       <div className="cd-head">
         <Tile id={c.platform} short={c.short} />
         <div className="grow">

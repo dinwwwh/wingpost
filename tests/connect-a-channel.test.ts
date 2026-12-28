@@ -481,7 +481,9 @@ describe('connecting a channel', () => {
       connected: true,
       account: { name: 'Me on Instagram', handle: '@me.insta' },
     })
-    expect(ig.guide.find((g: any) => g.copy)?.copy.value).toBe(`${s.base}oauth/instagram/callback`)
+    expect(ig.guide.find((g: any) => g.copy)?.copy.value).toBe(
+      'https://wingpost.test/oauth/instagram/callback',
+    )
   })
 
   test('an Instagram account linked to a Facebook Page connects through Facebook, and only that way can Wingpost delete its posts', async () => {
@@ -711,7 +713,10 @@ describe('connecting a channel', () => {
       id: 'threads',
       keys: { appId: '55', appSecret: 'th-secret' },
     })
-    expect(ch).toMatchObject({ status: 'need', callbackUrl: `${s.base}oauth/threads/callback` })
+    expect(ch).toMatchObject({
+      status: 'need',
+      callbackUrl: 'https://wingpost.test/oauth/threads/callback',
+    })
     const scopes = async () =>
       new URL((await c.ok('channels.connect', { id: 'threads' })).url).searchParams.get('scope')
     expect(await scopes()).toBe(
@@ -743,8 +748,8 @@ describe('connecting a channel', () => {
       connected: true,
       account: { name: 'Me on Threads', handle: '@me.threads' },
     })
-    // The guide fills in this server's callback URL.
-    expect(th.guide.find((g: any) => g.copy)?.copy.value).toBe(`${s.base}oauth/threads/callback`)
+    // The guide fills in the callback URL.
+    expect(th.guide.find((g: any) => g.copy)?.copy.value).toBe(ch.callbackUrl)
 
     // Replies turned on after signing in without them: it says so, and the inbox waits for
     // Reconnect instead of checking with a sign-in that cannot read them.
@@ -1031,12 +1036,12 @@ describe('connecting a channel', () => {
       id: 'facebook',
       keys: { appId: '123', appSecret: 'fb-app-secret' },
     })
-    expect(ch.callbackUrl).toBe(`${s.base}oauth/facebook/callback`)
+    expect(ch.callbackUrl).toBe('https://wingpost.test/oauth/facebook/callback')
     expect(ch.status).toBe('need')
     const { url } = await c.ok('channels.connect', { id: 'facebook' })
     const auth = new URL(url)
     expect(auth.host).toBe('www.facebook.com')
-    expect(auth.searchParams.get('redirect_uri')).toBe(`${s.base}oauth/facebook/callback`)
+    expect(auth.searchParams.get('redirect_uri')).toBe(ch.callbackUrl)
     const state = auth.searchParams.get('state')!
     // The browser comes back from Facebook with a code.
     const res = await c.fetch(`oauth/facebook/callback?code=good-code&state=${state}`, {
@@ -1245,7 +1250,7 @@ describe('connecting a channel', () => {
     expect(await scopes()).toContain('pages_manage_engagement')
     // The guide fills in this server's callback URL and only the permissions still asked for.
     const guide = fb.guide.map((g: any) => g.text + (g.copy?.value ?? '')).join('\n')
-    expect(guide).toContain(`${s.base}oauth/facebook/callback`)
+    expect(guide).toContain('https://wingpost.test/oauth/facebook/callback')
     expect(guide).toContain('pages_manage_posts')
     expect(guide).not.toContain('read_insights')
     // Facebook hides what an unpublished app posts from everyone without a role in it.
@@ -2642,14 +2647,15 @@ describe('a sign-in while the public URL changes', () => {
     const c = await signIn(s)
     await c.ok('channels.add', { platform: 'facebook' })
     await c.ok('channels.saveKeys', { id: 'facebook', keys: { appId: '123', appSecret: 'sec' } })
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     // The person clicks Connect: Facebook's page opens with this server's callback URL.
     const { url } = await c.ok('channels.connect', { id: 'facebook' })
     const dialog = new URL(url)
     const asked = dialog.searchParams.get('redirect_uri')
-    expect(asked).toBe(`${s.base}oauth/facebook/callback`)
+    expect(asked).toBe('https://post.example.com/oauth/facebook/callback')
     // Meanwhile the public URL is changed (another tab, another admin, the command line): same
     // server, another name for it.
-    await c.ok('settings.savePublicUrl', { url: `http://localhost:${s.port}/` })
+    await c.ok('settings.savePublicUrl', { url: 'https://posts.example.com' })
     try {
       up.clear()
       // Facebook sends the browser back to the callback URL it was given, with a code.
