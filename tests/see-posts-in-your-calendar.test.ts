@@ -44,7 +44,8 @@ test('your posts show in your own calendar app by a link, until you turn it off'
     channels: ['x'],
     text: 'Every month',
     action: 'schedule',
-    scheduledAt: day(3),
+    // On a day that each month has.
+    scheduledAt: [3, 4, 5, 6].map(day).find((d) => d.getUTCDate() <= 28)!,
     repeat: 'month',
   })
 
