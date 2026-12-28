@@ -8,6 +8,8 @@ import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime } from '../ui'
 
 /** Rows shown before they are added. */
 const SHOWN = 50
+/** Drafts the server takes in one call. */
+const AT_ONCE = 500
 
 const SHORT: Record<string, string> = { twitter: 'x', ig: 'instagram', fb: 'facebook' }
 /** The channels a cell names, by platform, account or group ("X, LinkedIn"). */
@@ -96,7 +98,11 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           return id ? { id, alt } : []
         }),
       }))
-      const added = await act(api.posts.saveDrafts({ posts: save, key }), done)
+      const saveAll = async () => {
+        for (let i = 0; i < save.length; i += AT_ONCE)
+          await api.posts.saveDrafts({ posts: save.slice(i, i + AT_ONCE), key: `${key}-${i}` })
+      }
+      const added = await act(saveAll(), done)
       // Closed meanwhile: another one may be open now.
       if (added && file.current) onClose()
     })
