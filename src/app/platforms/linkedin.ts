@@ -295,7 +295,7 @@ export const linkedin: Platform = {
   limit: 3000,
   about: 'Post to your personal LinkedIn profile.',
   httpsCallback: 'but on localhost',
-  hint: 'No review needed. Create a LinkedIn app, add Share on LinkedIn and Sign In with LinkedIn, and paste its Client ID and secret. Company pages are not supported: they need LinkedIn to approve the app.',
+  hint: 'No review needed. Create a LinkedIn app, add Share on LinkedIn and Sign In with LinkedIn, and paste its Client ID and secret. For a company page, add LinkedIn through Zernio instead: LinkedIn lets only approved apps post there.',
   fields: [
     { key: 'clientId', label: 'Client ID', placeholder: '78abc123xyz', secret: false, app: true },
     { key: 'clientSecret', label: 'Client secret', secret: true, app: true },
@@ -322,7 +322,7 @@ export const linkedin: Platform = {
     {
       id: 'pages',
       label: 'Community Management API (company pages, comments, analytics)',
-      why: 'Only apps LinkedIn has reviewed get it. Wingpost posts to your own profile only.',
+      why: 'Only apps LinkedIn has reviewed get it. For a company page, add LinkedIn through Zernio.',
       need: 'no',
     },
   ],

@@ -402,7 +402,7 @@ function through(
     name: `${name} via Zernio`,
     addAs: undefined,
     look: native.look ?? native.id,
-    about: `Post to ${name} through Zernio's approved app: no ${name} developer app needed. Zernio is a paid service (2 accounts free).`,
+    about: `Post to ${name} through Zernio's approved app: no ${name} developer app needed. Zernio is a paid service (2 accounts free).${net === 'linkedin' ? ' It takes company pages too.' : ''}`,
     hint: `Connect your ${name} account in Zernio, make an API key there, and paste it here. One key serves every account in your Zernio workspace.`,
     fields: [
       { key: 'apiKey', label: 'Zernio API key', placeholder: 'sk_...', secret: true, app: true },
