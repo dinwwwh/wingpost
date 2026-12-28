@@ -54,7 +54,11 @@ async function mediaContainer(
     `${user}/threads`,
     {
       media_type: kind,
-      [kind === 'VIDEO' ? 'video_url' : 'image_url']: mediaLink(m, 'Threads', kind === 'IMAGE'),
+      [kind === 'VIDEO' ? 'video_url' : 'image_url']: await mediaLink(
+        m,
+        'Threads',
+        kind === 'IMAGE',
+      ),
       alt_text: m.alt ? cut(m.alt, 1000) : undefined,
       ...extra,
     },

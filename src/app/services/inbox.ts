@@ -6,13 +6,14 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { PartlyRead, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
-import { needsPublicUrl, reachable } from '../platforms/meta'
+import { needsPublicUrl } from '../platforms/meta'
 import { must, type ReplyFile, sentNothing } from '../platforms/types'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply, snip } from './audit'
 import { readFailed, rest, resting } from './background'
 import * as channels from './channels'
 import { fileProblems } from './file-problems'
+import { downloadable } from './lend'
 import { mediaFiles } from './lost'
 import * as media from './media'
 import { channelText, mediaOf } from './post-list'
@@ -762,7 +763,7 @@ async function photoFor(inst: Instance, target: Row, { id, alt }: ReplyPhoto) {
   const { media: takes } = channels.limitsOf(inst, channels.row(inst, target.channelId))
   const wrong =
     missingFile(inst, file) ??
-    (takes.byUrl && !reachable(inst.baseUrl) ? needsPublicUrl(name) : undefined) ??
+    (takes.byUrl && !downloadable(inst) ? needsPublicUrl(name) : undefined) ??
     fileProblems(name, p, takes, [file], undefined, file.ai)[0]
   if (wrong) throw new UserError(wrong)
   const [ready] = mediaFiles(inst, [file])

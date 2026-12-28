@@ -257,14 +257,11 @@ export function reachable(url: string | URL): boolean {
 
 /** What to fix when a platform that downloads media (Threads, Instagram) cannot reach this server. */
 export const needsPublicUrl = (platform: string) =>
-  `${platform} downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.`
+  `${platform} downloads images and video, so this server needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they are downloaded from there.`
 
-/**
- * The link Meta downloads a file from (Threads, Instagram), so this server must be reachable from
- * the internet. `jpeg`: a JPEG copy of the photo.
- */
-export function mediaLink(m: MediaFile, platform: string, jpeg = false): string {
-  const url = m.publicUrl(jpeg)
+/** The link Meta downloads a file from (Threads, Instagram). `jpeg`: a JPEG copy of the photo. */
+export async function mediaLink(m: MediaFile, platform: string, jpeg = false): Promise<string> {
+  const url = await m.publicUrl(jpeg)
   if (!reachable(url)) throw new ApiError(needsPublicUrl(platform), 400)
   return url
 }

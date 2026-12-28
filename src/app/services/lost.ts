@@ -11,6 +11,7 @@ import { askFor, filesPerPart, onChannel, textFor } from '../platforms/count'
 import type { MediaFile, PublishPart } from '../platforms/types'
 import { posts, postTargets } from '../schema'
 import * as channels from './channels'
+import { linkFor } from './lend'
 import * as media from './media'
 import { mediaOf } from './post-list'
 import { madeWithAi, shownAs } from './post-rules'
@@ -55,7 +56,7 @@ export const mediaFiles = (inst: Instance, rows: (FileData & { fileKey: string }
       ? { lang: subtitlesIn, srt: media.get(inst, m.id).subtitles! }
       : undefined,
     file: inst.files.file(fileKey),
-    publicUrl: (jpeg) => media.publicLink(inst, fileKey, jpeg),
+    publicUrl: (jpeg) => linkFor(inst, fileKey, jpeg),
     still: (side) => media.stillAsJpeg(inst, fileKey, side),
   }))
 

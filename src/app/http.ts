@@ -158,16 +158,13 @@ const routes: HttpRoute[] = [
         return new Response(asVtt(row.subtitles), {
           headers: { 'content-type': 'text/vtt; charset=utf-8', 'cache-control': 'no-store' },
         })
-      // A small copy for tiles and previews, or a JPEG one for Instagram (of a video, its cover); a GIF comes whole, so it
-      // keeps moving.
+      // A small copy for tiles and previews, or a JPEG one for Instagram.
       const copy =
         q.has('thumb') && (row.kind === 'video' || media.shrinks(row.mime))
           ? { file: await media.thumb(inst, key), type: 'image/webp' }
-          : q.has('jpeg') && row.kind === 'video'
-            ? { file: await media.stillAsJpeg(inst, key, 1920), type: 'image/jpeg' }
-            : q.has('jpeg') && media.shrinks(row.mime)
-              ? { file: await media.asJpeg(inst, key), type: 'image/jpeg' }
-              : null
+          : q.has('jpeg')
+            ? await media.downloadOf(inst, row, true)
+            : null
       // A link for the JPEG copy never gets the original, even when the copy cannot be made.
       if (!actor && copy && !copy.file) return deny(404, 'Not found')
       // Served as its checked type, in a sandbox with no scripts, so an uploaded file can never run

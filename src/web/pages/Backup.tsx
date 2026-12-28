@@ -417,6 +417,10 @@ function Storage({ b }: { b: BackupState }) {
           Backups go to S3-compatible storage: AWS S3, Cloudflare R2, Backblaze B2, MinIO. Backups
           include account tokens. Set a password to encrypt them.
         </p>
+        <p>
+          If this server has no public address, Instagram and Threads download your photos and
+          videos from here too.
+        </p>
         {!canFull && (
           <p className="lock-p">
             <Icon n="lock" /> Only a Full session can change backups.

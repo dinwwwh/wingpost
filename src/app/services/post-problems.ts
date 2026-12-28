@@ -16,12 +16,13 @@ import {
   warningLength,
   X_CASHTAG,
 } from '../platforms/count'
-import { needsPublicUrl, reachable } from '../platforms/meta'
+import { needsPublicUrl } from '../platforms/meta'
 import type { Platform } from '../platforms/types'
 import { quotedIn } from '../quotes'
 import { snip } from './audit'
 import * as channels from './channels'
 import { fileProblems } from './file-problems'
+import { downloadable } from './lend'
 import {
   madeWithAi,
   mediaRows,
@@ -277,7 +278,7 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
         )
     }
     // Found out now, not when the post is due.
-    if (takes.byUrl && files.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
+    if (takes.byUrl && files.length && !downloadable(inst)) out.push(needsPublicUrl(name))
     const ai = madeWithAi(input, files)
     for (const own of each) out.push(...fileProblems(name, p, takes, own, as, ai))
   }

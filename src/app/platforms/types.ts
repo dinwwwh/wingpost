@@ -67,11 +67,11 @@ export type MediaFile = {
   /** The picture of a video at its cover, a JPEG at most `side` px long, when it has one. */
   still(side?: number): Promise<Blob | null>
   /**
-   * A link the platform can download the file from for a day, for platforms that take media by URL.
+   * A link the platform can download the file from for some hours, for platforms that take media by URL.
    * `jpeg`: a JPEG copy of a photo, at most 1440 px wide (Instagram takes no other type), or of a
    * video's cover.
    */
-  publicUrl(jpeg?: boolean): string
+  publicUrl(jpeg?: boolean): Promise<string>
 }
 
 /** Said on a post whose video went out without its subtitles. */

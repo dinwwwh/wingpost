@@ -923,6 +923,21 @@ export const asJpeg = (inst: Instance, key: string) =>
       .catch(() => null),
   )
 
+/**
+ * What a platform downloads. `jpeg`: a JPEG copy of a photo, or of a video's cover; null if it cannot
+ * be made. A GIF comes whole, so it keeps moving.
+ */
+export async function downloadOf(
+  inst: Instance,
+  { fileKey, kind, mime }: MediaRow,
+  jpeg: boolean,
+): Promise<{ file: Blob | null; type: string }> {
+  if (!jpeg || (kind === 'image' && !shrinks(mime)))
+    return { file: inst.files.file(fileKey), type: mime }
+  const file = await (kind === 'video' ? stillAsJpeg(inst, fileKey, 1920) : asJpeg(inst, fileKey))
+  return { file, type: 'image/jpeg' }
+}
+
 /** A PNG or WebP with an EXIF chunk of its own (where it was taken, the camera). */
 function hasExifChunk(b: Uint8Array, mime: string): boolean {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
