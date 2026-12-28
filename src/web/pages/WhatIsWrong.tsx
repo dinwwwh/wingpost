@@ -1,0 +1,125 @@
+import * as React from 'react'
+
+import { leaveOut, SEE_THROUGH } from '../../app/platforms/types'
+import { filesPerPart, names, type State } from '../lib'
+import { act, useOneAtATime } from '../ui'
+import type { M } from '../unsent'
+import { onWhite } from './Crop'
+import { TextPicture } from './TextPicture'
+
+/** What stops a post, and a press for each thing that has a quick way out. */
+export function WhatIsWrong({
+  err,
+  problems,
+  due,
+  cannot,
+  story,
+  carousel,
+  textOn,
+  media,
+  setMedia,
+  sel,
+  postTo,
+}: {
+  /** Why the last press on a button did not work. */
+  err: string
+  /** What the server finds wrong with the post as it is now. */
+  problems: string[]
+  /** The channels it still has to go to, and which of them cannot take it. */
+  due: State['channels']
+  cannot: string[]
+  story: boolean
+  carousel: boolean
+  textOn: (id: string) => string
+  media: M[]
+  setMedia: React.Dispatch<React.SetStateAction<M[]>>
+  sel: string[]
+  postTo: (ids: string[]) => void
+}) {
+  const box = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    // In the middle: on a phone the buttons stick to the bottom and would cover it.
+    if (err) box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [err])
+  const [drawing, setDrawing] = React.useState(false)
+  const [whitening, whiten] = useOneAtATime()
+
+  const stopped = due.filter((c) => cannot.includes(c.id))
+  const seeThrough = media.filter((m) =>
+    problems.some((p) => p.startsWith(`${m.name} ${SEE_THROUGH}`)),
+  )
+  // Channels that take no post without a photo, and get none.
+  const bare = due.filter(
+    (c) =>
+      (story || c.media.needed) &&
+      c.media.maxImages > 0 &&
+      !media.some((m) => !m.part && !m.skip?.includes(c.id)),
+  )
+  // More photos than a channel takes, or a photo beside a video where it takes no mix: one press
+  // keeps the rest off it.
+  const roomy =
+    story || carousel
+      ? media
+      : leaveOut(
+          media,
+          due.map((c) => ({ id: c.id, media: c.media, perPart: filesPerPart(c.threads) })),
+        )
+  const crowded = due.filter((c) =>
+    roomy.some((m, i) => m.skip?.includes(c.id) && !media[i].skip?.includes(c.id)),
+  )
+  const without = (cs: { id: string }[]) => sel.filter((id) => !cs.some((c) => c.id === id))
+  const fix = (label: React.ReactNode, onClick: () => void, busy?: boolean) => (
+    <div>
+      <button type="button" className="btn sm" aria-disabled={busy} onClick={onClick}>
+        {label}
+      </button>
+    </div>
+  )
+  return (
+    <>
+      {(err || problems.length > 0) && (
+        <div className="err" role="alert" ref={box}>
+          {err && err !== problems.join(' ') ? err : problems.map((p) => <div key={p}>{p}</div>)}
+        </div>
+      )}
+      {stopped.length > 0 && fix(`Leave out ${names(stopped)}`, () => postTo(without(stopped)))}
+      {seeThrough.map((m) => (
+        <React.Fragment key={m.id}>
+          {fix(
+            `Give ${m.name} a white background`,
+            () =>
+              void whiten(() =>
+                act(onWhite(m), (made) => {
+                  setMedia((all) =>
+                    all.map((x) => (x.id === m.id ? { ...x, ...made, alt: x.alt } : x)),
+                  )
+                }),
+              ),
+            whitening,
+          )}
+        </React.Fragment>
+      ))}
+      {bare.length > 0 &&
+        fix(`Make a picture of the text${story ? '' : ` for ${names(bare)}`}`, () =>
+          setDrawing(true),
+        )}
+      {drawing && (
+        <TextPicture
+          text={textOn(bare[0]?.id)}
+          story={story}
+          onDone={(made) => {
+            // The rest have the words themselves.
+            const skip = story ? [] : without(bare)
+            setMedia((all) => [...all, { ...made, skip }])
+          }}
+          onClose={() => setDrawing(false)}
+        />
+      )}
+      {crowded.length > 0 &&
+        fix(
+          `Leave out the files ${names(crowded)} ${crowded.length === 1 ? 'has' : 'have'} no room for`,
+          () => setMedia((all) => all.map((m, i) => ({ ...m, skip: roomy[i].skip }))),
+        )}
+    </>
+  )
+}

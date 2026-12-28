@@ -510,7 +510,7 @@ describe('AI agents over MCP', () => {
     const typo = await call(drafter, 'update_post', { id: did, overrides: { bsky: 'Short' } })
     expect(typo.isError).toBe(true)
     expect(typo.content[0].text).toBe(
-      'overrides names bsky, which this post does not go to. Its channels: bluesky, x.',
+      'overrides names bsky, which this post does not go to. Its channels: x, bluesky.',
     )
     await call(drafter, 'update_post', { id: did, overrides: { x: null } })
     // A Write token sends that draft as it is: no copy of it is made.
@@ -569,7 +569,7 @@ describe('AI agents over MCP', () => {
     expect(deletes.map((e: any) => e.summary)).toEqual([
       'Deleted the post “Agent edited” on Bluesky',
       'Deleted the post “Throw away” on X',
-      'Deleted the post “Draft two” on Bluesky and X',
+      'Deleted the post “Draft two” on X and Bluesky',
     ])
 
     up.state.fbComments = [
@@ -973,7 +973,7 @@ test('an agent is told what stops its draft from going out, so it can correct it
     text,
   })
   expect(made.notes).toEqual([
-    'This draft cannot go out as it is: The Bluesky version is 11 characters too long. The X version is 31 characters too long.',
+    'This draft cannot go out as it is: The X version is 31 characters too long. The Bluesky version is 11 characters too long.',
   ])
   const { id, updated_at } = made
   const shorter = await call(writer, 'update_post', { id, updated_at, text: 'Fresh bread.' })

@@ -589,7 +589,7 @@ describe('the calendar and the queue', () => {
     await add('1 draft')
     const two = await post('two networks')
     expect(two).toMatchObject({
-      channels: ['bluesky', 'facebook'],
+      channels: ['facebook', 'bluesky'],
       media: [{ alt: 'The dot' }],
       firstComment: 'More soon',
     })

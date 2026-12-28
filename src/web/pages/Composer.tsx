@@ -6,7 +6,6 @@ import { flushSync } from 'react-dom'
 import { fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
 import { cut, firstLink } from '../../app/platforms/count'
-import { leaveOut, SEE_THROUGH } from '../../app/platforms/types'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
 import { PickChannels, useApp, useRoute } from '../ctx'
@@ -80,7 +79,6 @@ import {
   usernames,
   writeUnsent,
 } from '../unsent'
-import { onWhite } from './Crop'
 import { SentLabels } from './Labels'
 import { droppedIn, useUploads } from './Media'
 import { type Naming, naming, People } from './People'
@@ -91,7 +89,7 @@ import { NoPage, Preview } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
 import { SharePreview } from './Shared'
-import { TextPicture } from './TextPicture'
+import { WhatIsWrong } from './WhatIsWrong'
 
 const ring = (r: number | null) =>
   r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
@@ -330,7 +328,6 @@ function Editor({
   // A failed save's reason, shown until the post or its time is changed.
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
   // A failed save says why where the person can see it, not below the fold.
-  const errBox = React.useRef<HTMLDivElement>(null)
   /** New text for a published post, by channel id, while it is being changed. */
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -605,32 +602,7 @@ function Editor({
   })
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
-  const stopped = problems.length ? dueC.filter((c) => check.data?.leaveOut.includes(c.id)) : []
   const byHand = dueC.filter((c) => c.byHand)
-  // More photos than a channel takes, or a photo beside a video where it takes no mix: one press
-  // keeps the rest off it.
-  const roomy =
-    story || o.carousel
-      ? shown
-      : leaveOut(
-          shown,
-          dueC.map((c) => ({ id: c.id, media: c.media, perPart: filesPerPart(c.threads) })),
-        )
-  const crowded = dueC.filter((c) =>
-    roomy.some((m, i) => m.skip?.includes(c.id) && !shown[i].skip?.includes(c.id)),
-  )
-  // Channels that take no post without a photo, and get none.
-  const bare = blank(now)
-    ? []
-    : dueC.filter(
-        (c) =>
-          (story || c.media.needed) &&
-          c.media.maxImages > 0 &&
-          !shown.some((m) => !m.part && !m.skip?.includes(c.id)),
-      )
-  const [drawing, setDrawing] = React.useState(false)
-  const clear = media.filter((m) => problems.some((p) => p.startsWith(`${m.name} ${SEE_THROUGH}`)))
-  const [whitening, whiten] = useOneAtATime()
   const twin = blank(now) || !sel.length ? null : check.data?.twin
   const postTo = (ids: string[]) => {
     // A tab left out stops taking typing, also when its channel is put back.
@@ -639,10 +611,6 @@ function Editor({
   }
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
-  React.useEffect(() => {
-    // In the middle: on a phone the buttons stick to the bottom and would cover it.
-    if (err) errBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [err])
 
   // Nothing goes out while the queue is paused, not even "Publish now".
   const paused = 'The queue is paused: this post goes out when you resume it'
@@ -1569,76 +1537,19 @@ function Editor({
               </div>
             </div>
           )}
-          {(err || (problems.length > 0 && !readOnly)) && (
-            <div className="err" role="alert" ref={errBox}>
-              {err && err !== problems.join(' ')
-                ? err
-                : problems.map((p) => <div key={p}>{p}</div>)}
-            </div>
-          )}
-          {stopped.length > 0 && !readOnly && (
-            <div>
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => postTo(sel.filter((id) => !stopped.some((c) => c.id === id)))}
-              >
-                Leave out {names(stopped)}
-              </button>
-            </div>
-          )}
-          {!readOnly &&
-            clear.map((m) => (
-              <div key={m.id}>
-                <button
-                  type="button"
-                  className="btn sm"
-                  aria-disabled={whitening}
-                  onClick={() =>
-                    void whiten(() =>
-                      act(onWhite(m), (made) => {
-                        setMedia((all) =>
-                          all.map((x) => (x.id === m.id ? { ...x, ...made, alt: x.alt } : x)),
-                        )
-                      }),
-                    )
-                  }
-                >
-                  Give {m.name} a white background
-                </button>
-              </div>
-            ))}
-          {bare.length > 0 && !readOnly && (
-            <div>
-              <button type="button" className="btn sm" onClick={() => setDrawing(true)}>
-                Make a picture of the text{!story && ` for ${names(bare)}`}
-              </button>
-            </div>
-          )}
-          {drawing && (
-            <TextPicture
-              text={bare.map((c) => ov[c.id]).find(Boolean) ?? text}
-              story={story}
-              onDone={(made) => {
-                // The rest have the words themselves.
-                const skip = story ? [] : sel.filter((id) => !bare.some((c) => c.id === id))
-                setMedia((all) => [...all, { ...made, skip }])
-              }}
-              onClose={() => setDrawing(false)}
-            />
-          )}
-          {crowded.length > 0 && !readOnly && (
-            <div>
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => setMedia(media.map((m, i) => ({ ...m, skip: roomy[i].skip })))}
-              >
-                Leave out the files {names(crowded)} {crowded.length === 1 ? 'has' : 'have'} no room
-                for
-              </button>
-            </div>
-          )}
+          <WhatIsWrong
+            err={err}
+            problems={readOnly ? [] : problems}
+            due={readOnly || blank(now) ? [] : dueC}
+            cannot={problems.length ? (check.data?.leaveOut ?? []) : []}
+            story={story}
+            carousel={o.carousel}
+            textOn={(id) => ov[id] || text}
+            media={shown}
+            setMedia={setMedia}
+            sel={sel}
+            postTo={postTo}
+          />
         </div>
         <div className="cm-prev">
           <div className="cm-label">

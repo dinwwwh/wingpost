@@ -933,7 +933,7 @@ describe('deleting a published post', () => {
     expect(asked).toHaveLength(8)
     const [log] = await c.ok<any[]>('audit.list', { action: 'post.deleted' })
     expect(log.summary).toBe(
-      'Took down and deleted the post “Out by mistake” on Bluesky, Discord, Facebook, LinkedIn, Mastodon, Telegram, Threads, and X',
+      'Took down and deleted the post “Out by mistake” on X, Facebook, Threads, LinkedIn, Bluesky, Mastodon, Telegram, and Discord',
     )
     const [start] = await c.ok<any[]>('audit.list', { action: 'post.takedown' })
     expect(start.summary).toContain('taking it down there first')

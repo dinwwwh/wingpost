@@ -90,7 +90,7 @@ describe('a post that repeats', () => {
     expect(more).toEqual([])
     expect(next).toMatchObject({
       repeat: 'week',
-      channels: ['bluesky', 'x'],
+      channels: ['x', 'bluesky'],
       text: 'Office hours today',
       overrides: { x: 'Office hours on X' },
       thread: ['Bring questions'],

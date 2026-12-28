@@ -148,7 +148,7 @@ describe('problems sent to a chat', () => {
     const said = await until(async () => sentTo('/out').map(words)[1])
     expect(said).toBe(
       [
-        'Published on Bluesky and X',
+        'Published on X and Bluesky',
         'Out in the world',
         ...p.targets.map((t: any) => t.remoteUrl),
       ].join('\n'),

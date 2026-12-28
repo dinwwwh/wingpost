@@ -66,7 +66,7 @@ test('your posts show in your own calendar app by a link, until you turn it off'
       DTSTART: stamp(day(2)),
       SUMMARY: expect.stringContaining('Big news\\, soon\\; really 🎉 Một bài'),
       DESCRIPTION:
-        'Bluesky\\, X\\n\\nBig news\\, soon\\; really 🎉\\nMột bài viết dài để xem dòng có được chia đúng chỗ hay không nhé',
+        'X\\, Bluesky\\n\\nBig news\\, soon\\; really 🎉\\nMột bài viết dài để xem dòng có được chia đúng chỗ hay không nhé',
       URL: `${s.base}?post=${later.id}`,
     }),
   ])

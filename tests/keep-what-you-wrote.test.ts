@@ -449,7 +449,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       })
       expect(await twin({ id })).toBeNull()
       await api.ok('posts.remove', { id: weekly.id })
-      expect(await twin()).toMatchObject({ id, status: 'draft', on: ['facebook', 'x'] })
+      expect(await twin()).toMatchObject({ id, status: 'draft', on: ['x', 'facebook'] })
       // One that repeats is the same each time.
       expect(await twin({ repeat: 'week' })).toBeNull()
       // Only what a channel gets counts: another thread, or a file it is left out of.
