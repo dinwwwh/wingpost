@@ -603,76 +603,22 @@ describe('the web app', () => {
     await page.close()
   })
 
-  for (let turn = 0; turn < 40; turn++)
-    test(`a page of the menu can be opened in a new tab ${turn}`, async () => {
-      const page = track(await browser.newPage())
-      const seen: string[] = []
-      const at = () => Math.round(performance.now()) % 1e6
-      page.context().on('request', (r) => seen.push(`${at()} ask ${r.url().slice(-40)}`))
-      page.context().on('response', (r) => seen.push(`${at()} got ${r.url().slice(-40)}`))
-      await login(page, 'read', 'Two tabs')
-      for (const name of ['Queue', 'Settings']) {
-        await page.evaluate(() => {
-          const w = window as any
-          w.ev = []
-          for (const t of [
-            'pointerdown',
-            'mousedown',
-            'mouseup',
-            'click',
-            'auxclick',
-            'blur',
-            'visibilitychange',
-          ])
-            addEventListener(
-              t,
-              (e: any) =>
-                w.ev.push([
-                  t,
-                  e.ctrlKey,
-                  e.target?.outerHTML?.slice(0, 50),
-                  e.clientX,
-                  Math.round(performance.now()),
-                ]),
-              true,
-            )
-        })
-        seen.push(`${at()} press ${name}`)
-        const tab = page
-          .context()
-          .waitForEvent('page', { timeout: 12_000 })
-          .catch(() => null)
-        const pressed = await page
-          .getByRole('navigation', { name: 'Main' })
-          .getByRole('link', { name })
-          .click({ modifiers: ['ControlOrMeta'], timeout: 9000 })
-          .then(() => 'pressed', String)
-        seen.push(`${at()} ${pressed}`)
-        const o = await tab
-        if (!o) {
-          const cdp = await browser.newBrowserCDPSession()
-          const all = await cdp.send('Target.getTargets')
-          console.log(
-            'MISSED',
-            name,
-            page.url(),
-            JSON.stringify(
-              await page.evaluate(() => [
-                (window as any).ev,
-                document.visibilityState,
-                performance.now(),
-              ]),
-            ),
-            JSON.stringify(all.targetInfos.map((t) => [t.type, t.url, t.attached])),
-            seen.slice(-60).join('\n'),
-          )
-          throw new Error('missed ' + name)
-        }
-        await see(track(o).locator('.e-pt', { hasText: name }))
-        await see(page.locator('.e-pt', { hasText: 'Calendar' }))
-      }
-      await page.context().close()
-    })
+  test('a page of the menu can be opened in a new tab', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'read', 'Two tabs')
+    for (const name of ['Queue', 'Settings']) {
+      const tab = page.context().waitForEvent('page')
+      await page
+        .getByRole('navigation', { name: 'Main' })
+        .getByRole('link', { name })
+        .click({ modifiers: ['ControlOrMeta'], timeout: 10_000 })
+      const opened = track(await tab)
+      await see(opened.locator('.e-pt', { hasText: name }))
+      // The first tab stays where it is.
+      await see(page.locator('.e-pt', { hasText: 'Calendar' }))
+    }
+    await page.context().close()
+  })
 
   test("a post's unsaved words survive closing the composer by accident", async () => {
     const c = await signIn(s, 'full', 'API')
