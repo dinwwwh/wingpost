@@ -59,7 +59,7 @@ function Best({
             <span>{x.kind}</span>
             <span className="muted">{plural(x.posts, 'post')}</span>
             <span className="share">
-              <span className="share-bar" style={{ width: `${(x.times / top) * 100}%` }}></span>
+              <span style={{ width: `${(x.times / top) * 100}%` }}></span>
             </span>
             <span>{x.times.toFixed(1)}×</span>
           </li>
@@ -472,7 +472,6 @@ export function Analytics() {
                         <span>{fmtN(x.engagements)}</span>
                         <span className="share">
                           <span
-                            className="share-bar"
                             style={{ width: `${(x.engagements / (k.engagements || 1)) * 100}%` }}
                           ></span>
                         </span>
