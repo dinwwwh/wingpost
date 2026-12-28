@@ -125,7 +125,7 @@ async function sendCover(id: string, picture: Blob, at?: number) {
  * Gives a video just uploaded a picture from early in it, for the library, and as its cover: nothing
  * on the server reads video. None where the browser cannot play it, or takes too long.
  */
-async function firstCover(src: string, id: string): Promise<number | null> {
+export async function firstCover(src: string, id: string): Promise<number | null> {
   const v = document.createElement('video')
   v.muted = true
   v.playsInline = true

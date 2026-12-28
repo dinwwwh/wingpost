@@ -11,8 +11,8 @@ import { BRAND } from '../src/brand'
 import {
   buildWeb,
   fontFiles,
+  laterFiles,
   licences,
-  pdfFiles,
   PUBLIC_DIR,
   WEB_ASSETS,
   withPwaHead,
@@ -27,7 +27,7 @@ rmSync(webOut, { recursive: true, force: true })
 mkdirSync(webOut, { recursive: true })
 
 await buildWeb(webOut)
-for (const [path, file] of [...fontFiles(), ...pdfFiles()])
+for (const [path, file] of [...fontFiles(), ...laterFiles()])
   await Bun.write(join(webOut, path), file)
 await Bun.write(join(webOut, 'licences.txt'), licences())
 const htmlPath = join(webOut, 'index.html')

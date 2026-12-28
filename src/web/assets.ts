@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import type { BunFile } from 'bun'
-import { version } from 'pdfjs-dist/package.json'
 
 import { dependencies } from '../../package.json'
 import type { WebAssets } from '../core/server'
@@ -49,14 +48,17 @@ export function fontFiles(): Map<string, BunFile> {
   return m
 }
 
-/** PDF.js, which the app loads when someone adds a PDF (see pdf.ts). */
-export function pdfFiles(): Map<string, BunFile> {
-  const from = join(import.meta.dir, '../../node_modules/pdfjs-dist/legacy/build')
+/** Large libraries, which the app loads when they are needed (see pdf.ts and video.ts). */
+export function laterFiles(): Map<string, BunFile> {
+  const modules = join(import.meta.dir, '../../node_modules')
+  const pdfjs = `assets/pdfjs-${dependencies['pdfjs-dist']}`
+  const mediabunny = `assets/mediabunny-${dependencies.mediabunny}`
   return new Map(
-    ['pdf.min.mjs', 'pdf.worker.min.mjs'].map((f) => [
-      `assets/pdfjs-${version}/${f}`,
-      Bun.file(join(from, f)),
-    ]),
+    [
+      [`${pdfjs}/pdf.min.mjs`, 'pdfjs-dist/legacy/build/pdf.min.mjs'],
+      [`${pdfjs}/pdf.worker.min.mjs`, 'pdfjs-dist/legacy/build/pdf.worker.min.mjs'],
+      [`${mediabunny}/mediabunny.min.mjs`, 'mediabunny/dist/bundles/mediabunny.min.mjs'],
+    ].map(([to, from]) => [to, Bun.file(join(modules, from))]),
   )
 }
 
@@ -65,7 +67,7 @@ export function licences(): Blob {
   const modules = join(import.meta.dir, '../../node_modules')
   const names = new Set(Object.keys(dependencies))
   const texts = [
-    'Wingpost is built with the software below. It runs on Bun, whose licences are at https://bun.com/docs/project/license, and the Docker image holds the GNU C Library from Debian (LGPL-2.1-or-later).',
+    'Wingpost is built with the software below. The source of each is at https://www.npmjs.com/package/ and its name. It runs on Bun, whose licences are at https://bun.com/docs/project/license, and the Docker image holds the GNU C Library from Debian (LGPL-2.1-or-later).',
   ]
   // Grows while it is read: what each one needs is added at the end.
   for (const name of names) {
@@ -114,7 +116,7 @@ export async function loadWebAssets(): Promise<WebAssets> {
     }
   }
   const r = await buildWeb()
-  const files = new Map<string, Blob>([...publicFiles(), ...fontFiles(), ...pdfFiles()])
+  const files = new Map<string, Blob>([...publicFiles(), ...fontFiles(), ...laterFiles()])
   let indexHtml = ''
   for (const o of r.outputs) {
     const rel = o.path.replace(/^\.?\//, '').replace(/^.*?(assets\/)/, '$1')

@@ -22,7 +22,7 @@ import type { Platform } from '../platforms/types'
 import { quotedIn } from '../quotes'
 import { snip } from './audit'
 import * as channels from './channels'
-import { fileProblems } from './file-problems'
+import { copyHelps, fileProblems } from './file-problems'
 import { downloadable } from './lend'
 import {
   madeWithAi,
@@ -136,6 +136,28 @@ function together(found: string[]): string[] {
 export const problems = (inst: Instance, input: SaveInput, wordsOnly = false) =>
   together(found(inst, input, wordsOnly))
 
+/** Each file with the alt text written for this post, else its own, and the thread post it is on. */
+const filesOf = (inst: Instance, input: SaveInput) =>
+  mediaRows(inst, input.media ?? []).map((m) => {
+    const { alt, part = 0, skip } = input.media!.find((r) => r.id === m.id)!
+    return { ...m, alt: alt ?? m.alt, part, skip }
+  })
+
+/** What a channel gets: its platform, thread and files, and the files on each post of the thread. */
+function getsOn(
+  inst: Instance,
+  input: Pick<SaveInput, 'thread' | 'overrides'>,
+  media: ReturnType<typeof filesOf>,
+  id: string,
+) {
+  const p = platform(channels.row(inst, id).platform)
+  const { thread, files } = onChannel(id, input, media)
+  const each = filesPerPart(p.threads)
+    ? [undefined, ...thread].map((_, i) => files.filter((m) => m.part === i))
+    : [files]
+  return { p, thread, files, each }
+}
+
 /** The same, each channel by itself and its name marked. */
 function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
   const was = raw.id ? row(inst, raw.id) : undefined
@@ -144,20 +166,8 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
   const due = input.channels.filter((c) => !done.has(c))
   const out: string[] = []
   if (!input.channels.length) out.push('Pick at least one channel.')
-  // Each file with the alt text written for this post, else its own, and the thread post it is on.
-  const media = mediaRows(inst, input.media ?? []).map((m) => {
-    const { alt, part = 0, skip } = input.media!.find((r) => r.id === m.id)!
-    return { ...m, alt: alt ?? m.alt, part, skip }
-  })
-  /** What a channel gets: its platform, thread and files, and the files on each post of the thread. */
-  const gets = (id: string) => {
-    const p = platform(channels.row(inst, id).platform)
-    const { thread, files } = onChannel(id, input, media)
-    const each = filesPerPart(p.threads)
-      ? [undefined, ...thread].map((_, i) => files.filter((m) => m.part === i))
-      : [files]
-    return { p, thread, files, each }
-  }
+  const media = filesOf(inst, input)
+  const gets = (id: string) => getsOn(inst, input, media, id)
   if (media.length !== (input.media?.length ?? 0)) out.push(NOT_IN_LIBRARY)
   for (const m of media) {
     const gone = missingFile(inst, m)
@@ -380,4 +390,30 @@ export function toLeaveOut(inst: Instance, input: SaveInput): string[] {
   })
   // On every channel, something else is wrong.
   return out.length < due.length ? out : []
+}
+
+/** As much as a browser holds in memory. */
+const MOST = 500_000_000
+
+/**
+ * The videos some channels refuse as they are, but take as a smaller copy in H.264, which the
+ * composer can make: those channels, and the most bytes it may have.
+ */
+export function toCopy(inst: Instance, input: SaveInput) {
+  const done = outOn(inst, input.id)
+  const media = filesOf(inst, input)
+  const due = input.channels
+    .filter((id) => !done.has(id))
+    .map((id) => {
+      const { p, files } = getsOn(inst, input, media, id)
+      const as = shownAs({ story: !!input.story, carousel: input.carousel ?? false }, files)
+      const { media: takes } = channels.limitsOf(inst, channels.row(inst, id), as)
+      return { id, takes, refused: files.filter((m) => copyHelps(p, takes, m, as)) }
+    })
+  return media.flatMap(({ id }) => {
+    const on = due.filter((c) => c.refused.some((m) => m.id === id))
+    if (!on.length) return []
+    const most = Math.min(MOST, ...on.map((c) => c.takes.maxVideoBytes ?? MOST))
+    return { id, channels: on.map((c) => c.id), most }
+  })
 }
