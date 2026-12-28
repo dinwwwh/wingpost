@@ -533,11 +533,11 @@ export const pollPosts = (s: State) => (s.publishingSoon ? 2000 : 30_000)
 
 /** Post time: scheduled or published, else last edit (drafts). */
 export const postAt = (p: Post) => p.publishedAt ?? p.scheduledAt ?? p.updatedAt
-/** Posts by the day they sit on, each with its zoned date and time as `at`. */
+/** Posts by the day they sit on, each with its zoned date and time as `at`. '': no time yet. */
 export const postsByDay = <P extends Post>(ps: P[], tz: string) =>
   Map.groupBy(
     ps.map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
-    (p) => p.at.date,
+    (p) => (p.status === 'draft' && !p.scheduledAt ? '' : p.at.date),
   )
 /** What a post says, for a card or a row: its text, else the first channel's own version. */
 export const postText = (p: Post) => {

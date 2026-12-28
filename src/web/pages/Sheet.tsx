@@ -163,6 +163,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
               <li key={i}>
                 <span className="muted small">
                   {p.scheduledAt ? whenInText(p.scheduledAt, tz) : 'No time'}
+                  {p.scheduledAt && +p.scheduledAt < Date.now() && (
+                    <span className="sheet-past">In the past</span>
+                  )}
                 </span>
                 <span className="sheet-text grow">{p.text}</span>
                 {p.files.length > 0 && (

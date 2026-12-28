@@ -347,7 +347,10 @@ describe('the calendar and the queue', () => {
     await page.goto(s.base + 'queue?filter=draft')
     // Who wrote each, as it was not this device: an AI agent goes by its token's name.
     await see(page.locator('.qrow', { hasText: 'Written first' }), 'Written by API')
-    await see(page.locator('.qrow', { hasText: 'Written first' }), 'No time')
+    // Not under today: it is planned for no day.
+    const untimed = page.locator('.qg', { has: page.getByRole('heading', { name: 'No time yet' }) })
+    await see(untimed, 'Written first')
+    expect(await untimed.innerText()).not.toContain('Has its own time')
     // What the first words do not show.
     await see(page.locator('.qrow', { hasText: 'Written first' }), 'Thread of 2')
     // A post of the thread with a photo only is one too.
@@ -448,6 +451,10 @@ describe('the calendar and the queue', () => {
     await see(found.nth(0), /Mar 4.*2:30 PM/)
     await see(found.nth(1), 'No time')
     await see(found.nth(2), /Mar 5.*9:00 AM/)
+    // A year mistyped is told before the posts are added.
+    await rows.fill('Late already\t2020-03-04 14:30\nIn time\t2031-03-04 14:30')
+    await see(found.nth(0), 'In the past')
+    expect(await found.nth(1).innerText()).not.toContain('In the past')
     // Lines of text alone are a post each, commas and all.
     await rows.fill('Hello, you\nBye, you')
     await until(async () => (await found.count()) === 2)
@@ -1585,7 +1592,7 @@ describe('the calendar and queue over time', () => {
     expect(
       await read(['Dec 29', 'Jan 5', '5-Jan', '1/5 10:00', '5-Jan-28', '1/5/28', 'Nov 3rd, 2 PM']),
     ).toEqual([
-      'yesterday, 9:00 AM',
+      'yesterday, 9:00 AM\nIn the past',
       'Tue, Jan 5, 2027, 9:00 AM',
       'Tue, Jan 5, 2027, 9:00 AM',
       'Tue, Jan 5, 2027, 10:00 AM',

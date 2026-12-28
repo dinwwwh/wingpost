@@ -2860,6 +2860,10 @@ textarea.input.sheet-in {
 .sheet-rows .small {
   flex: 0 0 130px;
 }
+.sheet-past {
+  display: block;
+  color: var(--danger);
+}
 .sheet-to {
   display: flex;
   flex: none;

@@ -441,7 +441,7 @@ export function Queue() {
           <div className="qg-head">
             <div className="row">
               <span className="qg-label" role="heading" aria-level={3}>
-                {dayLabel(date, tz)}
+                {date ? dayLabel(date, tz) : 'No time yet'}
               </span>
               {/* Today, Tomorrow and Yesterday also show the date. */}
               {[addDays(t, -1), t, addDays(t, 1)].includes(date) && (
@@ -457,9 +457,7 @@ export function Queue() {
               {list.map((p) => (
                 <div key={p.id} className="qline">
                   <button type="button" className="qrow" onClick={() => compose({ id: p.id })}>
-                    <span className="qr-time">
-                      {p.status === 'draft' && !p.scheduledAt ? 'No time' : clock(p.at.time)}
-                    </span>
+                    {date && <span className="qr-time">{clock(p.at.time)}</span>}
                     <span className="qr-body">
                       <span className="qr-text">{postText(p)}</span>
                       <span className="qr-meta">
