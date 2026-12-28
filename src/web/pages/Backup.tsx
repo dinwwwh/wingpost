@@ -340,6 +340,22 @@ export function Backup() {
               state.updates?.checks &&
               'It asks GitHub once a day for a newer one, and says nothing about you.'}
           </p>
+          <p>
+            It is free software under the AGPL 3.0:{' '}
+            <a
+              className="link"
+              href={`${BRAND.site}/tree/v${state.version}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              its source
+            </a>{' '}
+            and{' '}
+            <a className="link" href={url('licences.txt')} target="_blank" rel="noreferrer">
+              the licences of what it is built with
+            </a>
+            .
+          </p>
         </div>
         <div className="card-b">
           <CmdLine cmd="docker compose pull; docker compose up -d" />

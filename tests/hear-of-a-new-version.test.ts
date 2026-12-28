@@ -12,6 +12,25 @@ const toNtfy = () =>
 const asked = () => up.find((x) => x.host === 'api.github.com').length
 
 describe('hearing of a new version', () => {
+  test('Settings links to the source of the one you run, and to the licences of what it is built with', async () => {
+    await (await signIn(s, 'full', 'Laptop')).ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}settings/backup`)
+    const source = page.getByRole('link', { name: 'its source' })
+    expect(await source.getAttribute('href')).toBe(
+      `https://github.com/dinwwwh/wingpost/tree/v${version}`,
+    )
+    const list = await page.getByRole('link', { name: /^the licences/ }).getAttribute('href')
+    const answer = await fetch(list!)
+    expect(answer.headers.get('content-type')).toStartWith('text/plain')
+    const text = await answer.text()
+    for (const [name, licence] of Object.entries({ 'react': 'MIT', 'pdfjs-dist': 'Apache-2.0' }))
+      expect(text).toMatch(new RegExp(`^${name} [\\d.]+ \\(${licence}\\)$`, 'm'))
+    expect(text).toContain('SIL OPEN FONT LICENSE')
+    await page.close()
+  })
+
   test('Settings says which one is out and how to get it, and a message comes once', async () => {
     const c = await signIn(s, 'full', 'Laptop')
     await c.ok('settings.finishSetup')

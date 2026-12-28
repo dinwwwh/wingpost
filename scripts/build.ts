@@ -11,6 +11,7 @@ import { BRAND } from '../src/brand'
 import {
   buildWeb,
   fontFiles,
+  licences,
   pdfFiles,
   PUBLIC_DIR,
   WEB_ASSETS,
@@ -28,6 +29,7 @@ mkdirSync(webOut, { recursive: true })
 await buildWeb(webOut)
 for (const [path, file] of [...fontFiles(), ...pdfFiles()])
   await Bun.write(join(webOut, path), file)
+await Bun.write(join(webOut, 'licences.txt'), licences())
 const htmlPath = join(webOut, 'index.html')
 writeFileSync(htmlPath, withPwaHead(await Bun.file(htmlPath).text()))
 const version = `${BRAND.version}-${Date.now().toString(36)}`

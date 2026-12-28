@@ -363,6 +363,7 @@ describe('the Inbox page', () => {
     await see(page.locator('.toast'), 'All marked as read')
     expect(left.map((t) => t.snippet)).toEqual(['Busy comment 5'])
     await page.reload()
+    await page.getByRole('button', { name: /^Open/ }).click()
     await see(page.locator('.th').first(), 'Busy comment 5')
     expect((await c.ok<any[]>('audit.list', {}))[0].summary).toBe(
       'Marked every conversation as read',

@@ -55,6 +55,7 @@ jobs:
           docker buildx build --platform "linux/${{ matrix.arch }}" --provenance=false \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.version=${GITHUB_REF_NAME#v}" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
             --output "type=image,name=$image,push-by-digest=true,name-canonical=true,push=true" \
             --metadata-file meta.json .
           mkdir -p digests && jq -r '."containerimage.digest"' meta.json > "digests/${{ matrix.arch }}"
