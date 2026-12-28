@@ -2,7 +2,7 @@
 // address the browser ended at.
 import { expect, test } from 'bun:test'
 
-import { browser, gone, login, openBrowser, s, see, shot } from './browser'
+import { alsoAt, browser, gone, login, openBrowser, s, see, shot } from './browser'
 import { signIn } from './harness'
 
 openBrowser()
@@ -72,13 +72,8 @@ test('opened at an https address later, Wingpost offers it as the public URL', a
   await c.ok('settings.savePublicUrl', { url: s.base })
   await c.ok('channels.add', { platform: 'facebook' })
   const page = await browser.newPage()
-  // The https address, as a tunnel gives one: it leads to the same server.
   const https = 'https://post.example.com/'
-  await page.route(`${https}**`, async (route) => {
-    const url = route.request().url().replace(https, s.base)
-    const headers = { ...route.request().headers(), 'sec-fetch-site': 'same-origin' }
-    await route.fulfill({ response: await route.fetch({ url, headers }) })
-  })
+  await alsoAt(page, https)
   await login(page, 'full', 'Laptop', https)
   await page.goto(`${https}settings/channels?ch=facebook`)
   await page.getByRole('button', { name: 'Change it first' }).click()

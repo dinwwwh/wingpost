@@ -5,7 +5,7 @@ import * as React from 'react'
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
 import { useApp, useRoute } from '../ctx'
-import { api, type Channel, httpsHere, orpc, plural, showDetail, whenInText } from '../lib'
+import { api, betterUrl, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
   ConfirmButton,
@@ -435,7 +435,7 @@ function Detail({
               {c.pastesBack && (
                 <p className="muted small">
                   {c.platformName} takes only https addresses, and{' '}
-                  {httpsHere(state.baseUrl) ? (
+                  {betterUrl(state.baseUrl)?.startsWith('https:') ? (
                     <>
                       your public URL is not one, though you opened this page at one.{' '}
                       <button type="button" className="link" onClick={() => go('settings/general')}>
