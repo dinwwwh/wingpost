@@ -149,6 +149,7 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
                 <li key={p.id}>
                   <a
                     className="ig-cell"
+                    role={p.url ? undefined : 'img'}
                     href={p.url}
                     target="_blank"
                     rel="noreferrer"

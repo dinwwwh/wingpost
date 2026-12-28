@@ -123,6 +123,7 @@ test('the grid shows the posts to come above those that are out, and two can tra
       .locator('img')
       .evaluateAll((all) => all.length === 2 && all.every((x: any) => x.naturalWidth)),
   )
+  await see(page.getByRole('img', { name: 'On Instagram since' }))
   expect(await page.getByText('Only posts made in Wingpost').count()).toBe(0)
   await shot(page, 'grid-older')
   // Their pictures are for people who are signed in.
