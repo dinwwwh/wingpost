@@ -447,12 +447,6 @@ function Detail({
                   )}
                 </p>
               )}
-              {c.callbackNote && (
-                <p className="ed-warn">
-                  <Icon n="warn" />
-                  {c.callbackNote}
-                </p>
-              )}
             </div>
           )}
           <div className="cd-acts">

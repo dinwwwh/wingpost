@@ -45,6 +45,12 @@ const routes: HttpRoute[] = [
     const pid = m[1]
     if (!PLATFORMS.some((p) => p.id === pid)) return deny(404, 'Unknown platform')
     const params = new URL(req.url).searchParams
+    // Come back under another name of this server (X takes 127.0.0.1, not localhost): the browser is
+    // signed in at the public URL.
+    if (!actor && !params.has('passed')) {
+      params.set('passed', '1')
+      return Response.redirect(inst.url(`${path}?${params}`), 302)
+    }
     const ch = channels.oauthChannel(inst, params)
     const back = (q: string) =>
       Response.redirect(
