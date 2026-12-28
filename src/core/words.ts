@@ -24,7 +24,7 @@ export function hasWords(text: string, q: string) {
 }
 
 /** In the order of the alphabet, "Client 2" before "Client 10". */
-export const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
+export const byName = new Intl.Collator(undefined, { numeric: true }).compare
 
 /** "X, Bluesky, and Threads". */
 export const andList = (words: Iterable<string>) => new Intl.ListFormat('en').format(words)

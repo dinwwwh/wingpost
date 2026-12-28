@@ -24,7 +24,8 @@ export function SavedTexts({
   // Escape closes these, not the whole composer around them.
   const escape = React.useEffectEvent((e: KeyboardEvent) => {
     const dialog = (e.target as Element).closest?.('[role=dialog]')
-    if (e.key !== 'Escape' || (dialog && !dialog.contains(panel.current))) return
+    // One that ends the choice of a Chinese or Japanese word is not for these.
+    if (e.key !== 'Escape' || e.isComposing || (dialog && !dialog.contains(panel.current))) return
     e.preventDefault()
     e.stopPropagation()
     into()?.focus()

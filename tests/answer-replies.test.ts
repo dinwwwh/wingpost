@@ -267,6 +267,56 @@ describe('the Inbox page', () => {
     await page.close()
   })
 
+  test('answering from the middle of the list, each stays in its place and the next one down opens', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Ask us', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const db = serverDb(s)
+    const add = db.prepare(
+      `INSERT INTO inbox (id, channel_id, remote_id, thread_key, post_id, post_text, author_name, text, reply_ref, created_at)
+       VALUES (?1, 'x', ?1, 'x:' || ?1, ?2, 'Ask us', ?1, 'Is it ' || ?1 || '?', '"1"', ?3)`,
+    )
+    for (let i = 1; i <= 12; i++) add.run(`Asker ${i}`, p.id, Date.now() - i * 60_000)
+    try {
+      const page = track(await browser.newPage({ viewport: { width: 1280, height: 700 } }))
+      await login(page, 'write', 'From the middle')
+      await page.goto(`${s.base}inbox?about=${p.id}`)
+      const row = (n: number) =>
+        page.locator('.th', { has: page.getByText(`Asker ${n}`, { exact: true }) })
+      const place = async (n: number) => Math.round((await row(n).boundingBox())!.y)
+      const opened = page.locator('.ib-pane .bubble').first()
+      const done = page.locator('.ib-head').getByRole('button', { name: 'Done' })
+      await row(8).click()
+      await see(opened, 'Is it Asker 8?')
+      const was = await place(8)
+      await page.locator('#reply-in').fill('It is.')
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await see(row(8), 'You: It is.')
+      expect(await place(8)).toBe(was)
+      await done.click()
+      await see(opened, 'Is it Asker 9?')
+      await until(async () => (await place(9)) === was)
+      // The last one: the one above it.
+      await row(12).click()
+      await see(opened, 'Is it Asker 12?')
+      await done.click()
+      await see(opened, 'Is it Asker 11?')
+      // Read, it leaves the unread ones: its neighbour still opens next.
+      await page.getByRole('button', { name: /^Unread/ }).click()
+      await row(4).click()
+      await see(opened, 'Is it Asker 4?')
+      await gone(row(4))
+      await done.click()
+      await see(opened, 'Is it Asker 5?')
+      await page.close()
+    } finally {
+      db.run(`DELETE FROM inbox WHERE author_name LIKE 'Asker %' OR thread_key LIKE 'x:Asker %'`)
+      db.close()
+    }
+  })
+
   test('many unread conversations can be marked as read at once, and one that came in meanwhile stays unread', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
