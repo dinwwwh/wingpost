@@ -328,3 +328,7 @@ Only end-to-end tests: each test starts the real server (or binary) on a temp fo
 - `src/web`: React + TanStack Query + UI SDK. Styles come from the design canvas (`styles.css`, copied verbatim) plus `app.css`.
 
 Multi-tenant editions swap only the `AuthProvider` (see `tests/multi-tenant-server.ts`, which runs two isolated tenants in one process).
+
+## Licence
+
+Copyright (C) 2026 dinwwwh. Wingpost is free software under the [GNU Affero General Public License 3.0](LICENSE): run it, change it and share it, also at work. If you let others use a version you changed, give them its source too. Settings › Backup links to the source of the version you run, and to the licences of what it is built with.

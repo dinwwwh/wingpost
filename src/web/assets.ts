@@ -1,9 +1,10 @@
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import type { BunFile } from 'bun'
 import { version } from 'pdfjs-dist/package.json'
 
+import { dependencies } from '../../package.json'
 import type { WebAssets } from '../core/server'
 
 const NAMING = {
@@ -59,6 +60,29 @@ export function pdfFiles(): Map<string, BunFile> {
   )
 }
 
+/** The licences of all that Wingpost is built with, which ask to come along with every copy. */
+export function licences(): Blob {
+  const modules = join(import.meta.dir, '../../node_modules')
+  const names = new Set(Object.keys(dependencies))
+  const texts = [
+    'Wingpost is built with the software below. It runs on Bun, whose licences are at https://bun.com/docs/project/license, and the Docker image holds the GNU C Library from Debian (LGPL-2.1-or-later).',
+  ]
+  // Grows while it is read: what each one needs is added at the end.
+  for (const name of names) {
+    const dir = join(modules, name)
+    if (!existsSync(dir)) continue
+    const p = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    for (const d of Object.keys(p.dependencies ?? {})) names.add(d)
+    const own = readdirSync(dir).filter((f) => /^(licen[sc]e|copying|notice)/i.test(f))
+    texts.push(
+      [`${name} ${p.version} (${p.license})`, ...own.map((f) => readFileSync(join(dir, f), 'utf8'))]
+        .map((t) => t.trim())
+        .join('\n\n'),
+    )
+  }
+  return new Blob([texts.join(`\n\n${'-'.repeat(72)}\n\n`)], { type: 'text/plain;charset=utf-8' })
+}
+
 /** Where the build script writes the web app; the binary embeds it under this same path. */
 export const WEB_ASSETS = 'dist/web'
 
@@ -97,6 +121,7 @@ export async function loadWebAssets(): Promise<WebAssets> {
     if (o.path.endsWith('.html')) indexHtml = withPwaHead(await o.text())
     else files.set(rel, new Blob([await o.arrayBuffer()], { type: o.type.split(';')[0] }))
   }
+  files.set('licences.txt', licences())
   files.set('sw.js', await serviceWorker(`dev-${Date.now()}`))
   return { indexHtml, files }
 }
