@@ -354,6 +354,22 @@ export const afterStep = (f: () => void) => {
 }
 
 /**
+ * A page loaded again shows no dialog, so the steps of those that were open go before it is drawn:
+ * it finds what was picked on it, and Back leaves it.
+ */
+export async function dropOldSteps() {
+  while (history.state?.dialog || history.state?.over) {
+    const gone = new Promise((res) => {
+      addEventListener('popstate', () => res(true), { once: true })
+      // Nothing is under it: a browser that opened its last page again without its history.
+      setTimeout(res, 500)
+    })
+    history.back()
+    if (!(await gone)) return
+  }
+}
+
+/**
  * As `useState`, for what is picked on a page: kept with the page's step in history, so Back from
  * another page, or a reload, finds the page as it was left.
  */
