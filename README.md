@@ -4,7 +4,7 @@ Self-hosted social media scheduler. One Docker image, one data folder. Write a p
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
-[Run it](#run-it) · [What works where](#what-works-where) · [What else it does](#what-else-it-does) · [When something goes wrong](#when-something-goes-wrong)
+[Run it](#run-it) · [What works where](#what-works-where) · [What else it does](#what-else-it-does) · [On your server](#on-your-server) · [Back up](#back-up) · [Upgrade](#upgrade)
 
 <table>
 <tr>
@@ -46,6 +46,19 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </table>
 
 Screenshots come from the real app with demo data: `bun run screenshots`.
+
+## Run it
+
+You need Docker. Start Wingpost, then get a code to sign in with:
+
+```sh
+docker run -d --name wingpost --restart unless-stopped --stop-timeout 60 -p 8080:8080 -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0
+docker exec -it wingpost wingpost access-code --scope full
+```
+
+Open http://localhost:8080 (or your server's address) and enter the code. Wingpost asks you to confirm its address, then to add your first channel.
+
+Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [More about running it](#on-your-server): signing in, https, what the image holds.
 
 ## What works where
 
@@ -140,32 +153,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Nothing goes out twice on a guess. When a platform never answers, Wingpost looks for the post there. Where it cannot tell, it asks you.
 - If the server was off, posts up to a day late go out when it is back. Later ones wait for you, and reposts that late are left out.
 
-## Light by design
-
-One file, one data folder, no database server, no Redis. The `--aot` build is the one to run, alone or in the Docker image. Measured on Linux x64 (4 vCPU) with an empty data folder; load is 2,000 requests, 20 at a time, for the app, its assets and the post and channel lists:
-
-|                   | `--aot` | `--no-aot` |
-| ----------------- | ------- | ---------- |
-| Binary            | 78 MB   | 159 MB     |
-| Cold start        | ~50 ms  | ~170 ms    |
-| Memory, idle      | 48 MB   | 69 MB      |
-| Memory, peak load | 55 MB   | 136 MB     |
-
-Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/proc`). A server with 256 MB of memory and half a CPU is enough, also for 48-megapixel photos and encrypted backups.
-
-## Run it
-
-You need Docker. Start Wingpost, then get a code to sign in with:
-
-```sh
-docker run -d --name wingpost --restart unless-stopped --stop-timeout 60 -p 8080:8080 -v wingpost:/data \
-  ghcr.io/dinwwwh/wingpost:0.1.0
-docker exec -it wingpost wingpost access-code --scope full
-```
-
-Open http://localhost:8080 (or your server's address) and enter the code. Wingpost asks you to confirm its address, then to add your first channel.
-
-Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`.
+## On your server
 
 - The image is `ghcr.io/dinwwwh/wingpost`, on GitHub's registry, not Docker Hub. While it is private, run `docker login ghcr.io` first.
 - In `docker exec … wingpost wingpost …`, the first `wingpost` is the container and the second is the command in it. `docker exec -it wingpost wingpost help` lists the others.
@@ -176,7 +164,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`.
 
 ### Signing in
 
-There are no passwords. A code works once, for 10 minutes, and signs in one browser with the access you pick. The command above makes one; so does a device signed in with Full access, in Settings › Access, with a QR code to scan with your phone:
+There are no passwords. A code works once, for 10 minutes, and signs in one browser with the access you pick. `docker exec -it wingpost wingpost access-code --scope full` makes one; so does a device signed in with Full access, in Settings › Access, with a QR code to scan with your phone:
 
 | Access  | Can                                                        |
 | ------- | ---------------------------------------------------------- |
@@ -291,6 +279,19 @@ Secrets are write-only: once saved, keys, tokens and passwords can be replaced b
 
 The activity log (Settings › Activity) records who did what in plain words and keeps 90 days.
 
+## Light by design
+
+One file, one data folder, no database server, no Redis. The `--aot` build is the one to run, alone or in the Docker image. Measured on Linux x64 (4 vCPU) with an empty data folder; load is 2,000 requests, 20 at a time, for the app, its assets and the post and channel lists:
+
+|                   | `--aot` | `--no-aot` |
+| ----------------- | ------- | ---------- |
+| Binary            | 78 MB   | 159 MB     |
+| Cold start        | ~50 ms  | ~170 ms    |
+| Memory, idle      | 48 MB   | 69 MB      |
+| Memory, peak load | 55 MB   | 136 MB     |
+
+Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/proc`). A server with 256 MB of memory and half a CPU is enough, also for 48-megapixel photos and encrypted backups.
+
 ## Develop
 
 ```sh
@@ -305,7 +306,7 @@ bun run test:bin     # the same tests against the compiled binary
 
 CI (`.github/workflows/ci.yml`) runs lint, type check, the format check and the e2e suite on every PR and push to `main`, then builds the `--aot` binary, runs the suite against it and checks that the Docker image starts. To release, bump `version` in `package.json` and the image tag in `compose.yaml` and this README (a test checks they match), then publish a GitHub release tagged `v<version>`.
 
-Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram, Discord, Zernio and push services are mocked (`tests/upstream.ts`).
+Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only services outside Wingpost, such as the platforms, are mocked (`tests/upstream.ts`).
 
 ## Layout
 
