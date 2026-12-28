@@ -5,7 +5,7 @@ import * as React from 'react'
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
 import { useApp, useRoute } from '../ctx'
-import { api, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
+import { api, type Channel, httpsHere, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
   ConfirmButton,
@@ -256,7 +256,8 @@ function Detail({
   onToggle: (v: boolean) => Promise<unknown>
   box: React.Ref<HTMLDivElement>
 }) {
-  const { canFull, canWrite, tz } = useApp()
+  const { canFull, canWrite, state, tz } = useApp()
+  const { go } = useRoute()
   const title = React.useRef<HTMLHeadingElement>(null)
   // The fields as opened or last saved here: only what was changed since is sent, so a change
   // made on another device meanwhile stays.
@@ -433,8 +434,17 @@ function Detail({
               </div>
               {c.pastesBack && (
                 <p className="muted small">
-                  {c.platformName} takes only https addresses, and this server has none. This one
-                  leads nowhere, which is fine: Connect shows you what to do.
+                  {c.platformName} takes only https addresses, and{' '}
+                  {httpsHere(state.baseUrl) ? (
+                    <>
+                      your public URL is not one, though you opened this page at one.{' '}
+                      <button type="button" className="link" onClick={() => go('settings/general')}>
+                        Change it first
+                      </button>
+                    </>
+                  ) : (
+                    'this server has none. This one leads nowhere, which is fine: Connect shows you what to do.'
+                  )}
                 </p>
               )}
               {c.callbackNote && (
