@@ -126,6 +126,16 @@ async function showMoment(v: HTMLVideoElement, at: number) {
   await shown
 }
 
+/**
+ * How many seconds a video has, asked at each `durationchange`: 0 until it is known. A
+ * recording (WebM) may not say, so its end is looked for.
+ */
+export function lengthOf(v: HTMLVideoElement) {
+  if (v.duration === Infinity) v.currentTime = 1e9
+  else if (v.duration && v.currentTime >= v.duration) v.currentTime = 0
+  return Number.isFinite(v.duration) ? v.duration : 0
+}
+
 const frameOf = (v: HTMLVideoElement) => jpegOf(v, v.videoWidth, v.videoHeight, 1080)
 
 /** Saves the cover of a video: what it shows `at` a moment, or a photo. */
@@ -187,7 +197,7 @@ export function PickCover({
   React.useEffect(() => {
     const v = video.current
     if (!v) return
-    const read = () => Number.isFinite(v.duration) && setLength(v.duration)
+    const read = () => setLength((known) => lengthOf(v) || known)
     read()
     v.addEventListener('durationchange', read)
     return () => v.removeEventListener('durationchange', read)
