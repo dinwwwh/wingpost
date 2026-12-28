@@ -233,9 +233,10 @@ export async function soundAsVideo(
     const unread = new Error(
       `This browser cannot turn ${f.name} into a video. Save it as M4A (AAC) first, or open Wingpost in Safari or Chrome on a Mac or Windows PC.`,
     )
-    if (!track || !(asIs || (await mb.canEncodeAudio('aac')))) throw unread
-    // To draw it, a little of the sound is enough.
-    const sound = await new OfflineAudioContext(1, 1, asIs ? 8000 : 48000)
+    if (!track || !(asIs || ((await track.canDecode()) && (await mb.canEncodeAudio('aac')))))
+      throw unread
+    // To draw it, a little of the sound is enough: an hour whole would not fit on a phone.
+    const sound = await new OfflineAudioContext(1, 1, 8000)
       .decodeAudioData(await f.arrayBuffer())
       .catch(() => {
         throw unread
@@ -287,7 +288,8 @@ export async function soundAsVideo(
       const audio = new mb.AudioBufferSource({ codec: 'aac', bitrate: 128_000 })
       output.addAudioTrack(audio)
       await output.start()
-      await audio.add(sound)
+      for await (const { buffer } of new mb.AudioBufferSink(track).buffers())
+        await audio.add(buffer)
     }
     const frames = Math.max(1, Math.floor(sound.duration * FPS))
     for (let i = 0; i < frames; i++) {

@@ -37,7 +37,7 @@ export function SharePreview({ post }: { post: { id: string; sharedAt: Date | nu
       </button>
     )
   return (
-    <div className="share">
+    <div className="share-link">
       <input
         className="input mono"
         readOnly
