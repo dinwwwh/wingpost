@@ -1247,15 +1247,18 @@ function Editor({
                             aria-disabled={i === 0 || uploading}
                             onClick={() => {
                               if (!i || uploading) return
-                              setThread(thread.with(i, thread[i - 1]).with(i - 1, t))
                               // Its files go along.
                               const to = { [part]: part - 1, [part - 1]: part }
-                              setMedia(
-                                media
-                                  .map((m) => ({ ...m, part: to[m.part ?? 0] ?? m.part }))
-                                  .toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0)),
-                              )
-                              setLibFor(null)
+                              // Moved first: the focus brings its new place into view.
+                              flushSync(() => {
+                                setThread(thread.with(i, thread[i - 1]).with(i - 1, t))
+                                setMedia(
+                                  media
+                                    .map((m) => ({ ...m, part: to[m.part ?? 0] ?? m.part }))
+                                    .toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0)),
+                                )
+                                setLibFor(null)
+                              })
                               document.getElementById(`up-${i - 1}`)?.focus()
                             }}
                           >
