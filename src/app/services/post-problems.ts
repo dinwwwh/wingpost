@@ -394,11 +394,14 @@ export function toLeaveOut(inst: Instance, input: SaveInput): string[] {
 
 /** As much as a browser holds in memory. */
 const MOST = 500_000_000
+/** The most files a story has on Instagram and Facebook. */
+const STORY_FILES = 10
 
 /**
  * The videos and GIFs some channels refuse as they are, but take as a copy the composer can make:
  * those channels, the most bytes it may have, and the most `seconds` for those it is too long for.
- * `still`: those that take a GIF, but show it still.
+ * `still`: those that take a GIF, but show it still. `parts`: how many short enough ones it makes, for a
+ * story, which shows its files one after another.
  */
 export function toCopy(inst: Instance, input: SaveInput) {
   const done = outOn(inst, input.id)
@@ -413,15 +416,24 @@ export function toCopy(inst: Instance, input: SaveInput) {
         // A GIF beside photos would be a video beside photos.
         if (m.kind === 'image' && files.length > 1 && !takes.mixed) return []
         const copy = copyHelps(p, takes, m, as)
-        return copy ? [{ id, of: m.id, most: takes.maxVideoBytes ?? MOST, ...copy }] : []
+        const most = takes.maxVideoBytes ?? MOST
+        return copy ? [{ id, of: m.id, length: m.seconds ?? 0, most, ...copy }] : []
       })
     })
   // The person picks what stays of one that is too long, so those are asked about by themselves.
-  return [...Map.groupBy(due, (c) => `${c.of} ${!!c.seconds}`).values()].map((on) => ({
-    id: on[0].of,
-    channels: on.map((c) => c.id),
-    most: Math.min(MOST, ...on.map((c) => c.most)),
-    still: on.filter((c) => c.still).map((c) => c.id),
-    seconds: on[0].seconds && Math.min(...on.map((c) => c.seconds!)),
-  }))
+  return [...Map.groupBy(due, (c) => `${c.of} ${!!c.seconds}`).values()].map((on) => {
+    const seconds = on[0].seconds && Math.min(...on.map((c) => c.seconds!))
+    // A cut ends a moment later than asked.
+    const { length } = on[0]
+    const parts = seconds && input.story ? Math.ceil(length / (seconds - 0.1)) : 0
+    return {
+      id: on[0].of,
+      channels: on.map((c) => c.id),
+      most: Math.min(MOST, ...on.map((c) => c.most)),
+      still: on.filter((c) => c.still).map((c) => c.id),
+      seconds,
+      length,
+      parts: media.length - 1 + parts > STORY_FILES ? 0 : parts,
+    }
+  })
 }

@@ -92,6 +92,23 @@ describe('in the composer', () => {
     await page.close()
   })
 
+  test('a video too long for a story is split into parts that go out one after another', async () => {
+    const { id } = await upload(c, film('minute-film.mp4'), 'walk.mp4')
+    const { p, page, dialog } = await draft(['facebook'], id, { story: true })
+    await see(dialog, 'walk.mp4 is 1:04 long; Facebook takes videos up to 1:00.')
+    const split = dialog.getByRole('button', { name: 'Split walk.mp4 into 2 parts' })
+    await split.scrollIntoViewIfNeeded()
+    await shot(page, 'split-video')
+    await split.click()
+    await gone(dialog.getByText('Facebook takes videos up to'))
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    const { media } = await c.ok('posts.get', { id: p.id })
+    expect(media.map((m: any) => m.name)).toEqual(['walk part 1.mp4', 'walk part 2.mp4'])
+    for (const m of media) expect((await inLibrary(m.id)).seconds).toBeCloseTo(32, 0)
+    await page.close()
+  })
+
   test('both ends are cut off, and the subtitles still match', async () => {
     const { id } = await upload(c, film('film.mp4'), 'launch.mp4')
     const text = `1
