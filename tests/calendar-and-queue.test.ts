@@ -1072,7 +1072,7 @@ describe('the calendar and the queue', () => {
       }),
     )
     // Tab reaches it without stopping at every empty hour of the week.
-    await page.getByRole('button', { name: 'Today' }).focus()
+    await page.getByRole('button', { name: 'Today', exact: true }).focus()
     let tabs = 0
     while (tabs < 40) {
       await page.keyboard.press('Tab')

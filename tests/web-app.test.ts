@@ -205,7 +205,7 @@ describe('the web app', () => {
       .getByRole('button', { name: 'Next week' })
       .click()
       .catch(() => {})
-    await page.getByRole('button', { name: 'Today' }).click()
+    await page.getByRole('button', { name: 'Today', exact: true }).click()
 
     // Queue lists it; open and save as draft.
     await page.getByRole('button', { name: /^Queue/ }).click()

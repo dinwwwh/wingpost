@@ -220,7 +220,7 @@ describe('a reel that stays off the grid', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'write', 'Tablet')
     await page.goto(s.base)
-    await page.getByRole('button', { name: 'Grid' }).click()
+    await page.getByRole('button', { name: 'Grid', exact: true }).click()
     const cell = (text: string) => page.getByRole('button', { name: text })
     await see(cell('On my grid'))
     await cell('Off my grid').click()

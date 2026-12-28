@@ -110,17 +110,14 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
-- Download every post's numbers for a spreadsheet.
 - At the end of each week, a notification says how your posts did.
 - Open an Instagram story that went out to see its views, shares and replies. They are kept when Instagram drops them after a day.
 
 **For one platform or a few**
 
-- Instagram: collaborators, tagged people, trial reels, reels kept off your grid, and songs.
+- Instagram: collaborators, tagged people, trial reels, reels kept off your grid, songs, the text of a story shown on it, and comments turned off.
 - X, Threads and Bluesky: who can reply.
-- Instagram: the text of a story shown on it.
 - Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
-- Instagram: comments turned off.
 - Threads: a topic.
 - Facebook: a short text on a coloured background.
 - YouTube, Mastodon, Pixelfed and LinkedIn: who can see it, such as only your followers.
@@ -197,7 +194,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 
 - **Facebook, Instagram and Threads** sign in only over https (`localhost` aside).
 - **Instagram and Threads** download your photos and videos from Wingpost, so it must be reachable from the internet. Wingpost refuses such a post when its address is clearly private, but it cannot see a firewall.
-- **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Discord or Slack in Settings › General. Both also say once a week how your posts did, and can tell you of each published post, with its links.
+- **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Discord or Slack in Settings › General. There you also pick what each tells you: only what goes wrong, replies and how your week went too, or also each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
 - **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/assets/` and `/api/rpc/posts/shared`, and for your calendar app, `/calendar/`.
