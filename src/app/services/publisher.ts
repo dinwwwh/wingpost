@@ -336,17 +336,11 @@ export function putBackPublishing(inst: Instance) {
   inst.db.update(posts).set({ status: 'scheduled' }).where(eq(posts.status, 'publishing')).run()
 }
 
-/** Names of the channels a post failed on. */
-export function failedOn(inst: Instance, postId: string): string[] {
-  const rows = inst.db
-    .select({ id: postTargets.channelId })
-    .from(postTargets)
-    .where(and(eq(postTargets.postId, postId), eq(postTargets.status, 'failed')))
-    .all()
-  return channels.namesOf(
-    inst,
-    rows.map((r) => r.id),
-  )
+/** What to say of a post that failed: its words, and the channels it failed on. */
+export function failedOn(inst: Instance, postId: string) {
+  const p = getPost(inst, postId)
+  const failed = p.targets.filter((t) => t.status === 'failed').map((t) => t.channelId)
+  return { post: called(inst, p), names: channels.namesOf(inst, failed) }
 }
 
 /**

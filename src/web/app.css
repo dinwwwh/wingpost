@@ -2784,6 +2784,18 @@ button.mday-more:hover {
 .ask-bar .grow {
   flex: 1 1 240px;
 }
+/* What needs a look: close together, so the posts under them stay in sight. */
+.needs-look {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.needs-look:empty {
+  display: none;
+}
+.needs-look > * {
+  margin-bottom: 0;
+}
 .qheld {
   flex-wrap: wrap;
 }

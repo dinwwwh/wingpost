@@ -97,7 +97,7 @@ export async function lookAgain(inst: Instance, { postId, since, n }: Look) {
   await notify(inst, {
     title: none.length ? 'A post never went out' : 'A post is out after all',
     body: [
-      ...(found.length ? [`${called(inst, post)} is on ${andList(found.map(name))}.`] : []),
+      called(inst, post) + (found.length ? ` is on ${andList(found.map(name))}.` : ':'),
       ...never.values(),
     ].join(' '),
     url: inst.url(`?post=${postId}`),

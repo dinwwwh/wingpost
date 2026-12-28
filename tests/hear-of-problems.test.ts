@@ -66,7 +66,10 @@ describe('problems sent to a chat', () => {
       const x = sentTo('/my-secret-topic')
       return x.length > 1 && x
     })
-    expect(words(got[1])).toStartWith('A post failed\n')
+    // It says which post.
+    expect(words(got[1])).toStartWith(
+      'A post failed\n“Fresh bread, càng sớm càng tốt”: Bluesky post failed',
+    )
     expect(words(got[1])).toEndWith(`${s.base}?post=${id}`)
 
     // Set or not, and since when: nothing else is told, to anyone.
@@ -300,6 +303,9 @@ test('a changed Facebook password: the Calendar names every account it signed ou
     'Facebook (@mypage), Facebook (@sidepage), and Instagram signed Wingpost out. Posts there will fail until you reconnect them.',
   )
   await shot(page, 'signed-out')
+  // Close under the one on failed posts, so the day's posts stay in sight.
+  const failed = (await page.locator('.fail-bar', { hasText: 'failed to publish' }).boundingBox())!
+  expect((await bar.boundingBox())!.y - failed.y - failed.height).toBeLessThan(12)
   // Signing in once is enough for both Pages.
   await signInOn(c, 'facebook')
   await page.reload()

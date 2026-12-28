@@ -124,7 +124,7 @@ export function OfflineBar() {
 }
 
 /** `review` replaces going to the Queue's Failed tab, for the Queue itself. */
-export function FailBar({ review }: { review?: () => void }) {
+function FailBar({ review }: { review?: () => void }) {
   const { state, show, setShow, canWrite } = useApp()
   const { go } = useRoute()
   const n = state.counts.failed
@@ -146,7 +146,7 @@ export function FailBar({ review }: { review?: () => void }) {
 }
 
 /** The posts that are due where only the person can post them, one at a time. */
-export function ForYouBar() {
+function ForYouBar() {
   const { state, compose } = useApp()
   const [first, ...more] = state.waiting
   if (!first) return null
@@ -164,7 +164,7 @@ export function ForYouBar() {
 }
 
 /** Shown to Full sessions while a channel is signed out, or in the last week before it will be. */
-export function ReconnectBar() {
+function ReconnectBar() {
   const { state, canFull } = useApp()
   const on = state.channels.filter((c) => c.enabled)
   const out = on.filter((x) => x.status === 'expired')
@@ -185,7 +185,7 @@ export function ReconnectBar() {
 }
 
 /** Shown to Full sessions right after FailBar, while backups fail. */
-export function BackupBar() {
+function BackupBar() {
   const { state, tz } = useApp()
   const f = state.backupFailing
   if (!f) return null
@@ -196,7 +196,7 @@ export function BackupBar() {
 }
 
 /** The server cannot save anything, so it publishes nothing. */
-export function DiskFullBar() {
+function DiskFullBar() {
   if (!useApp().state.diskFull) return null
   return (
     <div className="qpaused" role="status">
@@ -225,7 +225,7 @@ export const setQueuePaused = (paused: boolean, held?: 'now' | 'later', done?: (
   })
 
 /** Shown on Calendar and Queue while the queue is paused, so nobody waits for posts that won't go. */
-export function PausedBar() {
+function PausedBar() {
   const { state, canFull } = useApp()
   if (!state.queuePaused) return null
   const { held } = state
@@ -272,7 +272,7 @@ const NO_PUSH = 'push:no-thanks'
  * failed post waits unseen until the app is opened. Decided as the page opens, so it never
  * pushes the page down later.
  */
-export function NotifyBar() {
+function NotifyBar() {
   const { state, canWrite } = useApp()
   const [ask, setAsk] = React.useState(() => {
     if (state.notified || !canWrite || !(state.counts.scheduled || state.counts.failed))
@@ -316,7 +316,7 @@ export function NotifyBar() {
 }
 
 /** With no account on: what to do first. */
-export function FirstBar() {
+function FirstBar() {
   const { state, canFull } = useApp()
   const { go } = useRoute()
   if (state.channels.some((c) => c.enabled)) return null
@@ -505,6 +505,25 @@ export function TickChannels({
             </span>
           </label>
         ))}
+    </div>
+  )
+}
+
+/**
+ * What needs a look, above the Calendar and the Queue: what stops every post comes first. `review`
+ * opens the failed posts on the Queue itself; there, `failed` is false once they are shown.
+ */
+export function Bars({ failed = true, review }: { failed?: boolean; review?: () => void }) {
+  return (
+    <div className="needs-look">
+      <DiskFullBar />
+      {failed && <FailBar review={review} />}
+      <ForYouBar />
+      <ReconnectBar />
+      <BackupBar />
+      <PausedBar />
+      <FirstBar />
+      <NotifyBar />
     </div>
   )
 }

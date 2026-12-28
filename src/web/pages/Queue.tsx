@@ -13,21 +13,7 @@ import {
   WEEKDAYS,
   withDefault,
 } from '../../app/time'
-import {
-  BackupBar,
-  Chips,
-  DiskFullBar,
-  FailBar,
-  FirstBar,
-  ForYouBar,
-  NotifyBar,
-  PausedBar,
-  ReconnectBar,
-  setQueuePaused,
-  ShowFor,
-  useApp,
-  useRoute,
-} from '../ctx'
+import { Bars, Chips, setQueuePaused, ShowFor, useApp, useRoute } from '../ctx'
 import {
   accountName,
   addDays,
@@ -299,14 +285,7 @@ export function Queue() {
         />
       </div>
       <Find value={words} onChange={setWords} what="posts" max={500} />
-      {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
-      <ForYouBar />
-      <ReconnectBar />
-      <DiskFullBar />
-      <BackupBar />
-      <PausedBar />
-      <FirstBar />
-      <NotifyBar />
+      <Bars failed={filter !== 'failed'} review={() => pick('failed')} />
       {sheet && <Sheet onClose={() => setSheet(false)} />}
       {slotsOpen && (
         <section className="qslots" aria-label="Posting times">

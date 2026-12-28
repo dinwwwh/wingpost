@@ -9,7 +9,7 @@ import { shift } from '../../core/time'
 import { andList } from '../../core/words'
 import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../platforms'
 import { posts, postTargets, type Takedown } from '../schema'
-import { auditPost } from './audit'
+import { auditPost, called } from './audit'
 import * as channels from './channels'
 import { find as findLost, foundAs, itemName } from './lost'
 import { get as getPost, type PostDTO } from './post-list'
@@ -231,7 +231,7 @@ function finish(inst: Instance, postId: string): boolean {
   auditPost(inst, null, 'post.takedown.failed', up, lines.join(' '))
   notify(inst, {
     title: 'A post is still up',
-    body: `Could not take it down on ${names(inst, stuck)}. Open it to try again or delete it there yourself.`,
+    body: `${called(inst, p)} could not be taken down on ${names(inst, stuck)}. Open it to try again or delete it there yourself.`,
     url: inst.url(`?post=${postId}`),
     tag: `takedown-${postId}`,
   }).catch(() => {})

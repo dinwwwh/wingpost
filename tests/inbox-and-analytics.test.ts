@@ -1188,9 +1188,7 @@ describe('phone notifications', () => {
       times: 1,
     }
     const both = await said(['x', 'bluesky'], 'Both fail')
-    expect(both).toStartWith('Failed on ')
-    expect(both).toContain('X')
-    expect(both).toContain('Bluesky')
+    expect(both).toBe('“Both fail”: Failed on X and Bluesky. X post failed (403): X said no')
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/fails' })
   })
 
@@ -1257,7 +1255,7 @@ describe('phone notifications', () => {
         return x.length > 0 && x
       })
       // Its first line holds a time ("7:14 AM"), whose colon is not where a channel name ends.
-      expect(phone.read(sent[0].body).body).toStartWith('Failed on X. Missed its time (')
+      expect(phone.read(sent[0].body).body).toMatch(/^“.+”: Failed on X\. Missed its time \(/)
     } finally {
       await s2.stop()
       void up2.stop()

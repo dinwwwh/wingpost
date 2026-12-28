@@ -2,20 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import type { WeekStart } from '../../app/time'
-import {
-  BackupBar,
-  Chips,
-  DiskFullBar,
-  FailBar,
-  FirstBar,
-  ForYouBar,
-  NotifyBar,
-  PausedBar,
-  ReconnectBar,
-  ShowFor,
-  useApp,
-  useRoute,
-} from '../ctx'
+import { Bars, Chips, ShowFor, useApp, useRoute } from '../ctx'
 import {
   addDays,
   addMonths,
@@ -393,14 +380,7 @@ function Dates() {
         <ShowFor />
         <Views value={view} pick={pickView} />
       </div>
-      <FailBar />
-      <ForYouBar />
-      <ReconnectBar />
-      <DiskFullBar />
-      <BackupBar />
-      <PausedBar />
-      <FirstBar />
-      <NotifyBar />
+      <Bars />
       {view === 'week' ? (
         <>
           <div className="calw">
