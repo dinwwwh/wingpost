@@ -1834,6 +1834,12 @@ select.input:disabled {
   }
 }
 
+/* Grows with a long text, up to about half the screen, so more than a few lines of it show. */
+.ed-text {
+  field-sizing: content;
+  max-height: max(170px, 45vh);
+}
+
 /* The Inbox reply is a textarea (replies can have several lines), styled like the canvas input. */
 /* A long account name wraps instead of running out of the box. */
 .replybar > .muted {
