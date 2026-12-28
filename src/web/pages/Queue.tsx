@@ -226,8 +226,11 @@ export function Queue() {
     })
   // Moved to another day, its button is a new one: the keyboard goes along.
   React.useEffect(() => {
-    if (!moved.current || document.activeElement !== document.body) return
-    document.getElementById(`sooner-${moved.current}`)?.focus()
+    const id = moved.current
+    // Once: a later change of the list never takes anyone back to it.
+    moved.current = null
+    if (id && document.activeElement === document.body)
+      document.getElementById(`sooner-${id}`)?.focus()
   }, [q.data])
   const removeDrafts = (ids: string[]) =>
     act(api.posts.removeDrafts({ ids }), ({ deleted }) => {
