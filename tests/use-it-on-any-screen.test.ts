@@ -112,6 +112,8 @@ describe('the app on any screen', () => {
       .fill('A long word: ' + 'x'.repeat(80))
     await page.waitForTimeout(300)
     expect({ path: 'composer', cut: await cut() }).toEqual({ path: 'composer', cut: [] })
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
     // A file's details, and a conversation.
     await page.goto(new URL('media', s.base).toString())
     await page.locator('.mtile').first().click()
