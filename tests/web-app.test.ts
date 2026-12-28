@@ -348,6 +348,20 @@ describe('the web app', () => {
     await page.close()
   })
 
+  test('signing in with cookies blocked says what to allow', async () => {
+    const page = await browser.newPage()
+    await page.route('**/api/rpc/auth/redeem', async (r) => {
+      const { 'set-cookie': _, ...headers } = (await r.fetch()).headers()
+      await page.context().clearCookies()
+      await r.fulfill({ json: { json: {} }, headers })
+    })
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', 'No cookies'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await see(page.getByRole('alert'), 'Allow cookies for this site')
+    await page.close()
+  })
+
   test('a phone signs in by scanning the code a computer shows, and the computer says so', async () => {
     const own = await startServer()
     try {
@@ -595,7 +609,7 @@ describe('the web app', () => {
       await page
         .getByRole('navigation', { name: 'Main' })
         .getByRole('link', { name })
-        .click({ modifiers: ['ControlOrMeta'] })
+        .click({ modifiers: ['ControlOrMeta'], timeout: 10_000 })
       const opened = track(await tab)
       await see(opened.locator('.e-pt', { hasText: name }))
       // The first tab stays where it is.

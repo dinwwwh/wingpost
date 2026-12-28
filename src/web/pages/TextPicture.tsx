@@ -3,6 +3,7 @@ import * as React from 'react'
 
 import { BACKGROUNDS } from '../../app/backgrounds'
 import { cut } from '../../app/platforms/count'
+import { fileOf } from '../canvas'
 import { MAX_ALT } from '../lib'
 import { act, Icon, Modal, Seg } from '../ui'
 import { sendWhole, type Uploaded } from '../uploads'
@@ -123,9 +124,7 @@ export function TextPicture({
     const { signal } = (stop.current = new AbortController())
     const send = async () => {
       // Instagram takes only a JPEG.
-      const pic = await new Promise<Blob | null>((ok) =>
-        canvas.current!.toBlob(ok, 'image/jpeg', 0.95),
-      )
+      const pic = await fileOf(canvas.current!, 'image/jpeg', 0.95)
       if (!pic) throw new Error('This picture cannot be made here. Try on another device.')
       const name = cut(words.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim(), 40).trim() || 'Text'
       const alt = cut(words, MAX_ALT)

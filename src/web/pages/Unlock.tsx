@@ -6,6 +6,7 @@ import {
   codeFrom,
   errMsg,
   inIosBrowser,
+  orpc,
   queryClient,
   refresh,
   type Scope,
@@ -62,6 +63,11 @@ export function Unlock({ signedIn, close }: { signedIn: boolean; close: () => vo
       queryClient.removeQueries({ type: 'inactive' })
       close()
       await refresh()
+      const me = queryClient.getQueryState(orpc.auth.me.queryKey())
+      if (me?.status === 'success' && !me.data?.signedIn)
+        throw new Error(
+          'The code is right, but your browser did not keep the sign-in. Allow cookies for this site, then use a new code.',
+        )
     } catch (x) {
       setErr(errMsg(x))
       setScanned(false)

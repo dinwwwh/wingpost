@@ -1,6 +1,7 @@
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
+import { fileOf } from '../canvas'
 import { type MediaItem, url } from '../lib'
 import { act, Icon, Modal, Seg } from '../ui'
 import { sendWhole, type Uploaded } from '../uploads'
@@ -40,9 +41,7 @@ async function sendPart(
   on.drawImage(img, -x * small, -y * small, img.naturalWidth * small, img.naturalHeight * small)
   // A JPEG has no see-through parts: only a photo that was one becomes one.
   const ext = m.path!.endsWith('.jpg') ? 'jpg' : 'png'
-  const pic = await new Promise<Blob | null>((ok) =>
-    c.toBlob(ok, ext === 'jpg' ? 'image/jpeg' : 'image/png', 0.92),
-  )
+  const pic = await fileOf(c, ext === 'jpg' ? 'image/jpeg' : 'image/png', 0.92)
   if (!pic) throw new Error('This photo cannot be changed here. Try on another device.')
   const name = `${m.name.replace(/\.\w{1,5}$/, '')} ${made}.${ext}`
   return sendWhole(new File([pic], name), signal, () => {}, { of: m.id, alt: m.alt })
