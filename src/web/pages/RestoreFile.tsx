@@ -1,8 +1,8 @@
 import * as React from 'react'
 
 import { MAX_UPLOAD } from '../../app/platforms/count'
-import { api, whole } from '../lib'
-import { Icon, toastError, useOneAtATime } from '../ui'
+import { api, errMsg, whole } from '../lib'
+import { Icon, toastError } from '../ui'
 import { sendPieces } from './Media'
 
 /** For a backup that the password saved here does not open. */
@@ -21,12 +21,21 @@ export const BackupPassword = (p: { value: string; onChange: (v: string) => void
 )
 
 /** Restores a backup that was downloaded, here or on another server. */
-export function RestoreFile({ onRestart }: { onRestart: () => void }) {
+export function RestoreFile({
+  busy,
+  one,
+  onRestart,
+}: {
+  /** A restore is on its way, of this file or of a stored backup: one at a time. */
+  busy: boolean
+  one: (f: () => Promise<unknown>) => Promise<void>
+  onRestart: () => void
+}) {
   const input = React.useRef<HTMLInputElement>(null)
   const [file, setFile] = React.useState<{ f: File; locked: boolean } | null>(null)
   const [password, setPassword] = React.useState('')
-  const [part, setPart] = React.useState(0)
-  const [busy, one] = useOneAtATime()
+  /** How much of it is there; null while it is not being restored. */
+  const [part, setPart] = React.useState<number | null>(null)
   // The id it was sent under: after a wrong password it does not go up again.
   const sent = React.useRef('')
   const stop = React.useRef<AbortController>(null)
@@ -42,7 +51,6 @@ export function RestoreFile({ onRestart }: { onRestart: () => void }) {
   const pick = async (f: File) => {
     sent.current = ''
     setPassword('')
-    setPart(0)
     if (f.size > MAX_UPLOAD) {
       toastError(new Error(`${f.name} is larger than 8 GB. Restore it on the command line.`))
       return
@@ -56,6 +64,7 @@ export function RestoreFile({ onRestart }: { onRestart: () => void }) {
   const restore = (f: File) =>
     one(async () => {
       const { signal } = (stop.current = new AbortController())
+      setPart(sent.current ? 1 : 0)
       try {
         sent.current ||= await sendPieces(f, signal, setPart)
         await whole((wait) =>
@@ -65,7 +74,10 @@ export function RestoreFile({ onRestart }: { onRestart: () => void }) {
         onRestart()
       } catch (e) {
         if (!signal.aborted) toastError(e)
+        // The server keeps it only while a password is missing.
+        if (!/password/.test(errMsg(e))) sent.current = ''
       }
+      setPart(null)
     })
 
   return (
@@ -99,13 +111,13 @@ export function RestoreFile({ onRestart }: { onRestart: () => void }) {
           {file.locked && <BackupPassword value={password} onChange={setPassword} />}
           <div className="row">
             <button type="submit" className="btn sm bk-danger" disabled={busy}>
-              {!busy
+              {part === null
                 ? 'Restore this file'
                 : part < 1
                   ? `Sending… ${Math.floor(part * 100)}%`
                   : 'Checking the backup…'}
             </button>
-            {(!busy || part < 1) && (
+            {(part === null || part < 1) && (
               <button
                 type="button"
                 className="btn sm"

@@ -195,6 +195,14 @@ test('a file that is no backup changes nothing, and only full access can restore
       page.locator('.toast'),
       'holiday.tar is not a Wingpost backup or is damaged. Nothing was changed.',
     )
+    // Pressed again, it is sent again: the server did not keep it.
+    const again = page.waitForResponse((r) => r.url().includes('api/media?'))
+    await page.getByRole('button', { name: 'Restore this file' }).click()
+    expect((await again).status()).toBe(200)
+    await see(page.getByRole('button', { name: 'Restore this file' }))
+    expect(await page.getByText('not here any more').count()).toBe(0)
+    expect(readdirSync(join(own.dataDir, 'backups'))).toEqual([])
+    expect(readdirSync(join(own.dataDir, 'media'))).toEqual([])
     expect(await c.ok<any[]>('posts.list')).toHaveLength(1)
     expect(own.proc.exitCode).toBeNull()
 

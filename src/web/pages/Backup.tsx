@@ -251,7 +251,9 @@ export function Backup() {
             >
               {backingUp ? 'Backing up…' : 'Back up now'}
             </button>
-            {!restoring && <RestoreFile onRestart={() => setRestoring('wait')} />}
+            {!restoring && (
+              <RestoreFile busy={fetching} one={fetch1} onRestart={() => setRestoring('wait')} />
+            )}
           </div>
         )}
       </section>

@@ -664,10 +664,16 @@ export async function stageRestore(
     locked: 'This backup needs a password other than the one saved here. Enter it.',
     noPassword: 'This backup is encrypted. Enter its password.',
   })
+  let opened = b.file
   try {
+    if (opened === file) {
+      // Unfinished uploads are swept up after an hour, and getting the photos can take longer.
+      opened = join(backupsDir(inst.dataDir), `.open-${Date.now()}-sent.tar`)
+      renameSync(file, opened)
+    }
     // A file may come from a server with a storage of its own: the backup says which.
-    const lost = filesToGet(inst.dataDir, b.file, known, name)
-      ? await getFiles(inst.dataDir, b.file, file ? null : connect(inst))
+    const lost = filesToGet(inst.dataDir, opened, known, name)
+      ? await getFiles(inst.dataDir, opened, file ? null : connect(inst))
       : 0
     stillSignedIn(inst, actor)
     const dir = backupsDir(inst.dataDir)
@@ -675,10 +681,11 @@ export async function stageRestore(
       join(dir, `${PENDING}.json`),
       JSON.stringify({ name, by: actor?.name ?? 'Someone', lost } satisfies RestoreNote),
     )
-    renameSync(b.file, join(dir, PENDING))
+    renameSync(opened, join(dir, PENDING))
     if (file) rmSync(file, { force: true })
   } finally {
     b.done()
+    if (file) rmSync(opened, { force: true })
   }
 }
 
