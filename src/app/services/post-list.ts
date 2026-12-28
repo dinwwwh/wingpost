@@ -173,6 +173,13 @@ const onChannels = (inst: Instance, ids: string[]) =>
       .where(inArray(postTargets.channelId, ids)),
   )
 
+/** Posts with this file, in the thread too. */
+const withFile = (inst: Instance, id: string) =>
+  inArray(
+    posts.id,
+    inst.db.select({ id: postMedia.postId }).from(postMedia).where(eq(postMedia.mediaId, id)),
+  )
+
 /** Posts with every word of `q` in what they say on any channel, thread and first comment included, or in their labels or note. */
 const saying = (q: string | undefined) =>
   q?.trim()
@@ -188,6 +195,7 @@ export function list(
     status?: PostStatus[]
     channels?: string[]
     label?: string
+    file?: string
     /** Only those that go out again and again. */
     repeating?: boolean
     /** Oldest first by default. 'next': posts still to come, soonest first, then the rest newest first. */
@@ -205,6 +213,7 @@ export function list(
   const where: (SQL | undefined)[] = []
   if (opts.channels) where.push(onChannels(inst, opts.channels))
   if (opts.label) where.push(labels.having(inst, opts.label))
+  if (opts.file) where.push(withFile(inst, opts.file))
   where.push(saying(opts.q))
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
   if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))

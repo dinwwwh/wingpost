@@ -1874,6 +1874,13 @@ textarea {
   field-sizing: content;
   max-height: max(170px, 45vh);
 }
+/* Text that cannot change is no box to write in: only as tall as it is. */
+@supports (field-sizing: content) {
+  .ed-text:read-only {
+    min-height: 0;
+    resize: none;
+  }
+}
 textarea.input {
   height: auto;
   min-height: calc(3lh + 18px);
@@ -3721,4 +3728,25 @@ input[type='search'],
 /* A page that cannot be shown. */
 .empty p + .btn {
   margin-top: 14px;
+}
+
+/* Media: the posts a file is on. */
+.used-in {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.used-in li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 8px;
+}
+.used-in .link {
+  flex: 0 1 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

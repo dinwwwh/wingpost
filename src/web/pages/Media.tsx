@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 
@@ -14,6 +14,7 @@ import {
   PDF_TYPE,
   PHOTO_TYPES,
   plural,
+  postText,
   refresh,
   shortDate,
   showDetail,
@@ -29,6 +30,7 @@ import {
   Find,
   Icon,
   Seg,
+  StateMark,
   toast,
   toastError,
   useFocusNew,
@@ -559,7 +561,7 @@ function Side({
         <dt>Added</dt>
         <dd>{shortDate(m.createdAt, tz)}</dd>
         <dt>Used in</dt>
-        <dd>{m.used ? plural(m.used, 'post') : 'No posts'}</dd>
+        <dd>{m.used ? <UsedIn key={m.id} m={m} /> : 'No posts'}</dd>
         <dt>File</dt>
         <dd className="mono small">{m.path}</dd>
       </dl>
@@ -606,5 +608,42 @@ function Side({
         </p>
       )}
     </aside>
+  )
+}
+
+/** The posts a file is on, those still to come first: each opens. */
+function UsedIn({ m }: { m: MediaItem }) {
+  const { compose, tz } = useApp()
+  const [all, setAll] = React.useState(false)
+  const q = useQuery({
+    ...orpc.posts.list.queryOptions({
+      input: { file: m.id, order: 'next', ...(!all && { limit: 3 }) },
+    }),
+    placeholderData: keepPreviousData,
+  })
+  const list = q.data ?? []
+  return (
+    <>
+      {plural(m.used, 'post')}
+      <ul className="used-in">
+        {list.map((p) => {
+          const at = p.publishedAt ?? p.scheduledAt
+          return (
+            <li key={p.id}>
+              <button type="button" className="link" onClick={() => compose({ id: p.id })}>
+                {postText(p)}
+              </button>
+              {at && <span className="muted small">{shortDate(at, tz)}</span>}
+              <StateMark p={p} />
+            </li>
+          )
+        })}
+      </ul>
+      {!all && list.length > 0 && m.used > list.length && (
+        <button type="button" className="link small" onClick={() => setAll(true)}>
+          Show all
+        </button>
+      )}
+    </>
   )
 }

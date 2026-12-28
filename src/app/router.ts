@@ -450,6 +450,8 @@ const appRouter = {
           channels: z.array(z.string()).max(100).optional(),
           /** Only posts with this label. */
           label: z.string().optional(),
+          /** Only posts with this file. */
+          file: z.string().optional(),
           /** Only posts with all these words. */
           q: z.string().max(500).optional(),
           order: z.enum(['newest', 'next']).optional(),

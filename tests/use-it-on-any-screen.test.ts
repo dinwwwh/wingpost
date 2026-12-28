@@ -609,6 +609,23 @@ describe('the app on any screen', () => {
     }
   })
 
+  test('on a phone, a published post is only as tall as its text, with its preview in sight', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const text = 'Short and published'
+    const p = await c.ok('posts.save', { channels: ['x', 'bluesky'], text, action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const page = track(await browser.newPage(devices['iPhone 13']))
+    await login(page, 'full', 'Reads what went out')
+    await page.goto(`${s.base}queue?filter=published`)
+    await page.locator('.qrow', { hasText: text }).tap()
+    const box = page.getByLabel('Post text')
+    await see(box)
+    expect((await box.boundingBox())!.height).toBeLessThan(70)
+    await page.close()
+  })
+
   test('every screen passes an accessibility check, on a computer and on a phone', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

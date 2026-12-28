@@ -88,7 +88,7 @@ describe('the Analytics page', () => {
     await see(page.locator('.mtile'), 'cover.png')
     await page.locator('.mtile').first().click()
     await shot(page, '08-media')
-    await page.getByRole('button', { name: 'Analytics' }).click()
+    await page.getByRole('button', { name: 'Analytics', exact: true }).click()
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09-analytics')
     // By channel, Bluesky has no views to show, but its engagements count like X's.
