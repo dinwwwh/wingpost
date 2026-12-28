@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
-import { connectAll, FILM, signIn } from './harness'
+import { connectAll, connectYouTube, FILM, signIn } from './harness'
 
 openBrowser()
 
@@ -10,6 +10,7 @@ test('photos and videos become a draft each, ready for their words', async () =>
   const c = await signIn(s, 'full', 'API')
   await c.ok('settings.finishSetup')
   await connectAll(c)
+  await connectYouTube(c)
   up.clear()
   const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
   await login(page, 'write', 'Phone')
@@ -49,7 +50,7 @@ test('photos and videos become a draft each, ready for their words', async () =>
   await page.setViewportSize({ width: 1280, height: 800 })
   await shot(page, 'batch')
 
-  // In the order they were picked, on every channel that is on.
+  // In the order they were picked, on every channel that takes them.
   const drafts = (await c.ok<any[]>('posts.list', { status: ['draft'] })).toSorted((a, b) =>
     a.id.localeCompare(b.id),
   )
@@ -59,6 +60,7 @@ test('photos and videos become a draft each, ready for their words', async () =>
     ['walk.mp4'],
   ])
   expect(drafts[0].channels.toSorted()).toEqual(['bluesky', 'facebook', 'x'])
+  expect(drafts[2].channels.toSorted()).toEqual(['bluesky', 'facebook', 'x', 'youtube'])
   expect((await c.ok<any[]>('audit.list', { limit: 1 }))[0]).toMatchObject({
     summary: 'Added 3 drafts from photos and videos',
     actor: 'Phone (Write)',
