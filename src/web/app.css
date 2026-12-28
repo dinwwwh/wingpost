@@ -95,6 +95,10 @@ a.ghost {
   z-index: 30;
   animation: fade 0.15s ease-out;
 }
+/* The strip of the page's scrollbar, which the shade cannot cover: as dark as the rest. */
+html:has(.cm-backdrop) {
+  background: #b4b1ad;
+}
 .cm-dialog {
   position: fixed;
   z-index: 31;
@@ -3644,6 +3648,9 @@ input[type='search'],
 @media screen and (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
+  }
+  html:has(.cm-backdrop) {
+    background: #090807;
   }
   .root {
     --bg: #171411;
