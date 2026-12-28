@@ -5,15 +5,18 @@ import { asLength } from '../../core/words'
 import { thumbOf, url } from '../lib'
 import { act, Icon, Modal } from '../ui'
 import type { M } from '../unsent'
-import { canMakeVideos, copyOf } from '../video'
+import { canMakeVideos, copyOf, gifAsVideo } from '../video'
 import { firstCover, sendWhole, type Uploaded } from './Media'
 
 export const canCut = (m: { kind: string; path?: string }) =>
   m.kind === 'video' && !!m.path && canMakeVideos()
 
-/** Makes a copy of a video, or of the part of it from second `from` on, and adds it to the library. */
+/**
+ * Makes a copy of a video (or of the part of it from second `from` on), or a video of a GIF, and adds
+ * it to the library.
+ */
 export async function sendCopy(
-  m: Pick<M, 'id' | 'name' | 'alt' | 'path' | 'coverPhoto'>,
+  m: Pick<M, 'id' | 'name' | 'kind' | 'alt' | 'path' | 'coverPhoto'>,
   part: { most?: number; from?: number; to?: number },
   /** Goes after the video's own name. */
   made: string,
@@ -23,7 +26,10 @@ export async function sendCopy(
   // Making it takes far longer than sending it.
   const upTo = (part: number) => percent(Math.floor(part * 100))
   upTo(0)
-  const film = await copyOf(m, part, signal, (part) => upTo(part * 0.9))
+  const make = (part: number) => upTo(part * 0.9)
+  const film = await (m.kind === 'image'
+    ? gifAsVideo(m, signal, make)
+    : copyOf(m, part, signal, make))
   const file = new File([film], `${m.name.replace(/\.\w{1,5}$/, '')} ${made}.mp4`)
   const more = { of: m.id, alt: m.alt, start: `${part.from ?? 0}` }
   const copy = await sendWhole(file, signal, (part) => upTo(0.9 + part / 10), more)
@@ -43,7 +49,7 @@ export function Cut({
   onDone,
   onClose,
 }: {
-  m: Pick<M, 'id' | 'name' | 'alt' | 'cover' | 'coverPhoto'> & { path?: string }
+  m: Pick<M, 'id' | 'name' | 'kind' | 'alt' | 'cover' | 'coverPhoto'> & { path?: string }
   /** The most bytes it may have. */
   most?: number
   /** What some channels take at most. */

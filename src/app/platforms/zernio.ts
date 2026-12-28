@@ -561,7 +561,13 @@ function through(
     // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.
     threads: thread ? 'replies' : false,
     // Files go to Zernio, so this server need not be reachable from the internet.
-    media: { ...native.media, byUrl: undefined, jpeg: undefined, ...opts.media },
+    media: {
+      ...native.media,
+      byUrl: undefined,
+      jpeg: undefined,
+      stillGifs: undefined,
+      ...opts.media,
+    },
     // One file a story: Zernio makes one post of what it gets.
     story: native.story && {
       ...native.story,

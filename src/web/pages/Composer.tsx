@@ -1578,7 +1578,7 @@ function Editor({
             problems={readOnly ? [] : problems}
             due={readOnly || blank(now) ? [] : dueC}
             cannot={problems.length ? (check.data?.leaveOut ?? []) : []}
-            copies={!readOnly && problems.length ? (check.data?.copies ?? []) : []}
+            copies={readOnly || !sel.length ? [] : (check.data?.copies ?? [])}
             story={story}
             carousel={o.carousel}
             textOn={(id) => ov[id] || text}

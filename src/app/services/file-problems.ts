@@ -144,16 +144,18 @@ export function fileProblems(
 }
 
 /**
- * Whether a channel that refuses this video takes a copy of it, smaller and in MP4 (H.264), and the
- * `seconds` it has to be cut to when it is too long.
+ * Whether a channel that refuses this video or GIF takes a copy of it as a video, smaller and in MP4
+ * (H.264), and the `seconds` it has to be cut to when it is too long. `still`: it takes the GIF too,
+ * which then does not move.
  */
 export function copyHelps(p: Platform, takes: Media, m: File, as?: 'story' | 'carousel') {
-  if (m.kind !== 'video') return null
+  if (m.kind !== 'video' && m.mime !== 'image/gif') return null
   const small = Math.min(1, COPY_SIDE / Math.max(m.width ?? 0, m.height ?? 0, 1))
   const longest = takes.maxVideoSeconds
   const seconds = longest && (m.seconds ?? 0) > longest ? longest : null
   const copy = {
     ...m,
+    kind: 'video' as const,
     mime: 'video/mp4',
     hevc: false,
     size: Math.min(m.size, takes.maxVideoBytes ?? m.size),
@@ -162,5 +164,6 @@ export function copyHelps(p: Platform, takes: Media, m: File, as?: 'story' | 'ca
     seconds: seconds ?? m.seconds,
   }
   const [now, then] = [m, copy].map((x) => fileProblems('', p, takes, [x], as, false).length)
-  return now && !then ? { seconds } : null
+  const still = !now && m.mime === 'image/gif' && !!takes.stillGifs
+  return (now || still) && !then ? { seconds, still } : null
 }

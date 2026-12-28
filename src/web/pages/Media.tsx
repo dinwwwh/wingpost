@@ -786,6 +786,7 @@ function Side({
     })
   }
   const [cropping, setCropping] = React.useState(false)
+  const made = (m: Uploaded) => onPick(m.id)
   const side = React.useRef<HTMLElement>(null)
   const video = React.useRef<HTMLVideoElement>(null)
   React.useEffect(() => {
@@ -797,11 +798,11 @@ function Side({
     <aside className="med-side" aria-label="File details" ref={side} tabIndex={-1}>
       <BackToList what="All files" onClick={onClose} />
       {cropping &&
-        React.createElement(canCut(m) ? Cut : Crop, {
-          m: { ...m, alt },
-          onDone: (made) => onPick(made.id),
-          onClose: () => setCropping(false),
-        })}
+        (canCut(m) ? (
+          <Cut m={{ ...m, alt }} onDone={made} onClose={() => setCropping(false)} />
+        ) : (
+          <Crop m={{ ...m, alt }} onDone={made} onClose={() => setCropping(false)} />
+        ))}
       <div className="med-prev">
         {m.kind === 'video' ? (
           <video
