@@ -57,6 +57,7 @@ test('a post in the queue is moved up, trading times with the one before it', as
   const rows = () => page.locator('.qrow').allInnerTexts()
   await until(async () => (await rows())[1]?.includes('Third'))
   await until(() => page.evaluate(() => document.activeElement?.ariaLabel === 'Move up: Third'))
+  await gone(page.locator('.waiting'))
   await page.keyboard.press('Enter')
   await until(async () => (await up('Third').getAttribute('aria-disabled')) === 'true')
   expect(await order()).toEqual([

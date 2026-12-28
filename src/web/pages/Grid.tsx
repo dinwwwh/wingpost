@@ -144,11 +144,12 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
       ) : (
         <ol className="igrid" aria-label="Profile grid">
           {cells.map((p) => {
-            if ('url' in p)
+            if (!('targets' in p))
               return (
                 <li key={p.id}>
                   <a
                     className="ig-cell"
+                    role={p.url ? undefined : 'img'}
                     href={p.url}
                     target="_blank"
                     rel="noreferrer"

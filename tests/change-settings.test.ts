@@ -608,7 +608,7 @@ describe('settings and setup', () => {
       await until(() => page.evaluate(() => scrollY > 0))
       await page.getByRole('button', { name: 'Skip for now' }).click()
       await see(page.getByRole('heading', { name: 'Calendar' }))
-      expect(await page.evaluate(() => scrollY)).toBe(0)
+      await until(() => page.evaluate(() => scrollY === 0))
     } finally {
       await ctx.close()
       await fresh.stop()

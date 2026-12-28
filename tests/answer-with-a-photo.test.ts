@@ -1,7 +1,7 @@
 // Answering a reply from the Inbox with a photo or a GIF.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import { browser, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -276,7 +276,7 @@ describe('answer with a photo in the Inbox', () => {
       await see(mine, 'Well done')
       await see(mine.getByRole('img', { name: 'A red kite' }))
       await shot(page, 'answered-with-a-photo')
-      expect(await described.count()).toBe(0)
+      await gone(described)
       await page.close()
     },
     T,
