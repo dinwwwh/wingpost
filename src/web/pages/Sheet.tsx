@@ -3,8 +3,8 @@ import * as React from 'react'
 
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, plural, type State, tzLabel, whenInText, whole } from '../lib'
-import { asCells, readSheet } from '../sheet'
-import { act, Icon, Modal, Tile, toastError, useOneAtATime } from '../ui'
+import { asCells, postizCells, readSheet } from '../sheet'
+import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime } from '../ui'
 
 /** Rows shown before they are added. */
 const SHOWN = 50
@@ -58,10 +58,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     if (!f) return
     const text = await f.text().catch(toastError)
     if (typeof text !== 'string') return
-    if (/[\uFFFD\0]/.test(text))
+    const isJson = /\.json$/i.test(f.name)
+    const cells = isJson ? postizCells(text, tz) : /\.csv$/i.test(f.name) ? asCells(text) : text
+    if (cells === null) toastError(new Error(`${f.name} is not a list of posts from Postiz.`))
+    else if (isJson && !cells) toastError(new Error(`No posts wait in ${f.name}.`))
+    else if (/[\uFFFD\0]/.test(text))
       toastError(new Error(`Wingpost cannot read ${f.name}. Save it as “CSV UTF-8” and try again.`))
     // Shown as copied cells, so a comma in it always means the next cell.
-    else change(/\.csv$/i.test(f.name) ? asCells(text) : text)
+    else change(cells)
+    if (cells && isJson && !text.includes('"attachments"'))
+      toast('This list has no pictures. Postiz gives them from version 2.31 on: see the README.')
   }
   const add = () =>
     one(async () => {
@@ -112,7 +118,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         <input
           ref={file}
           type="file"
-          accept=".csv,.tsv,.txt,text/csv"
+          accept=".csv,.tsv,.txt,.json,text/csv"
           hidden
           onChange={(e) => {
             void open(e.target.files?.[0])

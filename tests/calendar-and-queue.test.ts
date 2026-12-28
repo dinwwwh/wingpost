@@ -616,6 +616,75 @@ describe('the calendar and the queue', () => {
     await page.close()
   })
 
+  test('the posts that wait in Postiz become drafts, with their dates, channels, pictures and labels', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'From Postiz')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const load = (name: string, buffer: Buffer) =>
+      page
+        .locator('.gd input[type=file]')
+        .setInputFiles({ name, mimeType: 'application/json', buffer })
+    await load('other.json', Buffer.from('{"rows":[]}'))
+    await see(page.locator('.toast'), 'other.json is not a list of posts from Postiz.')
+
+    // As its API lists them: a post once for each channel, and one that repeats for each time.
+    const post = (group: string, on: string, content: string, more = {}) => ({
+      id: `${group}-${on}`,
+      group,
+      content,
+      publishDate: '2031-06-02T09:30:00.000Z',
+      state: 'QUEUE',
+      intervalInDays: null,
+      integration: { id: `i-${on}`, providerIdentifier: on, name: 'Ana', picture: '' },
+      attachments: [],
+      tags: [],
+      ...more,
+    })
+    // An older Postiz says nothing of the pictures.
+    await load(
+      'old.json',
+      Buffer.from(
+        JSON.stringify({ posts: [{ ...post('g0', 'x', 'Plain'), attachments: undefined }] }),
+      ),
+    )
+    await see(page.getByRole('button', { name: 'Add 1 draft' }))
+    await see(page.locator('.toast', { hasText: 'This list has no pictures.' }))
+    const tea =
+      '<p><strong>Tea</strong> &amp; cake from Postiz</p><p></p><ul><li><p>one</p></li><li><p>two</p></li></ul><p>See <a target="_blank" href="https://tea.example/?a=1&amp;b=2">the shop</a></p>'
+    const files = {
+      attachments: [{ id: 'm', path: 'https://files.example/dot.png', alt: 'A dot' }],
+      tags: [{ tag: { name: 'Spring', color: '#fff' } }],
+    }
+    const posts = [
+      post('g1', 'x', tea, files),
+      post('g1', 'bluesky', tea, files),
+      post('g2', 'x', '<p>Daily from Postiz</p>', { intervalInDays: 1 }),
+      post('g2', 'x', '<p>Daily from Postiz</p>', {
+        intervalInDays: 1,
+        publishDate: '2031-06-03T09:30:00.000Z',
+      }),
+      post('g3', 'x', '<p>Out already</p>', { state: 'PUBLISHED' }),
+    ]
+    await load('postiz.json', Buffer.from(JSON.stringify({ posts, total: 5, hasMore: false })))
+    await page.getByRole('button', { name: 'Add 2 drafts' }).click()
+    await see(page.locator('.toast', { hasText: 'Added 2 drafts' }))
+    const made = await api.ok('posts.list', { status: ['draft'], q: 'from Postiz' })
+    const at = +new Date('2031-06-02T09:30:00.000Z')
+    expect(made.find((p: any) => p.text.startsWith('Tea'))).toMatchObject({
+      text: 'Tea & cake from Postiz\n\n- one\n- two\nSee https://tea.example/?a=1&b=2',
+      channels: ['x', 'bluesky'],
+      labels: ['Spring'],
+      media: [{ name: 'dot.png', alt: 'A dot' }],
+    })
+    expect(made.map((p: any) => +p.scheduledAt)).toEqual([at, at])
+    expect(made.find((p: any) => p.text === 'Daily from Postiz').channels).toEqual(['x'])
+    await page.close()
+  })
+
   test('a spreadsheet can say where each post goes: a platform, an account or a group', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)

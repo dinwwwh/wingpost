@@ -153,6 +153,58 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
 export const asCells = (csv: string) =>
   unparse(parse<string[]>(csv, { skipEmptyLines: 'greedy' }).data, { delimiter: '\t' })
 
+type PostizPost = {
+  group: string
+  content: string
+  publishDate: string
+  state: string
+  integration: { providerIdentifier: string }
+  attachments?: { path: string; alt?: string }[]
+  tags?: { tag: { name: string } }[]
+}
+
+/** The text of a post in Postiz, which keeps each line as a paragraph. A link shows as its address. */
+function plainText(html: string) {
+  const lines = html
+    .replace(/<a\b[^>]*?href="([^"]*)"[^>]*>.*?<\/a>/gis, '$1')
+    .replace(/<\/p>\s*<\/li>/gi, '</li>')
+    .replace(/<li[^>]*>/gi, '- ')
+    .replace(/<br[^>]*>|<\/(p|li|h\d)>/gi, '\n')
+  return new DOMParser().parseFromString(lines, 'text/html').body.textContent.trim()
+}
+
+/** What Postiz's API lists, as cells: the posts still to go out, and drafts. Null for another file. */
+export function postizCells(json: string, tz: string) {
+  let posts: PostizPost[] | undefined
+  try {
+    posts = JSON.parse(json).posts
+  } catch {}
+  if (!Array.isArray(posts)) return null
+  const rows = new Map<
+    string,
+    Record<'Text' | 'Date' | 'Channel' | 'Image' | 'Alt' | 'Label', string>
+  >()
+  for (const p of posts) {
+    if (!/^(QUEUE|DRAFT)$/.test(p.state)) continue
+    const files = p.attachments ?? []
+    const { date, time } = zoned(new Date(p.publishDate), tz)
+    const row = {
+      Text: plainText(p.content),
+      Date: `${date} ${time}`,
+      Channel: p.integration.providerIdentifier.replace('-standalone', ''),
+      Image: files.map((f) => f.path.replaceAll(' ', '%20')).join(' '),
+      Alt: files.map((f) => f.alt ?? '').join('||'),
+      Label: (p.tags ?? []).map((t) => t.tag.name).join(', '),
+    }
+    // It lists a post once for each channel, and one that repeats for each time.
+    const key = JSON.stringify([p.group, row.Text, row.Image])
+    const same = rows.get(key)
+    if (!same) rows.set(key, row)
+    else if (!same.Channel.split(', ').includes(row.Channel)) same.Channel += `, ${row.Channel}`
+  }
+  return unparse([...rows.values()], { delimiter: '\t' })
+}
+
 /** Saves rows as a CSV file, one that Excel opens with its accents right. */
 export function saveSheet(name: string, rows: Record<string, unknown>[]) {
   const a = document.createElement('a')
