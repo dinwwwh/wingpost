@@ -879,7 +879,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       await see(dialog, 'It may be out on Bluesky already')
       await see(dialog, 'What is out on X stays as it is.')
       await dialog.getByLabel('Post text').fill('We open at 9 tomorrow')
-      await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click()
       await see(dialog, 'This post may already be on Bluesky. Wingpost is still checking')
     } finally {
       delete up10.fail['repo.getRecord']

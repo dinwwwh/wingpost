@@ -208,7 +208,7 @@ describe('the web app', () => {
       .catch(() => {})
     await page.getByRole('button', { name: 'Today', exact: true }).click()
 
-    // Queue lists it; open and save as draft.
+    // Queue lists it. Planned already, it is saved, or taken off the plan in so many words.
     await page.getByRole('button', { name: /^Queue/ }).click()
     await see(page.locator('.qrow'), 'Hello from the browser test')
     await shot(page, '04-queue')
@@ -220,11 +220,13 @@ describe('the web app', () => {
     await see(page.locator('.qopen'), '3:00 PM')
     await page.getByRole('button', { name: 'Posting times' }).click()
     await page.locator('.qrow').first().click()
-    await see(page.getByRole('dialog').getByRole('button', { name: 'Save draft' }))
+    await see(page.getByRole('dialog').getByRole('button', { name: 'To drafts' }))
     expect(await page.getByRole('dialog').getByLabel('Post text').inputValue()).toBe(
       'Hello from the browser test #wingpost https://example.com/notes/2026/release-notes',
     )
-    await page.getByRole('dialog').getByRole('button', { name: 'Save draft' }).click()
+    await see(page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }))
+    await page.getByRole('dialog').getByRole('button', { name: 'To drafts' }).click()
+    await see(page.locator('.toast', { hasText: 'Moved to drafts' }))
     await page.getByRole('button', { name: /^Drafts/ }).click()
     await see(page.locator('.qrow'), 'Hello from the browser test')
 

@@ -235,7 +235,7 @@ describe('a reel that stays off the grid', () => {
     const on = dialog.getByRole('switch', { name: 'Reels tab only' })
     await on.scrollIntoViewIfNeeded()
     await shot(page, '06m-reels-only')
-    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await gone(dialog)
     expect(await c.ok('posts.get', { id: p.id })).toMatchObject({ reelsOnly: true, trial: false })
     await gone(cell('Off my grid'))
