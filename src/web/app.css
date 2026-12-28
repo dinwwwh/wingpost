@@ -674,7 +674,6 @@ select.input:disabled {
   overflow-wrap: anywhere;
 }
 .med-alt {
-  height: 76px;
   padding: 8px 11px;
   resize: vertical;
 }
@@ -1834,10 +1833,14 @@ select.input:disabled {
   }
 }
 
-/* Grows with a long text, up to about half the screen, so more than a few lines of it show. */
-.ed-text {
+/* What you write in grows with a long text, up to about half the screen. */
+textarea {
   field-sizing: content;
   max-height: max(170px, 45vh);
+}
+textarea.input {
+  height: auto;
+  min-height: calc(3lh + 18px);
 }
 
 /* The Inbox reply is a textarea (replies can have several lines), styled like the canvas input. */
@@ -1856,7 +1859,6 @@ select.input:disabled {
   font: inherit;
   font-size: 13.5px;
   resize: none;
-  field-sizing: content;
 }
 .replybox textarea::placeholder {
   color: var(--ph);
@@ -2771,7 +2773,7 @@ button.mday-more:hover {
 
 /* Posts found in a spreadsheet's rows, before they are added. */
 .sheet-in {
-  height: auto;
+  min-height: calc(6lh + 22px);
   padding: 10px 11px;
   resize: vertical;
 }

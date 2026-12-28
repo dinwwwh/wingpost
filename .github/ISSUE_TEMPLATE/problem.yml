@@ -1,0 +1,29 @@
+name: Something goes wrong
+description: A post that does not go out, an account that does not connect, a screen that is off
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and the words Wingpost shows. A picture helps. Leave out keys, tokens and codes.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings › Backup says it.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Which platform or screen?
+      placeholder: Instagram, connected through Facebook
+  - type: textarea
+    id: log
+    attributes:
+      label: The log
+      description: The last lines of `docker logs --tail 50 wingpost`. No keys or tokens are in it, but the names of your server and accounts may be.
+      render: text
