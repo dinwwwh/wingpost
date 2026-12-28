@@ -554,6 +554,28 @@ describe('the app on any screen', () => {
     await page.close()
   })
 
+  test('a page loaded again while a post was open keeps what you picked, and Back leaves it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const media = [{ id: (await uploadPng(c, 'rye.png', '')).id }]
+    await c.ok('posts.save', { channels: ['x'], text: 'Rye bread', media, action: 'draft' })
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Loads again')
+    const drafts = page.getByRole('button', { name: /^Drafts/, pressed: true })
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await page.getByRole('button', { name: 'Rye bread' }).first().click()
+    // One dialog over another.
+    await page.getByRole('button', { name: 'Crop rye.png' }).click()
+    await page.getByRole('dialog', { name: 'Crop photo' }).waitFor()
+    await page.reload()
+    await drafts.waitFor()
+    await page.goBack()
+    await see(page.getByRole('heading', { name: 'Calendar', level: 1 }))
+    await page.close()
+  })
+
   test('the box you write in grows with a long text, up to half the screen', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)

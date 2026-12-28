@@ -38,7 +38,7 @@ import { Settings } from './pages/Settings'
 import { Setup } from './pages/Setup'
 import { Shared } from './pages/Shared'
 import { Unlock, Unreachable } from './pages/Unlock'
-import { afterStep, Brand, Icon, Toasts, WaitBar, Waiting } from './ui'
+import { afterStep, Brand, dropOldSteps, Icon, Toasts, WaitBar, Waiting } from './ui'
 
 const SHOW = `${BASE}show`
 /**
@@ -365,6 +365,7 @@ try {
   if (localStorage.getItem(SHOW)) void queryClient.prefetchQuery(orpc.state.queryOptions())
 } catch {}
 document.body.classList.add('root')
+await dropOldSteps()
 createRoot(document.getElementById('root')!).render(
   <Broken>
     <QueryClientProvider client={queryClient}>
