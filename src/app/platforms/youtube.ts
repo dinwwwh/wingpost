@@ -406,7 +406,7 @@ export const youtube: Platform = {
     },
   ],
   oauth: true,
-  httpsCallback: true,
+  httpsCallback: 'but on localhost',
   threads: false,
   firstComment: true,
   covers: true,

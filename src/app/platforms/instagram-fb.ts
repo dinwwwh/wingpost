@@ -261,7 +261,7 @@ export const instagramFb: Platform = {
     },
   ],
   oauth: true,
-  httpsCallback: true,
+  httpsCallback: 'always',
   granted: (ctx) => (ctx.token as Token | undefined)?.granted,
   authorize: facebookAuthorize,
 

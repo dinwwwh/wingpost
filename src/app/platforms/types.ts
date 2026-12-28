@@ -506,8 +506,8 @@ export interface Platform {
   oauth: boolean
   /** Signing in again ends the sign-in before it, for the same account and app, as on X. */
   oneSignIn?: boolean
-  /** Takes only an https callback URL (a loopback address aside), as Meta does. */
-  httpsCallback?: boolean
+  /** Takes only an https callback URL: Meta `always`, Google `but on localhost`. */
+  httpsCallback?: 'always' | 'but on localhost'
   /** Refuses `localhost` in a callback URL, though it takes 127.0.0.1, as X does. */
   noLocalhost?: boolean
   /**

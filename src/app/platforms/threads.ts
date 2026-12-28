@@ -264,7 +264,7 @@ export const threads: Platform = {
     },
   ],
   oauth: true,
-  httpsCallback: true,
+  httpsCallback: 'always',
   threads: 'replies',
   poll: { options: 4, option: 25, ownEnd: true },
   ai: 'all',

@@ -1571,16 +1571,16 @@ describe('what each control in Settings saves', () => {
     up.state.metaShared = ['99']
     await c.ok('channels.add', { platform: 'instagram-fb' })
     await page.goto(s.base + 'settings/channels?ch=instagram-fb')
-    // Meta's own page is not opened: the sign-in answers as if it had been.
-    await page.route('https://www.facebook.com/**', (r) => {
-      const u = new URL(r.request().url())
-      const back = `${u.searchParams.get('redirect_uri')}?code=good-code&state=${u.searchParams.get('state')}`
-      return r.fulfill({ status: 302, headers: { location: back } })
-    })
     await page.getByLabel('App ID').fill('123')
     await page.getByLabel('App secret').fill('sec')
     await page.getByLabel('Configuration ID (if your app has one)').fill('777000')
     await page.getByRole('button', { name: /^Save and connect/ }).click()
+    const dialog = page.getByRole('dialog', { name: 'Connect Instagram' })
+    const asked = new URL((await dialog.getByRole('link').getAttribute('href'))!).searchParams
+    await dialog
+      .getByLabel('Address of the page that does not open')
+      .fill(`${asked.get('redirect_uri')}?code=good-code&state=${asked.get('state')}`)
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
     await see(page.locator('.chan-detail'), 'Connected as Me on Instagram (@me.insta)')
     await see(
       page.locator('.perm-acts'),

@@ -1,6 +1,7 @@
 import { and, count, eq, gte, inArray, isNotNull, like, ne, notInArray, sql } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
+import type { Actor } from '../../core/auth/provider'
 import { newToken } from '../../core/auth/tokens'
 import { errMsg, Unreached, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
@@ -449,21 +450,34 @@ export const ctxFor = (inst: Instance, id: string, signIn = false) =>
 /** The channel a context is for. */
 export const channelOf = (ctx: PlatformCtx) => started.get(ctx)!.id
 
-/** One per platform: every app and account of that platform signs in through it. */
-const callbackUrl = (inst: Instance, platformId: string) => inst.url(`oauth/${platformId}/callback`)
+/** The platform takes no callback URL on this server, which is not on https. */
+function pastesBack(inst: Instance, p: Platform) {
+  const u = inst.baseUrl
+  if (!p.httpsCallback || u.protocol === 'https:') return false
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
+  return p.httpsCallback === 'always' || !loopback
+}
+
+/**
+ * Where the platform sends people once they signed in. One per platform: every app and account of
+ * it signs in through it. Where it takes none on this server, an address that leads nowhere (no one
+ * can own a .test name): the person copies it from the browser, with the code in it, and pastes it.
+ */
+function callbackUrl(inst: Instance, p: Platform) {
+  const path = `oauth/${p.id}/callback`
+  if (!pastesBack(inst, p)) return inst.url(path)
+  return `${p.httpsCallback === 'always' ? 'https://wingpost.test' : 'http://localhost'}/${path}`
+}
 
 /** Why the platform will refuse this server's callback URL, if it will. */
 function callbackNote(inst: Instance, p: Platform): string | null {
   const u = inst.baseUrl
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
   if (p.noLocalhost && u.hostname === 'localhost') {
     const at = new URL(u)
     at.hostname = '127.0.0.1'
     return `${p.name} does not take localhost in a callback URL. Open ${BRAND.name} at ${at.href} and set that address as its public URL in Settings › General.`
   }
-  return p.httpsCallback && u.protocol === 'http:' && !loopback
-    ? `${p.name} only takes an https callback URL. Serve ${BRAND.name} over https and set that address as its public URL in Settings › General.`
-    : null
+  return null
 }
 
 const pictureLink = (inst: Instance, id: string) => {
@@ -580,7 +594,9 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     about: p.about,
     hint: p.hint,
     oauth: p.oauth,
-    callbackUrl: p.oauth ? callbackUrl(inst, p.id) : null,
+    callbackUrl: p.oauth ? callbackUrl(inst, p) : null,
+    /** The callback URL leads nowhere: the person pastes where the browser ended. */
+    pastesBack: pastesBack(inst, p),
     callbackNote: callbackNote(inst, p),
     lastTestAt: r.lastTestAt,
     /** Signed in on the platform's page; false when the keys were pasted. */
@@ -629,7 +645,7 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     features: features(inst, r),
     guide: p.guide({
       baseUrl: inst.url(''),
-      callbackUrl: callbackUrl(inst, p.id),
+      callbackUrl: callbackUrl(inst, p),
       scopes: ctx.scopes,
     }),
     /** Accounts this login can post as, when there is more than one (Facebook Pages). */
@@ -1175,7 +1191,7 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   if (!hasKeys(p, ctx.keys)) throw new UserError(`Add the ${p.name} keys first`)
   const state = newToken()
   // The platform takes the code back only with the same address, even if the public URL moves.
-  const back = callbackUrl(inst, p.id)
+  const back = callbackUrl(inst, p)
   const to = await told(ctx, p.authorize(ctx, back, state))
   const { url, keep } = typeof to === 'string' ? { url: to } : to
   const now = inst.now().getTime()
@@ -1200,13 +1216,30 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   return url
 }
 
+/** The same from the address the browser ended at, pasted by the person. */
+export async function pasteBack(inst: Instance, actor: Actor, id: string, address: string) {
+  const p = platformOf(inst, id)
+  const u = URL.parse(address.trim())
+  if (!u?.pathname.endsWith(`/oauth/${p.id}/callback`))
+    throw new UserError(
+      `This is not where ${p.name} sent you. Copy the whole address of the page that does not open: it starts with ${callbackUrl(inst, p)}?`,
+    )
+  return told(ctxFor(inst, id), finishOAuth(inst, actor, p.id, u.searchParams))
+}
+
 const oauthKey = (params: URLSearchParams) => `oauth:${params.get('state')}`
 
 /** The channel a sign-in callback is for, without using it up. */
 export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
   inst.settings.get<{ id: string } | null>(oauthKey(params), null)?.id
 
-export async function finishOAuth(inst: Instance, platformId: string, params: URLSearchParams) {
+/** Signed in on the platform, which sent the person back with a code. */
+export async function finishOAuth(
+  inst: Instance,
+  actor: Actor,
+  platformId: string,
+  params: URLSearchParams,
+) {
   const saved = inst.settings.take<{
     id: string
     exp: number
@@ -1225,7 +1258,7 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
     const was = ctx.token
     let acc: Account
     try {
-      acc = await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id), saved.keep)
+      acc = await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p), saved.keep)
     } catch (e) {
       // Signed in, but whose it is could not be read: the sign-in before may have ended with it.
       if (p.oneSignIn && was && ctx.token !== was && !outdated(inst, ctx))
@@ -1248,7 +1281,17 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
     }
     return acc
   })
-  return { id: r.id, account, also: await renewOthers(inst, r.id) }
+  const also = namesOf(inst, await renewOthers(inst, r.id))
+  inst.audit.add(
+    actor,
+    'channel.connect',
+    `Connected ${nameOf(inst, r.id)} as ${account.name}` +
+      (also.length
+        ? `. The same sign-in now serves ${new Intl.ListFormat('en').format(also)}`
+        : ''),
+    r.id,
+  )
+  return describe(inst, r.id)
 }
 
 /**

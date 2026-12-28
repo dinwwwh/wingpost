@@ -134,7 +134,7 @@ export const instagram: Platform = {
     },
   ],
   oauth: true,
-  httpsCallback: true,
+  httpsCallback: 'always',
   authorize: login.authorize,
   granted: (ctx) => (ctx.token as MetaToken | undefined)?.scopes,
 
