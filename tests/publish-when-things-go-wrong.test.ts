@@ -659,7 +659,7 @@ describe('a post is never sent twice', () => {
   test('without the scope to look, a Mastodon post whose answer was lost goes out once, even after Retry', async () => {
     up.clear()
     up.state.mastoScopes = ['write:statuses', 'write:media', 'read:accounts']
-    await c.ok('channels.test', { id: 'mastodon' })
+    await connectMastodon(c)
     up.fail['social.example/api/v1/statuses'] = {
       status: 0,
       body: null,
@@ -683,7 +683,7 @@ describe('a post is never sent twice', () => {
     const made = [...up.state.mastoStatuses.values()].filter((x) => x.status === 'Lost on Mastodon')
     expect(made).toHaveLength(1)
     up.state.mastoScopes = undefined
-    await c.ok('channels.test', { id: 'mastodon' })
+    await connectMastodon(c)
   })
 
   test('a Bluesky post that could not be checked on any try says it may be out, and Retry does not send it twice', async () => {
@@ -723,7 +723,7 @@ describe('a post is never sent twice', () => {
     const masto = () => [...up.state.mastoStatuses.values()].map((x) => x.status as string)
     // Edited after "Not sure" (this Mastodon token may not look): the edit is sent, as on X.
     up.state.mastoScopes = ['write:statuses', 'write:media', 'read:accounts']
-    await c.ok('channels.test', { id: 'mastodon' })
+    await connectMastodon(c)
     up.fail['social.example/api/v1/statuses'] = lost()
     const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Typo hree', action: 'now' })
     expect((await final(p.id, 'failed')).failReason).toContain('Not sure Mastodon got the post')
@@ -753,7 +753,7 @@ describe('a post is never sent twice', () => {
       'Masto three',
     ])
     up.state.mastoScopes = undefined
-    await c.ok('channels.test', { id: 'mastodon' })
+    await connectMastodon(c)
     // The same on Bluesky, which could not be asked meanwhile whether part 2 is there.
     up.fail['com.atproto.repo.createRecord'] = { ...lost(1), method: undefined }
     up.fail['com.atproto.repo.getRecord'] = {

@@ -140,6 +140,13 @@ const metricsOf = (s: any): Metrics => ({
 
 const gone = (e: unknown) => e instanceof ApiError && e.status === 404
 
+/** What a server says of itself. Older ones, and relatives such as Sharkey, only do so in the first place. */
+const instance = (ctx: PlatformCtx, opts?: Parameters<typeof api>[2]) =>
+  api(ctx, '/api/v2/instance', opts).catch((e) => {
+    if (gone(e)) return api(ctx, '/api/v1/instance', opts)
+    throw e
+  })
+
 /** Broad scopes cover every scope under them ("read" covers "read:statuses"). */
 const covers = (granted: string[], scope: string) =>
   granted.includes(scope) || granted.includes(scope.split(':')[0])
@@ -234,24 +241,21 @@ export const mastodon: Platform = {
 
   async test(ctx) {
     let keepLimits = false
-    const [me, app, site] = await Promise.all([
+    const [me, site] = await Promise.all([
       api(ctx, '/api/v1/accounts/verify_credentials', { what: 'sign-in' }).catch((e) => {
         throw e instanceof ApiError && e.status === 404 ? notMastodon(ctx) : e
       }),
-      // Mastodon 4.3+ says which scopes the sign-in has; older servers only as it was made.
-      api(ctx, '/api/v1/apps/verify_credentials').catch(() => null),
-      // Some servers allow longer posts, or more or larger files. Only an older server has no such page: one
-      // briefly down keeps the limits saved before.
-      api(ctx, '/api/v2/instance').catch((e) => {
-        keepLimits = !(e instanceof ApiError && e.status === 404)
+      // Some servers allow longer posts, or more or larger files. One briefly down keeps the limits
+      // saved before.
+      instance(ctx).catch((e) => {
+        keepLimits = !gone(e)
         return null
       }),
     ])
     const n = (x: unknown) => (Number.isInteger(x) && (x as number) > 0 ? (x as number) : undefined)
     const files = site?.configuration?.media_attachments
-    const scopes = Array.isArray(app?.scopes) ? (app.scopes as string[]) : tokenOf(ctx)?.scopes
     must(me.id, `${ctx.name} sign-in`)
-    const { access, ends } = tokenOf(ctx)!
+    const { access, ends, scopes } = tokenOf(ctx)!
     ctx.saveToken({
       access,
       ends,
@@ -266,12 +270,13 @@ export const mastodon: Platform = {
       name: me.display_name || me.username,
       handle: `@${me.acct}@${server(ctx).host}`,
       picture: me.avatar_static,
-      limit: n(site?.configuration?.statuses?.max_characters),
+      // Akkoma and Pleroma have names of their own for both.
+      limit: n(site?.configuration?.statuses?.max_characters ?? site?.max_toot_chars),
       keepLimits,
       media: {
         maxImages: n(site?.configuration?.statuses?.max_media_attachments),
-        maxImageBytes: n(files?.image_size_limit),
-        maxVideoBytes: n(files?.video_size_limit),
+        maxImageBytes: n(files?.image_size_limit ?? site?.upload_limit),
+        maxVideoBytes: n(files?.video_size_limit ?? site?.upload_limit),
         maxPixels: n(files?.image_matrix_limit),
         maxVideoPixels: n(files?.video_matrix_limit),
       },
@@ -281,7 +286,7 @@ export const mastodon: Platform = {
   /** Makes an app on the person's server, which then asks them to let it in. */
   async authorize(ctx, redirectUri, state) {
     // Each would only show an error of its own when signed in to as the other.
-    const site = await api(ctx, '/api/v2/instance', { open: true }).catch(() => null)
+    const site = await instance(ctx, { open: true }).catch(() => null)
     const kind = /pixelfed/i.test(site?.version) ? 'Pixelfed' : 'Mastodon'
     if (site && kind !== ctx.name)
       throw new SetupError(
@@ -447,7 +452,9 @@ export const mastodon: Platform = {
       const fresh = list.filter((n) => new Date(n.created_at) >= since)
       for (const n of fresh) {
         const st = n.status
-        if (!st || !n.account || n.account.id === me) continue
+        // Akkoma sends likes and boosts of your own posts along.
+        if (!st || !['mention', 'quote'].includes(n.type) || !n.account || n.account.id === me)
+          continue
         // What it answers, or quotes.
         const about = st.in_reply_to_id ?? st.quote?.quoted_status?.id ?? undefined
         out.push({
@@ -594,8 +601,8 @@ export const mastodon: Platform = {
       if (!token?.oneByOne) {
         const q = new URLSearchParams(batch.map((id) => ['id[]', id]))
         const list = await api(ctx, `/api/v1/statuses?${q}`, { what: 'metrics' }).catch((e) => {
-          // Pixelfed answers 405.
-          if (gone(e) || (e instanceof ApiError && e.status === 405)) return null
+          // Akkoma answers 400, and Pixelfed 405.
+          if (e instanceof ApiError && [400, 404, 405].includes(e.status)) return null
           throw e
         })
         if (list) {
