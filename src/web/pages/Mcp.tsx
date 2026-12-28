@@ -218,6 +218,38 @@ export function Mcp() {
       </section>
       <section className="card">
         <div className="card-h">
+          <h3>Connect a client</h3>
+          <p>Pick your app and paste this.</p>
+        </div>
+        <div className="card-b">
+          <div>
+            <Seg
+              value={client}
+              onChange={setClient}
+              options={CLIENTS.map((c) => [c.id, c.label])}
+            />
+          </div>
+          <div className="snip">
+            <div className="snip-top">
+              <span className="mono small">{cl.where}</span>
+              <CopyButton text={cl.code} className="tcopy" />
+            </div>
+            <pre className="snip-code">{cl.code}</pre>
+          </div>
+          {cl.code.includes(tok) && (
+            <p className="muted small">
+              {fresh
+                ? `The token for ${fresh.name} is filled in.`
+                : canDraft
+                  ? 'It needs a token: create one below, and it is filled in here.'
+                  : 'It needs a token.'}
+            </p>
+          )}
+          {cl.note && <p className="muted small">{cl.note}</p>}
+        </div>
+      </section>
+      <section className="card">
+        <div className="card-h">
           <h3 ref={heading} tabIndex={-1}>
             Access tokens
           </h3>
@@ -265,7 +297,8 @@ export function Mcp() {
           {fresh && (
             <div className="newtok">
               <div className="small">
-                <strong>Copy the token for {fresh.name} now.</strong> You will not see it again.
+                <strong>Copy the token for {fresh.name} now.</strong> You will not see it again. It
+                is also filled in above, where an app needs one.
               </div>
               <div className="cb-row">
                 <code>{fresh.token}</code>
@@ -329,29 +362,6 @@ export function Mcp() {
             ))}
             {toks.data?.length === 0 && <div className="empty">No tokens yet.</div>}
           </div>
-        </div>
-      </section>
-      <section className="card">
-        <div className="card-h">
-          <h3>Connect a client</h3>
-          <p>Pick your app and paste this. A new token fills in where one is needed.</p>
-        </div>
-        <div className="card-b">
-          <div>
-            <Seg
-              value={client}
-              onChange={setClient}
-              options={CLIENTS.map((c) => [c.id, c.label])}
-            />
-          </div>
-          <div className="snip">
-            <div className="snip-top">
-              <span className="mono small">{cl.where}</span>
-              <CopyButton text={cl.code} className="tcopy" />
-            </div>
-            <pre className="snip-code">{cl.code}</pre>
-          </div>
-          {cl.note && <p className="muted small">{cl.note}</p>}
         </div>
       </section>
       <section className="card">
