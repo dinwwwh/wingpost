@@ -1,6 +1,6 @@
-import { newToken } from '../../core/auth/tokens'
 // Threads and Instagram download a post's files. From a server they cannot reach, at home or behind
 // a VPN, they get a copy in the backup storage, there for some hours.
+import { newToken } from '../../core/auth/tokens'
 import { connect, explain, storage } from '../../core/backup'
 import type { Instance } from '../../core/instance'
 import { send } from '../../core/s3'
@@ -11,6 +11,7 @@ import * as media from './media'
 
 /** Longer than a platform takes with a large video. A later try gets a copy of its own. */
 const HOURS = 6
+const DAYS = 7
 
 const lends = (inst: Instance) => {
   const st = storage(inst)
@@ -20,9 +21,27 @@ const lends = (inst: Instance) => {
 /** Platforms can download files: from this server, or from the storage. */
 export const downloadable = (inst: Instance) => reachable(inst.baseUrl) || lends(inst)
 
+const KEY = 'lend:from'
+/** Not reachable, whatever its address looks like: a platform said so in the last days. */
+const failedHere = (inst: Instance) => {
+  const was = inst.settings.get(KEY, { url: '', at: 0 })
+  return was.url === inst.baseUrl.href && was.at > +inst.now() - DAYS * 86400_000
+}
+
+/**
+ * A platform could not download a file from here, though the address looks public: a firewall, or a
+ * sign-in page in front. For some days its files come from the storage. False when that is no help.
+ */
+export function noDownload(inst: Instance): boolean {
+  if (!lends(inst) || failedHere(inst) || !reachable(inst.baseUrl)) return false
+  inst.settings.set(KEY, { url: inst.baseUrl.href, at: +inst.now() })
+  return true
+}
+
 /** A link a platform can download a file from, without signing in. `jpeg`: its JPEG copy. */
 export async function linkFor(inst: Instance, key: string, jpeg = false): Promise<string> {
-  if (reachable(inst.baseUrl) || !lends(inst)) return media.publicLink(inst, key, jpeg)
+  if ((reachable(inst.baseUrl) && !failedHere(inst)) || !lends(inst))
+    return media.publicLink(inst, key, jpeg)
   const row = media.byKey(inst, key)
   const { file, type } = row ? await media.downloadOf(inst, row, jpeg) : {}
   if (!file) throw new ApiError('The file cannot be read. Add it again.', 400)

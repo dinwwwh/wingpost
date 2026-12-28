@@ -104,3 +104,24 @@ test('when the storage refuses, the post says so and nothing goes out', async ()
   await c.ok('posts.retry', { id: post.id })
   await waitForPost(c, post.id, 'published')
 })
+
+test('when Instagram cannot download from this server after all, it gets the photo from the storage', async () => {
+  await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  const { id } = await upload(c, photo(1080, 1080), 'pie.png')
+  // A sign-in page answers in place of the photo.
+  up.fail['graph.instagram.com/v26.0/88/media'] = {
+    status: 400,
+    method: 'POST',
+    body: { error: { message: 'Only photo or video can be accepted.', code: 9004 } },
+  }
+  up.clear()
+  const send = async (text: string) => {
+    const input = { channels: ['instagram'], text, media: [{ id }], action: 'now' }
+    await waitForPost(c, (await c.ok('posts.save', input)).id, 'published')
+  }
+  await send('Pie')
+  // The next post does not try this server first.
+  await send('More pie')
+  const links = up.find((x) => !!x.body?.image_url).map((x) => new URL(x.body.image_url).hostname)
+  expect(links).toEqual(['post.example.com', 's3.example.com', 's3.example.com'])
+})

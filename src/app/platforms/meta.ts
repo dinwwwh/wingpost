@@ -82,7 +82,7 @@ export async function graphJson(
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError(expired)
     if (err.code === 9004 || sub === 2207052)
-      throw new ApiError(`${what} failed: ${NO_DOWNLOAD}`, 400)
+      throw new NoDownload(`${what} failed: ${NO_DOWNLOAD}`, 400)
     // "Duplicate posts cannot be published consecutively."
     if (err.code === 506)
       throw new ApiError(
@@ -161,7 +161,8 @@ function regainIn(res: Response): number {
 
 /** Meta could not fetch a photo or video: it says so of a page it got instead, too (code 9004). */
 const NO_DOWNLOAD =
-  "it could not download the file from this server. Check that its address is open to the internet, with no sign-in page or bot check (Cloudflare's Bot Fight Mode) in the way."
+  "it could not download the file from this server. Check that its address is open to the internet, with no sign-in page or bot check (Cloudflare's Bot Fight Mode) in the way. Or save storage in Settings, Backup: it is then downloaded from there."
+export class NoDownload extends ApiError {}
 
 /**
  * What Threads' media codes and Instagram's numbered ones mean, as their troubleshooting pages
@@ -399,7 +400,11 @@ export function metaApi(o: {
         // Instagram puts a number in a sentence ("...failed with error code 2207026").
         const why = String(c.error_message ?? c.status ?? code)
         const key = /\b2207\d{3}\b/.exec(why)?.[0] ?? why
-        const err = new ApiError(`${o.name} could not use ${file}: ${META_WHY[key] ?? why}`, 400)
+        const says = META_WHY[key] ?? why
+        const err = new (says === NO_DOWNLOAD ? NoDownload : ApiError)(
+          `${o.name} could not use ${file}: ${says}`,
+          400,
+        )
         err.retryable = key.startsWith('FAILED_DOWNLOADING') || TRY_AGAIN.includes(Number(key))
         throw err
       }
