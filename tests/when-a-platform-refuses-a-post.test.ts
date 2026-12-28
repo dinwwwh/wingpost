@@ -467,6 +467,31 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
       )
   })
 
+  test('a first comment Instagram refuses says when its many hashtags may be why', async () => {
+    const img = await addFile(c2, photo(40, 40), 'tags.png')
+    const error = { message: 'Invalid parameter', type: 'OAuthException', code: 100 }
+    await failing(
+      'graph.instagram.com/v26.0/ig',
+      { status: 400, method: 'POST', times: 2, body: { error } },
+      async () => {
+        const why = async (firstComment: string) => {
+          const p = await c2.ok('posts.save', {
+            channels: ['instagram'],
+            text: 'Photo',
+            firstComment,
+            media: [{ id: img.id }],
+            action: 'now',
+          })
+          return (await failed(p.id)).targets[0].error
+        }
+        expect(await why('#a #b #c #d #e #f')).toContain(
+          "Invalid parameter. It may be the 6 hashtags: Instagram's own app takes at most 5.",
+        )
+        expect(await why('#a #b #c #d #e')).not.toContain('hashtags')
+      },
+    )
+  })
+
   test('an Instagram post deleted before its first comment goes out says so', async () => {
     const img = await addFile(c2, photo(40, 40), 'sq.png')
     await failing(
