@@ -10,6 +10,7 @@ export const canMakeVideos = () => 'VideoEncoder' in window
 /** Bits for each second: as many as a video needs, and too few to look at. */
 const GOOD = 6_000_000
 const POOR = 300_000
+const LEAST = 100_000
 
 /** Mediabunny is large, so it is loaded when the first video is made. */
 async function mediabunny(): Promise<typeof Mediabunny> {
@@ -50,8 +51,10 @@ export async function copyOf(
     const sound = audio ? (await audio.computePacketStats(500)).averageBitrate : 0
     const [w, h] = [await video.getDisplayWidth(), await video.getDisplayHeight()]
     const hdr = await video.hasHighDynamicRange()
-    // HEVC does with half of what H.264 needs. More than that adds nothing.
-    const enough = Math.min(GOOD, 2 * (await video.computePacketStats(500)).averageBitrate)
+    // HEVC does with half of what H.264 needs. More than that adds nothing, but of a picture that
+    // stands still that is next to nothing, which Firefox cannot make.
+    const { averageBitrate } = await video.computePacketStats(500)
+    const enough = Math.max(LEAST, Math.min(GOOD, 2 * averageBitrate))
     // What there is room for.
     let bits = (most * 0.92 * 8) / seconds - sound
     let longest = Math.max(w, h)

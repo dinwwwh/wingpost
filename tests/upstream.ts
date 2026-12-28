@@ -464,6 +464,31 @@ export function startUpstream() {
       if (host === 'i.giphy.com' && p === '/JIX9t2j0ZTN9S.gif')
         return new Response(Bun.file(`${import.meta.dir}/wave.gif`))
 
+      // Google Photos: the page of a link names the address of each photo on it.
+      if (host === 'photos.app.goo.gl')
+        return new Response(null, {
+          status: 302,
+          headers: { location: `https://photos.google.com/share/AF1QipAlbum_${p.slice(1)}?key=k` },
+        })
+      if (host === 'photos.google.com') {
+        const on = { Cake: ['Cake'], Party: ['Party'], Album: ['Cake', 'Party'] }
+        const files = on[/AF1QipAlbum_(\w+)/.exec(p)?.[1] as keyof typeof on] ?? []
+        const said = files.map(
+          (f) => `["AF1Qip-${f}",["https://lh3.googleusercontent.com/pw/${f}",640,480,null]]`,
+        )
+        return new Response(`<script>${said.join()}</script><script>${said.join()}</script>`, {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        })
+      }
+      if (host === 'lh3.googleusercontent.com' && p.startsWith('/pw/')) {
+        // Of a video "=d" is a picture.
+        const film = p === '/pw/Party=dv'
+        const name = p === '/pw/Cake=d' ? 'cake.jpg' : film ? 'party.mov' : 'party.mov.jpg'
+        return new Response(film ? Bun.file(`${import.meta.dir}/film.mp4`) : await png().blob(), {
+          headers: { 'content-disposition': `attachment;filename="${name}"` },
+        })
+      }
+
       // Someone's Immich, as version 4 answers: an address with a photo's id is only there for a browser.
       if (host === 'photos.example') {
         const q = u.searchParams

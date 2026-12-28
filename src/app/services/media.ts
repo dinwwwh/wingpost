@@ -25,12 +25,13 @@ import { newId, newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import { listFiles } from '../../core/files'
 import type { Instance } from '../../core/instance'
-import { headerText, openPublic } from '../../core/public-fetch'
+import { headerText } from '../../core/public-fetch'
 import { freeOn } from '../../core/running'
 import type { Media, MediaFile } from '../platforms'
 import { MAX_ALT, MAX_UPLOAD, PIECE } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
 import { asSrt, cutSrt, languageName } from '../subtitles'
+import { openLink } from './links'
 
 type MediaRow = typeof media.$inferSelect
 
@@ -213,67 +214,6 @@ export function sentPieces(inst: Instance, id: string) {
   const path = partOf(inst, id)
   if (!existsSync(path)) throw new UserError('The file is not here any more. Pick it again.')
   return path
-}
-
-/** A file someone gave the link of. Google Drive's, Dropbox's, Giphy's, Nextcloud's and Immich's share links open a page: ask for its file. */
-export async function openLink(inst: Instance, url: string) {
-  const u = new URL(url)
-  const drive =
-    u.hostname === 'drive.google.com' &&
-    (/^\/file\/d\/([^/]+)/.exec(u.pathname)?.[1] ?? u.searchParams.get('id'))
-  if (drive)
-    url = `https://drive.usercontent.google.com/download?export=download&confirm=t&id=${drive}`
-  if (/(^|\.)dropbox\.com$/.test(u.hostname)) {
-    u.searchParams.delete('dl')
-    u.searchParams.set('raw', '1')
-    url = u.href
-  }
-  // A page there, or a picture dragged from one: a WebP, which no channel takes.
-  const giphy =
-    /(^|\.)giphy\.com$/.test(u.hostname) &&
-    /^\/(?:(?:gifs|stickers)\/(?:.*-)?|media\/(?:v1\.[^/]+\/)?)?(\w+)(?:\/[^/]*|\.\w+)?$/.exec(
-      u.pathname,
-    )
-  if (giphy) url = `https://i.giphy.com/${giphy[1]}.gif`
-  // Nextcloud and Immich are on anyone's server: the path tells.
-  const [, folder, kind, key, photo] =
-    /^(.*)\/(s|share)\/([\w-]+)(?:\/photos\/([\da-f-]{36}))?\/?$/.exec(u.pathname) ?? []
-  const who = `${kind === 's' ? 'slug' : 'key'}=${key}`
-  const original = (id: string) => `${u.origin}/api/assets/${id}/original?${who}`
-  if (photo) url = original(photo)
-  const isPage = (res: Response) => /^text\/html/i.test(res.headers.get('content-type') ?? '')
-  let res = await openPublic(inst, url, MAX_UPLOAD)
-  if (isPage(res) && key) {
-    const immich: { assets?: { id: string }[] } | null = await openPublic(
-      inst,
-      `${u.origin}/api/shared-links/me?${who}`,
-      10_000_000,
-    )
-      .then((r) => r.json())
-      .catch(() => null)
-    const files = immich?.assets
-    if (files && files.length !== 1)
-      throw new Error('It holds several files. Open the one you want there, and use its address.')
-    const file = files
-      ? original(files[0].id)
-      : kind === 's' && `${u.origin}${folder}/s/${key}/download`
-    if (file) {
-      await res.body?.cancel()
-      url = file
-      res = await openPublic(inst, url, MAX_UPLOAD)
-    }
-  }
-  // Of an iPhone photo (HEIC), Immich has a JPEG too: as large, or its large preview.
-  if (
-    url.includes('/api/assets/') &&
-    /^image\/hei[cf]/i.test(res.headers.get('content-type') ?? '')
-  ) {
-    await res.body?.cancel()
-    res = await openPublic(inst, url.replace('/original?', '/thumbnail?size=fullsize&'), MAX_UPLOAD)
-  }
-  if (isPage(res))
-    throw new Error('It opens a page, not a file. Is it shared with anyone who has the link?')
-  return res
 }
 
 /** "My%20photo.jpg" as people write it. */

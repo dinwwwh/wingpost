@@ -175,6 +175,20 @@ describe('the Media page', () => {
       expect(m.mime).toBe('image/gif')
       await c.ok('media.remove', { id: m.id })
     }
+    // From Google Photos: a photo, a video, or one opened in an album.
+    for (const [url, name] of [
+      ['https://photos.app.goo.gl/Cake', 'cake.jpg'],
+      ['https://photos.app.goo.gl/Party', 'party.mov'],
+      ['https://photos.google.com/share/AF1QipAlbum_Album/photo/AF1Qip-Party?key=k', 'party.mov'],
+    ]) {
+      const m = await c.ok('media.fromLink', { url })
+      expect([m.name, m.kind]).toEqual([name, name === 'cake.jpg' ? 'image' : 'video'])
+      await c.ok('media.remove', { id: m.id })
+    }
+    const several = await c.call('media.fromLink', { url: 'https://photos.app.goo.gl/Album' })
+    expect(several.error.message).toContain('It holds several files.')
+    const closed = await c.call('media.fromLink', { url: 'https://photos.app.goo.gl/Gone' })
+    expect(closed.error.message).toContain('Is it shared with anyone who has the link?')
     // Shared from someone's Nextcloud.
     const cloud = await c.ok('media.fromLink', { url: 'https://cloud.example/s/QGeTH6WK8GKbPbW' })
     expect(cloud.name).toBe('Bánh mì.png')
