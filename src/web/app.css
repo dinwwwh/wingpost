@@ -3295,6 +3295,13 @@ textarea.own-note {
   }
 }
 
+/* `.share-bar` in styles.css, without the name: ad blockers hide it, taken for share buttons. */
+.share > span {
+  display: block;
+  height: 100%;
+  background: var(--text);
+  border-radius: 0 2px 2px 0;
+}
 /* Analytics: the kinds of posts, by how a typical one does. */
 .an-col {
   display: grid;

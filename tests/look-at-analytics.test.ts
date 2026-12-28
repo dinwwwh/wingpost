@@ -94,7 +94,7 @@ describe('the Analytics page', () => {
     // By channel, Bluesky has no views to show, but its engagements count like X's.
     const sky = page.locator('.chrow').filter({ has: page.locator('.t-bluesky') })
     await see(sky.locator('.cheng'), '13')
-    expect(await sky.locator('.share-bar').boundingBox()).toMatchObject({
+    expect(await sky.locator('.share > span').boundingBox()).toMatchObject({
       width: expect.toSatisfy((w: number) => w > 5),
     })
     // One post on several channels is one top post. With a channel picked, it opens as that
