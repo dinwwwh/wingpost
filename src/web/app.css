@@ -1692,6 +1692,11 @@ select.input:disabled {
   cursor: grab;
   touch-action: none;
 }
+.cut {
+  width: 100%;
+  max-height: min(46vh, 420px);
+  background: #000;
+}
 .crop-all img {
   object-fit: contain;
   background: #fff;

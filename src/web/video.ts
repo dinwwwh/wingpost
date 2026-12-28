@@ -7,17 +7,20 @@ import { url } from './lib'
 /** Older browsers cannot make a video, and the others only over https (or on localhost). */
 export const canMakeVideos = () => 'VideoEncoder' in window
 
-/** Bits for each second: as many as a video of this size needs, and too few to look at. */
+/** Bits for each second: as many as a video needs, and too few to look at. */
 const GOOD = 6_000_000
 const POOR = 300_000
 
+/** As much as a browser holds in memory. */
+const MOST = 500_000_000
+
 /**
- * A copy of a video as MP4 (H.264), of at most `most` bytes. The browser makes it: nothing on the
+ * A copy of a video as MP4 (H.264), of at most `most` bytes, or of the part between two seconds. The browser makes it: nothing on the
  * server reads video. Mediabunny is large, so it is loaded when the first one is made.
  */
-export async function smallerCopy(
+export async function copyOf(
   m: { name: string; path?: string },
-  most: number,
+  { most = MOST, from = 0, to }: { most?: number; from?: number; to?: number },
   signal: AbortSignal,
   done: (part: number) => void,
 ): Promise<Blob> {
@@ -36,17 +39,23 @@ export async function smallerCopy(
       throw new Error(
         `This browser cannot read ${m.name}. Open Wingpost in Safari or Chrome, or save the video again as MP4 (H.264).`,
       )
-    const seconds = await input.computeDuration()
+    const whole = await input.computeDuration()
+    const seconds = Math.min(to ?? whole, whole) - from
     const audio = await input.getPrimaryAudioTrack()
     const sound = audio ? (await audio.computePacketStats(500)).averageBitrate : 0
     const [w, h] = [await video.getDisplayWidth(), await video.getDisplayHeight()]
     const hdr = await video.hasHighDynamicRange()
-    let bits = Math.min(GOOD, (most * 0.92 * 8) / seconds - sound)
+    // HEVC does with half of what H.264 needs. More than that adds nothing.
+    const enough = Math.min(GOOD, 2 * (await video.computePacketStats(500)).averageBitrate)
+    // What there is room for.
+    let bits = (most * 0.92 * 8) / seconds - sound
     let longest = Math.max(w, h)
+    // Only its end is cut off: the rest stays as it was filmed.
+    let asIs = to !== undefined && !from && (await video.getCodec()) === 'avc'
     for (let tries = 1; ; tries++) {
       if (bits < POOR)
         throw new Error(
-          `${m.name} is too long for a copy of ${Math.floor(most / 1_000_000)} MB. Cut it shorter first.`,
+          `${m.name} is too long for a copy of ${Math.floor(most / 1_000_000)} MB. Cut it shorter.`,
         )
       longest = Math.min(longest, bits > 2_500_000 ? COPY_SIDE : bits > 1_000_000 ? 1280 : 854)
       const small = longest / Math.max(w, h)
@@ -57,21 +66,24 @@ export async function smallerCopy(
         input,
         output: new mb.Output({ format: new mb.Mp4OutputFormat(), target }),
         tracks: 'primary',
-        video: {
-          codec: 'avc',
-          width,
-          height,
-          fit: 'fill',
-          quality: new mb.Quality({ bitrate: Math.floor(bits) }),
-          forceTranscode: true,
-          // An iPhone films in HDR, which H.264 lacks: a canvas turns it into ordinary colours.
-          process: hdr
-            ? (frame) => {
-                frame.draw(canvas.getContext('2d')!, 0, 0, width, height)
-                return canvas
-              }
-            : undefined,
-        },
+        trim: to === undefined ? undefined : { start: from, end: from + seconds },
+        video: asIs
+          ? {}
+          : {
+              codec: 'avc',
+              width,
+              height,
+              fit: 'fill',
+              quality: new mb.Quality({ bitrate: Math.floor(Math.min(bits, enough)) }),
+              forceTranscode: true,
+              // An iPhone films in HDR, which H.264 lacks: a canvas turns it into ordinary colours.
+              process: hdr
+                ? (frame) => {
+                    frame.draw(canvas.getContext('2d')!, 0, 0, width, height)
+                    return canvas
+                  }
+                : undefined,
+            },
         // Every phone and camera records AAC, which is copied as it is.
         audio: { codec: 'aac' },
         // Where it was filmed stays here.
@@ -89,10 +101,14 @@ export async function smallerCopy(
       await making.execute().finally(() => signal.removeEventListener('abort', stop))
       const size = target.buffer!.byteLength
       if (size <= most) return new Blob([target.buffer!])
-      if (tries === 3)
+      if (asIs) {
+        asIs = false
+        continue
+      }
+      if (tries >= 3)
         throw new Error(`${m.name} did not get small enough. Save a smaller copy of it yourself.`)
       // Some encoders use more than they were given: once more, with less.
-      bits *= (most / size) * 0.85
+      bits = Math.min(bits, enough) * (most / size) * 0.85
       longest *= 0.75
     }
   } finally {

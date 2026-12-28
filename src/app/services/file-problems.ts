@@ -1,3 +1,4 @@
+import { asLength } from '../../core/words'
 import { letters } from '../platforms/count'
 import { COPY_SIDE, type Media, type Platform, SEE_THROUGH } from '../platforms/types'
 import type { media } from '../schema'
@@ -10,10 +11,6 @@ type File = Pick<
 
 /** 10_000_000 -> 10, in MB with at most one decimal. */
 const mb = (bytes: number) => +(bytes / 1_000_000).toFixed(1)
-
-/** A length as m:ss (130 -> "2:10"), rounded up: a limit is passed as soon as it is passed. */
-const clock = (s: number) =>
-  `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`
 
 /** '4:5' -> 0.8, width over height. */
 const shape = (s: string) => {
@@ -122,7 +119,7 @@ export function fileProblems(
       ((media.length > 1 && takes.maxMixedVideoSeconds) || takes.maxVideoSeconds)
     if (longest && m.seconds && m.seconds > longest)
       out.push(
-        `${m.name} is ${clock(m.seconds)} long; ${name} takes videos up to ${clock(longest)}${longest === takes.maxMixedVideoSeconds ? ' with other files' : ''}.${takes.longVideos ? ` ${takes.longVideos}` : ''}`,
+        `${m.name} is ${asLength(m.seconds)} long; ${name} takes videos up to ${asLength(longest)}${longest === takes.maxMixedVideoSeconds ? ' with other files' : ''}.${takes.longVideos ? ` ${takes.longVideos}` : ''}`,
       )
     const shortest = m.kind === 'video' && takes.minVideoSeconds
     if (shortest && m.seconds != null && m.seconds < shortest)
@@ -146,10 +143,15 @@ export function fileProblems(
   return out
 }
 
-/** Whether a channel that refuses this video takes a smaller copy of it as MP4 (H.264). */
+/**
+ * Whether a channel that refuses this video takes a copy of it, smaller and in MP4 (H.264), and the
+ * `seconds` it has to be cut to when it is too long.
+ */
 export function copyHelps(p: Platform, takes: Media, m: File, as?: 'story' | 'carousel') {
-  if (m.kind !== 'video') return false
+  if (m.kind !== 'video') return null
   const small = Math.min(1, COPY_SIDE / Math.max(m.width ?? 0, m.height ?? 0, 1))
+  const longest = takes.maxVideoSeconds
+  const seconds = longest && (m.seconds ?? 0) > longest ? longest : null
   const copy = {
     ...m,
     mime: 'video/mp4',
@@ -157,7 +159,8 @@ export function copyHelps(p: Platform, takes: Media, m: File, as?: 'story' | 'ca
     size: Math.min(m.size, takes.maxVideoBytes ?? m.size),
     width: m.width && m.width * small,
     height: m.height && m.height * small,
+    seconds: seconds ?? m.seconds,
   }
   const [now, then] = [m, copy].map((x) => fileProblems('', p, takes, [x], as, false).length)
-  return now > 0 && !then
+  return now && !then ? { seconds } : null
 }

@@ -30,7 +30,7 @@ import { freeOn } from '../../core/running'
 import type { Media, MediaFile } from '../platforms'
 import { MAX_ALT, MAX_UPLOAD, PIECE } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
-import { asSrt, languageName } from '../subtitles'
+import { asSrt, cutSrt, languageName } from '../subtitles'
 
 type MediaRow = typeof media.$inferSelect
 
@@ -310,8 +310,9 @@ export async function upload(
     !actor || inst.auth.active(actor)
       ? undefined
       : 'This sign-in was ended, so the file was not added.',
-  /** The file this one was made from: a crop, or a smaller copy of a video. */
+  /** The file this one was made from: a crop, or a copy of a video from second `start` on. */
   of?: string | null,
+  start = 0,
 ) {
   if (!fileName.trim()) throw new UserError('Give the file a name.')
   // A Mac may keep a letter and its accents apart in a file's name: as one, it can be found.
@@ -396,9 +397,13 @@ export async function upload(
     const see = clear && (await oneAtATime(() => seeThrough(dest)).catch(() => false))
     // A copy keeps what was added to the original, and what that says of itself.
     const from = of ? get(inst, of) : null
-    const still = from && (await inst.files.file(`${from.fileKey}.thumb.webp`).exists())
-    if (kind === 'video' && still)
-      await inst.files.put(`${key}.thumb.webp`, inst.files.file(`${from.fileKey}.thumb.webp`))
+    const end = start + (video?.seconds ?? 0)
+    const cover =
+      from?.cover != null && from.cover >= start && from.cover <= end ? from.cover : null
+    const still = inst.files.file(`${from?.fileKey}.thumb.webp`)
+    if ((cover != null || from?.coverPhoto) && (await still.exists()))
+      await inst.files.put(`${key}.thumb.webp`, still)
+    const subtitles = from?.subtitles && cutSrt(from.subtitles, start, end)
     // Signed out (or its token revoked) while the file came in: nothing changes after that.
     const why = stopped()
     if (why) throw new UserError(why, 'FORBIDDEN')
@@ -415,10 +420,10 @@ export async function upload(
         seconds: video?.seconds ?? null,
         seeThrough: see,
         hevc: !!video?.hevc,
-        cover: from?.cover,
+        cover: cover && cover - start,
         coverPhoto: from?.coverPhoto,
-        subtitles: from?.subtitles,
-        subtitlesIn: from?.subtitlesIn,
+        subtitles: subtitles || null,
+        subtitlesIn: subtitles ? from.subtitlesIn : null,
         ai: (await saysAi(dest)) || !!from?.ai,
         alt,
         fileKey: key,
@@ -440,7 +445,7 @@ export function finish(
   inst: Instance,
   actor: Actor,
   whole: string,
-  ...more: [name: string, alt?: string, stopped?: undefined, of?: string | null]
+  ...more: [name: string, alt?: string, stopped?: undefined, of?: string | null, start?: number]
 ) {
   const all = finished.get(inst) ?? new Map()
   finished.set(inst, all)

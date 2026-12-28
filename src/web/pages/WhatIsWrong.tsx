@@ -31,8 +31,8 @@ export function WhatIsWrong({
   /** The channels it still has to go to, and which of them cannot take it. */
   due: State['channels']
   cannot: string[]
-  /** The videos some of them would take as a smaller copy. */
-  copies: { id: string; channels: string[]; most: number }[]
+  /** The videos some of them would take as a copy that is smaller or cut to `seconds`. */
+  copies: { id: string; channels: string[]; most: number; seconds: number | null }[]
   story: boolean
   carousel: boolean
   textOn: (id: string) => string
@@ -108,7 +108,16 @@ export function WhatIsWrong({
         copies.map((c) => {
           const m = media.find((m) => m.id === c.id)
           return (
-            m && <SmallerCopy key={c.id} m={m} {...c} story={story} sel={sel} setMedia={setMedia} />
+            m && (
+              <SmallerCopy
+                key={`${c.id} ${!!c.seconds}`}
+                m={m}
+                {...c}
+                story={story}
+                sel={sel}
+                setMedia={setMedia}
+              />
+            )
           )
         })}
       {bare.length > 0 &&

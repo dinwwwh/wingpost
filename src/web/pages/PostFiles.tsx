@@ -6,10 +6,11 @@ import { isLink } from '../sheet'
 import { Icon, useUndo } from '../ui'
 import type { M } from '../unsent'
 import { canCrop, Crop } from './Crop'
-import { FindFiles, Thumb, withWords } from './Media'
+import { canCut, Cut } from './Cut'
+import { FindFiles, Thumb, type Uploaded, withWords } from './Media'
 
 /**
- * The photos and videos of one post in the composer: their order, crop and alt text. On the tab of
+ * The photos and videos of one post in the composer: their order, crop or cut, and alt text. On the tab of
  * one channel (`only`), a file is left out, put back or cropped for that channel alone.
  */
 export function PostFiles({
@@ -38,6 +39,11 @@ export function PostFiles({
     !only || only.others.every((id) => m.skip?.includes(id))
       ? []
       : [{ ...m, skip: [...(m.skip ?? []), only.id] }]
+  const done = (made: Uploaded) =>
+    change(cropping!, (x) => [
+      ...(only ? without(x) : []),
+      { ...made, skip: only ? only.others : x.skip },
+    ])
   /** Where a file goes, when not everywhere. */
   const where = (m: M) => {
     const off = channels.filter((c) => m.skip?.includes(c.id))
@@ -74,15 +80,15 @@ export function PostFiles({
                     <Icon n="back" />
                   </button>
                 )}
-                {!readOnly && !isOff(m) && canCrop(m) && (
+                {!readOnly && !isOff(m) && (canCrop(m) || canCut(m)) && (
                   <button
                     type="button"
                     className="mx mx-crop"
-                    title="Crop"
-                    aria-label={`Crop ${m.name}`}
+                    title={canCut(m) ? 'Cut' : 'Crop'}
+                    aria-label={`${canCut(m) ? 'Cut' : 'Crop'} ${m.name}`}
                     onClick={() => setCropping(m)}
                   >
-                    <Icon n="crop" />
+                    <Icon n={canCut(m) ? 'cut' : 'crop'} />
                   </button>
                 )}
                 {!readOnly && (
@@ -137,19 +143,12 @@ export function PostFiles({
           ))}
         </div>
       )}
-      {cropping && (
-        <Crop
-          m={cropping}
-          story={story}
-          onDone={(made) =>
-            change(cropping, (x) => [
-              ...(only ? without(x) : []),
-              { ...made, skip: only ? only.others : x.skip },
-            ])
-          }
-          onClose={() => setCropping(null)}
-        />
-      )}
+      {cropping &&
+        (canCut(cropping) ? (
+          <Cut m={cropping} onDone={done} onClose={() => setCropping(null)} />
+        ) : (
+          <Crop m={cropping} story={story} onDone={done} onClose={() => setCropping(null)} />
+        ))}
     </>
   )
 }

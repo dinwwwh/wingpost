@@ -52,6 +52,22 @@ export function asSrt(text: string) {
   return srt
 }
 
+/** The subtitles of a part of a video, in seconds: null when nothing is said there. */
+export function cutSrt(srt: string, from: number, to: number) {
+  const cues = srt.split('\n\n').flatMap((cue) => {
+    const t = TIMES.exec(cue)!
+    const [start, end] = [t.slice(1, 5), t.slice(5, 9)].map(
+      ([h, m, s, ms]) => Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(ms) / 1000,
+    )
+    if (end <= from || start >= to) return []
+    const at = (x: number) =>
+      new Date(Math.round((Math.min(Math.max(x, from), to) - from) * 1000)).toISOString()
+    const time = (x: number) => at(x).slice(11, 23).replace('.', ',')
+    return `${time(start)} --> ${time(end)}\n${cue.slice(cue.indexOf('\n', t.index) + 1).trim()}`
+  })
+  return cues.map((c, i) => `${i + 1}\n${c}\n`).join('\n') || null
+}
+
 /** The same as WebVTT, which browsers and Bluesky read. */
 export const asVtt = (srt: string) =>
   `WEBVTT\n\n${srt.replace(/^(\d+:\d\d:\d\d),(\d{3} --> \d+:\d\d:\d\d),/gm, '$1.$2.')}`
