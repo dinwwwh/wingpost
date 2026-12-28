@@ -539,7 +539,7 @@ describe('the app on any screen', () => {
     await away()
     await on('90 days')
     await page.goto(`${s.base}inbox`)
-    await page.getByRole('button', { name: /^Done/ }).click()
+    await page.getByRole('button', { name: /^Done \d/ }).click()
     await away()
     await on(/^Done/)
     await page.goto(`${s.base}media`)
