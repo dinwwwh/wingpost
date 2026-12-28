@@ -1457,7 +1457,7 @@ describe('what each control in Settings saves', () => {
     await page.goto(s.base + 'calendar?d=2026-12-16')
     await see(page.getByText('Dec 13 – 19, 2026'))
     expect(await days('.dh-dow')).toBe('sun mon tue wed thu fri sat')
-    await page.getByRole('button', { name: 'Month' }).click()
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
     expect(await days('.calm-dow')).toBe('sun mon tue wed thu fri sat')
     // December 1 is a Tuesday: the third cell.
     expect(await days('.mday-num')).toStartWith('29 30 1 2')
