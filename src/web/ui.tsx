@@ -222,14 +222,27 @@ export function Modal({
 }) {
   useStep(onClose)
   // The control that opened it may be gone, or go when the list refreshes (a deleted post's row):
-  // the page's title takes the focus, not the top of the document.
+  // what stands in its place now (the next post) takes the focus, else the page's title. The page
+  // stays where it was scrolled.
+  const [place] = React.useState(() =>
+    document.activeElement === document.body
+      ? undefined
+      : document.activeElement?.getBoundingClientRect(),
+  )
   React.useEffect(
     () => () =>
       void setTimeout(() => {
         const back = document.activeElement
-        const lost = () =>
-          document.activeElement === document.body && document.getElementById('page-title')?.focus()
-        if (back === document.body) return void lost()
+        const lost = () => {
+          if (document.activeElement !== document.body) return
+          const next =
+            place &&
+            document
+              .elementFromPoint(place.x + 8, place.y + 8)
+              ?.closest<HTMLElement>('button:not([tabindex="-1"]), a')
+          ;(next ?? document.getElementById('page-title'))?.focus({ preventScroll: true })
+        }
+        if (back === document.body) return lost()
         const watch = new MutationObserver(() => {
           if (back?.isConnected) return
           watch.disconnect()
