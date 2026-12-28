@@ -383,6 +383,10 @@ describe('the web app', () => {
       await other.getByRole('button', { name: 'Make a code' }).click()
       await see(other.getByText(`Scan this with the device’s camera, or open ${home}`))
       await see(other.getByRole('img', { name: 'QR code that opens the sign-in page' }))
+      // The network gave this computer another address since: the new one is offered.
+      await admin.ok('settings.savePublicUrl', { url: 'http://192.168.1.5:8080' })
+      await other.goto(`${home}settings/general`)
+      await see(other.getByText(`You opened this page at ${home}.`))
       await other.close()
 
       await admin.ok('settings.savePublicUrl', { url: 'https://post.example.com/' })
