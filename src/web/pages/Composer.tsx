@@ -622,6 +622,8 @@ function Editor({
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
 
+  // On its way already: its changes are saved, and a draft it becomes no longer goes out.
+  const planned = post?.status === 'scheduled'
   // Nothing goes out while the queue is paused, not even "Publish now".
   const paused = 'The queue is paused: this post goes out when you resume it'
   /** Runs a save, says how it went, and closes. */
@@ -653,7 +655,7 @@ function Editor({
     saving(
       () => api.posts.save({ ...input(action), first, key: saveKey }),
       (p) => {
-        if (action === 'draft') return 'Draft saved'
+        if (action === 'draft') return planned ? 'Moved to drafts' : 'Draft saved'
         if (action === 'now') return p.queuePaused ? paused : 'Publishing now'
         return `Scheduled for ${whenInText(p.scheduledAt!, tz)}${p.queuePaused ? `. ${paused}` : ''}`
       },
@@ -1662,7 +1664,7 @@ function Editor({
                 disabled={held}
                 onClick={() => save('draft')}
               >
-                Save draft
+                {planned ? 'To drafts' : 'Save draft'}
               </button>
             )}
             {canWrite ? (
@@ -1685,7 +1687,13 @@ function Editor({
                   disabled={held}
                   onClick={() => save('schedule')}
                 >
-                  <Icon n="clock" /> Schedule
+                  {planned ? (
+                    'Save'
+                  ) : (
+                    <>
+                      <Icon n="clock" /> Schedule
+                    </>
+                  )}
                 </button>
               </>
             ) : (

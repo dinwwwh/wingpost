@@ -1523,7 +1523,7 @@ describe('the composer with groups, threads and a keyboard', () => {
     expect(
       await dialog.getByRole('button', { name: 'X', exact: true }).getAttribute('aria-pressed'),
     ).toBe('false')
-    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await gone(dialog)
     expect((await api.ok('posts.get', { id: p.id })).channels).toEqual(['bluesky'])
     // Opened again with nothing changed, nothing is said to be restored.
