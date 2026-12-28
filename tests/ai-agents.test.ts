@@ -297,6 +297,17 @@ describe('AI agents over MCP', () => {
       for (const [key, prop] of Object.entries<any>(tool.inputSchema.properties ?? {}))
         if (/^(id|thread_key|group|media_id|media_ids)$/.test(key))
           expect(`${tool.name}.${key}: ${prop.description}`).toMatch(/from (list|read|upload)_/)
+    // What a post can have is explained once, in the first tool that takes one: each word costs.
+    const told = (name: string, key: string) =>
+      tools.find((t: any) => t.name === name).inputSchema.properties[key].description
+    expect(told('create_draft', 'who_can_reply')).toContain('Who can reply')
+    for (const name of ['update_post', 'schedule_post', 'publish_now']) {
+      expect(told(name, 'who_can_reply')).toBeUndefined()
+      expect(tools.find((t: any) => t.name === name).description).toContain(
+        'create_draft explains the fields of a post.',
+      )
+    }
+    expect(told('schedule_post', 'at')).toContain('Omit to use the time a draft has')
     // Clients that ask before a call can tell which tools only read, and which post or delete.
     const hints = Object.fromEntries(tools.map((t: any) => [t.name, t.annotations]))
     const tool = (name: string) => tools.find((t: any) => t.name === name)
@@ -351,6 +362,11 @@ describe('AI agents over MCP', () => {
 
     await c.ok('mcp.setTool', { id: 'create_draft', on: false })
     expect(await names(draftT)).not.toContain('create_draft')
+    // The next one that takes a post explains its fields then.
+    const left = (await draftT('tools/list')).body.result.tools
+    const update = left.find((t: any) => t.name === 'update_post')
+    expect(update.inputSchema.properties.who_can_reply.description).toContain('Who can reply')
+    expect(update.description).not.toContain('explains')
     expect((await call(draftT, 'create_draft', { channels: ['x'], text: 'x' })).isError).toBe(true)
     await c.ok('mcp.setTool', { id: 'create_draft', on: true })
     expect(await c.err('mcp.setTool', { id: 'make_coffee', on: true })).toBe(
