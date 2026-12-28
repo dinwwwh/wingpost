@@ -3785,3 +3785,12 @@ input[type='search'],
   display: flex;
   align-items: center;
 }
+
+/* The composer's tabs: no lower than what they are in, or Windows shows a scrollbar beside them. */
+.ctab {
+  margin-bottom: 0;
+}
+/* With many channels they scroll sideways. */
+.ctabs {
+  scrollbar-width: thin;
+}
