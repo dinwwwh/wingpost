@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
-import { connectAll, cutOff, signIn } from './harness'
+import { connectAll, connectTelegram, cutOff, signIn } from './harness'
 
 openBrowser()
 
@@ -100,4 +100,19 @@ test('pressed again after a lost answer, no channel gets the post twice', async 
   // Nor by someone who may only write drafts.
   const guest = await signIn(s, 'draft', 'Guest')
   expect(await guest.err('posts.saveApart', post)).toContain('403')
+})
+
+test('the first comment goes along to the channels that take one', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  for (const p of await c.ok('posts.list', {})) await c.ok('posts.remove', { id: p.id })
+  await connectTelegram(c)
+  await c.ok('channels.setPostingTimes', { id: 'telegram', times: ['20:00'] })
+  const { posts } = await c.ok('posts.saveApart', {
+    channels: ['x', 'telegram'],
+    text: 'Fresh bread',
+    firstComment: 'The recipe: https://example.com',
+    action: 'queue',
+  })
+  const comments = Object.fromEntries(posts.map((p: any) => [p.channels.join(), p.firstComment]))
+  expect(comments).toEqual({ x: 'The recipe: https://example.com', telegram: null })
 })

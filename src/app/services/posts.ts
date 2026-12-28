@@ -184,6 +184,10 @@ export function saveApart(inst: Instance, actor: Actor, input: SaveInput) {
           ...input,
           action: 'queue',
           channels: to,
+          // Those that take none are on their own now.
+          firstComment: to.some((c) => platform(channels.row(inst, c).platform).firstComment)
+            ? input.firstComment
+            : null,
           ...(i && { id: undefined, updatedAt: undefined, key: input.key && `${input.key}#${i}` }),
         }),
       ),
