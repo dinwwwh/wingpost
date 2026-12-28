@@ -474,6 +474,19 @@ export function startUpstream() {
                 assets: album ? [] : [{ id: `${id}1` }],
               })
             : json({ message: 'Invalid share key' }, 401)
+        // An iPhone photo, of which Immich has a JPEG for browsers.
+        if (album && p.startsWith(`/api/assets/${id}3/`)) {
+          if (p.endsWith('/original'))
+            return new Response('\0\0\0\x18ftypheic', { headers: { 'content-type': 'image/heic' } })
+          // Only a preview was made of this one.
+          if (q.get('size') === 'fullsize') {
+            q.set('size', 'preview')
+            return new Response(null, { status: 302, headers: { location: `${p}?${q}` } })
+          }
+          return new Response(await new Bun.Image(await png().bytes()).jpeg().blob(), {
+            headers: { 'content-disposition': `inline; filename*=UTF-8''IMG_3_preview.jpeg` },
+          })
+        }
         const nth = p.startsWith(`/api/assets/${id}`) && p.endsWith('/original') && p.at(-10)
         if (nth && (known || album))
           return new Response(await png().blob(), {

@@ -252,8 +252,17 @@ export async function openLink(inst: Instance, url: string) {
       : kind === 's' && `${u.origin}${folder}/s/${key}/download`
     if (file) {
       await res.body?.cancel()
-      res = await openPublic(inst, file, MAX_UPLOAD)
+      url = file
+      res = await openPublic(inst, url, MAX_UPLOAD)
     }
+  }
+  // Of an iPhone photo (HEIC), Immich has a JPEG too: as large, or its large preview.
+  if (
+    url.includes('/api/assets/') &&
+    /^image\/hei[cf]/i.test(res.headers.get('content-type') ?? '')
+  ) {
+    await res.body?.cancel()
+    res = await openPublic(inst, url.replace('/original?', '/thumbnail?size=fullsize&'), MAX_UPLOAD)
   }
   if (isPage(res))
     throw new Error('It opens a page, not a file. Is it shared with anyone who has the link?')
@@ -333,10 +342,10 @@ export async function upload(
     if (!size) throw new UserError(`${fileName} is empty.`)
     const head = await Bun.file(part).slice(0, 64).bytes()
     const mime = sniff(head)
-    // Reading HEIC needs the codec of the computer it runs on, which a Linux server lacks.
+    // The browser makes a JPEG of it (web/heic.ts), so a link or an agent cannot bring one.
     if (mime === 'image/heic')
       throw new UserError(
-        `${fileName} is an iPhone photo (HEIC). Save it as JPEG first, or upload it from Safari, which turns it into a JPEG.`,
+        `${fileName} is an iPhone photo (HEIC). Save it as JPEG first, or add it from your device in Wingpost, which makes it a JPEG.`,
       )
     // Its pages are drawn by the browser (web/pdf.ts), so a link or an agent cannot bring one.
     if (mime === 'application/pdf')

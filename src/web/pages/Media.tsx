@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { BRAND } from '../../brand'
 import { hasWords } from '../../core/words'
 import { useApp } from '../ctx'
+import { isHeic, readHeic } from '../heic'
 import {
   api,
   bytes,
@@ -64,15 +65,17 @@ function jpegOf(from: CanvasImageSource, w: number, h: number, most = Infinity) 
 }
 
 /**
- * A photo of a type the server cannot read, as a JPEG where the browser can read it: an iPhone
- * photo (HEIC) in Safari, an AVIF saved from a web page in any. Elsewhere it goes as it is, and the
- * server says what to do.
+ * A photo no channel takes as a JPEG: an iPhone photo (HEIC), or an AVIF saved from a web page. One
+ * that cannot be read goes as it is, and the server says what to do.
  */
 async function readable(f: File): Promise<File> {
   const other = f.type.startsWith('image/') && !IMAGE_TYPES.split(',').includes(f.type)
-  if (!other && !/\.hei[cf]$/i.test(f.name)) return f
+  if (!other && !isHeic(f)) return f
   try {
-    const img = await createImageBitmap(f)
+    const img = await createImageBitmap(f).catch((e) => {
+      if (isHeic(f)) return readHeic(f)
+      throw e
+    })
     const jpeg = await jpegOf(img, img.width, img.height)
     img.close()
     return jpeg ? new File([jpeg], f.name.replace(/\.(hei[cf]|avif)$/i, '') + '.jpg') : f
