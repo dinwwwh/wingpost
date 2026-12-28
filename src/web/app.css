@@ -1785,6 +1785,12 @@ select.input:disabled {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* A long file name leaves room for its Copy button. */
+  .snip-top > .mono {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 11.5px;
+  }
 }
 
 /* The Inbox reply is a textarea (replies can have several lines), styled like the canvas input. */
