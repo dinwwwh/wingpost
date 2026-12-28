@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { fromChannel } from '../from-channel'
+import { fromChannel, whenSent } from '../from-channel'
 import { quotedIn, quoteOn } from '../quotes'
 import { posts } from '../schema'
 import { auditPost } from './audit'
@@ -41,7 +41,6 @@ export const SHOWN = [
   'picture',
   'media',
   'threads',
-  'firstComment',
   'poll',
   'carousel',
   'covers',
@@ -89,12 +88,12 @@ export function shared(inst: Instance, key: string) {
         const words = overrides[c.id] ?? text
         const quote =
           quoted && quoteOn(c.id, words, quoted, (id) => list.find((x) => x.id === id)?.look)
+        const out = p.targets.find((t) => t.channelId === c.id && t.status === 'published')
+        const said = (words: string) => fromChannel(words, c.look, out ? whenSent(out) : own)
         return {
-          words:
-            p.status === 'published'
-              ? // Its links are as they went out.
-                fromChannel(words, c.look, { ...own, sites: [] })
-              : fromChannel(quote?.words ?? words, c.look, own),
+          words: said(quote?.words ?? words),
+          thread: thread.map(said),
+          comment: c.firstComment ? said(firstComment ?? '') : null,
           quoted: quote?.shows
             ? {
                 text: quoted!.overrides[c.id] ?? quoted!.text,
@@ -110,9 +109,7 @@ export function shared(inst: Instance, key: string) {
         }
       }),
     post: {
-      thread,
       noThread,
-      firstComment,
       story,
       storyText,
       carousel,

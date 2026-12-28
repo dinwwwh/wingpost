@@ -55,6 +55,9 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
 
   const post = row(inst, id)!
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
+  /** Whoever the post named keeps the name it went out with: Bluesky lets no @name change. */
+  const people = (t: (typeof targets)[number], words: string) =>
+    namedIn([words], general(inst).people, t.people ?? [])
   /** What each channel got: a post it quotes has its own link on each. */
   const done = new Map<string, string>()
   const failed: { name: string; error: string }[] = []
@@ -79,8 +82,12 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
           return fail('It went out from the account this channel had before.')
         const ctx = channels.ctxOf(inst, r)
         try {
-          const people = namedIn([mine], general(inst).people)
-          const [words] = itemsOf(p, post, { textOverride: mine, sites: tg.sites, people }, 0)
+          const [words] = itemsOf(
+            p,
+            post,
+            { ...tg, textOverride: mine, people: people(tg, mine) },
+            0,
+          )
           await p.edit(ctx, {
             ids: tg.remoteParts ?? [tg.remoteId!],
             text: words,
@@ -114,6 +121,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
       tx.update(postTargets)
         .set({
           textOverride: words === now ? null : words,
+          people: done.has(t.channelId) ? people(t, words) : t.people,
           asSent: words !== now && !done.has(t.channelId) && (t.asSent || t.textOverride === null),
         })
         .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, t.channelId)))

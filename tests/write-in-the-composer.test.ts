@@ -856,7 +856,11 @@ describe('the composer', () => {
     const names = (await c.ok('media.list')).items.map((m: any) => m.name)
     expect(names).toContain('right-one.png')
     expect(names).not.toContain('wrong-one.mp4')
-    // Nothing went wrong, so the log does not say so.
+    // Nothing went wrong, so the log does not say so, also once the server has cleared it away.
+    await until(
+      async () =>
+        (await Array.fromAsync(new Bun.Glob('media/*.part').scan(s.dataDir))).length === 0,
+    )
     const log = await Bun.file(join(s.dataDir, 'logs', 'wingpost.log')).text()
     expect(log).not.toContain('upload failed')
     await page.close()

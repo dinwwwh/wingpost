@@ -2,7 +2,17 @@
 import { expect, test } from 'bun:test'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
-import { connectAll, connectMastodon, mcpClient, signIn, waitForPost } from './harness'
+import {
+  client,
+  connectAll,
+  connectInstagram,
+  connectMastodon,
+  mcpClient,
+  signIn,
+  startServer,
+  uploadPng,
+  waitForPost,
+} from './harness'
 
 openBrowser()
 
@@ -96,15 +106,19 @@ test('a short @name becomes the one the person has on each platform', async () =
   await text.fill('')
   await text.pressSequentially('Hi @an')
   await people.getByRole('button', { name: '@Ana' }).click()
-  await page.keyboard.type('and @ana, not @ana.example or me@ana')
+  await page.keyboard.type('and @ana, not @ana.example, me@ana or https://a.example/?by=@Ana')
   await dlg.getByRole('button', { name: 'Publish now' }).click()
   await gone(dlg)
   const [post] = await c.ok('posts.list', {})
   await waitForPost(c, post.id, 'published')
-  const rest = 'not @ana.example or me@ana'
+  const rest = 'not @ana.example, me@ana or https://a.example/?by=@Ana'
   const sent = (path: string) => up.find((x) => x.path.endsWith(path)).at(-1)!.body
   expect(sent('/2/tweets').text).toBe(`Hi @ana_x and @ana_x, ${rest}`)
-  expect(sent('createRecord').record.text).toBe(`Hi @ana.bsky.social and @ana.bsky.social, ${rest}`)
+  // Bluesky shows a link without its https://.
+  const short = rest.replace('https://a.example/', 'a.example')
+  expect(sent('createRecord').record.text).toBe(
+    `Hi @ana.bsky.social and @ana.bsky.social, ${short}`,
+  )
   expect(sent('/statuses').status).toBe(`Hi Ana and Ana, ${rest}`)
 
   // An assistant knows who can be named.
@@ -131,6 +145,60 @@ test('a short @name becomes the one the person has on each platform', async () =
   expect(errors.filter((e) => !e.includes('400'))).toEqual([])
   errors.length = 0
   await page.close()
+})
+
+test('a post keeps the names it went out with, in every part of it', async () => {
+  const own = await startServer({ upstream: up.url })
+  const c = await signIn(own, 'full', 'Laptop')
+  await connectAll(c)
+  await connectInstagram(c)
+  await c.ok('settings.finishSetup')
+  await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  const name = (name: string, handle: string) =>
+    c.ok('mentions.save', { name, on: { x: handle, instagram: `${handle}.ig` } })
+  await name('José', 'jose_1')
+  up.clear()
+  up.fail['/2/tweets'] = { status: 403, body: { detail: 'No' }, after: 1, times: 1, method: 'POST' }
+  const post = {
+    channels: ['x', 'facebook'],
+    text: 'By @josé',
+    thread: ['And @José'],
+  }
+  const p = await c.ok('posts.save', { ...post, action: 'now' })
+  await waitForPost(c, p.id, 'failed')
+  // Named only once the first part is out, and the other has another name since.
+  await name('Mia', 'mia_x')
+  await name('José', 'jose_2')
+  await c.ok('posts.save', { ...post, id: p.id, thread: ['And @José and @Mia'], action: 'now' })
+  await waitForPost(c, p.id, 'published')
+  const tweets = up.find((x) => x.path.endsWith('/2/tweets') && x.method === 'POST')
+  expect(tweets.map((x) => x.body.text)).toEqual([
+    'By @jose_1',
+    'And @jose_1',
+    'And @jose_1 and @mia_x',
+  ])
+  // Whoever gets its link sees what went out.
+  const { link } = await c.ok('posts.share', { id: p.id, on: true })
+  const seen = await client(own.base).ok('posts.shared', {
+    key: new URL(link).pathname.replace('/p/', ''),
+  })
+  const onX = seen.channels.find((x: { id: string }) => x.id === 'x')
+  expect([onX.words, onX.thread]).toEqual(['By @jose_1', ['And @jose_1 and @mia_x']])
+
+  // The words shown on a story too.
+  const media = [{ id: (await uploadPng(c, 'open.png')).id }]
+  const story = { channels: ['instagram'], text: 'With @José', media, story: true, storyText: true }
+  await waitForPost(c, (await c.ok('posts.save', { ...story, action: 'now' })).id, 'published')
+  expect(up.find((x) => x.body?.media_type === 'STORIES').at(-1)!.body.caption).toBe(
+    'With @jose_2.ig',
+  )
+  // Instagram takes 20 mentions: someone with no name there is none.
+  await c.ok('mentions.save', { name: 'Bo', on: { x: 'bo' } })
+  const check = (text: string) =>
+    c.ok('posts.check', { channels: ['instagram'], text, media, action: 'now' })
+  expect((await check('@Bo '.repeat(21))).problems).toEqual([])
+  expect((await check('@Mia '.repeat(21))).problems).toHaveLength(1)
+  await own.stop()
 })
 
 test('a platform that does not answer is no trouble while typing', async () => {

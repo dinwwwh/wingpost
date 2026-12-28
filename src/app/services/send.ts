@@ -198,12 +198,16 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
         set(now)
       }
     }
-    // Nothing is out: as in Settings now. Else as before, so each try has the same words.
-    if (tg.sending == null && !done.length) {
+    // Nothing is out: as in Settings now. Else as before, so each try has the same words; only
+    // someone named since, in a part still to go out, is added.
+    if (tg.sending == null) {
       const { sites, people } = general(inst)
       const words = itemsOf(p, mine, { ...tg, sites: [], people: [] }, own.length)
-      Object.assign(tg, { sites, people: namedIn(words, people) })
-      set({ sites, people: tg.people })
+      const now = done.length
+        ? { people: namedIn(words, people, tg.people ?? []) }
+        : { sites, people: namedIn(words, people) }
+      Object.assign(tg, now)
+      set(now)
     }
     const texts = itemsOf(p, mine, tg, own.length)
     const comment = !!(p.firstComment && post.firstComment?.trim())

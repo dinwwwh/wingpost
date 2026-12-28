@@ -191,15 +191,20 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
   const own = general(inst)
   for (const [n, id] of due.entries()) {
     const r = channels.row(inst, id)
-    const { p, thread, files, each } = gets(id)
+    const { p, files, each, ...rest } = gets(id)
     const name = names[n]
-    const { text, late } = quoting(inst, id, input.overrides?.[id] ?? input.text, by)
+    const { text: words, late } = quoting(inst, id, input.overrides?.[id] ?? input.text, by)
     const wait = `The post you quote will not be out on ${late} by then. Publish it first, or take its link out.`
     // Said once, though several channels may get the link of one video.
     if (late && !input.story && !out.includes(wait)) out.push(wait)
     const as = shownAs({ story: !!input.story, carousel: input.carousel ?? false }, files)
     const look = p.look ?? p.id
-    const count = (text: string) => countFor(look, fromChannel(text, look, own))
+    // Every text as the channel gets it.
+    const said = (words: string) => fromChannel(words, look, own)
+    const text = said(words)
+    const thread = rest.thread.map(said)
+    const firstComment = said(input.firstComment ?? '')
+    const count = (text: string) => countFor(look, text)
     const { media: takes, ...most } = channels.limitsOf(inst, r, as)
     // Every part goes out with the warning, whose words count too.
     const warned = p.warning && warning ? warningLength(p.look ?? p.id, warning) : 0
@@ -262,10 +267,10 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
           out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
         out.push(...textProblems(name, p, `Thread post ${i + 2}`, part))
       }
-    if (p.firstComment && !input.story && input.firstComment?.trim()) {
-      const over = count(input.firstComment) - commentLimit
+    if (p.firstComment && !input.story && firstComment.trim()) {
+      const over = count(firstComment) - commentLimit
       if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
-      out.push(...textProblems(name, p, 'The first comment', input.firstComment))
+      out.push(...textProblems(name, p, 'The first comment', firstComment))
       if (p.replyFrom?.length === 1 && input.replyFrom === 'nobody')
         out.push(
           `With comments off, ${name} hides the first comment too. Leave it empty, or let people reply.`,

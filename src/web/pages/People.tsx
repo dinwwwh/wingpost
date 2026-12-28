@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
-import { isName, NAMED_ON, type Person, sameName } from '../../app/from-channel'
+import { isName, NAMED_ON, type Person, plainName, sameName } from '../../app/from-channel'
 import { useApp } from '../ctx'
 import { api, orpc } from '../lib'
 import { act, ConfirmButton, Icon, Modal } from '../ui'
@@ -56,8 +56,8 @@ export function People({
   const [c] = channels
   const alone = channels.every((x) => x.look === c.look)
   const found = useFound(alone ? c : undefined, at.words)
-  const typed = at.words.toLowerCase()
-  const yours = state.general.people.filter((p) => p.name.toLowerCase().startsWith(typed))
+  const typed = plainName(at.words)
+  const yours = state.general.people.filter((p) => plainName(p.name).startsWith(typed))
   const known = yours.find((p) => sameName(p.name, at.words))
   const names = [
     ...yours.map(({ name, on }) => ({ handle: name, name: Object.values(on)[0] })),

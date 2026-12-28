@@ -37,10 +37,10 @@ export function itemsOf(
   tg: Pick<Target, 'textOverride' | 'sites' | 'people'>,
   files: number,
 ): string[] {
-  if (post.story)
-    return Array.from({ length: files }, () => (p.storyText && post.storyText ? post.text : ''))
-  const texts = textFor(p.threads, tg.textOverride ?? post.text, post.thread)
-  if (p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
+  const texts = post.story
+    ? Array.from({ length: files }, () => (p.storyText && post.storyText ? post.text : ''))
+    : textFor(p.threads, tg.textOverride ?? post.text, post.thread)
+  if (!post.story && p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
   const own = { sites: tg.sites ?? [], people: tg.people ?? [] }
   return texts.map((text) => fromChannel(text, p.look ?? p.id, own))
 }

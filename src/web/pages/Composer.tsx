@@ -3,7 +3,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 
-import { fromChannel } from '../../app/from-channel'
+import { fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
 import { cut, firstLink } from '../../app/platforms/count'
 import { leaveOut, SEE_THROUGH } from '../../app/platforms/types'
@@ -837,12 +837,16 @@ function Editor({
   const pvWords = pvC ? (newWords?.[pvC.id] ?? ov[pvC.id] ?? text) : ''
   const pvQuote = pvC && quoting(pvC, pvWords)
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
+  const shownAs = (look: string, words: string) => {
+    if (!pvOut) return linked(look, words)
+    const own = whenSent(pvOut)
+    // New words may name someone else.
+    if (newWords) own.people = namedIn([words], state.general.people, own.people)
+    return fromChannel(words, look, own)
+  }
   const pvParts = pvC
     ? textFor(pvC.threads, pvQuote?.words ?? pvWords, pvGets.thread).map((words) =>
-        // Its links are as they went out.
-        pvOut
-          ? fromChannel(words, pvC.look, { sites: [], people: state.general.people })
-          : linked(pvC.look, words),
+        shownAs(pvC.look, words),
       )
     : []
   return (
@@ -1650,7 +1654,7 @@ function Editor({
               tz={tz}
               cards={canDraft}
               parts={pvParts}
-              firstComment={pvC.firstComment && o.fc ? linked(pvC.look, o.fc) : null}
+              firstComment={pvC.firstComment && o.fc ? shownAs(pvC.look, o.fc) : null}
               story={story}
               storyText={pvC.storyText && o.storyText}
               carousel={o.carousel}
