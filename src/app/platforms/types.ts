@@ -761,6 +761,9 @@ export const peekJson = (res: Response): Promise<any> =>
 /** How a file that a JPEG copy would blacken is refused, after its name: the composer looks for it. */
 export const SEE_THROUGH = 'has see-through parts'
 
+/** The longest side of a smaller copy of a video, in pixels (web/video.ts makes it). */
+export const COPY_SIDE = 1920
+
 /** The files one post takes: the first `maxImages` (photos and videos when `mixed`), else a video on its own. */
 export function pickMedia<T extends { kind: string }>(
   media: T[],

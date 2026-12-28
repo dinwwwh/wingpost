@@ -39,7 +39,7 @@ import * as music from './services/music'
 import * as outside from './services/outside'
 import * as people from './services/people'
 import * as postList from './services/post-list'
-import { problems, toLeaveOut } from './services/post-problems'
+import { problems, toCopy, toLeaveOut } from './services/post-problems'
 import * as rules from './services/post-rules'
 import * as posts from './services/posts'
 import * as hook from './services/problem-hook'
@@ -655,6 +655,7 @@ const appRouter = {
       return {
         problems: wrong,
         leaveOut: wrong.length ? toLeaveOut(context.inst, input) : [],
+        copies: wrong.length ? toCopy(context.inst, input) : [],
         twin: postList.twin(context.inst, input),
       }
     }),

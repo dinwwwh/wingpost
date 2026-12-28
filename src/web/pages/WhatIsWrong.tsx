@@ -4,7 +4,9 @@ import { leaveOut, SEE_THROUGH } from '../../app/platforms/types'
 import { filesPerPart, names, type State } from '../lib'
 import { act, useOneAtATime } from '../ui'
 import type { M } from '../unsent'
+import { canMakeVideos } from '../video'
 import { onWhite } from './Crop'
+import { SmallerCopy } from './SmallerCopy'
 import { TextPicture } from './TextPicture'
 
 /** What stops a post, and a press for each thing that has a quick way out. */
@@ -13,6 +15,7 @@ export function WhatIsWrong({
   problems,
   due,
   cannot,
+  copies,
   story,
   carousel,
   textOn,
@@ -28,6 +31,8 @@ export function WhatIsWrong({
   /** The channels it still has to go to, and which of them cannot take it. */
   due: State['channels']
   cannot: string[]
+  /** The videos some of them would take as a smaller copy. */
+  copies: { id: string; channels: string[]; most: number }[]
   story: boolean
   carousel: boolean
   textOn: (id: string) => string
@@ -99,6 +104,13 @@ export function WhatIsWrong({
           )}
         </React.Fragment>
       ))}
+      {canMakeVideos() &&
+        copies.map((c) => {
+          const m = media.find((m) => m.id === c.id)
+          return (
+            m && <SmallerCopy key={c.id} m={m} {...c} story={story} sel={sel} setMedia={setMedia} />
+          )
+        })}
       {bare.length > 0 &&
         fix(`Make a picture of the text${story ? '' : ` for ${names(bare)}`}`, () =>
           setDrawing(true),

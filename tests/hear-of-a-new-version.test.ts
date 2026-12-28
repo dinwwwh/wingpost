@@ -25,7 +25,11 @@ describe('hearing of a new version', () => {
     const answer = await fetch(list!)
     expect(answer.headers.get('content-type')).toStartWith('text/plain')
     const text = await answer.text()
-    for (const [name, licence] of Object.entries({ 'react': 'MIT', 'pdfjs-dist': 'Apache-2.0' }))
+    for (const [name, licence] of Object.entries({
+      'react': 'MIT',
+      'pdfjs-dist': 'Apache-2.0',
+      'mediabunny': 'MPL-2.0',
+    }))
       expect(text).toMatch(new RegExp(`^${name} [\\d.]+ \\(${licence}\\)$`, 'm'))
     expect(text).toContain('SIL OPEN FONT LICENSE')
     await page.close()

@@ -310,7 +310,7 @@ export async function upload(
     !actor || inst.auth.active(actor)
       ? undefined
       : 'This sign-in was ended, so the file was not added.',
-  /** The file this one was cropped from. */
+  /** The file this one was made from: a crop, or a smaller copy of a video. */
   of?: string | null,
 ) {
   if (!fileName.trim()) throw new UserError('Give the file a name.')
@@ -394,6 +394,11 @@ export async function upload(
     // cut JPEG still shows, grey where it stops.)
     if (clear && !(await thumb(inst, key))) throw damaged()
     const see = clear && (await oneAtATime(() => seeThrough(dest)).catch(() => false))
+    // A copy keeps what was added to the original, and what that says of itself.
+    const from = of ? get(inst, of) : null
+    const still = from && (await inst.files.file(`${from.fileKey}.thumb.webp`).exists())
+    if (kind === 'video' && still)
+      await inst.files.put(`${key}.thumb.webp`, inst.files.file(`${from.fileKey}.thumb.webp`))
     // Signed out (or its token revoked) while the file came in: nothing changes after that.
     const why = stopped()
     if (why) throw new UserError(why, 'FORBIDDEN')
@@ -410,8 +415,11 @@ export async function upload(
         seconds: video?.seconds ?? null,
         seeThrough: see,
         hevc: !!video?.hevc,
-        // A crop loses what the file said of itself.
-        ai: (await saysAi(dest)) || (!!of && get(inst, of).ai),
+        cover: from?.cover,
+        coverPhoto: from?.coverPhoto,
+        subtitles: from?.subtitles,
+        subtitlesIn: from?.subtitlesIn,
+        ai: (await saysAi(dest)) || !!from?.ai,
         alt,
         fileKey: key,
         createdAt: inst.now(),

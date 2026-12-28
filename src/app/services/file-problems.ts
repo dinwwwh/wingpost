@@ -1,5 +1,5 @@
 import { letters } from '../platforms/count'
-import { type Media, type Platform, SEE_THROUGH } from '../platforms/types'
+import { COPY_SIDE, type Media, type Platform, SEE_THROUGH } from '../platforms/types'
 import type { media } from '../schema'
 import { maxPixels, shrinks, tooLarge } from './media'
 
@@ -70,7 +70,8 @@ export function fileProblems(
       n + (copies(m) && takes.maxImageBytes ? Math.min(m.size, takes.maxImageBytes) : m.size),
     0,
   )
-  if (takes.maxTotalBytes && total > takes.maxTotalBytes)
+  // One file is told of by itself.
+  if (media.length > 1 && takes.maxTotalBytes && total > takes.maxTotalBytes)
     out.push(
       `These files are ${mb(total)} MB together; ${name} takes ${mb(takes.maxTotalBytes)} MB in one post.`,
     )
@@ -143,4 +144,20 @@ export function fileProblems(
       )
   }
   return out
+}
+
+/** Whether a channel that refuses this video takes a smaller copy of it as MP4 (H.264). */
+export function copyHelps(p: Platform, takes: Media, m: File, as?: 'story' | 'carousel') {
+  if (m.kind !== 'video') return false
+  const small = Math.min(1, COPY_SIDE / Math.max(m.width ?? 0, m.height ?? 0, 1))
+  const copy = {
+    ...m,
+    mime: 'video/mp4',
+    hevc: false,
+    size: Math.min(m.size, takes.maxVideoBytes ?? m.size),
+    width: m.width && m.width * small,
+    height: m.height && m.height * small,
+  }
+  const [now, then] = [m, copy].map((x) => fileProblems('', p, takes, [x], as, false).length)
+  return now > 0 && !then
 }

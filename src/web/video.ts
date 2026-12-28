@@ -1,0 +1,101 @@
+import type * as Mediabunny from 'mediabunny'
+
+import { dependencies } from '../../package.json'
+import { COPY_SIDE } from '../app/platforms/types'
+import { url } from './lib'
+
+/** Older browsers cannot make a video, and the others only over https (or on localhost). */
+export const canMakeVideos = () => 'VideoEncoder' in window
+
+/** Bits for each second: as many as a video of this size needs, and too few to look at. */
+const GOOD = 6_000_000
+const POOR = 300_000
+
+/**
+ * A copy of a video as MP4 (H.264), of at most `most` bytes. The browser makes it: nothing on the
+ * server reads video. Mediabunny is large, so it is loaded when the first one is made.
+ */
+export async function smallerCopy(
+  m: { name: string; path?: string },
+  most: number,
+  signal: AbortSignal,
+  done: (part: number) => void,
+): Promise<Blob> {
+  const at = `assets/mediabunny-${dependencies.mediabunny}/mediabunny.min.mjs`
+  const lib = new URL(at, document.baseURI).href
+  // As in pdf.ts: a browser may keep an import that failed.
+  await fetch(lib)
+  const mb: typeof Mediabunny = await import(lib)
+  const input = new mb.Input({
+    formats: mb.ALL_FORMATS,
+    source: new mb.UrlSource(new URL(url(m.path!), document.baseURI)),
+  })
+  try {
+    const video = await input.getPrimaryVideoTrack()
+    if (!video || !(await video.canDecode()))
+      throw new Error(
+        `This browser cannot read ${m.name}. Open Wingpost in Safari or Chrome, or save the video again as MP4 (H.264).`,
+      )
+    const seconds = await input.computeDuration()
+    const audio = await input.getPrimaryAudioTrack()
+    const sound = audio ? (await audio.computePacketStats(500)).averageBitrate : 0
+    const [w, h] = [await video.getDisplayWidth(), await video.getDisplayHeight()]
+    const hdr = await video.hasHighDynamicRange()
+    let bits = Math.min(GOOD, (most * 0.92 * 8) / seconds - sound)
+    let longest = Math.max(w, h)
+    for (let tries = 1; ; tries++) {
+      if (bits < POOR)
+        throw new Error(
+          `${m.name} is too long for a copy of ${Math.floor(most / 1_000_000)} MB. Cut it shorter first.`,
+        )
+      longest = Math.min(longest, bits > 2_500_000 ? COPY_SIDE : bits > 1_000_000 ? 1280 : 854)
+      const small = longest / Math.max(w, h)
+      const [width, height] = [w, h].map((n) => Math.round((n * small) / 2) * 2)
+      const canvas = new OffscreenCanvas(width, height)
+      const target = new mb.BufferTarget()
+      const making = await mb.Conversion.init({
+        input,
+        output: new mb.Output({ format: new mb.Mp4OutputFormat(), target }),
+        tracks: 'primary',
+        video: {
+          codec: 'avc',
+          width,
+          height,
+          fit: 'fill',
+          quality: new mb.Quality({ bitrate: Math.floor(bits) }),
+          forceTranscode: true,
+          // An iPhone films in HDR, which H.264 lacks: a canvas turns it into ordinary colours.
+          process: hdr
+            ? (frame) => {
+                frame.draw(canvas.getContext('2d')!, 0, 0, width, height)
+                return canvas
+              }
+            : undefined,
+        },
+        // Every phone and camera records AAC, which is copied as it is.
+        audio: { codec: 'aac' },
+        // Where it was filmed stays here.
+        tags: {},
+        showWarnings: false,
+      })
+      if (making.discardedTracks.length)
+        throw new Error(
+          `This browser cannot make a copy of ${m.name}. Open Wingpost in Safari or Chrome, or save the video again as MP4 (H.264).`,
+        )
+      making.onProgress = done
+      const stop = () => void making.cancel()
+      signal.addEventListener('abort', stop)
+      signal.throwIfAborted()
+      await making.execute().finally(() => signal.removeEventListener('abort', stop))
+      const size = target.buffer!.byteLength
+      if (size <= most) return new Blob([target.buffer!])
+      if (tries === 3)
+        throw new Error(`${m.name} did not get small enough. Save a smaller copy of it yourself.`)
+      // Some encoders use more than they were given: once more, with less.
+      bits *= (most / size) * 0.85
+      longest *= 0.75
+    }
+  } finally {
+    input.dispose()
+  }
+}

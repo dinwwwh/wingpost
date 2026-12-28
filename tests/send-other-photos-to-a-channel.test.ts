@@ -1,15 +1,18 @@
 // One post whose photos and videos are not the same on every channel.
 import { beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
+  connectDiscord,
   connectInstagram,
   mcpClient,
   mp4,
   photo as image,
   PNG,
+  sendStill,
   signIn,
   upload,
   uploadMp4,
@@ -268,6 +271,79 @@ describe('in the composer', () => {
     const { items } = await c.ok('media.list')
     const clear = (name: string) => items.find((m: any) => m.name === name).seeThrough
     expect([clear('logo.png'), clear('logo on white.png')]).toEqual([true, false])
+    await page.close()
+  })
+
+  test('a video too large for Discord gets a copy that fits in one press', async () => {
+    await connectDiscord(c)
+    // Two seconds of film, made large by 26 MB that no player reads.
+    const film = await Bun.file(join(import.meta.dir, 'film.mp4')).bytes()
+    const rest = new Uint8Array(26_000_000)
+    new DataView(rest.buffer).setUint32(0, rest.length)
+    rest.set(new TextEncoder().encode('free'), 4)
+    const { id } = await upload(c, new Blob([film, rest]), 'launch.mov', 'Our launch')
+    await sendStill(c, id, image(64, 36), null)
+    await c.ok('media.setSubtitles', {
+      id,
+      to: { lang: 'en', text: '1\n00:00:00,000 --> 00:00:01,000\nHello\n' },
+    })
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky', 'discord'],
+      text: 'We are live',
+      media: [{ id }],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Studio')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.locator('.cm')
+    await see(dialog.getByRole('alert'), /^launch.mov is larger than 20 MB, the Discord limit.$/)
+    const button = dialog.getByRole('button', {
+      name: 'Make a copy of launch.mov that fits Discord',
+    })
+    await button.scrollIntoViewIfNeeded()
+    await shot(page, 'too-large')
+    await button.click()
+    await gone(dialog.getByText('the Discord limit'))
+    await shot(page, 'smaller-copy')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    const { media } = await c.ok('posts.get', { id: p.id })
+    expect(media).toMatchObject([
+      { id, name: 'launch.mov', skip: ['discord'] },
+      { name: 'launch for Discord.mp4', alt: 'Our launch', width: 320, height: 180 },
+    ])
+    const [, copy] = media
+    expect(copy.skip).toContain('bluesky')
+    expect(copy.skip).not.toContain('discord')
+    // It has the cover and subtitles of the video.
+    expect(copy.subtitlesIn).toBe('en')
+    expect(copy.coverPhoto).toBeTruthy()
+    const { items } = await c.ok('media.list')
+    const { size, seconds } = items.find((m: any) => m.id === copy.id)
+    expect(size).toBeLessThan(2_000_000)
+    expect(seconds).toBeCloseTo(2, 0)
+    await page.close()
+  })
+
+  test('a browser that cannot read a video says where a copy of it can be made', async () => {
+    const { id } = await upload(
+      c,
+      mp4(5, { width: 1920, height: 1080, format: 'hvc1' }),
+      'IMG_1.MOV',
+    )
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'From my iPhone',
+      media: [{ id }],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Studio')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.locator('.cm')
+    await dialog.getByRole('button', { name: 'Make a copy of IMG_1.MOV that fits X' }).click()
+    await see(page.locator('.toast'), 'This browser cannot read IMG_1.MOV.')
     await page.close()
   })
 })
