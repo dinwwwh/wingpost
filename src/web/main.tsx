@@ -393,7 +393,6 @@ class Broken extends React.Component<
 try {
   if (localStorage.getItem(SHOW)) void queryClient.prefetchQuery(orpc.state.queryOptions())
 } catch {}
-document.body.classList.add('root')
 await dropOldSteps()
 createRoot(document.getElementById('root')!).render(
   <Broken>

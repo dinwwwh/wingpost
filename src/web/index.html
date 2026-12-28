@@ -16,8 +16,14 @@
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./app.css" />
   </head>
-  <body>
-    <div id="root"></div>
+  <body class="root">
+    <!-- Taken away by the app once it runs, which a very old browser or a broken line prevents. -->
+    <div id="root">
+      <p class="e-lmain late">
+        Still opening. If this stays, reload the page or update your browser.
+      </p>
+    </div>
+    <noscript><p class="e-lmain">Wingpost needs JavaScript. Turn it on for this site.</p></noscript>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

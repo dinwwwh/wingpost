@@ -348,6 +348,28 @@ describe('the web app', () => {
     await page.close()
   })
 
+  test('with JavaScript off, the page says that it needs it', async () => {
+    const page = await browser.newPage({ javaScriptEnabled: false })
+    await page.goto(s.base)
+    expect(await page.locator('body').innerText()).toBe(
+      'Wingpost needs JavaScript. Turn it on for this site.',
+    )
+    await shot(page, 'no-javascript')
+    await page.close()
+  })
+
+  test('when the app cannot start, the page says what to do instead of staying empty', async () => {
+    const page = await browser.newPage()
+    await page.route('**/*.js', (r) => r.abort())
+    await page.goto(s.base)
+    const said = page.getByText(
+      'Still opening. If this stays, reload the page or update your browser.',
+    )
+    expect(await said.isVisible()).toBe(false)
+    await see(said)
+    await page.close()
+  })
+
   test('signing in with cookies blocked says what to allow', async () => {
     const page = await browser.newPage()
     await page.route('**/api/rpc/auth/redeem', async (r) => {
