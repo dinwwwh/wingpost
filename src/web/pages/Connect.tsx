@@ -13,6 +13,8 @@ export function Connect() {
   const [scope, setScope] = React.useState<Scope>('draft')
   const [err, setErr] = React.useState('')
   const [busy, setBusy] = React.useState(false)
+  /** The address of an app on this device: opening it leaves this page where it is. */
+  const [opens, setOpens] = React.useState('')
   const app = useQuery(orpc.mcp.asking.queryOptions({ input: { query } }))
   React.useEffect(() => {
     document.title = 'Connect an app · Wingpost'
@@ -24,8 +26,10 @@ export function Connect() {
     setBusy(true)
     setErr('')
     try {
+      const { url } = await api.mcp.allow({ query, scope })
+      if (!/^https?:/.test(url)) setOpens(url)
       // The page is left: Back does not come here again.
-      location.replace((await api.mcp.allow({ query, scope })).url)
+      location.replace(url)
     } catch (e) {
       setErr(errMsg(e))
       setBusy(false)
@@ -44,6 +48,16 @@ export function Connect() {
             <h1 className="serif e-h1">Can’t connect this app</h1>
             <p className="muted e-lead">{errMsg(app.error)}</p>
           </>
+        ) : opens ? (
+          <>
+            <h1 className="serif e-h1">Go back to {a.name}</h1>
+            <p className="muted e-lead">Allowed. If it did not open by itself, open it here.</p>
+            <div className="row">
+              <a className="btn primary lg" href={opens}>
+                Open {a.name}
+              </a>
+            </div>
+          </>
         ) : (
           <>
             <h1 className="serif e-h1">Let {a.name} use Wingpost?</h1>
@@ -54,7 +68,7 @@ export function Connect() {
                   on <strong>{a.host}</strong>
                 </>
               ) : (
-                'in an app on this computer'
+                'in an app on this device'
               )}
               . You can take it back in Settings › MCP.
             </p>

@@ -32,14 +32,19 @@ const codes = new WeakMap<Instance, Map<string, Pending>>()
 
 const LOCAL = ['localhost', '127.0.0.1', '[::1]']
 const isLocal = (u: URL) => u.protocol === 'http:' && LOCAL.includes(u.hostname)
-/** Where an app may be sent back to: a page over https, or an app on the person's own computer. */
+/** What a browser opens by itself, or runs: never the address of an app. */
+const BROWSER = ['http:', 'javascript:', 'vbscript:', 'data:', 'blob:', 'file:', 'filesystem:']
+/**
+ * Where an app may be sent back to: a page over https, or an app on the person's own device, by http
+ * there or by an address of its own (Cursor has `cursor://…`).
+ */
 const redirect = z
   .string()
   .max(2000)
   .refine((s) => {
     const u = URL.parse(s)
-    return !!u && !u.hash && (u.protocol === 'https:' || isLocal(u))
-  }, 'Use an https address, or http on this computer.')
+    return !!u && !u.hash && (isLocal(u) || !BROWSER.includes(u.protocol))
+  }, 'Use an https address, or that of an app on this device.')
 
 const redirects = z.array(redirect).min(1).max(5)
 /** What an app calls itself, without hidden characters, which could make it read as another name. */
@@ -150,8 +155,8 @@ export async function asking(inst: Instance, query: Record<string, string>) {
   return {
     /** What it calls itself: anyone can write "Claude" there, so the page shows the site too. */
     name,
-    /** The site the person is sent back to, or null for an app on their own computer. */
-    host: isLocal(u) ? null : u.host,
+    /** The site the person is sent back to, or null for an app on their own device. */
+    host: u.protocol === 'https:' ? u.host : null,
     cancel: back(inst, input, { error: 'access_denied' }),
   }
 }
@@ -230,7 +235,7 @@ async function register(req: Request): Promise<Response> {
   } catch {}
   const r = registration.safeParse(body)
   if (!r.success)
-    return fail('invalid_redirect_uri', 'Send redirect_uris: https, or http on this computer.')
+    return fail('invalid_redirect_uri', 'Send redirect_uris: https, or an app on this device.')
   return Response.json(
     {
       client_id: idOf({ name: r.data.client_name, redirects: r.data.redirect_uris }),
