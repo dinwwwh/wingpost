@@ -25,5 +25,5 @@ body:
     id: log
     attributes:
       label: The log
-      description: The last lines of `docker logs --tail 50 wingpost`. No keys or tokens are in it, but the names of your server and accounts may be.
+      description: The last lines of `docker logs --tail 50 wingpost`. Read it first and take out what is private, such as the names of your server and accounts.
       render: text

@@ -2772,7 +2772,7 @@ button.mday-more:hover {
 }
 
 /* Posts found in a spreadsheet's rows, before they are added. */
-.sheet-in {
+textarea.input.sheet-in {
   min-height: calc(6lh + 22px);
   padding: 10px 11px;
   resize: vertical;
