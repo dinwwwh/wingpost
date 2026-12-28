@@ -74,6 +74,14 @@ export async function login(page: Page, scope: Scope, name: string, at = s.base)
   await gone(page.locator('#code-in'))
 }
 
+/** Opens the server at another address too, as a tunnel or the home network gives it one. */
+export const alsoAt = (page: Page, address: string, base = s.base) =>
+  page.route(`${address}**`, async (route) => {
+    const url = route.request().url().replace(address, base)
+    const headers = { ...route.request().headers(), 'sec-fetch-site': 'same-origin' }
+    await route.fulfill({ response: await route.fetch({ url, headers }) })
+  })
+
 type Workers = 'allow' | 'block'
 /**
  * Chromium, its pages without the service worker: as that takes over a page just opened, a request

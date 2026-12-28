@@ -6,8 +6,10 @@ import { useApp } from '../ctx'
 import {
   ago,
   api,
+  betterUrl,
   codeCmd,
   initial,
+  onlyHere,
   orpc,
   type Scope,
   SCOPE_HELP,
@@ -48,10 +50,10 @@ function NewCode({
     setBusy(false)
   }
   const joined = made && sessions.find((s) => s.createdAt >= made.createdAt)
-  const base = new URL(state.baseUrl)
-  const link = made && signInLink(state.baseUrl, made.code)
-  // This computer's own address opens nothing on another device.
-  const near = /^(localhost|127\.|\[::1\])/.test(base.hostname)
+  // This computer's own address opens nothing on another device: where this page is open may.
+  const at = betterUrl(state.baseUrl) ?? state.baseUrl
+  const near = onlyHere(at)
+  const link = made && signInLink(at, made.code)
   return (
     <>
       {made && !joined && (
@@ -70,11 +72,17 @@ function NewCode({
             </div>
             <p className="muted small">
               {near ? (
-                'Open this server on the device and enter the code.'
+                <>
+                  On the device, open this computer’s address in your network, such as{' '}
+                  <span className="mono">
+                    {at.replace(/localhost|127[.\d]+|\[::1\]/, '192.168.1.5')}
+                  </span>
+                  , and enter the code.
+                </>
               ) : (
                 <>
-                  Scan this with the device’s camera, or open{' '}
-                  <span className="mono">{state.baseUrl}</span> there and enter the code.
+                  Scan this with the device’s camera, or open <span className="mono">{at}</span>{' '}
+                  there and enter the code.
                 </>
               )}{' '}
               It gives {SCOPE_LABEL[made.scope]} access and works once, for 10 minutes.

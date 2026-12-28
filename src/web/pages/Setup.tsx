@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { OfflineBar, useApp, useRoute } from '../ctx'
-import { api, httpsHere, refresh, signOut, url } from '../lib'
+import { api, betterUrl, refresh, signOut, url } from '../lib'
 import { act, Brand, Icon, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
 
@@ -82,7 +82,7 @@ export function PublicUrl({
   const changed = unsaved || asSaved(v) !== state.baseUrl
   // The app is served under the saved URL's path, so this page is only reached under the same path.
   const samePath = URL.parse(asSaved(v))?.pathname === new URL(url('./')).pathname
-  const here = !locked && httpsHere(state.baseUrl)
+  const here = !locked && betterUrl(state.baseUrl)
   const [busy, setBusy] = React.useState(false)
   // A save that did not get through: Save shows, and on Setup it is tried again once back online.
   const [failed, setFailed] = React.useState(false)
@@ -169,7 +169,7 @@ export function PublicUrl({
           )}
         </div>
       )}
-      {here && v !== here && (
+      {here && asSaved(v) !== here && (
         <span className="fhelp">
           You opened this page at {here}.{' '}
           <button type="button" className="link" onClick={() => setTyped(here)}>

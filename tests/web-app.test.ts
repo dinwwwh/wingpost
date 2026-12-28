@@ -7,6 +7,7 @@ import { renderSVG } from 'uqr'
 
 import type { Scope } from '../src/core/scopes'
 import {
+  alsoAt,
   browser,
   errors,
   gone,
@@ -366,8 +367,23 @@ describe('the web app', () => {
       await make.click()
       const shown = desk.locator('.new-code')
       // The server is only known by an address that opens nothing on a phone: no QR code then.
-      await see(shown, 'Open this server on the device and enter the code.')
+      await see(shown, 'On the device, open this computer’s address in your network, such as')
+      expect(await shown.locator('.mono').last().textContent()).toMatch(
+        /^http:\/\/192\.168\.1\.5:\d+\/$/,
+      )
       expect(await shown.getByRole('img').count()).toBe(0)
+      // Opened at such an address, the QR code leads there.
+      const home = 'http://192.168.1.7:8080/'
+      const other = await browser.newPage()
+      await alsoAt(other, home, own.base)
+      await other.goto(`${home}#code=${await own.code('full', 'Kitchen')}`)
+      await other.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(other.getByRole('heading', { name: 'Calendar' }))
+      await other.goto(`${home}settings/access`)
+      await other.getByRole('button', { name: 'Make a code' }).click()
+      await see(other.getByText(`Scan this with the device’s camera, or open ${home}`))
+      await see(other.getByRole('img', { name: 'QR code that opens the sign-in page' }))
+      await other.close()
 
       await admin.ok('settings.savePublicUrl', { url: 'https://post.example.com/' })
       // Asked for before the page knows the devices: those already here are not taken for a new one.

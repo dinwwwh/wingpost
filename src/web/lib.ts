@@ -51,9 +51,17 @@ export const signInLink = (base: string, code: string) => `${base}#code=${code}`
 export const codeFrom = (hash: string) => (hash.startsWith('#code=') ? hash.slice(6) : '')
 export const url = (p: string) => new URL(p, document.baseURI).toString()
 
-/** Where this page is open, if that is over https and the saved public URL is not: better to save it. */
-export const httpsHere = (publicUrl: string) =>
-  location.protocol === 'https:' && publicUrl.startsWith('http:') ? url('./') : null
+/** An address that opens nothing on another device. */
+export const onlyHere = (address: string) =>
+  /^(localhost|127\.|\[::1\])/.test(new URL(address).hostname)
+
+/** Where this page is open, if that is a better public URL than the saved one: for other devices, or over https. */
+export const betterUrl = (saved: string) => {
+  const here = url('./')
+  const better =
+    (onlyHere(saved) && !onlyHere(here)) || (saved.startsWith('http:') && here.startsWith('https:'))
+  return better ? here : null
+}
 
 /**
  * `fetch` for the app's own calls, which the server always answers with JSON (so a procedure never
