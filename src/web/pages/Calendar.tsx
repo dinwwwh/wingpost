@@ -508,7 +508,7 @@ function Dates() {
                                 aria-label={`${plural(idx.length, 'more post')} from ${clock(first.at.time)}, ${p.dow} ${p.num}`}
                                 onClick={() => setMore(more === key ? null : key)}
                               >
-                                +{idx.length} more
+                                +{idx.length} <span>more</span>
                               </button>
                               {more === key && (
                                 <div className="ev-more-list">

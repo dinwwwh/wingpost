@@ -2405,12 +2405,19 @@ button.mday-more:hover {
 .ev-more-btn {
   width: 100%;
   height: 42px;
+  padding: 0;
   border: 1px dashed var(--line2);
   border-radius: var(--r-sm);
   background: var(--panel);
   color: var(--text2);
   font-size: 12px;
   cursor: pointer;
+}
+/* A third of a day is too narrow there for the word. */
+@media (max-width: 979px) {
+  .ev-more-btn span {
+    display: none;
+  }
 }
 .ev-more-list {
   position: absolute;
