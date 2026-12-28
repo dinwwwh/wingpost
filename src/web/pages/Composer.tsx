@@ -605,6 +605,7 @@ function Editor({
   })
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
+  const stopped = problems.length ? dueC.filter((c) => check.data?.leaveOut.includes(c.id)) : []
   const byHand = dueC.filter((c) => c.byHand)
   // More photos than a channel takes, or a photo beside a video where it takes no mix: one press
   // keeps the rest off it.
@@ -631,6 +632,11 @@ function Editor({
   const clear = media.filter((m) => problems.some((p) => p.startsWith(`${m.name} ${SEE_THROUGH}`)))
   const [whitening, whiten] = useOneAtATime()
   const twin = blank(now) || !sel.length ? null : check.data?.twin
+  const postTo = (ids: string[]) => {
+    // A tab left out stops taking typing, also when its channel is put back.
+    if (!ids.includes(tabPick)) setTab('all')
+    setSel(ids)
+  }
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
   React.useEffect(() => {
@@ -901,16 +907,7 @@ function Editor({
                 )}
               </div>
               {chans.length ? (
-                <PickChannels
-                  from={chans}
-                  sel={sel}
-                  disabled={readOnly}
-                  onChange={(ids) => {
-                    // A tab left out stops taking typing, also when its channel is put back.
-                    if (!ids.includes(tabPick)) setTab('all')
-                    setSel(ids)
-                  }}
-                />
+                <PickChannels from={chans} sel={sel} disabled={readOnly} onChange={postTo} />
               ) : (
                 <div className="nochs">
                   No channels are on yet.{' '}
@@ -1574,7 +1571,20 @@ function Editor({
           )}
           {(err || (problems.length > 0 && !readOnly)) && (
             <div className="err" role="alert" ref={errBox}>
-              {err || problems.map((p) => <div key={p}>{p}</div>)}
+              {err && err !== problems.join(' ')
+                ? err
+                : problems.map((p) => <div key={p}>{p}</div>)}
+            </div>
+          )}
+          {stopped.length > 0 && !readOnly && (
+            <div>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => postTo(sel.filter((id) => !stopped.some((c) => c.id === id)))}
+              >
+                Leave out {names(stopped)}
+              </button>
             </div>
           )}
           {!readOnly &&

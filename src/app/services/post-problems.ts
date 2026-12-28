@@ -320,3 +320,15 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
   // Two files of one name, or two equal answers, can have the same thing wrong.
   return [...new Set(out)]
 }
+
+/** The channels that cannot take the post, for others to have it. Too long is no reason: it can be cut. */
+export function toLeaveOut(inst: Instance, input: SaveInput, wrong: string[]): string[] {
+  const why = wrong.filter((x) => !x.includes('too long'))
+  if (!why.length) return []
+  const due = input.channels.filter((id) => !outOn(inst, input.id).has(id))
+  const out = due.filter((id) =>
+    problems(inst, { ...input, channels: [id] }).some((x) => why.includes(x)),
+  )
+  // On every channel, something else is wrong.
+  return out.length < due.length ? out : []
+}
