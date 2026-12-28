@@ -10,6 +10,12 @@ export type Logger = {
 /** A log file this big moves to `<file>.1` (replacing the one before), so logs never fill the disk. */
 const MAX_BYTES = 10_000_000
 
+/** An error made by Bun itself has no stack, or one that does not say what went wrong. */
+function errorText(e: Error) {
+  const stack = e.stack ?? ''
+  return stack.includes(e.message) && stack ? stack : `${e}\n${stack}`.trimEnd()
+}
+
 /** Logs to stdout and `<dataDir>/logs/<bin>.log`. */
 export function createLogger(dataDir: string, file: string, quiet = false): Logger {
   const dir = join(dataDir, 'logs')
@@ -17,7 +23,7 @@ export function createLogger(dataDir: string, file: string, quiet = false): Logg
   const path = join(dir, file)
   let size = statSync(path, { throwIfNoEntry: false })?.size ?? 0
   const write = (level: string, msg: string, extra?: unknown) => {
-    const line = `${new Date().toISOString()} ${level} ${msg}${extra === undefined ? '' : ' ' + (extra instanceof Error ? (extra.stack ?? extra.message) : JSON.stringify(extra))}\n`
+    const line = `${new Date().toISOString()} ${level} ${msg}${extra === undefined ? '' : ' ' + (extra instanceof Error ? errorText(extra) : JSON.stringify(extra))}\n`
     try {
       if (size >= MAX_BYTES) {
         renameSync(path, `${path}.1`)

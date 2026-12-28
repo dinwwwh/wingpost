@@ -30,6 +30,13 @@ const MAX_STILL = 2 * 1024 ** 2
 
 const deny = (status: number, msg: string) => Response.json({ error: msg }, { status })
 
+function notUploaded(inst: Instance, req: Request, e: unknown) {
+  if (e instanceof UserError) return deny(400, e.message)
+  // Cancelled, or the connection broke: nobody is there to be told, and nothing is wrong here.
+  if (!req.signal.aborted) inst.log.error('upload failed', e)
+  return deny(500, serverError(e))
+}
+
 /** App routes outside oRPC: OAuth callbacks, media files, downloads and the PWA manifest. */
 const routes: HttpRoute[] = [
   async ({ inst, path, req, actor }) => {
@@ -96,9 +103,7 @@ const routes: HttpRoute[] = [
           : await media.upload(inst, actor, new Response(req.body ?? ''), ...about),
       )
     } catch (e) {
-      if (e instanceof UserError) return deny(400, e.message)
-      inst.log.error('upload failed', e)
-      return deny(500, serverError(e))
+      return notUploaded(inst, req, e)
     }
   },
 
@@ -110,9 +115,7 @@ const routes: HttpRoute[] = [
       media.roomFor(inst, Number(req.headers.get('content-length') ?? 0))
       return Response.json(await media.sentTo(inst, key, new Response(req.body ?? '')))
     } catch (e) {
-      if (e instanceof UserError) return deny(400, e.message)
-      inst.log.error('upload failed', e)
-      return deny(500, serverError(e))
+      return notUploaded(inst, req, e)
     }
   },
 

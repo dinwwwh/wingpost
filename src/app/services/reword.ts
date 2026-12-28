@@ -5,6 +5,7 @@ import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { namedIn } from '../from-channel'
 import { ApiError, AuthExpiredError, platform, said } from '../platforms'
 import { inbox, posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
@@ -14,6 +15,7 @@ import { itemsOf } from './lost'
 import { get } from './post-list'
 import { problems } from './post-problems'
 import { quoting, row, saveInput } from './post-rules'
+import { general } from './settings'
 
 export const rewordInput = z.object({
   id: z.string(),
@@ -77,7 +79,8 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
           return fail('It went out from the account this channel had before.')
         const ctx = channels.ctxOf(inst, r)
         try {
-          const [words] = itemsOf(p, post, { textOverride: mine, sites: tg.sites }, 0)
+          const people = namedIn([mine], general(inst).people)
+          const [words] = itemsOf(p, post, { textOverride: mine, sites: tg.sites, people }, 0)
           await p.edit(ctx, {
             ids: tg.remoteParts ?? [tg.remoteId!],
             text: words,

@@ -188,7 +188,7 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
       ? inst.now()
       : (input.action === 'schedule' && (input.scheduledAt ?? was?.scheduledAt)) ||
         shift(inst.now(), YEAR)
-  const { sites } = general(inst)
+  const own = general(inst)
   for (const [n, id] of due.entries()) {
     const r = channels.row(inst, id)
     const { p, thread, files, each } = gets(id)
@@ -199,7 +199,7 @@ export function problems(inst: Instance, raw: SaveInput, wordsOnly = false): str
     if (late && !input.story && !out.includes(wait)) out.push(wait)
     const as = shownAs({ story: !!input.story, carousel: input.carousel ?? false }, files)
     const look = p.look ?? p.id
-    const count = (text: string) => countFor(look, fromChannel(text, look, sites))
+    const count = (text: string) => countFor(look, fromChannel(text, look, own))
     const { media: takes, ...most } = channels.limitsOf(inst, r, as)
     // Every part goes out with the warning, whose words count too.
     const warned = p.warning && warning ? warningLength(p.look ?? p.id, warning) : 0

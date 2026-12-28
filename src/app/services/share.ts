@@ -68,7 +68,7 @@ export function shared(inst: Instance, key: string) {
   const text = story && !storyText ? '' : p.text
   const { collaborators, tags, music, topic, background, warning, sensitive } = p
   const list = channels.summaries(inst)
-  const { sites } = general(inst)
+  const own = general(inst)
   const open = ({ path, ...m }: (typeof p.media)[number]) => ({
     ...m,
     path: publicPath(inst, path.slice('media/'.length)),
@@ -91,7 +91,10 @@ export function shared(inst: Instance, key: string) {
           quoted && quoteOn(c.id, words, quoted, (id) => list.find((x) => x.id === id)?.look)
         return {
           words:
-            p.status === 'published' ? words : fromChannel(quote?.words ?? words, c.look, sites),
+            p.status === 'published'
+              ? // Its links are as they went out.
+                fromChannel(words, c.look, { ...own, sites: [] })
+              : fromChannel(quote?.words ?? words, c.look, own),
           quoted: quote?.shows
             ? {
                 text: quoted!.overrides[c.id] ?? quoted!.text,

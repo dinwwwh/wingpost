@@ -1,6 +1,7 @@
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import type { Person } from '../from-channel'
 import { isTime, type WeekStart, zoneName } from '../time'
 import { forgetAll } from './push'
 
@@ -14,6 +15,8 @@ export type General = {
   weekStart: WeekStart
   /** Links to these say which channel they are on. */
   sites: string[]
+  /** Who an @name of yours is on each platform. */
+  people: Person[]
 }
 
 export function general(inst: Instance): General {
@@ -23,6 +26,7 @@ export function general(inst: Instance): General {
     defaultTime: inst.settings.get('defaultTime', '09:00'),
     weekStart: inst.settings.get('weekStart', 'Monday'),
     sites: inst.settings.get('sites', []),
+    people: inst.settings.get('people', []),
   }
 }
 

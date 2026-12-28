@@ -1,8 +1,8 @@
-// Typing an @name offers the people it may be.
+// Typing an @name offers the people it may be, and a short one stands for a person everywhere.
 import { expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
-import { connectAll, connectMastodon, signIn, waitForPost } from './harness'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import { connectAll, connectMastodon, mcpClient, signIn, waitForPost } from './harness'
 
 openBrowser()
 
@@ -37,8 +37,8 @@ test('an @name being typed is finished from the people found', async () => {
   await dlg.getByRole('button', { name: 'Mastodon', exact: true }).click()
   await text.fill('')
   await text.pressSequentially('Hi @an')
-  await see(dlg.locator('.people'), 'write it on the tab of a channel')
-  expect(await people.count()).toBe(0)
+  await see(people, 'Who is @an on each platform?')
+  expect(await people.getByRole('button', { name: '@ana' }).count()).toBe(0)
   await dlg.locator('.ctab', { hasText: 'Mastodon' }).click()
   await text.press('End')
   await text.pressSequentially('a')
@@ -50,6 +50,86 @@ test('an @name being typed is finished from the people found', async () => {
   await people.getByRole('button', { name: '@ana@social.example' }).click()
   expect(await text.inputValue()).toBe('Hi @ana@social.example ')
   expect(errors).toEqual([])
+  await page.close()
+})
+
+test('a short @name becomes the one the person has on each platform', async () => {
+  const c = await signIn(s, 'full', 'Studio')
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'write', 'Couch')
+  await page.goto(s.base)
+  await page.getByRole('button', { name: 'New post' }).first().click()
+  const dlg = page.getByRole('dialog', { name: 'New post' })
+  const text = dlg.getByLabel('Post text')
+  await text.pressSequentially('We love @Ana')
+  const people = dlg.getByRole('group', { name: 'People to mention' })
+  await people.getByRole('button', { name: 'Who is @Ana on each platform?' }).click()
+  const who = page.getByRole('dialog', { name: 'Who is @Ana?' })
+  // Facebook links no @name an app sends.
+  expect(await who.getByRole('textbox').count()).toBe(3)
+  await who.getByLabel('X', { exact: true }).fill('https://x.com/ana')
+  await who.getByRole('button', { name: 'Save' }).click()
+  await see(page.locator('body'), 'Enter the @name alone')
+  await who.getByLabel('X', { exact: true }).fill(' @ana_x ')
+  await who
+    .getByRole('group', { name: 'People on Bluesky' })
+    .getByRole('button', { name: '@ana.bsky.social' })
+    .click()
+  await shot(page, 'who')
+  await who.getByRole('button', { name: 'Save' }).click()
+  await gone(who)
+
+  // The preview shows each channel its own; one without a name there gets the word.
+  const preview = dlg.locator('.cm-prev')
+  for (const [name, words] of [
+    ['X', 'We love @ana_x'],
+    ['Bluesky', 'We love @ana.bsky.social'],
+    ['Mastodon', 'We love Ana'],
+    ['Facebook', 'We love Ana'],
+  ]) {
+    await preview.getByRole('button', { name: `Preview on ${name}`, exact: true }).click()
+    await see(preview, words)
+  }
+  await shot(page, 'who-preview')
+
+  // Next time it is offered, and written in any case. Longer names and addresses stay as typed.
+  await text.fill('')
+  await text.pressSequentially('Hi @an')
+  await people.getByRole('button', { name: '@Ana' }).click()
+  await page.keyboard.type('and @ana, not @ana.example or me@ana')
+  await dlg.getByRole('button', { name: 'Publish now' }).click()
+  await gone(dlg)
+  const [post] = await c.ok('posts.list', {})
+  await waitForPost(c, post.id, 'published')
+  const rest = 'not @ana.example or me@ana'
+  const sent = (path: string) => up.find((x) => x.path.endsWith(path)).at(-1)!.body
+  expect(sent('/2/tweets').text).toBe(`Hi @ana_x and @ana_x, ${rest}`)
+  expect(sent('createRecord').record.text).toBe(`Hi @ana.bsky.social and @ana.bsky.social, ${rest}`)
+  expect(sent('/statuses').status).toBe(`Hi Ana and Ana, ${rest}`)
+
+  // An assistant knows who can be named.
+  const { token } = await c.ok('tokens.create', { name: 'Helper', scope: 'draft' })
+  const agent = mcpClient(s.base, token)
+  const list = await agent('tools/call', { name: 'list_channels', arguments: {} })
+  expect(JSON.stringify(list.body)).toContain('@ana_x')
+
+  // Deleted, it is an @name like any other.
+  await page.getByRole('button', { name: 'New post' }).first().click()
+  await text.pressSequentially('Hi @ana')
+  await people.getByRole('button', { name: 'Who is @Ana on each platform?' }).click()
+  await who.getByRole('button', { name: 'Delete' }).click()
+  // A double click is not a yes.
+  await page.waitForTimeout(600)
+  await who.getByRole('button', { name: 'Click again to delete' }).click()
+  await gone(who)
+  await preview.getByRole('button', { name: 'Preview on X', exact: true }).click()
+  await see(preview, 'Hi @ana')
+  const log = JSON.stringify(await c.ok('audit.list', {}))
+  expect(log).toContain('Set who @Ana is on each platform')
+  expect(log).toContain('Deleted who @Ana is on each platform')
+  // The refusal above.
+  expect(errors.filter((e) => !e.includes('400'))).toEqual([])
+  errors.length = 0
   await page.close()
 })
 

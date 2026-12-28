@@ -3233,8 +3233,13 @@ textarea.own-note {
 .people .btn {
   max-width: 100%;
 }
-.tpart .people {
+.tpart .people,
+.gd-body .people {
   padding: 6px 0 0;
+}
+/* The parts of the dialog stand in it as without the form. */
+.who {
+  display: contents;
 }
 
 /* A post in the queue, and its "Move up". */

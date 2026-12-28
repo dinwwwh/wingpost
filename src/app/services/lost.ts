@@ -34,14 +34,15 @@ export function postOn(post: Post, rows: ReturnType<typeof mediaOf>, channelId: 
 export function itemsOf(
   p: Platform,
   post: Post,
-  tg: Pick<Target, 'textOverride' | 'sites'>,
+  tg: Pick<Target, 'textOverride' | 'sites' | 'people'>,
   files: number,
 ): string[] {
   if (post.story)
     return Array.from({ length: files }, () => (p.storyText && post.storyText ? post.text : ''))
   const texts = textFor(p.threads, tg.textOverride ?? post.text, post.thread)
   if (p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
-  return texts.map((text) => fromChannel(text, p.look ?? p.id, tg.sites ?? []))
+  const own = { sites: tg.sites ?? [], people: tg.people ?? [] }
+  return texts.map((text) => fromChannel(text, p.look ?? p.id, own))
 }
 
 type FileData = Omit<MediaFile, 'file' | 'publicUrl' | 'still' | 'subtitles'> & {
@@ -65,7 +66,7 @@ export const mediaFiles = (inst: Instance, rows: (FileData & { fileKey: string }
 export const partsOf = (
   p: Platform,
   post: Post,
-  tg: Pick<Target, 'textOverride' | 'sites'>,
+  tg: Pick<Target, 'textOverride' | 'sites' | 'people'>,
   files: MediaFile[],
   rows: ReturnType<typeof mediaOf>,
 ): PublishPart[] => {
@@ -366,7 +367,12 @@ export function afterRestore(inst: Instance) {
     if (sending < countOf(inst, post, tg))
       inst.db
         .update(postTargets)
-        .set({ sending, sentAt: post.scheduledAt, sites: tg.sites ?? general(inst).sites })
+        .set({
+          sending,
+          sentAt: post.scheduledAt,
+          sites: tg.sites ?? general(inst).sites,
+          people: tg.people ?? general(inst).people,
+        })
         .where(and(eq(postTargets.postId, post.id), eq(postTargets.channelId, tg.channelId)))
         .run()
   }

@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/sqlite-core'
 
 import { BACKGROUND_NAMES } from './backgrounds'
+import type { Person } from './from-channel'
 import { HEARS } from './hears'
 import {
   type Music,
@@ -164,6 +165,8 @@ export const postTargets = sqliteTable(
     asSent: integer({ mode: 'boolean' }).notNull().default(false),
     /** The sites whose links name this channel, as set when it was sent: each try has the same words. */
     sites: text({ mode: 'json' }).$type<string[]>(),
+    /** The people it names, as they were then. */
+    people: text({ mode: 'json' }).$type<Person[]>(),
     status: text({ enum: ['pending', 'published', 'failed'] })
       .notNull()
       .default('pending'),

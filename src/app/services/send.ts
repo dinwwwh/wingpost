@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import type { Instance } from '../../core/instance'
 import type { JobRow } from '../../core/jobs'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
+import { namedIn } from '../from-channel'
 import {
   ApiError,
   AuthExpiredError,
@@ -199,8 +200,10 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
     }
     // Nothing is out: as in Settings now. Else as before, so each try has the same words.
     if (tg.sending == null && !done.length) {
-      tg.sites = general(inst).sites
-      set({ sites: tg.sites })
+      const { sites, people } = general(inst)
+      const words = itemsOf(p, mine, { ...tg, sites: [], people: [] }, own.length)
+      Object.assign(tg, { sites, people: namedIn(words, people) })
+      set({ sites, people: tg.people })
     }
     const texts = itemsOf(p, mine, tg, own.length)
     const comment = !!(p.firstComment && post.firstComment?.trim())
