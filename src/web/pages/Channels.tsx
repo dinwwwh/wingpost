@@ -160,7 +160,7 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
     one(() =>
       act(api.channels.add({ platform, app }), (ch) => {
         onAdded(ch.id)
-        return `Added a new ${ch.platformName} account`
+        return ch.byHand ? 'Added a reminder' : `Added a new ${ch.platformName} account`
       }),
     )
   const all = q.data ?? []

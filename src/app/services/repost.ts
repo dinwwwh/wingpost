@@ -80,7 +80,7 @@ export function repostFailed(inst: Instance, to: ToRepost, why: string) {
   )
   notify(inst, {
     title: 'A post was not reposted',
-    body: `${line} Post: ${called(inst, d.post)}`,
+    body: `${called(inst, d.post)}: ${line}`,
     url: inst.url(`?post=${to.postId}`),
     tag: `repost-${to.postId}`,
   }).catch(() => {})

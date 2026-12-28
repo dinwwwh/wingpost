@@ -285,7 +285,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
         inst.audit.add(null, 'post.incomplete', `${line(note)} Post: ${called(inst, post)}`, postId)
         notify(inst, {
           title: 'A post went out incomplete',
-          body: left,
+          body: `${called(inst, post)}: ${left}`,
           url: inst.url(`?post=${postId}`),
           tag: `note-${postId}`,
         }).catch(() => {})

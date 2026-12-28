@@ -15,6 +15,7 @@ import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
 import { lookWhetherItStays } from './services/once-out'
+import { row as postRow } from './services/post-rules'
 import {
   failedOn,
   markFailed,
@@ -126,18 +127,22 @@ export const wingpostApp: AppModule = {
         .catch((e) => inst.log.warn('push failed', errMsg(e)))
     // Posts that fail together (missed while the server was off) make one notification.
     const failed = new Map<string, string>()
-    const tellFailed = () => {
-      const all = [...failed]
+    const tellFailed = async () => {
+      // One deleted since is nothing to tell of.
+      const all = [...failed].filter(([id]) => postRow(inst, id))
       failed.clear()
+      if (!all.length) return
       const [postId, error] = all.at(-1)!
       const lines = error.split('\n').filter(Boolean)
-      const names = failedOn(inst, postId)
+      const { post, names } = failedOn(inst, postId)
       const one = all.length === 1
-      return push.notify(inst, {
+      await push.notify(inst, {
         title: one ? 'A post failed' : `${all.length} posts failed`,
         body: cut(
-          names.length && lines.length > 1 ? `Failed on ${andList(names)}. ${lines[0]}` : lines[0],
-          160,
+          `${post}: ` +
+            (names.length && lines.length > 1 ? `Failed on ${andList(names)}. ` : '') +
+            lines[0],
+          200,
         ),
         url: inst.url(one ? `?post=${postId}` : 'queue?filter=failed'),
         tag: one ? `fail-${postId}` : 'failed',
