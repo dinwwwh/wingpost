@@ -392,6 +392,58 @@ export function Analytics() {
               </div>
             </div>
           </section>
+          <section className="an-sec">
+            <div className="an-h">
+              <h3 className="grow">Top posts</h3>
+              {r.top.length > 0 && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={saving}
+                  onClick={() => void save()}
+                >
+                  <Icon n="download" /> Download all as CSV
+                </button>
+              )}
+            </div>
+            <div className="tops">
+              <div className="trow trow-h">
+                <span>#</span>
+                <span>Post</span>
+                <span>Impressions</span>
+                <span>Engagements</span>
+              </div>
+              {r.top.map((t, i) => (
+                <div key={t.postId} className="trow">
+                  <span className="muted">{i + 1}</span>
+                  <span className="tpost">
+                    <button
+                      type="button"
+                      className="tpost-text"
+                      onClick={() => compose({ id: t.postId, show: t.channels[0] })}
+                    >
+                      {t.text}
+                    </button>
+                    <span className="tpost-meta">
+                      <span className="chs">
+                        <Chips ids={t.channels} />
+                      </span>
+                      <span className="muted small">{shortDate(t.at, tz)}</span>
+                    </span>
+                  </span>
+                  <span>{t.impressions ? fmtN(t.impressions) : '–'}</span>
+                  <span>{fmtN(t.engagements)}</span>
+                </div>
+              ))}
+              {!r.top.length && (
+                <div className="empty">
+                  {r.noNumbers.length
+                    ? `No posts with numbers${ch ? ' on this channel' : ''} in this range.`
+                    : `No published posts${ch ? ' on this channel' : ''} in this range yet.`}
+                </div>
+              )}
+            </div>
+          </section>
           <div className="an-2">
             <div className="an-col">
               <section className="an-sec">
@@ -512,60 +564,6 @@ export function Analytics() {
                 )}
               </div>
             ))}
-          </div>
-        </section>
-      )}
-      {!none && (
-        <section className="an-sec">
-          <div className="an-h">
-            <h3 className="grow">Top posts</h3>
-            {r.top.length > 0 && (
-              <button
-                type="button"
-                className="btn sm"
-                disabled={saving}
-                onClick={() => void save()}
-              >
-                <Icon n="download" /> Download all as CSV
-              </button>
-            )}
-          </div>
-          <div className="tops">
-            <div className="trow trow-h">
-              <span>#</span>
-              <span>Post</span>
-              <span>Impressions</span>
-              <span>Engagements</span>
-            </div>
-            {r.top.map((t, i) => (
-              <div key={t.postId} className="trow">
-                <span className="muted">{i + 1}</span>
-                <span className="tpost">
-                  <button
-                    type="button"
-                    className="tpost-text"
-                    onClick={() => compose({ id: t.postId, show: t.channels[0] })}
-                  >
-                    {t.text}
-                  </button>
-                  <span className="tpost-meta">
-                    <span className="chs">
-                      <Chips ids={t.channels} />
-                    </span>
-                    <span className="muted small">{shortDate(t.at, tz)}</span>
-                  </span>
-                </span>
-                <span>{t.impressions ? fmtN(t.impressions) : '–'}</span>
-                <span>{fmtN(t.engagements)}</span>
-              </div>
-            ))}
-            {!r.top.length && (
-              <div className="empty">
-                {r.noNumbers.length
-                  ? `No posts with numbers${ch ? ' on this channel' : ''} in this range.`
-                  : `No published posts${ch ? ' on this channel' : ''} in this range yet.`}
-              </div>
-            )}
           </div>
         </section>
       )}
