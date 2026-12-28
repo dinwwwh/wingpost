@@ -3,8 +3,8 @@ import * as React from 'react'
 
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, plural, type State, tzLabel, whenInText, whole } from '../lib'
-import { asCells, readSheet } from '../sheet'
-import { act, Icon, Modal, Tile, toastError, useOneAtATime } from '../ui'
+import { asCells, postizCells, readSheet } from '../sheet'
+import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime } from '../ui'
 
 /** Rows shown before they are added. */
 const SHOWN = 50
@@ -47,36 +47,54 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     setRaw(rows)
     setSel(channels)
     setKey(newKey())
+    setFailed(false)
   }
   const [busy, one] = useOneAtATime()
   const file = React.useRef<HTMLInputElement>(null)
   /** The files added already, by link: not again when another one failed. */
   const got = React.useRef(new Map<string, string>())
   const [adding, setAdding] = React.useState('')
+  // A file that cannot be had stops it, until the person says to go on without.
+  const [failed, setFailed] = React.useState(false)
   const links = [...new Set(posts.flatMap((p) => p.files.map((f) => f.url)))]
   const open = async (f?: File) => {
     if (!f) return
     const text = await f.text().catch(toastError)
     if (typeof text !== 'string') return
-    if (/[\uFFFD\0]/.test(text))
+    const isJson = /\.json$/i.test(f.name)
+    const cells = isJson ? postizCells(text, tz) : /\.csv$/i.test(f.name) ? asCells(text) : text
+    if (cells === null) toastError(new Error(`${f.name} is not a list of posts from Postiz.`))
+    else if (isJson && !cells) toastError(new Error(`No posts wait in ${f.name}.`))
+    else if (/[\uFFFD\0]/.test(text))
       toastError(new Error(`Wingpost cannot read ${f.name}. Save it as “CSV UTF-8” and try again.`))
     // Shown as copied cells, so a comma in it always means the next cell.
-    else change(/\.csv$/i.test(f.name) ? asCells(text) : text)
+    else change(cells)
+    if (cells && isJson && !text.includes('"attachments"'))
+      toast('This list has no pictures. Postiz gives them from version 2.31 on: see the README.')
   }
-  const add = () =>
+  const add = (leaveOut = false) =>
     one(async () => {
+      setFailed(false)
       for (const [i, url] of links.entries()) {
         if (got.current.has(url)) continue
         setAdding(`Adding file ${i + 1} of ${links.length}…`)
-        const m = await whole((wait) => api.media.fromLink({ url, wait })).catch(toastError)
+        const m = await whole((wait) => api.media.fromLink({ url, wait })).catch((e) => {
+          if (!leaveOut) toastError(e)
+        })
         setAdding('')
-        if (typeof m === 'string' || !file.current) return
-        got.current.set(url, m.id)
+        if (!file.current) return
+        if (m) got.current.set(url, m.id)
+        else if (!leaveOut) return setFailed(true)
       }
-      const done = `Added ${plural(posts.length, 'draft')}`
+      const lost = links.filter((url) => !got.current.has(url)).length
+      const done =
+        `Added ${plural(posts.length, 'draft')}` + (lost ? `, without ${plural(lost, 'file')}` : '')
       const save = posts.map(({ files, ...p }) => ({
         ...p,
-        media: files.map(({ url, alt }) => ({ id: got.current.get(url)!, alt })),
+        media: files.flatMap(({ url, alt }) => {
+          const id = got.current.get(url)
+          return id ? { id, alt } : []
+        }),
       }))
       const added = await act(api.posts.saveDrafts({ posts: save, key }), done)
       // Closed meanwhile: another one may be open now.
@@ -112,7 +130,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         <input
           ref={file}
           type="file"
-          accept=".csv,.tsv,.txt,text/csv"
+          accept=".csv,.tsv,.txt,.json,text/csv"
           hidden
           onChange={(e) => {
             void open(e.target.files?.[0])
@@ -166,7 +184,13 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         >
           {adding || (posts.length ? `Add ${plural(posts.length, 'draft')}` : 'Add drafts')}
         </button>
-        <span className="muted small">You look them over before they are scheduled.</span>
+        {failed ? (
+          <button type="button" className="btn" disabled={busy} onClick={() => void add(true)}>
+            Leave out files that fail
+          </button>
+        ) : (
+          <span className="muted small">You look them over before they are scheduled.</span>
+        )}
       </div>
     </Modal>
   )

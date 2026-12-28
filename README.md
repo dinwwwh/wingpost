@@ -145,6 +145,16 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - The “made with AI” and “paid partnership” labels, where there are any.
 - An account on GoToSocial, Akkoma, Sharkey or Iceshrimp connects as a Mastodon one.
 
+## Coming from Postiz
+
+The posts that wait there become drafts here, with their dates, channels, pictures and labels. Get them with your API key (Settings › Developers › Public API in Postiz):
+
+```sh
+curl -o postiz.json -H "Authorization: YOUR_API_KEY" "https://YOUR-POSTIZ/api/public/v1/posts?startDate=2026-01-01&endDate=2030-01-01&includeAttachments=true"
+```
+
+Then open `postiz.json` in Queue › Add from a spreadsheet. Pictures need Postiz 2.31 or later, on an address the internet can reach; you can also go on without them. Of a thread, Postiz gives only the first post. Connect your channels here first, and stop Postiz before you schedule the drafts, or they go out twice.
+
 ## When something goes wrong
 
 - A channel that fails holds up no other. Trouble that passes, such as a platform that is down or a rate limit, is tried again by itself.
