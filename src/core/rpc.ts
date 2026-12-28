@@ -30,7 +30,7 @@ export const pub = os.$context<Ctx>().use(async ({ context, path, next }) => {
   try {
     return await next()
   } catch (e) {
-    if (e instanceof UserError) throw new ORPCError(e.code, { message: e.message })
+    if (e instanceof UserError) throw new ORPCError(e.code, { message: e.message, data: e.data })
     if (e instanceof ORPCError) throw e
     context.inst.log.error(`${path.join('.')} failed`, e)
     throw new ORPCError('INTERNAL_SERVER_ERROR', { message: serverError(e), cause: e })

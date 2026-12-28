@@ -5,7 +5,7 @@ import { asc, sql } from 'drizzle-orm'
 import { BRAND } from '../brand'
 import type { Actor } from '../core/auth/provider'
 import { backupTar } from '../core/backup'
-import { serverError, UserError } from '../core/errors'
+import { errMsg, serverError, UserError } from '../core/errors'
 import type { Instance } from '../core/instance'
 import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
@@ -16,6 +16,7 @@ import { inbox, metrics } from './schema'
 import { calendar } from './services/calendar-link'
 import * as channels from './services/channels'
 import { picture as replyPicture } from './services/inbox'
+import { openLink } from './services/links'
 import * as mcp from './services/mcp'
 import { signInAt, signInRoute } from './services/mcp-sign-in'
 import * as media from './services/media'
@@ -112,6 +113,27 @@ const routes: HttpRoute[] = [
       return Response.json(await media.sentTo(inst, key, new Response(req.body ?? '')))
     } catch (e) {
       return notUploaded(inst, req, e)
+    }
+  },
+
+  // A file behind a link that the library does not take, for the browser to convert (see `addLink`).
+  async ({ inst, path, req, actor }) => {
+    if (path !== 'api/link' || req.method !== 'GET') return
+    if (!actor || !allows(actor.scope, 'draft'))
+      return deny(actor ? 403 : 401, 'Adding files needs draft access')
+    try {
+      const { body } = await openLink(inst, new URL(req.url).searchParams.get('url') ?? '')
+      // Never shown as a page of this address: it can be anyone's.
+      return new Response(body, {
+        headers: {
+          'content-type': 'application/octet-stream',
+          'content-disposition': 'attachment',
+          'x-content-type-options': 'nosniff',
+          'cache-control': 'no-store',
+        },
+      })
+    } catch (e) {
+      return deny(400, errMsg(e))
     }
   },
 

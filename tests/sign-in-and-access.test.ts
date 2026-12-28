@@ -358,6 +358,11 @@ describe('signing in with a code from the server', () => {
         })
       ).status,
     ).toBe(401)
+    // Nor can someone who only looks, or who is not signed in, have the server open a link.
+    const open = `api/link?url=${encodeURIComponent('https://files.example/dot.png')}`
+    expect((await fetch(new URL(open, s.base), { headers: auth })).status).toBe(401)
+    expect((await fetch(new URL(open, s.base))).status).toBe(401)
+    expect((await (await signIn(s, 'read')).fetch(open)).status).toBe(403)
     // MCP still works, from any origin.
     const mcp = await fetch(new URL('mcp', s.base), {
       method: 'POST',

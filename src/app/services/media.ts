@@ -149,14 +149,17 @@ function sniff(b: Uint8Array): string | null {
   // Matroska (.mkv, as OBS records) starts the same way; only its WebM kind is taken. Its kind
   // (DocType) sits in the header, within the first 64 bytes.
   if (at(0, 0x1a, 0x45, 0xdf, 0xa3))
-    return new TextDecoder().decode(b.subarray(0, 64)).includes('webm') ? 'video/webm' : null
+    return new TextDecoder().decode(b.subarray(0, 64)).includes('webm')
+      ? 'video/webm'
+      : 'video/x-matroska'
   if (ascii(4, 'ftyp')) {
     // The same box starts iPhone (HEIC) and AVIF photos and M4A audio, which are not video.
     const brand = String.fromCharCode(...b.slice(8, 12))
     // An AVIF may name the brand it shares with HEIC (mif1) first, and itself in the list after.
     const end = Math.min(b.length, new DataView(b.buffer, b.byteOffset).getUint32(0))
     for (let o = 16; o + 4 <= end; o += 4)
-      if (['avif', 'avis'].includes(String.fromCharCode(...b.slice(o, o + 4)))) return null
+      if (['avif', 'avis'].includes(String.fromCharCode(...b.slice(o, o + 4)))) return 'image/avif'
+    if (brand === 'avif' || brand === 'avis') return 'image/avif'
     if (HEIC.has(brand)) return 'image/heic'
     if (NOT_VIDEO.has(brand)) return null
     return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4'
@@ -167,20 +170,8 @@ function sniff(b: Uint8Array): string | null {
 }
 // prettier-ignore
 const HEIC = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'])
-// Photos and audio in the same box: AVIF, Canon raw (CR3), JPEG 2000, M4A and other audio.
-const NOT_VIDEO = new Set([
-  'avif',
-  'avis',
-  'crx ',
-  'jp2 ',
-  'jpx ',
-  'M4A ',
-  'M4B ',
-  'M4P ',
-  'M4R ',
-  'f4a ',
-  'f4b ',
-])
+// Photos and audio in the same box: Canon raw (CR3), JPEG 2000, M4A and other audio.
+const NOT_VIDEO = new Set(['crx ', 'jp2 ', 'jpx ', 'M4A ', 'M4B ', 'M4P ', 'M4R ', 'f4a ', 'f4b '])
 
 /** Nothing is published once the disk is full: a large file has to leave some of it free. */
 export function roomFor(inst: Instance, size: number) {
@@ -245,7 +236,8 @@ export async function fromLink(inst: Instance, actor: Actor, url: string) {
     const last = plain(pathname.split('/').at(-1)!)
     return await upload(inst, actor, res, said || last || hostname)
   } catch (e) {
-    throw new UserError(`Could not add ${url}. ${errMsg(e)}`)
+    const data = e instanceof UserError ? e.data : undefined
+    throw new UserError(`Could not add ${url}. ${errMsg(e)}`, 'BAD_REQUEST', data)
   }
 }
 
@@ -289,28 +281,28 @@ export async function upload(
     if (!size) throw new UserError(`${fileName} is empty.`)
     const head = await Bun.file(part).slice(0, 64).bytes()
     const mime = sniff(head)
-    // The browser makes a JPEG of it (web/heic.ts), so a link or an agent cannot bring one.
+    // The browser converts these (see `readable` in web/pages/Media.tsx), so an agent cannot bring one.
+    const refused = (why: string) =>
+      new UserError(why, 'BAD_REQUEST', { convert: { name: fileName, type: mime } })
     if (mime === 'image/heic')
-      throw new UserError(
+      throw refused(
         `${fileName} is an iPhone photo (HEIC). Save it as JPEG first, or add it from your device in Wingpost, which makes it a JPEG.`,
       )
-    // Its pages are drawn by the browser (web/pdf.ts), so a link or an agent cannot bring one.
     if (mime === 'application/pdf')
-      throw new UserError(
+      throw refused(
         `${fileName} is a PDF. Add it from your device in Wingpost: each page becomes a photo.`,
       )
-    // sniff() only knows the types in EXT.
-    if (!mime)
-      throw new UserError(
-        `${fileName}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`,
-      )
+    if (!mime || !(mime in EXT)) {
+      const why = `${fileName}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`
+      throw mime ? refused(why) : new UserError(why)
+    }
     // A WebP that moves: it cannot be made smaller or turned into a JPEG, and few channels show it.
     if (
       mime === 'image/webp' &&
       String.fromCharCode(...head.slice(12, 16)) === 'VP8X' &&
       head[20] & 2
     )
-      throw new UserError(`${fileName} is an animated WebP. Save it as a GIF or MP4 first.`)
+      throw refused(`${fileName} is an animated WebP. Save it as a GIF or MP4 first.`)
     const kind = mime.startsWith('image/') ? 'image' : 'video'
     // Never cut an emoji in half.
     const name = fileName.slice(0, 200).replace(/[\uD800-\uDBFF]$/, '')

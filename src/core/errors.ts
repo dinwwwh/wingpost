@@ -3,6 +3,8 @@ export class UserError extends Error {
   constructor(
     message: string,
     readonly code: 'BAD_REQUEST' | 'NOT_FOUND' | 'CONFLICT' | 'FORBIDDEN' = 'BAD_REQUEST',
+    /** What the app does about it, if it can. */
+    readonly data?: object,
   ) {
     super(message)
   }
