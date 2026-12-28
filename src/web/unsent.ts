@@ -216,6 +216,29 @@ export function keepAsNew(id: string) {
     return false
   }
 }
+
+/** The post being written, by its id (none: a new one), while it has words not saved yet. */
+const WRITING = `${BASE}writing`
+export const stopWriting = () => {
+  try {
+    wordsStore().removeItem(WRITING)
+  } catch {}
+}
+/**
+ * What was being written when the page ended, for the page that comes after it: the same one loaded
+ * again. On a phone, which opens an app it ended at its first page, any.
+ */
+export function leftWriting(): { id?: string } | null {
+  try {
+    const id = wordsStore().getItem(WRITING)
+    stopWriting()
+    const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+    if (id === null || (nav.type === 'navigate' && wordsStore() !== localStorage)) return null
+    return { id: id || undefined }
+  } catch {
+    return null
+  }
+}
 export function writeUnsent(post: Post | null, u: Unsent | null) {
   try {
     const keep = post
@@ -224,7 +247,8 @@ export function writeUnsent(post: Post | null, u: Unsent | null) {
         (u.media.length > 0 ||
           u.goingUp ||
           [u.text, u.fc, ...u.thread, ...Object.values(u.ov)].some((t) => t?.trim()))
-    if (keep)
+    if (keep) {
+      wordsStore().setItem(WRITING, post?.id ?? '')
       storeFor(post).setItem(
         unsentKey(post),
         JSON.stringify({
@@ -233,6 +257,9 @@ export function writeUnsent(post: Post | null, u: Unsent | null) {
           saved: post && asSaved(post),
         }),
       )
-    else storeFor(post).removeItem(unsentKey(post))
+    } else {
+      stopWriting()
+      storeFor(post).removeItem(unsentKey(post))
+    }
   } catch {}
 }

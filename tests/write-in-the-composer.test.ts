@@ -544,7 +544,7 @@ describe('the composer', () => {
       // The address is clean again. A reload brings the words back once, not twice.
       expect(tab.url()).toBe(s.base)
       await tab.reload()
-      await tab.getByRole('button', { name: 'New post', exact: true }).click()
+      await see(tab.locator('.toast'), 'Restored your unsent post')
       expect(await words.inputValue()).toBe(`Bánh mì & more: 100%\n\n${from}`)
       // Another page's words go after the ones already there.
       await tab.goto('about:blank')

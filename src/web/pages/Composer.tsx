@@ -68,6 +68,7 @@ import {
   type M,
   type Options,
   readUnsent,
+  stopWriting,
   tidy,
   type Unsent,
   usernames,
@@ -299,6 +300,8 @@ function Editor({
         : { ...words, channels: chosen, goingUp, date, time, key },
     )
   }, [opened, JSON.stringify(words), chosen, goingUp, date, time, tried])
+  // Closed by the person: a page loaded again later does not open it.
+  React.useEffect(() => stopWriting, [])
   const [tabPick, setTab] = React.useState<string>(
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )

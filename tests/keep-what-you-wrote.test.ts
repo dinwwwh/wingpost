@@ -140,6 +140,53 @@ describe('the composer keeps what was written and picked', () => {
     await ctx.close()
   })
 
+  test('a post you are writing opens again after a reload, or after the phone ended the app', async () => {
+    const draft = await c.ok('posts.save', { channels: ['x'], text: 'A plan', action: 'draft' })
+    for (const device of [{ viewport: { width: 1280, height: 900 } }, devices['iPhone 15']]) {
+      const ctx = await browser.newContext(device)
+      const page = track(await ctx.newPage())
+      await login(page, 'full', 'Reloads')
+      const phone = 'isMobile' in device
+      /** The page as it comes back: loaded again, or on a phone opened anew. */
+      const back = async (page: Page) => {
+        if (!phone) return (await page.reload(), page)
+        await page.close()
+        const next = track(await ctx.newPage())
+        await next.goto(s.base)
+        return next
+      }
+      const words = (page: Page) => page.locator('#cm-text')
+      // A new post.
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      await words(page).fill('Half a thought')
+      const again = await back(page)
+      await see(again.locator('.toast'), 'Restored your unsent post')
+      expect(await words(again).inputValue()).toBe('Half a thought')
+      // Closed by the person: it stays closed, and New post still has the words.
+      await again.keyboard.press('Escape')
+      await gone(again.getByRole('dialog'))
+      const closed = await back(again)
+      await see(closed.locator('.e-pt', { hasText: 'Calendar' }))
+      await closed.waitForLoadState('networkidle')
+      expect(await closed.getByRole('dialog').isVisible()).toBe(false)
+      // A saved one.
+      await closed.goto(`${s.base}?post=${draft.id}`)
+      await words(closed).fill('A better plan')
+      const saved = await back(closed)
+      await see(saved.locator('.toast'), 'Restored your unsaved changes')
+      expect(await words(saved).inputValue()).toBe('A better plan')
+      // Another page, asked for by its address, is that page.
+      if (!phone) {
+        await saved.goto(s.base + 'media')
+        await see(saved.locator('.e-pt', { hasText: 'Media' }))
+        await saved.waitForLoadState('networkidle')
+        expect(await saved.getByRole('dialog').isVisible()).toBe(false)
+      }
+      await ctx.close()
+    }
+    await c.ok('posts.remove', { id: draft.id })
+  })
+
   test('a video still going up when the phone ended the app is asked for again', async () => {
     const draft = await c.ok('posts.save', { channels: ['x'], text: 'A film', action: 'draft' })
     const ctx = await browser.newContext(devices['iPhone 15'])

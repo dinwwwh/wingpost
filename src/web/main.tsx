@@ -40,6 +40,7 @@ import { Setup } from './pages/Setup'
 import { Shared } from './pages/Shared'
 import { Unlock, Unreachable } from './pages/Unlock'
 import { afterStep, Brand, dropOldSteps, Icon, Toasts, WaitBar, Waiting } from './ui'
+import { leftWriting } from './unsent'
 
 const SHOW = `${BASE}show`
 /**
@@ -252,7 +253,12 @@ const Shell = React.memo(() => {
     }
     const q = new URLSearchParams(location.search)
     const id = q.get('post')
-    if (!id) return
+    if (!id) {
+      // Loaded again while a post was being written: on with it.
+      const left = canDraft && leftWriting()
+      if (left) compose(left)
+      return
+    }
     compose({ id })
     q.delete('post')
     history.replaceState(
