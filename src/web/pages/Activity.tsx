@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { useApp } from '../ctx'
 import { orpc, ownClock, when } from '../lib'
-import { useSettled } from '../ui'
+import { useKept, useSettled } from '../ui'
 
 const ACTIONS: [string, string][] = [
   ['', 'Everything'],
@@ -27,8 +27,8 @@ const PAGE = 50
 export function Activity() {
   const { tz } = useApp()
   const heading = React.useRef<HTMLHeadingElement>(null)
-  const [action, setAction] = React.useState('')
-  const [qs, setQs] = React.useState('')
+  const [action, setAction] = useKept('action', '')
+  const [qs, setQs] = useKept('words', '')
   const search = useSettled(qs)
   // The last results stay while a new search loads, so the list does not blank on each word.
   const q = useInfiniteQuery({

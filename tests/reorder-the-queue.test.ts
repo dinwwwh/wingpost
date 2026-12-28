@@ -71,6 +71,7 @@ test('a post in the queue is moved up, trading times with the one before it', as
   await page.getByLabel(/Find posts/).fill('ir')
   await until(async () => (await page.locator('.qrow').count()) === 2)
   expect(await page.getByRole('button', { name: /^Move up/ }).count()).toBe(0)
+  await page.getByLabel(/Find posts/).fill('')
 
   // Only what still waits: not a draft, or one that went out meanwhile.
   await c.ok('posts.save', { id: second.id, channels: ['x'], text: 'Second', action: 'draft' })

@@ -23,6 +23,7 @@ import {
   toastError,
   useFocusNew,
   useInPlaceOfList,
+  useKept,
   useOneAtATime,
   useSettled,
 } from '../ui'
@@ -42,20 +43,20 @@ export function Inbox() {
   const { go } = useRoute()
   // Only accounts that are connected can get replies.
   const listening = state.channels.filter((c) => c.enabled && c.replies && c.account)
-  const [filter, setFilter] = React.useState<(typeof FILTERS)[number][0]>('all')
-  const [channel, setChannel] = React.useState<string | undefined>()
+  const [filter, setFilter] = useKept<(typeof FILTERS)[number][0]>('filter', 'all')
+  const [channel, setChannel] = useKept<string | undefined>('channel', undefined)
   // A notification opens its conversation: ?c=<key>, and a post those about it: ?about=<id>.
   const [query] = React.useState(() => new URLSearchParams(location.search))
   const asked = query.get('c')
   /** Only conversations about this post. */
-  const [about, setAbout] = React.useState(query.get('about') ?? undefined)
+  const [about, setAbout] = useKept('about', query.get('about') ?? undefined)
   // Opened once: a reload keeps the page. Before a phone's step for it: Back leads to the list.
   React.useLayoutEffect(() => {
     if (location.search) history.replaceState(history.state, '', location.pathname)
   }, [])
   const [sel, setSel] = React.useState<string | null>(asked)
-  const [limit, setLimit] = React.useState(PAGE)
-  const [words, setWords] = React.useState('')
+  const [limit, setLimit] = useKept('limit', PAGE)
+  const [words, setWords] = useKept('words', '')
   const find = useSettled(words).trim() || undefined
   // The list stays while more of it loads.
   const q = useQuery({

@@ -46,6 +46,34 @@ describe('the composer keeps what was written and picked', () => {
       .locator('.chp[aria-pressed=true]')
       .evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')))
 
+  test('Back while a post is being saved leaves it open, and Back after that closes it', async () => {
+    const { page, dialog } = await open('Back while saving')
+    let answer = () => {}
+    let asked = false
+    await page.route('**/api/rpc/posts/save', async (r) => {
+      asked = true
+      await new Promise<void>((res) => (answer = res))
+      await r.abort()
+    })
+    await page
+      .getByRole('button', { name: /^Queue/ })
+      .first()
+      .click()
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await page.locator('#cm-text').fill('Saved on a slow connection')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await until(async () => asked)
+    await page.goBack()
+    expect(await page.locator('#cm-text').inputValue()).toBe('Saved on a slow connection')
+    answer()
+    await until(() => dialog.getByRole('button', { name: 'Save draft' }).isEnabled())
+    // It closes the post, not the page under it.
+    await page.goBack()
+    await gone(dialog)
+    expect(new URL(page.url()).pathname).toEndWith('queue')
+    await page.close()
+  })
+
   test('a new post closed by accident comes back with its channels, date and time', async () => {
     const { page, dialog } = await open()
     await page.getByRole('button', { name: 'New post', exact: true }).click()
