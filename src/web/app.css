@@ -132,6 +132,12 @@ a.ghost {
     overflow: visible;
   }
 }
+/* What gets the focus stays clear of the buttons that lie over the end of a dialog. */
+@media (max-width: 640px) and (min-height: 481px) {
+  .cm-dialog {
+    scroll-padding-bottom: 150px;
+  }
+}
 @media (max-width: 640px) {
   .e-page {
     padding-bottom: calc(64px + env(safe-area-inset-bottom));

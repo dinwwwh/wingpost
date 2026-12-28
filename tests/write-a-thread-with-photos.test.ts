@@ -1,6 +1,8 @@
 // A thread whose posts have photos and videos of their own.
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { devices } from 'playwright'
+
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
@@ -265,5 +267,36 @@ describe('a thread with photos', () => {
     expect(draft.media).toMatchObject([{ alt: 'sunset.png', part: 1 }])
     await page.close()
     expect(errors).toEqual([])
+  })
+
+  test('on a phone, what you write in next is never under the buttons', async () => {
+    for (let i = 0; i < 3; i++) await uploadPng(c, `phone-${i}.png`, '')
+    const page = track(await browser.newPage(devices['iPhone 13']))
+    await login(page, 'full', 'Phone')
+    await page.getByRole('button', { name: 'New post', exact: true }).first().tap()
+    const dialog = page.getByRole('dialog')
+    // What has the focus is on the screen, above the buttons that lie over the end of the post.
+    const clear = (what: string) =>
+      until(() =>
+        page.evaluate((what) => {
+          const el = document.activeElement!
+          const { top, bottom } = el.getBoundingClientRect()
+          const foot = document.querySelector('.cm-foot')!.getBoundingClientRect().top
+          return `${el.id} ${el.ariaLabel}`.includes(what) && top >= 0 && bottom < foot + 8
+        }, what),
+      )
+    await dialog.getByLabel('Post text').fill('Our week')
+    for (let n = 2; n <= 6; n++) {
+      await dialog.getByRole('button', { name: 'Add to thread' }).tap()
+      await clear(`Thread post ${n}`)
+      await page.keyboard.type(`Day ${n}`)
+    }
+    await dialog.getByRole('button', { name: 'Library for post 4' }).tap()
+    await dialog.locator('.lib-item', { hasText: 'phone-1.png' }).tap()
+    await clear('alt-')
+    // The library closes: the post moved up is still there to see.
+    await dialog.getByRole('button', { name: 'Move post 6 up' }).tap()
+    await clear('Move post 5 up')
+    await page.close()
   })
 })
