@@ -61,8 +61,7 @@ async function readable(f: File, signal: AbortSignal, done: (part: number) => vo
       if (isHeic(f)) return readHeic(f)
       throw e
     })
-    const jpeg = await jpegOf(img, img.width, img.height)
-    img.close()
+    const jpeg = await jpegOf(img, img.width, img.height).finally(() => img.close())
     return jpeg ? named(jpeg, '.jpg') : f
   } catch {
     return f
