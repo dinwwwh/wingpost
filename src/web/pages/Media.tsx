@@ -80,7 +80,7 @@ async function moves(f: File) {
 async function readable(f: File, signal: AbortSignal, done: (part: number) => void): Promise<File> {
   const named = (made: Blob, type: string) => new File([made], f.name.replace(/\.\w+$/, '') + type)
   if (isMkv(f)) return named(await mkvAsMp4(f, signal), '.mp4')
-  if (isSound(f) && canMakeVideos()) return named(await soundAsVideo(f, signal, done), '.mp4')
+  if (isSound(f)) return named(await soundAsVideo(f, signal, done), '.mp4')
   if ('ImageDecoder' in window && canMakeVideos() && (await moves(f)))
     return named(await movingAsVideo(f, signal, done), '.mp4')
   const other = f.type.startsWith('image/') && !IMAGE_TYPES.split(',').includes(f.type)
