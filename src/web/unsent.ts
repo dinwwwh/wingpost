@@ -2,7 +2,7 @@ import type { Background } from '../app/backgrounds'
 import { labelsIn } from '../app/labels'
 import type { Music, Poll, ReplyFrom, Repost, Sensitive, Visibility } from '../app/platforms/types'
 import type { Repeat } from '../app/time'
-import { BASE, type Post } from './lib'
+import { BASE, type Post, wordsStore } from './lib'
 import { pollSent } from './pages/PollFields'
 
 export type M = {
@@ -70,10 +70,10 @@ export type Options = {
 }
 
 // Unsent words survive closing the composer by accident (Escape, a tap outside, a reload): a new
-// post's, in this tab only (another tab writing a new post has its own), and the changes to a
+// post's (on a computer in this tab only: see `wordsStore`), and the changes to a
 // saved one (kept only while nobody else has changed that post).
 const UNSENT = `${BASE}unsent`
-const storeFor = (post: Post | null) => (post ? localStorage : sessionStorage)
+const storeFor = (post: Post | null) => (post ? localStorage : wordsStore())
 export type Unsent = Options & {
   text: string
   thread: string[]
@@ -207,8 +207,8 @@ export function keepAsNew(id: string) {
   try {
     const kept = localStorage.getItem(`${UNSENT}:${id}`)
     localStorage.removeItem(`${UNSENT}:${id}`)
-    if (!kept || sessionStorage.getItem(UNSENT)) return false
-    sessionStorage.setItem(UNSENT, kept)
+    if (!kept || storeFor(null).getItem(UNSENT)) return false
+    storeFor(null).setItem(UNSENT, kept)
     return true
   } catch {
     return false

@@ -14,6 +14,7 @@ import {
   url,
   when,
   withMention,
+  wordsStore,
 } from '../lib'
 import { act, ConfirmButton, Icon, useOneAtATime } from '../ui'
 import { droppedIn, Thumb, type Uploaded, useUploads } from './Media'
@@ -150,14 +151,14 @@ const show = (again: () => void) => {
   return () => void showing.delete(again)
 }
 /**
- * Something for each conversation, kept in this tab while another page is open, or the page is
- * reloaded. A change that comes once the Inbox is closed (a photo that was going up) is kept too.
+ * Something for each conversation, kept while another page is open, or the page is loaded
+ * again (see `wordsStore`). A change that comes once the Inbox is closed (a photo that was going up) is kept too.
  */
 function useKept<T>(name: string) {
   const at = BASE + name
   const read = (): Record<string, T> => {
     try {
-      return (kept[at] ??= JSON.parse(sessionStorage.getItem(at) ?? '{}') ?? {})
+      return (kept[at] ??= JSON.parse(wordsStore().getItem(at) ?? '{}') ?? {})
     } catch {
       return (kept[at] = {})
     }
@@ -165,7 +166,7 @@ function useKept<T>(name: string) {
   const change = (to: (all: Record<string, T>) => Record<string, T>) => {
     kept[at] = to(read())
     try {
-      sessionStorage.setItem(at, JSON.stringify(kept[at]))
+      wordsStore().setItem(at, JSON.stringify(kept[at]))
     } catch {} // private browsing with storage off: kept until a reload
     for (const again of showing) again()
   }
