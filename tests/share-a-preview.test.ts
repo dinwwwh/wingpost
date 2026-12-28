@@ -136,7 +136,7 @@ describe('sharing the preview of a post', () => {
     expect(await anyone().err('posts.shared', { key: keyOf(link) })).toContain('any more')
   })
 
-  test('on a phone, the link just made shows with its buttons, and a draft says what day it is for', async () => {
+  test('on a phone, the link just made shows with its buttons and goes to any app; a draft says what day it is for', async () => {
     const c = await ready()
     const { id } = await c.ok('posts.save', {
       channels: ['x'],
@@ -145,6 +145,12 @@ describe('sharing the preview of a post', () => {
       scheduledAt: tomorrow(),
     })
     const page = track(await browser.newPage(devices['iPhone 13']))
+    // As a phone's browser has it.
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'share', {
+        value: async (x: any) => void ((window as any).sent = x),
+      }),
+    )
     await login(page, 'write', 'Shares on a phone')
     await page.goto(`${s.base}?post=${id}`)
     await page.getByRole('button', { name: 'Share this preview' }).tap()
@@ -155,6 +161,8 @@ describe('sharing the preview of a post', () => {
     const inHand = () => page.evaluate(() => document.activeElement?.textContent?.trim())
     expect(await inHand()).toBe('Copy')
     const link = await page.getByLabel('Link to the preview').inputValue()
+    await page.getByRole('button', { name: 'Send' }).tap()
+    expect(await page.evaluate(() => (window as any).sent)).toEqual({ url: link })
     const guest = track(await (await browser.newContext()).newPage())
     await guest.goto(link)
     await see(guest.getByText('It is a draft for tomorrow'))

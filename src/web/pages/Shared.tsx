@@ -60,6 +60,20 @@ export function SharePreview({ post }: { post: { id: string; sharedAt: Date | nu
       />
       <div className="share-acts">
         <CopyButton text={link} className="btn sm" />
+        {'share' in navigator && (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() =>
+              navigator.share({ url: link }).catch((e) => {
+                // Closed without sending: nothing to say.
+                if (e.name !== 'AbortError') toastError(e)
+              })
+            }
+          >
+            <Icon n="share" /> Send
+          </button>
+        )}
         <button type="button" className="ghost" disabled={busy} onClick={() => set(false)}>
           Stop sharing
         </button>
