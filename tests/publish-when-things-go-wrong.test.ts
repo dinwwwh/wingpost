@@ -643,6 +643,7 @@ describe('a post is never sent twice', () => {
       method: 'POST',
       lost: true,
     }
+    up.state.mastoKind = 'sharkey' // its links are not like Mastodon's
     const text = 'Slow server\n\nhttps://example.com & friends'
     const p = await c.ok('posts.save', {
       channels: ['mastodon'],
@@ -653,7 +654,10 @@ describe('a post is never sent twice', () => {
     const out = await final(p.id, 'published')
     expect(mine(text)).toHaveLength(1)
     expect(mine('Part two')).toMatchObject([{ in_reply_to_id: mine(text)[0].id }])
-    expect(out.targets[0].remoteId).toBe(mine(text)[0].id)
+    const [t] = out.targets
+    expect(t.remoteId).toBe(mine(text)[0].id)
+    expect(t.remoteUrl).toBe(`https://social.example/notes/${t.remoteId}`)
+    up.state.mastoKind = undefined
   })
 
   test('without the scope to look, a Mastodon post whose answer was lost goes out once, even after Retry', async () => {
