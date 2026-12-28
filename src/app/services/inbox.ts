@@ -298,7 +298,8 @@ function summary(key: string, msgs: Row[]) {
     snippet: cut(last.text, 140),
     // The last words are yours.
     mine: last.mine,
-    at: last.createdAt,
+    // When they last wrote: your reply does not move it.
+    at: (theirs.at(-1) ?? last).createdAt,
     unread: theirs.some((m) => !m.read),
     // A late message can be dated before the last one: the count still says it came.
     count: msgs.length,
@@ -350,7 +351,7 @@ export async function picture(inst: Instance, id: string, n: number) {
 }
 
 /**
- * Conversations, newest first, with counts for the filters. `withMessages` adds each listed one's
+ * Conversations, those they wrote in last first, with counts for the filters. `withMessages` adds each listed one's
  * messages; `limit` keeps the newest few, and `more` says some were left out.
  */
 export function threads(
@@ -369,7 +370,8 @@ export function threads(
   } = {},
 ) {
   // One row per conversation, worked out in SQL: the inbox only grows, and this runs every minute.
-  const last = sql<number>`max(${inbox.createdAt})`
+  // Yours do not count: answered from the oldest up, each stays where it was in the list.
+  const last = sql<number>`coalesce(max(iif(${inbox.mine}, null, ${inbox.createdAt})), max(${inbox.createdAt}))`
   const q = opts.q?.trim()
   const all = inst.db
     .select({

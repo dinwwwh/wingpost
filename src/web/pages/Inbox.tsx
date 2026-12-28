@@ -78,7 +78,13 @@ export function Inbox() {
   useInPlaceOfList(page, !!cur, close)
   // The one opened by itself stays open when a newer conversation comes in.
   if (!sel && cur && !q.isPlaceholderData) setSel(cur)
-  const listed = threads.find((x) => x.key === cur)
+  const at = threads.findIndex((x) => x.key === cur)
+  const listed = threads[at]
+  // The ones below and above it, as last seen: read under Unread, it leaves the list.
+  const beside = React.useRef<(string | undefined)[]>([])
+  React.useEffect(() => {
+    if (at >= 0) beside.current = [threads[at + 1]?.key, threads[at - 1]?.key]
+  })
   const t = useQuery({
     ...orpc.inbox.thread.queryOptions({ input: { key: cur ?? '' } }),
     enabled: !!cur,
@@ -139,10 +145,12 @@ export function Inbox() {
     })
     if (!ok) return
     // The list without it first: else the one just moved would open again.
-    await q.refetch()
+    const left = (await q.refetch()).data?.threads ?? []
     if (!moved) return
+    // Side by side, the next one down opens, or at the end the one above.
+    const next = beside.current.find((k) => left.some((x) => x.key === k))
     // Another one opened meanwhile stays open.
-    setSel((s) => (s === th.key ? null : s))
+    setSel((s) => (s === th.key ? (!phone && next) || null : s))
     // The next conversation opens in its place, and Done goes while it loads: the keyboard stays
     // in the pane, not at the top of the page.
     if (
