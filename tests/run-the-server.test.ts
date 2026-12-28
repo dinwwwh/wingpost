@@ -136,11 +136,9 @@ describe('serving under a sub-path', () => {
     await authed.ok('settings.savePublicUrl', { url: 'http://192.168.1.5:8080/wp/' })
     // X takes 127.0.0.1 but not localhost.
     const x = async () => (await authed.ok<any[]>('channels.list')).find((c) => c.id === 'x')
-    expect((await x()).callbackNote).toBeNull()
+    expect((await x()).callbackUrl).toBe('http://192.168.1.5:8080/wp/oauth/x/callback')
     await authed.ok('settings.savePublicUrl', { url: 'http://localhost:8080/wp/' })
-    expect((await x()).callbackNote).toBe(
-      'X does not take localhost in a callback URL. Open Wingpost at http://127.0.0.1:8080/wp/ and set that address as its public URL in Settings › General.',
-    )
+    expect((await x()).callbackUrl).toBe('http://127.0.0.1:8080/wp/oauth/x/callback')
 
     // Cross-site POSTs are refused.
     const csrf = await authed.fetch('api/rpc/settings/setQueuePaused', {

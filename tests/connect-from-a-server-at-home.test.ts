@@ -66,6 +66,29 @@ test('LinkedIn and YouTube send you back to localhost, but not to a home network
   ])
 })
 
+test('X connects on localhost: it sends you back to 127.0.0.1, which leads you home', async () => {
+  const c = await signIn(s, 'full', 'Owner')
+  const home = s.base.replace('127.0.0.1', 'localhost')
+  await c.ok('settings.savePublicUrl', { url: home })
+  await c.ok('channels.add', { platform: 'x' })
+  await c.ok('channels.saveKeys', { id: 'x', keys: { clientId: 'x-id', clientSecret: 'x-secret' } })
+  const page = await browser.newPage()
+  await login(page, 'full', 'Laptop', home)
+  // X, once the person allowed it.
+  await page.route('https://x.com/**', async (route) => {
+    const asked = new URL(route.request().url()).searchParams
+    expect(asked.get('redirect_uri')).toBe(`${s.base}oauth/x/callback`)
+    const location = `${s.base}oauth/x/callback?code=good-code&state=${asked.get('state')}`
+    await route.fulfill({ status: 302, headers: { location } })
+  })
+  await page.goto(`${home}settings/channels?ch=x`)
+  await page.getByRole('button', { name: 'Save and connect X' }).click()
+  await see(page.getByText('X connected'))
+  expect(page.url()).toStartWith(home)
+  expect((await c.ok('channels.list')).find((ch: any) => ch.id === 'x').status).toBe('ok')
+  await page.close()
+})
+
 test('opened at an https address later, Wingpost offers it as the public URL', async () => {
   const c = await signIn(s, 'full', 'Owner')
   await c.ok('settings.finishSetup')

@@ -1,6 +1,5 @@
 import { and, count, eq, gte, inArray, isNotNull, like, ne, notInArray, sql } from 'drizzle-orm'
 
-import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import { newToken } from '../../core/auth/tokens'
 import { errMsg, Unreached, UserError } from '../../core/errors'
@@ -465,19 +464,13 @@ function pastesBack(inst: Instance, p: Platform) {
  */
 function callbackUrl(inst: Instance, p: Platform) {
   const path = `oauth/${p.id}/callback`
-  if (!pastesBack(inst, p)) return inst.url(path)
-  return `${p.httpsCallback === 'always' ? 'https://wingpost.test' : 'http://localhost'}/${path}`
-}
-
-/** Why the platform will refuse this server's callback URL, if it will. */
-function callbackNote(inst: Instance, p: Platform): string | null {
-  const u = inst.baseUrl
-  if (p.noLocalhost && u.hostname === 'localhost') {
-    const at = new URL(u)
-    at.hostname = '127.0.0.1'
-    return `${p.name} does not take localhost in a callback URL. Open ${BRAND.name} at ${at.href} and set that address as its public URL in Settings › General.`
+  if (!pastesBack(inst, p)) {
+    const u = new URL(inst.url(path))
+    // The same server by another name. The callback there passes the person on to the public URL.
+    if (p.noLocalhost && u.hostname === 'localhost') u.hostname = '127.0.0.1'
+    return u.href
   }
-  return null
+  return `${p.httpsCallback === 'always' ? 'https://wingpost.test' : 'http://localhost'}/${path}`
 }
 
 const pictureLink = (inst: Instance, id: string) => {
@@ -597,7 +590,6 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     callbackUrl: p.oauth ? callbackUrl(inst, p) : null,
     /** The callback URL leads nowhere: the person pastes where the browser ended. */
     pastesBack: pastesBack(inst, p),
-    callbackNote: callbackNote(inst, p),
     lastTestAt: r.lastTestAt,
     /** Signed in on the platform's page; false when the keys were pasted. */
     connected: signedIn(p, token),
