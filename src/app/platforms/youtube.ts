@@ -586,7 +586,8 @@ export const youtube: Platform = {
   },
 
   early: {
-    rewords: true,
+    // Its words, and who can see it, are said when it is due.
+    holds: ({ media, silent }) => [media.find((m) => m.kind === 'video')!.id, silent],
     send(ctx, { text, media, silent }) {
       const video = media.find((m) => m.kind === 'video')!
       const about = { snippet: wordsOf(text, video), status: { privacyStatus: 'private' } }

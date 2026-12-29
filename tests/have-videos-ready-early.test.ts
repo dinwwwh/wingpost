@@ -1,4 +1,4 @@
-// A video goes to Instagram and Threads hours before its post is due: it is out on time, and you hear
+// A video goes to X, Instagram and Threads hours before its post is due: it is out on time, and you hear
 // early of one they refuse. (YouTube: post-to-youtube.test.ts.)
 import { beforeAll, describe, expect, test } from 'bun:test'
 
@@ -8,6 +8,7 @@ import {
   connectInstagram,
   connectThreads,
   mp4,
+  photo,
   type Server,
   serverDb,
   signIn,
@@ -30,7 +31,7 @@ beforeAll(async () => {
   // Both fetch the files themselves.
   await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
 })
-const now = async (post: { id: string; text?: string }) => {
+const now = async (post: { id: string; [more: string]: unknown }) => {
   await c.ok('posts.save', { ...post, scheduledAt: undefined, action: 'now' })
   return waitForPost(c, post.id, 'published')
 }
@@ -130,5 +131,101 @@ describe('a video that waits for its time', () => {
     const { targets } = await now(post)
     expect(targets[0].error).toBeNull()
     expect(Object.keys(up.state.thContainers)).toHaveLength(before + 2)
+  })
+
+  test('is with X hours before, and stays there when only the words change', async () => {
+    const post = await plan({ channels: ['x'], text: 'Rye at nine' })
+    const sent = () => Object.keys(up.state.xMedia)
+    await look()
+    await kept(post.id)
+    const before = sent()
+    await now({ ...post, text: 'Rye at ten' })
+    expect(sent()).toEqual(before)
+    const { body } = up.find((x) => x.path === '/2/tweets' && x.method === 'POST').at(-1)!
+    expect(body).toMatchObject({ text: 'Rye at ten' })
+    expect(before).toContain(body.media.media_ids[0])
+  })
+
+  test('goes to X again when its description changes', async () => {
+    const post = await plan({ channels: ['x'], text: 'Rye' })
+    await look()
+    await kept(post.id)
+    await now({ ...post, media: [{ ...post.media[0], alt: 'A loaf of rye' }] })
+    const { body } = up.find((x) => x.path === '/2/tweets' && x.method === 'POST').at(-1)!
+    expect(up.state.xMedia[body.media.media_ids[0]].alt).toBe('A loaf of rye')
+  })
+
+  test('tells hours before when the account signed Wingpost out', async () => {
+    const post = await plan({ text: 'Rye at nine' })
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/out' })
+    const error = { message: 'Error validating access token', code: 190 }
+    up.fail['/v26.0/88/media'] = { method: 'POST', status: 400, body: { error } }
+    await look()
+    await until(async () =>
+      up
+        .find((x) => x.path === '/out')
+        .some((x) => new TextDecoder().decode(x.body).includes('Scheduled posts there will fail')),
+    )
+    delete up.fail['/v26.0/88/media']
+    await c.ok('channels.test', { id: 'instagram' }) // connected again
+    await c.ok('push.removeHook')
+    await c.ok('posts.remove', { id: post.id })
+  })
+
+  /** The files of the newest post on X, as they got there. */
+  const onX = () => {
+    const { body } = up.find((x) => x.path === '/2/tweets' && x.method === 'POST').at(-1)!
+    return body.media.media_ids.map((id: string) => up.state.xMedia[id])
+  }
+
+  test('goes to X with a photo beside it made small enough', async () => {
+    const big = await upload(c, photo(1400, 1400), 'big.png')
+    const film = await upload(c, mp4(++seconds), 'rye.mp4')
+    const post = await plan({
+      channels: ['x'],
+      text: 'Rye',
+      media: [{ id: film.id }, { id: big.id }],
+    })
+    await look()
+    await kept(post.id)
+    const sent = Object.keys(up.state.xMedia).length
+    await now(post)
+    expect(Object.keys(up.state.xMedia)).toHaveLength(sent)
+    expect(onX()[1].media_type).toBe('image/jpeg')
+    expect(onX()[1].total_bytes).toBeLessThan(5_000_000)
+  })
+
+  test('that lost its subtitles on the way to X gets them when it is due', async () => {
+    const film = await upload(c, mp4(++seconds), 'rye.mp4')
+    const text = '1\n00:00:00,000 --> 00:00:02,000\nGood morning!\n'
+    await c.ok('media.setSubtitles', { id: film.id, to: { lang: 'en', text } })
+    const post = await plan({ channels: ['x'], text: 'Rye', media: [{ id: film.id }] })
+    up.fail['/2/media/subtitles'] = { method: 'POST', status: 503, body: {} }
+    await look()
+    await kept(post.id)
+    delete up.fail['/2/media/subtitles']
+    const { targets } = await now(post)
+    expect(targets[0].error).toBeNull()
+    expect(onX()[0].subtitles).toMatchObject({ language_code: 'EN' })
+  })
+
+  test('stays here while the queue is paused or its channel is off', async () => {
+    const post = await plan({ text: 'Rye at nine' })
+    const before = made().length
+    const stays = async () => {
+      await look()
+      await Bun.sleep(200)
+      expect(made()).toHaveLength(before)
+    }
+    await c.ok('settings.setQueuePaused', { paused: true })
+    await stays()
+    await c.ok('settings.setQueuePaused', { paused: false })
+    await c.ok('channels.setEnabled', { id: 'instagram', enabled: false })
+    await stays()
+    await c.ok('channels.setEnabled', { id: 'instagram', enabled: true })
+    await look()
+    await kept(post.id)
+    expect(made()).toHaveLength(before + 1)
+    await c.ok('posts.remove', { id: post.id })
   })
 })

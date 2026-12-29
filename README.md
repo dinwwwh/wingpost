@@ -93,7 +93,10 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 
 ## What else it does
 
-**Writing**
+Press one to read more.
+
+<details>
+<summary><b>Writing</b>: saved texts, mentions, links, videos and PDFs made to fit, quotes</summary>
 
 - Your usual hashtags and links are one click away, and AI assistants see them too. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On Bluesky and Mastodon, people are found as you type.
@@ -108,11 +111,14 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - A PDF becomes photos, or a carousel on LinkedIn. An iPhone photo (HEIC) becomes a JPEG, a logo as SVG a PNG, and a recording from OBS (MKV, TS) an MP4. A voice memo, a voice message or an MP3 becomes a video too, with the picture it carries or its sound wave. The same when they come from a link.
 - Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there. Quote a YouTube video, and your other channels get its link once it is up.
 
-**Planning**
+</details>
+
+<details>
+<summary><b>Planning</b>: posting times, repeats, spreadsheets, your blog as a source, a plan on paper</summary>
 
 - Posting times on every day or on those you pick, for any post or kept for a label, such as Mondays at 9:00 for “Tips”. Move a post up to send it sooner.
 - A post for several channels can go out on each at its own next posting time.
-- A video goes to YouTube, Instagram and Threads up to three hours before its post is due, and nobody sees it until then. So a large one is out on time, and you hear early of one they cannot use.
+- A video goes to YouTube, X, Instagram and Threads up to three hours before its post is due, and nobody sees it until then. So a large one is out on time, and you hear early of one they cannot use.
 - A post can go first in the queue. Those that wait each move to the next posting time.
 - A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next. It stops on the last day you pick, if any.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. A batch of photos and videos becomes a draft for each.
@@ -123,7 +129,10 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - A link shows your posts in Apple, Google or Outlook Calendar.
 - The Queue can be printed or saved as a PDF, with all the words of each post, for someone who wants to read the plan.
 
-**Answering**
+</details>
+
+<details>
+<summary><b>Answering</b>: photos in replies, likes, saved answers</summary>
 
 - Photos, videos and GIFs people reply with show in your Inbox, and each reply has a link to it. (On X only the link, on Instagram neither.)
 - Answer with words, and with a photo or a GIF where the channel takes one.
@@ -131,14 +140,20 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Replies you write often are one click away.
 - On Telegram, comments come from the channel’s discussion group, once the bot is an admin there too. In a group, answers to your posts come by themselves.
 
-**Looking back**
+</details>
+
+<details>
+<summary><b>Looking back</b>: labels, where visitors come from, how your week went</summary>
 
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
 - At the end of each week, a notification says how your posts did.
 - Open an Instagram story that went out to see its views, shares and replies. They are kept when Instagram drops them after a day.
 
-**For one platform or a few**
+</details>
+
+<details>
+<summary><b>For one platform or a few</b>: collaborators, who can reply, warnings, formatting, buttons</summary>
 
 - Instagram: collaborators, tagged people, trial reels, reels kept off your grid, songs, the text of a story shown on it, and comments turned off.
 - X, Threads and Bluesky: who can reply.
@@ -158,6 +173,8 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
 - The “made with AI” and “paid partnership” labels, where there are any.
 - An account on GoToSocial, Akkoma, Sharkey or Iceshrimp connects as a Mastodon one.
+
+</details>
 
 ## Coming from Postiz
 
