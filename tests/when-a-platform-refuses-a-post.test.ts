@@ -393,6 +393,26 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     )
   })
 
+  test('a refusal whose words say nothing shows its number, to look it up', async () => {
+    const img = await addFile(c2, photo(40, 40), 'sq.png')
+    const error = { message: 'Invalid parameter', code: 100, error_subcode: 2207999 }
+    await failing(
+      'graph.instagram.com/v26.0/88/media_publish',
+      { status: 400, method: 'POST', times: 1, body: { error } },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Photo',
+          media: [{ id: img.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toBe(
+          "Instagram post failed (400): Invalid parameter (Meta's number 100/2207999)",
+        )
+      },
+    )
+  })
+
   test('a video Instagram refuses with only "Fatal" says what to do', async () => {
     const v = await uploadMp4(c2)
     await failing(
