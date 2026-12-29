@@ -112,7 +112,8 @@ test('a short @name becomes the one the person has on each platform', async () =
   const [post] = await c.ok('posts.list', {})
   await waitForPost(c, post.id, 'published')
   const rest = 'not @ana.example, me@ana or https://a.example/?by=@Ana'
-  const sent = (path: string) => up.find((x) => x.path.endsWith(path)).at(-1)!.body
+  const sent = (path: string) =>
+    up.find((x) => x.method === 'POST' && x.path.endsWith(path)).at(-1)!.body
   expect(sent('/2/tweets').text).toBe(`Hi @ana_x and @ana_x, ${rest}`)
   // Bluesky shows a link without its https://.
   const short = rest.replace('https://a.example/', 'a.example')
