@@ -304,7 +304,7 @@ describe('what you post on a channel yourself', () => {
     expect((await c.ok('posts.list', { q: 'Just for you' })).length).toBe(0)
   })
 
-  test('a link behind words goes along with its address', async () => {
+  test('a link behind words goes along with its address, and no code of an emoji', async () => {
     up.state.listed['/api/v1/accounts/101/statuses'] = []
     onBluesky()
     await copy('mastodon', ['x'])
@@ -317,10 +317,11 @@ describe('what you post on a channel yourself', () => {
         created_at: ago(3),
         visibility: 'public',
         media_attachments: [],
-        content: `<p>See ${a('https://cafe.example/?a=1&amp;b=2', 'the menu')}, ${a(
+        emojis: [{ shortcode: 'blobcat' }],
+        content: `<p>:blobcat: See ${a('https://cafe.example/?a=1&amp;b=2', 'the menu')}, ${a(
           'https://cafe.example/a/long/one',
           '<span class="invisible">https://</span><span>cafe.example/a</span><span class="invisible">/long/one</span>',
-        )} ${a('https://social.example/tags/cake', '#<span>cake</span>', ' class="mention hashtag"')}</p>`,
+        )} ${a('https://social.example/tags/cake', '#<span>cake</span>', ' class="mention hashtag"')} :blobcat: at 9:30:00</p>`,
       },
     ]
     const facet = (byteStart: number, byteEnd: number, uri: string) => ({
@@ -340,7 +341,7 @@ describe('what you post on a channel yourself', () => {
     await look()
     expect(new Set((await drafts()).map((p) => p.text))).toEqual(
       new Set([
-        'See the menu (https://cafe.example/?a=1&b=2), https://cafe.example/a/long/one #cake',
+        'See the menu (https://cafe.example/?a=1&b=2), https://cafe.example/a/long/one #cake at 9:30:00',
         'Read more (https://cafe.example/a) or https://cafe.example/longer',
       ]),
     )
