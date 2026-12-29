@@ -12,6 +12,7 @@ import {
   type Platform,
   type PlatformCtx,
   pollOf,
+  type RemoteReply,
   SetupError,
 } from './types'
 
@@ -382,6 +383,64 @@ async function removeMessage(ctx: PlatformCtx, id: string): Promise<boolean> {
   return true
 }
 
+/** The bot's own id, which its token starts with. */
+const botId = (ctx: PlatformCtx) => Number(ctx.keys.botToken.split(':')[0])
+
+/** What the bot was told in the last day. Nothing is marked as read, so others on it miss nothing. */
+const told = (ctx: PlatformCtx, what: string): Promise<any[]> =>
+  bot(ctx, 'getUpdates', {}, what).catch((e) => {
+    throw e instanceof ApiError && e.status === 409
+      ? new Error(
+          `Another app reads this bot’s messages, so ${BRAND.name} cannot. Give ${BRAND.name} a bot of its own.`,
+        )
+      : e
+  })
+
+/**
+ * Where people answer: the group itself, or the discussion group of a channel (which holds the
+ * comments), when the bot is in it.
+ */
+async function talkIn(ctx: PlatformCtx) {
+  const here = await bot(ctx, 'getChat', { chat_id: chat(ctx) })
+  if (here.type !== 'channel') return { here, group: here.id }
+  const group = here.linked_chat_id
+  const me =
+    group &&
+    (await bot(ctx, 'getChatMember', { chat_id: group, user_id: botId(ctx) }).catch((e) => {
+      // Telegram knows of no such group: the bot was never in it.
+      if (e instanceof SetupError || (e instanceof ApiError && e.status === 400)) return undefined
+      throw e
+    }))
+  return { here, group: me && !['left', 'kicked'].includes(me.status) ? group : undefined }
+}
+
+/** Messages in a group that stand for a post, as "group/number", and the first message of that post. */
+type Copies = Record<string, number>
+const newest = (copies: Copies) => Object.fromEntries(Object.entries(copies).slice(-1000))
+
+/** A message by its number, with its chat in front where that is not where the posts go. */
+const idOf = (ctx: PlatformCtx, m: any) =>
+  [String(m.chat.id), `@${m.chat.username}`.toLowerCase()].includes(chat(ctx).toLowerCase())
+    ? String(m.message_id)
+    : `${m.chat.id}/${m.message_id}`
+
+/** Does something with a message people wrote, or an answer to one, by what `idOf` gave. */
+async function onMessage(ctx: PlatformCtx, method: string, id: string, more: object, what: string) {
+  const [n, group = chat(ctx)] = id.split('/').toReversed()
+  const answers = 'text' in more
+  const to = { message_id: Number(n) }
+  const body = { chat_id: group, ...(answers ? { reply_parameters: to } : to), ...more }
+  return bot(ctx, method, body, what).catch((e) => {
+    // Posts still go out: only the discussion group turned the bot down.
+    if (id.includes('/') && e instanceof AuthExpiredError && !/token/.test(e.message))
+      throw new ApiError(
+        'Telegram does not let the bot do that in the discussion group. Make it an admin there.',
+        403,
+      )
+    throw e
+  })
+}
+
 /** That the bot can post in the channel, and what the channel is. */
 async function check(ctx: PlatformCtx): Promise<Account> {
   const me = await bot(ctx, 'getMe', {}, 'Telegram sign-in')
@@ -463,6 +522,10 @@ export const telegram: Platform = {
     {
       title: 'Paste the token',
       text: 'Paste the bot token, then Test: Wingpost finds the channel or group. It can do so for a day after you add the bot; later, enter it as @name. For one topic of a group, enter the link of the topic. One bot can post to several: add each as another account.',
+    },
+    {
+      title: 'Read the comments too',
+      text: 'Does the channel have a discussion group? Add the bot there as an admin too, and its comments come to your Inbox.',
     },
   ],
   oauth: false,
@@ -569,6 +632,12 @@ export const telegram: Platform = {
       first = sent[0]
       // An album is a message per file: all are kept, to take them all down.
       ids[0] = sent.map((m) => m.message_id).join(',')
+      // In a group, people can answer any of its photos.
+      if (sent.length > 1 && first.chat.type !== 'channel') {
+        const copies = ctx.memo.get<Copies>() ?? {}
+        for (const m of sent) copies[`${m.chat.id}/${m.message_id}`] = first.message_id
+        ctx.memo.set(newest(copies))
+      }
       // Nothing is left to say, kept in the same write: a try after this one says it no second time.
       if (!apart) progress.done[1] = ids[1] = ''
       progress.created(0, ids[0])
@@ -625,16 +694,10 @@ export const telegram: Platform = {
    * day the later ones come later: asking past those would take them from others on this bot.
    */
   async newPosts(ctx) {
-    const told: any[] = await bot(ctx, 'getUpdates', {}, 'Telegram posts').catch((e) => {
-      throw e instanceof ApiError && e.status === 409
-        ? new Error(
-            `Another app reads this bot’s messages, so ${BRAND.name} cannot. Give ${BRAND.name} a bot of its own.`,
-          )
-        : e
-    })
+    const all = await told(ctx, 'Telegram posts')
     const here = chat(ctx).toLowerCase()
     const posts = new Map<number, any>()
-    for (const { channel_post: made, edited_channel_post: edited } of told) {
+    for (const { channel_post: made, edited_channel_post: edited } of all) {
       const m = made ?? edited
       if (!m || ![String(m.chat.id), `@${m.chat.username}`.toLowerCase()].includes(here)) continue
       // As it was last changed.
@@ -653,6 +716,86 @@ export const telegram: Platform = {
         .filter((x) => x.text || x.files)
         .toReversed()
     )
+  },
+
+  inboxNote:
+    'Comments come from the channel’s discussion group, once the bot is an admin there too. Your answers go out under the bot’s name.',
+
+  /**
+   * Comments under the posts of a channel, or answers to the bot's messages in a group. Telegram
+   * keeps them for a day; those of the last day are read each time, so a changed one is seen too.
+   */
+  async fetchReplies(ctx) {
+    const { here, group } = await talkIn(ctx)
+    if (!group) return []
+    const me = botId(ctx)
+    const all = await told(ctx, 'Telegram comments')
+    // Telegram puts a copy of each post in the discussion group; its comments answer that copy.
+    const copies = ctx.memo.get<Copies>() ?? {}
+    const postAt = (n: number | undefined) => copies[`${group}/${n}`]
+    const copied = (m: any) =>
+      m?.is_automatic_forward && m.forward_origin?.chat?.id === here.id
+        ? m.forward_origin.message_id
+        : undefined
+    const known = Object.keys(copies).length
+    const { topic } = place(ctx)
+    const out = new Map<number, RemoteReply>()
+    for (const { message, edited_message } of all) {
+      const m = message ?? edited_message
+      if (m?.chat.id !== group) continue
+      // Another topic of the group may be an account of its own.
+      if (here.is_forum && topic !== (m.is_topic_message ? m.message_thread_id : undefined))
+        continue
+      const to = m.reply_to_message
+      for (const x of [m, to]) if (copied(x)) copies[`${group}/${x.message_id}`] = copied(x)
+      const post =
+        postAt(m.message_thread_id) ??
+        copied(to) ??
+        (here.id === group && to?.from?.id === me
+          ? (postAt(to.message_id) ?? to.message_id)
+          : undefined)
+      // Other talk in the group, and what the channel or an admin without a name writes there.
+      if (!post && to?.from?.id !== me) continue
+      if (m.from?.id === me || [here.id, group].includes(m.sender_chat?.id)) continue
+      const who = m.sender_chat ?? m.from
+      const file = fileIn(m)
+      const id = idOf(ctx, m)
+      out.set(m.message_id, {
+        remoteId: id,
+        threadKey: `telegram:${id}`,
+        // An answer to the bot, or to a message of their own, goes on with that conversation.
+        postRemoteId:
+          to && !copied(to) && !postAt(to.message_id) && [me, m.from?.id].includes(to.from?.id)
+            ? idOf(ctx, to)
+            : String(post),
+        authorName: who.title ?? [who.first_name, who.last_name].filter(Boolean).join(' '),
+        authorHandle: who.username && `@${who.username}`,
+        text: m.sticker?.emoji ?? plain(m),
+        createdAt: new Date(m.date * 1000),
+        replyRef: id,
+        url: linkOf(m),
+        files: file && [{ kind: file.video ? 'video' : 'photo' }],
+      })
+    }
+    if (Object.keys(copies).length > known) ctx.memo.set(newest(copies))
+    return [...out.values()]
+  },
+
+  async reply(ctx, ref, text) {
+    const m = await onMessage(ctx, 'sendMessage', ref, { text }, 'Telegram reply')
+    return { id: idOf(ctx, m) }
+  },
+
+  async like(ctx, { ref }, on) {
+    const reaction = on ? [{ type: 'emoji', emoji: '❤' }] : []
+    await onMessage(ctx, 'setMessageReaction', ref, { reaction }, 'Telegram like')
+  },
+
+  async removeReply(ctx, id) {
+    await onMessage(ctx, 'deleteMessage', id, {}, 'Telegram delete').catch((e) => {
+      // Deleted already.
+      if (!(e instanceof ApiError && /not found/i.test(e.message))) throw e
+    })
   },
 
   followers: (ctx) =>

@@ -845,13 +845,6 @@ describe('connecting a channel', () => {
       value: null,
       app: true,
     })
-    // Telegram channels get no replies, so the Inbox does not offer them as a filter.
-    const inState = async (id: string) =>
-      (await c.ok('state')).channels.find((x: any) => x.id === id)
-    expect([(await inState('telegram')).replies, (await inState('bluesky')).replies]).toEqual([
-      false,
-      true,
-    ])
     // A second channel uses the same bot: only the channel is pasted.
     const two = await c.ok('channels.add', { platform: 'telegram', app: 'telegram' })
     await c.ok('channels.saveKeys', { id: two.id, keys: { chat: '@second' } })
@@ -1045,6 +1038,9 @@ describe('connecting a channel', () => {
       'Discord says this webhook no longer exists. Paste a new webhook URL.',
     )
     const r = await connectDiscord(c)
+    // Discord gives no replies, so the Inbox does not offer it as a filter.
+    const { channels } = await c.ok('state')
+    expect(channels.find((x: any) => x.id === 'discord').replies).toBe(false)
     expect(r).toMatchObject({ ok: true, account: { name: 'Wingpost' } })
     expect(r.channel.fields[0]).toMatchObject({ key: 'webhook', set: true, value: null })
     // A second webhook with the same name: the two are told apart everywhere.
