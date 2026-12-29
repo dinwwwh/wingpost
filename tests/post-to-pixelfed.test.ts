@@ -105,9 +105,10 @@ describe('Pixelfed', () => {
       body: '',
       done: true,
     }
-    await publish({ text: 'Once\nand only once' })
+    const post = await publish({ text: 'Once\nand only once' })
     expect(sent()).toHaveLength(1)
-    expect(up.state.pixelPosts.filter((x) => x.content.startsWith('Once'))).toHaveLength(1)
+    const there = up.state.pixelPosts.filter((x) => x.content.startsWith('Once'))
+    expect(there.map((x) => x.id)).toEqual([post.targets[0].remoteId])
   })
 
   for (const [channel, call] of [
@@ -171,6 +172,33 @@ describe('Pixelfed', () => {
     const likes = async () =>
       (await c.ok('analytics.report', { days: 7, all: true })).each.map((x: any) => x.likes)
     await until(async () => (await likes()).includes(3))
+  })
+
+  test('the Grid tells a video and an album from a photo, and leaves out your answers and reposts', async () => {
+    const at = new Date().toISOString()
+    const one = (id: string, types: string[], more: object = {}) => ({
+      id,
+      url: `https://pixels.example/p/ana/${id}`,
+      created_at: at,
+      media_attachments: types.map((type) => ({ type, preview_url: `https://p.example/${type}` })),
+      ...more,
+    })
+    const before = up.state.pixelPosts
+    up.state.pixelPosts = [
+      one('g1', ['image']),
+      one('g2', ['video']),
+      one('g3', ['image', 'video']),
+      one('g4', ['image'], { in_reply_to_id: '1' }),
+      one('g5', ['image'], { reblog: { id: '2' } }),
+      one('g6', []),
+    ]
+    const posts = await c.ok<any[]>('channels.profile', { id: 'pixelfed' })
+    expect(posts.map((x) => [x.id, x.video, x.several])).toEqual([
+      ['g1', false, false],
+      ['g2', true, false],
+      ['g3', false, true],
+    ])
+    up.state.pixelPosts = before
   })
 
   test(
