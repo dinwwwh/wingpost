@@ -377,6 +377,13 @@ describe('answering a shared preview', () => {
       arguments: { status: ['scheduled'] },
     })
     expect(JSON.stringify(seen.body)).toContain('It is Saturday')
+    // With Write access it gets the link, for you to send.
+    const writer = await c.ok('tokens.create', { name: 'Writer', scope: 'write' })
+    const got = await mcpClient(s.base, writer.token)('tools/call', {
+      name: 'share_preview',
+      arguments: { id: p.id },
+    })
+    expect(got.body.result.content[0].text).toContain(link)
     expect(saved.remarks).toHaveLength(1)
     expect(errors).toEqual([])
   })
