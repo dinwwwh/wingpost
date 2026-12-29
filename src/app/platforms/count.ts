@@ -119,6 +119,17 @@ export const tagCount = (text: string) => text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.
 /** Whether X makes a link of something in the text (it charges more for the post then). */
 export const linksOnX = (text: string) => text.search(X_LINK) >= 0
 
+/** An account on X that gets the same words as another one there: X's rules forbid that. */
+export const sameOnX = <T extends { id: string; look: string }>(
+  channels: T[],
+  text: string,
+  overrides: Record<string, string>,
+) => {
+  const said = (c: T) => (overrides[c.id] ?? text).trim()
+  const onX = channels.filter((c) => c.look === 'x')
+  return onX.find((c, i) => onX.slice(0, i).some((b) => said(b) === said(c)))
+}
+
 /**
  * Different links in a text, as Threads counts them: with or without https:// (so www.a.com and
  * https://www.a.com are one link).

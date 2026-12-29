@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom'
 import { fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
 import { hasMarkdown, withoutMarkdown } from '../../app/markdown'
-import { cut, firstLink } from '../../app/platforms/count'
+import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
 import { PickChannels, useApp, useRoute } from '../ctx'
@@ -520,6 +520,12 @@ function Editor({
       c.linkCost &&
       [ov[c.id] ?? text, ...gets(c).thread, (c.firstComment && o.fc) || ''].some(linksOnX),
   )
+  const same = sameOnX(dueC, text, ov)
+  const writeOwn = (c: { id: string }) => {
+    setTab(c.id)
+    setPv(c.id)
+    document.getElementById('cm-text')?.focus()
+  }
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   // The main text goes only to channels without their own version, so only their limits count.
   const mainC = dueC.filter((c) => ov[c.id] === undefined)
@@ -1467,19 +1473,19 @@ function Editor({
               )}
               {threadNote && <span className="muted small">{threadNote}</span>}
             </div>
+            {!readOnly && same && !blank(now) && (
+              <p className="muted small link-cost">
+                X does not allow the same post on several accounts, and may suspend them.{' '}
+                <button type="button" className="link" onClick={() => writeOwn(same)}>
+                  Write other words for {same.name}
+                </button>
+              </p>
+            )}
             {!readOnly && costly && (
               <p className="muted small link-cost">
                 {costly.linkCost}{' '}
                 {tabs && tab !== costly.id && linksOnX(ov[costly.id] ?? text) && (
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => {
-                      setTab(costly.id)
-                      setPv(costly.id)
-                      document.getElementById('cm-text')?.focus()
-                    }}
-                  >
+                  <button type="button" className="link" onClick={() => writeOwn(costly)}>
                     Write {costly.name} without it
                   </button>
                 )}
