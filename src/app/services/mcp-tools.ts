@@ -164,7 +164,7 @@ const postInput = z.strictObject({
     'Up to 2 Instagram usernames (Business or Creator accounts) of the brands that pay for this post: the paid partnership label names them once they agree. [] names none',
   ),
   silent: f.silent.describe(
-    "True: arrives without a sound on readers' phones, on Telegram and Discord",
+    "True: arrives without a sound on readers' phones, on Telegram and Discord; YouTube does not tell your subscribers of the video",
   ),
   media_ids: mediaIds
     .optional()

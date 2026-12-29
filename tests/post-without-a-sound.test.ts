@@ -1,4 +1,4 @@
-// A post that arrives without a sound on people's phones, on Telegram and Discord.
+// A post that arrives without a sound on people's phones, on Telegram and Discord, or that YouTube tells nobody of.
 import { describe, expect, test } from 'bun:test'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
@@ -7,8 +7,10 @@ import {
   connectAll,
   connectDiscord,
   connectTelegram,
+  connectYouTube,
   mcpClient,
   signIn,
+  upload,
   uploadPng,
   waitForPost,
 } from './harness'
@@ -62,6 +64,32 @@ describe('posts without a sound', () => {
     await send({ text: 'Good morning' })
     expect(onTelegram()).toEqual([['sendMessage', 'undefined']])
     expect(onDiscord()).toEqual([undefined])
+  })
+
+  test('YouTube tells your subscribers of a video, unless you say no', async () => {
+    const c = await ready()
+    await connectYouTube(c)
+    const v = await upload(c, await Bun.file('tests/film.mp4').bytes(), 'film.mp4')
+    const told = () =>
+      up
+        .find((x) => x.path.endsWith('/upload/youtube/v3/videos') && x.method === 'POST')
+        .map((x) => x.query.notifySubscribers ?? 'as usual')
+    await send({ channels: ['youtube'], text: 'One of ten', media: [{ id: v.id }], silent: true })
+    expect(told()).toEqual(['false'])
+    await send({ channels: ['youtube'], text: 'The big one', media: [{ id: v.id }] })
+    expect(told()).toEqual(['as usual'])
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Films')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'More options' }).click()
+    await dialog.getByRole('button', { name: 'Send silently' }).click()
+    await see(
+      dialog,
+      'On Telegram and Discord, it arrives without a sound on people’s phones. YouTube sends your subscribers no notification of the video.',
+    )
+    await page.close()
+    await c.ok('channels.remove', { id: 'youtube' })
   })
 
   test('the composer offers it for Telegram and Discord only, and keeps it', async () => {

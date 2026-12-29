@@ -171,11 +171,22 @@ async function me(ctx: PlatformCtx, part: string) {
  * Sends the video in pieces and returns its id. It is there once the last piece is, so a piece cut
  * off before that posts nothing. Google says how far it got, and it goes on from there.
  */
-async function upload(ctx: PlatformCtx, video: MediaFile, about: object, last: () => void) {
+async function upload(
+  ctx: PlatformCtx,
+  video: MediaFile,
+  about: object,
+  silent: boolean | undefined,
+  last: () => void,
+) {
   const what = `YouTube upload of ${video.name}`
   const { size } = video
-  const part = Object.keys(about).join(',')
-  const opened = await send(ctx, what, `${UPLOAD}/videos?uploadType=resumable&part=${part}`, {
+  const how = query({
+    uploadType: 'resumable',
+    part: Object.keys(about).join(','),
+    // Unless told otherwise, YouTube tells them all.
+    notifySubscribers: silent ? 'false' : undefined,
+  })
+  const opened = await send(ctx, what, `${UPLOAD}/videos?${how}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json; charset=UTF-8',
@@ -413,6 +424,7 @@ export const youtube: Platform = {
   subtitles: 'any',
   ai: 'all',
   paid: true,
+  silent: true,
   visibility: {
     unlisted:
       'anyone with the link. It is not on your channel page or in searches, but on a public playlist people can find it.',
@@ -482,7 +494,7 @@ export const youtube: Platform = {
   renew: fresh,
 
   async publish(ctx, [post, ...more], progress) {
-    const { text, media, ai, paid, visibility, playlist } = post
+    const { text, media, ai, paid, visibility, playlist, silent } = post
     let id = progress.done[0]
     if (!id) {
       const video = must(
@@ -498,7 +510,7 @@ export const youtube: Platform = {
         // Left out, YouTube takes it as not said.
         paidProductPlacementDetails: { hasPaidProductPlacement: !!paid },
       }
-      id = await upload(ctx, video, about, () => progress.sending(0))
+      id = await upload(ctx, video, about, silent, () => progress.sending(0))
       progress.created(0, id)
       const left = await finish(ctx, video, id, playlist)
       if (left) progress.created(0, id, left)
