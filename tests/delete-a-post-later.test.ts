@@ -87,6 +87,9 @@ describe('a post deleted later', () => {
     await page.goto(`${s.base}?post=${p.id}`)
     const dialog = page.getByRole('dialog')
     await see(dialog, 'It will be deleted tomorrow')
+    // Said there, so not again among what it went out with, where nothing can be switched now.
+    expect(await dialog.getByText('Delete it later').count()).toBe(0)
+    expect(await dialog.getByRole('switch').count()).toBe(0)
     await shot(page, 'delete-later-out')
     await dialog.getByRole('button', { name: 'Keep it' }).click()
     await see(page.locator('.toast'), 'The post stays')
