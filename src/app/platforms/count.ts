@@ -1,6 +1,8 @@
 // Character counts the way each platform counts them. Shared by the server and the composer.
 import TLDS from 'tlds'
 
+import { forDiscord, styled, withoutMarkdown } from '../markdown'
+
 const seg = new Intl.Segmenter()
 export const graphemes = (s: string) => {
   // Latin letters, Vietnamese too, are one character each. Splitting is slow, and typing counts
@@ -242,14 +244,15 @@ export function shownLink(id: string, u: string) {
   return bare.length > max ? bare.slice(0, max) + '…' : bare
 }
 
-/** UTF-16 code units, as JavaScript counts (Telegram, Discord). */
+/** UTF-16 code units, as JavaScript counts. */
 const codeUnits = (text: string) => text.length
 
 /**
- * Discord reads Markdown, so its text goes escaped to show as written: "¯\\_(ツ)_/¯" keeps its arm
- * and 2*3*4 stays upright. Links stay as they are.
+ * Discord reads Markdown, so what is not meant as such goes escaped to show as written: "¯\\_(ツ)_/¯"
+ * keeps its arm and 2*3*4 stays upright. Links stay as they are.
  */
-export function discordText(text: string) {
+export const discordText = (text: string) => forDiscord(text, escaped)
+function escaped(text: string) {
   const esc = (s: string) =>
     s
       .replace(/[\\*_~|`]/g, '\\$&')
@@ -287,9 +290,10 @@ const COUNT: Record<string, (text: string) => number> = {
   bluesky: countBluesky,
   mastodon: countMastodon,
   threads: countThreads,
-  telegram: codeUnits,
+  // The marks of bold words and links are not sent, nor where a link leads.
+  telegram: (text) => styled(text).text.length,
   youtube: codeUnits,
-  // As sent: escaped (discordText).
+  // As sent: with its marks, and the rest escaped.
   discord: (text) => discordText(text).length,
   pixelfed: (text) => Array.from(pixelfedText(text)).length,
 }
@@ -371,7 +375,7 @@ export function askFor(threads: string | false, main: string, thread: string[]) 
   const at = words < 0 ? lines.findLastIndex((l) => l.trim()) : words
   const rest = lines.filter((_, i) => i !== at).join('\n')
   return {
-    question: lines[at]?.trim() ?? '',
+    question: withoutMarkdown(lines[at]?.trim() ?? ''),
     rest: textFor(threads, rest.replace(/\n{3,}/g, '\n\n').trim(), thread)[0],
   }
 }

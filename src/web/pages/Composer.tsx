@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 
 import { fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
-import { hasMarkdown, withoutMarkdown } from '../../app/markdown'
+import { FORMATS, hasMarkdown } from '../../app/markdown'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
@@ -76,6 +76,7 @@ import {
   writeUnsent,
 } from '../unsent'
 import { droppedIn, useUploads } from '../uploads'
+import { Formats } from './Formats'
 import { SentLabels } from './Labels'
 import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
@@ -358,16 +359,11 @@ function Editor({
     o.fc ?? '',
     ...((repeat && o.repeatTexts) || []),
   ]
-  const changeWords = (change: (words: string) => string) => {
-    setText(change)
-    setThread((all) => all.map(change))
-    setOv((ov) => Object.fromEntries(Object.entries(ov).map(([id, t]) => [id, change(t)])))
-    setO((o) => ({
-      ...o,
-      fc: o.fc && change(o.fc),
-      repeatTexts: o.repeatTexts && o.repeatTexts.map(change),
-    }))
-  }
+  /** The text typed in last. */
+  const box = () =>
+    typedIn.current?.isConnected
+      ? typedIn.current
+      : document.querySelector<HTMLTextAreaElement>('#cm-text')
   const uploading = percent !== null || fetching
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
@@ -463,6 +459,8 @@ function Editor({
             : ''
         }`
   const seen = outAt.some((t) => chans.some((c) => c.id === t.channelId && c.visibility))
+  const formatOn = selC.filter((c) => FORMATS.includes(c.look))
+  const plainOn = selC.filter((c) => !formatOn.includes(c) && c.look !== 'webhook')
   // Files take the place of a link's preview, but on Discord. Comments show what the platform likes.
   const previews = selC.filter((c) => {
     const { thread, files } = gets(c)
@@ -1075,14 +1073,7 @@ function Editor({
               />
               {libFor === 0 && library}
               {savedOpen && !readOnly && (
-                <SavedTexts
-                  into={() =>
-                    typedIn.current?.isConnected
-                      ? typedIn.current
-                      : document.querySelector<HTMLTextAreaElement>('#cm-text')
-                  }
-                  onDone={() => setSavedOpen(false)}
-                />
+                <SavedTexts into={box} onDone={() => setSavedOpen(false)} />
               )}
               {!readOnly && (
                 <div className="ed-bar">
@@ -1128,6 +1119,9 @@ function Editor({
                   >
                     <Icon n="bookmark" /> Saved texts
                   </button>
+                  {!story && (tabC ? [tabC] : selC).some((c) => FORMATS.includes(c.look)) && (
+                    <Formats into={box} />
+                  )}
                   <span className="muted small ed-up">
                     <span role="status">
                       {uploading ? (
@@ -1220,23 +1214,11 @@ function Editor({
                   [pvWords, ...pvGets.thread, o.fc].flatMap((t) => firstLink(t ?? '') ?? []),
                 ),
               ].map((l) => <NoPage key={l} link={l} />)}
-            {!readOnly && !story && allWords.some(hasMarkdown) && (
+            {!readOnly && plainOn.length > 0 && !story && allWords.some(hasMarkdown) && (
               <p className="fhelp" role="status">
-                No channel turns **bold**, # headings or [links](…) into formatting: they go out as
-                typed.{' '}
-                <button
-                  type="button"
-                  className="lnk"
-                  onClick={() => {
-                    const before = new Map(allWords.map((t) => [withoutMarkdown(t), t]))
-                    changeWords(withoutMarkdown)
-                    document.getElementById('cm-text')?.focus()
-                    // Words changed or moved since then stay so.
-                    undo('Marks taken out', () => changeWords((t) => before.get(t) ?? t))
-                  }}
-                >
-                  Take the marks out
-                </button>
+                {formatOn.length > 0 &&
+                  `Bold, italics and links in words show on ${names(formatOn)}. `}
+                {names(plainOn)} get{plainOn.length > 1 ? '' : 's'} the words without the marks.
               </p>
             )}
             {post && (post.outside || post.filesWere) && (
@@ -1625,7 +1607,11 @@ function Editor({
                   ? {
                       ...sent.poll,
                       ...(pvC.poll.question &&
-                        askFor(pvC.threads, ov[pvC.id] ?? text, pvGets.thread)),
+                        askFor(
+                          pvC.threads,
+                          shownAs(pvC.look, pvWords),
+                          pvGets.thread.map((t) => shownAs(pvC.look, t)),
+                        )),
                       out: pvOut && {
                         id: post!.id,
                         channel: pvC.id,

@@ -1,4 +1,5 @@
 import { BRAND } from '../../brand'
+import { styled, withoutMarkdown } from '../markdown'
 import {
   type Account,
   ApiError,
@@ -197,11 +198,21 @@ async function stills(m: MediaFile): Promise<[string, Blob][]> {
     : []
 }
 
-type Words = { text: string; entities?: object[] }
+type Words = { text: string; entities?: { type: string }[] }
 /** What a post says. With a warning: its words, then the text covered until someone taps it. */
 function wordsOf(text: string, warning?: string): Words {
-  const all = behind(text, warning)
-  return { text: all.text, entities: all.covers && [{ type: 'spoiler', ...all.covers }] }
+  const { text: words, styles } = styled(text)
+  const { text: all, covers } = behind(words, warning)
+  const entities = [
+    ...(covers ? [{ type: 'spoiler', ...covers }] : []),
+    ...styles.map(({ is, at, length, to }) => ({
+      type: is === 'link' ? 'text_link' : is,
+      offset: at + (covers?.offset ?? 0),
+      length,
+      url: to,
+    })),
+  ]
+  return { text: all, entities: entities.length ? entities : undefined }
 }
 
 /** A message of words only. */
@@ -214,7 +225,9 @@ const sendText = (ctx: PlatformCtx, words: Words, silent?: boolean, noCard?: boo
   )
 /** A covered link gets no card either, which would show what is under it. */
 const cardOf = (words: Words, noCard?: boolean) =>
-  (noCard || words.entities) && { link_preview_options: { is_disabled: true } }
+  (noCard || words.entities?.some((x) => x.type === 'spoiler')) && {
+    link_preview_options: { is_disabled: true },
+  }
 
 /** Sends one file or an album of up to ten, `covered` until tapped, with an optional caption. Returns its messages. */
 async function sendMedia(
@@ -468,7 +481,7 @@ export const telegram: Platform = {
                 {
                   chat_id: chat(ctx),
                   question: poll.question,
-                  description: poll.rest || undefined,
+                  description: withoutMarkdown(poll.rest) || undefined,
                   options: poll.options.map((text) => ({ text })),
                   open_period: poll.days * 86400,
                   disable_notification: silent,

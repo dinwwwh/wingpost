@@ -1,4 +1,14 @@
-// AI apps write Markdown (**bold**, # headings), which no platform reads: it would go out as typed.
+// Words marked as in Markdown (**bold**, _italic_, [words](link), # heading) show so where the
+// platform has formatting. Everywhere else they go out without the marks.
+
+/** Where words can be bold, italic or a link. */
+export const FORMATS = ['telegram', 'discord']
+
+export type Style = { is: 'bold' | 'italic' | 'link'; at: number; length: number; to?: string }
+
+/** Stand for the marks while the text is read: characters that no text has. */
+const [B, B_, I, I_, L, L_] = '\uFDD0\uFDD1\uFDD2\uFDD3\uFDD4\uFDD5'
+const MARK = /[\uFDD0-\uFDD5]/g
 
 /** Marks around words, not the stars of "f**k", "2**3" or a link's address. */
 const around = (mark: string) =>
@@ -7,23 +17,79 @@ const around = (mark: string) =>
     'gu',
   )
 const BOLD = around(String.raw`\*\*`)
-const ITALIC = around(String.raw`\*`)
+const STARS = around(String.raw`\*`)
+/** With a space, a bracket or the like on both sides: not in a name (@_anna_) or a face (-_-). */
+const ITALIC =
+  /(?<=^|[\s("'“‘«[*\uFDD0-\uFDD5])_(?=[^\s_])([^_\n]*[^\s_])_(?=$|[\s.,!?;:…)"'”’»\]*\uFDD0-\uFDD5])/gmu
 /** A # and a space; a hashtag has none. */
-const HEADING = /^(?:#{1,6} +)+(?=\S)/gm
+const HEADING = /^(?:#{1,6} +)+(?=\S)(.*)$/gm
 const LINK = /\[([^[\]\n]+)\]\((https?:\/\/[^\s()]+)\)/g
 const address = (link: string) => link.replace(/^(https?:\/\/)?(www\.)?|\/$/g, '')
 
-export const hasMarkdown = (text: string) => [BOLD, HEADING, LINK].some((x) => text.search(x) >= 0)
+export const hasMarkdown = (text: string) =>
+  [BOLD, ITALIC, HEADING, LINK].some((x) => text.search(x) >= 0)
+
+/** The text with its marks replaced by the characters above, and where its links lead. */
+function read(text: string) {
+  const links: string[] = []
+  if (!hasMarkdown(text)) return { text, links }
+  const read = text
+    // Words that are the address itself are a link already.
+    .replace(LINK, (_, words: string, to: string) => {
+      if (address(words) === address(to)) return to
+      links.push(to)
+      return L + words + L_
+    })
+    .replace(BOLD, `${B}$1${B_}`)
+    .replace(HEADING, (_, words: string) => B + words.replace(/[\uFDD0\uFDD1]/g, '') + B_)
+    .replace(ITALIC, `${I}$1${I_}`)
+    // Only beside those: alone, a star or a dash may well be meant.
+    .replace(STARS, `${I}$1${I_}`)
+    .replace(/^( *)\* +(?=\S)/gm, '$1- ')
+  return { text: read, links }
+}
 
 /** The same words without the marks, a link's address after its words. */
-export const withoutMarkdown = (text: string) =>
-  text
-    .replace(BOLD, '$1')
-    .replace(HEADING, '')
-    // Words that are the address itself say it once.
-    .replace(LINK, (_, words: string, to: string) =>
-      address(words) === address(to) ? to : `${words} ${to}`,
-    )
-    // Only beside those: alone, a star or a dash may well be meant.
-    .replace(ITALIC, '$1')
-    .replace(/^( *)\* +(?=\S)/gm, '$1- ')
+export function withoutMarkdown(text: string) {
+  const { text: marked, links } = read(text)
+  let n = 0
+  return marked.replace(MARK, (c) => (c === L_ ? ` ${links[n++]}` : ''))
+}
+
+/** The words as they show, and which of them are bold, italic or a link. */
+export function styled(text: string): { text: string; styles: Style[] } {
+  const { text: marked, links } = read(text)
+  const styles: Style[] = []
+  const open: Style[] = []
+  let out = ''
+  for (const c of marked) {
+    if (c === B || c === I || c === L) {
+      const style: Style = {
+        is: c === B ? 'bold' : c === I ? 'italic' : 'link',
+        at: out.length,
+        length: 0,
+        ...(c === L && { to: links[styles.filter((x) => x.is === 'link').length] }),
+      }
+      styles.push(style)
+      open.push(style)
+    } else if (c === B_ || c === I_ || c === L_) {
+      const is = c === B_ ? 'bold' : c === I_ ? 'italic' : 'link'
+      const style = open.splice(
+        open.findLastIndex((x) => x.is === is),
+        1,
+      )[0]
+      style.length = out.length - style.at
+    } else out += c
+  }
+  // Marks that cross may leave one with nothing in it.
+  return { text: out, styles: styles.filter((x) => x.length) }
+}
+
+/** As Discord reads it: `escape` keeps every other mark as it was typed. */
+export function forDiscord(text: string, escape: (text: string) => string) {
+  const { text: marked, links } = read(text)
+  let n = 0
+  return escape(marked).replace(MARK, (c) =>
+    c === L ? '[' : c === L_ ? `](${links[n++]})` : c === I || c === I_ ? '*' : '**',
+  )
+}

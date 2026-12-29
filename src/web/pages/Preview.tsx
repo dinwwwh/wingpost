@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { type Background, BACKGROUNDS } from '../../app/backgrounds'
+import { FORMATS, styled } from '../../app/markdown'
 import {
   BARE_LINK,
   BSKY_POST,
@@ -315,6 +316,24 @@ const tokenFor = (id: string) => {
   return re
 }
 function Rich({ id, text }: { id: string; text: string }) {
+  if (!FORMATS.includes(id)) return <Plain id={id} text={text} />
+  const { text: words, styles } = styled(text)
+  const ends = styles.flatMap((x) => [x.at, x.at + x.length])
+  const cuts = [...new Set([0, ...ends, words.length])].toSorted((a, b) => a - b)
+  return cuts.slice(0, -1).map((at, i) => {
+    const on = styles.filter((x) => x.at <= at && at < x.at + x.length).map((x) => x.is)
+    const said = words.slice(at, cuts[i + 1])
+    let out = on.includes('link') ? (
+      <span className="pv-link">{said}</span>
+    ) : (
+      <Plain id={id} text={said} />
+    )
+    if (on.includes('bold')) out = <b>{out}</b>
+    if (on.includes('italic')) out = <i>{out}</i>
+    return <React.Fragment key={at}>{out}</React.Fragment>
+  })
+}
+function Plain({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0
   const tags = id !== 'discord'

@@ -1,3 +1,4 @@
+import { withoutMarkdown } from '../markdown'
 import { cut, discordText, titleOf } from './count'
 import {
   ApiError,
@@ -251,7 +252,7 @@ export const discord: Platform = {
           msg = await call(
             ctx,
             'Discord post',
-            form(titleOf(part.warning || part.text) || 'New post'),
+            form(titleOf(withoutMarkdown(part.warning || part.text)) || 'New post'),
           )
           thread = msg.channel_id
         }

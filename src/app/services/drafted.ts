@@ -3,6 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import type { Actor } from '../../core/auth/provider'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { withoutMarkdown } from '../markdown'
 import { cut } from '../platforms/count'
 import { posts } from '../schema'
 import { linkTo } from './inbox'
@@ -65,7 +66,7 @@ async function tell(inst: Instance, name: string, { session, post, reply }: Writ
     {
       title: `${name} wrote ${what.join(' and ')}`,
       body:
-        (one && alone && cut(one.text, 160)) ||
+        (one && alone && cut(withoutMarkdown(one.text), 160)) ||
         (alone ? 'Look it over, then send it.' : 'Look them over, then send them.'),
       url: left.length
         ? inst.url(one ? `?post=${one.id}` : 'queue?filter=draft')

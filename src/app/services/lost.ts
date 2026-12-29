@@ -39,12 +39,18 @@ export function itemsOf(
   tg: Pick<Target, 'textOverride' | 'sites' | 'people'>,
   files: number,
 ): string[] {
+  const said = saidOn(p, tg)
   const texts = post.story
     ? Array.from({ length: files }, () => (p.storyText && post.storyText ? post.text : ''))
     : textFor(p.threads, tg.textOverride ?? post.text, post.thread)
   if (!post.story && p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
+  return texts.map(said)
+}
+
+/** A text as this channel gets it. */
+const saidOn = (p: Platform, tg: Pick<Target, 'sites' | 'people'>) => {
   const own = { sites: tg.sites ?? [], people: tg.people ?? [] }
-  return texts.map((text) => fromChannel(text, p.look ?? p.id, own))
+  return (text: string) => fromChannel(text, p.look ?? p.id, own)
 }
 
 type FileData = Omit<MediaFile, 'file' | 'publicUrl' | 'silent' | 'still' | 'subtitles'> & {
@@ -82,6 +88,7 @@ export const partsOf = (
           ? []
           : [...rows.keys()]
   const feed = !post.story
+  const said = saidOn(p, tg)
   // Each option goes only where the platform has it.
   const first: Partial<PublishPart> = {
     carousel: p.carousel && shownAs(post, rows) === 'carousel',
@@ -97,7 +104,10 @@ export const partsOf = (
     topic: (p.topic && post.topic) || undefined,
     background: (feed && p.background && post.background) || undefined,
     poll: post.poll
-      ? { ...post.poll, ...askFor(p.threads, tg.textOverride ?? post.text, post.thread) }
+      ? {
+          ...post.poll,
+          ...askFor(p.threads, said(tg.textOverride ?? post.text), post.thread.map(said)),
+        }
       : undefined,
   }
   return itemsOf(p, post, tg, files.length).map((text, i) => {
