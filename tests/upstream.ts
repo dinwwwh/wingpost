@@ -585,6 +585,7 @@ export function startUpstream() {
           handle: body.identifier,
           accessJwt: (blueskyAccess = 'acc'),
           refreshJwt: 'ref',
+          emailConfirmed: !state.bskyNoVideo,
           didDoc: {
             service: [
               {
