@@ -211,6 +211,8 @@ export function startUpstream() {
       string,
       { name: string; username: string }
     >,
+    /** Posts on the Page below that one, newest first, with their comments. */
+    fbOlder: {} as Record<string, any[]>,
     fbComments: [] as any[], // oldest first
     fbDeclined: [] as string[], // permissions the user unticked in the Facebook dialog
     fbPostTime: new Date().toISOString(),
@@ -435,6 +437,8 @@ export function startUpstream() {
     async function route(): Promise<Response> {
       const json = (v: any, status = 200) => Response.json(v, { status })
       const p = u.pathname
+      /** As many as were asked for. */
+      const page = <T>(list: T[]) => list.slice(0, Number(u.searchParams.get('limit') ?? 25))
       const listed = req.method === 'GET' && state.listed[p]
       // A file, as it is.
       if (listed instanceof Uint8Array) return new Response(Buffer.from(listed))
@@ -1332,6 +1336,12 @@ export function startUpstream() {
               created_time: state.fbPostTime,
               comments: state.fbComments,
             },
+            ...Object.entries(state.fbOlder).map(([id, comments]) => ({
+              id,
+              message: 'older',
+              created_time: state.fbPostTime,
+              comments,
+            })),
           ]
           const since = Number(u.searchParams.get('since') ?? 0) * 1000
           // Replies under comments come only with filter(stream).
@@ -1346,20 +1356,22 @@ export function startUpstream() {
                 .toSorted((a, b) => Date.parse(b.created_time) - Date.parse(a.created_time)),
             })
           return json({
-            data: posts
-              .filter((x) => Date.parse(x.created_time) >= since)
-              .map((x) => ({
-                ...x,
-                comments: fbComments(x.comments, !!m?.[1], m?.[3], Number(m?.[4] ?? 25)),
-              })),
+            data: posts.slice(0, Number(u.searchParams.get('limit') ?? 25)).map((x) => ({
+              ...x,
+              comments:
+                m?.[4] === '0'
+                  ? { data: [], summary: { total_count: x.comments.length } }
+                  : fbComments(x.comments, !!m?.[1], m?.[3], Number(m?.[4] ?? 25)),
+            })),
           })
         }
         // The next page of a post's comments.
-        if (p.endsWith('/555_1/comments') && req.method === 'GET') {
+        const onPage = p.match(/\/(555_1|555_old\d+)\/comments$/)?.[1]
+        if (onPage && req.method === 'GET') {
           const q = u.searchParams
           return json(
             fbComments(
-              state.fbComments,
+              state.fbOlder[onPage] ?? state.fbComments,
               q.get('filter') === 'stream',
               q.get('order'),
               Number(q.get('limit') ?? 25),
@@ -1753,13 +1765,15 @@ export function startUpstream() {
         if (p === '/v1.0/me/threads' || p === '/v1.0/me/replies') {
           const replies = p.endsWith('/replies')
           return json({
-            data: (state.behind ? [] : state.thPosts)
-              .filter((x) => !!state.thContainers[x.container]?.reply_to_id === replies)
-              .map((x) => ({
-                id: x.id,
-                text: state.thContainers[x.container]?.text,
-                timestamp: metaTime(x.at),
-              })),
+            data: page(
+              (state.behind ? [] : state.thPosts).filter(
+                (x) => !!state.thContainers[x.container]?.reply_to_id === replies,
+              ),
+            ).map((x) => ({
+              id: x.id,
+              text: state.thContainers[x.container]?.text,
+              timestamp: metaTime(x.at),
+            })),
           })
         }
         const conv = p.match(/^\/v1\.0\/(\w+)\/conversation$/)
@@ -1886,7 +1900,7 @@ export function startUpstream() {
           })
         if (p === '/v26.0/88/media')
           return json({
-            data: (state.behind ? [] : state.igPosts.filter((x) => !isStory(x))).map((x) => ({
+            data: (state.behind ? [] : page(state.igPosts.filter((x) => !isStory(x)))).map((x) => ({
               id: x.id,
               caption: state.igContainers[x.container]?.caption,
               timestamp: metaTime(x.at),
@@ -2616,7 +2630,7 @@ export function startUpstream() {
           })
         if (z === '/comments/posts')
           return json({
-            data: Object.keys(state.zComments).map((id) => ({
+            data: page(Object.keys(state.zComments)).map((id) => ({
               id,
               accountId: q.get('accountId'),
               commentCount: state.zComments[id].length,

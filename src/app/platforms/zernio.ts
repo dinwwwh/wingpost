@@ -25,6 +25,7 @@ import {
   sentNothing,
   SetupError,
   tagSpots,
+  toRead,
   unclear,
 } from './types'
 import { x } from './x'
@@ -808,9 +809,10 @@ function through(
 
     async fetchReplies(ctx, since) {
       const t = tokenOf(ctx)
-      // Comments come per post: look at the 10 newest posts that have any.
+      // Comments come per post. Each post read on X costs money.
+      const limit = native.inboxBackoff ? '10' : '100'
       const posts = await call(ctx, 'Zernio comments', 'GET', '/comments/posts', {
-        query: { accountId: t.accountId, limit: '10' },
+        query: { accountId: t.accountId, limit },
       })
       // Answered with no posts, but because the network could not be read: not "no new replies".
       if (posts.meta?.accountsFailed)
@@ -820,7 +822,12 @@ function through(
         )
       const out: RemoteReply[] = []
       try {
-        for (const post of posts.data ?? []) {
+        for (const post of toRead<any>(
+          posts.data ?? [],
+          10,
+          (x) => x.commentCount,
+          ctx.memo.get(),
+        )) {
           /** Reads the post's comments, or all the replies under one. */
           const read = async (under?: string) => {
             let cursor: string | undefined
@@ -861,6 +868,7 @@ function through(
           }
           await read()
         }
+        ctx.memo.set(Object.fromEntries((posts.data ?? []).map((x: any) => [x.id, x.commentCount])))
       } catch (e) {
         throw new PartlyRead(out, e)
       }

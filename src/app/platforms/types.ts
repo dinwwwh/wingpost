@@ -89,6 +89,18 @@ export const POLLS_10_MIN = 122
  */
 export const REPLY_PAGES = 50
 
+/**
+ * Where comments are read post by post: which of the newest 100 to read now. The newest `always`,
+ * and older ones whose count of comments went up since the last check (`before`, by post; not set
+ * at the first one, which only learns the counts).
+ */
+export const toRead = <T extends { id: string }>(
+  posts: T[],
+  always: number,
+  count: (post: T) => number,
+  before: Record<string, number> | undefined,
+) => posts.filter((x, i) => count(x) && (i < always || (before && count(x) > (before[x.id] ?? 0))))
+
 /** Runs `fn` on each item, 10 at a time: one request per post, one by one, takes minutes. */
 export async function fewAtATime<T>(items: T[], fn: (x: T) => Promise<void>) {
   for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map(fn))
