@@ -12,7 +12,7 @@ import {
 import { join } from 'node:path'
 
 import { BRAND } from '../brand'
-import { UserError } from './errors'
+import { noAccess, UserError } from './errors'
 
 /**
  * Takes the data folder for a command that must be alone on it: the server, restore or rollback.
@@ -126,18 +126,6 @@ export function hasRoom(dir: string): boolean {
   } finally {
     rmSync(file, { force: true })
   }
-}
-
-/** Says plainly that this process cannot read and write `what`, and how to fix it. */
-export function noAccess(what: string, cause: unknown) {
-  const uid = process.getuid?.()
-  const who = uid === undefined ? 'this user' : `user ${uid}`
-  // The Docker image runs as 65532: a folder from the host belongs to someone else.
-  const host =
-    uid === 65532 ? ' (a folder from the host: sudo chown -R 65532:65532 <that folder>)' : ''
-  return new Error(`Cannot use ${what}. Give ${who} read and write access to it${host}.`, {
-    cause,
-  })
 }
 
 /** Keeps each open lock referenced, so the connection (and its lock) is never collected early. */

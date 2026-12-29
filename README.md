@@ -239,7 +239,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 
 ### The image
 
-It holds only the Wingpost binary and the C library it links: no shell, no package manager, and it runs as a non-root user. It has a health check (`wingpost health`). Each [release](https://github.com/dinwwwh/wingpost/releases) publishes `:<version>` and `:latest` for `linux/amd64` and `linux/arm64`.
+It holds only the Wingpost binary and the C library it links: no shell, no package manager. It runs as a non-root user and writes only to `/data`, so `--read-only` works too. It has a health check (`wingpost health`). Each [release](https://github.com/dinwwwh/wingpost/releases) publishes `:<version>` and `:latest` for `linux/amd64` and `linux/arm64`.
 
 To build it yourself, from a clone:
 

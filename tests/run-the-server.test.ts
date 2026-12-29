@@ -652,6 +652,39 @@ describe('starting on a disk in trouble', () => {
       },
     )
 
+    // As with `docker run --read-only`: only the data folder can be written to, not /tmp.
+    test.skipIf(!root)('posts are saved where only the data folder can be written to', async () => {
+      const dataDir = join(smallDisk(100).dir, 'data')
+      expect((await cli(dataDir, ['migrate'])).code).toBe(0)
+      const port = freePort()
+      const closed =
+        'for d in /tmp /var/tmp; do mount --rbind $d $d && mount -o remount,bind,ro $d || exit 1; done; cd /proc; exec "$@"'
+      const serve = ['serve', '--data', dataDir, '--port', `${port}`, '--host', '127.0.0.1']
+      const up = startUpstream()
+      const s = await startServer({
+        dataDir,
+        port,
+        upstream: up.url,
+        env: { TMPDIR: '/tmp' },
+        cmd: ['unshare', '-m', 'sh', '-c', closed, 'sh', ...BIN, ...serve],
+      })
+      const c = await signIn(s, 'full', 'Desk')
+      await connectAll(c)
+      const media = [{ id: (await uploadPng(c)).id }]
+      const scheduledAt = new Date(Date.now() + 86400_000)
+      // The first ones are small enough to need no temporary file.
+      for (let i = 0; i < 60; i++)
+        await c.ok('posts.save', {
+          channels: ['x', 'bluesky', 'facebook'],
+          text: `Post ${i}`,
+          media,
+          action: 'schedule',
+          scheduledAt,
+        })
+      await s.stop()
+      void up.stop()
+    })
+
     test.skipIf(!root)('a video that would fill the disk is refused at once', async () => {
       const dataDir = join(smallDisk(700).dir, 'data')
       expect((await cli(dataDir, ['migrate'])).code).toBe(0)

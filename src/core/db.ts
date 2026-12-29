@@ -27,8 +27,9 @@ export function openDatabase(file: string): Database {
   // For SQL: its own lower() and LIKE know only A to Z.
   db.function('has_words', (text: string, q: string) => Number(hasWords(text, q)))
   try {
+    // temp_store: temporary files stay in memory, as /tmp may be read-only (`docker run --read-only`).
     db.exec(
-      'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;',
+      'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY;',
     )
   } catch (e) {
     db.close() // Not a database: let go of the file, or Windows can't delete it.

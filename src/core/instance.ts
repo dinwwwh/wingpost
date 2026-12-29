@@ -14,7 +14,7 @@ import {
   orm,
   upgradedCopy,
 } from './db'
-import { errMsg, httpUrl, Unreached, UserError } from './errors'
+import { errMsg, httpUrl, noAccess, Unreached, UserError } from './errors'
 import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
@@ -27,7 +27,7 @@ import {
   dropRestoreNote,
   restoreNote,
 } from './restore'
-import { diskFull, hasRoom, makeDataDir, noAccess } from './running'
+import { diskFull, hasRoom, makeDataDir } from './running'
 import { Secrets } from './secrets'
 import { Settings } from './settings'
 
