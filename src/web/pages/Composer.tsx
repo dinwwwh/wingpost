@@ -308,15 +308,18 @@ function Editor({
   }, [opened, JSON.stringify(words), chosen, goingUp, date, time, tried])
   // Closed by the person: a page loaded again later does not open it.
   React.useEffect(() => () => stopWriting(post), [])
+  // Where it went wrong, there is something to change.
+  const lookAt =
+    init.show ?? post?.targets.find((t) => t.error && t.status !== 'published')?.channelId
   const [tabPick, setTab] = React.useState<string>(
-    init.show && ov[init.show] !== undefined ? init.show : 'all',
+    lookAt && ov[lookAt] !== undefined ? lookAt : 'all',
   )
   // A video's cover and subtitles are the file's, saved at once: not a change to the post.
   const [videos, setVideos] = React.useState<
     Record<string, Pick<M, 'cover' | 'coverPhoto' | 'subtitlesIn'>>
   >({})
   const shown = media.map((m) => ({ ...m, ...videos[m.id] }))
-  const [pv, setPv] = React.useState<string | null>(init.show ?? null)
+  const [pv, setPv] = React.useState<string | null>(lookAt ?? null)
   /** The post of the thread the library is open for. */
   const [libFor, setLibFor] = React.useState<number | null>(null)
   const [savedOpen, setSavedOpen] = React.useState(false)
@@ -1216,7 +1219,9 @@ function Editor({
                       : ''
                     : mainC.length
                       ? `Goes to ${names(mainC)}. The others have their own version.`
-                      : 'Every channel has its own version, so this text is not sent.'}
+                      : selC.some((c) => ov[c.id] === undefined)
+                        ? `This text is out already. ${names(dueC)} ${dueC.length > 1 ? 'have their' : 'has its'} own version.`
+                        : 'Every channel has its own version, so this text is not sent.'}
               {!readOnly && !story && tab !== 'all' && ov[tab] !== undefined && (
                 <>
                   {' '}

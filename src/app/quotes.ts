@@ -28,6 +28,27 @@ export function withQuotes(
 export const unquoted = (text: string) => withQuotes(text, () => null) || text
 
 /**
+ * What a post says, to name it by: its main text, unless every channel has words of its own, as
+ * nobody gets the main text then. `own`: the words of each channel, null where it takes the main.
+ */
+export const says = (text: string, own: (string | null)[], thread: string[]) =>
+  unquoted(
+    [own.length && !own.includes(null) ? '' : text, ...own, ...thread, text].find((t) =>
+      t?.trim(),
+    ) ?? '',
+  )
+/** The words of each channel of a post, as `says` takes them. */
+export const ownWords = (p: {
+  channels: string[]
+  overrides: Record<string, string>
+  targets: { channelId: string; asSent: boolean }[]
+}) =>
+  p.channels.map((id) =>
+    // The main text, only with a link filled in.
+    p.targets.find((t) => t.channelId === id)?.asSent ? null : (p.overrides[id] ?? null),
+  )
+
+/**
  * Where a quoted post went for a channel: on it, else on another account of the same platform. Else
  * to YouTube: people anywhere can watch a video there. `look`: the platform of a channel.
  */

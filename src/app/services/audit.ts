@@ -5,7 +5,7 @@ import type { Instance } from '../../core/instance'
 import { andList } from '../../core/words'
 import { withoutMarkdown } from '../markdown'
 import { cut } from '../platforms/count'
-import { unquoted } from '../quotes'
+import { ownWords, says, unquoted } from '../quotes'
 import { type posts, postTargets } from '../schema'
 import { namesOf } from './channels'
 import type { PostDTO } from './post-list'
@@ -18,23 +18,21 @@ export const snip = (t: string) => {
   // Whole characters: an emoji is never cut in half.
   return s === cut(s, 60) ? s || '(no text)' : cut(s, 57) + '…'
 }
-/** What a post says: its own words, else those of a channel that has others, else of its thread. */
+/** What a post says, as lists name it. */
 export function wordsOf(
   inst: Instance,
-  p: Pick<typeof posts.$inferSelect, 'id' | 'text' | 'thread' | 'story'> &
-    Partial<Pick<PostDTO, 'overrides'>>,
+  p: Pick<typeof posts.$inferSelect, 'id' | 'text' | 'thread' | 'story'> | PostDTO,
 ) {
-  const own = () =>
-    p.overrides
-      ? Object.values(p.overrides)
+  const own =
+    'channels' in p
+      ? ownWords(p)
       : inst.db
-          .select({ text: postTargets.textOverride })
+          .select({ text: postTargets.textOverride, asSent: postTargets.asSent })
           .from(postTargets)
           .where(eq(postTargets.postId, p.id))
           .all()
-          .map((t) => t.text)
-  const text = [p.text, ...(p.text.trim() ? [] : own()), ...p.thread].find((t) => t?.trim())
-  return unquoted(text ?? (p.story ? 'Story' : ''))
+          .map((t) => (t.asSent ? null : t.text))
+  return says(p.text, own, p.thread) || (p.story ? 'Story' : '')
 }
 /** A post by its first words, as notices and the activity log name it. */
 export const called = (...a: Parameters<typeof wordsOf>) => `“${snip(wordsOf(...a))}”`

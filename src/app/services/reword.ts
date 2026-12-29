@@ -139,7 +139,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
     inst,
     actor,
     'post.reword',
-    { ...dto, text, channels: changed, targets: [] },
+    { ...dto, text, overrides: {}, channels: changed, targets: [] },
     `It said “${snip(before)}”`,
   )
   return { failed }

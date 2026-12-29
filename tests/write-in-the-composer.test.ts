@@ -455,7 +455,17 @@ describe('the composer', () => {
     expect((await c.ok('posts.get', { id: d.id })).thread).toEqual(['Part two'])
     await page.getByRole('link', { name: 'Queue' }).first().click()
     await see(page.locator('.qr-text'), /^Launch day on/)
-    // Once out, it opens with the words that were sent, not with those no channel got.
+    await page.close()
+    await c.ok('channels.remove', { id: 'telegram' }) // later tests list the channels
+  })
+
+  test('a post with a version for each channel shows the words that went out, or those that failed', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    const dialog = page.getByRole('dialog')
     const own = async (overrides: Record<string, string>) => {
       const { id } = await c.ok('posts.save', {
         channels: Object.keys(overrides),
@@ -476,8 +486,32 @@ describe('the composer', () => {
     await own({ x: 'Out on X alone' })
     expect(await words.inputValue()).toBe('Out on X alone')
     expect(await dialog.locator('.ctab').count()).toBe(0)
+    // Lists and the activity log name it by those words too.
+    await page.goto(s.base + 'queue?filter=published')
+    await see(page.locator('.qr-text'), 'Out on X alone')
+    expect(await page.getByText('Never sent').count()).toBe(0)
+    const log = (await c.ok('audit.list', {})).map((x: any) => x.summary).join()
+    expect(log).toContain('Published “Out on X alone”')
+    expect(log).not.toContain('Never sent')
+    // One that failed opens on the words of the channel it failed on.
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'Not these words' },
+    }
+    const half = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Out on X as written',
+      overrides: { bluesky: 'Refused on Bluesky' },
+      action: 'now',
+    })
+    await waitForPost(c, half.id, 'failed')
+    await page.goto(`${s.base}?post=${half.id}`)
+    await see(dialog, 'Not these words')
+    expect(await words.inputValue()).toBe('Refused on Bluesky')
+    await see(dialog.locator('.cm-prev'), 'Refused on Bluesky')
+    await dialog.getByRole('button', { name: 'All channels' }).click()
+    await see(dialog, 'This text is out already. Bluesky has its own version.')
     await page.close()
-    await c.ok('channels.remove', { id: 'telegram' }) // later tests list the channels
   })
 
   test('a first comment switched off stays off after closing by accident, and an emptied channel list lists no problems', async () => {
