@@ -315,6 +315,23 @@ describe('the app on any screen', () => {
     await page.close()
   })
 
+  test('a page with little on it does not scroll, on a laptop and on a phone', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    for (const viewport of [
+      { width: 1280, height: 650 },
+      { width: 390, height: 664 },
+    ]) {
+      const page = track(await browser.newPage({ viewport }))
+      await login(page, 'full', 'Small window')
+      await page.goto(`${s.base}media`)
+      await page.getByRole('searchbox').fill('nothing like this')
+      await see(page.getByText(/^No file/))
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(viewport.height)
+      await page.close()
+    }
+  })
+
   test('phone layout uses the bottom tab bar', async () => {
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })
     const page = track(await ctx.newPage())
