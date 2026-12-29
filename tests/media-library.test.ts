@@ -246,7 +246,10 @@ describe('media library', () => {
     // The rest is as it was.
     expect(kept.length).toBe(film.length)
     expect(kept.includes('com.apple.quicktime.make Apple')).toBe(true)
-    const video = film.lastIndexOf('udta')
+    // A GoPro's track of the way it went is no track any more; the picture and the sound are.
+    const tracks = (b: Buffer) => b.toString('latin1').split('trak').length - 1
+    expect([tracks(film), tracks(kept)]).toEqual([3, 2])
+    const video = film.lastIndexOf('trak')
     expect(kept.subarray(0, video).equals(film.subarray(0, video))).toBe(true)
   })
 

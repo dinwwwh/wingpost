@@ -65,11 +65,20 @@ async function ofPhoto(path: string, mime: string) {
 /** Where something was filmed, as phones write it: "+51.5005-000.1246+017/". */
 const PLACE = /[+-]\d{1,6}(?:\.\d+)?[+-]\d{1,7}(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)?(?:CRS\w+)?\//g
 
+/** A GoPro, a drone and Android each write the way they went as a track beside the picture. */
+const ROUTES = ['gpmd', 'djmd', 'dbgi', 'camm']
+
 async function ofVideo(path: string) {
-  const { size, read, boxes } = openBoxes(path)
+  const { size, read, boxes, find } = openBoxes(path)
   const notes: number[][] = []
   const look = async (from: number, to: number) => {
     for await (const x of boxes(from, to)) {
+      if (x.type === 'trak') {
+        let box: number[] | null = x.in
+        for (const t of ['mdia', 'minf', 'stbl', 'stsd']) box &&= await find(t, box[0], box[1])
+        const kind = box && Buffer.from((await read(box[0] + 12, 4)).b).toString('latin1')
+        if (kind && ROUTES.includes(kind)) await write(path, Buffer.from('free'), x.in[0] - 4)
+      }
       if (x.type === 'moov' || x.type === 'trak') await look(x.in[0], x.in[1])
       else if (x.type === 'udta' || x.type === 'meta') notes.push(x.in)
     }

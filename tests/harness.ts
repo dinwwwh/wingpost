@@ -588,7 +588,10 @@ export const FILM = Buffer.from(
   'base64',
 )
 
-/** A film as a phone saves one: with where it was filmed, in each of the three ways they write it. */
+/**
+ * A film as a phone saves one: with where it was filmed, in each of the three ways they write it, and
+ * a GoPro's track of the way it went.
+ */
 export function filmWithPlace() {
   const box = (type: string, inside: Buffer) => {
     const head = Buffer.alloc(8)
@@ -605,7 +608,12 @@ export function filmWithPlace() {
   const numbers = box('loci', Buffer.from('\0\0\0\0\x15\xc7Westminster\0', 'latin1'))
   const film = readFileSync(join(import.meta.dir, 'film.mp4'))
   const at = film.lastIndexOf('moov') - 4 // the last box, so nothing behind it moves
-  const note = box('udta', Buffer.concat([text, apple, numbers]))
+  const kind = box(
+    'stsd',
+    Buffer.concat([Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), box('gpmd', Buffer.alloc(8))]),
+  )
+  const way = box('trak', box('mdia', box('minf', box('stbl', kind))))
+  const note = Buffer.concat([way, box('udta', Buffer.concat([text, apple, numbers]))])
   film.writeUInt32BE(film.readUInt32BE(at) + note.length, at)
   return Buffer.concat([film, note])
 }
