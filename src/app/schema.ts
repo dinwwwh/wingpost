@@ -61,6 +61,8 @@ export const POST_STATUSES = [
   'deleting',
 ] as const
 export type PostStatus = (typeof POST_STATUSES)[number]
+/** `ok`: it looks good to them. Else `text` is what they would change. */
+export type Remark = { at: number; ok: boolean; text: string }
 const FILES_WERE = ['photo', 'photos', 'video'] as const
 export const posts = sqliteTable(
   'posts',
@@ -132,6 +134,8 @@ export const posts = sqliteTable(
     removeAfter: integer().$type<Remove>(),
     /** Since when anyone with its link may see how it will look. Null: nobody. */
     sharedAt: integer({ mode: 'timestamp_ms' }),
+    /** What people with that link said of it, the oldest first. */
+    remarks: text({ mode: 'json' }).$type<Remark[]>().notNull().default([]),
     /** Goes out again: once it is out, a copy due at the next time takes this over. */
     repeat: text({ enum: REPEATS }),
     /** The last day it may, such as 2026-12-31. Null: until the person stops it. */

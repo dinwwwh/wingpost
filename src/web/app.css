@@ -3545,6 +3545,39 @@ textarea.own-note {
   display: flex;
   gap: 8px;
 }
+.remarks {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.remarks li {
+  display: grid;
+  gap: 2px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+.remarks p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.shared .remarks,
+.shared-say {
+  margin-top: 32px;
+}
+.shared-say {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+}
+.shared-say .input {
+  height: auto;
+  padding-block: 8px;
+}
 .shared {
   min-height: 100dvh;
 }

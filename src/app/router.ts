@@ -534,6 +534,10 @@ const appRouter = {
     shared: pub
       .input(z.object({ key: z.string().max(200) }))
       .handler(({ input, context }) => share.shared(context.inst, input.key)),
+    /** So is this: what they say of it. */
+    remark: pub
+      .input(z.object({ key: z.string().max(200), ok: z.boolean(), text: z.string().max(2000) }))
+      .handler(({ input, context }) => share.remark(context.inst, input.key, input.ok, input.text)),
     swap: write
       .input(z.object({ id: z.string(), with: z.string() }))
       .handler(async ({ input, context }) => {

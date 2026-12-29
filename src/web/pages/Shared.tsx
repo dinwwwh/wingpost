@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
-import { accountName, api, orpc, thumbOf, url, whenInText } from '../lib'
+import type { Remark } from '../../app/schema'
+import { accountName, api, errMsg, orpc, thumbOf, url, when, whenInText } from '../lib'
 import { Brand, CopyButton, Icon, Tile, toast, toastError, useMinute, Waiting } from '../ui'
 import { Preview } from './Preview'
 import { Unreachable } from './Unlock'
@@ -13,8 +14,46 @@ const showLink = (el: HTMLElement | null) => {
   el?.scrollIntoView({ block: 'nearest' })
 }
 
+/** What people sent the link said of the post. */
+function Remarks({ all, changedAt, tz }: { all: Remark[]; changedAt: Date; tz: string }) {
+  if (!all.length) return null
+  return (
+    <ul className="remarks" aria-label="What they said">
+      {all.map((r, i) => (
+        <li key={i}>
+          {r.ok && (
+            <strong>
+              <Icon n="check" /> Looks good
+            </strong>
+          )}
+          {r.text && <p>{r.text}</p>}
+          <span className="muted small">
+            {when(new Date(r.at), tz)}
+            {r.at < +changedAt && ', before the last change'}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** Under the preview of a saved post: a link that shows it to someone who has no access here. */
-export function SharePreview({ post }: { post: { id: string; sharedAt: Date | null } }) {
+export function SharePreview({
+  post,
+  tz,
+}: {
+  post: { id: string; sharedAt: Date | null; remarks: Remark[]; updatedAt: Date }
+  tz: string
+}) {
+  return (
+    <>
+      <ShareLink post={post} />
+      <Remarks all={post.remarks} changedAt={post.updatedAt} tz={tz} />
+    </>
+  )
+}
+
+function ShareLink({ post }: { post: { id: string; sharedAt: Date | null } }) {
   const [now, setNow] = React.useState<{ link: string | null }>()
   // Shared before: its link shows again.
   const kept = useQuery({
@@ -79,7 +118,62 @@ export function SharePreview({ post }: { post: { id: string; sharedAt: Date | nu
         </button>
       </div>
       <p className="muted small">
-        Anyone with this link sees the post as last saved, without signing in.
+        Anyone with this link sees the post as last saved, without signing in, and can say what to
+        change.
+      </p>
+    </div>
+  )
+}
+
+/** Where the person who looks says what they think. */
+function Answer({ link, onSent }: { link: string; onSent: () => Promise<unknown> }) {
+  const [text, setText] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [said, setSaid] = React.useState('')
+  const box = React.useRef<HTMLTextAreaElement>(null)
+  const send = async (ok: boolean) => {
+    if (!ok && !text.trim()) {
+      setSaid('Write what you would change first.')
+      box.current?.focus()
+      return
+    }
+    setBusy(true)
+    try {
+      await api.posts.remark({ key: link, ok, text })
+      setText('')
+      setSaid('Sent. You can close this page.')
+      void onSent()
+    } catch (e) {
+      setSaid(errMsg(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="shared-say">
+      <label className="flabel" htmlFor="say">
+        What do you think?
+      </label>
+      <textarea
+        id="say"
+        ref={box}
+        className="input"
+        rows={3}
+        maxLength={2000}
+        placeholder="What you would change, if anything"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="share-acts">
+        <button type="button" className="btn primary" disabled={busy} onClick={() => send(true)}>
+          <Icon n="check" /> Looks good
+        </button>
+        <button type="button" className="btn" disabled={busy} onClick={() => send(false)}>
+          Ask for a change
+        </button>
+      </div>
+      <p className="muted small" role="status">
+        {said}
       </p>
     </div>
   )
@@ -160,6 +254,8 @@ export function Shared({ link }: { link: string }) {
             )
           })}
         </div>
+        {s && <Remarks all={s.remarks} changedAt={s.changedAt} tz={s.tz} />}
+        {s && !s.out && <Answer link={link} onSent={() => q.refetch()} />}
       </main>
     </div>
   )

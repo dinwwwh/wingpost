@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `remarks` text DEFAULT '[]' NOT NULL;
