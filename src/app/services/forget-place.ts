@@ -76,8 +76,10 @@ async function ofVideo(path: string) {
       if (x.type === 'trak') {
         let box: number[] | null = x.in
         for (const t of ['mdia', 'minf', 'stbl', 'stsd']) box &&= await find(t, box[0], box[1])
-        const kind = box && Buffer.from((await read(box[0] + 12, 4)).b).toString('latin1')
-        if (kind && ROUTES.includes(kind)) await write(path, Buffer.from('free'), x.in[0] - 4)
+        // After its version and count, each way the track is written is a box too.
+        if (box)
+          for await (const kind of boxes(box[0] + 8, box[1]))
+            if (ROUTES.includes(kind.type)) await write(path, Buffer.from('free'), x.at + 4)
       }
       if (x.type === 'moov' || x.type === 'trak') await look(x.in[0], x.in[1])
       else if (x.type === 'udta' || x.type === 'meta') notes.push(x.in)

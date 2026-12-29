@@ -599,6 +599,14 @@ export function filmWithPlace() {
     head.write(type, 4, 'latin1')
     return Buffer.concat([head, inside])
   }
+  /** With its size in 64 bits, as a file may have it. */
+  const largeBox = (type: string, inside: Buffer) => {
+    const head = Buffer.alloc(16)
+    head.writeUInt32BE(1, 0)
+    head.write(type, 4, 'latin1')
+    head.writeBigUInt64BE(BigInt(inside.length + 16), 8)
+    return Buffer.concat([head, inside])
+  }
   // Android's, then an iPhone's beside the camera's name, then an older one in numbers.
   const text = box('\xa9xyz', Buffer.from('\0\x12\x15\xc7+51.5005-000.1246/', 'latin1'))
   const apple = box(
@@ -610,9 +618,13 @@ export function filmWithPlace() {
   const at = film.lastIndexOf('moov') - 4 // the last box, so nothing behind it moves
   const kind = box(
     'stsd',
-    Buffer.concat([Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), box('gpmd', Buffer.alloc(8))]),
+    Buffer.concat([
+      Buffer.from([0, 0, 0, 0, 0, 0, 0, 2]),
+      box('text', Buffer.alloc(8)),
+      box('gpmd', Buffer.alloc(8)),
+    ]),
   )
-  const way = box('trak', box('mdia', box('minf', box('stbl', kind))))
+  const way = largeBox('trak', box('mdia', box('minf', box('stbl', kind))))
   const note = Buffer.concat([way, box('udta', Buffer.concat([text, apple, numbers]))])
   film.writeUInt32BE(film.readUInt32BE(at) + note.length, at)
   return Buffer.concat([film, note])
