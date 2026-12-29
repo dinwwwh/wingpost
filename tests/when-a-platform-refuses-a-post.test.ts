@@ -55,13 +55,16 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     }
   }
 
-  test('a video Threads could not download says so in words, and is tried again', async () => {
+  test.each([
+    ['could not download', 'FAILED_DOWNLOADING_VIDEO', 'it could not download the file from this'],
+    ['fails without a reason', 'UNKNOWN', 'Meta gives no reason.'],
+  ])('a video Threads %s says so in words, and is tried again', async (_, error_message, said) => {
     const v = await uploadMp4(c2)
     await failing(
       'graph.threads.net/v1.0/tc',
       {
         status: 200,
-        body: { id: 'x', status: 'ERROR', error_message: 'FAILED_DOWNLOADING_VIDEO' },
+        body: { id: 'x', status: 'ERROR', error_message },
         method: 'GET',
         times: 1,
       },
@@ -76,9 +79,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
           const x = await c2.ok('posts.get', { id: p.id })
           return x.targets[0].error && x
         })
-        expect(t.targets[0].error).toContain(
-          'Threads could not use clip.mp4: it could not download the file from this server.',
-        )
+        expect(t.targets[0].error).toContain(`Threads could not use clip.mp4: ${said}`)
         // The next try finds the video.
         await waitForPost(c2, p.id, 'published')
       },
