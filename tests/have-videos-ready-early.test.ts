@@ -1,11 +1,12 @@
-// A video goes to X, Instagram and Threads hours before its post is due: it is out on time, and you hear
-// early of one they refuse. (YouTube: post-to-youtube.test.ts.)
+// A video goes to X, Instagram, Threads and LinkedIn hours before its post is due: it is out on time,
+// and you hear early of one they refuse. (YouTube: post-to-youtube.test.ts.)
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   type Client,
   connectAll,
   connectInstagram,
+  connectLinkedIn,
   connectThreads,
   mp4,
   photo,
@@ -28,6 +29,7 @@ beforeAll(async () => {
   await connectAll(c)
   await connectInstagram(c)
   await connectThreads(c)
+  await connectLinkedIn(c)
   // Both fetch the files themselves.
   await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
 })
@@ -207,6 +209,20 @@ describe('a video that waits for its time', () => {
     const { targets } = await now(post)
     expect(targets[0].error).toBeNull()
     expect(onX()[0].subtitles).toMatchObject({ language_code: 'EN' })
+  })
+
+  test('goes to LinkedIn ahead, and once more should LinkedIn have lost it', async () => {
+    const content = () =>
+      up.find((x) => x.path === '/rest/posts' && x.method === 'POST').at(-1)!.body.content.media.id
+    for (const gone of [false, true]) {
+      const post = await plan({ channels: ['linkedin'], text: 'Rye' })
+      await look()
+      await kept(post.id)
+      const early = up.state.liVideos
+      if (gone) up.state.liVideoGone = `urn:li:video:V${early}`
+      await now({ ...post, text: 'Rye at ten' })
+      expect(content()).toBe(`urn:li:video:V${gone ? early + 1 : early}`)
+    }
   })
 
   test('stays here as a story, while the queue is paused or its channel is off', async () => {
