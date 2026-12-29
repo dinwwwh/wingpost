@@ -258,7 +258,8 @@ function useLinked(link: string | undefined, enabled: boolean) {
   }, [link])
   const q = useQuery({
     ...orpc.posts.linkCard.queryOptions({ input: { url: u ?? '' } }),
-    enabled: enabled && !!u && u === link,
+    // Not yet while only "https://" is typed.
+    enabled: enabled && !!u && u === link && URL.canParse(u),
     // A missing page is looked for again when the person comes back from putting it up.
     staleTime: ({ state }) => (state.data === 'missing' ? 0 : Infinity),
   })

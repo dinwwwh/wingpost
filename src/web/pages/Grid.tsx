@@ -116,7 +116,7 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
     <>
       <div className="cal-tool">
         {accounts.length > 1 ? (
-          <label className="row">
+          <label className="showfor">
             <span className="muted small">Profile of</span>
             <select className="input" value={c.id} onChange={(e) => setPicked(e.target.value)}>
               {accounts.map((c) => (
