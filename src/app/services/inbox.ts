@@ -6,8 +6,8 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { PartlyRead, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
-import { needsPublicUrl } from '../platforms/meta'
-import { must, type OwnReply, type ReplyFile, sentNothing } from '../platforms/types'
+import { needsPublicUrl, NotThere } from '../platforms/meta'
+import { ApiError, must, type OwnReply, type ReplyFile, sentNothing } from '../platforms/types'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply, snip } from './audit'
 import { readFailed, rest, resting } from './background'
@@ -558,6 +558,12 @@ function theirs(inst: Instance, id: string) {
   return { m, p: channels.platformOf(inst, m.channelId) }
 }
 
+/** Someone deleted their message there: told in plain words. */
+const orGone = (e: unknown, m: Row, name: string) =>
+  e instanceof NotThere || (e instanceof ApiError && e.status === 404)
+    ? new UserError(`${m.authorName}'s message is no longer on ${name}. It was probably deleted.`)
+    : e
+
 /** Asks a message's platform for something. */
 function ask<T>(inst: Instance, m: Row, what: (ctx: PlatformCtx) => Promise<T>) {
   const why = channels.cannot(inst, m.channelId, 'inbox')
@@ -567,7 +573,7 @@ function ask<T>(inst: Instance, m: Row, what: (ctx: PlatformCtx) => Promise<T>) 
     ctx,
     what(ctx).catch((e) => {
       rest(inst, ctx, e)
-      throw e
+      throw orGone(e, m, channels.nameOf(inst, m.channelId))
     }),
   )
 }
@@ -869,7 +875,7 @@ async function send(
           throw new UserError(
             `Not sure ${name} got the reply. Check ${name} before you send it again.`,
           )
-        throw e
+        throw orGone(e, target, name)
       }),
   )
   // Out, so Activity says so whatever happens next.
