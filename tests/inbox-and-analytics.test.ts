@@ -2399,6 +2399,40 @@ describe('saving X credits on older posts', () => {
     }
   })
 
+  test('numbers of older posts go on growing where reading them is free, looked at once a week', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      for (const text of ['Old one', 'Older one', 'New one']) {
+        const p = await c2.ok('posts.save', { channels: ['facebook'], text, action: 'now' })
+        await waitForPost(c2, p.id, 'published')
+      }
+      await c2.ok('analytics.report', { days: 90 })
+      const day = 86400_000
+      const db = serverDb(s2)
+      const ago = (days: number, text: string) =>
+        db.run(
+          'UPDATE post_targets SET published_at = ? WHERE post_id = (SELECT id FROM posts WHERE text = ?)',
+          [Date.now() - days * day, text],
+        )
+      ago(50, 'Old one')
+      ago(60, 'Older one')
+      const asked = async (lookedAt: number) => {
+        db.run('UPDATE metrics SET fetched_at = ?', [Date.now() - lookedAt * day])
+        up2.clear()
+        await c2.ok('analytics.report', { days: 90 })
+        return up2.find((x) => x.path.endsWith('/insights')).length
+      }
+      const before = await asked(2)
+      expect(await asked(8)).toBe(before * 3)
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
   test('the week before is compared with its own numbers, even when Analytics was never opened then', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })

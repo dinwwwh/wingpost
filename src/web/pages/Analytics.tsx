@@ -280,7 +280,7 @@ export function Analytics() {
         <div className="an-from">
           <span
             className="muted small"
-            title="Numbers are fetched when you open this page: at most every 15 minutes, once a day for posts older than two days, and one last time once a post is a month old."
+            title="Numbers are fetched when you open this page: at most every 15 minutes, once a day for posts older than two days, and once a week for those over a month old. On X, where reading them costs money, that is once more and then never."
           >
             {r.fetchedAt
               ? `Numbers from ${whenInText(r.fetchedAt, tz)}`
