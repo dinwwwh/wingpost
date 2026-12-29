@@ -275,7 +275,7 @@ export function startUpstream() {
     ytScope: 'https://www.googleapis.com/auth/youtube.force-ssl',
     ytVideos: [] as any[], // newest first
     ytMade: 0,
-    ytUpload: null as null | { about: any; size: number; got: number; id?: string },
+    ytUploads: [] as { about: any; size: number; got: number; id?: string }[],
     ytStatus: { uploadStatus: 'processed' } as Record<string, string>,
     ytLong: 'allowed', // or 'eligible': no confirmed phone number
     ytWorking: 0, // looks at a new video until YouTube has worked on it
@@ -1972,12 +1972,12 @@ export function startUpstream() {
             if (!title || title.length > 100 || /[<>]/.test(title + description))
               return no(400, 'invalidTitle', 'The request metadata specifies an invalid title.')
             const size = Number(req.headers.get('x-upload-content-length'))
-            state.ytUpload = { about: body, size, got: 0 }
-            const location = 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=1'
+            const upload = state.ytUploads.push({ about: body, size, got: 0 }) - 1
+            const location = `https://www.googleapis.com/upload/youtube/v3/videos?upload_id=${upload}`
             return new Response(null, { headers: { location } })
           }
           if (what === 'videos') {
-            const one = state.ytUpload!
+            const one = state.ytUploads[Number(q.get('upload_id'))]
             const [, from, to, size] = req.headers
               .get('content-range')!
               .match(/^bytes (?:(\d+)-(\d+)|\*)\/(\d+)$/)!
@@ -2058,8 +2058,9 @@ export function startUpstream() {
             return new Response(null, { status: 204 })
           }
           if (req.method === 'PUT') {
+            if (!v) return no(404, 'videoNotFound', 'The video cannot be found.')
             if (!body.snippet.categoryId) return no(400, 'invalidCategoryId', 'No category')
-            v.snippet = body.snippet
+            for (const part of q.get('part')!.split(',')) v[part] = body[part]
             return json(v)
           }
           const working = q.get('part') === 'processingDetails' && state.ytWorking-- > 0

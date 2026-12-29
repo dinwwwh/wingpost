@@ -227,6 +227,52 @@ async function upload(
   }
 }
 
+const wordsOf = (text: string, video: MediaFile) =>
+  youtubeWords(text || video.name.replace(/\.\w+$/, ''))
+
+/**
+ * Lets people see a video sent ahead, with its words as they are now. Undefined: it was deleted
+ * there, or YouTube could not use it.
+ */
+async function show(ctx: PlatformCtx, id: string, about: { snippet: object; status: object }) {
+  const r = await api(ctx, 'YouTube video check', `videos?part=snippet,status&id=${id}`)
+  const now = r.items?.[0]
+  if (!now || ['failed', 'rejected', 'deleted'].includes(now.status.uploadStatus)) return
+  await api(
+    ctx,
+    'Showing the video on YouTube',
+    `videos?part=${Object.keys(about).join(',')}`,
+    'PUT',
+    {
+      ...about,
+      id,
+      snippet: { ...keptOf(now.snippet), ...about.snippet },
+      // What is left out goes back to how YouTube has it for a new video.
+      status: {
+        embeddable: now.status.embeddable,
+        license: now.status.license,
+        publicStatsViewable: now.status.publicStatsViewable,
+        selfDeclaredMadeForKids: now.status.selfDeclaredMadeForKids,
+        ...about.status,
+      },
+    },
+  )
+  return id
+}
+
+const drop = (ctx: PlatformCtx, id: string) =>
+  api(ctx, 'Deleting from YouTube', `videos?id=${id}`, 'DELETE').catch((e) => {
+    if (!(e instanceof ApiError) || e.status !== 404) throw e
+  })
+
+/** What an edit takes off unless it is sent again; the category must be there. */
+const keptOf = ({ categoryId, tags, defaultLanguage, defaultAudioLanguage }: any) => ({
+  categoryId,
+  tags,
+  defaultLanguage,
+  defaultAudioLanguage,
+})
+
 /** Waits up to 5 minutes for YouTube to work on a video. False: it is not done, or it failed. */
 async function processed(ctx: PlatformCtx, id: string) {
   for (let n = 0; n < 62; n++) {
@@ -322,7 +368,7 @@ const watch = (id: string) => `https://www.youtube.com/watch?v=${id}`
 async function uploads(ctx: PlatformCtx, pages: number) {
   const { contentDetails } = await me(ctx, 'contentDetails')
   const list = contentDetails.relatedPlaylists.uploads as string
-  const out: { id: string; at: Date; title: string; description: string; open: boolean }[] = []
+  const out: { id: string; at: Date; title: string; description: string; to: string }[] = []
   let pageToken: string | undefined
   for (let n = 0; n < pages && (!n || pageToken); n++) {
     const part = 'snippet,contentDetails,status'
@@ -338,7 +384,7 @@ async function uploads(ctx: PlatformCtx, pages: number) {
         at: new Date(x.contentDetails.videoPublishedAt ?? x.snippet.publishedAt),
         title: x.snippet.title,
         description: x.snippet.description,
-        open: x.status?.privacyStatus === 'public',
+        to: x.status?.privacyStatus,
       })
     pageToken = r.nextPageToken
   }
@@ -502,7 +548,7 @@ export const youtube: Platform = {
         'YouTube upload',
       )
       const about = {
-        snippet: youtubeWords(text || video.name.replace(/\.\w+$/, '')),
+        snippet: wordsOf(text, video),
         status: {
           privacyStatus: visibility ?? 'public',
           ...(ai && { containsSyntheticMedia: true }),
@@ -510,7 +556,9 @@ export const youtube: Platform = {
         // Left out, YouTube takes it as not said.
         paidProductPlacementDetails: { hasPaidProductPlacement: !!paid },
       }
-      id = await upload(ctx, video, about, silent, () => progress.sending(0))
+      id =
+        (progress.early && (await show(ctx, progress.early, about))) ||
+        (await upload(ctx, video, about, silent, () => progress.sending(0)))
       progress.created(0, id)
       const left = await finish(ctx, video, id, playlist)
       if (left) progress.created(0, id, left)
@@ -537,12 +585,20 @@ export const youtube: Platform = {
     return { id, url: watch(id) }
   },
 
+  early(ctx, { text, media, silent }) {
+    const video = media.find((m) => m.kind === 'video')!
+    const about = { snippet: wordsOf(text, video), status: { privacyStatus: 'private' } }
+    return upload(ctx, video, about, silent, () => {})
+  },
+  async dropEarly(ctx, id) {
+    const r = await api(ctx, 'YouTube video check', `videos?part=status&id=${id}`)
+    if (r.items?.[0]?.status.privacyStatus === 'private') await drop(ctx, id)
+  },
+
   async remove(ctx, { id, i }) {
     // Its comments go with the video.
     if (i) return
-    await api(ctx, 'Deleting from YouTube', `videos?id=${id}`, 'DELETE').catch((e) => {
-      if (!(e instanceof ApiError) || e.status !== 404) throw e
-    })
+    await drop(ctx, id)
   },
 
   async takenBack(ctx, id) {
@@ -565,12 +621,9 @@ export const youtube: Platform = {
     const r = await api(ctx, 'YouTube video check', `videos?part=snippet&id=${id}`)
     const now = r.items?.[0]?.snippet
     if (!now) throw new ApiError('The video is not on YouTube any more', 404)
-    // What is left out is taken off, and the title and category must be there.
-    const { categoryId, tags, defaultLanguage, defaultAudioLanguage } = now
-    const kept = { categoryId, tags, defaultLanguage, defaultAudioLanguage }
     return api(ctx, 'Changing the video on YouTube', 'videos?part=snippet', 'PUT', {
       id,
-      snippet: { ...kept, ...youtubeWords(text) },
+      snippet: { ...keptOf(now), ...youtubeWords(text) },
     })
   },
 
@@ -586,7 +639,11 @@ export const youtube: Platform = {
       return among(mine, done, (c) => c.snippet.textOriginal === words)
     }
     const { title } = youtubeWords(text || parts[0].media[0].name.replace(/\.\w+$/, ''))
-    const list = (await uploads(ctx, 1)).filter((v) => v.at >= since)
+    // Not one sent ahead, which nobody sees yet.
+    const hidden = parts[0].visibility === 'private'
+    const list = (await uploads(ctx, 1)).filter(
+      (v) => v.at >= since && (hidden || v.to !== 'private'),
+    )
     return among(list, done, (v) => v.title === title)
   },
 
@@ -698,7 +755,7 @@ export const youtube: Platform = {
 
   posts: async (ctx) =>
     (await uploads(ctx, 2))
-      .filter((v) => v.open)
+      .filter((v) => v.to === 'public')
       .map((v): OnAccount => ({
         id: v.id,
         url: watch(v.id),

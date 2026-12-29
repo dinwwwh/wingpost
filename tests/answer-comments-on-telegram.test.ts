@@ -168,10 +168,7 @@ describe('comments on a Telegram channel', () => {
       reaction: [{ type: 'emoji', emoji: '❤' }],
     })
     await page.getByRole('textbox', { name: /reply/i }).fill('All day, sorry')
-    await page
-      .getByRole('button', { name: /^(Send|Reply)/ })
-      .last()
-      .click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
     await see(page.locator('.msg-me').getByText('All day, sorry'))
     await shot(page, 'telegram-comment')
     const t = await c.ok('inbox.thread', { key })

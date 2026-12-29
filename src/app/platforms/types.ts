@@ -221,6 +221,8 @@ export type Progress = {
   done: string[]
   /** A stable key for item `i` of this post on this channel (for platforms that can create by key). */
   key(i: number): string
+  /** The id of its video there, sent ahead by `early`. */
+  early?: string
   /** Call right before the request that creates item `i`. */
   sending(i: number): void
   /** Call as soon as item `i` is live. `note`: what the platform left out of it, said for people. */
@@ -642,6 +644,13 @@ export interface Platform {
   remove?(ctx: PlatformCtx, item: RemoveItem): Promise<void | 'replaced'>
   /** Why posts cannot be taken down here, when `remove` is not set. */
   noRemove?: string
+  /**
+   * Sends the video of a post that is not due yet, for nobody to see until then: its id. `publish`
+   * gets it back as `progress.early`.
+   */
+  early?(ctx: PlatformCtx, part: PublishPart): Promise<string>
+  /** Deletes one again, unless people can see it by now. Comes with `early`. */
+  dropEarly?(ctx: PlatformCtx, id: string): Promise<unknown>
   /**
    * Changes the words of a post that is out (its first part); its files stay. `ids` are the remote
    * ids of its items. An ApiError 404 says that it is gone.
