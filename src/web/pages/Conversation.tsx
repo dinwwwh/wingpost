@@ -398,7 +398,7 @@ export function ReplyBox({
             <span className="muted small">
               {percent !== null
                 ? `Uploading… ${percent}%`
-                : `Replies as ${channel.account?.name ?? state.general.workspaceName} on ${channel.name}`}
+                : `Replies ${th.isPrivate ? 'privately ' : ''}as ${channel.account?.name ?? state.general.workspaceName} on ${channel.name}`}
             </span>
             {left <= 20 && (
               <span id="reply-left" className={left < 0 ? 'reply-left ring-over' : 'reply-left'}>
