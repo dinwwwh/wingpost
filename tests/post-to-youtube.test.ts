@@ -737,6 +737,7 @@ describe('YouTube', () => {
       await look()
       expect(told()).toHaveLength(1)
       up.state.ytStatus = { uploadStatus: 'processed' }
+      const made = up.state.ytMade
       const scheduledAt = new Date(Date.now() + 2 * 3600_000)
       await save({
         id: post.id,
@@ -747,6 +748,8 @@ describe('YouTube', () => {
       expect((await c.ok('posts.get', { id: post.id })).failReason).toBeNull()
       await look()
       expect(video(id)).toBeUndefined()
+      // The other video has arrived, or the next test would count it.
+      await until(async () => up.state.ytMade > made)
       await c.ok('push.removeHook')
       await c.ok('posts.remove', { id: post.id })
     })
@@ -761,6 +764,7 @@ describe('YouTube', () => {
         lost: true,
         times: 1,
       }
+      up.clear()
       const post = await plan(2)
       await look()
       await until(async () => up.find((x) => x.path === '/upload/youtube/v3/videos').length > 0)
