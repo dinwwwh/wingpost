@@ -20,7 +20,7 @@ import { zoned } from '../time'
 import { called } from './audit'
 import { remind } from './by-hand'
 import * as channels from './channels'
-import { sentEarly, usedEarly } from './early'
+import { forgetEarly, sentEarly } from './early'
 import { noDownload } from './lend'
 import {
   dueBeforeRestore,
@@ -275,7 +275,9 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
         // edit that this channel never gets.
         if (i === 0) {
           changed()
-          usedEarly(inst, { postId, channelId: r.id }, id)
+          // Not one that could not be used: that is still to be deleted there.
+          if (progress.early && (progress.early === id || !p.early?.drop))
+            forgetEarly(inst, { postId, channelId: r.id })
         }
         set({
           sending: null,
@@ -326,6 +328,8 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
     } catch (e) {
       let msg = said(e, ctx.log)
       if (e instanceof NoDownload && noDownload(inst)) e.retryable = true
+      // The next try makes a new one, should it be the fault.
+      if (progress.early && !p.early?.drop) forgetEarly(inst, { postId, channelId: id })
       // No answer to a create request: it may have gone through. A platform that can look it up
       // settles it on the next try; anywhere else it is never sent again on a guess.
       const lost = inflight !== null && !channels.answered(e)

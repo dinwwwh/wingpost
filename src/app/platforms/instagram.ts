@@ -262,6 +262,84 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     return { id, url: post?.permalink }
   }
 
+  /** What a post in the feed is, ready to be published within a day. */
+  async function prepare(ctx: PlatformCtx, userId: string, post: PublishPart): Promise<string> {
+    const media = pickMedia(post.media, MEDIA)
+    if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
+    const brands = await Promise.all((post.brands ?? []).map((name) => brandId(ctx, userId, name)))
+    // On a carousel, only on the whole.
+    const whole = {
+      caption: post.text || undefined,
+      is_ai_generated: post.ai ? 'true' : undefined,
+      is_paid_partnership: post.paid ? 'true' : undefined,
+      // Not by JSON.stringify: the ids are longer than a number holds.
+      branded_content_sponsor_ids: brands.length ? `[${brands.join()}]` : undefined,
+      collaborators: post.collaborators?.length ? JSON.stringify(post.collaborators) : undefined,
+      // Under the caption, which is its question.
+      poll_attachment:
+        post.poll &&
+        JSON.stringify(
+          Object.fromEntries(post.poll.options.map((o, i) => [`option_${'abcd'[i]}`, o])),
+        ),
+    }
+    const [one] = media
+    if (media.length > 1) {
+      // A carousel: each photo or video is its own item first.
+      const items = await Promise.all(
+        media.map(async (m, i) =>
+          made(
+            ctx,
+            userId,
+            {
+              ...(m.kind === 'video'
+                ? { media_type: 'VIDEO', ...(await video(m)) }
+                : await photo(m)),
+              is_carousel_item: 'true',
+              user_tags: i ? undefined : tagged(post),
+            },
+            m,
+          ),
+        ),
+      )
+      return made(ctx, userId, {
+        media_type: 'CAROUSEL',
+        children: items.join(','),
+        ...whole,
+      })
+    }
+    if (one.kind === 'image')
+      return made(ctx, userId, { ...(await photo(one)), ...whole, user_tags: tagged(post) }, one)
+    return made(
+      ctx,
+      userId,
+      {
+        media_type: 'REELS',
+        ...(await video(one)),
+        ...whole,
+        user_tags: tagged(post),
+        // Followers get it too once it does well, or when the person shares it in the app.
+        trial_params: post.trial
+          ? JSON.stringify({ graduation_strategy: 'SS_PERFORMANCE' })
+          : undefined,
+        // Left out, it is on the grid too.
+        share_to_feed: post.reelsOnly ? 'false' : undefined,
+        // 1 is the least by Meta's page, but beside a video without sound only 0 works: with
+        // more, it cannot put the song on (2207082).
+        audio_configuration:
+          post.music &&
+          JSON.stringify({
+            audio_id: post.music.id,
+            audio_volume: 100,
+            video_volume: (await one.silent()) ? 0 : post.music.only ? 1 : 100,
+          }),
+        cover_url: one.coverPhoto ? await mediaLink(one, 'Instagram', true) : undefined,
+        // Else its cover is the first frame, often a black one.
+        thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
+      },
+      one,
+    )
+  }
+
   /** Posts each photo or video as a story, in order, once Instagram has them all ready. */
   async function stories(
     ctx: PlatformCtx,
@@ -371,6 +449,10 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     covers: true,
     inboxEvery: 15,
 
+    early: {
+      send: async (ctx, post) => prepare(ctx, (await fresh(ctx)).userId, post),
+    },
+
     async publish(ctx, parts, progress) {
       // Renew a week-old token once here, not once per carousel item sent at the same time.
       const { userId } = await fresh(ctx)
@@ -378,90 +460,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
       const [post, comment] = parts
       if (post.story) return stories(ctx, userId, parts, progress)
       if (!ids[0]) {
-        const media = pickMedia(post.media, MEDIA)
-        if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
-        const brands = await Promise.all(
-          (post.brands ?? []).map((name) => brandId(ctx, userId, name)),
-        )
-        // On a carousel, only on the whole.
-        const whole = {
-          caption: post.text || undefined,
-          is_ai_generated: post.ai ? 'true' : undefined,
-          is_paid_partnership: post.paid ? 'true' : undefined,
-          // Not by JSON.stringify: the ids are longer than a number holds.
-          branded_content_sponsor_ids: brands.length ? `[${brands.join()}]` : undefined,
-          collaborators: post.collaborators?.length
-            ? JSON.stringify(post.collaborators)
-            : undefined,
-          // Under the caption, which is its question.
-          poll_attachment:
-            post.poll &&
-            JSON.stringify(
-              Object.fromEntries(post.poll.options.map((o, i) => [`option_${'abcd'[i]}`, o])),
-            ),
-        }
-        const [one] = media
-        let id: string
-        if (media.length > 1) {
-          // A carousel: each photo or video is its own item first.
-          const items = await Promise.all(
-            media.map(async (m, i) =>
-              made(
-                ctx,
-                userId,
-                {
-                  ...(m.kind === 'video'
-                    ? { media_type: 'VIDEO', ...(await video(m)) }
-                    : await photo(m)),
-                  is_carousel_item: 'true',
-                  user_tags: i ? undefined : tagged(post),
-                },
-                m,
-              ),
-            ),
-          )
-          id = await made(ctx, userId, {
-            media_type: 'CAROUSEL',
-            children: items.join(','),
-            ...whole,
-          })
-        } else if (one.kind === 'image')
-          id = await made(
-            ctx,
-            userId,
-            { ...(await photo(one)), ...whole, user_tags: tagged(post) },
-            one,
-          )
-        else
-          id = await made(
-            ctx,
-            userId,
-            {
-              media_type: 'REELS',
-              ...(await video(one)),
-              ...whole,
-              user_tags: tagged(post),
-              // Followers get it too once it does well, or when the person shares it in the app.
-              trial_params: post.trial
-                ? JSON.stringify({ graduation_strategy: 'SS_PERFORMANCE' })
-                : undefined,
-              // Left out, it is on the grid too.
-              share_to_feed: post.reelsOnly ? 'false' : undefined,
-              // 1 is the least by Meta's page, but beside a video without sound only 0 works: with
-              // more, it cannot put the song on (2207082).
-              audio_configuration:
-                post.music &&
-                JSON.stringify({
-                  audio_id: post.music.id,
-                  audio_volume: 100,
-                  video_volume: (await one.silent()) ? 0 : post.music.only ? 1 : 100,
-                }),
-              cover_url: one.coverPhoto ? await mediaLink(one, 'Instagram', true) : undefined,
-              // Else its cover is the first frame, often a black one.
-              thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
-            },
-            one,
-          )
+        const id = progress.early ?? (await prepare(ctx, userId, post))
         progress.sending(0)
         const r = await publish(
           ctx,

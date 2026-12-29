@@ -509,6 +509,7 @@ function through(
             })),
     carousel: undefined,
     noCard: undefined,
+    early: undefined,
     // On X it goes out without a thread, and long posts have none.
     poll:
       net === 'twitter'
