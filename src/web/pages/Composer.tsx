@@ -82,7 +82,7 @@ import { Formats } from './Formats'
 import { SentLabels } from './Labels'
 import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
-import { optionsOf, PostOptions } from './PostOptions'
+import { AddOptions, AllOptions, optionsOf, PostOptions } from './PostOptions'
 import { PostState } from './PostState'
 import { NoPage, Preview } from './Preview'
 import { canReword, Reword } from './Reword'
@@ -508,7 +508,6 @@ function Editor({
   })
   const offered = options.filter((x) => x.can && !x.on)
   const rare = offered.filter((x) => !COMMON.includes(x.id))
-  const hidden = more ? [] : rare
   function showMore() {
     setMore(true)
     setTurned(`add-${rare[0].id}`)
@@ -1491,27 +1490,22 @@ function Editor({
                   Split into a thread
                 </button>
               )}
-              {!readOnly &&
-                offered
-                  .filter((x) => !hidden.includes(x))
-                  .map((x) => (
-                    <button
-                      key={x.id}
-                      id={`add-${x.id}`}
-                      type="button"
-                      className="btn sm"
-                      onClick={() => turn(x, true)}
-                    >
-                      <Icon n="plus" /> {x.name}
-                    </button>
-                  ))}
-              {!readOnly && hidden.length > 0 && (
+              {!readOnly && (
+                <AddOptions
+                  list={offered.filter((x) => COMMON.includes(x.id))}
+                  onAdd={(x) => turn(x, true)}
+                />
+              )}
+              {!readOnly && !more && rare.length > 0 && (
                 <button type="button" className="btn sm" onClick={showMore}>
                   <Icon n="more" /> More options
                 </button>
               )}
               {threadNote && <span className="muted small">{threadNote}</span>}
             </div>
+            {!readOnly && more && rare.length > 0 && (
+              <AllOptions list={rare} onAdd={(x) => turn(x, true)} />
+            )}
             {!readOnly && same && !blank(now) && (
               <p className="muted small link-cost">
                 X does not allow the same post on several accounts, and may suspend them.{' '}

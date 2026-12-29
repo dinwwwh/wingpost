@@ -2072,7 +2072,7 @@ describe('previews as each platform links, and an unchanged save', () => {
 })
 
 describe('options few posts need', () => {
-  test('wait behind More options, and stay in sight on a device that asked once', async () => {
+  test('wait behind More options in named rows, and stay in sight on a device that asked once', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)
     await connectMastodon(c)
@@ -2098,8 +2098,14 @@ describe('options few posts need', () => {
     expect(await a.more.count()).toBe(0)
     // The keyboard goes on with the first of them.
     expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe(
-      'Who can see it',
+      'Background on Facebook',
     )
+    // They stand in rows, each named for what it is about.
+    const later = a.dialog.getByRole('group', { name: 'Afterwards' })
+    expect((await later.getByRole('button').allTextContents()).map((x) => x.trim())).toEqual([
+      'Repost',
+      'Delete it later',
+    ])
     await page.keyboard.press('Escape')
     await gone(a.dialog)
     const b = await open()
