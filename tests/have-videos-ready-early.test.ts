@@ -209,14 +209,16 @@ describe('a video that waits for its time', () => {
     expect(onX()[0].subtitles).toMatchObject({ language_code: 'EN' })
   })
 
-  test('stays here while the queue is paused or its channel is off', async () => {
-    const post = await plan({ text: 'Rye at nine' })
+  test('stays here as a story, while the queue is paused or its channel is off', async () => {
+    const story = await plan({ story: true, text: '' })
     const before = made().length
     const stays = async () => {
       await look()
       await Bun.sleep(200)
       expect(made()).toHaveLength(before)
     }
+    await stays()
+    const post = await plan({ text: 'Rye at nine' })
     await c.ok('settings.setQueuePaused', { paused: true })
     await stays()
     await c.ok('settings.setQueuePaused', { paused: false })
@@ -226,6 +228,6 @@ describe('a video that waits for its time', () => {
     await look()
     await kept(post.id)
     expect(made()).toHaveLength(before + 1)
-    await c.ok('posts.remove', { id: post.id })
+    for (const { id } of [story, post]) await c.ok('posts.remove', { id })
   })
 })

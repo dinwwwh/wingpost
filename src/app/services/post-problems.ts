@@ -4,6 +4,7 @@ import { shift } from '../../core/time'
 import { andList } from '../../core/words'
 import { BACKGROUND_MAX } from '../backgrounds'
 import { fromChannel } from '../from-channel'
+import { unfinishedLink } from '../markdown'
 import { platform } from '../platforms'
 import {
   askFor,
@@ -233,6 +234,11 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
       t?.trim(),
     )
   if (blank && input.channels.length) out.push('Write the post first.')
+  const texts = [input.text, ...Object.values(input.overrides ?? {}), ...(input.thread ?? [])]
+  for (const t of [...texts, input.firstComment]) {
+    const open = t && unfinishedLink(t)
+    if (open && !out.includes(open)) out.push(open)
+  }
   // These are the same words on every channel, so they cannot hold a link of each.
   if ([...(input.thread ?? []), input.firstComment ?? ''].some((t) => quotedIn(t).length))
     out.push('A link to a post of yours here works in the first post only. Move it there.')
