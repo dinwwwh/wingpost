@@ -541,7 +541,8 @@ describe('publishing a post', () => {
       const p = await c.ok('posts.save', {
         channels: ['instagram'],
         text: 'Wingpost on Instagram #launch',
-        thread: ['More words'],
+        // A space at the end of a line may make Instagram drop the line break.
+        thread: ['More words \n \nand a line'],
         firstComment: '#selfhosted #scheduler',
         media: [{ id: a.id }, { id: b.id }],
         action: 'now',
@@ -555,7 +556,7 @@ describe('publishing a post', () => {
       ])
       expect(made[0].alt_text).toBe('A square')
       // No threads on Instagram: the thread is joined into the caption.
-      expect(made[2].caption).toBe('Wingpost on Instagram #launch\n\nMore words')
+      expect(made[2].caption).toBe('Wingpost on Instagram #launch\n\nMore words\n\nand a line')
       const comment = up.find((x) => x.path.endsWith('/comments') && x.method === 'POST')[0]
       expect(comment.path).toBe(`/v26.0/${done.targets[0].remoteId}/comments`)
       expect(comment.body.message).toBe('#selfhosted #scheduler')
@@ -983,7 +984,7 @@ describe('publishing a post', () => {
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
       text: `\uFEFF${apart('Chào buổi sáng #ĐàNẵng')}\u0000`,
-      thread: [apart('Hẹn gặp\r\nlại\vsau')],
+      thread: [apart('Hẹn gặp\r\nlại\vsau\u2028đó')],
       media: [{ id: photo.id, alt: apart('Biển lúc sáng sớm') }],
       action: 'now',
     })
@@ -994,7 +995,7 @@ describe('publishing a post', () => {
     expect(first.text).toBe('Chào buổi sáng #ĐàNẵng')
     expect(first.facets[0].features[0].tag).toBe('ĐàNẵng')
     expect(first.embed.images[0].alt).toBe('Biển lúc sáng sớm')
-    expect(second.text).toBe('Hẹn gặp\nlại\nsau')
+    expect(second.text).toBe('Hẹn gặp\nlại\nsau\nđó')
   })
 
   test('Bluesky links the hashtags and mentions its own app would, and no others', async () => {
