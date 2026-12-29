@@ -27,6 +27,17 @@ const LINK = /\[([^[\]\n]+)\]\((https?:\/\/[^\s()]+)\)/g
 /** A link in two brackets: a button where a message can have one, else a link. */
 const TWO = /\[(\[[^[\]\n]+\])\](?=\(https?:\/\/[^\s()]+\))/g
 const BUTTON = /^\[\[([^[\]\n]{1,80})\]\]\((https?:\/\/[^\s()]{1,500})\)[^\S\n]*(?:\n|$)/gm
+/** A link or button from the composer's buttons, its address or its words still missing. */
+const NOWHERE = /\[([^[\]\n]*)\]+\(https?:\/\/\)/
+const WORDLESS = /\[\]+\((https?:\/\/[^\s()]+)\)/
+/** What is still to write of a link in the text, said for people. */
+export function unfinishedLink(text: string) {
+  const [link, words] = text.match(NOWHERE) ?? []
+  if (link)
+    return `${words ? `The link “${words}”` : 'A link'} has no address yet. Write it after https://, or take the link out.`
+  const to = text.match(WORDLESS)?.[1]
+  return to && `The link to ${address(to)} has no words yet. Write them in the [ ], or take it out.`
+}
 const address = (link: string) => link.replace(/^(https?:\/\/)?(www\.)?|\/$/g, '')
 
 export const hasMarkdown = (text: string) =>

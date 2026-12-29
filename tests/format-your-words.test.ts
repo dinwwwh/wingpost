@@ -194,6 +194,20 @@ describe('words with formatting', () => {
     expect(telegram()[0]).toMatchObject({ text: 'Shop', entities: [{ ...shop, offset: 0 }] })
   })
 
+  test('a link or button whose address was forgotten does not go out', async () => {
+    const c = await ready()
+    const post = { channels: ['telegram'], action: 'now' }
+    for (const [text, says] of [
+      ['Open\n[[Read more]](https://)', 'The link “Read more” has no address yet.'],
+      ['[](https://)', 'A link has no address yet.'],
+      ['[](https://files.example/)', 'The link to files.example has no words yet.'],
+    ])
+      expect(await c.err('posts.save', { ...post, text })).toContain(says)
+    // A draft may well be half written, and code is no link.
+    await c.ok('posts.save', { ...post, text: '[Menu](https://)', action: 'draft' })
+    await send({ channels: ['telegram'], text: 'list[0]() and [x] (https://files.example)' })
+  })
+
   test('names, faces and stars that are no marks stay as typed', async () => {
     const text = '@_anna_ -_- ¯\\_(ツ)_/¯ *sighs* f**k a_b_c __init__ #_x'
     await send({ channels: ['x', 'telegram'], text })
