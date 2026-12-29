@@ -147,6 +147,7 @@ function sniff(b: Uint8Array): string | null {
   if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'image/gif'
   if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp'
   if (ascii(0, '%PDF')) return 'application/pdf'
+  if (ascii(0, '<svg')) return 'image/svg+xml'
   if (ascii(0, 'RIFF') && ascii(8, 'WAVE')) return 'audio/wav'
   // An MP3, with or without a title and a picture before its sound.
   if (ascii(0, 'ID3') || (b[0] === 0xff && [0xfb, 0xf3, 0xf2].includes(b[1]))) return 'audio/mpeg'

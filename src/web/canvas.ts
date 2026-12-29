@@ -2,7 +2,7 @@
  * What is on a canvas as a file, null if it is too large for this device. Against tracking, some
  * browsers (LibreWolf, Tor) give noise instead, which would go out as the photo: looked at first.
  */
-export async function fileOf(c: HTMLCanvasElement, type: string, quality: number) {
+export async function fileOf(c: HTMLCanvasElement, type: string, quality?: number) {
   const red = document.createElement('canvas')
   red.width = red.height = 4
   const on = red.getContext('2d')!

@@ -532,10 +532,13 @@ describe('odd files and files in use', () => {
     expect(r.status).toBe(200)
     expect((await r.json()).mime).toBe('video/quicktime')
     // An AVIF may name the brand it shares with HEIC first.
-    const avif = await sendFile(c, '\0\0\0\x1cftypmif1\0\0\0\0mif1avifmiaf', 'photo.avif')
-    expect((await avif.json()).error).toBe(
-      'photo.avif: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported. Convert it first, or add it from your device in Wingpost, which converts it.',
-    )
+    for (const [bytes, name] of [
+      ['\0\0\0\x1cftypmif1\0\0\0\0mif1avifmiaf', 'photo.avif'],
+      ['<svg xmlns="http://www.w3.org/2000/svg"/>', 'logo.svg'],
+    ])
+      expect((await (await sendFile(c, bytes, name)).json()).error).toBe(
+        `${name}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported. Convert it first, or add it from your device in Wingpost, which converts it.`,
+      )
   })
 
   test('a photo live on part of a thread that did not finish says to delete the post to delete it', async () => {
@@ -664,11 +667,19 @@ describe('where a photo was taken', () => {
         // The degrees, minutes and seconds.
         expect(bytes.includes(gpsTiff().subarray(56))).toBe(true)
         expect(now.includes(gpsTiff().subarray(56))).toBe(false)
+        // North or south, and that there is a place at all.
+        expect(now.includes(gpsTiff().subarray(26, 56))).toBe(false)
         expect(now.includes('51,30.03N')).toBe(false)
         // It is still a photo to read, and one that a phone turned stays so.
         const size =
           m.mime === 'image/jpeg' ? { width: 200, height: 300 } : { width: 300, height: 200 }
         expect(await new Bun.Image(now).metadata()).toMatchObject(size)
+        // Each part of a PNG ends with a sum of what is in it: strict readers refuse a wrong one.
+        const note = now.indexOf('eXIf')
+        if (note > 0) {
+          const end = note + 4 + now.readUInt32BE(note - 4)
+          expect(now.readUInt32BE(end)).toBe(crc32(now.subarray(note, end)))
+        }
       }
     }
   })

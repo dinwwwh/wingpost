@@ -462,8 +462,8 @@ export const initial = (name: string) =>
 /** The file types the media library keeps (see src/app/services/media.ts). */
 export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp'
 /** What the photo picker offers: an AVIF, as many web pages use, and an iPhone photo (HEIC) become a
- * JPEG. An iPhone makes that JPEG itself, as long as HEIC is not in this list. */
-export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif${IOS ? '' : ',image/heic,.heic'}`
+ * JPEG, a drawing (SVG) a PNG. An iPhone makes that JPEG itself, as long as HEIC is not in this list. */
+export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif,image/svg+xml${IOS ? '' : ',image/heic,.heic'}`
 /** Beside photos and videos: each page of a PDF goes up as a photo. */
 export const PDF_TYPE = 'application/pdf'
 /** An MKV goes up as an MP4, and so does a sound. */

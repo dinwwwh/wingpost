@@ -44,9 +44,36 @@ async function moves(f: File) {
 }
 
 /**
+ * A drawing (SVG), such as a logo, as a PNG, which keeps its see-through parts. Drawn large: the size
+ * it gives itself is often that of an icon.
+ */
+async function drawn(f: File) {
+  const shown = async (svg: string) => {
+    const img = new Image()
+    // The page may show no picture from anywhere else.
+    img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`
+    await img.decode()
+    return img
+  }
+  const text = await f.text()
+  const { width, height } = await shown(text)
+  // One that says only its shape is drawn out of shape by Firefox, so its size is written in.
+  const svg = new DOMParser().parseFromString(text, 'image/svg+xml')
+  svg.documentElement.setAttribute('width', `${width}`)
+  svg.documentElement.setAttribute('height', `${height}`)
+  const img = await shown(new XMLSerializer().serializeToString(svg))
+  const by = 2000 / Math.max(width, height)
+  const c = document.createElement('canvas')
+  c.width = Math.round(width * by)
+  c.height = Math.round(height * by)
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  return fileOf(c, 'image/png')
+}
+
+/**
  * A file no channel takes as one they do: an iPhone photo (HEIC) or an AVIF saved from a web page as
- * a JPEG, a WebP that moves, an MKV or a sound as an MP4. A photo that cannot be read goes as it is, and the
- * server says what to do.
+ * a JPEG, a drawing (SVG) as a PNG, a WebP that moves, an MKV or a sound as an MP4. A photo that
+ * cannot be read goes as it is, and the server says what to do.
  */
 async function readable(f: File, signal: AbortSignal, done: (part: number) => void): Promise<File> {
   const named = (made: Blob, type: string) => new File([made], f.name.replace(/\.\w+$/, '') + type)
@@ -57,6 +84,7 @@ async function readable(f: File, signal: AbortSignal, done: (part: number) => vo
   const other = f.type.startsWith('image/') && !IMAGE_TYPES.split(',').includes(f.type)
   if (!other && !isHeic(f)) return f
   try {
+    if (f.type === 'image/svg+xml') return named((await drawn(f))!, '.png')
     const img = await createImageBitmap(f).catch((e) => {
       if (isHeic(f)) return readHeic(f)
       throw e
