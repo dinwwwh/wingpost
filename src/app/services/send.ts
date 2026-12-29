@@ -20,6 +20,7 @@ import { zoned } from '../time'
 import { called } from './audit'
 import { remind } from './by-hand'
 import * as channels from './channels'
+import { sentEarly, usedEarly } from './early'
 import { noDownload } from './lend'
 import {
   dueBeforeRestore,
@@ -272,7 +273,10 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
         done[i] = id
         // Out here now: a composer opened before is told the post changed, not let to save an
         // edit that this channel never gets.
-        if (i === 0) changed()
+        if (i === 0) {
+          changed()
+          usedEarly(inst, { postId, channelId: r.id }, id)
+        }
         set({
           sending: null,
           remoteParts: done,
@@ -297,6 +301,8 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       const fitted = takes.byUrl ? files : await Promise.all(files.map((f) => media.fit(f, takes)))
       const parts = partsOf(p, mine, tg, fitted, own)
       parts[0].quotes = sentAs(inst, firstLink(parts[0].text), id)
+      if (p.early && !done[0])
+        progress.early = await sentEarly(inst, job.id, { postId, channelId: id }, parts[0])
       const res = await p.publish(ctx, parts, progress)
       // Before it counts as published: a crash in between must not lose it.
       onceOut(inst, { postId, channelId: id }, post, tg.publishedAt ?? from)

@@ -568,4 +568,159 @@ describe('YouTube', () => {
       void up2.stop()
     }
   })
+
+  describe('hours before its post is due', () => {
+    /** The server looks every five minutes: here, now. */
+    async function look() {
+      const db = serverDb(s)
+      const next = "FROM jobs WHERE kind = 'posts.early' AND status = 'pending'"
+      const { id } = db.query(`SELECT id ${next}`).get() as { id: number }
+      db.run('UPDATE jobs SET run_at = 0 WHERE id = ?', [id])
+      await until(async () => {
+        const row = db.query(`SELECT id ${next}`).get() as { id: number } | null
+        return row && row.id !== id
+      })
+      db.close()
+    }
+    const video = (id: string) => up.state.ytVideos.find((v) => v.id === id)
+    const plan = async (hours: number, more = {}) => {
+      const scheduledAt = new Date(Date.now() + hours * 3600_000)
+      const media = [{ id: await film() }]
+      return save({ media, scheduledAt, action: 'schedule', ...more })
+    }
+    /** The video of a post, sent ahead. */
+    const ahead = async (hours: number, more = {}) => {
+      const was = up.state.ytMade
+      const post = await plan(hours, more)
+      await look()
+      await until(async () => up.state.ytMade > was)
+      // What was sent is kept the moment after.
+      await Bun.sleep(50)
+      return { post, id: `yt${up.state.ytMade}` }
+    }
+
+    test('the video is there, private, and out at its time without being sent again', async () => {
+      const later = await plan(5, { text: 'Tomorrow' })
+      const { post, id } = await ahead(2, { text: 'Rye\nFirst words', paid: true })
+      expect(video(id)).toMatchObject({
+        snippet: { title: 'Rye' },
+        status: { privacyStatus: 'private' },
+      })
+      // Neither again, nor the one that is due in five hours.
+      const made = up.state.ytMade
+      await look()
+      await Bun.sleep(200)
+      expect(up.state.ytMade).toBe(made)
+
+      const [m] = (await c.ok('posts.get', { id: post.id })).media
+      const now = { id: post.id, text: 'Rye bread\nHow to', paid: true, media: [{ id: m.id }] }
+      await save({ ...now, visibility: 'unlisted' })
+      const { targets } = await waitForPost(c, post.id, 'published')
+      expect(targets[0]).toMatchObject({ remoteId: id, error: null })
+      expect(up.state.ytMade).toBe(made)
+      expect(video(id)).toMatchObject({
+        snippet: { title: 'Rye bread', description: 'How to', categoryId: '22', tags: ['kept'] },
+        status: { privacyStatus: 'unlisted' },
+        paidProductPlacementDetails: { hasPaidProductPlacement: true },
+      })
+      // It is the post now: no later look takes it away.
+      await look()
+      expect(video(id)).toBeDefined()
+      await c.ok('posts.remove', { id: later.id })
+    })
+
+    test('a post deleted, or given another video, takes the private one away', async () => {
+      const gone = await ahead(2)
+      await c.ok('posts.remove', { id: gone.post.id })
+      await look()
+      expect(video(gone.id)).toBeUndefined()
+
+      const { post, id } = await ahead(1)
+      const media = [{ id: await film('other.mp4') }]
+      const scheduledAt = new Date(Date.now() + 3600_000)
+      await save({ id: post.id, media, scheduledAt, action: 'schedule' })
+      await look()
+      await until(async () => video(`yt${up.state.ytMade}`) && !video(id))
+      expect(`yt${up.state.ytMade}`).not.toBe(id)
+      await c.ok('posts.remove', { id: post.id })
+      await look()
+    })
+
+    test('a video deleted there, or that could not be sent ahead, is sent at its time', async () => {
+      const { post, id } = await ahead(2)
+      up.state.ytVideos = up.state.ytVideos.filter((v) => v.id !== id)
+      const [m] = (await c.ok('posts.get', { id: post.id })).media
+      await save({ id: post.id, media: [{ id: m.id }] })
+      const { targets } = await waitForPost(c, post.id, 'published')
+      expect(targets[0].remoteId).not.toBe(id)
+      expect(video(targets[0].remoteId).status.privacyStatus).toBe('public')
+
+      up.fail['/upload/youtube/v3/videos'] = { status: 403, body: { error: { message: 'No' } } }
+      const second = await plan(2)
+      await look()
+      await Bun.sleep(300)
+      delete up.fail['/upload/youtube/v3/videos']
+      const got = await c.ok('posts.get', { id: second.id })
+      expect(got).toMatchObject({ status: 'scheduled', failReason: null })
+      await save({ id: second.id, media: [{ id: got.media[0].id }] })
+      await waitForPost(c, second.id, 'published')
+    })
+
+    test('a video YouTube cannot use is told before the post is due', async () => {
+      await c.ok('push.saveHook', { url: 'https://ntfy.push.example/early' })
+      const { post, id } = await ahead(2, { text: 'Old film' })
+      up.state.ytStatus = { uploadStatus: 'failed' }
+      const db = serverDb(s)
+      db.run(
+        `UPDATE settings SET value = json_set(value, '$."${post.id} youtube".at', 1) WHERE key = 'early'`,
+      )
+      db.close()
+      await look()
+      const why =
+        'YouTube: The video could not be read. Save it again as MP4 (H.264) and post it again.'
+      expect((await c.ok('posts.get', { id: post.id })).failReason).toBe(why)
+      const told = () =>
+        up
+          .find((x) => x.path === '/early')
+          .map((x) => new TextDecoder().decode(x.body))
+          .filter((x) => x.includes('Old film'))
+      await until(async () => told().length)
+      expect(told()).toEqual([expect.stringContaining(why)])
+      // Once is enough; and another video takes the note away.
+      await look()
+      expect(told()).toHaveLength(1)
+      up.state.ytStatus = { uploadStatus: 'processed' }
+      const scheduledAt = new Date(Date.now() + 2 * 3600_000)
+      await save({
+        id: post.id,
+        media: [{ id: await film('new.mp4') }],
+        scheduledAt,
+        action: 'schedule',
+      })
+      expect((await c.ok('posts.get', { id: post.id })).failReason).toBeNull()
+      await look()
+      expect(video(id)).toBeUndefined()
+      await c.ok('push.removeHook')
+      await c.ok('posts.remove', { id: post.id })
+    })
+
+    test('a post due while its video is still on its way waits for it, and sends no second one', async () => {
+      const made = up.state.ytMade
+      up.fail['/upload/youtube/v3/videos'] = {
+        method: 'PUT',
+        status: 200,
+        body: null,
+        hangMs: 3000,
+        lost: true,
+        times: 1,
+      }
+      const post = await plan(2)
+      await look()
+      await until(async () => up.find((x) => x.path === '/upload/youtube/v3/videos').length > 0)
+      const [m] = (await c.ok('posts.get', { id: post.id })).media
+      await save({ id: post.id, media: [{ id: m.id }] })
+      await waitForPost(c, post.id, 'published')
+      expect(up.state.ytMade).toBe(made + 1)
+    })
+  })
 })
