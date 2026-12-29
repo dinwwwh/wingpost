@@ -85,7 +85,7 @@ Each post of a thread can have photos and videos of its own, except where the la
 
 Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord).
 
-Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself.
+Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself. Tell your AI assistant that you did, and it ticks the post off.
 
 Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: threads on Facebook and LinkedIn, polls on Threads, and deleting Instagram posts.
 
@@ -93,7 +93,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 
 **Writing**
 
-- Your usual hashtags and links are one click away. A bookmark starts a post from any page you read.
+- Your usual hashtags and links are one click away, and AI assistants see them too. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On Bluesky and Mastodon, people are found as you type.
 - A picture on another page? Drag it into your post, or paste its link. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
 - A link shows a post's preview to someone without access.

@@ -10,7 +10,7 @@ import { MAX_ALT, MAX_THREAD } from '../platforms/count'
 import { asSrt, LANGUAGES } from '../subtitles'
 import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
 import * as analytics from './analytics'
-import { waits as waitsForYou } from './by-hand'
+import * as byHand from './by-hand'
 import * as channels from './channels'
 import { deadLink } from './dead-link'
 import { drafted } from './drafted'
@@ -28,6 +28,7 @@ import * as posts from './posts'
 import { reword, rewordInput } from './reword'
 import { general, queuePaused, tz } from './settings'
 import { timesFor } from './slots'
+import * as texts from './texts'
 import { votes } from './votes'
 
 export type Tool = {
@@ -222,11 +223,13 @@ const has = (c: ReturnType<typeof channels.summaries>[number]) =>
 
 /** The options and tools no connected channel has: left out of the tool list, as each costs an agent words to read. */
 export function useless(inst: Instance): string[] {
-  const had = channels.summaries(inst).flatMap((c) => (c.status === 'need' ? [] : has(c)))
+  const all = channels.summaries(inst).filter((c) => c.status !== 'need')
+  const had = all.flatMap(has)
   return [
     ...options.filter((k) => !had.includes(k)),
     ...(had.includes('story') ? [] : ['also_story']),
     ...(had.includes('instagram_music') ? [] : ['find_music']),
+    ...(all.some((c) => c.byHand) ? [] : ['mark_posted']),
   ]
 }
 
@@ -371,7 +374,7 @@ const filled = <T extends object>(o: T): Partial<T> =>
 const notesOf = (p: postList.PostDTO) =>
   p.targets.flatMap((t) => {
     if (t.status !== 'published' || t.takedown) return []
-    return waitsForYou(t)
+    return byHand.waits(t)
       ? `${t.channelId}: waits for the person to post it there`
       : (t.error ?? [])
   })
@@ -622,6 +625,13 @@ const ALL: Tool[] = [
       })),
   },
   {
+    id: 'list_saved_texts',
+    desc: 'See your saved texts, such as your usual hashtags or how you sign a post. An agent adds one to a post where it fits, word for word',
+    scope: 'read',
+    input: z.strictObject({}),
+    run: (inst) => texts.list(inst),
+  },
+  {
     id: 'list_posts',
     desc: 'Read posts. Those still to come first, soonest first, then the rest newest first. What is empty or off is left out. links: where each is live',
     scope: 'read',
@@ -786,6 +796,19 @@ const ALL: Tool[] = [
         return send(inst, actor, toSave(next, 'now', more))
       }
       return send(inst, actor, toSave(newPost(a), 'now', { key: saveKey(actor, key) }))
+    },
+  },
+  {
+    id: 'mark_posted',
+    desc: 'Say that a post which waits for you on a reminder channel is posted there. Only once the person says so, or you posted it there for them',
+    scope: 'write',
+    input: z.strictObject({
+      id: z.string().describe('Post id from list_posts'),
+      channel: z.string().describe('The reminder channel its notes name'),
+    }),
+    run: (inst, a, actor) => {
+      byHand.posted(inst, actor, a.id, a.channel)
+      return slim(postList.get(inst, a.id))
     },
   },
   {
