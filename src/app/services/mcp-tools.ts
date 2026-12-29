@@ -6,7 +6,7 @@ import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
 import { hasMarkdown } from '../markdown'
-import { MAX_ALT, MAX_THREAD } from '../platforms/count'
+import { MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
 import { asSrt, LANGUAGES } from '../subtitles'
 import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
 import * as analytics from './analytics'
@@ -446,6 +446,12 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
       `Another post (${what}) says the same on ${same.on.join(', ')}. Change this one, unless both are meant.`,
     )
   }
+  const on = channels.summaries(inst).filter((c) => p.channels.includes(c.id))
+  const onX = p.story ? undefined : sameOnX(on, p.text, p.overrides)
+  if (onX)
+    notes.push(
+      `X does not allow the same post on several accounts, and may suspend them. Give ${onX.id} other words in overrides.`,
+    )
   const words = [p.text, ...p.thread, p.firstComment, ...Object.values(p.overrides)]
   if (words.some((t) => t && hasMarkdown(t)))
     notes.push('It has Markdown, which goes out as typed. Write it without.')

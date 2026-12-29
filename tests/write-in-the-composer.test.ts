@@ -25,10 +25,12 @@ import {
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
+  mcpClient,
   mp4,
   PNG,
   type Server,
   signIn,
+  signInOn,
   startServer,
   until,
   uploadPng,
@@ -1048,6 +1050,51 @@ describe('the composer', () => {
     // Not said when the post does not go to X.
     await dialog.getByRole('button', { name: 'X', exact: true }).click()
     await gone(cost)
+    await page.close()
+  })
+
+  test('the same post for two accounts on X says that X forbids it, until one gets its own words', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const { id } = await c.ok('channels.add', { platform: 'x', app: 'x' })
+    await signInOn(c, id, 'x', 'code-2')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Two on X')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const rule = dialog.getByText('X does not allow the same post on several accounts')
+    const words = dialog.getByLabel('Post text')
+    await see(words)
+    expect(await rule.count()).toBe(0)
+    await words.fill('We open at 8')
+    await see(rule)
+    await shot(page, 'same-on-x')
+    await dialog.getByRole('button', { name: 'Write other words for' }).click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' sharp')
+    await gone(rule)
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    const [saved] = await c.ok<any[]>('posts.list', { status: ['draft'], q: 'We open at 8' })
+    expect(saved.overrides).toEqual({ [id]: 'We open at 8 sharp' })
+    await c.ok('posts.remove', { id: saved.id })
+
+    // An AI assistant is told too.
+    const { token } = await c.ok('tokens.create', { name: 'Two on X', scope: 'write' })
+    const call = mcpClient(s.base, token)
+    const save = async (args: object) => {
+      const input = { channels: ['x', id], text: 'Fresh bread', ...args }
+      const r = await call('tools/call', { name: 'create_draft', arguments: input })
+      const { id: made, notes } = JSON.parse(r.body.result.content[0].text)
+      await c.ok('posts.remove', { id: made })
+      return notes
+    }
+    expect(await save({})).toEqual([
+      `X does not allow the same post on several accounts, and may suspend them. Give ${id} other words in overrides.`,
+    ])
+    expect(await save({ overrides: { [id]: 'Warm bread' } })).toBeUndefined()
+    await c.ok('channels.remove', { id })
     await page.close()
   })
 
