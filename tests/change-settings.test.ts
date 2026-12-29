@@ -818,6 +818,9 @@ describe('settings and setup', () => {
     expect(
       await dialog.getByRole('combobox', { name: 'App' }).locator('option').allInnerTexts(),
     ).toEqual(['Same app as @me_x', 'A new app, with its own keys'])
+    // In a small window that is below the others: choosing X brings it up.
+    const adds = dialog.getByRole('button', { name: 'Add X account' })
+    expect((await adds.boundingBox())!.y).toBeLessThan(page.viewportSize()!.height - 40)
     await shot(page, '03a-add-account-dialog')
     await dialog.getByRole('button', { name: 'Add X account' }).click()
     await gone(dialog)

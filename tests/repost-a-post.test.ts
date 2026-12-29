@@ -220,6 +220,10 @@ describe('reposting a post later', () => {
     await page.goto(s.base + 'queue?filter=published')
     await page.locator('.qrow', { hasText: 'Twice is nice' }).click()
     await see(dialog.getByText(/^It will be reposted .* on X/))
+    // Said once. Every channel has the same words, and the post has links of its own by now.
+    expect(await pick.count()).toBe(0)
+    expect(await dialog.locator('.ctab').count()).toBe(0)
+    expect(await dialog.getByRole('button', { name: 'Share this preview' }).count()).toBe(0)
     await shot(page, '06q-repost-to-come')
     await dialog.getByRole('button', { name: 'Do not repost' }).click()
     await see(page.locator('.toast', { hasText: 'Repost called off' }))

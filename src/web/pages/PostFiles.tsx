@@ -121,8 +121,8 @@ export function PostFiles({
                 )}
               </div>
               {where(m) && <span className="muted small">{where(m)}</span>}
-              {/* No platform takes one with a story. */}
-              {!story && !isOff(m) && (
+              {/* No platform takes one with a story. Where nobody can type, an empty one says nothing. */}
+              {!story && !isOff(m) && !(readOnly && !m.alt?.trim()) && (
                 <label className={m.alt?.trim() ? 'malt' : 'malt malt-miss'}>
                   <span className="sr">Alt text for {m.name}</span>
                   <input
