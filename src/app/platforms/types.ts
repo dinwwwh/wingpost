@@ -544,7 +544,7 @@ export interface Platform {
   /** Characters per comment or reply, when lower than `limit`. */
   commentLimit?: number
   firstComment: boolean
-  /** The first comment is sent along with the post, so none can follow once that is out. */
+  /** The first comment is sent along with the post: once that is out, only `comment` can send one. */
   commentsWithPost?: boolean
   media: Media
   /** What the photos and videos of a story may be, where stories can be posted (instead of `media`). */
@@ -644,6 +644,11 @@ export interface Platform {
    * (when `firstComment`). Skips the ones in `progress.done`.
    */
   publish(ctx: PlatformCtx, parts: PublishPart[], progress: Progress): Promise<PublishResult>
+  /**
+   * Puts a comment under the post `id` that is out, where `publish` sends one only along with the
+   * post (`commentsWithPost`), and gives its id. The same `key`: the same comment, tried again.
+   */
+  comment?(ctx: PlatformCtx, on: { id: string; text: string; key: string }): Promise<string>
   /**
    * Takes down item `i` of a published post: its remote id `id`, the post's `first` (item 0),
    * and when it went out (`at`). Called last item first. Must treat an item already gone as

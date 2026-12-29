@@ -15,6 +15,7 @@ import {
   mcpClient,
   mp4,
   signIn,
+  until,
   upload,
   uploadPng,
   waitForPost,
@@ -33,6 +34,10 @@ beforeAll(async () => {
   await connectThreads(c)
   await connectYouTube(c)
   await connectZernio(c)
+  await connectZernio(c, 'zernio-linkedin')
+  await c.ok('channels.add', { platform: 'webhook' })
+  const keys = { name: 'My site', url: 'https://n8n.example/webhook/1' }
+  await c.ok('channels.saveKeys', { id: 'webhook', keys })
   await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
   await c.ok('settings.finishSetup')
 })
@@ -93,6 +98,33 @@ describe('a comment under a post that is out', () => {
     expect(up.find((x) => x.method === 'DELETE' && x.path.startsWith('/2/tweets/'))).toHaveLength(3)
   })
 
+  test('pressed twice, it is sent once, and other posts stay as they are', async () => {
+    const other = await publish({ channels: ['mastodon'], text: 'Something else' })
+    const p = await publish({ channels: ['mastodon'], text: 'New hours' })
+    const send = () =>
+      c.call('posts.comment', { id: p.id, channels: ['mastodon'], text: 'From Monday' })
+    const both = await Promise.all([send(), send()])
+    expect(both.filter((r) => r.status === 200)).toHaveLength(1)
+    expect(made('social.example')).toEqual(['/api/v1/statuses'])
+    expect((await c.ok('posts.get', { id: other.id })).firstComment).toBeNull()
+  })
+
+  test('a channel that is signed out says so in Settings too', async () => {
+    const p = await publish({ channels: ['mastodon'], text: 'New menu' })
+    up.fail['/api/v1/statuses'] = {
+      method: 'POST',
+      status: 401,
+      body: { error: 'Revoked' },
+      times: 1,
+    }
+    const args = { id: p.id, channels: ['mastodon'], text: 'Come and see' }
+    expect((await c.ok('posts.comment', args)).failed).toHaveLength(1)
+    const { channels } = await c.ok('state')
+    expect(channels.find((x: any) => x.id === 'mastodon').status).toBe('expired')
+    await c.ok('channels.test', { id: 'mastodon' })
+    expect((await c.ok('posts.comment', args)).failed).toEqual([])
+  })
+
   test('goes under a video on YouTube', async () => {
     const video = await upload(c, mp4(3), 'clip.mp4')
     const p = await publish({
@@ -149,15 +181,36 @@ describe('a comment under a post that is out', () => {
     expect(errors).toEqual([])
   })
 
+  test('goes under a post sent through Zernio, and is deleted with it', async () => {
+    const channels = ['zernio-x', 'zernio-linkedin']
+    const p = await publish({ channels, text: 'Hiring' })
+    const args = { id: p.id, channels, text: 'Write to jobs@cafe.com' }
+    // One answer is lost: sent again, it is the same comment to Zernio.
+    up.fail['/v2/comments'] = { method: 'POST', status: 500, body: {}, times: 1 }
+    expect((await c.ok('posts.comment', args)).failed).toHaveLength(1)
+    expect((await c.ok('posts.comment', args)).failed).toEqual([])
+    const sent = up.find((x) => x.method === 'POST' && x.path === '/v2/comments')
+    expect(sent).toHaveLength(3)
+    expect(new Set(sent.map((x) => x.headers['idempotency-key'])).size).toBe(2)
+    expect(sent[0].body.text).toBe('Write to jobs@cafe.com')
+    expect((await c.ok('posts.get', { id: p.id })).firstComment).toBe('Write to jobs@cafe.com')
+    up.clear()
+    await c.ok('posts.remove', { id: p.id })
+    const deleted = (path: string) =>
+      up.find((x) => x.host === 'api.zernio.com' && x.path.includes(path) && x.method !== 'GET')
+    await until(async () => deleted('/platform-deletions').length === 2)
+    expect(deleted('/comments/')).toHaveLength(2)
+  })
+
   test('says why where it cannot go', async () => {
-    const p = await publish({ channels: ['telegram', 'zernio-x', 'bluesky'], text: 'Closed' })
+    const p = await publish({ channels: ['telegram', 'webhook', 'bluesky'], text: 'Closed' })
     const { failed } = await c.ok('posts.comment', {
       id: p.id,
-      channels: ['zernio-x', 'bluesky'],
+      channels: ['webhook', 'bluesky'],
       text: 'Until Monday',
     })
     expect(failed).toMatchObject([
-      { channel: 'zernio-x', error: 'X via Zernio takes no comment once a post is out.' },
+      { channel: 'webhook', error: 'Webhook takes no comment once a post is out.' },
     ])
     const q = await publish({ channels: ['bluesky'], text: 'Closed' })
     // Deleted in the app of the platform.

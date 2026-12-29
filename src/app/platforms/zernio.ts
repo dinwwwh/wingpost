@@ -396,6 +396,14 @@ function through(
     return new ApiError(msg, 503)
   }
 
+  const removeComment = (ctx: PlatformCtx, id: string): Promise<void> =>
+    call(ctx, `Zernio ${name} delete`, 'DELETE', `/comments/${encodeURIComponent(id)}`).catch(
+      (e) => {
+        // Deleted there already.
+        if (!(e instanceof ApiError && e.status === 404)) throw e
+      },
+    )
+
   return {
     ...native,
     id: idOf(net),
@@ -772,9 +780,9 @@ function through(
       ? { remove: undefined, noRemove: opts.noRemove }
       : {
           noRemove: undefined,
-          async remove(ctx, { id, i }) {
-            // A thread and its comment go with the post.
-            if (i) return
+          async remove(ctx, { id, i, first }) {
+            // A thread and its comment go with the post; a comment made later has its own id.
+            if (i) return id === `${first}#${i}` ? undefined : removeComment(ctx, id)
             const post: ZPost = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${id}`)
             const l = leg(post)
             if (!l || l.removedFromPlatformAt || l.status === 'cancelled') return
@@ -870,13 +878,13 @@ function through(
       return { id: r.id }
     },
 
-    removeReply: (ctx, id) =>
-      call(ctx, `Zernio ${name} delete`, 'DELETE', `/comments/${encodeURIComponent(id)}`).catch(
-        (e) => {
-          // Deleted there already.
-          if (!(e instanceof ApiError && e.status === 404)) throw e
-        },
-      ),
+    async comment(ctx, { id, text, key }) {
+      const { accountId } = tokenOf(ctx)
+      const body = { accountId, postId: id, text }
+      return (await call(ctx, `Zernio ${name} comment`, 'POST', '/comments', { key, body })).id
+    },
+
+    removeReply: removeComment,
 
     // Threads lets no app like a reply.
     like:
