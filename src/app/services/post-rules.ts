@@ -36,13 +36,17 @@ export const MAX_FILES = 100
  * Text as written, each letter with its accents as one character: text copied from a Mac's file name
  * or a PDF may hold them apart, and a #tag written so is another tag. An agent on Windows ends lines
  * with two characters, which would count twice, and Word, PowerPoint and InDesign have signs of their
- * own for a new line. Signs nobody sees are left out: X and some servers refuse a post with one.
+ * own for a new line. Signs nobody sees are left out: X and some servers refuse a post with one, and
+ * a handle copied from bsky.app has two around it, with which it is no mention.
  */
 export const words = z
   .string()
   .normalize('NFC')
   .overwrite((s) =>
-    s.replace(/\r\n?|[\v\u2028\u2029]/g, '\n').replace(/[^\P{Cc}\n\t]|[\uFEFF\uFFFE\uFFFF]/gu, ''),
+    s
+      .replace(/\r\n?|[\v\u2028\u2029]/g, '\n')
+      .replace(/[^\P{Cc}\n\t]|[\uFEFF\uFFFE\uFFFF]/gu, '')
+      .replace(/\u202A(@[\w.-]+)\u202C/g, '$1'),
   )
 
 /** "The reply is 3 characters too long": every length check says by how much. */
@@ -55,9 +59,13 @@ const usernames = (max: number, what: string) =>
     .array(
       z
         .string()
-        .trim()
-        .toLowerCase()
-        .transform((name) => name.replace(/^@/, ''))
+        .transform((name) =>
+          name
+            .replace(/\p{Cf}/gu, '')
+            .trim()
+            .toLowerCase()
+            .replace(/^@/, ''),
+        )
         .refine((name) => /^[a-z0-9._]{1,30}$/.test(name), {
           error: (x) => `“${String(x.input)}” is not an Instagram username.`,
         }),

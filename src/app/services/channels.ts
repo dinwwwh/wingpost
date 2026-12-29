@@ -1013,7 +1013,8 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     const before = changes.length
     let plainChanged = false
     for (const f of fields) {
-      const v = input[f.key]?.trim()
+      // Copied text may have signs nobody sees around it: bsky.app puts some around a handle.
+      const v = input[f.key]?.replace(/[\p{Cf}\p{Cc}]/gu, '').trim()
       if (v === undefined || (f.secret && v === '') || (next[f.key] ?? '') === v) continue
       next[f.key] = v
       changes.push(v ? f.label : `${f.label} (cleared)`)

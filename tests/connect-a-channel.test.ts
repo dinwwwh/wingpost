@@ -87,6 +87,27 @@ describe('connecting a channel', () => {
       account: { name: 'Me on Bluesky', handle: '@me.bsky.social' },
     })
     expect(good.channel.status).toBe('ok')
+    // Copied from bsky.app (with signs nobody sees around it), as a link, or only the name.
+    for (const handle of [
+      '\u202a@me.bsky.social\u202c',
+      'https://bsky.app/profile/me.bsky.social',
+      'me',
+    ]) {
+      up.clear()
+      await c.ok('channels.saveKeys', {
+        id: 'bluesky',
+        keys: { handle, appPassword: `\u200b${BSKY_SECRET}\n` },
+      })
+      expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+      expect(up.find((x) => x.path.endsWith('createSession')).map((x) => x.body)).toEqual([
+        { identifier: 'me.bsky.social', password: BSKY_SECRET },
+      ])
+    }
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'me.bsky.social', appPassword: BSKY_SECRET },
+    })
+    await c.ok('channels.test', { id: 'bluesky' })
   })
 
   test('Bluesky on another server, a main password, and a suspended account are handled', async () => {

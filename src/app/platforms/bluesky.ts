@@ -62,11 +62,13 @@ function limitWait(res: Response) {
 }
 
 async function login(ctx: PlatformCtx): Promise<Session> {
-  const identifier = (ctx.keys.handle ?? '').replace(/^@/, '').trim()
+  const typed = (ctx.keys.handle ?? '').trim().replace(/^@|^(https:\/\/)?bsky\.app\/profile\//, '')
   const password = (ctx.keys.appPassword ?? '').trim()
-  if (!identifier || !password) throw new SetupError('Add your Bluesky handle and app password')
+  if (!typed || !password) throw new SetupError('Add your Bluesky handle and app password')
   const pdsHint = origin(ctx.keys.pds?.trim() || DEFAULT_PDS)
   if (!pdsHint) throw new SetupError('The Bluesky server should look like https://bsky.social')
+  // As Bluesky's own app: "ann" is ann.bsky.social. An email address will do too.
+  const identifier = /[.@]/.test(typed) ? typed : `${typed}.${new URL(pdsHint).hostname}`
   const res = await ctx.fetch(`${pdsHint}/xrpc/com.atproto.server.createSession`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
