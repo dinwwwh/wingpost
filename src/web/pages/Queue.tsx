@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { labelsIn, MAX_LABEL, MAX_LABELS, sameLabel } from '../../app/labels'
+import { withoutMarkdown } from '../../app/markdown'
 import { tidyThread } from '../../app/platforms/count'
 import {
   changeSlots,
@@ -253,6 +254,14 @@ export function Queue() {
     })
   return (
     <div className="queue">
+      <p className="print-only">
+        {PST[filter]} posts,{' '}
+        {showLabel ??
+          (showChannels
+            ? names(state.channels.filter((c) => showChannels.includes(c.id)))
+            : 'all channels')}
+        {find && `, with “${find}”`}. Times are in {tzLabel(tz)}.
+      </p>
       <div className="qtool">
         <Seg
           value={filter}
@@ -471,6 +480,7 @@ export function Queue() {
                     {date && <span className="qr-time">{clock(p.at.time)}</span>}
                     <span className="qr-body">
                       <span className="qr-text">{postText(p)}</span>
+                      <WholePost p={p} />
                       <span className="qr-meta">
                         {p.channels.length > 0 && (
                           <span className="chs">
@@ -540,6 +550,12 @@ export function Queue() {
           <OpenTimes date={date} times={open.data?.[date]} all={new Set(free).size} />
         </section>
       ))}
+      {/* Once all of them are listed. */}
+      {counts && !!q.data?.length && q.data.length >= counts[filter] && (
+        <button type="button" className="ghost" onClick={() => window.print()}>
+          Print or save as PDF
+        </button>
+      )}
       {counts && q.data && q.data.length < counts[filter] && (
         <div className="qmore">
           <button
@@ -562,6 +578,19 @@ export function Queue() {
       )}
     </div>
   )
+}
+
+/** On paper: what the row leaves out, for someone who reads the plan without Wingpost. */
+function WholePost({ p }: { p: Post }) {
+  const { state } = useApp()
+  const own = Object.entries(p.overrides).filter(([, text]) => text && text !== p.text)
+  const more = [
+    ...p.thread.map((text, i) => `${i + 2}. ${text}`),
+    ...own.map(([id, text]) => `${names(state.channels.filter((c) => c.id === id))}: ${text}`),
+    p.firstComment && `First comment: ${p.firstComment}`,
+  ].filter(Boolean)
+  if (!more.length) return null
+  return <span className="print-only qr-whole">{withoutMarkdown(more.join('\n\n'))}</span>
 }
 
 /** The posts of a thread. One may have files only. */

@@ -3675,8 +3675,30 @@ input[type='search'],
     display: none;
   }
   .an-sec,
-  .trow {
+  .trow,
+  .qline {
     break-inside: avoid;
+  }
+  .qg-head {
+    break-after: avoid;
+  }
+  /* The plan: the days with posts, and all the words of each. */
+  .queue > :not(.print-only, .qg),
+  .qopen,
+  .qg.bare,
+  .qline .icon,
+  .qr-go {
+    display: none;
+  }
+  .queue > .print-only {
+    margin-bottom: 24px;
+  }
+  .qrow {
+    align-items: flex-start;
+  }
+  .qr-text,
+  .qr-whole {
+    white-space: pre-line;
   }
 }
 /* On a device set to dark: the same paper and ink the other way round. */
