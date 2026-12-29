@@ -61,6 +61,7 @@ export const webhook: Platform = {
   oauth: false,
   threads: false,
   firstComment: true,
+  commentsWithPost: true,
   media: { maxImages: 20, mixed: true },
   noRemove: 'Your own flow posted it, so delete it there.',
 

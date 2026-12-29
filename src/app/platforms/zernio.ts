@@ -408,6 +408,7 @@ function through(
       { key: 'apiKey', label: 'Zernio API key', placeholder: 'sk_...', secret: true, app: true },
     ],
     appOf: 'Zernio',
+    commentsWithPost: true,
     addAnother: `connect another ${name} account in Zernio first`,
     permissions: [
       {

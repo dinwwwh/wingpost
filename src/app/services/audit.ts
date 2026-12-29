@@ -86,6 +86,7 @@ export function auditPost(
     'post.seen': `Marked ${what} as published`,
     'post.published': `Published ${what}`,
     'post.reword': `Changed the text of the published post ${what}`,
+    'post.comment': `Added a comment under ${what}`,
     'post.failed': `Could not publish ${what}`,
   }
   inst.audit.add(

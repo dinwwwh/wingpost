@@ -77,6 +77,7 @@ import {
   writeUnsent,
 } from '../unsent'
 import { droppedIn, useUploads } from '../uploads'
+import { Comment, commentable } from './Comment'
 import { Formats } from './Formats'
 import { SentLabels } from './Labels'
 import { type Naming, naming, People } from './People'
@@ -350,6 +351,7 @@ function Editor({
   // A failed save's reason, shown until the post or its time is changed.
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
   /** New text for a published post, by channel id, while it is being changed. */
+  const [commenting, setCommenting] = React.useState(false)
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
   const undo = useUndo()
@@ -972,6 +974,15 @@ function Editor({
               setBusy={setBusy}
               onDone={onClose}
               onCancel={() => setNewWords(null)}
+            />
+          )}
+          {commenting && (
+            <Comment
+              post={post!}
+              busy={busy}
+              setBusy={setBusy}
+              onDone={onClose}
+              onCancel={() => setCommenting(false)}
             />
           )}
           {/* Out, or being taken down: where is said above. */}
@@ -1691,7 +1702,16 @@ function Editor({
             <Icon n="trash" /> Delete
           </ConfirmButton>
         )}
-        {post && canWrite && !newWords && canReword(post, state.channels) && (
+        {post &&
+          canWrite &&
+          !commenting &&
+          !newWords &&
+          !!commentable(post, state.channels).length && (
+            <button type="button" className="ghost" onClick={() => setCommenting(true)}>
+              <Icon n="inbox" /> Add a comment
+            </button>
+          )}
+        {post && canWrite && !commenting && !newWords && canReword(post, state.channels) && (
           <button type="button" className="ghost" onClick={() => setNewWords({})}>
             <Icon n="edit" /> Edit text
           </button>

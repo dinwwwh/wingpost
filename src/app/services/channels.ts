@@ -510,6 +510,9 @@ const HAS = [
   'newPosts',
 ] as const
 
+/** A comment can still go under a post that is out without one. */
+export const lateComment = (p: Platform) => p.firstComment && !p.byHand && !p.commentsWithPost
+
 /** What every screen needs about a channel. */
 function summary(
   inst: Instance,
@@ -540,6 +543,7 @@ function summary(
     byHand: !!p.byHand,
     threads: p.threads,
     firstComment: p.firstComment,
+    lateComment: lateComment(p),
     /** Who can reply can be limited to these, or null: it cannot. */
     replyFrom: p.replyFrom ?? null,
     linkCost: p.linkCost ?? null,

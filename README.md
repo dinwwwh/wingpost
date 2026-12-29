@@ -136,6 +136,7 @@ Press one to read more.
 
 - Photos, videos and GIFs people reply with show in your Inbox, and each reply has a link to it. (On X only the link, on Instagram neither.)
 - Answer with words, and with a photo or a GIF where the channel takes one.
+- A post does well? Add a comment of yours under it, such as a link, on all its channels at once.
 - Like a comment, or delete a reply you sent by mistake: on the platform too.
 - Replies you write often are one click away.
 - On Telegram, comments come from the channel’s discussion group, once the bot is an admin there too. In a group, answers to your posts come by themselves.

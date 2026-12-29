@@ -8,7 +8,7 @@ import { toast } from '../ui'
 const waits = (post: Post, id: string) => forYou(post).some((t) => t.channelId === id)
 
 /** The channels a post is out on, or waits to be posted by hand. */
-const outOn = (post: Post, channels: State['channels']) =>
+export const outOn = (post: Post, channels: State['channels']) =>
   channels.filter((c) =>
     post.targets.some(
       (t) => t.channelId === c.id && t.status === 'published' && (t.remoteId || waits(post, c.id)),

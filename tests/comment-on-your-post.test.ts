@@ -1,0 +1,185 @@
+// A comment of your own under a post that is out already.
+import { beforeAll, describe, expect, test } from 'bun:test'
+
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  connectInstagram,
+  connectLinkedIn,
+  connectMastodon,
+  connectTelegram,
+  connectThreads,
+  connectYouTube,
+  connectZernio,
+  mcpClient,
+  mp4,
+  signIn,
+  upload,
+  uploadPng,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+beforeAll(async () => {
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await connectInstagram(c)
+  await connectLinkedIn(c)
+  await connectMastodon(c)
+  await connectTelegram(c)
+  await connectThreads(c)
+  await connectYouTube(c)
+  await connectZernio(c)
+  await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  await c.ok('settings.finishSetup')
+})
+const publish = async (post: object) => {
+  const { id } = await c.ok('posts.save', { action: 'now', ...post })
+  const p = await waitForPost(c, id, 'published')
+  up.clear()
+  return p
+}
+/** The calls that make something, without their looks around. */
+const made = () => up.find((x) => x.method !== 'GET').map((x) => x.path)
+
+describe('a comment under a post that is out', () => {
+  const everywhere = ['x', 'facebook', 'instagram', 'threads', 'linkedin', 'bluesky', 'mastodon']
+
+  test('goes under it on each channel, and nothing else is sent again', async () => {
+    const image = await uploadPng(c)
+    const p = await publish({
+      channels: everywhere,
+      text: 'Fresh bread',
+      thread: ['Every day'],
+      media: [{ id: image.id }],
+    })
+    const text = 'Order: https://cafe.com/order'
+    expect(await c.ok('posts.comment', { id: p.id, channels: everywhere, text })).toEqual({
+      failed: [],
+    })
+    // The words of the post are in none of the calls.
+    const sent = up
+      .find((x) => x.method !== 'GET' && !x.body?.scrape)
+      .map((x) => JSON.stringify(x.body ?? ''))
+    expect(sent.filter((x) => /Fresh bread|Every day/.test(x))).toEqual([])
+    expect(sent.filter((x) => x.includes('cafe.com/order'))).toHaveLength(everywhere.length)
+    const [tweet] = up.find((x) => x.path === '/2/tweets')
+    const now = await c.ok('posts.get', { id: p.id })
+    expect(now.firstComment).toBe(text)
+    expect(now.status).toBe('published')
+    expect(+now.publishedAt).toBe(+p.publishedAt)
+    // Under the last post of the thread there.
+    expect(tweet.body.text).toBe(text)
+    expect(tweet.body.reply.in_reply_to_tweet_id).not.toBe(
+      p.targets.find((t: any) => t.channelId === 'x').remoteId,
+    )
+    const [log] = await c.ok('audit.list', { action: 'post.comment' })
+    expect(log.summary).toBe(
+      'Added a comment under “Fresh bread” on X, Facebook, Instagram, Threads, LinkedIn, Bluesky, and Mastodon. It says “Order: https://cafe.com/order”',
+    )
+    // One is enough: the Inbox is for the rest.
+    expect(await c.err('posts.comment', { id: p.id, channels: ['x'], text: 'More' })).toBe(
+      '409 This post has a first comment already.',
+    )
+
+    // Deleted with the post.
+    up.clear()
+    await c.ok('posts.remove', { id: p.id })
+    await Bun.sleep(1000)
+    expect(up.find((x) => x.method === 'DELETE' && x.path.startsWith('/2/tweets/'))).toHaveLength(3)
+  })
+
+  test('goes under a video on YouTube', async () => {
+    const video = await upload(c, mp4(3), 'clip.mp4')
+    const p = await publish({
+      channels: ['youtube'],
+      text: 'How we bake',
+      media: [{ id: video.id }],
+    })
+    await c.ok('posts.comment', { id: p.id, channels: ['youtube'], text: 'The recipe' })
+    expect(made()).toEqual(['/youtube/v3/commentThreads'])
+  })
+
+  test('failed on one channel, it is sent there again and nowhere else', async () => {
+    const p = await publish({ channels: ['x', 'bluesky'], text: 'Open on Sunday' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Comments')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await dialog.getByRole('button', { name: 'Add a comment' }).waitFor()
+    await shot(page, 'comment-phone')
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await dialog.getByRole('button', { name: 'Add a comment' }).click()
+    const box = dialog.getByRole('group', { name: 'Add a comment' })
+    await box.getByLabel('Comment on X and Bluesky').fill('Book: https://cafe.com')
+    await see(box, 'X charges $0.20')
+    await shot(page, 'comment')
+    up.fail['com.atproto.repo.createRecord'] = {
+      method: 'POST',
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'Not now' },
+      times: 1,
+    }
+    await box.getByRole('button', { name: 'Send' }).click()
+    await see(box.getByRole('alert'), 'Bluesky: ')
+    await see(box.getByRole('alert'), 'Not now')
+    await shot(page, 'comment-failed')
+    expect(up.find((x) => x.path === '/2/tweets')).toHaveLength(1)
+    await box.getByRole('button', { name: 'Send' }).click()
+    await see(page.locator('.toast'), 'Comment added')
+    expect(up.find((x) => x.path === '/2/tweets')).toHaveLength(1)
+    // A post that has one: the button is gone.
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(dialog, 'Book: https://cafe.com')
+    expect(await dialog.getByRole('button', { name: 'Add a comment' }).count()).toBe(0)
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('says why where it cannot go', async () => {
+    const p = await publish({ channels: ['telegram', 'zernio-x', 'bluesky'], text: 'Closed' })
+    const { failed } = await c.ok('posts.comment', {
+      id: p.id,
+      channels: ['zernio-x', 'bluesky'],
+      text: 'Until Monday',
+    })
+    expect(failed).toMatchObject([
+      { channel: 'zernio-x', error: 'X via Zernio takes no comment once a post is out.' },
+    ])
+    const q = await publish({ channels: ['bluesky'], text: 'Closed' })
+    const say = (text: string, channels = ['bluesky']) =>
+      c.err('posts.comment', { id: q.id, channels, text })
+    expect(await say('a'.repeat(301))).toBe(
+      '400 The first comment is 1 character too long for Bluesky.',
+    )
+    expect(await say('Hi', ['telegram'])).toContain('Telegram takes no first comment')
+    const draft = await c.ok('posts.save', { channels: ['x'], text: 'Later', action: 'draft' })
+    expect(await c.err('posts.comment', { id: draft.id, channels: ['x'], text: 'Hi' })).toBe(
+      '409 Only a published post can get a comment here.',
+    )
+  })
+
+  test('is not for someone with Draft access', async () => {
+    const p = await publish({ channels: ['bluesky'], text: 'Holidays' })
+    const helper = await signIn(s, 'draft', 'Helper')
+    const args = { id: p.id, channels: ['bluesky'], text: 'Hi' }
+    expect(await helper.err('posts.comment', args)).toStartWith('403')
+    expect(made()).toEqual([])
+  })
+
+  test('an AI app can add it too', async () => {
+    const p = await publish({ channels: ['mastodon'], text: 'A good week' })
+    const { token } = await c.ok('tokens.create', { name: 'Agent', scope: 'write' })
+    const call = mcpClient(s.base, token)
+    const args = { id: p.id, channels: ['mastodon'], text: 'Thank you all' }
+    const r = await call('tools/call', { name: 'comment_on_post', arguments: args })
+    expect(JSON.parse(r.body.result.content[0].text)).toMatchObject({
+      first_comment: 'Thank you all',
+    })
+    expect(made()).toEqual(['/api/v1/statuses'])
+  })
+})

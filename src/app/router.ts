@@ -25,6 +25,7 @@ import { snip } from './services/audit'
 import * as byHand from './services/by-hand'
 import * as calendarLink from './services/calendar-link'
 import * as channels from './services/channels'
+import { comment, commentInput } from './services/comment'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
 import * as groups from './services/groups'
@@ -578,6 +579,9 @@ const appRouter = {
       .handler(({ input, context }) =>
         byHand.skip(context.inst, context.actor, input.id, input.channel),
       ),
+    comment: write
+      .input(commentInput)
+      .handler(({ input, context }) => comment(context.inst, context.actor, input)),
     reword: write
       .input(rewordInput)
       .handler(({ input, context }) => reword(context.inst, context.actor, input)),
