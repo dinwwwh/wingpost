@@ -55,7 +55,7 @@ describe('words with formatting', () => {
     ])
     // What is not meant as a mark shows as it was typed.
     expect(discord()).toEqual([
-      '**News**\n**Open** _late_: [see the menu](https://files.example/a_b) 2\\*3\\*4',
+      '**News**\n**Open** *late*: [see the menu](https://files.example/a_b) 2\\*3\\*4',
     ])
     const plain = 'News\nOpen late: see the menu https://files.example/a_b 2*3*4'
     expect(up.find((x) => x.path === '/2/tweets').map((x) => x.body.text)).toEqual([plain])

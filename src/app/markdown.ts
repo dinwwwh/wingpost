@@ -81,7 +81,8 @@ export function styled(text: string): { text: string; styles: Style[] } {
       style.length = out.length - style.at
     } else out += c
   }
-  return { text: out, styles }
+  // Marks that cross may leave one with nothing in it.
+  return { text: out, styles: styles.filter((x) => x.length) }
 }
 
 /** As Discord reads it: `escape` keeps every other mark as it was typed. */
@@ -89,6 +90,6 @@ export function forDiscord(text: string, escape: (text: string) => string) {
   const { text: marked, links } = read(text)
   let n = 0
   return escape(marked).replace(MARK, (c) =>
-    c === L ? '[' : c === L_ ? `](${links[n++]})` : c === I || c === I_ ? '_' : '**',
+    c === L ? '[' : c === L_ ? `](${links[n++]})` : c === I || c === I_ ? '*' : '**',
   )
 }
