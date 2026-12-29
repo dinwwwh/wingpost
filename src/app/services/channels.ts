@@ -1154,15 +1154,15 @@ export const fromOther = (
 
 /**
  * The platform answered (even with an error), or the request never left: either way nothing went
- * out unseen. A 500 ("unexpected error") and a gateway's 502 or 504 are no answer: the platform
- * may have made the post all the same.
+ * out unseen. A 500 ("unexpected error") and a gateway's 502 or 504 (at Cloudflare 520 or 524) are
+ * no answer: the platform may have made the post all the same.
  */
 export function answered(e: unknown): boolean {
   if ((e as { unclear?: boolean })?.unclear) return false
   return (
     e instanceof Unreached ||
     (e as { sentNothing?: boolean })?.sentNothing === true ||
-    (e instanceof ApiError && ![500, 502, 504].includes(e.status)) ||
+    (e instanceof ApiError && ![500, 502, 504, 520, 524].includes(e.status)) ||
     // A setup problem or a refused sign-in is an answer too: nothing was posted.
     e instanceof SetupError
   )

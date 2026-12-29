@@ -2046,21 +2046,25 @@ describe('publishing a post', () => {
 
   test('a gateway error in front of Discord is not sent again on a guess: Discord may have posted it', async () => {
     await connectDiscord(c)
-    up.fail['discord.com/api/webhooks/111/dc-secret'] = {
-      status: 504,
-      body: '<html><head><title>504 Gateway Time-out</title></head></html>',
-      method: 'POST',
-      times: 1,
-    }
-    up.clear()
-    try {
-      const p = await c.ok('posts.save', { channels: ['discord'], text: 'Once', action: 'now' })
-      const done = await waitForPost(c, p.id, 'failed')
-      expect(done.targets[0].error).toContain('Not sure Discord got the post')
-      await Bun.sleep(500) // time for any try
-      expect(up.find((x) => x.host === 'discord.com' && x.method === 'POST')).toHaveLength(1)
-    } finally {
-      delete up.fail['discord.com/api/webhooks/111/dc-secret']
+    // 520 and 524 are Cloudflare's own: the server behind it broke off, or took too long to answer.
+    for (const status of [504, 520, 524]) {
+      up.fail['discord.com/api/webhooks/111/dc-secret'] = {
+        status,
+        body: `<html><head><title>${status} Gateway Time-out</title></head></html>`,
+        method: 'POST',
+        times: 1,
+      }
+      up.clear()
+      try {
+        const text = `Once at ${status}`
+        const p = await c.ok('posts.save', { channels: ['discord'], text, action: 'now' })
+        const done = await waitForPost(c, p.id, 'failed')
+        expect(done.targets[0].error).toContain('Not sure Discord got the post')
+        await Bun.sleep(500) // time for any try
+        expect(up.find((x) => x.host === 'discord.com' && x.method === 'POST')).toHaveLength(1)
+      } finally {
+        delete up.fail['discord.com/api/webhooks/111/dc-secret']
+      }
     }
   })
 
