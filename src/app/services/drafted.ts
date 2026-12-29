@@ -42,8 +42,8 @@ export function drafted(
 }
 
 /** The same for someone signed in with Draft access, who cannot send it: you do. */
-export function draftedBy(inst: Instance, by: Actor, ids: string[]) {
-  if (by.kind === 'session' && by.scope === 'draft') drafted(inst, by.name, 'post', ids, by.id)
+export function draftedBy(inst: Instance, by: Actor, kind: 'post' | 'reply', ids: string[]) {
+  if (by.kind === 'session' && by.scope === 'draft') drafted(inst, by.name, kind, ids, by.id)
 }
 
 async function tell(inst: Instance, name: string, { session, post, reply }: Written) {

@@ -491,7 +491,7 @@ const appRouter = {
     save: draft.input(rules.saveInput).handler(async ({ input, context }) => {
       if (input.id) await posts.findLost(context.inst, input.id)
       const p = posts.save(context.inst, context.actor, input)
-      if (!input.id) draftedBy(context.inst, context.actor, [p.id])
+      if (!input.id) draftedBy(context.inst, context.actor, 'post', [p.id])
       return {
         ...p,
         // As it is now: another device may have paused the queue since this page last looked.
@@ -764,6 +764,14 @@ const appRouter = {
       .handler(({ input: { key, text, seen, photo }, context }) =>
         inbox.reply(context.inst, context.actor, key, text, seen, photo),
       ),
+    /** Keeps a reply for someone with Write access to send. */
+    suggest: draft
+      .input(z.object({ key: z.string(), text: rules.words.max(10000), seen: z.string() }))
+      .handler(({ input: { key, text, seen }, context }) => {
+        const t = inbox.suggest(context.inst, context.actor, key, text, seen)
+        draftedBy(context.inst, context.actor, 'reply', [key])
+        return t
+      }),
     like: write
       .input(z.object({ id: z.string(), on: z.boolean() }))
       .handler(({ input, context }) => inbox.like(context.inst, context.actor, input.id, input.on)),

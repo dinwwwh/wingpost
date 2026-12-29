@@ -44,7 +44,7 @@ export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof d
     deleted: `Put back ${what}`,
   }
   inst.audit.add(actor, 'post.drafts', did[input.of])
-  if (input.of !== 'deleted') draftedBy(inst, actor, ids)
+  if (input.of !== 'deleted') draftedBy(inst, actor, 'post', ids)
   return { added }
 }
 

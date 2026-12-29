@@ -468,6 +468,57 @@ describe('the Inbox page', () => {
     }
   })
 
+  test('someone with Draft access writes a reply, which waits for you to send', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    up.state.xMentions = [
+      {
+        id: '6100',
+        text: 'Is the bakery open today?',
+        author_id: '7',
+        conversation_id: '6100',
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    const open = async (scope: 'draft' | 'write', name: string) => {
+      const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+      await login(page, scope, name)
+      await page.goto(s.base + 'inbox')
+      await page.locator('.th', { hasText: 'bakery open' }).click()
+      return page
+    }
+    const theirs = await open('draft', 'Lan')
+    const box = theirs.getByRole('textbox', { name: 'Reply' })
+    await box.fill('Yes, until 5')
+    // Sending is not theirs to do.
+    await gone(theirs.getByRole('button', { name: 'Send and done' }))
+    await theirs.getByRole('button', { name: 'Save reply' }).click()
+    await see(theirs.locator('.toast'), 'Saved for someone with Write access to send')
+    await see(theirs.locator('.sug'), 'Yes, until 5')
+    expect(await box.inputValue()).toBe('')
+    await theirs.getByRole('button', { name: 'Change it' }).click()
+    await box.fill('Yes, until 6!')
+    await box.press('Enter')
+    await see(theirs.locator('.sug'), 'Yes, until 6!')
+    await shot(theirs, '08h-inbox-reply-saved')
+
+    const yours = await open('write', 'Desk')
+    await see(yours.locator('.sug'), 'Lan wrote a reply')
+    await yours.getByRole('button', { name: 'Send this reply' }).click()
+    await see(yours.locator('.ib-pane .bubble'), 'Yes, until 6!')
+    // Answered: nothing is left for them to write to.
+    await theirs.reload()
+    await theirs.locator('.th', { hasText: 'until 6!' }).click()
+    await see(theirs.locator('.ib-pane .bubble'), 'Yes, until 6!')
+    await gone(box)
+    await theirs.close()
+    await yours.close()
+    up.state.xMentions = []
+    expect(errors).toEqual([])
+  })
+
   test('a reply an AI agent wrote waits in the Inbox, for you to look over and send', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
