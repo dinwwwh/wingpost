@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `ping` integer DEFAULT false NOT NULL;

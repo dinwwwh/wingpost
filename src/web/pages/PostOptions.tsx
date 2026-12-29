@@ -42,6 +42,8 @@ export function optionsOf(
   seen: boolean,
   /** Channels that would show a preview of a link in it. */
   linked: Channel[],
+  /** Channels where @everyone in it can notify people. */
+  loud: Channel[],
 ): Option[] {
   const { story } = o
   const got = (c: Channel) =>
@@ -191,6 +193,13 @@ export function optionsOf(
       name: 'Send silently',
       can: !story && channels.some((c) => c.silent),
       fresh: true,
+    },
+    {
+      id: 'ping',
+      name: 'Notify the server',
+      can: !story && loud.length > 0,
+      fresh: true,
+      see: loud,
     },
     {
       id: 'noCard',
@@ -657,6 +666,13 @@ export function PostOptions({
           </p>
         )
       }
+      case 'ping':
+        return (
+          <p className="muted small">
+            On Discord, @everyone notifies all members of the server, and @here those who are
+            online.
+          </p>
+        )
       case 'noCard': {
         const shows = channels.filter((c) => !c.noCard && CARDS.includes(c.look))
         return (

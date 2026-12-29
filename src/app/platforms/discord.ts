@@ -111,6 +111,13 @@ async function onMessage(
 const SUPPRESS_NOTIFICATIONS = 1 << 12
 /** Its links show no preview. */
 const SUPPRESS_EMBEDS = 1 << 2
+/**
+ * Whom a message notifies: the people and roles in it, which are pasted by their id (<@123>, <@&123>).
+ * The whole server only when asked for, as the text may be written for every channel.
+ */
+const pings = (all?: boolean) => ({
+  parse: ['users', 'roles', ...(all ? ['everyone'] : [])],
+})
 
 /** What a message says. With a warning: its words, then the text covered until someone clicks it. */
 const wordsOf = (text: string, warning?: string) =>
@@ -168,6 +175,7 @@ export const discord: Platform = {
   sensitive: true,
   silent: true,
   noCard: true,
+  ping: true,
   firstComment: false,
   // Webhooks take up to 10 files of any kind, each up to 20 MiB (since 2026), and 25 MiB in one message.
   media: {
@@ -218,9 +226,7 @@ export const discord: Platform = {
               answers: part.poll.options.map((text) => ({ poll_media: { text } })),
               duration: part.poll.days * 24,
             },
-            // Only people named one by one get a ping: never the whole server (@everyone, @here)
-            // or a role, from text written for every channel.
-            allowed_mentions: { parse: ['users'] },
+            allowed_mentions: pings(part.ping),
             flags:
               (part.silent ? SUPPRESS_NOTIFICATIONS : 0) | (part.noCard ? SUPPRESS_EMBEDS : 0) ||
               undefined,
@@ -270,7 +276,7 @@ export const discord: Platform = {
   },
 
   async edit(ctx, { ids: [id], text, warning }) {
-    const json = { content: wordsOf(text, warning), allowed_mentions: { parse: ['users'] } }
+    const json = { content: wordsOf(text, warning), allowed_mentions: pings() }
     if (!(await onMessage(ctx, 'Discord edit', 'PATCH', id, id, json)))
       throw new ApiError('The message is gone', 404)
   },

@@ -199,6 +199,8 @@ export type PublishPart = {
   silent?: boolean
   /** Its links show no preview. Only where the platform has `noCard`. */
   noCard?: boolean
+  /** Its @everyone and @here notify people. Only where the platform has `ping`. */
+  ping?: boolean
   /** The remote id of the post its first link leads to, when Wingpost sent that one. Only on the first part. */
   quotes?: string
   /**
@@ -604,6 +606,8 @@ export interface Platform {
   silent?: boolean
   /** A post can go out without the preview of what its first link leads to. */
   noCard?: boolean
+  /** @everyone and @here in a post can notify the people of a server. */
+  ping?: boolean
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>

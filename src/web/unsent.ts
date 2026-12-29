@@ -51,6 +51,8 @@ export type Options = {
   silent: boolean
   /** Its links show no preview. */
   noCard: boolean
+  /** @everyone and @here notify people, on Discord. */
+  ping: boolean
   topic: string | null
   background: Background | null
   /** As typed: "Tips, Launch". */
@@ -158,6 +160,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   sensitive: o.sensitive ?? null,
   silent: !!o.silent,
   noCard: !!o.noCard,
+  ping: !!o.ping,
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
   background: o.background ?? null,
   labels: labelsIn(o.labels ?? '').join(', ') || null,

@@ -64,7 +64,8 @@ export function People({
     ...found,
   ]
   const named = state.channels.some((x) => x.status !== 'need' && x.look in NAMED_ON)
-  const asks = !alone && named && isName(at.words)
+  // @everyone is all of a Discord server, not one person.
+  const asks = !alone && named && isName(at.words) && !/^(everyone|here)$/.test(at.words)
   if (!names.length && !asks) return null
   return (
     <div className="people" role="group" aria-label="People to mention">

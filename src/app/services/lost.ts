@@ -121,6 +121,7 @@ export const partsOf = (
       sensitive: (p.sensitive && own.length && post.sensitive) || undefined,
       silent: (p.silent && post.silent) || undefined,
       noCard: (p.noCard && post.noCard) || undefined,
+      ping: (p.ping && post.ping) || undefined,
       visibility: (p.visibility && post.visibility) || undefined,
       ...(!i && first),
     }

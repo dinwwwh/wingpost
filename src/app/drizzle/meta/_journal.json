@@ -477,6 +477,13 @@
       "when": 1798526080067,
       "tag": "0067_no_card",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1798527784093,
+      "tag": "0068_ping",
+      "breakpoints": true
     }
   ]
 }
