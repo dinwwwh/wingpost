@@ -9,6 +9,7 @@ import {
   ApiError,
   AuthExpiredError,
   fileName,
+  inTurns,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
@@ -25,7 +26,6 @@ import {
   sentNothing,
   SetupError,
   tagSpots,
-  toRead,
   unclear,
 } from './types'
 import { x } from './x'
@@ -822,12 +822,12 @@ function through(
         )
       const out: RemoteReply[] = []
       try {
-        for (const post of toRead<any>(
-          posts.data ?? [],
-          10,
-          (x) => x.commentCount,
+        const { due, next } = inTurns(
+          (posts.data ?? []).map((x: any) => ({ id: x.id, count: x.commentCount })),
           ctx.memo.get(),
-        )) {
+          since,
+        )
+        for (const post of due) {
           /** Reads the post's comments, or all the replies under one. */
           const read = async (under?: string) => {
             let cursor: string | undefined
@@ -858,7 +858,7 @@ function through(
                 url: c.url ?? undefined,
               }
               const theirs = !c.from?.isOwner
-              if (!c.isHidden && at >= since && (theirs || about))
+              if (!c.isHidden && at >= post.from && (theirs || about))
                 out.push(
                   theirs
                     ? {
@@ -878,7 +878,7 @@ function through(
           }
           await read()
         }
-        ctx.memo.set(Object.fromEntries((posts.data ?? []).map((x: any) => [x.id, x.commentCount])))
+        ctx.memo.set(next)
       } catch (e) {
         throw new PartlyRead(out, e)
       }

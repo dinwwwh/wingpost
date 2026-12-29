@@ -15,6 +15,7 @@ import {
   ApiError,
   behind,
   fewAtATime,
+  inTurns,
   type MediaFile,
   must,
   PartGoneError,
@@ -375,19 +376,13 @@ export const threads: Platform = {
 
   async fetchReplies(ctx, since) {
     const { username } = tokenOf(ctx)
-    // Replies come per post, at any depth. Threads does not say how many a post has, so older posts
-    // take turns: at each check the 10 newest, and the 10 of the others not read for longest.
+    // Replies come per post, at any depth, and Threads does not say how many a post has.
     const { data = [] } = await api(ctx, 'me/threads', { fields: 'id,media_type', limit: '100' })
     // Not what the account reposted: people answer someone else there.
-    const ids: string[] = data.flatMap((x: any) => (x.media_type === 'REPOST_FACADE' ? [] : x.id))
-    /** When each post was last read, by its id, or from when it is to be. */
-    const before = ctx.memo.get<Record<string, number>>() ?? {}
-    const turn = ids.slice(10).toSorted((a, b) => (before[a] ?? 0) - (before[b] ?? 0))
-    const now = Date.now()
+    const posts: { id: string }[] = data.filter((x: any) => x.media_type !== 'REPOST_FACADE')
+    const { due, next } = inTurns(posts, ctx.memo.get(), since)
     const out: RemoteReply[] = []
-    const read = async (id: string) => {
-      // From a little before it was last read, as with the newest.
-      const from = new Date(Math.min(+since, (before[id] ?? Infinity) - 10 * 60_000))
+    const read = async ({ id, from }: (typeof due)[number]) => {
       const replies = await newest(
         ctx,
         `${id}/conversation`,
@@ -424,11 +419,8 @@ export const threads: Platform = {
         })
       }
     }
-    const due = [...ids.slice(0, 10), ...turn.slice(0, 10)]
     await fewAtATime(due, read)
-    ctx.memo.set(
-      Object.fromEntries(ids.map((id) => [id, due.includes(id) ? now : (before[id] ?? +since)])),
-    )
+    ctx.memo.set(next)
     return out
   },
 

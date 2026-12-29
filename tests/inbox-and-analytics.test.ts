@@ -4927,6 +4927,20 @@ describe('comments on older posts', () => {
     for (let n = 0; n < 5; n++) await c.ok('inbox.sync')
     expect(await authors()).toEqual(['Ola', 'Zoe', 'ivy', 'tom'])
 
+    // Answered on LinkedIn itself, which its count of comments leaves out.
+    up.state.zComments.z59[0].replies.push({
+      ...zSaid('z59e', 'Me', at()),
+      message: 'It is',
+      from: { id: 'me', name: 'Me', username: null, isOwner: true },
+    })
+    for (let n = 0; n < 5; n++) await c.ok('inbox.sync')
+    const { threads } = await c.ok('inbox.threads', {})
+    const { key } = threads.find((t: any) => t.author === 'Zoe')
+    expect((await c.ok('inbox.thread', { key })).messages.map((m: any) => m.text)).toEqual([
+      'Nice',
+      'It is',
+    ])
+
     // Facebook would not count for a while: what was written then is read once it does.
     const db = serverDb(s)
     const { value } = db
