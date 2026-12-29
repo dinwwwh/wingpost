@@ -73,108 +73,98 @@ export async function graphJson(
   expired: string,
   creates = false,
 ): Promise<any> {
-  if (!res.ok) {
-    const err = (await peekJson(res))?.error ?? {}
-    const sub = err.error_subcode
-    // The object is not there (a post deleted on Meta): only that one is skipped where it is read.
-    if (
-      (err.code === 100 && (sub === 33 || err.type === 'GraphMethodException')) ||
-      (err.code === 10 && /does not exist/i.test(err.message))
-    ) {
-      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      throw new NotThere(e.message, res.status)
-    }
-    if ([err.code, sub].some((x) => x === 2874008 || (x >= 2932001 && x <= 2932010)))
-      throw new NoInsights('Facebook counts no views here', res.status)
-    if (err.code === 10 && /not enough viewers/i.test(err.message))
-      throw new NoInsights('Not enough viewers yet', res.status)
-    const reconnect = expired.split('. ')[1]
-    if (err.code === 190 && FIRST[sub]) throw new AuthExpiredError(`${FIRST[sub]} ${reconnect}`)
-    if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
-      throw new AuthExpiredError(expired)
-    if (err.code === 9004 || sub === 2207052)
-      throw new NoDownload(`${what} failed: ${NO_DOWNLOAD}`, 400)
-    // "Duplicate posts cannot be published consecutively."
-    if (err.code === 506)
-      throw new ApiError(
-        'Facebook has just had a post with these words. To post them again, change them a little.',
-        TWICE,
-      )
-    // "Invalid user id".
-    if (err.code === 110)
-      throw new NoSuchUser(
-        `${what} failed: one of the people tagged or invited cannot be. Check the usernames, and that their accounts are public.`,
-        400,
-      )
-    const limited =
-      sub !== 2207051 &&
-      ([4, 17, 32, 341, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100))
-    // A permission never given, or taken away since (on Threads, a private profile's end after 90 days).
-    // Not with Instagram's numbers for a post itself: someone who cannot be tagged (210), an account
-    // with too few followers for a trial reel (10).
-    const ofPost = sub >= 2207000 && sub < 2208000
-    if (!ofPost && (err.code === 10 || (err.code >= 200 && err.code < 300))) {
-      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      e.message = `${e.message.replace(/\.$/, '')}. ${reconnect}`
-      throw e
-    }
-    if (sub === 2207050 || sub === 4279013) {
-      const app = sub === 2207050 ? 'Instagram' : 'Threads'
-      throw new ApiError(
-        `${what} failed: ${app} has restricted this account. Open the ${app} app and do what it asks, then try again.`,
-        400,
-      )
-    }
-    // "Invalid Link Attachment": Threads makes a card of the link itself. People see it for some
-    // hours of links with nothing wrong with them, and then the same post goes out.
-    if (sub === 4279047) {
-      const e = new ApiError(
-        'Threads did not take the link in this post. If it goes on, check that its page opens for everyone.',
-        400,
-      )
-      throw Object.assign(e, { retryable: true, retryAfterMs: 30 * 60_000 })
-    }
-    // "Fatal": a video it had taken, refused again however often it is sent.
-    if (sub === 2207085) throw new ApiError(`${what} failed: ${META_WHY[sub]}`, 400)
-    if (REFUSED.includes(sub)) return jsonOrThrow(res, what)
-    const tryAgain = TRY_AGAIN.includes(sub)
-    const wait = limited
-      ? Math.max(15, regainIn(res))
-      : [368, 1390008].includes(err.code) || [368, 1390008].includes(sub)
-        ? 10
-        : sub === 2207042
-          ? 180
-          : !creates && tryAgain
-            ? 10
-            : 0
-    if (NOT_READY.includes(sub)) {
-      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      throw Object.assign(new NotReady(e.message, res.status), { retryAfterMs: e.retryAfterMs })
-    }
-    // A post or comment Meta says to try again may be out all the same: told as no clear answer.
-    // So may an upload it no longer finds (2207006), as it says that once the post is out.
-    if (creates && (tryAgain || [2207051, 2207006].includes(sub) || [1, 2].includes(err.code))) {
-      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      // A 503 is a clear no, whatever it says.
-      if (e.status !== 503) e.status = 500
-      throw e
-    }
-    if (wait) {
-      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      if (limited) e.status = 429
-      e.retryable = true
-      e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, wait * 60_000)
-      throw e
-    }
-    // Words that say nothing come with Meta's number, to look it up.
-    const { message = '', error_user_msg: words = message } = err
-    if (sub && /^(fatal|invalid parameter|an (unknown|unexpected) error)\b/i.test(words)) {
-      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      e.message += ` (Meta's number ${err.code}/${sub})`
-      throw e
-    }
+  if (res.ok) return jsonOrThrow(res, what)
+  const err = (await peekJson(res))?.error ?? {}
+  const sub = err.error_subcode
+  const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
+  // The object is not there (a post deleted on Meta): only that one is skipped where it is read.
+  if (
+    (err.code === 100 && (sub === 33 || err.type === 'GraphMethodException')) ||
+    (err.code === 10 && /does not exist/i.test(err.message))
+  )
+    throw new NotThere(e.message, res.status)
+  if ([err.code, sub].some((x) => x === 2874008 || (x >= 2932001 && x <= 2932010)))
+    throw new NoInsights('Facebook counts no views here', res.status)
+  if (err.code === 10 && /not enough viewers/i.test(err.message))
+    throw new NoInsights('Not enough viewers yet', res.status)
+  const reconnect = expired.split('. ')[1]
+  if (err.code === 190 && FIRST[sub]) throw new AuthExpiredError(`${FIRST[sub]} ${reconnect}`)
+  if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
+    throw new AuthExpiredError(expired)
+  if (err.code === 9004 || sub === 2207052)
+    throw new NoDownload(`${what} failed: ${NO_DOWNLOAD}`, 400)
+  // "Duplicate posts cannot be published consecutively."
+  if (err.code === 506)
+    throw new ApiError(
+      'Facebook has just had a post with these words. To post them again, change them a little.',
+      TWICE,
+    )
+  // "Invalid user id".
+  if (err.code === 110)
+    throw new NoSuchUser(
+      `${what} failed: one of the people tagged or invited cannot be. Check the usernames, and that their accounts are public.`,
+      400,
+    )
+  const limited =
+    sub !== 2207051 &&
+    ([4, 17, 32, 341, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100))
+  // A permission never given, or taken away since (on Threads, a private profile's end after 90 days).
+  // Not with Instagram's numbers for a post itself: someone who cannot be tagged (210), an account
+  // with too few followers for a trial reel (10).
+  const ofPost = sub >= 2207000 && sub < 2208000
+  if (!ofPost && (err.code === 10 || (err.code >= 200 && err.code < 300))) {
+    e.message = `${e.message.replace(/\.$/, '')}. ${reconnect}`
+    throw e
   }
-  return jsonOrThrow(res, what)
+  if (sub === 2207050 || sub === 4279013) {
+    const app = sub === 2207050 ? 'Instagram' : 'Threads'
+    throw new ApiError(
+      `${what} failed: ${app} has restricted this account. Open the ${app} app and do what it asks, then try again.`,
+      400,
+    )
+  }
+  // "Invalid Link Attachment": Threads makes a card of the link itself. People see it for some
+  // hours of links with nothing wrong with them, and then the same post goes out.
+  if (sub === 4279047) {
+    const link = new ApiError(
+      'Threads did not take the link in this post. If it goes on, check that its page opens for everyone.',
+      400,
+    )
+    throw Object.assign(link, { retryable: true, retryAfterMs: 30 * 60_000 })
+  }
+  // "Fatal": a video it had taken, refused again however often it is sent.
+  if (sub === 2207085) throw new ApiError(`${what} failed: ${META_WHY[sub]}`, 400)
+  if (REFUSED.includes(sub)) throw e
+  const tryAgain = TRY_AGAIN.includes(sub)
+  const wait = limited
+    ? Math.max(15, regainIn(res))
+    : [368, 1390008].includes(err.code) || [368, 1390008].includes(sub)
+      ? 10
+      : sub === 2207042
+        ? 180
+        : !creates && tryAgain
+          ? 10
+          : 0
+  if (NOT_READY.includes(sub))
+    throw Object.assign(new NotReady(e.message, res.status), { retryAfterMs: e.retryAfterMs })
+  // A post or comment Meta says to try again may be out all the same: told as no clear answer.
+  // So may an upload it no longer finds (2207006), as it says that once the post is out.
+  if (creates && (tryAgain || [2207051, 2207006].includes(sub) || [1, 2].includes(err.code))) {
+    // A 503 is a clear no, whatever it says.
+    if (e.status !== 503) e.status = 500
+    throw e
+  }
+  if (wait) {
+    if (limited) e.status = 429
+    e.retryable = true
+    e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, wait * 60_000)
+    throw e
+  }
+  // Words that say nothing come with Meta's number, to look it up.
+  const { message = '', error_user_msg: words = message } = err
+  if (sub && /^(fatal|invalid parameter|an (unknown|unexpected) error)\b/i.test(words))
+    e.message += ` (Meta's number ${err.code}/${sub})`
+  throw e
 }
 
 /**
