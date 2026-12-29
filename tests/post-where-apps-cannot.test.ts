@@ -140,6 +140,12 @@ describe('a place apps cannot post to', () => {
       )
       .all()
     expect(due).toEqual([{ wait: 24 * 3600_000 }])
+    expect((await c.ok('audit.list', { action: 'post.by-hand' }))[0].summary).toBe(
+      'Put off posting “Fresh bread” on TikTok until tomorrow',
+    )
+    // Not where it goes by itself.
+    expect(await c.err('posts.tomorrow', { id: p.id, channel: 'x' })).toContain('does not wait')
+    expect(await c.err('posts.skip', { id: p.id, channel: 'x' })).toContain('does not wait')
     expect(anHourLater()).toBe(1)
     await until(async () => ntfy().length > told)
     expect(ntfy().at(-1)).toContain('Still to post on TikTok')
@@ -272,6 +278,8 @@ describe('a place apps cannot post to', () => {
       channels: ['reminder'],
     })
     expect(await waiting()).toEqual([])
+    // The others stay as they are.
+    expect((await c.ok('posts.get', { id: both.id })).targets[0].status).toBe('published')
     const again = await c.call('posts.skip', { id: both.id, channel: 'reminder' })
     expect(again.error?.message).toBe('This post does not wait for you there any more.')
     const [log] = await c.ok<any[]>('audit.list', { action: 'post.by-hand' })
