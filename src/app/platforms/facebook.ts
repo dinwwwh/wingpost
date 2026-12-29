@@ -135,8 +135,22 @@ export async function graph(
   else if (!opts.form) body = new URLSearchParams(opts.params ?? {})
   // The token goes in a header, never in the URL, where proxies and logs would keep it.
   const res = await ctx.fetch(url, { method, body, headers: { authorization: `Bearer ${token}` } })
-  return graphJson(res, opts.what ?? 'Facebook', EXPIRED, method === 'POST' && SHOWS.test(path))
+  const read = graphJson(
+    res,
+    opts.what ?? 'Facebook',
+    EXPIRED,
+    method === 'POST' && SHOWS.test(path),
+  )
+  // The Page itself, not a post on it: Meta's words for it are "Unsupported post request".
+  const t = ctx.token as Token | undefined
+  if (!t?.pageId || path.split('/')[0] !== t.pageId) return read
+  return read.catch((e) => {
+    throw e instanceof NotThere ? new ApiError(noPage(t), e.status) : e
+  })
 }
+
+const noPage = (t: Token) =>
+  `Facebook does not let Wingpost use the Page ${t.pageName}. It may be deleted or not published, or you may have no role on it any more. Look at the Page on Facebook, then reconnect Facebook.`
 
 async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Promise<string> {
   const fd = new FormData()
