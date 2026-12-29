@@ -1232,6 +1232,7 @@ describe('connecting a channel', () => {
     const c = await signIn(s)
     // Testing the first Page takes a while.
     up.fail['graph.facebook.com/v25.0/555'] = { status: 200, body: {}, lost: true, hangMs: 800 }
+    up.clear()
     const testing = c.ok('channels.test', { id: 'facebook' })
     await until(async () => up.find((x) => x.path === '/v25.0/555').length > 0)
     await c.ok('channels.choose', { id: 'facebook', accountId: '777' })

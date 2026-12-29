@@ -717,6 +717,7 @@ describe('AI agents over MCP', () => {
     db.close()
     const asks = 'com.atproto.repo.getRecord'
     up.fail[asks] = { status: 503, body: {}, hangMs: 1000, times: 1 }
+    up.clear()
     const slow = call(writer, 'update_post', { id, made_with_ai: true })
     await until(async () => up.find((x) => x.path.endsWith(asks)).length > 0)
     await c.ok('posts.save', { ...post, id, text: 'Yours', action: 'draft' })
