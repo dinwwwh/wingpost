@@ -180,9 +180,10 @@ describe('a content warning on Telegram and Discord', () => {
     const { id } = await c.ok('posts.save', { action: 'now', warning, ...post })
     return waitForPost(c, id, 'published')
   }
+  /** What was sent or changed there: the app looks at the chat itself meanwhile (getChat). */
   const onTelegram = () =>
     up
-      .find((x) => x.host === 'api.telegram.org')
+      .find((x) => x.host === 'api.telegram.org' && !x.path.includes('/get'))
       .map((x) => [x.path.split('/').at(-1), x.body] as const)
   const onDiscord = () =>
     up

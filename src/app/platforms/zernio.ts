@@ -80,6 +80,9 @@ type Leg = {
   platformPostUrl?: string | null
   removedFromPlatformAt?: string | null
   error?: { message: string; category?: string | null } | null
+  /** Nothing is sent while the account is signed out or parked there. */
+  hold?: { reason: string }
+  platformOptions?: { droppedCollaborators?: { username: string; reason: string }[] } | null
 }
 type ZPost = { id: string; platforms: Leg[] }
 
@@ -297,11 +300,15 @@ function through(
       const id = must(at.id, `Zernio ${name} ${what}`)
       at = await call(ctx, `Zernio ${name} ${what}`, 'GET', `/jobs/${id}`)
     }
-    if (must(at.status, `Zernio ${name} ${what}`) === 'failed')
+    if (must(at.status, `Zernio ${name} ${what}`) === 'failed') {
+      const e = at.errors?.[0]
+      const why = `Zernio could not ${what} the ${name} post: ${e?.message ?? 'no reason given'}`
+      const maybe = '. It may have changed all the same: look at it there before you try again.'
       throw new ApiError(
-        `Zernio could not ${what} the ${name} post: ${at.errors?.[0]?.message ?? 'no reason given'}`,
+        e?.details?.writeMayHaveCompleted ? why.replace(/\.$/, '') + maybe : why,
         503,
       )
+    }
   }
 
   const sounds = (ctx: PlatformCtx, path: string, query?: Record<string, string>) =>
@@ -376,6 +383,10 @@ function through(
       const l = leg(post)
       if (!l) throw new Error(`Zernio's post has no ${name} account in it`)
       if (!['pending', 'processing', 'uploading'].includes(l.status)) return l
+      if (l.hold) {
+        const what = l.hold.reason === 'account_parked' ? 'unpark' : 'reconnect'
+        throw new SetupError(`Zernio holds the post back: ${what} this account there to send it.`)
+      }
       if (n >= POLLS_10_MIN)
         throw new ApiError(`Zernio is still posting to ${name}. Wingpost will look again.`, 503)
       await pollWait(ctx, n)
@@ -755,7 +766,12 @@ function through(
       if (l.status !== 'published') throw failed(l)
       // Zernio's post id, to take it down; the network's own id, to match replies and numbers.
       // The thread and the comment went with it, so analytics does not count them as replies.
-      for (const i of parts.keys()) progress.created(i, i ? `${post.id}#${i}` : post.id)
+      const left = l.platformOptions?.droppedCollaborators?.map(
+        (x) => `@${x.username} (${x.reason.replace(/\.$/, '')})`,
+      )
+      const note = left?.length ? `Instagram did not invite ${left.join(', ')}.` : undefined
+      progress.created(0, post.id, note)
+      for (const i of parts.keys()) if (i) progress.created(i, `${post.id}#${i}`)
       return { id: l.platformPostId || post.id, url: l.platformPostUrl ?? undefined }
     },
 

@@ -322,6 +322,10 @@ export function startUpstream() {
     zBusy: 0,
     /** How the next posts end on their network: published, or failed with this error. */
     zFail: [] as { message: string; category: string }[],
+    /** Why Zernio holds posts back, such as an account that is signed out. */
+    zHold: '',
+    /** Whom Instagram does not invite to share the next posts, and why. */
+    zDropped: [] as { username: string; reason: string }[],
     zUploads: [] as { size: number; type: string; name: string }[],
     /** Comments by the network's post id. */
     /** What a sign-in at X may do. */
@@ -2413,7 +2417,11 @@ export function startUpstream() {
         const z = p.slice(3)
         // A post moves on each time it is read: processing, then published or failed.
         const read = (post: any) => {
-          for (const l of post.platforms)
+          for (const l of post.platforms) {
+            if (l.status === 'processing' || l.status === 'pending') {
+              l.status = state.zHold ? 'pending' : 'processing'
+              l.hold = state.zHold ? { reason: state.zHold } : undefined
+            }
             if (l.status === 'processing' && --state.zBusy < 0) {
               const f = state.zFail.shift()
               if (f) Object.assign(l, { status: 'failed', error: { ...f, source: 'user' } })
@@ -2425,8 +2433,14 @@ export function startUpstream() {
                   platformPostId: id,
                   platformPostUrl: `https://${l.platform}.example/posts/${id}`,
                 })
+                if (state.zDropped.length)
+                  l.platformOptions = {
+                    ...l.platformOptions,
+                    droppedCollaborators: state.zDropped.splice(0),
+                  }
               }
             }
+          }
           return post
         }
         if (/^\/channels\/x\/\w+\/retweets$/.test(z)) {
@@ -2577,7 +2591,12 @@ export function startUpstream() {
             return json({
               id: j.id,
               status: 'failed',
-              errors: [{ message: 'The network is having trouble' }],
+              errors: [
+                {
+                  message: 'The network is having trouble',
+                  ...(j.content && { details: { writeMayHaveCompleted: true } }),
+                },
+              ],
             })
           if (j.content)
             state.edits.push({ on: j.leg.platform, id: j.leg.platformPostId, text: j.content })

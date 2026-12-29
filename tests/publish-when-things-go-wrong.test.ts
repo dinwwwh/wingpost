@@ -1793,7 +1793,7 @@ describe('when the disk fills up halfway through a change', () => {
       db.run('DROP TRIGGER IF EXISTS full')
       db.close()
     }
-    const calls = up.find((x) => x.host === 'api.telegram.org')
+    const calls = up.find((x) => x.host === 'api.telegram.org' && /\/send\w+$/.test(x.path))
     expect(calls.map((x) => x.path.split('/').at(-1))).toEqual(['sendMessage', 'sendPhoto'])
   })
 
