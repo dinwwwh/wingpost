@@ -9,7 +9,6 @@ import { STORY_MS } from './analytics'
 import { called } from './audit'
 import * as channels from './channels'
 import { notify } from './push'
-import { removeLater } from './remove-later'
 import { repostLater, type ToRepost } from './repost'
 
 const MINUTE = 60_000
@@ -18,11 +17,9 @@ const MINUTE = 60_000
 export function onceOut(
   inst: Instance,
   to: ToRepost,
-  post: { repost: number | null; removeAfter: number | null; story: boolean },
+  post: { repost: number | null; story: boolean },
   out: Date,
 ) {
-  // A story is gone after a day by itself.
-  if (!post.story) removeLater(inst, to.postId, post.removeAfter, out)
   const r = channels.find(inst, to.channelId)
   if (!r) return // removed since
   const p = platform(r.platform)

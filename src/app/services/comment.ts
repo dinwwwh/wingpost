@@ -5,7 +5,7 @@ import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { namedIn } from '../from-channel'
-import { ApiError, AuthExpiredError, platform, said } from '../platforms'
+import { ApiError, AuthExpiredError, PartGoneError, platform, said } from '../platforms'
 import { posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
@@ -102,7 +102,7 @@ export async function comment(inst: Instance, actor: Actor, input: z.infer<typeo
           if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
           if (out.includes(channel)) return
           fail(
-            e instanceof ApiError && e.status === 404
+            e instanceof PartGoneError || (e instanceof ApiError && e.status === 404)
               ? `The post is no longer on ${p.name}.`
               : channels.answered(e)
                 ? msg

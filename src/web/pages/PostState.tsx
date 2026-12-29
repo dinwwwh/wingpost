@@ -45,9 +45,11 @@ export function PostState({
     post.status === 'published' && post.repost && post.publishedAt
       ? new Date(+post.publishedAt + post.repost * 3600_000)
       : null
+  // When it is deleted: counted from the last channel it went out on.
+  const lastOut = Math.max(...post.targets.map((t) => +(t.publishedAt ?? 0)))
   const removeAt =
-    post.status === 'published' && post.removeAfter && post.publishedAt
-      ? new Date(+post.publishedAt + post.removeAfter * 3600_000)
+    ['published', 'failed'].includes(post.status) && post.removeAfter && lastOut
+      ? new Date(lastOut + post.removeAfter * 3600_000)
       : null
   const outOn = (id: string) =>
     post.targets.some((t) => t.channelId === id && t.status === 'published')
@@ -186,9 +188,11 @@ export function PostState({
               )}
             </div>
           )}
-          {removeAt && +removeAt > Date.now() && (
+          {removeAt && (
             <div>
-              It will be deleted {whenInText(removeAt, tz)}.{' '}
+              {+removeAt > Date.now()
+                ? `It will be deleted ${whenInText(removeAt, tz)}.`
+                : 'It is deleted in a moment.'}{' '}
               {canWrite && (
                 <button
                   type="button"

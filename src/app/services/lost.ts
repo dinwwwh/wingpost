@@ -288,11 +288,11 @@ function postsSince(db: Instance['sqlite']) {
     WHERE true
     ON CONFLICT DO UPDATE SET read = max(read, excluded.read), done = max(done, excluded.done),
       liked = coalesce(excluded.liked, liked)`)
-  // Reposting twice is still one repost, and deleting twice one delete.
+  // Reposting twice is still one repost.
   db.run(`
     INSERT INTO jobs (kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at)
     SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
-    WHERE kind IN ('post.repost', 'post.remove') AND status = 'pending'
+    WHERE kind = 'post.repost' AND status = 'pending'
     ON CONFLICT DO NOTHING`)
 }
 

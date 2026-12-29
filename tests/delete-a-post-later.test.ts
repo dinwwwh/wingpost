@@ -30,26 +30,24 @@ const send = async (post: object, state = 'published') => {
   const { id } = await c.ok('posts.save', { action: 'now', ...post })
   return waitForPost(c, id, state)
 }
-/** Hours from now until the post is deleted, or null. */
-const hoursLeft = (id: string) => {
-  using db = serverDb(s)
-  const [job] = db
-    .query<{ run_at: number }, [string]>(
-      "SELECT run_at FROM jobs WHERE kind = 'post.remove' AND status = 'pending' AND payload LIKE '%' || ? || '%'",
-    )
-    .all(id)
-  return job ? Math.round((job.run_at - Date.now()) / 3600_000) : null
-}
-/** So many days have passed. */
+/** So many days have passed since a post went out. */
 const later = (id: string, days: number) => {
   using db = serverDb(s)
-  const at = (column: string) => `${column} = ${column} - ${days * 24 * 3600_000}`
-  db.run(`UPDATE post_targets SET ${at('published_at')} WHERE post_id = ?`, [id])
-  db.run(
-    `UPDATE jobs SET ${at('run_at')} WHERE kind = 'post.remove' AND payload LIKE '%' || ? || '%'`,
-    [id],
-  )
+  db.run('UPDATE post_targets SET published_at = published_at - ? WHERE post_id = ?', [
+    days * 24 * 3600_000,
+    id,
+  ])
+  look(db)
 }
+/** The app looks for posts to delete every five minutes: now, too. */
+const look = (db: ReturnType<typeof serverDb>) =>
+  db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'posts.remove'")
+/** It has looked since. */
+const looked = () =>
+  until(async () => {
+    using db = serverDb(s)
+    return db.query("SELECT 1 FROM jobs WHERE kind = 'posts.remove' AND run_at > 0").get()
+  })
 const listed = async (id: string) =>
   (await c.ok<any[]>('posts.list', {})).some((p: any) => p.id === id)
 const log = async (words: string) =>
@@ -62,9 +60,11 @@ describe('a post deleted later', () => {
     const channels = ['x', 'bluesky', 'mastodon']
     const p = await send({ channels, text: 'Half price this week', removeAfter: 168 })
     const stays = await send({ channels: ['x'], text: 'Open all year' })
-    expect(hoursLeft(p.id)).toBe(168)
-    expect(hoursLeft(stays.id)).toBeNull()
-    later(p.id, 7)
+    later(stays.id, 7)
+    later(p.id, 6)
+    await looked()
+    expect(await listed(p.id)).toBe(true)
+    later(p.id, 1)
     await until(async () => !(await listed(p.id)))
     expect(await listed(stays.id)).toBe(true)
     const id = (ch: string) => p.targets.find((t: any) => t.channelId === ch).remoteId
@@ -91,7 +91,7 @@ describe('a post deleted later', () => {
     await dialog.getByRole('button', { name: 'Keep it' }).click()
     await see(page.locator('.toast'), 'The post stays')
     later(p.id, 1)
-    await Bun.sleep(1500)
+    await looked()
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('published')
     expect(await log('Back by demand')).toContain('Kept “Back by demand”: it is not deleted later')
     await page.close()
@@ -147,20 +147,55 @@ describe('a post deleted later', () => {
     const week = Date.now() + 7 * 24 * 3600_000
     await c.ok('posts.save', { ...change, scheduledAt: new Date(week) })
     later(half.id, 1)
-    await until(async () => hoursLeft(half.id) === 48)
+    await looked()
     later(half.id, 2)
-    await until(async () => hoursLeft(half.id) === 1)
+    await looked()
     expect(await listed(half.id)).toBe(true)
     // Failed there again.
     up.fail[create] = { ...no, times: 1 }
     await c.ok('posts.save', { ...change, action: 'now' })
     await waitForPost(c, half.id, 'failed')
-    later(half.id, 1)
+    later(half.id, 0)
     await until(async () => !(await listed(half.id)))
     const posts = await c.ok('posts.list', {})
     expect(posts.filter((x: any) => x.text === 'Soup')).toMatchObject([
       { status: 'scheduled', repeat: 'week', channels: ['x', 'bluesky'] },
     ])
+  })
+
+  test('one that went out only in part is deleted too, unless you keep it', async () => {
+    // Its first post is out on Mastodon, the second is refused.
+    up.fail['/api/v1/statuses'] = { method: 'POST', status: 422, body: { error: 'No' }, after: 1 }
+    const part = { channels: ['mastodon'], thread: ['More'], removeAfter: 24 }
+    const gone = await send({ ...part, text: 'Sold out' }, 'failed')
+    up.fail['/api/v1/statuses'] = { method: 'POST', status: 422, body: { error: 'No' }, after: 1 }
+    const kept = await send({ ...part, text: 'Still here' }, 'failed')
+    delete up.fail['/api/v1/statuses']
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(`${s.base}?post=${kept.id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog, 'It will be deleted tomorrow')
+    await dialog.getByRole('button', { name: 'Keep it' }).click()
+    await see(page.locator('.toast'), 'The post stays')
+    await page.close()
+    later(gone.id, 1)
+    later(kept.id, 1)
+    await until(async () => !(await listed(gone.id)))
+    expect(await listed(kept.id)).toBe(true)
+    // Too late to keep one that is being deleted.
+    const image = await uploadPng(c)
+    const going = await send({
+      channels: ['instagram'],
+      text: 'Gone',
+      media: [{ id: image.id }],
+      removeAfter: 24,
+    })
+    later(going.id, 1)
+    await until(async () => (await c.ok('posts.get', { id: going.id })).status === 'deleting')
+    expect(await c.err('posts.cancelRemove', { id: going.id })).toBe(
+      '409 It is being deleted already.',
+    )
   })
 
   test('is chosen while writing, on a phone too, and by an AI app', async () => {

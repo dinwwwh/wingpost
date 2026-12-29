@@ -1,46 +1,41 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
+import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { shift } from '../../core/time'
 import { posts, postTargets } from '../schema'
 import { called } from './audit'
 import { get } from './post-list'
-import { row } from './post-rules'
 import { takeAway } from './posts'
 import { repeatLater } from './repeat'
 
 const HOUR = 3600_000
 
-/** Once a post is out on a channel, since `out`: queues its delete, if it is not to stay. The last channel counts. */
-export function removeLater(inst: Instance, postId: string, hours: number | null, out: Date) {
-  if (hours) queue(inst, postId, shift(out, hours * HOUR))
-}
-
-const queue = (inst: Instance, postId: string, runAt: Date) =>
-  inst.jobs.enqueue('post.remove', { postId }, { runAt, dedupeKey: `remove:${postId}` })
-
-/** Its time is over: it is deleted as if the person had pressed Delete, also where it failed. */
-export async function removeNow(inst: Instance, postId: string) {
-  const post = row(inst, postId)
-  // Deleted, or to stay, since.
-  if (!post?.removeAfter || post.status === 'deleting') return
-  const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
-  const last = Math.max(...targets.map((t) => +(t.publishedAt ?? 0)))
-  const at = shift(new Date(last), post.removeAfter * HOUR)
-  // Given more days since.
-  if (at > inst.now()) return void queue(inst, postId, at)
-  // Still to go out somewhere.
-  if (post.status === 'scheduled' || post.status === 'publishing')
-    return void queue(inst, postId, shift(inst.now(), HOUR))
-  // It failed somewhere, so it still repeats itself: a copy does from now on.
-  if (post.repeat) repeatLater(inst, postId)
-  takeAway(inst, null, get(inst, postId))
+/**
+ * Deletes the posts whose time is over, as if the person had pressed Delete. It counts from the last
+ * channel a post went out on. One still to go out somewhere waits for that.
+ */
+export async function removeDue(inst: Instance) {
+  const due = inst.db
+    .select({ id: posts.id, repeat: posts.repeat })
+    .from(posts)
+    .innerJoin(postTargets, eq(postTargets.postId, posts.id))
+    // A story is gone after a day by itself.
+    .where(and(inArray(posts.status, ['published', 'failed']), eq(posts.story, false)))
+    .groupBy(posts.id)
+    .having(sql`max(${postTargets.publishedAt}) + ${posts.removeAfter} * ${HOUR} <= ${+inst.now()}`)
+    .all()
+  for (const { id, repeat } of due) {
+    // It failed somewhere, so it still repeats itself: a copy does from now on.
+    if (repeat) repeatLater(inst, id)
+    takeAway(inst, null, get(inst, id))
+  }
 }
 
 /** A post that is out stays after all. */
 export function cancelRemove(inst: Instance, actor: Actor, id: string) {
   const post = get(inst, id)
+  if (post.status === 'deleting') throw new UserError('It is being deleted already.', 'CONFLICT')
   if (!post.removeAfter) return post
   inst.db
     .update(posts)

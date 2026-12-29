@@ -152,6 +152,16 @@ describe('a comment under a post that is out', () => {
       { channel: 'zernio-x', error: 'X via Zernio takes no comment once a post is out.' },
     ])
     const q = await publish({ channels: ['bluesky'], text: 'Closed' })
+    // Deleted in the app of the platform.
+    up.fail['com.atproto.repo.getRecord'] = {
+      status: 400,
+      body: { error: 'RecordNotFound', message: 'Could not locate record' },
+      times: 1,
+    }
+    const gone = { id: q.id, channels: ['bluesky'], text: 'Hi' }
+    expect((await c.ok('posts.comment', gone)).failed).toMatchObject([
+      { error: 'The post is no longer on Bluesky.' },
+    ])
     const say = (text: string, channels = ['bluesky']) =>
       c.err('posts.comment', { id: q.id, channels, text })
     expect(await say('a'.repeat(301))).toBe(

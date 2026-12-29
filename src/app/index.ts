@@ -25,7 +25,7 @@ import {
   tellHeld,
 } from './services/publisher'
 import * as push from './services/push'
-import { removeNow } from './services/remove-later'
+import { removeDue } from './services/remove-later'
 import { repeatDue } from './services/repeat'
 import { repost, repostFailed, type ToRepost } from './services/repost'
 import { queuePaused, setQueuePaused } from './services/settings'
@@ -63,7 +63,6 @@ export const wingpostApp: AppModule = {
       repeatDue(inst, p.postId, new Date(p.at)),
     )
     inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
-    inst.jobs.handle('post.remove', (p: { postId: string }) => removeNow(inst, p.postId))
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
     inst.jobs.handle('lent.drop', (p: { as: string }) => dropLent(inst, p.as))
     inst.jobs.handle('story.numbers', (p: ToRepost) => lastLook(inst, p))
@@ -83,6 +82,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('feeds.own', 10 * MINUTE, 3 * MINUTE, () => feeds.check(inst, 'channels'))
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('posts.ahead', HOUR, 4 * MINUTE, () => lookAhead(inst))
+    inst.jobs.every('posts.remove', 5 * MINUTE, 3 * MINUTE, () => removeDue(inst))
     inst.jobs.every('posts.early', 5 * MINUTE, 2 * MINUTE, () => sendEarly(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))
     inst.jobs.every('week', HOUR, 6 * MINUTE, () => tellWeek(inst))
