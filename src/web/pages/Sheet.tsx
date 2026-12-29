@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
-import { asCells, postizCells, readSheet, withAddresses } from '../sheet'
+import { asCells, fromPostiz, readSheet, waitingCells, withAddresses } from '../sheet'
 import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime } from '../ui'
 import { addLink } from '../uploads'
 
@@ -65,8 +65,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     const text = await f.text().catch(toastError)
     if (typeof text !== 'string') return
     const isJson = /\.json$/i.test(f.name)
-    const cells = isJson ? postizCells(text, tz) : /\.csv$/i.test(f.name) ? asCells(text) : text
-    if (cells === null) toastError(new Error(`${f.name} is not a list of posts from Postiz.`))
+    const list = isJson ? fromPostiz(text) : null
+    const cells = list ? waitingCells(list, tz) : /\.csv$/i.test(f.name) ? asCells(text) : text
+    if (isJson && !list) toastError(new Error(`${f.name} is not a list of posts from Postiz.`))
     else if (isJson && !cells) toastError(new Error(`No posts wait in ${f.name}.`))
     else if (/[\uFFFD\0]/.test(text))
       toastError(new Error(`Wingpost cannot read ${f.name}. Save it as “CSV UTF-8” and try again.`))
@@ -75,6 +76,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     if (cells && isJson && !text.includes('"attachments"'))
       toast('This list has no pictures. Postiz gives them from version 2.31 on: see the README.')
   }
+  // The key of the person's Buffer account while they type it: used once, and kept nowhere.
+  const [bufferKey, setBufferKey] = React.useState<string | null>(null)
+  const fetchBuffer = () =>
+    one(async () => {
+      const posts = await api.posts.fromBuffer({ key: bufferKey! }).catch(toastError)
+      if (!Array.isArray(posts) || !file.current) return
+      if (!posts.length) return void toastError(new Error('No posts wait in this Buffer account.'))
+      change(waitingCells(posts, tz))
+      setBufferKey(null)
+    })
   const add = (leaveOut = false) =>
     one(async () => {
       setFailed(false)
@@ -98,8 +109,8 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         `Added ${plural(posts.length, 'draft')}` + (lost ? `, without ${plural(lost, 'file')}` : '')
       const save = posts.map(({ files, ...p }) => ({
         ...p,
-        media: files.flatMap(({ url, alt }) =>
-          (got.current.get(url) ?? []).map((id) => ({ id, alt })),
+        media: files.flatMap(({ url, alt, part }) =>
+          (got.current.get(url) ?? []).map((id) => ({ id, alt, part })),
         ),
       }))
       const saveAll = async () => {
@@ -156,9 +167,51 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             e.target.value = ''
           }}
         />
-        <button type="button" className="btn sm gd-link" onClick={() => file.current?.click()}>
-          <Icon n="upload" /> Open a CSV file
-        </button>
+        <div className="row gd-link">
+          <button type="button" className="btn sm" onClick={() => file.current?.click()}>
+            <Icon n="upload" /> Open a CSV file
+          </button>
+          {bufferKey === null && (
+            <button type="button" className="ghost" onClick={() => setBufferKey('')}>
+              Bring in what waits in Buffer
+            </button>
+          )}
+        </div>
+        {bufferKey !== null && (
+          <form
+            className="field"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void fetchBuffer()
+            }}
+          >
+            <label className="cm-label" htmlFor="buffer-key">
+              Your Buffer API key
+            </label>
+            <div className="row">
+              <input
+                id="buffer-key"
+                className="input grow"
+                type="password"
+                autoComplete="off"
+                autoFocus
+                required
+                value={bufferKey}
+                onChange={(e) => setBufferKey(e.target.value)}
+              />
+              <button type="submit" className="btn" disabled={busy}>
+                Get the posts
+              </button>
+            </div>
+            <span className="muted small">
+              Make one in Buffer under{' '}
+              <a href="https://publish.buffer.com/settings/api" target="_blank" rel="noreferrer">
+                Settings › API
+              </a>
+              . Wingpost uses it now and does not keep it.
+            </span>
+          </form>
+        )}
         {(!named || named < own.length) && (
           <>
             <div className="cm-label">{named ? 'Post the others to' : 'Post to'}</div>
@@ -176,6 +229,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                   )}
                 </span>
                 <span className="sheet-text grow">{p.text}</span>
+                {p.thread.length > 0 && (
+                  <span className="muted small">thread of {p.thread.length + 1}</span>
+                )}
                 {p.files.length > 0 && (
                   <span className="muted small">{plural(p.files.length, 'file')}</span>
                 )}

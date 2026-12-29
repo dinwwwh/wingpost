@@ -28,6 +28,7 @@ import * as channels from './services/channels'
 import { comment, commentInput } from './services/comment'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
+import { fromBuffer } from './services/from-buffer'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
 import * as labels from './services/labels'
@@ -511,6 +512,18 @@ const appRouter = {
     saveDrafts: draft
       .input(many.draftsInput)
       .handler(({ input, context }) => many.saveDrafts(context.inst, context.actor, input)),
+    /** What waits in Buffer, for the person to look over and add as drafts. */
+    fromBuffer: draft
+      .input(
+        z.object({
+          key: z
+            .string()
+            .trim()
+            .max(1000)
+            .regex(/^[!-~]+$/, 'This is not a key of Buffer.'),
+        }),
+      )
+      .handler(({ input, context }) => fromBuffer(context.inst, input.key)),
     remove: draft
       .input(z.object({ id: z.string(), byHand: z.boolean().optional() }))
       .handler(({ input, context }) =>

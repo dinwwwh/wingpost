@@ -523,7 +523,7 @@ describe('the calendar and the queue', () => {
       await api.ok('posts.remove', { id: p.id })
   })
 
-  test('a file made for Buffer, Hootsuite, Publer or Metricool brings its pictures, links and networks along', async () => {
+  test('a file from Buffer, Hootsuite or another scheduler brings its pictures, links and networks along', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -604,6 +604,43 @@ describe('the calendar and the queue', () => {
     expect(+two.scheduledAt).toBe(
       +fromZoned('2031-04-19', '10:30', (await api.ok('state')).timezone),
     )
+
+    await load(
+      'gohighlevel.csv',
+      'postAtSpecificTime (YYYY-MM-DD HH:mm:ss),content,link (OGmetaUrl),imageUrls,gifUrl,videoUrls,applyWatermark (true/false),tags (comma-separated),followUpComment',
+      '2031-04-18 21:30:00,From the planner,https://news.example/2,"https://files.example/dot.png,https://www.dropbox.com/s/abc/two.png?dl=0",,,true,"Spring, Tea",Ask us',
+    )
+    await add('1 draft')
+    const planned = await post('From the planner')
+    expect(planned).toMatchObject({
+      text: 'From the planner\n\nhttps://news.example/2',
+      media: [{ name: 'dot.png' }, { name: 'two.png' }],
+      labels: ['Spring', 'Tea'],
+      firstComment: 'Ask us',
+    })
+
+    await load(
+      'agorapulse.csv',
+      'post_content,post_link,video_url,image_url,scheduled_date,scheduled_time,post_label',
+      'Hi,https://news.example/a-very-long-address,,https://files.example/dot.png,2031-04-18,10:00,Tea',
+    )
+    await add('1 draft')
+    expect(await post('Hi')).toMatchObject({
+      text: 'Hi\n\nhttps://news.example/a-very-long-address',
+      media: [{ name: 'dot.png' }],
+      labels: ['Tea'],
+    })
+
+    await load(
+      'exported-from-hootsuite.csv',
+      'Scheduled Time,Social Network,Social Profile,Content,Media Links',
+      '2031-04-18 10:00,Facebook,Ana’s bakery,Out of the planner,https://files.example/dot.png',
+    )
+    await add('1 draft')
+    expect(await post('Out of the planner')).toMatchObject({
+      channels: ['facebook'],
+      media: [{ name: 'dot.png' }],
+    })
 
     // Names of your own; a post can be a picture alone, and an empty row is none.
     await load(
@@ -716,6 +753,92 @@ describe('the calendar and the queue', () => {
     const many = await api.ok('posts.list', { status: ['draft'], q: 'Many ' })
     expect(new Set(many.map((p: any) => p.text)).size).toBe(501)
     await api.ok('posts.removeDrafts', { ids: many.map((p: any) => p.id) })
+    await page.close()
+  })
+
+  test('the posts that wait in Buffer become drafts, with their threads, pictures, labels and first comments', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const image = (name: string, altText = '') => ({
+      source: `https://files.example/${name}.png`,
+      image: { altText },
+    })
+    const post = (channelService: string, text: string, more = {}) => ({
+      text,
+      dueAt: '2031-07-02T09:30:00.000Z',
+      channelService,
+      tags: [],
+      assets: [],
+      metadata: null,
+      ...more,
+    })
+    const tea = { tags: [{ name: 'Spring' }], assets: [image('dot', 'A dot')] }
+    const thread = [
+      { text: 'Buffer one', assets: [] },
+      { text: 'and two', assets: [image('dot', 'Again'), image('avatars/two')] },
+      { text: 'and three', assets: [] },
+    ]
+    up.state.bufferPosts = [
+      post('twitter', 'Buffer tea,\n"for all"', tea),
+      post('bluesky', 'Buffer tea,\n"for all"', { ...tea, metadata: { linkAttachment: null } }),
+      post('twitter', 'Buffer one', { metadata: { thread } }),
+      post('facebook', 'Buffer news', {
+        dueAt: null,
+        metadata: {
+          firstComment: 'Ask us',
+          linkAttachment: { url: 'https://news.example/3' },
+        },
+      }),
+    ]
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'From Buffer')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in what waits in Buffer' }).click()
+    const key = page.getByLabel('Your Buffer API key')
+    await key.fill('another-key')
+    await shot(page, 'sheet-buffer-key')
+    await key.press('Enter')
+    await see(page.locator('.toast'), 'Buffer does not know this key.')
+    await key.fill('buffer-key')
+    await page.getByRole('button', { name: 'Get the posts' }).click()
+    const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+    await see(found.nth(1), 'thread of 3')
+    await gone(key)
+    await shot(page, 'sheet-buffer')
+    await page.getByRole('button', { name: 'Add 3 drafts' }).click()
+    await see(page.locator('.toast', { hasText: 'Added 3 drafts' }))
+    const made = await api.ok<any[]>('posts.list', { status: ['draft'], q: 'Buffer' })
+    const one = (words: string) => made.find((p) => p.text.startsWith(words))
+    const at = new Date('2031-07-02T09:30:00.000Z')
+    expect(one('Buffer tea')).toMatchObject({
+      text: 'Buffer tea,\n"for all"',
+      scheduledAt: at,
+      channels: ['x', 'bluesky'],
+      labels: ['Spring'],
+      media: [{ alt: 'A dot', part: 0 }],
+      thread: [],
+    })
+    expect(one('Buffer one')).toMatchObject({
+      channels: ['x'],
+      thread: ['and two', 'and three'],
+      media: [
+        { name: 'dot.png', alt: 'Again', part: 1 },
+        { name: 'two.png', part: 1 },
+      ],
+    })
+    expect(one('Buffer news')).toMatchObject({
+      text: 'Buffer news\n\nhttps://news.example/3',
+      scheduledAt: null,
+      channels: ['facebook'],
+      firstComment: 'Ask us',
+    })
+    // The key is nowhere: not in what is kept, nor in what the server says.
+    const files = [...new Bun.Glob('**').scanSync({ cwd: s.dataDir, dot: true })]
+    for (const f of files)
+      expect(await Bun.file(`${s.dataDir}/${f}`).text()).not.toContain('buffer-key')
+    for (const p of made) await api.ok('posts.remove', { id: p.id })
     await page.close()
   })
 

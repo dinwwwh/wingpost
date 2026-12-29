@@ -2,27 +2,41 @@ import { parse, unparse } from 'papaparse'
 
 import { labelsIn } from '../app/labels'
 import { addDays, fromZoned, isDate, zoned } from '../app/time'
+import type { WaitingThere } from '../app/waiting-there'
 
 type SheetPost = {
   text: string
   scheduledAt: Date | null
   /** What its cell in a Channel column says, or null without such a column. */
   where: string | null
-  /** Links of its pictures and videos. */
-  files: { url: string; alt: string | null }[]
+  /** Links of its pictures and videos, and the post of its thread each is on. */
+  files: { url: string; alt: string | null; part: number }[]
+  /** The later posts of its thread. */
+  thread: string[]
   firstComment: string | null
   labels: string[]
 }
 
 const TEXT = /^(post|text|content|caption|message|copy|tweet)s?( text| content)?$/i
-const WHERE = /^(channel|platform|network|account|social( media)?|post(ing)? to|where)s?$/i
-// As the files that Buffer, Hootsuite, HubSpot, Metricool and Publer take name them.
-const FILES = /^(image|photo|picture|video|media|file)s?\b(?!.*(thumb|cover|preview))/i
+const WHERE =
+  /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
+// As the files that Agorapulse, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
+// or make name them.
+const FILES = /^(image|photo|picture|gif|video|media|file)s?\b(?!.*(thumb|cover|preview))/i
 const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 const ALT = /^alt\b/i
-const LINK = /^(link|url|website)(s|\(s\))?$/i
-const COMMENT = /^first comment/i
-const LABELS = /^(label|tag|categor(y|ie))s?$/i
+const LINK = /^((post )?link|url|website)s?$/i
+const COMMENT = /^(first|follow up) comment/i
+const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
+/** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
+const THREAD = /^thread (\d+)\b ?(.*)$/i
+/** A column's name in plain words: "imageUrls", "image_url" and "Image URL(s)" are alike. */
+const named = (name: string) =>
+  name
+    .replace(/\s*\(.*\)$/, '')
+    .replace(/([a-z])(?=[A-Z])/g, '$1 ')
+    .replaceAll('_', ' ')
+    .trim()
 export const isLink = (c: string) => /^https?:\/\/\S+$/i.test(c) && URL.canParse(c)
 /** 2027-01-05, 5/1/2027, 5.1.27, or 1/5 with no year. */
 const DATE =
@@ -71,18 +85,18 @@ const two = (n: string | number) => String(n).padStart(2, '0')
 export function readSheet(raw: string, tz: string): SheetPost[] {
   const cut = (delimiter: string) =>
     parse<string[]>(raw, { delimiter, skipEmptyLines: 'greedy' }).data
-  const named = (rows: string[][]) => rows[0]?.findIndex((c) => TEXT.test(c.trim())) ?? -1
+  const textIn = (rows: string[][]) => rows[0]?.findIndex((c) => TEXT.test(named(c))) ?? -1
   // Copied cells have tabs between them. Commas only count in what is clearly a CSV: elsewhere
   // they belong to the text, and each line is a post.
   let rows = cut(raw.includes('\t') ? '\t' : '')
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
-  if (!raw.includes('\t') && named(rows) < 0 && !rows.some((r) => r.some(clue))) rows = cut('\t')
+  if (!raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue))) rows = cut('\t')
 
-  const heads = named(rows)
+  const heads = textIn(rows)
   const where =
-    rows[0]?.findIndex((c, i, r) => r[1] !== undefined && i !== heads && WHERE.test(c.trim())) ?? -1
+    rows[0]?.findIndex((c, i, r) => r[1] !== undefined && i !== heads && WHERE.test(named(c))) ?? -1
   // A label can be anything, also a date: that column says nothing else.
-  const tags = rows[0]?.findIndex((c, _, r) => r[1] !== undefined && LABELS.test(c.trim())) ?? -1
+  const tags = rows[0]?.findIndex((c, _, r) => r[1] !== undefined && LABELS.test(named(c))) ?? -1
   const size = (i: number) =>
     rows.reduce((n, r) => {
       const c = r[i]?.trim() ?? ''
@@ -101,6 +115,7 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
     rows[0]?.some((c, i) => i !== col && c.trim() && !whenIn(c) && whenIn(rows[1]?.[i] ?? ''))
   )
     names = rows.shift()!.map((c) => c.trim())
+  const titles = names?.map(named)
 
   const others = rows.map((r) => r.filter((_, i) => i !== col && i !== tags))
   const day1 = dayFirst(others.flat())
@@ -126,22 +141,36 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
         if (isDate(date) && !Number.isNaN(+at)) scheduledAt = at
       }
       let text = (r[col] ?? '').trim()
-      const cells = r.map((c, i) => ({ c: c.trim(), i, name: names?.[i] ?? '' }))
-      const links: string[] = []
-      for (const { c, i, name } of cells) {
+      const cells = r.map((c, i) => {
+        const [, n = 1, of] = THREAD.exec(titles?.[i] ?? '') ?? []
+        return { c: c.trim(), i, part: Math.max(+n, 1) - 1, name: of ?? titles?.[i] ?? '' }
+      })
+      const thread: string[] = []
+      for (const { c, part, name } of cells) if (part && !name && c) thread[part - 1] = c
+      const files: SheetPost['files'] = []
+      for (const { c, i, part, name } of cells) {
         if (i === col || !(names ? FILES.test(name) || LINK.test(name) : isLink(c))) continue
         for (const url of c.split(/[\s,;|]+(?=https?:)/i).filter(isLink))
-          if (names ? FILES.test(name) : FILE.test(new URL(url).pathname)) links.push(url)
+          if (names ? FILES.test(name) : FILE.test(new URL(url).pathname))
+            files.push({ url, part, alt: null })
           else if (!text.includes(url)) text = `${text}\n\n${url}`.trim()
       }
-      const alts = cells.filter((x) => ALT.test(x.name)).flatMap((x) => x.c.split('||'))
+      for (const part of new Set(files.map((f) => f.part))) {
+        const alts = cells.filter((x) => x.part === part && ALT.test(x.name))
+        const each = alts.flatMap((x) => x.c.split('||'))
+        for (const [k, f] of files.filter((f) => f.part === part).entries())
+          f.alt = each[k]?.trim() || null
+      }
       // A column for each network, with TRUE in those it goes to.
-      const ticked = cells.filter((x) => x.i !== tags && /^true$/i.test(x.c)).map((x) => x.name)
+      const ticked = cells
+        .filter((x) => x.i !== tags && /^true$/i.test(x.c))
+        .map((x) => names?.[x.i])
       return {
         text,
         scheduledAt,
         where: where >= 0 ? (r[where] ?? '') : ticked.join() || null,
-        files: links.map((url, k) => ({ url, alt: alts[k]?.trim() || null })),
+        files,
+        thread: Array.from(thread, (t) => t ?? ''),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
         labels: labelsIn(r[tags] ?? ''),
       }
@@ -164,7 +193,7 @@ export function withAddresses(raw: string, html: string) {
       const links = [...(cell?.querySelectorAll('a') ?? [])]
       const same = cell?.textContent.replace(/\s/g, '') === words.replace(/\s/g, '')
       if (!same || !links.length || !links.every((a) => isLink(a.href))) continue
-      const name = rows[0][x]?.trim() ?? ''
+      const name = named(rows[0][x] ?? '')
       if (!FILES.test(name) && !LINK.test(name) && !FILE.test(words.trim())) continue
       // Nothing beside the links but what keeps them apart.
       if (/[^\s,;|]/.test(links.reduce((t, a) => t.replace(a.textContent, ''), words))) continue
@@ -198,38 +227,57 @@ function plainText(html: string) {
   return new DOMParser().parseFromString(lines, 'text/html').body.textContent.trim()
 }
 
-/** What Postiz's API lists, as cells: the posts still to go out, and drafts. Null for another file. */
-export function postizCells(json: string, tz: string) {
+/** What Postiz's API lists: the posts still to go out, and drafts. Null for another file. */
+export function fromPostiz(json: string): WaitingThere[] | null {
   let posts: PostizPost[] | undefined
   try {
     posts = JSON.parse(json).posts
   } catch {}
   if (!Array.isArray(posts)) return null
-  // It lists a post once for each channel, and one that repeats again for each time.
+  // It lists one that repeats again for each time.
   const seen = new Set<string>()
-  const rows = new Map<
-    string,
-    Record<'Text' | 'Date' | 'Channel' | 'Image' | 'Alt' | 'Label', string>
-  >()
-  for (const p of posts) {
-    if (seen.has(p.id) || !/^(QUEUE|DRAFT)$/.test(p.state)) continue
-    seen.add(p.id)
-    const files = p.attachments ?? []
-    const { date, time } = zoned(new Date(p.publishDate), tz)
-    const row = {
-      Text: plainText(p.content),
-      Date: `${date} ${time}`,
-      Channel: p.integration.providerIdentifier.replace('-standalone', ''),
-      Image: files.map((f) => f.path.replaceAll(' ', '%20')).join(' '),
-      Alt: files.map((f) => f.alt ?? '').join('||'),
-      Label: (p.tags ?? []).map((t) => t.tag.name).join(', '),
+  return posts
+    .filter((p) => !seen.has(p.id) && seen.add(p.id) && /^(QUEUE|DRAFT)$/.test(p.state))
+    .map((p) => ({
+      text: plainText(p.content),
+      at: new Date(p.publishDate),
+      on: p.integration.providerIdentifier.replace('-standalone', ''),
+      files: (p.attachments ?? []).map((f) => ({ url: f.path, alt: f.alt ?? null })),
+      labels: (p.tags ?? []).map((t) => t.tag.name),
+      firstComment: null,
+      thread: [],
+    }))
+}
+
+/** Posts from another scheduler as cells, one row for those that differ only in their channel. */
+export function waitingCells(posts: WaitingThere[], tz: string) {
+  const rows = new Map<string, Record<string, string>>()
+  for (const { text, at, on, files, labels, firstComment, thread } of posts) {
+    const { date, time } = at ? zoned(at, tz) : { date: '', time: '' }
+    const media = (of: string, all: typeof files) => ({
+      [`${of}Image`]: all.map((f) => f.url.replaceAll(' ', '%20')).join(' '),
+      [`${of}Alt`]: all.some((f) => f.alt) ? all.map((f) => f.alt ?? '').join('||') : '',
+    })
+    const row: Record<string, string> = {
+      'Text': text,
+      'Date': `${date} ${time}`.trim(),
+      ...media('', files),
+      'Label': labels.join(', '),
+      'First comment': firstComment ?? '',
     }
-    const key = JSON.stringify([row.Date, row.Text, row.Image])
+    for (const [i, t] of thread.entries())
+      Object.assign(row, { [`Thread ${i + 2}`]: t.text, ...media(`Thread ${i + 2} `, t.files) })
+    const key = JSON.stringify(row)
     const same = rows.get(key)
-    if (!same) rows.set(key, row)
-    else same.Channel += `, ${row.Channel}`
+    if (same) same.Channel += `, ${on}`
+    else rows.set(key, { ...row, Channel: on })
   }
-  return unparse([...rows.values()], { delimiter: '\t' })
+  const all = [...rows.values()]
+  // Columns that no post fills are left out.
+  const columns = [
+    ...new Set(all.flatMap((r) => Object.keys(r).filter((k) => k === 'Text' || r[k]))),
+  ]
+  return all.length ? unparse(all, { delimiter: '\t', columns }) : ''
 }
 
 /** Saves rows as a CSV file, one that Excel opens with its accents right. */
