@@ -61,6 +61,10 @@ async function bot(
     throw new AuthExpiredError(
       'Telegram can’t find it. Check the name, and that the bot is an admin of the channel, or in the group, then Test.',
     )
+  if (/thread not found|TOPIC_(CLOSED|DELETED)/i.test(msg))
+    throw new AuthExpiredError(
+      'The topic was closed or deleted on Telegram. Open it again, or enter the link of another one, then Test.',
+    )
   if (res.status === 403 || /need administrator rights|not enough rights/i.test(msg))
     throw new AuthExpiredError(
       `Telegram says the bot can’t post there (${msg}). Add it to the channel as an admin with Post messages on, or to the group, then Test.`,
@@ -100,12 +104,30 @@ const mayPost = (chat: any, bot: any) =>
       (bot.status === 'member' && chat.permissions?.can_send_messages !== false) ||
       (bot.status === 'restricted' && bot.can_send_messages))
 
-/** "@name", "t.me/name" or "-100123..." as the chat id the Bot API takes, or the channel found. */
-function chat(ctx: PlatformCtx): string {
-  const c = (typed(ctx) || tokenOf(ctx)?.chat || '').replace(/^(https?:\/\/)?t\.me\//i, '')
-  if (/^-?\d+$/.test(c)) return c
-  if (/^@?\w{4,}$/.test(c)) return c.startsWith('@') ? c : `@${c}`
+/**
+ * What was typed, or the channel found, as the Bot API takes it: "@name", "-100123..." or a link, as
+ * t.me/name, t.me/c/123 where it is private, and t.me/name/45 for topic 45 of a group.
+ */
+function place(ctx: PlatformCtx): { chat: string; topic?: number } {
+  const c = typed(ctx) || tokenOf(ctx)?.chat || ''
+  const link = /^(?:https?:\/\/)?t\.me\/(?:c\/(\d+)|(\w{4,}))(?:\/(\d+))?(?:\/\d+)?\/?$/i.exec(c)
+  if (link) {
+    const [, id, name, topic] = link
+    // The first topic, General, is the group itself.
+    return {
+      chat: id ? `-100${id}` : `@${name}`,
+      topic: Number(topic ?? 1) > 1 ? +topic : undefined,
+    }
+  }
+  if (/^-?\d+$/.test(c)) return { chat: c }
+  if (/^@?\w{4,}$/.test(c)) return { chat: c.startsWith('@') ? c : `@${c}` }
   throw new SetupError('Enter the channel or group as @name, or its id like -1001234567890')
+}
+const chat = (ctx: PlatformCtx) => place(ctx).chat
+/** Where a new message goes. */
+const into = (ctx: PlatformCtx) => {
+  const { chat, topic } = place(ctx)
+  return { chat_id: chat, message_thread_id: topic }
 }
 
 /**
@@ -251,7 +273,7 @@ const sendText = (
     ctx,
     'sendMessage',
     {
-      chat_id: chat(ctx),
+      ...into(ctx),
       ...words,
       ...cardOf(words, noCard),
       disable_notification: silent,
@@ -275,7 +297,7 @@ async function sendMedia(
   buttons: Button[] = [],
 ): Promise<any[]> {
   const fd = new FormData()
-  fd.set('chat_id', chat(ctx))
+  for (const [k, v] of Object.entries(into(ctx))) if (v) fd.set(k, String(v))
   if (silent) fd.set('disable_notification', 'true')
   if (media.length === 1) {
     const m = media[0]
@@ -372,9 +394,14 @@ async function check(ctx: PlatformCtx): Promise<Account> {
         : `@${me.username} cannot write in the group ${c.title}. Add it to the group; where members may not write, make it an admin.`,
       403,
     )
+  const { topic } = place(ctx)
+  if (topic && !c.is_forum)
+    throw new SetupError(`${c.title} has no topics. Leave out the number at the end of its link.`)
+  // Telegram tells a bot nothing about a topic, only whether it is there.
+  if (topic) await bot(ctx, 'sendChatAction', { ...into(ctx), action: 'typing' })
   return {
-    id: String(c.id),
-    name: c.title,
+    id: topic ? `${c.id}/${topic}` : String(c.id),
+    name: topic ? `${c.title} (topic ${topic})` : c.title,
     handle: c.username ? `@${c.username}` : undefined,
     picture: c.photo
       ? await file(ctx, c.photo.small_file_id)
@@ -435,7 +462,7 @@ export const telegram: Platform = {
     },
     {
       title: 'Paste the token',
-      text: 'Paste the bot token, then Test: Wingpost finds the channel or group. It can do so for a day after you add the bot; later, enter it as @name. One bot can post to several: add each as another account.',
+      text: 'Paste the bot token, then Test: Wingpost finds the channel or group. It can do so for a day after you add the bot; later, enter it as @name. For one topic of a group, enter the link of the topic. One bot can post to several: add each as another account.',
     },
   ],
   oauth: false,
@@ -528,7 +555,7 @@ export const telegram: Platform = {
                 ctx,
                 'sendPoll',
                 {
-                  chat_id: chat(ctx),
+                  ...into(ctx),
                   question: poll.question,
                   description: withoutMarkdown(poll.rest) || undefined,
                   options: poll.options.map((text) => ({ text })),
