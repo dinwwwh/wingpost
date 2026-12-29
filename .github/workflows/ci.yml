@@ -108,3 +108,11 @@ jobs:
         env:
           WINGPOST_BIN: dist/wingpost
           TMPDIR: /dev/shm
+      # The other kind of build, which a Mac makes for its image (see the README).
+      - if: matrix.part == 2
+        run: |
+          bun run build --no-aot
+          bun run test tests/sign-in-and-access.test.ts
+        env:
+          WINGPOST_BIN: dist/wingpost
+          TMPDIR: /dev/shm
