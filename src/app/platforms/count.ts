@@ -52,7 +52,7 @@ const TLD = TLDS.join('|')
 // does a space that does not show (pasted text has some).
 const CJK =
   '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef\\u200b\\u2060'
-const END = `(?:[^\\s.,;:!?()\\[\\]'"“”‘’«»…${CJK}]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
+const END = `(?:[^\\s.,;:!?()<>\\[\\]'"“”‘’«»…${CJK}]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
 // Not one right before @ either (hello.world@example.com is an email address), nor part of a
 // longer name (hello.com in hello.com.au@example.com).
 const bareHost = (ch: string) =>
