@@ -174,3 +174,17 @@ test('on Threads, Bluesky and Mastodon too, and an AI agent sees that nothing is
   expect(await read('unread')).toEqual([])
   expect(await read('all')).toMatchObject([{ mine: true, snippet: 'Thanks Dee' }])
 })
+
+test('answering, liking or hiding a comment its author deleted says so', async () => {
+  const { threads } = await c.ok('inbox.threads', { channel: 'facebook' })
+  const { key, messages } = await c.ok('inbox.thread', { key: threads[0].key })
+  const { id } = messages.at(-1)
+  const error = { message: 'Unsupported post request', code: 100, error_subcode: 33 }
+  for (const path of ['/555_1_a/comments', '/555_1_c/likes', '/555_1_c'])
+    up.fail[path] = { method: 'POST', status: 400, body: { error } }
+  const gone = "400 Hana's message is no longer on Facebook. It was probably deleted."
+  expect(await c.err('inbox.reply', { key, text: 'See you' })).toBe(gone)
+  expect(await c.err('inbox.like', { id, on: true })).toBe(gone)
+  expect(await c.err('inbox.hide', { id, on: true })).toBe(gone)
+  for (const path of Object.keys(up.fail)) delete up.fail[path]
+})
