@@ -1733,7 +1733,7 @@ describe('publishing a post', () => {
     const fin = up.find((x) => x.query.action === 'finalizeUpload')[0].body
     expect(fin.finalizeUploadRequest.uploadedPartIds).toEqual(['etag-v1a', 'etag-v1b'])
     expect(up.find((x) => x.path.startsWith('/rest/videos/'))).toHaveLength(2)
-    expect(posted().at(-1).content).toEqual({ media: { id: 'urn:li:video:V1' } })
+    expect(posted().at(-1).content).toEqual({ media: { id: `urn:li:video:V${up.state.liVideos}` } })
     // LinkedIn may not let the app look at the video: it is posted all the same.
     up.fail['api.linkedin.com/rest/videos/'] = {
       status: 403,

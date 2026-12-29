@@ -430,6 +430,16 @@ export const linkedin: Platform = {
     }
   },
 
+  // How long LinkedIn keeps one that is not used it does not say: `publish` looks first.
+  early: {
+    async send(ctx, { media }) {
+      let left = false
+      const id = await uploadVideo(ctx, media[0], () => (left = true))
+      return JSON.stringify({ id, left })
+    },
+    holds: ({ media: [m] }) => [m.id, m.cover, m.coverPhoto, m.subtitles],
+  },
+
   async publish(ctx, parts, progress) {
     const { media, poll } = parts[0]
     const text = poll ? poll.rest : parts[0].text
@@ -440,8 +450,12 @@ export const linkedin: Platform = {
       const files = pickMedia(media, this.media)
       const video = files[0]?.kind === 'video'
       const { carousel } = parts[0]
+      const early = progress.early && JSON.parse(progress.early)
+      // One that went without its subtitles is sent again: LinkedIn may take them now.
+      const sent =
+        early && !early.left && (await ready(ctx, 'videos', early.id, String).catch(() => null))
       const ids = video
-        ? [await uploadVideo(ctx, files[0], (x) => (note = x))]
+        ? [sent || (await uploadVideo(ctx, files[0], (x) => (note = x)))]
         : carousel
           ? [await uploadCarousel(ctx, files)]
           : await Promise.all(files.map((m) => upload(ctx, 'images', m.file)))

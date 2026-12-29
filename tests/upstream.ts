@@ -272,6 +272,8 @@ export function startUpstream() {
     metaOwned: [] as string[], // in the business portfolio, which business_management may read
     // LinkedIn (sign-in code good-code, app secret li-secret)
     liVideoChecks: 0,
+    liVideos: 0,
+    liVideoGone: '', // a video LinkedIn no longer has
     // YouTube (sign-in code good-code, client secret g-secret)
     ytScope: 'https://www.googleapis.com/auth/youtube.force-ssl',
     ytVideos: [] as any[], // newest first
@@ -2170,7 +2172,7 @@ export function startUpstream() {
           state.liVideoChecks = 0
           return json({
             value: {
-              video: 'urn:li:video:V1',
+              video: `urn:li:video:V${++state.liVideos}`,
               uploadToken: '',
               ...(body.initializeUploadRequest.uploadThumbnail && {
                 thumbnailUploadUrl: 'https://www.linkedin.com/dms-uploads/cover',
@@ -2194,6 +2196,8 @@ export function startUpstream() {
           })
         }
         if (p === '/rest/videos' && action === 'finalizeUpload') return json({})
+        if (state.liVideoGone && decodeURIComponent(p) === `/rest/videos/${state.liVideoGone}`)
+          return json({ status: 404 }, 404)
         if (/^\/rest\/(videos|documents)\//.test(p))
           return json({ status: state.liVideoChecks++ ? 'AVAILABLE' : 'PROCESSING' })
         if (p.startsWith('/rest/posts/') && req.method === 'DELETE')
