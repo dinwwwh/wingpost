@@ -2133,20 +2133,24 @@ describe('many posts at one time, and Back after a closed post', () => {
       await page.getByRole('button', { name: 'Next week' }).click()
       const cards = page.locator('.ev', { hasText: 'Launch on' })
       await cards.nth(1).waitFor({ timeout: T })
-      // Each card's time ("10:00 AM") fits inside the card, not cut off at its edge.
-      const cut = await cards.evaluateAll((els) =>
-        els.map((ev) => {
-          const t = ev.querySelector('.ev-time')!
-          const r = document.createRange()
-          r.selectNodeContents(t)
-          return r.getBoundingClientRect().right > ev.getBoundingClientRect().right
-        }),
-      )
-      expect(cut).toEqual([false, false])
+      // Each card's time ("10:00") fits inside the card, not cut off at its edge.
+      const cut = () =>
+        cards.evaluateAll((els) =>
+          els.map((ev) => {
+            const t = ev.querySelector('.ev-time')!
+            const r = document.createRange()
+            r.selectNodeContents(t)
+            const { right } = r.getBoundingClientRect()
+            return right > ev.getBoundingClientRect().right || t.scrollWidth > t.clientWidth
+          }),
+        )
+      expect(await cut()).toEqual([false, false])
       // The other four are a tap away, each opening its post.
       const more = page.getByRole('button', { name: /^4 more posts from 10:00 AM/ })
-      // In a narrow window its words stay in its box.
+      // In a smaller window too, and in a narrow one its words stay in its box.
       const { width, height } = page.viewportSize()!
+      await page.setViewportSize({ width: 900, height })
+      expect(await cut()).toEqual([false, false])
       await page.setViewportSize({ width: 720, height })
       expect(await more.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
       await page.setViewportSize({ width, height })
