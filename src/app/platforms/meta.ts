@@ -24,8 +24,8 @@ import {
   TWICE,
 } from './types'
 
-/** Meta's "make a new container and try again" codes. */
-const TRY_AGAIN = [2207001, 2207003, 2207032, 2207053]
+/** Meta's "make a new container and try again" codes, and one it does not explain. */
+const TRY_AGAIN = [2207001, 2207003, 2207032, 2207053, 2207082]
 /**
  * A clear no among codes that mean something else: a link or words against Facebook's rules, ones
  * people reported, an identity still to confirm (two codes), an account restricted for some days, a

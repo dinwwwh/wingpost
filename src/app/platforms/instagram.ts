@@ -447,13 +447,14 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
                 : undefined,
               // Left out, it is on the grid too.
               share_to_feed: post.reelsOnly ? 'false' : undefined,
-              // 1 is the least it takes.
+              // 1 is the least by Meta's page, but beside a video without sound only 0 works: with
+              // more, it cannot put the song on (2207082).
               audio_configuration:
                 post.music &&
                 JSON.stringify({
                   audio_id: post.music.id,
                   audio_volume: 100,
-                  video_volume: post.music.only ? 1 : 100,
+                  video_volume: (await one.silent()) ? 0 : post.music.only ? 1 : 100,
                 }),
               cover_url: one.coverPhoto ? await mediaLink(one, 'Instagram', true) : undefined,
               // Else its cover is the first frame, often a black one.

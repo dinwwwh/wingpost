@@ -64,6 +64,8 @@ export type MediaFile = {
   coverPhoto?: Date | null
   /** A video's subtitles, as SRT, and their language (ISO 639-1). */
   subtitles?: { lang: string; srt: string }
+  /** A video with no sound at all. */
+  silent(): Promise<boolean>
   /** The picture of a video at its cover, a JPEG at most `side` px long, when it has one. */
   still(side?: number): Promise<Blob | null>
   /**

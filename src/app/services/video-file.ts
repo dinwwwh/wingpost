@@ -90,3 +90,16 @@ export async function videoInfo(path: string) {
   }
   return info
 }
+
+/** Whether an MP4 or MOV has no sound at all: none of its tracks says it is one ("soun"). */
+export async function isSilent(path: string) {
+  const { size, read, boxes, find } = openBoxes(path)
+  const moov = await find('moov', 0, size)
+  if (!moov) return false
+  for await (const x of boxes(moov[0], moov[1])) {
+    const mdia = x.type === 'trak' && (await find('mdia', x.in[0], x.in[1]))
+    const hdlr = mdia && (await find('hdlr', mdia[0], mdia[1]))
+    if (hdlr && String.fromCharCode(...(await read(hdlr[0] + 8, 4)).b) === 'soun') return false
+  }
+  return true
+}
