@@ -149,6 +149,31 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
     .filter((p) => p.text || p.files.length)
 }
 
+/**
+ * Copied cells, `raw`, where one of a picture or a link column that shows other words, such as a
+ * file's name, has the address behind them: only the `html` that comes along has that.
+ */
+export function withAddresses(raw: string, html: string) {
+  const table = new DOMParser().parseFromString(html, 'text/html').querySelector('table')
+  const rows = parse<string[]>(raw.trimEnd(), { delimiter: '\t' }).data
+  const cells = [...(table?.rows ?? [])].map((r) => [...r.cells])
+  let found = false
+  for (const [y, row] of rows.entries())
+    for (const [x, words] of row.entries()) {
+      const cell = cells[y]?.[x]
+      const links = [...(cell?.querySelectorAll('a') ?? [])]
+      const same = cell?.textContent.replace(/\s/g, '') === words.replace(/\s/g, '')
+      if (!same || !links.length || !links.every((a) => isLink(a.href))) continue
+      const name = rows[0][x]?.trim() ?? ''
+      if (!FILES.test(name) && !LINK.test(name) && !FILE.test(words.trim())) continue
+      // Nothing beside the links but what keeps them apart.
+      if (/[^\s,;|]/.test(links.reduce((t, a) => t.replace(a.textContent, ''), words))) continue
+      row[x] = links.map((a) => a.href).join(' ')
+      found = true
+    }
+  return found ? unparse(rows, { delimiter: '\t' }) : raw
+}
+
 /** A CSV file as the cells copied from a spreadsheet would paste. */
 export const asCells = (csv: string) =>
   unparse(parse<string[]>(csv, { skipEmptyLines: 'greedy' }).data, { delimiter: '\t' })

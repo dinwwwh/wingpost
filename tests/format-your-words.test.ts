@@ -1,7 +1,19 @@
 // Bold, italics, buttons and links in words: shown on Telegram and Discord, left out everywhere else.
 import { describe, expect, test } from 'bun:test'
 
-import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  browser,
+  copied,
+  errors,
+  gone,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  track,
+  up,
+} from './browser'
 import {
   type Client,
   connectAll,
@@ -320,16 +332,7 @@ describe('words with formatting', () => {
     const dialog = page.getByRole('dialog')
     const words = dialog.locator('#cm-text')
     const paste = async (html: string, text: string, key = 'ControlOrMeta+v') => {
-      await page.evaluate(
-        ([html, text]) =>
-          navigator.clipboard.write([
-            new ClipboardItem({
-              'text/html': new Blob([html], { type: 'text/html' }),
-              'text/plain': new Blob([text], { type: 'text/plain' }),
-            }),
-          ]),
-        [html, text],
-      )
+      await copied(page, html, text)
       await words.fill('')
       await words.press(key)
       return words.inputValue()

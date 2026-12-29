@@ -7,6 +7,7 @@ import { fromZoned } from '../src/app/time'
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import {
   browser,
+  copied,
   errors,
   gone,
   launch,
@@ -715,6 +716,54 @@ describe('the calendar and the queue', () => {
     const many = await api.ok('posts.list', { status: ['draft'], q: 'Many ' })
     expect(new Set(many.map((p: any) => p.text)).size).toBe(501)
     await api.ok('posts.removeDrafts', { ids: many.map((p: any) => p.id) })
+    await page.close()
+  })
+
+  test('a cell that shows the name of a picture is the link behind it', async () => {
+    const page = track(await browser.newPage())
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await login(page, 'draft', 'Links in cells')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const rows = page.getByLabel('Rows')
+    const a = (to: string, words: string) => `<a class="in-cell-link" href="${to}">${words}</a>`
+    const paste = async (table: string[][], text: string[][]) => {
+      const html = table.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')
+      await copied(page, `<table>${html}</table>`, text.map((r) => r.join('\t')).join('\n'))
+      await rows.fill('')
+      await rows.press('ControlOrMeta+v')
+      return (await rows.inputValue()).split('\n').map((r) => r.split('\t'))
+    }
+    const one = 'https://files.example/one?id=1'
+    const two = 'https://files.example/two'
+    const words = [
+      ['Text', 'Image', 'Note'],
+      ['See our menu', 'Beach', 'Ana'],
+      ['Plain', 'Beach, Hills', 'b.jpg'],
+    ]
+    expect(
+      await paste(
+        [
+          ['Text', 'Image', 'Note'],
+          [a(two, 'See our menu'), a(one, 'Beach'), a(two, 'Ana')],
+          ['Plain', `${a(one, 'Beach')}, ${a(two, 'Hills')}`, a(two, 'b.jpg')],
+        ],
+        words,
+      ),
+    ).toEqual([
+      ['Text', 'Image', 'Note'],
+      // The words of a post, and a column that is no picture, stay as they are.
+      ['See our menu', one, 'Ana'],
+      ['Plain', `${one} ${two}`, two],
+    ])
+    await see(page.locator('.gd'), 'Add 2 drafts')
+    // Cells joined to one: the columns no longer match, and nothing is changed.
+    const joined = [['Text', 'Image'], [a(one, 'Beach')]]
+    const plain = [
+      ['Text', 'Image'],
+      ['', 'Beach'],
+    ]
+    expect(await paste(joined, plain)).toEqual(plain)
     await page.close()
   })
 
