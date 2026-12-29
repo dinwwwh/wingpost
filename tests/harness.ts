@@ -588,6 +588,28 @@ export const FILM = Buffer.from(
   'base64',
 )
 
+/** A film as a phone saves one: with where it was filmed, in each of the three ways they write it. */
+export function filmWithPlace() {
+  const box = (type: string, inside: Buffer) => {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(8 + inside.length)
+    head.write(type, 4, 'latin1')
+    return Buffer.concat([head, inside])
+  }
+  // Android's, then an iPhone's beside the camera's name, then an older one in numbers.
+  const text = box('\xa9xyz', Buffer.from('\0\x12\x15\xc7+51.5005-000.1246/', 'latin1'))
+  const apple = box(
+    'meta',
+    Buffer.from('com.apple.quicktime.make Apple +51.5005-000.1246+017.250/'),
+  )
+  const numbers = box('loci', Buffer.from('\0\0\0\0\x15\xc7Westminster\0', 'latin1'))
+  const film = readFileSync(join(import.meta.dir, 'film.mp4'))
+  const at = film.lastIndexOf('moov') - 4 // the last box, so nothing behind it moves
+  const note = box('udta', Buffer.concat([text, apple, numbers]))
+  film.writeUInt32BE(film.readUInt32BE(at) + note.length, at)
+  return Buffer.concat([film, note])
+}
+
 /**
  * A proxy in front of the server at `base`: `answers` may answer a request itself. Returns its
  * address and how to stop it.
