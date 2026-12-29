@@ -153,4 +153,20 @@ describe('a video that waits for its time', () => {
     const { body } = up.find((x) => x.path === '/2/tweets' && x.method === 'POST').at(-1)!
     expect(up.state.xMedia[body.media.media_ids[0]].alt).toBe('A loaf of rye')
   })
+
+  test('tells hours before when the account signed Wingpost out', async () => {
+    const post = await plan({ text: 'Rye at nine' })
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/out' })
+    const error = { message: 'Error validating access token', code: 190 }
+    up.fail['/v26.0/88/media'] = { method: 'POST', status: 400, body: { error } }
+    await look()
+    await until(async () =>
+      up
+        .find((x) => x.path === '/out')
+        .some((x) => new TextDecoder().decode(x.body).includes('Scheduled posts there will fail')),
+    )
+    delete up.fail['/v26.0/88/media']
+    await c.ok('push.removeHook')
+    await c.ok('posts.remove', { id: post.id })
+  })
 })

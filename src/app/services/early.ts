@@ -5,7 +5,6 @@ import { shift } from '../../core/time'
 import { namedIn } from '../from-channel'
 import {
   ApiError,
-  AuthExpiredError,
   isRetryable,
   type Platform,
   platform,
@@ -14,6 +13,7 @@ import {
 } from '../platforms'
 import { posts, postTargets } from '../schema'
 import { called } from './audit'
+import { rest, resting } from './background'
 import * as channels from './channels'
 import { itemsOf, mediaFiles, partsOf, postOn } from './lost'
 import { mediaOf } from './post-list'
@@ -130,7 +130,7 @@ async function sendAll(inst: Instance, state: ReturnType<typeof stateOf>) {
     if (kept(inst)[key]) continue
     if (inst.jobs.draining || queuePaused(inst)) return
     const r = channels.find(inst, to.channelId)
-    if (!r?.enabled || r.status === 'expired') continue
+    if (!r?.enabled || r.status === 'expired' || resting(inst, r.id)) continue
     const p = platform(r.platform)
     if (!p.early) continue
     const post = waiting(inst, to)
@@ -148,7 +148,7 @@ async function sendAll(inst: Instance, state: ReturnType<typeof stateOf>) {
       (id) => keep(inst, to, { id, file: post.file!, accountId: r.accountId, at: +inst.now() }),
       (e) => {
         const why = said(e, ctx.log)
-        if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, why)
+        rest(inst, ctx, e)
         const refused = e instanceof ApiError && !isRetryable(e)
         state.failed.set(key, { file: post.file!, refused, at: +inst.now() })
         inst.log.warn(`sending ${to.postId} ahead to ${to.channelId} failed`, why)
