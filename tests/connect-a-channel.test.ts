@@ -511,15 +511,17 @@ describe('connecting a channel', () => {
     expect(auth.searchParams.get('scope')).toBe(
       'instagram_basic,instagram_content_publish,instagram_manage_comments,business_management,instagram_manage_contents,pages_show_list,pages_read_engagement,instagram_manage_insights',
     )
-    // Only Pages with an Instagram account linked count: none ticked, none to post to.
-    up.state.fbUnticked = ['555']
-    try {
-      const none = await signInOn(c, 'instagram-fb')
-      expect(decodeURIComponent(none.headers.get('location')!)).toContain(
-        'None of the Pages you allowed has an Instagram Business or Creator account linked',
-      )
-    } finally {
-      up.state.fbUnticked = []
+    // Only Pages with an Instagram account linked count: none ticked, or none to post on.
+    for (const state of [{ fbUnticked: ['555'] }, { fbTasks: { '555': ['ANALYZE'] } }]) {
+      Object.assign(up.state, state)
+      try {
+        const none = await signInOn(c, 'instagram-fb')
+        expect(decodeURIComponent(none.headers.get('location')!)).toContain(
+          'None of the Pages you allowed and may post on has an Instagram Business or Creator account linked',
+        )
+      } finally {
+        Object.assign(up.state, { fbUnticked: [], fbTasks: {} })
+      }
     }
     await connectInstagramFb(c)
     const ig = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'instagram-fb')
@@ -1219,6 +1221,41 @@ describe('connecting a channel', () => {
       up.state.fbMorePages = false
       up.state.fbUnticked = []
       await c.ok('channels.choose', { id: 'facebook', accountId: '555' })
+    }
+  })
+
+  test('a Facebook Page you may not post on is not offered', async () => {
+    const c = await signIn(s)
+    const facebook = async () =>
+      (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+    const signedIn = async () => {
+      const at = new URL((await c.ok('channels.connect', { id: 'facebook' })).url as string)
+      const r = await c.fetch(
+        `oauth/facebook/callback?code=good-code&state=${at.searchParams.get('state')}`,
+        { redirect: 'manual' },
+      )
+      return decodeURIComponent(r.headers.get('location') ?? '')
+    }
+    try {
+      // Someone who runs the ads of one, and writes for the other, a newer kind of Page.
+      up.state.fbTasks = {
+        '555': ['PROFILE_PLUS_CREATE_CONTENT', 'PROFILE_PLUS_ANALYZE'],
+        '777': ['ADVERTISE', 'ANALYZE', 'MANAGE_LEADS'],
+      }
+      await signedIn()
+      expect((await facebook()).choices).toEqual([])
+      expect(await c.err('channels.choose', { id: 'facebook', accountId: '777' })).toContain(
+        'no such account to post as',
+      )
+      // The role on its own Page changed: it says so, and the channel stays as it was.
+      up.state.fbTasks['555'] = ['ANALYZE']
+      expect(await signedIn()).toContain('has no Page to post on')
+      up.state.fbTasks['777'] = ['MANAGE']
+      expect(await signedIn()).toContain('your role there does not let you post any more')
+      expect(await facebook()).toMatchObject({ status: 'ok', accountId: '555' })
+    } finally {
+      up.state.fbTasks = {}
+      await signedIn()
     }
   })
 
