@@ -3895,6 +3895,10 @@ input[type='search'],
 .ed-formats {
   display: inline-flex;
 }
+/* The options of a post that is out: what each does is no news. */
+.cm-sent p.muted {
+  display: none;
+}
 /* What More options shows: a row for each kind, its name in front. */
 .opt-groups {
   display: flex;

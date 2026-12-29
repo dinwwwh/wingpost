@@ -1526,12 +1526,18 @@ function Editor({
             )}
           </div>
           <PostOptions
-            options={post && out && canWrite ? options.filter((x) => x.id !== 'labels') : options}
+            // What PostState or SentLabels shows of a post that is out.
+            options={options.filter(
+              (x) =>
+                !(out && canWrite && x.id === 'labels') &&
+                !(post?.status === 'published' && x.id === 'removeAfter'),
+            )}
             o={o}
             set={set}
             off={(x) => turn(x, false)}
             channels={selC}
             readOnly={readOnly}
+            out={out}
             partOut={partOut}
             seen={seen}
           />

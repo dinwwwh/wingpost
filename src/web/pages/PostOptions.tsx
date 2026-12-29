@@ -337,6 +337,7 @@ export function PostOptions({
   off,
   channels,
   readOnly,
+  out,
   partOut,
   seen,
 }: {
@@ -346,6 +347,8 @@ export function PostOptions({
   off: (x: Option) => void
   channels: Channel[]
   readOnly: boolean
+  /** The post is out: what it went out with, without what each option does. */
+  out: boolean
   partOut: boolean
   seen: boolean
 }) {
@@ -809,16 +812,18 @@ export function PostOptions({
     return (
       x.on &&
       (x.can || main) && (
-        <div key={x.id} id={`x-${x.id}`} className="cm-sec">
+        <div key={x.id} id={`x-${x.id}`} className={out ? 'cm-sec cm-sent' : 'cm-sec'}>
           <div className="cm-label">
             <span>{x.name}</span>
             {/* Out already: a story stays one, a poll as it was asked, and who can see it. */}
-            <Switch
-              on
-              onChange={() => off(x)}
-              label={x.name}
-              disabled={readOnly || (partOut && main) || (seen && x.id === 'visibility')}
-            />
+            {!out && (
+              <Switch
+                on
+                onChange={() => off(x)}
+                label={x.name}
+                disabled={readOnly || (partOut && main) || (seen && x.id === 'visibility')}
+              />
+            )}
           </div>
           {body(x.id)}
         </div>
