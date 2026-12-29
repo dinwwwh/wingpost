@@ -894,7 +894,7 @@ function Telegram({ p, parts: [text], warning }: { p: Look; parts: string[]; war
         <Av p={p} size={32} />
         <div className="grow">
           <div className="pv-name">{p.name}</div>
-          <div className="muted small">{p.handle || (p.id === 'reminder' ? '' : 'channel')}</div>
+          <div className="muted small">{p.handle || (p.id === 'telegram' ? 'channel' : '')}</div>
         </div>
       </div>
       <div className="pvt-msgs">

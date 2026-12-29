@@ -76,7 +76,9 @@ describe('a flow of your own', () => {
     }
     const { id } = await post('Second try')
     const failed = await waitForPost(c, id, 'failed')
-    expect(failed.targets[0].error).toContain('The requested webhook is not registered.')
+    expect(failed.targets[0].error).toBe(
+      'The flow is off, or its address has changed. Webhook failed (404): The requested webhook is not registered.',
+    )
     await c.ok('posts.retry', { id })
     const p = await waitForPost(c, id, 'published')
     expect(p.targets[0].remoteUrl).toBeFalsy()

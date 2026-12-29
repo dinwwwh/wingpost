@@ -1,4 +1,5 @@
 import {
+  ApiError,
   fileName,
   jsonOrThrow,
   pickMedia,
@@ -38,11 +39,11 @@ export const webhook: Platform = {
   guide: ({ baseUrl }) => [
     {
       title: 'Start a flow with a webhook',
-      text: 'In n8n, add a Webhook node, set its method to POST and copy its production URL. In Zapier, pick Webhooks, then Catch Hook. In Make, pick Webhooks, then Custom webhook. Turn the flow on.',
+      text: 'In n8n, add a Webhook node, set its method to POST, copy its production URL and turn the flow on. In Zapier, pick Webhooks, then Catch Hook. In Make, pick Webhooks, then Custom webhook.',
     },
     {
       title: 'Use what it gets',
-      text: `Each post comes as JSON like this. A first comment comes as "comment". The links to the files work for some hours, from anywhere that can open ${baseUrl}.`,
+      text: `While your flow posts nowhere yet, publish a post with a photo to this channel: the flow then knows the fields to pick from. Add where it posts, and turn it on. Each post comes as JSON like this. A first comment comes as "comment". The links to the files work for some hours, from anywhere that can open ${baseUrl}.`,
       copy: {
         label: 'Example',
         value: JSON.stringify({
@@ -88,7 +89,12 @@ export const webhook: Platform = {
     })
     if (res.status >= 300 && res.status < 400)
       throw new SetupError('This address leads to another one. Paste the one it ends at.')
-    if (!res.ok) await jsonOrThrow(res, 'Webhook')
+    if (!res.ok)
+      await jsonOrThrow(res, 'Webhook').catch((e) => {
+        // n8n and Zapier answer 404 for a flow that is off, Make 410.
+        if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 410)) throw e
+        throw new SetupError(`The flow is off, or its address has changed. ${e.message}`)
+      })
     // Many answer with a word, or nothing. n8n may answer with a list.
     const answer = await res.text().catch(() => '')
     if (/^\s*<(!doctype )?html/i.test(answer))
