@@ -125,6 +125,15 @@ export async function graphJson(
         400,
       )
     }
+    // "Invalid Link Attachment": Threads makes a card of the link itself. People see it for some
+    // hours of links with nothing wrong with them, and then the same post goes out.
+    if (sub === 4279047) {
+      const e = new ApiError(
+        'Threads did not take the link in this post. If it goes on, check that its page opens for everyone.',
+        400,
+      )
+      throw Object.assign(e, { retryable: true, retryAfterMs: 30 * 60_000 })
+    }
     // "Fatal": a video it had taken, refused again however often it is sent.
     if (sub === 2207085) throw new ApiError(`${what} failed: ${META_WHY[sub]}`, 400)
     if (REFUSED.includes(sub)) return jsonOrThrow(res, what)

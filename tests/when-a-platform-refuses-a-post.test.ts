@@ -1183,6 +1183,47 @@ describe('Threads when something goes wrong', () => {
     }
   })
 
+  test.each([
+    ['', 'https://example.com/new', 'threads_publish'],
+    [' to a post it quotes', 'https://www.threads.com/@ana/post/Dq1', 'threads'],
+  ])(
+    'a post whose link%s Threads refuses is tried again later, as that passes',
+    async (_, link, path) => {
+      const call = `graph.threads.net/v1.0/77/${path}`
+      const out = up.state.thPosts.length
+      up.fail[call] = {
+        status: 400,
+        method: 'POST',
+        times: 1,
+        body: {
+          error: {
+            message: 'Fatal',
+            code: -1,
+            error_subcode: 4279047,
+            is_transient: false,
+            error_user_title: 'Invalid Link Attachment',
+            error_user_msg: "The post you're trying to publish has an invalid link attachment.",
+          },
+        },
+      }
+      try {
+        const text = `Out today: ${link}`
+        const { id } = await c.ok('posts.save', { channels: ['threads'], text, action: 'now' })
+        const waits = await until(async () => {
+          const p = await c.ok('posts.get', { id })
+          return (p.failReason || p.status === 'published') && p
+        })
+        expect(waits.status).toBe('scheduled')
+        expect(waits.failReason).toMatch(
+          /^Threads did not take the link in this post\. .+ opens for everyone\. Trying again at .+/,
+        )
+        expect(up.state.thPosts).toHaveLength(out)
+      } finally {
+        delete up.fail[call]
+      }
+    },
+  )
+
   test('a video Threads says is too wide or too tall says so in words', async () => {
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     // Threads names this reason INVALID_ASPEC_RATIO (sic), as its troubleshooting page lists it.
