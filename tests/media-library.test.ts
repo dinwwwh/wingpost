@@ -628,12 +628,55 @@ function pngWithExif(w: number, h: number) {
 }
 
 describe('where a photo was taken', () => {
+  test('no photo says where it was taken, in Wingpost or in a preview you share', async () => {
+    const jpg = Buffer.from(await (await phonePhoto()).arrayBuffer())
+    // Saved by Lightroom: it says it in words too.
+    const note = Buffer.concat([Buffer.from('\xff\xe1\0\x58Exif\0\0', 'latin1'), gpsTiff()])
+    const words = Buffer.from('<x exif:GPSLatitude="51,30.03N" exif:GPSLongitude="0,7.5W" a="b"/>')
+    const xmp = Buffer.concat([Buffer.from([0xff, 0xe1, 0, words.length + 2]), words])
+    const at = 4 + jpg.readUInt16BE(4) // after the note that turns it
+    const jpeg = Buffer.concat([jpg.subarray(0, at), note, xmp, jpg.subarray(at)])
+    for (const [bytes, name] of [
+      [jpeg, 'IMG_0005.jpg'],
+      [await webpWithExif(300, 200), 'IMG_0006.webp'],
+      [pngWithExif(300, 200), 'IMG_0007.png'],
+    ] as const) {
+      const m = await upload(c, bytes, name)
+      const p = await c.ok('posts.save', {
+        channels: ['x'],
+        text: 'Look',
+        media: [{ id: m.id }],
+        action: 'draft',
+      })
+      const { link } = await c.ok('posts.share', { id: p.id, on: true })
+      const { post } = await client(s.base).ok('posts.shared', {
+        key: new URL(link).pathname.replace('/p/', ''),
+      })
+      for (const kept of [
+        await c.fetch(m.path),
+        await fetch(new URL(post.media[0].path, s.base)),
+      ]) {
+        const now = Buffer.from(await kept.arrayBuffer())
+        expect(now.length).toBe(bytes.length)
+        // The degrees, minutes and seconds.
+        expect(bytes.includes(gpsTiff().subarray(56))).toBe(true)
+        expect(now.includes(gpsTiff().subarray(56))).toBe(false)
+        expect(now.includes('51,30.03N')).toBe(false)
+        // It is still a photo to read, and one that a phone turned stays so.
+        const size =
+          m.mime === 'image/jpeg' ? { width: 200, height: 300 } : { width: 300, height: 200 }
+        expect(await new Bun.Image(now).metadata()).toMatchObject(size)
+      }
+    }
+  })
+
   test('a WebP or PNG photo reaches Bluesky without the EXIF that says where it was taken', async () => {
     // As a JPEG does (publish-a-post): Bluesky keeps and serves the file as it is.
     for (const [bytes, name] of [
       [await webpWithExif(300, 200), 'IMG_0001.webp'],
       [pngWithExif(300, 200), 'IMG_0002.png'],
     ] as const) {
+      expect(Buffer.from(bytes).includes(gpsTiff())).toBe(true)
       const m = await upload(c, bytes, name)
       up.clear()
       const p = await c.ok('posts.save', {

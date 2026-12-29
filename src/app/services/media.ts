@@ -14,7 +14,6 @@ import {
   isNull,
   ne,
   not,
-  or,
   type SQL,
   sql,
 } from 'drizzle-orm'
@@ -31,8 +30,9 @@ import type { Media, MediaFile } from '../platforms'
 import { MAX_ALT, MAX_UPLOAD, PIECE } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
 import { asSrt, cutSrt, languageName } from '../subtitles'
+import { forgetPlace } from './forget-place'
 import { openLink } from './links'
-import { forgetPlace, videoInfo } from './video-file'
+import { videoInfo } from './video-file'
 
 type MediaRow = typeof media.$inferSelect
 
@@ -322,7 +322,8 @@ export async function upload(
     const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${EXT[mime]}`
     dest = inst.files.path(key)
     mkdirSync(dirname(dest), { recursive: true })
-    if (mime === 'video/mp4' || mime === 'video/quicktime') await forgetPlace(part)
+    // One it cannot read is told of below.
+    await forgetPlace(part, mime).catch(() => {})
     // On the disk before the library lists it: a power cut soon after would leave an empty file.
     const file = await open(part, 'r+')
     await file.sync().finally(() => file.close())
@@ -484,21 +485,12 @@ export function dropOrphans(inst: Instance) {
  * once, at the first start after the upgrade, so their posts get the same checks as new ones.
  */
 export async function measureOld(inst: Instance) {
-  // Bumped when a new measure is added (video sizes: 2, HEVC: 3, where it was filmed: 4).
+  // Bumped when a new measure is added (video sizes: 2, HEVC: 3, where it was made: 4).
   if (inst.settings.get('mediaMeasured', 0) >= 4) return
-  const rows = inst.db
-    .select()
-    .from(media)
-    .where(
-      or(
-        eq(media.kind, 'video'),
-        and(inArray(media.mime, ['image/png', 'image/webp']), eq(media.seeThrough, false)),
-      ),
-    )
-    .all()
-  for (const m of rows) {
+  for (const m of inst.db.select().from(media).all()) {
     const path = inst.files.path(m.fileKey)
-    if (m.kind === 'video') await forgetPlace(path).catch(() => {})
+    await forgetPlace(path, m.mime).catch(() => {})
+    if (m.seeThrough || m.mime === 'image/jpeg' || m.mime === 'image/gif') continue
     const set =
       m.kind === 'video'
         ? await videoInfo(path)
@@ -845,7 +837,7 @@ export async function downloadOf(
   return { file, type: 'image/jpeg' }
 }
 
-/** A PNG or WebP with an EXIF chunk of its own (where it was taken, the camera). */
+/** A PNG or WebP with an EXIF chunk of its own (the camera, the time). */
 function hasExifChunk(b: Uint8Array, mime: string): boolean {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
   const type = (i: number) => String.fromCharCode(...b.subarray(i, i + 4))
@@ -866,8 +858,8 @@ function hasExifChunk(b: Uint8Array, mime: string): boolean {
 
 /**
  * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, one of a type
- * the channel does not show (a WebP on LinkedIn), or a JPEG, PNG or WebP whose EXIF (such as where
- * it was taken) would be shown as is, goes as a new JPEG without EXIF, at most 2048 px on its long side
+ * the channel does not show (a WebP on LinkedIn), or a JPEG, PNG or WebP whose EXIF (such as its
+ * camera) would be shown as is, goes as a new JPEG without EXIF, at most 2048 px on its long side
  * (more for a long screenshot), then smaller or lower quality until it fits.
  */
 export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {

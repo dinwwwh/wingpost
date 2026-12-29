@@ -1,7 +1,5 @@
-import { open } from 'node:fs/promises'
-
 /** An MP4 or MOV: boxes with boxes in them, each a size, a type and its insides. */
-function openBoxes(path: string) {
+export function openBoxes(path: string) {
   const f = Bun.file(path)
   const read = async (at: number, n: number) => {
     const b = await f.slice(at, at + n).bytes()
@@ -90,38 +88,4 @@ export async function videoInfo(path: string) {
     at = trak[1]
   }
   return info
-}
-
-/** Where something was filmed, as phones write it: "+51.5005-000.1246+017/". */
-const PLACE = /[+-]\d{1,6}(?:\.\d+)?[+-]\d{1,7}(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)?(?:CRS\w+)?\//g
-
-/**
- * Takes out where a video was filmed: not every channel does, and anyone could read it there. It
- * is written over in place, so the video itself stays as it is.
- */
-export async function forgetPlace(path: string) {
-  const { size, read, boxes } = openBoxes(path)
-  const notes: number[][] = []
-  const look = async (from: number, to: number) => {
-    for await (const x of boxes(from, to)) {
-      if (x.type === 'moov' || x.type === 'trak') await look(x.in[0], x.in[1])
-      else if (x.type === 'udta' || x.type === 'meta') notes.push(x.in)
-    }
-  }
-  await look(0, size)
-  for (const [from, to] of notes) {
-    if (to - from > 10_000_000) continue
-    const was = Buffer.from((await read(from, to - from)).b)
-    const now = Buffer.from(
-      was.toString('latin1').replace(PLACE, (place) => ' '.repeat(place.length)),
-      'latin1',
-    )
-    // Older Android phones: a box of its own, in numbers.
-    const at = now.indexOf('loci') - 4
-    const end = at < 0 ? 0 : at + now.readUInt32BE(at)
-    if (end > at + 8 && end <= now.length) now.fill(0, at + 8, end).write('free', at + 4)
-    if (now.equals(was)) continue
-    const file = await open(path, 'r+')
-    await file.write(now, 0, now.length, from).finally(() => file.close())
-  }
 }
