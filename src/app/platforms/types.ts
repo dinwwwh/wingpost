@@ -312,7 +312,7 @@ export type Media = {
    * `jpeg`. 'photos': a video can also be sent itself (Instagram).
    */
   byUrl?: boolean | 'photos'
-  /** Shows a photo's file as sent, EXIF (such as where it was taken) and all (Bluesky). */
+  /** Shows a photo's file as sent, EXIF (such as its camera) and all (Bluesky). */
   keepsExif?: boolean
   /** Photos go as JPEG copies, so any size works (Threads, Instagram). */
   jpeg?: boolean
