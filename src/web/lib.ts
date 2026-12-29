@@ -466,9 +466,9 @@ export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp'
 export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif,image/svg+xml${IOS ? '' : ',image/heic,.heic'}`
 /** Beside photos and videos: each page of a PDF goes up as a photo. */
 export const PDF_TYPE = 'application/pdf'
-/** An MKV goes up as an MP4, and so does a sound. */
+/** A recording as MKV or TS goes up as an MP4, and so does a sound. */
 export const VIDEO_TYPES =
-  'video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac'
+  'video/mp4,video/quicktime,video/webm,.mkv,.ts,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac'
 
 /**
  * Where words not sent yet are kept: with the tab on a computer, where each may write its own post.

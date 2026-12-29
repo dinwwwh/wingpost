@@ -464,7 +464,7 @@ describe('the Media page', () => {
     await page.close()
   })
 
-  test('a recording as MKV, a picture that moves as WebP and a voice memo go up as videos', async () => {
+  test('a recording as MKV or TS, a picture that moves as WebP and a voice memo go up as videos', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
@@ -485,6 +485,9 @@ describe('the Media page', () => {
       expect(film.cover).toBeTruthy()
       await api.ok('media.remove', { id: film.id })
     }
+    const buffer = Buffer.from(await Bun.file(join(import.meta.dir, 'film.mpegts')).bytes())
+    await file.setInputFiles({ name: 'game.ts', mimeType: '', buffer })
+    await see(page.locator('.toast'), 'Uploaded game.mp4')
     // One it cannot read says what to do.
     await file.setInputFiles({ name: 'talk.mkv', mimeType: '', buffer: Buffer.from('no film') })
     await see(page.locator('.toast'), 'talk.mkv. Save it as MP4 first (in OBS: File › Remux')
@@ -562,7 +565,7 @@ describe('the Media page', () => {
     await page.getByRole('link', { name: 'Media' }).click()
     // The picker offers only the types Wingpost takes. (An iPhone is not told of HEIC: it sends JPEG then.)
     expect(await page.locator('.med input[type=file]').first().getAttribute('accept')).toBe(
-      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/svg+xml,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac,application/pdf',
+      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/svg+xml,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.ts,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac,application/pdf',
     )
     await page
       .locator('.med input[type=file]')

@@ -20,7 +20,14 @@ import {
 } from './lib'
 import { isPdf, pagesOf } from './pdf'
 import { act, toastError } from './ui'
-import { canMakeVideos, isMkv, isSound, mkvAsMp4, movingAsVideo, soundAsVideo } from './video'
+import {
+  canMakeVideos,
+  isRecording,
+  isSound,
+  movingAsVideo,
+  recordingAsMp4,
+  soundAsVideo,
+} from './video'
 
 /** A photo, or what a video shows now, as a JPEG at most `most` px long. */
 export function jpegOf(from: CanvasImageSource, w: number, h: number, most = Infinity) {
@@ -72,12 +79,12 @@ async function drawn(f: File) {
 
 /**
  * A file no channel takes as one they do: an iPhone photo (HEIC) or an AVIF saved from a web page as
- * a JPEG, a drawing (SVG) as a PNG, a WebP that moves, an MKV or a sound as an MP4. A photo that
- * cannot be read goes as it is, and the server says what to do.
+ * a JPEG, a drawing (SVG) as a PNG, a WebP that moves, a recording (MKV, TS) or a sound as an MP4.
+ * A photo that cannot be read goes as it is, and the server says what to do.
  */
 async function readable(f: File, signal: AbortSignal, done: (part: number) => void): Promise<File> {
   const named = (made: Blob, type: string) => new File([made], f.name.replace(/\.\w+$/, '') + type)
-  if (isMkv(f)) return named(await mkvAsMp4(f, signal), '.mp4')
+  if (isRecording(f)) return named(await recordingAsMp4(f, signal), '.mp4')
   if (isSound(f)) return named(await soundAsVideo(f, signal, done), '.mp4')
   if ('ImageDecoder' in window && canMakeVideos() && (await moves(f)))
     return named(await movingAsVideo(f, signal, done), '.mp4')
