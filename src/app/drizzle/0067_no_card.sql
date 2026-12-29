@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `no_card` integer DEFAULT false NOT NULL;

@@ -110,6 +110,7 @@ export const partsOf = (
       warning: (p.warning && post.warning) || undefined,
       sensitive: (p.sensitive && own.length && post.sensitive) || undefined,
       silent: (p.silent && post.silent) || undefined,
+      noCard: (p.noCard && post.noCard) || undefined,
       visibility: (p.visibility && post.visibility) || undefined,
       ...(!i && first),
     }

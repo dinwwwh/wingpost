@@ -49,6 +49,8 @@ export type Options = {
   /** Null: for everyone. */
   sensitive: Sensitive | null
   silent: boolean
+  /** Its links show no preview. */
+  noCard: boolean
   topic: string | null
   background: Background | null
   /** As typed: "Tips, Launch". */
@@ -155,6 +157,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   warning: o.warning?.trim() || null,
   sensitive: o.sensitive ?? null,
   silent: !!o.silent,
+  noCard: !!o.noCard,
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
   background: o.background ?? null,
   labels: labelsIn(o.labels ?? '').join(', ') || null,

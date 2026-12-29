@@ -356,6 +356,7 @@ export const linkedin: Platform = {
   poll: { options: 4, option: 30, question: 140 },
   commentLimit: 1250,
   covers: true,
+  noCard: true,
   subtitles: 'English',
   firstComment: true,
   visibility: { private: 'your connections.' },
@@ -464,7 +465,7 @@ export const linkedin: Platform = {
               ? { multiImage: { images: items } }
               : items.length
                 ? { media: items[0] }
-                : quoted
+                : quoted || parts[0].noCard
                   ? undefined
                   : await article(ctx, text)
       progress.sending(0)

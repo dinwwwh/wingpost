@@ -259,7 +259,7 @@ function useLinked(link: string | undefined, enabled: boolean) {
     // A missing page is looked for again when the person comes back from putting it up.
     staleTime: ({ state }) => (state.data === 'missing' ? 0 : Infinity),
   })
-  return link && u === link ? q.data : null
+  return enabled && link && u === link ? q.data : null
 }
 function useLinkCard(link: string | undefined, enabled: boolean) {
   const at = useLinked(link, enabled)

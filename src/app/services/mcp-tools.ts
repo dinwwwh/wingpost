@@ -163,6 +163,9 @@ const postInput = z.strictObject({
   instagram_brands: f.brands.describe(
     'Up to 2 Instagram usernames (Business or Creator accounts) of the brands that pay for this post: the paid partnership label names them once they agree. [] names none',
   ),
+  no_link_preview: f.noCard.describe(
+    'True: the links in it show no preview (picture and title of the page), on Telegram, Discord, Bluesky, LinkedIn and Facebook',
+  ),
   silent: f.silent.describe(
     "True: arrives without a sound on readers' phones, on Telegram and Discord; YouTube does not tell your subscribers of the video",
   ),
@@ -208,6 +211,7 @@ const OPTIONS = {
   content_warning: 'warning',
   sensitive_media: 'sensitive',
   silent: 'silent',
+  no_link_preview: 'noCard',
   threads_topic: 'topic',
   facebook_background: 'background',
   repost_after_hours: 'repost',

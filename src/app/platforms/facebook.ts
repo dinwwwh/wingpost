@@ -500,6 +500,7 @@ export const facebook: Platform = {
   firstComment: true,
   ai: 'no photo stories',
   background: true,
+  noCard: true,
   covers: true,
   subtitles: 'any',
   // Page photos: JPEG, PNG or GIF (shown still), up to 10 MB.
@@ -599,7 +600,8 @@ export const facebook: Platform = {
         const post = (more: Record<string, string>) =>
           graph(ctx, `${t.pageId}/feed`, { method: 'POST', params: { ...params, ...more } })
         // Facebook shows a preview only for a link sent as one, not for one in the words.
-        const link = media.length || background ? undefined : await readLink(ctx, text)
+        const link =
+          media.length || background || parts[0].noCard ? undefined : await readLink(ctx, text)
         const more = {
           ...(link && { link }),
           ...(background && { text_format_preset_id: BACKGROUNDS[background].id }),

@@ -197,6 +197,8 @@ export type PublishPart = {
   sensitive?: Sensitive
   /** Arrives without a sound. Only where the platform has `silent`. */
   silent?: boolean
+  /** Its links show no preview. Only where the platform has `noCard`. */
+  noCard?: boolean
   /** The remote id of the post its first link leads to, when Wingpost sent that one. Only on the first part. */
   quotes?: string
   /**
@@ -600,6 +602,8 @@ export interface Platform {
   maxWarning?: number
   /** A post can arrive without a sound on its readers' phones, or without telling them (YouTube). */
   silent?: boolean
+  /** A post can go out without the preview of what its first link leads to. */
+  noCard?: boolean
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>
@@ -638,7 +642,10 @@ export interface Platform {
    * Changes the words of a post that is out (its first part); its files stay. `ids` are the remote
    * ids of its items. An ApiError 404 says that it is gone.
    */
-  edit?(ctx: PlatformCtx, post: { ids: string[]; text: string; warning?: string }): Promise<unknown>
+  edit?(
+    ctx: PlatformCtx,
+    post: { ids: string[]; text: string; warning?: string; noCard?: boolean },
+  ): Promise<unknown>
   /** Where a change is taken only for a while after the post went out: how long, and its rules. */
   editLimit?: { minutes: number; rules: string }
   /**
