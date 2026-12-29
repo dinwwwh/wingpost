@@ -113,3 +113,16 @@ export function openBrowser(serviceWorkers?: Workers) {
     void up.stop()
   })
 }
+
+/** Copies words as another program does: plain, and as HTML. The page needs the clipboard's permission. */
+export const copied = (page: Page, html: string, text: string) =>
+  page.evaluate(
+    ([html, text]) =>
+      navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([text], { type: 'text/plain' }),
+        }),
+      ]),
+    [html, text],
+  )

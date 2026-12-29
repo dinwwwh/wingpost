@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
-import { asCells, postizCells, readSheet } from '../sheet'
+import { asCells, postizCells, readSheet, withAddresses } from '../sheet'
 import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime } from '../ui'
 import { addLink } from '../uploads'
 
@@ -129,6 +129,14 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             value={raw}
             placeholder={'Our winter menu is here\t2026-12-31 09:00'}
             onChange={(e) => change(e.target.value)}
+            onPaste={(e) => {
+              const cells = e.clipboardData.getData('text/plain')
+              const whole = withAddresses(cells, e.clipboardData.getData('text/html'))
+              if (whole === cells) return
+              e.preventDefault()
+              // As if typed, so the browser's own undo takes it back.
+              document.execCommand('insertText', false, whole)
+            }}
           />
           <span className="muted small">
             Copy the cells and paste them here: one post in each row, with its date and time if it
