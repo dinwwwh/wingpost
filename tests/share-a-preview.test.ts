@@ -254,3 +254,43 @@ describe('sharing the preview of a post', () => {
     expect(errors).toEqual([])
   })
 })
+
+test('the plan can be printed or saved as a PDF, with all the words of each post and nothing to press', async () => {
+  const c = await ready()
+  const words = `${'We went to the coast, got soaked, and came back with photos. '.repeat(4)}The end`
+  await c.ok('posts.save', {
+    channels: ['x', 'bluesky'],
+    text: words,
+    thread: ['The second part'],
+    overrides: { bluesky: 'The words for Bluesky' },
+    labels: ['Coast'],
+    action: 'schedule',
+    scheduledAt: tomorrow(),
+  })
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await page.addInitScript(() => {
+    window.print = () => (document.body.dataset.printed = 'yes')
+  })
+  await login(page, 'read', 'Printer')
+  await page.getByRole('link', { name: /^Queue/ }).click()
+  await page.getByRole('searchbox', { name: 'Find posts' }).fill('coast')
+  const text = page.locator('.qr-text')
+  await see(text, /The end$/)
+  const second = page.getByText('The second part')
+  expect(await second.isVisible()).toBe(false)
+  await page.getByRole('button', { name: 'Print or save as PDF' }).click()
+  await page.locator('body[data-printed]').waitFor()
+
+  await page.emulateMedia({ media: 'print' })
+  await see(page.getByText(/^Scheduled posts, all channels, with “coast”\. Times are in /))
+  await see(second)
+  await see(page.getByText('Bluesky: The words for Bluesky'))
+  await shot(page, 'plan-on-paper')
+  // No word is cut off at the edge.
+  expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await page.getByRole('button', { name: /PDF|Posting times|Week|New post/ }).count()).toBe(
+    0,
+  )
+  expect(await page.getByRole('searchbox').count()).toBe(0)
+  await page.context().close()
+})
