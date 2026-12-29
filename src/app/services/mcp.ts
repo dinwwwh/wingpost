@@ -315,6 +315,32 @@ const rpcErr = (id: unknown, code: number, message: string, data?: unknown) => (
   error: { code, message, ...(data !== undefined && { data }) },
 })
 
+/**
+ * What an AI app sent as text is read as what it stands for: now and then one sends a list as
+ * '["x"]' or a yes as 'true', and the breaks between paragraphs as a backslash and an n. Some send
+ * null for each option they leave out.
+ */
+function readable(tool: Tool, args: unknown) {
+  const read = (v: unknown) => {
+    try {
+      return typeof v === 'string' ? JSON.parse(v) : v
+    } catch {
+      return v
+    }
+  }
+  const all = read(args)
+  if (!all || typeof all !== 'object' || Array.isArray(all)) return all
+  const takes = (k: string, v: unknown) => tool.input.shape[k]?.safeParse(v).success
+  const meant = Object.entries(all)
+    .map(([k, v]) => [k, takes(k, v) ? v : read(v)] as const)
+    .filter(([k, v]) => v !== null || takes(k, null))
+  return JSON.parse(JSON.stringify(Object.fromEntries(meant)), (_, v) =>
+    typeof v === 'string' && v.includes('\\n\\n') && !v.includes('\n')
+      ? v.replaceAll('\\n', '\n')
+      : v,
+  )
+}
+
 async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean): Promise<unknown> {
   if (!m || typeof m !== 'object' || Array.isArray(m))
     return rpcErr(null, -32600, 'Invalid request: send a JSON-RPC message')
@@ -388,7 +414,7 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
             : refusal(tool, actor, disabledTools(inst))
       const no = blocked()
       if (no) return fail(...no)
-      const parsed = tool.input.safeParse(m.params?.arguments ?? {})
+      const parsed = tool.input.safeParse(readable(tool, m.params?.arguments ?? {}))
       if (!parsed.success)
         return fail(
           'Bad arguments',
