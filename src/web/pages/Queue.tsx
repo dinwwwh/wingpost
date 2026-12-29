@@ -435,6 +435,17 @@ export function Queue() {
       {(filter === 'scheduled' || filter === 'draft') && find && canWrite && !!q.data?.length && (
         <Found find={find} ids={q.data.map((p) => p.id)} draft={filter === 'draft'} />
       )}
+      {(filter === 'scheduled' || filter === 'draft') &&
+        (find || showLabel) &&
+        canWrite &&
+        q.data?.some((p) => p.scheduledAt) && (
+          <MoveThese ids={q.data.filter((p) => p.scheduledAt).map((p) => p.id)} />
+        )}
+      {(find || showLabel) && canWrite && counts && q.data && q.data.length < counts[filter] && (
+        <p className="muted small">
+          Only the {q.data.length} listed here. Press Show more under them for the rest.
+        </p>
+      )}
       {find && canWrite && !!q.data?.length && <LabelThese key={listKey} posts={q.data} />}
       {days.map(([date, list]) => (
         <section key={date} className={list.length ? 'qg' : 'qg bare'}>
@@ -589,19 +600,22 @@ function OpenTimes({ date, times, all }: { date: string; times?: OpenTime[]; all
   )
 }
 
+type Changed = { done: number; left: number; why: string[] }
+const whatChanged = (done: string, r: Changed) =>
+  [
+    r.done && `${done} ${plural(r.done, 'post')}.`,
+    r.left && `${plural(r.left, 'post')} left as before. ${r.why[0]}`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+
 /** What can be done to all the posts found: other words in the place of those looked for, or drafts. */
 function Found({ find, ids, draft }: { find: string; ids: string[]; draft: boolean }) {
   const [by, setBy] = React.useState('')
   const these = ids.length === 1 ? 'this post' : `these ${ids.length}`
   const again = `Click again to change ${plural(ids.length, 'post')}`
-  const said = (done: string, r: { done: number; left: number; why: string[] }) =>
-    [
-      r.done && `${done} ${plural(r.done, 'post')}.`,
-      r.left && `${plural(r.left, 'post')} left as before. ${r.why[0]}`,
-      !r.done && !r.left && `No post has “${find}” just like that.`,
-    ]
-      .filter(Boolean)
-      .join(' ')
+  const said = (done: string, r: Changed) =>
+    whatChanged(done, r) || `No post has “${find}” just like that.`
   return (
     <div className="qmore qretry">
       <input
@@ -631,6 +645,53 @@ function Found({ find, ids, draft }: { find: string; ids: string[]; draft: boole
         </ConfirmButton>
       )}
     </div>
+  )
+}
+
+/** A launch or an event is on another day: its posts move along, each at its own time of day. */
+function MoveThese({ ids }: { ids: string[] }) {
+  const [days, setDays] = React.useState('')
+  const [back, setBack] = React.useState(false)
+  // Pressed twice, they would move twice as far.
+  const [busy, one] = useOneAtATime()
+  const n = Math.min(Math.round(Number(days)) || 0, 365)
+  const these = ids.length === 1 ? 'this post' : `these ${ids.length}`
+  return (
+    <form
+      className="qmore qretry"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (n < 1) return
+        void one(() =>
+          act(api.posts.moveDays({ ids, days: back ? -n : n }), (r) => whatChanged('Moved', r)),
+        )
+      }}
+    >
+      <input
+        className="input qdays"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={365}
+        required
+        value={days}
+        placeholder="7"
+        onChange={(e) => setDays(e.target.value)}
+        aria-label="Days"
+      />
+      <select
+        className="input qback"
+        aria-label="Later or earlier"
+        value={back ? 'earlier' : 'later'}
+        onChange={(e) => setBack(e.target.value === 'earlier')}
+      >
+        <option value="later">{n === 1 ? 'day later' : 'days later'}</option>
+        <option value="earlier">{n === 1 ? 'day earlier' : 'days earlier'}</option>
+      </select>
+      <button type="submit" className="btn sm" aria-disabled={busy}>
+        Move {these}
+      </button>
+    </form>
   )
 }
 

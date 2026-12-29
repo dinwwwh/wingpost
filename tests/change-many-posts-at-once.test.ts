@@ -1,8 +1,8 @@
 // A link, a date or a plan changed: all the posts still to go out can change at once.
 import { expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, shot, track } from './browser'
-import { connectAll, signIn, uploadPng, waitForPost } from './harness'
+import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import { connectAll, signIn, until, uploadPng, waitForPost } from './harness'
 
 openBrowser()
 
@@ -87,5 +87,78 @@ test('words found in the Queue are replaced in all waiting posts at once, or tho
     'Took “https://old.shop/a?b=1” out of 2 posts',
     'Made a scheduled post a draft',
   ])
+  await p.context().close()
+})
+
+test('a launch slips: its posts are found by their label and all move by some days, each at its own time of day', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await c.ok('settings.saveGeneral', { timezone: 'America/New_York' })
+  const add = async (post: object) =>
+    (
+      await c.ok('posts.save', {
+        channels: ['x'],
+        labels: ['Launch'],
+        action: 'schedule',
+        ...post,
+      })
+    ).id as string
+  const when = async (id: string) => (await c.ok('posts.get', { id })).scheduledAt?.toISOString()
+  // Clocks change on March 14: 9:00 stays 9:00.
+  const year = new Date().getFullYear() + 2
+  const march = new Date(Date.UTC(year, 2, 1))
+  const change = 8 + ((7 - march.getUTCDay()) % 7)
+  const day = (d: number, hour: string) =>
+    new Date(`${year}-03-${String(d).padStart(2, '0')}T${hour}:00.000Z`)
+  const teaser = await add({ text: 'Soon', scheduledAt: day(change - 1, '14:00') })
+  const live = await add({ text: 'It is here', scheduledAt: day(change - 1, '20:30') })
+  const other = await add({ text: 'Not that', labels: [], scheduledAt: day(change - 1, '15:00') })
+  const near = await add({ text: 'Tomorrow', scheduledAt: new Date(Date.now() + 86400_000) })
+  const draft = await add({ text: 'Idea', action: 'draft' })
+
+  const p = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+  await login(p, 'write', 'Phone')
+  await p.getByRole('link', { name: /^Queue/ }).click()
+  await see(p.locator('.qrow').first())
+  expect(await p.getByLabel('Days').count()).toBe(0)
+  await p.getByRole('searchbox', { name: 'Find posts' }).fill('launch')
+  await see(p.getByRole('button', { name: 'Move these 3' }))
+  await p.getByLabel('Days').fill('7')
+  await shot(p, 'move-days')
+  // Pressed twice on a slow line, they move once.
+  await p.route('**/moveDays', async (r) => {
+    await Bun.sleep(400)
+    await r.continue()
+  })
+  await p.getByRole('button', { name: 'Move these 3' }).click({ clickCount: 2 })
+  await see(p.locator('.toast'), 'Moved 3 posts.')
+  expect(await when(teaser)).toBe(day(change + 6, '13:00').toISOString())
+  expect(await when(live)).toBe(day(change + 6, '19:30').toISOString())
+  expect(await when(other)).toBe(day(change - 1, '15:00').toISOString())
+  expect(await when(draft)).toBeUndefined()
+  const later = await when(near)
+
+  // Back again, and more: the one that would be in the past stays.
+  await p.getByLabel('Days').fill('10')
+  await p.getByLabel('Later or earlier').selectOption('days earlier')
+  await p.getByRole('button', { name: 'Move these 3' }).click()
+  await see(p.locator('.toast'), 'Moved 2 posts. 1 post left as before. That time is in the past.')
+  expect(await when(teaser)).toBe(day(change - 4, '14:00').toISOString())
+  expect(await when(live)).toBe(day(change - 4, '20:30').toISOString())
+  expect(await when(near)).toBe(later)
+
+  // One that a channel has already stays where it is.
+  up.fail['repo.createRecord'] = { status: 503, body: {} }
+  const half = await add({ channels: ['x', 'bluesky'], text: 'Half', labels: [], action: 'now' })
+  const on = async (x: string) => {
+    const post = await c.ok('posts.get', { id: half })
+    return post.status === 'scheduled' && post.targets.find((t: any) => t.channelId === x).status
+  }
+  await until(async () => (await on('x')) === 'published')
+  expect(await c.ok('posts.moveDays', { ids: [half], days: 1 })).toEqual({
+    done: 0,
+    left: 1,
+    why: ['A channel has it already.'],
+  })
+  delete up.fail['repo.createRecord']
   await p.context().close()
 })

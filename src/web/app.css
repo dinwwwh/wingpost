@@ -2161,6 +2161,12 @@ a.like:hover {
   flex: 1 1 200px;
   max-width: 420px;
 }
+.qdays {
+  width: 64px;
+}
+.qback {
+  width: auto;
+}
 /* A post's own labels. */
 .lb {
   padding: 0 6px;

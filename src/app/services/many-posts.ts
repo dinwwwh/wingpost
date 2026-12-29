@@ -9,7 +9,7 @@ import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { cut } from '../platforms/count'
 import { posts, postTargets } from '../schema'
-import { fromZoned, slotOn, slotTime, zoned } from '../time'
+import { addDays, fromZoned, slotOn, slotTime, zoned } from '../time'
 import * as channels from './channels'
 import { draftedBy } from './drafted'
 import { get, load, overdue, type PostDTO } from './post-list'
@@ -174,6 +174,25 @@ export function toDrafts(inst: Instance, actor: Actor, ids: string[]) {
       `Made ${r.done === 1 ? 'a scheduled post a draft' : `${r.done} scheduled posts drafts`}`,
     )
   return r
+}
+
+/** Moves drafts and scheduled posts by some days, back with a minus: each keeps its time on the clock. */
+export function moveDays(
+  inst: Instance,
+  actor: Actor,
+  { ids, days }: { ids: string[]; days: number },
+) {
+  const zone = tz(inst)
+  const all = notOut(inst, ids, ['draft', 'scheduled']).filter((p) => p.scheduledAt)
+  const r = saveEach(inst, all, (p) => {
+    const { date, time } = zoned(p.scheduledAt!, zone)
+    const at = fromZoned(addDays(date, days), time, zone)
+    if (at < inst.now()) throw new UserError('That time is in the past.')
+    move(inst, actor, p.id, at)
+  })
+  const other = ids.length - all.length
+  if (!other) return r
+  return { ...r, left: r.left + other, why: [...r.why, 'A channel has it already.'] }
 }
 
 const waitingWithout = (inst: Instance, channel: string) =>
