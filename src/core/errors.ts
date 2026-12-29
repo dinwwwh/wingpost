@@ -23,13 +23,27 @@ export function isFault(e: unknown) {
     : e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError
 }
 
+/** Says plainly that this process cannot read and write `what`, and how to fix it. */
+export function noAccess(what: string, cause: unknown) {
+  const uid = process.getuid?.()
+  const who = uid === undefined ? 'this user' : `user ${uid}`
+  // The Docker image runs as 65532: a folder from the host belongs to someone else.
+  const host =
+    uid === 65532 ? ' (a folder from the host: sudo chown -R 65532:65532 <that folder>)' : ''
+  return new Error(`Cannot use ${what}. Give ${who} read and write access to it${host}.`, {
+    cause,
+  })
+}
+
 /** What the person is told about an error that is not theirs to fix, such as a full disk. */
 export function serverError(e: unknown): string {
-  const code = (e as { code?: unknown } | null)?.code
+  const { code, path } = (e ?? {}) as { code?: unknown; path?: string }
   if (code === 'ENOSPC' || code === 'SQLITE_FULL')
     return "The server's disk is full, so nothing can be saved. Free some space on it, then try again."
   if (String(code).startsWith('SQLITE_CORRUPT'))
     return 'The database is damaged, most often by a failing disk. Restore the newest good backup in Settings › Backup.'
+  // Photos copied into the data folder by root, say.
+  if ((code === 'EACCES' || code === 'EPERM') && path) return noAccess(path, e).message
   return 'Something went wrong on the server. Its log says what.'
 }
 

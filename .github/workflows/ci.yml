@@ -99,8 +99,8 @@ jobs:
           docker inspect -f '{{.State.Health.Status}}' wingpost | grep -x healthy
           docker images wingpost:ci
           docker rm -f wingpost
-          # On another port, its health check looks there.
-          docker run -d --name wingpost wingpost:ci serve --port 9000
+          # On another port, its health check looks there. Its own disk may be read-only.
+          docker run -d --read-only --name wingpost wingpost:ci serve --port 9000
           for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' wingpost)" = healthy ] && break; sleep 2; done
           docker inspect -f '{{.State.Health.Status}}' wingpost | grep -x healthy
           docker rm -f wingpost

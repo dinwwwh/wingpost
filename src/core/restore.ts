@@ -29,10 +29,10 @@ import {
   type Storage,
 } from './backup'
 import { isSound, openDatabase } from './db'
-import { errMsg, UserError } from './errors'
+import { errMsg, noAccess, UserError } from './errors'
 import { shellArg } from './files'
 import type { Instance } from './instance'
-import { diskFull, noAccess } from './running'
+import { diskFull } from './running'
 import { watched } from './s3'
 import {
   FETCHED,
