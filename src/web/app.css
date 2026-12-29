@@ -2391,7 +2391,6 @@ button.mday-more:hover {
   align-items: center;
   gap: 8px;
   margin-left: auto;
-  white-space: nowrap;
 }
 @media (max-width: 640px) {
   .ed-count > .muted {
