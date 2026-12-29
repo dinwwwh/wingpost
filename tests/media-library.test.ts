@@ -22,6 +22,7 @@ import {
   connectTelegram,
   connectThreads,
   connectYouTube,
+  filmWithPlace,
   mcpClient,
   memoryRise,
   mp4,
@@ -40,6 +41,9 @@ import {
   waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
+
+/** What `filmWithPlace` says of where it was filmed. */
+const PLACES = ['51.5005', '000.1246', 'Westminster']
 
 let s: Server
 let c: Awaited<ReturnType<typeof signIn>>
@@ -230,6 +234,22 @@ describe('media library', () => {
     expect((await client(s.base).fetch(m.path)).status).toBe(401)
   })
 
+  test('a phone video no longer says where it was filmed', async () => {
+    const film = filmWithPlace()
+    const m = await upload(c, film, 'IMG_0004.mov')
+    expect(m).toMatchObject({ size: film.length, seconds: 2, width: 320, height: 180 })
+    const kept = Buffer.from(await (await c.fetch(m.path)).arrayBuffer())
+    for (const place of PLACES) {
+      expect(film.includes(place)).toBe(true)
+      expect(kept.includes(place)).toBe(false)
+    }
+    // The rest is as it was.
+    expect(kept.length).toBe(film.length)
+    expect(kept.includes('com.apple.quicktime.make Apple')).toBe(true)
+    const video = film.lastIndexOf('udta')
+    expect(kept.subarray(0, video).equals(film.subarray(0, video))).toBe(true)
+  })
+
   test('after an upgrade, older files are measured even when one video cannot be read', async () => {
     const s2 = await startServer()
     try {
@@ -244,7 +264,10 @@ describe('media library', () => {
       expect(clip.seconds).toBe(12.5)
       const size = { width: 1080, height: 1920, format: 'hvc1' }
       const phone = await upload(c2, mp4(9, size), 'IMG_1.MOV')
+      const film = await upload(c2, filmWithPlace(), 'IMG_2.MOV')
       await s2.stop()
+      // From before videos lost where they were filmed.
+      writeFileSync(join(s2.dataDir, film.path), filmWithPlace())
       // As uploaded before see-through parts were looked for, and videos measured.
       const db = serverDb(s2)
       db.query('UPDATE media SET see_through = 0, seconds = NULL, hevc = 0').run()
@@ -263,8 +286,11 @@ describe('media library', () => {
         const hevc = after.query('SELECT name FROM media WHERE hevc').all()
         after.close()
         expect(hevc).toEqual([{ name: 'IMG_1.MOV' }])
+        const kept = Buffer.from(await (await c3.fetch(film.path)).arrayBuffer())
+        expect(PLACES.some((place) => kept.includes(place))).toBe(false)
         // The newest first.
         expect(items.map((m: any) => m.name)).toEqual([
+          'IMG_2.MOV',
           'IMG_1.MOV',
           'clip.mp4',
           'plain.png',
