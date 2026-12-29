@@ -10,8 +10,8 @@ import { tz } from './settings'
 
 /**
  * The followers of each channel that tells, and how many came or went since `first` (a date). Read
- * once a day at most, and only when someone looks or for the weekly summary (`free`: not where a read
- * costs money, as on X).
+ * once a day at most: when someone looks, else in the background (`free`: not where a read costs
+ * money, as on X).
  */
 export async function report(
   inst: Instance,
@@ -64,4 +64,9 @@ export async function report(
     }),
   )
   return all.flat()
+}
+
+/** Counts them for today, so the days nobody looked are there too. */
+export async function countDaily(inst: Instance) {
+  await report(inst, zoned(inst.now(), tz(inst)).date, { free: true })
 }
