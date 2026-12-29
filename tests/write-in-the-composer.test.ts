@@ -1534,6 +1534,50 @@ describe('the composer with groups, threads and a keyboard', () => {
     await page.close()
   })
 
+  test('a text copied from an AI chat says that its marks go out as typed, and takes them out in one press', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Pasted')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const text = dialog.locator('#cm-text')
+    const hint = dialog.getByText('No channel turns **bold**, # headings')
+    const pasted =
+      '## Our **new** bread\n\n* **Rye:** baked *slowly*\n* See [the shop](https://shop.example/rye)\n* [shop.example](https://shop.example/) and [art](https://shop.example/cart?q=*x*)\n#bakery'
+    await text.fill(pasted)
+    await see(hint)
+    await shot(page, 'marks')
+    await dialog.getByRole('button', { name: 'Take the marks out' }).click()
+    await gone(hint)
+    expect(await text.inputValue()).toBe(
+      'Our new bread\n\n- Rye: baked slowly\n- See the shop https://shop.example/rye\n- https://shop.example/ and art https://shop.example/cart?q=*x*\n#bakery',
+    )
+    await page.getByRole('button', { name: 'Undo' }).click()
+    expect(await text.inputValue()).toBe(pasted)
+    await see(hint)
+    // The other wordings of a post that repeats too. Undo leaves what was written since.
+    await text.fill('Bread today')
+    await dialog.getByLabel('Repeat').selectOption('Every week')
+    await dialog.getByRole('button', { name: 'Other words for next time' }).click()
+    const other = dialog.getByLabel('Other words 1')
+    await other.fill('# **Fresh** bread')
+    await dialog.getByRole('button', { name: 'Take the marks out' }).click()
+    await gone(hint)
+    expect(await other.inputValue()).toBe('Fresh bread')
+    await text.fill('Bread tomorrow')
+    await page.getByRole('button', { name: 'Undo' }).last().click()
+    expect(await other.inputValue()).toBe('# **Fresh** bread')
+    expect(await text.inputValue()).toBe('Bread tomorrow')
+    await dialog.getByLabel('Repeat').selectOption('Never')
+    await gone(hint)
+    // Stars and hashtags people type themselves are left alone.
+    await text.fill('What the f**k, 2**3 is 8? *sighs* #bread # 1 [draft]')
+    await gone(hint)
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
   test('with a keyboard, removing a thread post or using the main text keeps focus in the composer', async () => {
     const x = await xName()
     const { page, dialog } = await open()

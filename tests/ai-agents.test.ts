@@ -967,6 +967,15 @@ test('an agent is told when a link it wrote leads nowhere, and the post is kept'
   expect(await draft('Read https://files.example/article')).toBeUndefined()
 })
 
+test('an agent that writes Markdown is told that it goes out as typed', async () => {
+  const writer = await agent('draft', 'Markdown writer')
+  const r = await call(writer, 'create_draft', { channels: ['bluesky'], text: 'Our **new** bread' })
+  expect(r.structuredContent.notes).toEqual([
+    'It has Markdown, which goes out as typed. Write it without.',
+  ])
+  await c.ok('posts.remove', { id: r.structuredContent.id })
+})
+
 test('an agent that makes the same post twice is told', async () => {
   const writer = await agent('draft', 'Forgetful')
   const args = { channels: ['bluesky'], text: 'Our winter menu is here' }
