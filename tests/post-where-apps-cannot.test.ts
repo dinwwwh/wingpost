@@ -260,7 +260,24 @@ describe('a place apps cannot post to', () => {
     const agent = mcpClient(s.base, token)
     const list = await agent('tools/call', { name: 'list_posts', arguments: { limit: 5 } })
     expect(JSON.stringify(list)).toContain('reminder: waits for the person to post it there')
-    await c.ok('posts.posted', { id: p.id, channel: 'reminder' })
+    // Told that it is posted there, the agent says so for the person.
+    const mark = () =>
+      agent('tools/call', {
+        name: 'mark_posted',
+        arguments: { id: p.id, channel: 'reminder' },
+      })
+    const { structuredContent } = (await mark()).body.result
+    expect(structuredContent).toMatchObject({ id: p.id, status: 'published' })
+    expect(structuredContent.notes).toBeUndefined()
+    expect(await waiting()).not.toContainEqual(expect.objectContaining({ id: p.id }))
+    const [line] = await c.ok('audit.list', {})
+    expect(line).toMatchObject({
+      actor: 'Token “Agent” (Write)',
+      summary: 'Posted “Say it right” on TikTok by hand',
+    })
+    expect((await mark()).body.result.content[0].text).toBe(
+      'This post does not wait for you there any more.',
+    )
   })
 
   test('a note to yourself is never sent, and is there when it is time to post', async () => {

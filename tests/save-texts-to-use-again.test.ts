@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { devices } from 'playwright'
 
 import { browser, gone, login, openBrowser, s, see, shot, track } from './browser'
-import { connectAll, serverDb, signIn, until } from './harness'
+import { connectAll, mcpClient, serverDb, signIn, until } from './harness'
 
 openBrowser()
 
@@ -124,6 +124,15 @@ describe('saved texts', () => {
     await gone(answer)
     expect(await api.ok<string[]>('texts.list')).not.toContain('Thank you! We open at 7.')
     await page.close()
+  })
+
+  test('an AI assistant sees them, so its drafts can have your usual hashtags', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('texts.save', { text: '#bread #hanoi\n#openearly' })
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
+    const list = await mcpClient(s.base, token)('tools/call', { name: 'list_saved_texts' })
+    expect(list.body.result.structuredContent.items[0]).toBe('#bread #hanoi\n#openearly')
+    await c.ok('texts.remove', { text: '#bread #hanoi\n#openearly' })
   })
 
   test('the same text is kept once, and a full list says so', async () => {

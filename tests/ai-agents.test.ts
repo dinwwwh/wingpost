@@ -280,6 +280,7 @@ describe('AI agents over MCP', () => {
     expect(await names(readT)).toEqual([
       'list_channels',
       'list_groups',
+      'list_saved_texts',
       'list_posts',
       'read_inbox',
       'list_media',
@@ -289,8 +290,8 @@ describe('AI agents over MCP', () => {
     ])
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
-    // All 21 but find_music: no channel here takes a song.
-    expect(await names(fullT)).toHaveLength(21)
+    // All 23 but find_music and mark_posted: no channel here takes a song or is a reminder.
+    expect(await names(fullT)).toHaveLength(22)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)

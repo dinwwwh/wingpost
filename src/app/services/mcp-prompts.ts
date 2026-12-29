@@ -16,7 +16,8 @@ export type Prompt = {
   arg?: { name: string; desc: string; required?: true; before: string }
 }
 
-const TELL = 'Before you write, read some of my published posts (list_posts), to sound like me.'
+const TELL =
+  'Before you write, read some of my published posts (list_posts), to sound like me, and look at my saved texts (list_saved_texts), such as my usual hashtags.'
 
 export const PROMPTS: Prompt[] = [
   {
