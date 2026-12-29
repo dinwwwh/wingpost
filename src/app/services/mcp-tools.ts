@@ -819,7 +819,8 @@ const ALL: Tool[] = [
   },
   {
     id: 'reply_to_comment',
-    desc: 'Reply to a comment as you',
+    // help.x.com/en/rules-and-policies/x-automation
+    desc: 'Reply to a comment as you. On X only once the person has agreed to the words: X does not allow AI to reply by itself, and may suspend the account. draft_reply keeps a reply for the person to send',
     scope: 'write',
     hints: { openWorld: true },
     input: conversation.extend({
@@ -867,7 +868,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'hide_comment',
-    desc: 'Hide a comment on a post from other people, such as spam, or show it again. For channels on X, Facebook, Instagram, Threads, YouTube and Bluesky',
+    desc: 'Hide a comment on a post from other people, such as spam, or show it again. For channels on X (only when the person asks for it: X does not allow hiding replies automatically), Facebook, Instagram, Threads, YouTube and Bluesky',
     scope: 'write',
     hints: { openWorld: true, idempotent: true },
     input: z.strictObject({

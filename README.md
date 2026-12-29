@@ -192,7 +192,7 @@ There are no passwords. A code works once, for 10 minutes, and signs in one brow
 | `write` | Also schedule, publish and reply                           |
 | `full`  | Also change channels, sessions, backups and other settings |
 
-AI assistants get the same levels, and a session can never give more access than it has. Claude, ChatGPT, Claude Code and Codex need no token: they open Wingpost, where you pick what they can do. (Claude Code does so only over https or on localhost.) Settings › MCP shows how to connect each.
+AI assistants get the same levels, and a session can never give more access than it has. Claude, ChatGPT, Claude Code and Codex need no token: they open Wingpost, where you pick what they can do. (Claude Code does so only over https or on localhost.) Settings › MCP shows how to connect each. X [does not allow](https://help.x.com/en/rules-and-policies/x-automation) AI to reply to people by itself: there, let it draft replies, and send them yourself.
 
 **No terminal**, only a screen for Docker, such as Portainer? The image has no shell, so give the console this command itself: `wingpost access-code --scope full`. In Portainer that is Console, then Use custom command. It stays open until you have signed in.
 
