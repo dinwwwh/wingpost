@@ -174,7 +174,7 @@ function useUnsent<T>(name: string) {
   return [React.useSyncExternalStore(show, read), change] as const
 }
 
-/** The reply an AI agent wrote, if any, and the box to write one in. */
+/** The reply someone wrote for you to send, if any, and the box to write one in. */
 export function ReplyBox({
   th,
   channel,
@@ -190,7 +190,9 @@ export function ReplyBox({
   /** Finishes the conversation, or opens it again. */
   done: () => Promise<void>
 }) {
-  const { state, canWrite } = useApp()
+  // With Draft access a reply waits here for someone who can send it.
+  const { state, canDraft, canWrite } = useApp()
+  const canPhoto = canWrite && th.canPhoto
   // Each conversation keeps its own unsent reply, so words meant for one never go to another.
   const [drafts, setDrafts] = useUnsent<string>('replies')
   const [photos, setPhotos] = useUnsent<Uploaded>('reply-photos')
@@ -216,13 +218,15 @@ export function ReplyBox({
     setBusy(true)
     const { key } = th
     const ok = await act(
-      api.inbox.reply({
-        key,
-        text,
-        seen: th.latest,
-        photo: photo && { id: photo.id, alt: photo.alt },
-      }),
-      'Reply sent',
+      canWrite
+        ? api.inbox.reply({
+            key,
+            text,
+            seen: th.latest,
+            photo: photo && { id: photo.id, alt: photo.alt },
+          })
+        : api.inbox.suggest({ key, text, seen: th.latest }),
+      canWrite ? 'Reply sent' : 'Saved for someone with Write access to send',
     )
     if (ok) {
       // Another one picked while it was on its way stays.
@@ -253,35 +257,37 @@ export function ReplyBox({
   return (
     <div
       onDragOver={(e) => {
-        if (canWrite && th.canPhoto && e.dataTransfer.types.includes('Files')) e.preventDefault()
+        if (canPhoto && e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}
       onDrop={(e) => {
         const { files } = droppedIn(e.dataTransfer)
-        if (!canWrite || !th.canPhoto || !files.length) return
+        if (!canPhoto || !files.length) return
         e.preventDefault()
         addPhoto(files)
       }}
     >
-      {/* Written by an AI agent: looked over here, then sent as it is or changed first. */}
+      {/* Written by an AI agent, or with Draft access: looked over here, then sent as it is or changed first. */}
       {th.suggestion && !reply && !photo && (
         <div className="ctx sug">
           <div className="ctx-l">{th.suggestion.by} wrote a reply</div>
           <p>{th.suggestion.text}</p>
-          {canWrite && (
+          {canDraft && (
             <div className="row">
-              <button
-                type="button"
-                className="btn primary sm"
-                disabled={busy}
-                onClick={() => {
-                  // Not the reply box: a phone would open its keyboard.
-                  toPane()
-                  void send(th.suggestion!.text)
-                }}
-              >
-                <Icon n="plane" /> Send this reply
-              </button>
-              {!th.done && (
+              {canWrite && (
+                <button
+                  type="button"
+                  className="btn primary sm"
+                  disabled={busy}
+                  onClick={() => {
+                    // Not the reply box: a phone would open its keyboard.
+                    toPane()
+                    void send(th.suggestion!.text)
+                  }}
+                >
+                  <Icon n="plane" /> Send this reply
+                </button>
+              )}
+              {canWrite && !th.done && (
                 <button
                   type="button"
                   className="btn sm"
@@ -309,7 +315,7 @@ export function ReplyBox({
           )}
         </div>
       )}
-      {canWrite && (
+      {(canWrite || (canDraft && !th.messages.at(-1)?.mine)) && (
         <form
           className="replybox"
           ref={form}
@@ -348,7 +354,7 @@ export function ReplyBox({
             }}
             onPaste={(e) => {
               // As in a post: words win over a picture of them.
-              if (!th.canPhoto || e.clipboardData.getData('text/plain')) return
+              if (!canPhoto || e.clipboardData.getData('text/plain')) return
               if (e.clipboardData.files.length) e.preventDefault()
               addPhoto(e.clipboardData.files)
             }}
@@ -400,9 +406,15 @@ export function ReplyBox({
               </span>
             )}
             <button className="btn primary sm" type="submit" disabled={!canSend}>
-              <Icon n="plane" /> Send
+              {canWrite ? (
+                <>
+                  <Icon n="plane" /> Send
+                </>
+              ) : (
+                'Save reply'
+              )}
             </button>
-            {!th.done && (
+            {canWrite && !th.done && (
               <button
                 type="button"
                 className="btn sm"
@@ -427,7 +439,7 @@ export function ReplyBox({
             >
               <Icon n="bookmark" />
             </button>
-            {th.canPhoto && (
+            {canPhoto && (
               <>
                 <input
                   ref={pick}

@@ -702,7 +702,7 @@ export async function reply(
   }
 }
 
-/** Keeps a reply an AI agent wrote to their newest message, for a person to look over and send. */
+/** Keeps a reply to their newest message (an AI agent's, say) for someone to look over and send. */
 export function suggest(inst: Instance, actor: Actor, key: string, raw: string, seen: string) {
   const text = raw.trim().normalize('NFC')
   if (!text) throw new UserError('Write a reply first.')
