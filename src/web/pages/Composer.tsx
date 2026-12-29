@@ -704,7 +704,7 @@ function Editor({
         }),
       (p) => {
         if (action === 'draft') return planned ? 'Moved to drafts' : 'Draft saved'
-        if (action === 'now') return p.queuePaused ? paused : 'Publishing now'
+        if (action === 'now') return p.queuePaused ? paused : `Publishing now on ${names(dueC)}`
         return `Scheduled for ${whenInText(p.scheduledAt!, tz)}${p.queuePaused ? `. ${paused}` : ''}`
       },
       undo

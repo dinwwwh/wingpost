@@ -77,7 +77,8 @@ describe('the composer', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     await words.fill('Not ready ye')
     await dialog.getByRole('button', { name: 'Publish now' }).click()
-    await see(page.locator('.toast'), 'Publishing now')
+    // Where it goes, as the channels may be out of sight.
+    await see(page.locator('.toast'), 'Publishing now on X, Facebook, and Bluesky')
     await shot(page, '06h-undo-publish-now')
     await undo.click()
     await see(page.locator('.toast'), 'Not published. It is a draft')
