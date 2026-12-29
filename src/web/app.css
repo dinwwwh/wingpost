@@ -3825,3 +3825,7 @@ input[type='search'],
 .ctabs {
   scrollbar-width: thin;
 }
+/* What can be done about a problem: nothing, often. */
+.fail-acts:empty {
+  display: none;
+}

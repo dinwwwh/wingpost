@@ -82,11 +82,9 @@ export function WhatIsWrong({
   )
   const without = (cs: { id: string }[]) => sel.filter((id) => !cs.some((c) => c.id === id))
   const fix = (label: React.ReactNode, onClick: () => void, busy?: boolean) => (
-    <div>
-      <button type="button" className="btn sm" aria-disabled={busy} onClick={onClick}>
-        {label}
-      </button>
-    </div>
+    <button type="button" className="btn sm" aria-disabled={busy} onClick={onClick}>
+      {label}
+    </button>
   )
   return (
     <>
@@ -95,67 +93,69 @@ export function WhatIsWrong({
           {err && err !== problems.join(' ') ? err : problems.map((p) => <div key={p}>{p}</div>)}
         </div>
       )}
-      {stopped.length > 0 && fix(`Leave out ${names(stopped)}`, () => postTo(without(stopped)))}
-      {seeThrough.map((m) => (
-        <React.Fragment key={m.id}>
-          {fix(
-            `Give ${m.name} a white background`,
-            () =>
-              void whiten(() =>
-                act(onWhite(m), (made) => {
-                  setMedia((all) =>
-                    all.map((x) => (x.id === m.id ? { ...x, ...made, alt: x.alt } : x)),
-                  )
-                }),
-              ),
-            whitening,
+      <div className="fail-acts">
+        {stopped.length > 0 && fix(`Leave out ${names(stopped)}`, () => postTo(without(stopped)))}
+        {seeThrough.map((m) => (
+          <React.Fragment key={m.id}>
+            {fix(
+              `Give ${m.name} a white background`,
+              () =>
+                void whiten(() =>
+                  act(onWhite(m), (made) => {
+                    setMedia((all) =>
+                      all.map((x) => (x.id === m.id ? { ...x, ...made, alt: x.alt } : x)),
+                    )
+                  }),
+                ),
+              whitening,
+            )}
+          </React.Fragment>
+        ))}
+        {copies.map((c) => {
+          const m = media.find((m) => m.id === c.id)
+          if (!m) return
+          if (canMakeVideos())
+            return (
+              <SmallerCopy
+                key={`${c.id} ${!!c.seconds}`}
+                m={m}
+                {...c}
+                story={story}
+                sel={sel}
+                setMedia={setMedia}
+              />
+            )
+          if (!isSecureContext)
+            return (
+              <p key={c.id} className="muted small">
+                With Wingpost open over https, your browser can make a{' '}
+                {m.kind === 'image' ? 'video' : 'copy'} of {m.name} for{' '}
+                {names(due.filter((d) => c.channels.includes(d.id)))}.
+              </p>
+            )
+        })}
+        {bare.length > 0 &&
+          fix(`Make a picture of the text${story ? '' : ` for ${names(bare)}`}`, () =>
+            setDrawing(true),
           )}
-        </React.Fragment>
-      ))}
-      {copies.map((c) => {
-        const m = media.find((m) => m.id === c.id)
-        if (!m) return
-        if (canMakeVideos())
-          return (
-            <SmallerCopy
-              key={`${c.id} ${!!c.seconds}`}
-              m={m}
-              {...c}
-              story={story}
-              sel={sel}
-              setMedia={setMedia}
-            />
-          )
-        if (!isSecureContext)
-          return (
-            <p key={c.id} className="muted small">
-              With Wingpost open over https, your browser can make a{' '}
-              {m.kind === 'image' ? 'video' : 'copy'} of {m.name} for{' '}
-              {names(due.filter((d) => c.channels.includes(d.id)))}.
-            </p>
-          )
-      })}
-      {bare.length > 0 &&
-        fix(`Make a picture of the text${story ? '' : ` for ${names(bare)}`}`, () =>
-          setDrawing(true),
+        {drawing && (
+          <TextPicture
+            text={textOn(bare[0]?.id)}
+            story={story}
+            onDone={(made) => {
+              // The rest have the words themselves.
+              const skip = story ? [] : without(bare)
+              setMedia((all) => [...all, { ...made, skip }])
+            }}
+            onClose={() => setDrawing(false)}
+          />
         )}
-      {drawing && (
-        <TextPicture
-          text={textOn(bare[0]?.id)}
-          story={story}
-          onDone={(made) => {
-            // The rest have the words themselves.
-            const skip = story ? [] : without(bare)
-            setMedia((all) => [...all, { ...made, skip }])
-          }}
-          onClose={() => setDrawing(false)}
-        />
-      )}
-      {crowded.length > 0 &&
-        fix(
-          `Leave out the files ${names(crowded)} ${crowded.length === 1 ? 'has' : 'have'} no room for`,
-          () => setMedia((all) => all.map((m, i) => ({ ...m, skip: roomy[i].skip }))),
-        )}
+        {crowded.length > 0 &&
+          fix(
+            `Leave out the files ${names(crowded)} ${crowded.length === 1 ? 'has' : 'have'} no room for`,
+            () => setMedia((all) => all.map((m, i) => ({ ...m, skip: roomy[i].skip }))),
+          )}
+      </div>
     </>
   )
 }
