@@ -173,7 +173,7 @@ Press one to read more.
 - Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Bluesky, LinkedIn and Facebook: links without a preview.
 - Bluesky: the fuller card for articles on blogs it knows, such as Leaflet or WordPress with its plugin.
-- Hide a comment, such as spam, from your Inbox: X, Facebook, Instagram, Threads, YouTube and Bluesky.
+- Hide a comment, such as spam, from your Inbox: X, Facebook, Instagram, Threads, YouTube and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
 - Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
 - The “made with AI” and “paid partnership” labels, where there are any.
 - An account on GoToSocial, Akkoma, Sharkey or Iceshrimp connects as a Mastodon one.

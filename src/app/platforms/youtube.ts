@@ -658,6 +658,18 @@ export const youtube: Platform = {
     const before = ctx.memo.get<Record<string, number>>() ?? {}
     const seen: typeof before = {}
     let pageToken: string | undefined
+    // Those YouTube holds back until you look at them. They come only when asked for, and once you
+    // let one through in YouTube Studio it is older than the last check.
+    const held = query({
+      part: 'snippet,replies',
+      allThreadsRelatedToChannelId: own,
+      moderationStatus: 'heldForReview',
+      maxResults: '100',
+      textFormat: 'plainText',
+    })
+    const waiting = await api(ctx, 'YouTube comments', `commentThreads?${held}`).catch((e) =>
+      ctx.log('comments held for review', errMsg(e)),
+    )
     for (let page = 0; page < REPLY_PAGES && (!page || pageToken); page++) {
       const q = query({
         part: 'snippet,replies',
@@ -668,7 +680,7 @@ export const youtube: Platform = {
         pageToken,
       })
       const r = await api(ctx, 'YouTube comments', `commentThreads?${q}`)
-      for (const t of r.items as any[]) {
+      for (const t of [...((!page && waiting?.items) || []), ...r.items]) {
         const { topLevelComment: top, videoId, totalReplyCount: total } = t.snippet
         let answers: any[] = t.replies?.comments ?? []
         if (total > answers.length) {
@@ -719,6 +731,7 @@ export const youtube: Platform = {
             replyRef: JSON.stringify(ref),
             url: `${watch(videoId)}&lc=${c.id}`,
             files: s.imageUrl ? [{ kind: 'photo' }] : undefined,
+            hidden: s.moderationStatus === 'heldForReview',
           })
         }
       }

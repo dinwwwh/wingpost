@@ -315,6 +315,35 @@ describe('YouTube', () => {
     expect(up.find((x) => x.path.endsWith('/comments'))).toEqual([])
   })
 
+  test('a comment YouTube holds for review comes in hidden, and Show it lets everyone see it', async () => {
+    const post = await publish({ text: 'Rye bread', media: [{ id: await film() }] })
+    const top = {
+      id: 'held1',
+      snippet: {
+        textDisplay: 'Is this damn good?',
+        authorDisplayName: '@kim',
+        authorChannelId: { value: 'UCkim' },
+        publishedAt: new Date().toISOString(),
+        moderationStatus: 'heldForReview',
+      },
+    }
+    const videoId = post.targets[0].remoteId
+    const snippet = { videoId, topLevelComment: top, totalReplyCount: 0 }
+    up.state.ytThreads.unshift({ id: 'held1', snippet })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+    const kim = async () =>
+      (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === '@kim')
+    const { messages } = await c.ok('inbox.thread', { key: (await kim()).key })
+    expect(messages).toMatchObject([{ text: 'Is this damn good?', hidden: true }])
+    await c.ok('inbox.hide', { id: messages[0].id, on: false })
+    expect(up.state.edits).toContainEqual({ on: 'youtube', id: 'held1', now: 'published' })
+    expect(await kim()).toMatchObject({ done: false })
+    // YouTube does not say which are held: the others still come.
+    up.fail['/youtube/v3/commentThreads'] = { status: 500, body: {}, times: 1 }
+    expect(await c.ok('inbox.sync')).toMatchObject({ failed: [] })
+    up.state.ytThreads.shift()
+  })
+
   test('a first comment is there once, also when YouTube never says it got it', async () => {
     const comments = (text: string) =>
       up.state.ytThreads.filter((t) => t.snippet.topLevelComment.snippet.textOriginal === text)

@@ -2116,7 +2116,13 @@ export function startUpstream() {
           },
         })
         if (what === 'commentThreads') {
-          if (req.method === 'GET') return json({ items: state.ytThreads })
+          if (req.method === 'GET') {
+            // Held for review: only when asked for.
+            const want = q.get('moderationStatus') ?? 'published'
+            const is = (x: any) =>
+              (x.snippet.topLevelComment.snippet.moderationStatus ?? 'published') === want
+            return json({ items: state.ytThreads.filter(is) })
+          }
           const { videoId, topLevelComment } = body.snippet
           if (!video(videoId)) return no(404, 'videoNotFound', 'The video cannot be found.')
           const c = comment(topLevelComment.snippet.textOriginal)
