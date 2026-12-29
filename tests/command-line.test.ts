@@ -746,8 +746,13 @@ test('a backup file or folder this user cannot use says so, and how to fix it', 
     )
   // Its folder is closed to others too, as /root is.
   chmodSync(inDir, root ? 0o700 : 0)
-  expect(restore()).toContain(`Cannot look in ${inDir}. Copy the file to a folder every user can `)
-  chmodSync(inDir, 0o755)
+  try {
+    expect(restore()).toContain(
+      `Cannot look in ${inDir}. Copy the file to a folder every user can `,
+    )
+  } finally {
+    chmodSync(inDir, 0o755)
+  }
 })
 
 test('Ctrl-C during a backup to a file leaves no part of it behind', async () => {

@@ -679,7 +679,8 @@ function isThere(file: string) {
     accessSync(file)
     return true
   } catch (e: any) {
-    if (e?.code !== 'EACCES') return false
+    // A name with no folder can be a backup in the storage.
+    if (e?.code !== 'EACCES' || file === basename(file)) return false
     throw new Error(
       `Cannot look in ${dirname(file)}. Copy the file to a folder every user can open, such as /tmp, and restore it from there.`,
       { cause: e },
