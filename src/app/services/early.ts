@@ -16,7 +16,9 @@ import { called } from './audit'
 import { rest, resting } from './background'
 import * as channels from './channels'
 import { itemsOf, mediaFiles, partsOf, postOn } from './lost'
+import * as media from './media'
 import { mediaOf } from './post-list'
+import { shownAs } from './post-rules'
 import { notify } from './push'
 import { when } from './send'
 import { general, queuePaused } from './settings'
@@ -67,8 +69,8 @@ const stateOf = (inst: Instance) =>
 const sentOf = (p: Platform, part: PublishPart) => {
   const video = part.media.find((m) => m.kind === 'video')
   if (!video || part.story) return
-  const media = part.media.map((m) => [m.id, m.alt, m.cover, m.coverPhoto, m.subtitles])
-  const held = p.early?.holds?.(part) ?? { ...part, media }
+  const files = part.media.map((m) => [m.id, m.alt, m.cover, m.coverPhoto, m.subtitles])
+  const held = p.early?.holds?.(part) ?? { ...part, media: files }
   return Bun.hash(JSON.stringify(held)).toString(36)
 }
 
@@ -96,7 +98,8 @@ function waiting(inst: Instance, to: To) {
   const words = itemsOf(p, post, { ...row.post_targets, sites: [], people: [] }, rows.length)
   const named = { ...row.post_targets, sites, people: namedIn(words, people) }
   const [part] = partsOf(p, post, named, mediaFiles(inst, rows), rows)
-  return { post: row.posts, part, file: sentOf(p, part), due: row.posts.scheduledAt! }
+  const { media: takes } = channels.limitsOf(inst, r, shownAs(post, rows))
+  return { post: row.posts, part, takes, file: sentOf(p, part), due: row.posts.scheduledAt! }
 }
 
 /** Sends the videos of the next hours, and deletes those there whose post no longer wants them. */
@@ -144,7 +147,11 @@ async function sendAll(inst: Instance, state: ReturnType<typeof stateOf>) {
     )
       continue
     const ctx = channels.ctxOf(inst, r)
-    const done = p.early.send(ctx, post.part).then(
+    const send = async () => {
+      const files = await media.fitAll(post.part.media, post.takes)
+      return p.early!.send(ctx, { ...post.part, media: files })
+    }
+    const done = send().then(
       (id) => keep(inst, to, { id, file: post.file!, accountId: r.accountId, at: +inst.now() }),
       (e) => {
         const why = said(e, ctx.log)

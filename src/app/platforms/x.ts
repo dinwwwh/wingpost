@@ -281,9 +281,10 @@ async function uploadCover(ctx: PlatformCtx, [film, ...more]: MediaFile[]) {
   const file = film.kind === 'video' && !more.length && (await film.still(1280))
   if (!file) return undefined
   const cover = { name: 'cover.jpg', kind: 'image', mime: 'image/jpeg', alt: '' } as const
-  return uploadMedia(ctx, { ...cover, size: file.size, file }).catch((e) =>
-    ctx.log('X video cover', errMsg(e)),
-  )
+  return uploadMedia(ctx, { ...cover, size: file.size, file }).catch((e) => {
+    ctx.log('X video cover', errMsg(e))
+    return null
+  })
 }
 
 /** Gives a video that went up its subtitles. False when X does not take them: it goes out without. */
@@ -313,7 +314,10 @@ async function addSubtitles(ctx: PlatformCtx, { subtitles }: MediaFile, id: stri
   }
 }
 
-/** Sends the files of a post, which X keeps for a day. `bare`: a video went without its subtitles. */
+/**
+ * Sends the files of a post, which X keeps for a day. `bare`: a video went without its subtitles.
+ * `cover`: null when X did not take it.
+ */
 async function sendFiles(ctx: PlatformCtx, { media: all, sensitive }: PublishPart) {
   const media = pickMedia(all, x.media)
   const [cover, ...files] = await Promise.all([
@@ -501,7 +505,10 @@ export const x: Platform = {
       const body: any = { text: part.text }
       let note: string | undefined
       if (part.media.length) {
-        const sent = !i && progress.early ? JSON.parse(progress.early) : await sendFiles(ctx, part)
+        const early = !i && progress.early && JSON.parse(progress.early)
+        // One that went without its cover or subtitles is sent again: X may take them now.
+        const sent =
+          early && !early.bare && early.cover !== null ? early : await sendFiles(ctx, part)
         if (sent.bare) note = NO_SUBTITLES
         body.media = { media_ids: sent.files, preview_media_id: sent.cover || undefined }
         if (part.ai) body.made_with_ai = true

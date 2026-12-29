@@ -914,3 +914,6 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
     )
   })
 }
+/** The same for all files of a post. Where the platform fetches them, that is done as it asks for one. */
+export const fitAll = async (files: MediaFile[], takes: Media) =>
+  takes.byUrl ? files : Promise.all(files.map((f) => fit(f, takes)))

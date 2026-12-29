@@ -299,8 +299,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
     }
     try {
       // Photos too big for this channel go out smaller, and without EXIF where it would show.
-      const files = mediaFiles(inst, own)
-      const fitted = takes.byUrl ? files : await Promise.all(files.map((f) => media.fit(f, takes)))
+      const fitted = await media.fitAll(mediaFiles(inst, own), takes)
       const parts = partsOf(p, mine, tg, fitted, own)
       parts[0].quotes = sentAs(inst, firstLink(parts[0].text), id)
       if (p.early && !done[0])
