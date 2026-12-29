@@ -655,7 +655,7 @@ describe('YouTube', () => {
       expect(targets[0].remoteId).not.toBe(id)
       expect(video(targets[0].remoteId).status.privacyStatus).toBe('public')
 
-      up.fail['/upload/youtube/v3/videos'] = { status: 403, body: { error: { message: 'No' } } }
+      up.fail['/upload/youtube/v3/videos'] = { status: 503, body: { error: { message: 'No' } } }
       const second = await plan(2)
       await look()
       await Bun.sleep(300)

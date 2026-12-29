@@ -2,24 +2,33 @@ import { and, eq, gt, inArray, lte } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
-import { AuthExpiredError, platform, type PublishPart, said } from '../platforms'
+import { namedIn } from '../from-channel'
+import {
+  ApiError,
+  AuthExpiredError,
+  isRetryable,
+  type Platform,
+  platform,
+  type PublishPart,
+  said,
+} from '../platforms'
 import { posts, postTargets } from '../schema'
 import { called } from './audit'
 import * as channels from './channels'
-import { mediaFiles, partsOf, postOn } from './lost'
+import { itemsOf, mediaFiles, partsOf, postOn } from './lost'
 import { mediaOf } from './post-list'
 import { notify } from './push'
 import { when } from './send'
-import { queuePaused } from './settings'
+import { general, queuePaused } from './settings'
 
 /**
- * Videos sent before their post is due, private there until it is: a large one takes long to send,
- * and YouTube works on it for hours before it shows in full quality.
+ * Videos sent before their post is due, which nobody sees until it is: a large one takes long to
+ * send, the platform works on it for minutes or hours, and one it refuses is told in time.
  */
 type Early = {
   /** Its id there. */
   id: string
-  /** The video it is, as a post may get another one. */
+  /** What was sent, as a post may change (see `sentOf`). */
   file: string
   accountId: string | null
   at: number
@@ -32,6 +41,8 @@ type To = { postId: string; channelId: string }
 const MINUTE = 60_000
 /** How long before the post is due. */
 const AHEAD_MS = 3 * 60 * MINUTE
+/** How long one that is not deleted from here can be used: Meta keeps it for a day. */
+const GOOD_MS = 20 * 60 * MINUTE
 
 const KEPT = 'early'
 const keyOf = (to: To) => `${to.postId} ${to.channelId}`
@@ -44,15 +55,21 @@ function keep(inst: Instance, to: To, early?: Early) {
 /** What is being sent now, one at a time, and what failed lately and when. */
 const states = new WeakMap<
   Instance,
-  { now?: { key: string; done: Promise<void> }; failed: Map<string, number> }
+  {
+    now?: { key: string; done: Promise<void> }
+    failed: Map<string, { file: string; refused: boolean; at: number }>
+  }
 >()
 const stateOf = (inst: Instance) =>
   states.get(inst) ?? states.set(inst, { failed: new Map() }).get(inst)!
 
-/** The video of a post, and whether people are told of it, which is said as it is sent. */
-const fileOf = (part: PublishPart) => {
+/** What is sent early of a post with a video, in short: something else once that changes. */
+const sentOf = (p: Platform, part: PublishPart) => {
   const video = part.media.find((m) => m.kind === 'video')
-  return video && `${video.id}${part.silent ? ' silent' : ''}`
+  if (!video || part.story) return
+  if (p.early?.rewords) return `${video.id}${part.silent ? ' silent' : ''}`
+  const media = part.media.map((m) => [m.id, m.alt, m.cover, m.coverPhoto])
+  return Bun.hash(JSON.stringify({ ...part, media })).toString(36)
 }
 
 /** A post on a channel while it is still to go out there, as the channel gets it. */
@@ -73,8 +90,13 @@ function waiting(inst: Instance, to: To) {
   const r = channels.find(inst, to.channelId)
   if (!row || !r) return
   const { post, rows } = postOn(row.posts, mediaOf(inst, [to.postId]), to.channelId)
-  const [part] = partsOf(platform(r.platform), post, row.post_targets, mediaFiles(inst, rows), rows)
-  return { part, file: fileOf(part), due: row.posts.scheduledAt! }
+  const p = platform(r.platform)
+  // Its words as they will go out, with people's names on this channel (see `sendTo`).
+  const { sites, people } = general(inst)
+  const words = itemsOf(p, post, { ...row.post_targets, sites: [], people: [] }, rows.length)
+  const named = { ...row.post_targets, sites, people: namedIn(words, people) }
+  const [part] = partsOf(p, post, named, mediaFiles(inst, rows), rows)
+  return { post: row.posts, part, file: sentOf(p, part), due: row.posts.scheduledAt! }
 }
 
 /** Sends the videos of the next hours, and deletes those there whose post no longer wants them. */
@@ -105,8 +127,7 @@ async function sendAll(inst: Instance, state: ReturnType<typeof stateOf>) {
     .all()
   for (const to of soon) {
     const key = keyOf(to)
-    // Half an hour after a failure; when the post is due, it is sent as any other.
-    if (kept(inst)[key] || +inst.now() - (state.failed.get(key) ?? 0) < 30 * MINUTE) continue
+    if (kept(inst)[key]) continue
     if (inst.jobs.draining || queuePaused(inst)) return
     const r = channels.find(inst, to.channelId)
     if (!r?.enabled || r.status === 'expired') continue
@@ -115,14 +136,23 @@ async function sendAll(inst: Instance, state: ReturnType<typeof stateOf>) {
     const post = waiting(inst, to)
     // The one before it may have taken an hour.
     if (!post?.file || post.due <= shift(inst.now(), MINUTE)) continue
+    // Half an hour after a failure. One refused is not sent again before the post is due.
+    const failed = state.failed.get(key)
+    if (
+      failed &&
+      (failed.refused ? failed.file === post.file : +inst.now() - failed.at < 30 * MINUTE)
+    )
+      continue
     const ctx = channels.ctxOf(inst, r)
-    const done = p.early(ctx, post.part).then(
+    const done = p.early.send(ctx, post.part).then(
       (id) => keep(inst, to, { id, file: post.file!, accountId: r.accountId, at: +inst.now() }),
       (e) => {
         const why = said(e, ctx.log)
         if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, why)
-        state.failed.set(key, +inst.now())
+        const refused = e instanceof ApiError && !isRetryable(e)
+        state.failed.set(key, { file: post.file!, refused, at: +inst.now() })
         inst.log.warn(`sending ${to.postId} ahead to ${to.channelId} failed`, why)
+        if (refused) tell(inst, to, post.file!, why)
       },
     )
     state.now = { key, done }
@@ -138,25 +168,31 @@ async function tellRefused(inst: Instance) {
     const [postId, channelId] = key.split(' ')
     const to = { postId, channelId }
     const r = channels.find(inst, channelId)
-    if (!r?.enabled || r.accountId !== early.accountId) continue
+    const look = r && platform(r.platform).takenBack
+    if (!look || !r.enabled || r.accountId !== early.accountId) continue
     const ctx = channels.ctxOf(inst, r)
-    const why = await platform(r.platform)
-      .takenBack?.(ctx, early.id)
-      .catch((e) => inst.log.warn(`looking at ${early.id} failed`, said(e, ctx.log)))
+    const why = await look(ctx, early.id).catch((e) =>
+      inst.log.warn(`looking at ${early.id} failed`, said(e, ctx.log)),
+    )
     // Not known yet, or changed or sent while it was asked.
     if (why === undefined || kept(inst)[key]?.id !== early.id) continue
     keep(inst, to, { ...early, looked: true })
-    const post = inst.db.select().from(posts).where(eq(posts.id, postId)).get()
-    if (!why || post?.status !== 'scheduled' || waiting(inst, to)?.file !== early.file) continue
-    const line = channels.line(channels.nameOf(inst, channelId), why)
-    inst.db.update(posts).set({ failReason: line }).where(eq(posts.id, postId)).run()
-    await notify(inst, {
-      title: 'A post will not go out',
-      body: `${called(inst, post)}, due ${when(inst, post.scheduledAt!)}: ${line}`,
-      url: inst.url(`?post=${postId}`),
-      tag: `note-${postId}`,
-    })
+    if (why) tell(inst, to, early.file, why)
   }
+}
+
+/** Says on the post, and to phones, why its video will not do, unless the post changed meanwhile. */
+function tell(inst: Instance, to: To, file: string, why: string) {
+  const now = waiting(inst, to)
+  if (now?.post.status !== 'scheduled' || now.file !== file) return
+  const line = channels.line(channels.nameOf(inst, to.channelId), why)
+  inst.db.update(posts).set({ failReason: line }).where(eq(posts.id, to.postId)).run()
+  void notify(inst, {
+    title: 'A post will not go out',
+    body: `${called(inst, now.post)}, due ${when(inst, now.due)}: ${line}`,
+    url: inst.url(`?post=${to.postId}`),
+    tag: `note-${to.postId}`,
+  }).catch(() => {})
 }
 
 async function dropUnwanted(inst: Instance) {
@@ -165,6 +201,7 @@ async function dropUnwanted(inst: Instance) {
     const to = { postId, channelId }
     if (waiting(inst, to)?.file === early.file) continue
     const r = channels.find(inst, channelId)
+    const drop = r && platform(r.platform).early?.drop
     const out = inst.db
       .select({ id: postTargets.postId })
       .from(postTargets)
@@ -173,10 +210,10 @@ async function dropUnwanted(inst: Instance) {
     // Never one that went out: also not one that did after the backup this was restored from.
     const mine =
       !out && r?.accountId === early.accountId && early.at > inst.settings.get('restoredAt', 0)
-    if (mine && r) {
+    if (mine && r && drop) {
       const ctx = channels.ctxOf(inst, r)
       let failed = false
-      await platform(r.platform).dropEarly!(ctx, early.id).catch((e) => {
+      await drop(ctx, early.id).catch((e) => {
         failed = true
         inst.log.warn(`deleting ${early.id} from ${channelId} failed`, said(e, ctx.log))
       })
@@ -192,11 +229,14 @@ export async function sentEarly(inst: Instance, jobId: number, to: To, part: Pub
   const { now } = stateOf(inst)
   if (now?.key === keyOf(to)) await inst.jobs.aside(jobId, now.done)
   const early = kept(inst)[keyOf(to)]
-  const same = early?.accountId === channels.row(inst, to.channelId).accountId
-  return same && early.file === fileOf(part) ? early.id : undefined
+  if (!early) return
+  const r = channels.row(inst, to.channelId)
+  const p = platform(r.platform)
+  const good = !!p.early?.drop || +inst.now() - early.at < GOOD_MS
+  return good && r.accountId === early.accountId && early.file === sentOf(p, part)
+    ? early.id
+    : undefined
 }
 
-/** It is out now, as its post. */
-export function usedEarly(inst: Instance, to: To, id: string) {
-  if (kept(inst)[keyOf(to)]?.id === id) keep(inst, to)
-}
+/** It is used: out now, as its post, or the next try makes a new one. */
+export const forgetEarly = (inst: Instance, to: To) => keep(inst, to)

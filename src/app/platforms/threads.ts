@@ -314,6 +314,13 @@ export const threads: Platform = {
     }
   },
 
+  early: {
+    async send(ctx, part) {
+      const { userId } = await fresh(ctx)
+      return container(ctx, userId, part, pickMedia(part.media, threads.media))
+    },
+  },
+
   async publish(ctx, parts, progress) {
     // Renew a week-old token once here, not once per carousel item sent at the same time.
     const { userId } = await fresh(ctx)
@@ -329,7 +336,9 @@ export const threads: Platform = {
           )
         throw e
       }
-      const c = await container(ctx, userId, part, media, ids[i - 1]).catch(gone)
+      const c =
+        (!i && progress.early) ||
+        (await container(ctx, userId, part, media, ids[i - 1]).catch(gone))
       progress.sending(i)
       ids[i] = await send(ctx, userId, c, i > 0).catch(gone)
       progress.created(i, ids[i])

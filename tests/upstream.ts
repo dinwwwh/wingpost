@@ -245,6 +245,7 @@ export function startUpstream() {
     thTokens: new Set(['th-long']),
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
     igContainers: {} as Record<string, any>,
+    igStatus: {} as { status_code?: string; status?: string }, // what Instagram says of each
     igNoPoll: false, // the next Instagram posts (through Facebook) go out without their poll
     igNoCaption: false, // the next Instagram posts go out without their caption
     /** Uploads still say FINISHED once they are out, as many live ones do. */
@@ -1936,6 +1937,7 @@ export function startUpstream() {
           return json({
             id: one[1],
             status_code: busy ? 'IN_PROGRESS' : out && !state.igStale ? 'PUBLISHED' : 'FINISHED',
+            ...state.igStatus,
           })
         }
         if (one && state.igPosts.some((x) => x.id === one[1]))

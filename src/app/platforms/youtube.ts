@@ -585,14 +585,17 @@ export const youtube: Platform = {
     return { id, url: watch(id) }
   },
 
-  early(ctx, { text, media, silent }) {
-    const video = media.find((m) => m.kind === 'video')!
-    const about = { snippet: wordsOf(text, video), status: { privacyStatus: 'private' } }
-    return upload(ctx, video, about, silent, () => {})
-  },
-  async dropEarly(ctx, id) {
-    const r = await api(ctx, 'YouTube video check', `videos?part=status&id=${id}`)
-    if (r.items?.[0]?.status.privacyStatus === 'private') await drop(ctx, id)
+  early: {
+    rewords: true,
+    send(ctx, { text, media, silent }) {
+      const video = media.find((m) => m.kind === 'video')!
+      const about = { snippet: wordsOf(text, video), status: { privacyStatus: 'private' } }
+      return upload(ctx, video, about, silent, () => {})
+    },
+    async drop(ctx, id) {
+      const r = await api(ctx, 'YouTube video check', `videos?part=status&id=${id}`)
+      if (r.items?.[0]?.status.privacyStatus === 'private') await drop(ctx, id)
+    },
   },
 
   async remove(ctx, { id, i }) {
