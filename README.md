@@ -96,6 +96,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Your usual hashtags and links are one click away, and AI assistants see them too. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On Bluesky and Mastodon, people are found as you type.
 - A picture on another page? Drag it into your post, or paste its link. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
+- Pressed Publish now too soon? You have five seconds to press Undo.
 - A link shows a post's preview to someone without access.
 - A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
 - Group channels, say per client, to post to them in one click and see only their posts.

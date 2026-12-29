@@ -30,6 +30,7 @@ import {
   someOut,
   toFit,
 } from './post-rules'
+import { queuePaused } from './settings'
 import { inLine, minute, nextSlot, ownSlots } from './slots'
 import * as takedown from './takedown'
 
@@ -535,7 +536,10 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
         )
         .run()
     // A kept time that has passed goes as soon as it can (never counted as missed).
-    if (status === 'scheduled') queuePublish(inst, id, at! < t ? t : at!, input.action === 'now')
+    // While the queue is paused it is due at once: there is time enough to change it.
+    if (input.action === 'now')
+      queuePublish(inst, id, shift(t, queuePaused(inst) ? 0 : (input.undoMs ?? 0)), true)
+    else if (status === 'scheduled') queuePublish(inst, id, at! < t ? t : at!)
     else inst.jobs.cancel(`post:${id}`)
   })
   return get(inst, id)

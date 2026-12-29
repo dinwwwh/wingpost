@@ -208,6 +208,8 @@ export const saveInput = z.object({
     .max(MAX_FILES, `A post takes at most ${MAX_FILES} files.`)
     .optional(),
   action: z.enum(['draft', 'schedule', 'now', 'queue']),
+  /** With "now": it goes out this much later, so there is time to press Undo. */
+  undoMs: z.number().int().min(0).max(30_000).optional(),
   /** With `queue`: before the posts that wait there, each of which takes the time of the next. */
   first: z.boolean().optional(),
   scheduledAt: z.date().nullable().optional(),

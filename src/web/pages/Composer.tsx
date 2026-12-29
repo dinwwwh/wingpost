@@ -177,6 +177,8 @@ const OWN = 3
 
 /** The options a new composer offers at once; the others are behind More options. */
 const COMMON = ['fc', 'poll', 'story', 'storyText']
+/** How long Undo shows after Publish now. */
+const UNDO_MS = 5000
 const MORE = 'composer:more'
 
 function Editor({
@@ -648,17 +650,17 @@ function Editor({
   // Nothing goes out while the queue is paused, not even "Publish now".
   const paused = 'The queue is paused: this post goes out when you resume it'
   /** Runs a save, says how it went, and closes. */
-  async function saving<T extends { id: string } | { posts: { id: string }[] }>(
-    does: () => Promise<T>,
-    said: (saved: T) => string,
-  ) {
+  async function saving<
+    T extends { queuePaused: boolean } & ({ id: string } | { posts: { id: string }[] }),
+  >(does: () => Promise<T>, said: (saved: T) => string, undo?: (saved: T) => void) {
     setBusy(true)
     setFail(null)
     setTried(true)
     try {
       const saved = await wait(does())
       if (!fresh) writeUnsent(opened, null)
-      toast(said(saved))
+      if (undo && !saved.queuePaused) toastUndo(said(saved), () => undo(saved), UNDO_MS)
+      else toast(said(saved))
       onClose()
       void refresh().then(() => post || showNew('posts' in saved ? saved.posts[0].id : saved.id))
     } catch (e) {
@@ -672,15 +674,43 @@ function Editor({
       }
     }
   }
-  const save = (action: 'draft' | 'schedule' | 'now' | 'queue', first?: boolean) =>
-    saving(
-      () => api.posts.save({ ...input(action), first, key: saveKey }),
+  /** Saves the post as it was before: planned for its time, or a draft. */
+  function asBefore(to: { id?: string; updatedAt?: Date }) {
+    const put = (action: 'draft' | 'schedule') => api.posts.save({ ...input(action), ...to })
+    if (!planned) return put('draft')
+    // Changed here to what cannot go out: the words are kept all the same.
+    return put('schedule').catch((e) => {
+      if (e.code !== 'BAD_REQUEST') throw e
+      return put('draft')
+    })
+  }
+  const save = (action: 'draft' | 'schedule' | 'now' | 'queue', first?: boolean) => {
+    // Pressed too soon, it can be stopped for a moment. Not one that failed: part of it may be out.
+    const undo = action === 'now' && (!post || post.status === 'draft' || planned) && !partOut
+    return saving(
+      () =>
+        api.posts.save({
+          ...input(action),
+          first,
+          key: saveKey,
+          // A little more, for a press at the last moment.
+          ...(undo && { undoMs: UNDO_MS + 1000 }),
+        }),
       (p) => {
         if (action === 'draft') return planned ? 'Moved to drafts' : 'Draft saved'
         if (action === 'now') return p.queuePaused ? paused : 'Publishing now'
         return `Scheduled for ${whenInText(p.scheduledAt!, tz)}${p.queuePaused ? `. ${paused}` : ''}`
       },
+      undo
+        ? ({ id, updatedAt }) =>
+            void act(asBefore({ id, updatedAt }), (p) =>
+              p.status === 'draft'
+                ? 'Not published. It is a draft'
+                : 'Not published. It is back at its time',
+            ).then((ok) => ok && compose({ id }))
+        : undefined,
     )
+  }
   /** One post for each of the times its channels have next. */
   const saveApart = () =>
     saving(
@@ -715,23 +745,16 @@ function Editor({
     // Closed before the lists refresh: this composer's own look at the post would find it gone.
     writeUnsent(opened, null)
     // One that never went out can be put back, as it was on the screen.
-    if (deleted && (post!.status === 'draft' || post!.status === 'scheduled')) {
-      const put = (action: 'draft' | 'schedule') =>
-        api.posts.save({ ...input(action), id: undefined })
-      const back = () =>
-        post!.status === 'draft'
-          ? put('draft')
-          : // Changed here to what cannot go out: the words are kept all the same.
-            put('schedule').catch((e) => {
-              if (e.code !== 'BAD_REQUEST') throw e
-              return put('draft')
-            })
+    if (deleted && (post!.status === 'draft' || planned))
       toastUndo(
         'Post deleted',
         () =>
-          void act(back(), (p) => `The post is back${p.status === 'draft' ? ' as a draft' : ''}`),
+          void act(
+            asBefore({ id: undefined }),
+            (p) => `The post is back${p.status === 'draft' ? ' as a draft' : ''}`,
+          ),
       )
-    } else toast(deleted ? 'Post deleted' : 'Taking the post down')
+    else toast(deleted ? 'Post deleted' : 'Taking the post down')
     onClose()
     void refresh()
   }
