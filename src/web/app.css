@@ -3641,7 +3641,8 @@ input[type='search'],
 .pv-name,
 .pv-answer .grow,
 .pvc-title,
-.pvc-desc {
+.pvc-desc,
+.remarks p {
   unicode-bidi: plaintext;
   text-align: start;
 }
