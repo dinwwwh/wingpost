@@ -101,6 +101,35 @@ export const toRead = <T extends { id: string }>(
   before: Record<string, number> | undefined,
 ) => posts.filter((x, i) => count(x) && (i < always || (before && count(x) > (before[x.id] ?? 0))))
 
+type Turns = Record<string, { at: number; count?: number }>
+/**
+ * The same where that count is not told, or leaves out answers under a comment: the newest 10
+ * posts, and 10 of the others, those with a higher count first and then those not read for longest.
+ * `from`: when each was last read, and a little before; else the last check. `next`: `before` for
+ * the next one, to keep once these are read.
+ */
+export function inTurns(
+  posts: { id: string; count?: number }[],
+  before: Turns | undefined,
+  since: Date,
+) {
+  const at = (id: string) => before?.[id]?.at ?? +since
+  const up = (x: (typeof posts)[number]) => Number((x.count ?? 0) > (before?.[x.id]?.count ?? 0))
+  const some = posts.filter((x) => x.count !== 0)
+  const others = some.slice(10).toSorted((a, b) => up(b) - up(a) || at(a.id) - at(b.id))
+  const due = [...some.slice(0, 10), ...others.slice(0, 10)]
+  const now = Date.now()
+  const next: Turns = Object.fromEntries([
+    // The first check only learns the counts.
+    ...some.map((x) => [x.id, { at: at(x.id), count: before ? before[x.id]?.count : x.count }]),
+    ...due.map((x) => [x.id, { at: now, count: x.count }]),
+  ])
+  return {
+    due: due.map(({ id }) => ({ id, from: new Date(Math.min(+since, at(id) - 10 * 60_000)) })),
+    next,
+  }
+}
+
 /** Runs `fn` on each item, 10 at a time: one request per post, one by one, takes minutes. */
 export async function fewAtATime<T>(items: T[], fn: (x: T) => Promise<void>) {
   for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map(fn))
