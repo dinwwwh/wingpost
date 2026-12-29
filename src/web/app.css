@@ -3528,6 +3528,16 @@ textarea.own-note {
   display: none;
 }
 
+/* The link of a post you put somewhere yourself. */
+.add-link {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.add-link .input {
+  min-width: 0;
+}
+
 /* A preview shared by a link: under the composer's preview, and the page behind it. */
 .share-on {
   align-self: flex-start;
