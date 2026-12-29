@@ -1350,7 +1350,7 @@ describe('the calendar and queue over time', () => {
       await dialog.locator('.ed-text').fill(text)
       await dialog.getByLabel('Date').fill(friday.toISOString().slice(0, 10))
       await dialog.getByLabel('Time', { exact: true }).fill('22:30')
-      await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+      await dialog.getByRole('button', { name: 'Schedule for' }).click()
       const post = page.locator('[data-post]:visible', { hasText: text })
       await see(post)
       const whole = () =>

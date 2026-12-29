@@ -51,8 +51,9 @@ export function isoIn(d: Date, tz: string) {
  * a time that happens twice (clocks going back) is the first one.
  */
 export function fromZoned(date: string, time: string, tz: string): Date {
-  const guess = Date.parse(`${date}T${time}:00Z`)
-  if (isNaN(guess)) return new Date(NaN) // an emptied date or time field
+  // An emptied date or time field. (With both empty, "T:00Z" is the year 2000 to Date.)
+  const guess = date && time ? Date.parse(`${date}T${time}:00Z`) : NaN
+  if (isNaN(guess)) return new Date(NaN)
   const key = `${guess} ${tz}`
   const known = moments.get(key)
   if (known !== undefined) return new Date(known)
