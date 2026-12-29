@@ -716,8 +716,10 @@ test('a backup file or folder this user cannot use says so, and how to fix it', 
   const file = join(inDir, 'b.tar')
   expect((await runCli(src, 'backup', file)).code).toBe(0)
   const data = tmp('wp-data')
-  let err: string
-  if (process.getuid?.() === 0) {
+  // Root can open anything, so there it runs as the image's user.
+  const root = process.getuid?.() === 0
+  let as: string[] = []
+  if (root) {
     const home = tmp('wp-home')
     const bun = join(home, 'bun')
     copyFileSync(process.execPath, bun)
@@ -725,33 +727,27 @@ test('a backup file or folder this user cannot use says so, and how to fix it', 
     chmodSync(home, 0o755)
     Bun.spawnSync(['chown', '65532:65532', data])
     const main = join(import.meta.dir, '..', 'src/main.ts')
-    const p = Bun.spawnSync(
-      [
-        'setpriv',
-        '--reuid=65532',
-        '--regid=65532',
-        '--clear-groups',
-        bun,
-        main,
-        'restore',
-        file,
-        '--data',
-        data,
-      ],
-      { env: { ...process.env, HOME: home }, cwd: '/', stdin: 'ignore' },
-    )
+    as = ['setpriv', '--reuid=65532', '--regid=65532', '--clear-groups', bun, main]
+  } else chmodSync(file, 0o000)
+  const restore = () => {
+    const p = Bun.spawnSync([...(root ? as : BIN), 'restore', file, '--data', data], {
+      env: { ...process.env, ...(root && { HOME: dirname(as[4]) }) },
+      cwd: root ? '/' : undefined,
+      stdin: 'ignore',
+    })
     expect(p.exitCode).toBe(1)
-    err = p.stderr.toString()
+    return p.stderr.toString()
+  }
+  const err = restore()
+  expect(err).toContain(`Cannot read ${file}. Give user `)
+  if (root)
     expect(err).toContain(
       `(on the host, in the file's folder: sudo chown 65532:65532 ${basename(file)})`,
     )
-  } else {
-    chmodSync(file, 0o000)
-    const r = await runCli(data, 'restore', file)
-    expect(r.code).toBe(1)
-    err = r.err
-  }
-  expect(err).toContain(`Cannot read ${file}. Give user `)
+  // Its folder is closed to others too, as /root is.
+  chmodSync(inDir, root ? 0o700 : 0)
+  expect(restore()).toContain(`Cannot look in ${inDir}. Copy the file to a folder every user can `)
+  chmodSync(inDir, 0o755)
 })
 
 test('Ctrl-C during a backup to a file leaves no part of it behind', async () => {
