@@ -33,6 +33,11 @@ body.root {
   min-height: 100vh;
   min-height: 100dvh;
 }
+/* No taller than what is on it: 900 pixels made every page scroll on a laptop, to nothing. */
+.e-page,
+.e-login {
+  min-height: 0;
+}
 .root {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
