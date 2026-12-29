@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
   truncateSync,
   utimesSync,
@@ -268,12 +269,17 @@ describe('media library', () => {
       const size = { width: 1080, height: 1920, format: 'hvc1' }
       const phone = await upload(c2, mp4(9, size), 'IMG_1.MOV')
       const film = await upload(c2, filmWithPlace(), 'IMG_2.MOV')
+      const still = await upload(c2, await phonePhoto(), 'PXL_1.jpg')
       await s2.stop()
       // From before videos lost where they were filmed.
       writeFileSync(join(s2.dataDir, film.path), filmWithPlace())
+      // And photos the video behind them.
+      const pixel = join(s2.dataDir, still.path)
+      const alone = readFileSync(pixel)
+      writeFileSync(pixel, Buffer.concat([alone, mp4(2), Buffer.from('SEFT')]))
       // As uploaded before see-through parts were looked for, and videos measured.
       const db = serverDb(s2)
-      db.query('UPDATE media SET see_through = 0, seconds = NULL, hevc = 0').run()
+      db.query('UPDATE media SET see_through = 0, seconds = NULL, hevc = 0, size = size + 1').run()
       db.query("DELETE FROM settings WHERE key = 'mediaMeasured'").run()
       db.close()
       const s3 = await startServer({ dataDir: s2.dataDir })
@@ -291,8 +297,11 @@ describe('media library', () => {
         expect(hevc).toEqual([{ name: 'IMG_1.MOV' }])
         const kept = Buffer.from(await (await c3.fetch(film.path)).arrayBuffer())
         expect(PLACES.some((place) => kept.includes(place))).toBe(false)
+        expect(readFileSync(pixel).equals(alone)).toBe(true)
+        expect(now(still).size).toBe(alone.length)
         // The newest first.
         expect(items.map((m: any) => m.name)).toEqual([
+          'PXL_1.jpg',
           'IMG_2.MOV',
           'IMG_1.MOV',
           'clip.mp4',
@@ -618,7 +627,10 @@ async function webpWithExif(w: number, h: number) {
   return Buffer.concat([head, body])
 }
 
-/** A PNG photo with an eXIf chunk. */
+/** Where a photo was taken as Lightroom and Photoshop write it: in words. */
+const XMP = '<x exif:GPSLatitude="51,30.03N" exif:GPSLongitude="0,7.5W" a="b"/>'
+
+/** A PNG photo with an eXIf chunk, and words. */
 function pngWithExif(w: number, h: number) {
   const png = photo(w, h)
   const chunk = (type: string, data: Buffer) => {
@@ -630,15 +642,21 @@ function pngWithExif(w: number, h: number) {
     return b
   }
   // After the signature (8) and IHDR (25).
-  return Buffer.concat([png.subarray(0, 33), chunk('eXIf', gpsTiff()), png.subarray(33)])
+  const words = Buffer.from(`XML:com.adobe.xmp\0\0\0\0\0${XMP}`)
+  return Buffer.concat([
+    png.subarray(0, 33),
+    chunk('eXIf', gpsTiff()),
+    chunk('iTXt', words),
+    png.subarray(33),
+  ])
 }
 
 describe('where a photo was taken', () => {
   test('no photo says where it was taken, in Wingpost or in a preview you share', async () => {
     const jpg = Buffer.from(await (await phonePhoto()).arrayBuffer())
-    // Saved by Lightroom: it says it in words too.
+    // Saved by Lightroom.
     const note = Buffer.concat([Buffer.from('\xff\xe1\0\x58Exif\0\0', 'latin1'), gpsTiff()])
-    const words = Buffer.from('<x exif:GPSLatitude="51,30.03N" exif:GPSLongitude="0,7.5W" a="b"/>')
+    const words = Buffer.from(XMP)
     const xmp = Buffer.concat([Buffer.from([0xff, 0xe1, 0, words.length + 2]), words])
     const at = 4 + jpg.readUInt16BE(4) // after the note that turns it
     const jpeg = Buffer.concat([jpg.subarray(0, at), note, xmp, jpg.subarray(at)])
@@ -675,12 +693,30 @@ describe('where a photo was taken', () => {
           m.mime === 'image/jpeg' ? { width: 200, height: 300 } : { width: 300, height: 200 }
         expect(await new Bun.Image(now).metadata()).toMatchObject(size)
         // Each part of a PNG ends with a sum of what is in it: strict readers refuse a wrong one.
-        const note = now.indexOf('eXIf')
-        if (note > 0) {
-          const end = note + 4 + now.readUInt32BE(note - 4)
-          expect(now.readUInt32BE(end)).toBe(crc32(now.subarray(note, end)))
+        for (const part of ['eXIf', 'iTXt'].map((x) => now.indexOf(x)).filter((x) => x > 0)) {
+          const end = part + 4 + now.readUInt32BE(part - 4)
+          expect(now.readUInt32BE(end)).toBe(crc32(now.subarray(part, end)))
         }
       }
+    }
+  })
+
+  test('the seconds of video and sound Android keeps behind a photo are gone', async () => {
+    const jpg = Buffer.from(await (await phonePhoto()).arrayBuffer())
+    const words = Buffer.from('<x GCamera:MotionPhoto="1"/>')
+    const xmp = Buffer.concat([Buffer.from([0xff, 0xe1, 0, words.length + 2]), words])
+    const at = 4 + jpg.readUInt16BE(4)
+    const pixel = Buffer.concat([jpg.subarray(0, at), xmp, jpg.subarray(at)])
+    for (const [photo, name] of [
+      [pixel, 'PXL_1.MP.jpg'],
+      // Samsung: only a list at the end says so.
+      [jpg, '20261229_1.jpg'],
+    ] as const) {
+      const bytes = Buffer.concat([photo, mp4(2), Buffer.from('SEFT')])
+      const m = await upload(c, bytes, name)
+      expect(m).toMatchObject({ size: photo.length, width: 200, height: 300 })
+      const kept = Buffer.from(await (await c.fetch(m.path)).arrayBuffer())
+      expect(kept.equals(photo)).toBe(true)
     }
   })
 
