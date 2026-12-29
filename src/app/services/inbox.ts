@@ -63,7 +63,7 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
       threadKey: inbox.threadKey,
       who: sql<
         string | null
-      >`(select o.author_handle from inbox as o where o.thread_key = inbox.thread_key and o.mine = 0 order by o.created_at limit 1)`,
+      >`(select coalesce(o.author_handle, o.author_name) from inbox as o where o.thread_key = inbox.thread_key and o.mine = 0 order by o.created_at limit 1)`,
       postId: inbox.postId,
       text: inbox.postText,
     })
@@ -223,7 +223,7 @@ async function check(
         const post = it.postRemoteId ? parent(it.postRemoteId) : null
         // Per channel: one message reaching two of your accounts is two conversations. Someone
         // answering another person's message starts a conversation of their own.
-        const joins = post?.threadKey && post.who === (it.authorHandle ?? null)
+        const joins = post?.threadKey && post.who === (it.authorHandle ?? it.authorName)
         const threadKey = joins ? post.threadKey! : `${id}:${it.threadKey}`
         const newOne = newId()
         const r = inst.db

@@ -414,6 +414,10 @@ async function talkIn(ctx: PlatformCtx) {
   return { here, group: me && !['left', 'kicked'].includes(me.status) ? group : undefined }
 }
 
+/** Messages in a group that stand for a post, as "group/number", and the first message of that post. */
+type Copies = Record<string, number>
+const newest = (copies: Copies) => Object.fromEntries(Object.entries(copies).slice(-1000))
+
 /** A message by its number, with its chat in front where that is not where the posts go. */
 const idOf = (ctx: PlatformCtx, m: any) =>
   [String(m.chat.id), `@${m.chat.username}`.toLowerCase()].includes(chat(ctx).toLowerCase())
@@ -628,6 +632,12 @@ export const telegram: Platform = {
       first = sent[0]
       // An album is a message per file: all are kept, to take them all down.
       ids[0] = sent.map((m) => m.message_id).join(',')
+      // In a group, people can answer any of its photos.
+      if (sent.length > 1 && first.chat.type !== 'channel') {
+        const copies = ctx.memo.get<Copies>() ?? {}
+        for (const m of sent) copies[`${m.chat.id}/${m.message_id}`] = first.message_id
+        ctx.memo.set(newest(copies))
+      }
       // Nothing is left to say, kept in the same write: a try after this one says it no second time.
       if (!apart) progress.done[1] = ids[1] = ''
       progress.created(0, ids[0])
@@ -719,8 +729,10 @@ export const telegram: Platform = {
     const { here, group } = await talkIn(ctx)
     if (!group) return []
     const me = botId(ctx)
+    const all = await told(ctx, 'Telegram comments')
     // Telegram puts a copy of each post in the discussion group; its comments answer that copy.
-    const copies = ctx.memo.get<Record<string, number>>() ?? {}
+    const copies = ctx.memo.get<Copies>() ?? {}
+    const postAt = (n: number | undefined) => copies[`${group}/${n}`]
     const copied = (m: any) =>
       m?.is_automatic_forward && m.forward_origin?.chat?.id === here.id
         ? m.forward_origin.message_id
@@ -728,18 +740,20 @@ export const telegram: Platform = {
     const known = Object.keys(copies).length
     const { topic } = place(ctx)
     const out = new Map<number, RemoteReply>()
-    for (const { message, edited_message } of await told(ctx, 'Telegram comments')) {
+    for (const { message, edited_message } of all) {
       const m = message ?? edited_message
       if (m?.chat.id !== group) continue
       // Another topic of the group may be an account of its own.
       if (here.is_forum && topic !== (m.is_topic_message ? m.message_thread_id : undefined))
         continue
       const to = m.reply_to_message
-      for (const x of [m, to]) if (copied(x)) copies[x.message_id] = copied(x)
+      for (const x of [m, to]) if (copied(x)) copies[`${group}/${x.message_id}`] = copied(x)
       const post =
-        copies[m.message_thread_id] ??
+        postAt(m.message_thread_id) ??
         copied(to) ??
-        (here.id === group && to?.from?.id === me ? to.message_id : undefined)
+        (here.id === group && to?.from?.id === me
+          ? (postAt(to.message_id) ?? to.message_id)
+          : undefined)
       // Other talk in the group, and what the channel or an admin without a name writes there.
       if (!post && to?.from?.id !== me) continue
       if (m.from?.id === me || [here.id, group].includes(m.sender_chat?.id)) continue
@@ -751,7 +765,7 @@ export const telegram: Platform = {
         threadKey: `telegram:${id}`,
         // An answer to the bot, or to a message of their own, goes on with that conversation.
         postRemoteId:
-          to && !copied(to) && [me, m.from?.id].includes(to.from?.id)
+          to && !copied(to) && !postAt(to.message_id) && [me, m.from?.id].includes(to.from?.id)
             ? idOf(ctx, to)
             : String(post),
         authorName: who.title ?? [who.first_name, who.last_name].filter(Boolean).join(' '),
@@ -763,8 +777,7 @@ export const telegram: Platform = {
         files: file && [{ kind: file.video ? 'video' : 'photo' }],
       })
     }
-    if (Object.keys(copies).length > known)
-      ctx.memo.set(Object.fromEntries(Object.entries(copies).slice(-1000)))
+    if (Object.keys(copies).length > known) ctx.memo.set(newest(copies))
     return [...out.values()]
   },
 

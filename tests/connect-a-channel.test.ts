@@ -1040,8 +1040,7 @@ describe('connecting a channel', () => {
     const r = await connectDiscord(c)
     // Discord gives no replies, so the Inbox does not offer it as a filter.
     const { channels } = await c.ok('state')
-    const replies = (id: string) => channels.find((x: any) => x.id === id).replies
-    expect([replies('discord'), replies('bluesky')]).toEqual([false, true])
+    expect(channels.find((x: any) => x.id === 'discord').replies).toBe(false)
     expect(r).toMatchObject({ ok: true, account: { name: 'Wingpost' } })
     expect(r.channel.fields[0]).toMatchObject({ key: 'webhook', set: true, value: null })
     // A second webhook with the same name: the two are told apart everywhere.

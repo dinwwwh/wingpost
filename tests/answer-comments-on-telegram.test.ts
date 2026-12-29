@@ -53,6 +53,8 @@ const open = (author: string) =>
   )
 
 beforeEach(async () => {
+  up.state.tgTalk = 'administrator'
+  up.state.tgUpdates = []
   if (c) return
   c = await signIn(s, 'full', 'Laptop')
   await connectTelegram(c)
@@ -61,14 +63,12 @@ beforeEach(async () => {
 
 describe('comments on a Telegram channel', () => {
   test('without a discussion group, or when the bot is not in it, nothing is asked and nothing fails', async () => {
-    up.state.tgUpdates = []
     for (const talk of ['', 'left']) {
       up.state.tgTalk = talk
       up.clear()
       expect(await inbox()).toEqual([])
       expect(up.find((x) => x.path.endsWith('/getUpdates'))).toHaveLength(0)
     }
-    up.state.tgTalk = 'administrator'
   })
 
   test('a comment arrives with its post, and your answer goes under it', async () => {
@@ -113,11 +113,18 @@ describe('comments on a Telegram channel', () => {
       'Lovely',
     ])
     expect(await open('Ben')).toMatchObject({ postId: post.id, handle: null })
+
+    // Nor does someone else without a @name who answers what you told Ben.
+    const his = (await inbox()).find((x: any) => x.author === 'Ben')
+    await c.ok('inbox.reply', { key: his.key, text: 'We keep one for you' })
+    const told = { message_id: up.state.tgLast, chat: TALK, from: bot }
+    said({ id: 10, first_name: 'Dora' }, 'And for me?', under(copy, told))
+    expect((await inbox())[0]).toMatchObject({ author: 'Dora', count: 1 })
   })
 
   test('a comment on photos, one changed later, and one that comes days after its post', async () => {
     const photos = await Promise.all(['a.png', 'b.png'].map((name) => uploadPng(c, name)))
-    const post = await out({ text: 'Two loaves', mediaIds: photos.map((m) => m.id) })
+    const post = await out({ text: 'Two loaves', media: photos.map((m) => ({ id: m.id })) })
     const copy = copyOf(post.there)
     const cat = said(ann, '', { photo: [{ file_id: 'cat.jpg' }], ...under(copy) })
     expect((await inbox())[0]).toMatchObject({ postId: post.id, snippet: '(Photo)' })
@@ -165,7 +172,7 @@ describe('comments on a Telegram channel', () => {
       .getByRole('button', { name: /^(Send|Reply)/ })
       .last()
       .click()
-    await see(page.getByText('All day, sorry').first())
+    await see(page.locator('.msg-me').getByText('All day, sorry'))
     await shot(page, 'telegram-comment')
     const t = await c.ok('inbox.thread', { key })
     await c.ok('inbox.removeReply', { id: t.messages.at(-1).id })
@@ -178,6 +185,8 @@ describe('comments on a Telegram channel', () => {
   })
 
   test('when the bot may not write in the discussion group, it says so and posts still go out', async () => {
+    const post = await out()
+    said(ann, 'Open on Sunday?', under(copyOf(post.there)))
     const { key } = (await inbox())[0]
     up.state.tgTalk = 'member'
     expect(await c.err('inbox.reply', { key, text: 'Hello?' })).toContain('discussion group')
@@ -221,5 +230,12 @@ describe('answers in a Telegram group', () => {
       'On Friday',
       'Great',
     ])
+
+    // An album is a message per photo: people can answer any of them.
+    const photos = await Promise.all(['a.png', 'b.png'].map((name) => uploadPng(c, name)))
+    const album = await out({ text: 'Two covers', media: photos.map((m) => ({ id: m.id })) })
+    const second = { message_id: album.there + 1, chat: CLUB, from: bot }
+    said(ben, 'I like this one', { chat: CLUB, reply_to_message: second })
+    expect((await inbox())[0]).toMatchObject({ author: 'Ben', postId: album.id })
   })
 })
