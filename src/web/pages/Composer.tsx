@@ -77,7 +77,7 @@ import {
   writeUnsent,
 } from '../unsent'
 import { droppedIn, useUploads } from '../uploads'
-import { Comment, commentable } from './Comment'
+import { Comment, commentable, lacksComment } from './Comment'
 import { Formats } from './Formats'
 import { SentLabels } from './Labels'
 import { type Naming, naming, People } from './People'
@@ -1629,7 +1629,11 @@ function Editor({
               tz={tz}
               cards={canDraft && !(pvC.noCard && o.noCard)}
               parts={pvParts}
-              firstComment={pvC.firstComment && o.fc ? shownAs(pvC.look, o.fc) : null}
+              firstComment={
+                pvC.firstComment && o.fc && !(post && lacksComment(post, pvC))
+                  ? shownAs(pvC.look, o.fc)
+                  : null
+              }
               story={story}
               storyText={pvC.storyText && o.storyText}
               carousel={o.carousel}
