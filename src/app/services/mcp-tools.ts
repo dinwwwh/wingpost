@@ -5,6 +5,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
+import { hasMarkdown } from '../markdown'
 import { MAX_ALT, MAX_THREAD } from '../platforms/count'
 import { asSrt, LANGUAGES } from '../subtitles'
 import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
@@ -59,7 +60,7 @@ const postInput = z.strictObject({
       'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
-    'The main text. On YouTube its first line is the title, and the rest the description. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its video on YouTube); it may still be scheduled, for before this one',
+    'The main text, without Markdown: no channel reads it. On YouTube its first line is the title, and the rest the description. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its video on YouTube); it may still be scheduled, for before this one',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())
@@ -442,13 +443,11 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
       `Another post (${what}) says the same on ${same.on.join(', ')}. Change this one, unless both are meant.`,
     )
   }
+  const words = [p.text, ...p.thread, p.firstComment, ...Object.values(p.overrides)]
+  if (words.some((t) => t && hasMarkdown(t)))
+    notes.push('It has Markdown, which goes out as typed. Write it without.')
   // Assistants make links up.
-  const dead = await deadLink(inst, [
-    p.text,
-    ...p.thread,
-    p.firstComment,
-    ...Object.values(p.overrides),
-  ])
+  const dead = await deadLink(inst, words)
   if (dead)
     notes.push(`There is no page at ${dead}. Correct the link, unless the page is still to come.`)
   return { ...slim(p), ...filled({ notes }) }

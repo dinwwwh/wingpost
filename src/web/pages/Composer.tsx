@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 
 import { fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
+import { hasMarkdown, withoutMarkdown } from '../../app/markdown'
 import { cut, firstLink } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
@@ -1154,6 +1155,35 @@ function Editor({
                   [pvWords, ...pvGets.thread, o.fc].flatMap((t) => firstLink(t ?? '') ?? []),
                 ),
               ].map((l) => <NoPage key={l} link={l} />)}
+            {!readOnly && [text, ...thread, ...Object.values(ov), o.fc ?? ''].some(hasMarkdown) && (
+              <p className="fhelp" role="status">
+                No channel turns **bold**, # headings or [links](…) into formatting: they go out as
+                typed.{' '}
+                <button
+                  type="button"
+                  className="lnk"
+                  onClick={() => {
+                    setText(withoutMarkdown(text))
+                    setThread(thread.map(withoutMarkdown))
+                    setOv(
+                      Object.fromEntries(
+                        Object.entries(ov).map(([id, t]) => [id, withoutMarkdown(t)]),
+                      ),
+                    )
+                    set({ fc: o.fc && withoutMarkdown(o.fc) })
+                    document.getElementById('cm-text')?.focus()
+                    undo('Marks taken out', () => {
+                      setText(text)
+                      setThread(thread)
+                      setOv(ov)
+                      set({ fc: o.fc })
+                    })
+                  }}
+                >
+                  Take the marks out
+                </button>
+              </p>
+            )}
             {post && (post.outside || post.filesWere) && (
               <p className="muted small">
                 {post.outside && 'Made outside Wingpost. '}
