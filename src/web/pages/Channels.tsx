@@ -81,11 +81,13 @@ export function ChannelsPanel() {
     setSel(id)
   }
   // The account's name where the title already has its handle: "X (@handle)".
-  const subtitle = ({ name, account: a, byHand }: Channel) =>
+  const subtitle = ({ name, account: a, byHand, platformName }: Channel) =>
     byHand && a
       ? 'You post there'
-      : ((a?.handle && !name.includes(a.handle) ? a.handle : a?.name || a?.handle) ??
-        'Not connected')
+      : a?.name === name
+        ? platformName
+        : ((a?.handle && !name.includes(a.handle) ? a.handle : a?.name || a?.handle) ??
+          'Not connected')
   if (!q.data) return null
   if (!list.length)
     return (
@@ -296,7 +298,9 @@ function Detail({
           ok: true,
           text: c.byHand
             ? `${BRAND.name} reminds you, and you post it`
-            : `Connected as ${c.account.name}${c.account.handle ? ` (${c.account.handle})` : ''}`,
+            : c.look === 'webhook'
+              ? 'Each post goes to your flow'
+              : `Connected as ${c.account.name}${c.account.handle ? ` (${c.account.handle})` : ''}`,
         }
       : c.lastError
         ? { ok: false, text: c.lastError }
