@@ -11,7 +11,7 @@ import {
   type Visibility,
 } from '../../app/platforms/types'
 import { filesPerPart, names, type State } from '../lib'
-import { Switch } from '../ui'
+import { Icon, Switch } from '../ui'
 import type { M, Options } from '../unsent'
 import { LabelFields } from './Labels'
 import { MusicPicker } from './MusicPicker'
@@ -32,6 +32,29 @@ type Option = {
   /** Once on, the preview shows one of these channels. */
   see?: Channel[]
 }
+
+/** The options behind More options, as they are shown: in the order of `optionsOf`. */
+const GROUPS: [name: string, Option['id'][]][] = [
+  [
+    'The post',
+    [
+      'carousel',
+      'music',
+      'trial',
+      'reelsOnly',
+      'playlist',
+      'topic',
+      'background',
+      'noCard',
+      'silent',
+      'ping',
+    ],
+  ],
+  ['People', ['collabs', 'tags', 'visibility', 'replyFrom']],
+  ['To declare', ['warning', 'sensitive', 'ai', 'paid']],
+  ['Afterwards', ['storyToo', 'repost', 'removeAfter']],
+  ['Only for you', ['labels', 'note']],
+]
 
 /** What a post can have besides its words and files: a button each, and once on, a part of its own. */
 export function optionsOf(
@@ -103,26 +126,13 @@ export function optionsOf(
       fresh: true,
     },
     {
-      id: 'storyToo',
-      name: 'Also as a story',
-      can: !story && stories.some((c) => got(c).length > 0),
-      fresh: true,
-    },
-    {
       id: 'carousel',
       name: 'Carousel on LinkedIn',
       can: !story && swipes.length > 0,
       fresh: true,
       see: swipes,
     },
-    {
-      id: 'collabs',
-      name: 'Collaborators',
-      can: !story && !(canTry && o.trial) && invites.length > 0,
-      fresh: '',
-      see: invites,
-    },
-    { id: 'tags', name: 'Tag people', can: tags.length > 0, fresh: '', see: tags },
+    { id: 'music', name: 'Music', can: plays.length > 0, fresh: {}, see: plays },
     { id: 'trial', name: 'Trial reel', can: canTry, fresh: true, see: tries },
     {
       id: 'reelsOnly',
@@ -133,25 +143,11 @@ export function optionsOf(
       see: offGrid,
     },
     {
-      id: 'visibility',
-      name: 'Who can see it',
-      can: hides.length > 0 && !(seen && o.visibility === null),
-      fresh: hides.some((c) => c.visibility?.unlisted) ? 'unlisted' : 'private',
-      see: hides,
-    },
-    {
       id: 'playlist',
       name: 'Playlist on YouTube',
       can: lists.length > 0,
       fresh: '',
       see: lists,
-    },
-    { id: 'music', name: 'Music', can: plays.length > 0, fresh: {}, see: plays },
-    {
-      id: 'replyFrom',
-      name: 'Who can reply',
-      can: !story && channels.some((c) => c.replyFrom),
-      fresh: channels.some((c) => c.replyFrom?.includes('following')) ? 'following' : 'nobody',
     },
     {
       id: 'topic',
@@ -167,19 +163,46 @@ export function optionsOf(
       fresh: 'blue',
       see: colours,
     },
-    { id: 'labels', name: 'Labels', can: true, fresh: '' },
-    { id: 'note', name: 'Note to yourself', can: !story, fresh: '' },
     {
-      id: 'repost',
-      name: 'Repost',
-      can: !story && channels.some((c) => c.repost),
-      fresh: 24,
+      id: 'noCard',
+      name: 'No link preview',
+      can: !story && linked.some((c) => c.noCard),
+      fresh: true,
+      see: linked.filter((c) => c.noCard),
     },
     {
-      id: 'removeAfter',
-      name: 'Delete it later',
-      can: !story && channels.some((c) => c.removeAfter),
-      fresh: 168,
+      id: 'silent',
+      name: 'Send silently',
+      can: !story && channels.some((c) => c.silent),
+      fresh: true,
+    },
+    {
+      id: 'ping',
+      name: 'Notify the server',
+      can: !story && loud.length > 0,
+      fresh: true,
+      see: loud,
+    },
+    {
+      id: 'collabs',
+      name: 'Collaborators',
+      can: !story && !(canTry && o.trial) && invites.length > 0,
+      fresh: '',
+      see: invites,
+    },
+    { id: 'tags', name: 'Tag people', can: tags.length > 0, fresh: '', see: tags },
+    {
+      id: 'visibility',
+      name: 'Who can see it',
+      can: hides.length > 0 && !(seen && o.visibility === null),
+      fresh: hides.some((c) => c.visibility?.unlisted) ? 'unlisted' : 'private',
+      see: hides,
+    },
+    {
+      id: 'replyFrom',
+      name: 'Who can reply',
+      can: !story && channels.some((c) => c.replyFrom),
+      fresh: channels.some((c) => c.replyFrom?.includes('following')) ? 'following' : 'nobody',
     },
     {
       id: 'warning',
@@ -196,26 +219,6 @@ export function optionsOf(
       see: covers,
     },
     {
-      id: 'silent',
-      name: 'Send silently',
-      can: !story && channels.some((c) => c.silent),
-      fresh: true,
-    },
-    {
-      id: 'ping',
-      name: 'Notify the server',
-      can: !story && loud.length > 0,
-      fresh: true,
-      see: loud,
-    },
-    {
-      id: 'noCard',
-      name: 'No link preview',
-      can: !story && linked.some((c) => c.noCard),
-      fresh: true,
-      see: linked.filter((c) => c.noCard),
-    },
-    {
       id: 'ai',
       name: 'Made with AI',
       can: media.length > 0 && channels.some((c) => c.ai),
@@ -227,6 +230,26 @@ export function optionsOf(
       can: !story && channels.some((c) => c.paid),
       fresh: true,
     },
+    {
+      id: 'storyToo',
+      name: 'Also as a story',
+      can: !story && stories.some((c) => got(c).length > 0),
+      fresh: true,
+    },
+    {
+      id: 'repost',
+      name: 'Repost',
+      can: !story && channels.some((c) => c.repost),
+      fresh: 24,
+    },
+    {
+      id: 'removeAfter',
+      name: 'Delete it later',
+      can: !story && channels.some((c) => c.removeAfter),
+      fresh: 168,
+    },
+    { id: 'labels', name: 'Labels', can: true, fresh: '' },
+    { id: 'note', name: 'Note to yourself', can: !story, fresh: '' },
   ]
   return list.map((x) => ({
     ...x,
@@ -251,6 +274,33 @@ const SHOWS: Record<Sensitive, string> = {
   adult: 'Sexual',
   graphic: 'Violence or blood',
 }
+
+type Adding = { list: Option[]; onAdd: (x: Option) => void }
+
+/** A button for each option that is off. */
+export const AddOptions = ({ list, onAdd }: Adding) =>
+  list.map((x) => (
+    <button key={x.id} id={`add-${x.id}`} type="button" className="btn sm" onClick={() => onAdd(x)}>
+      <Icon n="plus" /> {x.name}
+    </button>
+  ))
+
+/** The same for the many, a row for each kind. */
+export const AllOptions = ({ list, onAdd }: Adding) => (
+  <div className="opt-groups">
+    {GROUPS.map(([name, ids]) => {
+      const these = list.filter((x) => ids.includes(x.id))
+      return (
+        these.length > 0 && (
+          <div key={name} className="cm-row" role="group" aria-label={name}>
+            <span className="muted small">{name}</span>
+            <AddOptions list={these} onAdd={onAdd} />
+          </div>
+        )
+      )
+    })}
+  </div>
+)
 
 const Usernames = ({
   label,

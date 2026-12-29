@@ -3892,3 +3892,25 @@ input[type='search'],
 .ed-formats {
   display: inline-flex;
 }
+/* What More options shows: a row for each kind, its name in front. */
+.opt-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.opt-groups .cm-row {
+  padding-left: 94px;
+}
+.opt-groups .cm-row > span {
+  width: 84px;
+  margin-left: -94px;
+}
+@media (max-width: 640px) {
+  .opt-groups .cm-row {
+    padding-left: 0;
+  }
+  .opt-groups .cm-row > span {
+    width: 100%;
+    margin: 0 0 -4px;
+  }
+}
