@@ -650,8 +650,8 @@ export interface Platform {
     send(ctx: PlatformCtx, part: PublishPart): Promise<string>
     /** Deletes one again, unless people can see it by now. Left out where one not used is dropped there by itself, after a day. */
     drop?(ctx: PlatformCtx, id: string): Promise<unknown>
-    /** All but the video, and who is told of it, is said when the post is due. */
-    rewords?: true
+    /** What of the post is sent then: one that changes goes again. Left out: all of it. */
+    holds?(part: PublishPart): unknown
   }
   /**
    * Changes the words of a post that is out (its first part); its files stay. `ids` are the remote

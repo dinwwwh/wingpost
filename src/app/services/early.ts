@@ -67,9 +67,9 @@ const stateOf = (inst: Instance) =>
 const sentOf = (p: Platform, part: PublishPart) => {
   const video = part.media.find((m) => m.kind === 'video')
   if (!video || part.story) return
-  if (p.early?.rewords) return `${video.id}${part.silent ? ' silent' : ''}`
-  const media = part.media.map((m) => [m.id, m.alt, m.cover, m.coverPhoto])
-  return Bun.hash(JSON.stringify({ ...part, media })).toString(36)
+  const media = part.media.map((m) => [m.id, m.alt, m.cover, m.coverPhoto, m.subtitles])
+  const held = p.early?.holds?.(part) ?? { ...part, media }
+  return Bun.hash(JSON.stringify(held)).toString(36)
 }
 
 /** A post on a channel while it is still to go out there, as the channel gets it. */

@@ -1,4 +1,4 @@
-// A video goes to Instagram and Threads hours before its post is due: it is out on time, and you hear
+// A video goes to X, Instagram and Threads hours before its post is due: it is out on time, and you hear
 // early of one they refuse. (YouTube: post-to-youtube.test.ts.)
 import { beforeAll, describe, expect, test } from 'bun:test'
 
@@ -30,7 +30,7 @@ beforeAll(async () => {
   // Both fetch the files themselves.
   await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
 })
-const now = async (post: { id: string; text?: string }) => {
+const now = async (post: { id: string; [more: string]: unknown }) => {
   await c.ok('posts.save', { ...post, scheduledAt: undefined, action: 'now' })
   return waitForPost(c, post.id, 'published')
 }
@@ -130,5 +130,27 @@ describe('a video that waits for its time', () => {
     const { targets } = await now(post)
     expect(targets[0].error).toBeNull()
     expect(Object.keys(up.state.thContainers)).toHaveLength(before + 2)
+  })
+
+  test('is with X hours before, and stays there when only the words change', async () => {
+    const post = await plan({ channels: ['x'], text: 'Rye at nine' })
+    const sent = () => Object.keys(up.state.xMedia)
+    await look()
+    await kept(post.id)
+    const before = sent()
+    await now({ ...post, text: 'Rye at ten' })
+    expect(sent()).toEqual(before)
+    const { body } = up.find((x) => x.path === '/2/tweets' && x.method === 'POST').at(-1)!
+    expect(body).toMatchObject({ text: 'Rye at ten' })
+    expect(before).toContain(body.media.media_ids[0])
+  })
+
+  test('goes to X again when its description changes', async () => {
+    const post = await plan({ channels: ['x'], text: 'Rye' })
+    await look()
+    await kept(post.id)
+    await now({ ...post, media: [{ ...post.media[0], alt: 'A loaf of rye' }] })
+    const { body } = up.find((x) => x.path === '/2/tweets' && x.method === 'POST').at(-1)!
+    expect(up.state.xMedia[body.media.media_ids[0]].alt).toBe('A loaf of rye')
   })
 })

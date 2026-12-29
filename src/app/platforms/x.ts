@@ -18,6 +18,7 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
+  type PublishPart,
   type RemoteReply,
   REPLY_PAGES,
   type ReplyFile,
@@ -312,6 +313,17 @@ async function addSubtitles(ctx: PlatformCtx, { subtitles }: MediaFile, id: stri
   }
 }
 
+/** Sends the files of a post, which X keeps for a day. `bare`: a video went without its subtitles. */
+async function sendFiles(ctx: PlatformCtx, { media: all, sensitive }: PublishPart) {
+  const media = pickMedia(all, x.media)
+  const [cover, ...files] = await Promise.all([
+    uploadCover(ctx, media),
+    ...media.map((m) => uploadMedia(ctx, m, categoryOf(m), sensitive)),
+  ])
+  const added = await Promise.all(media.map((m, n) => addSubtitles(ctx, m, files[n])))
+  return { cover, files, bare: added.includes(false) }
+}
+
 /** X counts every URL as 23 characters. */
 export const x: Platform = {
   id: 'x',
@@ -474,6 +486,14 @@ export const x: Platform = {
 
   renew: fresh,
 
+  early: {
+    send: async (ctx, part) => JSON.stringify(await sendFiles(ctx, part)),
+    holds: ({ media, sensitive }) => [
+      sensitive,
+      media.map((m) => [m.id, m.alt, m.cover, m.coverPhoto, m.subtitles]),
+    ],
+  },
+
   async publish(ctx, parts, progress) {
     const ids = [...progress.done]
     for (const [i, part] of parts.entries()) {
@@ -481,14 +501,9 @@ export const x: Platform = {
       const body: any = { text: part.text }
       let note: string | undefined
       if (part.media.length) {
-        const media = pickMedia(part.media, this.media)
-        const [cover, ...files] = await Promise.all([
-          uploadCover(ctx, media),
-          ...media.map((m) => uploadMedia(ctx, m, categoryOf(m), part.sensitive)),
-        ])
-        const added = await Promise.all(media.map((m, n) => addSubtitles(ctx, m, files[n])))
-        if (added.includes(false)) note = NO_SUBTITLES
-        body.media = { media_ids: files, preview_media_id: cover || undefined }
+        const sent = !i && progress.early ? JSON.parse(progress.early) : await sendFiles(ctx, part)
+        if (sent.bare) note = NO_SUBTITLES
+        body.media = { media_ids: sent.files, preview_media_id: sent.cover || undefined }
         if (part.ai) body.made_with_ai = true
       }
       if (part.paid) body.paid_partnership = true
