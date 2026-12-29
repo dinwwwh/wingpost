@@ -11,6 +11,7 @@ import { cut } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { fromZoned, slotOn, slotTime, zoned } from '../time'
 import * as channels from './channels'
+import { draftedBy } from './drafted'
 import { get, load, overdue, type PostDTO } from './post-list'
 import { saveInput } from './post-rules'
 import { byKey, findLost, move, retry, save, store } from './posts'
@@ -31,10 +32,11 @@ export const draftsInput = z.object({
 export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof draftsInput>) {
   const added = input.posts.length
   if (byKey(inst, `${input.key}-0`)) return { added }
-  inst.db.transaction(() => {
-    for (const [i, p] of input.posts.entries())
-      store(inst, { ...p, action: 'draft', key: `${input.key}-${i}` }, actor.name)
-  })
+  const ids = inst.db.transaction(() =>
+    input.posts.map(
+      (p, i) => store(inst, { ...p, action: 'draft', key: `${input.key}-${i}` }, actor.name).id,
+    ),
+  )
   const what = added === 1 ? 'a draft' : `${added} drafts`
   const did = {
     rows: `Added ${what} from a spreadsheet`,
@@ -42,6 +44,7 @@ export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof d
     deleted: `Put back ${what}`,
   }
   inst.audit.add(actor, 'post.drafts', did[input.of])
+  if (input.of !== 'deleted') draftedBy(inst, actor, ids)
   return { added }
 }
 

@@ -2004,7 +2004,7 @@ test('your phone hears once what an AI assistant wrote for you to look over', as
     expect((await call(m, 'draft_reply', reply)).isError).toBeFalsy()
     expect(await heard()).toMatchObject({
       title: 'Claude wrote 2 drafts and a reply',
-      body: 'Look over what it wrote, then send it.',
+      body: 'Look them over, then send them.',
       url: `${s2.base}queue?filter=draft`,
     })
     await call(m, 'draft_reply', { ...reply, text: 'Yes, four!' })

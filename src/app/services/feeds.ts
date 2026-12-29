@@ -334,7 +334,7 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     }
     // Of an article, the link must stay in the first post.
     const p = posts.saveFrom(inst, title, become, post, !!f.from)
-    if (p.status === 'draft' && !f.past) drafted(inst, title, 'post', p.id)
+    if (p.status === 'draft' && !f.past) drafted(inst, title, 'post', [p.id])
   }
   // All that the feed has now, and what it had last: an article may drop out and come back.
   const seen = new Set(articles.filter((a) => !later.includes(a)).flatMap(marks))

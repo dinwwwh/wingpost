@@ -8,7 +8,7 @@ import {
   sign,
 } from 'node:crypto'
 
-import { eq, inArray, isNull, notInArray, or } from 'drizzle-orm'
+import { and, eq, inArray, isNull, ne, notInArray, or } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import { errMsg, UserError } from '../../core/errors'
@@ -219,22 +219,29 @@ async function send(
 }
 
 /**
- * Sends to every subscribed device, or only to those of `session`, and says how many got it or will.
+ * Sends to every subscribed device, or `only` to those of this session, or `not`, and says how many got it or will.
  * Dead subscriptions, and those of signed-out sessions, are removed. A device that could not be
  * reached gets it later (`again`): the outage that failed a post often stops the news of it too.
  * It also goes to the hook, when one is set that wants it.
  */
-export async function notify(inst: Instance, msg: PushMessage, session?: string): Promise<number> {
+export async function notify(
+  inst: Instance,
+  msg: PushMessage,
+  { only, not }: { only?: string; not?: string } = {},
+): Promise<number> {
   dropSignedOut(inst)
   const subs = inst.db
     .select()
     .from(pushSubs)
     .where(
-      session
-        ? eq(pushSubs.sessionId, session)
-        : inArray(
-            pushSubs.hears,
-            HEARS.filter((h) => wants(h, msg)),
+      only
+        ? eq(pushSubs.sessionId, only)
+        : and(
+            inArray(
+              pushSubs.hears,
+              HEARS.filter((h) => wants(h, msg)),
+            ),
+            not ? ne(pushSubs.sessionId, not) : undefined,
           ),
     )
     .all()
@@ -242,7 +249,7 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
   const one = async (endpoint: string, sending: ReturnType<typeof send>) => {
     const r = await sending
     if (r === 'sent') n++
-    if (session) return
+    if (only) return
     // One of these still waiting is old news now.
     const dedupeKey = `push:${msg.tag}:${endpoint}`
     inst.jobs.cancel(dedupeKey)
@@ -258,8 +265,7 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
   }
   const sends = subs.map((s) => one(s.endpoint, send(inst, s, msg)))
   const to = hook.endpoint(inst)
-  if (to && !session && wants(hook.status(inst).hears, msg))
-    sends.push(one(to, hook.send(inst, msg)))
+  if (to && !only && wants(hook.status(inst).hears, msg)) sends.push(one(to, hook.send(inst, msg)))
   await Promise.all(sends)
   return n
 }

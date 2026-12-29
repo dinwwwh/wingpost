@@ -184,7 +184,7 @@ There are no passwords. A code works once, for 10 minutes, and signs in one brow
 | Access  | Can                                                        |
 | ------- | ---------------------------------------------------------- |
 | `read`  | Look only                                                  |
-| `draft` | Also write drafts                                          |
+| `draft` | Also write drafts, of which your phone tells you           |
 | `write` | Also schedule, publish and reply                           |
 | `full`  | Also change channels, sessions, backups and other settings |
 
