@@ -8,6 +8,7 @@ export const reminder: Platform = {
   name: 'Reminder',
   short: '!',
   byHand: true,
+  named: true,
   // YouTube's, the longest of the usual ones.
   limit: 5000,
   about: 'Any other place, like TikTok or Pinterest: you get a notification and post it yourself.',

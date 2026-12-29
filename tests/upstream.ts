@@ -186,6 +186,8 @@ export function startUpstream() {
     xExpires: 7200, // seconds a new one lasts
     /** What a path answers, as it is: the posts already on an account. */
     listed: {} as Record<string, unknown>,
+    /** What a flow of your own answers. */
+    flow: '',
     /** What each account posted on X, newest first. */
     xPosts: [] as any[],
     /** X and Facebook do not list new posts yet. */
@@ -2577,6 +2579,10 @@ export function startUpstream() {
             pagination: { nextCursor: null, hasMore: false },
           })
       }
+
+      // A flow of your own, as in n8n: what it answers.
+      if (host === 'n8n.example' && req.method === 'POST')
+        return new Response(state.flow, { headers: { 'content-type': 'application/json' } })
 
       // Discord
       if (host === 'discord.com' && p.startsWith('/api/webhooks/')) {

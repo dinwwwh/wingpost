@@ -2700,6 +2700,7 @@ describe('the keys you save', () => {
         'Reminder: Where you post',
         'Telegram: Channel (if it is not found)',
         'Threads: Threads App ID',
+        'Webhook: Where it posts',
         'X: Client ID',
         'YouTube: Client ID',
       ])

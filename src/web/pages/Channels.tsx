@@ -181,13 +181,13 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   // A heading comes with its platforms, not before they have loaded.
   const ways = (
     [
-      ['Quick to connect', all.filter((x) => !x.ownApp && !x.appOf && !x.byHand)],
+      ['Quick to connect', all.filter((x) => !x.ownApp && !x.appOf && !x.named)],
       ['With a developer app of your own (each has a guide)', all.filter((x) => x.ownApp)],
       [
         'Without a developer app: through Zernio, a paid service, with one API key',
         all.filter((x) => x.appOf),
       ],
-      [`Anywhere else: ${BRAND.name} reminds you, and you post it`, all.filter((x) => x.byHand)],
+      ['Anywhere else', all.filter((x) => x.named)],
     ] as const
   ).filter(([, list]) => list.length)
   const choose = (x: NonNullable<typeof q.data>[number]) => {
