@@ -166,6 +166,13 @@ export async function graphJson(
       e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, wait * 60_000)
       throw e
     }
+    // Words that say nothing come with Meta's number, to look it up.
+    const { message = '', error_user_msg: words = message } = err
+    if (sub && /^(fatal|invalid parameter|an (unknown|unexpected) error)\b/i.test(words)) {
+      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
+      e.message += ` (Meta's number ${err.code}/${sub})`
+      throw e
+    }
   }
   return jsonOrThrow(res, what)
 }
