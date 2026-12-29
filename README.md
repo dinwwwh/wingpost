@@ -104,7 +104,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Group channels, say per client, to post to them in one click and see only their posts.
 - A video can be up to 8 GB, and have a cover of your own, and subtitles from an .srt or .vtt file.
 - A video too large for a channel, or filmed in a format it refuses (HEVC on X), gets a copy that fits in one press, and a GIF becomes a video for Bluesky, Instagram, Threads, Pixelfed and Facebook. You can cut a video to the part you want, and split one that is too long for a story. Your browser does it, so Wingpost has to be open over https.
-- Phones write where they were into each photo and video. Wingpost takes that out, so nobody can read it there.
+- Phones write where they were into each photo and video. Wingpost takes that out, so nobody can read it there. It also takes out the seconds of video, with sound, that Android can keep behind a photo.
 - A PDF becomes photos, or a carousel on LinkedIn. An iPhone photo (HEIC) becomes a JPEG, a logo as SVG a PNG, and a recording from OBS (MKV) an MP4. A voice memo, a voice message or an MP3 becomes a video too, with the picture it carries or its sound wave. The same when they come from a link.
 - Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there. Quote a YouTube video, and your other channels get its link once it is up.
 

@@ -378,7 +378,7 @@ export async function upload(
         name,
         kind,
         mime,
-        size,
+        size: statSync(dest).size,
         width: dims?.width ?? video?.width ?? null,
         height: dims?.height ?? video?.height ?? null,
         seconds: video?.seconds ?? null,
@@ -486,11 +486,14 @@ export function dropOrphans(inst: Instance) {
  * once, at the first start after the upgrade, so their posts get the same checks as new ones.
  */
 export async function measureOld(inst: Instance) {
-  // Bumped when a new measure is added (video sizes: 2, HEVC: 3, where it was made: 4).
-  if (inst.settings.get('mediaMeasured', 0) >= 4) return
+  // Bumped when a new measure is added (video sizes: 2, HEVC: 3, where it was made: 4, a photo's
+  // hidden video: 5).
+  if (inst.settings.get('mediaMeasured', 0) >= 5) return
   for (const m of inst.db.select().from(media).all()) {
     const path = inst.files.path(m.fileKey)
     await forgetPlace(path, m.mime).catch(() => {})
+    const { size } = Bun.file(path)
+    if (size && size !== m.size) inst.db.update(media).set({ size }).where(eq(media.id, m.id)).run()
     if (m.seeThrough || m.mime === 'image/jpeg' || m.mime === 'image/gif') continue
     const set =
       m.kind === 'video'
@@ -500,7 +503,7 @@ export async function measureOld(inst: Instance) {
         : { seeThrough: await oneAtATime(() => seeThrough(path)).catch(() => false) }
     inst.db.update(media).set(set).where(eq(media.id, m.id)).run()
   }
-  inst.settings.set('mediaMeasured', 4)
+  inst.settings.set('mediaMeasured', 5)
 }
 
 /**

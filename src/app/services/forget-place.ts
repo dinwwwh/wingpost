@@ -1,13 +1,13 @@
-// Phones write where they were into each photo and video. Not every channel takes it out, and anyone
-// could read it there, or from a preview you share.
+// Phones write where they were into each photo and video, and may hide a video with sound behind a
+// photo. Not every channel takes it out, and anyone could read it there, or from a preview you share.
 
-import { open } from 'node:fs/promises'
+import { open, truncate } from 'node:fs/promises'
 
 import { openBoxes } from './video-file'
 
 /**
- * Takes out of a file where it was made. That is written over in place: the picture, and what else
- * the file says of itself, stay as they are.
+ * Takes out of a file where it was made, and out of a photo the video behind it. The rest is written
+ * over in place: the picture, and what else the file says of itself, stay as they are.
  */
 export async function forgetPlace(path: string, mime: string) {
   if (mime === 'video/mp4' || mime === 'video/quicktime') await ofVideo(path)
@@ -28,6 +28,11 @@ async function ofPhoto(path: string, mime: string) {
   const now = Buffer.from(await (mime === 'image/jpeg' ? f.slice(0, 1_000_000) : f).arrayBuffer())
   const text = now.toString('latin1')
   let changed = false
+  // Each part of a PNG ends with a sum of what is in it.
+  const sum = (part: number) => {
+    const end = part + 4 + now.readUInt32BE(part - 4)
+    now.writeUInt32BE(Bun.hash.crc32(now.subarray(part, end)), end)
+  }
   // EXIF: a small TIFF file inside, its numbers the one way round ("II") or the other ("MM").
   for (const m of text.matchAll(/exif[^]{0,12}?(?=II\*\0|MM\0\*)/gi)) {
     const start = m.index + m[0].length
@@ -47,19 +52,25 @@ async function ofPhoto(path: string, mime: string) {
       now.fill(0, gps, gps + 2 + all.length * 12)
       changed = true
     }
-    if (mime === 'image/png') {
-      // Its part of the file ends with a sum of what is in it.
-      const end = m.index + 4 + now.readUInt32BE(m.index - 4)
-      now.writeUInt32BE(Bun.hash.crc32(now.subarray(m.index, end)), end)
-    }
+    if (mime === 'image/png') sum(m.index)
   }
-  // XMP, as Lightroom writes it: in words.
-  if (mime !== 'image/png')
-    for (const m of text.matchAll(/(GPS(?:Latitude|Longitude|Position)\w*(?:="|>))([^"<]+)/g)) {
-      now.fill(' ', m.index + m[1].length, m.index + m[0].length)
-      changed = true
-    }
+  // XMP, as Lightroom and Photoshop write it: in words.
+  for (const m of text.matchAll(/(GPS(?:Latitude|Longitude|Position)\w*(?:="|>))([^"<]+)/g)) {
+    now.fill(' ', m.index + m[1].length, m.index + m[0].length)
+    if (mime === 'image/png') sum(text.lastIndexOf('iTXt', m.index))
+    changed = true
+  }
   if (changed) await write(path, now)
+  // Android may keep the seconds around a photo behind it, as a video with sound ("motion photo").
+  // Samsung says so only at the end.
+  if (
+    mime === 'image/jpeg' &&
+    (/MotionPhoto|MicroVideo/.test(text) || (await f.slice(-4).text()) === 'SEFT')
+  ) {
+    const all = Buffer.from(await f.arrayBuffer()).toString('latin1')
+    const video = all.search(/[^]{4}ftyp(?:mp4|iso|qt|avc|hvc|MSN)/)
+    if (video > 0) await truncate(path, video)
+  }
 }
 
 /** Where something was filmed, as phones write it: "+51.5005-000.1246+017/". */
