@@ -891,6 +891,24 @@ export const bluesky: Platform = {
       if (older || !r.cursor || r.cursor === cursor || !r.notifications?.length) break
       cursor = r.cursor
     }
+    // Your own answers are in no notification.
+    const own = await xrpc(ctx, 'app.bsky.feed.getAuthorFeed', {
+      query: { actor: s.did, filter: 'posts_with_replies', limit: '50' },
+    }).catch((e) => ctx.log('own replies', errMsg(e)))
+    for (const { post, reason } of own?.feed ?? []) {
+      const about = post.record.reply?.parent.uri
+      const at = new Date(post.indexedAt)
+      if (about && !reason && at >= since)
+        out.push({
+          mine: true,
+          remoteId: post.uri,
+          postRemoteId: about,
+          text: fullText(post.record),
+          createdAt: at,
+          url: postUrl(s.did, post.uri),
+          files: filesOf(post),
+        })
+    }
     return out
   },
 

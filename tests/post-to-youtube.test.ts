@@ -287,14 +287,14 @@ describe('YouTube', () => {
     const { threads } = await c.ok('inbox.threads', {})
     expect(threads).toHaveLength(1)
     const th = await c.ok('inbox.thread', { key: threads[0].key })
-    expect(th.messages.map((m: any) => m.text)).toEqual(['Which flour?', 'Me too'])
+    expect(th.messages.map((m: any) => m.text)).toEqual(['Which flour?', 'Rye!', 'Me too'])
     expect(th.postId).toBe(post.id)
     up.clear()
     await c.ok('inbox.reply', { key: th.key, text: 'Try spelt' })
     expect(up.find((x) => x.path.endsWith('/comments') && x.method === 'POST')[0].body).toEqual({
       snippet: { parentId: 'top1', textOriginal: '@ben Try spelt' },
     })
-    await c.ok('inbox.hide', { id: th.messages[1].id, on: true })
+    await c.ok('inbox.hide', { id: th.messages[2].id, on: true })
     expect(up.state.edits).toContainEqual({ on: 'youtube', id: 'a2', now: 'rejected' })
     // An answer you deleted on YouTube yourself can be deleted here too. One that is still there
     // is not said to be gone.

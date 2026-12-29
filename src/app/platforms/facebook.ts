@@ -14,6 +14,7 @@ import {
 } from './meta'
 import {
   among,
+  answersTo,
   ApiError,
   type FileThere,
   jsonOrThrow,
@@ -736,13 +737,33 @@ export const facebook: Platform = {
       for (const c of list) {
         const at = new Date(c.created_time)
         // A comment hidden on the Page (spam) stays out of the inbox.
-        if (at < from || c.from?.id === t.pageId || c.is_hidden) continue
+        if (at < from || c.is_hidden) continue
+        const text = c.message ?? ''
+        if (c.from?.id === t.pageId) {
+          const under = list.filter((x) => c.parent && x.parent?.id === c.parent.id && x.from?.name)
+          const others = under.map((x) => ({
+            id: x.id,
+            name: x.from.name,
+            at: new Date(x.created_time),
+          }))
+          if (c.parent)
+            out.push({
+              mine: true,
+              remoteId: c.id,
+              postRemoteId: answersTo({ text, at }, c.parent.id, others),
+              text,
+              createdAt: at,
+              url: c.permalink_url,
+              files: filesOf(c.attachment),
+            })
+          continue
+        }
         out.push({
           remoteId: c.id,
           threadKey: `facebook:${c.from?.id ?? c.id}:${post.id}`,
           postRemoteId: post.id,
           authorName: c.from?.name ?? 'Facebook user',
-          text: c.message ?? '',
+          text,
           createdAt: at,
           // Facebook threads one level deep: an answer to a reply goes under its comment.
           replyRef: c.parent?.id ?? c.id,

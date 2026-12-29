@@ -19,6 +19,7 @@ import {
   reachable,
 } from './meta'
 import {
+  answersTo,
   ApiError,
   jsonOrThrow,
   type Media,
@@ -596,17 +597,35 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
           .filter((c) => new Date(c.timestamp) > last).length
         if (post.comments_count - (seen[post.id] ?? 0) > found) comments = await read(new Date(0))
         for (const top of comments) {
-          for (const c of [top, ...(top.replies?.data ?? [])]) {
+          const under: any[] = top.replies?.data ?? []
+          for (const c of [top, ...under]) {
             const at = new Date(c.timestamp)
             // A comment hidden on Instagram (spam) stays out of the inbox.
-            if (at < since || c.username === username || c.hidden) continue
+            if (at < since || c.hidden) continue
+            const text = c.text ?? ''
+            if (c.username === username) {
+              const others = under.map((x) => ({
+                id: x.id,
+                name: `@${x.username}`,
+                at: new Date(x.timestamp),
+              }))
+              if (c !== top)
+                out.push({
+                  mine: true,
+                  remoteId: c.id,
+                  postRemoteId: answersTo({ text, at }, top.id, others),
+                  text,
+                  createdAt: at,
+                })
+              continue
+            }
             out.push({
               remoteId: c.id,
               threadKey: `instagram:${c.username}:${post.id}`,
               postRemoteId: post.id,
               authorName: c.username,
               authorHandle: `@${c.username}`,
-              text: c.text ?? '',
+              text,
               createdAt: at,
               // Instagram threads one level deep: an answer to a reply goes under its comment, and
               // names who wrote the reply when that is not who wrote the comment.

@@ -850,18 +850,27 @@ function through(
           const walk = async (list: any[], parent?: string) => {
             for (const c of list ?? []) {
               const at = new Date(c.createdTime)
-              if (!c.from?.isOwner && !c.isHidden && at >= since)
-                out.push({
-                  remoteId: c.id,
-                  threadKey: `zernio:${c.from?.id ?? c.from?.username ?? c.id}:${post.id}`,
-                  postRemoteId: c.parentId ?? parent ?? post.id,
-                  authorName: c.from?.name || c.from?.username || 'Someone',
-                  authorHandle: c.from?.username ? `@${c.from.username}` : undefined,
-                  text: c.message ?? '',
-                  createdAt: at,
-                  replyRef: c.id,
-                  url: c.url ?? undefined,
-                })
+              const about = c.parentId ?? parent
+              const reply = {
+                remoteId: c.id,
+                text: c.message ?? '',
+                createdAt: at,
+                url: c.url ?? undefined,
+              }
+              const theirs = !c.from?.isOwner
+              if (!c.isHidden && at >= since && (theirs || about))
+                out.push(
+                  theirs
+                    ? {
+                        ...reply,
+                        threadKey: `zernio:${c.from?.id ?? c.from?.username ?? c.id}:${post.id}`,
+                        postRemoteId: about ?? post.id,
+                        authorName: c.from?.name || c.from?.username || 'Someone',
+                        authorHandle: c.from?.username ? `@${c.from.username}` : undefined,
+                        replyRef: c.id,
+                      }
+                    : { ...reply, mine: true, postRemoteId: about },
+                )
               // Facebook sends only a few of a comment's replies with it.
               if (c.repliesHasMore && !parent) await read(c.id)
               else await walk(c.replies, c.id)
