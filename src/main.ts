@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import {
+  accessSync,
   chmodSync,
   existsSync,
   readdirSync,
@@ -584,7 +585,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         // With no backup storage set (a new machine), the backup is a file.
         if (!from && ask && !(saved() && storage(saved()!)))
           from = asPath(await text('Backup file'))
-        const local = !!from && existsSync(from)
+        const local = !!from && isThere(from)
         if (local && statSync(from).isDirectory())
           throw new Error(
             `${from} is a folder. Give the backup file in it, like ${join(from, `${BRAND.bin}.tar`)}.`,
@@ -669,6 +670,21 @@ async function run(cmd: string, args: string[], flags: Flags) {
       console.log(out)
       return
     }
+  }
+}
+
+/** Whether there is such a file. A folder closed to this user is said: in Docker it is not root. */
+function isThere(file: string) {
+  try {
+    accessSync(file)
+    return true
+  } catch (e: any) {
+    // A name with no folder can be a backup in the storage.
+    if (e?.code !== 'EACCES' || file === basename(file)) return false
+    throw new Error(
+      `Cannot look in ${dirname(file)}. Copy the file to a folder every user can open, such as /tmp, and restore it from there.`,
+      { cause: e },
+    )
   }
 }
 

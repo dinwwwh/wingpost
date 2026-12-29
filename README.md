@@ -285,7 +285,7 @@ docker stop wingpost; docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wing
 docker stop wingpost; docker run --rm -it -v wingpost:/data -v "${PWD}:/in" ghcr.io/dinwwwh/wingpost:0.1.0 restore /in/<file>; docker start wingpost
 ```
 
-The first takes a backup from the storage, the second a file in the current folder. It asks for the backup password if there is one, and gets the photos and videos from the storage the backup came from.
+The first takes a backup from the storage, the second a file in the current folder (one that every user can open, such as `/tmp`, not `/root`). It asks for the backup password if there is one, and gets the photos and videos from the storage the backup came from.
 
 ## Upgrade
 
