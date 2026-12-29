@@ -87,7 +87,7 @@ export function licences(): Blob {
   return new Blob([texts.join(`\n\n${'-'.repeat(72)}\n\n`)], { type: 'text/plain;charset=utf-8' })
 }
 
-/** Where the build script writes the web app; the binary embeds it under this same path. */
+/** Where the build script writes the web app, which the binary then embeds. */
 export const WEB_ASSETS = 'dist/web'
 
 /** Files in src/web/public (logo and app icons), served as they are at the base path. */
@@ -106,16 +106,15 @@ async function serviceWorker(version: string): Promise<Blob> {
 
 export async function loadWebAssets(): Promise<WebAssets> {
   // Compiled binary: use the web app embedded by scripts/build.ts. From source: build fresh.
-  if (Bun.isStandaloneExecutable && !process.env.WINGPOST_DEV) {
+  if (Bun.isStandaloneExecutable) {
     const files = new Map<string, Blob>()
-    for (const f of Bun.embeddedFiles as BunFile[]) {
-      if (f.name?.startsWith(WEB_ASSETS + '/')) files.set(f.name.slice(WEB_ASSETS.length + 1), f)
-    }
+    // The path of each: "dist/web/…" in an --aot binary, "web/…" in a bundled one.
+    for (const f of Bun.embeddedFiles as BunFile[])
+      if (f.name) files.set(f.name.replace(/^(dist\/)?web\//, ''), f)
     const html = files.get('index.html')
-    if (html) {
-      files.delete('index.html')
-      return { indexHtml: await html.text(), files }
-    }
+    if (!html) throw new Error('The web app is missing from this binary. Build it again.')
+    files.delete('index.html')
+    return { indexHtml: await html.text(), files }
   }
   const r = await buildWeb()
   const files = new Map<string, Blob>([...publicFiles(), ...fontFiles(), ...laterFiles()])

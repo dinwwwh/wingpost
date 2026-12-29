@@ -52,7 +52,6 @@ const flags = [
         '--no-compile-autoload-bunfig',
       ]),
   ...(target ? [target] : []),
-  // Embedded as WEB_ASSETS/<path>: the path is kept relative to the folder bun runs in.
   `--asset=${WEB_ASSETS}`,
   'src/main.ts',
   '--outfile',
