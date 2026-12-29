@@ -974,6 +974,62 @@ describe('connecting a channel', () => {
     }
   })
 
+  test('Telegram posts to one topic of a group, by the link of the topic', async () => {
+    const own = startUpstream()
+    const fresh = await startServer({ upstream: own.url })
+    try {
+      const c = await signIn(fresh)
+      own.state.tgMoved = true
+      await c.ok('channels.add', { platform: 'telegram' })
+      const test = async (chat: string) => {
+        await c.ok('channels.saveKeys', {
+          id: 'telegram',
+          keys: { botToken: '42:tg-secret', chat },
+        })
+        return c.ok('channels.test', { id: 'telegram' })
+      }
+      const link = 'https://t.me/c/77777/45'
+      expect((await test(link)).error).toBe(
+        'Book club has no topics. Leave out the number at the end of its link.',
+      )
+      expect(await test('t.me/c/77777')).toMatchObject({ account: { name: 'Book club' } })
+      own.state.tgTopics = [12]
+      expect((await test(link)).error).toStartWith('The topic was closed or deleted on Telegram.')
+      own.state.tgTopics = [12, 45]
+      // The link of a message in it is as good.
+      expect(await test(`${link}/678`)).toMatchObject({
+        ok: true,
+        account: { name: 'Book club (topic 45)' },
+      })
+      own.clear()
+      const photo = await uploadPng(c, 'cover.png')
+      for (const media of [[], [{ id: photo.id }]]) {
+        const post = { channels: ['telegram'], text: 'Chapter one', media, action: 'now' }
+        const { id } = await c.ok('posts.save', post)
+        await waitForPost(c, id, 'published')
+      }
+      const sent = own
+        .find((x) => /\/send(Message|Photo)$/.test(x.path))
+        .map((x) => [x.body.chat_id, String(x.body.message_thread_id)])
+      expect(sent).toEqual([
+        ['-10077777', '45'],
+        ['-10077777', '45'],
+      ])
+      // Deleted there, the channel asks for another.
+      own.state.tgTopics = [12]
+      const { id } = await c.ok('posts.save', {
+        channels: ['telegram'],
+        text: 'Chapter two',
+        action: 'now',
+      })
+      const { targets } = await waitForPost(c, id, 'failed')
+      expect(targets[0].error).toStartWith('The topic was closed or deleted on Telegram.')
+    } finally {
+      await fresh.stop()
+      void own.stop()
+    }
+  })
+
   test('Discord connects with a webhook URL, never shown again, and only from Discord', async () => {
     const c = await signIn(s)
     await c.ok('channels.add', { platform: 'discord' })

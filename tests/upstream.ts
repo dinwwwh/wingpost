@@ -286,6 +286,7 @@ export function startUpstream() {
     tgAdmin: true, // the bot can post in the channels
     tgSilent: false, // members may not write in the group
     tgMoved: false, // the group has a new id
+    tgTopics: [] as number[], // the topics of the group
     tgTaken: false, // another app reads what the bot is told
     tgUpdates: [] as any[], // what the bot was told in the last day (added to a channel, say)
     tgOld: false, // the messages are too old for the bot to delete
@@ -2234,7 +2235,12 @@ export function startUpstream() {
             photo: { small_file_id: 'f-small', big_file_id: 'f-big' },
           },
           '@second': { id: -1005678, title: 'Second channel', username: 'second' },
-          'group': { id: state.tgMoved ? -10077777 : -77, title: 'Book club', type: 'group' },
+          'group': {
+            id: state.tgMoved ? -10077777 : -77,
+            title: 'Book club',
+            type: 'group',
+            is_forum: state.tgTopics.length > 0,
+          },
         }
         const chat =
           chats[String(body?.chat_id)] ??
@@ -2326,6 +2332,13 @@ export function startUpstream() {
           return ok({ message_id: body.message_id, chat: { id: chat.id } })
         }
         if (m[2].startsWith('send')) {
+          const topic = Number(body.message_thread_id ?? 0)
+          if (topic && !state.tgTopics.includes(topic))
+            return json(
+              { ok: false, error_code: 400, description: 'Bad Request: message thread not found' },
+              400,
+            )
+          if (m[2] === 'sendChatAction') return ok(true)
           const parts = m[2] === 'sendMediaGroup' ? JSON.parse(body.media) : []
           const files = parts.flatMap((x: any) =>
             [x.media, x.cover, x.thumbnail].flatMap((to) => to?.slice('attach://'.length) ?? []),
