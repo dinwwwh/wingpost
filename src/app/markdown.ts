@@ -10,26 +10,35 @@ export type Style = { is: 'bold' | 'italic' | 'link'; at: number; length: number
 const [B, B_, I, I_, L, L_] = '\uFDD0\uFDD1\uFDD2\uFDD3\uFDD4\uFDD5'
 const MARK = /[\uFDD0-\uFDD5]/g
 
-/** Marks around words, not the stars of "f**k", "2**3" or a link's address. */
-const around = (mark: string) =>
+/** Where a star may stand for a letter ("f**k") or a sum (2**3). Others may put no space around words. */
+const LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{N}*`
+const ASIAN = String.raw`\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}\p{sc=Thai}\u3001-\u303F\uFF01-\uFF1F`
+/** Marks around words, not the stars of a link's address. */
+const around = (mark: string, end = LETTER) =>
   new RegExp(
-    String.raw`(?<![\p{L}\p{N}*]|https?://\S*)${mark}(?=[^\s*])([^*\n]*[^\s*])${mark}(?![\p{L}\p{N}*])`,
+    String.raw`(?<![${LETTER}]|https?://\S{0,300})${mark}(?=[^\s*])([^*\n]*[^\s*])${mark}(?![${end}])`,
     'gu',
   )
-const BOLD = around(String.raw`\*\*`)
+const BOTH = around(String.raw`\*{3}`)
+/** Also the start of a word: **N**ever. */
+const BOLD = around(String.raw`\*{2}`, '*')
 const STARS = around(String.raw`\*`)
-/** With a space, a bracket or the like on both sides: not in a name (@_anna_) or a face (-_-). */
-const ITALIC =
-  /(?<=^|[\s("'“‘«[*\uFDD0-\uFDD5])_(?=[^\s_])([^_\n]*[^\s_])_(?=$|[\s.,!?;:…)"'”’»\]*\uFDD0-\uFDD5])/gmu
+/** With a space, a bracket or the like on both sides: not in a name (@_anna_), face (-_-) or link. */
+const ITALIC = new RegExp(
+  String.raw`(?<=^|[\s("'“‘«[*\uFDD0-\uFDD5${ASIAN}])(?<!https?://\S{0,300})_(?=[^\s_])([^_\n]*[^\s_])_(?=$|[\s.,!?;:…)"'”’»\]*\uFDD0-\uFDD5${ASIAN}])`,
+  'gmu',
+)
 /** A # and a space; a hashtag has none. */
 const HEADING = /^(?:#{1,6} +)+(?=\S)(.*)$/gm
-const LINK = /\[([^[\]\n]+)\]\((https?:\/\/[^\s()]+)\)/g
+/** An address, also one with brackets in it, as Wikipedia has: .../Rye_(grain). */
+const TO = String.raw`https?:\/\/(?:[^\s()]|\([^\s()]*\))+`
+const LINK = new RegExp(String.raw`\[([^[\]\n]+)\]\((${TO})\)`, 'g')
 /** A link in two brackets: a button where a message can have one, else a link. */
-const TWO = /\[(\[[^[\]\n]+\])\](?=\(https?:\/\/[^\s()]+\))/g
-const BUTTON = /^\[\[([^[\]\n]{1,80})\]\]\((https?:\/\/[^\s()]{1,500})\)[^\S\n]*(?:\n|$)/gm
+const TWO = new RegExp(String.raw`\[(\[[^[\]\n]+\])\](?=\(${TO}\))`, 'g')
+const BUTTON = new RegExp(String.raw`^\[\[([^[\]\n]{1,80})\]\]\((${TO})\)[^\S\n]*(?:\n|$)`, 'gm')
 /** A link or button from the composer's buttons, its address or its words still missing. */
 const NOWHERE = /\[([^[\]\n]*)\]+\(https?:\/\/\)/
-const WORDLESS = /\[\]+\((https?:\/\/[^\s()]+)\)/
+const WORDLESS = new RegExp(String.raw`\[\]+\((${TO})\)`)
 /** What is still to write of a link in the text, said for people. */
 export function unfinishedLink(text: string) {
   const [link, words] = text.match(NOWHERE) ?? []
@@ -41,7 +50,7 @@ export function unfinishedLink(text: string) {
 const address = (link: string) => link.replace(/^(https?:\/\/)?(www\.)?|\/$/g, '')
 
 export const hasMarkdown = (text: string) =>
-  [BOLD, ITALIC, HEADING, LINK, TWO].some((x) => text.search(x) >= 0)
+  [BOTH, BOLD, ITALIC, HEADING, LINK, TWO].some((x) => text.search(x) >= 0)
 
 /** The text with its marks replaced by the characters above, and where its links lead. */
 function read(text: string) {
@@ -55,6 +64,7 @@ function read(text: string) {
       links.push(to)
       return L + words + L_
     })
+    .replace(BOTH, `${B}${I}$1${I_}${B_}`)
     .replace(BOLD, `${B}$1${B_}`)
     .replace(HEADING, (_, words: string) => B + words.replace(/[\uFDD0\uFDD1]/g, '') + B_)
     .replace(ITALIC, `${I}$1${I_}`)
@@ -74,8 +84,8 @@ export function buttonsOf(text: string, can = true, alone = true) {
   const buttons: Button[] = []
   if (!can) return { text, buttons }
   const rest = text.replace(BUTTON, (line, words: string, to: string) => {
-    // Discord shows five rows.
-    if (buttons.length === 5) return line
+    // Discord shows five rows, and takes addresses of 512 characters.
+    if (buttons.length === 5 || to.length > 500) return line
     buttons.push({ words: withoutMarkdown(words), to })
     return ''
   })

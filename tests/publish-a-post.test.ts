@@ -369,25 +369,26 @@ describe('publishing a post', () => {
       // Typed without https://, linked as bsky.app links it; an email address is not a link.
       ['wingpost.app/docs', 'https://wingpost.app/docs'],
     ])
-    // Quotes typed around a link stay outside it, a quote or a bracket in a link stays in it, and
+    // Quotes and < > typed around a link stay outside it, a quote or a bracket in a link stays in it, and
     // #️⃣ is an emoji, not a tag.
     up.clear()
     const wiki = 'https://en.wikipedia.org/wiki/Python_(programming_language)'
     const guide = "https://en.wikipedia.org/wiki/Hitchhiker's_Guide"
     const q = await c.ok('posts.save', {
       channels: ['bluesky'],
-      text: `Đọc “https://example.com/bai-viet” và ${wiki} #️⃣ xong, ${guide}.`,
+      text: `Đọc “https://example.com/bai-viet” và ${wiki} #️⃣ xong, ${guide}. <https://example.com/mail>`,
       action: 'now',
     })
     await waitForPost(c, q.id, 'published')
     const rec2 = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
     expect(rec2.text).toBe(
-      'Đọc “example.com/bai-viet” và en.wikipedia.org/wiki/Python_... #️⃣ xong, en.wikipedia.org/wiki/Hitchhi....',
+      'Đọc “example.com/bai-viet” và en.wikipedia.org/wiki/Python_... #️⃣ xong, en.wikipedia.org/wiki/Hitchhi.... <example.com/mail>',
     )
     expect(rec2.facets.map((f: any) => f.features[0].uri ?? f.features[0].tag)).toEqual([
       'https://example.com/bai-viet',
       wiki,
       guide,
+      'https://example.com/mail',
     ])
     // Bluesky also takes at most 3000 bytes, which emoji reach before 300 characters.
     expect(
