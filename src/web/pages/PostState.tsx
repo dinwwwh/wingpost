@@ -38,11 +38,9 @@ export function PostState({
   /** The channel's name, else the site its link goes to: the channel was removed. */
   const where = (t: Post['targets'][number]) =>
     chan(t.channelId)?.name ?? (t.remoteUrl ? new URL(t.remoteUrl).hostname : 'A removed channel')
-  /** Put there by the person, or by a flow of theirs that did not say where. */
-  const asksLink = (t: Post['targets'][number]) => {
-    const p = chan(t.channelId)?.platform
-    return isOut(t) && (p === 'reminder' || (p === 'webhook' && !t.remoteUrl))
-  }
+  /** Put there by the person, or by a flow of theirs: its link can be given, or put right. */
+  const takesLink = (t: Post['targets'][number]) =>
+    isOut(t) && ['reminder', 'webhook'].includes(chan(t.channelId)?.platform ?? '')
   const partOut = post.targets.some(isOut)
   const failCh = post.targets.find((t) => t.status === 'failed')
   const failC = chan(failCh?.channelId)
@@ -174,7 +172,7 @@ export function PostState({
             ))}
           {canWrite &&
             post.targets
-              .filter(asksLink)
+              .filter(takesLink)
               .map((t) => <AddLink key={t.channelId} id={post.id} target={t} name={where(t)} />)}
           {stays.map((line) => (
             <div key={line}>{line}</div>

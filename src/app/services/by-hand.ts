@@ -1,4 +1,4 @@
-import { and, eq, ne } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
@@ -81,7 +81,7 @@ export function posted(inst: Instance, actor: Actor, id: string, channelId: stri
   return { ok: true }
 }
 
-/** Where a post can be seen that the person, or a flow of theirs, put there: nobody else knows. */
+/** Where a post can be seen that the person, or a flow of theirs, put there. */
 export function setLink(inst: Instance, actor: Actor, id: string, channelId: string, url: string) {
   const own = ['reminder', 'webhook'].includes(channels.row(inst, channelId).platform)
   const done =
@@ -94,7 +94,8 @@ export function setLink(inst: Instance, actor: Actor, id: string, channelId: str
           eq(postTargets.postId, id),
           eq(postTargets.channelId, channelId),
           eq(postTargets.status, 'published'),
-          ne(postTargets.remoteId, ''),
+          // No id at all: the flow gave no answer, and the person says it went out.
+          sql`${postTargets.remoteId} IS NOT ''`,
         ),
       )
       .returning({ id: postTargets.postId })
