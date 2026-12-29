@@ -92,8 +92,7 @@ import { SharePreview } from './Shared'
 import { WhatIsWrong } from './WhatIsWrong'
 import { When } from './When'
 
-const ring = (r: number | null) =>
-  r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
+const ring = (r: number) => (r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn')
 const circ = 2 * Math.PI * 8
 const KEYS = /Mac/.test(navigator.userAgent) ? '⌘ Enter' : 'Ctrl+Enter'
 export type ComposeInit = {
@@ -402,7 +401,9 @@ function Editor({
     ov[c.id] !== undefined || ownFiles(c.id) || (alone(c) && thread.length > 0)
   // A post that is out says the same everywhere, unless a channel has its own words.
   const tabs = !story && ((selC.length > 1 && !out) || selC.some(hasOwn))
-  const tab = tabs && sel.includes(tabPick) ? tabPick : 'all'
+  // Every channel got its own words: the main text was never sent, so it does not show.
+  const noMain = out && !story && selC.length > 0 && selC.every((c) => ov[c.id] !== undefined)
+  const tab = tabs && sel.includes(tabPick) ? tabPick : noMain ? selC[0].id : 'all'
   const tabC = selC.find((c) => c.id === tab)
   const only = tabC && {
     id: tabC.id,
@@ -571,7 +572,7 @@ function Editor({
       ? mainC.toSorted((a, b) => a.limit - usedOn(a) - (b.limit - usedOn(b)))[0]
       : tabC
   const used = limitC ? usedOn(limitC) : 0
-  const rem = limitC ? limitC.limit - used : null
+  const rem = limitC ? limitC.limit - used : 0
   const frac = limitC ? Math.min(1, used / limitC.limit) : 0
 
   // Undefined while the Date or Time field is cleared. A time left as it was is sent as it was:
@@ -1040,16 +1041,18 @@ function Editor({
           )}
           <div className="cm-sec">
             <div className="editor">
-              {tabs && (
+              {tabs && !(noMain && selC.length === 1) && (
                 <div className="ctabs">
-                  <button
-                    type="button"
-                    className={tab === 'all' ? 'ctab ctab-on' : 'ctab'}
-                    aria-pressed={tab === 'all'}
-                    onClick={() => setTab('all')}
-                  >
-                    All channels
-                  </button>
+                  {!noMain && (
+                    <button
+                      type="button"
+                      className={tab === 'all' ? 'ctab ctab-on' : 'ctab'}
+                      aria-pressed={tab === 'all'}
+                      onClick={() => setTab('all')}
+                    >
+                      All channels
+                    </button>
+                  )}
                   {selC.map((c) => (
                     <button
                       key={c.id}
@@ -1176,9 +1179,9 @@ function Editor({
                       Cancel
                     </button>
                   )}
-                  <span className="ed-count">
-                    {limitC && <span className="muted small">{limitC.name} limit</span>}
-                    {!story && (
+                  {limitC && (
+                    <span className="ed-count">
+                      <span className="muted small">{limitC.name} limit</span>
                       <span className={ring(rem)}>
                         <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
                           <circle cx="11" cy="11" r="8" className="ring-bg"></circle>
@@ -1191,10 +1194,10 @@ function Editor({
                             transform="rotate(-90 11 11)"
                           ></circle>
                         </svg>
-                        <span>{rem ?? ''}</span>
+                        <span>{rem}</span>
                       </span>
-                    )}
-                  </span>
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -1204,7 +1207,9 @@ function Editor({
                   ? 'Instagram shows this text on the story.'
                   : 'A story shows only its photos and videos. This text stays in Wingpost, as a note.'
                 : tab !== 'all'
-                  ? `What you write or add here goes only to ${tabC?.name}.`
+                  ? readOnly
+                    ? ''
+                    : `What you write or add here goes only to ${tabC?.name}.`
                   : mainC.length === dueC.length
                     ? dueC.length > 1
                       ? 'Goes to every channel.'
