@@ -1,5 +1,5 @@
 import { BRAND } from '../../brand'
-import { type Button, buttonsOf, styled, withoutMarkdown } from '../markdown'
+import { type Button, buttonsOf, marked, styled, withoutMarkdown } from '../markdown'
 import {
   type Account,
   ApiError,
@@ -159,6 +159,37 @@ function plain(m: any): string {
   return text
 }
 
+/** The words as they look: the others that have bold and links behind words show it too. */
+function looks(m: any): string {
+  if (m.rich_message) return plain(m)
+  const text: string = m.text ?? m.caption ?? ''
+  const styles = (m.entities ?? m.caption_entities ?? []).filter((e: any) =>
+    ['bold', 'italic', 'text_link'].includes(e.type),
+  )
+  // Styles may overlap: each piece between two ends looks one way.
+  const ends = new Set<number>([0, text.length])
+  for (const e of styles) ends.add(e.offset).add(e.offset + e.length)
+  for (const { index } of text.matchAll(/\n/g)) ends.add(index).add(index + 1)
+  const at = [...ends].toSorted((a, b) => a - b)
+  return marked(
+    text,
+    at.slice(1).flatMap((next, i) => {
+      const piece = text.slice(at[i], next)
+      const on = (type: string) =>
+        styles.find((e: any) => e.type === type && e.offset <= at[i] && e.offset + e.length >= next)
+      if (!piece.trim()) return []
+      return {
+        at: at[i] + piece.search(/\S/),
+        end: at[i] + piece.trimEnd().length,
+        bold: !!on('bold'),
+        italic: !!on('italic'),
+        to: on('text_link')?.url,
+      }
+    }),
+    true,
+  )
+}
+
 /** The words of a post laid out with headings, lists or tables: of its paragraphs and headings only. */
 const rich = (t: any): string =>
   typeof t === 'string' ? t : Array.isArray(t) ? t.map(rich).join('') : t ? rich(t.text) : ''
@@ -189,6 +220,7 @@ function postOf(ctx: PlatformCtx, all: any[]): OnAccount {
     url: linkOf(m),
     at: new Date(m.date * 1000),
     text: poll ? poll.question : all.map(plain).filter(Boolean).join('\n\n'),
+    marked: poll ? undefined : all.map(looks).filter(Boolean).join('\n\n'),
     files: files.some((f) => f.video)
       ? 'video'
       : files.length > 1

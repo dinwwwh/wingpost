@@ -453,6 +453,10 @@ export type OnAccount = {
   url: string
   at: Date
   text: string
+  /** The same with **bold**, _italic_ and [links](https://...), where it has any. */
+  marked?: string
+  /** Names its words have only the start of: "ann" for ann@server.example. */
+  names?: Record<string, string>
   /** A link shown as a card under it, which its words may not have. */
   link?: string
   files?: 'photo' | 'photos' | 'video'

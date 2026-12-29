@@ -41,6 +41,31 @@ function changeNames(text: string, as: (name: string) => string | undefined) {
   return done + change(text.slice(end))
 }
 
+const HANDLE =
+  /(?<![\p{L}\p{M}\p{N}_@/.])@([\p{L}\p{N}_](?:[\p{L}\p{M}\p{N}_.@-]*[\p{L}\p{N}_])?)/gu
+/** Where a name is the same person: a Threads account has its Instagram name. */
+const SAME: Record<string, string> = { threads: 'instagram', pixelfed: 'mastodon' }
+
+/**
+ * The words of a post made on the platform `from`, for posts on the platforms `to`, where the same
+ * @name may be someone else: one of your people goes by your name for them, another loses the @.
+ * `whole`: the names that are written shorter than they are, as Mastodon does.
+ */
+export function forOthers(
+  text: string,
+  from: string,
+  to: string[],
+  people: Person[],
+  whole: Record<string, string> = {},
+) {
+  const same = to.every((id) => (SAME[id] ?? id) === (SAME[from] ?? from))
+  return text.replace(HANDLE, (_, name: string) => {
+    const all = Object.hasOwn(whole, name) ? whole[name] : name
+    const who = people.find((p) => p.on[from] && sameName(p.on[from], all))
+    return who ? `@${who.name}` : same ? `@${all}` : name.replace(/\.bsky\.social$/, '')
+  })
+}
+
 /** What is the same in every channel until it goes out: your websites, and people you name. */
 export type Own = { sites: string[]; people: Person[] }
 

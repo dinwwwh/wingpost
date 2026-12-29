@@ -136,3 +136,43 @@ export function forDiscord(text: string, escape: (text: string) => string) {
     c === L ? '[' : c === L_ ? `](${links[n++]})` : c === I || c === I_ ? '*' : '**',
   )
 }
+
+/** Words of a text, one after the other, on one line each. */
+export type Look = { at: number; end: number; bold?: boolean; italic?: boolean; to?: string }
+
+/** A list may be written with stars, which show as dashes. */
+const shown = (text: string) => styled(text).text.replace(/^( *)\* +/gm, '$1- ')
+
+/**
+ * The text with marks around the words that look so, but for one that would not be read as a mark.
+ * `keep`: each link stays, with its address after its words if need be, and words that are the
+ * start of an address become all of it.
+ */
+export function marked(text: string, looks: Look[], keep = false) {
+  let out = text
+  // A link's address comes once, after all its words: what only some of them look like is left out.
+  const whole: Look[] = []
+  for (const x of looks) {
+    const last = whole.at(-1)
+    if (x.to && last?.to === x.to && !/\S|\n/.test(text.slice(last.end, x.at)))
+      Object.assign(last, {
+        end: x.end,
+        bold: last.bold && x.bold,
+        italic: last.italic && x.italic,
+      })
+    else whole.push({ ...x })
+  }
+  for (const { at, end, bold, italic, to } of whole.toReversed()) {
+    if (!bold && !italic && !to) continue
+    const put = (words: string) => out.slice(0, at) + words + out.slice(end)
+    const typed = text.slice(at, end)
+    const words = keep && to && address(to) === address(typed) ? to : typed
+    const link = to && !/^https?:/.test(words) ? `[${words}](${to})` : words
+    const slanted = italic ? `_${link}_` : link
+    const best =
+      [bold ? `**${slanted}**` : slanted, link].find((x) => shown(put(x)) === shown(put(words))) ??
+      words
+    out = put(keep && to && !best.includes(to) ? `${best} (${to})` : best)
+  }
+  return out
+}
