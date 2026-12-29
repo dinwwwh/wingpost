@@ -218,6 +218,8 @@ const META_WHY: Record<string, string> = {
   INVALID_AUDIO_CHANNELS: 'its sound must be mono or stereo.',
   INVALID_AUDIO_CHANNEL_LAYOUT: 'its sound must be mono or stereo.',
   INVALID_VIDEO_FORMAT: 'its format is not one Threads takes. Save it again as MP4 (H.264).',
+  UNKNOWN: 'Meta gives no reason.',
+  ERROR: 'Meta gives no reason.',
   2207003: 'it could not download the file from this server in time.',
   2207004: 'the photo is too large (Instagram takes up to 8 MB).',
   2207005: 'its format is not one Instagram takes. Save it again as JPEG.',
@@ -441,7 +443,8 @@ export function metaApi(o: {
           `${o.name} could not use ${file}: ${says}`,
           400,
         )
-        err.retryable = key.startsWith('FAILED_DOWNLOADING') || TRY_AGAIN.includes(Number(key))
+        err.retryable =
+          /^(FAILED_DOWNLOADING|UNKNOWN|ERROR$)/.test(key) || TRY_AGAIN.includes(Number(key))
         throw err
       }
       await pollWait(ctx, n)
