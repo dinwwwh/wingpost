@@ -301,6 +301,8 @@ export type Media = {
   maxVideoSeconds?: number
   /** How an account comes to take longer videos, said with one that is too long. */
   longVideos?: string
+  /** Why this account may send no video for now, said after its name (a Bluesky email not confirmed). */
+  noVideo?: string
   /** Takes no video in HEVC, as iPhones and Macs film (X). */
   noHevc?: true
   /** The shortest video, in seconds (Instagram: 3). */

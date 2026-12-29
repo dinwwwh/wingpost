@@ -37,7 +37,15 @@ import {
   SetupError,
 } from './types'
 
-type Session = { did: string; handle: string; accessJwt: string; refreshJwt: string; pds: string }
+type Session = {
+  did: string
+  handle: string
+  accessJwt: string
+  refreshJwt: string
+  pds: string
+  /** Its email was not confirmed when it signed in. */
+  unconfirmed?: boolean
+}
 const DEFAULT_PDS = 'https://bsky.social'
 const enc = new TextEncoder()
 
@@ -87,6 +95,7 @@ async function login(ctx: PlatformCtx): Promise<Session> {
     accessJwt: b.accessJwt,
     refreshJwt: b.refreshJwt,
     pds,
+    unconfirmed: b.emailConfirmed === false || undefined,
   }
   ctx.saveToken(s)
   return s
@@ -647,6 +656,12 @@ export const bluesky: Platform = {
       name: p?.displayName || s.handle,
       handle: '@' + s.handle,
       picture: p?.avatar,
+      media: s.unconfirmed
+        ? {
+            noVideo:
+              'takes no video until you confirm your email there (in Bluesky, Settings › Account). Then press Test connection in Settings › Channels.',
+          }
+        : undefined,
     }
   },
 

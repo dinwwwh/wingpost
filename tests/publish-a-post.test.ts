@@ -1078,7 +1078,17 @@ describe('publishing a post', () => {
       expect(await refused('No email')).toBe(
         'Bluesky takes no video from this account now: Confirm your email address to upload videos',
       )
+      // Known once it connects: said while the post is written, and no longer once it is confirmed.
+      const wrong = async () => {
+        await c.ok('channels.test', { id: 'bluesky' })
+        const post = { channels: ['bluesky'], text: 'Film', media: [{ id: v.id }] }
+        return (await c.ok('posts.check', { ...post, action: 'now' })).problems
+      }
+      expect(await wrong()).toEqual([
+        'Bluesky takes no video until you confirm your email there (in Bluesky, Settings › Account). Then press Test connection in Settings › Channels.',
+      ])
       up.state.bskyNoVideo = ''
+      expect(await wrong()).toEqual([])
       up.state.bskyBadVideo = 'Video is longer than 10 minutes.'
       expect(await refused('Bad film')).toBe(
         'Bluesky could not process clip.mp4: Video is longer than 10 minutes.',
