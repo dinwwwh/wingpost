@@ -11,12 +11,15 @@ import {
   FILM,
   mcpClient,
   signIn,
+  upload,
   uploadMp4,
   uploadPng,
   waitForPost,
 } from './harness'
 
 openBrowser()
+/** A film with sound. FILM has none. */
+const SOUND = Bun.file(new URL('minute-film.mp4', import.meta.url))
 
 let c: Client
 const ready = async () => {
@@ -43,7 +46,7 @@ describe('music on a reel', () => {
     expect(await find('')).toHaveLength(2)
     expect(await find(' morning ')).toEqual([{ ...PAPER, seconds: 183 }])
 
-    const clip = await uploadMp4(c)
+    const clip = await upload(c, SOUND, 'sound.mp4')
     const post = { text: 'With a song', media: [{ id: clip.id }], music: PAPER }
     const out = await send({ ...post, channels: ['instagram-fb', 'x'] })
     expect(out.targets.map((t: any) => t.error)).toEqual([null, null])
@@ -52,6 +55,10 @@ describe('music on a reel', () => {
 
     await send({ ...post, channels: ['instagram-fb'], music: { ...PAPER, only: true } })
     expect(asked()).toEqual({ audio_id: PAPER.id, audio_volume: 100, video_volume: 1 })
+    // Beside a video without sound, Instagram takes a song only with its volume at 0.
+    const still = await upload(c, FILM, 'still.mp4')
+    await send({ ...post, media: [{ id: still.id }], channels: ['instagram-fb'] })
+    expect(asked()).toEqual({ audio_id: PAPER.id, audio_volume: 100, video_volume: 0 })
     await send({ ...post, channels: ['instagram-fb'], music: null })
     expect(up.state.igFbContainers.at(-1).audio_configuration).toBeUndefined()
   })
@@ -73,6 +80,20 @@ describe('music on a reel', () => {
     expect(up.state.zPosts.at(-1).platforms[0].platformOptions).toEqual({
       audioConfiguration: { audioId: PAPER.id, videoVolume: 0 },
     })
+    for (const [media, videoVolume] of [
+      [await upload(c, SOUND, 'sound.mp4'), 100],
+      [clip, 0],
+    ]) {
+      await send({
+        channels: ['zernio-instagram'],
+        text: 'Both sounds',
+        media: [{ id: media.id }],
+        music: PAPER,
+      })
+      expect(up.state.zPosts.at(-1).platforms[0].platformOptions).toEqual({
+        audioConfiguration: { audioId: PAPER.id, videoVolume },
+      })
+    }
     expect(up.state.igContainers[up.state.igPosts[0].container].audio_configuration).toBeUndefined()
     const no = await c.call('posts.music', { channel: 'instagram', words: '' })
     expect(JSON.stringify(no)).toContain('takes no music')

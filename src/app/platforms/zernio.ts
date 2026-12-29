@@ -690,7 +690,11 @@ function through(
               ? { commentsEnabled: false }
               : { replySettings: replyFrom === 'following' ? 'following' : 'mentionedUsers' })),
           ...(music && {
-            audioConfiguration: { audioId: music.id, videoVolume: music.only ? 0 : 100 },
+            audioConfiguration: {
+              audioId: music.id,
+              // With a video without sound only 0 works.
+              videoVolume: music.only || (await film?.silent()) ? 0 : 100,
+            },
           }),
           ...(poll && {
             poll:

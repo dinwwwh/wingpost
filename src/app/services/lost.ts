@@ -16,6 +16,7 @@ import * as media from './media'
 import { mediaOf } from './post-list'
 import { madeWithAi, shownAs } from './post-rules'
 import { general } from './settings'
+import { isSilent } from './video-file'
 
 // An item sent whose answer never came (a timeout, a crash), or due before a restore, may be out. Here a platform is asked.
 
@@ -46,7 +47,7 @@ export function itemsOf(
   return texts.map((text) => fromChannel(text, p.look ?? p.id, own))
 }
 
-type FileData = Omit<MediaFile, 'file' | 'publicUrl' | 'still' | 'subtitles'> & {
+type FileData = Omit<MediaFile, 'file' | 'publicUrl' | 'silent' | 'still' | 'subtitles'> & {
   subtitlesIn?: string | null
 }
 export const mediaFiles = (inst: Instance, rows: (FileData & { fileKey: string })[]): MediaFile[] =>
@@ -57,6 +58,7 @@ export const mediaFiles = (inst: Instance, rows: (FileData & { fileKey: string }
       : undefined,
     file: inst.files.file(fileKey),
     publicUrl: (jpeg) => linkFor(inst, fileKey, jpeg),
+    silent: () => isSilent(inst.files.path(fileKey)),
     still: (side) => media.stillAsJpeg(inst, fileKey, side),
   }))
 
