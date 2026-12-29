@@ -26,6 +26,7 @@ import {
 import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
 import { changeSlots, isSlot } from '../time'
+import { clean } from './settings'
 import * as takedown from './takedown'
 
 export type { ChannelStatus }
@@ -1014,7 +1015,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     let plainChanged = false
     for (const f of fields) {
       // Copied text may have signs nobody sees around it: bsky.app puts some around a handle.
-      const v = input[f.key]?.replace(/[\p{Cf}\p{Cc}]/gu, '').trim()
+      const v = input[f.key] === undefined ? undefined : clean(input[f.key])
       if (v === undefined || (f.secret && v === '') || (next[f.key] ?? '') === v) continue
       next[f.key] = v
       changes.push(v ? f.label : `${f.label} (cleared)`)
