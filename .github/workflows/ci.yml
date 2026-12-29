@@ -31,15 +31,15 @@ jobs:
           bun run db:generate
           git status --porcelain src/core/drizzle src/app/drizzle | tee /dev/stderr | (! grep .)
 
-  # A third of the test files on each machine.
+  # A quarter of the test files on each machine: from source they take twice as long as with the binary.
   test:
-    name: e2e from source (${{ matrix.part }}/3)
+    name: e2e from source (${{ matrix.part }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -50,7 +50,7 @@ jobs:
       # --with-deps also fetched fonts from security.ubuntu.com, which was down for over 30 minutes.
       - run: bunx playwright install chromium
       # In memory: a machine's disk was once so slow after the installs that saves took up to a minute.
-      - run: bun run test --shard=${{ matrix.part }}/3
+      - run: bun run test --shard=${{ matrix.part }}/4
         env:
           TMPDIR: /dev/shm
       # The README screenshots come from this script; it must keep working. Compare with docs/images.
