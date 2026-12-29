@@ -99,7 +99,7 @@ export const saveInput = z.object({
       // Empty ones are left out.
       options: z
         .array(words.trim().max(300))
-        .max(10, 'A poll takes at most 10 answers.')
+        .max(12, 'A poll takes at most 12 answers.')
         .transform((all) => all.filter(Boolean)),
       days: z.literal([1, 3, 7]),
     })

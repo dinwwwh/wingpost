@@ -284,6 +284,8 @@ export function startUpstream() {
     ytPlaylists: [] as { id: string; title: string; videos: string[] }[],
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
     tgAdmin: true, // the bot can post in the channels
+    tgSilent: false, // members may not write in the group
+    tgMoved: false, // the group has a new id
     tgTaken: false, // another app reads what the bot is told
     tgUpdates: [] as any[], // what the bot was told in the last day (added to a channel, say)
     tgOld: false, // the messages are too old for the bot to delete
@@ -2232,10 +2234,21 @@ export function startUpstream() {
             photo: { small_file_id: 'f-small', big_file_id: 'f-big' },
           },
           '@second': { id: -1005678, title: 'Second channel', username: 'second' },
+          'group': { id: state.tgMoved ? -10077777 : -77, title: 'Book club', type: 'group' },
         }
         const chat =
           chats[String(body?.chat_id)] ??
           Object.values(chats).find((x) => String(x.id) === String(body?.chat_id))
+        if (state.tgMoved && String(body?.chat_id) === '-77')
+          return json(
+            {
+              ok: false,
+              error_code: 400,
+              description: 'Bad Request: group chat was upgraded to a supergroup chat',
+              parameters: { migrate_to_chat_id: -10077777 },
+            },
+            400,
+          )
         if (m[2] === 'getMe') return ok({ id: 42, is_bot: true, username: 'wingpost_bot' })
         if (m[2] === 'getUpdates')
           return state.tgTaken
@@ -2262,13 +2275,20 @@ export function startUpstream() {
             { ok: false, error_code: 400, description: 'Bad Request: chat not found' },
             400,
           )
-        if (m[2] === 'getChat') return ok({ ...chat, type: 'channel' })
+        if (m[2] === 'getChat')
+          return ok({
+            type: 'channel',
+            ...chat,
+            permissions: { can_send_messages: !state.tgSilent },
+          })
         if (m[2] === 'getChatMemberCount') return ok(state.followers)
         if (m[2] === 'getChatMember')
           return ok(
-            state.tgAdmin
-              ? { status: 'administrator', can_post_messages: true }
-              : { status: 'left' },
+            chat.type
+              ? { status: 'member' }
+              : state.tgAdmin
+                ? { status: 'administrator', can_post_messages: true }
+                : { status: 'left' },
           )
         // A bot may delete its messages for 48 hours; tgOld: the messages are older than that.
         if (m[2] === 'deleteMessage')

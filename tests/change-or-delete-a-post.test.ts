@@ -301,7 +301,7 @@ describe('Telegram and Discord when something changed there', () => {
       const p = await c2.ok('posts.save', { channels: ['telegram'], text: 'Hello', action: 'now' })
       const done = await waitForPost(c2, p.id, 'failed')
       expect(done.targets[0].error).toBe(
-        'Telegram says the bot can’t post in this channel (bot was kicked from the channel chat). Add the bot to the channel as an admin with Post messages on, then Test.',
+        'Telegram says the bot can’t post there (bot was kicked from the channel chat). Add it to the channel as an admin with Post messages on, or to the group, then Test.',
       )
       expect((await statusOf('telegram')).status).toBe('expired')
     } finally {
