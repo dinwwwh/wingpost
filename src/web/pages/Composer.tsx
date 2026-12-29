@@ -463,7 +463,18 @@ function Editor({
             : ''
         }`
   const seen = outAt.some((t) => chans.some((c) => c.id === t.channelId && c.visibility))
-  const options = optionsOf(o, selC, sentFiles, partOut, seen)
+  // Files take the place of a link's preview, but on Discord. Comments show what the platform likes.
+  const previews = selC.filter((c) => {
+    const { thread, files } = gets(c)
+    const parts = textFor(c.threads, ov[c.id] ?? text, thread)
+    return (c.threads === 'comments' ? parts.slice(0, 1) : parts).some(
+      (words, i) =>
+        firstLink(words, true) &&
+        (c.look === 'discord' ||
+          !files.some((m) => !filesPerPart(c.threads) || (m.part ?? 0) === i)),
+    )
+  })
+  const options = optionsOf(o, selC, sentFiles, partOut, seen, previews)
   // A draft with no channel yet keeps them all: they are for the one picked later.
   const can = (id: keyof Options) => !selC.length || options.some((x) => x.id === id && x.can)
   const fc = can('fc') ? sent.fc : null
@@ -592,6 +603,7 @@ function Editor({
     warning: can('warning') ? o.warning : null,
     sensitive: can('sensitive') ? o.sensitive : null,
     silent: o.silent && can('silent'),
+    noCard: o.noCard && can('noCard'),
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
     labels: labelsIn(o.labels ?? ''),
@@ -1595,7 +1607,7 @@ function Editor({
             <Preview
               c={pvC}
               tz={tz}
-              cards={canDraft}
+              cards={canDraft && !(pvC.noCard && o.noCard)}
               parts={pvParts}
               firstComment={pvC.firstComment && o.fc ? shownAs(pvC.look, o.fc) : null}
               story={story}

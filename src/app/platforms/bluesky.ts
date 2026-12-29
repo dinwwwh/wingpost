@@ -631,6 +631,7 @@ export const bluesky: Platform = {
   oauth: false,
   threads: 'replies',
   firstComment: true,
+  noCard: true,
   // bsky.app plays only MP4: up to 300 MB and 10 minutes; photos up to 2 MB (the lexicons). A GIF
   // would show as a still photo, so it is refused (save it as an MP4).
   media: {
@@ -731,7 +732,7 @@ export const bluesky: Platform = {
         record.embed = record.embed
           ? { $type: 'app.bsky.embed.recordWithMedia', record: quote, media: record.embed }
           : quote
-      else if (!media.length) {
+      else if (!media.length && !part.noCard) {
         const card = await linkCard(ctx, part.text)
         if (card) record.embed = card
       }

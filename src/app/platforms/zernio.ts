@@ -508,6 +508,7 @@ function through(
               files: filesOf(x),
             })),
     carousel: undefined,
+    noCard: undefined,
     // On X it goes out without a thread, and long posts have none.
     poll:
       net === 'twitter'

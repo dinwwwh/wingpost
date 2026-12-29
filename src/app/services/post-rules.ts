@@ -142,8 +142,10 @@ export const saveInput = z.object({
     .optional(),
   /** Its photos and videos are not for everyone. Null: they are. Left out: as it was. */
   sensitive: z.enum(SENSITIVE).nullable().optional(),
-  /** Arrives without a sound, on Telegram and Discord. Left out: as it was. */
+  /** Arrives without a sound, on Telegram and Discord, or untold to subscribers, on YouTube. Left out: as it was. */
   silent: z.boolean().optional(),
+  /** Its links show no preview. Left out: as it was. */
+  noCard: z.boolean().optional(),
   /** Channels that get only the first post of the thread. Left out: as it was. */
   noThread: z.array(z.string()).max(1000).optional(),
   /** Who can see it, on YouTube. Null: everyone. Left out: as it was. */
@@ -244,6 +246,7 @@ export const OPTIONS = [
   'warning',
   'sensitive',
   'silent',
+  'noCard',
   'topic',
   'background',
   'labels',

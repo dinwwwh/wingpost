@@ -92,6 +92,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
             ids: tg.remoteParts ?? [tg.remoteId!],
             text: words,
             warning: (p.warning && post.warning) || undefined,
+            noCard: (p.noCard && post.noCard) || undefined,
           })
           done.set(ch, mine)
         } catch (e) {

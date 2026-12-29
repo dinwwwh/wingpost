@@ -40,6 +40,8 @@ export function optionsOf(
   partOut: boolean,
   /** Out where fewer people than everyone can be let in: who can see it stays as sent. */
   seen: boolean,
+  /** Channels that would show a preview of a link in it. */
+  linked: Channel[],
 ): Option[] {
   const { story } = o
   const got = (c: Channel) =>
@@ -191,6 +193,13 @@ export function optionsOf(
       fresh: true,
     },
     {
+      id: 'noCard',
+      name: 'No link preview',
+      can: !story && linked.some((c) => c.noCard),
+      fresh: true,
+      see: linked.filter((c) => c.noCard),
+    },
+    {
       id: 'ai',
       name: 'Made with AI',
       can: media.length > 0 && channels.some((c) => c.ai),
@@ -216,6 +225,9 @@ const labelled = (channels: Channel[], has: (c: Channel) => boolean) => {
     none.length ? `; ${names(none)} ${none.length > 1 ? 'take' : 'takes'} no label` : ''
   }.`
 }
+
+/** Where a link shows a preview that an app cannot leave out. */
+const CARDS = ['x', 'mastodon', 'threads', 'facebook', 'linkedin']
 
 const SHOWS: Record<Sensitive, string> = {
   suggestive: 'Suggestive',
@@ -642,6 +654,17 @@ export function PostOptions({
               `On ${names(phones)}, it arrives without a sound on people’s phones. `}
             {channels.some((c) => c.look === 'youtube') &&
               'YouTube sends your subscribers no notification of the video.'}
+          </p>
+        )
+      }
+      case 'noCard': {
+        const shows = channels.filter((c) => !c.noCard && CARDS.includes(c.look))
+        return (
+          <p className="muted small">
+            On {names(channels.filter((c) => c.noCard))}, a link shows as text only, without the
+            page’s picture and title.
+            {shows.length > 0 &&
+              ` ${names(shows)} ${shows.length > 1 ? 'show' : 'shows'} the preview all the same.`}
           </p>
         )
       }

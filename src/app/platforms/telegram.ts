@@ -204,15 +204,17 @@ function wordsOf(text: string, warning?: string): Words {
   return { text: all.text, entities: all.covers && [{ type: 'spoiler', ...all.covers }] }
 }
 
-/** A message of words only. A covered link gets no card, which would show what is under it. */
-const sendText = (ctx: PlatformCtx, words: Words, silent?: boolean) =>
+/** A message of words only. */
+const sendText = (ctx: PlatformCtx, words: Words, silent?: boolean, noCard?: boolean) =>
   bot(
     ctx,
     'sendMessage',
-    { chat_id: chat(ctx), ...words, ...noCard(words), disable_notification: silent },
+    { chat_id: chat(ctx), ...words, ...cardOf(words, noCard), disable_notification: silent },
     'Telegram post',
   )
-const noCard = (words: Words) => words.entities && { link_preview_options: { is_disabled: true } }
+/** A covered link gets no card either, which would show what is under it. */
+const cardOf = (words: Words, noCard?: boolean) =>
+  (noCard || words.entities) && { link_preview_options: { is_disabled: true } }
 
 /** Sends one file or an album of up to ten, `covered` until tapped, with an optional caption. Returns its messages. */
 async function sendMedia(
@@ -393,6 +395,7 @@ export const telegram: Platform = {
   warning: 'covers',
   sensitive: true,
   silent: true,
+  noCard: true,
   firstComment: false,
   // Bots can upload photos up to 10 MB and other files (a GIF, sent as an animation, too) up to
   // 50 MB; a photo's width and height add up to at most 10000 px, one at most 20 times the other.
@@ -446,7 +449,7 @@ export const telegram: Platform = {
 
   async publish(ctx, parts, progress) {
     // No threads here: the thread comes joined into the one part.
-    const { poll, warning, sensitive, silent } = parts[0]
+    const { poll, warning, sensitive, silent, noCard } = parts[0]
     const words = wordsOf(parts[0].text, warning)
     const media = pickMedia(parts[0].media, this.media)
     // Item 0: the files (with the text as caption when it fits) or the text. Item 1: longer text.
@@ -473,7 +476,7 @@ export const telegram: Platform = {
                 'Telegram poll',
               ),
             ]
-          : [await sendText(ctx, words, silent)]
+          : [await sendText(ctx, words, silent, noCard)]
       first = sent[0]
       // An album is a message per file: all are kept, to take them all down.
       ids[0] = sent.map((m) => m.message_id).join(',')
@@ -485,7 +488,7 @@ export const telegram: Platform = {
     // an edit since made it short enough for a caption, or took the files off.
     if (words.text && ids[1] === undefined) {
       progress.sending(1)
-      const m = await sendText(ctx, words, silent)
+      const m = await sendText(ctx, words, silent, noCard)
       first ??= m
       ids[1] = String(m.message_id)
       progress.created(1, ids[1])
@@ -496,12 +499,17 @@ export const telegram: Platform = {
     return { id: ids[0], url: linkOf({ chat: where, message_id: ids[0].split(',')[0] }) }
   },
 
-  async edit(ctx, { ids, text, warning }) {
+  async edit(ctx, { ids, text, warning, noCard }) {
     // A long text went out after the files, as a message of its own.
     const to = { chat_id: chat(ctx), message_id: Number((ids[1] || ids[0]).split(',')[0]) }
     const has = (e: unknown, what: RegExp) => e instanceof ApiError && what.test(e.message)
     const words = wordsOf(text, warning)
-    await bot(ctx, 'editMessageText', { ...to, ...words, ...noCard(words) }, 'Telegram edit')
+    await bot(
+      ctx,
+      'editMessageText',
+      { ...to, ...words, ...cardOf(words, noCard) },
+      'Telegram edit',
+    )
       .catch((e) => {
         // The words under a photo or video.
         if (!has(e, /no text in the message/i)) throw e
