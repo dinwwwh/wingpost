@@ -204,6 +204,7 @@ describe('settings and setup', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'full', 'Slow switch')
     await page.goto(s.base + 'settings/mcp')
+    await page.locator('summary', { hasText: 'Tools' }).click()
     const sw = page.getByRole('switch', { name: 'Allow create_draft' })
     const is = (on: boolean) =>
       page.getByRole('switch', { name: 'Allow create_draft', checked: on })
@@ -1621,6 +1622,9 @@ describe('what each control in Settings saves', () => {
 
   test('a tool turned off for AI agents', async () => {
     await page.goto(s.base + 'settings/mcp')
+    const tools = page.locator('summary', { hasText: 'Tools' })
+    await see(tools, /^Tools All \d+ on$/)
+    await tools.click()
     const tool = page.getByRole('switch', { name: 'Allow delete_post' })
     await tool.click()
     // The switch moves at once, before the server has it.

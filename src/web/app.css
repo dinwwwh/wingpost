@@ -3298,6 +3298,9 @@ textarea.own-note {
   margin-left: 6px;
   font-weight: 400;
 }
+.cd-setup > p {
+  margin: 8px 0 16px;
+}
 .cd-setup > .steps {
   margin-top: 18px;
 }

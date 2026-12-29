@@ -53,6 +53,7 @@ export function Mcp() {
   const s = st.data
   // With its tokens, not before: they would push what is under them away.
   if (!s || toks.isLoading) return null
+  const off = s.tools.filter((t) => !t.on).length
   // A revoked token (here or in another tab) is no longer shown.
   const fresh = made && toks.data?.some((k) => k.id === made.id) ? made : null
   const tok = fresh?.token ?? '<your-token>'
@@ -384,11 +385,14 @@ export function Mcp() {
         </div>
       </section>
       <section className="card">
-        <div className="card-h">
-          <h3>Tools</h3>
-          <p>Turn off any tool you don't want assistants to use.</p>
-        </div>
-        <div className="card-b">
+        <details className="cd-setup">
+          <summary>
+            Tools{' '}
+            <span className="muted small">
+              {off ? `${s.tools.length - off} of ${s.tools.length} on` : `All ${s.tools.length} on`}
+            </span>
+          </summary>
+          <p className="muted small">Turn off any tool you don't want assistants to use.</p>
           <div className="tools">
             {s.tools.map((t) => (
               <div key={t.id} className="tool">
@@ -407,7 +411,7 @@ export function Mcp() {
             ))}
           </div>
           {!canFull && <p className="muted small">Locked tools need more access.</p>}
-        </div>
+        </details>
       </section>
       <section className="card">
         <div className="card-h">
