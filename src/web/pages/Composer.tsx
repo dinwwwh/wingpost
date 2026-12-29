@@ -350,6 +350,23 @@ function Editor({
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
   const undo = useUndo()
+  const allWords = [
+    text,
+    ...thread,
+    ...Object.values(ov),
+    o.fc ?? '',
+    ...((repeat && o.repeatTexts) || []),
+  ]
+  const changeWords = (change: (words: string) => string) => {
+    setText(change)
+    setThread((all) => all.map(change))
+    setOv((ov) => Object.fromEntries(Object.entries(ov).map(([id, t]) => [id, change(t)])))
+    setO((o) => ({
+      ...o,
+      fc: o.fc && change(o.fc),
+      repeatTexts: o.repeatTexts && o.repeatTexts.map(change),
+    }))
+  }
   const uploading = percent !== null || fetching
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
@@ -1155,7 +1172,7 @@ function Editor({
                   [pvWords, ...pvGets.thread, o.fc].flatMap((t) => firstLink(t ?? '') ?? []),
                 ),
               ].map((l) => <NoPage key={l} link={l} />)}
-            {!readOnly && [text, ...thread, ...Object.values(ov), o.fc ?? ''].some(hasMarkdown) && (
+            {!readOnly && !story && allWords.some(hasMarkdown) && (
               <p className="fhelp" role="status">
                 No channel turns **bold**, # headings or [links](…) into formatting: they go out as
                 typed.{' '}
@@ -1163,21 +1180,11 @@ function Editor({
                   type="button"
                   className="lnk"
                   onClick={() => {
-                    setText(withoutMarkdown(text))
-                    setThread(thread.map(withoutMarkdown))
-                    setOv(
-                      Object.fromEntries(
-                        Object.entries(ov).map(([id, t]) => [id, withoutMarkdown(t)]),
-                      ),
-                    )
-                    set({ fc: o.fc && withoutMarkdown(o.fc) })
+                    const before = new Map(allWords.map((t) => [withoutMarkdown(t), t]))
+                    changeWords(withoutMarkdown)
                     document.getElementById('cm-text')?.focus()
-                    undo('Marks taken out', () => {
-                      setText(text)
-                      setThread(thread)
-                      setOv(ov)
-                      set({ fc: o.fc })
-                    })
+                    // Words changed or moved since then stay so.
+                    undo('Marks taken out', () => changeWords((t) => before.get(t) ?? t))
                   }}
                 >
                   Take the marks out

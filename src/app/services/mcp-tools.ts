@@ -544,6 +544,10 @@ const wordsInput = (what: string) =>
     .optional()
     .describe(`Only ${what} all these words, in any case, with or without accents`)
 
+const replyText = rules.words
+  .max(10000)
+  .describe('The reply, without Markdown: no channel reads it')
+
 const conversation = z.strictObject({
   thread_key: z.string().describe('The key of a conversation from read_inbox'),
   last_read: z
@@ -790,7 +794,7 @@ const ALL: Tool[] = [
     scope: 'write',
     hints: { openWorld: true },
     input: conversation.extend({
-      text: rules.words.max(10000),
+      text: replyText,
       media_id: z
         .string()
         .optional()
@@ -809,7 +813,7 @@ const ALL: Tool[] = [
     desc: 'Write a reply to a comment for you to look over and send in the Inbox',
     scope: 'draft',
     hints: { idempotent: true },
-    input: conversation.extend({ text: rules.words.max(10000) }),
+    input: conversation.extend({ text: replyText }),
     run: (inst, a, actor) => {
       const t = inbox.suggest(inst, actor, a.thread_key, a.text, a.last_read)
       drafted(inst, actor.name, 'reply', a.thread_key)
