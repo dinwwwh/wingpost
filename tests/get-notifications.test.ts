@@ -18,6 +18,7 @@ import {
   up,
 } from './browser'
 import { connectAll, phoneKeys, serverDb, signIn, startServer, until, waitForPost } from './harness'
+import { startUpstream } from './upstream'
 
 openBrowser('allow')
 
@@ -534,4 +535,50 @@ describe('notifications on your devices', () => {
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
   })
+})
+
+test('your phone hears once what someone with Draft access wrote, and theirs does not', async () => {
+  const up2 = startUpstream()
+  // How long it waits for them to finish: 30 seconds for people.
+  const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_RETRY_BASE_MS: '1500' } })
+  try {
+    const you = await signIn(s2)
+    await connectAll(you)
+    const helper = await signIn(s2, 'draft', 'Lan')
+    const [phone, theirs] = [phoneKeys(), phoneKeys()]
+    await you.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+    await helper.ok('push.subscribe', { endpoint: 'https://push.example/lan', keys: theirs.keys })
+    const heard = async () => {
+      const sent = await until(async () => {
+        const x = up2.find((x) => x.path === '/phone')
+        return x.length > 0 && x
+      })
+      await Bun.sleep(2000)
+      expect(sent).toHaveLength(1)
+      expect(up2.find((x) => x.path === '/lan')).toEqual([])
+      up2.clear()
+      return phone.read(sent[0].body)
+    }
+    const post = { channels: ['x'], action: 'draft' }
+    const one = await helper.ok('posts.save', { ...post, text: 'Soup of the day' })
+    expect(await heard()).toMatchObject({
+      title: 'Lan wrote a draft',
+      body: 'Soup of the day',
+      url: `${s2.base}?post=${one.id}`,
+    })
+    // A plan from a spreadsheet too. Your own drafts are no news to you.
+    await helper.ok('posts.saveDrafts', {
+      posts: ['Monday', 'Tuesday'].map((text) => ({ channels: ['x'], text })),
+      key: 'the-plan-of-next-week',
+    })
+    await you.ok('posts.save', { ...post, text: 'Mine' })
+    expect(await heard()).toMatchObject({
+      title: 'Lan wrote 2 drafts',
+      body: 'Look them over, then send them.',
+      url: `${s2.base}queue?filter=draft`,
+    })
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
 })

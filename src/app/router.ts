@@ -25,6 +25,7 @@ import { snip } from './services/audit'
 import * as byHand from './services/by-hand'
 import * as calendarLink from './services/calendar-link'
 import * as channels from './services/channels'
+import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
@@ -489,8 +490,10 @@ const appRouter = {
       .handler(({ input, context }) => postList.get(context.inst, input.id)),
     save: draft.input(rules.saveInput).handler(async ({ input, context }) => {
       if (input.id) await posts.findLost(context.inst, input.id)
+      const p = posts.save(context.inst, context.actor, input)
+      if (!input.id) draftedBy(context.inst, context.actor, [p.id])
       return {
-        ...posts.save(context.inst, context.actor, input),
+        ...p,
         // As it is now: another device may have paused the queue since this page last looked.
         queuePaused: settings.queuePaused(context.inst),
       }
@@ -948,7 +951,7 @@ const appRouter = {
       const sent = await push.notify(
         context.inst,
         { title: BRAND.name, body: 'Notifications are on.' },
-        context.actor.id,
+        { only: context.actor.id },
       )
       if (!sent)
         throw new UserError(
