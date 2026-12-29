@@ -131,12 +131,12 @@ export function Msg({ m, th, channel }: { m: Message; th: Conversation; channel:
                 void one(() =>
                   act(
                     api.inbox.hide({ id: m.id, on: !m.hidden }),
-                    `${m.hidden ? 'Shown to everyone again' : 'Hidden from other people'} on ${channel}`,
+                    `${m.hidden ? 'Shown to everyone' : 'Hidden from other people'} on ${channel}`,
                   ),
                 )
               }
             >
-              {m.hidden ? 'Hidden. Show again' : 'Hide'}
+              {m.hidden ? 'Hidden. Show it' : 'Hide'}
             </button>
           )}
         </div>

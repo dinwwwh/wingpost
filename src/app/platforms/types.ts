@@ -331,6 +331,8 @@ export type TheirReply = {
   /** Where it is on the platform. */
   url?: string
   files?: ReplyFile[]
+  /** Nobody else sees it until you show it (YouTube holds it for review). */
+  hidden?: boolean
 }
 
 export type Metrics = {

@@ -252,6 +252,7 @@ async function check(
             createdAt: it.createdAt,
             url: it.url ?? null,
             files: it.files?.length ? it.files : null,
+            hidden: it.hidden,
           })
           // Here already: its author may have changed the words since.
           .onConflictDoUpdate({
@@ -611,7 +612,7 @@ export async function hide(inst: Instance, actor: Actor, id: string, on: boolean
   inst.audit.add(
     actor,
     on ? 'inbox.hide' : 'inbox.unhide',
-    `${on ? 'Hid' : 'Showed again'} a reply from ${m.authorName} on ${channels.nameOf(inst, m.channelId)}`,
+    `${on ? 'Hid' : 'Showed'} a reply from ${m.authorName} on ${channels.nameOf(inst, m.channelId)}`,
     m.threadKey,
   )
   return thread(inst, m.threadKey)

@@ -81,7 +81,7 @@ describe('hide a comment', () => {
     })
     expect(gate().hiddenReplies).toEqual([])
     expect((await c.ok('audit.list', { action: 'inbox.*' })).map((e: any) => e.summary)).toEqual([
-      'Showed again a reply from spam on Bluesky',
+      'Showed a reply from spam on Bluesky',
       'Hid a reply from spam on Bluesky',
     ])
 
@@ -206,7 +206,7 @@ describe('hide a comment', () => {
   })
 
   test(
-    'Hide under a comment on Facebook hides it, and Show again brings it back',
+    'Hide under a comment on Facebook hides it, and Show it brings it back',
     async () => {
       await out('facebook')
       up.state.fbComments = [
@@ -229,7 +229,7 @@ describe('hide a comment', () => {
       // It leaves the list, and stays open here to undo it.
       await see(page.locator('.msg-hid'), 'Win a prize')
       await shot(page, 'inbox-hidden')
-      await page.getByRole('button', { name: 'Show again' }).click()
+      await page.getByRole('button', { name: 'Show it' }).click()
       await page.getByRole('button', { name: 'Hide', exact: true }).waitFor()
       await see(page.locator('.th', { hasText: 'Fiona' }), 'Win a prize')
       const sent = up.find((x) => x.path.endsWith('/555_1_c1') && x.method === 'POST')
