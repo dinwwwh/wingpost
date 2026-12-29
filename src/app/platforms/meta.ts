@@ -24,8 +24,8 @@ import {
   TWICE,
 } from './types'
 
-/** Meta's "make a new container and try again" codes, and one it does not explain. */
-const TRY_AGAIN = [2207001, 2207003, 2207032, 2207053, 2207082]
+/** Meta's "make a new container and try again" codes, and two it does not explain. */
+const TRY_AGAIN = [2207001, 2207003, 2207032, 2207053, 2207076, 2207082]
 /**
  * A clear no among codes that mean something else: a link or words against Facebook's rules, ones
  * people reported, an identity still to confirm (two codes), an account restricted for some days, a
@@ -125,6 +125,8 @@ export async function graphJson(
         400,
       )
     }
+    // "Fatal": a video it had taken, refused again however often it is sent.
+    if (sub === 2207085) throw new ApiError(`${what} failed: ${META_WHY[sub]}`, 400)
     if (REFUSED.includes(sub)) return jsonOrThrow(res, what)
     const tryAgain = TRY_AGAIN.includes(sub)
     const wait = limited
@@ -206,6 +208,8 @@ const META_WHY: Record<string, string> = {
   2207009: 'it is too wide or too tall.',
   2207026: 'its format is not one Instagram takes. Save it again as MP4 (H.264).',
   2207052: NO_DOWNLOAD,
+  2207085:
+    'Instagram gives no reason. Save the video again as MP4 (H.264, 25 Mbps at most) and replace it, or post it in the Instagram app.',
 }
 
 /** Calls whose POST shows at once: not a photo upload, or a container (Instagram, Threads). */

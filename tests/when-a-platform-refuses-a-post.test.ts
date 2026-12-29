@@ -393,6 +393,30 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     )
   })
 
+  test('a video Instagram refuses with only "Fatal" says what to do', async () => {
+    const v = await uploadMp4(c2)
+    await failing(
+      'graph.instagram.com/v26.0/88/media_publish',
+      {
+        status: 400,
+        method: 'POST',
+        times: 1,
+        body: { error: { message: 'Fatal', code: -1, error_subcode: 2207085 } },
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Clip',
+          media: [{ id: v.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toBe(
+          'Instagram post failed: Instagram gives no reason. Save the video again as MP4 (H.264, 25 Mbps at most) and replace it, or post it in the Instagram app.',
+        )
+      },
+    )
+  })
+
   test.each([
     { message: 'Please retry your request later.', code: -2, error_subcode: 2207001 },
     { message: 'An unknown error has occurred.', code: 1 },
