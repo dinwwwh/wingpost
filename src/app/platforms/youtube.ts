@@ -495,7 +495,8 @@ export const youtube: Platform = {
           privacyStatus: visibility ?? 'public',
           ...(ai && { containsSyntheticMedia: true }),
         },
-        ...(paid && { paidProductPlacementDetails: { hasPaidProductPlacement: true } }),
+        // Left out, YouTube takes it as not said.
+        paidProductPlacementDetails: { hasPaidProductPlacement: !!paid },
       }
       id = await upload(ctx, video, about, () => progress.sending(0))
       progress.created(0, id)
