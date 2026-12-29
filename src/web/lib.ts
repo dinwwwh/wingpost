@@ -493,6 +493,9 @@ export function showDetail(el: HTMLElement | null) {
   if (el && (isPhone() || top < 0 || top > innerHeight / 2)) el.scrollIntoView({ block: 'start' })
 }
 
+/** As a `ref`: what a press brings up or picks comes into view, if it is beyond the edge. */
+export const inView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
+
 /** "1 post", "3 posts". */
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 /** In the units channel limits use (1 MB = 1,000,000 bytes), so a file over one never looks under. */

@@ -323,6 +323,25 @@ describe('words with formatting', () => {
     expect(errors).toEqual([])
   })
 
+  test("with a channel's own words, its tab and the count of characters are in view", async () => {
+    await ready()
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
+    await login(page, 'write', 'Own words')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const tab = dialog.locator('.ctab', { hasText: 'My channel' })
+    await tab.click()
+    await dialog.getByLabel('Post text').fill('Only for the channel')
+    await see(dialog.getByRole('button', { name: 'Use main text' }))
+    const editor = (await dialog.locator('.editor').boundingBox())!
+    for (const part of [tab, dialog.locator('.ed-count')]) {
+      const box = (await part.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(editor.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(editor.x + editor.width)
+    }
+    await page.close()
+  })
+
   test('text pasted from Google Docs or a web page keeps its bold, italics and links', async () => {
     await ready()
     const page = track(await browser.newPage())

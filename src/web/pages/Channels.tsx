@@ -6,7 +6,17 @@ import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
 import { andList } from '../../core/words'
 import { useApp, useRoute } from '../ctx'
-import { api, betterUrl, type Channel, isPhone, orpc, plural, showDetail, whenInText } from '../lib'
+import {
+  api,
+  betterUrl,
+  type Channel,
+  inView,
+  isPhone,
+  orpc,
+  plural,
+  showDetail,
+  whenInText,
+} from '../lib'
 import {
   act,
   BackToList,
@@ -229,7 +239,7 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
         </div>
       ))}
       {p?.apps?.length ? (
-        <div className="add-app">
+        <div className="add-app" key={p.id} ref={inView}>
           <label className="field">
             <span className="flabel">{p.appOf ? `${p.appOf} account` : 'App'}</span>
             <select className="input" value={app} onChange={(e) => setApp(e.target.value)}>

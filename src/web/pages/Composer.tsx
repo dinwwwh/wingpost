@@ -22,6 +22,7 @@ import {
   filesPerPart,
   forYou,
   fromZoned,
+  inView,
   isOut,
   linksOnX,
   MAX_THREAD,
@@ -399,7 +400,8 @@ function Editor({
   const alone = (c: { id: string }) => o.noThread.includes(c.id)
   const hasOwn = (c: { id: string }) =>
     ov[c.id] !== undefined || ownFiles(c.id) || (alone(c) && thread.length > 0)
-  const tabs = !story && (selC.length > 1 || selC.some(hasOwn))
+  // A post that is out says the same everywhere, unless a channel has its own words.
+  const tabs = !story && ((selC.length > 1 && !out) || selC.some(hasOwn))
   const tab = tabs && sel.includes(tabPick) ? tabPick : 'all'
   const tabC = selC.find((c) => c.id === tab)
   const only = tabC && {
@@ -1051,6 +1053,7 @@ function Editor({
                   {selC.map((c) => (
                     <button
                       key={c.id}
+                      ref={tab === c.id ? inView : undefined}
                       type="button"
                       title={accountName(c)}
                       className={tab === c.id ? 'ctab ctab-on' : 'ctab'}
@@ -1173,39 +1176,25 @@ function Editor({
                       Cancel
                     </button>
                   )}
-                  {tab !== 'all' && ov[tab] !== undefined && (
-                    <button
-                      type="button"
-                      className="ghost"
-                      onClick={() => {
-                        const { [tab]: own, ...rest } = ov
-                        setOv(rest)
-                        undo(`${tabC?.name} gets the main text`, () =>
-                          setOv((ov) => ({ ...ov, [tab]: own })),
-                        )
-                      }}
-                    >
-                      <Icon n="undo" /> Use main text
-                    </button>
-                  )}
-                  <span className="grow"></span>
-                  {limitC && <span className="muted small">{limitC.name} limit</span>}
-                  {!story && (
-                    <span className={ring(rem)}>
-                      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-                        <circle cx="11" cy="11" r="8" className="ring-bg"></circle>
-                        <circle
-                          cx="11"
-                          cy="11"
-                          r="8"
-                          className="ring-fg"
-                          strokeDasharray={`${frac * circ} ${circ}`}
-                          transform="rotate(-90 11 11)"
-                        ></circle>
-                      </svg>
-                      <span>{rem ?? ''}</span>
-                    </span>
-                  )}
+                  <span className="ed-count">
+                    {limitC && <span className="muted small">{limitC.name} limit</span>}
+                    {!story && (
+                      <span className={ring(rem)}>
+                        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+                          <circle cx="11" cy="11" r="8" className="ring-bg"></circle>
+                          <circle
+                            cx="11"
+                            cy="11"
+                            r="8"
+                            className="ring-fg"
+                            strokeDasharray={`${frac * circ} ${circ}`}
+                            transform="rotate(-90 11 11)"
+                          ></circle>
+                        </svg>
+                        <span>{rem ?? ''}</span>
+                      </span>
+                    )}
+                  </span>
                 </div>
               )}
             </div>
@@ -1223,6 +1212,24 @@ function Editor({
                     : mainC.length
                       ? `Goes to ${names(mainC)}. The others have their own version.`
                       : 'Every channel has its own version, so this text is not sent.'}
+              {!readOnly && !story && tab !== 'all' && ov[tab] !== undefined && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="lnk"
+                    onClick={() => {
+                      const { [tab]: own, ...rest } = ov
+                      setOv(rest)
+                      undo(`${tabC?.name} gets the main text`, () =>
+                        setOv((ov) => ({ ...ov, [tab]: own })),
+                      )
+                    }}
+                  >
+                    Use main text
+                  </button>
+                </>
+              )}
               <strong role="status">
                 {twin &&
                   !readOnly &&
@@ -1530,7 +1537,7 @@ function Editor({
             options={options.filter(
               (x) =>
                 !(out && canWrite && x.id === 'labels') &&
-                !(post?.status === 'published' && x.id === 'removeAfter'),
+                !(post?.status === 'published' && ['repost', 'removeAfter'].includes(x.id)),
             )}
             o={o}
             set={set}
@@ -1685,7 +1692,11 @@ function Editor({
           ) : (
             <div className="pv-empty">Pick a channel to see a preview.</div>
           )}
-          {post && canWrite && post.status !== 'deleting' && <SharePreview post={post} />}
+          {/* Once it is out, it has links of its own: only one shared before still shows. */}
+          {post &&
+            canWrite &&
+            post.status !== 'deleting' &&
+            (!!post.sharedAt || post.status !== 'published') && <SharePreview post={post} />}
         </div>
       </div>
       <div className="cm-foot">
