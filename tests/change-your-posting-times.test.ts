@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { browser, gone, login, openBrowser, s, see, shot, track } from './browser'
-import { connectAll, mcpClient, signIn, until } from './harness'
+import { connectAll, mcpClient, signIn, until, waitForPost } from './harness'
 
 openBrowser()
 
@@ -33,6 +33,10 @@ test('posts still at an old posting time move to the new one on their own day wi
   const both = await add('On both', at(6, '02:00'), { channels: ['x', 'bluesky'] })
   const weekly = await add('Weekly', at(7, '02:00'), { repeat: 'week' })
   const page = await add('By the default time', at(4, '02:00'), { channels: ['facebook'] })
+  // Two on one day, and one the day after that was written before them.
+  const after = await add('The day after', at(11, '02:00'))
+  const one = await add('One', at(10, '02:00'))
+  const two = await add('Two', at(10, '02:00'))
 
   const p = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(p, 'full', 'Desk')
@@ -51,17 +55,21 @@ test('posts still at an old posting time move to the new one on their own day wi
   await addTime('Me on X', '18:00')
   // The first time of its own takes the place of the default time.
   await addTime('My Page', '08:00')
-  await see(times, '3 scheduled posts are still at an old posting time.')
+  await see(times, '6 scheduled posts are still at an old posting time.')
   await shot(p, 'old-times')
   await times.getByRole('button', { name: 'Move them' }).click()
-  await times.getByRole('button', { name: 'Click again to move 3 posts' }).click({ delay: 500 })
-  await see(p.locator('.toast'), 'Moved 3 posts.')
+  await times.getByRole('button', { name: 'Click again to move 6 posts' }).click({ delay: 500 })
+  await see(p.locator('.toast'), 'Moved 6 posts.')
   await until(async () => !(await times.innerText()).includes('old posting time'))
 
   const when = async (id: string) => (await c.ok('posts.get', { id })).scheduledAt
   expect(await when(first)).toEqual(at(3, '11:00'))
   expect(await when(second)).toEqual(at(5, '11:00'))
   expect(await when(page)).toEqual(at(4, '01:00'))
+  // Only one fits on a day: the soonest first, the others go on from there.
+  expect(await when(one)).toEqual(at(10, '11:00'))
+  expect(await when(two)).toEqual(at(11, '11:00'))
+  expect(await when(after)).toEqual(at(12, '11:00'))
   // A time picked by hand, one still a posting time of Bluesky, and one that repeats: as they were.
   expect(await when(noon)).toEqual(at(3, '05:30'))
   expect(await when(both)).toEqual(at(6, '02:00'))
@@ -83,6 +91,9 @@ test('after a move abroad, scheduled posts go out at the same moment, or keep th
     action: 'schedule',
     repeat: 'week',
   })
+  const out = await save({ action: 'now' })
+  await waitForPost(c, out, 'published')
+  const idea = await save({ action: 'draft' })
   const at = async (id: string) =>
     ((await c.ok('posts.get', { id })).scheduledAt as Date).toISOString().slice(11, 16)
 
@@ -106,6 +117,8 @@ test('after a move abroad, scheduled posts go out at the same moment, or keep th
   // 11:00 AM in Tokyo stays 11:00 AM in Paris.
   await change('Europe/Paris', 'Keep their time: 9:00 stays 9:00')
   expect([await at(post), await at(weekly)]).toEqual(['10:00', '11:00'])
+  expect((await c.ok('posts.get', { id: out })).status).toBe('published')
+  expect((await c.ok('posts.get', { id: idea })).scheduledAt).toBe(null)
   await p.context().close()
 })
 
