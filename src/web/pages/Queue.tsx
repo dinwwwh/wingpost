@@ -177,6 +177,10 @@ export function Queue() {
   const on = state.channels.filter(
     (c) => c.enabled && (!showChannels || showChannels.includes(c.id)),
   )
+  // Those found by a word or a label that have a time yet to come can move together.
+  const waiting = filter === 'scheduled' || filter === 'draft'
+  const planned =
+    waiting && (find || showLabel) ? (q.data ?? []).flatMap((p) => (p.scheduledAt ? p.id : [])) : []
   const pick = (f: F) => {
     setFilter(f)
     history.replaceState(
@@ -441,21 +445,23 @@ export function Queue() {
           )}
         </div>
       )}
-      {(filter === 'scheduled' || filter === 'draft') && find && canWrite && !!q.data?.length && (
-        <Found find={find} ids={q.data.map((p) => p.id)} draft={filter === 'draft'} />
+      {(find || planned.length > 0) && canWrite && !!q.data?.length && (
+        <details className="cd-setup qchange">
+          <summary>
+            {q.data.length === 1 ? 'Change this post' : `Change these ${q.data.length}`}
+          </summary>
+          {counts && q.data.length < counts[filter] && (
+            <p className="muted small">
+              Only the {q.data.length} listed here. Press Show more under them for the rest.
+            </p>
+          )}
+          {find && waiting && (
+            <Found find={find} ids={q.data.map((p) => p.id)} draft={filter === 'draft'} />
+          )}
+          {planned.length > 0 && <MoveThese ids={planned} />}
+          {find && <LabelThese key={listKey} posts={q.data} />}
+        </details>
       )}
-      {(filter === 'scheduled' || filter === 'draft') &&
-        (find || showLabel) &&
-        canWrite &&
-        q.data?.some((p) => p.scheduledAt) && (
-          <MoveThese ids={q.data.filter((p) => p.scheduledAt).map((p) => p.id)} />
-        )}
-      {(find || showLabel) && canWrite && counts && q.data && q.data.length < counts[filter] && (
-        <p className="muted small">
-          Only the {q.data.length} listed here. Press Show more under them for the rest.
-        </p>
-      )}
-      {find && canWrite && !!q.data?.length && <LabelThese key={listKey} posts={q.data} />}
       {days.map(([date, list]) => (
         <section key={date} className={list.length ? 'qg' : 'qg bare'}>
           <div className="qg-head">

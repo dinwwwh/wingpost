@@ -3304,6 +3304,17 @@ textarea.own-note {
 .cd-setup > .steps {
   margin-top: 18px;
 }
+/* What can be done to all the posts found, folded: most people search to find one. */
+.qchange {
+  padding: 0 0 20px;
+  border-top: 0;
+}
+.qchange > summary {
+  width: fit-content;
+}
+.qchange > .qretry {
+  padding: 14px 0 0;
+}
 
 /* No impressions to show: the tables go without them and the rate. */
 .an-few .chrow > :nth-child(3),

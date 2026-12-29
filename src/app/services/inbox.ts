@@ -257,7 +257,7 @@ async function check(
         // A reply to this one, later in the batch, joins its conversation.
         found.set(it.remoteId, {
           threadKey,
-          who: it.authorHandle ?? null,
+          who: it.authorHandle ?? it.authorName,
           postId: post?.postId ?? null,
           text: post?.text ?? null,
         })

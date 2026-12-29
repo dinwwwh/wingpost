@@ -114,12 +114,14 @@ describe('comments on a Telegram channel', () => {
     ])
     expect(await open('Ben')).toMatchObject({ postId: post.id, handle: null })
 
-    // Nor does someone else without a @name who answers what you told Ben.
+    // Nor does someone else without a @name who answers what you told Ben, then adds to it.
     const his = (await inbox()).find((x: any) => x.author === 'Ben')
     await c.ok('inbox.reply', { key: his.key, text: 'We keep one for you' })
     const told = { message_id: up.state.tgLast, chat: TALK, from: bot }
-    said({ id: 10, first_name: 'Dora' }, 'And for me?', under(copy, told))
-    expect((await inbox())[0]).toMatchObject({ author: 'Dora', count: 1 })
+    const dora = { id: 10, first_name: 'Dora' }
+    const hers = said(dora, 'And for me?', under(copy, told))
+    said(dora, 'Two, please', under(copy, hers))
+    expect((await inbox())[0]).toMatchObject({ author: 'Dora', count: 2 })
   })
 
   test('a comment on photos, one changed later, and one that comes days after its post', async () => {

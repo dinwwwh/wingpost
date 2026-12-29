@@ -43,6 +43,8 @@ test('words found in the Queue are replaced in all waiting posts at once, or tho
   await see(p.locator('.qrow').first())
   expect(await by.count()).toBe(0)
   await p.getByRole('searchbox', { name: 'Find posts' }).fill('https://old.shop/a?b=1')
+  // Most people search to find one post: what changes all of them is folded.
+  await p.getByText('Change these 2', { exact: true }).click()
   await see(p.getByRole('button', { name: 'Remove it from these 2' }))
   const link = `https://new.shop/$& ${'y'.repeat(30)}`
   await by.fill(link)
@@ -78,6 +80,7 @@ test('words found in the Queue are replaced in all waiting posts at once, or tho
     .or(p.getByRole('button', { name: /^Drafts/ }))
     .first()
     .click()
+  await p.getByText('Change these 2', { exact: true }).click()
   await p.getByRole('button', { name: 'Remove it from these 2' }).click()
   await p.getByRole('button', { name: 'Click again to change 2 posts' }).click({ delay: 500 })
   await see(p.locator('.toast'), 'Changed 2 posts.')
@@ -121,6 +124,7 @@ test('a launch slips: its posts are found by their label and all move by some da
   await see(p.locator('.qrow').first())
   expect(await p.getByLabel('Days').count()).toBe(0)
   await p.getByRole('searchbox', { name: 'Find posts' }).fill('launch')
+  await p.getByText('Change these 3', { exact: true }).click()
   await see(p.getByRole('button', { name: 'Move these 3' }))
   await p.getByLabel('Days').fill('7')
   await shot(p, 'move-days')
