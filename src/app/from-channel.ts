@@ -61,6 +61,8 @@ export function fromChannel(text: string, platform: string, { sites, people }: O
       const who = people.find((p) => sameName(p.name, name))
       return who && (who.on[platform] ? `@${who.on[platform]}` : who.name)
     })
+  // Instagram may drop the line break after a space.
+  if (platform === 'instagram') text = text.replace(/(?<![^\S\n])[^\S\n]+$/gm, '')
   const words = withSource(text, platform, sites)
   return FORMATS.includes(platform) || platform === 'webhook' ? words : withoutMarkdown(words)
 }
