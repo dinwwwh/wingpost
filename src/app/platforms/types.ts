@@ -853,6 +853,10 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
     .replace(/[\w.:%-]{32,}/g, (s) => (/\d/.test(s) ? '…' : s))
     .slice(0, 300)
   const err = new ApiError(`${what} failed (${res.status})${msg && `: ${msg}`}`, res.status)
+  // Meta's upload server, of a file it lost on the way: its docs say to send it again.
+  const lost = body?.debug_info
+  if (lost?.retriable || ['PartialRequestError', 'ProcessingFailedError'].includes(lost?.type))
+    err.retryable = true
   const ra = res.headers.get('retry-after')
   let wait = waitMs
   if (ra) {

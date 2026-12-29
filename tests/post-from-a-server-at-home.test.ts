@@ -180,7 +180,20 @@ test('a video goes to Instagram with no public address and no storage', async ()
   expect((await waitForPost(c, bad.id, 'failed')).targets[0].error).toEndWith(
     ' failed (400): The video is damaged.',
   )
-  delete up.fail['rupload.facebook.com/ig-api-upload/']
+  // One it lost on the way is sent again, as Meta says it can be.
+  up.fail['rupload.facebook.com/ig-api-upload/'] = {
+    status: 400,
+    times: 1,
+    body: {
+      debug_info: {
+        retriable: false,
+        type: 'ProcessingFailedError',
+        message: 'Request processing failed',
+      },
+    },
+  }
+  await c.ok('posts.retry', { id: bad.id })
+  await waitForPost(c, bad.id, 'published')
 
   expect((await sendStill(c, film.id, photo(108, 192), null)).status).toBe(200)
   expect(await check(film)).toEqual([`Photos (also the cover of a video) for Instagram ${why}`])
