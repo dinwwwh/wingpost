@@ -562,7 +562,7 @@ describe('the Media page', () => {
     await page.getByRole('link', { name: 'Media' }).click()
     // The picker offers only the types Wingpost takes. (An iPhone is not told of HEIC: it sends JPEG then.)
     expect(await page.locator('.med input[type=file]').first().getAttribute('accept')).toBe(
-      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac,application/pdf',
+      'image/jpeg,image/png,image/gif,image/webp,image/avif,image/svg+xml,image/heic,.heic,video/mp4,video/quicktime,video/webm,.mkv,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac,application/pdf',
     )
     await page
       .locator('.med input[type=file]')
@@ -627,6 +627,17 @@ describe('the Media page', () => {
     }, logo.path)
     expect(corner.slice(0, 2)).toEqual([16, 12])
     expect(corner[2]).toBeGreaterThan(240)
+    // A drawing, such as a logo, is a PNG: large, though it says it is an icon, and still see-through.
+    const drawing =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><circle cx="12" cy="6" r="5" fill="#c2410c"/></svg>'
+    await file.setInputFiles({
+      name: 'mark.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(drawing),
+    })
+    await see(page.locator('.toast'), 'Uploaded mark.png')
+    const mark = (await api.ok('media.list')).items.find((m: any) => m.name === 'mark.png')
+    expect(mark).toMatchObject({ width: 2000, height: 1000, seeThrough: true })
     // A file picked while another still goes up goes up too.
     await file.setInputFiles({ name: 'one.png', mimeType: 'image/png', buffer: PNG })
     await file.setInputFiles({ name: 'two.png', mimeType: 'image/png', buffer: PNG })
