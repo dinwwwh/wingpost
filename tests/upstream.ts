@@ -2565,17 +2565,15 @@ export function startUpstream() {
           })
         if (z === '/metrics/posts')
           return json({
-            data: (q.get('platformPostId') ?? '').split(',').flatMap((id) =>
-              state.zMetrics[id]
-                ? [
-                    {
-                      platformPostId: id,
-                      syncStatus: state.zMetrics[id] === 'pending' ? 'pending' : 'synced',
-                      metrics: state.zMetrics[id] === 'pending' ? {} : state.zMetrics[id],
-                    },
-                  ]
-                : [],
-            ),
+            data: (q.get('platformPostId') ?? '')
+              .split(',')
+              .filter((id) => state.zMetrics[id])
+              .slice(0, Number(q.get('limit') ?? 50))
+              .map((id) => ({
+                platformPostId: id,
+                syncStatus: state.zMetrics[id] === 'pending' ? 'pending' : 'synced',
+                metrics: state.zMetrics[id] === 'pending' ? {} : state.zMetrics[id],
+              })),
             pagination: { nextCursor: null, hasMore: false },
           })
       }

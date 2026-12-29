@@ -70,6 +70,8 @@ export function shared(inst: Instance, key: string) {
   const own = general(inst)
   const open = ({ path, ...m }: (typeof p.media)[number]) => ({
     ...m,
+    // Not shown, and it may say more than you meant to.
+    name: '',
     path: publicPath(inst, path.slice('media/'.length)),
   })
   // A post of yours that it links to, until it has the link of each channel.

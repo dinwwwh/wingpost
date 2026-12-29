@@ -108,11 +108,13 @@ describe('sharing the preview of a post', () => {
     const c = await ready()
     const save = (text: string) => c.ok('posts.save', { channels: ['x'], text, action: 'draft' })
     const [mine, other] = [await save('To show'), await save('Not to show')]
+    const pic = await upload(c, photo(40, 40), 'boring client, last try.jpg')
+    await c.ok('posts.save', { ...mine, media: [{ id: pic.id }], action: 'draft' })
     const { link } = await c.ok('posts.share', { id: mine.id, on: true })
     const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
     expect(seen).toMatchObject({ at: null, out: false, channels: [{ words: 'To show' }] })
     expect(Object.keys(seen).toSorted()).toEqual(['at', 'channels', 'draft', 'out', 'post', 'tz'])
-    expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error/)
+    expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error|boring/)
     // The words of a story are a note to find it by.
     const story = await c.ok('posts.save', {
       channels: ['facebook'],
