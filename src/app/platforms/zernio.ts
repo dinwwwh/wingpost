@@ -911,7 +911,7 @@ function through(
       try {
         for (let i = 0; i < ids.length; i += 100) {
           const r = await call(ctx, 'Zernio analytics', 'GET', '/metrics/posts', {
-            query: { platformPostId: ids.slice(i, i + 100).join(',') },
+            query: { platformPostId: ids.slice(i, i + 100).join(','), limit: '100' },
           })
           for (const row of r.data ?? []) {
             // Not read yet: no numbers rather than zeros that look fresh.

@@ -4722,6 +4722,7 @@ describe('channels through Zernio', () => {
     // Asked by the network's own post id.
     expect(up.find((x) => x.path === '/v2/metrics/posts')[0].query).toEqual({
       platformPostId: out.remoteId,
+      limit: '100',
     })
 
     // Zernio is still reading the network again: the last numbers stay, not zeros.
@@ -4732,6 +4733,31 @@ describe('channels through Zernio', () => {
     up.clear()
     expect((await c.ok('analytics.report', { days: 7 })).kpis.current.impressions).toBe(120)
     expect(up.find((x) => x.path === '/v2/metrics/posts')).toHaveLength(1)
+
+    // A busy month: every post has its numbers, not only the first page of them.
+    const month = serverDb(s)
+    const copy = (table: string, where: string, change: (i: number) => object) => {
+      const row = month.query<any, []>(`SELECT * FROM ${table} WHERE ${where}`).get()
+      for (let i = 0; i < 70; i++) {
+        const now: Record<string, any> = { ...row, ...change(i) }
+        const keys = Object.keys(now)
+        month
+          .query(`INSERT INTO ${table} (${keys.join()}) VALUES (${keys.map(() => '?').join()})`)
+          .run(...Object.values<any>(now))
+      }
+    }
+    copy('posts', `id = '${p.id}'`, (i) => ({ id: `busy-${i}`, save_key: null }))
+    copy('post_targets', `post_id = '${p.id}'`, (i) => {
+      up.state.zMetrics[`urn:busy:${i}`] = { impressions: 1 }
+      return { post_id: `busy-${i}`, remote_id: `urn:busy:${i}` }
+    })
+    month.close()
+    expect((await c.ok('analytics.report', { days: 7 })).kpis.current.impressions).toBe(190)
+    const gone = serverDb(s)
+    gone.run("DELETE FROM post_targets WHERE post_id LIKE 'busy-%'")
+    gone.run("DELETE FROM metrics WHERE post_id LIKE 'busy-%'")
+    gone.run("DELETE FROM posts WHERE id LIKE 'busy-%'")
+    gone.close()
   })
 
   test('every reply under a busy comment comes in, not only the few sent with it', async () => {
