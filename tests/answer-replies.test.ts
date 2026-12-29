@@ -324,12 +324,13 @@ describe('the Inbox page', () => {
     await connectAll(c)
     const p = await c.ok('posts.save', { channels: ['x'], text: 'A busy day', action: 'now' })
     const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const since = Date.now()
     const mention = (n: number) => ({
       id: String(5000 + n),
       text: `Busy comment ${n}`,
       author_id: String(700 + n),
       conversation_id: conv,
-      created_at: new Date(Date.now() + n).toISOString(),
+      created_at: new Date(since + n).toISOString(),
     })
     const unread = async () => (await c.ok('inbox.threads', { filter: 'unread' })).threads
     // Whatever the tests above left.

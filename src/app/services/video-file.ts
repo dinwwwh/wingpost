@@ -5,7 +5,8 @@ export function openBoxes(path: string) {
     const b = await f.slice(at, at + n).bytes()
     return { b, v: new DataView(b.buffer, b.byteOffset, b.byteLength) }
   }
-  // The boxes between `from` and `to`: each one's type, and where its insides start and end.
+  // The boxes between `from` and `to`: each one's type, where it starts, and where its insides start
+  // and end.
   async function* boxes(from: number, to: number) {
     for (let at = from, n = 0; at + 8 <= to && n < 1000; n++) {
       const { b, v } = await read(at, 16)
@@ -14,7 +15,7 @@ export function openBoxes(path: string) {
       if (size === 1 && b.length === 16) [size, head] = [Number(v.getBigUint64(8)), 16]
       else if (size === 0) size = to - at
       if (size < head) return
-      yield { type: String.fromCharCode(...b.subarray(4, 8)), in: [at + head, at + size] }
+      yield { type: String.fromCharCode(...b.subarray(4, 8)), at, in: [at + head, at + size] }
       at += size
     }
   }
