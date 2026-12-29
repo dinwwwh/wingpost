@@ -2121,7 +2121,13 @@ export function startUpstream() {
             const want = q.get('moderationStatus') ?? 'published'
             const is = (x: any) =>
               (x.snippet.topLevelComment.snippet.moderationStatus ?? 'published') === want
-            return json({ items: state.ytThreads.filter(is) })
+            const from = Number(q.get('pageToken') ?? 0)
+            const next = from + Number(q.get('maxResults') ?? 20)
+            const all = state.ytThreads.filter(is)
+            return json({
+              items: all.slice(from, next),
+              nextPageToken: next < all.length ? String(next) : undefined,
+            })
           }
           const { videoId, topLevelComment } = body.snippet
           if (!video(videoId)) return no(404, 'videoNotFound', 'The video cannot be found.')

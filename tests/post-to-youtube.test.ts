@@ -338,6 +338,24 @@ describe('YouTube', () => {
     await c.ok('inbox.hide', { id: messages[0].id, on: false })
     expect(up.state.edits).toContainEqual({ on: 'youtube', id: 'held1', now: 'published' })
     expect(await kim()).toMatchObject({ done: false })
+    // A busy hour: all of more than one page of comments come.
+    const busy = Array.from({ length: 130 }, (_, i) => ({
+      id: `busy${i}`,
+      snippet: {
+        ...snippet,
+        topLevelComment: {
+          id: `busy${i}`,
+          snippet: {
+            ...top.snippet,
+            publishedAt: new Date(Date.now() - i).toISOString(),
+            moderationStatus: 'published',
+          },
+        },
+      },
+    }))
+    up.state.ytThreads.unshift(...busy)
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 130, failed: [] })
+    up.state.ytThreads.splice(0, 130)
     // YouTube does not say which are held: the others still come.
     up.fail['/youtube/v3/commentThreads'] = { status: 500, body: {}, times: 1 }
     expect(await c.ok('inbox.sync')).toMatchObject({ failed: [] })
@@ -719,6 +737,7 @@ describe('YouTube', () => {
       await look()
       expect(told()).toHaveLength(1)
       up.state.ytStatus = { uploadStatus: 'processed' }
+      const made = up.state.ytMade
       const scheduledAt = new Date(Date.now() + 2 * 3600_000)
       await save({
         id: post.id,
@@ -729,6 +748,8 @@ describe('YouTube', () => {
       expect((await c.ok('posts.get', { id: post.id })).failReason).toBeNull()
       await look()
       expect(video(id)).toBeUndefined()
+      // The other video has arrived, or the next test would count it.
+      await until(async () => up.state.ytMade > made)
       await c.ok('push.removeHook')
       await c.ok('posts.remove', { id: post.id })
     })
@@ -743,6 +764,7 @@ describe('YouTube', () => {
         lost: true,
         times: 1,
       }
+      up.clear()
       const post = await plan(2)
       await look()
       await until(async () => up.find((x) => x.path === '/upload/youtube/v3/videos').length > 0)
