@@ -62,6 +62,56 @@ describe('the composer', () => {
     await c.ok('posts.remove', { id: post.id })
   })
 
+  test('Publish now pressed too soon can be undone for a few seconds, and the post opens again', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Too soon')
+    const dialog = page.getByRole('dialog')
+    const words = dialog.getByLabel('Post text')
+    const undo = page.locator('.toast').getByRole('button', { name: 'Undo' })
+    const sent = (text: string) => up.find((x) => JSON.stringify(x.body ?? '').includes(text))
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await words.fill('Not ready ye')
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await see(page.locator('.toast'), 'Publishing now')
+    await shot(page, '06h-undo-publish-now')
+    await undo.click()
+    await see(page.locator('.toast'), 'Not published. It is a draft')
+    // It is there to go on with.
+    await see(dialog)
+    expect(await words.inputValue()).toBe('Not ready ye')
+
+    // One that was planned is planned again, for its time.
+    const at = new Date(Date.now() + 2 * 86_400_000)
+    const planned = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'For the day after tomorrow',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    await page.goto(`${s.base}?post=${planned.id}`)
+    await see(dialog)
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await undo.click()
+    await see(page.locator('.toast'), 'Not published. It is back at its time')
+    const now = await c.ok('posts.get', { id: planned.id })
+    expect([now.status, now.scheduledAt]).toEqual(['scheduled', at])
+
+    // Left alone, it goes out.
+    await page.goto(`${s.base}?post=${planned.id}`)
+    await see(dialog)
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await see(undo)
+    expect(sent('For the day after tomorrow')).toEqual([])
+    await waitForPost(c, planned.id, 'published')
+    await gone(undo)
+    // Longer ago than the wait: the first one never went anywhere.
+    expect(sent('Not ready ye')).toEqual([])
+    await page.close()
+  })
+
   test('a new post starts in its text, and closing it puts focus back on New post', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))

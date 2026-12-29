@@ -522,9 +522,9 @@ export function useMinute() {
 /** Said again while it still shows, it is not stacked twice. */
 export const toast = (msg: string) => toaster(msg, { id: msg })
 export const toastError = (e: unknown) => toaster.error(errMsg(e))
-/** Says what was removed, with a button that puts it back. */
-export const toastUndo = (msg: string, undo: () => void) =>
-  toaster(msg, {
+/** Says what was done, with a button that takes it back: for `ms`, or as long as other notes. */
+export const toastUndo = (msg: string, undo: () => void, ms?: number) => {
+  const id = toaster(msg, {
     action: {
       label: 'Undo',
       onAction: () => {
@@ -538,6 +538,9 @@ export const toastUndo = (msg: string, undo: () => void) =>
       },
     },
   })
+  if (ms) setTimeout(() => toaster.dismiss(id), ms)
+  return id
+}
 /** The same, gone when this part of the page is. */
 export function useUndo() {
   const said = React.useRef<string[]>([])
