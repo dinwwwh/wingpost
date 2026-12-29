@@ -146,6 +146,8 @@ export const saveInput = z.object({
   silent: z.boolean().optional(),
   /** Its links show no preview. Left out: as it was. */
   noCard: z.boolean().optional(),
+  /** @everyone and @here in it notify people, on Discord. Left out: as it was. */
+  ping: z.boolean().optional(),
   /** Channels that get only the first post of the thread. Left out: as it was. */
   noThread: z.array(z.string()).max(1000).optional(),
   /** Who can see it, on YouTube. Null: everyone. Left out: as it was. */
@@ -247,6 +249,7 @@ export const OPTIONS = [
   'sensitive',
   'silent',
   'noCard',
+  'ping',
   'topic',
   'background',
   'labels',

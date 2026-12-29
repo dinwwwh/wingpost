@@ -162,6 +162,9 @@ const postInput = z.strictObject({
   instagram_brands: f.brands.describe(
     'Up to 2 Instagram usernames (Business or Creator accounts) of the brands that pay for this post: the paid partnership label names them once they agree. [] names none',
   ),
+  discord_notify_everyone: f.ping.describe(
+    'True: @everyone or @here in the text notifies the members of the Discord server. Without it they show as words. Ask the person first',
+  ),
   no_link_preview: f.noCard.describe(
     'True: the links in it show no preview (picture and title of the page), on Telegram, Discord, Bluesky, LinkedIn and Facebook',
   ),
@@ -211,6 +214,7 @@ const OPTIONS = {
   sensitive_media: 'sensitive',
   silent: 'silent',
   no_link_preview: 'noCard',
+  discord_notify_everyone: 'ping',
   threads_topic: 'topic',
   facebook_background: 'background',
   repost_after_hours: 'repost',

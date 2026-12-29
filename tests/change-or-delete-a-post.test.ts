@@ -272,7 +272,7 @@ describe('Telegram and Discord when something changed there', () => {
     (await c2.ok<any[]>('channels.list')).find((x) => x.id === id)
   const HOOK = 'discord.com/api/webhooks/111/dc-secret'
 
-  test('a Discord post saying @everyone or @here pings no one', async () => {
+  test('a Discord post saying @everyone or @here pings no one by itself', async () => {
     up2.clear()
     const p = await c2.ok('posts.save', {
       channels: ['discord'],
@@ -283,7 +283,7 @@ describe('Telegram and Discord when something changed there', () => {
     const sent = up2
       .find((x) => x.host === 'discord.com' && x.method === 'POST')
       .map((x: any) => JSON.parse(x.body.payload_json))
-    expect(sent[0].allowed_mentions).toEqual({ parse: ['users'] })
+    expect(sent[0].allowed_mentions).toEqual({ parse: ['users', 'roles'] })
   })
 
   test('a Telegram bot removed from its channel asks to add it back', async () => {

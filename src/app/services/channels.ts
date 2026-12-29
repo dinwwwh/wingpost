@@ -502,6 +502,7 @@ const HAS = [
   'sensitive',
   'silent',
   'noCard',
+  'ping',
   'people',
   'profile',
   'filesOn',

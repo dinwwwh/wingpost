@@ -472,7 +472,14 @@ function Editor({
           !files.some((m) => !filesPerPart(c.threads) || (m.part ?? 0) === i)),
     )
   })
-  const options = optionsOf(o, selC, sentFiles, partOut, seen, previews)
+  const loud = selC.filter(
+    (c) =>
+      c.ping &&
+      textFor(c.threads, ov[c.id] ?? text, gets(c).thread).some((t) =>
+        /@(everyone|here)\b/.test(t),
+      ),
+  )
+  const options = optionsOf(o, selC, sentFiles, partOut, seen, previews, loud)
   // A draft with no channel yet keeps them all: they are for the one picked later.
   const can = (id: keyof Options) => !selC.length || options.some((x) => x.id === id && x.can)
   const fc = can('fc') ? sent.fc : null
@@ -602,6 +609,7 @@ function Editor({
     sensitive: can('sensitive') ? o.sensitive : null,
     silent: o.silent && can('silent'),
     noCard: o.noCard && can('noCard'),
+    ping: o.ping && can('ping'),
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
     labels: labelsIn(o.labels ?? ''),
@@ -1214,6 +1222,14 @@ function Editor({
                   [pvWords, ...pvGets.thread, o.fc].flatMap((t) => firstLink(t ?? '') ?? []),
                 ),
               ].map((l) => <NoPage key={l} link={l} />)}
+            {!readOnly && !story && !o.ping && loud.length > 0 && (
+              <p className="fhelp" role="status">
+                On Discord, @everyone and @here notify nobody unless you say so.{' '}
+                <button type="button" className="lnk" onClick={() => setO({ ...o, ping: true })}>
+                  Notify the server
+                </button>
+              </p>
+            )}
             {!readOnly && plainOn.length > 0 && !story && allWords.some(hasMarkdown) && (
               <p className="fhelp" role="status">
                 {formatOn.length > 0 &&
