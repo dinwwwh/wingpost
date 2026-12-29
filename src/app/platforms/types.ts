@@ -493,6 +493,8 @@ export interface Platform {
   maxMentions?: number
   /** Nothing is sent: at its time the person is told, and posts it there. */
   byHand?: boolean
+  /** The person names each of these: it goes by that name alone. */
+  named?: boolean
   about: string
   hint: string
   fields: KeyField[]

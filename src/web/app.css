@@ -803,6 +803,9 @@ select.input:disabled {
 .t-youtube {
   --c: #c4302b;
 }
+.t-webhook {
+  --c: #0f766e;
+}
 .t-reminder {
   --c: #b4530a;
 }

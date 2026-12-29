@@ -11,6 +11,7 @@ import { reminder } from './reminder'
 import { telegram } from './telegram'
 import { threads } from './threads'
 import type { Platform } from './types'
+import { webhook } from './webhook'
 import { x } from './x'
 import { youtube } from './youtube'
 import { ZERNIO_PLATFORMS } from './zernio'
@@ -32,6 +33,7 @@ export const PLATFORMS: Platform[] = [
   pixelfed,
   telegram,
   discord,
+  webhook,
   reminder,
   ...ZERNIO_PLATFORMS,
 ]

@@ -85,9 +85,9 @@ function labels(rows: Row[]): Map<string, string> {
   const who = numbered(rows, (r) => r.accountHandle ?? r.accountName)
   const out = new Map<string, string>()
   for (const r of rows) {
-    const { name, byHand } = platform(r.platform)
+    const { name, named } = platform(r.platform)
     const same = alike(rows, r)
-    if (byHand && r.accountName) {
+    if (named && r.accountName) {
       out.set(r.id, r.accountName)
       continue
     }
@@ -200,7 +200,7 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
   if (twin) {
     // Keys pasted name the account themselves; a sign-in takes whoever is signed in there.
     const p = platformOf(inst, id)
-    if (p.byHand)
+    if (p.named)
       throw new TwinError(`${nameOf(inst, twin.id)} is already there. Give this one another name.`)
     // A login that manages several Pages hands over only the ones ticked in its dialog.
     const how = p.addAnother
@@ -523,7 +523,7 @@ function summary(
     look: p.look ?? p.id,
     name,
     // Several reminders are told apart by the first letter of the place.
-    short: (p.byHand && r.accountName?.match(/^./u)?.[0].toUpperCase()) || p.short,
+    short: (p.named && r.accountName?.match(/^./u)?.[0].toUpperCase()) || p.short,
     enabled: r.enabled,
     status,
     /** Why the last connection test failed, until one works. */
@@ -797,7 +797,7 @@ export const platforms = (inst: Instance) => {
       ownApp: p.oauth && p.fields.some((f) => f.app),
       /** Its apps are another service's (Zernio), shared with that service's other platforms. */
       appOf: p.appOf ?? null,
-      byHand: !!p.byHand,
+      named: !!p.named,
       /** Null when the platform has no app keys (Bluesky, Mastodon): each account brings its own. */
       apps: p.fields.some((f) => f.app)
         ? apps.map((id) => ({
@@ -1019,8 +1019,8 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     }
     // Saved secrets belong to the account or server they were saved for (a changed Bluesky
     // server would otherwise get the app password), so changing a plain field drops any
-    // secret not sent again.
-    if (plainChanged)
+    // secret not sent again. A name of the person's own says nothing of where it goes.
+    if (plainChanged && !p.named)
       for (const f of fields)
         if (f.secret && !input[f.key]?.trim() && next[f.key]) {
           delete next[f.key]
