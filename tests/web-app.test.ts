@@ -281,6 +281,7 @@ describe('the web app', () => {
       page.locator(`option[value="${scope}"]`).evaluate((o: HTMLOptionElement) => o.disabled)
     expect(await opt('write')).toBe(false)
     expect(await opt('full')).toBe(true)
+    await page.locator('summary', { hasText: 'Tools' }).click()
     expect(await page.getByRole('switch', { name: 'Allow publish_now' }).isDisabled()).toBe(false)
     expect(await page.getByRole('switch', { name: 'Turn on the MCP server' }).isDisabled()).toBe(
       true,
@@ -297,6 +298,7 @@ describe('the web app', () => {
     expect(
       await page.locator('option[value="full"]').evaluate((o: HTMLOptionElement) => o.disabled),
     ).toBe(true)
+    await page.locator('summary', { hasText: 'Tools' }).click()
     expect(await page.getByRole('switch', { name: 'Allow publish_now' }).isDisabled()).toBe(true)
     expect(await page.getByRole('switch', { name: 'Allow create_draft' }).isDisabled()).toBe(false)
     await page.getByLabel('Token name').fill('Notes app')
