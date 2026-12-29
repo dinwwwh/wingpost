@@ -598,7 +598,7 @@ export interface Platform {
   sensitive?: boolean
   /** Characters a content warning may have, where that is few. */
   maxWarning?: number
-  /** A post can arrive without a sound on its readers' phones. */
+  /** A post can arrive without a sound on its readers' phones, or without telling them (YouTube). */
   silent?: boolean
 
   /** Checks the keys (and token) and returns the account. */

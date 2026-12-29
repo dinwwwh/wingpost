@@ -634,13 +634,17 @@ export function PostOptions({
           </>
         )
       }
-      case 'silent':
+      case 'silent': {
+        const phones = channels.filter((c) => c.silent && c.look !== 'youtube')
         return (
           <p className="muted small">
-            On {names(channels.filter((c) => c.silent))}, it arrives without a sound on people’s
-            phones.
+            {phones.length > 0 &&
+              `On ${names(phones)}, it arrives without a sound on people’s phones. `}
+            {channels.some((c) => c.look === 'youtube') &&
+              'YouTube sends your subscribers no notification of the video.'}
           </p>
         )
+      }
       case 'ai': {
         // Meta said so on December 2, 2026.
         const meta = channels.filter((c) => c.ai && ['instagram', 'facebook'].includes(c.look))
