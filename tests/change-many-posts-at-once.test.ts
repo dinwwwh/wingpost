@@ -146,14 +146,18 @@ test('a launch slips: its posts are found by their label and all move by some da
   expect(await when(live)).toBe(day(change - 4, '20:30').toISOString())
   expect(await when(near)).toBe(later)
 
-  // One that a channel has already stays where it is.
-  up.fail['repo.createRecord'] = { status: 503, body: {} }
-  const half = await add({ channels: ['x', 'bluesky'], text: 'Half', labels: [], action: 'now' })
-  const on = async (x: string) => {
-    const post = await c.ok('posts.get', { id: half })
-    return post.status === 'scheduled' && post.targets.find((t: any) => t.channelId === x).status
+  // One that a channel has already stays where it is, here while Bluesky asks to wait.
+  up.fail['repo.createRecord'] = {
+    status: 429,
+    body: { error: 'RateLimitExceeded' },
+    headers: { 'ratelimit-reset': String(Math.ceil((Date.now() + 3 * 3600_000) / 1000)) },
   }
-  await until(async () => (await on('x')) === 'published')
+  const half = await add({ channels: ['x', 'bluesky'], text: 'Half', labels: [], action: 'now' })
+  const { targets } = await until(async () => {
+    const post = await c.ok('posts.get', { id: half })
+    return post.failReason?.includes('Trying again at') && post
+  })
+  expect(targets.map((t: any) => t.status).toSorted()).toEqual(['pending', 'published'])
   expect(await c.ok('posts.moveDays', { ids: [half], days: 1 })).toEqual({
     done: 0,
     left: 1,
