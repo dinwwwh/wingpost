@@ -136,6 +136,12 @@ describe('posts made outside Wingpost', () => {
     expect(await bring('mastodon')).toBe(2)
     expect(await byText('Tea?')).toMatchObject({ poll: { options: ['Yes', 'No'] } })
     expect(await byText('Tea & cake')).toMatchObject({ filesWere: 'photo' })
+    // One of them can get a comment of yours too.
+    const { id } = await byText('Tea & cake')
+    const comment = { id, channels: ['mastodon'], text: 'All day' }
+    expect(await c.ok('posts.comment', comment)).toEqual({ failed: [] })
+    const sent = up.find((x) => x.method === 'POST' && x.path === '/api/v1/statuses')
+    expect(sent.at(-1)!.body).toMatchObject({ status: 'All day', in_reply_to_id: 's3' })
   })
 
   test('the same words on Facebook, Threads and Instagram within an hour are one post', async () => {

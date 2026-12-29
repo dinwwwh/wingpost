@@ -350,8 +350,8 @@ function Editor({
   }, [media, thread.length, ov])
   // A failed save's reason, shown until the post or its time is changed.
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
-  /** New text for a published post, by channel id, while it is being changed. */
   const [commenting, setCommenting] = React.useState(false)
+  /** New text for a published post, by channel id, while it is being changed. */
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
   const undo = useUndo()
@@ -618,6 +618,7 @@ function Editor({
     labels: labelsIn(o.labels ?? ''),
     note: story ? null : o.note,
     repost: can('repost') ? o.repost : null,
+    removeAfter: can('removeAfter') ? o.removeAfter : null,
     repeat,
     repeatUntil: repeat && repeatUntil,
     repeatTexts: repeat && !story ? sent.repeatTexts : null,

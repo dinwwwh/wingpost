@@ -45,6 +45,12 @@ export function PostState({
     post.status === 'published' && post.repost && post.publishedAt
       ? new Date(+post.publishedAt + post.repost * 3600_000)
       : null
+  // When it is deleted: counted from the last channel it went out on.
+  const lastOut = Math.max(...post.targets.map((t) => +(t.publishedAt ?? 0)))
+  const removeAt =
+    ['published', 'failed'].includes(post.status) && post.removeAfter && lastOut
+      ? new Date(lastOut + post.removeAfter * 3600_000)
+      : null
   const outOn = (id: string) =>
     post.targets.some((t) => t.channelId === id && t.status === 'published')
   const reposts = state.channels.filter((c) => c.repost && outOn(c.id))
@@ -178,6 +184,23 @@ export function PostState({
                   onClick={() => run(api.posts.cancelRepost(it), 'Repost called off')}
                 >
                   Do not repost
+                </button>
+              )}
+            </div>
+          )}
+          {removeAt && (
+            <div>
+              {+removeAt > Date.now()
+                ? `It will be deleted ${whenInText(removeAt, tz)}.`
+                : 'It is deleted in a moment.'}{' '}
+              {canWrite && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => run(api.posts.cancelRemove(it), 'The post stays')}
+                >
+                  Keep it
                 </button>
               )}
             </div>

@@ -266,6 +266,7 @@ function postsSince(db: Instance['sqlite']) {
   db.run(`
     UPDATE posts
     SET text = o.text, thread = o.thread, no_thread = o.no_thread, first_comment = o.first_comment, repost = o.repost,
+      remove_after = o.remove_after,
       updated_at = o.updated_at
     FROM old.posts AS o
     WHERE o.id = posts.id AND o.updated_at > posts.updated_at

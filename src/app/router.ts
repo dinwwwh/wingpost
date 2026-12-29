@@ -48,6 +48,7 @@ import * as hook from './services/problem-hook'
 import { profile } from './services/profile'
 import { markPublished } from './services/publisher'
 import * as push from './services/push'
+import { cancelRemove } from './services/remove-later'
 import { cancelRepost } from './services/repost'
 import { reword, rewordInput } from './services/reword'
 import * as settings from './services/settings'
@@ -548,6 +549,9 @@ const appRouter = {
     cancelRepost: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => cancelRepost(context.inst, context.actor, input.id)),
+    cancelRemove: write
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => cancelRemove(context.inst, context.actor, input.id)),
     retryAll: write
       .input(z.object({ ids: postIds, later: z.boolean().optional() }))
       .handler(({ input, context }) =>

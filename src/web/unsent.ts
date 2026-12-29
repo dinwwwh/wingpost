@@ -1,6 +1,14 @@
 import type { Background } from '../app/backgrounds'
 import { labelsIn } from '../app/labels'
-import type { Music, Poll, ReplyFrom, Repost, Sensitive, Visibility } from '../app/platforms/types'
+import type {
+  Music,
+  Poll,
+  Remove,
+  ReplyFrom,
+  Repost,
+  Sensitive,
+  Visibility,
+} from '../app/platforms/types'
 import type { Repeat } from '../app/time'
 import { BASE, type Post, wordsStore } from './lib'
 import { pollSent } from './pages/PollFields'
@@ -61,6 +69,7 @@ export type Options = {
   note: string | null
   /** Hours after it is out. Null: not reposted. */
   repost: Repost | null
+  removeAfter: Remove | null
   /** Null: as its files say. */
   ai: boolean | null
   paid: boolean
@@ -166,6 +175,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   labels: labelsIn(o.labels ?? '').join(', ') || null,
   note: o.note?.trim() || null,
   repost: o.repost ?? null,
+  removeAfter: o.removeAfter ?? null,
   ai: o.ai ?? null,
   paid: !!o.paid,
   brands: (o.paid && withAt(usernames(o.brands ?? ''))) || null,

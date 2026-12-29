@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `remove_after` integer;

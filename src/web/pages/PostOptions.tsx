@@ -2,6 +2,7 @@ import * as React from 'react'
 
 import { BACKGROUND_MAX, BACKGROUND_NAMES, BACKGROUNDS } from '../../app/backgrounds'
 import {
+  type Remove,
   type ReplyFrom,
   type Repost,
   SENSITIVE,
@@ -173,6 +174,12 @@ export function optionsOf(
       name: 'Repost',
       can: !story && channels.some((c) => c.repost),
       fresh: 24,
+    },
+    {
+      id: 'removeAfter',
+      name: 'Delete it later',
+      can: !story && channels.some((c) => c.removeAfter),
+      fresh: 168,
     },
     {
       id: 'warning',
@@ -608,6 +615,30 @@ export function PostOptions({
             </p>
           </>
         )
+      case 'removeAfter': {
+        const hand = channels.filter((c) => !c.removeAfter)
+        return (
+          <>
+            <select
+              className="input"
+              aria-label="Delete it later"
+              value={o.removeAfter!}
+              disabled={readOnly}
+              onChange={(e) => set({ removeAfter: Number(e.target.value) as Remove })}
+            >
+              <option value="24">1 day after it is out</option>
+              <option value="72">3 days after it is out</option>
+              <option value="168">1 week after it is out</option>
+              <option value="720">30 days after it is out</option>
+            </select>
+            <p className="muted small">
+              By itself, on its channels and here, such as an offer that ends.
+              {!!hand.length &&
+                ` On ${names(hand)} only you can delete it: you are told when it is time.`}
+            </p>
+          </>
+        )
+      }
       case 'warning': {
         const warn = channels.filter((c) => c.warning)
         return (
