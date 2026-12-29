@@ -1760,7 +1760,7 @@ function Editor({
                     'Save'
                   ) : (
                     <>
-                      <Icon n="clock" /> Schedule
+                      <Icon n="clock" /> Schedule{when && ` for ${whenInText(when, tz)}`}
                     </>
                   )}
                 </button>

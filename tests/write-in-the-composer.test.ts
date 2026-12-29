@@ -342,7 +342,7 @@ describe('the composer', () => {
     await page.close()
   })
 
-  test('clearing the date or time keeps the composer open; a bad file among several still adds the others', async () => {
+  test('the Schedule button says when the post goes out; clearing the date or time keeps the composer open; a bad file among several still adds the others', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     const page = await browser.newPage({ viewport: { width: 1280, height: 860 } })
@@ -352,13 +352,17 @@ describe('the composer', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Post text').fill('No time yet')
+    await dialog.getByLabel('Date', { exact: true }).fill('2031-02-04')
+    await dialog.getByLabel('Time', { exact: true }).fill('17:30')
+    const schedule = dialog.getByRole('button', { name: 'Schedule' })
+    await see(schedule, 'Schedule for Tue, Feb 4, 2031, 5:30 PM')
     // One Backspace in a date or time field empties it.
     for (const field of ['Time', 'Date']) {
       await dialog.getByLabel(field, { exact: true }).click()
       await page.keyboard.press('Backspace')
     }
-    await page.waitForTimeout(300)
-    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await see(schedule.filter({ hasNotText: 'for' }))
+    await schedule.click()
     await see(dialog.getByRole('alert'))
     expect(crashed).toEqual([])
     // A PDF that cannot be read is refused; the photo picked with it is still added.

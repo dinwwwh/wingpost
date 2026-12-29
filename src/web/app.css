@@ -3834,3 +3834,9 @@ input[type='search'],
 .fail-acts:empty {
   display: none;
 }
+/* The one that says a far date takes two lines on the smallest phone. */
+.cm-foot .btn.primary {
+  white-space: normal;
+  height: auto;
+  min-height: 34px;
+}

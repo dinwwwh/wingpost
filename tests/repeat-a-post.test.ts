@@ -294,7 +294,7 @@ describe('a post that repeats', () => {
     await page.goto(s.base + 'queue')
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     expect(await dialog.getByLabel('Repeat').inputValue()).toBe('2 weeks')
-    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Schedule for' }).click()
     await gone(dialog)
     await see(page.locator('.toast'), 'Scheduled for')
     await page.goto(s.base + 'queue')
@@ -549,7 +549,7 @@ describe('a post that repeats', () => {
     await see(dialog.getByText(/^Goes out again .+, and so on, until \w+, \w+ \d+(, \d+)?\./))
     await dialog.getByLabel('Last day').scrollIntoViewIfNeeded()
     await shot(page, 'repeat-until')
-    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Schedule for' }).click()
     await gone(dialog)
     await page.goto(s.base + 'queue')
     await see(page.locator('.qrow', { hasText: 'Winter sale' }), /Every day until \w+, \w+ \d+/)
@@ -667,7 +667,7 @@ describe('a post that repeats', () => {
     await see(dialog.getByText('A channel’s own version stays the same.'))
     await dialog.getByRole('button', { name: 'Use main text' }).click()
     await gone(dialog.getByText('may refuse the same words twice'))
-    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Schedule for' }).click()
     await gone(dialog)
     expect(await waiting()).toMatchObject([
       { text: 'The shop is open', repeatTexts: ['Open again this week'] },
