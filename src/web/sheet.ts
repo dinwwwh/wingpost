@@ -3,6 +3,7 @@ import { parse, unparse } from 'papaparse'
 import { labelsIn } from '../app/labels'
 import { addDays, fromZoned, isDate, zoned } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
+import type { Channel, Post } from './lib'
 
 type SheetPost = {
   text: string
@@ -84,7 +85,10 @@ const two = (n: string | number) => String(n).padStart(2, '0')
  */
 export function readSheet(raw: string, tz: string): SheetPost[] {
   const cut = (delimiter: string) =>
-    parse<string[]>(raw, { delimiter, skipEmptyLines: 'greedy' }).data
+    parse<string[]>(raw, { delimiter, skipEmptyLines: 'greedy' }).data.map((r) =>
+      // The mark that keeps "=1" a text in a file (`saveSheet`) is no part of the words.
+      r.map((c) => c.replace(/^'(?=[=+\-@][^']*$)/, '')),
+    )
   const textIn = (rows: string[][]) => rows[0]?.findIndex((c) => TEXT.test(named(c))) ?? -1
   // Copied cells have tabs between them. Commas only count in what is clearly a CSV: elsewhere
   // they belong to the text, and each line is a post.
@@ -242,25 +246,29 @@ export function fromPostiz(json: string): WaitingThere[] | null {
       text: plainText(p.content),
       at: new Date(p.publishDate),
       on: p.integration.providerIdentifier.replace('-standalone', ''),
-      files: (p.attachments ?? []).map((f) => ({ url: f.path, alt: f.alt ?? null })),
+      files: (p.attachments ?? []).map((f) => ({
+        url: f.path.replaceAll(' ', '%20'),
+        alt: f.alt ?? null,
+      })),
       labels: (p.tags ?? []).map((t) => t.tag.name),
       firstComment: null,
       thread: [],
     }))
 }
 
-/** Posts from another scheduler as cells, one row for those that differ only in their channel. */
-export function waitingCells(posts: WaitingThere[], tz: string) {
+/** Posts as rows of a spreadsheet, one row for those that differ only in their channel. */
+function asRows(posts: WaitingThere[], tz: string) {
   const rows = new Map<string, Record<string, string>>()
   for (const { text, at, on, files, labels, firstComment, thread } of posts) {
     const { date, time } = at ? zoned(at, tz) : { date: '', time: '' }
     const media = (of: string, all: typeof files) => ({
-      [`${of}Image`]: all.map((f) => f.url.replaceAll(' ', '%20')).join(' '),
+      [`${of}Image`]: all.map((f) => f.url).join(', '),
       [`${of}Alt`]: all.some((f) => f.alt) ? all.map((f) => f.alt ?? '').join('||') : '',
     })
     const row: Record<string, string> = {
       'Text': text,
       'Date': `${date} ${time}`.trim(),
+      'Channel': '',
       ...media('', files),
       'Label': labels.join(', '),
       'First comment': firstComment ?? '',
@@ -274,10 +282,47 @@ export function waitingCells(posts: WaitingThere[], tz: string) {
   }
   const all = [...rows.values()]
   // Columns that no post fills are left out.
-  const columns = [
-    ...new Set(all.flatMap((r) => Object.keys(r).filter((k) => k === 'Text' || r[k]))),
-  ]
-  return all.length ? unparse(all, { delimiter: '\t', columns }) : ''
+  const columns = [...new Set(all.flatMap((r) => Object.keys(r)))].filter(
+    (k) => k === 'Text' || all.some((r) => r[k]),
+  )
+  return all.map((r) => Object.fromEntries(columns.map((k) => [k, r[k] ?? ''])))
+}
+
+/** Posts from another scheduler as cells, to paste. */
+export const waitingCells = (posts: WaitingThere[], tz: string) =>
+  unparse(asRows(posts, tz), { delimiter: '\t' })
+
+/** Posts of yours as rows: a channel with words or files of its own has a row for itself. */
+export function planRows(
+  posts: Post[],
+  chans: Pick<Channel, 'id' | 'name' | 'account'>[],
+  tz: string,
+) {
+  const called = (id: string) => {
+    const c = chans.find((x) => x.id === id)
+    const alone = chans.filter((x) => x.name === c?.name).length < 2
+    return (alone ? c?.name : c?.account?.handle) ?? c?.name ?? ''
+  }
+  return asRows(
+    posts.flatMap((p) =>
+      (p.channels.length ? p.channels : ['']).map((id) => {
+        const on = (part: number) =>
+          p.media
+            .filter((m) => (m.part ?? 0) === part && !m.skip?.includes(id))
+            .map((m) => ({ url: m.name, alt: m.alt }))
+        return {
+          text: p.overrides[id] || p.text,
+          at: p.scheduledAt,
+          on: called(id),
+          files: on(0),
+          labels: p.labels,
+          firstComment: p.firstComment,
+          thread: p.thread.map((text, i) => ({ text, files: on(i + 1) })),
+        }
+      }),
+    ),
+    tz,
+  )
 }
 
 /** Saves rows as a CSV file, one that Excel opens with its accents right. */
