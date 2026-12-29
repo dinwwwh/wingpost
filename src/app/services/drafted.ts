@@ -73,7 +73,8 @@ async function tell(inst: Instance, name: string, { session, post, reply }: Writ
         : reply.size === 1
           ? linkTo(inst, [...reply][0])
           : inst.url('inbox'),
-      tag: 'drafted',
+      // Each on its own: a blog's drafts do not take the place of an agent's.
+      tag: `drafted-${name}`,
       about: 'news',
     },
     { not: session },

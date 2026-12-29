@@ -7,6 +7,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  not,
   notInArray,
   or,
   type SQL,
@@ -32,13 +33,16 @@ import { general, tz } from './settings'
 
 /**
  * How long fetched numbers are shown as they are, so looking again soon costs nothing. Posts
- * older than two days barely change, so their numbers are kept for a day; once a post is a month
- * old its numbers are fetched one last time and then kept.
+ * older than two days barely change, so their numbers are kept for a day, and for a week once a post
+ * is a month old: a video may be watched for years. Where reads cost money (X) that is the last time.
  */
 const FRESH_MS = 15 * 60_000
 const OLD_POST_MS = 2 * 86400_000
 const OLD_FRESH_MS = 86400_000
 const SETTLED_MS = 30 * 86400_000
+const SETTLED_FRESH_MS = 7 * 86400_000
+/** Posts over a month old whose numbers are fetched in one look, by channel: they take turns. */
+const SETTLED_POSTS = 100
 /** How long a story shows, and has numbers. */
 export const STORY_MS = 86400_000
 
@@ -59,6 +63,7 @@ function ownedNow(inst: Instance) {
  */
 async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<string>> {
   const now = inst.now()
+  const settled = sql`${metrics.fetchedAt} >= ${postTargets.publishedAt} + ${SETTLED_MS}`
   const rows = inst.db
     .select({
       postId: postTargets.postId,
@@ -68,6 +73,8 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
       publishedAt: postTargets.publishedAt,
       accountId: postTargets.accountId,
       story: posts.story,
+      settled: sql<number>`${settled}`,
+      fetchedAt: metrics.fetchedAt,
     })
     .from(postTargets)
     .innerJoin(posts, eq(posts.id, postTargets.postId))
@@ -89,7 +96,13 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
           gt(metrics.fetchedAt, now),
           and(
             lt(metrics.fetchedAt, shift(now, -OLD_FRESH_MS)),
-            sql`${metrics.fetchedAt} < ${postTargets.publishedAt} + ${SETTLED_MS}`,
+            or(
+              not(settled),
+              and(
+                lt(metrics.fetchedAt, shift(now, -SETTLED_FRESH_MS)),
+                notInArray(postTargets.channelId, channels.paidReads(inst)),
+              ),
+            ),
           ),
           and(
             gte(postTargets.publishedAt, shift(now, -OLD_POST_MS)),
@@ -186,7 +199,18 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
     }
   }
   const due = Map.groupBy(rows, (r) => r.channelId)
-  await Promise.all([...due].map(([ch, list]) => one(ch, list)))
+  await Promise.all(
+    [...due].map(([ch, list]) =>
+      // The old ones last: a limit they run into never costs a newer post its numbers.
+      one(ch, [
+        ...list.filter((r) => !r.settled),
+        ...list
+          .filter((r) => r.settled)
+          .toSorted((a, b) => +a.fetchedAt! - +b.fetchedAt!)
+          .slice(0, SETTLED_POSTS),
+      ]),
+    ),
+  )
   return new Set(due.keys())
 }
 
