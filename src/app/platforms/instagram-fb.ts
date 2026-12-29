@@ -275,7 +275,7 @@ export const instagramFb: Platform = {
       throw new Error(
         ctx.keys.configId?.trim()
           ? 'Meta named no Instagram Business or Creator account. Check that yours is in your business portfolio, add business_management to the configuration, then connect again and tick the account.'
-          : 'None of the Pages you allowed has an Instagram Business or Creator account linked. Link one in the Page’s settings, then connect again.',
+          : 'None of the Pages you allowed and may post on has an Instagram Business or Creator account linked. Link one in the Page’s settings, or get a role on its Page that lets you create content, then connect again.',
       )
     // Keep the account chosen before, when signing in again: never post as another one unasked.
     const was = ctx.token as Token | undefined

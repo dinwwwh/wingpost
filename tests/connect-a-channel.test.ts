@@ -511,15 +511,17 @@ describe('connecting a channel', () => {
     expect(auth.searchParams.get('scope')).toBe(
       'instagram_basic,instagram_content_publish,instagram_manage_comments,business_management,instagram_manage_contents,pages_show_list,pages_read_engagement,instagram_manage_insights',
     )
-    // Only Pages with an Instagram account linked count: none ticked, none to post to.
-    up.state.fbUnticked = ['555']
-    try {
-      const none = await signInOn(c, 'instagram-fb')
-      expect(decodeURIComponent(none.headers.get('location')!)).toContain(
-        'None of the Pages you allowed has an Instagram Business or Creator account linked',
-      )
-    } finally {
-      up.state.fbUnticked = []
+    // Only Pages with an Instagram account linked count: none ticked, or none to post on.
+    for (const state of [{ fbUnticked: ['555'] }, { fbTasks: { '555': ['ANALYZE'] } }]) {
+      Object.assign(up.state, state)
+      try {
+        const none = await signInOn(c, 'instagram-fb')
+        expect(decodeURIComponent(none.headers.get('location')!)).toContain(
+          'None of the Pages you allowed and may post on has an Instagram Business or Creator account linked',
+        )
+      } finally {
+        Object.assign(up.state, { fbUnticked: [], fbTasks: {} })
+      }
     }
     await connectInstagramFb(c)
     const ig = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'instagram-fb')
