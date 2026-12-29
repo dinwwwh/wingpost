@@ -99,8 +99,10 @@ describe('a flow of your own', () => {
   })
 
   test('it can get another name without pasting its address again', async () => {
-    await c.ok('channels.saveKeys', { id: 'webhook', keys: { name: 'My blog' } })
-    expect((await c.ok('channels.test', { id: 'webhook' })).ok).toBe(true)
+    await c.ok('channels.saveKeys', { id: 'webhook', keys: { name: '👩‍💻 My blog' } })
+    const { ok, account } = await c.ok('channels.test', { id: 'webhook' })
+    // An emoji made of several stays one.
+    expect([ok, account.name]).toEqual([true, '👩‍💻 My blog'])
     const { id } = await post('Under a new name')
     await waitForPost(c, id, 'published')
   })

@@ -8,7 +8,7 @@ import type { Instance } from '../../core/instance'
 import { andList, byName } from '../../core/words'
 import { channelGroups, channels as channelTable, groupChannels } from '../schema'
 import * as channels from './channels'
-import { oneLine } from './settings'
+import { clean } from './settings'
 
 export type Group = { id: string; name: string; channels: string[] }
 
@@ -36,18 +36,6 @@ export function channelsOf(inst: Instance, id: string): string[] {
   if (!g) throw new UserError('Group not found', 'NOT_FOUND')
   return g.channels
 }
-
-/**
- * A name as people see it: one way to write "é", one space between words, and none of the
- * characters that only hide or turn text around (zero-width spaces, direction marks). Joiners and
- * emoji tags stay: they change what shows.
- */
-const clean = (n: string) =>
-  oneLine(
-    n
-      .normalize('NFC')
-      .replace(/[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, ''),
-  )
 
 export const saveInput = z.object({
   id: z.string().optional(),

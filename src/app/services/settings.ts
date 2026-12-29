@@ -47,6 +47,17 @@ export function sitesIn(typed: string) {
 
 /** A name on one line: line breaks, tabs and control characters become one space. */
 export const oneLine = (name: string) => name.replace(/[\s\p{Cc}]+/gu, ' ').trim()
+/**
+ * A name as people see it: one way to write "é", one space between words, and none of the
+ * characters that only hide or turn text around (zero-width spaces, direction marks). Joiners and
+ * emoji tags stay: they change what shows.
+ */
+export const clean = (n: string) =>
+  oneLine(
+    n
+      .normalize('NFC')
+      .replace(/[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, ''),
+  )
 
 export function saveGeneral(inst: Instance, g: Partial<General>) {
   const zone = g.timezone === undefined ? undefined : zoneName(g.timezone)
