@@ -286,6 +286,8 @@ export function startUpstream() {
     tgAdmin: true, // the bot can post in the channels
     tgSilent: false, // members may not write in the group
     tgMoved: false, // the group has a new id
+    tgTalk: '', // the discussion group of the channel: '' for none, or what the bot is in it
+    tgLast: 0, // the number of the message sent last
     tgTopics: [] as number[], // the topics of the group
     tgTaken: false, // another app reads what the bot is told
     tgUpdates: [] as any[], // what the bot was told in the last day (added to a channel, say)
@@ -2233,7 +2235,9 @@ export function startUpstream() {
             title: 'My channel',
             username: 'mychannel',
             photo: { small_file_id: 'f-small', big_file_id: 'f-big' },
+            linked_chat_id: state.tgTalk ? -1002000 : undefined,
           },
+          'talk': { id: -1002000, title: 'My channel chat', type: 'supergroup' },
           '@second': { id: -1005678, title: 'Second channel', username: 'second' },
           'group': {
             id: state.tgMoved ? -10077777 : -77,
@@ -2288,6 +2292,17 @@ export function startUpstream() {
             permissions: { can_send_messages: !state.tgSilent },
           })
         if (m[2] === 'getChatMemberCount') return ok(state.followers)
+        if (m[2] === 'setMessageReaction') return ok(true)
+        if (m[2] === 'getChatMember' && chat.id === -1002000) return ok({ status: state.tgTalk })
+        if (m[2] === 'sendMessage' && chat.id === -1002000 && state.tgTalk !== 'administrator')
+          return json(
+            {
+              ok: false,
+              error_code: 403,
+              description: 'Forbidden: bot is not a member of the chat',
+            },
+            403,
+          )
         if (m[2] === 'getChatMember')
           return ok(
             chat.type
@@ -2352,7 +2367,7 @@ export function startUpstream() {
             )
           if (m[2] !== 'sendMessage') state.tgFiles.add(seq + 1)
           const msg = () => ({
-            message_id: ++seq,
+            message_id: (state.tgLast = ++seq),
             chat: { id: chat.id, username: chat.username },
           })
           if (m[2] !== 'sendMediaGroup') return ok(msg())

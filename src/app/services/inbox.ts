@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, between, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
@@ -40,7 +40,9 @@ function postOf(inst: Instance, channelId: string, remoteId: string) {
     // Threads only (the index holds just those): a reply to someone else's post looks fast.
     find(
       sql`json_array_length(${postTargets.remoteParts}) > 1 AND EXISTS (SELECT 1 FROM json_each(${postTargets.remoteParts}) WHERE value = ${remoteId})`,
-    )
+    ) ??
+    // An album on Telegram is a message per file ("12,13"); comments are on the first.
+    find(between(postTargets.remoteId, `${remoteId},`, `${remoteId},:`))
   )
 }
 

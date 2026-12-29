@@ -22,7 +22,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 <tr>
 <td width="50%" valign="top">
 <h3>One inbox</h3>
-<p>Replies from X, Facebook, Instagram, Threads, YouTube, Bluesky, Mastodon and Pixelfed in one list, next to the post they answer.</p>
+<p>Replies from X, Facebook, Instagram, Threads, YouTube, Bluesky, Mastodon, Pixelfed and Telegram in one list, next to the post they answer.</p>
 <img src="docs/images/inbox.png" alt="Replies from Instagram, X, Mastodon and Bluesky in one inbox">
 </td>
 <td width="50%" valign="top">
@@ -70,7 +70,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 | Threads                          | ✓        | ✓ ¹      |           | ✓        | ✓ ¹      |          | ✓               | ✓          |            |          | ✓              |
 | Polls                            | ✓        |          | ✓ ²       | ✓        | ✓        |          |                 | ✓          |            | ✓        | ✓              |
 | Stories                          |          | ✓        | ✓         |          |          |          |                 |            |            |          |                |
-| Replies in the inbox             | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          |          |                |
+| Replies in the inbox             | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          | ✓        |                |
 | Analytics                        | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          |          |                |
 | Reposting a post later           | ✓        |          |           | ✓        |          |          | ✓               | ✓          | ✓          |          |                |
 | Follower count                   | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          | ✓        |                |
@@ -128,6 +128,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - Answer with words, and with a photo or a GIF where the channel takes one.
 - Like a comment, or delete a reply you sent by mistake: on the platform too.
 - Replies you write often are one click away.
+- On Telegram, comments come from the channel’s discussion group, once the bot is an admin there too. In a group, answers to your posts come by themselves.
 
 **Looking back**
 
