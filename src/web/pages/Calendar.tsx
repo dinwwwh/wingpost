@@ -474,8 +474,8 @@ function Dates() {
                             >
                               <span className="ev-top">
                                 <span className="ev-time">
-                                  {/* Three or more across: the hour rows say AM or PM. */}
-                                  {of > 2 ? clock(z.time).replace(/ [AP]M$/, '') : clock(z.time)}
+                                  {/* Side by side: the hour rows say AM or PM. */}
+                                  {of > 1 ? clock(z.time).replace(/ [AP]M$/, '') : clock(z.time)}
                                 </span>
                                 <span className="ev-chs">
                                   <Chips ids={x.channels} max={3} />

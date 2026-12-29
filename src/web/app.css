@@ -817,7 +817,8 @@ select.input:disabled {
 
 /* Its room is kept while the posts load, so the calendar does not move down when they come. */
 .cal-sum {
-  flex: 1 1 180px;
+  /* No wider, so the bar is one line on a tablet too (1024 px). */
+  flex: 1 1 160px;
 }
 
 /* Channel groups and "Show posts for", from the design canvas (v56). */
@@ -2559,6 +2560,21 @@ button.mday-more:hover {
 }
 .ev-narrow .ev-chs {
   display: none;
+}
+/* Never "10:4" for 10:45. */
+.ev-narrow .ev-time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* In a smaller window three have room for "10:45" only when it is small. */
+@media (max-width: 1100px) {
+  .ev-narrow {
+    padding: 4px 0 4px 2px;
+  }
+  .ev-narrow .ev-time {
+    font-size: 10px;
+    letter-spacing: -0.3px;
+  }
 }
 
 /* On a computer the inbox fits the window: a long list of conversations scrolls in its own column,
