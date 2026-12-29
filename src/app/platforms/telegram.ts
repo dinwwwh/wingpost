@@ -47,29 +47,36 @@ async function bot(
   if (res.ok) throw new Error(`${what}: the answer from Telegram could not be read`)
   if (res.status === 401)
     throw new AuthExpiredError('Telegram rejected the bot token. Paste it again from @BotFather.')
+  // A group gets a new id once it grows, or once people can join it by a link.
+  const moved = r.parameters?.migrate_to_chat_id
+  if (moved && tokenOf(ctx)?.chat) {
+    ctx.saveToken({ ...tokenOf(ctx)!, chat: String(moved) } satisfies Token)
+    if (body instanceof FormData) body.set('chat_id', String(moved))
+    return bot(ctx, method, body instanceof FormData ? body : { ...body, chat_id: moved }, what)
+  }
   const msg = String(r.description ?? res.statusText).replace(/^(Bad Request|Forbidden): /, '')
   // Removed from the channel, no longer an admin, or the channel is gone: posts can't go out until
   // that is fixed, so the channel asks for it.
   if (/chat not found/i.test(msg))
     throw new AuthExpiredError(
-      'Telegram can’t find this channel. Check its name, and that the bot is one of its admins, then Test.',
+      'Telegram can’t find it. Check the name, and that the bot is an admin of the channel, or in the group, then Test.',
     )
   if (res.status === 403 || /need administrator rights|not enough rights/i.test(msg))
     throw new AuthExpiredError(
-      `Telegram says the bot can’t post in this channel (${msg}). Add the bot to the channel as an admin with Post messages on, then Test.`,
+      `Telegram says the bot can’t post there (${msg}). Add it to the channel as an admin with Post messages on, or to the group, then Test.`,
     )
   const err = new ApiError(`${what} failed (${res.status}): ${msg}`, res.status)
   if (r.parameters?.retry_after) err.retryAfterMs = r.parameters.retry_after * 1000
   throw err
 }
 
-/** The channel this account posts to, and the others found that the bot is an admin of. */
+/** The channel or group this account posts to, and the others found that the bot can post in. */
 type Token = { chat?: string; found: { id: string; name: string }[] }
 const tokenOf = (ctx: PlatformCtx) => ctx.token as Token | undefined
 const typed = (ctx: PlatformCtx) => (ctx.keys.chat ?? '').trim()
 
 /**
- * Channels the bot is an admin of, as Telegram told it in the last day: a bot cannot list them,
+ * Channels the bot is an admin of and groups it is in, as Telegram told it in the last day: a bot cannot list them,
  * and the app does not show a private channel's id. Nothing is marked as read, so another app on
  * this bot misses nothing.
  */
@@ -77,27 +84,39 @@ async function look(ctx: PlatformCtx): Promise<Token['found']> {
   const all = new Map((tokenOf(ctx)?.found ?? []).map((x) => [x.id, x]))
   for (const u of await bot(ctx, 'getUpdates', {}, 'Telegram channels')) {
     const { chat, new_chat_member: now } = u.my_chat_member ?? {}
-    if (chat?.type !== 'channel') continue
-    if (now.status === 'administrator')
-      all.set(String(chat.id), { id: String(chat.id), name: chat.title })
+    if (!chat || chat.type === 'private') continue
+    if (mayPost(chat, now)) all.set(String(chat.id), { id: String(chat.id), name: chat.title })
     else all.delete(String(chat.id))
   }
   return [...all.values()]
 }
+
+/** Whether the bot can post there: in a channel as an admin, in a group as anyone who may write. */
+const mayPost = (chat: any, bot: any) =>
+  bot.status === 'creator' ||
+  (chat.type === 'channel'
+    ? bot.status === 'administrator' && bot.can_post_messages !== false
+    : bot.status === 'administrator' ||
+      (bot.status === 'member' && chat.permissions?.can_send_messages !== false) ||
+      (bot.status === 'restricted' && bot.can_send_messages))
 
 /** "@name", "t.me/name" or "-100123..." as the chat id the Bot API takes, or the channel found. */
 function chat(ctx: PlatformCtx): string {
   const c = (typed(ctx) || tokenOf(ctx)?.chat || '').replace(/^(https?:\/\/)?t\.me\//i, '')
   if (/^-?\d+$/.test(c)) return c
   if (/^@?\w{4,}$/.test(c)) return c.startsWith('@') ? c : `@${c}`
-  throw new SetupError('Enter the channel as @name, or its id like -1001234567890')
+  throw new SetupError('Enter the channel or group as @name, or its id like -1001234567890')
 }
 
-/** Where a message can be seen: t.me/name/1 for a public channel, t.me/c/123/1 for a private one. */
-const linkOf = (m: any) =>
-  m.chat?.username
-    ? `https://t.me/${m.chat.username}/${m.message_id}`
-    : `https://t.me/c/${String(m.chat?.id ?? '').replace(/^-100/, '')}/${m.message_id}`
+/**
+ * Where a message can be seen: t.me/name/1 for a public channel, t.me/c/123/1 for a private one. In a
+ * small private group messages have no link.
+ */
+function linkOf(m: any) {
+  if (m.chat?.username) return `https://t.me/${m.chat.username}/${m.message_id}`
+  const [, id] = /^-100(\d+)$/.exec(String(m.chat?.id)) ?? []
+  return id && `https://t.me/c/${id}/${m.message_id}`
+}
 
 /** Its words, with the address of each linked word after it: other platforms show plain text. */
 function plain(m: any): string {
@@ -327,12 +346,11 @@ async function check(ctx: PlatformCtx): Promise<Account> {
   const me = await bot(ctx, 'getMe', {}, 'Telegram sign-in')
   const c = await bot(ctx, 'getChat', { chat_id: chat(ctx) }, 'Telegram channel')
   const member = await bot(ctx, 'getChatMember', { chat_id: c.id, user_id: me.id })
-  const canPost =
-    member.status === 'creator' ||
-    (member.status === 'administrator' && member.can_post_messages !== false)
-  if (!canPost)
+  if (!mayPost(c, member))
     throw new ApiError(
-      `@${me.username} is not an admin that can post in ${c.title}. Add it under Administrators with Post messages on.`,
+      c.type === 'channel'
+        ? `@${me.username} is not an admin that can post in ${c.title}. Add it under Administrators with Post messages on.`
+        : `@${me.username} cannot write in the group ${c.title}. Add it to the group; where members may not write, make it an admin.`,
       403,
     )
   return {
@@ -352,8 +370,8 @@ export const telegram: Platform = {
   name: 'Telegram',
   short: 'T',
   limit: 4096,
-  about: 'Post to a Telegram channel through your own bot.',
-  hint: 'No review needed. Make a bot with @BotFather, add it to your channel as an admin that can post, and paste its token. The channel is then found.',
+  about: 'Post to a Telegram channel or group through your own bot.',
+  hint: 'No review needed. Make a bot with @BotFather, add it to your channel as an admin that can post, or to your group, and paste its token. The channel or group is then found.',
   fields: [
     {
       key: 'botToken',
@@ -364,7 +382,7 @@ export const telegram: Platform = {
     },
     {
       key: 'chat',
-      label: 'Channel (if it is not found)',
+      label: 'Channel or group (if it is not found)',
       placeholder: '@mychannel',
       secret: false,
       optional: true,
@@ -392,18 +410,18 @@ export const telegram: Platform = {
       copy: { label: 'Command', value: '/newbot' },
     },
     {
-      title: 'Add the bot to your channel',
-      text: 'Open the channel, then Administrators, then Add Admin, and pick your bot. Leave only Post messages on.',
+      title: 'Add the bot to your channel or group',
+      text: 'Open the channel, then Administrators, then Add Admin, and pick your bot. Leave only Post messages on. In a group, add it as a member: it posts there under its own name.',
       perms: true,
     },
     {
       title: 'Paste the token',
-      text: 'Paste the bot token, then Test: Wingpost finds the channel. It can do so for a day after you add the bot; later, enter the channel as @name. One bot can post to several channels: add each as another account.',
+      text: 'Paste the bot token, then Test: Wingpost finds the channel or group. It can do so for a day after you add the bot; later, enter it as @name. One bot can post to several: add each as another account.',
     },
   ],
   oauth: false,
   threads: false,
-  poll: { options: 10, option: 100, question: 300, rest: 1024 },
+  poll: { options: 12, option: 100, question: 300, rest: 1024 },
   covers: true,
   warning: 'covers',
   sensitive: true,
@@ -437,14 +455,14 @@ export const telegram: Platform = {
       if (was) return tokenOf(ctx)!.found
       throw e instanceof ApiError && e.status === 409
         ? new SetupError(
-            'Another app reads this bot’s messages, so its channels cannot be found. Enter the channel as @name.',
+            'Another app reads this bot’s messages, so its channels cannot be found. Enter the channel or group as @name.',
           )
         : e
     })
     const at = was ?? found[0]?.id
     if (!at)
       throw new SetupError(
-        `The bot is in no channel ${BRAND.name} can see. Add it to your channel as an admin, then test again. If you added it over a day ago, enter the channel as @name, or take the bot out and add it again.`,
+        `The bot is in no channel or group ${BRAND.name} can see. Add it to your channel as an admin, or to your group, then test again. If you added it over a day ago, enter the channel or group as @name, or take the bot out and add it again.`,
       )
     ctx.saveToken({ chat: at, found } satisfies Token)
     return check(ctx)
@@ -561,6 +579,9 @@ export const telegram: Platform = {
       // As it was last changed.
       if (made || posts.has(m.message_id)) posts.set(m.message_id, m)
     }
+    // A bot is not told what people write in a group.
+    if (!posts.size && (await bot(ctx, 'getChat', { chat_id: chat(ctx) })).type !== 'channel')
+      throw new Error('New posts can come from a Telegram channel, not from a group.')
     const albums = Map.groupBy(posts.values(), (m) => m.media_group_id ?? m.message_id)
     return (
       [...albums.values()]

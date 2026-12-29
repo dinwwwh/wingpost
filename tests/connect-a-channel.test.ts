@@ -831,7 +831,7 @@ describe('connecting a channel', () => {
       'Telegram rejected the bot token. Paste it again from @BotFather.',
     )
     expect(await tryKeys({ botToken: '42:tg-secret', chat: '@nochannel' })).toBe(
-      'Telegram can’t find this channel. Check its name, and that the bot is one of its admins, then Test.',
+      'Telegram can’t find it. Check the name, and that the bot is an admin of the channel, or in the group, then Test.',
     )
     up.state.tgAdmin = false
     expect(await tryKeys({ chat: 't.me/mychannel' })).toBe(
@@ -875,20 +875,22 @@ describe('connecting a channel', () => {
       const test = (id: string) => c.ok('channels.test', { id })
       await c.ok('channels.add', { platform: 'telegram' })
       await c.ok('channels.saveKeys', { id: 'telegram', keys: { botToken: '42:tg-secret' } })
-      // In no channel yet, only in a group and in a channel it was taken out of.
+      // In no channel yet: it was taken out of the only one, and someone wrote to it.
       own.state.tgUpdates = [
-        added(-7, 'A group', 'administrator', 'supergroup'),
+        added(42, 'Ana', 'member', 'private'),
         added(-1005678, 'Second channel'),
         added(-1005678, 'Second channel', 'left'),
         { message: { text: 'Hello bot' } },
       ]
-      expect((await test('telegram')).error).toContain('The bot is in no channel Wingpost can see.')
+      expect((await test('telegram')).error).toContain(
+        'The bot is in no channel or group Wingpost can see.',
+      )
       // Another app that reads this bot's messages gets in the way.
       own.fail['/getUpdates'] = {
         status: 409,
         body: { ok: false, description: 'Conflict: terminated by other getUpdates request' },
       }
-      expect((await test('telegram')).error).toContain('Enter the channel as @name.')
+      expect((await test('telegram')).error).toContain('Enter the channel or group as @name.')
       own.state.tgUpdates.push(added(-1001234, 'My channel'))
       expect(await test('telegram')).toMatchObject({ ok: true, account: { name: 'My channel' } })
       const p = await c.ok('posts.save', { channels: ['telegram'], text: 'Hi', action: 'now' })
@@ -920,6 +922,52 @@ describe('connecting a channel', () => {
         accountId: '-1005678',
       })
       expect([three.status, three.account.name]).toEqual(['ok', 'Second channel'])
+    } finally {
+      await fresh.stop()
+      void own.stop()
+    }
+  })
+
+  test('Telegram posts to a group the bot is a member of, also once the group got a new id', async () => {
+    const own = startUpstream()
+    const fresh = await startServer({ upstream: own.url })
+    try {
+      const c = await signIn(fresh)
+      own.state.tgUpdates = [
+        {
+          my_chat_member: {
+            chat: { id: -77, title: 'Book club', type: 'group' },
+            new_chat_member: { status: 'member' },
+          },
+        },
+      ]
+      await c.ok('channels.add', { platform: 'telegram' })
+      await c.ok('channels.saveKeys', { id: 'telegram', keys: { botToken: '42:tg-secret' } })
+      const test = () => c.ok('channels.test', { id: 'telegram' })
+      own.state.tgSilent = true
+      expect((await test()).error).toBe(
+        '@wingpost_bot cannot write in the group Book club. Add it to the group; where members may not write, make it an admin.',
+      )
+      own.state.tgSilent = false
+      expect(await test()).toMatchObject({ ok: true, account: { name: 'Book club' } })
+      const sent = () => own.find((x) => x.path.endsWith('/sendMessage')).map((x) => x.body.chat_id)
+      const post = async (text: string) => {
+        own.clear()
+        const p = await c.ok('posts.save', { channels: ['telegram'], text, action: 'now' })
+        return (await waitForPost(c, p.id, 'published')).targets[0]
+      }
+      // A message in a small private group has no link.
+      expect((await post('Chapter one')).remoteUrl).toBeNull()
+      expect(sent()).toEqual(['-77'])
+      own.state.tgMoved = true
+      expect((await post('Chapter two')).remoteUrl).toStartWith('https://t.me/c/77777/')
+      expect(sent().map(String)).toEqual(['-77', '-10077777'])
+      await post('Chapter three')
+      expect(sent()).toEqual(['-10077777'])
+      // What people write there is not for other channels.
+      await c.ok('channels.add', { platform: 'bluesky' })
+      const copy = { from: 'telegram', channels: ['bluesky'], become: 'draft', text: '{title}' }
+      expect(await c.err('feeds.add', copy)).toContain('not from a group')
     } finally {
       await fresh.stop()
       void own.stop()
@@ -2735,7 +2783,7 @@ describe('the keys you save', () => {
         'Mastodon: Server',
         'Pixelfed: Server',
         'Reminder: Where you post',
-        'Telegram: Channel (if it is not found)',
+        'Telegram: Channel or group (if it is not found)',
         'Threads: Threads App ID',
         'Webhook: Where it posts',
         'X: Client ID',
