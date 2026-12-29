@@ -65,8 +65,11 @@ export const CONFIG_FIELD: KeyField = {
 }
 const configOf = (ctx: PlatformCtx) => ctx.keys.configId?.trim()
 
+/** What a role on a Page lets someone do there: one of these to post. Older and newer Pages name them apart. */
+const POSTS = /CREATE_CONTENT$|FULL_CONTROL$|MANAGE$/
+
 /**
- * The Pages this login manages, with their tokens: every one, past Facebook's first page of 25.
+ * The Pages this login can post on, with their tokens: every one, past Facebook's first page of 25.
  * `fields`: what to read of each.
  */
 export async function pagesOf(
@@ -80,12 +83,17 @@ export async function pagesOf(
     const r = await graph(ctx, 'me/accounts', {
       token: userToken,
       params: {
-        fields,
+        fields: `${fields},tasks`,
         limit: '100',
         ...(after && { after }),
       },
     })
-    all.push(...(r.data ?? []))
+    // Someone who only looks at a Page's numbers or runs its ads has it in the list too.
+    all.push(
+      ...(r.data ?? []).filter(
+        (p: { tasks?: string[] }) => !p.tasks?.length || p.tasks.some((t) => POSTS.test(t)),
+      ),
+    )
     const next = r.paging?.next ? r.paging?.cursors?.after : undefined
     if (!next || next === after) break
     after = next
@@ -519,14 +527,14 @@ export const facebook: Platform = {
     const list = await pagesOf(ctx, userToken)
     if (!list.length)
       throw new Error(
-        'This Facebook account does not manage any Pages, or you did not grant access to one. For a Page in a business portfolio, tick its business too.',
+        'This Facebook account has no Page to post on, or you did not grant access to one. Your role on the Page must let you create content. For a Page in a business portfolio, tick its business too.',
       )
     // Keep the Page chosen before, when signing in again: never post as another one unasked.
     const was = ctx.token as Token | undefined
     const p = was?.pageId ? list.find((x: any) => x.id === was.pageId) : list[0]
     if (!p)
       throw new Error(
-        `This Facebook sign-in does not include the Page ${was!.pageName ?? was!.pageId}. Connect again and tick it.`,
+        `This Facebook sign-in does not include the Page ${was!.pageName ?? was!.pageId}. Connect again and tick it. If you did, your role there does not let you post any more.`,
       )
     ctx.saveToken({ userToken, ...onPage(p, list), granted, endsAt } satisfies Token)
     return asAccount(p)

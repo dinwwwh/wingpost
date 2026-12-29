@@ -293,6 +293,8 @@ export function startUpstream() {
     // and Pages left unticked in the sign-in dialog.
     fbMorePages: false,
     fbUnticked: [] as string[],
+    /** What the person may do on a Page, where it is not everything. */
+    fbTasks: {} as Record<string, string[]>,
     // Zernio (API key sk_test, or sk_test2 made later): its accounts, posts, uploads and comments
     zAccounts: [
       { id: 'zx1', platform: 'twitter', username: 'me_x', displayName: 'Me on X' },
@@ -1104,7 +1106,19 @@ export function startUpstream() {
           const from = Number(u.searchParams.get('after') ?? 0)
           const to = from + Math.min(Number(u.searchParams.get('limit') ?? 25), 25)
           return json({
-            data: all.slice(from, to),
+            data: all.slice(from, to).map((x) => ({
+              ...x,
+              ...(u.searchParams.get('fields')?.includes('tasks') && {
+                tasks: state.fbTasks[x.id] ?? [
+                  'ADVERTISE',
+                  'ANALYZE',
+                  'CREATE_CONTENT',
+                  'MESSAGING',
+                  'MODERATE',
+                  'MANAGE',
+                ],
+              }),
+            })),
             ...(to < all.length && {
               paging: { cursors: { after: String(to) }, next: `${u.origin}${p}?after=${to}` },
             }),
