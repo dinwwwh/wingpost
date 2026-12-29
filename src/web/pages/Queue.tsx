@@ -74,6 +74,9 @@ const FILTERS: [F, string][] = [
   ['failed', 'Failed'],
 ]
 
+/** What someone sent its preview said last, of the post as it is now. */
+const news = (p: Post) => p.remarks.findLast((r) => r.at >= +p.updatedAt)
+
 export function Queue() {
   const {
     state,
@@ -514,6 +517,11 @@ export function Queue() {
                         {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
                           <span className={`why ${willNot(p) ? 'tnote danger' : 'muted small'}`}>
                             {ownClock(p.failReason)}
+                          </span>
+                        )}
+                        {p.status !== 'published' && news(p) && (
+                          <span>
+                            {news(p)!.ok ? 'Looks good to them' : 'They ask for a change'}
                           </span>
                         )}
                         {/* An AI agent's, or another device's. */}

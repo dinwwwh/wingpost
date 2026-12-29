@@ -62,7 +62,7 @@ export function auditPost(
   // Sending it again (now, later, retry) or a failure concerns only the channels it is not out on.
   const left = p.targets.filter((t) => t.status !== 'published').map((t) => t.channelId)
   const all =
-    action === 'post.published' || /^post\.(seen|delete|takedown|share|unshare)/.test(action)
+    action === 'post.published' || /^post\.(seen|delete|takedown|share|unshare|remark)/.test(action)
   const what = `${called(inst, p)}${on(inst, all || !left.length ? p.channels : left)}`
   const verbs: Record<string, string> = {
     'post.draft': `Saved a draft: ${what}`,
@@ -81,6 +81,7 @@ export function auditPost(
     'post.retry': `Retried ${what}`,
     'post.share': `Shared the preview of ${what}`,
     'post.unshare': `Stopped sharing the preview of ${what}`,
+    'post.remark': `Someone with the link looked over ${what}`,
     'post.seen': `Marked ${what} as published`,
     'post.published': `Published ${what}`,
     'post.reword': `Changed the text of the published post ${what}`,

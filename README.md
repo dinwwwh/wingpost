@@ -102,7 +102,7 @@ Press one to read more.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On Bluesky and Mastodon, people are found as you type.
 - A picture on another page? Drag it into your post, or paste its link. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
 - Pressed Publish now too soon? You have five seconds to press Undo.
-- A link shows a post's preview to someone without access.
+- A link shows a post's preview to someone without access, and they can say what to change.
 - A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
 - Group channels, say per client, to post to them in one click and see only their posts.
 - A video can be up to 8 GB, and have a cover of your own, and subtitles from an .srt or .vtt file.
@@ -234,7 +234,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 - **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Gotify, Apprise, Discord, Slack, Mattermost or Rocket.Chat in Settings › General. There you also pick what each tells you: only what goes wrong, replies and how your week went too, or also each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
-- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/assets/` and `/api/rpc/posts/shared`, and for your calendar app, `/calendar/`.
+- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/assets/` and `/api/rpc/posts/shared` and `/api/rpc/posts/remark`, and for your calendar app, `/calendar/`.
 - **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
 
 ### The image

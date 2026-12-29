@@ -1709,7 +1709,9 @@ function Editor({
           {post &&
             canWrite &&
             post.status !== 'deleting' &&
-            (!!post.sharedAt || post.status !== 'published') && <SharePreview post={post} />}
+            (!!post.sharedAt || post.status !== 'published') && (
+              <SharePreview post={post} tz={tz} />
+            )}
         </div>
       </div>
       <div className="cm-foot">

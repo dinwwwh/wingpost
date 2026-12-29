@@ -9,8 +9,11 @@ import {
   client,
   connectAll,
   connectTelegram,
+  mcpClient,
+  phoneKeys,
   photo,
   signIn,
+  until,
   upload,
   waitForPost,
 } from './harness'
@@ -113,7 +116,9 @@ describe('sharing the preview of a post', () => {
     const { link } = await c.ok('posts.share', { id: mine.id, on: true })
     const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
     expect(seen).toMatchObject({ at: null, out: false, channels: [{ words: 'To show' }] })
-    expect(Object.keys(seen).toSorted()).toEqual(['at', 'channels', 'draft', 'out', 'post', 'tz'])
+    expect(Object.keys(seen).toSorted().join(' ')).toBe(
+      'at changedAt channels draft out post remarks tz',
+    )
     expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error|boring/)
     // The words of a story are a note to find it by.
     const story = await c.ok('posts.save', {
@@ -293,4 +298,113 @@ test('the plan can be printed or saved as a PDF, with all the words of each post
   )
   expect(await page.getByRole('searchbox').count()).toBe(0)
   await page.context().close()
+})
+
+describe('answering a shared preview', () => {
+  test('they say what to change or that it looks good; you see it in the post, on your phone and in Activity', async () => {
+    const c = await ready()
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Open on Sunday',
+      action: 'schedule',
+      scheduledAt: tomorrow(),
+    })
+    const { link } = await c.ok('posts.share', { id: p.id, on: true })
+    const guest = track(
+      await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(),
+    )
+    await guest.goto(link)
+    const ask = guest.getByRole('button', { name: 'Ask for a change' })
+    await ask.click()
+    await see(guest.getByText('Write what you would change first.'))
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/looks', keys: phone.keys })
+    await guest.getByLabel('What do you think?').fill('It is Saturday,\nnot Sunday')
+    await ask.click()
+    await see(guest.getByText('Sent. You can close this page.'))
+    const said = guest.getByRole('list', { name: 'What they said' })
+    await see(said, 'It is Saturday,')
+    expect(await guest.getByLabel('What do you think?').inputValue()).toBe('')
+    await shot(guest, 'share-answered-phone')
+    const [told] = await until(async () => {
+      const x = up.find((x) => x.path === '/looks')
+      return x.length > 0 && x
+    })
+    expect(phone.read(told.body)).toMatchObject({
+      title: 'Someone asks you to change a post',
+      body: 'It is Saturday,\nnot Sunday',
+      url: `${s.base}?post=${p.id}`,
+    })
+
+    // It is no change to the post: a composer open meanwhile still saves.
+    const saved = await c.ok('posts.save', {
+      id: p.id,
+      channels: ['x'],
+      text: 'Open on Saturday',
+      action: 'schedule',
+      scheduledAt: tomorrow(),
+      updatedAt: p.updatedAt,
+    })
+    await guest.reload()
+    await see(said, 'before the last change')
+    await guest.getByRole('button', { name: 'Looks good' }).click()
+    await see(said, 'Looks good')
+    // Changed once more, it can be looked over once more.
+    await c.ok('posts.save', { ...saved, text: 'Open on Saturday!', action: 'schedule' })
+    await anyone().ok('posts.remark', { key: keyOf(link), ok: true, text: '' })
+    await guest.context().close()
+
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(s.base + 'queue')
+    const row = page.locator('.qrow', { hasText: 'Open on Saturday' })
+    await see(row, 'Looks good to them')
+    await row.click()
+    const list = page.getByRole('list', { name: 'What they said' })
+    await see(list, 'It is Saturday,')
+    expect(await list.getByRole('listitem').count()).toBe(3)
+    await list.scrollIntoViewIfNeeded()
+    await shot(page, 'share-answers')
+    await page.close()
+    const log = (await c.ok<any[]>('audit.list', { action: 'post.remark' })).map((x) => x.summary)
+    expect(log[0]).toBe('Someone with the link looked over “Open on Saturday!” on X. Looks good')
+    expect(log[2]).toContain('“Open on Sunday” on X. “It is Saturday, not Sunday”')
+
+    // An agent reads it too, and can make the change.
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
+    const seen = await mcpClient(s.base, token)('tools/call', {
+      name: 'list_posts',
+      arguments: { status: ['scheduled'] },
+    })
+    expect(JSON.stringify(seen.body)).toContain('It is Saturday')
+    expect(saved.remarks).toHaveLength(1)
+    expect(errors).toEqual([])
+  })
+
+  test('an answer sent twice counts once, and a stopped link or a post that is out takes none', async () => {
+    const c = await ready()
+    const { id } = await c.ok('posts.save', { channels: ['x'], text: 'Soon', action: 'draft' })
+    const { link } = await c.ok('posts.share', { id, on: true })
+    const say = (text: string, ok = false) => ({ key: keyOf(link), ok, text })
+    await Promise.all([1, 2].map(() => anyone().ok('posts.remark', say('Shorter'))))
+    expect((await c.ok('posts.get', { id })).remarks).toHaveLength(1)
+    expect(await anyone().err('posts.remark', say('  '))).toContain('Write what you would change')
+    for (let i = 1; i < 30; i++) await anyone().ok('posts.remark', say(`Change ${i}`))
+    expect(await anyone().err('posts.remark', say('One more'))).toContain('all the answers')
+    expect(await anyone().err('posts.remark', { ...say('x'), key: `${id}.no` })).toContain(
+      'any more',
+    )
+    const now = await c.ok('posts.get', { id })
+    await c.ok('posts.save', {
+      id,
+      channels: ['x'],
+      text: 'Now',
+      action: 'now',
+      updatedAt: now.updatedAt,
+    })
+    await waitForPost(c, id, 'published')
+    expect(await anyone().err('posts.remark', say('Late'))).toContain('out already')
+    await c.ok('posts.share', { id, on: false })
+    expect(await anyone().err('posts.remark', say('Later'))).toContain('any more')
+  })
 })

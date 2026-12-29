@@ -424,6 +424,8 @@ const slim = (p: postList.PostDTO) => ({
     ),
     /** Out, but a platform dropped a part of it, or it waits for the person. */
     notes: notesOf(p),
+    /** What people said of it who were sent its preview. */
+    remarks: p.remarks.map(({ at, ok, text }) => ({ at: new Date(at), looks_good: ok, text })),
   }),
   updated_at: p.updatedAt,
   ...(p.status === 'deleting' && { takedown: takedownOf(p) }),
