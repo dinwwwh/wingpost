@@ -347,7 +347,6 @@ function Editor({
   }, [media, thread.length, ov])
   // A failed save's reason, shown until the post or its time is changed.
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
-  // A failed save says why where the person can see it, not below the fold.
   /** New text for a published post, by channel id, while it is being changed. */
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -642,6 +641,14 @@ function Editor({
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
   const byHand = dueC.filter((c) => c.byHand)
+  const sentTo = dueC.filter((c) => !c.byHand)
+  /** Said once it is published now. */
+  const going = [
+    sentTo.length && `Publishing now on ${names(sentTo)}`,
+    byHand.length && `Post it yourself on ${names(byHand)}`,
+  ]
+    .filter(Boolean)
+    .join('. ')
   const twin = blank(now) || !sel.length ? null : check.data?.twin
   const postTo = (ids: string[]) => {
     // A tab left out stops taking typing, also when its channel is put back.
@@ -704,7 +711,7 @@ function Editor({
         }),
       (p) => {
         if (action === 'draft') return planned ? 'Moved to drafts' : 'Draft saved'
-        if (action === 'now') return p.queuePaused ? paused : `Publishing now on ${names(dueC)}`
+        if (action === 'now') return p.queuePaused ? paused : going
         return `Scheduled for ${whenInText(p.scheduledAt!, tz)}${p.queuePaused ? `. ${paused}` : ''}`
       },
       undo

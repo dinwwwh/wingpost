@@ -61,6 +61,21 @@ describe('a place apps cannot post to', () => {
     await page.close()
   })
 
+  test('Publish now says where the post goes by itself, and where you post it', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'write', 'Now')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await page.getByLabel('Post text').fill('Fresh rolls')
+    await page.getByRole('button', { name: 'Publish now' }).click()
+    const said = 'on X, Facebook, and Bluesky. Post it yourself on TikTok and Pinterest'
+    await see(page.locator('.toast'), `Publishing now ${said}`)
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+    await see(page.locator('.toast'), 'Not published')
+    await page.close()
+    const [draft] = await c.ok('posts.list', { status: ['draft'] })
+    await c.ok('posts.remove', { id: draft.id })
+  })
+
   test('when a post is due you are told, share it from your phone, and say it is posted', async () => {
     await c.ok('push.saveHook', { url: 'https://ntfy.push.example/mine' })
     const photo = await uploadPng(c)
