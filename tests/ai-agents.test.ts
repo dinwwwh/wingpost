@@ -998,6 +998,38 @@ test('an agent is told what stops its draft from going out, so it can correct it
   await c.ok('posts.remove', { id })
 })
 
+test('an agent whose app sends lists and line breaks as text, or null for what it leaves out, is understood', async () => {
+  const writer = await agent('draft', 'Loose app')
+  const args = {
+    channels: '["x", "bluesky"]',
+    text: 'Rye is back.\\n\\nToday only:\\n- 2 loaves',
+    overrides: '{"x": "Rye!\\\\n\\\\nToday."}',
+    poll: 'null',
+    first_comment: 'true',
+    thread: null,
+    story: null,
+  }
+  for (const sent of [args, JSON.stringify(args)]) {
+    const { structuredContent: made } = await call(writer, 'create_draft', sent)
+    const p = await c.ok('posts.get', { id: made.id })
+    expect(p.text).toBe('Rye is back.\n\nToday only:\n- 2 loaves')
+    expect(p.targets.map((t: any) => [t.channelId, t.textOverride])).toEqual([
+      ['x', 'Rye!\n\nToday.'],
+      ['bluesky', null],
+    ])
+    // Words that only look like a yes stay words.
+    expect(p.firstComment).toBe('true')
+    await c.ok('posts.remove', { id: made.id })
+  }
+  const listed = await call(writer, 'list_posts', { limit: '1', q: null, from: null })
+  expect(listed.isError).toBeFalsy()
+  // A backslash and an n in a text with real lines, or on its own, was meant.
+  const text = 'End a line with \\n in Python'
+  const { structuredContent: made } = await call(writer, 'create_draft', { channels: ['x'], text })
+  expect((await c.ok('posts.get', { id: made.id })).text).toBe(text)
+  await c.ok('posts.remove', { id: made.id })
+})
+
 test('an agent asked to publish a scheduled post now does so, and the numbers it reads leave out empty days', async () => {
   const writer = await agent('write', 'Early bird')
   const planned = await call(writer, 'schedule_post', {
