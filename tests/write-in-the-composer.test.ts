@@ -1103,6 +1103,44 @@ describe('the composer', () => {
     await page.close()
   })
 
+  test('a photo dropped on or pasted into a post of a thread goes with it, and comes back with it', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Thread photos')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await page.locator('#cm-text').fill('One')
+    for (const [i, words] of ['Two', 'Three'].entries()) {
+      await page.getByRole('button', { name: 'Add to thread' }).click()
+      await page.locator(`#post-${i + 1}`).fill(words)
+    }
+    const photo = (name: string) =>
+      page.evaluateHandle(
+        ([name, bytes]) => {
+          const dt = new DataTransfer()
+          dt.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/png' }))
+          return dt
+        },
+        [name, [...PNG]] as const,
+      )
+    const [two, three] = [0, 1].map((i) => page.locator('.tpart').nth(i))
+    await two.dispatchEvent('drop', { dataTransfer: await photo('dropped.png') })
+    await see(two.locator('.mname'), 'dropped.png')
+    await three
+      .locator('textarea')
+      .evaluate(
+        (el, clipboardData) =>
+          el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true })),
+        await photo('pasted.png'),
+      )
+    await see(three.locator('.mname'), 'pasted.png')
+    await page.getByRole('button', { name: 'Remove post 2' }).click()
+    await see(two.locator('.mname'), 'pasted.png')
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+    await see(two.locator('.mname'), 'dropped.png')
+    await see(three.locator('.mname'), 'pasted.png')
+    expect(await three.locator('textarea').inputValue()).toBe('Three')
+    await page.close()
+  })
+
   test('a post too long for X becomes a thread in one click, cut between sentences', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)

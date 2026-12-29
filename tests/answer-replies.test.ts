@@ -597,6 +597,18 @@ describe('the Inbox page', () => {
     await gone(page.locator('.sug'))
     // The keyboard stays in the conversation, not at the top of the page.
     expect(await page.evaluate(() => document.activeElement?.className)).toBe('ib-pane')
+    // Or sent, and done with, in one press: the next conversation opens.
+    const more = { ...mention('6003', 'Is the vegan soup hot?'), author_id: '8' }
+    up.state.xMentions = [more, ...up.state.xMentions]
+    await c.ok('inbox.sync')
+    const soup = (await call('read_inbox', { q: 'soup' })).structuredContent.items[0]
+    await call('draft_reply', { thread_key: soup.key, last_read: soup.latest, text: 'Very!' })
+    await page.reload()
+    await page.locator('.th', { hasText: 'soup' }).click()
+    await page.locator('.sug').getByRole('button', { name: 'Send and done' }).click()
+    await see(page.locator('.toast'), 'Marked as done')
+    await gone(page.locator('.th', { hasText: 'soup' }))
+    expect(up.find((x) => JSON.stringify(x.body ?? '').includes('Very!'))).toHaveLength(1)
     await c.ok('inbox.setDone', { key: t.key, done: true })
     await page.close()
     await c.ok('posts.remove', { id: p.id })

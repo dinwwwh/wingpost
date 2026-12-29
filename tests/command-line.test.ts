@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   truncateSync,
   writeFileSync,
@@ -27,6 +28,7 @@ import {
   signIn,
   startServer,
   tmp,
+  uploadPng,
   waitFor,
 } from './harness'
 import { startS3 } from './upstream'
@@ -212,6 +214,58 @@ test('stopping a restore at its question leaves no opened copy of an encrypted b
   expect(await t.exit()).toBe(130)
   // The opened (decrypted) backup holds every key: it is removed, not left in the folder.
   expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => f.startsWith('.open-'))).toEqual([])
+})
+
+test('restore lets you pick a backup in the storage, and asks when its photos cannot be had', async () => {
+  const s3 = startS3()
+  const s = await startServer()
+  const c = await signIn(s)
+  await c.ok('backup.saveStorage', {
+    endpoint: s3.endpoint,
+    bucket: s3.bucket,
+    region: '',
+    prefix: '',
+    accessKeyId: s3.accessKeyId,
+    secretAccessKey: 's3-secret-value',
+    password: '',
+  })
+  await uploadPng(c)
+  const post = await c.ok('posts.save', { channels: [], text: 'In the backup', action: 'draft' })
+  const { name } = await c.ok<{ name: string }>('backup.now')
+  await c.ok('posts.remove', { id: post.id })
+  // A backup is named after the second it was made in.
+  await Bun.sleep(1000)
+  const newer = await c.ok<{ name: string }>('backup.now')
+  await s.stop()
+  rmSync(join(s.dataDir, 'media'), { recursive: true })
+
+  const pick = async () => {
+    s3.state.fail = 0
+    const t = pty(['restore', '--data', s.dataDir])
+    await t.see('Which backup?')
+    await t.see(newer.name)
+    t.send(KEY.down) // The newest comes first.
+    t.send(KEY.enter)
+    await t.see('Replace everything')
+    // The storage has trouble from here on.
+    s3.state.fail = 1000
+    t.send('y')
+    await t.see(/Restore without the missing ones \(\d+\)\?/)
+    return t
+  }
+  const no = await pick()
+  no.send('n')
+  await no.see('Nothing changed.')
+  expect(await no.exit()).toBe(0)
+  const yes = await pick()
+  yes.send('y')
+  await yes.see('Restored without the missing photos and videos')
+  await yes.see(`Restored ${name}`)
+  expect(await yes.exit()).toBe(0)
+  void s3.stop()
+  const again = await startServer({ dataDir: s.dataDir })
+  expect((await (await signIn(again)).ok('posts.get', { id: post.id })).text).toBe('In the backup')
+  await again.stop()
 })
 
 test('restore --yes in a terminal with an encrypted backup says to leave out --yes', async () => {
