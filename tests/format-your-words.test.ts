@@ -64,6 +64,36 @@ describe('words with formatting', () => {
     expect(post.body.record.text).toBe(plain.replace('https://', ''))
   })
 
+  test('a link whose address has brackets in it is a link too', async () => {
+    const to = 'https://en.wikipedia.org/wiki/Rye_(grain)'
+    await send({
+      channels: ['telegram', 'discord', 'x'],
+      text: `Baked with ([rye](${to})) today\n[[Read more]](${to})`,
+    })
+    const [{ text, entities, reply_markup }] = telegram()
+    expect(text).toBe('Baked with (rye) today')
+    expect(entities).toEqual([{ type: 'text_link', offset: 12, length: 3, url: to }])
+    expect(JSON.stringify(reply_markup)).toContain(to)
+    expect(discord()).toEqual([`Baked with ([rye](${to})) today`])
+    expect(up.find((x) => x.path === '/2/tweets').map((x) => x.body.text)).toEqual([
+      `Baked with (rye ${to}) today\nRead more ${to}`,
+    ])
+  })
+
+  test('bold and italics work where words have no space around them', async () => {
+    for (const [typed, shown] of [
+      ['日本語の**太字**と_斜体_です', '日本語の太字と斜体です'],
+      ['**단어**는 좋다', '단어는 좋다'],
+      ['**N**ever ***ever***', 'Never ever'],
+    ]) {
+      await send({ channels: ['telegram', 'x'], text: typed })
+      const [{ text, entities }] = telegram()
+      expect(text).toBe(shown)
+      expect(entities.some((x: any) => x.type === 'bold')).toBe(true)
+      expect(up.find((x) => x.path === '/2/tweets').map((x) => x.body.text)).toEqual([shown])
+    }
+  })
+
   test('under a photo, behind a warning, and once the words are changed', async () => {
     const c = await ready()
     const photo = await uploadPng(c, 'pier.png')
