@@ -2626,7 +2626,11 @@ export function startUpstream() {
         if (z === '/comments' && req.method === 'POST') {
           const post = state.zPosts.find((x) => x.id === body.postId)
           if (!post) return json({ error: { code: 'not_found', message: 'Not found' } }, 404)
-          return json({ id: `${body.accountId}:${post.id}:c${++seq}`, isReply: false }, 201)
+          const key = req.headers.get('idempotency-key')
+          if (key && zAnswers.has(key)) return json(zAnswers.get(key), 201)
+          const made = { id: `${body.accountId}:${post.id}:c${++seq}`, isReply: false }
+          if (key) zAnswers.set(key, made)
+          return json(made, 201)
         }
         if (z === '/comments') {
           // A comment's own replies (`allReplies` here) come in full only when asked for.

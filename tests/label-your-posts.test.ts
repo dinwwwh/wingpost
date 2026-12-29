@@ -185,6 +185,7 @@ describe('labels', () => {
     }
     const page = await open('queue?filter=published')
     await page.getByRole('searchbox').fill('sourdough')
+    await page.getByText('Change these 2', { exact: true }).click()
     const label = page.getByLabel('Label for the posts found')
     await label.fill('Bread')
     await page.getByRole('button', { name: 'Label these 2' }).click()
