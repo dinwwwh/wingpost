@@ -338,6 +338,24 @@ describe('YouTube', () => {
     await c.ok('inbox.hide', { id: messages[0].id, on: false })
     expect(up.state.edits).toContainEqual({ on: 'youtube', id: 'held1', now: 'published' })
     expect(await kim()).toMatchObject({ done: false })
+    // A busy hour: all of more than one page of comments come.
+    const busy = Array.from({ length: 130 }, (_, i) => ({
+      id: `busy${i}`,
+      snippet: {
+        ...snippet,
+        topLevelComment: {
+          id: `busy${i}`,
+          snippet: {
+            ...top.snippet,
+            publishedAt: new Date(Date.now() - i).toISOString(),
+            moderationStatus: 'published',
+          },
+        },
+      },
+    }))
+    up.state.ytThreads.unshift(...busy)
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 130, failed: [] })
+    up.state.ytThreads.splice(0, 130)
     // YouTube does not say which are held: the others still come.
     up.fail['/youtube/v3/commentThreads'] = { status: 500, body: {}, times: 1 }
     expect(await c.ok('inbox.sync')).toMatchObject({ failed: [] })
