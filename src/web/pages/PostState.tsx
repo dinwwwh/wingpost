@@ -151,6 +151,7 @@ export function PostState({
           target={t}
           name={chan(t.channelId)?.name ?? 'the other place'}
           canWrite={canWrite}
+          notified={state.notified}
         />
       ))}
       {(note || stays.length > 0) && (

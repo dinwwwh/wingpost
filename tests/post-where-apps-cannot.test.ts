@@ -128,6 +128,21 @@ describe('a place apps cannot post to', () => {
     await see(dialog.getByRole('heading', { name: 'Published post' }))
     await see(dialog.locator('.ps'), 'For you to post')
     await shot(page, 'by-hand')
+    // No time now: told once more, a day later.
+    const told = ntfy().length
+    for (const _ of [1, 2]) {
+      await box.getByRole('button', { name: 'Remind me tomorrow' }).click()
+      await see(page.locator('.toast'), 'You will be reminded at this time tomorrow')
+    }
+    const due = serverDb(s)
+      .query(
+        "SELECT run_at - updated_at AS wait FROM jobs WHERE kind = 'by-hand.again' AND status = 'pending'",
+      )
+      .all()
+    expect(due).toEqual([{ wait: 24 * 3600_000 }])
+    expect(anHourLater()).toBe(1)
+    await until(async () => ntfy().length > told)
+    expect(ntfy().at(-1)).toContain('Still to post on TikTok')
     await box.getByRole('button', { name: 'Share' }).click()
     const got = await until(() => page.evaluate(() => (window as any).shared))
     expect(got).toEqual({ files: [[photo.name, 'image/png', true]] })

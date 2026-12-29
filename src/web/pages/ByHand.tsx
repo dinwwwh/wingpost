@@ -17,11 +17,14 @@ export function ByHand({
   target,
   name,
   canWrite,
+  notified,
 }: {
   post: Post
   target: Post['targets'][number]
   name: string
   canWrite: boolean
+  /** Some device can be told again. */
+  notified: boolean
 }) {
   const [busy, one] = useOneAtATime()
   // Read on the first press only: a video may be large.
@@ -98,6 +101,22 @@ export function ByHand({
             }
           >
             I posted it
+          </button>
+        )}
+        {canWrite && notified && (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() =>
+              void one(() =>
+                act(
+                  api.posts.tomorrow({ id: post.id, channel: target.channelId }),
+                  'You will be reminded at this time tomorrow',
+                ),
+              )
+            }
+          >
+            Remind me tomorrow
           </button>
         )}
         {canWrite && (

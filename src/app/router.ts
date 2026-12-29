@@ -587,6 +587,11 @@ const appRouter = {
       .handler(({ input, context }) =>
         byHand.setLink(context.inst, context.actor, input.id, input.channel, input.url),
       ),
+    tomorrow: write
+      .input(z.object({ id: z.string(), channel: z.string() }))
+      .handler(({ input, context }) =>
+        byHand.tomorrow(context.inst, context.actor, input.id, input.channel),
+      ),
     skip: write
       .input(z.object({ id: z.string(), channel: z.string() }))
       .handler(({ input, context }) =>
