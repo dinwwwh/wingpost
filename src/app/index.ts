@@ -9,6 +9,7 @@ import { renewSignIns, tellOut, watchDisk } from './services/background'
 import { remindAgain, type Waiting } from './services/by-hand'
 import { sendEarly } from './services/early'
 import * as feeds from './services/feeds'
+import { countDaily } from './services/followers'
 import * as inbox from './services/inbox'
 import { dropLent } from './services/lend'
 import { lookAgain } from './services/look-again'
@@ -86,6 +87,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('posts.early', 5 * MINUTE, 2 * MINUTE, () => sendEarly(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))
     inst.jobs.every('week', HOUR, 6 * MINUTE, () => tellWeek(inst))
+    inst.jobs.every('followers', 6 * HOUR, 8 * MINUTE, () => countDaily(inst))
     inst.jobs.every('disk', HOUR, 3 * MINUTE, () => watchDisk(inst))
     inst.jobs.every('updates', 24 * HOUR, 10 * MINUTE, () => updates.check(inst))
     // Checks every hour; backs up once the last good backup is older than the schedule says.

@@ -118,6 +118,26 @@ describe('followers', () => {
     await page.close()
   })
 
+  test('they are counted on days nobody looks too, but on X, which charges for it', async () => {
+    const c = await ready()
+    const db = serverDb(s)
+    db.run('DELETE FROM followers')
+    up.clear()
+    db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'followers' AND status = 'pending'")
+    const counted = () =>
+      db.query('SELECT channel_id AS id FROM followers ORDER BY 1').all() as { id: string }[]
+    await until(async () => counted().length >= 7)
+    expect(counted().map((x) => x.id)).not.toContain('x')
+    expect(counted().map((x) => x.id)).not.toContain('zernio-x')
+    expect(up.find((x) => x.path === '/2/users/me')).toEqual([])
+    db.close()
+    // Counted already: looking asks only X.
+    up.clear()
+    await c.ok('analytics.report', { days: 30 })
+    expect(up.find((x) => x.path.endsWith('getChatMemberCount'))).toEqual([])
+    expect(up.find((x) => x.path === '/2/users/me')).toHaveLength(1)
+  })
+
   test('a channel that does not answer is left out, and asked again the next time', async () => {
     const c = await ready()
     await c.ok('channels.remove', { id: 'telegram' })
