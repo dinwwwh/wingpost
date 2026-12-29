@@ -311,6 +311,58 @@ describe('words with formatting', () => {
     expect(errors).toEqual([])
   })
 
+  test('text pasted from Google Docs or a web page keeps its bold, italics and links', async () => {
+    await ready()
+    const page = track(await browser.newPage())
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await login(page, 'write', 'Paste')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const words = dialog.locator('#cm-text')
+    const paste = async (html: string, text: string, key = 'ControlOrMeta+v') => {
+      await page.evaluate(
+        ([html, text]) =>
+          navigator.clipboard.write([
+            new ClipboardItem({
+              'text/html': new Blob([html], { type: 'text/html' }),
+              'text/plain': new Blob([text], { type: 'text/plain' }),
+            }),
+          ]),
+        [html, text],
+      )
+      await words.fill('')
+      await words.press(key)
+      return words.inputValue()
+    }
+    // As Google Docs writes it: all in a <b> that is not bold.
+    const doc = `<b style="font-weight:normal"><h2><span style="font-weight:400">Autumn</span></h2>
+      <p><span style="font-weight:700">Fresh bread</span><span style="font-weight:400"> at </span>
+      <a href="https://files.example/menu"><span style="font-style:italic">our bakery</span></a>.</p>
+      <ol><li><span style="font-weight:700">N</span><span>ever late</span></li></ol>
+      <ul><li><span>Closed on Monday</span></li></ul></b>`
+    const plain = 'Autumn\n\nFresh bread at our bakery.\n1. Never late\n* Closed on Monday'
+    const marked =
+      'Autumn\n\n**Fresh bread** at _[our bakery](https://files.example/menu)_.\n1. **N**ever late\n* Closed on Monday'
+    expect(await paste(doc, plain)).toBe(marked)
+    await page.keyboard.press('ControlOrMeta+z')
+    expect(await words.inputValue()).toBe('')
+    // The browser's own way to paste only the words.
+    expect(await paste(doc, plain, 'ControlOrMeta+Shift+v')).toBe(plain)
+    // What cannot be marked, or is marked already, comes as it is.
+    for (const [html, text] of [
+      ['un<i>believ</i>able <a href="mailto:a@b.example">Write us</a>', 'unbelievable Write us'],
+      ['<b>**Hi**</b> there', '**Hi** there'],
+      ['<a href="https://a.example/x">https://a.example/x</a>', 'https://a.example/x'],
+    ])
+      expect(await paste(html, text)).toBe(text)
+    // Where no channel shows it, only the words.
+    for (const name of ['Telegram', 'Discord'])
+      await dialog.getByRole('button', { name, exact: true }).click()
+    expect(await paste(doc, plain)).toBe(plain)
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
   test('lists and the activity log name a post without its marks', async () => {
     const c = await ready()
     await c.ok('posts.save', {

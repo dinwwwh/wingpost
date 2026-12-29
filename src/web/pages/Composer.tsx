@@ -45,6 +45,7 @@ import {
   whenInText,
   zoned,
 } from '../lib'
+import { withMarks } from '../paste'
 import { isPdf } from '../pdf'
 import {
   act,
@@ -854,9 +855,20 @@ function Editor({
     if (files.length) void onFiles(files, part)
     else void fromLink(link!, (r) => add(r, part))
   }
+  /** Whether the text shows bold, italics and links on any channel it goes to. */
+  const formats = !story && (tabC ? [tabC] : selC).some((c) => FORMATS.includes(c.look))
   const pasted = (e: React.ClipboardEvent, part: number) => {
     // Words copied from a spreadsheet or Word bring a picture of them too: words win.
-    if (!e.clipboardData.files.length || e.clipboardData.getData('text/plain')) return
+    const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
+    if (text) {
+      const marked = formats ? withMarks(text, e.clipboardData.getData('text/html')) : text
+      if (marked === text || readOnly) return
+      e.preventDefault()
+      // As if typed, so the browser's own undo takes it back.
+      document.execCommand('insertText', false, marked)
+      return
+    }
+    if (!e.clipboardData.files.length) return
     e.preventDefault()
     void onFiles(e.clipboardData.files, part)
   }
@@ -1127,9 +1139,7 @@ function Editor({
                   >
                     <Icon n="bookmark" /> Saved texts
                   </button>
-                  {!story && (tabC ? [tabC] : selC).some((c) => FORMATS.includes(c.look)) && (
-                    <Formats into={box} />
-                  )}
+                  {formats && <Formats into={box} />}
                   <span className="muted small ed-up">
                     <span role="status">
                       {uploading ? (
