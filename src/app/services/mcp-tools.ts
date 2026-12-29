@@ -11,6 +11,7 @@ import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
 import * as analytics from './analytics'
 import * as byHand from './by-hand'
 import * as channels from './channels'
+import { comment, commentInput } from './comment'
 import { deadLink } from './dead-link'
 import { drafted } from './drafted'
 import * as groups from './groups'
@@ -608,6 +609,7 @@ const ALL: Tool[] = [
           },
           /** The text of a post can be changed once it is out. */
           can_edit_published: c.edits,
+          can_comment_later: c.lateComment,
           edit_limit: c.editLimit?.rules,
           // An override without the link saves the person money.
           link_cost: c.linkCost,
@@ -945,6 +947,23 @@ const ALL: Tool[] = [
     }),
     run: async (inst, a, actor) => {
       const { failed } = await reword(inst, actor, a)
+      return { ...slim(postList.get(inst, a.id)), ...(failed.length && { failed }) }
+    },
+  },
+  {
+    id: 'comment_on_post',
+    desc: 'Put a comment of yours under a post that is out without a first comment, such as a link once it does well',
+    scope: 'write',
+    hints: { openWorld: true },
+    input: z.strictObject({
+      id: z.string().describe('Post id from list_posts'),
+      channels: commentInput.shape.channels.describe(
+        'The channels to comment on: those the post is out on whose can_comment_later is true in list_channels',
+      ),
+      text: commentInput.shape.text.describe('The comment'),
+    }),
+    run: async (inst, a, actor) => {
+      const { failed } = await comment(inst, actor, a)
       return { ...slim(postList.get(inst, a.id)), ...(failed.length && { failed }) }
     },
   },

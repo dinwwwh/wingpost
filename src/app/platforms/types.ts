@@ -541,6 +541,8 @@ export interface Platform {
   /** Characters per comment or reply, when lower than `limit`. */
   commentLimit?: number
   firstComment: boolean
+  /** The first comment is sent along with the post, so none can follow once that is out. */
+  commentsWithPost?: boolean
   media: Media
   /** What the photos and videos of a story may be, where stories can be posted (instead of `media`). */
   story?: Media
