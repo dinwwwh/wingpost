@@ -790,6 +790,8 @@ export interface Platform {
   replyMention?(replyRef: string): string | undefined
   /** A content warning a reply carries over (Mastodon); it counts against the limit too. */
   replyWarning?(replyRef: string): string | undefined
+  /** Whether a reply is seen only by who it names, as what it answers was (Mastodon). */
+  replyPrivate?(replyRef: string): boolean
   /**
    * Reads the votes in the poll of a post, where the platform tells them. Null: the post is gone.
    * `made` is the id its first part was reported with (Zernio's own, where `remoteId` is the network's).

@@ -93,6 +93,17 @@ test('on Facebook, a finished conversation stays finished, and opens again when 
   })
   await c.ok('inbox.sync')
   expect(await of('facebook')).toMatchObject([{ snippet: 'Great', done: false, unread: true }])
+  // One sent from here is not shown twice, even where Facebook lists it under another id.
+  await c.ok('inbox.reply', { key: t.key, text: 'See you' })
+  up.state.fbComments.push({
+    id: '555_1_d',
+    from: page,
+    message: 'See you',
+    created_time: at(0),
+    ...under,
+  })
+  await c.ok('inbox.sync')
+  expect((await words(t)).slice(-2)).toEqual(['Great', 'You: See you'])
 })
 
 test('on Threads, Bluesky and Mastodon too, and an AI agent sees that nothing is left to answer', async () => {
@@ -178,12 +189,12 @@ test('on Threads, Bluesky and Mastodon too, and an AI agent sees that nothing is
 test('answering, liking or hiding a comment its author deleted says so', async () => {
   const { threads } = await c.ok('inbox.threads', { channel: 'facebook' })
   const { key, messages } = await c.ok('inbox.thread', { key: threads[0].key })
-  const { id } = messages.at(-1)
+  const { id } = messages.findLast((m: any) => !m.mine)
   const error = { message: 'Unsupported post request', code: 100, error_subcode: 33 }
   for (const path of ['/555_1_a/comments', '/555_1_c/likes', '/555_1_c'])
     up.fail[path] = { method: 'POST', status: 400, body: { error } }
   const gone = "400 Hana's message is no longer on Facebook. It was probably deleted."
-  expect(await c.err('inbox.reply', { key, text: 'See you' })).toBe(gone)
+  expect(await c.err('inbox.reply', { key, text: 'Bye' })).toBe(gone)
   expect(await c.err('inbox.like', { id, on: true })).toBe(gone)
   expect(await c.err('inbox.hide', { id, on: true })).toBe(gone)
   for (const path of Object.keys(up.fail)) delete up.fail[path]

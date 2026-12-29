@@ -540,6 +540,7 @@ export function thread(inst: Instance, key: string) {
   const p = ch && platform(ch.platform)
   const mention = (to && p?.replyMention?.(to.replyRef!)) || null
   const warning = (to && p?.replyWarning?.(to.replyRef!)) || null
+  const isPrivate = !!to && !!p?.replyPrivate?.(to.replyRef!)
   const about = summary(key, msgs)
   const post = postIn(inst, about.channelId, about.postId)
   const can = {
@@ -548,7 +549,7 @@ export function thread(inst: Instance, key: string) {
     canDelete: !!(p?.removeReply ?? p?.remove),
     canPhoto: !!p?.replyPhoto,
   }
-  return { ...about, messages: messages(msgs), ...can, post, mention, warning, latest }
+  return { ...about, messages: messages(msgs), ...can, post, mention, warning, isPrivate, latest }
 }
 
 /** One of their messages, and its platform. */

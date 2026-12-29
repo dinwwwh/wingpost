@@ -467,7 +467,7 @@ export const mastodon: Platform = {
     for (let page = 0; page < REPLY_PAGES; page++) {
       // Quotes come from Mastodon 4.5 on; an older server passes over a type it does not know.
       const types = ['mention', 'quote'].map((t) => ['types[]', t])
-      const q = new URLSearchParams([...types, ['limit', '40']])
+      const q = new URLSearchParams([...types, ['limit', '40'], ['include_filtered', 'true']])
       if (maxId) q.set('max_id', maxId)
       const list: any[] = await api(ctx, `/api/v1/notifications?${q}`, {
         what: 'notifications',
@@ -477,6 +477,10 @@ export const mastodon: Platform = {
         const st = n.status
         // Akkoma sends likes and boosts of your own posts along.
         if (!st || !['mention', 'quote'].includes(n.type) || !n.account || n.account.id === me)
+          continue
+        // Mastodon sets private messages from strangers aside. One about a post of yours is a
+        // question to answer; the rest, and whoever else you set aside there, stay out.
+        if (n.filtered && !(st.visibility === 'direct' && st.in_reply_to_account_id === me))
           continue
         // What it answers, or quotes.
         const about = st.in_reply_to_id ?? st.quote?.quoted_status?.id ?? undefined
@@ -532,6 +536,7 @@ export const mastodon: Platform = {
     return [ref.acct, ...(ref.others ?? [])].map((a: string) => `@${a}`).join(' ')
   },
   replyWarning: (replyRef) => JSON.parse(replyRef).cw,
+  replyPrivate: (replyRef) => JSON.parse(replyRef).visibility === 'direct',
 
   replyPhoto: upload,
   async reply(ctx, replyRef, text, photo) {

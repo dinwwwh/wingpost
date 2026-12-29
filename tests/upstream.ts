@@ -1538,7 +1538,10 @@ export function startUpstream() {
             n = Number(u.searchParams.get('limit') ?? 40)
           const kinds = u.searchParams.getAll('types[]')
           const all = state.mastoNotifications.filter(
-            (x) => state.mastoKind === 'akkoma' || kinds.includes(x.type),
+            (x) =>
+              (state.mastoKind === 'akkoma' || kinds.includes(x.type)) &&
+              // Set aside there: only when asked for.
+              (!x.filtered || u.searchParams.get('include_filtered') === 'true'),
           )
           const from = max ? all.findIndex((x) => x.id === max) + 1 : 0
           return json(all.slice(from, from + n))

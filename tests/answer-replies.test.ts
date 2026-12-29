@@ -923,6 +923,58 @@ describe('the Inbox page', () => {
     }
   })
 
+  test('a private question about a post on Mastodon comes in, and the reply says it stays private', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectMastodon(c)
+      const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Fresh', action: 'now' })
+      const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      // Mastodon sets aside what strangers write to you alone, and whoever else you tell it to.
+      const aside = (name: string, visibility: string, about?: string) => ({
+        id: `n-${name}`,
+        type: 'mention',
+        filtered: true,
+        created_at: new Date().toISOString(),
+        account: { id: name, username: name, acct: name, display_name: name },
+        status: {
+          id: `s-${name}`,
+          in_reply_to_id: about,
+          in_reply_to_account_id: about && '101',
+          content: `<p>From ${name}</p>`,
+          visibility,
+        },
+      })
+      up.state.mastoNotifications = [
+        aside('Eve', 'direct', id),
+        aside('Spam', 'direct'),
+        aside('Unwanted', 'public', id),
+      ]
+      expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Desk'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.getByRole('link', { name: /^Inbox/ }).click()
+      await page.locator('.th', { hasText: 'From Eve' }).click()
+      await see(page.locator('.replybar'), /^Replies privately as /)
+      await shot(page, 'private-reply')
+      await page.locator('#reply-in').fill('Just for you')
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await see(page.locator('body'), 'Just for you')
+      await until(
+        async () =>
+          up.find((x) => x.path === '/api/v1/statuses' && x.body?.in_reply_to_id === 's-Eve')[0]
+            ?.body.visibility === 'direct',
+      )
+    } finally {
+      up.state.mastoNotifications = []
+      await page.close()
+      await fresh.stop()
+    }
+  })
+
   test('with long lists, what you open is in view: a conversation with its reply box, a file with its details', async () => {
     const fresh = await startServer({ upstream: up.url })
     try {
