@@ -350,8 +350,8 @@ function Editor({
   }, [media, thread.length, ov])
   // A failed save's reason, shown until the post or its time is changed.
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
-  /** New text for a published post, by channel id, while it is being changed. */
   const [commenting, setCommenting] = React.useState(false)
+  /** New text for a published post, by channel id, while it is being changed. */
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
   const undo = useUndo()

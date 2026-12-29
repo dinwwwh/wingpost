@@ -40,12 +40,15 @@ const hoursLeft = (id: string) => {
     .all(id)
   return job ? Math.round((job.run_at - Date.now()) / 3600_000) : null
 }
-/** Its days have passed. */
-const later = (id: string) => {
+/** So many days have passed. */
+const later = (id: string, days: number) => {
   using db = serverDb(s)
-  db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.remove' AND payload LIKE '%' || ? || '%'", [
-    id,
-  ])
+  const at = (column: string) => `${column} = ${column} - ${days * 24 * 3600_000}`
+  db.run(`UPDATE post_targets SET ${at('published_at')} WHERE post_id = ?`, [id])
+  db.run(
+    `UPDATE jobs SET ${at('run_at')} WHERE kind = 'post.remove' AND payload LIKE '%' || ? || '%'`,
+    [id],
+  )
 }
 const listed = async (id: string) =>
   (await c.ok<any[]>('posts.list', {})).some((p: any) => p.id === id)
@@ -61,7 +64,7 @@ describe('a post deleted later', () => {
     const stays = await send({ channels: ['x'], text: 'Open all year' })
     expect(hoursLeft(p.id)).toBe(168)
     expect(hoursLeft(stays.id)).toBeNull()
-    later(p.id)
+    later(p.id, 7)
     await until(async () => !(await listed(p.id)))
     expect(await listed(stays.id)).toBe(true)
     const id = (ch: string) => p.targets.find((t: any) => t.channelId === ch).remoteId
@@ -87,7 +90,7 @@ describe('a post deleted later', () => {
     await shot(page, 'delete-later-out')
     await dialog.getByRole('button', { name: 'Keep it' }).click()
     await see(page.locator('.toast'), 'The post stays')
-    later(p.id)
+    later(p.id, 1)
     await Bun.sleep(1500)
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('published')
     expect(await log('Back by demand')).toContain('Kept “Back by demand”: it is not deleted later')
@@ -102,7 +105,7 @@ describe('a post deleted later', () => {
       media: [{ id: image.id }],
       removeAfter: 24,
     })
-    later(p.id)
+    later(p.id, 1)
     await until(async () => (await log('Could not take down the post “Tickets”')).length === 1)
     const { status, targets } = await c.ok('posts.get', { id: p.id })
     expect(status).toBe('deleting')
@@ -121,22 +124,38 @@ describe('a post deleted later', () => {
     })
     const next = () =>
       c.ok('posts.list', {}).then((l: any) => l.filter((x: any) => x.text === 'Menu of the day'))
-    later(p.id)
+    later(p.id, 1)
     await until(async () => (await next()).length === 1)
     expect(await next()).toMatchObject([{ status: 'scheduled', repeat: 'day', removeAfter: 24 }])
 
     // Failed on one channel, it is deleted all the same, and still repeats.
-    up.fail['com.atproto.repo.createRecord'] = {
-      method: 'POST',
-      status: 400,
-      body: { error: 'InvalidRequest', message: 'Not now' },
-      times: 1,
-    }
+    const create = 'com.atproto.repo.createRecord'
+    const no = { method: 'POST', status: 400, body: { error: 'InvalidRequest', message: 'No' } }
+    up.fail[create] = { ...no, times: 1 }
     const half = await send(
       { channels: ['x', 'bluesky'], text: 'Soup', repeat: 'week', removeAfter: 24 },
       'failed',
     )
-    later(half.id)
+    // Given two more days, and tried again in a week: it waits for that.
+    const change = {
+      id: half.id,
+      channels: ['x', 'bluesky'],
+      text: 'Soup',
+      removeAfter: 72,
+      action: 'schedule',
+    }
+    const week = Date.now() + 7 * 24 * 3600_000
+    await c.ok('posts.save', { ...change, scheduledAt: new Date(week) })
+    later(half.id, 1)
+    await until(async () => hoursLeft(half.id) === 48)
+    later(half.id, 2)
+    await until(async () => hoursLeft(half.id) === 1)
+    expect(await listed(half.id)).toBe(true)
+    // Failed there again.
+    up.fail[create] = { ...no, times: 1 }
+    await c.ok('posts.save', { ...change, action: 'now' })
+    await waitForPost(c, half.id, 'failed')
+    later(half.id, 1)
     await until(async () => !(await listed(half.id)))
     const posts = await c.ok('posts.list', {})
     expect(posts.filter((x: any) => x.text === 'Soup')).toMatchObject([

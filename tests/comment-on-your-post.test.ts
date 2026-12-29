@@ -42,8 +42,9 @@ const publish = async (post: object) => {
   up.clear()
   return p
 }
-/** The calls that make something, without their looks around. */
-const made = () => up.find((x) => x.method !== 'GET').map((x) => x.path)
+/** The calls that make something on a host. The app looks at the other channels meanwhile. */
+const made = (host: string) =>
+  up.find((x) => x.method !== 'GET' && x.host === host).map((x) => x.path)
 
 describe('a comment under a post that is out', () => {
   const everywhere = ['x', 'facebook', 'instagram', 'threads', 'linkedin', 'bluesky', 'mastodon']
@@ -100,7 +101,7 @@ describe('a comment under a post that is out', () => {
       media: [{ id: video.id }],
     })
     await c.ok('posts.comment', { id: p.id, channels: ['youtube'], text: 'The recipe' })
-    expect(made()).toEqual(['/youtube/v3/commentThreads'])
+    expect(made('www.googleapis.com')).toEqual(['/youtube/v3/commentThreads'])
   })
 
   test('failed on one channel, it is sent there again and nowhere else', async () => {
@@ -168,7 +169,7 @@ describe('a comment under a post that is out', () => {
     const helper = await signIn(s, 'draft', 'Helper')
     const args = { id: p.id, channels: ['bluesky'], text: 'Hi' }
     expect(await helper.err('posts.comment', args)).toStartWith('403')
-    expect(made()).toEqual([])
+    expect(made('pds.example')).toEqual([])
   })
 
   test('an AI app can add it too', async () => {
@@ -180,6 +181,6 @@ describe('a comment under a post that is out', () => {
     expect(JSON.parse(r.body.result.content[0].text)).toMatchObject({
       first_comment: 'Thank you all',
     })
-    expect(made()).toEqual(['/api/v1/statuses'])
+    expect(made('social.example')).toEqual(['/api/v1/statuses'])
   })
 })
