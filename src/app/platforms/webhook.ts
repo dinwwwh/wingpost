@@ -43,7 +43,7 @@ export const webhook: Platform = {
     },
     {
       title: 'Use what it gets',
-      text: `Publish a post with a photo to this channel first: it goes nowhere yet, and your flow then knows the fields to pick from. Add where it posts, and turn the flow on. Each post comes as JSON like this. A first comment comes as "comment". The links to the files work for some hours, from anywhere that can open ${baseUrl}.`,
+      text: `While your flow posts nowhere yet, publish a post with a photo to this channel: the flow then knows the fields to pick from. Add where it posts, and turn it on. Each post comes as JSON like this. A first comment comes as "comment". The links to the files work for some hours, from anywhere that can open ${baseUrl}.`,
       copy: {
         label: 'Example',
         value: JSON.stringify({

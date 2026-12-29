@@ -81,10 +81,10 @@ export function ChannelsPanel() {
     setSel(id)
   }
   // The account's name where the title already has its handle: "X (@handle)".
-  const subtitle = ({ name, account: a, byHand, platformName }: Channel) =>
+  const subtitle = ({ name, account: a, byHand, look, platformName }: Channel) =>
     byHand && a
       ? 'You post there'
-      : a?.name === name
+      : a && look === 'webhook'
         ? platformName
         : ((a?.handle && !name.includes(a.handle) ? a.handle : a?.name || a?.handle) ??
           'Not connected')
