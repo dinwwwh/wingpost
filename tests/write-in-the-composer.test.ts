@@ -455,6 +455,27 @@ describe('the composer', () => {
     expect((await c.ok('posts.get', { id: d.id })).thread).toEqual(['Part two'])
     await page.getByRole('link', { name: 'Queue' }).first().click()
     await see(page.locator('.qr-text'), /^Launch day on/)
+    // Once out, it opens with the words that were sent, not with those no channel got.
+    const own = async (overrides: Record<string, string>) => {
+      const { id } = await c.ok('posts.save', {
+        channels: Object.keys(overrides),
+        text: 'Never sent',
+        overrides,
+        action: 'now',
+      })
+      await waitForPost(c, id, 'published')
+      await page.goto(`${s.base}?post=${id}`)
+      await see(dialog, 'Published post')
+    }
+    await own({ x: 'Out on X', bluesky: 'Out on Bluesky' })
+    const words = dialog.getByLabel('Post text')
+    expect(await words.inputValue()).toBe('Out on X')
+    expect(await dialog.locator('.ctab').allInnerTexts()).toHaveLength(2)
+    await dialog.locator('.ctab').last().click()
+    expect(await words.inputValue()).toBe('Out on Bluesky')
+    await own({ x: 'Out on X alone' })
+    expect(await words.inputValue()).toBe('Out on X alone')
+    expect(await dialog.locator('.ctab').count()).toBe(0)
     await page.close()
     await c.ok('channels.remove', { id: 'telegram' }) // later tests list the channels
   })
