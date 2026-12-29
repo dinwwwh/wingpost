@@ -1153,7 +1153,7 @@ describe('phone notifications', () => {
       return x.length > 0 && x
     })
     expect(sent).toHaveLength(1)
-    expect(sent[0].headers.topic).toStartWith('fail-')
+    expect(sent[0].headers.urgency).toBe('high')
   })
 
   test('a failed post on the phone names each channel that failed, and never shows half an emoji', async () => {

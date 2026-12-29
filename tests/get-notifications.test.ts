@@ -444,6 +444,8 @@ describe('notifications on your devices', () => {
     })
     const notice = phone.read(due.body)
     expect(notice).toMatchObject({ title: 'Time to post on TikTok', badge: 1 })
+    // Now, not once the phone wakes by itself.
+    expect(due.headers.urgency).toBe('high')
 
     const ctx = await browser.newContext()
     await ctx.addInitScript((tag) => {
@@ -468,6 +470,32 @@ describe('notifications on your devices', () => {
     await until(async () => (await now()).join() === '0,post-1')
     await ctx.close()
     await c.ok('channels.remove', { id: channel })
+  })
+
+  test('a phone that was offline hears of every place where a post waits for you', async () => {
+    const c = await signIn(s, 'full', 'API')
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/away', keys: phone.keys })
+    const places: string[] = []
+    for (const name of ['TikTok', 'Pinterest']) {
+      const { id } = await c.ok('channels.add', { platform: 'reminder' })
+      await c.ok('channels.saveKeys', { id, keys: { name } })
+      await c.ok('channels.test', { id })
+      places.push(id)
+    }
+    await c.ok('posts.save', { channels: places, text: 'Jump', action: 'now' })
+    const sent = await until(async () => {
+      const x = up.find((x) => x.path === '/away')
+      return x.length > 1 && x
+    })
+    // The push service keeps the newest of each topic.
+    const kept = new Map(sent.map((x) => [x.headers.topic, phone.read(x.body).title]))
+    expect(new Set(kept.values())).toEqual(
+      new Set(['Time to post on TikTok', 'Time to post on Pinterest']),
+    )
+    expect([...kept.keys()].every((t) => /^[\w-]{1,32}$/.test(t))).toBe(true)
+    for (const id of places) await c.ok('channels.remove', { id })
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/away' })
   })
 
   test('a device subscribed for an old server key (before a restore) is subscribed again, and a test that reaches nothing says so', async () => {

@@ -180,6 +180,15 @@ const declared = (inst: Instance, { title, body, url, tag, badge }: PushMessage)
   app_badge: badge,
 })
 
+/**
+ * While a device is offline, only the newest of a topic is kept for it. A topic has 32 characters
+ * at most: a longer tag cut short could be another one's too.
+ */
+const topicOf = (tag: string) =>
+  /^[\w-]{1,32}$/.test(tag)
+    ? tag
+    : new Bun.CryptoHasher('sha256').update(tag).digest('base64url').slice(0, 32)
+
 /** Sends to one device. `later`: its push service could not be reached or is busy. */
 async function send(
   inst: Instance,
@@ -195,9 +204,10 @@ async function send(
         'content-encoding': 'aes128gcm',
         'content-type': 'application/octet-stream',
         'ttl': '86400',
-        'urgency': 'normal',
+        // A sleeping phone gets the others late, to save its battery.
+        'urgency': msg.about ? 'normal' : 'high',
         'authorization': `vapid t=${vapidJwt(inst, u.origin)}, k=${publicKey(inst)}`,
-        ...(msg.tag ? { topic: msg.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) } : {}),
+        ...(msg.tag && { topic: topicOf(msg.tag) }),
       },
       body: encryptPayload(
         s.p256dh,
