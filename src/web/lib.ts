@@ -7,7 +7,7 @@ import { QueryCache, QueryClient } from '@tanstack/react-query'
 import { HEARS, type Hears } from '../app/hears'
 import { withoutMarkdown } from '../app/markdown'
 import { WILL_NOT } from '../app/platforms/types'
-import { unquoted } from '../app/quotes'
+import { ownWords, says } from '../app/quotes'
 import type { AppRouter } from '../app/router'
 import {
   addDays,
@@ -543,11 +543,9 @@ export const postsByDay = <P extends Post>(ps: P[], tz: string) =>
     ps.map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
     (p) => (p.status === 'draft' && !p.scheduledAt ? '' : p.at.date),
   )
-/** What a post says, for a card or a row: its text, else the first channel's own version. */
+/** What a post says, for a card or a row. */
 export const postText = (p: Post) => {
-  const text = withoutMarkdown(
-    unquoted(p.text || Object.values(p.overrides).find(Boolean) || p.thread[0] || ''),
-  )
+  const text = withoutMarkdown(says(p.text, ownWords(p), p.thread))
   return p.story ? `Story${text ? `: ${text}` : ''}` : text || '(no text)'
 }
 /** What this device's own clock says then ("4:00 AM"), when that is another time: someone away. */
