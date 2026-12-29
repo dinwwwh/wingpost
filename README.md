@@ -146,7 +146,7 @@ Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: t
 - YouTube, Mastodon, Pixelfed and LinkedIn: who can see it, such as only your followers.
 - Mastodon, Pixelfed, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, Threads, Telegram and Discord: photos and videos marked as sensitive.
-- Telegram and Discord: bold, italics, and links behind words.
+- Telegram and Discord: bold, italics, links behind words, and buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
 - Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Bluesky, LinkedIn and Facebook: links without a preview.

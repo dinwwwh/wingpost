@@ -1,4 +1,4 @@
-import { withoutMarkdown } from '../markdown'
+import { type Button, buttonsOf, withoutMarkdown } from '../markdown'
 import { cut, discordText, titleOf } from './count'
 import {
   ApiError,
@@ -43,6 +43,7 @@ async function call(
 ): Promise<any> {
   const u = hook(ctx)
   if (body) u.searchParams.set('wait', 'true') // answer with the message, so we know its id
+  if (body) u.searchParams.set('with_components', 'true') // its buttons
   if (thread) u.searchParams.set('thread_id', thread)
   for (let n = 0; ; n++) {
     const res = await ctx.fetch(u, { method: body ? 'POST' : 'GET', body })
@@ -90,6 +91,7 @@ async function onMessage(
   u.pathname = `${u.pathname.replace(/\/$/, '')}/messages/${id}`
   // In a forum channel each message is in the post's own thread, whose id is its first message's.
   if ((ctx.token as Token | undefined)?.forum) u.searchParams.set('thread_id', first)
+  if (json) u.searchParams.set('with_components', 'true')
   const res = await ctx.fetch(u, {
     method,
     ...(json && {
@@ -118,6 +120,13 @@ const SUPPRESS_EMBEDS = 1 << 2
 const pings = (all?: boolean) => ({
   parse: ['users', 'roles', ...(all ? ['everyone'] : [])],
 })
+
+/** Its buttons, a row each: links are all that a webhook's buttons can be. */
+const under = (buttons: Button[]) =>
+  buttons.map(({ words, to }) => ({
+    type: 1,
+    components: [{ type: 2, style: 5, label: words, url: to }],
+  }))
 
 /** What a message says. With a warning: its words, then the text covered until someone clicks it. */
 const wordsOf = (text: string, warning?: string) =>
@@ -215,12 +224,15 @@ export const discord: Platform = {
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue
       const media = pickMedia(part.media, this.media)
+      // Under a warning they would show what it covers.
+      const { text, buttons } = buttonsOf(part.text, !part.warning && !part.poll, !media.length)
       const form = (title?: string) => {
         const fd = new FormData()
         fd.set(
           'payload_json',
           JSON.stringify({
-            content: wordsOf(part.poll ? part.poll.rest : part.text, part.warning),
+            content: wordsOf(part.poll ? part.poll.rest : text, part.warning),
+            components: buttons.length ? under(buttons) : undefined,
             poll: part.poll && {
               question: { text: part.poll.question },
               answers: part.poll.options.map((text) => ({ poll_media: { text } })),
@@ -276,7 +288,12 @@ export const discord: Platform = {
   },
 
   async edit(ctx, { ids: [id], text, warning }) {
-    const json = { content: wordsOf(text, warning), allowed_mentions: pings() }
+    const said = buttonsOf(text, !warning)
+    const json = {
+      content: wordsOf(said.text, warning),
+      components: under(said.buttons),
+      allowed_mentions: pings(),
+    }
     if (!(await onMessage(ctx, 'Discord edit', 'PATCH', id, id, json)))
       throw new ApiError('The message is gone', 404)
   },

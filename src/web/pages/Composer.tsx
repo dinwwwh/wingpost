@@ -1233,7 +1233,7 @@ function Editor({
             {!readOnly && plainOn.length > 0 && !story && allWords.some(hasMarkdown) && (
               <p className="fhelp" role="status">
                 {formatOn.length > 0 &&
-                  `Bold, italics and links in words show on ${names(formatOn)}. `}
+                  `Bold, italics, buttons and links in words show on ${names(formatOn)}. `}
                 {names(plainOn)} get{plainOn.length > 1 ? '' : 's'} the words without the marks.
               </p>
             )}

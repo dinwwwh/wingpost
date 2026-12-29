@@ -3869,6 +3869,25 @@ input[type='search'],
   min-height: 34px;
 }
 
+/* A button under a message on Telegram and Discord. */
+.pv-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 92%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--panel2);
+  box-shadow: var(--shadow-sm);
+  font-size: 13.5px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.pv-p-discord .pv-btn {
+  align-self: flex-start;
+  margin-top: 4px;
+}
 /* Bold, italic and a link in words, for Telegram and Discord. */
 .ed-formats {
   display: inline-flex;

@@ -60,7 +60,7 @@ const postInput = z.strictObject({
       'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
-    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram and Discord; every other channel gets the words without the marks, and the link after them. On YouTube its first line is the title, and the rest the description. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its video on YouTube); it may still be scheduled, for before this one',
+    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram and Discord; every other channel gets the words without the marks, and the link after them. A last line [[words]](link) is a button there. On YouTube its first line is the title, and the rest the description. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its video on YouTube); it may still be scheduled, for before this one',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())
