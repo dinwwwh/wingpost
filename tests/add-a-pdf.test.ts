@@ -42,6 +42,12 @@ const deck = file(
   ]),
 )
 
+/** An empty page behind the password "secret". */
+const LOCKED = Buffer.from(
+  'JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovUHJvZHVjZXIgPGFiNjNkODIxMTE+Cj4+CmVuZG9iagoyIDAgb2JqCjw8Ci9UeXBlIC9QYWdlcwovQ291bnQgMQovS2lkcyBbIDQgMCBSIF0KPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL0NhdGFsb2cKL1BhZ2VzIDIgMCBSCj4+CmVuZG9iago0IDAgb2JqCjw8Ci9UeXBlIC9QYWdlCi9SZXNvdXJjZXMgPDwKPj4KL01lZGlhQm94IFsgMC4wIDAuMCAyMDAgMjAwIF0KL1BhcmVudCAyIDAgUgo+PgplbmRvYmoKNSAwIG9iago8PAovViAyCi9SIDMKL0xlbmd0aCAxMjgKL1AgNDI5NDk2NzI5MgovRmlsdGVyIC9TdGFuZGFyZAovTyA8MGU1MjI5MjVhM2U0ZTg3NGMzY2ZhY2JlZjUxMWE3M2FjNGVjMmJkODY1ZGNkM2Q0NjI3NjE0OTE3YWJmZDdlND4KL1UgPDk1N2M0M2M2NTcyYmU3ZjM2ZTE2YWVmMzJiYTBlZGI4MjhiZjRlNWU0ZTc1OGE0MTY0MDA0ZTU2ZmZmYTAxMDg+Cj4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKMDAwMDAwMDA1OSAwMDAwMCBuIAowMDAwMDAwMTE4IDAwMDAwIG4gCjAwMDAwMDAxNjcgMDAwMDAgbiAKMDAwMDAwMDI2MSAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDYKL1Jvb3QgMyAwIFIKL0luZm8gMSAwIFIKL0lEIFsgPDM1Mzk2MzMyMzA2MjYyNjE2NTYzMzgzMjY1MzE2MjM1NjMzNjMzNjM2MTYyNjU2NjM1NjE2NjYxNjU2NjMxMzE+IDwzNTM5NjMzMjMwNjI2MjYxNjU2MzM4MzI2NTMxNjIzNTYzMzYzMzYzNjE2MjY1NjYzNTYxNjY2MTY1NjYzMTMxPiBdCi9FbmNyeXB0IDUgMCBSCj4+CnN0YXJ0eHJlZgo0NzYKJSVFT0YK',
+  'base64',
+)
+
 describe('adding a PDF', () => {
   test('its pages become photos in order, and a carousel on LinkedIn', async () => {
     const c = await signIn(s, 'full', 'Laptop')
@@ -94,6 +100,18 @@ describe('adding a PDF', () => {
     await see(page.getByText('one 1.jpg').first())
     const { items } = await c.ok('media.list', {})
     expect(items.filter((m: any) => /^(broken|one)/.test(m.name))).toHaveLength(1)
+    // Nor one that cannot be opened, or a whole book.
+    const pages = Array.from({ length: 101 }, () => [20, 20, '0 0 0', ''] as const)
+    for (const [name, bytes, why] of [
+      ['locked.pdf', LOCKED, 'is locked with a password.'],
+      ['book.pdf', pdf(pages.map((x) => [...x])), 'has more than 100 pages.'],
+    ] as const) {
+      await page
+        .locator('input[type=file]')
+        .first()
+        .setInputFiles([file(name, bytes)])
+      await see(page.locator('.toast', { hasText: name }), why)
+    }
     await page.close()
   })
 

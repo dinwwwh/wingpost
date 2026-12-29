@@ -910,6 +910,21 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     }
   })
 
+  test('a post a channel would not take down is done with once you deleted it there', async () => {
+    const p = await api.ok('posts.save', { channels: ['x'], text: 'By hand', action: 'now' })
+    await waitForPost(api, p.id, 'published')
+    up10.fail['api.x.com/2/tweets/'] = { status: 403, body: {}, method: 'DELETE' }
+    await api.ok('posts.remove', { id: p.id })
+    const { page, dialog } = await open('By hand', `?post=${p.id}`)
+    await see(dialog.getByRole('status'), 'X: Failed')
+    await dialog.getByRole('button', { name: 'I deleted it there' }).click()
+    await see(page.locator('.toast'), 'Post deleted')
+    await gone(dialog)
+    await waitForGone(p.id)
+    delete up10.fail['api.x.com/2/tweets/']
+    await page.close()
+  })
+
   test('a post that may be out on one channel says which, and what stays as it is', async () => {
     up10.fail['repo.createRecord'] = { status: 502, body: {}, done: true }
     up10.fail['repo.getRecord'] = { status: 503, body: {}, times: 1000 }
