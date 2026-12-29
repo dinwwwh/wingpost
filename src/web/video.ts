@@ -125,10 +125,10 @@ export async function copyOf(
   }
 }
 
-export const isMkv = (f: File) => f.type === 'video/x-matroska' || /\.mkv$/i.test(f.name)
+export const isRecording = (f: File) => f.type === 'video/x-matroska' || /\.(mkv|ts)$/i.test(f.name)
 
-/** An MKV, as OBS records, as MP4. What is H.264 and AAC in it stays as it is, so that takes a moment. */
-export async function mkvAsMp4(f: File, signal: AbortSignal): Promise<Blob> {
+/** An MKV or a TS, as OBS records, as MP4. What is H.264 and AAC in it stays as it is, so that takes a moment. */
+export async function recordingAsMp4(f: File, signal: AbortSignal): Promise<Blob> {
   const say = 'Save it as MP4 first (in OBS: File › Remux Recordings).'
   if (f.size > MOST) throw new Error(`${f.name} is too large to turn into an MP4 here. ${say}`)
   const mb = await mediabunny()
