@@ -76,6 +76,24 @@ describe('words with formatting', () => {
     expect(post.body.record.text).toBe(plain.replace('https://', ''))
   })
 
+  test('marks can be inside one another, and a list with stars shows dashes', async () => {
+    await send({
+      channels: ['telegram', 'discord'],
+      text: '**Open _late_ at [the pier](https://files.example/a) again**\n*Free* bread\n* Soup\n* Rye',
+    })
+    const [{ text, entities }] = telegram()
+    expect(text).toBe('Open late at the pier again\nFree bread\n- Soup\n- Rye')
+    expect(entities).toEqual([
+      { type: 'bold', offset: 0, length: 27 },
+      { type: 'italic', offset: 5, length: 4 },
+      { type: 'text_link', offset: 13, length: 8, url: 'https://files.example/a' },
+      { type: 'italic', offset: 28, length: 4 },
+    ])
+    expect(discord()).toEqual([
+      '**Open *late* at [the pier](https://files.example/a) again**\n*Free* bread\n\\- Soup\n\\- Rye',
+    ])
+  })
+
   test('a link whose address has brackets in it is a link too', async () => {
     const to = 'https://en.wikipedia.org/wiki/Rye_(grain)'
     await send({
@@ -196,6 +214,20 @@ describe('words with formatting', () => {
     const [edit] = up.find((x) => x.host === 'discord.com' && x.method === 'PATCH')
     expect(edit.query.with_components).toBe('true')
     expect(edit.body).toMatchObject({ content: 'Sold out.', components: [] })
+  })
+
+  test('a sixth button, or one with a very long address, is a link in the words', async () => {
+    const long = `https://shop.example/${'a'.repeat(490)}`
+    const one = (n: number) => `[[Size ${n}]](https://shop.example/${n})`
+    await send({
+      channels: ['telegram'],
+      text: ['Pick', `[[Long]](${long})`, ...[1, 2, 3, 4, 5, 6].map(one)].join('\n'),
+    })
+    const [{ text, reply_markup }] = telegram()
+    expect(text).toBe('Pick\nLong\nSize 6')
+    expect(reply_markup.inline_keyboard.flat().map((b: any) => b.text)).toEqual(
+      [1, 2, 3, 4, 5].map((n) => `Size ${n}`),
+    )
   })
 
   test('where a message can have no button, it is a link in the words', async () => {
@@ -370,6 +402,9 @@ describe('words with formatting', () => {
     expect(await words.inputValue()).toBe('')
     // The browser's own way to paste only the words.
     expect(await paste(doc, plain, 'ControlOrMeta+Shift+v')).toBe(plain)
+    // Of a link that is bold in part, only the link stays.
+    const half = '<a href="https://a.example/x"><b>Rye</b><i> bread</i></a> today'
+    expect(await paste(half, 'Rye bread today')).toBe('[Rye bread](https://a.example/x) today')
     // What cannot be marked, or is marked already, comes as it is.
     for (const [html, text] of [
       ['un<i>believ</i>able <a href="mailto:a@b.example">Write us</a>', 'unbelievable Write us'],
