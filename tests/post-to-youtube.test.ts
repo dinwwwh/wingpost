@@ -119,10 +119,13 @@ describe('YouTube', () => {
   test('a long first line is cut for the title and kept in the description; with no words the file’s name is the title', async () => {
     const line = `${'word '.repeat(25)}end`
     await publish({ text: line, media: [{ id: await film() }] })
-    const { title, description } = up.state.ytVideos[0].snippet
+    const { snippet, paidProductPlacementDetails: paid } = up.state.ytVideos[0]
+    const { title, description } = snippet
     expect(title).toMatch(/^(word )+word…$/)
     expect(title.length).toBeLessThanOrEqual(100)
     expect(description).toBe(line)
+    // Not a paid partnership: YouTube is told that too.
+    expect(paid).toEqual({ hasPaidProductPlacement: false })
     await publish({ text: '', media: [{ id: await film('First loaf.mp4') }] })
     expect(up.state.ytVideos[0].snippet.title).toBe('First loaf')
   })
