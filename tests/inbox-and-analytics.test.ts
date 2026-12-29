@@ -4870,7 +4870,9 @@ describe('comments on older posts', () => {
     const last = { from: { id: '82', name: 'Ola' }, message: 'Still on sale?', created_time: at() }
     up.state.fbOlder['555_old59'].push({ id: '555_old59_2', ...last })
     up.state.igComments.ig59.unshift({ ...said('ig59d', at()), username: 'ivy' })
-    up.state.thReplies.th59.push({ ...said('th59d', at()), username: 'tom' })
+    // Written well before its turn comes.
+    const earlier = new Date(Date.now() - 30 * 60_000).toISOString()
+    up.state.thReplies.th59.push({ ...said('th59d', earlier), username: 'tom' })
     up.state.zComments.z59 = [zSaid('z59d', 'Zoe', at())]
     up.clear()
     const authors = async () =>
@@ -4884,5 +4886,21 @@ describe('comments on older posts', () => {
     // Threads does not tell which one: they take turns, 10 at each check.
     for (let n = 0; n < 5; n++) await c.ok('inbox.sync')
     expect(await authors()).toEqual(['Ola', 'Zoe', 'ivy', 'tom'])
+
+    // Facebook would not count for a while: what was written then is read once it does.
+    const db = serverDb(s)
+    const { value } = db
+      .query<any, []>("SELECT value FROM settings WHERE key = 'memo:facebook'")
+      .get()
+    const memo = JSON.parse(value)
+    memo.at -= 3600_000
+    db.run("UPDATE settings SET value = ? WHERE key = 'memo:facebook'", [JSON.stringify(memo)])
+    db.close()
+    const uma = { from: { id: '83', name: 'Uma' }, message: 'Hello?', created_time: earlier }
+    up.state.fbOlder['555_old58'].push({ id: '555_old58_2', ...uma })
+    up.fail['/555/feed'] = { status: 500, body: {}, after: 1, times: 1 }
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 0, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+    expect(await authors()).toContain('Uma')
   })
 })

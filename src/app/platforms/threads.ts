@@ -380,7 +380,7 @@ export const threads: Platform = {
     const { data = [] } = await api(ctx, 'me/threads', { fields: 'id,media_type', limit: '100' })
     // Not what the account reposted: people answer someone else there.
     const ids: string[] = data.flatMap((x: any) => (x.media_type === 'REPOST_FACADE' ? [] : x.id))
-    /** When each post was read, by its id. */
+    /** When each post was last read, by its id, or from when it is to be. */
     const before = ctx.memo.get<Record<string, number>>() ?? {}
     const turn = ids.slice(10).toSorted((a, b) => (before[a] ?? 0) - (before[b] ?? 0))
     const now = Date.now()
@@ -418,7 +418,9 @@ export const threads: Platform = {
     }
     const due = [...ids.slice(0, 10), ...turn.slice(0, 10)]
     await fewAtATime(due, read)
-    ctx.memo.set(Object.fromEntries(ids.map((id) => [id, due.includes(id) ? now : before[id]])))
+    ctx.memo.set(
+      Object.fromEntries(ids.map((id) => [id, due.includes(id) ? now : (before[id] ?? +since)])),
+    )
     return out
   },
 

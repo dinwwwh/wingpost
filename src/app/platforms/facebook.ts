@@ -693,7 +693,9 @@ export const facebook: Platform = {
     const newest = 'comments.filter(stream).order(reverse_chronological).limit(100)'
     const posts = await feed(`id,${newest}{${fields}}`, '25')
     // Older ones once their count of comments has gone up. Should Meta find that count too much to
-    // ask of a large Page, the newest still arrive.
+    // ask of a large Page, the newest still arrive, and the older ones are read from the last count.
+    const memo = ctx.memo.get<{ at: number; counts: Record<string, number> }>()
+    const now = Date.now()
     const all =
       posts.length < 25
         ? []
@@ -702,9 +704,12 @@ export const facebook: Platform = {
           )
     const count = (x: any): number => x.comments?.summary?.total_count ?? 0
     const older = (all ?? []).filter((x) => !posts.some((p) => p.id === x.id))
-    for (const { id } of toRead(older, 0, count, ctx.memo.get())) posts.push({ id, older: true })
+    const sinceCount = new Date(Math.min(+since, (memo?.at ?? Infinity) - 10 * 60_000))
+    for (const { id } of toRead(older, 0, count, memo?.counts))
+      posts.push({ id, since: sinceCount })
     const out: RemoteReply[] = []
     for (const post of posts) {
+      const from: Date = post.since ?? since
       const read = (after?: string) =>
         graph(ctx, `${post.id}/comments`, {
           params: {
@@ -716,12 +721,12 @@ export const facebook: Platform = {
           },
         })
       // More than a page since the last check (a giveaway, a day offline): read on, newest first,
-      // until a page reaches back past `since`, or the rest would never arrive.
-      const first = post.older ? await read() : post.comments
+      // until a page reaches back past `from`, or the rest would never arrive.
+      const first = post.since ? await read() : post.comments
       const list: any[] = [...(first?.data ?? [])]
       let next = first?.paging?.next && first.paging.cursors?.after
       for (let n = 1; next && n < REPLY_PAGES; n++) {
-        if (!list.length || new Date(list.at(-1).created_time) < since) break
+        if (!list.length || new Date(list.at(-1).created_time) < from) break
         const more = await read(next)
         list.push(...(more.data ?? []))
         const after = more.data?.length && more.paging?.next && more.paging.cursors?.after
@@ -731,7 +736,7 @@ export const facebook: Platform = {
       for (const c of list) {
         const at = new Date(c.created_time)
         // A comment hidden on the Page (spam) stays out of the inbox.
-        if (at < since || c.from?.id === t.pageId || c.is_hidden) continue
+        if (at < from || c.from?.id === t.pageId || c.is_hidden) continue
         out.push({
           remoteId: c.id,
           threadKey: `facebook:${c.from?.id ?? c.id}:${post.id}`,
@@ -746,7 +751,8 @@ export const facebook: Platform = {
         })
       }
     }
-    if (all?.length) ctx.memo.set(Object.fromEntries(all.map((x) => [x.id, count(x)])))
+    if (all)
+      ctx.memo.set({ at: now, counts: Object.fromEntries(older.map((x) => [x.id, count(x)])) })
     return out
   },
 
