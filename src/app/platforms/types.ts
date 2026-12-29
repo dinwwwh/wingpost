@@ -257,7 +257,37 @@ export type ReplyFile = {
   media?: string
 }
 
-export type RemoteReply = {
+export type RemoteReply = TheirReply | OwnReply
+
+/** An answer of yours, given here or in the platform's own app. */
+export type OwnReply = {
+  mine: true
+  remoteId: string
+  /** Remote id of the message it answers. */
+  postRemoteId: string
+  text: string
+  createdAt: Date
+  url?: string
+  files?: ReplyFile[]
+}
+
+/**
+ * What a comment of yours answers, where every answer sits under the first comment (Instagram,
+ * Facebook): the last thing said there by whoever it names first, else that first comment.
+ */
+export function answersTo(
+  { text, at }: { text: string; at: Date },
+  first: string,
+  others: { id: string; name: string; at: Date }[],
+) {
+  const named = others.filter(
+    (x) => x.at <= at && text.startsWith(x.name) && !/^[\w.]/.test(text.slice(x.name.length)),
+  )
+  return named.toSorted((a, b) => +a.at - +b.at).at(-1)?.id ?? first
+}
+
+export type TheirReply = {
+  mine?: undefined
   remoteId: string
   /** Groups messages into one inbox conversation. */
   threadKey: string

@@ -4713,7 +4713,13 @@ describe('channels through Zernio', () => {
     ]
     expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [], off: [] })
     const [th] = (await c.ok('inbox.threads', {})).threads
-    expect(th).toMatchObject({ author: 'Lena', snippet: 'Nice one', postText: 'Via Zernio' })
+    expect(th).toMatchObject({
+      author: 'Lena',
+      snippet: 'Thanks',
+      mine: true,
+      unread: false,
+      postText: 'Via Zernio',
+    })
     up.clear()
     await c.ok('inbox.reply', { key: th.key, text: 'Glad you like it' })
     const [sent] = up.find((x) => x.path.endsWith('/replies'))

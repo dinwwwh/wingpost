@@ -141,6 +141,14 @@ const withLinks = (html: string) =>
     return to.replace(/^https?:\/\/(www\.)?/, '').startsWith(words) ? to : `${link} (${to})`
   })
 
+/** The photos and videos of a reply. */
+const filesOf = (st: any) =>
+  (st.media_attachments ?? []).flatMap((m: any): ReplyFile[] => {
+    const kind = ({ image: 'photo', video: 'video', gifv: 'gif' } as const)[m.type as string]
+    const picture = (!st.sensitive && m.preview_url) || undefined
+    return kind ? [{ kind, picture, alt: m.description || undefined }] : []
+  })
+
 const metricsOf = (s: any): Metrics => ({
   impressions: 0,
   likes: s.favourites_count ?? 0,
@@ -492,19 +500,30 @@ export const mastodon: Platform = {
             cw: st.spoiler_text || undefined,
           }),
           url: st.url ?? undefined,
-          files: (st.media_attachments ?? []).flatMap((m: any): ReplyFile[] => {
-            const kind = ({ image: 'photo', video: 'video', gifv: 'gif' } as const)[
-              m.type as string
-            ]
-            const picture = (!st.sensitive && m.preview_url) || undefined
-            return kind ? [{ kind, picture, alt: m.description || undefined }] : []
-          }),
+          files: filesOf(st),
         })
       }
       const last = list.at(-1)?.id
       if (fresh.length < list.length || list.length < 40 || last === maxId) break
       maxId = last
     }
+    // Your own answers are in no notification.
+    const own: any[] = await api(
+      ctx,
+      `/api/v1/accounts/${me}/statuses?exclude_reblogs=true&limit=40`,
+      { what: 'replies' },
+    ).catch((e) => (ctx.log('own replies', errMsg(e)), []))
+    for (const st of own)
+      if (st.in_reply_to_id && !st.reblog && new Date(st.created_at) >= since)
+        out.push({
+          mine: true,
+          remoteId: st.id,
+          postRemoteId: st.in_reply_to_id,
+          text: plain(st.content ?? ''),
+          createdAt: new Date(st.created_at),
+          url: st.url ?? undefined,
+          files: filesOf(st),
+        })
     return out
   },
 

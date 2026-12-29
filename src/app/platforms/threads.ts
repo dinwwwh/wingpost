@@ -393,26 +393,34 @@ export const threads: Platform = {
         `${id}/conversation`,
         {
           fields:
-            'id,text,username,timestamp,hide_status,permalink,media_type,media_url,thumbnail_url,gif_url,children',
+            'id,text,username,timestamp,hide_status,permalink,media_type,media_url,thumbnail_url,gif_url,children,replied_to',
         },
         from,
       )
       for (const c of replies) {
         const at = new Date(c.timestamp)
         // A reply hidden on Threads (spam) stays out of the inbox.
-        if (at < from || c.username === username || c.hide_status === 'HIDDEN') continue
+        if (at < from || c.hide_status === 'HIDDEN') continue
+        const reply = {
+          remoteId: c.id,
+          text: c.text ?? '',
+          createdAt: at,
+          url: c.permalink,
+          files: filesOf(c),
+        }
+        if (c.username === username) {
+          const about = c.replied_to?.id
+          if (about) out.push({ ...reply, mine: true, postRemoteId: about })
+          continue
+        }
         // Threads names only public profiles: a private one's reply has no username.
         out.push({
-          remoteId: c.id,
+          ...reply,
           threadKey: `threads:${c.username ?? c.id}:${id}`,
           postRemoteId: id,
           authorName: c.username ?? 'A private profile',
           authorHandle: c.username && `@${c.username}`,
-          text: c.text ?? '',
-          createdAt: at,
           replyRef: c.id,
-          url: c.permalink,
-          files: filesOf(c),
         })
       }
     }

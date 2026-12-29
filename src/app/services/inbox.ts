@@ -1,4 +1,4 @@
-import { and, asc, between, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, between, desc, eq, inArray, lte, type SQL, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
@@ -7,7 +7,7 @@ import type { Instance } from '../../core/instance'
 import { PartlyRead, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
 import { needsPublicUrl } from '../platforms/meta'
-import { must, type ReplyFile, sentNothing } from '../platforms/types'
+import { must, type OwnReply, type ReplyFile, sentNothing } from '../platforms/types'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply, snip } from './audit'
 import { readFailed, rest, resting } from './background'
@@ -217,9 +217,18 @@ async function check(
     // One write to disk for the whole batch, unless the channel was removed (or moved to another
     // account, whose inbox starts afresh) while this waited.
     const gone = inst.db.transaction(() => {
-      if (channels.find(inst, id)?.accountId !== r.accountId) return true
+      const channel = channels.find(inst, id)
+      if (channel?.accountId !== r.accountId) return true
       // Oldest first (platforms send newest first), so an answer finds what it answers.
       for (const it of items.toSorted((a, b) => +a.createdAt - +b.createdAt)) {
+        if (it.mine) {
+          const about = parent(it.postRemoteId)
+          if (about?.threadKey) {
+            keepOwn(inst, channel, it, about.threadKey, about)
+            found.set(it.remoteId, about)
+          }
+          continue
+        }
         const post = it.postRemoteId ? parent(it.postRemoteId) : null
         // Per channel: one message reaching two of your accounts is two conversations. Someone
         // answering another person's message starts a conversation of their own.
@@ -284,6 +293,53 @@ async function check(
       void tellBad(inst, id).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return { n: stored, ok: false }
   }
+}
+
+/**
+ * Keeps an answer you gave in the platform's own app, so its conversation is not left waiting for
+ * one. Those sent from here are kept already, or about to be.
+ */
+function keepOwn(
+  inst: Instance,
+  channel: typeof channelTable.$inferSelect,
+  it: OwnReply,
+  key: string,
+  on: Parent,
+) {
+  const thread = inst.db.select().from(inbox).where(byThread(key)).all()
+  // Without the names it begins with, as those sent from here.
+  const text = it.text.replace(/^(@[\w.@-]+\s+)+/, '').trim() || onlyFiles(it.files)
+  const sent = thread.some(
+    (m) => m.mine && m.text === text && Math.abs(+m.createdAt - +it.createdAt) < SAME_REPLY_MS,
+  )
+  if (sent || replying.get(inst)?.has(key)) return
+  const kept = inst.db
+    .insert(inbox)
+    .values({
+      id: newId(),
+      channelId: channel.id,
+      remoteId: it.remoteId,
+      threadKey: key,
+      postId: on.postId,
+      postText: on.text,
+      authorName: channel.accountName ?? general(inst).workspaceName,
+      text,
+      mine: true,
+      read: true,
+      done: thread.every((m) => m.done),
+      createdAt: it.createdAt,
+      url: it.url,
+      files: it.files?.length ? it.files : null,
+    })
+    .onConflictDoNothing()
+    .returning({ id: inbox.id })
+    .get()
+  if (kept)
+    inst.db
+      .update(inbox)
+      .set({ read: true })
+      .where(and(byThread(key), eq(inbox.mine, false), lte(inbox.createdAt, it.createdAt)))
+      .run()
 }
 
 /** A conversation as lists show it, from its messages in time order. */

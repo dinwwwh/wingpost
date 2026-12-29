@@ -683,13 +683,30 @@ export const youtube: Platform = {
             answers = (await api(ctx, 'YouTube comments', `comments?${all}`)).items
           }
         }
-        for (const c of [top, ...answers]) {
-          const { snippet: s } = c
-          const at = new Date(s.publishedAt)
-          if (at < since || s.authorChannelId?.value === own) continue
+        const all = [top, ...answers]
+          .map((c) => ({ ...c, at: new Date(c.snippet.publishedAt) }))
+          .toSorted((a, b) => +a.at - +b.at)
+        let theirs: string | undefined
+        for (const c of all) {
+          const { snippet: s, at } = c
+          const mine = s.authorChannelId?.value === own
+          // All under one comment is one conversation, so yours answers whoever spoke before it.
+          if (!mine) theirs = c.id
+          if (at < since) continue
+          if (mine) {
+            if (theirs)
+              out.push({
+                mine,
+                remoteId: c.id,
+                postRemoteId: theirs,
+                text: s.textDisplay ?? '',
+                createdAt: at,
+              })
+            continue
+          }
           const ref: Ref = {
             parent: top.id,
-            who: c === top ? undefined : s.authorDisplayName,
+            who: c.id === top.id ? undefined : s.authorDisplayName,
           }
           out.push({
             remoteId: c.id,

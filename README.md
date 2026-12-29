@@ -138,6 +138,7 @@ Press one to read more.
 - Photos, videos and GIFs people reply with show in your Inbox, and each reply has a link to it. (On X only the link, on Instagram neither.)
 - On Instagram, Facebook and Threads, comments arrive from your last 100 posts. Threads does not say which post has a new one, so on an older post it can take a few hours.
 - Answer with words, and with a photo or a GIF where the channel takes one.
+- Answered someone in the platform's own app? Your Inbox shows that too, and does not count it as new. (Not on Telegram, nor on X, where reading costs money.)
 - A post does well? Add a comment of yours under it, such as a link, on all its channels at once.
 - Like a comment, or delete a reply you sent by mistake: on the platform too.
 - Replies you write often are one click away.
