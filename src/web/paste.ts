@@ -34,6 +34,7 @@ export function withMarks(text: string, html: string) {
   if (!html || text.length > 20_000) return text
   const runs: Run[] = []
   const { body } = new DOMParser().parseFromString(html, 'text/html')
+  for (const x of body.querySelectorAll('style, script')) x.remove()
   const nodes = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
   let from = 0
   while (nodes.nextNode()) {
