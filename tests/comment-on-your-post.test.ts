@@ -1,7 +1,7 @@
 // A comment of your own under a post that is out already.
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -130,6 +130,14 @@ describe('a comment under a post that is out', () => {
     await see(box.getByRole('alert'), 'Not now')
     await shot(page, 'comment-failed')
     expect(up.find((x) => x.path === '/2/tweets')).toHaveLength(1)
+    // Left for later, the post still offers it for Bluesky, and shows it on X alone.
+    await page.goto(`${s.base}?post=${p.id}`)
+    const preview = dialog.locator('.cm-prev')
+    await see(preview, 'Book: cafe.com')
+    await dialog.getByRole('button', { name: 'Preview on Bluesky' }).click()
+    await gone(preview.getByText('Book: cafe.com'))
+    await dialog.getByRole('button', { name: 'Add a comment' }).click()
+    expect(await box.getByLabel('Comment on Bluesky').inputValue()).toBe('Book: https://cafe.com')
     await box.getByRole('button', { name: 'Send' }).click()
     await see(page.locator('.toast'), 'Comment added')
     expect(up.find((x) => x.path === '/2/tweets')).toHaveLength(1)

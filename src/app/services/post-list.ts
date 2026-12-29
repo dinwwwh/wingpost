@@ -59,7 +59,11 @@ function toDTO(
   return {
     ...rest,
     channels: targets.map((t) => t.channelId),
-    targets: targets.map(({ postId: _p, remoteParts: _r, ...t }) => t),
+    /** `parts`: how many of its posts are out there, its first comment among them. */
+    targets: targets.map(({ postId: _p, remoteParts, ...t }) => ({
+      ...t,
+      parts: remoteParts?.length ?? null,
+    })),
     /** Text written for one channel only, by channel id. */
     overrides: Object.fromEntries(
       targets.flatMap((t) => (t.textOverride === null ? [] : [[t.channelId, t.textOverride]])),
