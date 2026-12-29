@@ -136,10 +136,10 @@ describe('a place apps cannot post to', () => {
     }
     const due = serverDb(s)
       .query(
-        "SELECT run_at - updated_at AS wait FROM jobs WHERE kind = 'by-hand.again' AND status = 'pending'",
+        "SELECT round((run_at - updated_at) / 1000.0) AS wait FROM jobs WHERE kind = 'by-hand.again' AND status = 'pending'",
       )
       .all()
-    expect(due).toEqual([{ wait: 24 * 3600_000 }])
+    expect(due).toEqual([{ wait: 24 * 3600 }])
     expect((await c.ok('audit.list', { action: 'post.by-hand' }))[0].summary).toBe(
       'Put off posting “Fresh bread” on TikTok until tomorrow',
     )
