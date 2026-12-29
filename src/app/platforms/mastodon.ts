@@ -576,7 +576,14 @@ export const mastodon: Platform = {
           id: s.id,
           url: s.url,
           at: new Date(s.created_at),
-          text: plain(withLinks(s.content ?? '')),
+          // Pictures of the server's own (:blobcat:) are only their names elsewhere.
+          text: (s.emojis ?? [])
+            .reduce(
+              (text: string, e: any) =>
+                text.replaceAll(` :${e.shortcode}:`, '').replaceAll(`:${e.shortcode}:`, ''),
+              plain(withLinks(s.content ?? '')),
+            )
+            .trim(),
           names: Object.fromEntries(
             (s.mentions ?? []).map((m: any) => [
               m.username,

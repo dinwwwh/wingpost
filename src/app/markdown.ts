@@ -164,15 +164,20 @@ export function marked(text: string, looks: Look[], keep = false) {
   }
   for (const { at, end, bold, italic, to } of whole.toReversed()) {
     if (!bold && !italic && !to) continue
-    const put = (words: string) => out.slice(0, at) + words + out.slice(end)
+    // A mark counts on its own line only, so only that one is read again.
+    const line = [out.lastIndexOf('\n', at) + 1, (out + '\n').indexOf('\n', end)]
+    const reads = (words: string) => shown(out.slice(line[0], at) + words + out.slice(end, line[1]))
     const typed = text.slice(at, end)
     const words = keep && to && address(to) === address(typed) ? to : typed
     const link = to && !/^https?:/.test(words) ? `[${words}](${to})` : words
     const slanted = italic ? `_${link}_` : link
     const best =
-      [bold ? `**${slanted}**` : slanted, link].find((x) => shown(put(x)) === shown(put(words))) ??
-      words
-    out = put(keep && to && !best.includes(to) ? `${best} (${to})` : best)
+      [bold ? `**${slanted}**` : slanted, link].find((x) => reads(x) === reads(words)) ?? words
+    out =
+      out.slice(0, at) +
+      best +
+      (keep && to && !best.includes(to) ? ` (${to})` : '') +
+      out.slice(end)
   }
   return out
 }
