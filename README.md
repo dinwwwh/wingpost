@@ -85,7 +85,7 @@ Each post of a thread can have photos and videos of its own, except where the la
 
 Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord).
 
-Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself. Tell your AI assistant that you did, and it ticks the post off.
+Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself, now or tomorrow. Tell your AI assistant that you did, and it ticks the post off.
 
 Or let a flow of your own in n8n, Zapier or Make post it: add a Webhook channel, and at the time of a post your flow gets the text and links to the files.
 

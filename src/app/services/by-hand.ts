@@ -28,10 +28,15 @@ export function remind(inst: Instance, post: { id: string; text: string }, chann
     post.id,
   )
   void tell(inst, `Time to post on ${name}`, post, channelId)
-  inst.jobs.enqueue('by-hand.again', { postId: post.id, channelId } satisfies Waiting, {
-    runAt: shift(inst.now(), 3600_000),
-  })
+  tellAgain(inst, { postId: post.id, channelId }, 1)
 }
+
+/** One reminder waits at a time: a new one takes the place of the last. */
+const tellAgain = (inst: Instance, waiting: Waiting, hours: number) =>
+  inst.jobs.enqueue('by-hand.again', waiting, {
+    runAt: shift(inst.now(), hours * 3600_000),
+    dedupeKey: `by-hand ${waiting.postId} ${waiting.channelId}`,
+  })
 
 const tell = (
   inst: Instance,
@@ -48,7 +53,7 @@ const tell = (
   }).catch((e) => inst.log.warn('push failed', e))
 
 export type Waiting = { postId: string; channelId: string }
-/** An hour later, once: for who missed it. */
+/** An hour later, once, for who missed it. Or the next day, when they asked for that. */
 export async function remindAgain(inst: Instance, { postId, channelId }: Waiting) {
   const post = waiting(inst).find((w) => w.id === postId && w.channelId === channelId)
   if (post) await tell(inst, `Still to post on ${post.name}`, post, channelId)
@@ -65,6 +70,16 @@ const OVER = 'This post does not wait for you there any more.'
 export const pageLink = z
   .url({ protocol: /^https?$/, error: 'Paste the whole link. It starts with https://' })
   .max(2000)
+
+/** Not now: the person is told again at this time tomorrow. */
+export function tomorrow(inst: Instance, actor: Actor, id: string, channelId: string) {
+  const post = waiting(inst).find((w) => w.id === id && w.channelId === channelId)
+  if (!post) throw new UserError(OVER, 'CONFLICT')
+  tellAgain(inst, { postId: id, channelId }, 24)
+  const what = `Put off posting “${snip(post.text)}” on ${post.name} until tomorrow`
+  inst.audit.add(actor, 'post.by-hand', what, id)
+  return { ok: true }
+}
 
 /** The person posted it there. `url`: where it can be seen. */
 export function posted(inst: Instance, actor: Actor, id: string, channelId: string, url?: string) {
