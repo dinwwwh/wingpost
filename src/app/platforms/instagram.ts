@@ -34,6 +34,7 @@ import {
   type PublishResult,
   type RemoteReply,
   tagSpots,
+  toRead,
 } from './types'
 
 // The Instagram API with Instagram Login: a Business or Creator account, no Facebook Page.
@@ -564,8 +565,11 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
 
     async fetchReplies(ctx, since) {
       const { userId, username } = tokenOf(ctx)
-      // Comments come per post: look at the 10 newest posts that have any, with each comment's replies.
-      const posts = await api(ctx, `${userId}/media`, { fields: 'id,comments_count', limit: '10' })
+      // Comments come per post, each with its replies.
+      const { data: posts = [] } = await api(ctx, `${userId}/media`, {
+        fields: 'id,comments_count',
+        limit: '100',
+      })
       const fields = 'id,text,timestamp,username,hidden'
       const out: RemoteReply[] = []
       // How many comments each post had at the last check, and when that was.
@@ -573,10 +577,8 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
       const memo = ctx.memo.get<{ at: number; counts: Record<string, number> }>()
       const seen = memo?.counts ?? {}
       const last = new Date(memo?.at ?? 0)
-      const counts: Record<string, number> = {}
-      for (const post of posts.data ?? []) {
-        counts[post.id] = post.comments_count
-        if (!post.comments_count) continue
+      const count = (x: any): number => x.comments_count
+      for (const post of toRead<any>(posts, 10, count, memo?.counts)) {
         // At most 50 comments a page, newest first: a busy post has more pages.
         const read = (until: Date) =>
           newest(
@@ -616,7 +618,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
           }
         }
       }
-      ctx.memo.set({ at, counts })
+      ctx.memo.set({ at, counts: Object.fromEntries(posts.map((x: any) => [x.id, count(x)])) })
       return out
     },
 

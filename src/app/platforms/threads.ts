@@ -14,6 +14,7 @@ import {
 import {
   ApiError,
   behind,
+  fewAtATime,
   type MediaFile,
   must,
   PartGoneError,
@@ -374,28 +375,37 @@ export const threads: Platform = {
 
   async fetchReplies(ctx, since) {
     const { username } = tokenOf(ctx)
-    // Replies come per post: look at the 10 newest posts, each with its replies at any depth.
-    const posts = await api(ctx, 'me/threads', { fields: 'id,timestamp', limit: '10' })
+    // Replies come per post, at any depth. Threads does not say how many a post has, so older posts
+    // take turns: at each check the 10 newest, and the 10 of the others not read for longest.
+    const { data = [] } = await api(ctx, 'me/threads', { fields: 'id,media_type', limit: '100' })
+    // Not what the account reposted: people answer someone else there.
+    const ids: string[] = data.flatMap((x: any) => (x.media_type === 'REPOST_FACADE' ? [] : x.id))
+    /** When each post was last read, by its id, or from when it is to be. */
+    const before = ctx.memo.get<Record<string, number>>() ?? {}
+    const turn = ids.slice(10).toSorted((a, b) => (before[a] ?? 0) - (before[b] ?? 0))
+    const now = Date.now()
     const out: RemoteReply[] = []
-    const read = async (post: { id: string }) => {
+    const read = async (id: string) => {
+      // From a little before it was last read, as with the newest.
+      const from = new Date(Math.min(+since, (before[id] ?? Infinity) - 10 * 60_000))
       const replies = await newest(
         ctx,
-        `${post.id}/conversation`,
+        `${id}/conversation`,
         {
           fields:
             'id,text,username,timestamp,hide_status,permalink,media_type,media_url,thumbnail_url,gif_url,children',
         },
-        since,
+        from,
       )
       for (const c of replies) {
         const at = new Date(c.timestamp)
         // A reply hidden on Threads (spam) stays out of the inbox.
-        if (at < since || c.username === username || c.hide_status === 'HIDDEN') continue
+        if (at < from || c.username === username || c.hide_status === 'HIDDEN') continue
         // Threads names only public profiles: a private one's reply has no username.
         out.push({
           remoteId: c.id,
-          threadKey: `threads:${c.username ?? c.id}:${post.id}`,
-          postRemoteId: post.id,
+          threadKey: `threads:${c.username ?? c.id}:${id}`,
+          postRemoteId: id,
           authorName: c.username ?? 'A private profile',
           authorHandle: c.username && `@${c.username}`,
           text: c.text ?? '',
@@ -406,7 +416,11 @@ export const threads: Platform = {
         })
       }
     }
-    await Promise.all((posts.data ?? []).map(read))
+    const due = [...ids.slice(0, 10), ...turn.slice(0, 10)]
+    await fewAtATime(due, read)
+    ctx.memo.set(
+      Object.fromEntries(ids.map((id) => [id, due.includes(id) ? now : (before[id] ?? +since)])),
+    )
     return out
   },
 

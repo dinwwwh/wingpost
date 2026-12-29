@@ -4790,10 +4790,10 @@ describe('channels through Zernio', () => {
       from: { id: `long-${id}`, name: null, username: `long.${id}`, isOwner: false },
       replies,
     })
-    const list = Array.from({ length: 120 }, (_, n) => say(`c${n}`))
-    list[119] = say('last', [say('under')])
+    const list = Array.from({ length: 620 }, (_, n) => say(`c${n}`))
+    list[619] = say('last', [say('under')])
     up.state.zComments = { long: list }
-    expect(await c.ok('inbox.sync')).toEqual({ added: 121, failed: [], off: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 621, failed: [], off: [] })
     const { threads } = await c.ok('inbox.threads', { q: 'Comment under' })
     // Someone with no name shown goes by their handle.
     expect(threads.map((t: any) => t.author)).toEqual(['long.under'])
@@ -4807,5 +4807,100 @@ describe('channels through Zernio', () => {
       off: [],
     })
     up.state.zUnread = false
+  })
+})
+
+describe('comments on older posts', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Client
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s)
+    await connectAll(c)
+    await connectInstagram(c)
+    await connectThreads(c)
+    await connectZernio(c, 'zernio-linkedin')
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a comment on a post with 60 newer ones still arrives', async () => {
+    const ids = (word: string) => Array.from({ length: 60 }, (_, i) => `${word}${i}`)
+    const at = () => new Date().toISOString()
+    const days = new Date(Date.now() - 20 * 86400_000).toISOString()
+    // Each post has a comment from long ago.
+    up.state.fbOlder = Object.fromEntries(
+      ids('555_old').map((id) => [
+        id,
+        [{ id: `${id}_1`, from: { id: '81', name: 'Hana' }, message: 'Nice', created_time: days }],
+      ]),
+    )
+    const said = (id: string, timestamp: string) => ({
+      id,
+      text: 'Nice',
+      username: 'bea',
+      timestamp,
+    })
+    const zSaid = (id: string, name: string, createdTime: string) => ({
+      id: `zl1:${id}`,
+      message: 'Nice',
+      createdTime,
+      from: { id: name, name, username: null, isOwner: false },
+      replies: [],
+    })
+    for (const id of ids('ig')) {
+      up.state.igPosts.push({ id, container: '', at: Date.now() })
+      up.state.igComments[id] = [said(`${id}c`, days)]
+    }
+    for (const id of ids('th')) {
+      up.state.thPosts.push({ id, container: '', at: Date.now() })
+      up.state.thReplies[id] = [said(`${id}c`, days)]
+    }
+    // Someone else's post that you reposted: what people answer there is not for you.
+    up.state.thPosts.unshift({ id: 'th-theirs', container: 'reposted', at: Date.now() })
+    up.state.thReplies['th-theirs'] = [{ ...said('theirs', at()), username: 'not.for.you' }]
+    // Zernio lists only posts that have comments: the last one has none yet.
+    for (const id of ids('z').slice(0, -1)) up.state.zComments[id] = [zSaid(`${id}c`, 'Old', days)]
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 0, failed: [] })
+
+    const last = { from: { id: '82', name: 'Ola' }, message: 'Still on sale?', created_time: at() }
+    up.state.fbOlder['555_old59'].push({ id: '555_old59_2', ...last })
+    up.state.igComments.ig59.unshift({ ...said('ig59d', at()), username: 'ivy' })
+    // Written well before its turn comes.
+    const earlier = new Date(Date.now() - 30 * 60_000).toISOString()
+    up.state.thReplies.th59.push({ ...said('th59d', earlier), username: 'tom' })
+    up.state.zComments.z59 = [zSaid('z59d', 'Zoe', at())]
+    up.clear()
+    const authors = async () =>
+      (await c.ok('inbox.threads', {})).threads.map((t: any) => t.author).toSorted()
+    expect(await c.ok('inbox.sync')).toMatchObject({ failed: [] })
+    expect(await authors()).toEqual(expect.arrayContaining(['Ola', 'Zoe', 'ivy']))
+    // Of the older posts, only the one with something new is read.
+    expect(up.find((x) => /555_old\d+\/comments$/.test(x.path))).toHaveLength(1)
+    expect(up.find((x) => /\/ig\d+\/comments$/.test(x.path))).toHaveLength(11)
+
+    // Threads does not tell which one: they take turns, 10 at each check.
+    for (let n = 0; n < 5; n++) await c.ok('inbox.sync')
+    expect(await authors()).toEqual(['Ola', 'Zoe', 'ivy', 'tom'])
+
+    // Facebook would not count for a while: what was written then is read once it does.
+    const db = serverDb(s)
+    const { value } = db
+      .query<any, []>("SELECT value FROM settings WHERE key = 'memo:facebook'")
+      .get()
+    const memo = JSON.parse(value)
+    memo.at -= 3600_000
+    db.run("UPDATE settings SET value = ? WHERE key = 'memo:facebook'", [JSON.stringify(memo)])
+    db.close()
+    const uma = { from: { id: '83', name: 'Uma' }, message: 'Hello?', created_time: earlier }
+    up.state.fbOlder['555_old58'].push({ id: '555_old58_2', ...uma })
+    up.fail['/555/feed'] = { status: 500, body: {}, after: 1, times: 1 }
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 0, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+    expect(await authors()).toContain('Uma')
   })
 })

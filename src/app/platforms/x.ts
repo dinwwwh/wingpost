@@ -328,7 +328,6 @@ async function sendFiles(ctx: PlatformCtx, { media: all, sensitive }: PublishPar
   return { cover, files, bare: added.includes(false) }
 }
 
-/** X counts every URL as 23 characters. */
 export const x: Platform = {
   id: 'x',
   name: 'X',
@@ -653,11 +652,6 @@ export const x: Platform = {
     return { id: r.data.id }
   },
 
-  /**
-   * Posts come from the account's own timeline first: when it owns the app, X bills a post there a
-   * fifth of one asked for by its id ($0.001 and $0.005 in December 2026). For another account it
-   * is the same price, so at most twice the posts wanted are read there; the rest are asked for by id.
-   */
   async votes(ctx, id) {
     const url = `${API}/tweets?ids=${id}&expansions=attachments.poll_ids&poll.fields=options`
     const [poll] = (await call(ctx, 'X poll', 'GET', url)).includes?.polls ?? []
@@ -700,6 +694,11 @@ export const x: Platform = {
     })
   },
 
+  /**
+   * Posts come from the account's own timeline first: when it owns the app, X bills a post there a
+   * fifth of one asked for by its id ($0.001 and $0.005 in December 2026). For another account it
+   * is the same price, so at most twice the posts wanted are read there; the rest are asked for by id.
+   */
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
     const keep = (posts: any[] = []) => {
