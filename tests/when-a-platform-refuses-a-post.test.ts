@@ -682,6 +682,23 @@ describe('a platform that answers oddly', () => {
     },
   )
 
+  test('a Facebook Page that is gone says so, and what to look at', async () => {
+    const key = 'graph.facebook.com/v25.0/555/feed'
+    const message = "Unsupported post request. Object with ID '555' does not exist."
+    const error = { message, type: 'GraphMethodException', code: 100, error_subcode: 33 }
+    up5.fail[key] = { status: 400, body: { error }, method: 'POST' }
+    try {
+      const p = await c5.ok('posts.save', { channels: ['facebook'], text: 'Hello', action: 'now' })
+      const [t] = (await settled(p.id)).targets
+      expect(t.status).toBe('failed')
+      expect(t.error).toMatch(
+        /^Facebook does not let Wingpost use the Page \w.+ Look at the Page on Facebook, then reconnect Facebook\.$/,
+      )
+    } finally {
+      delete up5.fail[key]
+    }
+  })
+
   test('a Facebook video links to its post, though Facebook once does not say how it is doing', async () => {
     const media = [{ id: (await uploadMp4(c5)).id }]
     const key = 'graph.facebook.com/v25.0/v'
