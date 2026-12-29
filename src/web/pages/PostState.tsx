@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useApp, useRoute } from '../ctx'
 import { api, forYou, isOut, names, orpc, ownClock, type Post, whenInText } from '../lib'
 import { Icon, Linked } from '../ui'
-import { ByHand } from './ByHand'
+import { AddLink, ByHand } from './ByHand'
 import { HowItDid } from './HowItDid'
 import { TakedownBox } from './TakedownBox'
 
@@ -38,6 +38,9 @@ export function PostState({
   /** The channel's name, else the site its link goes to: the channel was removed. */
   const where = (t: Post['targets'][number]) =>
     chan(t.channelId)?.name ?? (t.remoteUrl ? new URL(t.remoteUrl).hostname : 'A removed channel')
+  /** Put there by the person, or by a flow of theirs: its link can be given, or put right. */
+  const takesLink = (t: Post['targets'][number]) =>
+    isOut(t) && ['reminder', 'webhook'].includes(chan(t.channelId)?.platform ?? '')
   const partOut = post.targets.some(isOut)
   const failCh = post.targets.find((t) => t.status === 'failed')
   const failC = chan(failCh?.channelId)
@@ -167,6 +170,10 @@ export function PostState({
                 Open on {where(t)}
               </a>
             ))}
+          {canWrite &&
+            post.targets
+              .filter(takesLink)
+              .map((t) => <AddLink key={t.channelId} id={post.id} target={t} name={where(t)} />)}
           {stays.map((line) => (
             <div key={line}>{line}</div>
           ))}

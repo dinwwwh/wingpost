@@ -1,4 +1,5 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
+import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
@@ -61,11 +62,15 @@ const waitsOn = (id: string, channelId: string) =>
   )
 const OVER = 'This post does not wait for you there any more.'
 
-/** The person posted it there. */
-export function posted(inst: Instance, actor: Actor, id: string, channelId: string) {
+export const pageLink = z
+  .url({ protocol: /^https?$/, error: 'Paste the whole link. It starts with https://' })
+  .max(2000)
+
+/** The person posted it there. `url`: where it can be seen. */
+export function posted(inst: Instance, actor: Actor, id: string, channelId: string, url?: string) {
   const done = inst.db
     .update(postTargets)
-    .set({ remoteId: POSTED, publishedAt: inst.now() })
+    .set({ remoteId: POSTED, remoteUrl: url, publishedAt: inst.now() })
     .where(waitsOn(id, channelId))
     .returning({ id: postTargets.postId })
     .get()
@@ -73,6 +78,32 @@ export function posted(inst: Instance, actor: Actor, id: string, channelId: stri
   const post = inst.db.select().from(posts).where(eq(posts.id, id)).get()!
   const name = channels.nameOf(inst, channelId)
   inst.audit.add(actor, 'post.by-hand', `Posted ${called(inst, post)} on ${name} by hand`, id)
+  return { ok: true }
+}
+
+/** Where a post can be seen that the person, or a flow of theirs, put there. */
+export function setLink(inst: Instance, actor: Actor, id: string, channelId: string, url: string) {
+  const own = ['reminder', 'webhook'].includes(channels.row(inst, channelId).platform)
+  const done =
+    own &&
+    inst.db
+      .update(postTargets)
+      .set({ remoteUrl: url })
+      .where(
+        and(
+          eq(postTargets.postId, id),
+          eq(postTargets.channelId, channelId),
+          eq(postTargets.status, 'published'),
+          // No id at all: the flow gave no answer, and the person says it went out.
+          sql`${postTargets.remoteId} IS NOT ''`,
+        ),
+      )
+      .returning({ id: postTargets.postId })
+      .get()
+  if (!done) throw new UserError('This post takes no link of yours there.', 'CONFLICT')
+  const post = inst.db.select().from(posts).where(eq(posts.id, id)).get()!
+  const name = channels.nameOf(inst, channelId)
+  inst.audit.add(actor, 'post.by-hand', `Added the link of ${called(inst, post)} on ${name}`, id)
   return { ok: true }
 }
 

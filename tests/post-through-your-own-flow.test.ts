@@ -86,6 +86,17 @@ describe('a flow of your own', () => {
     expect(second.body.id).toBe(first.body.id)
   })
 
+  test('a post you say went out can be given its link, though the flow never answered', async () => {
+    up.fail['n8n.example/webhook'] = { status: 524, body: '' }
+    const { id } = await post('No answer')
+    await waitForPost(c, id, 'failed')
+    await c.ok('posts.markPublished', { id })
+    for (const url of ['https://blog.example/wrong', 'https://blog.example/no-answer']) {
+      await c.ok('posts.setLink', { id, channel: 'webhook', url })
+      expect((await c.ok('posts.get', { id })).targets[0].remoteUrl).toBe(url)
+    }
+  })
+
   test('an address that leads elsewhere is told, and not followed', async () => {
     up.fail['n8n.example/webhook'] = { status: 301, body: '' }
     const before = calls().length

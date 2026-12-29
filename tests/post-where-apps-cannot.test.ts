@@ -141,6 +141,26 @@ describe('a place apps cannot post to', () => {
     expect(log.message ?? log.summary ?? JSON.stringify(log)).toContain(
       'Posted “Fresh bread” on TikTok by hand',
     )
+    // Its link there: only the person knows it.
+    await dialog.getByRole('button', { name: 'Add its link on TikTok' }).click()
+    const link = dialog.getByLabel('Link of the post on TikTok')
+    await link.fill('https://www.tiktok.com/@bun/video/1')
+    await shot(page, 'by-hand-link')
+    await link.press('Enter')
+    const open = dialog.getByRole('link', { name: 'Open on TikTok' })
+    await see(open)
+    expect(await open.getAttribute('href')).toBe('https://www.tiktok.com/@bun/video/1')
+    // One pasted wrong can be changed.
+    await dialog.getByRole('button', { name: 'Change its link on TikTok' }).click()
+    await link.fill('https://www.tiktok.com/@bun/video/2')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await see(dialog.locator('a[href$="video/2"]'))
+    const set = (url: string, id = p.id) => c.err('posts.setLink', { id, channel: 'reminder', url })
+    expect(await set('javascript:alert(1)')).toContain('Paste the whole link')
+    expect(await set('https://a.example/', 'nothing')).toContain('takes no link')
+    expect((await c.ok('audit.list', { action: 'post.by-hand' }))[0].summary).toBe(
+      'Added the link of “Fresh bread” on TikTok',
+    )
     // Said once only.
     const again = await c.call('posts.posted', { id: p.id, channel: 'reminder' })
     expect(again.error?.message).toBe('This post does not wait for you there any more.')
@@ -279,10 +299,11 @@ describe('a place apps cannot post to', () => {
     const mark = () =>
       agent('tools/call', {
         name: 'mark_posted',
-        arguments: { id: p.id, channel: 'reminder' },
+        arguments: { id: p.id, channel: 'reminder', url: 'https://www.tiktok.com/@bun/video/3' },
       })
     const { structuredContent } = (await mark()).body.result
     expect(structuredContent).toMatchObject({ id: p.id, status: 'published' })
+    expect(structuredContent.links.reminder).toBe('https://www.tiktok.com/@bun/video/3')
     expect(structuredContent.notes).toBeUndefined()
     expect(await waiting()).not.toContainEqual(expect.objectContaining({ id: p.id }))
     const [line] = await c.ok('audit.list', {})

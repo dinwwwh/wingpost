@@ -123,3 +123,49 @@ export function ByHand({
     </section>
   )
 }
+
+/** For a post out where Wingpost cannot tell its link: the person pastes it. */
+export function AddLink({
+  id,
+  target: { channelId: channel, remoteUrl },
+  name,
+}: {
+  id: string
+  target: Post['targets'][number]
+  name: string
+}) {
+  const [link, setLink] = React.useState<string | null>(null)
+  const [busy, one] = useOneAtATime()
+  if (link === null)
+    return (
+      <button type="button" className="link out-link" onClick={() => setLink(remoteUrl ?? '')}>
+        {remoteUrl ? 'Change' : 'Add'} its link on {name}
+      </button>
+    )
+  return (
+    <form
+      className="add-link"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void one(async () => {
+          const url = link.trim()
+          if (await act(api.posts.setLink({ id, channel, url }), 'Link saved')) setLink(null)
+        })
+      }}
+    >
+      <input
+        className="input"
+        type="url"
+        required
+        autoFocus
+        aria-label={`Link of the post on ${name}`}
+        placeholder="https://"
+        value={link}
+        onChange={(e) => setLink(e.target.value)}
+      />
+      <button type="submit" className="btn sm" disabled={busy}>
+        Save
+      </button>
+    </form>
+  )
+}

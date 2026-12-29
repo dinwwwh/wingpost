@@ -825,9 +825,10 @@ const ALL: Tool[] = [
     input: z.strictObject({
       id: z.string().describe('Post id from list_posts'),
       channel: z.string().describe('The reminder channel its notes name'),
+      url: byHand.pageLink.optional().describe('The link of the post there, if you know it'),
     }),
     run: (inst, a, actor) => {
-      byHand.posted(inst, actor, a.id, a.channel)
+      byHand.posted(inst, actor, a.id, a.channel, a.url)
       return slim(postList.get(inst, a.id))
     },
   },
