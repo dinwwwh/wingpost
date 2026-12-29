@@ -226,4 +226,32 @@ describe('a post deleted later', () => {
     expect(JSON.parse(r.body.result.content[0].text)).toMatchObject({ delete_after_hours: 72 })
     expect(errors).toEqual([])
   })
+
+  test('one channel does not let go: it shows where the post still is, until Try again works', async () => {
+    const p = await send({ channels: ['x', 'bluesky', 'mastodon'], text: 'Hard to remove' })
+    up.fail['/api/v1/statuses/'] = {
+      method: 'DELETE',
+      status: 403,
+      body: { error: 'This action is not allowed' },
+    }
+    await c.ok('posts.remove', { id: p.id })
+    await until(async () =>
+      (await c.ok('posts.get', { id: p.id })).targets.every((t: any) => t.takedown !== 'pending'),
+    )
+    // An account removed since is named by the site the post was on.
+    await c.ok('channels.remove', { id: 'x' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog, 'This post is still up on some channels')
+    await see(dialog, 'x.com: Taken down')
+    await see(dialog, 'This action is not allowed')
+    // It went out the same everywhere: no version of each channel to look through.
+    expect(await dialog.locator('.ctab').count()).toBe(0)
+    await shot(page, 'still-up')
+    await dialog.getByRole('button', { name: 'Try again' }).click()
+    await until(async () => !(await listed(p.id)))
+    await page.close()
+  })
 })

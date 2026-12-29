@@ -373,6 +373,7 @@ function Editor({
   const uploading = percent !== null || fetching
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
+  const wasOut = out || post?.status === 'deleting'
   // Out on some channel already: it can be changed and scheduled, but not be a draft again.
   const outAt = post?.targets.filter((t) => t.status === 'published' || t.remoteId) ?? []
   const partOut = outAt.length > 0
@@ -403,9 +404,9 @@ function Editor({
   const hasOwn = (c: { id: string }) =>
     ov[c.id] !== undefined || ownFiles(c.id) || (alone(c) && thread.length > 0)
   // A post that is out says the same everywhere, unless a channel has its own words.
-  const tabs = !story && ((selC.length > 1 && !out) || selC.some(hasOwn))
+  const tabs = !story && ((selC.length > 1 && !wasOut) || selC.some(hasOwn))
   // Every channel got its own words: the main text was never sent, so it does not show.
-  const noMain = out && !story && selC.length > 0 && selC.every((c) => ov[c.id] !== undefined)
+  const noMain = wasOut && !story && selC.length > 0 && selC.every((c) => ov[c.id] !== undefined)
   const tab = tabs && sel.includes(tabPick) ? tabPick : noMain ? selC[0].id : 'all'
   const tabC = selC.find((c) => c.id === tab)
   const only = tabC && {
@@ -1554,7 +1555,7 @@ function Editor({
             off={(x) => turn(x, false)}
             channels={selC}
             readOnly={readOnly}
-            out={out}
+            out={wasOut}
             partOut={partOut}
             seen={seen}
           />
@@ -1700,7 +1701,9 @@ function Editor({
               at={post?.publishedAt ?? when ?? new Date()}
             />
           ) : (
-            <div className="pv-empty">Pick a channel to see a preview.</div>
+            <div className="pv-empty">
+              {wasOut ? 'Its channel was removed.' : 'Pick a channel to see a preview.'}
+            </div>
           )}
           {/* Once it is out, it has links of its own: only one shared before still shows. */}
           {post &&
