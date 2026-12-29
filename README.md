@@ -77,7 +77,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 | Fix the text of a sent post      |          | ✓        |           |          | ✓        | ✓        | ✓ ³             | ✓          | ✓          | ✓        | ✓              |
 | Deleting a post deletes it there | ✓        | ✓        | ✓ ²       | ✓        | ✓        | ✓        | ✓               | ✓          | ✓          | ✓        | ✓              |
 
-¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes. ⁴ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste. None is reviewed. X charges for each post, and YouTube takes 100 videos a day. With a [Zernio](https://zernio.com) key, the first five need no app.
+¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes. ⁴ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste. None is reviewed. X charges for each post, and YouTube takes 100 videos a day, which you share with nobody. With a [Zernio](https://zernio.com) key, the first five need no app.
 
 On YouTube the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted, or private until you finish it in YouTube Studio.
 
