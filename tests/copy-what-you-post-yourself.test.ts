@@ -5,6 +5,7 @@ import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
+  connectDiscord,
   connectInstagram,
   connectMastodon,
   connectTelegram,
@@ -522,11 +523,11 @@ describe('what you post on a channel yourself', () => {
         ...m,
       },
     })
-    const start = async (become: string) => {
+    const start = async (become: string, to = ['bluesky', 'mastodon']) => {
       up.state.tgUpdates = [post(1, { text: 'There before' })]
       up.state.listed['/file/bot42:tg-secret/one.jpg'] = PNG
       up.state.listed['/file/bot42:tg-secret/clip.mp4'] = mp4(3)
-      await copy('telegram', ['bluesky', 'mastodon'], become)
+      await copy('telegram', to, become)
     }
 
     test('it goes to the others with its photos, and each linked word has its address', async () => {
@@ -574,6 +575,37 @@ describe('what you post on a channel yourself', () => {
       // The bot's messages are left there for other apps.
       for (const x of up.find((x) => x.path.endsWith('/getUpdates'))) expect(x.body).toEqual({})
       expect(JSON.stringify([got, await c.ok('audit.list')])).not.toContain('tg-secret')
+    })
+
+    test('Discord gets it with the same bold words and links', async () => {
+      await connectDiscord(c)
+      await start('draft', ['discord', 'bluesky'])
+      up.state.tgUpdates.push(
+        post(2, {
+          text: 'Open late\ntoday: see the menu, cafe.example',
+          entities: [
+            { type: 'bold', offset: 0, length: 15 },
+            { type: 'italic', offset: 5, length: 4 },
+            { type: 'text_link', offset: 21, length: 8, url: 'https://cafe.example/menu' },
+            { type: 'text_link', offset: 31, length: 12, url: 'https://cafe.example/' },
+          ],
+        }),
+        post(3, {
+          text: 'Write to us (or [here])',
+          entities: [
+            { type: 'bold', offset: 0, length: 5 },
+            { type: 'text_link', offset: 9, length: 2, url: 'tg://user?id=5' },
+          ],
+        }),
+      )
+      await look()
+      const got = await drafts()
+      expect(new Set(got.map((p) => p.text))).toEqual(
+        new Set([
+          '**Open** **_late_**\n**today**: see [the menu](https://cafe.example/menu), https://cafe.example/',
+          'Write to us (tg://user?id=5) (or [here])',
+        ]),
+      )
     })
 
     test('a file too large to copy, a covered one or a poll waits for you', async () => {

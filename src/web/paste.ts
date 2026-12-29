@@ -1,6 +1,4 @@
-import { styled } from '../app/markdown'
-
-type Run = { at: number; end: number; bold: boolean; italic: boolean; to?: string }
+import { type Look, marked } from '../app/markdown'
 
 /** How the words in `el` look: what is nearest to them decides. */
 function look(el: Element | null) {
@@ -23,16 +21,13 @@ function look(el: Element | null) {
   }
 }
 
-/** The words as they show. Google Docs writes a list with stars, which show as dashes. */
-const shown = (text: string) => styled(text).text.replace(/^( *)\* +/gm, '$1- ')
-
 /**
  * The `text` someone pastes with **bold**, _italic_ and [links](https://...) marked as its `html`
- * has them. The words are always those of `text`: a mark that would not be read as one is left out.
+ * has them.
  */
 export function withMarks(text: string, html: string) {
   if (!html || text.length > 20_000) return text
-  const runs: Run[] = []
+  const runs: Look[] = []
   const { body } = new DOMParser().parseFromString(html, 'text/html')
   for (const x of body.querySelectorAll('style, script')) x.remove()
   const nodes = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
@@ -52,15 +47,5 @@ export function withMarks(text: string, html: string) {
       else runs.push({ at, end, ...how })
     }
   }
-  let out = text
-  for (const { at, end, bold, italic, to } of runs.toReversed()) {
-    if (!bold && !italic && !to) continue
-    let words = text.slice(at, end)
-    if (to && !/^https?:/.test(words)) words = `[${words}](${to})`
-    if (italic) words = `_${words}_`
-    if (bold) words = `**${words}**`
-    const next = out.slice(0, at) + words + out.slice(end)
-    if (shown(next) === shown(text)) out = next
-  }
-  return out
+  return marked(text, runs)
 }

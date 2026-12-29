@@ -136,3 +136,29 @@ export function forDiscord(text: string, escape: (text: string) => string) {
     c === L ? '[' : c === L_ ? `](${links[n++]})` : c === I || c === I_ ? '*' : '**',
   )
 }
+
+/** Words of a text, one after the other, on one line each. */
+export type Look = { at: number; end: number; bold?: boolean; italic?: boolean; to?: string }
+
+/** A list may be written with stars, which show as dashes. */
+const shown = (text: string) => styled(text).text.replace(/^( *)\* +/gm, '$1- ')
+
+/**
+ * The text with marks around the words that look so. One that would not be read as such is left out.
+ * Where the words are the link's own address, they become all of it.
+ */
+export function marked(text: string, looks: Look[]) {
+  let out = text
+  for (const { at, end, bold, italic, to } of looks.toReversed()) {
+    const words = text.slice(at, end)
+    const own = to && address(to) === address(words) && to
+    const link = own || (to && !/^https?:/.test(words) ? `[${words}](${to})` : words)
+    const slanted = italic ? `_${link}_` : link
+    const best = [bold ? `**${slanted}**` : slanted, link].find((x) => {
+      const next = out.slice(0, at) + x + out.slice(end)
+      return x !== words && (x === own || shown(next) === shown(out))
+    })
+    if (best) out = out.slice(0, at) + best + out.slice(end)
+  }
+  return out
+}

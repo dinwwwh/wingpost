@@ -6,6 +6,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { andList } from '../../core/words'
+import { FORMATS } from '../markdown'
 import { platform } from '../platforms'
 import { cut } from '../platforms/count'
 import { attr, loadCard, pageText } from '../platforms/link-card'
@@ -55,7 +56,7 @@ type Feed = {
 }
 type Article = { id: string; title: string; link: string; at: number } & Pick<
   OnAccount,
-  'warning' | 'sensitive' | 'poll'
+  'warning' | 'sensitive' | 'poll' | 'marked'
 > & {
     /** How it starts, in plain words, and its categories as hashtags. */
     summary?: string
@@ -312,8 +313,9 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const note = [a.note, files].filter(Boolean).join('\n') || undefined
     // One from before a restore may have gone out since the backup was made: you decide.
     const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
+    const shows = f.channels.some((id) => FORMATS.includes(channels.find(inst, id)?.platform ?? ''))
     const text = f.from
-      ? a.title
+      ? (shows && a.marked) || a.title
       : (f.text ?? PLAIN)
           .replace(/\{(title|link|summary|tags)\}/g, (_, k: Word) => a[k] ?? '')
           .replace(/\n{3,}/g, '\n\n') // an article may have no summary or categories
@@ -370,6 +372,7 @@ async function made(inst: Instance, from: string) {
     return {
       id: x.id,
       title: words(x),
+      marked: x.marked,
       thread: parts.slice(1).map(words),
       link: x.url,
       at: +x.at,
