@@ -62,7 +62,7 @@ export function fromChannel(text: string, platform: string, { sites, people }: O
       return who && (who.on[platform] ? `@${who.on[platform]}` : who.name)
     })
   // Instagram may drop the line break after a space.
-  if (platform === 'instagram') text = text.replace(/(?<![^\S\n])[^\S\n]+$/gm, '')
+  if (platform === 'instagram') text = text.replace(/(?<![\t\p{Zs}])[\t\p{Zs}]+$/gmu, '')
   const words = withSource(text, platform, sites)
   return FORMATS.includes(platform) || platform === 'webhook' ? words : withoutMarkdown(words)
 }
