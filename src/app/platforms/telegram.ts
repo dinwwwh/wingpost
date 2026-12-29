@@ -171,7 +171,7 @@ function looks(m: any): string {
   for (const e of styles) ends.add(e.offset).add(e.offset + e.length)
   for (const { index } of text.matchAll(/\n/g)) ends.add(index).add(index + 1)
   const at = [...ends].toSorted((a, b) => a - b)
-  const out = marked(
+  return marked(
     text,
     at.slice(1).flatMap((next, i) => {
       const piece = text.slice(at[i], next)
@@ -186,9 +186,8 @@ function looks(m: any): string {
         to: on('text_link')?.url,
       }
     }),
+    true,
   )
-  // No address is lost: one that cannot be behind its words stands in the text.
-  return styles.every((e: any) => !e.url || out.includes(e.url)) ? out : plain(m)
 }
 
 /** The words of a post laid out with headings, lists or tables: of its paragraphs and headings only. */

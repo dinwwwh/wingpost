@@ -144,21 +144,35 @@ export type Look = { at: number; end: number; bold?: boolean; italic?: boolean; 
 const shown = (text: string) => styled(text).text.replace(/^( *)\* +/gm, '$1- ')
 
 /**
- * The text with marks around the words that look so. One that would not be read as such is left out.
- * Where the words are the link's own address, they become all of it.
+ * The text with marks around the words that look so, but for one that would not be read as a mark.
+ * `keep`: each link stays, with its address after its words if need be, and words that are the
+ * start of an address become all of it.
  */
-export function marked(text: string, looks: Look[]) {
+export function marked(text: string, looks: Look[], keep = false) {
   let out = text
-  for (const { at, end, bold, italic, to } of looks.toReversed()) {
-    const words = text.slice(at, end)
-    const own = to && address(to) === address(words) && to
-    const link = own || (to && !/^https?:/.test(words) ? `[${words}](${to})` : words)
+  // A link's address comes once, after all its words: what only some of them look like is left out.
+  const whole: Look[] = []
+  for (const x of looks) {
+    const last = whole.at(-1)
+    if (x.to && last?.to === x.to && !/\S|\n/.test(text.slice(last.end, x.at)))
+      Object.assign(last, {
+        end: x.end,
+        bold: last.bold && x.bold,
+        italic: last.italic && x.italic,
+      })
+    else whole.push({ ...x })
+  }
+  for (const { at, end, bold, italic, to } of whole.toReversed()) {
+    if (!bold && !italic && !to) continue
+    const put = (words: string) => out.slice(0, at) + words + out.slice(end)
+    const typed = text.slice(at, end)
+    const words = keep && to && address(to) === address(typed) ? to : typed
+    const link = to && !/^https?:/.test(words) ? `[${words}](${to})` : words
     const slanted = italic ? `_${link}_` : link
-    const best = [bold ? `**${slanted}**` : slanted, link].find((x) => {
-      const next = out.slice(0, at) + x + out.slice(end)
-      return x !== words && (x === own || shown(next) === shown(out))
-    })
-    if (best) out = out.slice(0, at) + best + out.slice(end)
+    const best =
+      [bold ? `**${slanted}**` : slanted, link].find((x) => shown(put(x)) === shown(put(words))) ??
+      words
+    out = put(keep && to && !best.includes(to) ? `${best} (${to})` : best)
   }
   return out
 }

@@ -304,6 +304,91 @@ describe('what you post on a channel yourself', () => {
     expect((await c.ok('posts.list', { q: 'Just for you' })).length).toBe(0)
   })
 
+  test('a link behind words goes along with its address', async () => {
+    up.state.listed['/api/v1/accounts/101/statuses'] = []
+    onBluesky()
+    await copy('mastodon', ['x'])
+    await copy('bluesky', ['x'])
+    const a = (to: string, words: string, more = '') => `<a href="${to}"${more}>${words}</a>`
+    up.state.listed['/api/v1/accounts/101/statuses'] = [
+      {
+        id: 'k1',
+        url: 'https://social.example/@me/k1',
+        created_at: ago(3),
+        visibility: 'public',
+        media_attachments: [],
+        content: `<p>See ${a('https://cafe.example/?a=1&amp;b=2', 'the menu')}, ${a(
+          'https://cafe.example/a/long/one',
+          '<span class="invisible">https://</span><span>cafe.example/a</span><span class="invisible">/long/one</span>',
+        )} ${a('https://social.example/tags/cake', '#<span>cake</span>', ' class="mention hashtag"')}</p>`,
+      },
+    ]
+    const facet = (byteStart: number, byteEnd: number, uri: string) => ({
+      index: { byteStart, byteEnd },
+      features: [{ $type: 'app.bsky.richtext.facet#link', uri }],
+    })
+    onBluesky({
+      key: 'k',
+      record: {
+        text: 'Read more or cafe.example/long...',
+        facets: [
+          facet(0, 9, 'https://cafe.example/a'),
+          facet(13, 33, 'https://cafe.example/longer'),
+        ],
+      },
+    })
+    await look()
+    expect(new Set((await drafts()).map((p) => p.text))).toEqual(
+      new Set([
+        'See the menu (https://cafe.example/?a=1&b=2), https://cafe.example/a/long/one #cake',
+        'Read more (https://cafe.example/a) or https://cafe.example/longer',
+      ]),
+    )
+  })
+
+  test('someone named in it is not taken for another person of that name', async () => {
+    const status = (id: string, content: string, mentions: object[]) => ({
+      id,
+      url: `https://social.example/@me/${id}`,
+      created_at: ago(3),
+      visibility: 'public',
+      media_attachments: [],
+      content: `<p>${content}</p>`,
+      mentions,
+    })
+    const thanks = [
+      status(
+        'm1',
+        'Thanks <a href="https://social.example/@ann">@<span>ann</span></a>, <a href="https://b.example/@bo">@<span>bo</span></a>. See a@b.example',
+        [
+          { username: 'ann', acct: 'ann' },
+          { username: 'bo', acct: 'bo@b.example' },
+        ],
+      ),
+    ]
+    await c.ok('mentions.save', { name: 'Anna', on: { mastodon: 'Ann@social.example', x: 'annx' } })
+    up.state.listed['/api/v1/accounts/101/statuses'] = []
+    await copy('mastodon', ['x', 'bluesky'])
+    up.state.listed['/api/v1/accounts/101/statuses'] = thanks
+    await look()
+    // Anna is known; whoever is @bo on X is not the one meant.
+    const [draft] = await drafts()
+    expect(draft.text).toBe('Thanks @Anna, bo. See a@b.example')
+    up.clear()
+    const { id, channels, text } = draft
+    await c.ok('posts.save', { id, channels, text, action: 'now' })
+    await waitForPost(c, id, 'published')
+    const [tweet] = up.find((x) => x.path === '/2/tweets')
+    expect(tweet.body.text).toBe('Thanks @annx, bo. See a@b.example')
+    await c.ok('mentions.remove', { name: 'Anna' })
+
+    onBluesky()
+    await copy('bluesky', ['x'])
+    onBluesky({ key: 'n', record: { text: 'With @cafe.bsky.social and @bar.example' } })
+    await look()
+    expect((await drafts()).map((p) => p.text)).toEqual(['With cafe and bar.example'])
+  })
+
   test('a photo marked as not for everyone keeps its mark, and waits as a draft', async () => {
     onBluesky()
     up.state.listed['/api/v1/accounts/101/statuses'] = []
@@ -597,15 +682,41 @@ describe('what you post on a channel yourself', () => {
             { type: 'text_link', offset: 9, length: 2, url: 'tg://user?id=5' },
           ],
         }),
+        post(4, {
+          text: 'cafe.example has the menu',
+          entities: [
+            { type: 'bold', offset: 0, length: 12 },
+            { type: 'text_link', offset: 0, length: 12, url: 'https://cafe.example/' },
+            // Only half of the link: its address would be said twice elsewhere.
+            { type: 'bold', offset: 17, length: 3 },
+            { type: 'text_link', offset: 17, length: 8, url: 'https://cafe.example/menu' },
+          ],
+        }),
       )
       await look()
       const got = await drafts()
       expect(new Set(got.map((p) => p.text))).toEqual(
         new Set([
           '**Open** **_late_**\n**today**: see [the menu](https://cafe.example/menu), https://cafe.example/',
-          'Write to us (tg://user?id=5) (or [here])',
+          '**Write** to us (tg://user?id=5) (or [here])',
+          '**https://cafe.example/** has [the menu](https://cafe.example/menu)',
         ]),
       )
+    })
+
+    test('long bold words have no marks left in the thread they become on Bluesky', async () => {
+      await start('now', ['discord', 'bluesky'])
+      const text = Array.from({ length: 70 }, (_, i) => `word${i}`).join(' ')
+      const entities = [{ type: 'bold', offset: 0, length: text.length }]
+      up.state.tgUpdates.push(post(2, { text, entities }))
+      await look()
+      const [{ id }] = await c.ok('posts.list', { q: 'word69' })
+      await waitForPost(c, id, 'published')
+      const [sent] = up.find((x) => x.host === 'discord.com' && x.method === 'POST')
+      expect(JSON.parse(sent.body.payload_json).content).toBe(`**${text}**`)
+      const parts = up.find((x) => x.path.endsWith('createRecord')).map((x) => x.body.record.text)
+      expect(parts.length).toBeGreaterThan(1)
+      expect(parts.join(' ')).toBe(text)
     })
 
     test('a file too large to copy, a covered one or a poll waits for you', async () => {

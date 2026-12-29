@@ -130,6 +130,17 @@ export function plain(html: string): string {
   return decode(text + html.slice(end)).trim()
 }
 
+/** Links behind words (GoToSocial, Sharkey) with their address after the words. */
+const withLinks = (html: string) =>
+  html.replace(/<a\s([^>]*)>([^]*?)<\/a>/gi, (link, about: string, inside: string) => {
+    const to = /href="(https?:[^"]+)"/i.exec(about)?.[1]
+    const words = inside.replace(/<[^>]+>/g, '')
+    // People and hashtags are links too.
+    if (!to || !words || /^[@#]|^https?:/.test(words) || /mention|hashtag|"tag"/.test(about))
+      return link
+    return to.replace(/^https?:\/\/(www\.)?/, '').startsWith(words) ? to : `${link} (${to})`
+  })
+
 const metricsOf = (s: any): Metrics => ({
   impressions: 0,
   likes: s.favourites_count ?? 0,
@@ -565,7 +576,13 @@ export const mastodon: Platform = {
           id: s.id,
           url: s.url,
           at: new Date(s.created_at),
-          text: plain(s.content ?? ''),
+          text: plain(withLinks(s.content ?? '')),
+          names: Object.fromEntries(
+            (s.mentions ?? []).map((m: any) => [
+              m.username,
+              m.acct.includes('@') ? m.acct : `${m.acct}@${server(ctx).host}`,
+            ]),
+          ),
           files: file && (file.type !== 'image' ? 'video' : more ? 'photos' : 'photo'),
           warning: s.spoiler_text || undefined,
           // It does not say why they are covered.

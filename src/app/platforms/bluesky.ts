@@ -408,9 +408,10 @@ const S32 = '234567abcdefghijklmnopqrstuvwxyz'
 
 /**
  * A reply's text with each link that bsky.app shows cut short ("example.com/docs/getti...") put back
- * whole from its facet. Link text that is not the address itself stays.
+ * whole from its facet. Link text that is not the address itself stays, with the address after it
+ * where `all` is asked for.
  */
-function fullText(r: { text?: string; facets?: any[] } | undefined): string {
+function fullText(r: { text?: string; facets?: any[] } | undefined, all = false): string {
   const enc = new TextEncoder()
   let b = enc.encode(r?.text ?? '')
   const links = (r?.facets ?? [])
@@ -425,8 +426,10 @@ function fullText(r: { text?: string; facets?: any[] } | undefined): string {
   for (const { s, e, uri } of links) {
     if (s < 0 || e > b.length || s >= e) continue
     const shown = new TextDecoder().decode(b.subarray(s, e)).replace(/(\.\.\.|…)$/, '')
-    if (!uri.replace(/^https?:\/\//, '').startsWith(shown) && !uri.startsWith(shown)) continue
-    b = new Uint8Array([...b.subarray(0, s), ...enc.encode(uri), ...b.subarray(e)])
+    const own = uri.replace(/^https?:\/\//, '').startsWith(shown) || uri.startsWith(shown)
+    if (own) b = new Uint8Array([...b.subarray(0, s), ...enc.encode(uri), ...b.subarray(e)])
+    else if (all)
+      b = new Uint8Array([...b.subarray(0, e), ...enc.encode(` (${uri})`), ...b.subarray(e)])
   }
   return new TextDecoder().decode(b)
 }
@@ -1010,7 +1013,7 @@ export const bluesky: Platform = {
           url: postUrl(post.author.handle, post.uri),
           // One brought over from elsewhere says when it was written.
           at: new Date(Math.min(Date.parse(record.createdAt), Date.parse(post.indexedAt))),
-          text: fullText(record),
+          text: fullText(record, true),
           after: record.reply?.parent.uri,
           link: files?.external?.uri ?? quotedIn(record.embed),
           sensitive,

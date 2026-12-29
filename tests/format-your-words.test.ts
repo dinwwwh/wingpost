@@ -353,6 +353,7 @@ describe('words with formatting', () => {
       ['un<i>believ</i>able <a href="mailto:a@b.example">Write us</a>', 'unbelievable Write us'],
       ['<b>**Hi**</b> there', '**Hi** there'],
       ['<a href="https://a.example/x">https://a.example/x</a>', 'https://a.example/x'],
+      ['<a href="https://a.example/">a.example</a>', 'a.example'],
     ])
       expect(await paste(html, text)).toBe(text)
     // Where no channel shows it, only the words.

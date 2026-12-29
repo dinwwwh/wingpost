@@ -8,6 +8,7 @@ import type { Instance } from '../../core/instance'
 import { BACKGROUND_NAMES } from '../backgrounds'
 import { fromChannel } from '../from-channel'
 import { labelsIn, MAX_LABEL, MAX_LABELS } from '../labels'
+import { FORMATS, withoutMarkdown } from '../markdown'
 import { platform } from '../platforms'
 import {
   bytesFor,
@@ -356,7 +357,10 @@ function longAsThread(
     short.some((id) => !filesPerPart(platform(channels.row(inst, id).platform).threads))
   )
     return
-  const [first, ...thread] = toThread(text, (part) => short.every((id) => fits(id, part)))
+  // Bold words may be cut in two: no marks where none of them shows it.
+  const shows = short.some((id) => FORMATS.includes(channels.row(inst, id).platform))
+  const words = shows ? text : withoutMarkdown(text)
+  const [first, ...thread] = toThread(words, (part) => short.every((id) => fits(id, part)))
   return {
     text: first,
     thread,

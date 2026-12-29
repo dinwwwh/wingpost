@@ -6,6 +6,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { andList } from '../../core/words'
+import { forOthers } from '../from-channel'
 import { FORMATS } from '../markdown'
 import { platform } from '../platforms'
 import { cut } from '../platforms/count'
@@ -18,7 +19,7 @@ import { copyFiles, nameFor, notHere, threadsOf } from './outside'
 import { labels } from './post-rules'
 import * as posts from './posts'
 import { notify } from './push'
-import { oneLine } from './settings'
+import { general, oneLine } from './settings'
 
 const MAX = 20
 const DAY = 86400_000
@@ -56,7 +57,7 @@ type Feed = {
 }
 type Article = { id: string; title: string; link: string; at: number } & Pick<
   OnAccount,
-  'warning' | 'sensitive' | 'poll' | 'marked'
+  'warning' | 'sensitive' | 'poll' | 'marked' | 'names'
 > & {
     /** How it starts, in plain words, and its categories as hashtags. */
     summary?: string
@@ -313,9 +314,12 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const note = [a.note, files].filter(Boolean).join('\n') || undefined
     // One from before a restore may have gone out since the backup was made: you decide.
     const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
-    const shows = f.channels.some((id) => FORMATS.includes(channels.find(inst, id)?.platform ?? ''))
+    const ids = f.channels.filter((id) => channels.exists(inst, id))
+    const to = ids.map((id) => lookOf(inst, id))
+    const said = (words: string) =>
+      f.from ? forOthers(words, lookOf(inst, f.from), to, general(inst).people, a.names) : words
     const text = f.from
-      ? (shows && a.marked) || a.title
+      ? said((to.some((x) => FORMATS.includes(x)) && a.marked) || a.title)
       : (f.text ?? PLAIN)
           .replace(/\{(title|link|summary|tags)\}/g, (_, k: Word) => a[k] ?? '')
           .replace(/\n{3,}/g, '\n\n') // an article may have no summary or categories
@@ -324,13 +328,13 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     // Not every channel can show a warning or a poll, or cover a photo: you decide.
     const become = f.past || old || note || a.warning || a.sensitive || a.poll ? 'draft' : f.become
     const post = {
-      channels: f.channels.filter((id) => channels.exists(inst, id)),
+      channels: ids,
       text,
       media,
       note,
       warning: a.warning,
       sensitive: a.sensitive,
-      thread: a.thread,
+      thread: a.thread?.map(said),
       poll: a.poll,
       labels: f.labels,
     }
@@ -342,6 +346,11 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
   const seen = new Set(articles.filter((a) => !later.includes(a)).flatMap(marks))
   f.seen = [...seen, ...f.seen.filter((m) => !seen.has(m)).slice(0, 500)]
   delete f.past
+}
+
+const lookOf = (inst: Instance, id: string) => {
+  const on = channels.find(inst, id)?.platform
+  return on ? (platform(on).look ?? on) : ''
 }
 
 /** Two marks of an article: its id (the title may be changed), and its words (the id may be). */
@@ -373,6 +382,7 @@ async function made(inst: Instance, from: string) {
       id: x.id,
       title: words(x),
       marked: x.marked,
+      names: Object.assign({}, ...parts.map((p) => p.names)),
       thread: parts.slice(1).map(words),
       link: x.url,
       at: +x.at,
