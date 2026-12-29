@@ -18,6 +18,7 @@ import { HEARS } from './hears'
 import {
   type Music,
   type Poll,
+  type Remove,
   REPLY_FROM,
   type ReplyFile,
   type Repost,
@@ -127,6 +128,8 @@ export const posts = sqliteTable(
     note: text(),
     /** Reposted this many hours after it is out, where the platform has reposts. */
     repost: integer().$type<Repost>(),
+    /** Taken down and deleted this many hours after it is out, such as an offer that ends. */
+    removeAfter: integer().$type<Remove>(),
     /** Since when anyone with its link may see how it will look. Null: nobody. */
     sharedAt: integer({ mode: 'timestamp_ms' }),
     /** Goes out again: once it is out, a copy due at the next time takes this over. */

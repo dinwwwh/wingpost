@@ -20,7 +20,7 @@ import {
   tidyThread,
   toThread,
 } from '../platforms/count'
-import { leaveOut, REPLY_FROM, REPOSTS, SENSITIVE, VISIBILITY } from '../platforms/types'
+import { leaveOut, REMOVES, REPLY_FROM, REPOSTS, SENSITIVE, VISIBILITY } from '../platforms/types'
 import { sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { isDate, REPEATS } from '../time'
@@ -187,6 +187,8 @@ export const saveInput = z.object({
     .optional(),
   /** Reposted this many hours after it is out, on X, Threads, Bluesky and Mastodon. Null: not. Left out: as it was. */
   repost: z.literal(REPOSTS).nullable().optional(),
+  /** Taken down and deleted this many hours after it is out. Null: it stays. Left out: as it was. */
+  removeAfter: z.literal(REMOVES).nullable().optional(),
   /** Goes out again and again, this long apart or back into the queue. Null: once. Left out: as it was. */
   repeat: z.enum(REPEATS).nullable().optional(),
   /** The last day it may. Null: until it is stopped. Left out: as it was. */
@@ -264,6 +266,7 @@ export const OPTIONS = [
   'labels',
   'note',
   'repost',
+  'removeAfter',
   'repeat',
   'repeatUntil',
   'repeatTexts',

@@ -136,6 +136,9 @@ const postInput = z.strictObject({
   repost_after_hours: f.repost.describe(
     'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, Bluesky, Mastodon and Pixelfed. null takes it off',
   ),
+  delete_after_hours: f.removeAfter.describe(
+    'Takes the post down and deletes it by itself this many hours after it is out (24, 72, 168 or 720), such as an offer that ends. null: it stays',
+  ),
   repeat: f.repeat.describe(
     'Goes out again and again at the same time of day: every "day", "week", "2 weeks" or "month". "queue": it goes back into the queue each time, for the next free posting time a week later or more, so a set of such posts takes turns. Only the next one is in list_posts; a change to it counts for all after it. null stops it',
   ),
@@ -219,6 +222,7 @@ const OPTIONS = {
   threads_topic: 'topic',
   facebook_background: 'background',
   repost_after_hours: 'repost',
+  delete_after_hours: 'removeAfter',
   poll: 'poll',
   made_with_ai: 'ai',
   paid_partnership: 'paid',

@@ -547,6 +547,8 @@ function summary(
     /** Who can reply can be limited to these, or null: it cannot. */
     replyFrom: p.replyFrom ?? null,
     linkCost: p.linkCost ?? null,
+    /** A post can be deleted there by itself some time after it is out. */
+    removeAfter: !!p.remove,
     /** What a poll may hold there, or null: it has none. */
     poll: p.poll ? { ...p.poll, votes: !!p.votes } : null,
     ...(Object.fromEntries(HAS.map((k) => [k, !!p[k]])) as Record<(typeof HAS)[number], boolean>),

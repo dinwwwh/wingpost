@@ -286,7 +286,16 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       throw refuse(`This post is on ${on} already: who can see it stays as sent.`)
     if (!n || tg.status === 'published' || !input.channels.includes(tg.channelId)) continue
     // Its options too: Zernio is asked for the post as it was sent.
-    const later = ['repeat', 'repeatUntil', 'repeatTexts', 'repost', 'labels', 'note', 'storyToo']
+    const later = [
+      'repeat',
+      'repeatUntil',
+      'repeatTexts',
+      'repost',
+      'removeAfter',
+      'labels',
+      'note',
+      'storyToo',
+    ]
     const sentWith = OPTIONS.filter((k) => !later.includes(k))
     if (
       unsure &&
@@ -573,6 +582,12 @@ export function remove(inst: Instance, actor: Actor, id: string, byHand = false)
   const p = changeable(inst, actor.scope, id, 'delete')
   if (p.status === 'publishing') throw busy()
   if (p.status === 'deleting') return { ok: true, deleted: takedown.again(inst, actor, p, byHand) }
+  return { ok: true, deleted: takeAway(inst, actor, p) }
+}
+
+/** Deletes a post, or starts to take it down where it is out. `actor` null: by itself. */
+export function takeAway(inst: Instance, actor: Actor | null, p: PostDTO) {
+  const { id } = p
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
   const live = targets.filter(takedown.isLive).map((t) => t.channelId)
   if (!live.length) {
@@ -581,7 +596,7 @@ export function remove(inst: Instance, actor: Actor, id: string, byHand = false)
       inst.jobs.cancel(`post:${id}`)
     })
     auditPost(inst, actor, 'post.delete', p)
-    return { ok: true, deleted: true }
+    return true
   }
   inst.db.transaction((tx) => {
     tx.update(posts)
@@ -601,7 +616,7 @@ export function remove(inst: Instance, actor: Actor, id: string, byHand = false)
     takedown.queue(inst, id)
   })
   auditPost(inst, actor, 'post.takedown', p)
-  return { ok: true, deleted: false }
+  return false
 }
 
 /**

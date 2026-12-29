@@ -618,6 +618,7 @@ function Editor({
     labels: labelsIn(o.labels ?? ''),
     note: story ? null : o.note,
     repost: can('repost') ? o.repost : null,
+    removeAfter: can('removeAfter') ? o.removeAfter : null,
     repeat,
     repeatUntil: repeat && repeatUntil,
     repeatTexts: repeat && !story ? sent.repeatTexts : null,

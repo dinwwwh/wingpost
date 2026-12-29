@@ -25,6 +25,7 @@ import {
   tellHeld,
 } from './services/publisher'
 import * as push from './services/push'
+import { removeNow } from './services/remove-later'
 import { repeatDue } from './services/repeat'
 import { repost, repostFailed, type ToRepost } from './services/repost'
 import { queuePaused, setQueuePaused } from './services/settings'
@@ -62,6 +63,7 @@ export const wingpostApp: AppModule = {
       repeatDue(inst, p.postId, new Date(p.at)),
     )
     inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
+    inst.jobs.handle('post.remove', (p: { postId: string }) => removeNow(inst, p.postId))
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
     inst.jobs.handle('lent.drop', (p: { as: string }) => dropLent(inst, p.as))
     inst.jobs.handle('story.numbers', (p: ToRepost) => lastLook(inst, p))

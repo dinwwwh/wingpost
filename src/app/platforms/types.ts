@@ -153,6 +153,9 @@ export type Visibility = (typeof VISIBILITY)[number]
 /** How many hours after a post is out it can be reposted. */
 export const REPOSTS = [8, 24, 72, 168] as const
 export type Repost = (typeof REPOSTS)[number]
+/** How many hours after a post is out it can be deleted. */
+export const REMOVES = [24, 72, 168, 720] as const
+export type Remove = (typeof REMOVES)[number]
 
 /** A song put on a reel. `only`: without the sound of the video itself. */
 export type Music = { id: string; title: string; artist: string; only: boolean }

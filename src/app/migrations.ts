@@ -69,6 +69,7 @@ import people from './drizzle/0065_people.sql' with { type: 'text' }
 import hevc from './drizzle/0066_hevc.sql' with { type: 'text' }
 import noCard from './drizzle/0067_no_card.sql' with { type: 'text' }
 import ping from './drizzle/0068_ping.sql' with { type: 'text' }
+import removeAfter from './drizzle/0069_remove_after.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -140,4 +141,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0066_hevc', up: hevc },
   { id: 'app:0067_no_card', up: noCard },
   { id: 'app:0068_ping', up: ping },
+  { id: 'app:0069_remove_after', up: removeAfter },
 ]
