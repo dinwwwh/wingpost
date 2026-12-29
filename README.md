@@ -122,7 +122,7 @@ Press one to read more.
 - A post can go first in the queue. Those that wait each move to the next posting time.
 - A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next. It stops on the last day you pick, if any.
 - An offer ends? Its post can be deleted by itself, a day, three days, a week or 30 days after it is out. Where a channel lets no app do that, you are told.
-- A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for Buffer, Hootsuite, Publer or Metricool. A batch of photos and videos becomes a draft for each.
+- A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.
 - Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. The last ten can become drafts too, so you have something to start with.
 - Posted something in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed or Telegram yourself? Your other channels can get it too, photos and videos included, as a draft or right away. A long one becomes a thread on X or Bluesky. A person it names goes by the name you gave for that platform, or else loses the @, which there could be a stranger.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all by seven days. Connect an account later, and one click adds it to the posts already scheduled.
@@ -179,6 +179,10 @@ Press one to read more.
 - An account on GoToSocial, Akkoma, Sharkey or Iceshrimp connects as a Mastodon one.
 
 </details>
+
+## Coming from Buffer
+
+Make an API key in Buffer (Settings › API), then press **Bring in what waits in Buffer** in Queue › Add from a spreadsheet. Its scheduled posts and drafts become drafts here, with their dates, channels, threads, pictures, videos, labels and first comments. The key is used once and not kept. Connect your channels here first, and take the posts out of Buffer before you schedule the drafts, or they go out twice.
 
 ## Coming from Postiz
 

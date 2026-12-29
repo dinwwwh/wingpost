@@ -227,6 +227,7 @@ export function startUpstream() {
     mastoNotifications: [] as any[], // newest first
     mastoMedia: {} as Record<string, any>,
     mastoStatuses: new Map<string, any>(), // by idempotency key
+    bufferPosts: [] as any[], // what waits in Buffer (key buffer-key), 2 a page
     // Pixelfed (server pixels.example, sign-in code good-code)
     pixelApp: null as any,
     pixelMedia: {} as Record<string, any>,
@@ -462,6 +463,24 @@ export function startUpstream() {
               headers: { 'content-disposition': `attachment; ${name}` },
             })
           : new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } })
+      }
+      // Buffer, by its published schema: a key of its account, which is in two organizations.
+      if (host === 'api.buffer.com') {
+        if (req.headers.get('authorization') !== 'Bearer buffer-key')
+          return json({ errors: [{ message: 'Access token is not valid' }] }, 401)
+        if (!body.variables.org)
+          return json({ data: { account: { organizations: [{ id: 'o1' }, { id: 'o2' }] } } })
+        const all = body.variables.org === 'o1' ? state.bufferPosts : []
+        const from = Number(body.variables.after ?? 0)
+        const more = from + 2 < all.length
+        return json({
+          data: {
+            posts: {
+              pageInfo: { hasNextPage: more, endCursor: more ? String(from + 2) : null },
+              edges: all.slice(from, from + 2).map((node) => ({ node })),
+            },
+          },
+        })
       }
       if (host === 'www.dropbox.com')
         return u.searchParams.get('raw') === '1' && !u.searchParams.has('dl')
