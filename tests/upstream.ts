@@ -1773,6 +1773,7 @@ export function startUpstream() {
               id: x.id,
               text: state.thContainers[x.container]?.text,
               timestamp: metaTime(x.at),
+              media_type: x.container === 'reposted' ? 'REPOST_FACADE' : 'TEXT_POST',
             })),
           })
         }

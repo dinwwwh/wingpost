@@ -4790,10 +4790,10 @@ describe('channels through Zernio', () => {
       from: { id: `long-${id}`, name: null, username: `long.${id}`, isOwner: false },
       replies,
     })
-    const list = Array.from({ length: 120 }, (_, n) => say(`c${n}`))
-    list[119] = say('last', [say('under')])
+    const list = Array.from({ length: 620 }, (_, n) => say(`c${n}`))
+    list[619] = say('last', [say('under')])
     up.state.zComments = { long: list }
-    expect(await c.ok('inbox.sync')).toEqual({ added: 121, failed: [], off: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 621, failed: [], off: [] })
     const { threads } = await c.ok('inbox.threads', { q: 'Comment under' })
     // Someone with no name shown goes by their handle.
     expect(threads.map((t: any) => t.author)).toEqual(['long.under'])
@@ -4860,6 +4860,9 @@ describe('comments on older posts', () => {
       up.state.thPosts.push({ id, container: '', at: Date.now() })
       up.state.thReplies[id] = [said(`${id}c`, days)]
     }
+    // Someone else's post that you reposted: what people answer there is not for you.
+    up.state.thPosts.unshift({ id: 'th-theirs', container: 'reposted', at: Date.now() })
+    up.state.thReplies['th-theirs'] = [{ ...said('theirs', at()), username: 'not.for.you' }]
     // Zernio lists only posts that have comments: the last one has none yet.
     for (const id of ids('z').slice(0, -1)) up.state.zComments[id] = [zSaid(`${id}c`, 'Old', days)]
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 0, failed: [] })

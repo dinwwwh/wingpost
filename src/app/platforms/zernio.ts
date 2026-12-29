@@ -831,7 +831,8 @@ function through(
           /** Reads the post's comments, or all the replies under one. */
           const read = async (under?: string) => {
             let cursor: string | undefined
-            for (let n = 0; n < 5; n++) {
+            // Facebook's come oldest first, so the new ones are on the last page: 2,000 at most.
+            for (let n = 0; n < 20; n++) {
               const r = await call(ctx, 'Zernio comments', 'GET', '/comments', {
                 query: {
                   accountId: t.accountId,
