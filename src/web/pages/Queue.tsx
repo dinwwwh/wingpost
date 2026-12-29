@@ -441,6 +441,11 @@ export function Queue() {
         q.data?.some((p) => p.scheduledAt) && (
           <MoveThese ids={q.data.filter((p) => p.scheduledAt).map((p) => p.id)} />
         )}
+      {(find || showLabel) && canWrite && counts && q.data && q.data.length < counts[filter] && (
+        <p className="muted small">
+          Only the {q.data.length} listed here. Press Show more under them for the rest.
+        </p>
+      )}
       {find && canWrite && !!q.data?.length && <LabelThese key={listKey} posts={q.data} />}
       {days.map(([date, list]) => (
         <section key={date} className={list.length ? 'qg' : 'qg bare'}>
@@ -647,6 +652,8 @@ function Found({ find, ids, draft }: { find: string; ids: string[]; draft: boole
 function MoveThese({ ids }: { ids: string[] }) {
   const [days, setDays] = React.useState('')
   const [back, setBack] = React.useState(false)
+  // Pressed twice, they would move twice as far.
+  const [busy, one] = useOneAtATime()
   const n = Math.min(Math.round(Number(days)) || 0, 365)
   const these = ids.length === 1 ? 'this post' : `these ${ids.length}`
   return (
@@ -655,7 +662,9 @@ function MoveThese({ ids }: { ids: string[] }) {
       onSubmit={(e) => {
         e.preventDefault()
         if (n < 1) return
-        void act(api.posts.moveDays({ ids, days: back ? -n : n }), (r) => whatChanged('Moved', r))
+        void one(() =>
+          act(api.posts.moveDays({ ids, days: back ? -n : n }), (r) => whatChanged('Moved', r)),
+        )
       }}
     >
       <input
@@ -679,7 +688,7 @@ function MoveThese({ ids }: { ids: string[] }) {
         <option value="later">{n === 1 ? 'day later' : 'days later'}</option>
         <option value="earlier">{n === 1 ? 'day earlier' : 'days earlier'}</option>
       </select>
-      <button type="submit" className="btn sm">
+      <button type="submit" className="btn sm" aria-disabled={busy}>
         Move {these}
       </button>
     </form>

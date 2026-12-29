@@ -184,10 +184,15 @@ export function moveDays(
 ) {
   const zone = tz(inst)
   const all = notOut(inst, ids, ['draft', 'scheduled']).filter((p) => p.scheduledAt)
-  return saveEach(inst, all, (p) => {
+  const r = saveEach(inst, all, (p) => {
     const { date, time } = zoned(p.scheduledAt!, zone)
-    move(inst, actor, p.id, fromZoned(addDays(date, days), time, zone))
+    const at = fromZoned(addDays(date, days), time, zone)
+    if (at < inst.now()) throw new UserError('That time is in the past.')
+    move(inst, actor, p.id, at)
   })
+  const other = ids.length - all.length
+  if (!other) return r
+  return { ...r, left: r.left + other, why: [...r.why, 'A channel has it already.'] }
 }
 
 const waitingWithout = (inst: Instance, channel: string) =>

@@ -1,8 +1,8 @@
 // A link, a date or a plan changed: all the posts still to go out can change at once.
 import { expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, shot, track } from './browser'
-import { connectAll, signIn, uploadPng, waitForPost } from './harness'
+import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import { connectAll, signIn, until, uploadPng, waitForPost } from './harness'
 
 openBrowser()
 
@@ -124,12 +124,18 @@ test('a launch slips: its posts are found by their label and all move by some da
   await see(p.getByRole('button', { name: 'Move these 3' }))
   await p.getByLabel('Days').fill('7')
   await shot(p, 'move-days')
-  await p.getByRole('button', { name: 'Move these 3' }).click()
+  // Pressed twice on a slow line, they move once.
+  await p.route('**/moveDays', async (r) => {
+    await Bun.sleep(400)
+    await r.continue()
+  })
+  await p.getByRole('button', { name: 'Move these 3' }).click({ clickCount: 2 })
   await see(p.locator('.toast'), 'Moved 3 posts.')
   expect(await when(teaser)).toBe(day(change + 6, '13:00').toISOString())
   expect(await when(live)).toBe(day(change + 6, '19:30').toISOString())
   expect(await when(other)).toBe(day(change - 1, '15:00').toISOString())
   expect(await when(draft)).toBeUndefined()
+  const later = await when(near)
 
   // Back again, and more: the one that would be in the past stays.
   await p.getByLabel('Days').fill('10')
@@ -137,6 +143,22 @@ test('a launch slips: its posts are found by their label and all move by some da
   await p.getByRole('button', { name: 'Move these 3' }).click()
   await see(p.locator('.toast'), 'Moved 2 posts. 1 post left as before. That time is in the past.')
   expect(await when(teaser)).toBe(day(change - 4, '14:00').toISOString())
-  expect(+new Date(await when(near))).toBeGreaterThan(Date.now() + 7 * 86400_000)
+  expect(await when(live)).toBe(day(change - 4, '20:30').toISOString())
+  expect(await when(near)).toBe(later)
+
+  // One that a channel has already stays where it is.
+  up.fail['repo.createRecord'] = { status: 503, body: {} }
+  const half = await add({ channels: ['x', 'bluesky'], text: 'Half', labels: [], action: 'now' })
+  const on = async (x: string) => {
+    const post = await c.ok('posts.get', { id: half })
+    return post.status === 'scheduled' && post.targets.find((t: any) => t.channelId === x).status
+  }
+  await until(async () => (await on('x')) === 'published')
+  expect(await c.ok('posts.moveDays', { ids: [half], days: 1 })).toEqual({
+    done: 0,
+    left: 1,
+    why: ['A channel has it already.'],
+  })
+  delete up.fail['repo.createRecord']
   await p.context().close()
 })
