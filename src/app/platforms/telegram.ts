@@ -1,5 +1,5 @@
 import { BRAND } from '../../brand'
-import { styled, withoutMarkdown } from '../markdown'
+import { type Button, buttonsOf, styled, withoutMarkdown } from '../markdown'
 import {
   type Account,
   ApiError,
@@ -218,6 +218,11 @@ async function stills(m: MediaFile): Promise<[string, Blob][]> {
 }
 
 type Words = { text: string; entities?: { type: string }[] }
+/** Its buttons, a row each. Left out, an edit takes them off. */
+const under = (buttons: Button[]) =>
+  buttons.length > 0
+    ? { inline_keyboard: buttons.map(({ words, to }) => [{ text: words, url: to }]) }
+    : undefined
 /** What a post says. With a warning: its words, then the text covered until someone taps it. */
 function wordsOf(text: string, warning?: string): Words {
   const { text: words, styles } = styled(text)
@@ -235,11 +240,23 @@ function wordsOf(text: string, warning?: string): Words {
 }
 
 /** A message of words only. */
-const sendText = (ctx: PlatformCtx, words: Words, silent?: boolean, noCard?: boolean) =>
+const sendText = (
+  ctx: PlatformCtx,
+  words: Words,
+  buttons: Button[],
+  silent?: boolean,
+  noCard?: boolean,
+) =>
   bot(
     ctx,
     'sendMessage',
-    { chat_id: chat(ctx), ...words, ...cardOf(words, noCard), disable_notification: silent },
+    {
+      chat_id: chat(ctx),
+      ...words,
+      ...cardOf(words, noCard),
+      disable_notification: silent,
+      reply_markup: under(buttons),
+    },
     'Telegram post',
   )
 /** A covered link gets no card either, which would show what is under it. */
@@ -255,6 +272,7 @@ async function sendMedia(
   covered: boolean,
   silent?: boolean,
   caption?: Words,
+  buttons: Button[] = [],
 ): Promise<any[]> {
   const fd = new FormData()
   fd.set('chat_id', chat(ctx))
@@ -274,6 +292,7 @@ async function sendMedia(
     if (covered) fd.set('has_spoiler', 'true')
     if (caption?.text) fd.set('caption', caption.text)
     if (caption?.entities) fd.set('caption_entities', JSON.stringify(caption.entities))
+    if (buttons.length) fd.set('reply_markup', JSON.stringify(under(buttons)))
     return [await bot(ctx, method, fd, 'Telegram post')]
   }
   const all = await Promise.all(media.map(stills))
@@ -481,16 +500,28 @@ export const telegram: Platform = {
   async publish(ctx, parts, progress) {
     // No threads here: the thread comes joined into the one part.
     const { poll, warning, sensitive, silent, noCard } = parts[0]
-    const words = wordsOf(parts[0].text, warning)
     const media = pickMedia(parts[0].media, this.media)
+    // An album can have no buttons, and under a warning they would show what it covers.
+    const said = (can: boolean) => {
+      const { text, buttons } = buttonsOf(parts[0].text, can && !warning, !media.length)
+      return { words: wordsOf(text, warning), buttons }
+    }
     // Item 0: the files (with the text as caption when it fits) or the text. Item 1: longer text.
-    const apart = media.length > 0 && words.text.length > this.media.caption!
+    const apart = media.length > 0 && said(true).words.text.length > this.media.caption!
+    const { words, buttons } = said(apart || media.length < 2)
     const ids = [...progress.done]
     let first: any = null
     if (!ids[0]) {
       progress.sending(0)
       const sent = media.length
-        ? await sendMedia(ctx, media, !!(warning || sensitive), silent, apart ? undefined : words)
+        ? await sendMedia(
+            ctx,
+            media,
+            !!(warning || sensitive),
+            silent,
+            apart ? undefined : words,
+            apart ? [] : buttons,
+          )
         : poll
           ? [
               await bot(
@@ -507,7 +538,7 @@ export const telegram: Platform = {
                 'Telegram poll',
               ),
             ]
-          : [await sendText(ctx, words, silent, noCard)]
+          : [await sendText(ctx, words, buttons, silent, noCard)]
       first = sent[0]
       // An album is a message per file: all are kept, to take them all down.
       ids[0] = sent.map((m) => m.message_id).join(',')
@@ -519,7 +550,7 @@ export const telegram: Platform = {
     // an edit since made it short enough for a caption, or took the files off.
     if (words.text && ids[1] === undefined) {
       progress.sending(1)
-      const m = await sendText(ctx, words, silent, noCard)
+      const m = await sendText(ctx, words, buttons, silent, noCard)
       first ??= m
       ids[1] = String(m.message_id)
       progress.created(1, ids[1])
@@ -534,17 +565,20 @@ export const telegram: Platform = {
     // A long text went out after the files, as a message of its own.
     const to = { chat_id: chat(ctx), message_id: Number((ids[1] || ids[0]).split(',')[0]) }
     const has = (e: unknown, what: RegExp) => e instanceof ApiError && what.test(e.message)
-    const words = wordsOf(text, warning)
+    const album = !ids[1] && ids[0].includes(',')
+    const { text: said, buttons } = buttonsOf(text, !album && !warning)
+    const words = wordsOf(said, warning)
+    const reply_markup = under(buttons)
     await bot(
       ctx,
       'editMessageText',
-      { ...to, ...words, ...cardOf(words, noCard) },
+      { ...to, ...words, ...cardOf(words, noCard), reply_markup },
       'Telegram edit',
     )
       .catch((e) => {
         // The words under a photo or video.
         if (!has(e, /no text in the message/i)) throw e
-        const caption = { caption: words.text, caption_entities: words.entities }
+        const caption = { caption: words.text, caption_entities: words.entities, reply_markup }
         return bot(ctx, 'editMessageCaption', { ...to, ...caption }, 'Telegram edit')
       })
       .catch((e) => {

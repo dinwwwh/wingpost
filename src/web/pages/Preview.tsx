@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { type Background, BACKGROUNDS } from '../../app/backgrounds'
-import { FORMATS, styled } from '../../app/markdown'
+import { type Button, buttonsOf, FORMATS, styled } from '../../app/markdown'
 import {
   BARE_LINK,
   BSKY_POST,
@@ -127,7 +127,9 @@ export function Preview({
   const files = story ? media : filesOn(0)
   const video = React.useRef<HTMLVideoElement>(null)
   const bare = LINKS_BARE.includes(c.look)
-  const first = firstLink(parts[0] ?? '', bare)
+  // A button's link gets no card.
+  const words = FORMATS.includes(c.look) ? buttonsOf(parts[0] ?? '').text : (parts[0] ?? '')
+  const first = firstLink(words, bare)
   // A card shows where there are no files, and also beside them on Discord, for a quoted post on
   // Bluesky and Mastodon, and under Telegram text too long for a caption (sent as its own message). Instagram
   // links nothing in a caption.
@@ -902,10 +904,21 @@ const Behind = ({ warning, children }: { warning?: string; children: React.React
     children
   )
 
+const Buttons = ({ buttons }: { buttons: Button[] }) =>
+  buttons.map(({ words }, i) => (
+    <span key={i} className="pv-btn">
+      {words} <Icon n="ext" size={12} />
+    </span>
+  ))
+
 /** Telegram: the channel's post as a message; text too long for a caption follows on its own. */
-function Telegram({ p, parts: [text], warning }: { p: Look; parts: string[]; warning?: string }) {
-  const long = text.length + (warning ? warningLength(p.id, warning) : 0)
-  const split = p.files.length > 0 && long > (p.caption ?? Infinity)
+function Telegram({ p, parts, warning }: { p: Look; parts: string[]; warning?: string }) {
+  const n = p.files.length
+  const said = (can: boolean) => buttonsOf(parts[0], can && !warning && !p.poll, !n)
+  const long = said(true).text.length + (warning ? warningLength(p.id, warning) : 0)
+  const split = n > 0 && long > (p.caption ?? Infinity)
+  // None under an album.
+  const { text, buttons } = said(split || n < 2)
   const meta = <span className="pvt-meta">{p.stamp}</span>
   return (
     <div className="pvt-chat">
@@ -940,6 +953,7 @@ function Telegram({ p, parts: [text], warning }: { p: Look; parts: string[]; war
             {meta}
           </div>
         )}
+        <Buttons buttons={buttons} />
       </div>
     </div>
   )
@@ -955,6 +969,8 @@ function Discord({
   parts: string[]
   warning?: string
 }) {
+  const said = (t: string, files: PvMedia[]) => buttonsOf(t, !warning && !p.poll, !files.length)
+  const first = said(text, p.files)
   return (
     <div className="pvd">
       <Av p={p} />
@@ -965,15 +981,20 @@ function Discord({
           <span className="muted pv-time">{p.stamp}</span>
         </div>
         <Behind warning={warning}>
-          <Clamp id={p.id} text={text} main={!p.poll} />
+          <Clamp id={p.id} text={first.text} main={!p.poll} />
           <Attached p={p} />
+          <Buttons buttons={first.buttons} />
         </Behind>
-        {more.map((t, i) => (
-          <Behind key={i} warning={warning}>
-            <Clamp id={p.id} text={t} />
-            <PartAttached p={p} i={i + 1} text={t} covered={!!warning} />
-          </Behind>
-        ))}
+        {more.map((t, i) => {
+          const { text, buttons } = said(t, p.later[i] ?? [])
+          return (
+            <Behind key={i} warning={warning}>
+              <Clamp id={p.id} text={text} />
+              <PartAttached p={p} i={i + 1} text={text} covered={!!warning} />
+              <Buttons buttons={buttons} />
+            </Behind>
+          )
+        })}
       </div>
     </div>
   )

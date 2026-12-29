@@ -1,4 +1,4 @@
-// Bold, italics and links in words: shown on Telegram and Discord, left out everywhere else.
+// Bold, italics, buttons and links in words: shown on Telegram and Discord, left out everywhere else.
 import { describe, expect, test } from 'bun:test'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
@@ -110,6 +110,90 @@ describe('words with formatting', () => {
     expect(discord()).toEqual(['A **big** day'])
   })
 
+  test('a button with a link goes under the post, and other channels get its words and link', async () => {
+    const c = await ready()
+    const text =
+      'New **shoes**.\n[[Shop now]](https://shop.example/a_b)\n[[Call us]](https://shop.example/call)'
+    const id = await send({ channels: ['telegram', 'discord', 'x'], text })
+    const link = (words: string, url: string) => ({ type: 2, style: 5, label: words, url })
+    expect(telegram()[0]).toMatchObject({
+      text: 'New shoes.',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: 'Shop now', url: 'https://shop.example/a_b' }],
+          [{ text: 'Call us', url: 'https://shop.example/call' }],
+        ],
+      },
+    })
+    const [sent] = up.find((x) => x.host === 'discord.com' && x.method === 'POST')
+    // Discord leaves buttons out where this is not said.
+    expect(sent.query.with_components).toBe('true')
+    expect(JSON.parse(sent.body.payload_json)).toMatchObject({
+      content: 'New **shoes**.',
+      components: [
+        { type: 1, components: [link('Shop now', 'https://shop.example/a_b')] },
+        { type: 1, components: [link('Call us', 'https://shop.example/call')] },
+      ],
+    })
+    expect(up.find((x) => x.path === '/2/tweets')[0].body.text).toBe(
+      'New shoes.\nShop now https://shop.example/a_b\nCall us https://shop.example/call',
+    )
+
+    // Changed later, the buttons are those of the new words.
+    up.clear()
+    const change = (text: string) =>
+      c.ok('posts.reword', { id, channels: ['telegram', 'discord'], text })
+    await change('Last pairs.\n[[Shop now]](https://shop.example/last)')
+    expect(telegram('editMessageText')[0]).toMatchObject({
+      text: 'Last pairs.',
+      reply_markup: { inline_keyboard: [[{ text: 'Shop now', url: 'https://shop.example/last' }]] },
+    })
+    up.clear()
+    await change('Sold out.')
+    expect(telegram('editMessageText')[0].reply_markup).toBeUndefined()
+    const [edit] = up.find((x) => x.host === 'discord.com' && x.method === 'PATCH')
+    expect(edit.query.with_components).toBe('true')
+    expect(edit.body).toMatchObject({ content: 'Sold out.', components: [] })
+  })
+
+  test('where a message can have no button, it is a link in the words', async () => {
+    const c = await ready()
+    const [a, b] = [await uploadPng(c, 'a.png'), await uploadPng(c, 'b.png')]
+    const text = 'Shoes\n[[Shop]](https://shop.example)'
+    const shop = { type: 'text_link', offset: 6, length: 4, url: 'https://shop.example' }
+    await send({ channels: ['telegram'], text, media: [{ id: a.id }] })
+    const [one] = telegram('sendPhoto')
+    expect(one.caption).toBe('Shoes')
+    expect(JSON.parse(one.reply_markup).inline_keyboard[0][0].text).toBe('Shop')
+    // Several photos.
+    const id = await send({
+      channels: ['telegram', 'discord'],
+      text,
+      media: [{ id: a.id }, { id: b.id }],
+    })
+    const [album] = telegram('sendMediaGroup')
+    expect(JSON.parse(album.media)[0]).toMatchObject({
+      caption: 'Shoes\nShop',
+      caption_entities: [shop],
+    })
+    expect(discord()).toEqual(['Shoes'])
+    await c.ok('posts.reword', { id, channels: ['telegram'], text: `More ${text}` })
+    expect(telegram('editMessageCaption')[0]).toMatchObject({ caption: 'More Shoes\nShop' })
+    // Words too long to go under them are a message of their own.
+    await send({
+      channels: ['telegram'],
+      text: `${'a'.repeat(1025)}\n[[Shop]](https://shop.example)`,
+      media: [{ id: a.id }, { id: b.id }],
+    })
+    expect(telegram()[0].reply_markup.inline_keyboard[0][0].text).toBe('Shop')
+    // What a warning covers, and a post that is nothing but a button.
+    await send({ channels: ['telegram', 'discord'], text, warning: 'Shopping' })
+    expect(telegram()[0].reply_markup).toBeUndefined()
+    expect(discord()).toEqual(['Shopping\n\n||Shoes\n[Shop](https://shop.example)||'])
+    await send({ channels: ['telegram'], text: '[[Shop]](https://shop.example)' })
+    expect(telegram()[0]).toMatchObject({ text: 'Shop', entities: [{ ...shop, offset: 0 }] })
+  })
+
   test('names, faces and stars that are no marks stay as typed', async () => {
     const text = '@_anna_ -_- ¯\\_(ツ)_/¯ *sighs* f**k a_b_c __init__ #_x'
     await send({ channels: ['x', 'telegram'], text })
@@ -148,7 +232,7 @@ describe('words with formatting', () => {
     expect(await words.inputValue()).toBe(
       '**Open** _late_: [see the menu](https://files.example/menu)',
     )
-    await see(dialog, 'Bold, italics and links in words show on Telegram and Discord.')
+    await see(dialog, 'Bold, italics, buttons and links in words show on Telegram and Discord.')
     await see(dialog, 'get the words without the marks.')
     await dialog.getByRole('button', { name: 'Preview on Telegram' }).click()
     const preview = dialog.locator('.cm-prev')
@@ -158,6 +242,22 @@ describe('words with formatting', () => {
     await shot(page, 'formatting')
     await dialog.getByRole('button', { name: 'Preview on X' }).click()
     await see(preview, 'Open late: see the menu files.example/menu')
+    // A button goes under the words, its link still to type.
+    await format.getByRole('button', { name: 'Button' }).click()
+    await page.keyboard.type('https://files.example/book')
+    expect(await words.inputValue()).toBe(
+      '**Open** _late_: [see the menu](https://files.example/menu)\n[[Read more]](https://files.example/book)',
+    )
+    await see(preview, 'Read more files.example/book')
+    for (const name of ['Discord', 'Telegram']) {
+      await dialog.getByRole('button', { name: `Preview on ${name}` }).click()
+      await see(preview.locator('.pv-btn', { hasText: 'Read more' }))
+      expect(await preview.locator('.pv-text').innerText()).toBe('Open late: see the menu')
+      await shot(page, `button-${name}`)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot(page, 'button-phone')
+    await page.setViewportSize({ width: 1280, height: 900 })
     // Only where a channel shows it.
     for (const name of ['Telegram', 'Discord'])
       await dialog.getByRole('button', { name, exact: true }).click()

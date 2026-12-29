@@ -24,16 +24,20 @@ const ITALIC =
 /** A # and a space; a hashtag has none. */
 const HEADING = /^(?:#{1,6} +)+(?=\S)(.*)$/gm
 const LINK = /\[([^[\]\n]+)\]\((https?:\/\/[^\s()]+)\)/g
+/** A link in two brackets: a button where a message can have one, else a link. */
+const TWO = /\[(\[[^[\]\n]+\])\](?=\(https?:\/\/[^\s()]+\))/g
+const BUTTON = /^\[\[([^[\]\n]{1,80})\]\]\((https?:\/\/[^\s()]{1,500})\)[^\S\n]*(?:\n|$)/gm
 const address = (link: string) => link.replace(/^(https?:\/\/)?(www\.)?|\/$/g, '')
 
 export const hasMarkdown = (text: string) =>
-  [BOLD, ITALIC, HEADING, LINK].some((x) => text.search(x) >= 0)
+  [BOLD, ITALIC, HEADING, LINK, TWO].some((x) => text.search(x) >= 0)
 
 /** The text with its marks replaced by the characters above, and where its links lead. */
 function read(text: string) {
   const links: string[] = []
   if (!hasMarkdown(text)) return { text, links }
   const read = text
+    .replace(TWO, '$1')
     // Words that are the address itself are a link already.
     .replace(LINK, (_, words: string, to: string) => {
       if (address(words) === address(to)) return to
@@ -47,6 +51,24 @@ function read(text: string) {
     .replace(STARS, `${I}$1${I_}`)
     .replace(/^( *)\* +(?=\S)/gm, '$1- ')
   return { text: read, links }
+}
+
+export type Button = { words: string; to: string }
+/**
+ * The buttons of a message on Telegram or Discord, each written on a line of its own as
+ * [[words]](link), and the text without them. Not those of a message that has nothing else, nor
+ * where it `can` have none: they stay in the text, as links.
+ */
+export function buttonsOf(text: string, can = true, alone = true) {
+  const buttons: Button[] = []
+  if (!can) return { text, buttons }
+  const rest = text.replace(BUTTON, (line, words: string, to: string) => {
+    // Discord shows five rows.
+    if (buttons.length === 5) return line
+    buttons.push({ words: withoutMarkdown(words), to })
+    return ''
+  })
+  return alone && !rest.trim() ? { text, buttons: [] } : { text: rest.trimEnd(), buttons }
 }
 
 /** The same words without the marks, a link's address after its words. */
