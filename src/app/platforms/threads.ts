@@ -75,7 +75,7 @@ async function quoting<T>(
   create: (quoted?: string) => Promise<T>,
 ): Promise<T> {
   return create(quoted).catch((e) => {
-    if (!quoted || !(e instanceof ApiError) || e.status !== 400) throw e
+    if (!quoted || !(e instanceof ApiError) || e.status !== 400 || e.retryable) throw e
     ctx.log('quoted post', errMsg(e))
     return create()
   })
