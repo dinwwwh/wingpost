@@ -3840,3 +3840,8 @@ input[type='search'],
   height: auto;
   min-height: 34px;
 }
+
+/* Bold, italic and a link in words, for Telegram and Discord. */
+.ed-formats {
+  display: inline-flex;
+}

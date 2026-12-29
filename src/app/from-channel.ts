@@ -1,3 +1,4 @@
+import { FORMATS, withoutMarkdown } from './markdown'
 import { LINK_RE } from './platforms/count'
 
 /** Someone you name in posts: written `@name`, and the name they have on each platform. */
@@ -51,7 +52,8 @@ export const whenSent = (t: { people: Person[] | null }): Own => ({
 
 /**
  * The words as one platform gets them: your people by the name they have there (without the @ where
- * they have none), and links that say where they are.
+ * they have none), links that say where they are, and no marks such as **bold** where it cannot show
+ * them. A flow of your own gets those as typed.
  */
 export function fromChannel(text: string, platform: string, { sites, people }: Own) {
   if (people.length)
@@ -59,7 +61,8 @@ export function fromChannel(text: string, platform: string, { sites, people }: O
       const who = people.find((p) => sameName(p.name, name))
       return who && (who.on[platform] ? `@${who.on[platform]}` : who.name)
     })
-  return withSource(text, platform, sites)
+  const words = withSource(text, platform, sites)
+  return FORMATS.includes(platform) || platform === 'webhook' ? words : withoutMarkdown(words)
 }
 
 /**

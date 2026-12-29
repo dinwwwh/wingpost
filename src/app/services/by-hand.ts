@@ -4,6 +4,7 @@ import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
+import { withoutMarkdown } from '../markdown'
 import { cut } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { called, snip } from './audit'
@@ -39,7 +40,7 @@ const tell = (
 ) =>
   notify(inst, {
     title,
-    body: cut(text, 160) || 'Open it to share its files.',
+    body: cut(withoutMarkdown(text), 160) || 'Open it to share its files.',
     url: inst.url(`?post=${id}`),
     badge: toDo(inst),
     tag: `by-hand-${id}-${channelId}`,

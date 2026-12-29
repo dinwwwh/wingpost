@@ -2,6 +2,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { BACKGROUNDS } from '../../app/backgrounds'
+import { withoutMarkdown } from '../../app/markdown'
 import { cut } from '../../app/platforms/count'
 import { fileOf } from '../canvas'
 import { MAX_ALT } from '../lib'
@@ -96,7 +97,7 @@ export function TextPicture({
   const canvas = React.useRef<HTMLCanvasElement>(null)
   // Nobody can press a link in a picture, and hashtags at the end work only beside it.
   const [words, setWords] = React.useState(() =>
-    text
+    withoutMarkdown(text)
       .replace(/https?:\S+/g, '')
       .replace(/(?:\s*#[\p{L}\p{M}\p{N}_]+)+\s*$/u, '')
       .trim(),
