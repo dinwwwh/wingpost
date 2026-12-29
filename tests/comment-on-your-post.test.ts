@@ -103,8 +103,13 @@ describe('a comment under a post that is out', () => {
     const p = await publish({ channels: ['mastodon'], text: 'New hours' })
     const send = () =>
       c.call('posts.comment', { id: p.id, channels: ['mastodon'], text: 'From Monday' })
+    // The first is still on its way when the second comes.
+    const hold = { method: 'POST', status: 200, body: {}, lost: true, hangMs: 500 }
+    up.fail['/api/v1/statuses'] = hold
     const both = await Promise.all([send(), send()])
-    expect(both.filter((r) => r.status === 200)).toHaveLength(1)
+    expect(both.map((r) => r.status).toSorted((x, y) => x - y)).toEqual([200, 409])
+    // Pressed once more, after it is there.
+    expect((await send()).status).toBe(200)
     expect(made('social.example')).toEqual(['/api/v1/statuses'])
     expect((await c.ok('posts.get', { id: other.id })).firstComment).toBeNull()
   })
