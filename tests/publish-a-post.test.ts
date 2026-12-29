@@ -4564,6 +4564,25 @@ describe('posting through Zernio', () => {
     }
   })
 
+  test('a post Zernio holds back says what to do there, and goes out once with Retry', async () => {
+    up.clear()
+    up.state.zHold = 'account_inactive'
+    try {
+      const post = { channels: ['zernio-x'], text: 'Held back', action: 'now' }
+      const { id } = await c.ok('posts.save', post)
+      const p = await waitForPost(c, id, 'failed')
+      expect(p.targets[0].error).toStartWith(
+        'Zernio holds the post back: reconnect this account there to send it. Not sure',
+      )
+      up.state.zHold = ''
+      await c.ok('posts.retry', { id })
+      await waitForPost(c, id, 'published')
+      expect(zPosts()).toHaveLength(1)
+    } finally {
+      up.state.zHold = ''
+    }
+  })
+
   test('a lost post found while the channel moves to another account stays the first account’s', async () => {
     up.clear()
     const answer = Promise.withResolvers<void>()

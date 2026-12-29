@@ -744,7 +744,9 @@ describe('changing the words of a published post', () => {
     expect(failed).toEqual([
       {
         name: expect.stringMatching(/Facebook|LinkedIn/),
-        error: expect.stringMatching(/^Zernio could not edit the .* post: The network is having/),
+        error: expect.stringMatching(
+          /^Zernio could not edit the .* post: The network is having trouble\. It may have changed/,
+        ),
       },
     ])
     expect((await c.ok('posts.reword', fix)).failed).toEqual([])

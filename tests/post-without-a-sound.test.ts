@@ -36,7 +36,7 @@ const send = async (post: object) => {
 /** Each message sent to Telegram: how, and whether it said to keep quiet. */
 const onTelegram = () =>
   up
-    .find((x) => x.host === 'api.telegram.org')
+    .find((x) => x.host === 'api.telegram.org' && /\/send\w+$/.test(x.path))
     .map((x) => [x.path.split('/').pop(), String(x.body.disable_notification)])
 const onDiscord = () =>
   up

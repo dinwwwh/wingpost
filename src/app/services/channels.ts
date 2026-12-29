@@ -511,7 +511,8 @@ const HAS = [
 ] as const
 
 /** A comment can still go under a post that is out without one. */
-export const lateComment = (p: Platform) => p.firstComment && !p.byHand && !p.commentsWithPost
+export const lateComment = (p: Platform) =>
+  p.firstComment && !p.byHand && (!p.commentsWithPost || !!p.comment)
 
 /** What every screen needs about a channel. */
 function summary(

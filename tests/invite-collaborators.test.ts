@@ -86,6 +86,17 @@ describe('collaborators on Instagram', () => {
     expect(up.state.zPosts.at(-1).platforms[0].platformOptions).toEqual({
       collaborators: ['anna.bakes'],
     })
+    // Out without one of them: said with the post.
+    up.state.zDropped = [{ username: 'anna.bakes', reason: 'The user cannot be tagged.' }]
+    const out = await send({
+      channels: ['zernio-instagram'],
+      text: 'Alone',
+      media: [{ id: png.id }],
+      collaborators: ['anna.bakes'],
+    })
+    expect(out.targets[0].error).toBe(
+      'Instagram via Zernio: Instagram did not invite @anna.bakes (The user cannot be tagged).',
+    )
     await c.ok('channels.remove', { id: 'zernio-instagram' })
   })
 

@@ -26,7 +26,7 @@ const going = new Set<string>()
 
 /**
  * Puts a first comment under a post that is out without one, such as a link once it does well. It
- * is sent as the first comment always is: as the last part, after all that is out.
+ * is sent as the first comment always is: as the last part, after all that is out (or by `comment`).
  */
 export async function comment(inst: Instance, actor: Actor, input: z.infer<typeof commentInput>) {
   const { id, text } = input
@@ -76,27 +76,32 @@ export async function comment(inst: Instance, actor: Actor, input: z.infer<typeo
         if (done[last]) return
         if (done.length !== last) return fail('Not all of the post is out there.')
         const ctx = channels.ctxOf(inst, r)
-        try {
-          await p.publish(ctx, partsOf(p, mine, now, mediaFiles(inst, rows), rows), {
-            done,
-            key: (i) => keyOf(post, channel, i, texts[i]),
-            sending() {},
-            created(i, made) {
-              if (i !== last) return
-              done[i] = made
-              inst.db.transaction((tx) => {
-                tx.update(posts)
-                  .set({ firstComment: text, updatedAt: inst.now() })
-                  .where(eq(posts.id, id))
-                  .run()
-                tx.update(postTargets)
-                  .set({ remoteParts: done, people: now.people })
-                  .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, channel)))
-                  .run()
-              })
-              out.push(channel)
-            },
+        const key = (i: number) => keyOf(post, channel, i, texts[i])
+        const created = (i: number, made: string) => {
+          if (i !== last) return
+          done[i] = made
+          inst.db.transaction((tx) => {
+            tx.update(posts)
+              .set({ firstComment: text, updatedAt: inst.now() })
+              .where(eq(posts.id, id))
+              .run()
+            tx.update(postTargets)
+              .set({ remoteParts: done, people: now.people })
+              .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, channel)))
+              .run()
           })
+          out.push(channel)
+        }
+        try {
+          if (p.comment)
+            created(last, await p.comment(ctx, { id: done[0], text: texts[last], key: key(last) }))
+          else
+            await p.publish(ctx, partsOf(p, mine, now, mediaFiles(inst, rows), rows), {
+              done,
+              key,
+              sending() {},
+              created,
+            })
         } catch (e) {
           const msg = said(e, ctx.log)
           if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
