@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
-import { type Client, signIn, uploadPng, waitForPost } from './harness'
+import { type Client, signIn, until, uploadPng, waitForPost } from './harness'
 
 openBrowser()
 
@@ -107,7 +107,8 @@ describe('a flow of your own', () => {
     const { id } = await post('Gone soon')
     await waitForPost(c, id, 'published')
     await c.ok('posts.remove', { id })
-    const { targets } = await waitForPost(c, id, 'deleting')
-    expect(targets[0].error).toBe('Your own flow posted it, so delete it there.')
+    // Looked at in the background, a moment later.
+    const why = await until(async () => (await c.ok('posts.get', { id })).targets[0].error)
+    expect(why).toBe('Your own flow posted it, so delete it there.')
   })
 })
