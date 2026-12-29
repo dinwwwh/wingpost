@@ -598,6 +598,9 @@ const appRouter = {
     replaceWords: write
       .input(z.object({ ids: postIds, find: z.string().min(1).max(500), by: z.string().max(500) }))
       .handler(({ input, context }) => many.replaceWords(context.inst, context.actor, input)),
+    moveDays: write
+      .input(z.object({ ids: postIds, days: z.int().min(-365).max(365) }))
+      .handler(({ input, context }) => many.moveDays(context.inst, context.actor, input)),
     /** Puts labels on posts, or takes them off: sent ones too. */
     label: write
       .input(
