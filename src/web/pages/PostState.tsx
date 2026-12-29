@@ -35,6 +35,9 @@ export function PostState({
     go(to)
   }
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
+  /** The channel's name, else the site its link goes to: the channel was removed. */
+  const where = (t: Post['targets'][number]) =>
+    chan(t.channelId)?.name ?? (t.remoteUrl ? new URL(t.remoteUrl).hostname : 'A removed channel')
   const partOut = post.targets.some(isOut)
   const failCh = post.targets.find((t) => t.status === 'failed')
   const failC = chan(failCh?.channelId)
@@ -136,13 +139,7 @@ export function PostState({
         </div>
       )}
       {post.status === 'deleting' && (
-        <TakedownBox
-          post={post}
-          name={(id) => chan(id)?.name ?? id}
-          canWrite={canWrite}
-          busy={busy}
-          onAct={del}
-        />
+        <TakedownBox post={post} name={where} canWrite={canWrite} busy={busy} onAct={del} />
       )}
       {yours.map((t) => (
         <ByHand
@@ -167,7 +164,7 @@ export function PostState({
                 target="_blank"
                 rel="noreferrer"
               >
-                Open on {chan(t.channelId)?.name ?? new URL(t.remoteUrl!).hostname}
+                Open on {where(t)}
               </a>
             ))}
           {stays.map((line) => (

@@ -19,7 +19,7 @@ export function TakedownBox({
   onAct,
 }: {
   post: Post
-  name: (channelId: string) => string
+  name: (t: Post['targets'][number]) => string
   canWrite: boolean
   busy: boolean
   onAct: (byHand?: boolean) => Promise<void>
@@ -37,7 +37,7 @@ export function TakedownBox({
       <ul className="takedown-list">
         {ts.map((t) => (
           <li key={t.channelId}>
-            <strong>{name(t.channelId)}</strong>: {TAKEDOWN[t.takedown!]}
+            <strong>{name(t)}</strong>: {TAKEDOWN[t.takedown!]}
             {t.error && (
               <Linked text={`. ${t.takedown === 'pending' ? 'Trying again: ' : ''}${t.error}`} />
             )}
@@ -45,7 +45,7 @@ export function TakedownBox({
               <>
                 {' '}
                 <a className="link out-link" href={t.remoteUrl} target="_blank" rel="noreferrer">
-                  Open on {name(t.channelId)}
+                  Open on {name(t)}
                 </a>
               </>
             )}
