@@ -2720,6 +2720,8 @@ button.mday-more:hover {
   position: static;
   transform: none;
   max-width: 100%;
+  /* It may quote what was typed: one long word, at times. */
+  overflow-wrap: anywhere;
   white-space: normal;
   animation-name: tup;
 }
@@ -3902,6 +3904,8 @@ input[type='search'],
 /* With many channels they scroll sideways. */
 /* The tab picked is in view whole, with room for the dot it gets once it has its own words. */
 .ctabs {
+  /* Holds the words only screen readers hear, or the whole composer would scroll sideways. */
+  position: relative;
   padding-right: 21px;
   scrollbar-width: thin;
 }
@@ -3911,6 +3915,17 @@ input[type='search'],
 /* What can be done about a problem: nothing, often. */
 .fail-acts:empty {
   display: none;
+}
+/* One that names many channels takes as many lines as it needs. */
+.fail-acts .btn {
+  height: auto;
+  min-height: 34px;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fail-acts .btn.sm {
+  min-height: 28px;
 }
 /* The one that says a far date takes two lines on the smallest phone. */
 .cm-foot .btn.primary {

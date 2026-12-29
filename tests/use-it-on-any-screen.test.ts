@@ -18,8 +18,12 @@ import {
 } from './browser'
 import {
   connectAll,
+  connectInstagramFb,
   connectMastodon,
+  connectPixelfed,
   connectThreads,
+  connectYouTube,
+  connectZernio,
   cutOff,
   serverDb,
   signIn,
@@ -176,6 +180,25 @@ describe('the app on any screen', () => {
     await page.goto(new URL('settings/channels', s.base).toString())
     await see(page.locator('.prow-name'))
     expect(await cut()).toEqual([])
+    // A button that mends a problem names every channel that has it.
+    await connectInstagramFb(api)
+    await connectPixelfed(api)
+    await connectYouTube(api)
+    await connectZernio(api, 'zernio-instagram')
+    const four = ['instagram-fb', 'pixelfed', 'youtube', 'zernio-instagram']
+    const words = await api.ok('posts.save', {
+      channels: four,
+      text: 'Words',
+      overrides: { 'zernio-instagram': 'Its own' },
+      action: 'draft',
+    })
+    await page.goto(new URL(`?post=${words.id}`, s.base).toString())
+    await page.getByRole('dialog').getByRole('button', { name: 'Schedule' }).click()
+    await see(page.getByRole('button', { name: /^Make a picture of the text for / }))
+    expect(await cut()).toEqual([])
+    // Nor does the composer slide sideways.
+    await see(page.getByRole('dialog').locator('.cdot'))
+    expect(await page.getByRole('dialog').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
     await ctx.close()
     await s.stop()
   })
@@ -461,6 +484,12 @@ describe('the app on any screen', () => {
     // The error has its own mark.
     expect(await err.locator('svg').innerHTML()).not.toBe(await ok.locator('svg').innerHTML())
     await ctx.setOffline(false)
+    // One that quotes a long word breaks it.
+    await page.getByLabel('Your website').fill('a'.repeat(200))
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    const quoted = page.locator('.toast', { hasText: 'Enter your website like shop.com' })
+    await see(quoted)
+    expect(await quoted.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
     await ctx.close()
   })
 
