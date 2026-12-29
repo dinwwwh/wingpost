@@ -928,6 +928,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
   test('a post that may be out on one channel says which, and what stays as it is', async () => {
     up10.fail['repo.createRecord'] = { status: 502, body: {}, done: true }
     up10.fail['repo.getRecord'] = { status: 503, body: {}, times: 1000 }
+    up10.clear()
     const p = await api.ok('posts.save', {
       channels: ['bluesky', 'x'],
       text: 'We open at 9 tomorow',

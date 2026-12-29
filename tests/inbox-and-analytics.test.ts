@@ -3441,6 +3441,7 @@ describe('answering who is on screen', () => {
       lost: true,
       hangMs: 1500,
     }
+    up.clear()
     const sync = c.call('inbox.sync')
     await until(async () => up.find((x) => x.path === '/api/v1/notifications').length > 0)
     await c.ok('channels.disconnect', { id: 'mastodon' })
