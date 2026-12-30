@@ -208,10 +208,16 @@ const withFile = (inst: Instance, id: string) =>
     inst.db.select({ id: postMedia.postId }).from(postMedia).where(eq(postMedia.mediaId, id)),
   )
 
-/** Posts with every word of `q` in what they say on any channel, thread and first comment included, or in their labels or note. */
-const saying = (q: string | undefined) =>
+/**
+ * Posts with every word of `q` in what they say on any channel, thread and first comment included, or
+ * in their labels or note. `files`: or in the names and alt texts of their photos and videos.
+ */
+const saying = (q: string | undefined, files?: 'files') =>
   q?.trim()
-    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, ${posts.labels}, ${posts.note}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})), ${q})`
+    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, ${posts.labels}, ${posts.note}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})${
+        files &&
+        sql`, (select group_concat(concat_ws(' ', ${media.name}, coalesce(${postMedia.alt}, ${media.alt})), ' ') from ${postMedia} join ${media} on ${media.id} = ${postMedia.mediaId} where ${postMedia.postId} = ${posts.id})`
+      }), ${q})`
     : undefined
 
 /** The files of the posts that say `q`: a photo straight from a phone has no name to find it by. */
@@ -256,7 +262,7 @@ export function list(
   if (opts.channels) where.push(onChannels(inst, opts.channels))
   if (opts.label) where.push(labels.having(inst, opts.label))
   if (opts.file) where.push(withFile(inst, opts.file))
-  where.push(saying(opts.q))
+  where.push(saying(opts.q, 'files'))
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
   if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
   if (opts.status?.length) where.push(inArray(posts.status, opts.status))
@@ -405,7 +411,7 @@ export function counts(
       and(
         channels && onChannels(inst, channels),
         label ? labels.having(inst, label) : undefined,
-        saying(q),
+        saying(q, 'files'),
       ),
     )
     .groupBy(posts.status)

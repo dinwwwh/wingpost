@@ -44,7 +44,9 @@ export function wordsOf(
           .where(eq(postTargets.postId, p.id))
           .all()
           .map((t) => (t.asSent ? null : t.text))
-  return orFile(inst, p.id, says(p.text, own, p.thread) || (p.story ? 'Story' : ''))
+  const words = says(p.text, own, p.thread) || (p.story ? 'Story' : '')
+  // A post just deleted has its files only in `p`.
+  return 'channels' in p ? words || (p.media[0]?.name ?? '') : orFile(inst, p.id, words)
 }
 /** A post by its first words, as notices and the activity log name it. */
 export const called = (...a: Parameters<typeof wordsOf>) => `“${snip(wordsOf(...a))}”`

@@ -228,6 +228,10 @@ describe('problems sent to a chat', () => {
     expect(told).toStartWith('Published on Bluesky\nbeach.png\n')
     const [last] = await c.ok('audit.list')
     expect(last.summary).toBe('Published “beach.png” on Bluesky')
+    const draft = await c.ok('posts.save', { ...only, action: 'draft' })
+    await c.ok('posts.remove', { id: draft.id })
+    const [gone] = await c.ok('audit.list')
+    expect(gone.summary).toBe('Deleted the post “beach.png” on Bluesky')
   })
 
   test('one that cannot be reached for a while gets it later, and Settings says why', async () => {
