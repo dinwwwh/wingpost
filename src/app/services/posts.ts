@@ -11,8 +11,8 @@ import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { filesPerPart, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
-import { postMedia, posts, type PostStatus, postTargets } from '../schema'
-import { auditPost } from './audit'
+import { type Before, postMedia, posts, type PostStatus, postTargets } from '../schema'
+import { agentWrote, auditPost } from './audit'
 import * as channels from './channels'
 import * as labels from './labels'
 import * as lost from './lost'
@@ -106,6 +106,28 @@ function unchanged(inst: Instance, id: string, input: SaveInput) {
   )
 }
 
+/**
+ * An agent's change keeps the words the person had, so they can put them back. The person's next
+ * save forgets them. An agent that changes only its own words keeps none.
+ */
+function keepBefore(inst: Instance, actor: Actor, was: PostDTO, p: PostDTO): PostDTO {
+  const words = ({ text, thread, overrides, firstComment }: Omit<Before, 'by'>) => ({
+    text,
+    thread,
+    overrides,
+    firstComment,
+  })
+  const old = was.before ?? was
+  const kept =
+    actor.kind === 'token' &&
+    (was.before || !agentWrote(inst, was.id)) &&
+    JSON.stringify(words(old)) !== JSON.stringify(words(p))
+  const before = kept ? { ...words(old), by: actor.name } : null
+  if (!before && !was.before) return p
+  inst.db.update(posts).set({ before }).where(eq(posts.id, p.id)).run()
+  return { ...p, before }
+}
+
 /** Saves a post for `actor` and logs it. Draft access keeps to drafts. */
 export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   if (input.action !== 'draft' && !allows(actor.scope, 'write'))
@@ -136,7 +158,9 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   if (input.id && input.action === 'draft' && unchanged(inst, input.id, input))
     return get(inst, input.id)
   return inst.db.transaction(() => {
+    const was = input.id ? get(inst, input.id) : undefined
     let p = store(inst, input, actor.name)
+    if (was) p = keepBefore(inst, actor, was, p)
     const later =
       input.first && input.action === 'queue'
         ? inLine(inst, p.channels, p.labels, p.scheduledAt!, p.id)

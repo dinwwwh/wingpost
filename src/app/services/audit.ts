@@ -1,7 +1,8 @@
-import { eq } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
+import { audit } from '../../core/schema'
 import { andList } from '../../core/words'
 import { withoutMarkdown } from '../markdown'
 import { cut } from '../platforms/count'
@@ -95,6 +96,20 @@ export function auditPost(
     p.id,
   )
 }
+
+/** Whether the last one to save this post was an AI agent. */
+export const agentWrote = (inst: Instance, id: string) =>
+  inst.db
+    .select({ by: audit.actorKind })
+    .from(audit)
+    .where(
+      and(
+        inArray(audit.action, ['post.draft', 'post.schedule', 'post.queue', 'post.now']),
+        eq(audit.target, id),
+      ),
+    )
+    .orderBy(desc(audit.id))
+    .get()?.by === 'token'
 
 export const auditReply = (
   inst: Instance,

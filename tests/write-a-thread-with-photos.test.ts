@@ -204,7 +204,13 @@ describe('a thread with photos', () => {
     expect([draft.media, draft.thread]).toEqual([[cover], thread])
     const changed = await tool('update_post', { id: draft.id, text: 'Our trip' })
     expect([changed.text, changed.media, changed.thread]).toEqual(['Our trip', [cover], thread])
-    const bare = await tool('update_post', { id: draft.id, thread: ['Day one'] })
+    // New words alone keep a post's photo; an empty list takes it off.
+    const words = await tool('update_post', { id: draft.id, thread: ['Day 1', 'The end'] })
+    expect(words.thread).toEqual([{ text: 'Day 1', media_ids: [one] }, 'The end'])
+    const bare = await tool('update_post', {
+      id: draft.id,
+      thread: [{ text: 'Day one', media_ids: [] }],
+    })
     expect([bare.media, bare.thread]).toEqual([[cover], ['Day one']])
   })
 
