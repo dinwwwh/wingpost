@@ -114,7 +114,7 @@ describe('saved texts', () => {
     expect(box.y).toBeGreaterThan(-1)
     expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height)
     await shot(page, '06g-saved-texts-phone')
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - screen.width)).toBe(0)
     // Escape closes them alone, not the post.
     await page.keyboard.press('Escape')
     await dialog.getByRole('group', { name: 'Saved texts' }).waitFor({ state: 'hidden' })

@@ -162,7 +162,7 @@ describe('the calendar and the queue', () => {
         '3 posts came due meanwhile: publish them now, or at the next free posting times.',
       )
       await shot(page, '05e-phone-resume')
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - screen.width)).toBe(0)
       await bar.getByRole('button', { name: 'Resume with new times' }).click()
       await see(page.locator('.toast'), 'Queue resumed: 3 posts that came due have new times')
       await gone(bar)
