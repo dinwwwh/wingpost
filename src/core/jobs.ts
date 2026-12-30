@@ -95,6 +95,11 @@ export class Jobs {
     this.enqueue(kind, {}, { runAt: shift(this.now(), ms), dedupeKey: kind, maxAttempts: 1 })
   }
 
+  /** Runs a recurring job now, not only at its next time. */
+  runNow(kind: string) {
+    this.queueRun(kind, 0)
+  }
+
   enqueue(
     kind: string,
     payload: unknown,
