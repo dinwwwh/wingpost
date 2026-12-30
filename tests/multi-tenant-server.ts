@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { wingpostApp } from '../src/app'
 import { appRoutes } from '../src/app/http'
 import { router } from '../src/app/router'
+import { titleOf } from '../src/app/services/link-titles'
 import { actorFromRequest, type AuthProvider } from '../src/core/auth/provider'
 import { Instance } from '../src/core/instance'
 import { createFetchHandler } from '../src/core/server'
@@ -40,7 +41,13 @@ const provider: AuthProvider = {
   actor: (inst, req) => actorFromRequest(inst, req),
 }
 
-const app = createFetchHandler({ provider, router, routes: appRoutes, web: await loadWebAssets() })
+const app = createFetchHandler({
+  provider,
+  router,
+  routes: appRoutes,
+  web: await loadWebAssets(),
+  titleOf,
+})
 
 Bun.serve({
   port: PORT,

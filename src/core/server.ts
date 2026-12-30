@@ -120,6 +120,8 @@ export function createFetchHandler(opts: {
   router: AnyRouter
   routes?: HttpRoute[]
   web?: WebAssets
+  /** The <title> of a page, and what a chat shows of a link to it. Null: the app's name. */
+  titleOf?: (inst: Instance, path: string) => string | null
 }) {
   // Procedure inputs are small (files go to api/media), so a large body is refused before it
   // is read, signed in or not.
@@ -244,10 +246,12 @@ export function createFetchHandler(opts: {
         const to = baseUrl.pathname + path.replace(/^\/+/, '') + new URL(req.url).search
         return new Response(null, { status: 302, headers: { location: to } })
       }
-      const html = opts.web.indexHtml.replace(
-        '<head>',
-        `<head><base href="${Bun.escapeHTML(baseUrl.pathname)}"><meta name="boot" content="${BOOT}">`,
-      )
+      const html = opts.web.indexHtml
+        .replace(
+          '<head>',
+          `<head><base href="${Bun.escapeHTML(baseUrl.pathname)}"><meta name="boot" content="${BOOT}">`,
+        )
+        .replace(/<title>.*?<\/title>/, (own) => opts.titleOf?.(inst, path) ?? own)
       const headers = {
         'content-type': 'text/html; charset=utf-8',
         // no-transform: Cloudflare's Rocket Loader rewrites the script tag, which leaves a blank page.

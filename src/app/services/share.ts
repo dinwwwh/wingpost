@@ -185,6 +185,9 @@ export const SHOWN = [
   'storyText',
 ] as const
 
+/** The name of the group a link shows the plan of; null for a post's. */
+export const planOf = (inst: Instance, key: string) => behind(inst, key).name ?? null
+
 /** What is behind such a link. `plan`: the name of the group it is for. */
 export function shared(inst: Instance, key: string) {
   const { list, on, name } = behind(inst, key)

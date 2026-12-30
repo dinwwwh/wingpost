@@ -19,15 +19,24 @@ export type General = {
   people: Person[]
 }
 
+/** Until the person names it. */
+const UNNAMED = 'My workspace'
+
 export function general(inst: Instance): General {
   return {
-    workspaceName: inst.settings.get('workspaceName', 'My workspace'),
+    workspaceName: inst.settings.get('workspaceName', UNNAMED),
     timezone: tz(inst),
     defaultTime: inst.settings.get('defaultTime', '09:00'),
     weekStart: inst.settings.get('weekStart', 'Monday'),
     sites: inst.settings.get('sites', []),
     people: inst.settings.get('people', []),
   }
+}
+
+/** Who asks, on a page for someone with a link. */
+export function asker(inst: Instance) {
+  const { workspaceName } = general(inst)
+  return workspaceName === UNNAMED ? 'The person who sent you this link' : workspaceName
 }
 
 /** "www.shop.com, https://ana.blog/about" as the names of the sites. */
@@ -66,7 +75,7 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
     throw new UserError('Default time must look like 09:00')
   inst.db.transaction(() => {
     if (g.workspaceName !== undefined)
-      inst.settings.set('workspaceName', oneLine(g.workspaceName).slice(0, 80) || 'My workspace')
+      inst.settings.set('workspaceName', oneLine(g.workspaceName).slice(0, 80) || UNNAMED)
     if (zone) inst.settings.set('timezone', zone)
     if (g.defaultTime !== undefined) inst.settings.set('defaultTime', g.defaultTime)
     if (g.weekStart !== undefined) inst.settings.set('weekStart', g.weekStart)

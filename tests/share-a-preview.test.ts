@@ -146,6 +146,45 @@ describe('sharing the preview of a post', () => {
     expect(await anyone().err('posts.shared', { key: keyOf(link) })).toContain('any more')
   })
 
+  test('a chat you send a link in shows what it is for and who asks, never what the post says', async () => {
+    const c = await ready()
+    // As WhatsApp and Slack read a page: its tags, with no script run.
+    const card = async (link: string) => {
+      const html = await (await anyone().fetch(new URL(link).pathname.slice(1))).text()
+      expect(html).not.toContain('Secret sale')
+      const tag = (name: string) =>
+        new RegExp(`<meta property="og:${name}" content="([^"]*)"`).exec(html)?.[1]
+      return [/<title>(.*?)<\/title>/.exec(html)![1], tag('title'), tag('description')]
+    }
+    const post = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Secret sale',
+      action: 'schedule',
+      scheduledAt: tomorrow(),
+    })
+    const { link } = await c.ok('posts.share', { id: post.id, on: true })
+    const title = 'A post to look over'
+    expect(await card(link)).toEqual([
+      `${title} · Wingpost`,
+      title,
+      'The person who sent you this link asks what you think. No sign-in needed.',
+    ])
+    await c.ok('settings.saveGeneral', { workspaceName: 'Tom & "Co"' })
+    const group = await c.ok('groups.save', { name: 'Bakery <3', channels: ['x'] })
+    const plan = (await c.ok('groups.share', { id: group.id, on: true })).link
+    expect((await card(plan)).slice(1)).toEqual([
+      'What is planned for Bakery &lt;3',
+      'Tom &amp; &quot;Co&quot; asks what you think. No sign-in needed.',
+    ])
+    // Once stopped, it says nothing.
+    await c.ok('posts.share', { id: post.id, on: false })
+    expect(await card(link)).toEqual(['Wingpost', undefined, undefined])
+    await c.ok('settings.saveGeneral', { workspaceName: '' })
+    expect((await card(plan))[2]).toStartWith('The person who sent you this link asks')
+    await c.ok('groups.remove', { id: group.id })
+    await c.ok('posts.remove', { id: post.id })
+  })
+
   test('on a phone, the link just made shows with its buttons and goes to any app; a draft says what day it is for', async () => {
     const c = await ready()
     const { id } = await c.ok('posts.save', {

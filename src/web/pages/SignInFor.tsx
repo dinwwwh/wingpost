@@ -73,7 +73,7 @@ export function SignInFor({ link }: { link: string }) {
               <Tile id={a.platform} short={a.short} /> Connect your {a.platformName} account
             </h1>
             <p className="muted e-lead">
-              {a.workspace} asks to post for you with Wingpost. You sign in{' '}
+              {a.asker} asks to post for you with Wingpost. You sign in{' '}
               {a.account && (
                 <>
                   as <strong>{a.account}</strong>{' '}

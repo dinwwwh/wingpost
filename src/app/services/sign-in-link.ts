@@ -5,7 +5,7 @@ import { platform } from '../platforms'
 import * as channels from './channels'
 import { isSignature, signature } from './media'
 import { notify } from './push'
-import { general } from './settings'
+import { asker } from './settings'
 
 // A link to sign in on a platform for a channel here, without signing in to Wingpost: a client
 // connects their own account on their own device. It works once, for a day.
@@ -58,7 +58,7 @@ export function about(inst: Instance, link: string) {
     /** Connected before: the account to sign in as again. */
     account: c.account && (c.account.handle || c.account.name),
     first: guestOf(inst, c.id)?.they,
-    workspace: general(inst).workspaceName,
+    asker: asker(inst),
   }
 }
 

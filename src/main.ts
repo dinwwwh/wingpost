@@ -20,6 +20,7 @@ import { wingpostApp } from './app'
 import { appRoutes, exportAll, exported } from './app/http'
 import { MAX_UPLOAD } from './app/platforms/count'
 import { router } from './app/router'
+import { titleOf } from './app/services/link-titles'
 import { setPublicUrl } from './app/services/settings'
 import { BRAND } from './brand'
 import { Cancelled, canPrompt, confirm, password, select, text } from './cli/prompt'
@@ -331,7 +332,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       const inst = open(false, () => process.kill(process.pid, 'SIGTERM'))
       const provider = new SingleUserProvider(inst)
       const web = await loadWebAssets()
-      const handle = createFetchHandler({ provider, router, routes: appRoutes, web })
+      const handle = createFetchHandler({ provider, router, routes: appRoutes, web, titleOf })
       const server = (() => {
         try {
           return Bun.serve({
