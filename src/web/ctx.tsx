@@ -455,6 +455,46 @@ export function ShowFor() {
   )
 }
 
+/** Whether these are too many for a button each: a list to pick from takes their place. */
+export const tooMany = (...all: unknown[][]) => all.flat().length > 12
+
+/** One of these groups and channels, or all of them (undefined), picked from a list. */
+export function PickOne({
+  groups,
+  channels,
+  value,
+  onChange,
+  count,
+}: {
+  groups: State['groups']
+  channels: State['channels']
+  value: string | undefined
+  onChange: (id?: string) => void
+  /** How many there are of what is looked for, on these channels. */
+  count?: (ids: string[]) => number
+}) {
+  const option = (id: string, name: string, ids: string[]) => {
+    const n = count?.(ids)
+    return (
+      <option key={id} value={id}>
+        {n ? `${name} (${n})` : name}
+      </option>
+    )
+  }
+  return (
+    <select
+      className="input pick-one"
+      aria-label="Channels"
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value || undefined)}
+    >
+      <option value="">All channels</option>
+      {groups.map((g) => option(g.id, g.name, g.channels))}
+      {channels.map((c) => option(c.id, c.name, [c.id]))}
+    </select>
+  )
+}
+
 /** The channels a "Show posts for" value stands for, or null when it is all or gone. */
 export function channelsFor(s: State, show: string): string[] | null {
   const [kind, id] = show.split(/:(.*)/)

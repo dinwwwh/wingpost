@@ -2229,6 +2229,9 @@ export function startUpstream() {
 
       // LinkedIn
       if (host === 'www.linkedin.com') {
+        // Leads in circles for a language it does not have, as some servers are asked for.
+        if (p === '/oauth/v2/authorization' && req.headers.get('accept-language') !== 'en')
+          return Response.redirect(u.href)
         // An app that was not told where the sign-in comes back.
         if (p === '/oauth/v2/authorization' && notTold)
           return new Response(

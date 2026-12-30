@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { andList } from '../../core/words'
-import { useApp, useRoute } from '../ctx'
+import { PickOne, tooMany, useApp, useRoute } from '../ctx'
 import {
   accountName,
   ago,
@@ -200,6 +200,8 @@ export function Inbox() {
       toastError(new Error(all))
     })
 
+  /** Open conversations on these channels. */
+  const inAll = (ids: string[]) => ids.reduce((n, id) => n + (counts?.byChannel[id] ?? 0), 0)
   const show = (f: typeof filter, c?: string) => {
     setFilter(f)
     setChannel(c)
@@ -222,34 +224,44 @@ export function Inbox() {
           </button>
         ))}
         <div className="fsec">Channels</div>
-        {groups.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            className={channel === g.id ? 'fi fi-on' : 'fi'}
-            aria-pressed={channel === g.id}
-            onClick={() => show('all', g.id)}
-          >
-            <span className="one-line">{g.name}</span>
-            <span className="fcount">
-              {counts && g.channels.reduce((n, id) => n + (counts.byChannel[id] ?? 0), 0)}
-            </span>
-          </button>
-        ))}
-        {listening.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            className={channel === c.id ? 'fi fi-on' : 'fi'}
-            aria-pressed={channel === c.id}
-            title={accountName(c)}
-            onClick={() => show('all', c.id)}
-          >
-            <Tile id={c.platform} short={c.short} size="sm" title={c.name} />
-            <span className="one-line">{accountName(c)}</span>
-            <span className="fcount">{counts && (counts.byChannel[c.id] ?? 0)}</span>
-          </button>
-        ))}
+        {tooMany(groups, listening) ? (
+          <PickOne
+            groups={groups}
+            channels={listening}
+            value={channels && channel}
+            onChange={(id) => show('all', id)}
+            count={inAll}
+          />
+        ) : (
+          <>
+            {groups.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                className={channel === g.id ? 'fi fi-on' : 'fi'}
+                aria-pressed={channel === g.id}
+                onClick={() => show('all', g.id)}
+              >
+                <span className="one-line">{g.name}</span>
+                <span className="fcount">{counts && inAll(g.channels)}</span>
+              </button>
+            ))}
+            {listening.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={channel === c.id ? 'fi fi-on' : 'fi'}
+                aria-pressed={channel === c.id}
+                title={accountName(c)}
+                onClick={() => show('all', c.id)}
+              >
+                <Tile id={c.platform} short={c.short} size="sm" title={c.name} />
+                <span className="one-line">{accountName(c)}</span>
+                <span className="fcount">{counts && (counts.byChannel[c.id] ?? 0)}</span>
+              </button>
+            ))}
+          </>
+        )}
         {canWrite && listening.length > 0 && (
           <button
             type="button"
