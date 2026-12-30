@@ -24,6 +24,7 @@ import { listen } from './services/music'
 import * as postList from './services/post-list'
 import * as profile from './services/profile'
 import { general } from './services/settings'
+import * as signInLink from './services/sign-in-link'
 import { asVtt } from './subtitles'
 
 /** The largest still of a video: one 640 px wide is about 100 KB. */
@@ -52,18 +53,31 @@ const routes: HttpRoute[] = [
       params.set('passed', '1')
       return Response.redirect(inst.url(`${path}?${params}`), 302)
     }
-    const ch = channels.oauthChannel(inst, params)
+    const { id: ch, link } = channels.oauthFor(inst, params)
     const back = (q: string) =>
       Response.redirect(
         inst.url(`settings/channels?${ch ? `ch=${encodeURIComponent(ch)}&` : ''}${q}`),
         302,
+      )
+    // Someone sent a link to connect their account: they go back to its page.
+    if (link)
+      return signInLink.finish(inst, link, pid, params).then(
+        () => Response.redirect(inst.url(`c/${link}?connected=1`), 302),
+        (e) => {
+          const msg = said(e, (m, x) => inst.log.warn(`oauth ${pid}: ${m}`, x))
+          return Response.redirect(
+            inst.url(`c/${link}?error=${encodeURIComponent(cut(msg, 300))}`),
+            302,
+          )
+        },
       )
     if (!actor || !allows(actor.scope, 'full'))
       return back(
         `error=${encodeURIComponent('Open this link in a browser that is signed in with full access.')}`,
       )
     try {
-      await channels.finishOAuth(inst, actor, pid, params)
+      const { id } = await channels.finishOAuth(inst, actor, pid, params)
+      signInLink.forget(inst, id) // one sent for it has nothing left to do
       return back('connected=1')
     } catch (e) {
       const msg = said(e, (m, x) => inst.log.warn(`oauth ${pid}: ${m}`, x))

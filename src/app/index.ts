@@ -30,6 +30,7 @@ import { removeDue } from './services/remove-later'
 import { repeatDue } from './services/repeat'
 import { repost, repostFailed, type ToRepost } from './services/repost'
 import { queuePaused, setQueuePaused } from './services/settings'
+import { KEY as SIGN_IN_LINKS } from './services/sign-in-link'
 import * as takedown from './services/takedown'
 import * as updates from './services/updates'
 import { tellWeek } from './services/week'
@@ -40,7 +41,7 @@ const HOUR = 60 * MINUTE
 export const wingpostApp: AppModule = {
   migrations: appMigrations,
   // What agents may do is access, like sign-ins: an older backup never unblocks a tool.
-  keep: ['mcpEnabled', 'mcpDisabledTools', 'calendarLink'],
+  keep: ['mcpEnabled', 'mcpDisabledTools', 'calendarLink', SIGN_IN_LINKS],
   setup(inst) {
     if (inst.restored) {
       setQueuePaused(inst, true)

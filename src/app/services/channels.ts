@@ -1188,7 +1188,8 @@ export async function told<T>(ctx: PlatformCtx, run: Promise<T>): Promise<T> {
   }
 }
 
-export async function startOAuth(inst: Instance, id: string): Promise<string> {
+/** `link`: the one that lets someone without a sign-in here do this (see sign-in-link.ts). */
+export async function startOAuth(inst: Instance, id: string, link?: string): Promise<string> {
   const p = platformOf(inst, id)
   if (!p.oauth || !p.authorize) throw new UserError(`${p.name} does not use OAuth`)
   const ctx = ctxFor(inst, id, true)
@@ -1216,6 +1217,7 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
     scopes: ctx.scopes,
     back,
     keep,
+    link,
   })
   return url
 }
@@ -1233,14 +1235,15 @@ export async function pasteBack(inst: Instance, actor: Actor, id: string, addres
 
 const oauthKey = (params: URLSearchParams) => `oauth:${params.get('state')}`
 
-/** The channel a sign-in callback is for, without using it up. */
-export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
-  inst.settings.get<{ id: string } | null>(oauthKey(params), null)?.id
+/** The channel a sign-in callback is for, without using it up, and the link it began with. */
+export const oauthFor = (inst: Instance, params: URLSearchParams) =>
+  inst.settings.get<{ id?: string; link?: string }>(oauthKey(params), {})
 
 /** Signed in on the platform, which sent the person back with a code. */
 export async function finishOAuth(
   inst: Instance,
-  actor: Actor,
+  /** Null: someone with a link. */
+  actor: Actor | null,
   platformId: string,
   params: URLSearchParams,
 ) {
@@ -1289,7 +1292,7 @@ export async function finishOAuth(
   inst.audit.add(
     actor,
     'channel.connect',
-    `Connected ${nameOf(inst, r.id)} as ${account.name}` +
+    `Connected ${nameOf(inst, r.id)} as ${account.name}${actor ? '' : ', through a link'}` +
       (also.length ? `. The same sign-in now serves ${andList(also)}` : ''),
     r.id,
   )

@@ -72,7 +72,7 @@ export function SharePlan({ group }: { group: { id: string; name: string; shared
   )
 }
 
-function ShareLink({
+export function ShareLink({
   label,
   shared,
   put,

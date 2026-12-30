@@ -34,6 +34,7 @@ import {
   useOneAtATime,
 } from '../ui'
 import { PasteBack } from './PasteBack'
+import { SignInLink } from './SignInFor'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
 export function ChannelsPanel() {
@@ -442,11 +443,16 @@ function Detail({
       )}
     </div>
   )
+  // Once it can be connected here too.
+  const someoneElse = canFull && c.oauth && !c.pastesBack && !missing && !dirty && (
+    <SignInLink c={c} />
+  )
   const setup = direct ? (
     <div className="cd-direct">
       <p className="muted small">{c.hint}</p>
       {fields}
       {testRow}
+      {!c.connected && someoneElse}
       <Perms c={c} onReconnect={reconnect} />
     </div>
   ) : (
@@ -526,6 +532,7 @@ function Detail({
                 : 'Test the connection'}
           </div>
           {testRow}
+          {!c.connected && someoneElse}
           {c.connected && c.longer && <p className="muted small">{c.longer}</p>}
         </div>
       </div>
@@ -577,6 +584,7 @@ function Detail({
               <button type="button" className="btn primary sm" onClick={reconnect}>
                 Reconnect {c.name}
               </button>
+              {someoneElse}
             </div>
           )}
         </div>
@@ -598,6 +606,7 @@ function Detail({
               <button type="button" className="btn primary sm" onClick={reconnect}>
                 Reconnect {c.name}
               </button>
+              {someoneElse}
             </div>
           )}
         </div>
