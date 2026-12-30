@@ -154,6 +154,27 @@ describe('posting through Zernio', () => {
     expect(up.state.zPosts.filter((x) => x.content === 'One of many')).toHaveLength(1)
   })
 
+  test('with an empty Zernio balance, a post on X says so, and can be retried once funds are there', async () => {
+    const channels = await c.ok<any[]>('channels.list')
+    const costs = channels.filter((x) => x.linkCost).map((x) => x.platform)
+    expect(costs).toContain('zernio-x')
+    expect(costs).not.toContain('zernio-facebook')
+    const message = 'Insufficient balance: this post costs $0.015.'
+    up.fail['api.zernio.com/v2/posts'] = {
+      status: 402,
+      body: { error: { code: 'insufficient_balance', message } },
+      method: 'POST',
+      times: 1,
+    }
+    const post = { channels: ['zernio-x'], text: 'Paid for by the post', action: 'now' }
+    const { id } = await c.ok('posts.save', post)
+    expect((await waitForPost(c, id, 'failed')).failReason).toBe(
+      'X via Zernio: Zernio X post failed: your Zernio balance is empty. Add funds in Zernio under Billing, then try again.',
+    )
+    await c.ok('posts.retry', { id })
+    await waitForPost(c, id, 'published')
+  })
+
   test('a post that Zernio says may be out is never sent again by itself', async () => {
     up.clear()
     up.state.zFail.push({

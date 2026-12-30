@@ -203,7 +203,7 @@ describe('a post with a poll', () => {
     const other = await send('And after that?')
     up.state.zInstagramLogin = true
     expect(await c.err('posts.votes', { id: other, channel })).toContain(
-      'needs the account connected in Zernio through Facebook',
+      'need the Instagram account connected in Zernio through Facebook',
     )
     up.state.zInstagramLogin = false
     await c.ok('channels.remove', { id: channel })

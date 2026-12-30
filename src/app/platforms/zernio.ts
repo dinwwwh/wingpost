@@ -185,13 +185,15 @@ async function call(
     throw new SetupError('This account is parked in Zernio. Unpark it there, then try again.')
   if (res.status === 401)
     throw new AuthExpiredError('Zernio rejected the API key. Paste a new one from Zernio.')
-  if (code === 'instagram_poll_requires_facebook_login')
+  if (/^instagram_.*_facebook_login$/.test(code))
     throw new SetupError(
-      'A poll on Instagram needs the account connected in Zernio through Facebook. Connect it that way there, or take the poll off.',
+      'Polls, songs, paid partnership labels and likes on comments need the Instagram account connected in Zernio through Facebook. Connect it that way there, then try again.',
     )
-  if (code === 'instagram_likes_require_facebook_login')
-    throw new SetupError(
-      'To like comments on Instagram, connect the account in Zernio through Facebook.',
+  // X, which is paid from the balance there. Everything else goes on.
+  if (code === 'insufficient_balance' || code === 'usage_limit_reached')
+    throw new ApiError(
+      `${what} failed: your Zernio balance is ${code === 'insufficient_balance' ? 'empty' : 'at its monthly limit'}. Add funds in Zernio under Billing, then try again.`,
+      402,
     )
   if (OFF_ON_X[details?.reason]) throw new SetupError(OFF_ON_X[details.reason])
   if (code === 'duplicate_content') throw new SamePost(details?.existingPostId)
@@ -221,6 +223,18 @@ async function say(
 ): Promise<string> {
   const { id } = await call(ctx, what, 'POST', path, { key, body })
   return deleted.has(id) ? say(ctx, what, path, `+${key}`, body) : id
+}
+
+/**
+ * Whether the balance that X is paid from is empty, and nothing tops it up: X connects without one,
+ * and the first post would fail. False where Zernio does not say, or bills by the month.
+ */
+async function broke(ctx: PlatformCtx) {
+  const read = (path: string) => call(ctx, 'Zernio balance', 'GET', path).catch(() => null)
+  const balance = await read('/balance')
+  if (!balance?.balanceBilling || !(balance.spendableCents <= 0)) return false
+  const topUp = await read('/balance/auto-recharge')
+  return !!topUp && (!topUp.enabled || topUp.awaitsFirstPayment)
 }
 
 const tokenOf = (ctx: PlatformCtx): Token => {
@@ -350,6 +364,10 @@ function through(
     if (why)
       throw new SetupError(
         `${labelOf(a)} ${CANNOT_POST[why] ?? `cannot be posted to through Zernio (${why})`}.`,
+      )
+    if (net === 'twitter' && (await broke(ctx)))
+      throw new SetupError(
+        'X charges for each post, and Zernio takes that from your balance there, which is empty. Add funds in Zernio under Billing, then test again.',
       )
     ctx.saveToken(tokenFor(a.id, list))
     return {
@@ -748,12 +766,13 @@ function through(
     guide: () => [
       {
         title: `Connect ${name} in Zernio`,
-        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X. For replies and numbers here, turn Inbox and Analytics on in the X settings of the account there: X bills each read.' : ''}${net === 'instagram' ? ' For polls, music and to like comments, connect it through Facebook.' : ''}`,
+        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X charges for each post ($0.015, or $0.20 with a link), and Zernio takes that from your balance: add a few dollars there under Billing first. For replies and numbers here, turn Inbox and Analytics on in the X settings of the account there: X bills each read.' : ''}${net === 'instagram' ? ' For polls, songs, paid partnership labels and likes on comments, connect it through Facebook.' : ''}`,
         link: { href: 'https://zernio.com/dashboard', label: 'Open Zernio' },
       },
       {
         title: 'Make an API key',
-        text: 'In Zernio, open Settings, then API Keys, and create a key with Read & write access. Paste it under Paste your keys, then Test: Wingpost finds your account.',
+        text: 'On its API keys page, create a key with Read & write access. Paste it under Paste your keys, then Test: Wingpost finds your account.',
+        link: { href: 'https://zernio.com/dashboard/api-keys', label: 'Open API keys' },
         perms: true,
       },
       {
@@ -876,7 +895,9 @@ function through(
     paid: net === 'twitter' || net === 'instagram',
     brands: net === 'instagram',
     covers: net === 'instagram' || net === 'facebook' || net === 'linkedin',
-    linkCost: undefined,
+    linkCost:
+      native.linkCost &&
+      'X charges $0.20 for a post with a link, and $0.015 without one. Zernio passes that on.',
     media: takesFiles,
     story: native.story && {
       ...native.story,
