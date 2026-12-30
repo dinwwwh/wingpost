@@ -1320,11 +1320,14 @@ describe('the calendar and the queue', () => {
     await api.ok('settings.finishSetup')
     const draft = async (text: string, more = {}) =>
       (await api.ok('posts.save', { channels: [], text, action: 'draft', ...more })).id
+    const photo = await uploadPng(api, 'Biển Mỹ Khê.png', 'A fishing boat at dawn')
     const ids = [
       await draft('Cà phê sáng ở Đà Lạt'),
       await draft('Opening hours', { thread: ['Fresh CÀ PHÊ all day'] }),
       await draft('Tea only, 50% off'),
       await draft('Kawa w Łodzi, smørrebrød i Straße'),
+      // Named by its photo, so it is found by that too, and by what the photo shows.
+      await draft('', { media: [{ id: photo.id }] }),
     ]
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'read', 'Finder')
@@ -1343,6 +1346,12 @@ describe('the calendar and the queue', () => {
     expect(await rows.count()).toBe(1)
     await box.fill('lodz smorre strasse')
     await see(rows, 'Kawa w Łodzi')
+    for (const words of ['my khe', 'boat dawn']) {
+      await box.fill(words)
+      await see(rows, 'Biển Mỹ Khê.png')
+      expect(await rows.count()).toBe(1)
+      await see(tab, 'Drafts 1')
+    }
     await box.fill('coffee')
     await see(page.locator('.empty'), 'No draft post has these words.')
     await box.fill('')

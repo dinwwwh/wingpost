@@ -12,6 +12,7 @@ import {
   signInOn,
   startServer,
   until,
+  uploadPng,
   waitForPost,
 } from './harness'
 
@@ -214,6 +215,23 @@ describe('problems sent to a chat', () => {
     const about = (await lines()).filter((x) => x.includes('“Only for the sky” on Bluesky'))
     expect(about.length).toBeGreaterThan(2)
     expect((await lines()).filter((x) => x.includes('(no text)'))).toEqual([])
+  })
+
+  test('a post without words is named by its photo', async () => {
+    const { id } = await uploadPng(c, 'beach.png')
+    const only = { channels: ['bluesky'], text: '', media: [{ id }] }
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/own' })
+    await c.ok('push.changeHook', { hears: 'all' })
+    const p = await c.ok('posts.save', { ...only, action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const told = await until(async () => sentTo('/own').map(words)[1])
+    expect(told).toStartWith('Published on Bluesky\nbeach.png\n')
+    const [last] = await c.ok('audit.list')
+    expect(last.summary).toBe('Published “beach.png” on Bluesky')
+    const draft = await c.ok('posts.save', { ...only, action: 'draft' })
+    await c.ok('posts.remove', { id: draft.id })
+    const [gone] = await c.ok('audit.list')
+    expect(gone.summary).toBe('Deleted the post “beach.png” on Bluesky')
   })
 
   test('one that cannot be reached for a while gets it later, and Settings says why', async () => {

@@ -548,10 +548,10 @@ export const postsByDay = <P extends Post>(ps: P[], tz: string) =>
     ps.map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
     (p) => (p.status === 'draft' && !p.scheduledAt ? '' : p.at.date),
   )
-/** What a post says, for a card or a row. */
+/** What a post says, for a card or a row: without words, the name of its first photo or video. */
 export const postText = (p: Post) => {
   const text = withoutMarkdown(says(p.text, ownWords(p), p.thread))
-  return p.story ? `Story${text ? `: ${text}` : ''}` : text || '(no text)'
+  return p.story ? `Story${text ? `: ${text}` : ''}` : text || p.media[0]?.name || '(no text)'
 }
 /** What this device's own clock says then ("4:00 AM"), when that is another time: someone away. */
 export function timeHere(d: Date, tz: string) {
