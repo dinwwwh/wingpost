@@ -231,6 +231,21 @@ describe('connecting Claude by the address alone', () => {
     await c.ok('settings.savePublicUrl', { url: 'http://192.168.1.20:8080' })
     try {
       expect(await shown('Claude Code')).toContain('--header "Authorization: Bearer <your-token>"')
+      // The servers of Claude and ChatGPT come from the internet, which an https name does not mean.
+      const why = page.locator('.err')
+      const reach = async (url: string) => {
+        await c.ok('settings.savePublicUrl', { url })
+        expect(await shown('Claude')).toBe(`${url}/mcp`)
+      }
+      await reach('https://box.tail1234.ts.net')
+      await see(why.getByText('leads to 100.101.102.103, which only your own network can open.'))
+      await see(why.getByText('tailscale funnel opens it to the internet'))
+      await shot(page, 'claude-out-of-reach')
+      await reach('https://ipv6.example.com')
+      await see(why.getByText('This server finds no IPv4 address for ipv6.example.com.'))
+      await reach('https://post.example.com')
+      await page.waitForLoadState('networkidle')
+      expect(await why.count()).toBe(0)
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
       await ctx.close()

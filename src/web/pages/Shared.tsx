@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
 import { BRAND } from '../../brand'
-import { useApp } from '../ctx'
+import { inside, useApp, useLeads } from '../ctx'
 import {
   accountName,
   api,
@@ -141,6 +141,7 @@ export function LinkToSend({
   about: string
 }) {
   const { state } = useApp()
+  const leads = useLeads(!!link && state.isPublic)
   const [pressed, setPressed] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const set = async (on: boolean) => {
@@ -201,6 +202,12 @@ export function LinkToSend({
         <p className="small link-near">
           Only {onlyHere(link) ? 'this computer' : 'devices on your network'} can open this link.
           For anyone else, {BRAND.name} needs a public address: set it in Settings › General.
+        </p>
+      )}
+      {leads?.inside && (
+        <p className="small link-near">
+          From this server, {inside(leads)} If it does so everywhere, nobody else can open this
+          link.
         </p>
       )}
       <p className="muted small">{about}</p>

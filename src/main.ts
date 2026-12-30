@@ -705,7 +705,14 @@ const knownMigrations = () => allMigrations(wingpostApp).map((m) => m.id)
 
 /** With the upstream override every host name is the fake upstream, so names resolve to a public test address. */
 function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
-  return env('UPSTREAM_OVERRIDE') ? async () => ['203.0.113.10'] : undefined
+  if (!env('UPSTREAM_OVERRIDE')) return undefined
+  return async (host) => [
+    host.endsWith('.ts.net')
+      ? '100.101.102.103'
+      : host.startsWith('ipv6.')
+        ? '2606:4700::1111'
+        : '203.0.113.10',
+  ]
 }
 
 /**

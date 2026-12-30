@@ -611,3 +611,9 @@ export function Bars({ failed = true, review }: { failed?: boolean; review?: () 
     </div>
   )
 }
+
+/** Where the public URL leads, as the server sees it. */
+export const useLeads = (enabled: boolean) =>
+  useQuery({ ...orpc.settings.reach.queryOptions(), enabled }).data
+export const inside = (l: { host: string; inside: string | null }) =>
+  `${l.host} leads to ${l.inside}, which only your own network can open.`

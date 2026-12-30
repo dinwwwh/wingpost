@@ -239,8 +239,13 @@ describe('sharing the preview of a post', () => {
     await c.ok('settings.savePublicUrl', { url: 'http://192.168.1.20:8080' })
     await open()
     await see(note, 'Only devices on your network can open this link.')
+    // An https name may lead into your network too.
+    await c.ok('settings.savePublicUrl', { url: 'https://box.tail1234.ts.net' })
+    await open()
+    await see(note, 'box.tail1234.ts.net leads to 100.101.102.103, which only your own network')
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     await open()
+    await page.waitForLoadState('networkidle')
     expect(await note.count()).toBe(0)
     // An agent hears it too.
     const { token } = await c.ok('tokens.create', { name: 'Helper', scope: 'write' })

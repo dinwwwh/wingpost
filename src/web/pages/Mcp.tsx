@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { PROMPTS, toCopy } from '../../app/services/mcp-prompts'
 import { BRAND } from '../../brand'
-import { useApp } from '../ctx'
+import { inside, useApp, useLeads } from '../ctx'
 import {
   ago,
   allows,
@@ -51,6 +51,7 @@ export function Mcp() {
   const [picked, setClient] = React.useState('')
   const [creating, one] = useOneAtATime()
   const s = st.data
+  const leads = useLeads(!!s?.url.startsWith('https:'))
   // With its tokens, not before: they would push what is under them away.
   if (!s || toks.isLoading) return null
   const off = s.tools.filter((t) => !t.on).length
@@ -247,6 +248,18 @@ export function Mcp() {
             </p>
           )}
           {cl.note && <p className="muted small">{cl.note}</p>}
+          {cl.note === WEB_NOTE && leads?.inside && (
+            <p className="err small">
+              From this server, {inside(leads)} If it does so everywhere, they cannot connect.
+              {leads.host.endsWith('.ts.net') &&
+                ' With Tailscale, tailscale funnel opens it to the internet; tailscale serve does not.'}
+            </p>
+          )}
+          {cl.note === WEB_NOTE && leads && !leads.inside && !leads.ipv4 && (
+            <p className="err small">
+              This server finds no IPv4 address for {leads.host}. Claude connects only to one.
+            </p>
+          )}
         </div>
       </section>
       <section className="card">
