@@ -25,6 +25,9 @@ import {
   signInRefused,
 } from './types'
 
+// YouTube lets people who only manage a channel work in YouTube Studio, not through an app.
+const NO_CHANNEL =
+  'This Google account has no YouTube channel of its own. If you only manage one for someone else, its owner has to sign in: you can send them a link. Or pick another account, or create a channel at youtube.com.'
 const API = 'https://www.googleapis.com/youtube/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/youtube/v3'
 /** What a piece of a video is: Google takes only whole multiples of 256 KB. */
@@ -124,10 +127,7 @@ async function send(ctx: PlatformCtx, what: string, url: string, init: RequestIn
   // 308: go on with the upload.
   if (res.ok || res.status === 308) return res
   const reason = (await peekJson(res)).error?.errors?.[0]?.reason as string | undefined
-  if (reason === 'youtubeSignupRequired')
-    throw new SetupError(
-      'This Google account has no YouTube channel. Create one at youtube.com, or connect again and pick another account.',
-    )
+  if (reason === 'youtubeSignupRequired') throw new SetupError(NO_CHANNEL)
   if (/quota|^dailyLimit|^uploadLimit/i.test(reason ?? ''))
     throw Object.assign(
       new ApiError(
@@ -160,10 +160,7 @@ const query = (q: Record<string, string | undefined>) =>
 /** The channel signed in to. */
 async function me(ctx: PlatformCtx, part: string) {
   const r = await api(ctx, 'YouTube account check', `channels?mine=true&part=${part}`)
-  if (!r.items?.[0])
-    throw new SetupError(
-      'This Google account has no YouTube channel. Create one at youtube.com, or connect again and pick another account.',
-    )
+  if (!r.items?.[0]) throw new SetupError(NO_CHANNEL)
   return r.items[0]
 }
 
@@ -473,7 +470,7 @@ export const youtube: Platform = {
     },
     {
       title: 'Connect',
-      text: 'Pick the account or channel to post to. Google says it has not verified the app: it is your own, so press Advanced, then Go to Wingpost. Tick the permission and continue.',
+      text: 'Pick the account or channel to post to. Only its owner can connect it, not someone who manages it in YouTube Studio. Google says it has not verified the app: it is your own, so press Advanced, then Go to Wingpost. Tick the permission and continue.',
       perms: true,
     },
     {

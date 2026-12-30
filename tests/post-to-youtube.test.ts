@@ -61,6 +61,16 @@ describe('YouTube', () => {
     expect(JSON.stringify(channel)).not.toContain('g-secret')
   })
 
+  test('someone who only manages the channel for its owner is told that the owner has to sign in', async () => {
+    up.fail['/youtube/v3/channels'] = { status: 200, body: { items: [] } }
+    const back = (await connectYouTube(c)).headers.get('location')
+    delete up.fail['/youtube/v3/channels']
+    expect(decodeURIComponent(back!)).toContain(
+      'its owner has to sign in: you can send them a link',
+    )
+    await connectYouTube(c)
+  })
+
   test('it takes one video, and says so for anything else', async () => {
     const png = { id: (await uploadPng(c)).id }
     const clip = { id: await film() }
