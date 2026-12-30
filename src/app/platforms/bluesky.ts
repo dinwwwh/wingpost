@@ -33,6 +33,7 @@ import {
   REPLY_FROM,
   REPLY_PAGES,
   type ReplyFile,
+  type ReplyFrom,
   SENSITIVE,
   SetupError,
 } from './types'
@@ -392,6 +393,12 @@ async function richText(
 const POST = 'app.bsky.feed.post'
 const GATE = 'app.bsky.feed.threadgate'
 const QUOTE_GATE = 'app.bsky.feed.postgate'
+const RULES: Record<ReplyFrom, object[]> = {
+  following: [{ $type: `${GATE}#followingRule` }],
+  followers: [{ $type: `${GATE}#followerRule` }],
+  mentioned: [{ $type: `${GATE}#mentionRule` }],
+  nobody: [],
+}
 
 /**
  * Who can reply to the account's posts and quote them, as chosen in Bluesky's settings. Its own app
@@ -772,23 +779,8 @@ export const bluesky: Platform = {
       const rkey = rkeyFor(progress.key(i))
       const send = async () => {
         const post = `at://${s.did}/${POST}/${rkey}`
-        const rule =
-          part.replyFrom &&
-          {
-            following: 'followingRule',
-            followers: 'followerRule',
-            mentioned: 'mentionRule',
-            nobody: '',
-          }[part.replyFrom]
         // The start of a thread decides for all of it.
-        const allow =
-          rule === undefined
-            ? i
-              ? undefined
-              : own.allow
-            : rule
-              ? [{ $type: `${GATE}#${rule}` }]
-              : []
+        const allow = part.replyFrom ? RULES[part.replyFrom] : i ? undefined : own.allow
         // Each is a record of its own, made in the same step: the post is never out without.
         const { createdAt } = record
         const gates: Record<string, object> = {
