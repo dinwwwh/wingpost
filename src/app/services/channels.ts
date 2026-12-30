@@ -1160,9 +1160,11 @@ export async function lookAgain(inst: Instance, r: Row, ctx: PlatformCtx) {
   if (acc.picture) await savePicture(inst, r.id, acc)
 }
 
-/** A post went out: a sign-in marked as needing a reconnect (a refusal during an outage) works. */
+/** A post went out: a sign-in that was refused, or a Test that failed, during an outage works. */
 export function worked(inst: Instance, id: string) {
-  if (find(inst, id)?.status === 'expired') setStatus(inst, id, 'ok', { lastError: null })
+  const r = find(inst, id)
+  if (r?.status === 'expired' || (r?.lastError && r.accountName))
+    setStatus(inst, id, 'ok', { lastError: null })
 }
 
 /** Marks the login as needing a reconnect. True if it was fine until now. */

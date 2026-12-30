@@ -365,6 +365,12 @@ test('an account whose password was wrong from the start is not connected, rathe
     const keys = { handle: 'me.bsky.social', appPassword: 'mistyped' }
     await c.ok('channels.saveKeys', { id: 'bluesky', keys })
     await c.ok('channels.test', { id: 'bluesky' })
+    const page = track(await browser.newPage())
+    await page.goto(own.base)
+    await page.locator('#code-in').fill(await own.code('full', 'Desk'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    const bar = page.locator('.fail-bar')
+    await see(bar, 'Bluesky is not connected. Posts there will fail until you connect it.')
     up.clear()
     await c.ok('inbox.sync')
     const told = () => sentTo('/my-secret-topic').map(words)
@@ -373,12 +379,7 @@ test('an account whose password was wrong from the start is not connected, rathe
       `Connect Bluesky\nBluesky is not connected. Scheduled posts there will fail until you connect it.\n${own.base}settings/channels?ch=bluesky`,
     ])
 
-    const page = track(await browser.newPage())
-    await page.goto(own.base)
-    await page.locator('#code-in').fill(await own.code('full', 'Desk'))
-    await page.getByRole('button', { name: 'Unlock workspace' }).click()
-    const bar = page.locator('.fail-bar')
-    await see(bar, 'Bluesky is not connected. Posts there will fail until you connect it.')
+    await page.reload()
     await bar.getByRole('button', { name: 'Set up' }).click()
     await see(page.getByRole('heading', { name: 'Bluesky is not connected' }))
     await see(page.locator('.st'), 'Test failed')

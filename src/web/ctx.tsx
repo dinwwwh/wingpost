@@ -21,7 +21,17 @@ import {
   whenInText,
 } from './lib'
 import type { ComposeInit } from './pages/Composer'
-import { act, endsIn, fixWord, Icon, STATUS_LABEL, Tile, toast, toastError } from './ui'
+import {
+  act,
+  endsIn,
+  fixWord,
+  Icon,
+  notConnected,
+  STATUS_LABEL,
+  Tile,
+  toast,
+  toastError,
+} from './ui'
 
 export const RouteCtx = React.createContext<{ path: string; go: (p: string) => void }>({
   path: '',
@@ -196,11 +206,12 @@ function ForYouBar() {
   )
 }
 
-/** Shown to Full sessions while a channel is signed out, or in the last week before it will be. */
+/** Shown to Full sessions while a channel is signed out or was never connected, or in the last week before it will be. */
 function ReconnectBar() {
   const { state, canFull } = useApp()
   const on = state.channels.filter((c) => c.enabled)
-  const out = on.filter((x) => x.status === 'expired')
+  // One that was connected may only have failed its test while the platform was down.
+  const out = on.filter((x) => x.status === 'expired' || (!x.account && notConnected(x)))
   const c = out[0] ?? on.find(endsIn)
   if (!c || !canFull) return null
   const ends = endsIn(c)
@@ -210,7 +221,7 @@ function ReconnectBar() {
       text={
         ends
           ? `${c.name} signs ${BRAND.name} out ${ends}. Reconnect it before then, or posts there will fail.`
-          : out.every((x) => x.account)
+          : out.every((x) => fixWord(x) === 'Reconnect')
             ? `${names(out)} signed ${BRAND.name} out. Posts there will fail until you reconnect ${them}.`
             : `${names(out)} ${out.length > 1 ? 'are' : 'is'} not connected. Posts there will fail until you connect ${them}.`
       }
