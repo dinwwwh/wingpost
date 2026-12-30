@@ -666,9 +666,15 @@ const ALL: Tool[] = [
       label: z.string().optional().describe('Only posts with this label'),
       q: wordsInput('posts with'),
       limit: z.number().int().min(1).max(200).optional(),
+      after: z
+        .string()
+        .regex(/^\d+\|\d+\|[\w-]+$/)
+        .optional()
+        .describe('next from the last answer: the posts after those'),
     }),
-    run: (inst, { group, from, to, status, ...a }) => {
+    run: (inst, { group, from, to, status, after, ...a }) => {
       const limit = a.limit ?? 50
+      const now = after ? new Date(+after.split('|')[0]) : inst.now()
       const list = postList.list(inst, {
         ...a,
         // A post going out right now is still to come, as the app's Scheduled list shows it.
@@ -678,9 +684,14 @@ const ALL: Tool[] = [
         channels: group ? groups.channelsOf(inst, group) : undefined,
         limit: limit + 1,
         order: 'next',
+        past: after,
       })
-      // `more`: posts were left out; ask with a higher limit or a shorter range.
-      return { items: list.slice(0, limit).map(slim), more: list.length > limit }
+      const items = list.slice(0, limit)
+      return {
+        items: items.map(slim),
+        // Only when there are more posts past these.
+        ...(list.length > limit && { next: postList.placeOf(items.at(-1)!, now) }),
+      }
     },
   },
   {

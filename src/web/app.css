@@ -3013,6 +3013,10 @@ textarea.input.sheet-in {
   padding: 6px 10px 10px;
   border-top: 1px solid var(--line);
 }
+/* Finds one of many. */
+.saved > .find {
+  margin: 0 0 6px;
+}
 /* A few rows, and the rest on scrolling. */
 .saved-list {
   max-height: 180px;

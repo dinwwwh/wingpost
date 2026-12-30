@@ -909,7 +909,7 @@ describe('AI agents over MCP', () => {
     const found = (await call(writer, 'list_posts', { from: '2031-01-01', limit: 2 }))
       .structuredContent
     expect(found.items.map((p: any) => p.text)).toEqual(['2031-01-01T09:00Z', '2031-01-02T09:00Z'])
-    expect(found.more).toBe(true)
+    expect(found.next).toBeString()
     // Then what is past, newest first.
     const past = (await call(writer, 'list_posts', { status: ['published'], limit: 1 }))
       .structuredContent.items
@@ -1138,6 +1138,40 @@ test('an agent sends a draft at the time it planned, and a date without a time o
   await call(writer, 'delete_post', { id })
 })
 
+test('an agent reads every one of hundreds of drafts, a page at a time, also while it changes them', async () => {
+  const accounts = startUpstream()
+  const own = await startServer({ upstream: accounts.url })
+  const c = await signIn(own, 'full', 'Desk')
+  await connectAll(c)
+  const posts = Array.from({ length: 230 }, (_, i) => ({ channels: ['x'], text: `Idea ${i}` }))
+  await c.ok('posts.saveDrafts', { posts, key: 'ideas-from-the-sheet', from: 'rows' })
+  for (const day of [3, 4]) {
+    const scheduledAt = new Date(`2031-01-0${day}T09:00Z`)
+    await c.ok('posts.save', {
+      channels: ['x'],
+      text: `Day ${day}`,
+      action: 'schedule',
+      scheduledAt,
+    })
+  }
+  const { token } = await c.ok('tokens.create', { name: 'Reader', scope: 'write' })
+  const reader = mcpClient(own.base, token)
+  const read: string[] = []
+  let after: string | undefined
+  do {
+    const page = (await call(reader, 'list_posts', { limit: 60, after })).structuredContent
+    read.push(...page.items.map((p: any) => p.text))
+    const { id } = page.items.at(-1)
+    if (page.next)
+      await call(reader, 'update_post', { id, text: `${page.items.at(-1).text} (seen)` })
+    after = page.next
+  } while (after)
+  expect(read.slice(0, 2)).toEqual(['Day 3', 'Day 4'])
+  expect(read.slice(2).toSorted()).toEqual(posts.map((p) => p.text).toSorted())
+  await own.stop()
+  void accounts.stop()
+})
+
 test('an agent sees the text written for each channel and the first comment, and is told when there are more posts than it asked for', async () => {
   const w = await agent('write', 'Editor')
   const p = await call(w, 'schedule_post', {
@@ -1162,9 +1196,10 @@ test('an agent sees the text written for each channel and the first comment, and
   const week = { from: '2031-03-03', to: '2031-03-09' }
   const some = (await call(w, 'list_posts', { ...week, limit: 3 })).structuredContent
   expect(some.items).toHaveLength(3)
-  expect(some.more).toBe(true)
+  const rest = await call(w, 'list_posts', { ...week, limit: 3, after: some.next })
+  expect(rest.structuredContent.items.map((x: any) => x.id)).toEqual(ids.slice(3))
   const all = (await call(w, 'list_posts', week)).structuredContent
-  expect(all.more).toBe(false)
+  expect(all.next).toBeUndefined()
   const sale = all.items.find((x: any) => x.id === id)
   expect(sale.overrides).toEqual({ x: 'Our sale strats Monday #sale' })
   const found = (await call(w, 'list_posts', { q: 'monday STRATS' })).structuredContent
