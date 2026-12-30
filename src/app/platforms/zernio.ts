@@ -771,7 +771,8 @@ function through(
       },
       {
         title: 'Make an API key',
-        text: 'In Zernio, open Settings, then API Keys, and create a key with Read & write access. Paste it under Paste your keys, then Test: Wingpost finds your account.',
+        text: 'On its API keys page, create a key with Read & write access. Paste it under Paste your keys, then Test: Wingpost finds your account.',
+        link: { href: 'https://zernio.com/dashboard/api-keys', label: 'Open API keys' },
         perms: true,
       },
       {
