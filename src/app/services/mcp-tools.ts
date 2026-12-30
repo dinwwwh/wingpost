@@ -1,11 +1,13 @@
 import { z } from 'zod'
 
+import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
 import { MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
+import { reachable } from '../platforms/meta'
 import { asSrt, LANGUAGES } from '../subtitles'
 import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
 import * as analytics from './analytics'
@@ -1025,7 +1027,10 @@ const ALL: Tool[] = [
     }),
     run: (inst, { id, group }, actor) => {
       if (!id === !group) throw new UserError('Give either the id of a post or a group.')
-      return group ? sharePlan(inst, actor, group, true) : share(inst, actor, id, true)
+      const made = group ? sharePlan(inst, actor, group, true) : share(inst, actor, id, true)
+      if (reachable(inst.baseUrl)) return made
+      const warning = `Nobody outside the person’s own network can open it: ${BRAND.name} has no public address yet. They set one in Settings › General.`
+      return { ...made, warning }
     },
   },
   {

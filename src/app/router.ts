@@ -17,6 +17,7 @@ import { BOOT } from '../core/server'
 import { andList } from '../core/words'
 import { HEARS } from './hears'
 import { MAX_ALT } from './platforms/count'
+import { reachable } from './platforms/meta'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
@@ -94,6 +95,8 @@ const appRouter = {
       boot: BOOT,
       actor,
       baseUrl: inst.baseUrl.toString(),
+      /** Others can open a link to here, not only devices on the same network. */
+      isPublic: reachable(inst.baseUrl),
       urlSource: inst.urlSource,
       dataDir: inst.dataDir,
       general: settings.general(inst),

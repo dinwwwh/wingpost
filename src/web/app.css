@@ -2873,6 +2873,10 @@ button.mday-more:hover {
   margin: 10px 0 0;
   color: var(--warn);
 }
+/* A link that others cannot open. */
+.link-near {
+  color: var(--warn);
+}
 /* Often meant so: nothing to warn of. */
 .chps-groups {
   margin: 10px 0 0;

@@ -3,7 +3,20 @@ import * as React from 'react'
 import { flushSync } from 'react-dom'
 
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
-import { accountName, api, errMsg, orpc, type Post, thumbOf, url, when, whenInText } from '../lib'
+import { BRAND } from '../../brand'
+import { useApp } from '../ctx'
+import {
+  accountName,
+  api,
+  errMsg,
+  onlyHere,
+  orpc,
+  type Post,
+  thumbOf,
+  url,
+  when,
+  whenInText,
+} from '../lib'
 import {
   Brand,
   CopyButton,
@@ -127,6 +140,7 @@ export function LinkToSend({
   put: (on: boolean) => Promise<unknown>
   about: string
 }) {
+  const { state } = useApp()
   const [pressed, setPressed] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const set = async (on: boolean) => {
@@ -183,6 +197,12 @@ export function LinkToSend({
           Stop sharing
         </button>
       </div>
+      {!state.isPublic && (
+        <p className="small link-near">
+          Only {onlyHere(link) ? 'this computer' : 'devices on your network'} can open this link.
+          For anyone else, {BRAND.name} needs a public address: set it in Settings › General.
+        </p>
+      )}
       <p className="muted small">{about}</p>
     </div>
   )
