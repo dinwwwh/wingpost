@@ -4589,7 +4589,7 @@ describe('a reply hidden on Threads', () => {
     void up.stop()
   })
 
-  test('a reply hidden on Threads does not show up in the inbox', async () => {
+  test('a reply hidden on Threads does not show up in the inbox, and one of somebody you restricted there is under Done', async () => {
     const p = await c.ok('posts.save', { channels: ['threads'], text: 'Hide test', action: 'now' })
     const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
     const at = new Date().toISOString()
@@ -4603,13 +4603,15 @@ describe('a reply hidden on Threads', () => {
         timestamp: at,
         hide_status: 'HIDDEN',
       },
+      { id: 'r1', text: 'Me again', username: 'pest', timestamp: at, hide_status: 'RESTRICTED' },
     ]
-    await c.ok('inbox.sync')
-    const shown = (await c.ok('inbox.threads', { channels: ['threads'] })).threads.map(
-      (t: any) => t.snippet,
-    )
-    expect(shown).toContain('Nice post')
-    expect(shown).not.toContain('Buy followers at spam.example')
+    expect((await c.ok('inbox.sync')).added).toBe(1)
+    const shown = async (filter: string) =>
+      (await c.ok('inbox.threads', { channels: ['threads'], filter })).threads.map(
+        (t: any) => t.snippet,
+      )
+    expect(await shown('all')).toEqual(['Nice post'])
+    expect(await shown('done')).toEqual(['Me again'])
   })
 })
 

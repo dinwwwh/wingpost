@@ -25,8 +25,8 @@ export function Groups() {
           )}
         </div>
         <p>
-          Pick several channels at once in the composer, and show only their posts in Calendar and
-          Queue.
+          Pick several channels at once in the composer, and look at one group at a time in
+          Calendar, Queue, Inbox and Analytics.
         </p>
       </div>
       <div className="card-b">
