@@ -591,9 +591,16 @@ export interface Platform {
   hint: string
   /**
    * Someone else signs in with the person's own app, through a link: what the person does before
-   * sending it, and what the other one should know when there.
+   * sending it, and what the other one should know when there. Without `oauth` they paste the keys
+   * themselves, made at `link`.
    */
-  guest?: { you?: string; they: string }
+  guest?: {
+    you?: string
+    they: string
+    link?: { href: string; label: string }
+    /** Why these keys are not taken from them (their main password, say). */
+    wrong?: (keys: Record<string, string>) => string | undefined
+  }
   fields: KeyField[]
   /**
    * Its app keys are shared with every platform of the same `appOf` (one Zernio API key serves

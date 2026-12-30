@@ -658,6 +658,11 @@ function filesOf(n: any): ReplyFile[] {
   return (e?.images ?? e?.items ?? []).map((m: any) => file('photo', m.image, m.alt))
 }
 
+const PASSWORDS = {
+  href: 'https://bsky.app/settings/app-passwords',
+  label: 'Open Bluesky app passwords',
+}
+
 export const bluesky: Platform = {
   id: 'bluesky',
   name: 'Bluesky',
@@ -680,15 +685,21 @@ export const bluesky: Platform = {
       optional: true,
     },
   ],
+  guest: {
+    they: 'In Bluesky, open Settings, then Privacy and security, then App passwords, and add one named Wingpost. It can post as you, but cannot change your password or delete your account.',
+    link: PASSWORDS,
+    // Bluesky takes the main one too.
+    wrong: ({ appPassword }) =>
+      /^[a-z0-9]{4}(-[a-z0-9]{4}){3}$/i.test(appPassword)
+        ? undefined
+        : 'This is not an app password: Bluesky makes them like xxxx-xxxx-xxxx-xxxx. Never paste your own password here.',
+  },
   guide: () => [
     {
       title: 'Create an app password',
       text: 'Bluesky needs no developer app. In Bluesky, open Settings, then Privacy and security, then App passwords, then Add app password. Name it:',
       copy: { label: 'Name', value: 'Wingpost' },
-      link: {
-        href: 'https://bsky.app/settings/app-passwords',
-        label: 'Open Bluesky app passwords',
-      },
+      link: PASSWORDS,
       perms: true,
     },
     {

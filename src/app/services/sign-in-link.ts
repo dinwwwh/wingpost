@@ -58,6 +58,13 @@ export function about(inst: Instance, link: string) {
     /** Connected before: the account to sign in as again. */
     account: c.account && (c.account.handle || c.account.name),
     first: guestOf(inst, c.id)?.they,
+    /** Nothing to sign in on: what they paste, and where they make it. */
+    fields: c.oauth
+      ? []
+      : c.fields
+          .filter((f) => !f.optional)
+          .map(({ key, label, placeholder, secret }) => ({ key, label, placeholder, secret })),
+    at: guestOf(inst, c.id)?.link,
     asker: asker(inst),
   }
 }
@@ -73,7 +80,16 @@ export async function finish(
   params: URLSearchParams,
 ) {
   const was = channelOf(inst, link)
-  const c = await channels.finishOAuth(inst, null, platform, params)
+  tell(inst, was, await channels.finishOAuth(inst, null, platform, params))
+}
+
+/** Pasted the keys of their account, where there is no page to sign in on. */
+export async function paste(inst: Instance, link: string, keys: Record<string, string>) {
+  const was = channelOf(inst, link)
+  tell(inst, was, await channels.pasteKeys(inst, was.id, keys))
+}
+
+function tell(inst: Instance, was: channels.Described, c: channels.Described) {
   const who = c.account?.handle || c.account?.name
   // A new one took the first: only the owner can pick another.
   const more =

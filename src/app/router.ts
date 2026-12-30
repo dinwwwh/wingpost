@@ -303,7 +303,7 @@ const appRouter = {
       .handler(({ input, context }) =>
         signInLink.set(context.inst, context.actor, input.id, input.on),
       ),
-    /** Open to anyone with that link, as is the next one. */
+    /** Open to anyone with that link, as are the next two. */
     invited: pub
       .input(z.object({ link: z.string().max(200) }))
       .handler(({ input, context }) => signInLink.about(context.inst, input.link)),
@@ -312,6 +312,17 @@ const appRouter = {
       .handler(async ({ input, context }) => ({
         url: await signInLink.start(context.inst, input.link),
       })),
+    pasteInvited: pub
+      .input(
+        z.object({
+          link: z.string().max(200),
+          keys: z.record(z.string().max(50), z.string().max(500)),
+        }),
+      )
+      .handler(async ({ input, context }) => {
+        await signInLink.paste(context.inst, input.link, input.keys)
+        return { ok: true }
+      }),
     /** The address the browser ended at, where the platform cannot send people back to this server. */
     pasteBack: full
       .input(z.object({ id: z.string(), address: z.string().max(5000) }))
