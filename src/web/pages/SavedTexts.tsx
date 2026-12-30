@@ -54,7 +54,7 @@ export function SavedTexts({
   return (
     <div ref={panel} className="saved" role="group" aria-label="Saved texts">
       {/* Once there are more than the list shows without scrolling. */}
-      {(q.data?.length ?? 0) > 6 && (
+      {((q.data?.length ?? 0) > 6 || !!find) && (
         <Find value={find} onChange={setFind} what="saved texts" hint="Find a saved text" />
       )}
       <div className="saved-list">

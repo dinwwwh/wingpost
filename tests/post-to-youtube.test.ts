@@ -116,6 +116,25 @@ describe('YouTube', () => {
     })
   })
 
+  test('a video gets the category of your newest one, and goes out without when that cannot be read', async () => {
+    const file = async () => [{ id: (await upload(c, mp4(3), 'level.mp4')).id }]
+    const snippet = { title: 'Made on YouTube', description: '', categoryId: '20' }
+    up.state.ytVideos.unshift({
+      id: 'ytown',
+      snippet,
+      status: { privacyStatus: 'public' },
+      at: new Date().toISOString(),
+    })
+    await publish({ text: 'Level two', media: await file() })
+    expect(up.state.ytVideos[0].snippet).toMatchObject({ title: 'Level two', categoryId: '20' })
+    up.fail['/youtube/v3/playlistItems'] = { status: 403, body: { error: { message: 'No' } } }
+    await publish({ text: 'Level three', media: await file() })
+    delete up.fail['/youtube/v3/playlistItems']
+    expect(up.state.ytVideos[0].snippet.title).toBe('Level three')
+    expect(up.state.ytVideos[0].snippet.categoryId).toBeUndefined()
+    up.state.ytVideos = up.state.ytVideos.filter((v) => v.id !== 'ytown')
+  })
+
   test('a long first line is cut for the title and kept in the description; with no words the file’s name is the title', async () => {
     const line = `${'word '.repeat(25)}end`
     await publish({ text: line, media: [{ id: await film() }] })
