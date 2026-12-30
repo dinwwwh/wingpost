@@ -1460,6 +1460,51 @@ describe('connecting a channel', () => {
     return c.fetch(`oauth/x/callback?error=access_denied&state=${state}`, { redirect: 'manual' })
   }
 
+  test('a wrong app secret says which keys to copy again, and where', async () => {
+    const own = await startServer({ upstream: up.url })
+    const c = await signIn(own)
+    const meta = (message: string) => ({ error: { message, type: 'OAuthException', code: 1 } })
+    const cases = [
+      [
+        'facebook',
+        'graph.facebook.com/v25.0/oauth/access_token',
+        meta('Error validating client secret.'),
+        'Facebook sign-in failed: Facebook refused the App ID or App secret. Copy both again from App settings, then Basic.',
+      ],
+      [
+        'threads',
+        'graph.threads.net/oauth/access_token',
+        meta('Invalid client_id: 1234567890'),
+        'Threads sign-in failed: Threads refused the Threads App ID or secret. Copy both again from the Threads use case Settings (not the Meta App ID).',
+      ],
+      [
+        'instagram',
+        'api.instagram.com/oauth/access_token',
+        { error_type: 'OAuthException', code: 400, error_message: 'Invalid platform app' },
+        'Instagram sign-in failed: Instagram refused the Instagram App ID or secret. Copy both again from API setup with Instagram login (not the Meta App ID).',
+      ],
+      [
+        'linkedin',
+        'www.linkedin.com/oauth/v2/accessToken',
+        { error: 'invalid_client', error_description: 'Client authentication failed' },
+        "LinkedIn sign-in failed: LinkedIn refused the Client ID or Client secret. Copy both again from your app's Auth page.",
+      ],
+    ] as const
+    try {
+      for (const [id, path, body, says] of cases) {
+        await c.ok('channels.add', { platform: id })
+        const wrong = { appId: '1234567890', appSecret: 'wrong' }
+        const keys = id === 'linkedin' ? { clientId: 'li-id', clientSecret: 'wrong' } : wrong
+        await c.ok('channels.saveKeys', { id, keys })
+        up.fail[path] = { status: 400, body, times: 1 }
+        const back = await signInOn(c, id)
+        expect(new URL(back.headers.get('location')!).searchParams.get('error')).toBe(says)
+      }
+    } finally {
+      await own.stop()
+    }
+  })
+
   test('a second X account on the same app signs in with X, and posts go to each account', async () => {
     const c = await signIn(s)
     // The X app is shared: its keys are already there, so only the sign-in is left.

@@ -53,6 +53,7 @@ const login = metaApi({
   api: `${GRAPH}/v26.0`,
   authorizeUrl: 'https://www.instagram.com/oauth/authorize',
   tokenUrl: 'https://api.instagram.com/oauth/access_token',
+  keys: 'Instagram App ID or secret. Copy both again from API setup with Instagram login (not the Meta App ID).',
   exchange: 'ig_exchange_token',
   refresh: 'ig_refresh_token',
   statusFields: 'status_code,status',
