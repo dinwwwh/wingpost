@@ -270,6 +270,10 @@ export function startUpstream() {
     bskyGates: [] as any[],
     /** What the account chose in Bluesky's own settings. */
     bskyPrefs: [] as any[],
+    /** What Bluesky's moderators put on the account. */
+    bskyLabels: [] as any[],
+    /** The Mastodon server's moderators limited the account. */
+    mastoLimited: false,
     igFbPosts: [] as string[],
     /** The Business and Creator accounts it knows, by username: their ids. */
     igBrands: {} as Record<string, string>,
@@ -674,6 +678,7 @@ export function startUpstream() {
           displayName: 'Me on Bluesky',
           avatar: 'https://files.example/avatars/bluesky.jpg',
           followersCount: state.followers,
+          labels: state.bskyLabels,
         })
       if (p.endsWith('app.bsky.actor.getPreferences')) return json({ preferences: state.bskyPrefs })
       if (p.endsWith('app.bsky.actor.searchActorsTypeahead'))
@@ -1540,6 +1545,7 @@ export function startUpstream() {
               : { id: '101', username: 'me', acct: 'me' }),
             display_name: 'Me on Mastodon',
             avatar_static: 'https://files.example/avatars/mastodon.png',
+            ...(state.mastoLimited && { limited: true }),
             followers_count: state.followers,
           })
         if (p === '/api/v1/accounts/search')

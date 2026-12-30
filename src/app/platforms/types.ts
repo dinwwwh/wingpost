@@ -432,6 +432,8 @@ export type Account = {
   /** The profile could not be read: the name is a stand-in. */
   partial?: boolean
   media?: Partial<Media>
+  /** Why fewer people see its posts, and what to do: the platform's moderators restricted it. */
+  held?: string
 }
 
 /** Stored state for a connection. `keys` are what the user pasted, `token` is what OAuth or login returned. */

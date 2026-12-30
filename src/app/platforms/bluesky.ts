@@ -748,9 +748,14 @@ export const bluesky: Platform = {
     const p = await xrpc(ctx, 'app.bsky.actor.getProfile', { query: { actor: s.did } }).catch(
       () => null,
     )
+    // One of the account itself: those on its picture and name leave its posts alone.
+    const label = p?.labels?.find((l: any) => l.uri === s.did && l.src !== s.did && !l.neg)
     return {
       id: s.did,
       partial: !p,
+      held:
+        label &&
+        `Bluesky’s moderators put the label “${label.val.replace('!', '')}” on this account. To read why, or to appeal, open your profile in the Bluesky app.`,
       name: p?.displayName || s.handle,
       handle: '@' + s.handle,
       picture: p?.avatar,

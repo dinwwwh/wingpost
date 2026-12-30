@@ -612,6 +612,15 @@ function Detail({
         </div>
       )}
       {c.enabled && c.status === 'ok' && <FailedHere id={c.id} />}
+      {c.enabled && c.held && (
+        <div className="fail-box">
+          <h3>
+            <Icon n="warn" />
+            <span>Fewer people see what you post here</span>
+          </h3>
+          <p>{c.held}</p>
+        </div>
+      )}
       {c.enabled && ends && (
         <div className="fail-box">
           <h3>
