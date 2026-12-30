@@ -911,27 +911,31 @@ describe('the calendar and the queue', () => {
           'Platform\tPost idea\tDate',
           'Twitter, FB\tRow to two\t2031-03-04',
           'shop\tRow to a group\t2031-03-05',
-          'TikTok\tRow to the picked ones\t2031-03-06',
+          'Our page\tRow to the picked ones\t2031-03-06',
+          'TikTok\tRow to a place not here\t2031-03-07',
           '\tRow to the picked ones too\t',
         ].join('\n'),
       )
     await see(box, 'Post the others to')
     const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
-    expect(await found.count()).toBe(4)
+    expect(await found.count()).toBe(5)
+    await see(box, 'No channel here for TikTok.')
+    await see(found.nth(3), 'No channel')
     await shot(page, 'sheet-where')
     // The others go to Bluesky only.
     for (const c of (await api.ok('state')).channels)
       if (c.enabled && c.id !== 'bluesky')
         await box.getByRole('button', { name: c.name, exact: true }).click()
-    await see(found.nth(3).locator('.sheet-to'), 'Bluesky')
-    expect(await found.nth(3).locator('.tile').count()).toBe(1)
-    await page.getByRole('button', { name: 'Add 4 drafts' }).click()
-    await see(page.locator('.toast'), 'Added 4 drafts')
+    await see(found.nth(4).locator('.sheet-to'), 'Bluesky')
+    expect(await found.nth(4).locator('.tile').count()).toBe(1)
+    await page.getByRole('button', { name: 'Add 5 drafts' }).click()
+    await see(page.locator('.toast'), 'Added 5 drafts')
     const made = await api.ok<any[]>('posts.list', { status: ['draft'], q: 'Row to' })
     expect(Object.fromEntries(made.map((p) => [p.text, p.channels.toSorted()]))).toEqual({
       'Row to two': ['facebook', 'x'],
       'Row to a group': ['bluesky', 'x'],
       'Row to the picked ones': ['bluesky'],
+      'Row to a place not here': [],
       'Row to the picked ones too': ['bluesky'],
     })
     for (const p of made) await api.ok('posts.remove', { id: p.id })

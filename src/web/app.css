@@ -2959,6 +2959,9 @@ textarea.input.sheet-in {
   flex: none;
   gap: 4px;
 }
+.sheet-rows .sheet-to .small {
+  flex: none;
+}
 .sheet-text {
   min-width: 0;
   overflow: hidden;

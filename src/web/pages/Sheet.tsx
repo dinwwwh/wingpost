@@ -1,6 +1,7 @@
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
+import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
 import { asCells, fromPostiz, readSheet, waitingCells, withAddresses } from '../sheet'
@@ -13,20 +14,25 @@ const SHOWN = 50
 const AT_ONCE = 500
 
 const SHORT: Record<string, string> = { twitter: 'x', ig: 'instagram', fb: 'facebook' }
-/** The channels a cell names, by platform, account or group ("X, LinkedIn"). */
+const NETWORK =
+  /^(x|facebook|instagram|threads|linkedin|youtube|bluesky|mastodon|pixelfed|telegram|discord|tiktok|pinterest|reddit|snapchat|google ?business)$/
+/** The channels a cell names, by platform, account or group ("X, LinkedIn"), and networks not here. */
 function namedIn(cell: string, chans: State['channels'], groups: State['groups']) {
   const plain = (s?: string | null) => (s ?? '').trim().replace(/^@/, '').toLowerCase()
-  const said = cell.split(/[,;/&+|()\n]/).map((w) => SHORT[plain(w)] ?? plain(w))
+  const words = cell.split(/[,;/&+|()\n]/).map((w) => w.trim())
+  const said = words.map((w) => SHORT[plain(w)] ?? plain(w))
   const has = (...names: (string | null | undefined)[]) =>
     names.some((n) => !!n && said.includes(plain(n)))
   const ids = groups.filter((g) => has(g.name)).flatMap((g) => g.channels)
-  return chans
-    .filter(
-      (c) =>
-        ids.includes(c.id) ||
-        has(c.name, c.look.replace('-fb', ''), c.account?.name, c.account?.handle),
-    )
-    .map((c) => c.id)
+  const platform = (c: (typeof chans)[number]) => [c.name, c.look.replace('-fb', '')]
+  return {
+    channels: chans
+      .filter((c) => ids.includes(c.id) || has(...platform(c), c.account?.name, c.account?.handle))
+      .map((c) => c.id),
+    missing: words.filter(
+      (_, i) => NETWORK.test(said[i]) && !chans.flatMap(platform).map(plain).includes(said[i]),
+    ),
+  }
 }
 
 /** Adds the rows of a spreadsheet as drafts, one post each. */
@@ -36,14 +42,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = React.useState(() => chans.filter(canPost).map((c) => c.id))
   const [raw, setRaw] = React.useState('')
   const rows = React.useMemo(() => readSheet(raw, tz), [raw, tz])
-  // A row that names its channels goes there, the others to the ones picked.
+  // A row that names its channels goes there, the others to the ones picked. One for a network that
+  // is not here goes to neither: those words are not for other places.
   const own = rows.map((r) => namedIn(r.where ?? '', chans.filter(canPost), state.groups))
   const picked = sel.filter((id) => chans.some((c) => c.id === id))
   const posts = rows.map(({ where: _, ...p }, i) => ({
     ...p,
-    channels: own[i].length ? own[i] : picked,
+    channels: own[i].channels.length || own[i].missing.length ? own[i].channels : picked,
   }))
-  const named = own.filter((ids) => ids.length).length
+  const named = own.filter((o) => o.channels.length || o.missing.length).length
+  const missing = [...new Set(own.flatMap((o) => o.missing))]
   // Sent again after a lost answer, the same rows are added once. Changed rows are new ones.
   const [key, setKey] = React.useState(newKey)
   const change = (rows: string, channels = sel) => {
@@ -218,6 +226,12 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             <PickChannels from={chans} sel={sel} onChange={(ids) => change(raw, ids)} />
           </>
         )}
+        {missing.length > 0 && (
+          <p className="muted small">
+            No channel here for {andList(missing)}. Connect one first, or posts for nowhere else
+            become drafts without a channel.
+          </p>
+        )}
         {posts.length > 0 && (
           <ol className="sheet-rows" aria-label="Posts found">
             {posts.slice(0, SHOWN).map((p, i) => (
@@ -237,6 +251,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                 )}
                 {named > 0 && (
                   <span className="sheet-to">
+                    {!p.channels.length && <span className="muted small">No channel</span>}
                     {chans
                       .filter((c) => p.channels.includes(c.id))
                       .map((c) => (
