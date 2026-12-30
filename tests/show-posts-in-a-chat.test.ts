@@ -53,19 +53,19 @@ const ready = async () => {
   const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
   ask = mcpClient(s.base, token)
 }
-const shown = async (id: string) =>
-  (await ask('tools/call', { name: 'show_post', arguments: { id } })).body.result
+const shown = async (...ids: string[]) =>
+  (await ask('tools/call', { name: 'show_posts', arguments: { ids } })).body.result
 /** The chat with the page in it, in a window of its own. */
 const openChat = async (answer: object, again?: object) => {
   const { tools } = (await ask('tools/list')).body.result
-  const uri = tools.find((t: any) => t.name === 'show_post')._meta.ui.resourceUri
+  const uri = tools.find((t: any) => t.name === 'show_posts')._meta.ui.resourceUri
   const [view] = (await ask('resources/read', { uri })).body.result.contents
   expect(view.mimeType).toBe('text/html;profile=mcp-app')
   const host = Bun.serve({
     port: 0,
     fetch: () =>
       new Response(chat(view.text, view._meta.ui.csp.resourceDomains, answer, again), {
-        headers: { 'content-type': 'text/html' },
+        headers: { 'content-type': 'text/html; charset=utf-8' },
       }),
   })
   const page = track(await browser.newPage({ viewport: { width: 820, height: 900 } }))
@@ -88,7 +88,9 @@ describe('a post in the chat of an AI app', () => {
     })
     const answer = await shown(id)
     // The AI gets a link to give where nothing can be shown, and not the page's own data.
-    expect(JSON.parse(answer.content[0].text)).toEqual({ id, link: `${s.base}?post=${id}` })
+    expect(JSON.parse(answer.content[0].text)).toEqual({
+      posts: [{ id, link: `${s.base}?post=${id}` }],
+    })
     const { page, frame } = await openChat(answer)
     await see(frame.getByText('It is planned for tomorrow'))
     await see(frame.getByText('New shoes, in all sizes'))
@@ -117,6 +119,40 @@ describe('a post in the chat of an AI app', () => {
     await page.close()
   })
 
+  test('a week of posts is gone through one by one', async () => {
+    await ready()
+    const day = (n: number) => new Date(Date.now() + n * 864e5)
+    const ids: string[] = []
+    for (const [n, text] of ['Monday cake', 'Tuesday bread', 'Wednesday tea'].entries())
+      ids.push(
+        (
+          await c.ok('posts.save', {
+            channels: n === 1 ? ['bluesky'] : ['x', 'bluesky'],
+            text,
+            action: 'draft',
+            scheduledAt: day(n + 1),
+          })
+        ).id,
+      )
+    const { page, frame } = await openChat(await shown(...ids))
+    await see(frame.getByText('1 of 3'))
+    await see(frame.getByText('Monday cake'))
+    await frame.getByRole('button', { name: /Bluesky/ }).click()
+    await shot(page, 'week-in-chat')
+    const next = frame.getByRole('button', { name: 'Next post' })
+    await next.click()
+    await see(frame.getByText('Tuesday bread'))
+    await next.click()
+    await see(frame.getByText('Wednesday tea'))
+    // Still on the channel looked at.
+    await see(frame.getByRole('button', { name: /Bluesky/, pressed: true }))
+    expect(await next.isDisabled()).toBe(true)
+    await frame.getByRole('button', { name: 'Open in Wingpost' }).click()
+    await until(() => page.evaluate('opened.length'))
+    expect(await page.evaluate('opened')).toEqual([`${s.base}?post=${ids[2]}`])
+    await page.close()
+  })
+
   test('an old chat opened again shows the post as it is now', async () => {
     await ready()
     const { id } = await c.ok('posts.save', { channels: ['x'], text: 'As now', action: 'draft' })
@@ -132,7 +168,25 @@ describe('a post in the chat of an AI app', () => {
     await frame.getByRole('button', { name: 'Preview on' }).last().click()
     await page.evaluate('answer()')
     await see(frame.getByText('As now'))
-    expect(await page.evaluate('asked')).toEqual([{ name: 'show_post', arguments: { id } }])
+    expect(await page.evaluate('asked')).toEqual([{ name: 'show_posts', arguments: { ids: [id] } }])
+    await page.close()
+  })
+
+  test('one of a week of posts deleted since does not hide the others', async () => {
+    await ready()
+    const add = async (text: string) =>
+      (await c.ok('posts.save', { channels: ['x'], text, action: 'draft' })).id as string
+    const [stays, goes] = [await add('Stays'), await add('Goes')]
+    const old = await shown(stays, goes)
+    old._meta['wingpost/post'].made -= 2 * 864e5
+    await c.ok('posts.remove', { id: goes })
+    const now = await shown(stays, goes)
+    expect(now.isError).toBe(true)
+    const { page, frame } = await openChat(old, now)
+    await see(frame.getByText('1 of 2'))
+    await page.evaluate('answer()')
+    await page.waitForTimeout(300)
+    await see(frame.getByText('Stays'))
     await page.close()
   })
 
@@ -140,7 +194,7 @@ describe('a post in the chat of an AI app', () => {
     await ready()
     const { id } = await c.ok('posts.save', { channels: [], text: 'Nowhere', action: 'draft' })
     const { page, frame } = await openChat(await shown(id))
-    await see(frame.getByText('This post has no channel yet, so there is nothing to show.'))
+    await see(frame.getByText('“Nowhere” has no channel yet, so there is nothing to show.'))
     await page.close()
     // Playwright's own script stumbles over the closed frame.
     expect(errors.filter((e) => !e.includes("'serviceWorker' property"))).toEqual([])

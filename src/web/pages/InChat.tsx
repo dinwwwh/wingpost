@@ -1,11 +1,11 @@
-// A post in the chat of an AI app (see app/services/in-chat.ts). The app that holds this frame is
+// Posts in the chat of an AI app (see app/services/in-chat.ts). The app that holds this frame is
 // spoken to with messages (MCP Apps): https://modelcontextprotocol.io/seps/1865
 import * as React from 'react'
 
 import { SHOWN_AT } from '../../app/in-chat'
 import { BRAND } from '../../brand'
 import { accountName, url } from '../lib'
-import { Tile, Waiting } from '../ui'
+import { Icon, Tile, Waiting } from '../ui'
 import { Looks, type Seen as Shown, timeOf } from './Shared'
 
 const tell = (message: object) => parent.postMessage({ jsonrpc: '2.0', ...message }, '*')
@@ -24,6 +24,7 @@ export function InChat() {
     setSeen(seen)
   }
   React.useEffect(() => {
+    let several = false
     const hear = ({ source, data }: MessageEvent) => {
       if (source !== parent || data?.jsonrpc !== '2.0') return
       if (data.id === 'hello' && data.result) tell({ method: 'ui/notifications/initialized' })
@@ -36,9 +37,12 @@ export function InChat() {
           tell({
             id: 'again',
             method: 'tools/call',
-            params: { name: 'show_post', arguments: { id: made.posts[0].id } },
+            params: { name: 'show_posts', arguments: { ids: made.posts.map((p) => p.id) } },
           })
-      } else if (data.id === 'again' && data.result) show(data.result)
+        several = (made?.posts.length ?? 0) > 1
+        // One of several deleted since: the others stay as they were.
+      } else if (data.id === 'again' && data.result && !(several && data.result.isError))
+        show(data.result)
       // It asks whether the page is there, or tells that it goes away.
       else if (data.method && data.id !== undefined) tell({ id: data.id, result: {} })
     }
@@ -67,13 +71,38 @@ export function InChat() {
     }
   }, [])
   const [on, setOn] = React.useState('')
-  const p = seen?.posts[0]
+  const [nth, setNth] = React.useState(0)
+  const count = seen?.posts.length ?? 0
+  const p = seen?.posts[nth]
   if (wrong) return <p className="e-lmain">{wrong}</p>
   if (!p) return <Waiting />
   const all = p.channels
   const cur = all.find((c) => c.id === on) ?? all[0]
   return (
     <main className="in-chat">
+      {count > 1 && (
+        <div className="row">
+          <button
+            type="button"
+            className="ghost icon"
+            aria-label="Previous post"
+            disabled={!nth}
+            onClick={() => setNth(nth - 1)}
+          >
+            <Icon n="back" />
+          </button>
+          <span aria-live="polite">{`${nth + 1} of ${count}`}</span>
+          <button
+            type="button"
+            className="ghost icon"
+            aria-label="Next post"
+            disabled={nth === count - 1}
+            onClick={() => setNth(nth + 1)}
+          >
+            <Icon n="next" />
+          </button>
+        </div>
+      )}
       <p className="muted">{timeOf(p, seen.tz)}</p>
       {all.length > 1 && (
         <div className="pvtabs">

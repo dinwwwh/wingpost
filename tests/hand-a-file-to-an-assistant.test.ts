@@ -74,6 +74,32 @@ describe('handing a file to an assistant', () => {
     expect(log[0].actor).toContain('Claude')
     expect(JSON.stringify(await c.ok('audit.list', {}))).not.toContain('/u/')
 
+    // On a computer they are dropped on the page or pasted too.
+    const desk = track(await (await browser.newContext()).newPage())
+    await desk.goto(link)
+    await see(desk.getByText('You can also drop or paste them here.'))
+    expect(await page.getByText('You can also drop').isVisible()).toBe(false)
+    for (const [name, how] of [
+      ['dropped.png', 'drop'],
+      ['pasted.png', 'paste'],
+    ]) {
+      await desk.evaluate(
+        ([name, how, bytes]) => {
+          const data = new DataTransfer()
+          data.items.add(new File([Uint8Array.from(bytes)], name, { type: 'image/png' }))
+          const init = { bubbles: true, cancelable: true }
+          document.body.dispatchEvent(
+            how === 'drop'
+              ? new DragEvent('drop', { ...init, dataTransfer: data })
+              : new ClipboardEvent('paste', { ...init, clipboardData: data }),
+          )
+        },
+        [name, how, [...photo(42, 42)]] as const,
+      )
+      await see(desk.getByRole('list', { name: 'Added' }), name)
+    }
+    await desk.context().close()
+
     // The link opens nothing else: not a file, not the cover of another one.
     const pass = link.split('/u/')[1]
     const send = async (path: string, body: BodyInit) =>

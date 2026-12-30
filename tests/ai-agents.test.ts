@@ -283,7 +283,7 @@ describe('AI agents over MCP', () => {
       'list_saved_texts',
       'list_posts',
       'read_inbox',
-      'show_post',
+      'show_posts',
       'list_media',
       'view_media',
       'get_analytics',
@@ -1870,7 +1870,7 @@ describe('what an agent client is told about its messages', () => {
       return result ? result.messages[0].content.text : error.message
     }
     // What the person adds comes at the end; what is needed is asked for.
-    expect(await get(writer, 'plan_week')).toEndWith('(create_draft).')
+    expect(await get(writer, 'plan_week')).toEndWith('(show_posts).')
     expect(await get(writer, 'plan_week', { news: 'A sale' })).toEndWith('New this week:\nA sale')
     expect(await get(writer, 'turn_into_posts')).toBe('Missing argument: source')
     expect(await get(reader, 'plan_week')).toBe('Unknown prompt: plan_week')

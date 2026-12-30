@@ -16,6 +16,27 @@ export function AddFiles({ pass }: { pass: string }) {
   React.useEffect(() => {
     document.title = 'Add photos and videos · Wingpost'
   }, [])
+  const add = (files: File[]) => {
+    if (files.length && percent === null)
+      void upload(files, (r) => setAdded((had) => [...had, ...r.map((f) => f.name)]))
+  }
+  // On a computer: dropped anywhere on the page, or pasted, as in a chat.
+  React.useEffect(() => {
+    const over = (e: DragEvent) => e.preventDefault()
+    const got = (e: DragEvent | ClipboardEvent) => {
+      e.preventDefault()
+      const data = 'clipboardData' in e ? e.clipboardData : e.dataTransfer
+      if (q.data) add([...(data?.files ?? [])])
+    }
+    addEventListener('dragover', over)
+    addEventListener('drop', got)
+    addEventListener('paste', got)
+    return () => {
+      removeEventListener('dragover', over)
+      removeEventListener('drop', got)
+      removeEventListener('paste', got)
+    }
+  })
   const gone = (q.error as { code?: string } | null)?.code === 'NOT_FOUND'
   if (q.isError && !gone) return <Unreachable retry={() => q.refetch()} />
   if (q.isLoading) return <Waiting />
@@ -37,8 +58,7 @@ export function AddFiles({ pass }: { pass: string }) {
         onChange={(e) => {
           const files = [...(e.target.files ?? [])]
           e.target.value = ''
-          if (files.length)
-            void upload(files, (r) => setAdded((had) => [...had, ...r.map((f) => f.name)]))
+          add(files)
         }}
       />
       <button
@@ -50,6 +70,7 @@ export function AddFiles({ pass }: { pass: string }) {
         <Icon n="image" />
         {busy ? `Adding ${percent}%` : added.length ? 'Add more' : 'Choose files'}
       </button>
+      <p className="muted small only-mouse">You can also drop or paste them here.</p>
       <ul className="guest-list" aria-label="Added">
         {added.map((name, i) => (
           <li key={i}>

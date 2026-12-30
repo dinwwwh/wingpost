@@ -216,12 +216,13 @@ function seen(
   }
 }
 
-/** One post as its readers will see it, for the chat it was written in. */
-export function view(inst: Instance, id: string) {
-  const shown = seen(inst, [postList.get(inst, id)])
-  if (!shown.posts[0].channels.length)
-    throw new UserError('This post has no channel yet, so there is nothing to show.')
-  return { ...shown, made: +inst.now() }
+/** Posts as their readers will see them, for the chat they were written in. */
+export function view(inst: Instance, ids: string[]) {
+  const list = [...new Set(ids)].map((id) => postList.get(inst, id))
+  const none = list.find((p) => !p.channels.length)
+  if (none)
+    throw new UserError(`${called(inst, none)} has no channel yet, so there is nothing to show.`)
+  return { ...seen(inst, list), made: +inst.now() }
 }
 
 /** What the readers of a post will see, and when. */
