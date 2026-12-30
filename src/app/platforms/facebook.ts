@@ -412,6 +412,8 @@ function filesOf(a?: { type?: string; media?: { image?: { src?: string } } }): R
   return kind ? [{ kind, picture: a?.media?.image?.src }] : []
 }
 
+export const FEW_LIKES = 'Facebook counts views only on a Page with 100 likes or more'
+
 export const facebook: Platform = {
   id: 'facebook',
   name: 'Facebook',
@@ -501,13 +503,13 @@ export const facebook: Platform = {
       text: `In the use case choose Customize and add these: ${scopes.join(', ')}. Optional ones follow the switches in Wingpost, so turn off what you will not use. If Facebook says Invalid Scopes when you connect, one of them is not added yet, or the app wants a configuration: under Facebook Login for Business, open Configurations and create one with a User access token, Pages and the same permissions. Then paste its Configuration ID with your keys.`,
     },
     {
-      title: 'Copy the App ID and App secret',
-      text: 'Open App settings, then Basic, and copy both (click Show for the secret). Then paste both under Paste your keys.',
+      title: 'Publish the app',
+      text: 'Until the app is published, only you and others with a role in it can see what it posts. Open App settings, then Basic. Paste this under Privacy policy URL and User data deletion, add an icon (a square picture of 512 px or more), pick a category and save. Then open Publish and click Publish. It needs no App Review, as only you use it.',
+      copy: { label: 'Privacy policy URL', value: BRAND.privacy },
     },
     {
-      title: 'Publish the app',
-      text: 'Until the app is published, only you and others with a role in it can see what it posts. Still in Basic, paste this under Privacy policy URL and User data deletion, add an icon (a square picture of 512 px or more), pick a category and save. Then open Publish and click Publish. It needs no App Review, as only you use it.',
-      copy: { label: 'Privacy policy URL', value: BRAND.privacy },
+      title: 'Copy the App ID and App secret',
+      text: 'Back in App settings, Basic, copy both (click Show for the secret). Then paste both under Paste your keys.',
     },
   ],
   granted: (ctx) => (ctx.token as Token | undefined)?.granted,
@@ -815,7 +817,7 @@ export const facebook: Platform = {
   followers: async (ctx) =>
     (await graph(ctx, page(ctx).pageId, { params: { fields: 'followers_count' } })).followers_count,
 
-  noViews: 'Facebook counts views only on a Page with 100 likes or more',
+  noViews: `${FEW_LIKES}. If others do not see your posts, publish your Meta app: until then only you see them`,
   async posts(ctx) {
     const { pageId } = page(ctx)
     const fields = 'id,message,permalink_url,created_time,attachments{media_type,unshimmed_url}'

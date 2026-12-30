@@ -1,6 +1,6 @@
 import { BACKGROUNDS } from '../backgrounds'
 import { firstLink, withMention } from './count'
-import { facebook } from './facebook'
+import { facebook, FEW_LIKES } from './facebook'
 import { instagram, replyTo } from './instagram'
 import { instagramFb } from './instagram-fb'
 import { carouselOf, carouselTitle, linkedin } from './linkedin'
@@ -733,6 +733,8 @@ function through(
     name: `${name} via Zernio`,
     addAs: undefined,
     look: native.look ?? native.id,
+    // The app is Zernio's own, and published.
+    noViews: net === 'facebook' ? FEW_LIKES : undefined,
     about: `Post to ${name} through Zernio's approved app: no ${name} developer app needed. Zernio is a paid service (2 accounts free).${net === 'linkedin' ? ' It takes company pages too.' : ''}`,
     hint: `Connect your ${name} account in Zernio, make an API key there, and paste it here. One key serves every account in your Zernio workspace.`,
     fields: [

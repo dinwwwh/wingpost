@@ -47,10 +47,12 @@ export async function lookWhetherItStays(inst: Instance, { postId, channelId }: 
       .where(and(here, eq(postTargets.status, 'published')))
       .get()
   const r = channels.find(inst, channelId)
-  const id = find()?.post_targets.remoteId
-  if (!r?.enabled || !id || channels.fromOther(inst, r, find()!.post_targets)) return
+  const was = find()
+  const id = was?.post_targets.remoteId
+  if (!r?.enabled || !id || channels.fromOther(inst, r, was.post_targets)) return
   const ctx = channels.ctxOf(inst, r)
-  const why = await platform(r.platform).takenBack!(ctx, id).catch((e) => {
+  const shown = was.posts.visibility !== 'private'
+  const why = await platform(r.platform).takenBack!(ctx, id, shown).catch((e) => {
     throw new Error(said(e, ctx.log))
   })
   if (why === undefined) throw new RetryLater('Not known yet', 60 * MINUTE)

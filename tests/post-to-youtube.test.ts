@@ -242,7 +242,7 @@ describe('YouTube', () => {
     )
   })
 
-  test('a video YouTube refuses minutes later is told, on the post and by a notification', async () => {
+  test('a video YouTube refuses or hides minutes later is told, on the post and by a notification', async () => {
     await c.ok('push.saveHook', { url: 'https://ntfy.push.example/video' })
     const told = () =>
       up.find((x) => x.path === '/video').map((x) => new TextDecoder().decode(x.body))
@@ -287,6 +287,18 @@ describe('YouTube', () => {
       'YouTube: The video was refused (terms of use). YouTube Studio says more.',
     )
     expect(told().filter((x) => x.includes(fine.id))).toEqual([])
+
+    // YouTube can lock a video as private: it is out, but nobody sees it. One you sent out as
+    // private is as you want it.
+    up.clear()
+    up.state.ytStatus = { uploadStatus: 'processed', privacyStatus: 'private' }
+    await publish({ media, text: 'Only for me', visibility: 'private' })
+    await publish({ media, text: 'For everyone' })
+    look()
+    await until(async () => looks().every((x) => x.status === 'done'))
+    expect(new Set(told())).toEqual(
+      new Set([expect.stringMatching(/For everyone.*YouTube: The video is private there/)]),
+    )
     up.state.ytStatus = { uploadStatus: 'processed' }
     await c.ok('push.removeHook')
   })
