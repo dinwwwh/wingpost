@@ -19,7 +19,7 @@ export function SignInLink({ c }: { c: Channel }) {
       put={async (on) =>
         queryClient.setQueryData(its.queryKey, await api.channels.setLink({ id: c.id, on }))
       }
-      about={`${data.first ? `${data.first} ` : ''}Send this link to the person whose account it is. They sign in on ${c.platformName}, and you never see their password. It works once, for a day, and opens nothing else here.`}
+      about={`${data.first ? `${data.first} ` : ''}Send this link to the person whose account it is. ${c.oauth ? `They sign in on ${c.platformName}` : `They make an app password on ${c.platformName} and paste it there`}, and you never see their password. It works once, for a day, and opens nothing else here.`}
     />
   )
 }
@@ -27,7 +27,8 @@ export function SignInLink({ c }: { c: Channel }) {
 /** The page behind such a link. */
 export function SignInFor({ link }: { link: string }) {
   const [came] = React.useState(() => new URLSearchParams(location.search))
-  const done = came.has('connected')
+  const [done, setDone] = React.useState(came.has('connected'))
+  const [keys, setKeys] = React.useState<Record<string, string>>({})
   const q = useQuery({
     ...orpc.channels.invited.queryOptions({ input: { link } }),
     enabled: !done,
@@ -43,8 +44,12 @@ export function SignInFor({ link }: { link: string }) {
   const a = q.data
   const go = () =>
     one(async () => {
+      setErr(null)
       try {
-        location.assign((await api.channels.connectInvited({ link })).url)
+        if (!a?.fields.length)
+          return location.assign((await api.channels.connectInvited({ link })).url)
+        await api.channels.pasteInvited({ link, keys })
+        setDone(true)
       } catch (e) {
         setErr(errMsg(e))
       }
@@ -73,32 +78,67 @@ export function SignInFor({ link }: { link: string }) {
               <Tile id={a.platform} short={a.short} /> Connect your {a.platformName} account
             </h1>
             <p className="muted e-lead">
-              {a.asker} asks to post for you with Wingpost. You sign in{' '}
-              {a.account && (
+              {a.asker} asks to post{' '}
+              {a.account ? (
                 <>
-                  as <strong>{a.account}</strong>{' '}
+                  as <strong>{a.account}</strong>
                 </>
-              )}
-              on {a.platformName} itself, so nobody here sees your password. You can take it back in
-              your {a.platformName} settings at any time.
+              ) : (
+                'for you'
+              )}{' '}
+              with Wingpost.{' '}
+              {a.fields.length > 0
+                ? 'You make a password only for this, so nobody here sees your own.'
+                : `You sign in on ${a.platformName} itself, so nobody here sees your password.`}{' '}
+              You can take it back in your {a.platformName} settings at any time.
             </p>
             {a.first && <p>{a.first}</p>}
+            {a.at && (
+              <p>
+                <a className="link" href={a.at.href} target="_blank" rel="noreferrer">
+                  {a.at.label} <Icon n="ext" />
+                </a>
+              </p>
+            )}
             {err && (
               <div className="err" role="alert">
                 {err}
               </div>
             )}
-            <div className="row">
-              <button
-                type="button"
-                className="btn primary lg"
-                disabled={busy}
-                aria-busy={busy}
-                onClick={go}
-              >
-                Go to {a.platformName} <Icon n="ext" />
+            <form
+              className="fields guest-keys"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void go()
+              }}
+            >
+              {a.fields.map((f) => (
+                <label key={f.key} className="field">
+                  <span className="flabel">{f.label}</span>
+                  <input
+                    // Not a password field, as in Settings: no browser should save it for this site.
+                    className={f.secret ? 'input mono dots' : 'input mono'}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    required
+                    value={keys[f.key] ?? ''}
+                    placeholder={f.placeholder}
+                    onChange={(e) => setKeys((v) => ({ ...v, [f.key]: e.target.value }))}
+                  />
+                </label>
+              ))}
+              <button type="submit" className="btn primary lg" disabled={busy} aria-busy={busy}>
+                {a.fields.length ? (
+                  'Connect'
+                ) : (
+                  <>
+                    Go to {a.platformName} <Icon n="ext" />
+                  </>
+                )}
               </button>
-            </div>
+            </form>
           </>
         )}
       </main>

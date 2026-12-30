@@ -444,15 +444,14 @@ function Detail({
     </div>
   )
   // Once it can be connected here too.
-  const someoneElse = canFull && c.oauth && !c.pastesBack && !missing && !dirty && (
-    <SignInLink c={c} />
-  )
+  const someoneElse = canFull && c.guest && !(c.oauth && missing) && !dirty && <SignInLink c={c} />
+  const notYet = !c.connected && c.status !== 'ok'
   const setup = direct ? (
     <div className="cd-direct">
       <p className="muted small">{c.hint}</p>
       {fields}
       {testRow}
-      {!c.connected && someoneElse}
+      {notYet && someoneElse}
       <Perms
         c={c}
         onReconnect={reconnect}
@@ -540,7 +539,7 @@ function Detail({
                 : 'Test the connection'}
           </div>
           {testRow}
-          {!c.connected && someoneElse}
+          {notYet && someoneElse}
           {c.connected && c.longer && <p className="muted small">{c.longer}</p>}
         </div>
       </div>

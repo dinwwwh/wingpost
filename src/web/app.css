@@ -4089,3 +4089,11 @@ input[type='search'],
   vertical-align: middle;
   margin-top: -0.15em;
 }
+/* What a client pastes to connect their account: one under the other. */
+.guest-keys {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+}
+.guest-keys .field {
+  width: 100%;
+}

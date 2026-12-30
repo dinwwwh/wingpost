@@ -573,6 +573,7 @@ function summary(
   }
 }
 
+export type Described = ReturnType<typeof describe>
 export function describe(inst: Instance, id: string, rows = all(inst)) {
   const r = rows.find((x) => x.id === id) ?? row(inst, id)
   const p = platform(r.platform)
@@ -598,6 +599,8 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     about: p.about,
     hint: p.hint,
     oauth: p.oauth,
+    /** Someone else can connect it with a link (see sign-in-link.ts). */
+    guest: p.oauth ? !pastesBack(inst, p) : !!p.guest,
     callbackUrl: p.oauth ? callbackUrl(inst, p) : null,
     /** The callback URL leads nowhere: the person pastes where the browser ended. */
     pastesBack: pastesBack(inst, p),
@@ -1223,6 +1226,37 @@ export async function startOAuth(inst: Instance, id: string, link?: string): Pro
   return url
 }
 
+/** Someone with a link pasted the keys of their own account. Kept only once they work. */
+export async function pasteKeys(inst: Instance, id: string, input: Record<string, string>) {
+  const r = row(inst, id)
+  const p = platform(r.platform)
+  if (p.oauth || !p.guest) throw new UserError(`${p.name} is not connected this way.`)
+  const asked = p.fields.filter((f) => !f.optional)
+  const keys = Object.fromEntries(asked.map((f) => [f.key, clean(input[f.key] ?? '')]))
+  if (!hasKeys(p, keys)) throw new UserError(`Fill in ${andList(asked.map((f) => f.label))}.`)
+  const wrong = p.guest.wrong?.(keys)
+  if (wrong) throw new UserError(wrong)
+  bump(inst, id)
+  const all = { ...inst.secrets.get<Record<string, string>>(keysName(id)), ...keys }
+  const acc = await signIn(
+    inst,
+    r,
+    async (ctx) => {
+      ctx.keys = all
+      ctx.token = undefined
+      const acc = await told(ctx, p.test(ctx))
+      if (r.accountName && r.accountId && acc.id !== r.accountId)
+        throw new UserError(
+          `This is ${acc.handle ?? acc.name}. Use ${r.accountHandle ?? r.accountName}.`,
+        )
+      return acc
+    },
+    () => inst.secrets.set(keysName(id), all),
+  )
+  auditConnect(inst, null, id, acc)
+  return describe(inst, id)
+}
+
 /** The same from the address the browser ended at, pasted by the person. */
 export async function pasteBack(inst: Instance, actor: Actor, id: string, address: string) {
   const p = platformOf(inst, id)
@@ -1289,16 +1323,24 @@ export async function finishOAuth(
     }
     return acc
   })
-  const also = namesOf(inst, await renewOthers(inst, r.id))
+  auditConnect(inst, actor, r.id, account, namesOf(inst, await renewOthers(inst, r.id)))
+  return describe(inst, r.id)
+}
+
+const auditConnect = (
+  inst: Instance,
+  actor: Actor | null,
+  id: string,
+  acc: Account,
+  also: string[] = [],
+) =>
   inst.audit.add(
     actor,
     'channel.connect',
-    `Connected ${nameOf(inst, r.id)} as ${account.name}${actor ? '' : ', through a link'}` +
+    `Connected ${nameOf(inst, id)} as ${acc.name}${actor ? '' : ', through a link'}` +
       (also.length ? `. The same sign-in now serves ${andList(also)}` : ''),
-    r.id,
+    id,
   )
-  return describe(inst, r.id)
-}
 
 /**
  * The other channels of the same login (Facebook Pages) that signed out, or will: they get the new
@@ -1366,7 +1408,12 @@ async function settle(
  * Signs a channel in. The new sign-in is kept only once `find` says whose it is and that is fine:
  * a post going out meanwhile must not go out as someone else, and one refused leaves the old one.
  */
-async function signIn(inst: Instance, r: Row, find: (ctx: PlatformCtx) => Promise<Account>) {
+async function signIn(
+  inst: Instance,
+  r: Row,
+  find: (ctx: PlatformCtx) => Promise<Account>,
+  keep?: () => void,
+) {
   const ctx = ctxOf(inst, r, true)
   const save = ctx.saveToken
   ctx.saveToken = (t) => {
@@ -1376,6 +1423,7 @@ async function signIn(inst: Instance, r: Row, find: (ctx: PlatformCtx) => Promis
   if (outdated(inst, ctx))
     throw new UserError('The channel changed while you signed in. Connect it again.')
   await connectedAs(inst, r.id, acc, () => {
+    keep?.()
     save(ctx.token)
     inst.settings.delete(`link:${r.id}`) // one sent for it has nothing left to do
   })

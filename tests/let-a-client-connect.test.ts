@@ -218,6 +218,62 @@ describe('a client connects their own account', () => {
     expect(told()[1]).toBe('Someone used your link to sign in as @sidepage')
   })
 
+  test('for Bluesky they paste an app password on the page, never their own one', async () => {
+    const PASS = 'abcd-efgh-ijkl-mnop'
+    up.state.blueskyPassword = PASS
+    await c.ok('channels.add', { platform: 'bluesky' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Sky')
+    await page.goto(s.base + 'settings/channels?ch=bluesky')
+    await page.getByRole('button', { name: 'Let someone else sign in' }).click()
+    await see(page.locator('.share-link'), 'They make an app password on Bluesky and paste it')
+    const link = linkOf(await page.getByLabel('Link to share').inputValue())
+    await page.close()
+
+    const guest = track(
+      await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage(),
+    )
+    await guest.goto(`${s.base}c/${link}`)
+    const paste = async (handle: string, password: string) => {
+      await guest.getByLabel('Handle').fill(handle)
+      await guest.getByLabel('App password').fill(password)
+      await guest.getByRole('button', { name: 'Connect' }).click()
+    }
+    up.clear()
+    await paste('me.bsky.social', 'my own password')
+    await see(guest.getByRole('alert'), 'Never paste your own password here')
+    expect(up.find((r) => r.path.endsWith('createSession'))).toEqual([])
+    await shot(guest, 'sign-in-for-bluesky')
+    await paste('me.bsky.social', 'aaaa-bbbb-cccc-dddd')
+    await see(guest.getByRole('alert'), 'Bluesky rejected the handle or app password')
+    const sky = async () => (await c.ok<any[]>('channels.list')).find((ch) => ch.id === 'bluesky')
+    expect(await sky()).toMatchObject({ status: 'need', account: null })
+    await paste('me.bsky.social', PASS)
+    await see(guest.getByRole('heading', { name: 'Your account is connected' }))
+    expect(await sky()).toMatchObject({ status: 'ok', account: { handle: '@me.bsky.social' } })
+    expect(await anyone().err('channels.invited', { link })).toContain('any more')
+    const [last] = await c.ok('audit.list', { action: 'channel.connect' })
+    expect(last.summary).toBe('Connected Bluesky as Me on Bluesky, through a link')
+    expect(JSON.stringify([await sky(), await c.ok('audit.list')])).not.toContain(PASS)
+
+    // Again, as someone else: refused, and the sign-in that works stays.
+    const { link: next } = await c.ok('channels.setLink', { id: 'bluesky', on: true })
+    await guest.goto(`${s.base}c/${linkOf(next)}`)
+    await see(guest.getByText('North Agency asks to post as @me.bsky.social with Wingpost.'))
+    await paste('work.bsky.social', PASS)
+    await see(guest.getByRole('alert'), 'This is @work.bsky.social. Use @me.bsky.social.')
+    expect(await c.ok('channels.test', { id: 'bluesky' })).toMatchObject({ ok: true })
+    expect((await sky()).account.handle).toBe('@me.bsky.social')
+    // Only this way in: X has a page of its own to sign in on.
+    const { link: forX } = await c.ok('channels.setLink', { id: 'x', on: true })
+    const keys = { handle: 'a', appPassword: PASS }
+    expect(await anyone().err('channels.pasteInvited', { link: linkOf(forX), keys })).toContain(
+      'not connected this way',
+    )
+    await guest.context().close()
+    expect(errors).toEqual([])
+  })
+
   test('after a restore no link of the backup works', async () => {
     const link = linkOf((await c.ok('channels.setLink', { id: 'x', on: true })).link)
     expect((await anyone().ok('channels.invited', { link })).platform).toBe('x')
