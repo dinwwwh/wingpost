@@ -500,7 +500,9 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
   }
   const known = channels.summaries(inst)
   const ids = known.map((c) => c.id)
-  const no = input.channels.find((id) => !ids.includes(id))
+  // One removed since the post went out there does not hold back the rest of it.
+  const had = input.id ? postList.get(inst, input.id).channels : []
+  const no = input.channels.find((id) => !ids.includes(id) && !had.includes(id))
   if (no) throw new UserError(`There is no channel “${no}”. Their ids: ${ids.join(', ')}.`)
   const made = !input.id && posts.byKey(inst, input.key)
   const p = made ? postList.get(inst, made.id) : posts.save(inst, actor, input)
