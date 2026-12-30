@@ -715,7 +715,8 @@ export const bluesky: Platform = {
       })
       refs.push({ uri, cid: r.cid })
     }
-    const own = await usual(ctx)
+    // Not when all of it is out already: its last answer was lost.
+    const own = refs.length < parts.length ? await usual(ctx) : {}
     for (const [i, part] of parts.entries()) {
       if (refs[i]) continue
       const record = await newPost(ctx, part.text)
