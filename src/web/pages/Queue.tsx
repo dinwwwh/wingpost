@@ -212,6 +212,8 @@ export function Queue() {
       saveSheet(`plan-${t}.csv`, planRows(all, state.channels, tz))
       return `Saved ${plural(all.length, 'post')}`
     })
+  /** Those of which someone sent a link said so, as they are now. */
+  const good = (q.data ?? []).filter((p) => news(p)?.ok)
   const scheduleAll = (ids: string[]) =>
     act(api.posts.scheduleAll({ ids }), ({ done, left, why }) =>
       [
@@ -439,6 +441,17 @@ export function Queue() {
               onConfirm={() => void scheduleAll(q.data.map((p) => p.id))}
             >
               Schedule these {q.data.length}
+            </ConfirmButton>
+          )}
+          {canWrite && good.length > 0 && good.length < q.data.length && (
+            <ConfirmButton
+              className="btn sm"
+              again={`Click again to schedule ${plural(good.length, 'post')}`}
+              onConfirm={() => void scheduleAll(good.map((p) => p.id))}
+            >
+              {good.length === 1
+                ? 'Schedule the one that looks good'
+                : `Schedule the ${good.length} that look good`}
             </ConfirmButton>
           )}
           {q.data.length > 1 && (

@@ -27,7 +27,7 @@ import * as rules from './post-rules'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
 import { general, queuePaused, tz } from './settings'
-import { share } from './share'
+import { share, sharePlan } from './share'
 import { timesFor } from './slots'
 import * as texts from './texts'
 import { votes } from './votes'
@@ -988,11 +988,20 @@ const ALL: Tool[] = [
   },
   {
     id: 'share_preview',
-    desc: 'Get a link that shows a post’s preview without signing in, for the person to send to someone. What they say of the post comes back in its remarks',
+    desc: 'Get a link that shows a post’s preview, or all that is planned for a group, without signing in, for the person to send to someone. What they say of a post comes back in its remarks',
     scope: 'write',
     hints: { idempotent: true },
-    input: z.strictObject({ id: z.string().describe('Post id from list_posts') }),
-    run: (inst, a, actor) => share(inst, actor, a.id, true),
+    input: z.strictObject({
+      id: z.string().optional().describe('Post id from list_posts'),
+      group: z
+        .string()
+        .optional()
+        .describe('Instead of a post: a group id from list_groups, for its next 50 posts'),
+    }),
+    run: (inst, { id, group }, actor) => {
+      if (!id === !group) throw new UserError('Give either the id of a post or a group.')
+      return group ? sharePlan(inst, actor, group, true) : share(inst, actor, id, true)
+    },
   },
   {
     id: 'delete_post',
