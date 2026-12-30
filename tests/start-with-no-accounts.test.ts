@@ -36,6 +36,14 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   await see(main, 'Add your first account')
   expect(await groups.count()).toBe(0)
 
+  // Added, then left before it was connected: one press goes on with it.
+  const { id } = await c.ok('channels.add', { platform: 'x' })
+  await page.goto(s.base)
+  await see(page.getByText('X is not set up yet, so posts have nowhere to go.'))
+  await page.getByRole('button', { name: 'Set up', exact: true }).click()
+  await see(page.getByRole('button', { name: 'Step-by-step guide' }))
+  await c.ok('channels.remove', { id })
+
   await connectMastodon(c)
   await page.goto(s.base)
   await see(page.getByText('Nothing planned'))

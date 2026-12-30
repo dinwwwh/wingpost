@@ -90,6 +90,14 @@ test('a post that will not go out tomorrow says so today, and your phone tells y
   expect(await why(blue)).toBe(null)
   await c.ok('posts.move', { id: blue, at: new Date(Date.now() + 1000) })
   await waitForPost(c, blue, 'published')
+
+  // Removed, it holds nothing back any more: the post goes to the channel it has left.
+  const both = { channels: ['x', 'bluesky'], text: 'To both', action: 'schedule' }
+  const { id } = await c.ok('posts.save', { ...both, scheduledAt: new Date(Date.now() + 5e6) })
+  await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+  expect(await why(id)).toBe('Will not go out: Bluesky is turned off.')
+  await c.ok('channels.remove', { id: 'bluesky' })
+  expect(await why(id)).toBe(null)
 })
 
 test('a server whose clock is wrong says so: posts would go out late or early', async () => {
