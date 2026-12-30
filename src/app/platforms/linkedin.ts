@@ -167,11 +167,16 @@ async function ready(
  * The photos as a PDF, a page each: what LinkedIn shows as a carousel to swipe through (its API has
  * none for photos). The photos are JPEGs.
  */
-async function uploadCarousel(ctx: PlatformCtx, files: MediaFile[]): Promise<string> {
-  const pics = await Promise.all(
-    files.map(async (m) => ({ file: m.file, ...(await new Bun.Image(m.file).metadata()) })),
+export const carouselOf = async (files: MediaFile[]): Promise<Blob> =>
+  pdfOf(
+    await Promise.all(
+      files.map(async (m) => ({ file: m.file, ...(await new Bun.Image(m.file).metadata()) })),
+    ),
   )
-  const id = await upload(ctx, 'documents', pdfOf(pics))
+/** Shown above the pages, so it is never empty. */
+export const carouselTitle = (text: string) => titleOf(text) || 'Photos'
+async function uploadCarousel(ctx: PlatformCtx, files: MediaFile[]): Promise<string> {
+  const id = await upload(ctx, 'documents', await carouselOf(files))
   return ready(ctx, 'documents', id, () => 'LinkedIn could not make a carousel of these photos.')
 }
 
@@ -476,8 +481,7 @@ export const linkedin: Platform = {
         : video
           ? { media: { id: ids[0] } }
           : carousel
-            ? // Shown above the pages, so it is never empty.
-              { media: { id: ids[0], title: titleOf(text) || 'Photos' } }
+            ? { media: { id: ids[0], title: carouselTitle(text) } }
             : items.length > 1
               ? { multiImage: { images: items } }
               : items.length

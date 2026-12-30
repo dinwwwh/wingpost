@@ -1,8 +1,9 @@
 import { BACKGROUNDS } from '../backgrounds'
+import { firstLink } from './count'
 import { facebook } from './facebook'
 import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
-import { linkedin } from './linkedin'
+import { carouselOf, carouselTitle, linkedin } from './linkedin'
 import { threads } from './threads'
 import {
   type Account,
@@ -87,7 +88,12 @@ type Leg = {
   hold?: { reason: string }
   /** Later than asked for: Zernio sends an account 25 posts an hour. */
   scheduledFor?: string | null
-  platformOptions?: { droppedCollaborators?: { username: string; reason: string }[] } | null
+  /** How often Zernio sent it to Instagram again, after trouble there. */
+  publishRetries?: number
+  platformOptions?: {
+    droppedCollaborators?: { username: string; reason: string }[]
+    firstComment?: string
+  } | null
 }
 type ZPost = {
   id: string
@@ -98,9 +104,14 @@ type ZPost = {
   warnings?: string[]
 }
 
-/** "The post may already be live": Zernio's retry would send it once more. */
+/**
+ * "The post may already be live": Zernio's retry would send it once more. Instagram says "suspected
+ * spam" of posts that then go live too.
+ */
 const maybeOut = (l: Leg) =>
-  /\b(may|might)\b(?! not\b).*\b(live|posted|published)\b/i.test(l.error?.message ?? '')
+  /\b(may|might)\b(?! not\b).*\b(live|posted|published)\b|suspected spam/i.test(
+    l.error?.message ?? '',
+  )
 
 const HOUR = 3600_000
 const ONCE_A_DAY = 'Zernio sends the same post to an account only once in 24 hours.'
@@ -110,6 +121,14 @@ class SamePost extends ApiError {
   constructor(public of?: string) {
     super(`${ONCE_A_DAY} Change its words, or retry later.`, TWICE)
   }
+}
+
+/** What Zernio bills for each X read, so both are off until the person turns them on there. */
+const OFF_ON_X: Record<string, string> = {
+  X_INBOX_NOT_ENABLED:
+    'The X inbox is off in Zernio, as X bills each read. Turn it on in the X settings of this account there.',
+  X_ANALYTICS_NOT_ENABLED:
+    'X analytics is off in Zernio, as X bills each read. Turn it on in the X settings of this account there.',
 }
 
 /** What Zernio answers when an account lost its sign-in to the network. */
@@ -161,6 +180,7 @@ async function call(
     throw new SetupError(
       'To like comments on Instagram, connect the account in Zernio through Facebook.',
     )
+  if (OFF_ON_X[details?.reason]) throw new SetupError(OFF_ON_X[details.reason])
   if (code === 'duplicate_content') throw new SamePost(details?.existingPostId)
   const busy = code === 'idempotency_conflict'
   return jsonOrThrow(res, what).catch((e) => {
@@ -384,7 +404,7 @@ function through(
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
-    const { collaborators = [], tags = [], brands = [] } = parts[0]
+    const { collaborators = [], tags = [], brands = [], carousel, noCard } = parts[0]
     const ai = parts.some((p) => p.ai)
     const whole = [
       accountId,
@@ -406,6 +426,8 @@ function through(
       ...(reelsOnly ? ['reelsOnly'] : []),
       ...(music ? [music] : []),
       ...(replyFrom ? [{ replyFrom }] : []),
+      ...(carousel ? ['carousel'] : []),
+      ...(noCard ? ['noCard'] : []),
     ]
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
   }
@@ -445,7 +467,12 @@ function through(
       const left = Date.parse(l.scheduledFor ?? '') - Date.now()
       if (l.status === 'pending' && left > 5000)
         throw Object.assign(
-          new ApiError('Zernio sends an account 25 posts an hour, so this one waits there.', 503),
+          new ApiError(
+            l.publishRetries
+              ? `${name} had trouble, so Zernio sends this post again later.`
+              : 'Zernio sends an account 25 posts an hour, so this one waits there.',
+            503,
+          ),
           { retryAfterMs: left },
         )
       if (n >= POLLS_10_MIN)
@@ -455,15 +482,24 @@ function through(
     }
   }
 
+  /** A thread that failed: Zernio does not always say how much of it is out. */
+  const halfOut = (l: Leg, parts: PublishPart[]) =>
+    l.status === 'failed' && thread && parts.length > 1
+
   /** Why Zernio could not post: worth another try only when the network or Zernio had trouble. */
-  function failed(l: Leg): Error {
+  function failed(l: Leg, parts: PublishPart[]): Error {
     if (l.status === 'cancelled')
       return new ApiError(`The post was cancelled in Zernio, so it did not go to ${name}.`, 400)
     const msg = `Zernio could not post to ${name}: ${l.error?.message ?? 'no reason given'}`
     if (maybeOut(l)) return unclear(new ApiError(msg, 400)) as Error
+    // Its first posts may be out, and Zernio's retry sends all of them again.
+    const look = halfOut(l, parts)
+      ? ' Part of the thread may be out: look at it there first, as Retry sends the whole thread again.'
+      : ''
     const cat = l.error?.category ?? ''
     if (cat === 'auth_expired' || cat === 'account_issue')
-      return new SetupError(`${msg}. Fix the account in Zernio, then retry.`)
+      return new SetupError(`${msg}. Fix the account in Zernio, then retry.${look}`)
+    if (look) return new ApiError(`${msg.replace(/\.$/, '')}.${look}`, 400)
     if (['user_content', 'user_abuse', 'platform_rejected'].includes(cat))
       return new ApiError(msg, 400)
     return new ApiError(msg, 503)
@@ -536,7 +572,7 @@ function through(
     guide: () => [
       {
         title: `Connect ${name} in Zernio`,
-        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X.' : ''}${net === 'instagram' ? ' For polls, music and to like comments, connect it through Facebook.' : ''}`,
+        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X. For replies and numbers here, turn Inbox and Analytics on in the X settings of the account there: X bills each read.' : ''}${net === 'instagram' ? ' For polls, music and to like comments, connect it through Facebook.' : ''}`,
         link: { href: 'https://zernio.com/dashboard', label: 'Open Zernio' },
       },
       {
@@ -609,8 +645,7 @@ function through(
               text: x.message,
               files: filesOf(x),
             })),
-    carousel: undefined,
-    noCard: undefined,
+    noCard: net === 'linkedin',
     early: undefined,
     // On X it goes out without a thread, and long posts have none.
     poll:
@@ -660,7 +695,7 @@ function through(
     replyFrom: net === 'twitter' || net === 'instagram' ? native.replyFrom : undefined,
     paid: net === 'twitter' || net === 'instagram',
     brands: net === 'instagram',
-    covers: net === 'instagram',
+    covers: net === 'instagram' || net === 'facebook' || net === 'linkedin',
     linkCost: undefined,
     // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.
     threads: thread ? 'replies' : false,
@@ -720,7 +755,7 @@ function through(
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
       const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
-      const { collaborators = [], tags = [], brands = [] } = parts[0]
+      const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
       const ai = parts.some((p) => p.ai)
       const sensitive = parts.find((p) => p.sensitive)?.sensitive
       const key = keyOf(t.accountId, parts, progress.key(0))
@@ -729,49 +764,90 @@ function through(
         ? await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${progress.done[0]}`)
         : await byKey(ctx, key)
       if (!post) {
+        const coverOf = async (m: MediaFile) => {
+          const photo = await m.still(1920)
+          return (
+            photo &&
+            (await upload(
+              ctx,
+              { ...m, name: 'cover.jpg', mime: 'image/jpeg', size: photo.size, file: photo },
+              `${key}|cover`,
+            ).catch((e) => {
+              throw sentNothing(e)
+            }))
+          )
+        }
         // Files go to Zernio first: nothing is posted until the post itself is sent.
         const itemsFor = (part: PublishPart) =>
           uploadEach(pickMedia(part.media, this.media), async (m) => {
             const url = await upload(ctx, m, `${key}|${m.id}`).catch((e) => {
               throw sentNothing(e)
             })
+            const alone = part.media.length === 1
+            const film = alone && !story && m.kind === 'video'
+            const cover = film && (net === 'facebook' || net === 'linkedin') && (await coverOf(m))
             return {
-              type: kindOf(m),
+              // Facebook plays a GIF only as a video.
+              type: alone && net === 'facebook' && kindOf(m) === 'gif' ? 'video' : kindOf(m),
               url,
+              ...(cover && { thumbnail: cover }),
               ...(m.alt && { altText: m.alt }),
               ...(await subtitlesOf(ctx, m, `${key}|${m.id}|subtitles`)),
             }
           })
-        const [mediaItems, ...rest] = await Promise.all(parts.map(itemsFor))
-        // The cover of a reel; elsewhere the network picks its own.
-        const film = net === 'instagram' && mediaItems.length === 1 ? parts[0].media[0] : undefined
-        const photo = film?.coverPhoto && (await film.still(1920))
-        const thumbnailUrl =
-          photo &&
-          (await upload(
-            ctx,
-            { ...film, name: 'cover.jpg', mime: 'image/jpeg', size: photo.size, file: photo },
-            `${key}|cover`,
-          ).catch((e) => {
+        const pages = async () => {
+          const file = await carouselOf(pickMedia(parts[0].media, this.media))
+          const pdf = { name: 'photos.pdf', mime: file.type, size: file.size, file }
+          const url = await upload(ctx, pdf, `${key}|carousel`).catch((e) => {
             throw sentNothing(e)
-          }))
+          })
+          return [{ type: 'document', url }]
+        }
+        const [mediaItems, ...rest] = carousel
+          ? [await pages()]
+          : await Promise.all(parts.map(itemsFor))
+        // A post of yours is quoted by its id. On X its link comes off the end of the text, as a
+        // post with a link costs 13 times as much there.
+        const said = parts[0].text.trimEnd()
+        const bare = said.slice(0, -(firstLink(said)?.length ?? 0)).trimEnd()
+        const quotable = quotes && !mediaItems.length && !poll && !story
+        const onX = net === 'twitter' && quotable && bare && said.endsWith(firstLink(said)!)
+        const text = onX ? bare : parts[0].text
+        // The cover of a reel, by its moment or as a photo.
+        const film = net === 'instagram' && mediaItems.length === 1 ? parts[0].media[0] : undefined
+        const thumbnailUrl = film?.coverPhoto && (await coverOf(film))
+        // Zernio does not say when a comment it sends itself fails, so it is sent once the post is
+        // out. An old plan without the Inbox cannot: there it goes along.
+        const alongside =
+          parts[1] &&
+          !thread &&
+          (await call(ctx, 'Zernio comments', 'GET', '/comments/posts', {
+            query: { accountId: t.accountId, limit: '1' },
+          }).then(
+            () => false,
+            (e) => e instanceof ApiError && e.status === 403,
+          ))
         const label = net === 'twitter' ? 'madeWithAi' : 'isAiGenerated'
         const kind = story
           ? { contentType: 'story' }
           : thread
             ? parts.length > 1 && {
                 threadItems: [mediaItems, ...rest].map((mediaItems, i) => ({
-                  content: parts[i].text,
+                  content: i ? parts[i].text : text,
                   ...(mediaItems.length && { mediaItems }),
                 })),
               }
             : {
-                ...(parts[1] && { firstComment: parts[1].text }),
+                ...(alongside && { firstComment: parts[1].text }),
                 ...(film?.cover != null && { thumbOffset: Math.round(film.cover * 1000) }),
                 ...(thumbnailUrl && { thumbnailUrl }),
               }
         const options = {
           ...kind,
+          ...(onX && { quoteTweetId: quotes }),
+          ...(quotable && net === 'linkedin' && { reshareUrl: quotes }),
+          ...(carousel && { documentTitle: carouselTitle(text) }),
+          ...(noCard && { disableLinkPreview: true }),
           ...(ai && { [label]: true }),
           ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
           ...(brands.length && { brandedContentSponsors: brands }),
@@ -817,7 +893,7 @@ function through(
         post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', {
           key,
           body: {
-            content: poll && net === 'linkedin' ? poll.rest : parts[0].text,
+            content: poll && net === 'linkedin' ? poll.rest : text,
             ...(mediaItems.length && { mediaItems }),
             platforms: [
               {
@@ -843,7 +919,7 @@ function through(
         // Zernio has the post: it is looked for from now on.
         throw unclear(e)
       })
-      if (l.status !== 'published') throw failed(l)
+      if (l.status !== 'published') throw failed(l, parts)
       // Zernio's post id, to take it down; the network's own id, to match replies and numbers.
       // The thread and the comment went with it, so analytics does not count them as replies.
       const left = l.platformOptions?.droppedCollaborators?.map(
@@ -853,18 +929,33 @@ function through(
         ...(left?.length ? [`Instagram did not invite ${left.join(', ')}.`] : []),
         ...(post.warnings ?? []).map((w) => `Zernio says: ${w.replace(/^platforms\[\S*:? */, '')}`),
       ]
-      progress.created(0, post.id, notes.join(' ') || undefined)
-      for (const i of parts.keys()) if (i) progress.created(i, `${post.id}#${i}`)
-      return { id: l.platformPostId || post.id, url: l.platformPostUrl ?? undefined }
+      const id = l.platformPostId || post.id
+      if (!progress.done[0]) progress.created(0, post.id, notes.join(' ') || undefined)
+      for (const i of parts.keys()) {
+        if (progress.done[i]) continue
+        if (thread || l.platformOptions?.firstComment) {
+          progress.created(i, `${post.id}#${i}`)
+          continue
+        }
+        const body = { accountId: t.accountId, postId: id, text: parts[i].text }
+        progress.sending(i)
+        progress.created(
+          i,
+          await say(ctx, `Zernio ${name} comment`, '/comments', progress.key(i), body),
+        )
+      }
+      return { id, url: l.platformPostUrl ?? undefined }
     },
 
     // One that Zernio still works on may yet go out: its end is waited for. One it could not post is
     // tried again by publish itself, which looks it up by the same key.
     findLags: undefined,
-    async find(ctx, { key, parts }) {
+    async find(ctx, { i, key, parts }) {
+      // A comment sent again with the same key is the same one, unless Zernio could not tell.
+      if (i && !thread) return unsure.has(key) ? undefined : null
       const post = await byKey(ctx, keyOf(tokenOf(ctx).accountId, parts, key))
       const l = post && (await settled(ctx, post))
-      if (l && maybeOut(l)) return
+      if (l && (maybeOut(l) || halfOut(l, parts))) return
       return l?.status === 'published' ? post!.id : null
     },
 
@@ -899,11 +990,13 @@ function through(
         query: { accountId: t.accountId, limit },
       })
       // Answered with no posts, but because the network could not be read: not "no new replies".
-      if (posts.meta?.accountsFailed)
+      if (posts.meta?.accountsFailed) {
+        const why = posts.meta.failedAccounts?.[0]?.error
         throw new ApiError(
-          `Zernio could not read the ${name} comments. Wingpost will look again.`,
+          `Zernio could not read the ${name} comments${why ? `: ${why.replace(/\.$/, '')}` : ''}. Wingpost will look again.`,
           503,
         )
+      }
       const out: RemoteReply[] = []
       try {
         const { due, next } = inTurns(
@@ -1056,6 +1149,9 @@ function through(
               clicks: m.clicks ?? 0,
             }
           }
+          // The numbers it has are old ones.
+          const off = r.meta?.analyticsOff?.[0]
+          if (off) throw new SetupError(OFF_ON_X[off.code] ?? off.message)
         }
       } catch (e) {
         throw new PartlyRead(out, e)
@@ -1070,7 +1166,7 @@ export const ZERNIO_PLATFORMS: Platform[] = [
   through('twitter', {
     media: { maxVideoBytes: 512_000_000, mixed: false, gifAlone: true },
   }),
-  through('facebook', { media: { maxImages: 10 } }),
+  through('facebook', {}),
   through('instagram', {
     noRemove: 'Instagram does not let Zernio delete posts. Delete it in the Instagram app.',
     // Instagram takes only JPEG photos: others go as JPEG copies.
