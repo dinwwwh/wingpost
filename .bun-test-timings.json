@@ -19,6 +19,7 @@
     "tests/change-or-delete-a-post.test.ts": 56607,
     "tests/connect-a-channel.test.ts": 51910,
     "tests/ai-agents.test.ts": 45421,
+    "tests/run-many-accounts.test.ts": 7000,
     "tests/run-the-server.test.ts": 45024,
     "tests/use-it-on-any-screen.test.ts": 43572,
     "tests/preview-a-post.test.ts": 40712,

@@ -4,8 +4,8 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
-import { andList } from '../../core/words'
-import { useApp, useRoute } from '../ctx'
+import { andList, hasWords } from '../../core/words'
+import { tooMany, useApp, useRoute } from '../ctx'
 import {
   api,
   betterUrl,
@@ -23,6 +23,7 @@ import {
   ConfirmButton,
   CopyButton,
   endsIn,
+  Find,
   Icon,
   Modal,
   StatusChip,
@@ -59,6 +60,7 @@ export function ChannelsPanel() {
     seenAt.current = seen
     void q.refetch()
   }, [seen])
+  const [words, setWords] = React.useState('')
   const list = q.data ?? []
   // On a phone an account takes the place of the list, so none is open until one is tapped.
   const cur = list.find((c) => c.id === sel) ?? (isPhone() ? undefined : list[0])
@@ -99,6 +101,7 @@ export function ChannelsPanel() {
         ? platformName
         : ((a?.handle && !name.includes(a.handle) ? a.handle : a?.name || a?.handle) ??
           'Not connected')
+  const shown = list.filter((c) => hasWords(`${c.name} ${subtitle(c)}`, words.trim()))
   if (!q.data) return null
   if (!list.length)
     return (
@@ -111,7 +114,10 @@ export function ChannelsPanel() {
   return (
     <div className="chan" ref={page}>
       <div className="chan-list">
-        {list.map((c) => (
+        {(tooMany(list) || !!words) && (
+          <Find value={words} onChange={setWords} what="accounts" hint="Find an account" />
+        )}
+        {shown.map((c) => (
           <div key={c.id} className={c.id === cur?.id ? 'prow prow-on' : 'prow'}>
             <button
               type="button"
@@ -138,6 +144,7 @@ export function ChannelsPanel() {
             />
           </div>
         ))}
+        {!shown.length && <p className="muted small">No account has these words.</p>}
         {canFull && (
           <button type="button" className="ghost chan-add" onClick={() => setAdding(true)}>
             <Icon n="plus" /> Add account

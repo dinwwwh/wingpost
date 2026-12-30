@@ -836,6 +836,16 @@ select.input:disabled {
   min-width: 150px;
   height: 32px;
 }
+/* In place of a button for each of very many channels. */
+.pick-one.input {
+  width: auto;
+  max-width: 100%;
+  height: 32px;
+}
+.ib-filters .pick-one {
+  width: 100%;
+  flex: none;
+}
 .grp-row {
   display: flex;
   flex-wrap: wrap;
@@ -2827,6 +2837,13 @@ button.mday-more:hover {
   .ib-filters > :nth-child(-n + 3),
   .fi-check {
     order: -1;
+  }
+  /* With a list to pick a channel from, all of it is in view. */
+  .ib-filters:has(.pick-one) {
+    flex-wrap: wrap;
+  }
+  .ib-filters .pick-one {
+    flex: 1 1 150px;
   }
 }
 

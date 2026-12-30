@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { addDays } from '../../app/time'
 import { andList } from '../../core/words'
-import { Chips, useApp, useRoute } from '../ctx'
+import { Chips, PickOne, tooMany, useApp, useRoute } from '../ctx'
 import {
   accountName,
   api,
@@ -264,41 +264,45 @@ export function Analytics() {
           onChange={setDays}
           label="Time range"
         />
-        {(chans.length > 1 || ch) && (
-          <div className="an-chs">
-            <button
-              type="button"
-              className={!only ? 'anch anch-on' : 'anch'}
-              aria-pressed={!only}
-              onClick={() => setCh(undefined)}
-            >
-              All channels
-            </button>
-            {groups.map((g) => (
+        {tooMany(groups, chans) ? (
+          <PickOne groups={groups} channels={chans} value={(ch ?? group)?.id} onChange={setCh} />
+        ) : (
+          (chans.length > 1 || ch) && (
+            <div className="an-chs">
               <button
-                key={g.id}
                 type="button"
-                className={group === g ? 'anch anch-on' : 'anch'}
-                aria-pressed={group === g}
-                onClick={() => setCh(g.id)}
+                className={!only ? 'anch anch-on' : 'anch'}
+                aria-pressed={!only}
+                onClick={() => setCh(undefined)}
               >
-                <span className="one-line">{g.name}</span>
+                All channels
               </button>
-            ))}
-            {chans.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={ch === c ? 'anch anch-on' : 'anch'}
-                aria-pressed={ch === c}
-                title={accountName(c)}
-                onClick={() => setCh(c.id)}
-              >
-                <Tile id={c.platform} short={c.short} size="xs" title={c.name} />
-                <span className="one-line">{accountName(c)}</span>
-              </button>
-            ))}
-          </div>
+              {groups.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={group === g ? 'anch anch-on' : 'anch'}
+                  aria-pressed={group === g}
+                  onClick={() => setCh(g.id)}
+                >
+                  <span className="one-line">{g.name}</span>
+                </button>
+              ))}
+              {chans.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={ch === c ? 'anch anch-on' : 'anch'}
+                  aria-pressed={ch === c}
+                  title={accountName(c)}
+                  onClick={() => setCh(c.id)}
+                >
+                  <Tile id={c.platform} short={c.short} size="xs" title={c.name} />
+                  <span className="one-line">{accountName(c)}</span>
+                </button>
+              ))}
+            </div>
+          )
         )}
         <div className="an-from">
           <span

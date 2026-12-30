@@ -936,10 +936,10 @@ export async function refuseWrongApp(asked: Promise<Response>, name: string, key
 
 /**
  * Opens the sign-in page before the person does, where it says without a sign-in what is wrong with
- * the app: its words, and where it leads.
+ * the app: its words, in English, and where it leads.
  */
 export const lookAtSignIn = (ctx: PlatformCtx, page: string) =>
-  soon(ctx.fetch(page, { redirect: 'manual' }))
+  soon(ctx.fetch(page, { redirect: 'manual', headers: { 'accept-language': 'en' } }))
 
 /** How a file that a JPEG copy would blacken is refused, after its name: the composer looks for it. */
 export const SEE_THROUGH = 'has see-through parts'
