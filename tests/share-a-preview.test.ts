@@ -247,6 +247,31 @@ describe('sharing the preview of a post', () => {
     expect(next.sharedAt).toBeNull()
   })
 
+  test('each channel shows only what it does itself: a cover over the photo, a question above the answers', async () => {
+    const c = await ready()
+    const pic = await upload(c, photo(40, 40), 'boats.jpg', 'Boats')
+    const save = (more: object) =>
+      c.ok('posts.save', { channels: ['facebook', 'telegram'], text: '', action: 'draft', ...more })
+    const covered = await save({ media: [{ id: pic.id }], sensitive: 'nudity' })
+    const poll = await save({
+      channels: ['x', 'telegram'],
+      text: 'Good morning\nTea or coffee?',
+      poll: { options: ['Tea', 'Coffee'], days: 1 },
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    const on = (name: string) => page.getByRole('region', { name })
+    await page.goto((await c.ok('posts.share', { id: covered.id, on: true })).link)
+    await see(on('Telegram').locator('.pv-blur img'))
+    await see(on('Facebook').getByRole('img', { name: 'Boats' }))
+    expect(await on('Facebook').locator('.pv-blur').count()).toBe(0)
+    await page.goto((await c.ok('posts.share', { id: poll.id, on: true })).link)
+    await see(on('Telegram').locator('.pv-poll b'), 'Tea or coffee?')
+    await see(on('X').locator('.pv-poll'), 'Coffee')
+    expect(await on('X').locator('.pv-poll b').count()).toBe(0)
+    await page.close()
+    for (const { id } of [covered, poll]) await c.ok('posts.remove', { id })
+  })
+
   test('a post that failed says when it was planned, not why it failed', async () => {
     const c = await ready()
     up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'Bad' }, times: 9 }
@@ -594,8 +619,17 @@ describe('sharing what is planned for a group', () => {
     expect(await posts.nth(1).getByRole('region').count()).toBe(1)
     await posts.nth(1).getByRole('button', { name: 'Ask for a change' }).click()
     await guest.getByLabel('What do you think?').fill('Cake, not pie')
+    // Loaded again, as a phone does after they looked something up, it still has their words.
+    await until(() => guest.evaluate(() => JSON.stringify(history.state).includes('Cake')))
+    await guest.reload()
+    await see(posts.nth(1), 'Pie week')
+    expect(await posts.nth(1).getByLabel('What do you think?').inputValue()).toBe('Cake, not pie')
+    expect(await guest.getByLabel('What do you think?').count()).toBe(1)
     await posts.nth(1).getByRole('button', { name: 'Ask for a change' }).click()
     await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
+    await guest.reload()
+    await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
+    expect(await guest.getByLabel('What do you think?').count()).toBe(0)
     // Back another day: only what is new. One answered meanwhile stays.
     await shot(guest, 'plan-page-half')
     await guest.getByRole('button', { name: 'Show only the one without an answer' }).click()
