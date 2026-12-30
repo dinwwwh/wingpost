@@ -2701,6 +2701,24 @@ describe('publishing a post', () => {
     expect(up.find((x) => x.path.endsWith('/555/photos'))).toHaveLength(1)
   })
 
+  test('a file for several channels goes to each in one try, also on a slow line they share', async () => {
+    const m = await addFile(c, new Blob([PNG, new Uint8Array(130_000)]), 'shared.png')
+    up.clear()
+    // Alone it may take 4 s here; the last of the five waits for the others.
+    up.state.slowLineMs = 1200
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'facebook', 'bluesky', 'mastodon', 'telegram'],
+      text: 'To all at once',
+      media: [{ id: m.id }],
+      action: 'now',
+    })
+    const done = await waitForPost(c, p.id, 'published').finally(() => (up.state.slowLineMs = 0))
+    expect([done.attempts, ...done.targets.map((t: any) => t.error)]).toEqual([
+      1,
+      ...done.targets.map(() => null),
+    ])
+  })
+
   test('a platform that never answers times out and is retried', async () => {
     up.fail['com.atproto.repo.createRecord'] = { status: 200, body: {}, hangMs: 40_000, times: 1 }
     const p = await c.ok('posts.save', {

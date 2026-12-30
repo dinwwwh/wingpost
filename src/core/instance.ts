@@ -256,10 +256,7 @@ function bodySize(b: unknown): number {
   return 0
 }
 
-/**
- * An upload gets one more second for every 64 KB it carries: a home connection's uplink is slow,
- * and a video going to six channels at once shares it.
- */
+/** An upload gets one more second for every 64 KB: a home connection's uplink is slow. */
 const UPLOAD_BYTES_PER_SEC = 64 * 1024
 
 /** What fetch fails with before anything is sent. */
@@ -280,10 +277,16 @@ const NO_CONNECTION = new Set([
  * body (a big download) may take longer, as long as it keeps coming.
  */
 function withTimeout(f: typeof fetch, base: number): typeof fetch {
+  // Uploads under way share the line (a video going to six channels at once), so each may take as
+  // long as all of them together.
+  const uploads = new Set<{ size: number; shared: number }>()
   return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     // A streamed body (a form with files) says its size in content-length.
     const size = Number(new Headers(init.headers).get('content-length')) || bodySize(init.body)
-    const ms = base + Math.ceil(size / UPLOAD_BYTES_PER_SEC) * 1000
+    const mine = { size, shared: 0 }
+    if (size) uploads.add(mine)
+    const all = [...uploads].reduce((sum, x) => sum + x.size, 0)
+    for (const x of uploads) x.shared = Math.max(x.shared, all)
     // A request to an address checked first (fetchPublicOnce) has the name in its Host header.
     const host =
       new Headers(init.headers).get('host') ??
@@ -301,7 +304,14 @@ function withTimeout(f: typeof fetch, base: number): typeof fetch {
         once: true,
       }),
     )
-    giveUpIn(ms, `No answer from ${host} after ${Math.round(ms / 1000)} s`)
+    const start = Date.now()
+    const waitOn = () => {
+      const ms = base + Math.ceil(mine.shared / UPLOAD_BYTES_PER_SEC) * 1000
+      const left = start + ms - Date.now()
+      if (left > 0) timer = setTimeout(waitOn, left)
+      else stop.abort(new Error(`No answer from ${host} after ${Math.round(ms / 1000)} s`))
+    }
+    waitOn()
     let res: Response
     try {
       res = await Promise.race([
@@ -318,6 +328,8 @@ function withTimeout(f: typeof fetch, base: number): typeof fetch {
       if (NO_CONNECTION.has(code)) throw new Unreached(`Could not reach ${host}`, { cause: e })
       if (code === 'ECONNRESET') throw new Error(`The connection to ${host} was cut`, { cause: e })
       throw e
+    } finally {
+      uploads.delete(mine)
     }
     if (!res.body) {
       clearTimeout(timer)
