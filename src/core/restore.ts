@@ -28,7 +28,7 @@ import {
   stillSignedIn,
   type Storage,
 } from './backup'
-import { isSound, openDatabase } from './db'
+import { columnsOfBoth, isSound, openDatabase } from './db'
 import { errMsg, noAccess, UserError } from './errors'
 import { shellArg } from './files'
 import type { Instance } from './instance'
@@ -469,13 +469,7 @@ function keepAccess(db: Database, from: string | null, keep: string[] = []) {
   db.run('ATTACH ? AS now', [from])
   /** Copies table `t` over from the replaced database, in the columns both have. */
   const carry = (t: string) => {
-    const cols = db
-      .query<{ name: string }, [string]>(
-        "SELECT name FROM pragma_table_info(?1) WHERE name IN (SELECT name FROM pragma_table_info(?1, 'now'))",
-      )
-      .all(t)
-      .map((c) => `"${c.name}"`)
-      .join(', ')
+    const cols = columnsOfBoth(db, t, 'now')
     if (cols) db.run(`INSERT INTO main."${t}" (${cols}) SELECT ${cols} FROM now."${t}"`)
   }
   try {
