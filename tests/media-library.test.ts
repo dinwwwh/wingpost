@@ -372,6 +372,35 @@ describe('media library', () => {
     for (const m of files) await c.ok('media.remove', { id: m.id })
   })
 
+  test('new alt text shows in drafts, and changes no post that is due', async () => {
+    const m = await uploadPng(c, 'loaf.png')
+    const other = await uploadPng(c, 'other.png')
+    const save = (action: string, media: object[]) =>
+      c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Bread',
+        action,
+        scheduledAt: new Date(Date.now() + 86400_000),
+        media,
+      })
+    const posts = [
+      await save('draft', [{ id: m.id }]),
+      await save('schedule', [{ id: m.id }, { id: other.id }]),
+      await save('schedule', [{ id: m.id, alt: 'My own words' }]),
+    ]
+    await c.ok('media.setAlt', { id: m.id, alt: 'A loaf' })
+    await c.ok('media.setAlt', { id: other.id, alt: 'A roll' })
+    const alts = async (p: { id: string }) =>
+      (await c.ok('posts.get', { id: p.id })).media.map((x: any) => x.alt)
+    expect(await Promise.all(posts.map(alts))).toEqual([
+      ['A loaf'],
+      ['A tiny test image', 'A tiny test image'],
+      ['My own words'],
+    ])
+    for (const { id } of posts) await c.ok('posts.remove', { id })
+    for (const { id } of [m, other]) await c.ok('media.remove', { id })
+  })
+
   test('alt text can be edited, and a deleted file is gone for good', async () => {
     const m = await uploadPng(c, 'alt.png')
     expect(await c.ok('media.setAlt', { id: m.id, alt: 'A red dot' })).toMatchObject({

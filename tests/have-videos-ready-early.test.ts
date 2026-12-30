@@ -225,8 +225,14 @@ describe('a video that waits for its time', () => {
     }
   })
 
-  test('stays here as a story, while the queue is paused or its channel is off', async () => {
+  test('stays here as a story, in a draft, for tomorrow, while the queue is paused or its channel is off', async () => {
     const story = await plan({ story: true, text: '' })
+    const draft = await plan({ text: 'Not sure yet' })
+    await c.ok('posts.save', { ...draft, action: 'draft' })
+    const later = await plan({
+      text: 'Tomorrow',
+      scheduledAt: new Date(Date.now() + 24 * 3600_000),
+    })
     const before = made().length
     const stays = async () => {
       await look()
@@ -244,6 +250,6 @@ describe('a video that waits for its time', () => {
     await look()
     await kept(post.id)
     expect(made()).toHaveLength(before + 1)
-    for (const { id } of [story, post]) await c.ok('posts.remove', { id })
+    for (const { id } of [story, draft, later, post]) await c.ok('posts.remove', { id })
   })
 })

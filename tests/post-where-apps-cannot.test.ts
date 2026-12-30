@@ -219,6 +219,22 @@ describe('a place apps cannot post to', () => {
     await c.ok('posts.posted', { id: p.id, channel: 'reminder' })
   })
 
+  test('one for two places waits on each until you posted it there', async () => {
+    const { id } = await send({ channels: ['reminder', 'reminder-2'], text: 'Rye, twice' })
+    const left = async () => (await waiting()).map((w: any) => w.channelId)
+    expect((await left()).toSorted()).toEqual(['reminder', 'reminder-2'])
+    await c.ok('posts.posted', { id, channel: 'reminder' })
+    expect(await left()).toEqual(['reminder-2'])
+    await c.ok('posts.posted', { id, channel: 'reminder-2' })
+    const url = 'https://www.tiktok.com/@bun/video/3'
+    await c.ok('posts.setLink', { id, channel: 'reminder', url })
+    const { targets } = await c.ok('posts.get', { id })
+    expect(Object.fromEntries(targets.map((t: any) => [t.channelId, t.remoteUrl]))).toEqual({
+      'reminder': url,
+      'reminder-2': null,
+    })
+  })
+
   test('a mistake in it can still be corrected while it waits for you', async () => {
     const p = await send({ channels: ['x', 'reminder'], text: 'Fersh rolls' })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
