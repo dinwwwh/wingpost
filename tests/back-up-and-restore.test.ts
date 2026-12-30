@@ -1668,6 +1668,9 @@ describe('posts due since the backup a restore puts back', () => {
           .id,
       }
       await out(c, ids.typo)
+      const regret = { channels: ['bluesky'], text: 'Regret', action: 'now' }
+      const { id: regretted } = await c.ok('posts.save', regret)
+      await out(c, regretted)
       const file = join(tmp('wp-same'), 'old.tar')
       expect((await s.cli('backup', file)).code).toBe(0)
       const early = await c.ok('posts.save', {
@@ -1690,6 +1693,8 @@ describe('posts due since the backup a restore puts back', () => {
       })
       await out(c, ids.weekly)
       await c.ok('posts.remove', { id: ids.gone })
+      await c.ok('posts.remove', { id: regretted })
+      await until(async () => (await c.call('posts.get', { id: regretted })).status === 404)
       await c.ok('posts.reword', { id: ids.typo, channels: ['discord'], text: 'The plan' })
       up.state.xMentions = [
         {
@@ -1729,6 +1734,10 @@ describe('posts due since the backup a restore puts back', () => {
         status: 'draft',
         scheduledAt: null,
       })
+      // Out in the backup, and taken down since: nothing says it is still out.
+      const back = await c.ok('posts.get', { id: regretted })
+      expect(back).toMatchObject({ status: 'draft', publishedAt: null, channels: ['bluesky'] })
+      expect(back.targets).toMatchObject([{ status: 'pending', remoteUrl: null }])
       expect((await c.ok('posts.get', { id: ids.waits })).status).toBe('scheduled')
       const [said] = await c.ok('audit.list', { action: 'queue.pause' })
       expect(said.summary).toContain('Posts that went out since the backup are marked as published')

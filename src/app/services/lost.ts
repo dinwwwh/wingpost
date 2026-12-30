@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lte } from 'drizzle-orm'
+import { and, eq, inArray, isNull, lte, ne } from 'drizzle-orm'
 
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
@@ -364,12 +364,12 @@ export function afterRestore(inst: Instance) {
   const now = inst.now()
   inst.settings.set('restoredAt', +now)
   if (inst.replaced) takeOver(inst, inst.replaced)
-  inst.db
+  const gone = inst.db
     .update(posts)
-    .set({ status: 'draft', scheduledAt: null })
+    .set({ status: 'draft', scheduledAt: null, publishedAt: null, failReason: null })
     .where(
       and(
-        inArray(posts.status, ['scheduled', 'publishing']),
+        ne(posts.status, 'draft'),
         inArray(
           posts.id,
           inst.db
@@ -379,7 +379,30 @@ export function afterRestore(inst: Instance) {
         ),
       ),
     )
-    .run()
+    .returning({ id: posts.id })
+    .all()
+  // Taken down there too: as if it never went out.
+  const targets = inst.db
+    .delete(postTargets)
+    .where(
+      inArray(
+        postTargets.postId,
+        gone.map((p) => p.id),
+      ),
+    )
+    .returning()
+    .all()
+  if (targets.length)
+    inst.db
+      .insert(postTargets)
+      .values(
+        targets.map(({ postId, channelId, textOverride: own, asSent }) => ({
+          postId,
+          channelId,
+          textOverride: asSent ? null : own,
+        })),
+      )
+      .run()
   const due = inst.db
     .select()
     .from(posts)
