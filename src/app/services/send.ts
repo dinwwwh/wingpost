@@ -18,6 +18,7 @@ import { NoDownload } from '../platforms/meta'
 import { posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { called } from './audit'
+import { noteSpent } from './background'
 import { remind } from './by-hand'
 import * as channels from './channels'
 import { forgetEarly, sentEarly } from './early'
@@ -337,6 +338,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       if (lost && (!settleLater || last || !isRetryable(e))) msg = doubt(msg, inflight!)
       if (!lost && inflight !== null) set({ sending: null })
       if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
+      noteSpent(inst, ctx, e)
       // A thread that stops partway says which part, and that the parts before it are out.
       // (Telegram sends a caption too long for its files as a message of its own: one part more.)
       const at = done.length

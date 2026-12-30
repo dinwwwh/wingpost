@@ -233,6 +233,7 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
     // X credits belong to the app: the other accounts on it may read again too.
     const app = row(inst, id).appId
     if (app) for (const r of all(inst)) if (r.appId === app) inst.settings.delete(`rest:${r.id}`)
+    setSpent(inst, row(inst, id), null)
     writeAccount(inst, id, acc)
     setStatus(inst, id, 'ok', { accountId: acc.id, lastError: null, lastTestAt: inst.now() })
   })
@@ -1160,9 +1161,19 @@ export async function lookAgain(inst: Instance, r: Row, ctx: PlatformCtx) {
   if (acc.picture) await savePicture(inst, r.id, acc)
 }
 
+/**
+ * Why a platform that charges (X) takes nothing more, until something works again: its credits are
+ * used up. They belong to the app, so every account on it goes without.
+ */
+const spentKey = (r: Row) => `spent:${r.appId ?? r.id}:${r.platform}`
+export const spent = (inst: Instance, r: Row) => inst.settings.get<string | null>(spentKey(r), null)
+export const setSpent = (inst: Instance, r: Row, why: string | null) =>
+  why ? inst.settings.set(spentKey(r), why) : inst.settings.delete(spentKey(r))
+
 /** A post went out: a sign-in that was refused, or a Test that failed, during an outage works. */
 export function worked(inst: Instance, id: string) {
   const r = find(inst, id)
+  if (r) setSpent(inst, r, null)
   if (r?.status === 'expired' || (r?.lastError && r.accountName))
     setStatus(inst, id, 'ok', { lastError: null })
 }

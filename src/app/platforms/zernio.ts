@@ -192,7 +192,7 @@ async function call(
   // X, which is paid from the balance there. Everything else goes on.
   if (code === 'insufficient_balance' || code === 'usage_limit_reached')
     throw new ApiError(
-      `${what} failed: your Zernio balance is ${code === 'insufficient_balance' ? 'empty' : 'at its monthly limit'}. Add funds in Zernio under Billing, then try again.`,
+      `${what} failed: your Zernio balance is ${code === 'insufficient_balance' ? 'empty' : 'at its monthly limit'}. Add funds in Zernio under Billing.`,
       402,
     )
   if (OFF_ON_X[details?.reason]) throw new SetupError(OFF_ON_X[details.reason])

@@ -282,6 +282,7 @@ async function check(
     stored = n
     if (partly) throw partly
     inst.settings.set(`inbox:since:${id}`, now - 10 * 60_000)
+    channels.setSpent(inst, r, null)
     inst.settings.delete(`inbox:error:${id}`)
     inst.settings.delete(`inbox:bad:${id}`)
     // Checks in a row that found nothing new: see channels.inboxWait.

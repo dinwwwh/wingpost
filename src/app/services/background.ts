@@ -33,11 +33,20 @@ export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {
   }
   if (!(e instanceof ApiError) || (e.status !== 402 && e.status !== 429)) return
   if (channels.testedSince(inst, ctx)) return
+  noteSpent(inst, ctx, e)
   const { status } = e
   const ms = Math.max(e.retryAfterMs ?? 0, status === 402 ? 6 * 3600_000 : 15 * 60_000)
   // A shorter wait does not end a longer one the platform asked for before.
   inst.settings.set(key(ch), Math.max(inst.now().getTime() + ms, channels.restEnds(inst, ch)))
   inst.log.info(`${ch}: background syncs rest for ${Math.round(ms / 60_000)} min (${status})`)
+}
+
+/** Credits used up (X): the posts still to go out there would fail too, so `lookAhead` says it. */
+export function noteSpent(inst: Instance, ctx: PlatformCtx, e: unknown) {
+  if (!(e instanceof ApiError) || e.status !== 402) return
+  const r = channels.find(inst, channels.channelOf(ctx))
+  const why = e.message.replace(/^.* failed: /, '')
+  if (r) channels.setSpent(inst, r, why[0].toUpperCase() + why.slice(1))
 }
 
 /** Tells the owner which channels are signed out: each time all of them, as it replaces the last. */

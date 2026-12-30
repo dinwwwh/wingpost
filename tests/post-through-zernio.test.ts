@@ -169,7 +169,7 @@ describe('posting through Zernio', () => {
     const post = { channels: ['zernio-x'], text: 'Paid for by the post', action: 'now' }
     const { id } = await c.ok('posts.save', post)
     expect((await waitForPost(c, id, 'failed')).failReason).toBe(
-      'X via Zernio: Zernio X post failed: your Zernio balance is empty. Add funds in Zernio under Billing, then try again.',
+      'X via Zernio: Zernio X post failed: your Zernio balance is empty. Add funds in Zernio under Billing.',
     )
     await c.ok('posts.retry', { id })
     await waitForPost(c, id, 'published')

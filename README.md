@@ -207,7 +207,7 @@ curl -o postiz.json -H "Authorization: YOUR_API_KEY" "https://YOUR-POSTIZ/api/pu
 
 - A channel that fails holds up no other. Trouble that passes, such as a platform that is down or a rate limit, is tried again by itself.
 - For anything else, the post says why and what to do, and your phone tells you (or an app such as ntfy, Gotify or Discord).
-- The posts of the next day are checked every hour. One that will not go out, because an account was turned off or now takes less, says so before it is due, and your phone tells you.
+- The posts of the next day are checked every hour. One that will not go out, because an account was turned off, now takes less, or has no X credits left, says so before it is due, and your phone tells you.
 - Nothing goes out twice on a guess. When a platform never answers, Wingpost looks for the post there. Where it cannot tell, it asks you.
 - If the server was off, posts up to a day late go out when it is back. Later ones wait for you, and reposts that late are left out.
 - Still stuck? [Tell us](https://github.com/dinwwwh/wingpost/issues/new?template=problem.yml), with the last lines of `docker logs --tail 50 wingpost`.
