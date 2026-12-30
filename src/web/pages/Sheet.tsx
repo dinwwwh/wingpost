@@ -1,6 +1,7 @@
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
+import { plainName } from '../../app/from-channel'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
@@ -18,7 +19,7 @@ const NETWORK =
   /^(x|facebook|instagram|threads|linkedin|youtube|bluesky|mastodon|pixelfed|telegram|discord|tiktok|pinterest|reddit|snapchat|google ?business)$/
 /** The channels a cell names, by platform, account or group ("X, LinkedIn"), and networks not here. */
 function namedIn(cell: string, chans: State['channels'], groups: State['groups']) {
-  const plain = (s?: string | null) => (s ?? '').trim().replace(/^@/, '').toLowerCase()
+  const plain = (s?: string | null) => plainName((s ?? '').trim().replace(/^@/, ''))
   const words = cell.split(/[,;/&+|()\n]/).map((w) => w.trim())
   const said = words.map((w) => SHORT[plain(w)] ?? plain(w))
   const has = (...names: (string | null | undefined)[]) =>

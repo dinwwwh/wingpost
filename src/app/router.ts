@@ -696,7 +696,9 @@ const appRouter = {
       .input(oldTimes)
       .handler(({ input, context }) => many.leaveOldTimes(context.inst, context.actor, input)),
     replaceWords: write
-      .input(z.object({ ids: postIds, find: z.string().min(1).max(500), by: z.string().max(500) }))
+      .input(
+        z.object({ ids: postIds, find: rules.words.min(1).max(500), by: rules.words.max(500) }),
+      )
       .handler(({ input, context }) => many.replaceWords(context.inst, context.actor, input)),
     moveDays: write
       .input(

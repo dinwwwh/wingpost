@@ -914,7 +914,7 @@ describe('the calendar and the queue', () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
-    await api.ok('groups.save', { name: 'Shop', channels: ['x', 'bluesky'] })
+    await api.ok('groups.save', { name: 'Cà phê', channels: ['x', 'bluesky'] })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'Planner two')
     await page.goto(s.base + 'queue?filter=draft')
@@ -930,7 +930,7 @@ describe('the calendar and the queue', () => {
         [
           'Platform\tPost idea\tDate',
           'Twitter, FB\tRow to two\t2031-03-04',
-          'shop\tRow to a group\t2031-03-05',
+          `${'cà phê'.normalize('NFD')}\tRow to a group\t2031-03-05`,
           'Our page\tRow to the picked ones\t2031-03-06',
           'TikTok\tRow to a place not here\t2031-03-07',
           '\tRow to the picked ones too\t',
@@ -960,7 +960,7 @@ describe('the calendar and the queue', () => {
     })
     for (const p of made) await api.ok('posts.remove', { id: p.id })
     const { groups } = await api.ok('state')
-    await api.ok('groups.remove', { id: groups.find((g: any) => g.name === 'Shop').id })
+    await api.ok('groups.remove', { id: groups.find((g: any) => g.name === 'Cà phê').id })
     await page.close()
   })
 

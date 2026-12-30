@@ -191,7 +191,9 @@ export async function saveStorage(
   input: StorageInput,
 ): Promise<Storage> {
   const { st, secret } = readStorage(inst, input)
-  if (input.password && input.password.length < 10)
+  // One way to write "é", as another keyboard may write it another way when it is typed to restore.
+  const password = input.password?.normalize('NFC')
+  if (password && password.length < 10)
     throw new UserError('Use a backup password of at least 10 characters, or leave it empty')
   await check(inst, client(st, secret), st.prefix)
   stillSignedIn(inst, actor)
@@ -209,14 +211,14 @@ export async function saveStorage(
   }
   inst.settings.set('backupStorage', st)
   if (input.secretAccessKey?.trim()) inst.secrets.set(SECRET, secret)
-  if (input.password) {
-    inst.secrets.set(PASSWORD, input.password)
+  if (password) {
+    inst.secrets.set(PASSWORD, password)
     // Who knew the old password could open what was sent with its key.
     inst.secrets.delete(FILES_KEY)
   }
   const log = (msg: string) => inst.audit.add(actor, 'backup.storage', msg)
   log(`Saved the backup storage: ${st.bucket} at ${st.endpoint}`)
-  if (input.password) log(had ? 'Changed the backup password' : 'Set a backup password')
+  if (password) log(had ? 'Changed the backup password' : 'Set a backup password')
   return st
 }
 

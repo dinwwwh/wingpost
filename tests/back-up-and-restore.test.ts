@@ -156,7 +156,7 @@ describe('backups', () => {
     await c.ok('backup.saveStorage', {
       ...storage,
       secretAccessKey: '',
-      password: 'correct horse battery',
+      password: 'Ngựa đúng, cà phê'.normalize('NFD'),
     })
     await Bun.sleep(1100) // names carry the second
     const enc = await c.ok('backup.now')
@@ -272,7 +272,8 @@ describe('backups', () => {
     expect(noTty.err).toContain('is encrypted')
     const t = pty(['restore', encFile, '--data', fresh])
     await t.see('Backup password')
-    t.send('correct horse battery\r')
+    // Another keyboard writes the accents another way: it is the same password.
+    t.send('Ngựa đúng, cà phê\r')
     await t.see('Restored')
     expect(await t.exit()).toBe(0)
     const s3s = await startServer({ upstream: up.url, dataDir: fresh })
