@@ -124,8 +124,9 @@ async function serviceWorker(version: string): Promise<Blob> {
 }
 
 export async function loadWebAssets(): Promise<WebAssets> {
-  // Compiled binary: use the web app embedded by scripts/build.ts. From source: build fresh.
-  if (Bun.isStandaloneExecutable) {
+  // In the binary: the web app embedded by scripts/build.ts. It also sets IN_BINARY, so that what
+  // follows, and all of Bun's bundler with it (70 MB), is left out. From source: build fresh.
+  if (process.env.IN_BINARY) {
     const files = new Map<string, Blob>()
     // The path of each: "dist/web/…" in an --aot binary, "web/…" in a bundled one.
     for (const f of Bun.embeddedFiles as BunFile[])
