@@ -4447,6 +4447,29 @@ describe('posting through Zernio', () => {
     expect(x.remoteUrl).toBe(`https://twitter.example/posts/${x.remoteId}`)
   })
 
+  test('a post that repeats every day waits until Zernio takes the same words again', async () => {
+    const again = async () => {
+      const post = { channels: ['zernio-x'], text: 'Good morning', action: 'now' }
+      return (await c.ok('posts.save', post)).id as string
+    }
+    await waitForPost(c, await again(), 'published')
+    // The same day: it says why, and what to do.
+    const no = await waitForPost(c, await again(), 'failed')
+    expect(no.failReason).toBe(
+      'X via Zernio: Zernio sends the same post to an account only once in 24 hours. Change its words, or retry later.',
+    )
+    // The next day, a few seconds early.
+    const first = up.state.zPosts.find((x) => x.content === 'Good morning')
+    first.createdAt = new Date(Date.now() - 24 * 3600_000 + 3000).toISOString()
+    const id = await again()
+    await until(async () => (await c.ok('posts.get', { id })).failReason)
+    expect(await c.ok('posts.get', { id })).toMatchObject({
+      status: 'scheduled',
+      failReason: expect.stringMatching(/once in 24 hours\. Trying again at /),
+    })
+    await waitForPost(c, id, 'published')
+  })
+
   test('X through Zernio takes photos, or one video or GIF on its own', async () => {
     const [png, clip] = [await uploadPng(c), await uploadMp4(c)]
     const gif = await addFile(c, GIF, 'dance.gif')

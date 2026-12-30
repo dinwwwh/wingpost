@@ -26,6 +26,7 @@ import {
   sentNothing,
   SetupError,
   tagSpots,
+  TWICE,
   unclear,
   uploadEach,
 } from './types'
@@ -86,7 +87,17 @@ type Leg = {
   hold?: { reason: string }
   platformOptions?: { droppedCollaborators?: { username: string; reason: string }[] } | null
 }
-type ZPost = { id: string; platforms: Leg[] }
+type ZPost = { id: string; platforms: Leg[]; scheduledFor?: string | null; createdAt?: string }
+
+const HOUR = 3600_000
+const ONCE_A_DAY = 'Zernio sends the same post to an account only once in 24 hours.'
+
+/** The account has this very post from the last 24 hours, which Zernio refuses to send again. */
+class SamePost extends ApiError {
+  constructor(public of?: string) {
+    super(`${ONCE_A_DAY} Change its words, or retry later.`, TWICE)
+  }
+}
 
 /** What Zernio answers when an account lost its sign-in to the network. */
 const OFF = ['reconnect_required', 'account_reconnect_required', 'account_disconnected']
@@ -111,7 +122,7 @@ async function call(
     body = JSON.stringify(opts.body)
   }
   const res = await ctx.fetch(u, { method, headers, body })
-  const code = res.ok ? undefined : (await peekJson(res)).error?.code
+  const { code, details } = (res.ok ? undefined : (await peekJson(res)).error) ?? {}
   // The key works, but the network turned the account down: a new key would not help.
   if (OFF.includes(code) || (res.status === 401 && code === 'platform_api_error'))
     throw new SetupError(
@@ -129,6 +140,7 @@ async function call(
     throw new SetupError(
       'To like comments on Instagram, connect the account in Zernio through Facebook.',
     )
+  if (code === 'duplicate_content') throw new SamePost(details?.existingPostId)
   const busy = code === 'idempotency_conflict'
   return jsonOrThrow(res, what).catch((e) => {
     // The same request, sent before with its answer lost, is still going there: look again later.
@@ -407,6 +419,25 @@ function through(
     if (['user_content', 'user_abuse', 'platform_rejected'].includes(cat))
       return new ApiError(msg, 400)
     return new ApiError(msg, 503)
+  }
+
+  /** One that repeats every day comes a few seconds early: it waits until a day has passed. */
+  const waitADay = async (ctx: PlatformCtx, e: unknown): Promise<never> => {
+    if (e instanceof SamePost && e.of) {
+      const was: ZPost | null = await call(
+        ctx,
+        `Zernio ${name} post`,
+        'GET',
+        `/posts/${e.of}`,
+      ).catch(() => null)
+      const left = Date.parse(was?.scheduledFor ?? was?.createdAt ?? '') + 24 * HOUR - Date.now()
+      if (left < 6 * HOUR) {
+        e.message = ONCE_A_DAY
+        e.retryable = true
+        e.retryAfterMs = Math.max(left, 0) + 5000
+      }
+    }
+    throw e
   }
 
   const removeComment = (ctx: PlatformCtx, id: string): Promise<void> =>
@@ -749,14 +780,14 @@ function through(
             publishNow: true,
             externalId: key,
           },
-        })) as ZPost
+        }).catch((e) => waitADay(ctx, e))) as ZPost
       } else if (leg(post)?.status === 'failed') {
         // Tried before and failed: Zernio tries the same post again.
         const l = leg(post)!
         progress.sending(0)
         await call(ctx, `Zernio ${name} retry`, 'POST', `/posts/${post.id}/retries`, {
           body: { platforms: [{ platform: net, accountId: l.accountId }] },
-        })
+        }).catch((e) => waitADay(ctx, e))
         l.status = 'pending'
       }
       const l = await settled(ctx, post).catch((e) => {
