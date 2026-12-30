@@ -858,6 +858,7 @@ export function startUpstream() {
           }),
         })
 
+      const notTold = u.searchParams.get('redirect_uri')?.startsWith('https://new.example.com')
       // X
       if (host.includes('x.com') || host.includes('twitter.com')) {
         const auth = req.headers.get('authorization') ?? ''
@@ -2027,6 +2028,16 @@ export function startUpstream() {
       }
 
       // YouTube
+      if (host === 'accounts.google.com')
+        return notTold
+          ? new Response(null, {
+              status: 302,
+              headers: {
+                location:
+                  'https://accounts.google.com/signin/oauth/error?authError=ChVyZWRpcmVjdF91cmlfbWlzbWF0Y2ggkAMyAggB&flowName=GeneralOAuthFlow',
+              },
+            })
+          : new Response('Sign in with Google')
       if (host === 'oauth2.googleapis.com') {
         if (body.client_secret !== 'g-secret')
           return json({ error: 'invalid_client', error_description: 'Unauthorized' }, 401)
@@ -2218,6 +2229,12 @@ export function startUpstream() {
 
       // LinkedIn
       if (host === 'www.linkedin.com') {
+        // An app that was not told where the sign-in comes back.
+        if (p === '/oauth/v2/authorization' && notTold)
+          return new Response(
+            '<html><title>Authorize | LinkedIn</title><h1>Bummer, something went wrong.</h1>The redirect_uri does not match the registered value</html>',
+            { headers: { 'content-type': 'text/html' } },
+          )
         if (p === '/oauth/v2/accessToken')
           return body?.code === 'good-code' && body?.client_secret === 'li-secret'
             ? json({

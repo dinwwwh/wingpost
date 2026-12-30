@@ -1,3 +1,4 @@
+import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import { languageName } from '../subtitles'
 import { addDays, fromZoned, zoned } from '../time'
@@ -7,6 +8,7 @@ import {
   ApiError,
   AuthExpiredError,
   jsonOrThrow,
+  lookAtSignIn,
   type MediaFile,
   type Metrics,
   must,
@@ -540,7 +542,7 @@ export const youtube: Platform = {
       redirect_uri: redirectUri,
     })
     await refuseWrongApp(asked, 'Google', KEYS)
-    return `https://accounts.google.com/o/oauth2/v2/auth?${query({
+    const page = `https://accounts.google.com/o/oauth2/v2/auth?${query({
       client_id: appOf(ctx).id,
       redirect_uri: redirectUri,
       response_type: 'code',
@@ -550,6 +552,14 @@ export const youtube: Platform = {
       access_type: 'offline',
       prompt: 'select_account consent',
     })}`
+    // Google leads to a page that says what is wrong, named in base64 in its address.
+    const { to = '' } = (await lookAtSignIn(ctx, page)) ?? {}
+    const error = URL.parse(to)?.searchParams.get('authError') ?? ''
+    if (Buffer.from(error, 'base64').includes('redirect_uri_mismatch'))
+      throw new SetupError(
+        `The Google app does not know ${BRAND.name}'s address yet. Open its client in Google's console and add ${redirectUri} under Authorized redirect URIs. It may take a few minutes to work.`,
+      )
+    return page
   },
 
   async callback(ctx, params, redirectUri) {

@@ -909,17 +909,35 @@ export async function tokenOrThrow(res: Response, name: string, keys: string) {
   return jsonOrThrow(res, what)
 }
 
+/** An answer within 5 seconds, or none: what is checked before a sign-in never holds it up. */
+const soon = (asked: Promise<Response>) =>
+  Promise.race([
+    asked.then(async (r) => ({
+      ok: r.ok,
+      to: r.headers.get('location') ?? '',
+      text: await r.text(),
+    })),
+    Bun.sleep(5000),
+  ]).catch(() => undefined)
+
 /**
  * Asked before the person is sent to the platform's sign-in page: with keys of no app there, that
  * page only says that something went wrong. `asked` is a call that needs the app's keys alone. Any
- * answer but a clear no is fine, and none for 5 seconds: the sign-in tells the rest.
+ * answer but a clear no is fine: the sign-in tells the rest.
  */
 export async function refuseWrongApp(asked: Promise<Response>, name: string, keys: string) {
-  const res = await Promise.race([asked, Bun.sleep(5000)]).catch(() => undefined)
+  const a = await soon(asked)
   // "Invalid Client ID", "Invalid client_id: 123", "Error validating client secret.", "invalid_client".
-  if (res?.ok === false && /client[ _](id|secret)|invalid_client/i.test(await res.text()))
+  if (a && !a.ok && /client[ _](id|secret)|invalid_client/i.test(a.text))
     throw new SetupError(`${name} refused the ${keys}`)
 }
+
+/**
+ * Opens the sign-in page before the person does, where it says without a sign-in what is wrong with
+ * the app: its words, and where it leads.
+ */
+export const lookAtSignIn = (ctx: PlatformCtx, page: string) =>
+  soon(ctx.fetch(page, { redirect: 'manual' }))
 
 /** How a file that a JPEG copy would blacken is refused, after its name: the composer looks for it. */
 export const SEE_THROUGH = 'has see-through parts'

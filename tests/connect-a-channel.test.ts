@@ -1588,6 +1588,28 @@ describe('connecting a channel', () => {
     }
   })
 
+  test('an app that does not know where the sign-in comes back is told what to add, and where', async () => {
+    const own = await startServer({ upstream: up.url })
+    const c = await signIn(own)
+    try {
+      for (const [platform, clientSecret, where] of [
+        ['linkedin', 'li-secret', 'under Authorized redirect URLs'],
+        ['youtube', 'g-secret', 'under Authorized redirect URIs'],
+      ]) {
+        await c.ok('settings.savePublicUrl', { url: 'https://new.example.com' })
+        await c.ok('channels.add', { platform })
+        await c.ok('channels.saveKeys', { id: platform, keys: { clientId: 'an-id', clientSecret } })
+        const error = await c.err('channels.connect', { id: platform })
+        expect(error).toContain(`add https://new.example.com/oauth/${platform}/callback ${where}`)
+        // Once it is there, the way is open.
+        await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+        expect((await c.ok('channels.connect', { id: platform })).url).toStartWith('https://')
+      }
+    } finally {
+      await own.stop()
+    }
+  })
+
   test('a second X account on the same app signs in with X, and posts go to each account', async () => {
     const c = await signIn(s)
     // The X app is shared: its keys are already there, so only the sign-in is left.
