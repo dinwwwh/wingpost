@@ -2327,6 +2327,12 @@ export function startUpstream() {
           const id = `urn:li:share:${++seq}`
           return new Response(null, { status: 201, headers: { 'x-restli-id': id } })
         }
+        const liked = /^\/rest\/reactions\/\(entity:(.+)\)$/.exec(p)
+        if (liked && u.searchParams.get('q') === 'entity')
+          return json({
+            elements: [{ reactionType: 'LIKE', root: decodeURIComponent(liked[1]) }],
+            paging: { start: 0, count: 10, total: 7, links: [] },
+          })
         // Only an app LinkedIn has reviewed may comment under /rest; /v2 takes every app's.
         if (p.startsWith('/rest/socialActions/'))
           return json(

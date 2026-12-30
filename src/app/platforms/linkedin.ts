@@ -2,6 +2,7 @@ import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import { firstLink, titleOf } from './count'
 import { loadCard } from './link-card'
+import { metricsOf, NotThere } from './meta'
 import { pdfOf } from './pdf'
 import {
   ApiError,
@@ -31,7 +32,14 @@ const API = 'https://api.linkedin.com'
 const VERSION = '202611'
 
 /** The sign-in (60 days; LinkedIn gives personal apps no refresh token) and who it posts as. */
-type Token = { token: string; sub: string; exp: number; scopes?: string[] }
+type Token = {
+  token: string
+  sub: string
+  exp: number
+  scopes?: string[]
+  /** LinkedIn did not let this app read the likes. */
+  noLikes?: boolean
+}
 
 function tokenOf(ctx: PlatformCtx): Token {
   const t = ctx.token as Token | undefined
@@ -559,6 +567,24 @@ export const linkedin: Platform = {
     }
     return { id: urn, url: postUrl(urn) }
   },
+
+  // How many people reacted is all it tells an app it has not reviewed. Its docs say not even that,
+  // so an app that is refused is not asked again before the next sign-in.
+  metrics: (ctx, ids) =>
+    metricsOf(ctx, 'linkedin', ids, async (id) => {
+      const none = { likes: 0, reposts: 0, replies: 0 }
+      if (tokenOf(ctx).noLikes) return none
+      const path = `/rest/reactions/(entity:${encodeURIComponent(id)})?q=entity`
+      const { body } = await api(ctx, path, undefined, 'LinkedIn likes').catch((e) => {
+        if (!(e instanceof ApiError)) throw e
+        if (e.status === 404) throw new NotThere(e.message, 404)
+        if (e.status !== 403) throw e
+        ctx.saveToken((ctx.token = { ...tokenOf(ctx), noLikes: true }))
+        return { body: null }
+      })
+      return { ...none, likes: body?.paging?.total ?? body?.elements?.length ?? 0 }
+    }),
+  tellsNumbers: (ctx) => !(ctx.token as Token | undefined)?.noLikes,
 
   edit: (ctx, { ids, text }) =>
     api(
