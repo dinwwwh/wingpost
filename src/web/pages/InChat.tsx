@@ -18,6 +18,15 @@ type Answer = {
   isError?: boolean
 }
 
+/** The rule with our dark colours, which follows the computer until the chat says which it has. */
+const darkRule = [...document.styleSheets]
+  .flatMap((s) => [...s.cssRules])
+  .find((r) => r instanceof CSSMediaRule && r.media.mediaText.includes('color-scheme')) as
+  CSSMediaRule | undefined
+const wear = (theme?: string) => {
+  if (theme && darkRule) darkRule.media.mediaText = theme === 'dark' ? 'all' : 'not all'
+}
+
 const NONE = 'The post cannot be shown here.'
 
 export function InChat() {
@@ -94,8 +103,11 @@ export function InChat() {
       if (source !== parent || data?.jsonrpc !== '2.0') return
       if (data.id === 'hello' && data.result) {
         toldOf.current = !!data.result.hostCapabilities?.updateModelContext
+        wear(data.result.hostContext?.theme)
         tell({ method: 'ui/notifications/initialized' })
         wait()
+      } else if (data.method === 'ui/notifications/host-context-changed') {
+        wear(data.params?.theme)
       } else if (data.method === 'ui/notifications/tool-input') {
         ids = data.params?.arguments?.ids ?? ids
       } else if (data.method === 'ui/notifications/tool-result') {

@@ -134,7 +134,15 @@ describe('a post in the chat of an AI app', () => {
         .locator('html')
         .evaluate((el) => [el.scrollWidth <= el.clientWidth, el.scrollHeight <= el.clientHeight]),
     ).toEqual([true, true])
+    // Light or dark as the chat is, whatever the computer is set to.
+    const back = () => frame.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor)
+    const light = await back()
     await page.emulateMedia({ colorScheme: 'dark' })
+    expect(await back()).toBe(light)
+    await page.evaluate(
+      `send({ method: 'ui/notifications/host-context-changed', params: { theme: 'dark' } })`,
+    )
+    await until(async () => (await back()) !== light)
     await shot(page, 'in-chat-phone')
     await frame.getByRole('button', { name: 'Open in Wingpost' }).click()
     await until(() => page.evaluate('opened.length'))

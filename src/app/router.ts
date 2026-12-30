@@ -50,6 +50,7 @@ import * as hook from './services/problem-hook'
 import { profile } from './services/profile'
 import { markPublished } from './services/publisher'
 import * as push from './services/push'
+import { reach } from './services/reach'
 import { cancelRemove } from './services/remove-later'
 import { cancelRepost } from './services/repost'
 import { reword, rewordInput } from './services/reword'
@@ -129,6 +130,8 @@ const appRouter = {
   }),
 
   settings: {
+    /** Not in the state: looking a name up can take a while. */
+    reach: read.handler(({ context }) => reach(context.inst)),
     saveGeneral: full
       .input(
         z.object({
