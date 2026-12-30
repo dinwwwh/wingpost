@@ -246,12 +246,15 @@ export function createFetchHandler(opts: {
         const to = baseUrl.pathname + path.replace(/^\/+/, '') + new URL(req.url).search
         return new Response(null, { status: 302, headers: { location: to } })
       }
-      const html = opts.web.indexHtml
+      const own = opts.titleOf?.(inst, path)
+      let html = opts.web.indexHtml
         .replace(
           '<head>',
           `<head><base href="${Bun.escapeHTML(baseUrl.pathname)}"><meta name="boot" content="${BOOT}">`,
         )
-        .replace(/<title>.*?<\/title>/, (own) => opts.titleOf?.(inst, path) ?? own)
+        .replace(/<title>.*?<\/title>/, (its) => own ?? its)
+      // One for others, in whatever language they read: their browser may translate it.
+      if (own) html = html.replace(' translate="no"', '').replace(/<meta name="google"[^>]*>/, '')
       const headers = {
         'content-type': 'text/html; charset=utf-8',
         // no-transform: Cloudflare's Rocket Loader rewrites the script tag, which leaves a blank page.

@@ -37,7 +37,7 @@ export function SignInLinks({ group }: { group: string }) {
       put={async (on) =>
         queryClient.setQueryData(its.queryKey, await api.groups.setLink({ id: group, on }))
       }
-      about={`${data.first ? `${data.first} ` : ''}Send this link to the person whose accounts these are. They sign in on each one themselves, and you never see their passwords. It works for a day, and opens nothing else here.${data.names.length ? ` Not connected yet: ${andList(data.names)}.` : ''}${data.needApp.length ? ` Not in it, as the app keys come first: ${andList(data.needApp)}.` : ''}`}
+      about={`${data.first ? `${data.first} ` : ''}Send this link to the person whose accounts these are. They sign in on each one themselves, and you never see their passwords. It works for a day, and opens nothing else here.${data.names.length ? ` Not connected yet: ${andList(data.names)}.` : ''}${data.needApp.length ? ` Not in it, as you have to fill in their keys or server first: ${andList(data.needApp)}.` : ''}`}
     />
   )
 }

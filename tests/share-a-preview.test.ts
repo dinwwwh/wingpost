@@ -730,6 +730,65 @@ describe('sharing what is planned for a group', () => {
     expect(errors).toEqual([])
   })
 
+  test('a client can let their browser translate the page, and still answer; your words stay as they are', async () => {
+    const c = await ready()
+    const { id } = await c.ok('groups.save', { name: 'Translated', channels: ['facebook'] })
+    const drafts = ['Fresh bread', 'New shoes'].map((text, i) => ({
+      channels: ['facebook'],
+      text,
+      action: 'draft',
+      scheduledAt: new Date(Date.now() + (i + 1) * 864e5),
+    }))
+    const saved = []
+    for (const d of drafts) saved.push(await c.ok('posts.save', d))
+    const { link } = await c.ok('groups.share', { id, on: true })
+    const html = await (await fetch(link)).text()
+    expect(html).not.toContain('notranslate')
+    expect(html).not.toMatch(/<html[^>]*translate/)
+    const guest = track(
+      await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(),
+    )
+    await guest.goto(link)
+    await see(guest.getByRole('heading', { name: 'Posts to look over' }))
+    // As Chrome does it: each text makes way for a <font> with the translated words, now and later.
+    await guest.evaluate(() => {
+      const translate = () => {
+        const all = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        const texts: Text[] = []
+        while (all.nextNode()) texts.push(all.currentNode as Text)
+        for (const t of texts) {
+          const own = t.parentElement!
+          if (!t.data.trim() || own.closest('[translate=no], font, textarea, script')) continue
+          const font = document.createElement('font')
+          font.textContent = `~${t.data}`
+          t.replaceWith(font)
+        }
+      }
+      translate()
+      new MutationObserver(translate).observe(document.body, { childList: true, subtree: true })
+    })
+    await see(guest.getByRole('heading', { name: '~Posts to look over' }))
+    const [bread, shoes] = [0, 1].map((i) => guest.getByRole('article').nth(i))
+    await see(bread, 'Fresh bread')
+    await bread.getByRole('button', { name: '~ Looks good' }).click()
+    await see(bread.getByRole('status'), '~Sent.')
+    await shoes.getByRole('button', { name: '~Ask for a change' }).click()
+    await guest.getByLabel('~What do you think?').fill('Not these')
+    await shoes.getByRole('button', { name: '~Ask for a change' }).click()
+    await see(shoes.getByRole('list'), '~Not these')
+    await gone(guest.getByLabel('~What do you think?'))
+    await shot(guest, 'plan-translated')
+    // Words that go, as the post is no draft any more, take their translation with them.
+    await see(shoes.getByRole('heading').first(), '(a draft)')
+    await c.ok('posts.scheduleAll', { ids: saved.map((p) => p.id) })
+    await bread.getByRole('button', { name: '~ Looks good' }).click()
+    await until(
+      async () => !(await shoes.getByRole('heading').first().innerText()).includes('draft'),
+    )
+    await guest.context().close()
+    expect(errors).toEqual([])
+  })
+
   test('a long group name does not make the page slide sideways on a phone', async () => {
     const c = await ready()
     const name = 'Bakery Sunrise and Sons in the old town'
