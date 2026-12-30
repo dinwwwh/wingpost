@@ -16,6 +16,7 @@ import {
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
+import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
@@ -320,10 +321,22 @@ function kindOf(r: {
 }
 const n = (c: SQLiteColumn) => sql<number>`COALESCE(${c}, 0)`
 
-/** The periods a report covers, in days. */
-export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)], {
-  error: 'Use 7, 30, 90 or 365 days.',
-})
+/** The period a report covers: the last days, or a month that is over (a client's report). */
+export const PERIOD = {
+  days: z
+    .union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)], {
+      error: 'Use 7, 30, 90 or 365 days.',
+    })
+    .optional()
+    .describe('The last 7, 30, 90 or 365 days; 30 when left out'),
+  month: z
+    .string()
+    .regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Give the month like 2026-11.')
+    .optional()
+    .describe('A month that is over, like 2026-11, in place of days'),
+}
+const monthBefore = (first: string) => `${addDays(first, -1).slice(0, 7)}-01`
+const monthAfter = (first: string) => `${addDays(first, 31).slice(0, 7)}-01`
 
 export async function report(
   inst: Instance,
@@ -331,15 +344,27 @@ export async function report(
    * `all`: also `each`, every post on every channel (to download them). `free`: reads only what
    * costs nothing (X bills each read); the rest is as last read.
    */
-  opts: { days: z.infer<typeof DAYS>; channels?: string[]; all?: boolean; free?: boolean },
+  opts: {
+    days?: number
+    month?: string
+    channels?: string[]
+    all?: boolean
+    free?: boolean
+  },
 ) {
   const zone = tz(inst)
   const now = inst.now()
   // Whole days in your time zone, today the last: the totals count what the chart shows.
-  const first = addDays(zoned(now, zone).date, 1 - opts.days)
+  const today = zoned(now, zone).date
+  const { days: length = 30, month } = opts
+  if (month && month >= today.slice(0, 7))
+    throw new UserError('Pick a month that is over. For this one, use the last 30 days.')
+  const first = month ? `${month}-01` : addDays(today, 1 - length)
+  const end = month ? monthAfter(first) : addDays(today, 1)
   const from = fromZoned(first, '00:00', zone)
+  const to = fromZoned(end, '00:00', zone)
   // The period before too, which the report compares with (its posts are old: fetched seldom).
-  const prevFrom = fromZoned(addDays(first, -opts.days), '00:00', zone)
+  const prevFrom = fromZoned(month ? monthBefore(first) : addDays(first, -length), '00:00', zone)
   // The channels this look had to read: the others' numbers are fresh, so an older failure is
   // not theirs to show now.
   const [read, followers] = await Promise.all([
@@ -347,13 +372,14 @@ export async function report(
       inst,
       and(
         gte(postTargets.publishedAt, prevFrom),
+        lt(postTargets.publishedAt, to),
         // A story is no post to compare others with.
         eq(posts.story, false),
         opts.channels ? inArray(postTargets.channelId, opts.channels) : undefined,
         opts.free ? notInArray(postTargets.channelId, channels.paidReads(inst)) : undefined,
       ),
     ),
-    fans.report(inst, first, opts),
+    fans.report(inst, first, addDays(end, -1), opts),
   ])
   const rows = inst.db
     .select({
@@ -392,6 +418,7 @@ export async function report(
         eq(posts.story, false),
         isNull(postTargets.takedown),
         gte(postTargets.publishedAt, prevFrom),
+        lt(postTargets.publishedAt, to),
         opts.channels ? inArray(postTargets.channelId, opts.channels) : undefined,
       ),
     )
@@ -422,8 +449,8 @@ export async function report(
   const current = kpi(cur)
 
   const days: { date: string; impressions: number; engagements: number }[] = []
-  for (let i = 0; i < opts.days; i++)
-    days.push({ date: addDays(first, i), impressions: 0, engagements: 0 })
+  for (let date = first; date < end; date = addDays(date, 1))
+    days.push({ date, impressions: 0, engagements: 0 })
   const dayIdx = new Map(days.map((d, i) => [d.date, i]))
   // By when posts went out. For a typical post, so the time most posts go out at does not look the best.
   const start = DOWS.indexOf(general(inst).weekStart.slice(0, 3))

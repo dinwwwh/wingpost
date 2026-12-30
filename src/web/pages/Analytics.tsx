@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { addDays } from '../../app/time'
 import { andList } from '../../core/words'
 import { Chips, useApp, useRoute } from '../ctx'
 import {
@@ -133,7 +134,7 @@ export function Analytics() {
   const { state, tz, compose, canWrite } = useApp()
   const { go } = useRoute()
   // The weekly summary opens the week it tells of.
-  const [days, setDays] = useKept<7 | 30 | 90 | 365>(
+  const [days, setDays] = useKept<7 | 30 | 'month' | 90 | 365>(
     'days',
     new URLSearchParams(location.search).get('days') === '7' ? 7 : 30,
   )
@@ -149,16 +150,18 @@ export function Analytics() {
   const group = groups.find((g) => g.id === pick)
   const only = ch ? [ch.id] : group?.channels
   const there = ch ? ' on this channel' : group ? ' on these channels' : ''
+  const thisMonth = `${today(tz).slice(0, 7)}-01`
+  const period = days === 'month' ? { month: addDays(thisMonth, -1).slice(0, 7) } : { days }
   // The last report stays on screen while another range or channel loads, so the page never blanks.
   const q = useQuery({
-    ...orpc.analytics.report.queryOptions({ input: { days, channels: only } }),
+    ...orpc.analytics.report.queryOptions({ input: { ...period, channels: only } }),
     placeholderData: keepPreviousData,
   })
   const [saving, one] = useOneAtATime()
   const save = () =>
     one(async () => {
       const { each = [], noImpressions } = await api.analytics.report({
-        days,
+        ...period,
         channels: only,
         all: true,
       })
@@ -237,7 +240,8 @@ export function Analytics() {
     const i = Math.floor(((e.clientX - left) / width) * bars.length)
     setTouched(bars[Math.max(0, Math.min(i, bars.length - 1))].date)
   }
-  const every = days === 7 ? 1 : days === 30 ? 5 : days === 90 ? 15 : 9
+  const every = days === 7 ? 1 : days === 90 ? 15 : year ? 9 : 5
+  const before = year ? 'year' : days === 'month' ? 'month' : `${days} days`
   const shown = ({ date }: Day) => {
     const d = parts(date)
     return `${d.mon} ${d.num}, ${d.year}`
@@ -248,12 +252,15 @@ export function Analytics() {
     <div className={uncounted ? 'an an-few' : 'an'}>
       <p className="print-only">
         {ch ? accountName(ch) : (group?.name ?? 'All channels')}, {shown(r.days[0])} to{' '}
-        {shown(r.days.at(-1)!)}, compared with the {year ? 'year' : `${days} days`} before
+        {shown(r.days.at(-1)!)}, compared with the {before} before
       </p>
       <div className="an-tool">
         <Seg
           value={days}
-          options={([7, 30, 90, 365] as const).map((d) => [d, d === 365 ? '1 year' : `${d} days`])}
+          options={([7, 30, 'month', 90, 365] as const).map((d) => [
+            d,
+            d === 'month' ? 'Last month' : d === 365 ? '1 year' : `${d} days`,
+          ])}
           onChange={setDays}
           label="Time range"
         />
@@ -326,10 +333,7 @@ export function Analytics() {
               <div key={x.label} className="kpi">
                 <div className="kpi-l">{x.label}</div>
                 <div className="kpi-v">{x.value}</div>
-                <div
-                  className={x.cls}
-                  title={`Compared with the previous ${year ? 'year' : `${days} days`}`}
-                >
+                <div className={x.cls} title={`Compared with the previous ${before}`}>
                   {x.delta}
                 </div>
               </div>

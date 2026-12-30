@@ -1158,14 +1158,14 @@ const ALL: Tool[] = [
     desc: 'Read how posts did. Impressions and engagement: totals against the period before, by channel, by kind of post, by label, by time of week, the top posts, and how many followers each channel has. With post_id, how that post did on each channel',
     scope: 'read',
     input: z.strictObject({
-      days: analytics.DAYS.optional().describe('7, 30, 90 or 365; 30 when left out'),
+      ...analytics.PERIOD,
       channel: z.string().optional(),
       group: groupInput,
       post_id: z.string().optional().describe('A published post, from list_posts'),
     }),
     run: async (inst, a) => {
       if (a.post_id) return analytics.ofPost(inst, a.post_id)
-      const r = await analytics.report(inst, { days: a.days ?? 30, channels: onlyOn(inst, a) })
+      const r = await analytics.report(inst, { ...a, channels: onlyOn(inst, a) })
       const { dows, blocks, cells, posts: sent, best } = r.heat
       return {
         ...r,

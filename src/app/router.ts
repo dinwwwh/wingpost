@@ -859,7 +859,7 @@ const appRouter = {
     report: read
       .input(
         z.object({
-          days: analytics.DAYS,
+          ...analytics.PERIOD,
           channels: z.array(z.string()).optional(),
           all: z.boolean().optional(),
         }),

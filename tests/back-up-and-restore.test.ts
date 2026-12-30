@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -1968,6 +1969,25 @@ test.each([
   } finally {
     await s2.stop()
   }
+})
+
+test('after a restore only your own user can read the files with your keys, and no old sign-in is in them', async () => {
+  const s = await startServer()
+  await signIn(s, 'full', 'Owner')
+  const file = join(tmp('wp-b'), 'b.tar')
+  expect((await s.cli('backup', file)).code).toBe(0)
+  await s.stop()
+  // A folder others can look into: the files have to be closed themselves.
+  chmodSync(s.dataDir, 0o755)
+  expect((await runCli(s.dataDir, 'restore', file)).code).toBe(0)
+  const backups = join(s.dataDir, 'backups')
+  const kept = readdirSync(backups).filter((f) => f.endsWith('.sqlite'))
+  expect(kept).toHaveLength(1)
+  const now = join(s.dataDir, 'wingpost.sqlite')
+  for (const f of [now, join(backups, kept[0])])
+    expect([f, statSync(f).mode & 0o077]).toEqual([f, 0])
+  using db = new Database(now)
+  expect(db.query('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 })
 })
 
 test('the power goes while a restore is put in place: the next start finishes it', async () => {

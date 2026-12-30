@@ -500,9 +500,12 @@ html:has(.cm-backdrop) {
   .an-tool .seg {
     display: flex;
     width: 100%;
+    gap: 0;
   }
   .an-tool .seg-btn {
-    flex: 1;
+    /* All five fit on the smallest phone. */
+    flex: 1 0 auto;
+    padding: 0 3px;
     justify-content: center;
   }
   .an-chs {
