@@ -341,7 +341,6 @@ function through(
       )
     if (a.status === 'parked')
       throw new SetupError(`${labelOf(a)} is parked in Zernio. Unpark it there, then test again.`)
-    ctx.saveToken(tokenFor(a.id, list))
     // What this account may post: a paid X account has longer posts.
     const can = await call(ctx, 'Zernio limits', 'GET', `/accounts/${a.id}/capabilities`).catch(
       () => null,
@@ -352,6 +351,7 @@ function through(
       throw new SetupError(
         `${labelOf(a)} ${CANNOT_POST[why] ?? `cannot be posted to through Zernio (${why})`}.`,
       )
+    ctx.saveToken(tokenFor(a.id, list))
     return {
       ...asAccount(a),
       keepLimits: !can,
@@ -884,11 +884,22 @@ function through(
         )
       // Keep the account chosen before: never post as another one unasked.
       const was = (ctx.token as Token | undefined)?.accountId
-      const ready = (x: ZAccount) => x.status === 'connected' && !x.needsReconnection
-      const a = was ? mine.find((x) => x.id === was) : (mine.find(ready) ?? mine[0])
+      if (!was) {
+        // The first one that can be posted to, else why the first cannot.
+        let why: unknown
+        for (const a of mine)
+          try {
+            return await use(ctx, a, list)
+          } catch (e) {
+            if (!(e instanceof SetupError)) throw e
+            why ??= e
+          }
+        throw why
+      }
+      const a = mine.find((x) => x.id === was)
       if (!a) {
         // Still listed under Post as, so another account can be picked there.
-        ctx.saveToken(tokenFor(was!, list))
+        ctx.saveToken(tokenFor(was, list))
         throw new SetupError(
           `The ${name} account this channel posted as is no longer in Zernio. Connect it there again and test, or pick another account under Post as.`,
         )

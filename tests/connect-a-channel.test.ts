@@ -1162,6 +1162,18 @@ describe('connecting a channel', () => {
     expect((await c.ok('channels.test', { id: fresh.id })).account.handle).toBe('@second_x')
     up.state.zAccounts[0].needsReconnection = false
     await c.ok('channels.remove', { id: fresh.id })
+    // Nor one that gave Zernio no leave to post. With no other, it says why.
+    up.state.zAccounts[0].unusable = 'notification_only'
+    const next = await c.ok('channels.add', { platform: 'zernio-x' })
+    await c.ok('channels.saveKeys', { id: next.id, keys: { apiKey: 'sk_test' } })
+    second_x.status = 'parked'
+    expect((await c.ok('channels.test', { id: next.id })).error).toStartWith(
+      '@me_x is in Zernio for notifications only.',
+    )
+    second_x.status = 'connected'
+    expect((await c.ok('channels.test', { id: next.id })).account.handle).toBe('@second_x')
+    delete up.state.zAccounts[0].unusable
+    await c.ok('channels.remove', { id: next.id })
     up.state.zAccounts.pop()
   })
 
