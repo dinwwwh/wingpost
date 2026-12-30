@@ -4097,3 +4097,19 @@ input[type='search'],
 .guest-keys .field {
   width: 100%;
 }
+/* The accounts a client is asked to connect. */
+.guest-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.guest-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.guest-next {
+  align-self: flex-start;
+}

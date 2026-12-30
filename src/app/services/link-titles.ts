@@ -7,12 +7,14 @@ import * as signInLink from './sign-in-link'
 /** What a link you send says of itself. Never what is in the post: a chat shows this to all in it. */
 function said(inst: Instance, path: string) {
   const [kind, link = ''] = path.split('/')
+  const asks = `${asker(inst)} asks to post for you.`
+  if (kind === 'c' && signInLink.isAll(link)) {
+    signInLink.aboutAll(inst, link)
+    return ['Connect your accounts', `${asks} The link works for a day.`]
+  }
   if (kind === 'c') {
     const { platformName } = signInLink.about(inst, link)
-    return [
-      `Connect your ${platformName} account`,
-      `${asker(inst)} asks to post for you. The link works once, for a day.`,
-    ]
+    return [`Connect your ${platformName} account`, `${asks} The link works once, for a day.`]
   }
   if (kind !== 'p') return null
   const plan = planOf(inst, link)

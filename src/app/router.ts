@@ -305,10 +305,13 @@ const appRouter = {
       .handler(({ input, context }) =>
         signInLink.set(context.inst, context.actor, input.id, input.on),
       ),
-    /** Open to anyone with that link, as are the next two. */
+    /** Open to anyone with that link, as are the next three. */
     invited: pub
       .input(z.object({ link: z.string().max(200) }))
       .handler(({ input, context }) => signInLink.about(context.inst, input.link)),
+    invitedAll: pub
+      .input(z.object({ link: z.string().max(200) }))
+      .handler(({ input, context }) => signInLink.aboutAll(context.inst, input.link)),
     connectInvited: pub
       .input(z.object({ link: z.string().max(200) }))
       .handler(async ({ input, context }) => ({
@@ -438,6 +441,15 @@ const appRouter = {
       .input(z.object({ id: z.string(), on: z.boolean() }))
       .handler(({ input, context }) =>
         share.sharePlan(context.inst, context.actor, input.id, input.on),
+      ),
+    /** A link with which someone else connects its accounts, on their own device. */
+    link: full
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => signInLink.getAll(context.inst, input.id)),
+    setLink: full
+      .input(z.object({ id: z.string(), on: z.boolean() }))
+      .handler(({ input, context }) =>
+        signInLink.setAll(context.inst, context.actor, input.id, input.on),
       ),
   },
 

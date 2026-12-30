@@ -274,6 +274,75 @@ describe('a client connects their own account', () => {
     expect(errors).toEqual([])
   })
 
+  test('one link for all accounts of a group: they connect one after the other', async () => {
+    await c.ok('settings.savePublicUrl', { url: s.base })
+    for (const ch of await c.ok<any[]>('channels.list'))
+      await c.ok('channels.remove', { id: ch.id })
+    for (const platform of ['x', 'bluesky', 'linkedin', 'telegram'])
+      await c.ok('channels.add', { platform })
+    await c.ok('channels.saveKeys', { id: 'x', keys: X_KEYS })
+    await c.ok('groups.save', {
+      name: 'Bakery',
+      channels: ['x', 'bluesky', 'linkedin', 'telegram'],
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Group')
+    await page.goto(s.base + 'settings/channels')
+    const row = page.locator('.drow', { hasText: 'Bakery' })
+    await row.getByRole('button', { name: 'Edit' }).click()
+    await row.getByRole('button', { name: 'Let someone else sign in' }).click()
+    // LinkedIn's app is not set up yet, and Telegram's bot is yours.
+    await see(
+      row.locator('.share-link'),
+      'Not connected yet: X and Bluesky. Not in it, as the app keys come first: LinkedIn.',
+    )
+    await shot(page, 'group-sign-in-link')
+    const link = await row.getByLabel('Link to share').inputValue()
+    expect(await (await fetch(link)).text()).toContain('content="Connect your accounts"')
+
+    const guest = track(
+      await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage(),
+    )
+    await guest.route('https://x.com/**', (r) => {
+      const state = new URL(r.request().url()).searchParams.get('state')
+      const location = `${s.base}oauth/x/callback?code=good-code&state=${state}`
+      return r.fulfill({ status: 302, headers: { location } })
+    })
+    await guest.goto(link)
+    await see(guest.getByRole('heading', { name: 'Connect your accounts' }))
+    await see(guest.getByText('North Agency asks to post for you'))
+    expect(await guest.locator('.guest-list li').allInnerTexts()).toHaveLength(2)
+    await guest.getByRole('link', { name: 'Connect X' }).click()
+    await guest.getByRole('button', { name: 'Go to X' }).click()
+    await see(guest.getByRole('heading', { name: 'Your account is connected' }))
+    await guest.getByRole('link', { name: 'Go on with the others' }).click()
+    await see(guest.locator('.guest-list li').first(), /X\s+@me_x\s+Connected/)
+    await shot(guest, 'sign-in-for-all')
+    await guest.getByRole('link', { name: 'Connect Bluesky' }).click()
+    await guest.getByLabel('Handle').fill('me.bsky.social')
+    await guest.getByLabel('App password').fill(up.state.blueskyPassword)
+    await guest.getByRole('button', { name: 'Connect' }).click()
+    await guest.getByRole('link', { name: 'Go on with the others' }).click()
+    await see(guest.getByRole('heading', { name: 'Your accounts are connected' }))
+    await guest.context().close()
+
+    // Stopped: neither the list nor the accounts in it can be opened.
+    await c.ok('channels.saveKeys', { id: 'linkedin', keys: { clientId: 'a', clientSecret: 'b' } })
+    const [{ id }] = (await c.ok('state')).groups
+    await c.ok('groups.setLink', { id, on: false })
+    const next = linkOf((await c.ok('groups.setLink', { id, on: true })).link)
+    const { accounts } = await anyone().ok('channels.invitedAll', { link: next })
+    expect(accounts).toMatchObject([{ platform: 'linkedin' }])
+    await c.ok('groups.setLink', { id, on: false })
+    expect(await anyone().err('channels.invitedAll', { link: next })).toContain('any more')
+    expect(await anyone().err('channels.invited', { link: accounts[0].link })).toContain('any more')
+    const said = (await c.ok<any[]>('audit.list', { action: 'group.link' })).map((e) => e.summary)
+    expect(said).toContain('Made a link to connect the accounts of Bakery: X and Bluesky')
+    expect(said[0]).toBe('Stopped the link to connect the accounts of Bakery')
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
   test('after a restore no link of the backup works', async () => {
     const link = linkOf((await c.ok('channels.setLink', { id: 'x', on: true })).link)
     expect((await anyone().ok('channels.invited', { link })).platform).toBe('x')
