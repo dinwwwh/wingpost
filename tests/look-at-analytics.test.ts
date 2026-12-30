@@ -309,6 +309,12 @@ describe('the Analytics screen', () => {
     )
     expect(await slots.filter({ hasText: 'did best' }).count()).toBe(1)
     await shot(page, '09h-posting-times')
+    // And where a post gets its time.
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    const when = page.locator('.when')
+    await see(when, 'Posts did best on Bluesky from 6:00 PM to 9:00 PM.')
+    await when.scrollIntoViewIfNeeded()
+    await shot(page, '09i-best-hours-in-a-post')
     await page.close()
     await s2.stop()
     void up2.stop()

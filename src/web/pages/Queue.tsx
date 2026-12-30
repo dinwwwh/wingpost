@@ -23,6 +23,7 @@ import {
   clock,
   dayInText,
   dayLabel,
+  hoursText,
   names,
   newKey,
   orpc,
@@ -363,7 +364,7 @@ export function Queue() {
             </div>
           )}
           {on.map((c) => (
-            <SlotRow key={c.id} c={c} best={best?.[c.id]?.split('–')} />
+            <SlotRow key={c.id} c={c} best={best?.[c.id]} />
           ))}
           {canFull && <OldTimes on={on} />}
           {!on.length && (
@@ -856,9 +857,7 @@ function OldTimes({ on }: { on: State['channels'] }) {
   )
 }
 
-const hour = (h: string) => clock(`${h.padStart(2, '0')}:00`.replace('24', '00'))
-
-function SlotRow({ c, best }: { c: State['channels'][number]; best?: string[] }) {
+function SlotRow({ c, best }: { c: State['channels'][number]; best?: string }) {
   const { id, platform, short, postingTimes } = c
   const name = accountName(c)
   const { state, canFull } = useApp()
@@ -952,11 +951,7 @@ function SlotRow({ c, best }: { c: State['channels'][number]; best?: string[] })
           </span>
         )}
         {canFull && <AddTime name={name} btn={addBtn} onAdd={(add) => save({ add })} />}
-        {best && (
-          <span className="muted small">
-            Its posts did best from {hour(best[0])} to {hour(best[1])}
-          </span>
-        )}
+        {best && <span className="muted small">Its posts did best {hoursText(best)}</span>}
       </div>
     </div>
   )
