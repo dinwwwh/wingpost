@@ -188,6 +188,15 @@ export const SHOWN = [
 /** What is behind such a link. `plan`: the name of the group it is for. */
 export function shared(inst: Instance, key: string) {
   const { list, on, name } = behind(inst, key)
+  return seen(inst, list, on, name)
+}
+
+function seen(
+  inst: Instance,
+  list: postList.PostDTO[],
+  on?: string[] | null,
+  name?: string | null,
+) {
   const known = channels.summaries(inst).filter((c) => !on || on.includes(c.id))
   const faces = known
     .filter((c) => list.some((p) => p.channels.includes(c.id)))
@@ -202,6 +211,14 @@ export function shared(inst: Instance, key: string) {
     pictures: Object.fromEntries(faces) as Record<string, string | null>,
     posts: list.map((p) => looks(inst, p, known)),
   }
+}
+
+/** One post as its readers will see it, for the chat it was written in. */
+export function view(inst: Instance, id: string) {
+  const shown = seen(inst, [postList.get(inst, id)])
+  if (!shown.posts[0].channels.length)
+    throw new UserError('This post has no channel yet, so there is nothing to show.')
+  return { ...shown, made: +inst.now() }
 }
 
 /** What the readers of a post will see, and when. */

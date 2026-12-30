@@ -1,0 +1,105 @@
+// A post in the chat of an AI app (see app/services/in-chat.ts). The app that holds this frame is
+// spoken to with messages (MCP Apps): https://modelcontextprotocol.io/seps/1865
+import * as React from 'react'
+
+import { SHOWN_AT } from '../../app/in-chat'
+import { BRAND } from '../../brand'
+import { accountName, url } from '../lib'
+import { Tile, Waiting } from '../ui'
+import { Looks, type Seen as Shown, timeOf } from './Shared'
+
+const tell = (message: object) => parent.postMessage({ jsonrpc: '2.0', ...message }, '*')
+
+type Seen = Shown & { /** When, in ms. */ made: number }
+type Answer = { _meta?: { [SHOWN_AT]?: Seen }; content?: { text?: string }[]; isError?: boolean }
+
+export function InChat() {
+  const [seen, setSeen] = React.useState<Seen>()
+  const [wrong, setWrong] = React.useState<string>()
+  const show = (a: Answer) => {
+    const seen = a._meta?.[SHOWN_AT]
+    if (!seen) return setWrong((a.isError && a.content?.[0]?.text) || 'There is no post to show.')
+    // A time comes as text.
+    for (const p of seen.posts) p.at &&= new Date(p.at)
+    setSeen(seen)
+  }
+  React.useEffect(() => {
+    const hear = ({ source, data }: MessageEvent) => {
+      if (source !== parent || data?.jsonrpc !== '2.0') return
+      if (data.id === 'hello' && data.result) tell({ method: 'ui/notifications/initialized' })
+      else if (data.method === 'ui/notifications/tool-result') {
+        const a: Answer = data.params
+        show(a)
+        // An old chat opened again: the links to its photos worked for a day.
+        const made = a._meta?.[SHOWN_AT]
+        if (made && Date.now() - made.made > 20 * 3600_000)
+          tell({
+            id: 'again',
+            method: 'tools/call',
+            params: { name: 'show_post', arguments: { id: made.posts[0].id } },
+          })
+      } else if (data.id === 'again' && data.result) show(data.result)
+      // It asks whether the page is there, or tells that it goes away.
+      else if (data.method && data.id !== undefined) tell({ id: data.id, result: {} })
+    }
+    addEventListener('message', hear)
+    tell({
+      id: 'hello',
+      method: 'ui/initialize',
+      params: {
+        protocolVersion: '2026-01-26',
+        appInfo: { name: BRAND.bin, version: BRAND.version },
+        appCapabilities: { availableDisplayModes: ['inline'] },
+      },
+    })
+    const page = document.getElementById('root')!
+    // The frame is as tall as what it shows.
+    const grown = new ResizeObserver(() =>
+      tell({
+        method: 'ui/notifications/size-changed',
+        params: { height: Math.ceil(page.scrollHeight) },
+      }),
+    )
+    grown.observe(page)
+    return () => {
+      removeEventListener('message', hear)
+      grown.disconnect()
+    }
+  }, [])
+  const [on, setOn] = React.useState(0)
+  const p = seen?.posts[0]
+  if (wrong) return <p className="e-lmain">{wrong}</p>
+  if (!p) return <Waiting />
+  const all = p.channels
+  return (
+    <main className="in-chat">
+      <p className="muted">{timeOf(p, seen.tz)}</p>
+      {all.length > 1 && (
+        <div className="pvtabs">
+          {all.map((c, i) => (
+            <button
+              key={c.id}
+              type="button"
+              className={i === on ? 'pvt pvt-on' : 'pvt'}
+              aria-pressed={i === on}
+              aria-label={`Preview on ${accountName(c)}`}
+              onClick={() => setOn(i)}
+            >
+              <Tile id={c.platform} short={c.short} size="sm" />
+            </button>
+          ))}
+        </div>
+      )}
+      <Looks p={{ ...p, channels: all.slice(on, on + 1) }} s={seen} />
+      <button
+        type="button"
+        className="btn"
+        onClick={() =>
+          tell({ id: 'open', method: 'ui/open-link', params: { url: url(`?post=${p.id}`) } })
+        }
+      >
+        Open in {BRAND.name}
+      </button>
+    </main>
+  )
+}

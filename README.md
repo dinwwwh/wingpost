@@ -27,7 +27,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>AI agents, on a short leash</h3>
-<p>A built-in MCP server. Each token gets only the access you pick: read, draft, write or full. With draft access it writes posts and replies and your phone tells you; you look them over, schedule and send them. Ready-made asks, such as “Plan my week”, get you started. Your own scripts can use it too: one <code>curl</code> makes a post.</p>
+<p>A built-in MCP server. Each token gets only the access you pick: read, draft, write or full. With draft access it writes posts and replies and your phone tells you; you look them over, schedule and send them. Claude and ChatGPT can show a post right in the chat, as it will look on each channel. Ready-made asks, such as “Plan my week”, get you started. Your own scripts can use it too: one <code>curl</code> makes a post.</p>
 <img src="docs/images/mcp.png" alt="MCP settings with two scoped tokens">
 </td>
 </tr>
@@ -248,7 +248,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 - **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Gotify, Apprise, Discord, Slack, Mattermost or Rocket.Chat in Settings › General. There you also pick what each tells you: only what goes wrong, replies and how your week went too, or also each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
-- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/assets/` and `/api/rpc/posts/shared` and `/api/rpc/posts/remark`, and for your calendar app, `/calendar/`.
+- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/assets/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/api/rpc/posts/shared` and `/api/rpc/posts/remark`, and for your calendar app, `/calendar/`.
 - **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
 
 ### The image

@@ -343,8 +343,8 @@ const routes: HttpRoute[] = [
 
 /** API tokens are for MCP only: every other route sees a token caller as signed out. */
 export const appRoutes: HttpRoute[] = [
-  ({ inst, path, req, actor }) =>
-    path === 'mcp' ? mcp.handleMcp(inst, req, actor, signInAt(inst)) : undefined,
+  ({ inst, path, req, actor, page }) =>
+    path === 'mcp' ? mcp.handleMcp(inst, req, actor, signInAt(inst), page) : undefined,
   signInRoute,
   ...routes.map(
     (r): HttpRoute =>

@@ -27,7 +27,7 @@ import * as rules from './post-rules'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
 import { general, queuePaused, tz } from './settings'
-import { share, sharePlan } from './share'
+import { share, sharePlan, view } from './share'
 import { timesFor } from './slots'
 import * as texts from './texts'
 import { votes } from './votes'
@@ -44,6 +44,8 @@ export type Tool = {
    */
   hints?: { destructive?: true; openWorld?: true; idempotent?: true }
   input: z.ZodObject<any>
+  /** The person sees what it answers in the chat (see in-chat.ts). */
+  view?: true
   /** `stopped` says why the call may no longer finish (the server turned off, the tool blocked). */
   run: (inst: Instance, args: any, actor: Actor, stopped: () => string | undefined) => unknown
 }
@@ -564,6 +566,14 @@ export class WithImage {
   ) {}
 }
 
+/** An answer with a post for the person to see, where their AI app can show one. */
+export class WithView {
+  constructor(
+    readonly about: object,
+    readonly view: object,
+  ) {}
+}
+
 const wordsInput = (what: string) =>
   z
     .string()
@@ -992,6 +1002,14 @@ const ALL: Tool[] = [
       const { failed } = await comment(inst, actor, a)
       return { ...slim(postList.get(inst, a.id)), ...(failed.length && { failed }) }
     },
+  },
+  {
+    id: 'show_post',
+    desc: 'Show how a post looks on each of its channels, in the chat. Call it once you have written or changed one. The person sees the post itself; where the app cannot show it, give them the link',
+    scope: 'read',
+    input: z.strictObject({ id: z.string().describe('Post id from list_posts') }),
+    view: true,
+    run: (inst, { id }) => new WithView({ id, link: inst.url(`?post=${id}`) }, view(inst, id)),
   },
   {
     id: 'share_preview',
