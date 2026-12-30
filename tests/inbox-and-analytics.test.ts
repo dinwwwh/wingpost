@@ -912,7 +912,7 @@ describe('analytics', () => {
     const { blocks, cells, posts: sent, best } = r.heat
     const at4 = (rows: number[][]) => rows.map((row) => row[blocks.indexOf('3–6')])
     expect(at4(sent).filter(Boolean)).toEqual([1])
-    expect(Math.max(...at4(cells))).toBe(r.kpis.current.engagements)
+    expect(Math.max(...at4(cells))).toBe(1)
     expect(best).toBeNull()
     expect(xReads(up)).toEqual([1, 0])
     // Looking again within 15 minutes shows the same numbers without asking X again.

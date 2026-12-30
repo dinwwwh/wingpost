@@ -199,7 +199,7 @@ describe('the Analytics screen', () => {
     await page.close()
   })
 
-  test('a time of week with one engagement is read out as "1 engagement"', async () => {
+  test('a time of the week is read out with how its posts did', async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
     await login(page, s, 'full', 'Reader')
     await page.goto(new URL('analytics', s.base).toString())
@@ -208,8 +208,8 @@ describe('the Analytics screen', () => {
       (t) => !t.endsWith(': no posts'),
     )
     expect(busy).toHaveLength(1)
-    expect(busy[0]).toMatch(/^\w{3} \d+–\d+h: typically 1 engagement \(1 post\)$/)
-    expect(await page.locator('.hmap .hm[title*=": typically 1 engagement ("]').count()).toBe(1)
+    expect(busy[0]).toMatch(/^\w{3} \d+–\d+h: typically 1\.0× the usual \(1 post\)$/)
+    expect(await page.locator('.hmap .hm[title*=": typically 1.0× the usual ("]').count()).toBe(1)
     await page.close()
   })
 
@@ -243,7 +243,7 @@ describe('the Analytics screen', () => {
     await connectAll(c2)
     const db = serverDb(s2)
     // Ten posts at 10 AM with 4 likes each, three at 7 PM with 9.
-    const put = (id: string, day: number, hour: number, likes: number) => {
+    const put = (id: string, day: number, hour: number, likes: number, on = 'bluesky') => {
       const at = new Date()
       at.setUTCDate(at.getUTCDate() - day)
       at.setUTCHours(hour, 0, 0, 0)
@@ -253,13 +253,15 @@ describe('the Analytics screen', () => {
         [id, id, t, t, t],
       )
       db.run(
-        "INSERT INTO post_targets (post_id, channel_id, status, published_at, remote_id) VALUES (?, 'bluesky', 'published', ?, ?)",
-        [id, t, id],
+        "INSERT INTO post_targets (post_id, channel_id, status, published_at, remote_id) VALUES (?, ?, 'published', ?, ?)",
+        [id, on, t, id],
       )
-      db.run(
-        "INSERT INTO metrics (post_id, channel_id, likes, fetched_at) VALUES (?, 'bluesky', ?, ?)",
-        [id, likes, Date.now()],
-      )
+      db.run('INSERT INTO metrics (post_id, channel_id, likes, fetched_at) VALUES (?, ?, ?, ?)', [
+        id,
+        on,
+        likes,
+        Date.now(),
+      ])
     }
     for (let i = 1; i <= 10; i++) put(`morning${i}`, i, 10, 4)
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -267,17 +269,27 @@ describe('the Analytics screen', () => {
     await page.goto(new URL('analytics', s2.base).toString())
     const best = page.locator('.an-sec', { hasText: 'When your posts do best' })
     // All at one time of day: nothing to compare it with.
-    await see(best, 'Not enough posts yet')
+    await see(best, 'No best hours yet')
+    // Nor are the same numbers at another time.
+    for (let i = 1; i <= 3; i++) put(`noon${i}`, i, 13, 4)
+    await page.reload()
+    await see(best.locator('.hm'), '12–15h: typically 1.0× the usual (1 post)')
+    await see(best, 'No best hours yet')
     for (let i = 1; i <= 3; i++) put(`evening${i}`, i, 19, 9)
     await page.reload()
     await see(best, 'Best: 18–21h')
-    await see(best.locator('.hm'), '18–21h: typically 9 engagements (1 post)')
+    await see(best.locator('.hm'), '18–21h: typically 1.8× the usual (1 post)')
+    // An account with more followers, posting in the morning, does not make mornings the best.
+    for (let i = 1; i <= 4; i++) put(`large${i}`, i, 10, 90, 'x')
+    await page.reload()
+    await see(page.locator('.kpis'), '439')
+    await see(best, 'Best: 18–21h')
     await best.scrollIntoViewIfNeeded()
     await shot(page, '09e-best-hours')
     // An old post that did well is found again in the year.
     put('classic', 200, 10, 99)
     const top = page.locator('.tops .trow').nth(1)
-    expect(await top.innerText()).toContain('evening')
+    expect(await top.innerText()).toContain('large')
     await page.getByRole('button', { name: '1 year' }).click()
     await see(top, 'classic')
     // One hit in the morning does not make mornings the best.
