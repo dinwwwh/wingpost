@@ -181,6 +181,8 @@ const METHODS = [
   'prompts/list',
   'prompts/get',
   'resources/list',
+  // There are none, but some apps (Codex) ask any server that has resources.
+  'resources/templates/list',
   'resources/read',
   // Dropped in 2026-07-28 too, but Claude goes on asking, and takes a server without it for down.
   'ping',
@@ -189,6 +191,14 @@ const MODERN_METHODS = ['server/discover', ...METHODS]
 const LEGACY_METHODS = ['initialize', ...METHODS]
 /** How long a client may keep the tool list: a tool switched off drops out within a minute (and is refused at once). */
 const LIST_TTL = 60_000
+
+/** Who this is, for the app's list of what it is connected to. */
+const about = (inst: Instance) => ({
+  name: BRAND.bin,
+  title: BRAND.name,
+  version: BRAND.version,
+  icons: [{ src: inst.url('icon-192.png'), mimeType: 'image/png', sizes: ['192x192'] }],
+})
 
 const instructions = (inst: Instance, actor: Actor) =>
   `${BRAND.name} schedules social posts. Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}${notesFor(inst) && `\n\nWhat the person wants you to keep to when you write:\n${notesFor(inst)}`}`
@@ -410,7 +420,7 @@ async function handleOne(
           ...result,
           _meta: {
             ...result._meta,
-            [`${META}serverInfo`]: { name: BRAND.bin, version: BRAND.version },
+            [`${META}serverInfo`]: about(inst),
           },
         }
       : result,
@@ -433,7 +443,7 @@ async function handleOne(
           resources: { listChanged: false },
           extensions: inChat.EXTENSIONS,
         },
-        serverInfo: { name: BRAND.bin, version: BRAND.version },
+        serverInfo: about(inst),
         instructions: instructions(inst, actor),
       })
     case 'ping':
@@ -524,6 +534,8 @@ async function handleOne(
         resources: [inChat.listed(app)],
         ...cache,
       })
+    case 'resources/templates/list':
+      return reply({ resourceTemplates: [], ...cache })
     case 'resources/read':
       return inChat.isPage(m.params?.uri)
         ? reply({ contents: [inChat.page(inst, app, m.params.uri)], ...cache })
