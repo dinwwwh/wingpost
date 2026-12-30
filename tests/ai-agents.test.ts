@@ -21,6 +21,7 @@ import {
   uploadMp4,
   uploadPng,
   waitForPost,
+  X_KEYS,
 } from './harness'
 import { startUpstream } from './upstream'
 
@@ -281,6 +282,7 @@ describe('AI agents over MCP', () => {
       (await m('tools/list')).body.result.tools.map((t: any) => t.name)
     expect(await names(readT)).toEqual([
       'list_channels',
+      'how_to_connect',
       'list_groups',
       'list_saved_texts',
       'list_posts',
@@ -294,7 +296,7 @@ describe('AI agents over MCP', () => {
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
     // All but find_music and mark_posted: no channel here takes a song or is a reminder.
-    expect(await names(fullT)).toHaveLength(25)
+    expect(await names(fullT)).toHaveLength(26)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)
@@ -1944,13 +1946,14 @@ describe('what an agent client is told about its messages', () => {
     const writer = await agent('draft', 'Writes from the asks')
     const titles = async (m: Agent) =>
       (await m('prompts/list')).body.result.prompts.map((p: any) => p.title)
-    expect(await titles(reader)).toEqual(['What worked?'])
+    expect(await titles(reader)).toEqual(['What worked?', 'Connect an account'])
     expect(await titles(writer)).toEqual([
       'Plan my week',
       'Turn this into a post',
       'Answer my inbox',
       'What worked?',
       'Describe my photos',
+      'Connect an account',
     ])
     const get = async (m: Agent, name: string, args?: object) => {
       const { result, error } = (await m('prompts/get', { name, arguments: args })).body
@@ -1969,6 +1972,36 @@ describe('what an agent client is told about its messages', () => {
       expect(named).not.toBeEmpty()
       expect(tools).toEqual(expect.arrayContaining(named))
     }
+  })
+
+  test('an assistant can take you through connecting an account, with the values to copy', async () => {
+    const m = await agent('read', 'Helps to connect')
+    const how = async (platform?: string) =>
+      (await call(m, 'how_to_connect', { platform })).structuredContent
+    const { at, platforms } = await how()
+    expect(at).toBe(`${s.base}settings/channels`)
+    const named = (id: string) => platforms.find((p: any) => p.platform === id)
+    expect(named('instagram-fb')).toMatchObject({ needs: 'a developer app of their own' })
+    expect(named('bluesky').needs).toBeUndefined()
+    const sky = await how('bluesky')
+    expect(sky.fields.slice(0, 2)).toEqual(['Handle', 'App password'])
+    expect(sky.steps[0].link).toBe('https://bsky.app/settings/app-passwords')
+    // This server is not on https, which X does not mind and Instagram does.
+    const copied = (g: any) => g.steps.find((x: any) => x.copy?.label.includes('Redirect'))?.copy
+    expect((await how('x')).without_https).toBeUndefined()
+    const insta = await how('instagram-fb')
+    expect(insta.without_https).toContain('its address is then pasted in Settings › Channels')
+    expect(insta.fields.at(-1)).toBe('Configuration ID (if your app has one)')
+    await c.ok('settings.savePublicUrl', { url: 'https://wing.example' })
+    const open = await how('instagram-fb')
+    expect(open.without_https).toBeUndefined()
+    expect(copied(open).value).toBe('https://wing.example/oauth/instagram-fb/callback')
+    // The keys someone saved are not in it.
+    const said = JSON.stringify(await how('x'))
+    for (const key of Object.values(X_KEYS)) expect(said).not.toContain(key)
+    await c.ok('settings.savePublicUrl', { url: s.base })
+    const wrong = await call(m, 'how_to_connect', { platform: 'tiktok' })
+    expect(wrong.content[0].text).toStartWith('Unknown platform.')
   })
 
   test('the recent activity in Settings › MCP never shows half an emoji', async () => {
