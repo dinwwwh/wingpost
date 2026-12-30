@@ -305,7 +305,41 @@ describe('a client with a group of channels', () => {
     await box.getByRole('button', { name: 'All', exact: true }).click()
     await see(box.getByRole('button', { name: 'All', exact: true, pressed: true }))
     await gone(note)
-    for (const g of [bakery, florist, all]) await c.ok('groups.remove', { id: g.id })
+    // The next one starts where the last one went, not with the channels of both clients.
+    await c.ok('groups.remove', { id: all.id })
+    await box.getByRole('button', { name: 'Bakery' }).click()
+    await box.getByRole('textbox').first().fill('Fresh bread')
+    await box.getByRole('button', { name: 'Save draft' }).click()
+    await gone(box)
+    const starts = async (count: string) => {
+      await page.reload()
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      await see(box, count)
+    }
+    await starts('2 of 3 selected')
+    await see(box.getByRole('button', { name: 'Bakery', pressed: true }))
+    // On a phone, with many clients before it, it is in view.
+    const others = await Promise.all(
+      ['Aa', 'Ab', 'Ac', 'Ad', 'Ae'].map((n) =>
+        c.ok('groups.save', { name: `${n} and sons`, channels: ['x'] }),
+      ),
+    )
+    await page.setViewportSize({ width: 390, height: 844 })
+    await starts('2 of 3 selected')
+    const seen = (el: Element) => {
+      const row = el.parentElement!.getBoundingClientRect()
+      const own = el.getBoundingClientRect()
+      return own.left >= row.left && own.right <= row.right
+    }
+    expect(await box.getByRole('button', { name: 'Bakery', pressed: true }).evaluate(seen)).toBe(
+      true,
+    )
+    await page.setViewportSize({ width: 1280, height: 900 })
+    for (const g of others) await c.ok('groups.remove', { id: g.id })
+    await c.ok('groups.remove', { id: florist.id })
+    // Nobody else's among them now: with every channel.
+    await starts('3 of 3 selected')
+    await c.ok('groups.remove', { id: bakery.id })
     await page.close()
   })
 })

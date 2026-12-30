@@ -442,6 +442,15 @@ export function channelsFor(s: State, show: string): string[] | null {
 export const labelFor = (s: State, show: string) =>
   show.startsWith('l:') && s.labels.includes(show.slice(2)) ? show.slice(2) : null
 
+/** Two groups that these channels are in, when they have none in common: two clients, say. */
+export function twoGroups(all: State['groups'], ids: string[]) {
+  const grouped = ids
+    .map((id) => all.filter((g) => g.channels.includes(id)))
+    .filter((gs) => gs.length)
+  const other = grouped.find((gs) => !gs.some((g) => grouped[0].includes(g)))
+  return other && [grouped[0][0], other[0]]
+}
+
 /** Picks the channels of a post among `from`: groups in one click, then a tile each. */
 export function PickChannels({
   from,
@@ -457,15 +466,17 @@ export function PickChannels({
   const { state } = useApp()
   // Two accounts on one platform look alike: those show the account's picture, with the platform's.
   const shared = (platform: string) => from.filter((c) => c.platform === platform).length > 1
-  // One of them in no group with the first: another client's, say.
-  const grouped = sel
-    .map((id) => state.groups.filter((g) => g.channels.includes(id)))
-    .filter((gs) => gs.length)
-  const other = grouped.find((gs) => !gs.some((g) => grouped[0].includes(g)))
+  const two = twoGroups(state.groups, sel)
+  // On a phone the groups are one line: the one it starts with is not left out of view.
+  const row = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    const on = row.current?.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (on) row.current!.scrollLeft = on.offsetLeft - row.current!.offsetLeft
+  }, [])
   return (
     <>
       {!disabled && state.groups.length > 0 && (
-        <div className="grp-row" role="group" aria-label="Groups">
+        <div ref={row} className="grp-row" role="group" aria-label="Groups">
           {state.groups.map((g) => {
             const ids = from.filter((c) => canPost(c) && g.channels.includes(c.id)).map((c) => c.id)
             // A group none of whose channels can post is never chosen, even with nothing picked.
@@ -523,10 +534,8 @@ export function PickChannels({
           )
         })}
       </div>
-      {!disabled && other && (
-        <p className="chps-groups muted small">
-          Goes to different groups: {names([grouped[0][0], other[0]])}.
-        </p>
+      {!disabled && two && (
+        <p className="chps-groups muted small">Goes to different groups: {names(two)}.</p>
       )}
     </>
   )
