@@ -156,6 +156,7 @@ export function Mcp() {
       label: 'Other',
       where: 'Any client that supports remote MCP servers',
       code: `URL        ${s.url}\nTransport  Streamable HTTP\nHeader     Authorization: Bearer ${tok}`,
+      note: 'Gemini (Settings › Connected Apps) and Grok (grok.com/connectors) take only the URL, and then ask you to sign in. Their servers call yours, so it must be https and open to the internet.',
     },
   ]
   const cl = CLIENTS.find((c) => c.id === client)!
@@ -389,12 +390,11 @@ export function Mcp() {
         <div className="card-b">
           <form
             className="saved-new"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault()
-              void act(api.mcp.setNotes({ notes: words }), () => {
-                setNotes(null)
-                return 'Saved'
-              })
+              if (await act(api.mcp.setNotes({ notes: words }), 'Saved'))
+                // What was typed while it was on its way stays, to save next.
+                setNotes((now) => (now === notes ? null : now))
             }}
           >
             <textarea

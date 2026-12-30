@@ -81,7 +81,18 @@ function refusal(t: Tool, actor: Actor, off: Set<string>): [note: string, msg: s
 }
 
 // Built once, as they never change.
-const SCHEMAS = new Map(TOOLS.map((t) => [t.id, z.toJSONSchema(t.input, { io: 'input' })]))
+const SCHEMAS = new Map(
+  TOOLS.map((t) => [
+    t.id,
+    z.toJSONSchema(t.input, {
+      io: 'input',
+      // It says only that a name is a text, and Gemini knows few such words.
+      override: ({ jsonSchema }) => {
+        delete jsonSchema.propertyNames
+      },
+    }),
+  ]),
+)
 const takesPost = (t: Tool) => 'thread' in t.input.shape
 
 /**
