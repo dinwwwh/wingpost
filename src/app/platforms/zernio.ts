@@ -217,15 +217,15 @@ const tokenOf = (ctx: PlatformCtx): Token => {
   return t
 }
 
+type ToUpload = Pick<MediaFile, 'name' | 'mime' | 'size' | 'file'>
+/** Uploads a file of a post under a name of its own there, and gives its address. */
+type Put = (file: ToUpload, as: string) => Promise<string>
+
 /**
  * Puts a file in Zernio's storage and returns its link. Zernio takes a file sent with the request
  * only up to 4.48 MB, so every file goes the same way: a reserved upload, the file, then done.
  */
-async function upload(
-  ctx: PlatformCtx,
-  m: Pick<MediaFile, 'name' | 'mime' | 'size' | 'file'>,
-  key: string,
-): Promise<string> {
+async function upload(ctx: PlatformCtx, m: ToUpload, key: string): Promise<string> {
   const send = async (key: string) => {
     const up = await call(ctx, 'Zernio upload', 'POST', '/media/uploads', {
       key,
@@ -436,15 +436,12 @@ function through(
   const takes = ({ subtitles: x }: MediaFile) =>
     native.subtitles && (native.subtitles === 'any' || x?.lang === 'en') ? x : undefined
   /** The subtitles of a video, sent to Zernio like a file. */
-  async function subtitlesOf(ctx: PlatformCtx, m: MediaFile, key: string) {
+  async function subtitlesOf(m: MediaFile, put: Put) {
     const x = takes(m)
     if (!x) return {}
     const file = new Blob([x.srt])
     const srt = { name: 'subtitles.srt', mime: 'application/x-subrip', size: file.size, file }
-    const url = await upload(ctx, srt, key).catch((e) => {
-      throw sentNothing(e)
-    })
-    return { subtitles: [{ url, language: x.lang }] }
+    return { subtitles: [{ url: await put(srt, `${m.id}|subtitles`), language: x.lang }] }
   }
 
   /** The Zernio post made with `key`, if any. A search stops after 5,000 posts: the newest first. */
@@ -480,6 +477,154 @@ function through(
         throw new ApiError(`Zernio is still posting to ${name}. Wingpost will look again.`, 503)
       await pollWait(ctx, n)
       post = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${post.id}`)
+    }
+  }
+
+  /** The post as Zernio takes it. Its files go there first: nothing is posted until it is sent. */
+  async function bodyOf(
+    ctx: PlatformCtx,
+    parts: PublishPart[],
+    key: string,
+    media: Platform['media'],
+  ) {
+    const t = tokenOf(ctx)
+    const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
+    const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
+    const ai = parts.some((p) => p.ai)
+    const sensitive = parts.find((p) => p.sensitive)?.sensitive
+    const put: Put = (file, as) =>
+      upload(ctx, file, `${key}|${as}`).catch((e) => {
+        throw sentNothing(e)
+      })
+    const coverOf = async (m: MediaFile) => {
+      const photo = await m.still(1920)
+      const as = { name: 'cover.jpg', mime: 'image/jpeg' }
+      return photo && (await put({ ...as, size: photo.size, file: photo }, 'cover'))
+    }
+    const itemsFor = (part: PublishPart) =>
+      uploadEach(pickMedia(part.media, media), async (m) => {
+        const url = await put(m, m.id)
+        const alone = part.media.length === 1
+        const film = alone && !story && m.kind === 'video'
+        const cover = film && (net === 'facebook' || net === 'linkedin') && (await coverOf(m))
+        return {
+          // Facebook plays a GIF only as a video.
+          type: alone && net === 'facebook' && kindOf(m) === 'gif' ? 'video' : kindOf(m),
+          url,
+          ...(cover && { thumbnail: cover }),
+          ...(m.alt && { altText: m.alt }),
+          ...(await subtitlesOf(m, put)),
+        }
+      })
+    const pages = async () => {
+      const file = await carouselOf(pickMedia(parts[0].media, media))
+      const pdf = { name: 'photos.pdf', mime: file.type, size: file.size, file }
+      return [{ type: 'document', url: await put(pdf, 'carousel') }]
+    }
+    const [mediaItems, ...rest] = carousel
+      ? [await pages()]
+      : await Promise.all(parts.map(itemsFor))
+    // A post of yours is quoted by its id. On X its link comes off the end of the text, as a
+    // post with a link costs 13 times as much there.
+    const said = parts[0].text.trimEnd()
+    const bare = said.slice(0, -(firstLink(said)?.length ?? 0)).trimEnd()
+    const quotable = quotes && !mediaItems.length && !poll && !story
+    const onX = net === 'twitter' && quotable && bare && said.endsWith(firstLink(said)!)
+    const text = onX ? bare : parts[0].text
+    // The cover of a reel, by its moment or as a photo.
+    const film = net === 'instagram' && mediaItems.length === 1 ? parts[0].media[0] : undefined
+    const thumbnailUrl = film?.coverPhoto && (await coverOf(film))
+    // Zernio does not say when a comment it sends itself fails, so what goes under the post (a
+    // thread, the first comment) is sent once it is out. An old plan without the Inbox cannot:
+    // there all of it goes along as one comment.
+    const alongside =
+      parts[1] &&
+      !thread &&
+      (await call(ctx, 'Zernio comments', 'GET', '/comments/posts', {
+        query: { accountId: t.accountId, limit: '1' },
+      }).then(
+        () => false,
+        (e) => e instanceof ApiError && e.status === 403,
+      ))
+    const label = net === 'twitter' ? 'madeWithAi' : 'isAiGenerated'
+    const kind = story
+      ? { contentType: 'story' }
+      : thread
+        ? parts.length > 1 && {
+            threadItems: [mediaItems, ...rest].map((mediaItems, i) => ({
+              content: i ? parts[i].text : text,
+              ...(mediaItems.length && { mediaItems }),
+            })),
+          }
+        : {
+            ...(alongside && {
+              firstComment: parts
+                .slice(1)
+                .map((x) => x.text)
+                .join('\n\n'),
+            }),
+            ...(film?.cover != null && { thumbOffset: Math.round(film.cover * 1000) }),
+            ...(thumbnailUrl && { thumbnailUrl }),
+          }
+    const options = {
+      ...kind,
+      ...(onX && { quoteTweetId: quotes }),
+      ...(quotable && net === 'linkedin' && { reshareUrl: quotes }),
+      ...(carousel && { documentTitle: carouselTitle(text) }),
+      ...(noCard && { disableLinkPreview: true }),
+      ...(ai && { [label]: true }),
+      ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
+      ...(brands.length && { brandedContentSponsors: brands }),
+      ...(sensitive && {
+        sensitiveMedia: {
+          [sensitive === 'graphic' ? 'graphicViolence' : 'adultContent']: true,
+        },
+      }),
+      ...(topic && { topicTag: topic }),
+      ...(background && { textFormatPresetId: BACKGROUNDS[background].id }),
+      ...(collaborators.length && { collaborators }),
+      // It leaves the places out itself where a video takes none.
+      ...(tags.length && { userTags: tagSpots(tags) }),
+      ...(reelsOnly && { shareToFeed: false }),
+      ...(trial && { trialParams: { graduationStrategy: 'SS_PERFORMANCE' } }),
+      ...(replyFrom &&
+        (net === 'instagram'
+          ? { commentsEnabled: false }
+          : { replySettings: replyFrom === 'following' ? 'following' : 'mentionedUsers' })),
+      ...(music && {
+        audioConfiguration: {
+          audioId: music.id,
+          // With a video without sound only 0 works.
+          videoVolume: music.only || (await film?.silent()) ? 0 : 100,
+        },
+      }),
+      ...(poll && {
+        poll:
+          net === 'linkedin'
+            ? {
+                question: poll.question,
+                options: poll.options,
+                duration: { 1: 'ONE_DAY', 3: 'THREE_DAYS', 7: 'SEVEN_DAYS' }[poll.days],
+              }
+            : {
+                options: poll.options,
+                // Instagram decides itself when it ends.
+                ...(net === 'twitter' && { durationMinutes: poll.days * 1440 }),
+              },
+      }),
+    }
+    return {
+      content: poll && net === 'linkedin' ? poll.rest : text,
+      ...(mediaItems.length && { mediaItems }),
+      platforms: [
+        {
+          platform: net,
+          accountId: t.accountId,
+          ...(Object.keys(options).length > 0 && { platformOptions: options }),
+        },
+      ],
+      publishNow: true,
+      externalId: key,
     }
   }
 
@@ -765,164 +910,17 @@ function through(
         return out[0]
       }
       const t = tokenOf(ctx)
-      const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
-      const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
-      const ai = parts.some((p) => p.ai)
-      const sensitive = parts.find((p) => p.sensitive)?.sensitive
       const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
         ? await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${progress.done[0]}`)
         : await byKey(ctx, key)
       if (!post) {
-        const coverOf = async (m: MediaFile) => {
-          const photo = await m.still(1920)
-          return (
-            photo &&
-            (await upload(
-              ctx,
-              { ...m, name: 'cover.jpg', mime: 'image/jpeg', size: photo.size, file: photo },
-              `${key}|cover`,
-            ).catch((e) => {
-              throw sentNothing(e)
-            }))
-          )
-        }
-        // Files go to Zernio first: nothing is posted until the post itself is sent.
-        const itemsFor = (part: PublishPart) =>
-          uploadEach(pickMedia(part.media, this.media), async (m) => {
-            const url = await upload(ctx, m, `${key}|${m.id}`).catch((e) => {
-              throw sentNothing(e)
-            })
-            const alone = part.media.length === 1
-            const film = alone && !story && m.kind === 'video'
-            const cover = film && (net === 'facebook' || net === 'linkedin') && (await coverOf(m))
-            return {
-              // Facebook plays a GIF only as a video.
-              type: alone && net === 'facebook' && kindOf(m) === 'gif' ? 'video' : kindOf(m),
-              url,
-              ...(cover && { thumbnail: cover }),
-              ...(m.alt && { altText: m.alt }),
-              ...(await subtitlesOf(ctx, m, `${key}|${m.id}|subtitles`)),
-            }
-          })
-        const pages = async () => {
-          const file = await carouselOf(pickMedia(parts[0].media, this.media))
-          const pdf = { name: 'photos.pdf', mime: file.type, size: file.size, file }
-          const url = await upload(ctx, pdf, `${key}|carousel`).catch((e) => {
-            throw sentNothing(e)
-          })
-          return [{ type: 'document', url }]
-        }
-        const [mediaItems, ...rest] = carousel
-          ? [await pages()]
-          : await Promise.all(parts.map(itemsFor))
-        // A post of yours is quoted by its id. On X its link comes off the end of the text, as a
-        // post with a link costs 13 times as much there.
-        const said = parts[0].text.trimEnd()
-        const bare = said.slice(0, -(firstLink(said)?.length ?? 0)).trimEnd()
-        const quotable = quotes && !mediaItems.length && !poll && !story
-        const onX = net === 'twitter' && quotable && bare && said.endsWith(firstLink(said)!)
-        const text = onX ? bare : parts[0].text
-        // The cover of a reel, by its moment or as a photo.
-        const film = net === 'instagram' && mediaItems.length === 1 ? parts[0].media[0] : undefined
-        const thumbnailUrl = film?.coverPhoto && (await coverOf(film))
-        // Zernio does not say when a comment it sends itself fails, so what goes under the post (a
-        // thread, the first comment) is sent once it is out. An old plan without the Inbox cannot:
-        // there all of it goes along as one comment.
-        const alongside =
-          parts[1] &&
-          !thread &&
-          (await call(ctx, 'Zernio comments', 'GET', '/comments/posts', {
-            query: { accountId: t.accountId, limit: '1' },
-          }).then(
-            () => false,
-            (e) => e instanceof ApiError && e.status === 403,
-          ))
-        const label = net === 'twitter' ? 'madeWithAi' : 'isAiGenerated'
-        const kind = story
-          ? { contentType: 'story' }
-          : thread
-            ? parts.length > 1 && {
-                threadItems: [mediaItems, ...rest].map((mediaItems, i) => ({
-                  content: i ? parts[i].text : text,
-                  ...(mediaItems.length && { mediaItems }),
-                })),
-              }
-            : {
-                ...(alongside && {
-                  firstComment: parts
-                    .slice(1)
-                    .map((x) => x.text)
-                    .join('\n\n'),
-                }),
-                ...(film?.cover != null && { thumbOffset: Math.round(film.cover * 1000) }),
-                ...(thumbnailUrl && { thumbnailUrl }),
-              }
-        const options = {
-          ...kind,
-          ...(onX && { quoteTweetId: quotes }),
-          ...(quotable && net === 'linkedin' && { reshareUrl: quotes }),
-          ...(carousel && { documentTitle: carouselTitle(text) }),
-          ...(noCard && { disableLinkPreview: true }),
-          ...(ai && { [label]: true }),
-          ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
-          ...(brands.length && { brandedContentSponsors: brands }),
-          ...(sensitive && {
-            sensitiveMedia: {
-              [sensitive === 'graphic' ? 'graphicViolence' : 'adultContent']: true,
-            },
-          }),
-          ...(topic && { topicTag: topic }),
-          ...(background && { textFormatPresetId: BACKGROUNDS[background].id }),
-          ...(collaborators.length && { collaborators }),
-          // It leaves the places out itself where a video takes none.
-          ...(tags.length && { userTags: tagSpots(tags) }),
-          ...(reelsOnly && { shareToFeed: false }),
-          ...(trial && { trialParams: { graduationStrategy: 'SS_PERFORMANCE' } }),
-          ...(replyFrom &&
-            (net === 'instagram'
-              ? { commentsEnabled: false }
-              : { replySettings: replyFrom === 'following' ? 'following' : 'mentionedUsers' })),
-          ...(music && {
-            audioConfiguration: {
-              audioId: music.id,
-              // With a video without sound only 0 works.
-              videoVolume: music.only || (await film?.silent()) ? 0 : 100,
-            },
-          }),
-          ...(poll && {
-            poll:
-              net === 'linkedin'
-                ? {
-                    question: poll.question,
-                    options: poll.options,
-                    duration: { 1: 'ONE_DAY', 3: 'THREE_DAYS', 7: 'SEVEN_DAYS' }[poll.days],
-                  }
-                : {
-                    options: poll.options,
-                    // Instagram decides itself when it ends.
-                    ...(net === 'twitter' && { durationMinutes: poll.days * 1440 }),
-                  },
-          }),
-        }
+        const body = await bodyOf(ctx, parts, key, this.media)
         progress.sending(0)
-        post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', {
-          key,
-          body: {
-            content: poll && net === 'linkedin' ? poll.rest : text,
-            ...(mediaItems.length && { mediaItems }),
-            platforms: [
-              {
-                platform: net,
-                accountId: t.accountId,
-                ...(Object.keys(options).length > 0 && { platformOptions: options }),
-              },
-            ],
-            publishNow: true,
-            externalId: key,
-          },
-        }).catch((e) => waitADay(ctx, e))) as ZPost
+        post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', { key, body }).catch((e) =>
+          waitADay(ctx, e),
+        )) as ZPost
       } else if (leg(post)?.status === 'failed') {
         // Tried before and failed: Zernio tries the same post again.
         const l = leg(post)!
@@ -938,7 +936,6 @@ function through(
       })
       if (l.status !== 'published') throw failed(l, parts)
       // Zernio's post id, to take it down; the network's own id, to match replies and numbers.
-      // The thread and the comment went with it, so analytics does not count them as replies.
       const left = l.platformOptions?.droppedCollaborators?.map(
         (x) => `@${x.username} (${x.reason.replace(/\.$/, '')})`,
       )
@@ -950,6 +947,7 @@ function through(
       if (!progress.done[0]) progress.created(0, post.id, notes.join(' ') || undefined)
       for (const i of parts.keys()) {
         if (progress.done[i]) continue
+        // What went with it is a part of it: analytics does not count that as a reply.
         if (thread || l.platformOptions?.firstComment) {
           progress.created(i, `${post.id}#${i}`)
           continue
