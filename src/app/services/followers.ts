@@ -9,13 +9,14 @@ import * as channels from './channels'
 import { tz } from './settings'
 
 /**
- * The followers of each channel that tells, and how many came or went since `first` (a date). Read
- * once a day at most: when someone looks, else in the background (`free`: not where a read costs
+ * The followers of each channel that tells, and how many came or went from `first` to `end` (dates).
+ * Read once a day at most: when someone looks, else in the background (`free`: not where a read costs
  * money, as on X).
  */
 export async function report(
   inst: Instance,
   first: string,
+  end: string,
   { channels: only, free }: { channels?: string[]; free?: boolean },
 ) {
   const paid = free ? channels.paidReads(inst) : []
@@ -45,7 +46,7 @@ export async function report(
             .run()
       }
       const days = kept()
-      const last = days.at(-1)
+      const last = days.findLast((x) => x.day <= end)
       if (!last) return []
       const from = days.findLast((x) => x.day <= first) ?? days[0]
       return {
@@ -59,7 +60,9 @@ export async function report(
         change: from.day === last.day ? null : last.count - from.count,
         since: from.day,
         /** Each count from that day on, to draw. */
-        days: days.slice(days.indexOf(from)).map((x) => ({ day: x.day, count: x.count })),
+        days: days
+          .slice(days.indexOf(from), days.indexOf(last) + 1)
+          .map((x) => ({ day: x.day, count: x.count })),
       }
     }),
   )
@@ -68,5 +71,6 @@ export async function report(
 
 /** Counts them for today, so the days nobody looked are there too. */
 export async function countDaily(inst: Instance) {
-  await report(inst, zoned(inst.now(), tz(inst)).date, { free: true })
+  const day = zoned(inst.now(), tz(inst)).date
+  await report(inst, day, day, { free: true })
 }

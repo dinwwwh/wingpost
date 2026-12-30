@@ -22,6 +22,7 @@ import {
   connectAll,
   connectMastodon,
   connectTelegram,
+  mcpClient,
   type Server,
   serverDb,
   signIn,
@@ -288,6 +289,102 @@ describe('the Analytics screen', () => {
     await best.getByRole('button', { name: 'Posting times' }).click()
     await see(page.getByRole('region', { name: 'Posting times' }), 'Default time')
     await page.close()
+    await s2.stop()
+    void up2.stop()
+  })
+
+  test('a whole month can be looked at and printed, for the report a client gets each month', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2, 'full', 'API')
+    await c2.ok('settings.finishSetup')
+    await connectAll(c2)
+    const { token } = await c2.ok('tokens.create', { name: 'Agent', scope: 'read' })
+    const db = serverDb(s2)
+    const now = new Date()
+    /** So many months back, on that day; day 0 is the last of the month before. */
+    const day = (months: number, date: number, time = '00:00') =>
+      new Date(
+        +new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, date)) +
+          +new Date(`1970-01-01T${time}Z`),
+      )
+    const put = (id: string, at: Date, likes: number) => {
+      const t = +at
+      db.run(
+        "INSERT INTO posts (id, status, text, thread, attempts, published_at, created_at, updated_at) VALUES (?, 'published', ?, '[]', 0, ?, ?, ?)",
+        [id, id, t, t, t],
+      )
+      db.run(
+        "INSERT INTO post_targets (post_id, channel_id, status, published_at, remote_id) VALUES (?, 'bluesky', 'published', ?, ?)",
+        [id, t, id],
+      )
+      db.run(
+        "INSERT INTO metrics (post_id, channel_id, likes, fetched_at) VALUES (?, 'bluesky', ?, ?)",
+        [id, likes, Date.now()],
+      )
+    }
+    put('The month before', day(1, 0, '23:50'), 4)
+    put('First day', day(1, 1, '00:10'), 5)
+    put('Last day', day(0, 0, '23:50'), 7)
+    put('This month', day(0, 1), 50)
+    const { accountId } = db
+      .query("SELECT account_id AS accountId FROM channels WHERE id = 'bluesky'")
+      .get() as { accountId: string }
+    for (const [at, count] of [
+      [day(1, 1), 100],
+      [day(0, 0), 130],
+      [day(0, 1), 900],
+    ] as const)
+      db.run(
+        'INSERT OR REPLACE INTO followers (channel_id, account_id, day, count) VALUES (?, ?, ?, ?)',
+        ['bluesky', accountId, at.toISOString().slice(0, 10), count],
+      )
+
+    const page = track(await browser.newPage({ ...devices['iPhone SE'] }))
+    await login(page, s2, 'full', 'Phone')
+    await page.goto(new URL('analytics', s2.base).toString())
+    await page.getByRole('button', { name: 'Last month' }).click()
+    const tops = page.locator('.tops')
+    await gone(tops.getByText('This month'))
+    expect(await tops.locator('.tpost-text').allInnerTexts()).toEqual(['Last day', 'First day'])
+    const lastDay = day(0, 0)
+    expect(await page.locator('.bar').count()).toBe(lastDay.getUTCDate())
+    await see(page.locator('.kpi', { hasText: 'Engagements' }), '+200%')
+    const fan = page.locator('.fan', { hasText: 'Me on Bluesky' })
+    await see(fan, '130')
+    await see(fan, '+30')
+    // Every choice of time is in view, on the smallest phone too.
+    const range = page.getByRole('group', { name: 'Time range' })
+    expect(await range.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - screen.width)).toBe(0)
+    await shot(page, '09g-last-month')
+    await page.emulateMedia({ media: 'print' })
+    const mon = (d: Date) =>
+      d.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })
+    await see(
+      page.locator('.print-only').first(),
+      `All channels, ${mon(day(1, 1))} to ${mon(lastDay)}, compared with the month before`,
+    )
+    await page.close()
+
+    const ask = async (month: string) => {
+      const { body } = await mcpClient(s2.base, token)('tools/call', {
+        name: 'get_analytics',
+        arguments: { month },
+      })
+      return body.result
+    }
+    const told = (await ask(lastDay.toISOString().slice(0, 7))).structuredContent
+    expect(told.kpis.current).toMatchObject({ posts: 2, engagements: 12 })
+    expect(told.kpis.previous).toMatchObject({ posts: 1, engagements: 4 })
+    expect((await ask(now.toISOString().slice(0, 7))).content[0].text).toBe(
+      'Pick a month that is over. For this one, use the last 30 days.',
+    )
     await s2.stop()
     void up2.stop()
   })

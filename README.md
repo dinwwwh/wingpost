@@ -159,7 +159,7 @@ Press one to read more.
 
 - Put the channels of each in a group. A post goes to all of them in one click, and the Calendar, Queue, Inbox and Analytics show one group at a time.
 - Share what is planned for a group with one link. It shows every post to come there, without signing in, and they answer under each: it looks good, or what to change. One click then schedules the drafts they liked. A single post can be shared too.
-- Print or save the Analytics of a group as a PDF: a report for them.
+- Print or save the Analytics of a group for last month as a PDF: a report for them.
 - A post that would go to the channels of two groups says so, and your phone tells you when the queue of one is empty.
 
 </details>
