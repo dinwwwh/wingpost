@@ -398,6 +398,18 @@ export function counts(
   return c
 }
 
+/** The channels with something still to go out. */
+export const waitingOn = (inst: Instance) =>
+  inst.db
+    .selectDistinct({ id: postTargets.channelId })
+    .from(postTargets)
+    .innerJoin(posts, eq(posts.id, postTargets.postId))
+    .where(
+      and(eq(postTargets.status, 'pending'), inArray(posts.status, ['scheduled', 'publishing'])),
+    )
+    .all()
+    .map((t) => t.id)
+
 /** Drafts with no time yet: they are on no day of the calendar. */
 export const undated = (inst: Instance) =>
   inst.db

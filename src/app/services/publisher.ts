@@ -12,10 +12,11 @@ import { auditPost, called, snip, wordsOf } from './audit'
 import { waits as waitsForYou } from './by-hand'
 import * as channels from './channels'
 import { deadLink } from './dead-link'
+import * as groups from './groups'
 import { lookLater } from './look-again'
 import { itemName } from './lost'
 import { onceOut } from './once-out'
-import { counts, get as getPost, mediaOf, missed, overdue } from './post-list'
+import { counts, get as getPost, mediaOf, missed, overdue, waitingOn } from './post-list'
 import { missingFile, quoting, row as postRow } from './post-rules'
 import { notify } from './push'
 import { repeatFailed, repeatLater, storyFollows } from './repeat'
@@ -291,19 +292,35 @@ async function tellOut(inst: Instance, postId: string) {
 }
 
 /**
- * The last post of the queue went out: phones hear of it, so someone who posts at set times can
- * plan the next one.
+ * The last post of the queue went out, or of a group in it: phones hear of it, so someone who posts
+ * at set times can plan the next one.
  */
 async function tellEmpty(inst: Instance, postId: string) {
   const { scheduled, publishing, draft } = counts(inst)
-  if (scheduled || publishing) return
   const targets = inst.db
-    .select({ times: channelTable.postingTimes })
+    .select({ id: channelTable.id, times: channelTable.postingTimes })
     .from(postTargets)
     .innerJoin(channelTable, eq(channelTable.id, postTargets.channelId))
     .where(eq(postTargets.postId, postId))
     .all()
-  if (!targets.some((t) => t.times.length)) return
+  const timed = targets.filter((t) => t.times.length).map((t) => t.id)
+  if (!timed.length) return
+  if (scheduled || publishing) {
+    const waits = new Set(waitingOn(inst))
+    const empty = groups
+      .list(inst)
+      .filter((g) => g.channels.some((id) => timed.includes(id)))
+      .filter((g) => !g.channels.some((id) => waits.has(id)))
+    if (!empty.length) return
+    await notify(inst, {
+      title: `The queue for ${andList(empty.map((g) => g.name))} is empty`,
+      body: 'The last post scheduled there went out. Write the next one to keep your posting times.',
+      url: inst.url('queue'),
+      tag: 'queue-empty',
+      about: 'news',
+    })
+    return
+  }
   await notify(inst, {
     title: 'Your queue is empty',
     body: `Your last scheduled post went out. ${
