@@ -219,6 +219,7 @@ curl -o postiz.json -H "Authorization: YOUR_API_KEY" "https://YOUR-POSTIZ/api/pu
 - Wingpost comes back after a crash or a reboot, as long as Docker starts on boot (`sudo systemctl enable docker`).
 - On a Mac or a Windows PC, turn on “Start Docker Desktop when you sign in” in its settings. While the computer sleeps nothing goes out: posts up to a day late follow once it wakes.
 - Keep `/data` on the server's own disk, not on a network share (SMB, NFS): many of those cannot lock files, which damages a database. To have your data on a NAS, [back up](#back-up) to it.
+- Wingpost cannot tell you that the server itself is off. To hear of that, have an uptime monitor on another machine, such as Uptime Kuma, look at `/healthz` on Wingpost's address: it answers `ok`.
 - `--stop-timeout 60` lets a post being sent finish when the container stops.
 - There is nothing to configure: no environment variables, no config file.
 

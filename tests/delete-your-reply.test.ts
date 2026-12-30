@@ -126,6 +126,10 @@ describe('delete your reply', () => {
           ? expect.stringMatching(/^\/v26\.0\/\w+$/)
           : expect.stringMatching(/^\/v2\/comments\/zc1%3Ar\d+$/),
       ])
+      // The same words again are a new reply, not the one that is gone.
+      const again = await c.ok('inbox.reply', { key: t.key, text: 'In Da Lat' })
+      await c.ok('inbox.removeReply', { id: again.messages.at(-1).id })
+      expect(new Set(deleted()).size).toBe(2)
     }
 
     // Deleted in the Instagram app already: it leaves the conversation here too.

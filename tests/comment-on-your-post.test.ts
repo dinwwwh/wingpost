@@ -207,6 +207,18 @@ describe('a comment under a post that is out', () => {
     expect(deleted('/comments/')).toHaveLength(2)
   })
 
+  test('can be sent again when Zernio could not tell whether it is there', async () => {
+    const channels = ['zernio-x']
+    const p = await publish({ channels, text: 'Open late' })
+    const args = { id: p.id, channels, text: 'Until ten' }
+    up.state.zUnsure = 1
+    expect((await c.ok('posts.comment', args)).failed).toMatchObject([
+      { error: expect.stringContaining('look before you send it again') },
+    ])
+    expect((await c.ok('posts.comment', args)).failed).toEqual([])
+    expect((await c.ok('posts.get', { id: p.id })).firstComment).toBe('Until ten')
+  })
+
   test('says why where it cannot go', async () => {
     const p = await publish({ channels: ['telegram', 'webhook', 'bluesky'], text: 'Closed' })
     const { failed } = await c.ok('posts.comment', {
