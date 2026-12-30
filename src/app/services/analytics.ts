@@ -608,7 +608,7 @@ export async function report(
         return c.posts && why ? [{ name: c.name, error: why }] : []
       }),
       // Analytics wanted, but the platform did not grant it: say how to fix it.
-      // (A platform with no numbers at all, like LinkedIn or Telegram, is only left out.)
+      // (A platform with no numbers at all, like Telegram, is only left out.)
       ...unread.flatMap((c) => {
         const why =
           !channels.turnedOff(inst, c.id, 'analytics') && channels.cannot(inst, c.id, 'analytics')
@@ -617,7 +617,11 @@ export async function report(
     ],
     /** Channels with posts in this period but no numbers (Telegram, or analytics off), left out. */
     noNumbers: unread
-      .filter((c) => !platform(c.platform).metrics || channels.turnedOff(inst, c.id, 'analytics'))
+      .filter(
+        (c) =>
+          !channels.hasNumbers(inst, channels.find(inst, c.id)!) ||
+          channels.turnedOff(inst, c.id, 'analytics'),
+      )
       .map((c) => c.name),
   }
 }

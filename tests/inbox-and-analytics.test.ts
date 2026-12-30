@@ -4506,18 +4506,39 @@ describe('analytics with LinkedIn', () => {
     void up.stop()
   })
 
-  test('Analytics leaves LinkedIn out quietly, without saying its numbers could not be fetched', async () => {
+  test('Analytics counts the likes of a LinkedIn post, and says LinkedIn has no impressions', async () => {
+    const p = await c.ok('posts.save', { channels: ['linkedin'], text: 'Like me', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const r = await c.ok('analytics.report', { days: 7 })
+    expect(r.top).toMatchObject([{ channels: ['linkedin'], engagements: 7 }])
+    expect([r.noImpressions, r.noNumbers, r.failed]).toEqual([['LinkedIn'], [], []])
+  })
+
+  test('where LinkedIn does not let the app read them, it is left out quietly, and not asked again until you reconnect', async () => {
+    up.fail['api.linkedin.com/rest/reactions/'] = {
+      status: 403,
+      body: { status: 403, code: 'ACCESS_DENIED', message: 'Not enough permissions to access' },
+    }
     const p = await c.ok('posts.save', {
       channels: ['linkedin', 'bluesky'],
       text: 'Numbers please',
       action: 'now',
     })
     await waitForPost(c, p.id, 'published')
-    const r = await c.ok('analytics.report', { days: 7 })
-    // LinkedIn gives personal profiles no numbers: it is listed as having none, not as a failure
-    // ("Numbers from LinkedIn could not be fetched: ") with no reason.
-    expect(r.noNumbers).toEqual(['LinkedIn'])
-    expect(r.failed).toEqual([])
+    const look = async () => {
+      const db = serverDb(s)
+      db.run('UPDATE metrics SET fetched_at = ?', [Date.now() - 3600_000])
+      db.close()
+      up.clear()
+      const r = await c.ok('analytics.report', { days: 7 })
+      return { ...r, asked: up.find((x) => x.path.includes('/rest/reactions/')).length > 0 }
+    }
+    // Listed as having none, not as a failure ("Numbers from LinkedIn could not be fetched: ").
+    expect(await look()).toMatchObject({ asked: true, noNumbers: ['LinkedIn'], failed: [] })
+    expect(await look()).toMatchObject({ asked: false, noNumbers: ['LinkedIn'], failed: [] })
+    delete up.fail['api.linkedin.com/rest/reactions/']
+    await connectLinkedIn(c)
+    expect(await look()).toMatchObject({ asked: true, noNumbers: [], failed: [] })
   })
 })
 

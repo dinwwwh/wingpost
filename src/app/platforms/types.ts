@@ -834,6 +834,8 @@ export interface Platform {
     shown?: boolean,
   ): Promise<string | null | undefined>
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
+  /** False once the platform would not tell this app its numbers: the channel then has none. */
+  tellsNumbers?(ctx: PlatformCtx): boolean
   /** The numbers of a story's files, which are gone with it after a day. Leave out one that is gone. */
   storyMetrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** People whose @name or name starts with these words, the likeliest first. */

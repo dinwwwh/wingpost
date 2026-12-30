@@ -339,6 +339,12 @@ function featureOn(inst: Instance, r: Row, f: Feature): boolean {
   return !granted || needs.every((x) => granted.includes(x.id))
 }
 
+/** Its platform counts what a post gets, and tells this app. */
+export function hasNumbers(inst: Instance, r: Row): boolean {
+  const p = platform(r.platform)
+  return !!p.metrics && p.tellsNumbers?.(ctxOf(inst, r)) !== false
+}
+
 /** Permissions every post needs that the platform says were not granted (asked for, then unticked). */
 export function notGranted(inst: Instance, r: Row): string[] {
   const p = platform(r.platform)
@@ -562,7 +568,7 @@ function summary(
     edits: !!p.edit,
     editLimit: p.editLimit ?? null,
     /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */
-    metrics: !!p.metrics && featureOn(inst, r, 'analytics'),
+    metrics: hasNumbers(inst, r) && featureOn(inst, r, 'analytics'),
     visibility: p.visibility ?? null,
     storyMetrics: !!p.storyMetrics && featureOn(inst, r, 'analytics'),
     /** Posts made elsewhere can be brought in, and what reading them costs. */
