@@ -774,6 +774,12 @@ const appRouter = {
   },
 
   media: {
+    /** Who asked for files, for the page on which they are added (see upload_media). */
+    pass: pub.input(z.object({ pass: z.string().max(200) })).handler(({ input, context }) => {
+      const pass = media.passOf(context.inst, input.pass)
+      if (!pass) throw new UserError(media.PASS_OVER, 'NOT_FOUND')
+      return { by: pass.actor.name }
+    }),
     list: read.handler(({ context }) => {
       const items = media.list(context.inst)
       return {

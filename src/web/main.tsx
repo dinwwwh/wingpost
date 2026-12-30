@@ -29,6 +29,7 @@ import {
   SCOPE_LABEL,
   wordsFrom,
 } from './lib'
+import { AddFiles } from './pages/AddFiles'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
@@ -408,6 +409,8 @@ createRoot(document.getElementById('root')!).render(
         <SignInForAll link={pathNow().slice(2)} />
       ) : pathNow().startsWith('c/') ? (
         <SignInFor link={pathNow().slice(2)} />
+      ) : pathNow().startsWith('u/') ? (
+        <AddFiles pass={pathNow().slice(2)} />
       ) : (
         <Root />
       )}
