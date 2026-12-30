@@ -354,7 +354,7 @@ export async function report(
   inst: Instance,
   /**
    * `all`: also `each`, every post on every channel (to download them). `free`: reads only what
-   * costs nothing (X bills each read); the rest is as last read.
+   * costs nothing (X bills each read); the rest is as last read. `kept`: reads nothing.
    */
   opts: {
     days?: number
@@ -362,6 +362,7 @@ export async function report(
     channels?: string[]
     all?: boolean
     free?: boolean
+    kept?: boolean
   },
 ) {
   const zone = tz(inst)
@@ -380,18 +381,20 @@ export async function report(
   // The channels this look had to read: the others' numbers are fresh, so an older failure is
   // not theirs to show now.
   const [read, followers] = await Promise.all([
-    look(
-      inst,
-      and(
-        gte(postTargets.publishedAt, prevFrom),
-        lt(postTargets.publishedAt, to),
-        // A story is no post to compare others with.
-        eq(posts.story, false),
-        opts.channels ? inArray(postTargets.channelId, opts.channels) : undefined,
-        opts.free ? notInArray(postTargets.channelId, channels.paidReads(inst)) : undefined,
-      ),
-    ),
-    fans.report(inst, first, addDays(end, -1), opts),
+    opts.kept
+      ? new Set<string>()
+      : look(
+          inst,
+          and(
+            gte(postTargets.publishedAt, prevFrom),
+            lt(postTargets.publishedAt, to),
+            // A story is no post to compare others with.
+            eq(posts.story, false),
+            opts.channels ? inArray(postTargets.channelId, opts.channels) : undefined,
+            opts.free ? notInArray(postTargets.channelId, channels.paidReads(inst)) : undefined,
+          ),
+        ),
+    opts.kept ? [] : fans.report(inst, first, addDays(end, -1), opts),
   ])
   const rows = inst.db
     .select({
@@ -626,8 +629,11 @@ export async function report(
   }
 }
 
-/** The hours at which each channel's posts of the last 90 days did best, where that shows. */
+/**
+ * The hours at which each channel's posts of the last 90 days did best, where that shows. From the
+ * numbers as last read, so it is there at once.
+ */
 export async function bestHours(inst: Instance) {
-  const { byChannel } = await report(inst, { days: 90, free: true })
+  const { byChannel } = await report(inst, { days: 90, kept: true })
   return Object.fromEntries(byChannel.flatMap((c) => (c.bestHours ? [[c.id, c.bestHours]] : [])))
 }

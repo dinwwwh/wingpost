@@ -382,6 +382,11 @@ export function clock(t: string) {
   const n = Number(h)
   return H24 ? `${pad(n)}:${m}` : `${n % 12 || 12}:${m} ${n < 12 ? 'AM' : 'PM'}`
 }
+/** "18–21" as "from 6:00 PM to 9:00 PM". */
+export function hoursText(hours: string) {
+  const [from, to] = hours.split('–').map((h) => clock(h === '24' ? '00' : h))
+  return `from ${from} to ${to}`
+}
 /** Words the server wrote, with their times of day as this browser shows them. Quoted ones stay. */
 export const ownClock = (words: string) =>
   words.replace(/“[^”]*”|\b(\d{1,2}):(\d\d) ([AP])M\b/g, (all, h, m, half) =>

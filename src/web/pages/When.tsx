@@ -1,9 +1,13 @@
+import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { tooMany } from '../ctx'
 import {
   dayInText,
+  hoursText,
   names,
   nextRepeat,
+  orpc,
   type Repeat,
   REPEATS,
   repeatText,
@@ -54,6 +58,12 @@ export function When({
   const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual, repeatUntil) : null
   const echo = channels.filter(
     (c) => (c.look === 'x' || c.look === 'facebook') && !(varied && ov[c.id] === undefined),
+  )
+  const { data: hours = {} } = useQuery(orpc.analytics.bestHours.queryOptions())
+  // Over a dozen channels have no hours in common.
+  const told = story || tooMany(channels) ? [] : channels
+  const best = [...Map.groupBy(told, (c) => hours[c.id])].flatMap(([at, on]) =>
+    at ? `${names(on)} ${hoursText(at)}` : [],
   )
   return (
     <div className="cm-sec">
@@ -112,6 +122,7 @@ export function When({
             </label>
           )}
         </div>
+        {best.length > 0 && <p className="muted small">Posts did best on {best.join('; on ')}.</p>}
         {repeat && (
           <p className="muted small">
             {again
