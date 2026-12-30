@@ -337,7 +337,7 @@ export function startUpstream() {
     zHold: '',
     /** Whom Instagram does not invite to share the next posts, and why. */
     zWarnings: [] as string[],
-    /** How many of the next comments the network does not confirm. */
+    /** How many of the next posts and comments the network does not confirm. */
     zUnsure: 0,
     zDropped: [] as { username: string; reason: string }[],
     zUploads: [] as { size: number; type: string; name: string }[],
@@ -2569,6 +2569,22 @@ export function startUpstream() {
             status: 'completed',
           })
         }
+        if (/^\/comments(\/[^/]+\/replies)?$|^\/posts$/.test(z) && req.method === 'POST') {
+          // One that may be out is never sent twice: its key gets the same answer again.
+          const key = `unsure ${req.headers.get('idempotency-key')}`
+          if (state.zUnsure > 0 && state.zUnsure--) zAnswers.set(key, true)
+          if (zAnswers.has(key))
+            return json(
+              {
+                error: {
+                  code: 'platform_api_error',
+                  message: 'The platform did not confirm it. It may already be posted.',
+                  retryable: false,
+                },
+              },
+              503,
+            )
+        }
         if (z === '/posts' && req.method === 'POST') {
           const key = req.headers.get('idempotency-key')
           if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
@@ -2717,22 +2733,6 @@ export function startUpstream() {
             })),
             pagination: { nextCursor: null, hasMore: false },
           })
-        if (/^\/comments(\/[^/]+\/replies)?$/.test(z) && req.method === 'POST') {
-          // One that may be out is never sent twice: its key gets the same answer again.
-          const key = `unsure ${req.headers.get('idempotency-key')}`
-          if (state.zUnsure > 0 && state.zUnsure--) zAnswers.set(key, true)
-          if (zAnswers.has(key))
-            return json(
-              {
-                error: {
-                  code: 'platform_api_error',
-                  message: 'The platform did not confirm the comment. It may already be posted.',
-                  retryable: false,
-                },
-              },
-              503,
-            )
-        }
         if (z === '/comments' && req.method === 'POST') {
           const post = state.zPosts.find((x) => x.id === body.postId)
           if (!post) return json({ error: { code: 'not_found', message: 'Not found' } }, 404)

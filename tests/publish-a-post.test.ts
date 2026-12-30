@@ -4458,8 +4458,17 @@ describe('posting through Zernio', () => {
     expect(no.failReason).toBe(
       'X via Zernio: Zernio sends the same post to an account only once in 24 hours. Change its words, or retry later.',
     )
-    // The next day, a few seconds early.
+    // The next day, two hours early: it is not asked again before then.
     const first = up.state.zPosts.find((x) => x.content === 'Good morning')
+    first.createdAt = new Date(Date.now() - 22 * 3600_000).toISOString()
+    const early = await again()
+    await until(async () => (await c.ok('posts.get', { id: early })).failReason)
+    const db = serverDb(s)
+    const row = db.query('SELECT retry_at FROM post_targets WHERE post_id = ?').get(early) as any
+    db.close()
+    expect(row.retry_at - Date.now()).toBeGreaterThan(1.9 * 3600_000)
+    await c.ok('posts.remove', { id: early })
+    // A few seconds early.
     first.createdAt = new Date(Date.now() - 24 * 3600_000 + 3000).toISOString()
     const id = await again()
     await until(async () => (await c.ok('posts.get', { id })).failReason)
@@ -4468,6 +4477,13 @@ describe('posting through Zernio', () => {
       failReason: expect.stringMatching(/once in 24 hours\. Trying again at /),
     })
     await waitForPost(c, id, 'published')
+  })
+
+  test('a post Zernio could not confirm, and does not have, is sent again', async () => {
+    up.state.zUnsure = 1
+    const post = { channels: ['zernio-x'], text: 'Good evening', action: 'now' }
+    await waitForPost(c, (await c.ok('posts.save', post)).id, 'published')
+    expect(up.state.zPosts.filter((x) => x.content === 'Good evening')).toHaveLength(1)
   })
 
   test('X through Zernio takes photos, or one video or GIF on its own', async () => {

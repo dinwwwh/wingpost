@@ -109,6 +109,13 @@ class SamePost extends ApiError {
 /** What Zernio answers when an account lost its sign-in to the network. */
 const OFF = ['reconnect_required', 'account_reconnect_required', 'account_disconnected']
 
+/**
+ * Keys of what may be out: Zernio repeats that answer for a day, and sends nothing. Sent again (not
+ * found there, or the person looked), it goes under another key.
+ */
+const unsure = new Set<string>()
+const fresh = (key: string): string => (unsure.has(key) ? fresh(`+${key}`) : key)
+
 async function call(
   ctx: PlatformCtx,
   what: string,
@@ -122,7 +129,8 @@ async function call(
   if (!key) throw new SetupError('Paste your Zernio API key.')
   const headers: Record<string, string> = { authorization: `Bearer ${key}` }
   // Zernio answers a create sent again with the same key (within 24 hours) with the first one.
-  if (opts.key) headers['idempotency-key'] = opts.key.slice(0, 255)
+  const once = opts.key && fresh(opts.key)
+  if (once) headers['idempotency-key'] = once.slice(0, 255)
   let body: string | undefined
   if (opts.body !== undefined) {
     headers['content-type'] = 'application/json'
@@ -152,21 +160,19 @@ async function call(
   return jsonOrThrow(res, what).catch((e) => {
     // The same request, sent before with its answer lost, is still going there: look again later.
     if (busy && e instanceof ApiError) e.retryable = true
-    // The network did not say whether it has it.
-    if (code === 'platform_api_error' && res.status >= 500 && retryable === false) unclear(e)
+    if (once && res.status >= 500 && retryable === false) {
+      unsure.add(once)
+      // The network did not say whether it has it.
+      if (code === 'platform_api_error') unclear(e)
+    }
     throw e
   })
 }
 
-/** Keys of comments that may be out: Zernio repeats that answer for a day, and sends nothing. */
-const unsure = new Set<string>()
 /** Comments deleted since: Zernio still answers with them for a day. */
 const deleted = new Set<string>()
 
-/**
- * Sends a comment. The same words go afresh when the last ones were deleted, or may not be there
- * (the person was told to look).
- */
+/** Sends a comment. The same words go afresh when the last ones were deleted. */
 async function say(
   ctx: PlatformCtx,
   what: string,
@@ -174,11 +180,7 @@ async function say(
   key: string,
   body: unknown,
 ): Promise<string> {
-  if (unsure.has(key)) return say(ctx, what, path, `+${key}`, body)
-  const { id } = await call(ctx, what, 'POST', path, { key, body }).catch((e) => {
-    if (e.unclear) unsure.add(key)
-    throw e
-  })
+  const { id } = await call(ctx, what, 'POST', path, { key, body })
   return deleted.has(id) ? say(ctx, what, path, `+${key}`, body) : id
 }
 
