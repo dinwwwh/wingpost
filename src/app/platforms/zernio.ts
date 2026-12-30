@@ -1,8 +1,9 @@
 import { BACKGROUNDS } from '../backgrounds'
+import { firstLink } from './count'
 import { facebook } from './facebook'
 import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
-import { linkedin } from './linkedin'
+import { carouselOf, carouselTitle, linkedin } from './linkedin'
 import { threads } from './threads'
 import {
   type Account,
@@ -122,6 +123,14 @@ class SamePost extends ApiError {
   }
 }
 
+/** What Zernio bills for each X read, so both are off until the person turns them on there. */
+const OFF_ON_X: Record<string, string> = {
+  X_INBOX_NOT_ENABLED:
+    'The X inbox is off in Zernio, as X bills each read. Turn it on in the X settings of this account there.',
+  X_ANALYTICS_NOT_ENABLED:
+    'X analytics is off in Zernio, as X bills each read. Turn it on in the X settings of this account there.',
+}
+
 /** What Zernio answers when an account lost its sign-in to the network. */
 const OFF = ['reconnect_required', 'account_reconnect_required', 'account_disconnected']
 
@@ -171,6 +180,7 @@ async function call(
     throw new SetupError(
       'To like comments on Instagram, connect the account in Zernio through Facebook.',
     )
+  if (OFF_ON_X[details?.reason]) throw new SetupError(OFF_ON_X[details.reason])
   if (code === 'duplicate_content') throw new SamePost(details?.existingPostId)
   const busy = code === 'idempotency_conflict'
   return jsonOrThrow(res, what).catch((e) => {
@@ -394,7 +404,7 @@ function through(
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
-    const { collaborators = [], tags = [], brands = [] } = parts[0]
+    const { collaborators = [], tags = [], brands = [], carousel, noCard } = parts[0]
     const ai = parts.some((p) => p.ai)
     const whole = [
       accountId,
@@ -416,6 +426,8 @@ function through(
       ...(reelsOnly ? ['reelsOnly'] : []),
       ...(music ? [music] : []),
       ...(replyFrom ? [{ replyFrom }] : []),
+      ...(carousel ? ['carousel'] : []),
+      ...(noCard ? ['noCard'] : []),
     ]
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
   }
@@ -470,21 +482,24 @@ function through(
     }
   }
 
+  /** A thread that failed: Zernio does not always say how much of it is out. */
+  const halfOut = (l: Leg, parts: PublishPart[]) =>
+    l.status === 'failed' && thread && parts.length > 1
+
   /** Why Zernio could not post: worth another try only when the network or Zernio had trouble. */
   function failed(l: Leg, parts: PublishPart[]): Error {
     if (l.status === 'cancelled')
       return new ApiError(`The post was cancelled in Zernio, so it did not go to ${name}.`, 400)
     const msg = `Zernio could not post to ${name}: ${l.error?.message ?? 'no reason given'}`
     if (maybeOut(l)) return unclear(new ApiError(msg, 400)) as Error
+    // Its first posts may be out, and Zernio's retry sends all of them again.
+    const look = halfOut(l, parts)
+      ? ' Part of the thread may be out: look at it there first, as Retry sends the whole thread again.'
+      : ''
     const cat = l.error?.category ?? ''
     if (cat === 'auth_expired' || cat === 'account_issue')
-      return new SetupError(`${msg}. Fix the account in Zernio, then retry.`)
-    // Its first posts may be out, and Zernio's retry sends all of them again.
-    if (thread && parts.length > 1)
-      return new ApiError(
-        `${msg.replace(/\.$/, '')}. Part of the thread may be out: look at it there first, as Retry sends the whole thread again.`,
-        400,
-      )
+      return new SetupError(`${msg}. Fix the account in Zernio, then retry.${look}`)
+    if (look) return new ApiError(`${msg.replace(/\.$/, '')}.${look}`, 400)
     if (['user_content', 'user_abuse', 'platform_rejected'].includes(cat))
       return new ApiError(msg, 400)
     return new ApiError(msg, 503)
@@ -557,7 +572,7 @@ function through(
     guide: () => [
       {
         title: `Connect ${name} in Zernio`,
-        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X.' : ''}${net === 'instagram' ? ' For polls, music and to like comments, connect it through Facebook.' : ''}`,
+        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X. For replies and numbers here, turn Inbox and Analytics on in the X settings of the account there: X bills each read.' : ''}${net === 'instagram' ? ' For polls, music and to like comments, connect it through Facebook.' : ''}`,
         link: { href: 'https://zernio.com/dashboard', label: 'Open Zernio' },
       },
       {
@@ -630,8 +645,7 @@ function through(
               text: x.message,
               files: filesOf(x),
             })),
-    carousel: undefined,
-    noCard: undefined,
+    noCard: net === 'linkedin',
     early: undefined,
     // On X it goes out without a thread, and long posts have none.
     poll:
@@ -741,7 +755,7 @@ function through(
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
       const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
-      const { collaborators = [], tags = [], brands = [] } = parts[0]
+      const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
       const ai = parts.some((p) => p.ai)
       const sensitive = parts.find((p) => p.sensitive)?.sensitive
       const key = keyOf(t.accountId, parts, progress.key(0))
@@ -781,7 +795,24 @@ function through(
               ...(await subtitlesOf(ctx, m, `${key}|${m.id}|subtitles`)),
             }
           })
-        const [mediaItems, ...rest] = await Promise.all(parts.map(itemsFor))
+        const pages = async () => {
+          const file = await carouselOf(pickMedia(parts[0].media, this.media))
+          const pdf = { name: 'photos.pdf', mime: file.type, size: file.size, file }
+          const url = await upload(ctx, pdf, `${key}|carousel`).catch((e) => {
+            throw sentNothing(e)
+          })
+          return [{ type: 'document', url }]
+        }
+        const [mediaItems, ...rest] = carousel
+          ? [await pages()]
+          : await Promise.all(parts.map(itemsFor))
+        // A post of yours is quoted by its id. On X its link comes off the end of the text, as a
+        // post with a link costs 13 times as much there.
+        const said = parts[0].text.trimEnd()
+        const bare = said.slice(0, -(firstLink(said)?.length ?? 0)).trimEnd()
+        const quotable = quotes && !mediaItems.length && !poll && !story
+        const onX = net === 'twitter' && quotable && bare && said.endsWith(firstLink(said)!)
+        const text = onX ? bare : parts[0].text
         // The cover of a reel, by its moment or as a photo.
         const film = net === 'instagram' && mediaItems.length === 1 ? parts[0].media[0] : undefined
         const thumbnailUrl = film?.coverPhoto && (await coverOf(film))
@@ -794,7 +825,7 @@ function through(
             query: { accountId: t.accountId, limit: '1' },
           }).then(
             () => false,
-            () => true,
+            (e) => e instanceof ApiError && e.status === 403,
           ))
         const label = net === 'twitter' ? 'madeWithAi' : 'isAiGenerated'
         const kind = story
@@ -802,7 +833,7 @@ function through(
           : thread
             ? parts.length > 1 && {
                 threadItems: [mediaItems, ...rest].map((mediaItems, i) => ({
-                  content: parts[i].text,
+                  content: i ? parts[i].text : text,
                   ...(mediaItems.length && { mediaItems }),
                 })),
               }
@@ -813,6 +844,10 @@ function through(
               }
         const options = {
           ...kind,
+          ...(onX && { quoteTweetId: quotes }),
+          ...(quotable && net === 'linkedin' && { reshareUrl: quotes }),
+          ...(carousel && { documentTitle: carouselTitle(text) }),
+          ...(noCard && { disableLinkPreview: true }),
           ...(ai && { [label]: true }),
           ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
           ...(brands.length && { brandedContentSponsors: brands }),
@@ -858,7 +893,7 @@ function through(
         post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', {
           key,
           body: {
-            content: poll && net === 'linkedin' ? poll.rest : parts[0].text,
+            content: poll && net === 'linkedin' ? poll.rest : text,
             ...(mediaItems.length && { mediaItems }),
             platforms: [
               {
@@ -920,7 +955,7 @@ function through(
       if (i && !thread) return unsure.has(key) ? undefined : null
       const post = await byKey(ctx, keyOf(tokenOf(ctx).accountId, parts, key))
       const l = post && (await settled(ctx, post))
-      if (l && maybeOut(l)) return
+      if (l && (maybeOut(l) || halfOut(l, parts))) return
       return l?.status === 'published' ? post!.id : null
     },
 
@@ -955,11 +990,13 @@ function through(
         query: { accountId: t.accountId, limit },
       })
       // Answered with no posts, but because the network could not be read: not "no new replies".
-      if (posts.meta?.accountsFailed)
+      if (posts.meta?.accountsFailed) {
+        const why = posts.meta.failedAccounts?.[0]?.error
         throw new ApiError(
-          `Zernio could not read the ${name} comments. Wingpost will look again.`,
+          `Zernio could not read the ${name} comments${why ? `: ${why.replace(/\.$/, '')}` : ''}. Wingpost will look again.`,
           503,
         )
+      }
       const out: RemoteReply[] = []
       try {
         const { due, next } = inTurns(
@@ -1112,6 +1149,9 @@ function through(
               clicks: m.clicks ?? 0,
             }
           }
+          // The numbers it has are old ones.
+          const off = r.meta?.analyticsOff?.[0]
+          if (off) throw new SetupError(OFF_ON_X[off.code] ?? off.message)
         }
       } catch (e) {
         throw new PartlyRead(out, e)

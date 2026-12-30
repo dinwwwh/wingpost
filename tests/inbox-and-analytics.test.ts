@@ -4868,7 +4868,31 @@ describe('channels through Zernio', () => {
       failed: ['LinkedIn via Zernio'],
       off: [],
     })
+    const channels = await c.ok<any[]>('channels.list')
+    expect(channels.find((x) => x.id === 'zernio-linkedin').inboxError).toBe(
+      'Zernio could not read the LinkedIn comments: X took too long. Wingpost will look again.',
+    )
     up.state.zUnread = false
+  })
+
+  test('X replies and numbers that are still off in Zernio say where to turn them on', async () => {
+    await c.ok('channels.add', { platform: 'zernio-x', app: 'zernio' })
+    await c.ok('channels.test', { id: 'zernio-x' })
+    const post = { channels: ['zernio-x'], text: 'Any numbers?', action: 'now' }
+    const { id } = await c.ok('posts.save', post)
+    await waitForPost(c, id, 'published')
+    up.state.zOff = true
+    const how = 'as X bills each read. Turn it on in the X settings of this account there.'
+    await c.ok('inbox.sync')
+    const channels = await c.ok<any[]>('channels.list')
+    expect(channels.find((x) => x.id === 'zernio-x').inboxError).toBe(
+      `The X inbox is off in Zernio, ${how}`,
+    )
+    const { failed } = await c.ok('analytics.report', { days: 7 })
+    expect(failed).toEqual([
+      { name: 'X via Zernio', error: `X analytics is off in Zernio, ${how}` },
+    ])
+    up.state.zOff = false
   })
 })
 

@@ -356,6 +356,8 @@ export function startUpstream() {
     zJobFails: 0,
     /** The network cannot be read: the comments come back empty, with the account named as failed. */
     zUnread: false,
+    /** X's numbers and replies are off there until turned on. */
+    zOff: false,
     /** The links of the uploads reserved so far have run out. */
     expireZernioUploads() {
       for (const r of zReserved.values()) r.expired = true
@@ -2727,11 +2729,22 @@ export function startUpstream() {
         }
         if (z.startsWith('/comments') && state.zNoInbox)
           return json({ error: { code: 'inbox_required', message: 'Inbox access required' } }, 403)
+        if (z === '/comments/posts' && state.zOff)
+          return json(
+            {
+              error: { code: 'feature_not_available', details: { reason: 'X_INBOX_NOT_ENABLED' } },
+            },
+            403,
+          )
         if (z === '/comments/posts' && state.zUnread)
           return json({
             data: [],
             pagination: { nextCursor: null, hasMore: false },
-            meta: { accountsQueried: 1, accountsFailed: 1, failedAccounts: [{}] },
+            meta: {
+              accountsQueried: 1,
+              accountsFailed: 1,
+              failedAccounts: [{ error: 'X took too long.' }],
+            },
           })
         if (z === '/comments/posts')
           return json({
@@ -2800,6 +2813,7 @@ export function startUpstream() {
                 metrics: state.zMetrics[id] === 'pending' ? {} : state.zMetrics[id],
               })),
             pagination: { nextCursor: null, hasMore: false },
+            ...(state.zOff && { meta: { analyticsOff: [{ code: 'X_ANALYTICS_NOT_ENABLED' }] } }),
           })
       }
 
