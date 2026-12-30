@@ -222,6 +222,39 @@ describe('sharing the preview of a post', () => {
     await page.close()
   })
 
+  test('a link that only your computer or your network can open says so, and what to do', async () => {
+    const c = await ready()
+    const { id } = await c.ok('posts.save', { channels: ['x'], text: 'At home', action: 'draft' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Home')
+    const note = page.locator('.link-near')
+    const open = async () => {
+      await page.goto(`${s.base}?post=${id}`)
+      await see(page.getByLabel('Link to share'))
+    }
+    await c.ok('posts.share', { id, on: true })
+    await open()
+    await see(note, 'Only this computer can open this link. For anyone else, Wingpost needs')
+    await shot(page, 'share-near')
+    await c.ok('settings.savePublicUrl', { url: 'http://192.168.1.20:8080' })
+    await open()
+    await see(note, 'Only devices on your network can open this link.')
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    await open()
+    expect(await note.count()).toBe(0)
+    // An agent hears it too.
+    const { token } = await c.ok('tokens.create', { name: 'Helper', scope: 'write' })
+    const shared = async () => {
+      const args = { name: 'share_preview', arguments: { id } }
+      return (await mcpClient(s.base, token)('tools/call', args)).body.result.content[0].text
+    }
+    expect(await shared()).not.toContain('public address')
+    await c.ok('settings.savePublicUrl', { url: s.base })
+    expect(await shared()).toContain('has no public address yet')
+    await page.close()
+    await c.ok('posts.remove', { id })
+  })
+
   test('a shared post can still be changed and goes out as usual; its next repeat is not shared', async () => {
     const c = await ready()
     const p = await c.ok('posts.save', {

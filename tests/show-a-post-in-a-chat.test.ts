@@ -97,6 +97,7 @@ describe('a post in the chat of an AI app', () => {
     await until(() => photoSeen.evaluate((el: HTMLImageElement) => el.naturalWidth > 0))
     await shot(page, 'in-chat')
     await frame.getByRole('button', { name: /Bluesky/ }).click()
+    await see(frame.getByRole('button', { name: /Bluesky/, pressed: true }))
     await see(frame.getByText('New shoes, for the blue sky'))
     // On a phone it is as tall as what it shows, with nothing cut off.
     const height = () => page.locator('iframe').evaluate((el) => el.clientHeight)
