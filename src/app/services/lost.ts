@@ -305,6 +305,15 @@ function postsSince(db: Instance['sqlite']) {
     JOIN old.posts AS was ON was.id = o.post_id
     JOIN posts AS p ON p.id = o.post_id AND p.updated_at = was.updated_at
     WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id`)
+  // Being taken down: that goes on.
+  const deleting = "(SELECT id FROM old.posts WHERE status = 'deleting')"
+  db.run(`
+    UPDATE post_targets AS t
+    SET status = o.status, remote_id = o.remote_id, remote_parts = o.remote_parts, sending = o.sending,
+      takedown = o.takedown, error = o.error
+    FROM old.post_targets AS o
+    WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id AND t.post_id IN ${deleting}`)
+  db.run(`UPDATE posts SET status = 'deleting', fail_reason = NULL WHERE id IN ${deleting}`)
   db.run(`
     INSERT INTO inbox
     SELECT o.* FROM old.inbox AS o
