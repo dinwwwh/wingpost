@@ -467,10 +467,16 @@ export function PickChannels({
   // Two accounts on one platform look alike: those show the account's picture, with the platform's.
   const shared = (platform: string) => from.filter((c) => c.platform === platform).length > 1
   const two = twoGroups(state.groups, sel)
+  // On a phone the groups are one line: the one it starts with is not left out of view.
+  const row = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    const on = row.current?.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (on) row.current!.scrollLeft = on.offsetLeft - row.current!.offsetLeft
+  }, [])
   return (
     <>
       {!disabled && state.groups.length > 0 && (
-        <div className="grp-row" role="group" aria-label="Groups">
+        <div ref={row} className="grp-row" role="group" aria-label="Groups">
           {state.groups.map((g) => {
             const ids = from.filter((c) => canPost(c) && g.channels.includes(c.id)).map((c) => c.id)
             // A group none of whose channels can post is never chosen, even with nothing picked.
