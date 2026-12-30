@@ -296,6 +296,8 @@ function Looks({ p, s }: { p: SeenPost; s: Seen }) {
 export function Shared({ link }: { link: string }) {
   // Its time passes while the page is open.
   useMinute()
+  /** Of a plan, only these: those without an answer when that was asked, so one answered stays. */
+  const [only, setOnly] = React.useState<string[]>()
   const q = useQuery({
     ...orpc.posts.shared.queryOptions({ input: { key: link } }),
     refetchInterval: (x) => (x.state.status === 'error' ? 5000 : false),
@@ -310,6 +312,8 @@ export function Shared({ link }: { link: string }) {
   if (q.isLoading) return <Waiting />
   const shown = gone ? undefined : s
   const many = !!shown?.plan
+  // Nobody said anything about them, or not since they changed.
+  const open = (shown?.posts ?? []).filter((p) => !p.remarks.some((r) => r.at >= +p.changedAt))
   return (
     <div className="shared">
       <header className="e-lhead">
@@ -326,19 +330,32 @@ export function Shared({ link }: { link: string }) {
                 ? `What is planned for ${shown.plan}, the soonest first. Times are in ${shown.tz.replaceAll('_', ' ')}.`
                 : `Nothing is planned for ${shown.plan} yet. Look again later.`}
         </p>
-        {shown?.posts.map((p) => (
-          <article key={p.id} className={many ? 'shared-one' : undefined}>
-            {many && (
-              <h2 className="serif">
-                {when(p.at!, shown.tz)}
-                {p.draft && ' (a draft)'}
-              </h2>
-            )}
-            <Looks p={p} s={shown} />
-            <Remarks all={p.remarks} changedAt={p.changedAt} tz={shown.tz} />
-            {!p.out && <Answer link={link} id={p.id} many={many} onSent={() => q.refetch()} />}
-          </article>
-        ))}
+        {many && (only || (open.length > 0 && open.length < shown.posts.length)) && (
+          <button
+            type="button"
+            className="btn sm shared-open"
+            onClick={() => setOnly(only ? undefined : open.map((p) => p.id))}
+          >
+            {only
+              ? `Show all ${shown.posts.length} posts`
+              : `Show only the ${open.length === 1 ? 'one' : `${open.length} posts`} without an answer`}
+          </button>
+        )}
+        {shown?.posts
+          .filter((p) => !only || only.includes(p.id))
+          .map((p) => (
+            <article key={p.id} className={many ? 'shared-one' : undefined}>
+              {many && (
+                <h2 className="serif">
+                  {when(p.at!, shown.tz)}
+                  {p.draft && ' (a draft)'}
+                </h2>
+              )}
+              <Looks p={p} s={shown} />
+              <Remarks all={p.remarks} changedAt={p.changedAt} tz={shown.tz} />
+              {!p.out && <Answer link={link} id={p.id} many={many} onSent={() => q.refetch()} />}
+            </article>
+          ))}
       </main>
     </div>
   )

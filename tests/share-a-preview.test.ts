@@ -538,9 +538,15 @@ describe('sharing what is planned for a group', () => {
     await guest.getByLabel('What do you think?').fill('Cake, not pie')
     await posts.nth(1).getByRole('button', { name: 'Ask for a change' }).click()
     await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
+    // Back another day: only what is new. One answered meanwhile stays.
+    await shot(guest, 'plan-page-half')
+    await guest.getByRole('button', { name: 'Show only the one without an answer' }).click()
+    await until(async () => (await posts.count()) === 1)
     await posts.nth(0).getByRole('button', { name: 'Looks good' }).click()
     await see(posts.nth(0).getByRole('list'), 'Looks good')
     await shot(guest, 'plan-page')
+    await guest.getByRole('button', { name: 'Show all 2 posts' }).click()
+    await until(async () => (await posts.count()) === 2)
     await guest.setViewportSize({ width: 375, height: 800 })
     await shot(guest, 'plan-page-phone')
     expect((await c.ok('posts.get', { id: pie.id })).remarks).toMatchObject([
