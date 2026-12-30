@@ -4738,6 +4738,11 @@ describe('channels through Zernio', () => {
       postText: 'Via Zernio',
     })
     up.clear()
+    // It may be out: you are told to look, and sent again it goes.
+    up.state.zUnsure = 1
+    expect(await c.err('inbox.reply', { key: th.key, text: 'Glad you like it' })).toContain(
+      'Not sure LinkedIn via Zernio got the reply.',
+    )
     await c.ok('inbox.reply', { key: th.key, text: 'Glad you like it' })
     const [sent] = up.find((x) => x.path.endsWith('/replies'))
     expect(sent.path).toBe(`/v2/comments/${encodeURIComponent(`zl1:${out.remoteId}:c1`)}/replies`)

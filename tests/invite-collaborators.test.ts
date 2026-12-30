@@ -106,6 +106,18 @@ describe('collaborators on Instagram', () => {
     expect(out.targets[0].error).toBe(
       'Instagram via Zernio: Instagram did not invite @anna.bakes (The user cannot be tagged).',
     )
+    // The same for what Zernio itself leaves out.
+    up.state.zWarnings = ['platforms[0].platformOptions.collaborators: @anna.bakes was not sent.']
+    const without = await send({
+      channels: ['zernio-instagram'],
+      text: 'Left out',
+      media: [{ id: png.id }],
+      collaborators: ['anna.bakes'],
+    })
+    expect(without.targets[0]).toMatchObject({
+      status: 'published',
+      error: 'Instagram via Zernio: Zernio says: @anna.bakes was not sent.',
+    })
     await c.ok('channels.remove', { id: 'zernio-instagram' })
   })
 

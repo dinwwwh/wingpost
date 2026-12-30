@@ -336,6 +336,9 @@ export function startUpstream() {
     /** Why Zernio holds posts back, such as an account that is signed out. */
     zHold: '',
     /** Whom Instagram does not invite to share the next posts, and why. */
+    zWarnings: [] as string[],
+    /** How many of the next comments the network does not confirm. */
+    zUnsure: 0,
     zDropped: [] as { username: string; reason: string }[],
     zUploads: [] as { size: number; type: string; name: string }[],
     /** Comments by the network's post id. */
@@ -2611,7 +2614,8 @@ export function startUpstream() {
             })),
           }
           state.zPosts.push(post)
-          return json(post, 202)
+          const warnings = state.zWarnings.splice(0)
+          return json({ ...post, ...(warnings.length && { warnings }) }, 202)
         }
         if (z === '/posts' && req.method === 'GET')
           return json({
@@ -2713,6 +2717,22 @@ export function startUpstream() {
             })),
             pagination: { nextCursor: null, hasMore: false },
           })
+        if (/^\/comments(\/[^/]+\/replies)?$/.test(z) && req.method === 'POST') {
+          // One that may be out is never sent twice: its key gets the same answer again.
+          const key = `unsure ${req.headers.get('idempotency-key')}`
+          if (state.zUnsure > 0 && state.zUnsure--) zAnswers.set(key, true)
+          if (zAnswers.has(key))
+            return json(
+              {
+                error: {
+                  code: 'platform_api_error',
+                  message: 'The platform did not confirm the comment. It may already be posted.',
+                  retryable: false,
+                },
+              },
+              503,
+            )
+        }
         if (z === '/comments' && req.method === 'POST') {
           const post = state.zPosts.find((x) => x.id === body.postId)
           if (!post) return json({ error: { code: 'not_found', message: 'Not found' } }, 404)

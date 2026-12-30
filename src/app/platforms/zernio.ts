@@ -87,7 +87,14 @@ type Leg = {
   hold?: { reason: string }
   platformOptions?: { droppedCollaborators?: { username: string; reason: string }[] } | null
 }
-type ZPost = { id: string; platforms: Leg[]; scheduledFor?: string | null; createdAt?: string }
+type ZPost = {
+  id: string
+  platforms: Leg[]
+  scheduledFor?: string | null
+  createdAt?: string
+  /** Said once, as the post is made: what does not go with it ("platforms[0]: …"). */
+  warnings?: string[]
+}
 
 const HOUR = 3600_000
 const ONCE_A_DAY = 'Zernio sends the same post to an account only once in 24 hours.'
@@ -122,7 +129,7 @@ async function call(
     body = JSON.stringify(opts.body)
   }
   const res = await ctx.fetch(u, { method, headers, body })
-  const { code, details } = (res.ok ? undefined : (await peekJson(res)).error) ?? {}
+  const { code, details, retryable } = (res.ok ? undefined : (await peekJson(res)).error) ?? {}
   // The key works, but the network turned the account down: a new key would not help.
   if (OFF.includes(code) || (res.status === 401 && code === 'platform_api_error'))
     throw new SetupError(
@@ -145,6 +152,20 @@ async function call(
   return jsonOrThrow(res, what).catch((e) => {
     // The same request, sent before with its answer lost, is still going there: look again later.
     if (busy && e instanceof ApiError) e.retryable = true
+    // The network did not say whether it has it.
+    if (code === 'platform_api_error' && res.status >= 500 && retryable === false) unclear(e)
+    throw e
+  })
+}
+
+/** Keys of comments that may be out: Zernio repeats that answer for a day, and sends nothing. */
+const unsure = new Set<string>()
+
+/** Sends a comment. One that may be out goes afresh when the person, told to look, sends it again. */
+async function say(ctx: PlatformCtx, what: string, path: string, key: string, body: unknown) {
+  while (unsure.has(key)) key = `+${key}`
+  return call(ctx, what, 'POST', path, { key, body }).catch((e) => {
+    if (e.unclear) unsure.add(key)
     throw e
   })
 }
@@ -383,11 +404,11 @@ function through(
     return { subtitles: [{ url, language: x.lang }] }
   }
 
-  /** The Zernio post made with `key`, if any. */
+  /** The Zernio post made with `key`, if any. A search stops after 5,000 posts: the newest first. */
   const byKey = async (ctx: PlatformCtx, key: string): Promise<ZPost | undefined> =>
     (
       await call(ctx, `Zernio ${name} post`, 'GET', '/posts', {
-        query: { externalId: key, limit: '1' },
+        query: { externalId: key, sort: 'created-desc', limit: '1' },
       })
     ).data?.[0]
 
@@ -800,8 +821,11 @@ function through(
       const left = l.platformOptions?.droppedCollaborators?.map(
         (x) => `@${x.username} (${x.reason.replace(/\.$/, '')})`,
       )
-      const note = left?.length ? `Instagram did not invite ${left.join(', ')}.` : undefined
-      progress.created(0, post.id, note)
+      const notes = [
+        ...(left?.length ? [`Instagram did not invite ${left.join(', ')}.`] : []),
+        ...(post.warnings ?? []).map((w) => `Zernio says: ${w.replace(/^platforms\[\S*:? */, '')}`),
+      ]
+      progress.created(0, post.id, notes.join(' ') || undefined)
       for (const i of parts.keys()) if (i) progress.created(i, `${post.id}#${i}`)
       return { id: l.platformPostId || post.id, url: l.platformPostUrl ?? undefined }
     },
@@ -929,15 +953,12 @@ function through(
     async reply(ctx, replyRef, text, photo) {
       if (!text)
         throw new ApiError('Zernio sends no photo without words. Write a few with it.', 400)
-      const r = await call(
+      const r = await say(
         ctx,
         `Zernio ${name} reply`,
-        'POST',
         `/comments/${encodeURIComponent(replyRef)}/replies`,
-        {
-          key: `reply|${replyRef}|${Bun.hash(text + (photo?.id ?? ''))}`,
-          body: { text, ...photo?.body },
-        },
+        `reply|${replyRef}|${Bun.hash(text + (photo?.id ?? ''))}`,
+        { text, ...photo?.body },
       )
       return { id: r.id }
     },
@@ -945,7 +966,7 @@ function through(
     async comment(ctx, { id, text, key }) {
       const { accountId } = tokenOf(ctx)
       const body = { accountId, postId: id, text }
-      return (await call(ctx, `Zernio ${name} comment`, 'POST', '/comments', { key, body })).id
+      return (await say(ctx, `Zernio ${name} comment`, '/comments', key, body)).id
     },
 
     removeReply: removeComment,
