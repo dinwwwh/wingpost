@@ -356,6 +356,19 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
     firstComment: 'Ask us',
     scheduledAt: new Date('2031-05-06T07:08:00Z'),
   })
+  // Those not listed yet are in the file too.
+  await c.ok('posts.saveDrafts', {
+    posts: Array.from({ length: 101 }, (_, i) => ({ text: `Long list ${i}`, channels: ['x'] })),
+    key: crypto.randomUUID(),
+    from: 'rows',
+  })
+  await page.goto(`${s.base}queue?filter=draft`)
+  await page.getByRole('searchbox', { name: 'Find posts' }).fill('Long list')
+  await see(page.getByText('100 of 101'))
+  const file = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download as CSV' }).click()
+  const long = await Bun.file(await (await file).path()).text()
+  expect(long.split('\r\n')).toHaveLength(102)
   expect(back.filter((p) => p.text === `=Sheets, and "quotes"\nit's two lines`)).toHaveLength(2)
   await page.context().close()
 })

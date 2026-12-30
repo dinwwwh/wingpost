@@ -111,23 +111,21 @@ export function Queue() {
   // Published posts are listed newest first, days and posts alike. Drafts: those planned by their
   // time, then the others newest first.
   const order = filter === 'published' ? 'newest' : filter === 'draft' ? 'next' : undefined
+  const those: Parameters<typeof api.posts.list>[0] = {
+    // A post being deleted stays with the published ones until it is down everywhere.
+    status:
+      filter === 'scheduled'
+        ? ['scheduled', 'publishing']
+        : filter === 'published'
+          ? ['published', 'deleting']
+          : [filter],
+    channels: showChannels ?? undefined,
+    label: showLabel ?? undefined,
+    q: find,
+    order,
+  }
   const q = useQuery({
-    ...orpc.posts.list.queryOptions({
-      input: {
-        // A post being deleted stays with the published ones until it is down everywhere.
-        status:
-          filter === 'scheduled'
-            ? ['scheduled', 'publishing']
-            : filter === 'published'
-              ? ['published', 'deleting']
-              : [filter],
-        channels: showChannels ?? undefined,
-        label: showLabel ?? undefined,
-        q: find,
-        order,
-        limit,
-      },
-    }),
+    ...orpc.posts.list.queryOptions({ input: { ...those, limit } }),
     // Publishing never changes a draft, so the Drafts tab need not look more often.
     refetchInterval: filter === 'draft' ? 30_000 : pollPosts(state),
     // The list stays while more of it loads; another tab or channel starts empty.
@@ -206,6 +204,12 @@ export function Queue() {
         ...why,
       ].join(' '),
     )
+  /** All of them, also those not listed yet. */
+  const download = () =>
+    act(api.posts.list({ ...those, limit: 10_000 }), (all) => {
+      saveSheet(`plan-${t}.csv`, planRows(all, state.channels, tz))
+      return `Saved ${plural(all.length, 'post')}`
+    })
   const scheduleAll = (ids: string[]) =>
     act(api.posts.scheduleAll({ ids }), ({ done, left, why }) =>
       [
@@ -567,24 +571,6 @@ export function Queue() {
           <OpenTimes date={date} times={open.data?.[date]} all={new Set(free).size} />
         </section>
       ))}
-      {/* Once all of them are listed. */}
-      {counts && !!q.data?.length && q.data.length >= counts[filter] && (
-        <div className="row">
-          <button type="button" className="ghost" onClick={() => window.print()}>
-            Print or save as PDF
-          </button>
-          {/* Published ones are in Analytics, with their numbers. */}
-          {waiting && (
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => saveSheet(`plan-${t}.csv`, planRows(q.data, state.channels, tz))}
-            >
-              Download as CSV
-            </button>
-          )}
-        </div>
-      )}
       {counts && q.data && q.data.length < counts[filter] && (
         <div className="qmore">
           <button
@@ -603,6 +589,22 @@ export function Queue() {
           <span className="muted small">
             {q.data.length} of {counts[filter]}
           </span>
+        </div>
+      )}
+      {counts && !!q.data?.length && (
+        <div className="row">
+          {/* Once all of them are listed. */}
+          {q.data.length >= counts[filter] && (
+            <button type="button" className="ghost" onClick={() => window.print()}>
+              Print or save as PDF
+            </button>
+          )}
+          {/* Published ones are in Analytics, with their numbers. */}
+          {waiting && (
+            <button type="button" className="ghost" onClick={() => void download()}>
+              Download as CSV
+            </button>
+          )}
         </div>
       )}
     </div>
