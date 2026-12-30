@@ -302,7 +302,8 @@ export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
   const { post } = p
   const Name = s.plan ? 'h3' : 'h2'
   return (
-    <div className="shared-all">
+    // The words as they go out, also where the page around them is translated.
+    <div className="shared-all" translate="no">
       {p.channels.map(({ words, quoted, comment, ...rest }) => {
         const c = { ...rest, picture: s.pictures[rest.id] ?? null }
         const { thread, files } = onChannel(c.id, { ...post, thread: c.thread }, post.media)
@@ -402,10 +403,7 @@ export function Shared({ link }: { link: string }) {
           .map((p) => (
             <article key={p.id} className={many ? 'shared-one' : undefined}>
               {many && (
-                <h2 className="serif">
-                  {when(p.at!, shown.tz)}
-                  {p.draft && ' (a draft)'}
-                </h2>
+                <h2 className="serif">{when(p.at!, shown.tz) + (p.draft ? ' (a draft)' : '')}</h2>
               )}
               <Looks p={p} s={shown} />
               <Remarks all={p.remarks} tz={shown.tz} />

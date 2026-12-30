@@ -294,7 +294,7 @@ describe('a client connects their own account', () => {
     // LinkedIn's app is not set up yet, and Telegram's bot is yours.
     await see(
       row.locator('.share-link'),
-      'Not connected yet: X and Bluesky. Not in it, as the app keys come first: LinkedIn.',
+      'Not connected yet: X and Bluesky. Not in it, as you have to fill in their keys or server first: LinkedIn.',
     )
     await shot(page, 'group-sign-in-link')
     const link = await row.getByLabel('Link to share').inputValue()
@@ -336,6 +336,8 @@ describe('a client connects their own account', () => {
     await c.ok('groups.setLink', { id, on: false })
     expect(await anyone().err('channels.invitedAll', { link: next })).toContain('any more')
     expect(await anyone().err('channels.invited', { link: accounts[0].link })).toContain('any more')
+    await page.goto(`${s.base}c/${next}`)
+    await see(page.getByText('This link does not work any more.'))
     const said = (await c.ok<any[]>('audit.list', { action: 'group.link' })).map((e) => e.summary)
     expect(said).toContain('Made a link to connect the accounts of Bakery: X and Bluesky')
     expect(said[0]).toBe('Stopped the link to connect the accounts of Bakery')
