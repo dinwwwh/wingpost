@@ -21,7 +21,7 @@ const asText = (v: unknown) => JSON.stringify(v).replaceAll('<', '\\u003c')
  * A chat, as such an app makes it: the page sits in a closed frame, may load only from where it
  * said (Claude: from nowhere), and is told what the tool answered once it has said hello.
  */
-const chat = (html: string, domains: string[], answer: object, again: object = {}) => {
+const chat = (html: string, domains: string[], answer: object, again?: object) => {
   const from = domains.join(' ')
   const rule = `default-src 'none'; script-src 'unsafe-inline' ${from}; style-src 'unsafe-inline' ${from}; img-src data: ${from}; font-src ${from}; media-src ${from}; connect-src 'none'; frame-src 'none'; base-uri 'self'`
   const inFrame = html.replace(
@@ -41,15 +41,16 @@ addEventListener('message', ({ data }) => {
   if (data.method === 'ui/initialize')
     send({ id: data.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'chat', version: '1' }, hostCapabilities: { openLinks: {}, updateModelContext: { text: {} } }, hostContext: { theme: 'light' } } })
   if (data.method === 'ui/notifications/initialized') {
-    send({ method: 'ui/notifications/tool-input', params: { arguments: {} } })
-    send({ method: 'ui/notifications/tool-result', params: ${asText(answer)} })
+    const answer = ${asText(answer)}
+    send({ method: 'ui/notifications/tool-input', params: { arguments: answer.input ?? {} } })
+    if (!answer.input) send({ method: 'ui/notifications/tool-result', params: answer })
   }
   if (data.method === 'ui/notifications/size-changed') frame.style.height = data.params.height + 'px'
-  if (data.method === 'tools/call' && data.params.name === 'view_media')
+  if (data.method === 'tools/call' && (data.params.name === 'view_media' || ${!again}))
     call(data.params).then((result) => send({ id: data.id, result }))
   else if (data.method === 'tools/call') {
     asked.push(data.params)
-    window.answer = () => send({ id: data.id, result: ${asText(again)} })
+    window.answer = () => send({ id: data.id, result: ${asText(again ?? {})} })
   }
   if (data.method === 'ui/update-model-context') { told.push(data.params.content[0].text); send({ id: data.id, result: {} }) }
   if (data.method === 'ui/open-link') { opened.push(data.params.url); send({ id: data.id, result: {} }) }
@@ -89,7 +90,7 @@ const openChat = async (answer: object, again?: object, closed = false) => {
   page.on('close', () => void host.stop(true))
   const calls: string[] = []
   await page.exposeFunction('call', async (params: any) => {
-    calls.push(params.arguments.media_id)
+    if (params.name === 'view_media') calls.push(params.arguments.media_id)
     return (await ask('tools/call', params)).body.result
   })
   await page.goto(host.url.href)
@@ -156,7 +157,7 @@ describe('a post in the chat of an AI app', () => {
         })
       ).id as string
     const ids = [await add('Hats', pic.id), await add('Hats in a film', film.id)]
-    const { page, frame, calls } = await openChat(await shown(...ids), {}, true)
+    const { page, frame, calls } = await openChat(await shown(...ids), undefined, true)
     const seen = frame.getByAltText('Two hats')
     const there = () => seen.evaluate((el: HTMLImageElement) => el.naturalWidth > 0)
     await until(there)
@@ -237,8 +238,30 @@ describe('a post in the chat of an AI app', () => {
     // Its photo too, whose first link has ended.
     const cap = frame.getByAltText('A cap')
     await until(() => cap.evaluate((el: HTMLImageElement) => el.src.startsWith('data:')))
-    expect(await page.evaluate('asked')).toEqual([{ name: 'show_posts', arguments: { ids: [id] } }])
+    expect(await page.evaluate('asked')).toEqual([
+      { name: 'show_posts', arguments: { ids: [id], page: true } },
+    ])
     await page.close()
+  })
+
+  test('it is there too where the AI app hands on only part of the answer, or loses it', async () => {
+    await ready()
+    const { id } = await c.ok('posts.save', { channels: ['x'], text: 'Whole', action: 'draft' })
+    const { _meta, ...part } = await shown(id)
+    // What the AI reads stays short.
+    expect(JSON.stringify(part)).not.toContain('Whole')
+    const said = [
+      [part, 'Whole'],
+      [{ input: { ids: [id] } }, 'Whole'],
+      [{ input: {} }, 'There is no post to show yet. If this stays, ask for it again.'],
+    ] as const
+    await Promise.all(
+      said.map(async ([answer, words]) => {
+        const { page, frame } = await openChat(answer)
+        await see(frame.getByText(words))
+        await page.close()
+      }),
+    )
   })
 
   test('one of a week of posts deleted since does not hide the others', async () => {

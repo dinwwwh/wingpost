@@ -575,6 +575,8 @@ export class WithView {
   constructor(
     readonly about: object,
     readonly view: object,
+    /** The page itself asks: also where the AI reads, as some AI apps hand on nothing else. */
+    readonly toPage = false,
   ) {}
 }
 
@@ -1013,12 +1015,14 @@ const ALL: Tool[] = [
     scope: 'read',
     input: z.strictObject({
       ids: z.array(z.string()).min(1).max(20).describe('Post ids from list_posts, in this order'),
+      page: z.boolean().optional().describe('Leave this out: only the page in the chat needs it'),
     }),
     view: true,
-    run: (inst, { ids }: { ids: string[] }) =>
+    run: (inst, { ids, page }: { ids: string[]; page?: boolean }) =>
       new WithView(
         { posts: ids.map((id) => ({ id, link: inst.url(`?post=${id}`) })) },
         view(inst, ids),
+        page,
       ),
   },
   {

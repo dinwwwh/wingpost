@@ -480,7 +480,9 @@ async function handleOne(
                 ]
               : []),
           ],
-          structuredContent: Array.isArray(result) ? { items: result } : result,
+          structuredContent: Array.isArray(result)
+            ? { items: result }
+            : { ...result, ...(shown?.toPage && { [SHOWN_AT]: shown.view }) },
           ...(shown && { _meta: { ...inChat.shownBy(app), [SHOWN_AT]: shown.view } }),
         })
       } catch (e) {
