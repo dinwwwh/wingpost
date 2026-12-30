@@ -14,10 +14,12 @@ import { tz } from './settings'
 
 const on = (inst: Instance, ids: string[]) =>
   ids.length ? ` on ${andList(namesOf(inst, ids))}` : ''
+/** Named in place of the words of a post that has none. */
+export const NO_TEXT = '(no text)'
 export const snip = (t: string) => {
   const s = withoutMarkdown(unquoted(t)).replace(/\s+/g, ' ').trim()
   // Whole characters: an emoji is never cut in half.
-  return s === cut(s, 60) ? s || '(no text)' : cut(s, 57) + '…'
+  return s === cut(s, 60) ? s || NO_TEXT : cut(s, 57) + '…'
 }
 /** What a post says, as lists name it. */
 export function wordsOf(

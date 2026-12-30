@@ -22,6 +22,7 @@ import {
 } from '../lib'
 import { saveSheet } from '../sheet'
 import { ConfirmButton, Icon, Seg, Tile, toast, toastError, useKept, useOneAtATime } from '../ui'
+import { Thumb } from './Media'
 
 const KINDS: Record<string, string> = {
   words: 'Words only',
@@ -440,19 +441,25 @@ export function Analytics() {
               {r.top.map((t, i) => (
                 <div key={t.postId} className="trow">
                   <span className="muted">{i + 1}</span>
-                  <span className="tpost">
-                    <button
-                      type="button"
-                      className="tpost-text"
-                      onClick={() => compose({ id: t.postId, show: t.channels[0] })}
-                    >
-                      {t.text}
-                    </button>
-                    <span className="tpost-meta">
-                      <span className="chs">
-                        <Chips ids={t.channels} />
+                  <span className="tpost-row">
+                    {/* Its place is kept, so that the words line up. */}
+                    {r.top.some((x) => x.file) && (
+                      <span className="ctx-pic">{t.file && <Thumb m={t.file} size={18} />}</span>
+                    )}
+                    <span className="tpost">
+                      <button
+                        type="button"
+                        className="tpost-text"
+                        onClick={() => compose({ id: t.postId, show: t.channels[0] })}
+                      >
+                        {t.text}
+                      </button>
+                      <span className="tpost-meta">
+                        <span className="chs">
+                          <Chips ids={t.channels} />
+                        </span>
+                        <span className="muted small">{shortDate(t.at, tz)}</span>
                       </span>
-                      <span className="muted small">{shortDate(t.at, tz)}</span>
                     </span>
                   </span>
                   <span>{t.impressions ? fmtN(t.impressions) : '–'}</span>

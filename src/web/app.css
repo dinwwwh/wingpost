@@ -1831,6 +1831,20 @@ select.input:disabled {
   text-decoration: underline;
 }
 
+.tpost-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.tpost-row .tpost {
+  flex: 1;
+}
+.tpost-row .ctx-pic {
+  width: 40px;
+  height: 40px;
+}
+
 /* Find by words */
 .qtool + .find {
   margin: -8px 0 20px;
@@ -3822,7 +3836,8 @@ input[type='search'],
   .toast,
   .btn,
   .an-tool .seg,
-  .an-chs {
+  .an-chs,
+  .an-tool .pick-one {
     display: none;
   }
   .an-sec,
