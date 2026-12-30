@@ -553,6 +553,25 @@ describe('sharing what is planned for a group', () => {
     expect(await anyone().err('posts.remark', { ...say, id: other[0].id })).toContain('out already')
     await page.reload()
     expect(await box.inputValue()).toBe(link)
+    // An agent gets the same link.
+    const { token } = await c.ok('tokens.create', { name: 'Planner', scope: 'write' })
+    const got = await mcpClient(s.base, token)('tools/call', {
+      name: 'share_preview',
+      arguments: { group: group.id },
+    })
+    expect(got.body.result.content[0].text).toContain(link)
+    // Of the drafts, the one they like goes on the schedule; the others stay.
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    const rows = page.locator('.qrow')
+    await see(rows.filter({ hasText: 'Bread day' }), 'Looks good to them')
+    await shot(page, 'plan-liked')
+    await page.getByRole('button', { name: 'Schedule the one that looks good' }).click()
+    // A second press right away does not count.
+    await Bun.sleep(700)
+    await page.getByRole('button', { name: 'Click again to schedule 1 post' }).click()
+    await see(page.locator('.toast'), 'Scheduled 1 post.')
+    await gone(rows.filter({ hasText: 'Bread day' }))
+    await see(rows, 'Only an idea')
     await page.getByRole('button', { name: 'Stop sharing' }).click()
     await gone(box)
     expect(await anyone().err('posts.shared', { key: keyOf(link) })).toContain('any more')
