@@ -558,13 +558,12 @@ const appRouter = {
         z.object({
           key: z.string().max(200),
           id: z.string(),
+          seen: z.string(),
           ok: z.boolean(),
           text: z.string().max(2000),
         }),
       )
-      .handler(({ input, context }) =>
-        share.remark(context.inst, input.key, input.id, input.ok, input.text),
-      ),
+      .handler(({ input: { key, ...said }, context }) => share.remark(context.inst, key, said)),
     swap: write
       .input(z.object({ id: z.string(), with: z.string() }))
       .handler(async ({ input, context }) => {

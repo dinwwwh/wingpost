@@ -79,20 +79,31 @@ function behind(inst: Instance, key: string) {
 /** More than a few people write under one post, and a link that got around cannot fill the disk. */
 const MOST = 30
 
-/** What someone with such a link says of the post: that it looks good, or what to change. */
-export function remark(inst: Instance, key: string, id: string, ok: boolean, said: string) {
+/**
+ * What someone with such a link says of the post: that it looks good, or what to change. `seen`:
+ * the version of the post they have in front of them.
+ */
+export function remark(
+  inst: Instance,
+  key: string,
+  { id, seen, ok, text: said }: { id: string; seen: string; ok: boolean; text: string },
+) {
   const { list, name } = behind(inst, key)
   const p = list.find((x) => x.id === id)
   const text = said.trim()
   if (!ok && !text) throw new UserError('Write what you would change first.')
   if (!p || p.status === 'published') throw new UserError('This post is out already.')
+  if (seen !== p.version)
+    throw new UserError(
+      'This post was changed while you had it open. Look at it again, then answer.',
+      'CONFLICT',
+    )
   if (p.remarks.length >= MOST)
     throw new UserError('This post has all the answers it can take. Tell the person who sent it.')
   const last = p.remarks.at(-1)
   // Pressed twice, or sent again after a lost answer. Of a post changed since, it is news.
-  if (last?.ok === ok && last.text === text && last.at >= +p.updatedAt)
-    return { remarks: p.remarks }
-  const remarks = [...p.remarks, { at: +inst.now(), ok, text }]
+  if (last?.now && last.ok === ok && last.text === text) return { ok: true }
+  const remarks = [...row(inst, id)!.remarks, { at: +inst.now(), ok, text, of: seen }]
   // Not a change to the post: a composer that has it open can still save.
   inst.db.update(posts).set({ remarks }).where(eq(posts.id, p.id)).run()
   const words = [ok && 'Looks good', text && `“${snip(text)}”`].filter(Boolean).join(': ')
@@ -100,7 +111,7 @@ export function remark(inst: Instance, key: string, id: string, ok: boolean, sai
   const answer = { p, ok, text }
   if (name === undefined) tell(inst, [answer])
   else gather(inst, key, name, answer)
-  return { remarks }
+  return { ok: true }
 }
 
 type Answer = { p: postList.PostDTO; ok: boolean; text: string }
@@ -217,7 +228,7 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
     out: p.status === 'published',
     draft: p.status === 'draft',
     remarks: p.remarks,
-    changedAt: p.updatedAt,
+    version: p.version,
     channels: list
       .filter((c) => p.channels.includes(c.id))
       .map((c) => {

@@ -36,28 +36,47 @@ const when = sql<number>`COALESCE(${posts.publishedAt}, ${posts.scheduledAt}, ${
 
 export type PostDTO = ReturnType<typeof toDTO>
 
-function toDTO(
-  p: PostRow,
-  targets: TargetRow[],
-  media: {
-    id: string
-    name: string
-    kind: string
-    alt: string
-    path: string
-    width: number | null
-    height: number | null
-    cover: number | null
-    coverPhoto: Date | null
-    subtitlesIn: string | null
-    ai: boolean
-    part: number
-    skip: string[]
-  }[],
-) {
+type Shown = {
+  id: string
+  name: string
+  kind: string
+  alt: string
+  path: string
+  width: number | null
+  height: number | null
+  cover: number | null
+  coverPhoto: Date | null
+  subtitlesIn: string | null
+  ai: boolean
+  part: number
+  skip: string[]
+}
+
+/** What a reader sees of a post, made short. */
+function versionOf(p: PostRow, targets: TargetRow[], media: Shown[]) {
+  const { text, thread, noThread, firstComment, story, storyText, carousel, poll } = p
+  const { collaborators, tags, music, topic, background, warning, sensitive } = p
+  const seen = [
+    [text, thread, noThread, firstComment, story, storyText, carousel, poll],
+    [collaborators, tags, music, topic, background, warning, sensitive],
+    targets.map((t) => JSON.stringify([t.channelId, t.textOverride])).toSorted(),
+    media.map((m) => [m.id, m.part, m.skip, m.cover, m.coverPhoto]),
+  ]
+  return Bun.hash(JSON.stringify(seen)).toString(36)
+}
+
+function toDTO(p: PostRow, targets: TargetRow[], media: Shown[]) {
   const { saveKey: _, ...rest } = p
+  const version = versionOf(p, targets, media)
   return {
     ...rest,
+    /** Another one once its words, files or channels change, and not when it only moves. */
+    version,
+    /** `now`: said of the post as it is. "Looks good" also holds once it is scheduled or moved. */
+    remarks: p.remarks.map(({ of, ...r }) => ({
+      ...r,
+      now: r.at >= +p.updatedAt || (r.ok && of === version),
+    })),
     channels: targets.map((t) => t.channelId),
     /** `parts`: how many of its posts are out there, its first comment among them. */
     targets: targets.map(({ postId: _p, remoteParts, ...t }) => ({
