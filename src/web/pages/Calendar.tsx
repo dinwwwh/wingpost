@@ -13,6 +13,7 @@ import {
   hourLabel,
   isDate,
   isPhone,
+  monthName,
   orpc,
   parts,
   plural,
@@ -95,21 +96,6 @@ const failedOf = (list: Post[]) => {
   const will = list.filter(willNot).length
   return `${n ? `, ${n} failed` : ''}${will ? `, ${will} will not go out` : ''}`
 }
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
-
 export function Calendar() {
   const { path, go } = useRoute()
   return path === 'grid' ? (
@@ -238,12 +224,11 @@ function Dates() {
   const step = (n: number) =>
     moveTo(view === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n))
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
-  const pa = parts(anchor)
   const a = parts(days[0]),
     b = parts(days[6])
   const label =
     view === 'month'
-      ? `${MONTHS[pa.month]} ${pa.year}`
+      ? monthName(anchor)
       : a.year !== b.year
         ? `${a.mon} ${a.num}, ${a.year} – ${b.mon} ${b.num}, ${b.year}`
         : `${a.mon} ${a.num} – ${a.mon === b.mon ? '' : `${b.mon} `}${b.num}, ${b.year}`
@@ -646,7 +631,7 @@ function Dates() {
                   const list = byDay.get(d) ?? []
                   const cls =
                     'mday' +
-                    (p.month === pa.month ? '' : ' mday-out') +
+                    (d.startsWith(anchor.slice(0, 7)) ? '' : ' mday-out') +
                     (d === t ? ' mday-today' : '') +
                     (over === d ? ' mday-over' : '')
                   return (
