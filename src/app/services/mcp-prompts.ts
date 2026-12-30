@@ -57,6 +57,14 @@ export const PROMPTS: Prompt[] = [
     scope: 'draft',
     text: `Find the photos and videos in my ${BRAND.name} library that have no alt text (list_media). Look at each (view_media) and describe what it shows in a sentence or two, for people who cannot see it (set_alt_text). Then tell me how many you did.`,
   },
+  {
+    id: 'connect_account',
+    title: 'Connect an account',
+    desc: 'Every step on Instagram, X or another platform, one at a time',
+    scope: 'read',
+    text: `Help me connect a social media account to ${BRAND.name}. If I have not said on which platform, show me which there are and ask me. Then go through its steps with me (how_to_connect), one at a time: wait until I say that one is done, and help me where I am stuck. I type keys and passwords in ${BRAND.name} myself, so do not ask me for them. At the end, check that it is connected (list_channels).`,
+    arg: { name: 'platform', desc: 'Such as Instagram', before: 'Connect this' },
+  },
 ]
 
 /** The words of a prompt, with what the person added. */

@@ -735,6 +735,35 @@ const ALL: Tool[] = [
     },
   },
   {
+    id: 'how_to_connect',
+    desc: 'How the person connects an account, step by step, with the values to copy: a new one on a platform, or again one whose status in list_channels is not ok. Without a platform, the platforms there are. Only the person can do it, on the page in `at`. Never ask them for a key, secret or password: they type those there, not in a chat',
+    scope: 'read',
+    input: z.strictObject({
+      platform: z.string().optional().describe('Platform from this tool or from list_channels'),
+    }),
+    run: (inst, a) => {
+      const at = inst.url('settings/channels')
+      const all = channels.platforms(inst)
+      if (a.platform === undefined)
+        return {
+          at,
+          platforms: all.map(({ id, name, about, ownApp, appOf }) => ({
+            platform: id,
+            name,
+            about,
+            needs: ownApp
+              ? 'a developer app of their own'
+              : appOf
+                ? 'an account on Zernio, a paid service'
+                : undefined,
+          })),
+        }
+      if (!all.some((x) => x.id === a.platform))
+        throw new UserError('Unknown platform. Call this without one to see them.')
+      return { at, ...channels.howTo(inst, a.platform) }
+    },
+  },
+  {
     id: 'list_groups',
     desc: 'See channel groups. Post to a group by passing its channels',
     scope: 'read',

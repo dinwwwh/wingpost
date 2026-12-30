@@ -310,16 +310,19 @@ function features(inst: Instance, r: Row): Partial<Record<Feature, boolean>> {
   return out
 }
 
-const scopesFor = (inst: Instance, r: Row) => {
-  const want = features(inst, r)
-  const ids = platform(r.platform)
-    .permissions.filter(
-      (x) => x.need === 'required' || (x.need === 'optional' && (!x.feature || want[x.feature])),
-    )
-    .map((x) => x.id)
-  // Two features can need the same one.
-  return [...new Set(ids)]
-}
+/** The permissions to ask for; each once, as two features can need the same one. */
+const scopesOf = (p: Platform, want?: Partial<Record<Feature, boolean>>) => [
+  ...new Set(
+    p.permissions
+      .filter(
+        (x) =>
+          x.need === 'required' ||
+          (x.need === 'optional' && (!x.feature || !want || want[x.feature])),
+      )
+      .map((x) => x.id),
+  ),
+]
+const scopesFor = (inst: Instance, r: Row) => scopesOf(platform(r.platform), features(inst, r))
 
 /**
  * Whether a feature can run on a channel: the user wants it and the platform granted what it needs.
@@ -822,6 +825,28 @@ export const platforms = (inst: Instance) => {
         : null,
     }
   })
+}
+
+/** How the person connects an account of a platform, for an assistant that helps them. */
+export function howTo(inst: Instance, id: string) {
+  const p = platform(id)
+  const callback = p.oauth ? callbackUrl(inst, p) : ''
+  return {
+    name: p.addAs ?? p.name,
+    about: p.about,
+    steps: p
+      .guide({ baseUrl: inst.url(''), callbackUrl: callback, scopes: scopesOf(p) })
+      .map(({ title, text, link, copy }) => ({ title, text, link: link?.href, copy })),
+    /** Typed in Settings › Channels, never in a chat. */
+    fields: p.fields.map(
+      (f) => f.label + (f.optional && !f.label.includes('(') ? ' (optional)' : ''),
+    ),
+    permissions: p.permissions.map(({ id, need, why }) => ({ id, need, why })),
+    ...(p.oauth &&
+      pastesBack(inst, p) && {
+        without_https: `${p.name} takes only https addresses, and this server has none. After signing in, the browser ends on a page that does not open: its address is then pasted in Settings › Channels.`,
+      }),
+  }
 }
 
 /** A new account on `p` may use the app of channel `r`: the same platform, or the same service (Zernio). */

@@ -320,6 +320,9 @@ describe('what an app is given', () => {
     // An app that follows OAuth 2.1 leaves out the address it was sent back to.
     const { redirect_uri: _, ...newer } = await allowed()
     expect((await swap(s.base, newer)).status).toBe(200)
+    // Two allowed one after the other, before either came for its token.
+    const both = [await allowed(), await allowed()]
+    for (const one of both) expect((await swap(s.base, one)).status).toBe(200)
   })
 
   test('an app stays connected: it is told that its access lasts for years', async () => {
@@ -368,6 +371,10 @@ describe('what an app is given', () => {
       name: 'Google',
       host: 'oauth-redirect.googleusercontent.com',
     })
+    // Another port of a site can be someone else's.
+    const redirect_uri = all[0].replace('.com/', '.com:8443/')
+    const port = { ...query, redirect_uri }
+    expect((await c.call('mcp.asking', { query: port })).status).toBe(400)
     const { url } = await c.ok('mcp.allow', { query, scope: 'draft' })
     const code = new URL(url).searchParams.get('code')!
     // Sent without its id, as an app that names itself in a header may.
