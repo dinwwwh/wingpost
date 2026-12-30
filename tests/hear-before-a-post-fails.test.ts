@@ -122,6 +122,24 @@ test('a post says so as soon as you sign in to an account that takes less, and i
   await c.ok('posts.remove', { id })
 })
 
+test('posts that waited in a paused queue say at once, when you resume it, that they will not go out', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await c.ok('settings.setQueuePaused', { paused: true })
+  const { id } = await c.ok<{ id: string }>('posts.save', {
+    channels: ['x'],
+    text: 'Bread at nine',
+    scheduledAt: new Date(Date.now() + 9 * 3600_000),
+    action: 'schedule',
+  })
+  const why = async () => (await c.ok('posts.get', { id })).failReason
+  await c.ok('channels.setEnabled', { id: 'x', enabled: false })
+  expect(await why()).toBe(null)
+  await c.ok('settings.setQueuePaused', { paused: false })
+  await until(async () => (await why()) === 'Will not go out: X is turned off.')
+  await c.ok('channels.setEnabled', { id: 'x', enabled: true })
+  await c.ok('posts.remove', { id })
+})
+
 test('when your X credits run out, the posts of the next day say so, and your phone tells you once', async () => {
   const c = await signIn(s, 'full', 'Laptop')
   const x = (await c.ok<any[]>('channels.list')).find((ch) => ch.platform === 'x')

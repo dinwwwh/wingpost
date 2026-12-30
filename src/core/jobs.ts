@@ -84,7 +84,9 @@ export class Jobs {
       try {
         await fn()
       } finally {
-        this.queueRun(kind, everyMs)
+        // One asked for meanwhile stays: it comes sooner.
+        const next = this.nextRun(kind, ['pending'])
+        if (next == null || next > +this.now()) this.queueRun(kind, everyMs)
       }
     })
     this.recurring.push({ kind, everyMs, firstMs })
@@ -141,11 +143,11 @@ export class Jobs {
   }
 
   /** When the next run of `kind` is due, if one is queued. */
-  private nextRun(kind: string) {
+  private nextRun(kind: string, among: JobRow['status'][] = ['pending', 'running']) {
     return this.db
       .select({ at: sql<number | null>`min(${jobs.runAt})` })
       .from(jobs)
-      .where(and(eq(jobs.kind, kind), inArray(jobs.status, ['pending', 'running'])))
+      .where(and(eq(jobs.kind, kind), inArray(jobs.status, among)))
       .get()?.at
   }
 
