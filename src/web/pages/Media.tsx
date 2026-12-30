@@ -186,13 +186,14 @@ const matches = (k: Filter) => (m: MediaItem) =>
 export function useWithWords(items: MediaItem[], typed: string) {
   const words = typed.trim()
   const q = useSettled(words)
+  const asks = !!q && !isLink(q) && q.length <= 100
   const { data } = useQuery({
     ...orpc.media.inPosts.queryOptions({ input: { q } }),
-    enabled: !!q && !isLink(q) && q.length <= 100,
+    enabled: asks,
     placeholderData: keepPreviousData,
   })
   if (!words) return items
-  const inPosts = new Set(data)
+  const inPosts = new Set(asks ? data : [])
   return items.filter((m) => hasWords(`${m.name} ${m.alt}`, words) || inPosts.has(m.id))
 }
 
