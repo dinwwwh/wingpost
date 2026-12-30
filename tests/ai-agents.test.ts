@@ -574,12 +574,27 @@ describe('AI agents over MCP', () => {
     expect((await call(drafter, 'delete_post', { id })).content[0].text).toBe(
       'Draft access can only delete drafts.',
     )
-    const gone = await call(drafter, 'create_draft', { channels: ['x'], text: 'Throw\r\naway' })
+    const gone = await call(drafter, 'create_draft', {
+      channels: ['x'],
+      text: 'Throw\r\naway',
+      thread: ['And this'],
+      repeat: 'week',
+      repeat_until: '2031-02-01',
+      at: '2031-01-02T03:04:00Z',
+    })
     // Lines from an agent on Windows end as everyone's do.
     expect((await c.ok('posts.get', { id: gone.structuredContent.id })).text).toBe('Throw\naway')
-    expect(
-      (await call(drafter, 'delete_post', { id: gone.structuredContent.id })).isError,
-    ).toBeFalsy()
+    const { was } = (await call(drafter, 'delete_post', { id: gone.structuredContent.id }))
+      .structuredContent
+    // Deleted by mistake: the answer is all it takes to make it again.
+    const back = (await call(drafter, 'create_draft', was)).structuredContent
+    expect(await c.ok('posts.get', { id: back.id })).toMatchObject({
+      text: 'Throw\naway',
+      thread: ['And this'],
+      repeat: 'week',
+      scheduledAt: new Date('2031-01-02T03:04:00Z'),
+    })
+    await call(drafter, 'delete_post', { id: back.id })
     // A published post is taken down where it is out, then deleted.
     const down = await call(writer, 'delete_post', { id: post.id })
     expect(down.structuredContent).toMatchObject({ ok: true, deleted: false })
@@ -591,6 +606,7 @@ describe('AI agents over MCP', () => {
     const deletes = await c.ok('audit.list', { action: 'post.delete' })
     expect(deletes.map((e: any) => e.summary)).toEqual([
       'Deleted the post “Agent edited” on Bluesky',
+      'Deleted the post “Throw away” on X',
       'Deleted the post “Throw away” on X',
       'Deleted the post “Draft two” on X and Bluesky',
     ])

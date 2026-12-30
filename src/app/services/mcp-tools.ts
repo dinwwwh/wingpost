@@ -1110,7 +1110,7 @@ const ALL: Tool[] = [
     id: 'delete_post',
     // Like the app: Draft access deletes drafts, Write access any post. One that is out is taken
     // down there first, in the background; called again, it tries the channels that failed again.
-    desc: 'Delete a draft, with Write access any post. One that is out is taken down on its channels first, then deleted; call again to retry channels that failed',
+    desc: 'Delete a draft, with Write access any post. One that is out is taken down on its channels first, then deleted; call again to retry channels that failed. was: the post, to make it again if that was a mistake',
     scope: 'draft',
     hints: { destructive: true, openWorld: true, idempotent: true },
     input: z.strictObject({
@@ -1121,8 +1121,9 @@ const ALL: Tool[] = [
         .describe('The person took it down themselves where it failed or must be done by hand'),
     }),
     run: (inst, a, actor) => {
+      const was = postList.get(inst, a.id)
       const r = posts.remove(inst, actor, a.id, a.done_by_hand)
-      if (r.deleted) return r
+      if (r.deleted) return { ...r, was: filled({ ...fromPost(was), at: was.scheduledAt }) }
       return {
         ...r,
         note: 'Being taken down on its channels; it is deleted once that is done. list_posts shows how each channel is doing.',
