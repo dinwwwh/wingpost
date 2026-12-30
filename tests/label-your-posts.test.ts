@@ -157,6 +157,15 @@ describe('labels', () => {
     expect(await c.ok('posts.list', { label: apart })).toHaveLength(2)
     await c.ok('posts.label', { ids: [one.id, two.id], remove: [apart] })
     expect((await c.ok('posts.get', { id: one.id })).labels).toEqual([])
+
+    // Its posting time stays when another one is added.
+    const times = (now: any[]) => now.find((ch) => ch.id === 'bluesky').postingTimes
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [`09:00 #${apart}`] })
+    const before = times(await c.ok('channels.list'))
+    expect(before).toHaveLength(1)
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [...before, '10:00'] })
+    expect(times(await c.ok('channels.list'))).toHaveLength(2)
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [] })
   })
 
   test('changes not saved yet stay when a label is put on the post meanwhile', async () => {

@@ -1,4 +1,4 @@
-import { labelsIn, MAX_LABEL } from './labels'
+import { labelsIn, MAX_LABEL, sameLabel } from './labels'
 
 // Building a formatter is slow, and the calendar and nextSlot call this many times: keep one per zone.
 const formats = new Map<string, Intl.DateTimeFormat>()
@@ -87,7 +87,7 @@ const EVERY_DAY = '1234567'
 const SLOT = /^(.{5})(?: ([1-7]{1,7}))?(?: #(.+))?$/
 export function isSlot(s: string) {
   const [, time = '', , label = ''] = SLOT.exec(s) ?? []
-  return isTime(time) && label.length <= MAX_LABEL && (labelsIn(label)[0] ?? '') === label
+  return isTime(time) && label.length <= MAX_LABEL && sameLabel(labelsIn(label)[0] ?? '', label)
 }
 export const slotTime = (s: string) => s.slice(0, 5)
 export const slotDays = (s: string) => SLOT.exec(s)?.[2] ?? EVERY_DAY
