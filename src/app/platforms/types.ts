@@ -900,6 +900,15 @@ export const peekJson = (res: Response): Promise<any> =>
     .json()
     .catch(() => ({}))
 
+/** The token traded for a sign-in's code. `keys`: which of the app's keys to copy again, and where. */
+export async function tokenOrThrow(res: Response, name: string, keys: string) {
+  const what = `${name} sign-in`
+  // "Error validating client secret", "Invalid platform app", "invalid_client".
+  if (!res.ok && /client|platform app/i.test(JSON.stringify(await peekJson(res))))
+    throw new AuthExpiredError(`${what} failed: ${name} refused the ${keys}`)
+  return jsonOrThrow(res, what)
+}
+
 /** How a file that a JPEG copy would blacken is refused, after its name: the composer looks for it. */
 export const SEE_THROUGH = 'has see-through parts'
 

@@ -39,6 +39,7 @@ const { tokenOf, fresh, api, newest, ready, publish, lost, authorize, signIn } =
   api: `${GRAPH}/v1.0`,
   authorizeUrl: 'https://threads.net/oauth/authorize',
   tokenUrl: `${GRAPH}/oauth/access_token`,
+  keys: 'Threads App ID or secret. Copy both again from the Threads use case Settings (not the Meta App ID).',
   exchange: 'th_exchange_token',
   refresh: 'th_refresh_token',
   statusFields: 'status,error_message',

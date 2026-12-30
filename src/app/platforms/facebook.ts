@@ -37,6 +37,7 @@ import {
   type ReplyFile,
   SetupError,
   signInRefused,
+  tokenOrThrow,
   toRead,
   uploadEach,
 } from './types'
@@ -334,11 +335,12 @@ export async function facebookSignIn(
   if (!code) throw new Error('Facebook did not return a code')
   const id = ctx.keys.appId.trim(),
     secret = ctx.keys.appSecret.trim()
-  const short = await jsonOrThrow(
+  const short = await tokenOrThrow(
     await ctx.fetch(
       `${GRAPH}/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, redirect_uri: redirectUri, code })}`,
     ),
-    'Facebook token exchange',
+    'Facebook',
+    'App ID or App secret. Copy both again from App settings, then Basic.',
   )
   if (configOf(ctx)) {
     const { data } = await graph(ctx, 'debug_token', {

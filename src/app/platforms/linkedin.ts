@@ -19,6 +19,7 @@ import {
   sendPiece,
   SetupError,
   signInRefused,
+  tokenOrThrow,
   TWICE,
   uploadEach,
 } from './types'
@@ -389,7 +390,7 @@ export const linkedin: Platform = {
     signInRefused(params, 'LinkedIn')
     const code = params.get('code')
     if (!code) throw new Error('LinkedIn did not return a code')
-    const r = await jsonOrThrow(
+    const r = await tokenOrThrow(
       await ctx.fetch('https://www.linkedin.com/oauth/v2/accessToken', {
         method: 'POST',
         body: new URLSearchParams({
@@ -400,7 +401,8 @@ export const linkedin: Platform = {
           client_secret: ctx.keys.clientSecret.trim(),
         }),
       }),
-      'LinkedIn sign-in',
+      'LinkedIn',
+      "Client ID or Client secret. Copy both again from your app's Auth page.",
     )
     const scopes = typeof r.scope === 'string' ? r.scope.split(/[ ,]+/).filter(Boolean) : undefined
     ctx.saveToken({

@@ -21,6 +21,7 @@ import {
   REPLY_PAGES,
   SetupError,
   signInRefused,
+  tokenOrThrow,
   TWICE,
 } from './types'
 
@@ -326,6 +327,8 @@ export function metaApi(o: {
   /** Instagram and Threads login; not set where Facebook login signs in (Instagram through Facebook). */
   authorizeUrl?: string
   tokenUrl?: string
+  /** Which keys to copy again when they are refused, and where. */
+  keys?: string
   exchange?: string
   /** How a token is renewed; not set where it never runs out (a Facebook Page's). */
   refresh?: string
@@ -530,7 +533,7 @@ export function metaApi(o: {
     const code = params.get('code')?.replace(/#_$/, '')
     if (!code) throw new Error(`${o.name} did not return a code`)
     const secret = ctx.keys.appSecret.trim()
-    const short = await jsonOrThrow(
+    const short = await tokenOrThrow(
       await ctx.fetch(o.tokenUrl!, {
         method: 'POST',
         body: new URLSearchParams({
@@ -541,7 +544,8 @@ export function metaApi(o: {
           code,
         }),
       }),
-      `${o.name} sign-in`,
+      o.name,
+      o.keys!,
     )
     // Instagram may wrap its answer in `data`, and says which permissions the person allowed.
     const first = short.data?.[0] ?? short
