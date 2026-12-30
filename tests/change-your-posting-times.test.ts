@@ -121,6 +121,16 @@ test('after a move abroad, scheduled posts go out at the same moment, or keep th
   expect([await at(post), await at(weekly)]).toEqual(['10:00', '11:00'])
   expect((await c.ok('posts.get', { id: out })).status).toBe('published')
   expect((await c.ok('posts.get', { id: idea })).scheduledAt).toBe(null)
+  // One due within the hour: that time is over in Tokyo, so it stays, and is not counted.
+  const soon = new Date(Date.now() + 3600_000)
+  const next = await save({ scheduledAt: soon, action: 'schedule' })
+  await change('Asia/Tokyo', 'Keep their time: 9:00 stays 9:00')
+  expect(await at(next)).toBe(soon.toISOString().slice(11, 16))
+  const waiting = await c.ok('posts.list', { status: ['scheduled'] })
+  expect((await c.ok('audit.list', { limit: 5 })).map((a: any) => a.summary)).toContain(
+    `Moved ${waiting.length - 1} posts to keep their time on the clock`,
+  )
+  await c.ok('posts.remove', { id: next })
   await p.context().close()
 })
 

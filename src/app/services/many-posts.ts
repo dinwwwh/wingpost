@@ -291,16 +291,20 @@ export function keepClockTimes(inst: Instance, actor: Actor, before: string) {
     .from(posts)
     .where(and(waiting(inst), gt(posts.scheduledAt, inst.now())))
     .all()
+  let moved = 0
   for (const p of all) {
     const { date, time } = zoned(p.at!, before)
     const at = fromZoned(date, time, tz(inst))
-    if (at > inst.now()) putAt(inst, actor, p.id, at)
+    // That time is over there already: it goes out when it was to.
+    if (at < inst.now()) continue
+    putAt(inst, actor, p.id, at)
+    moved++
   }
-  if (all.length)
+  if (moved)
     inst.audit.add(
       actor,
       'post.move',
-      `Moved ${some(all.length, 'post')} to keep their time on the clock`,
+      `Moved ${some(moved, 'post')} to keep their time on the clock`,
     )
 }
 

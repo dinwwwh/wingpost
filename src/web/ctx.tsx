@@ -491,7 +491,7 @@ export function PickChannels({
         })}
       </div>
       {!disabled && other && (
-        <p className="chps-note small">
+        <p className="chps-groups muted small">
           Goes to different groups: {names([grouped[0][0], other[0]])}.
         </p>
       )}

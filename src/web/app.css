@@ -2870,6 +2870,10 @@ button.mday-more:hover {
   margin: 10px 0 0;
   color: var(--warn);
 }
+/* Often meant so: nothing to warn of. */
+.chps-groups {
+  margin: 10px 0 0;
+}
 
 /* A low screen (a phone held sideways, a page zoomed in): bars scroll away, so there is room to write. */
 @media (max-height: 480px) {
@@ -3607,6 +3611,9 @@ textarea.own-note {
 }
 .shared main > p {
   margin-top: 10px;
+}
+.shared-open {
+  margin-top: 16px;
 }
 .shared-all {
   display: grid;
