@@ -137,6 +137,7 @@ describe('a post in the chat of an AI app', () => {
     // Light or dark as the chat is, whatever the computer is set to.
     const back = () => frame.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor)
     const light = await back()
+    expect(Number(light.match(/\d+/)![0])).toBeGreaterThan(200)
     await page.emulateMedia({ colorScheme: 'dark' })
     expect(await back()).toBe(light)
     await page.evaluate(
@@ -261,12 +262,19 @@ describe('a post in the chat of an AI app', () => {
     const said = [
       [part, 'Whole'],
       [{ input: { ids: [id] } }, 'Whole'],
+      [{ input: { ids: ['gone'] } }, 'Post not found'],
       [{ input: {} }, 'There is no post to show yet. If this stays, ask for it again.'],
     ] as const
     await Promise.all(
       said.map(async ([answer, words]) => {
         const { page, frame } = await openChat(answer)
         await see(frame.getByText(words))
+        // It came late after all.
+        if (words.startsWith('There')) {
+          const params = asText({ ...part, _meta })
+          await page.evaluate(`send({ method: 'ui/notifications/tool-result', params: ${params} })`)
+          await see(frame.getByText('Whole'))
+        }
         await page.close()
       }),
     )
