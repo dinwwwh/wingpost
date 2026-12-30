@@ -725,6 +725,14 @@ describe('AI agents over MCP', () => {
     expect(huge.content[0].text).toBe(
       'Invalid arguments. overrides.x: Too long: at most 70000 characters.',
     )
+    // What else can be wrong with an argument is said in plain words too.
+    const wrong = async (name: string, args: object) =>
+      (await call(writer, name, args)).content[0].text.replace('Invalid arguments. ', '')
+    expect(await wrong('update_post', {})).toBe('id: This is missing.')
+    expect(await wrong('show_posts', { ids: Array(21).fill('x') })).toBe(
+      'ids: Too many: at most 20.',
+    )
+    expect(await wrong('list_posts', { limit: 201 })).toBe('limit: Too big: at most 200.')
 
     // A Write agent can post at once; a Read agent can see how posts did.
     const reader = await agent('read', 'Stats')
