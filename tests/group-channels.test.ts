@@ -305,7 +305,23 @@ describe('a client with a group of channels', () => {
     await box.getByRole('button', { name: 'All', exact: true }).click()
     await see(box.getByRole('button', { name: 'All', exact: true, pressed: true }))
     await gone(note)
-    for (const g of [bakery, florist, all]) await c.ok('groups.remove', { id: g.id })
+    // The next one starts where the last one went, not with the channels of both clients.
+    await c.ok('groups.remove', { id: all.id })
+    await box.getByRole('button', { name: 'Bakery' }).click()
+    await box.getByRole('textbox').first().fill('Fresh bread')
+    await box.getByRole('button', { name: 'Save draft' }).click()
+    await gone(box)
+    const starts = async (count: string) => {
+      await page.reload()
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      await see(box, count)
+    }
+    await starts('2 of 3 selected')
+    await see(box.getByRole('button', { name: 'Bakery', pressed: true }))
+    await c.ok('groups.remove', { id: florist.id })
+    // Nobody else's among them now: with every channel.
+    await starts('3 of 3 selected')
+    await c.ok('groups.remove', { id: bakery.id })
     await page.close()
   })
 })

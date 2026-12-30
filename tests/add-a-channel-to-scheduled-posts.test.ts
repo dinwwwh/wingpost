@@ -1,7 +1,7 @@
 // A channel connected later: the posts already scheduled can go there too.
 import { expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, shot, track } from './browser'
+import { browser, gone, login, openBrowser, s, see, shot, track } from './browser'
 import { connectAll, signIn, until, uploadPng, waitForPost } from './harness'
 
 openBrowser()
@@ -27,8 +27,10 @@ test('a new channel is added to the scheduled posts with one button, and one tha
     media: [{ id: file.id, alt: 'Red shoes' }],
   })
   const long = await add({ text: 'Long words '.repeat(40) })
-  const there = await add({ text: 'There already', channels: ['facebook', 'bluesky'] })
   const draft = await add({ text: 'Only a draft', action: 'draft' })
+  const there = await add({ text: 'There already', channels: ['facebook', 'bluesky'] })
+  // Bluesky was there by then: left out on purpose.
+  const later = await add({ text: 'Only for Facebook' })
 
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(page, 'write', 'Desk')
@@ -46,7 +48,7 @@ test('a new channel is added to the scheduled posts with one button, and one tha
     page.locator('.toast').first(),
     /Added Bluesky to 1 post. 1 post left as before. .*Bluesky/,
   )
-  await see(page.locator('.cd-inbox', { hasText: 'scheduled post' }), '1 scheduled post does not')
+  await gone(page.locator('.cd-inbox', { hasText: 'scheduled post' }))
 
   const post = (id: string) => c.ok('posts.get', { id })
   const p = await post(fits)
@@ -57,6 +59,7 @@ test('a new channel is added to the scheduled posts with one button, and one tha
   expect((await post(long)).channels).toEqual(['facebook'])
   expect((await post(draft)).channels).toEqual(['facebook'])
   expect((await post(there)).channels).toHaveLength(2)
+  expect((await post(later)).channels).toEqual(['facebook'])
   expect(JSON.stringify(await c.ok('audit.list', {}))).toContain(
     'Added Bluesky to a scheduled post',
   )

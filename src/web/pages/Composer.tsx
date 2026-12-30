@@ -9,7 +9,7 @@ import { FORMATS, hasMarkdown } from '../../app/markdown'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
-import { PickChannels, useApp, useRoute } from '../ctx'
+import { PickChannels, twoGroups, useApp, useRoute } from '../ctx'
 import {
   accountName,
   addDays,
@@ -68,6 +68,8 @@ import {
   asSaved,
   files,
   keepAsNew,
+  keepChannels,
+  lastChannels,
   type M,
   type Options,
   readUnsent,
@@ -209,6 +211,12 @@ function Editor({
   const [restored] = React.useState(() =>
     fresh || (post && !canChangePost(scope, post.status)) ? null : readUnsent(post),
   )
+  /** All channels. Not those of different groups (clients, say) at once: where the last post went. */
+  const startsOn = () => {
+    const ids = usable.map((c) => c.id)
+    const last = twoGroups(state.groups, ids) && lastChannels()?.filter((id) => ids.includes(id))
+    return last?.length ? last : ids
+  }
   const [chosen, setSel] = React.useState<string[]>(
     () =>
       restored?.channels?.filter(
@@ -218,7 +226,7 @@ function Editor({
       // A copy goes only where a post can go now: not to a channel removed or turned off since.
       init.copy?.channels?.filter((id) => usable.some((c) => c.id === id)) ??
       init.channels?.filter((id) => usable.some((c) => c.id === id)) ??
-      usable.map((c) => c.id),
+      startsOn(),
   )
   // A channel removed or turned off meanwhile (in another tab, by an agent) drops out, so saving
   // still works.
@@ -700,6 +708,7 @@ function Editor({
     try {
       const saved = await wait(does())
       if (!fresh) writeUnsent(opened, null)
+      if (!post) keepChannels(sel)
       if (undo && !saved.queuePaused) toastUndo(said(saved), () => undo(saved), UNDO_MS)
       else toast(said(saved))
       onClose()

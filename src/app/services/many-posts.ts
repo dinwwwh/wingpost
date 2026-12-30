@@ -1,6 +1,19 @@
 // Changes to many posts at once: drafts from a spreadsheet, other words, another channel, new times.
 
-import { and, asc, eq, gt, inArray, isNotNull, isNull, notInArray, or, type SQL } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  min,
+  notInArray,
+  or,
+  type SQL,
+} from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
@@ -212,8 +225,19 @@ export function moveDays(
   return { ...r, left: r.left + other, why: [...r.why, 'A channel has it already.'] }
 }
 
-const waitingWithout = (inst: Instance, channel: string) =>
-  waiting(inst, eq(postTargets.channelId, channel))
+/** Posts from before the first one that goes to the channel: later ones leave it out on purpose. */
+function waitingWithout(inst: Instance, channel: string) {
+  const first = inst.db
+    .select({ at: min(posts.createdAt) })
+    .from(posts)
+    .innerJoin(postTargets, eq(postTargets.postId, posts.id))
+    .where(eq(postTargets.channelId, channel))
+    .get()?.at
+  return and(
+    waiting(inst, eq(postTargets.channelId, channel)),
+    first ? lt(posts.createdAt, first) : undefined,
+  )
+}
 
 export const countWithout = (inst: Instance, channel: string) =>
   inst.db.$count(posts, waitingWithout(inst, channel))

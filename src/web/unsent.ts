@@ -86,6 +86,19 @@ export type Options = {
 // post's (on a computer in this tab only: see `wordsStore`), and the changes to a
 // saved one (kept only while nobody else has changed that post).
 const UNSENT = `${BASE}unsent`
+const LAST = `${BASE}last-channels`
+/** Where the last new post made on this device goes. */
+export function lastChannels(): string[] | undefined {
+  try {
+    return JSON.parse(localStorage.getItem(LAST) ?? '') as string[]
+  } catch {}
+}
+export function keepChannels(ids: string[]) {
+  try {
+    localStorage.setItem(LAST, JSON.stringify(ids))
+  } catch {}
+}
+
 const storeFor = (post: Post | null) => (post ? localStorage : wordsStore())
 export type Unsent = Options & {
   text: string
