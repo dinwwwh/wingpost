@@ -1117,7 +1117,7 @@ test('an agent asked to publish a scheduled post now does so, and the numbers it
 
 test('an agent can send the rest of a post whose other channel was removed since', async () => {
   // Its own platforms: removing a channel ends the sign-in there.
-  const there = await startUpstream()
+  const there = startUpstream()
   const one = await startServer({ upstream: there.url })
   try {
     const me = await signIn(one, 'full', 'Owner')
