@@ -43,6 +43,7 @@ cpSync(PUBLIC_DIR, webOut, { recursive: true })
 const out = join(root, 'dist', BRAND.bin)
 const flags = [
   'compile',
+  '--define=process.env.IN_BINARY="yes"',
   // --trim-locales drops the Bun and Node APIs we never call and every locale but English (about
   // 10 MB); --no-compile-function-source drops source text kept only for fn.toString() (about 2 MB).
   ...(aot
@@ -64,4 +65,7 @@ console.log(`$ bun ${flags.join(' ')}`)
 await $`bun ${flags}`.cwd(root)
 // Bun's ad hoc signature comes out invalid on Intel Macs; sign again so codesign and Gatekeeper accept it.
 if (process.platform === 'darwin' && !target) await $`codesign --force --sign - ${out}`
-console.log(`Built ${out}`)
+const mb = Bun.file(out).size / 1e6
+console.log(`Built ${out} (${mb.toFixed(0)} MB)`)
+// Something at run time that asks for Bun's bundler, say, doubles it.
+if (aot && mb > 100) throw new Error('The binary is far larger than it was: see what it now keeps.')
