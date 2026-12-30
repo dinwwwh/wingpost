@@ -909,6 +909,18 @@ export async function tokenOrThrow(res: Response, name: string, keys: string) {
   return jsonOrThrow(res, what)
 }
 
+/**
+ * Asked before the person is sent to the platform's sign-in page: with keys of no app there, that
+ * page only says that something went wrong. `asked` is a call that needs the app's keys alone. Any
+ * answer but a clear no is fine, and none for 5 seconds: the sign-in tells the rest.
+ */
+export async function refuseWrongApp(asked: Promise<Response>, name: string, keys: string) {
+  const res = await Promise.race([asked, Bun.sleep(5000)]).catch(() => undefined)
+  // "Invalid Client ID", "Invalid client_id: 123", "Error validating client secret.", "invalid_client".
+  if (res?.ok === false && /client[ _](id|secret)|invalid_client/i.test(await res.text()))
+    throw new SetupError(`${name} refused the ${keys}`)
+}
+
 /** How a file that a JPEG copy would blacken is refused, after its name: the composer looks for it. */
 export const SEE_THROUGH = 'has see-through parts'
 

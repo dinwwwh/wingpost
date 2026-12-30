@@ -698,7 +698,7 @@ describe('connecting a channel', () => {
   })
 
   test('a sign-in started and never finished is forgotten once it expires', async () => {
-    const own = await startServer()
+    const own = await startServer({ upstream: up.url })
     try {
       const c = await signIn(own)
       await c.ok('channels.add', { platform: 'threads' })
@@ -1531,12 +1531,57 @@ describe('connecting a channel', () => {
     try {
       for (const [id, path, body, says] of cases) {
         await c.ok('channels.add', { platform: id })
-        const wrong = { appId: '1234567890', appSecret: 'wrong' }
-        const keys = id === 'linkedin' ? { clientId: 'li-id', clientSecret: 'wrong' } : wrong
+        const old = { appId: '1234567890', appSecret: 'old' }
+        const keys = id === 'linkedin' ? { clientId: 'li-id', clientSecret: 'old' } : old
         await c.ok('channels.saveKeys', { id, keys })
-        up.fail[path] = { status: 400, body, times: 1 }
+        // Facebook and Threads are asked about the keys before, too: they were right then.
+        const asked = id === 'facebook' || id === 'threads' ? 1 : 0
+        up.fail[path] = { status: 400, body, after: asked, times: 1 }
         const back = await signInOn(c, id)
         expect(new URL(back.headers.get('location')!).searchParams.get('error')).toBe(says)
+      }
+    } finally {
+      await own.stop()
+    }
+  })
+
+  test('keys of no app are refused before you are sent to sign in, as the page there would not say why', async () => {
+    const own = await startServer({ upstream: up.url })
+    const c = await signIn(own)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const meta = { appId: '1234567890', appSecret: 'wrong' }
+    const other = { clientId: 'x-id', clientSecret: 'wrong' }
+    const cases = [
+      ['facebook', meta, 'Facebook refused the App ID or App secret. Copy both again'],
+      ['instagram-fb', meta, 'Facebook refused the App ID or App secret. Copy both again'],
+      ['threads', meta, 'Threads refused the Threads App ID or secret. Copy both again'],
+      ['youtube', other, 'Google refused the Client ID or Client secret. Copy both again.'],
+      ['x', other, 'X refused the Client ID or Client Secret. Copy both again'],
+    ] as const
+    try {
+      for (const [platform, keys, says] of cases) {
+        const { id } = await c.ok('channels.add', { platform })
+        await c.ok('channels.saveKeys', { id, keys })
+        if (id === 'x')
+          up.fail['api.x.com/2/oauth2/token'] = {
+            status: 400,
+            body: {
+              error: 'invalid_client',
+              error_description: 'Value passed for the client id was invalid.',
+            },
+            times: 1,
+          }
+        expect(await c.err('channels.connect', { id })).toStartWith(`400 ${says}`)
+      }
+      // The platform is down, or says something else: the way to its page is open.
+      for (const status of [500, 400]) {
+        up.fail['graph.facebook.com/v25.0/oauth/access_token'] = {
+          status,
+          body: { error: { message: 'Please try again later', code: 2 } },
+          times: 1,
+        }
+        const { url } = await c.ok('channels.connect', { id: 'facebook' })
+        expect(url).toStartWith('https://www.facebook.com/')
       }
     } finally {
       await own.stop()
@@ -1559,7 +1604,7 @@ describe('connecting a channel', () => {
       [401, 'unauthorized_client'],
       [400, 'invalid_client'],
     ] as const) {
-      up.fail['api.x.com/2/oauth2/token'] = { status, body: { error }, times: 1 }
+      up.fail['api.x.com/2/oauth2/token'] = { status, body: { error }, after: 1, times: 1 }
       const refused = await signInOn(c, 'x-2', 'x', 'code-2')
       expect(new URL(refused.headers.get('location')!).searchParams.get('error')).toBe(
         "X sign-in failed: X refused the Client ID or Client Secret. Copy both again from your app's Keys and tokens.",
@@ -2671,7 +2716,7 @@ describe('switching accounts and starting over', () => {
     await connectThreads(c)
     const before = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
     const noToken = { status: 200, body: { token_type: 'bearer' }, times: 1 }
-    up.fail['graph.facebook.com/v25.0/oauth/access_token'] = { ...noToken, after: 1 }
+    up.fail['graph.facebook.com/v25.0/oauth/access_token'] = { ...noToken, after: 2 }
     up.fail['graph.threads.net/access_token'] = { ...noToken }
     for (const [id, name] of [
       ['facebook', 'Facebook'],
@@ -2812,7 +2857,7 @@ describe('signing in with a platform goes wrong', () => {
     await c.ok('channels.saveKeys', { id: 'x', keys: X_KEYS })
     const page =
       '<!DOCTYPE html><html><head><title>Over capacity</title></head><body>Something is wrong with the callback.</body></html>'
-    up2.fail['api.x.com/2/oauth2/token'] = { status: 503, body: page, times: 1 }
+    up2.fail['api.x.com/2/oauth2/token'] = { status: 503, body: page, after: 1, times: 1 }
     const res = await signInOn(c, 'x')
     expect(back(res).get('error')).toBe('X sign-in failed (503): Over capacity')
   })

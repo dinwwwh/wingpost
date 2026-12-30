@@ -56,8 +56,16 @@ describe('a client connects their own account', () => {
     )
     await see(guest.getByText('North Agency asks to post for you'))
     await shot(guest, 'sign-in-for')
+    // The app's own keys are wrong: not theirs to fix.
+    up.fail['api.x.com/2/oauth2/token'] = {
+      status: 400,
+      body: { error: 'invalid_client' },
+      times: 1,
+    }
     await guest.getByRole('button', { name: 'Go to X' }).click()
-    await see(guest.getByRole('alert'))
+    await see(guest.getByText('North Agency has to fix something first: X refused the Client ID'))
+    await guest.getByRole('button', { name: 'Go to X' }).click()
+    await see(guest.getByRole('alert').filter({ hasNotText: 'has to fix' }))
     await shot(guest, 'sign-in-for-refused')
     expect((await x()).account).toBe(null)
     await guest.getByRole('button', { name: 'Go to X' }).click()

@@ -17,6 +17,7 @@ import {
   type Platform,
   type PlatformCtx,
   pollWait,
+  refuseWrongApp,
   type RemoteReply,
   REPLY_PAGES,
   sendPiece,
@@ -60,19 +61,24 @@ const tokenOf = (ctx: PlatformCtx): Token => {
   return t
 }
 
-/** Asks Google for tokens, with a code from its sign-in page or the refresh token. */
-async function getToken(ctx: PlatformCtx, what: string, form: Record<string, string>) {
+const KEYS = 'Client ID or Client secret. Copy both again.'
+
+const askToken = (ctx: PlatformCtx, form: Record<string, string>) => {
   const { id, secret } = appOf(ctx)
-  const res = await ctx.fetch('https://oauth2.googleapis.com/token', {
+  return ctx.fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     body: new URLSearchParams({ ...form, client_id: id, client_secret: secret }),
   })
+}
+
+/** Asks Google for tokens, with a code from its sign-in page or the refresh token. */
+async function getToken(ctx: PlatformCtx, what: string, form: Record<string, string>) {
+  const { id } = appOf(ctx)
+  const res = await askToken(ctx, form)
   if ([400, 401].includes(res.status)) {
     const { error } = await peekJson(res)
     if (/client/.test(error ?? ''))
-      throw new AuthExpiredError(
-        `${what} failed: Google refused the Client ID or Client secret. Copy both again.`,
-      )
+      throw new AuthExpiredError(`${what} failed: Google refused the ${KEYS}`)
     if (error === 'invalid_grant' && form.refresh_token)
       throw new AuthExpiredError(
         'Google signed Wingpost out. Reconnect YouTube. If this comes back every week, your Google app is still in testing: open Audience there and press Publish app.',
@@ -527,6 +533,13 @@ export const youtube: Platform = {
   },
 
   async authorize(ctx, redirectUri, state) {
+    // With the right keys Google refuses this code, else the keys.
+    const asked = askToken(ctx, {
+      grant_type: 'authorization_code',
+      code: '-',
+      redirect_uri: redirectUri,
+    })
+    await refuseWrongApp(asked, 'Google', KEYS)
     return `https://accounts.google.com/o/oauth2/v2/auth?${query({
       client_id: appOf(ctx).id,
       redirect_uri: redirectUri,

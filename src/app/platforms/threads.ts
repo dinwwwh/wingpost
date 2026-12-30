@@ -1,6 +1,7 @@
 import { errMsg } from '../../core/errors'
 import { cut, firstLink, THREADS_POST } from './count'
 import {
+  asMetaApp,
   asTester,
   filesOnMeta,
   insights,
@@ -24,6 +25,7 @@ import {
   type Platform,
   type PlatformCtx,
   type PublishPart,
+  refuseWrongApp,
   type RemoteReply,
   REPLY_FROM,
   type ReplyFile,
@@ -33,13 +35,15 @@ import {
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
+const KEYS =
+  'Threads App ID or secret. Copy both again from the Threads use case Settings (not the Meta App ID).'
 const { tokenOf, fresh, api, newest, ready, publish, lost, authorize, signIn } = metaApi({
   name: 'Threads',
   graph: GRAPH,
   api: `${GRAPH}/v1.0`,
   authorizeUrl: 'https://threads.net/oauth/authorize',
   tokenUrl: `${GRAPH}/oauth/access_token`,
-  keys: 'Threads App ID or secret. Copy both again from the Threads use case Settings (not the Meta App ID).',
+  keys: KEYS,
   exchange: 'th_exchange_token',
   refresh: 'th_refresh_token',
   statusFields: 'status,error_message',
@@ -298,7 +302,10 @@ export const threads: Platform = {
   },
   inboxEvery: 15,
 
-  authorize,
+  async authorize(ctx, redirectUri, state) {
+    await refuseWrongApp(asMetaApp(ctx, GRAPH), 'Threads', KEYS)
+    return authorize(ctx, redirectUri, state)
+  },
   granted: (ctx) => (ctx.token as MetaToken | undefined)?.scopes,
 
   async callback(ctx, params, redirectUri) {

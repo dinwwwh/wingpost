@@ -1095,6 +1095,10 @@ export function startUpstream() {
         if (p.endsWith('/oauth/access_token')) {
           if (u.searchParams.get('grant_type') === 'fb_exchange_token')
             return json({ access_token: 'long-user-token' })
+          if (u.searchParams.get('grant_type') === 'client_credentials')
+            return u.searchParams.get('client_secret') === 'wrong'
+              ? json({ error: { message: 'Error validating client secret.', code: 1 } }, 400)
+              : json({ access_token: '123|app', token_type: 'bearer' })
           if (u.searchParams.get('code') !== 'good-code')
             return json({ error: { message: 'Invalid code', code: 100 } }, 400)
           return json({ access_token: state.metaToken ? 'config-token' : 'short-user-token' })
@@ -1762,6 +1766,10 @@ export function startUpstream() {
 
       // Threads
       if (host === 'graph.threads.net') {
+        if (p === '/oauth/access_token' && req.method === 'GET')
+          return u.searchParams.get('client_secret') === 'wrong'
+            ? json({ error: { message: 'Invalid client_id: 1234567890', code: 1 } }, 400)
+            : json({ access_token: 'TH|1|2', token_type: 'bearer' })
         if (p === '/oauth/access_token')
           return body?.code === 'good-code' && body?.client_secret === 'th-secret'
             ? json({ access_token: 'th-short', user_id: '77' })

@@ -315,6 +315,16 @@ export type MetaToken = {
 
 const DAY = 24 * 3600_000
 
+/** Asks for a token of the app itself, which only the right App ID and secret get. */
+export const asMetaApp = ({ fetch, keys }: PlatformCtx, graph: string) =>
+  fetch(
+    `${graph}/oauth/access_token?${new URLSearchParams({
+      client_id: keys.appId.trim(),
+      client_secret: keys.appSecret.trim(),
+      grant_type: 'client_credentials',
+    })}`,
+  )
+
 /**
  * Sign-in and calls for Threads and Instagram, which work the same way: an OAuth code traded at
  * `tokenUrl`, then for a 60-day token (`exchange`) renewed weekly (`refresh`), Bearer calls to
