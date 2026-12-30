@@ -522,7 +522,9 @@ describe('the public URL', () => {
       const bad = await c.call('settings.savePublicUrl', { url: 'ftp://post.example.com' })
       expect(bad.error.message).toContain('Enter a full URL')
 
-      expect(await c.ok('settings.savePublicUrl', { url: ' https://post.example.com ' })).toEqual({
+      expect(
+        await c.ok('settings.savePublicUrl', { url: ' \u2068https://post.example.com\u2069 ' }),
+      ).toEqual({
         baseUrl: 'https://post.example.com/',
       })
       expect(await c.ok('state')).toMatchObject({

@@ -133,8 +133,18 @@ describe('backups', () => {
       JSON.stringify((await c.call('backup.test', { ...storage, bucket: 'nope' })).error),
     ).toContain('bucket does not exist')
     expect((await c.ok('backup.state')).storage).toBe(null)
-    const saved = await c.ok('backup.saveStorage', storage)
-    expect(saved.storage.prefix).toBe('wingpost/')
+    // Copied from a page, with signs around it that nobody sees.
+    const saved = await c.ok('backup.saveStorage', {
+      ...storage,
+      endpoint: `\u2068${storage.endpoint}\u2069`,
+      accessKeyId: `${storage.accessKeyId}\u200B`,
+      secretAccessKey: `${storage.secretAccessKey}\u200B`,
+    })
+    expect(saved.storage).toMatchObject({
+      endpoint: storage.endpoint,
+      accessKeyId: storage.accessKeyId,
+      prefix: 'wingpost/',
+    })
     expect(saved.secretUpdatedAt).not.toBe(null)
     expect(saved.passwordUpdatedAt).toBe(null)
     expect([...s3.objects.keys()]).toEqual([]) // the test file is cleaned up

@@ -2,9 +2,10 @@ import { and, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
-import { UserError } from '../../core/errors'
+import { httpUrl, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
+import { shown } from '../../core/words'
 import { withoutMarkdown } from '../markdown'
 import { cut } from '../platforms/count'
 import { posts, postTargets } from '../schema'
@@ -68,8 +69,10 @@ const waitsOn = (id: string, channelId: string) =>
 const OVER = 'This post does not wait for you there any more.'
 
 export const pageLink = z
-  .url({ protocol: /^https?$/, error: 'Paste the whole link. It starts with https://' })
+  .string()
+  .overwrite(shown)
   .max(2000)
+  .refine((s) => !!httpUrl(s), 'Paste the whole link. It starts with https://')
 
 /** Not now: the person is told again at this time tomorrow. */
 export function tomorrow(inst: Instance, actor: Actor, id: string, channelId: string) {

@@ -49,9 +49,10 @@ const TLD = TLDS.join('|')
 // without https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
 // Chinese, Japanese or Korean text, or full-width punctuation, ends a link too: written right
 // after one with no space ("https://a.com/newsをご覧ください"), it is the sentence, not the address. So
-// does a space that does not show (pasted text has some).
+// does a sign that does not show, as pasted text has: a space, a soft hyphen, or one of those a chat
+// puts around a link for languages written from right to left.
 const CJK =
-  '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef\\u200b\\u2060'
+  '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef\\u00ad\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069'
 const END = `(?:[^\\s.,;:!?()<>\\[\\]'"“”‘’«»…${CJK}]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
 // Not one right before @ either (hello.world@example.com is an email address), nor part of a
 // longer name (hello.com in hello.com.au@example.com).

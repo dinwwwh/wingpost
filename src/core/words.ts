@@ -20,6 +20,17 @@ const plain = (s: string) =>
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
     .replace(/[đłøıßæœ]/g, (c) => LETTERS[c])
+/** A name on one line: line breaks, tabs and control characters become one space. */
+export const oneLine = (name: string) => name.replace(/[\s\p{Cc}]+/gu, ' ').trim()
+/**
+ * Without the characters that only hide or turn text around (zero-width spaces, direction marks), as
+ * a key or an address copied from a page or a chat may have. Joiners and emoji tags stay: they
+ * change what shows.
+ */
+export const shown = (s: string) =>
+  s.replace(/[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, '').trim()
+/** A name as people see it: one way to write "é", and one space between words. */
+export const clean = (name: string) => oneLine(shown(name.normalize('NFC')))
 /** Each word of `q` is in `text`, in any order. */
 export function hasWords(text: string, q: string) {
   const t = plain(text)

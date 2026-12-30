@@ -7,7 +7,7 @@ import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { settings as settingsTable } from '../../core/schema'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
-import { andList } from '../../core/words'
+import { andList, clean, shown } from '../../core/words'
 import {
   type Account,
   ApiError,
@@ -26,7 +26,6 @@ import {
 import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
 import { changeSlots, isSlot } from '../time'
-import { clean } from './settings'
 import * as takedown from './takedown'
 
 export type { ChannelStatus }
@@ -1298,7 +1297,7 @@ export async function pasteKeys(inst: Instance, id: string, input: Record<string
 /** The same from the address the browser ended at, pasted by the person. */
 export async function pasteBack(inst: Instance, actor: Actor, id: string, address: string) {
   const p = platformOf(inst, id)
-  const u = URL.parse(address.trim())
+  const u = URL.parse(shown(address))
   if (!u?.pathname.endsWith(`/oauth/${p.id}/callback`))
     throw new UserError(
       `This is not where ${p.name} sent you. Copy the whole address of the page that does not open: it starts with ${callbackUrl(inst, p)}?`,

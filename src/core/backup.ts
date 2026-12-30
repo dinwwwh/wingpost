@@ -23,6 +23,7 @@ import {
 } from './stored-files'
 import { tarStream } from './tar'
 import { shift } from './time'
+import { shown } from './words'
 
 // Backups go to S3-compatible storage as tar files: plain, or encrypted when a backup password is
 // set (age format, so the `age` tool can open them too). They hold the database (with saved keys
@@ -161,7 +162,7 @@ function readEndpoint(typed: string, bucket: string): string {
 /** The storage as typed, tidied and checked for blanks, with its secret (an empty one is the saved one). */
 function readStorage(inst: Instance, input: StorageInput) {
   const saved = storage(inst)
-  const field = (k: keyof Storage) => (input[k] ?? saved?.[k] ?? '').trim()
+  const field = (k: keyof Storage) => shown(input[k] ?? saved?.[k] ?? '')
   const bucket = field('bucket')
   const endpoint = readEndpoint(field('endpoint'), bucket)
   const prefix = field('prefix').replace(/^\/+|\/+$/g, '')
@@ -173,7 +174,7 @@ function readStorage(inst: Instance, input: StorageInput) {
     accessKeyId: field('accessKeyId'),
   }
   if (!st.bucket || !st.accessKeyId) throw new UserError('Enter the bucket and access key ID')
-  const secret = input.secretAccessKey?.trim() || inst.secrets.get<string>(SECRET)
+  const secret = shown(input.secretAccessKey ?? '') || inst.secrets.get<string>(SECRET)
   if (!secret) throw new UserError('Enter the secret access key')
   return { st, secret }
 }

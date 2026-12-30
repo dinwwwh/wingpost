@@ -5,10 +5,9 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { andList, byName } from '../../core/words'
+import { andList, byName, clean } from '../../core/words'
 import { channelGroups, channels as channelTable, groupChannels } from '../schema'
 import * as channels from './channels'
-import { clean } from './settings'
 
 export type Group = { id: string; name: string; channels: string[]; shared?: boolean }
 

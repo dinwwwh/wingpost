@@ -7,6 +7,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { openPublic } from '../../core/public-fetch'
 import { shift } from '../../core/time'
+import { oneLine } from '../../core/words'
 import { platform } from '../platforms'
 import { cut, MAX_UPLOAD } from '../platforms/count'
 import type { FileThere, OnAccount } from '../platforms/types'
@@ -15,7 +16,6 @@ import { called, wordsOf } from './audit'
 import * as channels from './channels'
 import { upload } from './media'
 import { get } from './post-list'
-import { oneLine } from './settings'
 
 /** The same words on another channel this soon before or after are one post. */
 const TOGETHER_MS = 3600_000

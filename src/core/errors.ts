@@ -1,3 +1,5 @@
+import { shown } from './words'
+
 /** An error whose message is meant for the person: procedures turn it into an oRPC error with the same text. */
 export class UserError extends Error {
   constructor(
@@ -49,7 +51,7 @@ export function serverError(e: unknown): string {
 
 /** An http(s) URL with no user name or password in it, or null. */
 export function httpUrl(raw: string): URL | null {
-  const u = URL.parse(raw.trim())
+  const u = URL.parse(shown(raw))
   if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password)
     return null
   return u
