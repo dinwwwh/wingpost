@@ -193,6 +193,12 @@ async function call(
     throw new SetupError(
       'To like comments on Instagram, connect the account in Zernio through Facebook.',
     )
+  // X, which is paid from the balance there. Everything else goes on.
+  if (code === 'insufficient_balance' || code === 'usage_limit_reached')
+    throw new ApiError(
+      `${what} failed: your Zernio balance is ${code === 'insufficient_balance' ? 'empty' : 'at its monthly limit'}. Add funds in Zernio under Billing, then try again.`,
+      402,
+    )
   if (OFF_ON_X[details?.reason]) throw new SetupError(OFF_ON_X[details.reason])
   if (code === 'duplicate_content') throw new SamePost(details?.existingPostId)
   const busy = code === 'idempotency_conflict'
@@ -221,6 +227,18 @@ async function say(
 ): Promise<string> {
   const { id } = await call(ctx, what, 'POST', path, { key, body })
   return deleted.has(id) ? say(ctx, what, path, `+${key}`, body) : id
+}
+
+/**
+ * Whether the balance that X is paid from is empty, and nothing tops it up: X connects without one,
+ * and the first post would fail. False where Zernio does not say, or bills by the month.
+ */
+async function broke(ctx: PlatformCtx) {
+  const read = (path: string) => call(ctx, 'Zernio balance', 'GET', path).catch(() => null)
+  const balance = await read('/balance')
+  if (!balance?.balanceBilling || !(balance.spendableCents <= 0)) return false
+  const topUp = await read('/balance/auto-recharge')
+  return !!topUp && (!topUp.enabled || topUp.awaitsFirstPayment)
 }
 
 const tokenOf = (ctx: PlatformCtx): Token => {
@@ -350,6 +368,10 @@ function through(
     if (why)
       throw new SetupError(
         `${labelOf(a)} ${CANNOT_POST[why] ?? `cannot be posted to through Zernio (${why})`}.`,
+      )
+    if (net === 'twitter' && (await broke(ctx)))
+      throw new SetupError(
+        'X charges for each post, and Zernio takes that from your balance there, which is empty. Add funds in Zernio under Billing, then test again.',
       )
     ctx.saveToken(tokenFor(a.id, list))
     return {
@@ -748,7 +770,7 @@ function through(
     guide: () => [
       {
         title: `Connect ${name} in Zernio`,
-        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X. For replies and numbers here, turn Inbox and Analytics on in the X settings of the account there: X bills each read.' : ''}${net === 'instagram' ? ' For polls, music and to like comments, connect it through Facebook.' : ''}`,
+        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X charges for each post ($0.015, or $0.20 with a link), and Zernio takes that from your balance: add a few dollars there under Billing first. For replies and numbers here, turn Inbox and Analytics on in the X settings of the account there: X bills each read.' : ''}${net === 'instagram' ? ' For polls, music and to like comments, connect it through Facebook.' : ''}`,
         link: { href: 'https://zernio.com/dashboard', label: 'Open Zernio' },
       },
       {
@@ -876,7 +898,9 @@ function through(
     paid: net === 'twitter' || net === 'instagram',
     brands: net === 'instagram',
     covers: net === 'instagram' || net === 'facebook' || net === 'linkedin',
-    linkCost: undefined,
+    linkCost:
+      native.linkCost &&
+      'X charges $0.20 for a post with a link, and $0.015 without one. Zernio passes that on.',
     media: takesFiles,
     story: native.story && {
       ...native.story,

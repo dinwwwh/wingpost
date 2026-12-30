@@ -334,6 +334,8 @@ export function startUpstream() {
     /** How the next posts end on their network: published, or failed with this error. */
     /** An old plan without the Inbox. */
     zNoInbox: false,
+    /** What the balance at Zernio has, that X is paid from. */
+    zBalance: { spendableCents: 2000, enabled: true, awaitsFirstPayment: false },
     zFail: [] as { message: string; category: string }[],
     /** Why Zernio holds posts back, such as an account that is signed out. */
     zHold: '',
@@ -2527,6 +2529,10 @@ export function startUpstream() {
           state.reposts.add(`zernio-x ${body.tweetId}`)
           return json({ data: { retweeted: true } }, 201)
         }
+        const { spendableCents, ...topUp } = state.zBalance
+        if (z === '/balance')
+          return json({ balanceBilling: true, availableCents: spendableCents, spendableCents })
+        if (z === '/balance/auto-recharge') return json(topUp)
         if (z === '/accounts' && req.method === 'GET')
           return json({
             data: state.zAccounts.filter((a) => q.get('platform')?.split(',').includes(a.platform)),

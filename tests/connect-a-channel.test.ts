@@ -1143,6 +1143,16 @@ describe('connecting a channel', () => {
       '@second_x did not allow Zernio to post. Reconnect it there and allow posting, then test again.',
     )
     delete second_x.posting
+    // X is paid from the balance there: with nothing in it, and nothing to fill it up, no post would go out.
+    const { zBalance } = up.state
+    zBalance.spendableCents = 0
+    zBalance.awaitsFirstPayment = true
+    expect((await c.ok('channels.test', { id: two.id })).error).toBe(
+      'X charges for each post, and Zernio takes that from your balance there, which is empty. Add funds in Zernio under Billing, then test again.',
+    )
+    zBalance.awaitsFirstPayment = false
+    expect((await c.ok('channels.test', { id: two.id })).ok).toBe(true)
+    zBalance.spendableCents = 2000
     // Tested again, it keeps its account.
     expect((await c.ok('channels.test', { id: two.id })).account.handle).toBe('@second_x')
     // The account a channel posted as removed from Zernio: another can be picked under Post as.
