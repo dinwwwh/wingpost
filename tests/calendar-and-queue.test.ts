@@ -1590,8 +1590,7 @@ describe('the calendar and queue over time', () => {
       await api.ok('channels.setPostingTimes', { id, times: ['15:47'] })
     const page = await open()
     await page.getByRole('link', { name: /^Queue/ }).click()
-    const tomorrow = page.locator('.qg', { hasText: 'Tomorrow' })
-    await see(tomorrow.locator('.qopen'))
+    await see(page.locator('.qg', { hasText: 'Tomorrow' }).locator('.qopen'))
     const d = new Date()
     await api.ok('posts.save', {
       channels: ['bluesky', 'x', 'facebook'],
@@ -1602,8 +1601,10 @@ describe('the calendar and queue over time', () => {
       ),
     })
     await page.clock.fastForward('00:31')
-    await see(tomorrow.locator('.qrow', { hasText: 'Agent took it' }))
-    await gone(tomorrow.locator('.qopen'))
+    // Its day by the post: at midnight UTC, the page's tomorrow is another day by now.
+    const day = page.locator('.qg', { hasText: 'Agent took it' })
+    await see(day)
+    await gone(day.locator('.qopen'))
     for (const id of ['bluesky', 'x', 'facebook'])
       await api.ok('channels.setPostingTimes', { id, times: [] })
     await page.context().close()
