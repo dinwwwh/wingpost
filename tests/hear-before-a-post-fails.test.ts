@@ -100,6 +100,45 @@ test('a post that will not go out tomorrow says so today, and your phone tells y
   expect(await why(id)).toBe(null)
 })
 
+test('when your X credits run out, the posts of the next day say so, and your phone tells you once', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  const x = (await c.ok<any[]>('channels.list')).find((ch) => ch.platform === 'x')
+  const phone = phoneKeys()
+  await c.ok('push.subscribe', { endpoint: 'https://push.example/broke', keys: phone.keys })
+  const heard = () => up.find((r) => r.path === '/broke').map((r) => phone.read(r.body))
+  const scheduledAt = new Date(Date.now() + 9 * 3600_000)
+  const post = { channels: [x.id], text: 'Rye at nine', scheduledAt, action: 'schedule' }
+  const { id } = await c.ok('posts.save', post)
+  const why = async () => (await c.ok('posts.get', { id })).failReason
+  const title = 'CreditsDepleted'
+  up.fail['api.x.com/2/users/42/mentions'] = { status: 402, body: { title }, times: 1 }
+  await c.ok('inbox.sync')
+  await look()
+  const says =
+    'Your X API credits are used up, or your spending limit is reached. Add credits or raise the limit at console.x.com. Then test X in Settings.'
+  expect(await why()).toBe(`Will not go out: ${says}`)
+  await until(async () => heard().length > 0)
+  await look()
+  expect(heard()).toHaveLength(1)
+  expect(heard()[0].body).toContain(says)
+
+  // Credits are there again.
+  await c.ok('channels.test', { id: x.id })
+  expect(await why()).toBe(null)
+
+  // A post that finds it out says so for those after it, until one goes out.
+  up.fail['api.x.com/2/tweets'] = { status: 402, body: { title }, method: 'POST', times: 1 }
+  const first = await c.ok('posts.save', { ...post, text: 'The first', action: 'now' })
+  await waitForPost(c, first.id, 'failed')
+  await look()
+  expect(await why()).toBe(`Will not go out: ${says}`)
+  await c.ok('posts.retry', { id: first.id })
+  await waitForPost(c, first.id, 'published')
+  await look()
+  expect(await why()).toBe(null)
+  await c.ok('posts.remove', { id })
+})
+
 test('a server whose clock is wrong says so: posts would go out late or early', async () => {
   const open = async (off: number, name: string) => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))

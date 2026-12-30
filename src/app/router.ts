@@ -295,6 +295,7 @@ const appRouter = {
         `Tested ${r.channel.name}: ${r.ok ? `connected as ${r.account.name}` : 'failed'}`,
         input.id,
       )
+      await lookAhead(context.inst)
       return r
     }),
     connect: full.input(z.object({ id: z.string() })).handler(async ({ input, context }) => ({
