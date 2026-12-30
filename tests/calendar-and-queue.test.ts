@@ -364,7 +364,7 @@ describe('the calendar and the queue', () => {
     await page.getByRole('button', { name: 'Schedule these 5' }).click()
     await page.waitForTimeout(600)
     await page.getByRole('button', { name: 'Click again to schedule 5 posts' }).click()
-    await see(page.locator('.toast'), 'Scheduled 4 posts. Pick at least one channel.')
+    await see(page.locator('.toast'), 'Scheduled 4 of 5 posts. Pick at least one channel.')
     // The one not ready is left, to open and finish.
     await until(async () => (await page.locator('.qrow').count()) === 1)
     await see(page.locator('.qrow'), 'Not ready')
@@ -378,6 +378,24 @@ describe('the calendar and the queue', () => {
     expect(at[1] - at[0]).toBe(86400_000)
     expect(at[3] - at[1]).toBe(86400_000)
     expect(at[2]).toBe(+later)
+    // Hundreds may each have something to mend: what they say stays short.
+    for (const [on, more] of [
+      ['x', 5],
+      ['x', 60],
+      ['bluesky', 25],
+      ['bluesky', 60],
+    ] as const) {
+      const text = `Not ready ${'a'.repeat(280 + more)}`
+      ids.push((await api.ok('posts.save', { channels: [on], text, action: 'draft' })).id)
+    }
+    await page.reload()
+    await page.getByRole('button', { name: 'Schedule these 5' }).click()
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: 'Click again to schedule 5 posts' }).click()
+    await see(
+      page.locator('.toast'),
+      'No post is scheduled. Pick at least one channel. The X version is too long. Open each to see what else is wrong.',
+    )
     await page.close()
     for (const id of ids) await api.ok('posts.remove', { id })
   })

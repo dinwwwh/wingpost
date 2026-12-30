@@ -207,9 +207,11 @@ export function Queue() {
       ].join(' '),
     )
   const scheduleAll = (ids: string[]) =>
-    act(api.posts.scheduleAll({ ids }), ({ done, why }) =>
+    act(api.posts.scheduleAll({ ids }), ({ done, left, why }) =>
       [
-        done ? `Scheduled ${plural(done, 'post')}.` : 'No post is scheduled.',
+        done
+          ? `Scheduled ${left ? `${done} of ` : ''}${plural(done + left, 'post')}.`
+          : 'No post is scheduled.',
         ...(done && state.queuePaused ? ['The queue is paused: resume it to publish.'] : []),
         ...why,
       ].join(' '),
