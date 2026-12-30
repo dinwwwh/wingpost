@@ -505,6 +505,8 @@ export const mastodon: Platform = {
           }),
           url: st.url ?? undefined,
           files: filesOf(st),
+          // The person's own filters: the server only says that one applies.
+          unwanted: st.filtered?.some((f: any) => f.filter.context.includes('notifications')),
         })
       }
       const last = list.at(-1)?.id

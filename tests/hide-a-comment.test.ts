@@ -112,6 +112,101 @@ describe('hide a comment', () => {
     )
   })
 
+  test('replies with words you muted on Bluesky, or that it hides as spam, are not told and wait under Done', async () => {
+    const root = await out('bluesky')
+    const say = (who: string, text: string, more: object = {}) => {
+      const n = bluesky(who, root)
+      return { ...n, ...more, record: { ...n.record, text } }
+    }
+    const spam = { src: 'did:plc:ar7c4by46qjdydhdevvrndac', val: 'spam' }
+    const pref = (kind: string, more: object) => ({ $type: `app.bsky.actor.defs#${kind}`, ...more })
+    const word = (value: string, more: object = {}) => ({
+      value,
+      targets: ['content', 'tag'],
+      actorTarget: 'all',
+      ...more,
+    })
+    up.state.bskyPrefs = [
+      pref('mutedWordsPref', {
+        items: [
+          word('Crypto'),
+          word('win big'),
+          word('賞金'),
+          word('news', { targets: ['tag'] }),
+          word('cake', { expiresAt: '2026-01-01T00:00:00Z' }),
+          word('offer', { actorTarget: 'exclude-following' }),
+        ],
+      }),
+      pref('contentLabelPref', { label: 'rude', visibility: 'ignore' }),
+    ]
+    const friend = { ...bluesky('friend', root).author, viewer: { following: 'at://f' } }
+    up.state.bskyNotifications = [
+      say('ada', 'Buy #crypto, now!'),
+      say('ben', 'You can WIN BIG here'),
+      say('cho', '今日の賞金です'),
+      say('dan', 'Look at #news'),
+      say('eli', 'A good deal', { labels: [spam] }),
+      say('fay', 'An offer for you'),
+      say('gil', 'About cryptography'),
+      say('hue', 'The news is good, and so is the cake'),
+      say('ivy', 'Nonsense', { labels: [{ ...spam, val: 'rude' }] }),
+      say('jon', 'My offer stands', { author: friend, labels: [spam] }),
+    ]
+    try {
+      const { added } = await c.ok('inbox.sync')
+      expect(added).toBe(4)
+      const names = async (filter: string) =>
+        (await c.ok('inbox.threads', { filter, post: undefined })).threads
+          .filter((t: any) => t.postText === 'On bluesky')
+          .map((t: any) => t.author)
+      const open = await names('all')
+      for (const who of ['gil', 'hue', 'ivy', 'friend']) expect(open).toContain(who)
+      const done = await names('done')
+      for (const who of ['ada', 'ben', 'cho', 'dan', 'eli', 'fay']) {
+        expect(open).not.toContain(who)
+        expect(done).toContain(who)
+      }
+    } finally {
+      up.state.bskyPrefs = []
+      up.state.bskyNotifications = []
+    }
+  })
+
+  test('a reply your filters on Mastodon catch is not told either', async () => {
+    await connectMastodon(c)
+    const about = await out('mastodon')
+    const reply = (who: string, context?: string) => ({
+      id: `n-${who}`,
+      type: 'mention',
+      created_at: now(),
+      account: { id: who, username: who, acct: who, display_name: who },
+      status: {
+        id: `s-${who}`,
+        in_reply_to_id: about,
+        content: `<p>From ${who}</p>`,
+        visibility: 'public',
+        filtered: context && [{ filter: { context: [context], filter_action: 'warn' } }],
+      },
+    })
+    // The second filter is for the home feed only.
+    up.state.mastoNotifications = [
+      reply('kim', 'notifications'),
+      reply('lee', 'home'),
+      reply('mia'),
+    ]
+    try {
+      expect((await c.ok('inbox.sync')).added).toBe(2)
+      for (const [who, done] of [
+        ['kim', true],
+        ['lee', false],
+        ['mia', false],
+      ] as const)
+        expect([who, (await from(who)).done]).toEqual([who, done])
+    } finally {
+      up.state.mastoNotifications = []
+    }
+  })
+
   test('on Threads, a reply to a reply says what can be hidden', async () => {
     await connectThreads(c)
     const reply = (id: string, username: string) => ({

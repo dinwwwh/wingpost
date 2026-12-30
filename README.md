@@ -183,6 +183,7 @@ Press one to read more.
 - Bluesky: the fuller card for articles on blogs it knows, such as Leaflet or WordPress with its plugin.
 - A post got hundreds of comments? Open its conversations from the post, and mark them all as read at once.
 - Hide a comment, such as spam, from your Inbox: X, Facebook, Instagram, Threads, YouTube and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
+- Words you muted on Bluesky or filter on Mastodon, and what Bluesky hides as spam, do not disturb you here either: those replies are under Done in your Inbox.
 - Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
 - The “made with AI” and “paid partnership” labels, where there are any.
 - An account on GoToSocial, Akkoma, Sharkey or Iceshrimp connects as a Mastodon one.

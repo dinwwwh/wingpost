@@ -405,15 +405,68 @@ const RULES: Record<ReplyFrom, object[]> = {
  * puts that on each post it makes: the server does not.
  */
 async function usual(ctx: PlatformCtx): Promise<{ allow?: object[]; quotes?: object[] }> {
-  const { preferences } = await xrpc(ctx, 'app.bsky.actor.getPreferences').catch((e) => {
+  const [own] = await chosen(ctx, 'postInteractionSettingsPref')
+  return { allow: own?.threadgateAllowRules, quotes: own?.postgateEmbeddingRules }
+}
+
+/** What the account chose in Bluesky's settings, of these kinds. */
+async function chosen(ctx: PlatformCtx, ...kinds: string[]): Promise<any[]> {
+  const { preferences = [] } = await xrpc(ctx, 'app.bsky.actor.getPreferences').catch((e) => {
     // A server without it: nothing was chosen.
     if (e instanceof ApiError && [400, 404, 501].includes(e.status)) return {}
     throw e
   })
-  const own = preferences?.find(
-    (x: any) => x.$type === 'app.bsky.actor.defs#postInteractionSettingsPref',
-  )
-  return { allow: own?.threadgateAllowRules, quotes: own?.postgateEmbeddingRules }
+  return preferences.filter((x: any) => kinds.includes(x.$type?.split('#')[1]))
+}
+
+/** Bluesky's own moderation, and what of it Bluesky hides unless the person says otherwise. */
+const MODERATION = 'did:plc:ar7c4by46qjdydhdevvrndac'
+const HIDES = [
+  'spam',
+  'scam',
+  'impersonation',
+  'security',
+  'threat',
+  'unsafe-link',
+  'illicit',
+  'rude',
+  'extremist',
+  'engagement-farming',
+  'inauthentic',
+]
+
+/**
+ * Says which replies the person asked Bluesky to keep from them: with a word they muted, or marked
+ * as spam and the like. Bluesky sends them all: only its own app leaves them out.
+ */
+async function unwanted(ctx: PlatformCtx): Promise<(n: any) => boolean> {
+  const prefs = await chosen(ctx, 'mutedWordsPref', 'contentLabelPref')
+  const words = prefs
+    .flatMap((x) => x.items ?? [])
+    .filter((w) => w.value && !(Date.parse(w.expiresAt) < Date.now()))
+    .map((w) => {
+      const word = RegExp.escape(w.value)
+      // Whole words, but in scripts written without spaces.
+      const loose =
+        /[\s\p{P}\p{Script=Han}\p{Script=Kana}\p{Script=Hira}\p{Script=Hang}\p{Script=Thai}]/u
+      const whole = loose.test(w.value) ? word : `(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`
+      return {
+        in: new RegExp(w.targets?.includes('content') ? whole : `#${whole}`, 'iu'),
+        spares: w.actorTarget === 'exclude-following',
+      }
+    })
+  const hides = new Set(HIDES)
+  for (const x of prefs)
+    if (x.label && (x.labelerDid ?? MODERATION) === MODERATION)
+      hides[x.visibility === 'hide' ? 'add' : 'delete'](x.label)
+  return ({ author, labels = [], record }) => {
+    const known = !!author?.viewer?.following
+    const marks = [...labels, ...(author?.labels ?? [])]
+    return (
+      words.some((w) => !(w.spares && known) && w.in.test(fullText(record))) ||
+      (!known && marks.some((l) => l.src === MODERATION && !l.neg && hides.has(l.val)))
+    )
+  }
 }
 /** Notifications that start or continue a conversation with you. */
 const REASONS = ['reply', 'mention', 'quote']
@@ -873,6 +926,7 @@ export const bluesky: Platform = {
   async fetchReplies(ctx, since) {
     const s = await session(ctx)
     const out: RemoteReply[] = []
+    let keptAway: ((n: any) => boolean) | undefined
     // Newest first, in pages: keep going until a page reaches back past `since`.
     let cursor: string | undefined
     for (let page = 0; page < REPLY_PAGES; page++) {
@@ -896,6 +950,7 @@ export const bluesky: Platform = {
         // A quote names the post it quotes in its embed (with media, one level down).
         const embed = n.record?.embed?.record
         const quoted = embed?.uri ?? embed?.record?.uri
+        keptAway ??= await unwanted(ctx)
         out.push({
           remoteId: n.uri,
           threadKey: `bluesky:${n.author?.did}:${rootUri}`,
@@ -911,6 +966,7 @@ export const bluesky: Platform = {
           }),
           url: n.author && postUrl(n.author.did, n.uri),
           files: filesOf(n),
+          unwanted: keptAway(n),
         })
       }
       // The same cursor again would read the same page over and over.
