@@ -21,7 +21,7 @@ import {
   whenInText,
 } from './lib'
 import type { ComposeInit } from './pages/Composer'
-import { act, endsIn, Icon, STATUS_LABEL, Tile, toast, toastError } from './ui'
+import { act, endsIn, fixWord, Icon, STATUS_LABEL, Tile, toast, toastError } from './ui'
 
 export const RouteCtx = React.createContext<{ path: string; go: (p: string) => void }>({
   path: '',
@@ -204,14 +204,17 @@ function ReconnectBar() {
   const c = out[0] ?? on.find(endsIn)
   if (!c || !canFull) return null
   const ends = endsIn(c)
+  const them = out.length > 1 ? 'them' : 'it'
   return (
     <Bar
       text={
         ends
           ? `${c.name} signs ${BRAND.name} out ${ends}. Reconnect it before then, or posts there will fail.`
-          : `${names(out)} signed ${BRAND.name} out. Posts there will fail until you reconnect ${out.length > 1 ? 'them' : 'it'}.`
+          : out.every((x) => x.account)
+            ? `${names(out)} signed ${BRAND.name} out. Posts there will fail until you reconnect ${them}.`
+            : `${names(out)} ${out.length > 1 ? 'are' : 'is'} not connected. Posts there will fail until you connect ${them}.`
       }
-      button="Reconnect"
+      button={ends ? 'Reconnect' : fixWord(c)}
       to={`settings/channels?ch=${c.id}`}
     />
   )

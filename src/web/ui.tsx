@@ -772,16 +772,18 @@ export const STATUS_LABEL: Record<Channel['status'], string> = {
 /** Signed out, or its last connection test failed. One not set up is refused when a post is saved. */
 export const notConnected = (c: Pick<Channel, 'status' | 'lastError'>) =>
   c.status === 'expired' || (c.status === 'ready' && !!c.lastError)
+/** What to press for one that is not connected. One whose keys never worked was not signed out. */
+export const fixWord = (c: Pick<Channel, 'status' | 'account'>) =>
+  c.status === 'expired' && c.account ? 'Reconnect' : 'Set up'
 /** "in 3 days": when its sign-in runs out, in the last week of one that cannot be renewed (LinkedIn). */
 export function endsIn(c: Pick<Channel, 'status' | 'signInEnds'>) {
   if (c.status !== 'ok' || !c.signInEnds) return null
   const days = Math.ceil((+c.signInEnds - Date.now()) / 86400_000)
   return days > 7 ? null : days > 0 ? `in ${plural(days, 'day')}` : 'any moment now'
 }
-/** `failed`: the last connection test failed, so "Not tested" would be wrong. */
-export const StatusChip = ({ st, failed }: { st: Channel['status']; failed?: boolean }) =>
-  failed && st === 'ready' ? (
+export const StatusChip = ({ c }: { c: Pick<Channel, 'status' | 'account' | 'lastError'> }) =>
+  notConnected(c) && fixWord(c) === 'Set up' ? (
     <span className="st st-need">Test failed</span>
   ) : (
-    <span className={`st st-${st}`}>{STATUS_LABEL[st]}</span>
+    <span className={`st st-${c.status}`}>{STATUS_LABEL[c.status]}</span>
   )

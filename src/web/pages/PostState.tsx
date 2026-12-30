@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useApp, useRoute } from '../ctx'
 import { api, forYou, isOut, names, orpc, ownClock, type Post, whenInText } from '../lib'
-import { Icon, Linked } from '../ui'
+import { fixWord, Icon, Linked } from '../ui'
 import { AddLink, ByHand } from './ByHand'
 import { HowItDid } from './HowItDid'
 import { TakedownBox } from './TakedownBox'
@@ -120,7 +120,7 @@ export function PostState({
                 className="btn sm"
                 onClick={() => leave(`settings/channels?ch=${failC.id}`)}
               >
-                {failC.status === 'expired' ? 'Reconnect' : 'Set up'} {failC.name}
+                {fixWord(failC)} {failC.name}
               </button>
             )}
             {canWrite && (

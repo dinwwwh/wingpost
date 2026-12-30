@@ -42,17 +42,18 @@ export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {
 
 /** Tells the owner which channels are signed out: each time all of them, as it replaces the last. */
 export async function tellOut(inst: Instance) {
-  const ids = channels
-    .all(inst)
-    .filter((r) => r.enabled && r.status === 'expired')
-    .map((r) => r.id)
+  const out = channels.all(inst).filter((r) => r.enabled && r.status === 'expired')
   // Reconnected, turned off or removed since.
-  if (!ids.length) return
+  if (!out.length) return
+  const ids = out.map((r) => r.id)
   const one = ids.length === 1
   const names = andList(channels.namesOf(inst, ids))
+  // One whose keys never worked was not signed out.
+  const was = out.every((r) => r.accountName)
+  const verb = was ? 'reconnect' : 'connect'
   await notify(inst, {
-    title: one ? `Reconnect ${names}` : `Reconnect ${ids.length} channels`,
-    body: `${names} signed ${BRAND.name} out. Scheduled posts there will fail until you reconnect ${one ? 'it' : 'them'}.`,
+    title: `${was ? 'Reconnect' : 'Connect'} ${one ? names : `${ids.length} channels`}`,
+    body: `${names} ${was ? `signed ${BRAND.name} out` : `${one ? 'is' : 'are'} not connected`}. Scheduled posts there will fail until you ${verb} ${one ? 'it' : 'them'}.`,
     url: inst.url(`settings/channels${one ? `?ch=${ids[0]}` : ''}`),
     tag: 'expired',
   })

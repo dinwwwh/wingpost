@@ -1,7 +1,7 @@
 // Problems sent to another app (ntfy, Discord, Gotify), also from a server without https.
 import { beforeEach, describe, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
@@ -350,6 +350,44 @@ test('a changed Facebook password makes one notification, not one for each accou
     expect(told()).toEqual([
       `Reconnect Instagram\nInstagram signed Wingpost out. Scheduled posts there will fail until you reconnect it.\n${own.base}settings/channels?ch=instagram-fb`,
     ])
+  } finally {
+    await own.stop()
+  }
+})
+
+test('an account whose password was wrong from the start is not connected, rather than signed out', async () => {
+  const own = await startServer({ upstream: up.url })
+  try {
+    const c = await signIn(own, 'full', 'Laptop')
+    await c.ok('settings.finishSetup')
+    await c.ok('push.saveHook', { url: NTFY })
+    await c.ok('channels.add', { platform: 'bluesky' })
+    const keys = { handle: 'me.bsky.social', appPassword: 'mistyped' }
+    await c.ok('channels.saveKeys', { id: 'bluesky', keys })
+    await c.ok('channels.test', { id: 'bluesky' })
+    up.clear()
+    await c.ok('inbox.sync')
+    const told = () => sentTo('/my-secret-topic').map(words)
+    await until(async () => told().length)
+    expect(told()).toEqual([
+      `Connect Bluesky\nBluesky is not connected. Scheduled posts there will fail until you connect it.\n${own.base}settings/channels?ch=bluesky`,
+    ])
+
+    const page = track(await browser.newPage())
+    await page.goto(own.base)
+    await page.locator('#code-in').fill(await own.code('full', 'Desk'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    const bar = page.locator('.fail-bar')
+    await see(bar, 'Bluesky is not connected. Posts there will fail until you connect it.')
+    await bar.getByRole('button', { name: 'Set up' }).click()
+    await see(page.getByRole('heading', { name: 'Bluesky is not connected' }))
+    await see(page.locator('.st'), 'Test failed')
+    await page.getByLabel('App password').fill(up.state.blueskyPassword)
+    await page.getByRole('button', { name: 'Save and test' }).click()
+    await see(page.locator('.st'), 'Connected')
+    await gone(bar)
+    await page.close()
+    expect(errors).toEqual([])
   } finally {
     await own.stop()
   }

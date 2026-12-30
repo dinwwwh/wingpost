@@ -51,6 +51,7 @@ import { isPdf } from '../pdf'
 import {
   act,
   ConfirmButton,
+  fixWord,
   Icon,
   Modal,
   notConnected,
@@ -1061,7 +1062,7 @@ function Editor({
                         go(`settings/channels?ch=${broken[0].id}`)
                       }}
                     >
-                      {broken[0].status === 'expired' ? 'Reconnect' : 'Set up'} {broken[0].name}
+                      {fixWord(broken[0])} {broken[0].name}
                     </button>
                   )}
                 </p>

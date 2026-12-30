@@ -128,7 +128,7 @@ export function ChannelsPanel() {
                 {c.name}
                 <span className="prow-sub">{subtitle(c)}</span>
               </span>
-              <StatusChip st={c.status} failed={!!c.lastError} />
+              <StatusChip c={c} />
             </button>
             <Switch
               on={c.enabled}
@@ -557,7 +557,7 @@ function Detail({
           </h2>
           <p className="muted small">{settled && note?.ok ? note.text : c.about}</p>
         </div>
-        <StatusChip st={c.status} failed={!!c.lastError} />
+        <StatusChip c={c} />
       </div>
       {!c.enabled && (
         <div className="cd-off">
@@ -581,7 +581,9 @@ function Detail({
         <div className="fail-box">
           <h3>
             <Icon n="warn" />
-            <span>{c.name} needs to be reconnected</span>
+            <span>
+              {c.name} {c.account ? 'needs to be reconnected' : 'is not connected'}
+            </span>
           </h3>
           {c.lastError && <p>{c.lastError}</p>}
           {/* With keys pasted, signing in again cannot help: new keys can. */}
