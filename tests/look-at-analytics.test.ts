@@ -301,7 +301,14 @@ describe('the Analytics screen', () => {
     expect(labels.filter((l) => /^Week from \w+ \d+: 99 engagements$/.test(l))).toHaveLength(1)
     await shot(page, '09f-year')
     await best.getByRole('button', { name: 'Posting times' }).click()
-    await see(page.getByRole('region', { name: 'Posting times' }), 'Default time')
+    // There it says so for each channel: X has posts at one time of day only.
+    const slots = page.getByRole('region', { name: 'Posting times' }).locator('.qs-row')
+    await see(
+      slots.filter({ hasText: 'Me on Bluesky' }),
+      'Its posts did best from 6:00 PM to 9:00 PM',
+    )
+    expect(await slots.filter({ hasText: 'did best' }).count()).toBe(1)
+    await shot(page, '09h-posting-times')
     await page.close()
     await s2.stop()
     void up2.stop()

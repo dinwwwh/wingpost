@@ -306,6 +306,18 @@ function typical(got: number[]) {
   const mid = all.length / 2
   return all.length ? (all[Math.ceil(mid) - 1] + all[Math.floor(mid)]) / 2 : 0
 }
+/**
+ * The hours whose posts did best, on any day. Null until two have enough posts to compare, and
+ * while all do the same.
+ */
+function bestOf(hours: ReturnType<typeof slot>[]) {
+  const known = hours
+    .flatMap((x, i) =>
+      x.posts.size >= 3 && x.got.length >= 3 ? [{ hours: BLOCKS[i], got: typical(x.got) }] : [],
+    )
+    .toSorted((a, b) => b.got - a.got)
+  return known.length && known[0].got > known.at(-1)!.got ? known[0].hours : null
+}
 /** What a post is made of: people ask which kind to make more of. */
 function kindOf(r: {
   poll: unknown
@@ -464,6 +476,7 @@ export async function report(
   const dows = [...DOWS.slice(start), ...DOWS.slice(0, start)]
   const sent = dows.map(() => BLOCKS.map(() => slot()))
   const hours = BLOCKS.map(() => slot())
+  const hoursOn = new Map([...curBy.keys()].map((id) => [id, BLOCKS.map(() => slot())]))
   for (const r of cur) {
     const z = zoned(r.publishedAt, zone)
     const i = dayIdx.get(z.date)
@@ -472,20 +485,12 @@ export async function report(
       days[i].engagements += eng(r)
     }
     const block = Math.floor(z.hour / 3)
-    for (const x of [sent[dows.indexOf(z.weekday)][block], hours[block]]) {
+    const day = sent[dows.indexOf(z.weekday)]
+    for (const x of [day[block], hours[block], hoursOn.get(r.channelId)![block]]) {
       x.posts.add(r.postId)
       if (usual.get(r.channelId)) x.got.push(times(r))
     }
   }
-
-  // The hours whose posts did best, on any day. Null until two have enough posts to compare, and
-  // while all do the same.
-  const known = hours
-    .flatMap((x, i) =>
-      x.posts.size >= 3 && x.got.length >= 3 ? [{ hours: BLOCKS[i], got: typical(x.got) }] : [],
-    )
-    .toSorted((a, b) => b.got - a.got)
-  const best = known.length && known[0].got > known.at(-1)!.got ? known[0].hours : null
 
   const compared = <K extends string>(by: (r: Row) => K[]) =>
     [
@@ -517,6 +522,7 @@ export async function report(
       account: c.account?.name ?? null,
       short: c.short,
       ...kpi(curBy.get(c.id) ?? []),
+      bestHours: bestOf(hoursOn.get(c.id) ?? []),
     }))
 
   const counts = (rs: Row[]) => ({
@@ -564,7 +570,7 @@ export async function report(
       blocks: BLOCKS,
       cells: sent.map((row) => row.map((x) => typical(x.got))),
       posts: sent.map((row) => row.map((x) => x.posts.size)),
-      best,
+      best: bestOf(hours),
     },
     /** Which kinds of posts do best. Empty until two have enough posts to compare. */
     kinds: kinds.length > 1 ? kinds : [],
@@ -614,4 +620,10 @@ export async function report(
       .filter((c) => !platform(c.platform).metrics || channels.turnedOff(inst, c.id, 'analytics'))
       .map((c) => c.name),
   }
+}
+
+/** The hours at which each channel's posts of the last 90 days did best, where that shows. */
+export async function bestHours(inst: Instance) {
+  const { byChannel } = await report(inst, { days: 90, free: true })
+  return Object.fromEntries(byChannel.flatMap((c) => (c.bestHours ? [[c.id, c.bestHours]] : [])))
 }
