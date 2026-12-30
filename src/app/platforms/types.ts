@@ -333,6 +333,8 @@ export type TheirReply = {
   files?: ReplyFile[]
   /** Nobody else sees it until you show it (YouTube holds it for review). */
   hidden?: boolean
+  /** Its words, or who wrote it, are kept from the person there (muted words, spam): it comes in as done. */
+  unwanted?: boolean
 }
 
 export type Metrics = {

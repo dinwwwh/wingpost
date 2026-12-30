@@ -254,6 +254,8 @@ async function check(
             url: it.url ?? null,
             files: it.files?.length ? it.files : null,
             hidden: it.hidden,
+            read: it.unwanted,
+            done: it.unwanted,
           })
           // Here already: its author may have changed the words since.
           .onConflictDoUpdate({
@@ -264,7 +266,8 @@ async function check(
           .returning({ id: inbox.id })
           .get()
         if (r?.id !== newOne) continue
-        n++
+        // Nobody is told of one they asked not to see.
+        if (!it.unwanted) n++
         // A reply to this one, later in the batch, joins its conversation.
         found.set(it.remoteId, {
           threadKey,
