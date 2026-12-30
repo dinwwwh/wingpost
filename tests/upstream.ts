@@ -339,6 +339,8 @@ export function startUpstream() {
     zWarnings: [] as string[],
     /** How many of the next posts and comments the network does not confirm. */
     zUnsure: 0,
+    /** How long new posts wait at Zernio. */
+    zLater: 0,
     zDropped: [] as { username: string; reason: string }[],
     zUploads: [] as { size: number; type: string; name: string }[],
     /** Comments by the network's post id. */
@@ -2490,6 +2492,8 @@ export function startUpstream() {
         // A post moves on each time it is read: processing, then published or failed.
         const read = (post: any) => {
           for (const l of post.platforms) {
+            // Over 25 posts in an hour: this one waits.
+            if (Date.parse(l.scheduledFor) > Date.now()) continue
             if (l.status === 'processing' || l.status === 'pending') {
               l.status = state.zHold ? 'pending' : 'processing'
               l.hold = state.zHold ? { reason: state.zHold } : undefined
@@ -2622,7 +2626,8 @@ export function startUpstream() {
             mediaItems: body.mediaItems ?? [],
             platforms: body.platforms.map((d: any) => ({
               ...d,
-              status: 'processing',
+              status: state.zLater ? 'pending' : 'processing',
+              scheduledFor: state.zLater && new Date(Date.now() + state.zLater).toISOString(),
               platformPostId: null,
               platformPostUrl: null,
               removedFromPlatformAt: null,

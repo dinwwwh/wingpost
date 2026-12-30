@@ -236,8 +236,9 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
         if (!isRetryable(e)) return fail(doubt(why, tg.sending))
         // The lookup itself failed: look again on the next try.
         const msg = last ? doubt(why, tg.sending) : why
-        waits.set(id, 0)
-        set({ error: msg })
+        const ms = (e instanceof ApiError && e.retryAfterMs) || 0
+        waits.set(id, ms)
+        set({ error: msg, retryAt: ms ? shift(inst.now(), ms) : null })
         return line(msg)
       }
       // Never resend on a guess; Retry is the person's call.

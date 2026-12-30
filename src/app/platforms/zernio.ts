@@ -85,6 +85,8 @@ type Leg = {
   error?: { message: string; category?: string | null } | null
   /** Nothing is sent while the account is signed out or parked there. */
   hold?: { reason: string }
+  /** Later than asked for: Zernio sends an account 25 posts an hour. */
+  scheduledFor?: string | null
   platformOptions?: { droppedCollaborators?: { username: string; reason: string }[] } | null
 }
 type ZPost = {
@@ -95,6 +97,10 @@ type ZPost = {
   /** Said once, as the post is made: what does not go with it ("platforms[0]: …"). */
   warnings?: string[]
 }
+
+/** "The post may already be live": Zernio's retry would send it once more. */
+const maybeOut = (l: Leg) =>
+  /\b(may|might)\b(?! not\b).*\b(live|posted|published)\b/i.test(l.error?.message ?? '')
 
 const HOUR = 3600_000
 const ONCE_A_DAY = 'Zernio sends the same post to an account only once in 24 hours.'
@@ -436,6 +442,12 @@ function through(
         const what = l.hold.reason === 'account_parked' ? 'unpark' : 'reconnect'
         throw new SetupError(`Zernio holds the post back: ${what} this account there to send it.`)
       }
+      const left = Date.parse(l.scheduledFor ?? '') - Date.now()
+      if (l.status === 'pending' && left > 5000)
+        throw Object.assign(
+          new ApiError('Zernio sends an account 25 posts an hour, so this one waits there.', 503),
+          { retryAfterMs: left },
+        )
       if (n >= POLLS_10_MIN)
         throw new ApiError(`Zernio is still posting to ${name}. Wingpost will look again.`, 503)
       await pollWait(ctx, n)
@@ -448,6 +460,7 @@ function through(
     if (l.status === 'cancelled')
       return new ApiError(`The post was cancelled in Zernio, so it did not go to ${name}.`, 400)
     const msg = `Zernio could not post to ${name}: ${l.error?.message ?? 'no reason given'}`
+    if (maybeOut(l)) return unclear(new ApiError(msg, 400)) as Error
     const cat = l.error?.category ?? ''
     if (cat === 'auth_expired' || cat === 'account_issue')
       return new SetupError(`${msg}. Fix the account in Zernio, then retry.`)
@@ -850,7 +863,9 @@ function through(
     findLags: undefined,
     async find(ctx, { key, parts }) {
       const post = await byKey(ctx, keyOf(tokenOf(ctx).accountId, parts, key))
-      return post && (await settled(ctx, post)).status === 'published' ? post.id : null
+      const l = post && (await settled(ctx, post))
+      if (l && maybeOut(l)) return
+      return l?.status === 'published' ? post!.id : null
     },
 
     // X changes a post only for Premium accounts, and only in its first hour: left out.
