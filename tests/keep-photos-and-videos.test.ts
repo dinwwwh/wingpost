@@ -50,13 +50,20 @@ const AVIF = Buffer.from(
   'base64',
 )
 describe('the Media page', () => {
-  test('a file is found by its name or alt text, in Media and in the composer', async () => {
+  test('a file is found by its name, its alt text or a post it is in, in Media and in the composer', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
+    await connectAll(c)
     const made = [
       await uploadPng(c, 'IMG_1.png', 'Cà phê on a table'),
       await uploadPng(c, 'IMG_2.png', 'A blue door'),
     ]
+    const post = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Grand opening on Saturday',
+      media: [{ id: made[1].id }],
+      action: 'draft',
+    })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'full', 'Files')
     await page.goto(s.base + 'media')
@@ -72,6 +79,9 @@ describe('the Media page', () => {
     await shot(page, '08b-media-find')
     await box.fill('nothing like it')
     await see(page.locator('.empty'), 'No file here has these words.')
+    await box.fill('grand opening')
+    await see(tiles, 'IMG_2.png')
+    expect(await tiles.count()).toBe(1)
 
     await page.getByRole('button', { name: 'New post' }).first().click()
     await page.getByRole('button', { name: 'Library' }).click()
@@ -84,6 +94,7 @@ describe('the Media page', () => {
     await page.locator('.lib-item').click()
     await see(page.locator('.mitem'), 'IMG_2.png')
     await page.close()
+    await c.ok('posts.remove', { id: post.id })
     for (const m of made) await c.ok('media.remove', { id: m.id })
   })
 
