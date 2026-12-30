@@ -391,6 +391,23 @@ async function richText(
 
 const POST = 'app.bsky.feed.post'
 const GATE = 'app.bsky.feed.threadgate'
+const QUOTE_GATE = 'app.bsky.feed.postgate'
+
+/**
+ * Who can reply to the account's posts and quote them, as chosen in Bluesky's settings. Its own app
+ * puts that on each post it makes: the server does not.
+ */
+async function usual(ctx: PlatformCtx): Promise<{ allow?: object[]; quotes?: object[] }> {
+  const { preferences } = await xrpc(ctx, 'app.bsky.actor.getPreferences').catch((e) => {
+    // A server without it: nothing was chosen.
+    if (e instanceof ApiError && [400, 404, 501].includes(e.status)) return {}
+    throw e
+  })
+  const own = preferences?.find(
+    (x: any) => x.$type === 'app.bsky.actor.defs#postInteractionSettingsPref',
+  )
+  return { allow: own?.threadgateAllowRules, quotes: own?.postgateEmbeddingRules }
+}
 /** Notifications that start or continue a conversation with you. */
 const REASONS = ['reply', 'mention', 'quote']
 
@@ -691,6 +708,7 @@ export const bluesky: Platform = {
       })
       refs.push({ uri, cid: r.cid })
     }
+    const own = await usual(ctx)
     for (const [i, part] of parts.entries()) {
       if (refs[i]) continue
       const record = await newPost(ctx, part.text)
@@ -753,34 +771,49 @@ export const bluesky: Platform = {
       // already there counts.
       const rkey = rkeyFor(progress.key(i))
       const send = async () => {
-        if (!part.replyFrom)
+        const post = `at://${s.did}/${POST}/${rkey}`
+        const rule =
+          part.replyFrom &&
+          {
+            following: 'followingRule',
+            followers: 'followerRule',
+            mentioned: 'mentionRule',
+            nobody: '',
+          }[part.replyFrom]
+        // The start of a thread decides for all of it.
+        const allow =
+          rule === undefined
+            ? i
+              ? undefined
+              : own.allow
+            : rule
+              ? [{ $type: `${GATE}#${rule}` }]
+              : []
+        // Each is a record of its own, made in the same step: the post is never out without.
+        const { createdAt } = record
+        const gates: Record<string, object> = {
+          ...(allow && { [GATE]: { $type: GATE, post, allow, createdAt } }),
+          ...(own.quotes?.length && {
+            [QUOTE_GATE]: { $type: QUOTE_GATE, post, embeddingRules: own.quotes, createdAt },
+          }),
+        }
+        if (!Object.keys(gates).length)
           return xrpc(ctx, 'com.atproto.repo.createRecord', {
             body: { repo: s.did, collection: POST, rkey, record },
           })
-        // Who can reply is a record of its own, made in the same step: the post is never out without.
-        const rule = {
-          following: 'followingRule',
-          followers: 'followerRule',
-          mentioned: 'mentionRule',
-          nobody: '',
-        }[part.replyFrom]
-        const gate = {
-          $type: GATE,
-          post: `at://${s.did}/${POST}/${rkey}`,
-          allow: rule ? [{ $type: `${GATE}#${rule}` }] : [],
-          createdAt: record.createdAt,
-        }
-        const create = (collection: string, value: object) => ({
-          $type: 'com.atproto.repo.applyWrites#create',
-          collection,
-          rkey,
-          value,
-        })
         const { results } = await xrpc(ctx, 'com.atproto.repo.applyWrites', {
-          body: { repo: s.did, writes: [create(POST, record), create(GATE, gate)] },
+          body: {
+            repo: s.did,
+            writes: Object.entries({ [POST]: record, ...gates }).map(([collection, value]) => ({
+              $type: 'com.atproto.repo.applyWrites#create',
+              collection,
+              rkey,
+              value,
+            })),
+          },
         })
         // The server may leave out what it made.
-        return results?.[0] ?? getRecord(ctx, gate.post)
+        return results?.[0] ?? getRecord(ctx, post)
       }
       const r = await send().catch(async (e) => {
         if (!(e instanceof ApiError && (e.status === 400 || e.status >= 500))) throw e

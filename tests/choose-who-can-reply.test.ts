@@ -96,6 +96,52 @@ describe('who can reply', () => {
     expect(up.state.bskyGates).toHaveLength(gates)
   })
 
+  test('what you chose on Bluesky for all your posts counts here too, unless the post says otherwise', async () => {
+    await ready()
+    const gate = 'app.bsky.feed.threadgate'
+    const followers = { $type: `${gate}#followerRule` }
+    const noQuotes = { $type: 'app.bsky.feed.postgate#disableRule' }
+    up.state.bskyPrefs = [
+      { $type: 'app.bsky.actor.defs#adultContentPref', enabled: false },
+      {
+        $type: 'app.bsky.actor.defs#postInteractionSettingsPref',
+        threadgateAllowRules: [followers],
+        postgateEmbeddingRules: [noQuotes],
+      },
+    ]
+    const made = async (post: object) => {
+      const before = up.state.bskyGates.length
+      const out = await send({ channels: ['bluesky'], ...post })
+      return { out, gates: up.state.bskyGates.slice(before).map((g) => g.value) }
+    }
+    try {
+      const { out, gates } = await made({ text: 'As on Bluesky', thread: ['And more'] })
+      const first = out.targets[0].remoteId
+      expect(gates).toMatchObject([
+        { $type: gate, post: first, allow: [followers] },
+        { post: first, embeddingRules: [noQuotes] },
+        // The start of a thread decides who can reply; each part can be quoted.
+        { embeddingRules: [noQuotes] },
+      ])
+      const own = await made({ text: 'This one is for friends', replyFrom: 'following' })
+      expect(own.gates).toMatchObject([
+        { allow: [{ $type: `${gate}#followingRule` }] },
+        { embeddingRules: [noQuotes] },
+      ])
+      // Nobody at all is a choice too.
+      up.state.bskyPrefs[1] = {
+        ...up.state.bskyPrefs[1],
+        threadgateAllowRules: [],
+        postgateEmbeddingRules: undefined,
+      }
+      expect((await made({ text: 'Quiet, please' })).gates).toMatchObject([
+        { $type: gate, allow: [] },
+      ])
+    } finally {
+      up.state.bskyPrefs = []
+    }
+  })
+
   test('nobody can: comments are off on Instagram, and X and Threads leave it to people the post mentions', async () => {
     const c = await ready()
     up.clear()

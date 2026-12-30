@@ -117,7 +117,7 @@ const postInput = z.strictObject({
     'A song from find_music that plays with its one video on Instagram; not for a story. only: true leaves out the sound of the video itself. null takes it off',
   ),
   who_can_reply: f.replyFrom.describe(
-    'Who can reply on X, Threads and Bluesky: "following" = people the account follows, "followers" = its followers (not on X, where everyone still can), "mentioned" = only people the post mentions, "nobody" (on X and Threads people the post mentions still can; it also turns comments off on Instagram, which has no other choice). null lets everyone reply',
+    'Who can reply on X, Threads and Bluesky: "following" = people the account follows, "followers" = its followers (not on X, where everyone still can), "mentioned" = only people the post mentions, "nobody" (on X and Threads people the post mentions still can; it also turns comments off on Instagram, which has no other choice). null lets everyone reply; on Bluesky, those the account chose there for all its posts',
   ),
   content_warning: f.warning.describe(
     'A content warning ("Film spoilers") shown over the post, whose text and files stay hidden until someone opens it. Counts toward the limit. null takes it off',

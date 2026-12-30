@@ -168,7 +168,7 @@ Press one to read more.
 <summary><b>For one platform or a few</b>: collaborators, who can reply, warnings, formatting, buttons</summary>
 
 - Instagram: collaborators, tagged people, trial reels, reels kept off your grid, songs, the text of a story shown on it, and comments turned off.
-- X, Threads and Bluesky: who can reply.
+- X, Threads and Bluesky: who can reply. What you chose on Bluesky for all your posts, quotes too, counts here as well.
 - Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
 - Threads: a topic.
 - Facebook: a short text on a coloured background.
