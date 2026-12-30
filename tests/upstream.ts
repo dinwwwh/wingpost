@@ -2761,8 +2761,12 @@ export function startUpstream() {
         if (/^\/comments\/[^/]+$/.test(z) && req.method === 'DELETE')
           return json({ id: decodeURIComponent(z.split('/')[2]) })
         const reply = /^\/comments\/([^/]+)\/replies$/.exec(z)
-        if (reply)
-          return json({ id: `${decodeURIComponent(reply[1])}:r${++seq}`, isReply: true }, 201)
+        if (reply) {
+          const key = req.headers.get('idempotency-key')!
+          if (!zAnswers.has(key))
+            zAnswers.set(key, { id: `${decodeURIComponent(reply[1])}:r${++seq}`, isReply: true })
+          return json(zAnswers.get(key), 201)
+        }
         if (z === '/metrics/accounts')
           return json({
             // The newest day has no count yet.

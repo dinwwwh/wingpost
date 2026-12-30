@@ -160,14 +160,26 @@ async function call(
 
 /** Keys of comments that may be out: Zernio repeats that answer for a day, and sends nothing. */
 const unsure = new Set<string>()
+/** Comments deleted since: Zernio still answers with them for a day. */
+const deleted = new Set<string>()
 
-/** Sends a comment. One that may be out goes afresh when the person, told to look, sends it again. */
-async function say(ctx: PlatformCtx, what: string, path: string, key: string, body: unknown) {
-  while (unsure.has(key)) key = `+${key}`
-  return call(ctx, what, 'POST', path, { key, body }).catch((e) => {
+/**
+ * Sends a comment. The same words go afresh when the last ones were deleted, or may not be there
+ * (the person was told to look).
+ */
+async function say(
+  ctx: PlatformCtx,
+  what: string,
+  path: string,
+  key: string,
+  body: unknown,
+): Promise<string> {
+  if (unsure.has(key)) return say(ctx, what, path, `+${key}`, body)
+  const { id } = await call(ctx, what, 'POST', path, { key, body }).catch((e) => {
     if (e.unclear) unsure.add(key)
     throw e
   })
+  return deleted.has(id) ? say(ctx, what, path, `+${key}`, body) : id
 }
 
 const tokenOf = (ctx: PlatformCtx): Token => {
@@ -461,13 +473,14 @@ function through(
     throw e
   }
 
-  const removeComment = (ctx: PlatformCtx, id: string): Promise<void> =>
-    call(ctx, `Zernio ${name} delete`, 'DELETE', `/comments/${encodeURIComponent(id)}`).catch(
-      (e) => {
-        // Deleted there already.
-        if (!(e instanceof ApiError && e.status === 404)) throw e
-      },
-    )
+  const removeComment = async (ctx: PlatformCtx, id: string) => {
+    const path = `/comments/${encodeURIComponent(id)}`
+    await call(ctx, `Zernio ${name} delete`, 'DELETE', path).catch((e) => {
+      // Deleted there already.
+      if (!(e instanceof ApiError && e.status === 404)) throw e
+    })
+    deleted.add(id)
+  }
 
   return {
     ...native,
@@ -953,20 +966,20 @@ function through(
     async reply(ctx, replyRef, text, photo) {
       if (!text)
         throw new ApiError('Zernio sends no photo without words. Write a few with it.', 400)
-      const r = await say(
+      const id = await say(
         ctx,
         `Zernio ${name} reply`,
         `/comments/${encodeURIComponent(replyRef)}/replies`,
         `reply|${replyRef}|${Bun.hash(text + (photo?.id ?? ''))}`,
         { text, ...photo?.body },
       )
-      return { id: r.id }
+      return { id }
     },
 
     async comment(ctx, { id, text, key }) {
       const { accountId } = tokenOf(ctx)
       const body = { accountId, postId: id, text }
-      return (await say(ctx, `Zernio ${name} comment`, '/comments', key, body)).id
+      return say(ctx, `Zernio ${name} comment`, '/comments', key, body)
     },
 
     removeReply: removeComment,
