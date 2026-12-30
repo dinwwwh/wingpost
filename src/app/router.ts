@@ -14,7 +14,7 @@ import { authed, pub } from '../core/rpc'
 import { freeOn } from '../core/running'
 import { allows, SCOPES } from '../core/scopes'
 import { BOOT } from '../core/server'
-import { andList } from '../core/words'
+import { andList, oneLine, shown } from '../core/words'
 import { HEARS } from './hears'
 import { MAX_ALT } from './platforms/count'
 import { reachable } from './platforms/meta'
@@ -135,7 +135,7 @@ const appRouter = {
     saveGeneral: full
       .input(
         z.object({
-          workspaceName: z.string().transform(settings.oneLine).pipe(z.string().max(80)).optional(),
+          workspaceName: z.string().transform(oneLine).pipe(z.string().max(80)).optional(),
           timezone: z.string().optional(),
           defaultTime: z.string().optional(),
           weekStart: z.enum(WEEK_STARTS).optional(),
@@ -575,7 +575,7 @@ const appRouter = {
         z.object({
           key: z
             .string()
-            .trim()
+            .overwrite(shown)
             .max(1000)
             .regex(/^[!-~]+$/, 'This is not a key of Buffer.'),
         }),
@@ -806,6 +806,7 @@ const appRouter = {
         z.object({
           url: z
             .string()
+            .overwrite(shown)
             .max(4000)
             .refine((u) => URL.canParse(u), 'This is not a link.'),
           wait: z.string().optional(),

@@ -190,7 +190,7 @@ describe('the Media page', () => {
       'i.giphy.com/JIX9t2j0ZTN9S.webp',
       'media4.giphy.com/media/v1.Y2lkPTc5MGI3NjEx-x_y/JIX9t2j0ZTN9S/giphy.webp',
     ]) {
-      const m = await c.ok('media.fromLink', { url: `https://${path}` })
+      const m = await c.ok('media.fromLink', { url: `\u2068https://${path}\u2069` })
       expect(m.mime).toBe('image/gif')
       await c.ok('media.remove', { id: m.id })
     }

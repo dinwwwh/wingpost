@@ -39,7 +39,7 @@ describe('hearing of a new version', () => {
   test('Settings says which one is out and how to get it, and a message comes once', async () => {
     const c = await signIn(s, 'full', 'Laptop')
     await c.ok('settings.finishSetup')
-    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/versions' })
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/versions\u200E' })
     await c.ok('push.changeHook', { hears: 'news' })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'full', 'Desk')

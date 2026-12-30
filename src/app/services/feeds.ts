@@ -5,7 +5,7 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
-import { andList } from '../../core/words'
+import { andList, oneLine, shown } from '../../core/words'
 import { forOthers } from '../from-channel'
 import { FORMATS } from '../markdown'
 import { platform } from '../platforms'
@@ -19,7 +19,7 @@ import { copyFiles, nameFor, notHere, threadsOf } from './outside'
 import { labels } from './post-rules'
 import * as posts from './posts'
 import { notify } from './push'
-import { general, oneLine } from './settings'
+import { general } from './settings'
 
 const MAX = 20
 const DAY = 86400_000
@@ -99,7 +99,7 @@ const titleOf = (inst: Instance, f: Pick<Feed, 'from' | 'title'>) =>
 const sourceInput = z.object({
   url: z
     .string()
-    .trim()
+    .overwrite(shown)
     .max(2000)
     .transform((u) => (/^[a-z]+:\/\//i.test(u) ? u : `https://${u}`))
     .refine((u) => URL.canParse(u), 'Enter the address of your blog.')

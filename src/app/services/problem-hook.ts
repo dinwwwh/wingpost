@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { shown } from '../../core/words'
 import { type Hears, HEARS_LABEL } from '../hears'
 
 /** The address holds the right to post there, so it is kept as a secret. */
@@ -35,7 +36,7 @@ export const works = (inst: Instance) => {
 export const saveInput = z.object({
   url: z
     .string()
-    .trim()
+    .overwrite(shown)
     .max(2000)
     .refine((u) => /^https?:$/.test(URL.parse(u)?.protocol ?? ''), {
       error: 'Enter the whole address, starting with https://.',

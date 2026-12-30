@@ -89,4 +89,17 @@ describe('writing from right to left', () => {
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
   })
+
+  test('a link copied from a chat, with the unseen direction marks it puts around it, opens the right page', async () => {
+    const c = await signIn(s, 'full', 'Chat')
+    await connectAll(c)
+    const link = 'https://bakery.example/menu'
+    for (const pasted of [`\u2068${link}\u2069`, `${link}\u200E`, `${link}\u00AD`]) {
+      up.clear()
+      const post = { channels: ['bluesky'], text: `القائمة: ${pasted}`, action: 'now' }
+      await waitForPost(c, (await c.ok('posts.save', post)).id, 'published')
+      const [made] = up.find((r) => r.path.endsWith('createRecord')).map((r) => r.body.record)
+      expect(made.facets.map((f: any) => f.features[0].uri)).toEqual([link])
+    }
+  })
 })
