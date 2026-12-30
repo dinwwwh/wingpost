@@ -144,6 +144,16 @@ export function upgradedCopy(file: string, to: string, migrations: Migration[]) 
   }
 }
 
+/** The columns of table `t` that the attached database `other` has too: it may be of another version. */
+export const columnsOfBoth = (db: Database, t: string, other: string) =>
+  db
+    .query<{ name: string }, [string, string]>(
+      'SELECT name FROM pragma_table_info(?1) WHERE name IN (SELECT name FROM pragma_table_info(?1, ?2))',
+    )
+    .all(t, other)
+    .map((c) => `"${c.name}"`)
+    .join(', ')
+
 export const dropDatabase = (file: string) => {
   for (const end of ['', '-wal', '-shm']) rmSync(file + end, { force: true })
 }

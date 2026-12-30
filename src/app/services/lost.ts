@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, lte } from 'drizzle-orm'
 
 import { sha256 } from '../../core/auth/tokens'
+import { columnsOfBoth } from '../../core/db'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
@@ -224,8 +225,8 @@ function takeOver(inst: Instance, replaced: string) {
   const db = inst.sqlite
   db.run('ATTACH ? AS old', [replaced])
   try {
-    // Each on its own: that of another version may lack what one needs. Without the second, each
-    // post is looked up instead.
+    // Each on its own: a newer version, before a rollback, may keep things elsewhere. Without the
+    // second, each post is looked up instead.
     for (const part of [deletedSince, postsSince, restSince])
       try {
         db.transaction(() => part(db))()
@@ -314,12 +315,12 @@ function postsSince(db: Instance['sqlite']) {
     FROM old.post_targets AS o
     WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id AND t.post_id IN ${deleting}`)
   db.run(`UPDATE posts SET status = 'deleting', fail_reason = NULL WHERE id IN ${deleting}`)
+  const inbox = columnsOfBoth(db, 'inbox', 'old')
   db.run(`
-    INSERT INTO inbox
-    SELECT o.* FROM old.inbox AS o
-    JOIN old.channels AS was ON was.id = o.channel_id
-    JOIN channels AS c ON c.id = was.id AND c.account_id = was.account_id
-    WHERE true
+    INSERT INTO inbox (${inbox})
+    SELECT ${inbox} FROM old.inbox
+    WHERE channel_id IN (SELECT c.id FROM channels AS c
+      JOIN old.channels AS was ON was.id = c.id AND was.account_id = c.account_id)
     ON CONFLICT DO UPDATE SET read = max(read, excluded.read), done = max(done, excluded.done),
       liked = coalesce(excluded.liked, liked)`)
   // Reposting twice is still one repost.
@@ -336,21 +337,25 @@ function postsSince(db: Instance['sqlite']) {
  */
 function restSince(db: Instance['sqlite']) {
   // Numbers read since: X charges to read them again, and nobody tells a past follower count.
+  const numbers = columnsOfBoth(db, 'metrics', 'old')
   db.run(`
-    INSERT OR REPLACE INTO metrics SELECT o.* FROM old.metrics AS o
-    JOIN post_targets AS t
-      ON t.post_id = o.post_id AND t.channel_id = o.channel_id AND t.status = 'published'
-    LEFT JOIN metrics AS m ON m.post_id = o.post_id AND m.channel_id = o.channel_id
-    WHERE coalesce(m.fetched_at, 0) < o.fetched_at`)
+    INSERT OR REPLACE INTO metrics (${numbers})
+    SELECT ${numbers} FROM old.metrics AS o
+    WHERE (post_id, channel_id) IN
+        (SELECT post_id, channel_id FROM post_targets WHERE status = 'published')
+      AND fetched_at > coalesce((SELECT m.fetched_at FROM main.metrics AS m
+        WHERE m.post_id = o.post_id AND m.channel_id = o.channel_id), 0)`)
+  const fans = columnsOfBoth(db, 'followers', 'old')
   db.run(`
-    INSERT OR IGNORE INTO followers
-    SELECT * FROM old.followers WHERE channel_id IN (SELECT id FROM channels)`)
+    INSERT OR IGNORE INTO followers (${fans})
+    SELECT ${fans} FROM old.followers WHERE channel_id IN (SELECT id FROM channels)`)
   // One disconnected since comes back as the backup has it.
   const same = `old.channels AS was JOIN channels AS c
     ON c.id = was.id AND c.account_id = was.account_id AND c.app_id IS was.app_id
     AND was.account_name IS NOT NULL`
   db.run(`
-    INSERT INTO secrets SELECT DISTINCT o.* FROM ${same}
+    INSERT INTO secrets (name, value, updated_at)
+    SELECT DISTINCT o.name, o.value, o.updated_at FROM ${same}
     JOIN old.secrets AS o ON o.name IN
       ('channel:' || c.id || ':keys', 'channel:' || c.id || ':token', 'app:' || c.app_id || ':keys')
     WHERE true
@@ -375,8 +380,9 @@ function restSince(db: Instance['sqlite']) {
     ['secrets', "name IN ('push:vapid', 'push.hook', 'media:link-key')"],
     ['settings', "key LIKE 'push:hook:%'"],
   ]) {
+    const cols = columnsOfBoth(db, table, 'old')
     db.run(`DELETE FROM main.${table} WHERE ${which}`)
-    db.run(`INSERT INTO main.${table} SELECT * FROM old.${table} WHERE ${which}`)
+    db.run(`INSERT INTO main.${table} (${cols}) SELECT ${cols} FROM old.${table} WHERE ${which}`)
   }
 }
 

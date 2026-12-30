@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { createCipheriv, randomBytes } from 'node:crypto'
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -15,6 +16,7 @@ import { join, resolve } from 'node:path'
 import { version } from '../package.json'
 import {
   BIN,
+  connectDiscord,
   connectMastodon,
   mcpClient,
   mp4,
@@ -416,6 +418,55 @@ describe('upgrading', () => {
       /Restored the database from before the upgrade \(\d{4}-\d\d-\d\d \d\d:\d\d UTC\) from the command line\./,
     )
     await s2.stop()
+  })
+
+  test('a post that went out after the upgrade is not posted again after a rollback, and comments read since stay', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    const dir = s.dataDir
+    let c = await signIn(s)
+    await connectDiscord(c)
+    const post = await c.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Planned before the upgrade',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 86400_000),
+    })
+    await s.stop()
+    const file = join(dir, 'wingpost.sqlite')
+    mkdirSync(join(dir, 'backups'), { recursive: true })
+    copyFileSync(file, join(dir, 'backups', `pre-migrate-${Date.now()}.sqlite`))
+
+    s = await startServer({ dataDir: dir, upstream: up.url })
+    c = await signIn(s)
+    await c.ok('posts.save', {
+      id: post.id,
+      channels: ['discord'],
+      text: 'Planned before the upgrade',
+      action: 'now',
+    })
+    const { targets } = await waitForPost(c, post.id, 'published')
+    await s.stop()
+    // The newer version keeps more about each thing than the older one knows of.
+    const db = new Database(file)
+    db.exec(`INSERT INTO inbox (id, channel_id, remote_id, thread_key, author_name, text, created_at)
+             VALUES ('i1', 'discord', 'r1', 'k1', 'Ana', 'Lovely!', 1)`)
+    for (const t of ['inbox', 'metrics', 'followers', 'secrets', 'settings', 'push_subs'])
+      db.exec(`ALTER TABLE ${t} ADD COLUMN newer TEXT NOT NULL DEFAULT 'x'`)
+    db.close()
+    expect((await rollbackFromNewer(dir)).code).toBe(0)
+
+    s = await startServer({ dataDir: dir, upstream: up.url })
+    try {
+      c = await signIn(s)
+      const back = await c.ok('posts.get', { id: post.id })
+      expect(back.status).toBe('published')
+      expect(back.targets[0].url).toBe(targets[0].url)
+      expect(JSON.stringify(await c.ok('inbox.threads', {}))).toContain('Lovely!')
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
   })
 
   test('a rollback cut off right after it put the old database back still keeps out who is signed out', async () => {
