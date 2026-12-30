@@ -44,7 +44,7 @@ import {
 // The Instagram API with Instagram Login: a Business or Creator account, no Facebook Page.
 const GRAPH = 'https://graph.instagram.com'
 /** Where an answer goes and who it names. Conversations kept before it named anyone hold only the id. */
-const replyTo = (ref: string): { id: string; user?: string } =>
+export const replyTo = (ref: string): { id: string; user?: string } =>
   ref.startsWith('{') ? JSON.parse(ref) : { id: ref }
 
 const login = metaApi({

@@ -291,16 +291,37 @@ describe('posting a story', () => {
     expect(z.content).toBe('')
     expect(z.platforms[0].platformOptions).toEqual({ contentType: 'story' })
     expect(z.mediaItems).toHaveLength(1)
-    // Zernio makes one story of what it gets.
+    // Two files are two stories, and both are taken down.
     const two = [{ id: file.id }, { id: (await uploadPng(c, 'more.png')).id }]
-    const { problems } = await c.ok('posts.check', {
+    const before = up.state.zPosts.length
+    // The answer to the second one is lost: it is looked for, not sent again.
+    up.fail['api.zernio.com/v2/posts'] = {
+      status: 200,
+      body: {},
+      method: 'POST',
+      after: 1,
+      times: 1,
+      hangMs: 500,
+      lost: true,
+    }
+    const both = await c.ok('posts.save', {
       channels: ['zernio-facebook'],
       text: '',
       media: two,
       story: true,
       action: 'now',
     })
-    expect(problems.join()).toEndWith(' takes one photo or video in a story.')
+    await waitForPost(c, both.id, 'published')
+    const made = up.state.zPosts.slice(before)
+    expect(made.map((x) => x.mediaItems.length)).toEqual([1, 1])
+    up.clear()
+    await c.ok('posts.remove', { id: both.id })
+    await until(
+      async () => (await c.call('posts.get', { id: both.id })).error?.code === 'NOT_FOUND',
+    )
+    expect(
+      up.find((x) => x.path.endsWith('/platform-deletions')).map((x) => x.path.split('/')[3]),
+    ).toEqual(made.map((x) => x.id).toReversed())
     for (const id of ['instagram-fb', 'zernio-facebook']) await c.ok('channels.remove', { id })
   })
 

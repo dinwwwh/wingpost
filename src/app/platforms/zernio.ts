@@ -1,7 +1,7 @@
 import { BACKGROUNDS } from '../backgrounds'
-import { firstLink } from './count'
+import { firstLink, withMention } from './count'
 import { facebook } from './facebook'
-import { instagram } from './instagram'
+import { instagram, replyTo } from './instagram'
 import { instagramFb } from './instagram-fb'
 import { carouselOf, carouselTitle, linkedin } from './linkedin'
 import { threads } from './threads'
@@ -23,6 +23,7 @@ import {
   POLLS_10_MIN,
   pollWait,
   type PublishPart,
+  type PublishResult,
   type RemoteReply,
   sentNothing,
   SetupError,
@@ -601,7 +602,6 @@ function through(
             })
         : undefined,
     longer: undefined,
-    replyMention: undefined,
     replyWarning: undefined,
     warning: undefined,
     sensitive: net === 'twitter',
@@ -697,8 +697,6 @@ function through(
     brands: net === 'instagram',
     covers: net === 'instagram' || net === 'facebook' || net === 'linkedin',
     linkCost: undefined,
-    // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.
-    threads: thread ? 'replies' : false,
     // Files go to Zernio, so this server need not be reachable from the internet.
     media: {
       ...native.media,
@@ -707,13 +705,11 @@ function through(
       stillGifs: undefined,
       ...opts.media,
     },
-    // One file a story: Zernio makes one post of what it gets.
     story: native.story && {
       ...native.story,
       byUrl: undefined,
       jpeg: undefined,
       ...opts.media,
-      maxImages: 1,
     },
 
     async test(ctx) {
@@ -753,6 +749,21 @@ function through(
     },
 
     async publish(ctx, parts, progress) {
+      if (parts[0].story && parts.length > 1) {
+        // Zernio takes one file a story: each is a post of its own there.
+        const out: PublishResult[] = []
+        for (const [i, part] of parts.entries()) {
+          const done = progress.done.slice(i, i + 1)
+          const one = await this.publish(ctx, [part], {
+            done,
+            key: () => progress.key(i),
+            sending: () => progress.sending(i),
+            created: (_, id, note) => progress.created(i, (done[0] = id), note),
+          })
+          out.push(one)
+        }
+        return out[0]
+      }
       const t = tokenOf(ctx)
       const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
       const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
@@ -816,8 +827,9 @@ function through(
         // The cover of a reel, by its moment or as a photo.
         const film = net === 'instagram' && mediaItems.length === 1 ? parts[0].media[0] : undefined
         const thumbnailUrl = film?.coverPhoto && (await coverOf(film))
-        // Zernio does not say when a comment it sends itself fails, so it is sent once the post is
-        // out. An old plan without the Inbox cannot: there it goes along.
+        // Zernio does not say when a comment it sends itself fails, so what goes under the post (a
+        // thread, the first comment) is sent once it is out. An old plan without the Inbox cannot:
+        // there all of it goes along as one comment.
         const alongside =
           parts[1] &&
           !thread &&
@@ -838,7 +850,12 @@ function through(
                 })),
               }
             : {
-                ...(alongside && { firstComment: parts[1].text }),
+                ...(alongside && {
+                  firstComment: parts
+                    .slice(1)
+                    .map((x) => x.text)
+                    .join('\n\n'),
+                }),
                 ...(film?.cover != null && { thumbOffset: Math.round(film.cover * 1000) }),
                 ...(thumbnailUrl && { thumbnailUrl }),
               }
@@ -952,8 +969,10 @@ function through(
     findLags: undefined,
     async find(ctx, { i, key, parts }) {
       // A comment sent again with the same key is the same one, unless Zernio could not tell.
-      if (i && !thread) return unsure.has(key) ? undefined : null
-      const post = await byKey(ctx, keyOf(tokenOf(ctx).accountId, parts, key))
+      const { story } = parts[0]
+      if (i && !thread && !story) return unsure.has(key) ? undefined : null
+      const whole = story ? [parts[i]] : parts
+      const post = await byKey(ctx, keyOf(tokenOf(ctx).accountId, whole, key))
       const l = post && (await settled(ctx, post))
       if (l && (maybeOut(l) || halfOut(l, parts))) return
       return l?.status === 'published' ? post!.id : null
@@ -972,9 +991,9 @@ function through(
       ? { remove: undefined, noRemove: opts.noRemove }
       : {
           noRemove: undefined,
-          async remove(ctx, { id, i, first }) {
+          async remove(ctx, { id, i, first, alone }) {
             // A thread and its comment go with the post; a comment made later has its own id.
-            if (i) return id === `${first}#${i}` ? undefined : removeComment(ctx, id)
+            if (i && !alone) return id === `${first}#${i}` ? undefined : removeComment(ctx, id)
             const post: ZPost = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${id}`)
             const l = leg(post)
             if (!l || l.removedFromPlatformAt || l.status === 'cancelled') return
@@ -1035,6 +1054,11 @@ function through(
                 url: c.url ?? undefined,
               }
               const theirs = !c.from?.isOwner
+              // These two put an answer to a reply under the comment above it: it names who it is for.
+              const user =
+                about && ['instagram', 'linkedin'].includes(net)
+                  ? c.from?.username || (net === 'linkedin' && c.from?.name)
+                  : ''
               if (!c.isHidden && at >= post.from && (theirs || about))
                 out.push(
                   theirs
@@ -1044,7 +1068,7 @@ function through(
                         postRemoteId: about ?? post.id,
                         authorName: c.from?.name || c.from?.username || 'Someone',
                         authorHandle: c.from?.username ? `@${c.from.username}` : undefined,
-                        replyRef: c.id,
+                        replyRef: user ? JSON.stringify({ id: c.id, user }) : c.id,
                       }
                     : { ...reply, mine: true, postRemoteId: about },
                 )
@@ -1076,12 +1100,17 @@ function through(
     async reply(ctx, replyRef, text, photo) {
       if (!text)
         throw new ApiError('Zernio sends no photo without words. Write a few with it.', 400)
+      const to = replyTo(replyRef)
       const id = await say(
         ctx,
         `Zernio ${name} reply`,
-        `/comments/${encodeURIComponent(replyRef)}/replies`,
-        `reply|${replyRef}|${Bun.hash(text + (photo?.id ?? ''))}`,
-        { text, ...photo?.body },
+        `/comments/${encodeURIComponent(to.id)}/replies`,
+        `reply|${to.id}|${Bun.hash(text + (photo?.id ?? ''))}`,
+        {
+          text: net === 'instagram' ? withMention(to.user && `@${to.user}`, text) : text,
+          ...(net === 'linkedin' && to.user && { mentionAuthor: true }),
+          ...photo?.body,
+        },
       )
       return { id }
     },

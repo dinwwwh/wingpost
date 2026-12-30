@@ -84,17 +84,15 @@ describe('posting through Zernio', () => {
         },
       ],
     })
-    // LinkedIn has no threads through Zernio: the thread joins the post, the comment goes under it.
+    // On LinkedIn the thread and the first comment go under the post, one by one.
     expect(sent.linkedin).toMatchObject({
-      content: 'Hello from Zernio\n\nPart two',
+      content: 'Hello from Zernio',
       platforms: [{ accountId: 'zl1' }],
     })
+    const postId = out.targets.find((t: any) => t.channelId === 'zernio-linkedin').remoteId
     expect(comments().map((x) => x.body)).toEqual([
-      {
-        accountId: 'zl1',
-        postId: out.targets.find((t: any) => t.channelId === 'zernio-linkedin').remoteId,
-        text: 'Link in here',
-      },
+      { accountId: 'zl1', postId, text: 'Part two' },
+      { accountId: 'zl1', postId, text: 'Link in here' },
     ])
     // Each create carries a key, so Zernio never makes it twice.
     expect(zPosts().every((x) => x.headers['idempotency-key'] === x.body.externalId)).toBe(true)
@@ -244,11 +242,18 @@ describe('posting through Zernio', () => {
   test('with an old Zernio plan without the Inbox, the first comment goes along with the post', async () => {
     up.clear()
     up.state.zNoInbox = true
-    const post = { channels: ['zernio-linkedin'], text: 'An old plan', firstComment: 'Below' }
+    const post = {
+      channels: ['zernio-linkedin'],
+      text: 'An old plan',
+      thread: ['More'],
+      firstComment: 'Below',
+    }
     const { id } = await c.ok('posts.save', { ...post, action: 'now' })
     await waitForPost(c, id, 'published')
     up.state.zNoInbox = false
-    expect(zPosts()[0].body.platforms[0].platformOptions).toEqual({ firstComment: 'Below' })
+    expect(zPosts()[0].body.platforms[0].platformOptions).toEqual({
+      firstComment: 'More\n\nBelow',
+    })
     expect(comments()).toHaveLength(0)
   })
 

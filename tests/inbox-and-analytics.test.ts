@@ -4875,6 +4875,35 @@ describe('channels through Zernio', () => {
     up.state.zUnread = false
   })
 
+  test('an answer to someone who replied under a comment names them, as it lands under that comment', async () => {
+    await c.ok('channels.add', { platform: 'zernio-instagram', app: 'zernio' })
+    await c.ok('channels.test', { id: 'zernio-instagram' })
+    const say = (id: string, who: object, replies: any[] = []) => ({
+      id,
+      message: `Hello ${id}`,
+      createdTime: new Date().toISOString(),
+      from: { id, isOwner: false, name: null, username: null, ...who },
+      replies,
+    })
+    up.state.zComments = {
+      nested: [say('top', { name: 'Ann' }, [say('under', { name: 'Bo Lind', username: 'bo.l' })])],
+    }
+    await c.ok('inbox.sync')
+    const { threads } = await c.ok('inbox.threads', { q: 'Hello under' })
+    const answer = async (channel: string) => {
+      const { key } = threads.find((t: any) => t.channelId === channel)
+      const { mention } = await c.ok('inbox.thread', { key })
+      up.clear()
+      await c.ok('inbox.reply', { key, text: 'Thanks' })
+      const [sent] = up.find((x) => x.path.endsWith('/replies'))
+      expect(sent.path).toBe('/v2/comments/under/replies')
+      return [mention, sent.body]
+    }
+    expect(await answer('zernio-instagram')).toEqual(['@bo.l', { text: '@bo.l Thanks' }])
+    expect(await answer('zernio-linkedin')).toEqual([null, { text: 'Thanks', mentionAuthor: true }])
+    await c.ok('channels.remove', { id: 'zernio-instagram' })
+  })
+
   test('X replies and numbers that are still off in Zernio say where to turn them on', async () => {
     await c.ok('channels.add', { platform: 'zernio-x', app: 'zernio' })
     await c.ok('channels.test', { id: 'zernio-x' })
