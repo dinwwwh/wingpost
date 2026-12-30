@@ -5,6 +5,8 @@ import { firstLink } from './count'
 import {
   asMetaApp,
   asTester,
+  claimed,
+  CLAIMS,
   graphJson,
   insights,
   lostStory,
@@ -866,6 +868,13 @@ export const facebook: Platform = {
           return { url: full.source, alt: p.alt_text }
         }),
     )
+  },
+
+  async takenBack(ctx, id) {
+    const read = (of: string, fields: string) => graph(ctx, of, { params: { fields } })
+    const [a] = (await read(id, 'attachments{media_type,target}')).attachments?.data ?? []
+    if (a?.media_type !== 'video') return null
+    return claimed(await read(a.target.id, CLAIMS), 'Meta Business Suite says more.')
   },
 
   metrics: (ctx, ids) =>

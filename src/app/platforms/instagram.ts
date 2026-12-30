@@ -2,6 +2,8 @@ import { errMsg } from '../../core/errors'
 import { cut, tagCount, withMention } from './count'
 import {
   asTester,
+  claimed,
+  CLAIMS,
   filesOnMeta,
   insights,
   lostStory,
@@ -693,6 +695,9 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
       ),
 
     hide: (ctx, { id }, on) => api(ctx, id, { hide: String(on) }, 'POST', 'Instagram hide'),
+
+    takenBack: async (ctx, id) =>
+      claimed(await api(ctx, id, { fields: CLAIMS }), 'The Instagram app says more.'),
 
     followers: async (ctx) =>
       (await api(ctx, tokenOf(ctx).userId, { fields: 'followers_count' })).followers_count,

@@ -175,7 +175,7 @@ async function tellRefused(inst: Instance) {
     const [postId, channelId] = key.split(' ')
     const to = { postId, channelId }
     const r = channels.find(inst, channelId)
-    const look = r && platform(r.platform).takenBack
+    const look = r && platform(r.platform).early?.refused
     if (!look || !r.enabled || r.accountId !== early.accountId) continue
     const ctx = channels.ctxOf(inst, r)
     const why = await look(ctx, early.id).catch((e) =>

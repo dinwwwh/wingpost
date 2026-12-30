@@ -733,6 +733,8 @@ function through(
     name: `${name} via Zernio`,
     addAs: undefined,
     look: native.look ?? native.id,
+    // Zernio's ids say nothing to the network.
+    takenBack: undefined,
     // The app is Zernio's own, and published.
     noViews: net === 'facebook' ? FEW_LIKES : undefined,
     about: `Post to ${name} through Zernio's approved app: no ${name} developer app needed. Zernio is a paid service (2 accounts free).${net === 'linkedin' ? ' It takes company pages too.' : ''}`,

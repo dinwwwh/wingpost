@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import type { Instance } from '../../core/instance'
 import { RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
-import { platform, said } from '../platforms'
+import { ApiError, platform, said } from '../platforms'
 import { posts, postTargets } from '../schema'
 import { STORY_MS } from './analytics'
 import { called } from './audit'
@@ -53,6 +53,8 @@ export async function lookWhetherItStays(inst: Instance, { postId, channelId }: 
   const ctx = channels.ctxOf(inst, r)
   const shown = was.posts.visibility !== 'private'
   const why = await platform(r.platform).takenBack!(ctx, id, shown).catch((e) => {
+    // Deleted there by the person.
+    if (e instanceof ApiError && e.status === 404) return null
     throw new Error(said(e, ctx.log))
   })
   if (why === undefined) throw new RetryLater('Not known yet', 60 * MINUTE)
@@ -64,7 +66,7 @@ export async function lookWhetherItStays(inst: Instance, { postId, channelId }: 
   inst.db.update(postTargets).set({ error }).where(here).run()
   inst.audit.add(null, 'post.taken-back', `${line} Post: ${called(inst, now.posts)}`, postId)
   await notify(inst, {
-    title: 'A post does not show',
+    title: 'A post is out, but not as it should be',
     body: `${called(inst, now.posts)}: ${line}`,
     url: inst.url(`?post=${postId}`),
     tag: `note-${postId}`,

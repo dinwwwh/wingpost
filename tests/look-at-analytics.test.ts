@@ -270,6 +270,8 @@ describe('the Analytics screen', () => {
     const best = page.locator('.an-sec', { hasText: 'When your posts do best' })
     // All at one time of day: nothing to compare it with.
     await see(best, 'No best hours yet')
+    const each = page.locator('.an-sec', { hasText: 'each post went out' })
+    await see(each, 'by the day each post went out. Bluesky does not report impressions.')
     // Nor are the same numbers at another time.
     for (let i = 1; i <= 3; i++) put(`noon${i}`, i, 13, 4)
     await page.reload()
@@ -281,8 +283,14 @@ describe('the Analytics screen', () => {
     await see(best.locator('.hm'), '18–21h: typically 1.8× the usual (1 post)')
     // An account with more followers, posting in the morning, does not make mornings the best.
     for (let i = 1; i <= 4; i++) put(`large${i}`, i, 10, 90, 'x')
+    await connectTelegram(c2)
+    put('told', 1, 10, 0, 'telegram')
     await page.reload()
     await see(page.locator('.kpis'), '439')
+    await see(
+      each,
+      '. Bluesky does not report impressions. Telegram has no numbers, so it is left out.',
+    )
     await see(best, 'Best: 18–21h')
     await best.scrollIntoViewIfNeeded()
     await shot(page, '09e-best-hours')

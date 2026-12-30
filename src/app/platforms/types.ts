@@ -3,6 +3,7 @@ import { decodeHTML } from 'entities/decode'
 import { BRAND } from '../../brand'
 import { errMsg, isFault } from '../../core/errors'
 import type { PublicFile } from '../../core/public-fetch'
+import { andList } from '../../core/words'
 import type { Background } from '../backgrounds'
 
 export type KeyField = {
@@ -455,6 +456,10 @@ export type PlatformCtx = {
   memo: { get<T>(): T | undefined; set(v: unknown): void }
 }
 
+/** Countries by their names, or how many they are. */
+export const countries = (names: string[]) =>
+  names.length > 5 ? `${names.length} countries` : andList(names)
+
 /** Something missing or mistyped in the channel's setup. Nothing was sent, and trying again won't help. */
 export class SetupError extends Error {}
 
@@ -764,6 +769,8 @@ export interface Platform {
     send(ctx: PlatformCtx, part: PublishPart): Promise<string>
     /** Deletes one again, unless people can see it by now. Left out where one not used is dropped there by itself, after a day. */
     drop?(ctx: PlatformCtx, id: string): Promise<unknown>
+    /** Once it had time to be looked at: why it will not do, as `takenBack` says it. */
+    refused?(ctx: PlatformCtx, id: string): Promise<string | null | undefined>
     /** What of the post is sent then: one that changes goes again. Left out: all of it. */
     holds?(part: PublishPart): unknown
   }
@@ -827,8 +834,9 @@ export interface Platform {
    */
   votes?(ctx: PlatformCtx, remoteId: string, made: string): Promise<Votes | null>
   /**
-   * Whether it kept a post it took a while ago (YouTube works on a video first): why not, or null
-   * when it did. Undefined: not known yet. `shown`: others should see it by now.
+   * Whether everyone can see a post it took a while ago (YouTube works on a video first, a song in
+   * one can close it to some countries): why not, or null when they can. Undefined: not known yet.
+   * `shown`: others should see it by now.
    */
   takenBack?(
     ctx: PlatformCtx,

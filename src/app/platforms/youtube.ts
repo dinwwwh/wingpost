@@ -7,6 +7,7 @@ import {
   among,
   ApiError,
   AuthExpiredError,
+  countries,
   jsonOrThrow,
   lookAtSignIn,
   type MediaFile,
@@ -416,6 +417,20 @@ async function category(ctx: PlatformCtx): Promise<string | undefined> {
 /** An answer goes under the first comment, and names whom it is for when that is another one. */
 type Ref = { parent: string; who?: string }
 
+/** Where nobody can watch a video, over someone else's music or film in it. */
+function blockedIn(limits?: { allowed?: string[]; blocked?: string[] }) {
+  const { allowed, blocked = [] } = limits ?? {}
+  if (!allowed && !blocked.length) return null
+  const region = new Intl.DisplayNames('en', { type: 'region' })
+  const names = (codes: string[]) => countries(codes.map((c) => region.of(c) ?? c))
+  const where = !allowed
+    ? `is blocked in ${names(blocked)}`
+    : allowed.length
+      ? `can only be watched in ${names(allowed)}`
+      : 'is blocked in every country'
+  return `The video ${where}, most likely over music or a clip that belongs to someone else. YouTube Studio says more.`
+}
+
 export const youtube: Platform = {
   id: 'youtube',
   name: 'YouTube',
@@ -639,6 +654,7 @@ export const youtube: Platform = {
       const r = await api(ctx, 'YouTube video check', `videos?part=status&id=${id}`)
       if (r.items?.[0]?.status.privacyStatus === 'private') await drop(ctx, id)
     },
+    refused: (ctx, id) => youtube.takenBack!(ctx, id),
   },
 
   async remove(ctx, { id, i }) {
@@ -648,16 +664,18 @@ export const youtube: Platform = {
   },
 
   async takenBack(ctx, id, shown) {
-    const r = await api(ctx, 'YouTube video check', `videos?part=status&id=${id}`)
+    const r = await api(ctx, 'YouTube video check', `videos?part=status,contentDetails&id=${id}`)
     // None: deleted on YouTube, by the person.
-    const { uploadStatus, rejectionReason: why, privacyStatus: to } = r.items?.[0]?.status ?? {}
+    const [video] = r.items ?? []
+    const { uploadStatus, rejectionReason: why, privacyStatus: to } = video?.status ?? {}
     if (uploadStatus === 'uploaded') return undefined
     if (uploadStatus === 'failed')
       return 'The video could not be read. Save it again as MP4 (H.264) and post it again.'
+    if (uploadStatus !== 'rejected' && !shown) return null
     if (uploadStatus !== 'rejected')
-      return shown && to === 'private'
+      return to === 'private'
         ? 'The video is private there, so only you can see it. If you did not choose that, YouTube Studio says why.'
-        : null
+        : blockedIn(video?.contentDetails?.regionRestriction)
     // termsOfUse: "terms of use".
     const reason = why?.replace(/[A-Z]/g, (c: string) => ` ${c.toLowerCase()}`)
     return (
