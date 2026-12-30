@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { BRAND } from '../brand'
@@ -8,6 +9,7 @@ import {
   canPost,
   initial,
   names,
+  orpc,
   plural,
   pushStart,
   queryClient,
@@ -235,6 +237,37 @@ function DiskFullBar() {
       <span className="grow">
         The server’s disk is full. Nothing is published until there is room: free some space on it,
         and what is due goes out by itself.
+      </span>
+    </div>
+  )
+}
+
+const MINUTE = 60_000
+
+/**
+ * The server's clock is not this device's: a Mac that slept with Docker running, or a Raspberry Pi
+ * without a battery. Posts then go out early or late, and nothing else shows it.
+ */
+function ClockBar() {
+  const { data: off = 0 } = useQuery({
+    queryKey: orpc.clock.queryKey(),
+    queryFn: async () => {
+      const asked = Date.now()
+      const { now } = await api.clock()
+      // It said so somewhere between asking and hearing back.
+      return Math.round((now < asked ? now - asked : Math.max(0, now - Date.now())) / MINUTE)
+    },
+    refetchInterval: 10 * MINUTE,
+  })
+  const by = Math.abs(off)
+  if (by < 2) return null
+  return (
+    <div className="fail-bar" role="status">
+      <Icon n="warn" />
+      <span className="grow">
+        The server’s clock is {by < 120 ? `${by} minutes` : `${Math.round(by / 60)} hours`}{' '}
+        {off < 0 ? 'behind' : 'ahead of'} this device’s. Posts go out by the server’s clock: if it
+        is wrong, set it, or restart Docker after the computer slept.
       </span>
     </div>
   )
@@ -558,6 +591,7 @@ export function Bars({ failed = true, review }: { failed?: boolean; review?: () 
   return (
     <div className="needs-look">
       <DiskFullBar />
+      <ClockBar />
       {failed && <FailBar review={review} />}
       <ForYouBar />
       <ReconnectBar />
