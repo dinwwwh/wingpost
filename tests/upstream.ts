@@ -332,6 +332,8 @@ export function startUpstream() {
     /** How many times Zernio still says it works on a post. */
     zBusy: 0,
     /** How the next posts end on their network: published, or failed with this error. */
+    /** An old plan without the Inbox. */
+    zNoInbox: false,
     zFail: [] as { message: string; category: string }[],
     /** Why Zernio holds posts back, such as an account that is signed out. */
     zHold: '',
@@ -2723,6 +2725,8 @@ export function startUpstream() {
           const { leg: _, content: _c, ...shown } = j
           return json(shown)
         }
+        if (z.startsWith('/comments') && state.zNoInbox)
+          return json({ error: { code: 'inbox_required', message: 'Inbox access required' } }, 403)
         if (z === '/comments/posts' && state.zUnread)
           return json({
             data: [],
@@ -2739,7 +2743,9 @@ export function startUpstream() {
             pagination: { nextCursor: null, hasMore: false },
           })
         if (z === '/comments' && req.method === 'POST') {
-          const post = state.zPosts.find((x) => x.id === body.postId)
+          const post = state.zPosts.find((x) =>
+            [x.id, x.platforms[0].platformPostId].includes(body.postId),
+          )
           if (!post) return json({ error: { code: 'not_found', message: 'Not found' } }, 404)
           const key = req.headers.get('idempotency-key')
           if (key && zAnswers.has(key)) return json(zAnswers.get(key), 201)

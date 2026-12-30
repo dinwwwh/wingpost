@@ -4394,6 +4394,8 @@ describe('posting through Zernio', () => {
   const zPosts = () =>
     up.find((x) => x.host === 'api.zernio.com' && x.path === '/v2/posts' && x.method === 'POST')
 
+  const comments = () => up.find((x) => x.path === '/v2/comments' && x.method === 'POST')
+
   test('a thread with a photo goes to X as one Zernio thread, and LinkedIn gets the first comment', async () => {
     const a = await uploadPng(c, 'shot.png')
     up.clear()
@@ -4438,8 +4440,15 @@ describe('posting through Zernio', () => {
     // LinkedIn has no threads through Zernio: the thread joins the post, the comment goes under it.
     expect(sent.linkedin).toMatchObject({
       content: 'Hello from Zernio\n\nPart two',
-      platforms: [{ accountId: 'zl1', platformOptions: { firstComment: 'Link in here' } }],
+      platforms: [{ accountId: 'zl1' }],
     })
+    expect(comments().map((x) => x.body)).toEqual([
+      {
+        accountId: 'zl1',
+        postId: out.targets.find((t: any) => t.channelId === 'zernio-linkedin').remoteId,
+        text: 'Link in here',
+      },
+    ])
     // Each create carries a key, so Zernio never makes it twice.
     expect(zPosts().every((x) => x.headers['idempotency-key'] === x.body.externalId)).toBe(true)
     const x = out.targets.find((t: any) => t.channelId === 'zernio-x')
@@ -4516,6 +4525,62 @@ describe('posting through Zernio', () => {
     await c.ok('posts.retry', { id })
     await waitForPost(c, id, 'published')
     expect(retries()).toHaveLength(1)
+  })
+
+  test('a thread that Zernio could not finish is not sent again by itself, as its start may be out', async () => {
+    up.clear()
+    up.state.zFail.push({ message: 'X refused item 2.', category: 'platform_error' })
+    const post = { channels: ['zernio-x'], text: 'One', thread: ['Two'], action: 'now' }
+    const { id } = await c.ok('posts.save', post)
+    expect((await waitForPost(c, id, 'failed')).failReason).toBe(
+      'X via Zernio: Zernio could not post to X: X refused item 2. Part of the thread may be out: look at it there first, as Retry sends the whole thread again.',
+    )
+    expect(up.find((x) => x.path.endsWith('/retries'))).toHaveLength(0)
+    await c.ok('posts.remove', { id })
+  })
+
+  test('a first comment that fails through Zernio is told, and Retry sends only the comment', async () => {
+    up.clear()
+    const no = { error: { code: 'platform_api_error', message: 'Comments are off' } }
+    up.fail['api.zernio.com/v2/comments'] = { status: 403, body: no, method: 'POST', times: 1 }
+    const post = { channels: ['zernio-linkedin'], text: 'Read on', firstComment: 'Here' }
+    const { id } = await c.ok('posts.save', { ...post, action: 'now' })
+    expect((await waitForPost(c, id, 'failed')).failReason).toContain('Comments are off')
+    await c.ok('posts.retry', { id })
+    await waitForPost(c, id, 'published')
+    expect(zPosts()).toHaveLength(1)
+    expect(comments()).toHaveLength(2)
+  })
+
+  test('a first comment that Zernio could not confirm is not sent twice', async () => {
+    up.clear()
+    const post = { channels: ['zernio-linkedin'], text: 'And more', firstComment: 'There' }
+    up.fail['api.zernio.com/v2/comments'] = {
+      status: 503,
+      body: { error: { code: 'platform_api_error', message: 'No answer', retryable: false } },
+      method: 'POST',
+      times: 1,
+    }
+    const { id } = await c.ok('posts.save', { ...post, action: 'now' })
+    const no = await waitForPost(c, id, 'failed')
+    expect(no.failReason).toContain('comment')
+    expect(comments()).toHaveLength(1)
+    await c.ok('posts.retry', { id })
+    await waitForPost(c, id, 'published')
+    expect(zPosts()).toHaveLength(1)
+    const [first, second] = comments().map((x) => x.headers['idempotency-key'])
+    expect(second).not.toBe(first)
+  })
+
+  test('with an old Zernio plan without the Inbox, the first comment goes along with the post', async () => {
+    up.clear()
+    up.state.zNoInbox = true
+    const post = { channels: ['zernio-linkedin'], text: 'An old plan', firstComment: 'Below' }
+    const { id } = await c.ok('posts.save', { ...post, action: 'now' })
+    await waitForPost(c, id, 'published')
+    up.state.zNoInbox = false
+    expect(zPosts()[0].body.platforms[0].platformOptions).toEqual({ firstComment: 'Below' })
+    expect(comments()).toHaveLength(0)
   })
 
   test('X through Zernio takes photos, or one video or GIF on its own', async () => {
@@ -4945,5 +5010,27 @@ describe('posting through Zernio', () => {
     expect(facebook.size).toBeLessThan(4_000_000)
     expect((await sent('zernio-linkedin', large.id)).type).toBe('image/png')
     expect((await sent('zernio-threads', webp.id)).type).toBe('image/jpeg')
+  })
+
+  test('a video goes to Facebook and LinkedIn through Zernio with the cover picked for it, and a GIF plays', async () => {
+    const clip = await uploadMp4(c)
+    const send = async (id: string) => {
+      up.clear()
+      const channels = ['zernio-facebook', 'zernio-linkedin']
+      const post = { channels, text: `Look ${Bun.randomUUIDv7()}`, media: [{ id }], action: 'now' }
+      await waitForPost(c, (await c.ok('posts.save', post)).id, 'published')
+      return zPosts()
+        .toSorted((a, b) =>
+          a.body.platforms[0].accountId.localeCompare(b.body.platforms[0].accountId),
+        )
+        .map((x) => [x.body.mediaItems[0].type, x.body.mediaItems[0].thumbnail])
+    }
+    const none = ['video', undefined]
+    expect(await send(clip.id)).toEqual([none, none])
+    expect((await sendStill(c, clip.id, photo(1600, 900, false, true), 2)).status).toBe(200)
+    const its = ['video', expect.stringMatching(/^https:\/\/media\.zernio\.example\//)]
+    expect(await send(clip.id)).toEqual([its, its])
+    const gif = await addFile(c, GIF, 'dance.gif')
+    expect(await send(gif.id)).toEqual([none, ['gif', undefined]])
   })
 })
