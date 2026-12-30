@@ -336,7 +336,7 @@ const rpcErr = (id: unknown, code: number, message: string, data?: unknown) => (
 /**
  * What an AI app sent as text is read as what it stands for: now and then one sends a list as
  * '["x"]' or a yes as 'true', and the breaks between paragraphs as a backslash and an n. Some send
- * null for each option they leave out.
+ * null for each option they leave out, or one thing where a list of them goes.
  */
 function readable(tool: Tool, args: unknown) {
   const read = (v: unknown) => {
@@ -350,7 +350,7 @@ function readable(tool: Tool, args: unknown) {
   if (!all || typeof all !== 'object' || Array.isArray(all)) return all
   const takes = (k: string, v: unknown) => tool.input.shape[k]?.safeParse(v).success
   const meant = Object.entries(all)
-    .map(([k, v]) => [k, takes(k, v) ? v : read(v)] as const)
+    .map(([k, v]) => [k, [v, read(v), [v]].find((x) => takes(k, x)) ?? read(v)] as const)
     .filter(([k, v]) => v !== null || takes(k, null))
   return JSON.parse(JSON.stringify(Object.fromEntries(meant)), (_, v) =>
     typeof v === 'string' && v.includes('\\n\\n') && !v.includes('\n')
@@ -451,7 +451,7 @@ async function handleOne(
         return fail(
           'Bad arguments',
           // One plain line per problem, not zod's JSON: "limit: Too small: expected number to be >=1".
-          `Invalid arguments. ${parsed.error.issues.map((i) => `${i.path.join('.') || 'arguments'}: ${i.message}`).join('; ')}`.replace(
+          `Invalid arguments. ${parsed.error.issues.map((i) => `${i.path.join('.') || 'arguments'}: ${i.message}${i.code === 'unrecognized_keys' && !i.path.length ? `. It takes ${Object.keys(tool.input.shape).join(', ')}` : ''}`).join('; ')}`.replace(
             /\s+/g,
             ' ',
           ),

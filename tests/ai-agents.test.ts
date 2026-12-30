@@ -688,10 +688,11 @@ describe('AI agents over MCP', () => {
       channels: ['bluesky'],
       scheduled_at: '2030-06-07T09:00',
     })
-    expect([misnamed.isError, misnamed.content[0].text]).toEqual([
-      true,
-      'Invalid arguments. arguments: Unrecognized key: "scheduled_at"',
-    ])
+    expect(misnamed.isError).toBe(true)
+    // With the right ones, as an app may have shown the agent an old list.
+    expect(misnamed.content[0].text).toMatch(
+      /^Invalid arguments\. arguments: Unrecognized key: "scheduled_at"\. It takes .*\bat\b/,
+    )
     const odd = await call(writer, 'update_post', { id: 'p', overrides: { 'x\nnext': 1 } })
     expect(odd.content[0].text).toStartWith('Invalid arguments. overrides.x next:')
     const huge = await call(writer, 'update_post', { id: 'p', overrides: { x: 'a'.repeat(70001) } })
@@ -1030,6 +1031,14 @@ test('an agent whose app sends lists and line breaks as text, or null for what i
   }
   const listed = await call(writer, 'list_posts', { limit: '1', q: null, from: null })
   expect(listed.isError).toBeFalsy()
+  // One thing where a list goes.
+  const { structuredContent: one } = await call(writer, 'create_draft', {
+    channels: 'bluesky',
+    text: 'Only there',
+  })
+  const found = await call(writer, 'list_posts', { status: 'draft' })
+  expect(found.structuredContent.items.map((p: any) => p.id)).toContain(one.id)
+  await c.ok('posts.remove', { id: one.id })
   // A backslash and an n in a text with real lines, or on its own, was meant.
   const text = 'End a line with \\n in Python'
   const { structuredContent: made } = await call(writer, 'create_draft', { channels: ['x'], text })
@@ -1047,6 +1056,22 @@ test('an agent asked to publish a scheduled post now does so, and the numbers it
   const { id } = planned.structuredContent
   const now = await call(writer, 'publish_now', { id })
   expect(now.isError).toBeFalsy()
+  // It waits until the post is out, so it can give its link, or say what went wrong.
+  expect(now.structuredContent).toMatchObject({
+    status: 'published',
+    links: { bluesky: expect.stringContaining('https://bsky.app/profile/') },
+  })
+  up.fail['/xrpc/com.atproto.repo.createRecord'] = {
+    status: 400,
+    body: { error: 'InvalidRequest', message: 'No such thing' },
+  }
+  const no = await call(writer, 'publish_now', { channels: ['bluesky'], text: 'Not taken' })
+  delete up.fail['/xrpc/com.atproto.repo.createRecord']
+  expect(no.structuredContent).toMatchObject({
+    status: 'failed',
+    fail_reason: expect.stringContaining('No such thing'),
+  })
+  await c.ok('posts.remove', { id: no.structuredContent.id })
   expect(await waitForPost(c, id, 'published')).toMatchObject({ text: 'Out sooner than planned' })
   const again = await call(writer, 'publish_now', { id })
   expect(again.content[0].text).toBe('This post is published: it cannot be sent again.')

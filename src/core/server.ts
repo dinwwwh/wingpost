@@ -25,7 +25,7 @@ z.config({
       if (iss.origin !== 'string') return `Too small: at least ${n}.`
       return n === '1' ? 'This cannot be empty.' : `Too short: at least ${n} characters.`
     }
-    return undefined
+    return iss.code === 'invalid_type' && iss.input === undefined ? 'This is missing.' : undefined
   },
 })
 

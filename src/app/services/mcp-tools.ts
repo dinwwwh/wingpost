@@ -496,6 +496,23 @@ const waits = <T extends { status: string }>(inst: Instance, r: T) =>
 const send = async (inst: Instance, actor: Actor, input: rules.SaveInput) =>
   waits(inst, await save(inst, actor, input))
 
+/** Sent now, it is mostly out within seconds: the agent can then give its links, or say what failed. */
+const sendNow = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
+  const made = await send(inst, actor, input)
+  for (let n = 0; n < 40 && !queuePaused(inst); n++) {
+    const p = postList.get(inst, made.id)
+    if (p.status !== 'scheduled' && p.status !== 'publishing')
+      return {
+        ...slim(p),
+        ...filled({ notes: [...new Set([...(made.notes ?? []), ...notesOf(p)])] }),
+      }
+    await Bun.sleep(200)
+  }
+  if (queuePaused(inst)) return made
+  const still = 'It is still going out. list_posts shows its links once it is out.'
+  return { ...made, notes: [...(made.notes ?? []), still] }
+}
+
 /**
  * A post schedule_post or publish_now sends by its id: a draft or a failed one, as they say. With
  * `now` also a scheduled one, as it is: only update_post, which may be off, changes that.
@@ -834,7 +851,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'publish_now',
-    desc: 'Publish a post right away',
+    desc: 'Publish a post right away. It answers once the post is out, with its links, or after 8 seconds',
     scope: 'write',
     hints: { openWorld: true },
     input: postInput.partial().extend({
@@ -847,9 +864,9 @@ const ALL: Tool[] = [
     run: (inst, { id, updated_at, key, ...a }, actor) => {
       if (id) {
         const { next, more } = toSend(inst, actor, id, a, updated_at, true)
-        return send(inst, actor, toSave(next, 'now', more))
+        return sendNow(inst, actor, toSave(next, 'now', more))
       }
-      return send(inst, actor, toSave(newPost(a), 'now', { key: saveKey(actor, key) }))
+      return sendNow(inst, actor, toSave(newPost(a), 'now', { key: saveKey(actor, key) }))
     },
   },
   {
