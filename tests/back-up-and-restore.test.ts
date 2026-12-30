@@ -1240,6 +1240,42 @@ describe('backups', () => {
     }
   })
 
+  test('a deleted post that a restore brought back, and that is out now, stays out after the next restore', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    let c = await signIn(s, 'full', 'Owner')
+    await connectAll(c)
+    const post = { channels: ['bluesky'], text: 'Fresh bread' }
+    const { id } = await c.ok('posts.save', { ...post, action: 'now' })
+    await waitForPost(c, id, 'published')
+    const file = (name: string) => join(tmp('wp-file'), name)
+    const restore = async (from: string) => {
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', from, '--yes')).code).toBe(0)
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
+      c = client(s.base, { cookie: c.cookie })
+      return c.ok('posts.get', { id })
+    }
+    try {
+      const [first, second] = [file('1.tar'), file('2.tar')]
+      expect((await s.cli('backup', first)).code).toBe(0)
+      await c.ok('posts.remove', { id })
+      await until(async () => (await c.call('posts.get', { id })).status === 404)
+      expect((await restore(first)).status).toBe('draft')
+      await c.ok('settings.setQueuePaused', { paused: false })
+      await c.ok('posts.save', { ...post, id, action: 'now' })
+      const { targets } = await waitForPost(c, id, 'published')
+      expect((await s.cli('backup', second)).code).toBe(0)
+      const now = await restore(second)
+      expect(now.status).toBe('published')
+      expect(now.targets).toMatchObject([{ remoteUrl: targets[0].remoteUrl }])
+      expect(now.targets[0].remoteUrl).toBeTruthy()
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
+
   test('a file deleted from Media while an export downloads is left out, and the rest arrives whole', async () => {
     const s = await startServer()
     try {
@@ -1668,6 +1704,9 @@ describe('posts due since the backup a restore puts back', () => {
           .id,
       }
       await out(c, ids.typo)
+      const regret = { channels: ['bluesky'], text: 'Regret', action: 'now' }
+      const { id: regretted } = await c.ok('posts.save', regret)
+      await out(c, regretted)
       const file = join(tmp('wp-same'), 'old.tar')
       expect((await s.cli('backup', file)).code).toBe(0)
       const early = await c.ok('posts.save', {
@@ -1690,6 +1729,8 @@ describe('posts due since the backup a restore puts back', () => {
       })
       await out(c, ids.weekly)
       await c.ok('posts.remove', { id: ids.gone })
+      await c.ok('posts.remove', { id: regretted })
+      await until(async () => (await c.call('posts.get', { id: regretted })).status === 404)
       await c.ok('posts.reword', { id: ids.typo, channels: ['discord'], text: 'The plan' })
       up.state.xMentions = [
         {
@@ -1729,6 +1770,10 @@ describe('posts due since the backup a restore puts back', () => {
         status: 'draft',
         scheduledAt: null,
       })
+      // Out in the backup, and taken down since: nothing says it is still out.
+      const back = await c.ok('posts.get', { id: regretted })
+      expect(back).toMatchObject({ status: 'draft', publishedAt: null, channels: ['bluesky'] })
+      expect(back.targets).toMatchObject([{ status: 'pending', remoteUrl: null }])
       expect((await c.ok('posts.get', { id: ids.waits })).status).toBe('scheduled')
       const [said] = await c.ok('audit.list', { action: 'queue.pause' })
       expect(said.summary).toContain('Posts that went out since the backup are marked as published')

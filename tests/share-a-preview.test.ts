@@ -117,6 +117,8 @@ describe('sharing the preview of a post', () => {
     const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
     expect(seen.posts).toMatchObject([{ at: null, out: false, channels: [{ words: 'To show' }] }])
     expect(Object.keys(seen).toSorted()).toEqual(['pictures', 'posts', 'tz'])
+    // Nor which other accounts you have.
+    expect(Object.keys(seen.pictures)).toEqual(['x'])
     expect(Object.keys(seen.posts[0]).toSorted().join(' ')).toBe(
       'at channels draft id out post remarks version',
     )
@@ -664,5 +666,10 @@ describe('sharing what is planned for a group', () => {
       body: '2 look good, 1 to change',
       url: `${s.base}queue`,
     })
+    // One more later is told by itself, not with those told already.
+    up.clear()
+    await say(ids[1], true, 'Better')
+    const later = await until(async () => up.find((x) => x.path === '/plan')[0])
+    expect(phone.read(later.body).title).toBe('Someone says your post looks good')
   })
 })
