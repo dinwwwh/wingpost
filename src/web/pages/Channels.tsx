@@ -453,7 +453,11 @@ function Detail({
       {fields}
       {testRow}
       {!c.connected && someoneElse}
-      <Perms c={c} onReconnect={reconnect} />
+      <Perms
+        c={c}
+        onReconnect={reconnect}
+        someoneElse={c.status === 'ok' && !ends && someoneElse}
+      />
     </div>
   ) : (
     <div className="steps">
@@ -462,7 +466,11 @@ function Detail({
         <div className="stp-b">
           <div className="stp-t">{c.guide[0].title}</div>
           <p className="muted small">{c.hint}</p>
-          <Perms c={c} onReconnect={reconnect} />
+          <Perms
+            c={c}
+            onReconnect={reconnect}
+            someoneElse={c.status === 'ok' && !ends && someoneElse}
+          />
           {c.callbackUrl && (
             <div className="field">
               <span className="flabel">Callback URL</span>
@@ -961,7 +969,15 @@ function PermRow({
 }
 
 /** What to allow on the platform's side: required for posting, optional per feature, and what to leave off. */
-function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
+function Perms({
+  c,
+  onReconnect,
+  someoneElse,
+}: {
+  c: Channel
+  onReconnect: () => void
+  someoneElse: React.ReactNode
+}) {
   const { canFull } = useApp()
   if (!c.permissions.length) return null
   const setFeature = (feature: Feature, on: boolean) =>
@@ -1016,6 +1032,7 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
           <button type="button" className="btn sm" onClick={onReconnect}>
             Reconnect {c.name}
           </button>
+          {someoneElse}
         </div>
       )}
     </div>

@@ -9,47 +9,34 @@ import { general } from './settings'
 // A link to sign in on a platform for a channel here, without signing in to Wingpost: a client
 // connects their own account on their own device. It works once, for a day.
 
-export const KEY = 'signInLinks'
 const LASTS = 86400_000
 const words = (id: string, since: number) => `connect|${id}|${since}`
 
-/** By channel, when its link was made. */
-const links = (inst: Instance) =>
-  Object.fromEntries(
-    Object.entries(inst.settings.get<Record<string, number>>(KEY, {})).filter(
-      ([, since]) => since + LASTS > +inst.now(),
-    ),
-  )
-
-const linkOf = (inst: Instance, id: string, since: number) =>
-  `${id}.${signature(inst, words(id, since))}`
+/** When the channel's link was made, if it still works. */
+const sinceOf = (inst: Instance, id: string) => {
+  const since = channels.linkSince(inst, id)
+  return since + LASTS > +inst.now() ? since : null
+}
 
 /** The link of a channel, if it has one. */
 export function get(inst: Instance, id: string) {
-  const since = links(inst)[id]
-  return { link: since ? inst.url(`c/${linkOf(inst, id, since)}`) : null }
+  const since = sinceOf(inst, id)
+  return { link: since ? inst.url(`c/${id}.${signature(inst, words(id, since))}`) : null }
 }
 
 export function set(inst: Instance, actor: Actor, id: string, on: boolean) {
   const name = channels.nameOf(inst, id)
   if (on === !get(inst, id).link) {
-    if (on) inst.settings.set(KEY, { ...links(inst), [id]: +inst.now() })
-    else forget(inst, id)
+    channels.setLink(inst, id, on)
     const said = on ? `Made a link to connect ${name}` : `Stopped the link to connect ${name}`
     inst.audit.add(actor, 'channel.link', said, id)
   }
   return get(inst, id)
 }
 
-/** Used, stopped, or its channel is removed. */
-export function forget(inst: Instance, id: string) {
-  const { [id]: _, ...others } = links(inst)
-  inst.settings.set(KEY, others)
-}
-
 function channelOf(inst: Instance, link: string) {
   const [id, sig = ''] = link.split('.')
-  const since = links(inst)[id]
+  const since = sinceOf(inst, id)
   if (!since || !isSignature(inst, words(id, since), sig))
     throw new UserError('This link does not work any more.', 'NOT_FOUND')
   return channels.describe(inst, id)
@@ -78,14 +65,13 @@ export async function finish(
   platform: string,
   params: URLSearchParams,
 ) {
-  const { id } = channelOf(inst, link)
+  channelOf(inst, link)
   const c = await channels.finishOAuth(inst, null, platform, params)
-  forget(inst, id)
   void notify(inst, {
     title: `${c.name} is connected`,
     body: `Someone used your link to sign in as ${c.account?.handle || c.account?.name}`,
-    url: inst.url(`settings/channels?ch=${encodeURIComponent(id)}`),
-    tag: `connected-${id}`,
+    url: inst.url(`settings/channels?ch=${encodeURIComponent(c.id)}`),
+    tag: `connected-${c.id}`,
     about: 'news',
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
 }

@@ -238,7 +238,6 @@ const appRouter = {
     remove: full.input(z.object({ id: z.string() })).handler(({ input, context }) => {
       const name = channels.nameOf(context.inst, input.id)
       const r = channels.remove(context.inst, input.id)
-      signInLink.forget(context.inst, input.id)
       const back = r.drafted
         ? `. ${r.drafted === 1 ? '1 post' : `${r.drafted} posts`} not out yet had no other channel and went back to drafts`
         : ''

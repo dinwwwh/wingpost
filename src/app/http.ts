@@ -76,8 +76,7 @@ const routes: HttpRoute[] = [
         `error=${encodeURIComponent('Open this link in a browser that is signed in with full access.')}`,
       )
     try {
-      const { id } = await channels.finishOAuth(inst, actor, pid, params)
-      signInLink.forget(inst, id) // one sent for it has nothing left to do
+      await channels.finishOAuth(inst, actor, pid, params)
       return back('connected=1')
     } catch (e) {
       const msg = said(e, (m, x) => inst.log.warn(`oauth ${pid}: ${m}`, x))

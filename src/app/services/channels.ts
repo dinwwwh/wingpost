@@ -851,6 +851,7 @@ const PER_CHANNEL = [
   'memo',
   'account:since',
   'gen',
+  'link',
 ]
 
 /**
@@ -1374,8 +1375,19 @@ async function signIn(inst: Instance, r: Row, find: (ctx: PlatformCtx) => Promis
   const acc = await find(ctx)
   if (outdated(inst, ctx))
     throw new UserError('The channel changed while you signed in. Connect it again.')
-  await connectedAs(inst, r.id, acc, () => save(ctx.token))
+  await connectedAs(inst, r.id, acc, () => {
+    save(ctx.token)
+    inst.settings.delete(`link:${r.id}`) // one sent for it has nothing left to do
+  })
   return acc
+}
+
+/** When its link for someone else to sign in was made (see sign-in-link.ts). */
+export const linkSince = (inst: Instance, id: string) => inst.settings.get(`link:${id}`, 0)
+export function setLink(inst: Instance, id: string, on: boolean) {
+  if (on) return inst.settings.set(`link:${id}`, +inst.now())
+  inst.settings.delete(`link:${id}`)
+  bump(inst, id) // someone signing in with it right now does not get in either
 }
 
 /**

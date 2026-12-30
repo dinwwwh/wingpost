@@ -1,8 +1,19 @@
 // Someone else signs in for a channel, on their own device, with a link.
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
-import { type Client, client, serverDb, signIn, X_KEYS } from './harness'
+import {
+  type Client,
+  client,
+  runCli,
+  serverDb,
+  signIn,
+  startServer,
+  tmp,
+  until,
+  X_KEYS,
+} from './harness'
 
 openBrowser()
 let c: Client
@@ -76,9 +87,7 @@ describe('a client connects their own account', () => {
     const next = await make()
     expect(next).not.toBe(link)
     using db = serverDb(s)
-    db.run("UPDATE settings SET value = json_set(value, '$.x', ?) WHERE key = 'signInLinks'", [
-      Date.now() - 86400_000,
-    ])
+    db.run("UPDATE settings SET value = ? WHERE key = 'link:x'", [Date.now() - 86400_000])
     expect((await c.ok('channels.link', { id: 'x' })).link).toBe(null)
 
     // Connected here after all, nobody needs it.
@@ -112,5 +121,59 @@ describe('a client connects their own account', () => {
     up.clear()
     expect(await back(b)).toContain('any%20more')
     expect(up.seen.filter((r) => r.path.includes('token'))).toEqual([])
+  })
+  test('a link stopped while they are signing in connects nothing', async () => {
+    await c.ok('channels.disconnect', { id: 'x' })
+    const link = linkOf((await c.ok('channels.setLink', { id: 'x', on: true })).link)
+    const { url } = await anyone().ok('channels.connectInvited', { link })
+    const state = new URL(url).searchParams.get('state')
+    const go = Promise.withResolvers<void>()
+    up.clear()
+    up.fail['/2/users/me'] = { status: 0, body: {}, lost: true, until: go.promise }
+    const going = anyone().fetch(`oauth/x/callback?code=good-code&state=${state}&passed=1`, {
+      redirect: 'manual',
+    })
+    await until(async () => up.seen.some((r) => r.path === '/2/users/me'))
+    await c.ok('channels.setLink', { id: 'x', on: false })
+    go.resolve()
+    expect((await going).headers.get('location')).toContain('The%20channel%20changed%20while')
+    expect((await x()).account).toBe(null)
+  })
+
+  test('each channel shows its own link, and one stopped on another device goes', async () => {
+    await c.ok('channels.saveKeys', { id: 'x-2', keys: X_KEYS })
+    const [one, two] = await Promise.all(
+      ['x', 'x-2'].map(async (id) => (await c.ok('channels.setLink', { id, on: true })).link),
+    )
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Two')
+    await page.goto(s.base + 'settings/channels?ch=x')
+    const box = page.getByLabel('Link to share')
+    const shows = (link: string) => until(async () => (await box.inputValue()) === link)
+    await shows(one)
+    const rows = page.locator('.prow-main')
+    await rows.nth(1).click()
+    await shows(two)
+    await rows.nth(0).click()
+    await shows(one)
+    await c.ok('channels.setLink', { id: 'x', on: false })
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await see(page.getByRole('button', { name: 'Let someone else sign in' }))
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('after a restore no link of the backup works', async () => {
+    const link = linkOf((await c.ok('channels.setLink', { id: 'x', on: true })).link)
+    expect((await anyone().ok('channels.invited', { link })).platform).toBe('x')
+    const dir = tmp('wp-links')
+    expect((await s.cli('backup', join(dir, 'b.tar'))).code).toBe(0)
+    expect((await runCli(join(dir, 'new'), 'restore', join(dir, 'b.tar'))).code).toBe(0)
+    const fresh = await startServer({ dataDir: join(dir, 'new') })
+    try {
+      expect(await client(fresh.base).err('channels.invited', { link })).toContain('any more')
+    } finally {
+      await fresh.stop()
+    }
   })
 })

@@ -1,20 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { api, type Channel, errMsg, orpc } from '../lib'
+import { api, type Channel, errMsg, orpc, queryClient } from '../lib'
 import { Brand, Icon, Tile, useOneAtATime, Waiting } from '../ui'
-import { ShareLink } from './Shared'
+import { LinkToSend } from './Shared'
 import { Unreachable } from './Unlock'
 
 /** For a channel to connect: a link for the person whose account it is. */
 export function SignInLink({ c }: { c: Channel }) {
-  const { data } = useQuery(orpc.channels.link.queryOptions({ input: { id: c.id } }))
+  const its = orpc.channels.link.queryOptions({ input: { id: c.id } })
+  // Asked each time one looks: it may have been used, or stopped on another device.
+  const { data } = useQuery({ ...its, staleTime: 0 })
   if (!data) return null
   return (
-    <ShareLink
+    <LinkToSend
       label="Let someone else sign in"
-      shared={!!data.link}
-      put={(on) => api.channels.setLink({ id: c.id, on })}
+      link={data.link}
+      put={async (on) =>
+        queryClient.setQueryData(its.queryKey, await api.channels.setLink({ id: c.id, on }))
+      }
       about={`Send this link to the person whose account it is. They sign in on ${c.platformName}, and you never see their password. It works once, for a day, and opens nothing else here.`}
     />
   )
