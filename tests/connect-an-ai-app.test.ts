@@ -338,6 +338,49 @@ describe('what an app is given', () => {
     expect((await swap(s.base, code)).status).toBe(400)
   })
 
+  test('Gemini connects, with the six addresses it may come back to', async () => {
+    const id = 'user_bound_custom-mcp-1a2b3c-wingpost'
+    const all = ['', '-sandbox', '-test'].flatMap((kind) =>
+      ['r', 'a'].map((x) => `https://oauth-redirect${kind}.googleusercontent.com/${x}/${id}`),
+    )
+    const res = await fetch(new URL('oauth/register', s.base), {
+      method: 'POST',
+      body: JSON.stringify({
+        client_name: 'Google',
+        redirect_uris: all,
+        response_types: ['code'],
+        grant_types: ['authorization_code', 'refresh_token'],
+        token_endpoint_auth_method: 'client_secret_post',
+      }),
+    })
+    expect(res.status).toBe(201)
+    const { client_id } = await res.json()
+    const verifier = 'v'.repeat(50)
+    const query = {
+      client_id,
+      redirect_uri: all[0],
+      response_type: 'code',
+      code_challenge: new Bun.CryptoHasher('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      state: 'abc',
+    }
+    expect(await c.ok('mcp.asking', { query })).toMatchObject({
+      name: 'Google',
+      host: 'oauth-redirect.googleusercontent.com',
+    })
+    const { url } = await c.ok('mcp.allow', { query, scope: 'draft' })
+    const code = new URL(url).searchParams.get('code')!
+    // Sent without its id, as an app that names itself in a header may.
+    const got = await swap(s.base, {
+      code,
+      code_verifier: verifier,
+      redirect_uri: all[0],
+    })
+    const { access_token } = await got.json()
+    const list = await mcpClient(s.base, access_token)('tools/list')
+    expect(list.body.result.tools.length).toBeGreaterThan(10)
+  })
+
   test('an app may only go back to an https address, or to an app on this device', async () => {
     const register = async (...redirect_uris: unknown[]) =>
       (
@@ -443,11 +486,15 @@ test('what you write in Settings about how to write for you reaches every assist
   const box = page.getByLabel('How to write for you')
   const save = page.getByRole('button', { name: 'Save', exact: true })
   expect(await save.isDisabled()).toBe(true)
-  await box.fill('Short and friendly.\nNever promise a delivery date.  ')
+  const saved = 'Short and friendly.\nNever promise a delivery date.'
+  await box.fill(`${saved}  `)
   await shot(page, 'how-to-write')
+  // On a slow line it never goes back to the words from before, and more can be typed meanwhile.
+  await page.route('**/rpc/mcp/state', async (r) => (await Bun.sleep(300), r.continue()))
   await save.click()
   await see(page.locator('.toast'), 'Saved')
-  expect(await box.inputValue()).toBe('Short and friendly.\nNever promise a delivery date.')
+  expect(await box.inputValue()).toStartWith(saved)
+  await until(async () => (await box.inputValue()) === saved)
 
   const { token } = await c.ok('tokens.create', { name: 'Reader', scope: 'read' })
   const ask = mcpClient(s.base, token)

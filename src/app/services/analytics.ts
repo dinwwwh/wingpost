@@ -324,9 +324,8 @@ const n = (c: SQLiteColumn) => sql<number>`COALESCE(${c}, 0)`
 /** The period a report covers: the last days, or a month that is over (a client's report). */
 export const PERIOD = {
   days: z
-    .union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)], {
-      error: 'Use 7, 30, 90 or 365 days.',
-    })
+    .number()
+    .refine((n) => [7, 30, 90, 365].includes(n), 'Use 7, 30, 90 or 365 days.')
     .optional()
     .describe('The last 7, 30, 90 or 365 days; 30 when left out'),
   month: z

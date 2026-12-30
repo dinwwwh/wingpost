@@ -46,7 +46,8 @@ const redirect = z
     return !!u && !u.hash && (isLocal(u) || !BROWSER.includes(u.protocol))
   }, 'Use an https address, or that of an app on this device.')
 
-const redirects = z.array(redirect).min(1).max(5)
+/** Gemini has six. */
+const redirects = z.array(redirect).min(1).max(20)
 /** What an app calls itself, without hidden characters, which could make it read as another name. */
 const appName = z
   .string()
@@ -210,7 +211,8 @@ async function token(inst: Instance, req: Request): Promise<Response> {
   const made =
     p &&
     p.expires >= inst.now().getTime() &&
-    p.clientId === q.get('client_id') &&
+    // Left out by an app that names itself in a header instead: the proof does its work.
+    [null, p.clientId].includes(q.get('client_id')) &&
     // OAuth 2.1 leaves it out here (the proof does its work); 2.0 sends it, and it must match.
     [null, p.redirectUri].includes(q.get('redirect_uri')) &&
     p.challenge === proof &&
