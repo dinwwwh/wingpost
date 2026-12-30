@@ -399,6 +399,11 @@ const appRouter = {
     remove: full
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => groups.remove(context.inst, context.actor, input.id)),
+    share: write
+      .input(z.object({ id: z.string(), on: z.boolean() }))
+      .handler(({ input, context }) =>
+        share.sharePlan(context.inst, context.actor, input.id, input.on),
+      ),
   },
 
   /** Blogs whose new articles become posts. */
@@ -549,8 +554,17 @@ const appRouter = {
       .handler(({ input, context }) => share.shared(context.inst, input.key)),
     /** So is this: what they say of it. */
     remark: pub
-      .input(z.object({ key: z.string().max(200), ok: z.boolean(), text: z.string().max(2000) }))
-      .handler(({ input, context }) => share.remark(context.inst, input.key, input.ok, input.text)),
+      .input(
+        z.object({
+          key: z.string().max(200),
+          id: z.string(),
+          ok: z.boolean(),
+          text: z.string().max(2000),
+        }),
+      )
+      .handler(({ input, context }) =>
+        share.remark(context.inst, input.key, input.id, input.ok, input.text),
+      ),
     swap: write
       .input(z.object({ id: z.string(), with: z.string() }))
       .handler(async ({ input, context }) => {

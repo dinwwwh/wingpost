@@ -50,7 +50,7 @@ describe('sharing the preview of a post', () => {
     await login(page, 'write', 'Notebook')
     await page.goto(`${s.base}?post=${id}`)
     await page.getByRole('button', { name: 'Share this preview' }).click()
-    const box = page.getByLabel('Link to the preview')
+    const box = page.getByLabel('Link to share')
     await see(box)
     await box.scrollIntoViewIfNeeded()
     await shot(page, 'share-composer')
@@ -115,9 +115,10 @@ describe('sharing the preview of a post', () => {
     await c.ok('posts.save', { ...mine, media: [{ id: pic.id }], action: 'draft' })
     const { link } = await c.ok('posts.share', { id: mine.id, on: true })
     const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
-    expect(seen).toMatchObject({ at: null, out: false, channels: [{ words: 'To show' }] })
-    expect(Object.keys(seen).toSorted().join(' ')).toBe(
-      'at changedAt channels draft out post remarks tz',
+    expect(seen.posts).toMatchObject([{ at: null, out: false, channels: [{ words: 'To show' }] }])
+    expect(Object.keys(seen).toSorted()).toEqual(['pictures', 'posts', 'tz'])
+    expect(Object.keys(seen.posts[0]).toSorted().join(' ')).toBe(
+      'at changedAt channels draft id out post remarks',
     )
     expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error|boring/)
     // The words of a story are a note to find it by.
@@ -167,7 +168,7 @@ describe('sharing the preview of a post', () => {
     expect(end!.y + end!.height).toBeLessThanOrEqual(foot!.y)
     const inHand = () => page.evaluate(() => document.activeElement?.textContent?.trim())
     expect(await inHand()).toBe('Copy')
-    const link = await page.getByLabel('Link to the preview').inputValue()
+    const link = await page.getByLabel('Link to share').inputValue()
     await page.getByRole('button', { name: 'Send' }).tap()
     expect(await page.evaluate(() => (window as any).sent)).toEqual({ url: link })
     const guest = track(await (await browser.newContext()).newPage())
@@ -198,7 +199,7 @@ describe('sharing the preview of a post', () => {
     })
     await waitForPost(c, p.id, 'published')
     const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
-    expect(seen).toMatchObject({ out: true, channels: [{ words: 'Weekly tip' }] })
+    expect(seen.posts).toMatchObject([{ out: true, channels: [{ words: 'Weekly tip' }] }])
     const next = (await c.ok('posts.list', { status: ['scheduled'] })).find(
       (x: any) => x.text === 'Weekly tip',
     )
@@ -424,7 +425,7 @@ describe('answering a shared preview', () => {
     await see(said, 'Looks good')
     // Changed once more, it can be looked over once more.
     await c.ok('posts.save', { ...saved, text: 'Open on Saturday!', action: 'schedule' })
-    await anyone().ok('posts.remark', { key: keyOf(link), ok: true, text: '' })
+    await anyone().ok('posts.remark', { key: keyOf(link), id: p.id, ok: true, text: '' })
     await guest.context().close()
 
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
@@ -465,7 +466,7 @@ describe('answering a shared preview', () => {
     const c = await ready()
     const { id } = await c.ok('posts.save', { channels: ['x'], text: 'Soon', action: 'draft' })
     const { link } = await c.ok('posts.share', { id, on: true })
-    const say = (text: string, ok = false) => ({ key: keyOf(link), ok, text })
+    const say = (text: string, ok = false) => ({ key: keyOf(link), id, ok, text })
     await Promise.all([1, 2].map(() => anyone().ok('posts.remark', say('Shorter'))))
     expect((await c.ok('posts.get', { id })).remarks).toHaveLength(1)
     expect(await anyone().err('posts.remark', say('  '))).toContain('Write what you would change')
@@ -486,5 +487,87 @@ describe('answering a shared preview', () => {
     expect(await anyone().err('posts.remark', say('Late'))).toContain('out already')
     await c.ok('posts.share', { id, on: false })
     expect(await anyone().err('posts.remark', say('Later'))).toContain('any more')
+  })
+})
+
+describe('sharing what is planned for a group', () => {
+  test('a client sees what is planned on their channels, soonest first, and answers under each post', async () => {
+    const c = await ready()
+    for (const p of await c.ok<any[]>('posts.list', { status: ['scheduled', 'draft'] }))
+      await c.ok('posts.remove', { id: p.id })
+    const group = await c.ok('groups.save', { name: 'Bakery', channels: ['facebook', 'bluesky'] })
+    const plan = (text: string, days: number, action: string, channels = ['facebook']) =>
+      c.ok('posts.save', {
+        channels,
+        text,
+        action,
+        ...(days && { scheduledAt: new Date(Date.now() + days * 864e5) }),
+      })
+    const pie = await plan('Pie week', 3, 'schedule', ['x', 'facebook'])
+    await plan('Bread day', 2, 'draft', ['bluesky'])
+    await plan('For someone else', 2, 'schedule', ['x'])
+    await plan('Only an idea', 0, 'draft')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Agency')
+    await page.goto(s.base + 'queue')
+    await see(page.locator('.qrow', { hasText: 'Pie week' }))
+    const share = page.getByRole('button', { name: /^Share what is planned/ })
+    expect(await share.count()).toBe(0)
+    await page.getByLabel('Show posts for').selectOption('Bakery')
+    await page.getByRole('button', { name: 'Share what is planned for Bakery' }).click()
+    const box = page.getByLabel('Link to share')
+    await see(box)
+    await box.scrollIntoViewIfNeeded()
+    await shot(page, 'plan-queue')
+    const link = await box.inputValue()
+
+    const guest = track(
+      await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(),
+    )
+    await guest.goto(link)
+    await see(guest.getByRole('heading', { name: 'Posts to look over' }))
+    await see(guest.getByText('What is planned for Bakery'))
+    const posts = guest.getByRole('article')
+    expect(await posts.count()).toBe(2)
+    await see(posts.nth(0), 'Bread day')
+    await see(posts.nth(0), '(a draft)')
+    await see(posts.nth(1), 'Pie week')
+    // Another client's channel is not theirs to see.
+    expect(await posts.nth(1).getByRole('region').count()).toBe(1)
+    await posts.nth(1).getByRole('button', { name: 'Ask for a change' }).click()
+    await guest.getByLabel('What do you think?').fill('Cake, not pie')
+    await posts.nth(1).getByRole('button', { name: 'Ask for a change' }).click()
+    await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
+    await posts.nth(0).getByRole('button', { name: 'Looks good' }).click()
+    await see(posts.nth(0).getByRole('list'), 'Looks good')
+    await shot(guest, 'plan-page')
+    await guest.setViewportSize({ width: 375, height: 800 })
+    await shot(guest, 'plan-page-phone')
+    expect((await c.ok('posts.get', { id: pie.id })).remarks).toMatchObject([
+      { ok: false, text: 'Cake, not pie' },
+    ])
+
+    // A post outside the plan cannot be answered through it, and a stopped link shows nothing.
+    const other = await c.ok('posts.list', { q: 'someone else' })
+    const say = { key: keyOf(link), ok: true, text: '' }
+    expect(await anyone().err('posts.remark', { ...say, id: other[0].id })).toContain('out already')
+    await page.reload()
+    expect(await box.inputValue()).toBe(link)
+    await page.getByRole('button', { name: 'Stop sharing' }).click()
+    await gone(box)
+    expect(await anyone().err('posts.shared', { key: keyOf(link) })).toContain('any more')
+    expect(await anyone().err('posts.remark', { ...say, id: pie.id })).toContain('any more')
+    // A group's link is no key to a post, nor to another group.
+    const next = await c.ok('groups.save', { name: 'Shoes', channels: ['x'] })
+    await c.ok('groups.share', { id: next.id, on: true })
+    const mine = keyOf((await c.ok('groups.share', { id: group.id, on: true })).link)
+    for (const key of [mine.replace(group.id, next.id), mine.replace('plan-', '')])
+      expect(await anyone().err('posts.shared', { key })).toContain('any more')
+    const said = (await c.ok<any[]>('audit.list', { action: 'group.*' })).map((x) => x.summary)
+    expect(said).toContain('Shared what is planned for Bakery')
+    expect(said).toContain('Stopped sharing what is planned for Bakery')
+    await page.close()
+    await guest.context().close()
+    expect(errors).toEqual([])
   })
 })

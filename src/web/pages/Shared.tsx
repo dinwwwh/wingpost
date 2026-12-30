@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
 import type { Remark } from '../../app/schema'
@@ -47,18 +48,49 @@ export function SharePreview({
 }) {
   return (
     <>
-      <ShareLink post={post} />
+      <ShareLink
+        label="Share this preview"
+        shared={!!post.sharedAt}
+        put={(on) => api.posts.share({ id: post.id, on })}
+        about="Anyone with this link sees the post as last saved, without signing in, and can say what to change."
+      />
       <Remarks all={post.remarks} changedAt={post.updatedAt} tz={tz} />
     </>
   )
 }
 
-function ShareLink({ post }: { post: { id: string; sharedAt: Date | null } }) {
+/** In the Queue, with a group picked: a link to all that is planned for it. */
+export function SharePlan({ group }: { group: { id: string; name: string; shared?: boolean } }) {
+  return (
+    <div className="plan-link">
+      <ShareLink
+        label={`Share what is planned for ${group.name}`}
+        shared={!!group.shared}
+        put={(on) => api.groups.share({ id: group.id, on })}
+        about="Anyone with this link sees the next 50 posts for this group, drafts with a day too, as they are at that time, and can say what to change."
+      />
+    </div>
+  )
+}
+
+function ShareLink({
+  label,
+  shared,
+  put,
+  about,
+}: {
+  label: string
+  /** It has a link already. */
+  shared: boolean
+  put: (on: boolean) => Promise<{ link: string | null }>
+  about: string
+}) {
   const [now, setNow] = React.useState<{ link: string | null }>()
   // Shared before: its link shows again.
   const kept = useQuery({
-    ...orpc.posts.share.queryOptions({ input: { id: post.id, on: true } }),
-    enabled: !!post.sharedAt && !now,
+    queryKey: ['link', label, shared],
+    queryFn: () => put(true),
+    enabled: shared && !now,
     staleTime: Infinity,
     gcTime: 0,
   })
@@ -67,7 +99,7 @@ function ShareLink({ post }: { post: { id: string; sharedAt: Date | null } }) {
   const set = async (on: boolean) => {
     setBusy(true)
     try {
-      setNow(await api.posts.share({ id: post.id, on }))
+      setNow(await put(on))
       if (!on) toast('The link does not work any more')
     } catch (e) {
       toastError(e)
@@ -85,7 +117,7 @@ function ShareLink({ post }: { post: { id: string; sharedAt: Date | null } }) {
         disabled={busy}
         onClick={() => set(true)}
       >
-        <Icon n="globe" /> Share this preview
+        <Icon n="globe" /> {label}
       </button>
     )
   return (
@@ -93,7 +125,7 @@ function ShareLink({ post }: { post: { id: string; sharedAt: Date | null } }) {
       <input
         className="input mono"
         readOnly
-        aria-label="Link to the preview"
+        aria-label="Link to share"
         value={link}
         onFocus={(e) => e.currentTarget.select()}
       />
@@ -117,31 +149,41 @@ function ShareLink({ post }: { post: { id: string; sharedAt: Date | null } }) {
           Stop sharing
         </button>
       </div>
-      <p className="muted small">
-        Anyone with this link sees the post as last saved, without signing in, and can say what to
-        change.
-      </p>
+      <p className="muted small">{about}</p>
     </div>
   )
 }
 
-/** Where the person who looks says what they think. */
-function Answer({ link, onSent }: { link: string; onSent: () => Promise<unknown> }) {
+/** Where the person who looks says what they think. Of many posts, each has only the buttons first. */
+function Answer({
+  link,
+  id,
+  many,
+  onSent,
+}: {
+  link: string
+  id: string
+  many: boolean
+  onSent: () => Promise<unknown>
+}) {
   const [text, setText] = React.useState('')
+  const [open, setOpen] = React.useState(!many)
   const [busy, setBusy] = React.useState(false)
   const [said, setSaid] = React.useState('')
   const box = React.useRef<HTMLTextAreaElement>(null)
   const send = async (ok: boolean) => {
     if (!ok && !text.trim()) {
-      setSaid('Write what you would change first.')
+      if (open) setSaid('Write what you would change first.')
+      flushSync(() => setOpen(true))
       box.current?.focus()
       return
     }
     setBusy(true)
     try {
-      await api.posts.remark({ key: link, ok, text })
+      await api.posts.remark({ key: link, id, ok, text })
       setText('')
-      setSaid('Sent. You can close this page.')
+      setOpen(!many)
+      setSaid(many ? 'Sent.' : 'Sent. You can close this page.')
       void onSent()
     } catch (e) {
       setSaid(errMsg(e))
@@ -151,21 +193,30 @@ function Answer({ link, onSent }: { link: string; onSent: () => Promise<unknown>
   }
   return (
     <div className="shared-say">
-      <label className="flabel" htmlFor="say">
-        What do you think?
-      </label>
-      <textarea
-        id="say"
-        ref={box}
-        className="input"
-        rows={3}
-        maxLength={2000}
-        placeholder="What you would change, if anything"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
+      {open && (
+        <>
+          <label className="flabel" htmlFor={`say-${id}`}>
+            What do you think?
+          </label>
+          <textarea
+            id={`say-${id}`}
+            ref={box}
+            className="input"
+            rows={3}
+            maxLength={2000}
+            placeholder="What you would change, if anything"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </>
+      )}
       <div className="share-acts">
-        <button type="button" className="btn primary" disabled={busy} onClick={() => send(true)}>
+        <button
+          type="button"
+          className={many ? 'btn' : 'btn primary'}
+          disabled={busy}
+          onClick={() => send(true)}
+        >
           <Icon n="check" /> Looks good
         </button>
         <button type="button" className="btn" disabled={busy} onClick={() => send(false)}>
@@ -179,7 +230,69 @@ function Answer({ link, onSent }: { link: string; onSent: () => Promise<unknown>
   )
 }
 
-/** The page behind such a link: how the post looks on each channel, and when it goes out. */
+type Seen = Awaited<ReturnType<typeof api.posts.shared>>
+type SeenPost = Seen['posts'][number]
+
+/** When it goes out: "is planned for tomorrow, 9:00 AM (Asia/Saigon)". */
+function timeOf(p: SeenPost, tz: string) {
+  if (p.out) return `It went out ${whenInText(p.at!, tz)}.`
+  if (!p.at) return 'It has no time to go out yet.'
+  const is = p.draft ? 'is a draft' : `${+p.at > Date.now() ? 'is' : 'was'} planned`
+  return `It ${is} for ${whenInText(p.at, tz)} (${tz.replaceAll('_', ' ')}).`
+}
+
+/** How a post looks on each of its channels. */
+function Looks({ p, s }: { p: SeenPost; s: Seen }) {
+  const { post } = p
+  const Name = s.plan ? 'h3' : 'h2'
+  return (
+    <div className="shared-all">
+      {p.channels.map(({ words, quoted, comment, ...rest }) => {
+        const c = { ...rest, picture: s.pictures[rest.id] ?? null }
+        const { thread, files } = onChannel(c.id, { ...post, thread: c.thread }, post.media)
+        return (
+          <section key={c.id} aria-label={c.name}>
+            <Name className="shared-ch">
+              <Tile id={c.platform} short={c.short} size="sm" title={c.name} /> {accountName(c)}
+            </Name>
+            <Preview
+              c={c}
+              tz={s.tz}
+              cards={false}
+              parts={textFor(c.threads, words, thread)}
+              firstComment={comment}
+              media={files}
+              story={post.story}
+              storyText={c.storyText && post.storyText}
+              carousel={post.carousel}
+              collaborators={c.collaborators ? post.collaborators : []}
+              tags={c.tags ? post.tags : []}
+              music={c.music ? post.music : null}
+              topic={c.topic ? post.topic : null}
+              background={c.background ? post.background : null}
+              warning={c.warning ? (post.warning ?? undefined) : undefined}
+              sensitive={c.sensitive && !!post.sensitive}
+              poll={
+                post.poll && c.poll
+                  ? { ...post.poll, ...(c.poll.question && askFor(c.threads, words, thread)) }
+                  : null
+              }
+              quoted={
+                quoted && {
+                  text: quoted.text,
+                  image: quoted.media[0] && url(thumbOf(quoted.media[0])),
+                }
+              }
+              at={p.at ?? new Date()}
+            />
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The page behind such a link: how the post, or each one planned, looks on each channel, and when it goes out. */
 export function Shared({ link }: { link: string }) {
   // Its time passes while the page is open.
   useMinute()
@@ -187,75 +300,45 @@ export function Shared({ link }: { link: string }) {
     ...orpc.posts.shared.queryOptions({ input: { key: link } }),
     refetchInterval: (x) => (x.state.status === 'error' ? 5000 : false),
   })
+  const s = q.data
+  const title = s?.plan ? 'Posts to look over' : 'A post to look over'
   React.useEffect(() => {
-    document.title = 'A post to look over · Wingpost'
-  }, [])
+    document.title = `${title} · Wingpost`
+  }, [title])
   const gone = (q.error as { code?: string } | null)?.code === 'NOT_FOUND'
-  if (q.isError && !gone && !q.data) return <Unreachable retry={() => q.refetch()} />
+  if (q.isError && !gone && !s) return <Unreachable retry={() => q.refetch()} />
   if (q.isLoading) return <Waiting />
-  const s = gone ? undefined : q.data
+  const shown = gone ? undefined : s
+  const many = !!shown?.plan
   return (
     <div className="shared">
       <header className="e-lhead">
         <Brand />
       </header>
       <main>
-        <h1 className="serif e-h1">{s ? 'A post to look over' : 'Nothing to see here'}</h1>
+        <h1 className="serif e-h1">{shown ? title : 'Nothing to see here'}</h1>
         <p className="muted">
-          {!s
+          {!shown
             ? 'This link does not work any more. Ask the person who sent it for a new one.'
-            : s.out
-              ? `It went out ${whenInText(s.at!, s.tz)}.`
-              : s.at
-                ? `It ${s.draft ? 'is a draft' : `${+s.at > Date.now() ? 'is' : 'was'} planned`} for ${whenInText(s.at, s.tz)} (${s.tz.replaceAll('_', ' ')}).`
-                : 'It has no time to go out yet.'}
+            : !many
+              ? timeOf(shown.posts[0], shown.tz)
+              : shown.posts.length
+                ? `What is planned for ${shown.plan}, the soonest first. Times are in ${shown.tz.replaceAll('_', ' ')}.`
+                : `Nothing is planned for ${shown.plan} yet. Look again later.`}
         </p>
-        <div className="shared-all">
-          {s?.channels.map((c) => {
-            const { post } = s
-            const { words, quoted } = c
-            const { thread, files } = onChannel(c.id, { ...post, thread: c.thread }, post.media)
-            return (
-              <section key={c.id} aria-label={c.name}>
-                <h2 className="shared-ch">
-                  <Tile id={c.platform} short={c.short} size="sm" title={c.name} /> {accountName(c)}
-                </h2>
-                <Preview
-                  c={c}
-                  tz={s.tz}
-                  cards={false}
-                  parts={textFor(c.threads, words, thread)}
-                  firstComment={c.comment}
-                  media={files}
-                  story={post.story}
-                  storyText={c.storyText && post.storyText}
-                  carousel={post.carousel}
-                  collaborators={c.collaborators ? post.collaborators : []}
-                  tags={c.tags ? post.tags : []}
-                  music={c.music ? post.music : null}
-                  topic={c.topic ? post.topic : null}
-                  background={c.background ? post.background : null}
-                  warning={c.warning ? (post.warning ?? undefined) : undefined}
-                  sensitive={c.sensitive && !!post.sensitive}
-                  poll={
-                    post.poll && c.poll
-                      ? { ...post.poll, ...(c.poll.question && askFor(c.threads, words, thread)) }
-                      : null
-                  }
-                  quoted={
-                    quoted && {
-                      text: quoted.text,
-                      image: quoted.media[0] && url(thumbOf(quoted.media[0])),
-                    }
-                  }
-                  at={s.at ?? new Date()}
-                />
-              </section>
-            )
-          })}
-        </div>
-        {s && <Remarks all={s.remarks} changedAt={s.changedAt} tz={s.tz} />}
-        {s && !s.out && <Answer link={link} onSent={() => q.refetch()} />}
+        {shown?.posts.map((p) => (
+          <article key={p.id} className={many ? 'shared-one' : undefined}>
+            {many && (
+              <h2 className="serif">
+                {when(p.at!, shown.tz)}
+                {p.draft && ' (a draft)'}
+              </h2>
+            )}
+            <Looks p={p} s={shown} />
+            <Remarks all={p.remarks} changedAt={p.changedAt} tz={shown.tz} />
+            {!p.out && <Answer link={link} id={p.id} many={many} onSent={() => q.refetch()} />}
+          </article>
+        ))}
       </main>
     </div>
   )
