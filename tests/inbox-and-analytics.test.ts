@@ -1504,6 +1504,17 @@ describe('phone notifications', () => {
           url: `${s2.base}queue?filter=draft`,
         },
       ])
+
+      // With a group of channels per client, each queue has its own end.
+      await c2.ok('groups.save', { name: 'Bakery', channels: ['x'] })
+      await c2.ok('groups.save', { name: 'Florist', channels: ['bluesky'] })
+      await save('For the florist', ['bluesky'], 86400_000)
+      const later = await save('One more for the bakery', ['x'], 86400_000)
+      await waitForPost(c2, await save('For the bakery', ['x'], 1500), 'published')
+      await c2.ok('posts.move', { id: later, at: new Date(Date.now() + 1500) })
+      await waitForPost(c2, later, 'published')
+      await until(async () => heard().length > 1)
+      expect(heard().slice(1)).toMatchObject([{ title: 'The queue for Bakery is empty' }])
     } finally {
       await s2.stop()
       void up2.stop()
