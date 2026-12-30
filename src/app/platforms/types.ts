@@ -130,10 +130,16 @@ export function inTurns(
   }
 }
 
-/** Runs `fn` on each item, 10 at a time: one request per post, one by one, takes minutes. */
-export async function fewAtATime<T>(items: T[], fn: (x: T) => Promise<void>) {
-  for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map(fn))
+/** Runs `fn` on each item, `n` at a time: one request per post, one by one, takes minutes. */
+export async function fewAtATime<T, R>(items: T[], fn: (x: T) => Promise<R>, n = 10) {
+  const out: R[] = []
+  for (let i = 0; i < items.length; i += n)
+    out.push(...(await Promise.all(items.slice(i, i + n).map((x) => fn(x)))))
+  return out
 }
+
+/** Sends photos 4 at a time: 20 at once on a slow line would each take too long. */
+export const uploadEach = <T, R>(files: T[], fn: (x: T) => Promise<R>) => fewAtATime(files, fn, 4)
 
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg',

@@ -20,6 +20,7 @@ import {
   SetupError,
   signInRefused,
   TWICE,
+  uploadEach,
 } from './types'
 
 const API = 'https://api.linkedin.com'
@@ -458,7 +459,7 @@ export const linkedin: Platform = {
         ? [sent || (await uploadVideo(ctx, files[0], (x) => (note = x)))]
         : carousel
           ? [await uploadCarousel(ctx, files)]
-          : await Promise.all(files.map((m) => upload(ctx, 'images', m.file)))
+          : await uploadEach(files, (m) => upload(ctx, 'images', m.file))
       const items = ids.map((id, i) => ({ id, altText: files[i].alt || undefined }))
       // A link to a post there shows it as a quote (a "repost with your thoughts").
       const quoted = poll || items.length ? undefined : postIn(firstLink(text))

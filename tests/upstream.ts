@@ -217,6 +217,10 @@ export function startUpstream() {
     fbDeclined: [] as string[], // permissions the user unticked in the Facebook dialog
     fbPostTime: new Date().toISOString(),
     xMedia: {} as Record<string, any>,
+    // How long each file takes on a line they share, one after the other.
+    slowLineMs: 0,
+    // What each Page photo shows.
+    fbPhotos: {} as Record<string, string | undefined>,
     // Mastodon (server social.example, sign-in code good-code; work-code is a second account)
     mastoApp: undefined as any, // the app last made there
     followers: 1200, // of every account
@@ -1355,11 +1359,13 @@ export function startUpstream() {
               : { video_status: 'processing', processing_phase: { status: 'in_progress' } },
             post_id: fbVideo.post.split('_')[1],
           })
-        if (p.endsWith('/555/photos'))
+        if (p.endsWith('/555/photos')) {
+          state.fbPhotos[`ph${++seq}`] = body?.alt_text_custom
           return json({
-            id: `ph${++seq}`,
+            id: `ph${seq}`,
             post_id: body?.published === 'false' ? undefined : `555_${seq}`,
           })
+        }
         if (p.endsWith('/555/feed') && req.method === 'GET') {
           // `since` filters posts by when they were made; comments come oldest first unless ordered.
           const posts = [
@@ -2905,9 +2911,14 @@ export function startUpstream() {
       return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404)
     }
   }
+  let line = Promise.resolve()
   const server = Bun.serve({
     port: 0,
-    fetch: async (req) => onlyAsked(req, await answer(req)),
+    fetch: async (req) => {
+      if (state.slowLineMs && /^(multipart|image)\//.test(req.headers.get('content-type') ?? ''))
+        await (line = line.then(() => Bun.sleep(state.slowLineMs)))
+      return onlyAsked(req, await answer(req))
+    },
   })
 
   return {
