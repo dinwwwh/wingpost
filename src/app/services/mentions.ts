@@ -1,7 +1,7 @@
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { byName } from '../../core/words'
+import { byName, shown } from '../../core/words'
 import { isName, NAMED_ON, type Person, sameName } from '../from-channel'
 import { general } from './settings'
 
@@ -12,7 +12,7 @@ export function save(inst: Instance, actor: Actor, { name, on }: Person) {
   if (!isName(name)) throw new UserError('Use one word of letters and digits for the name.')
   const handles: Record<string, string> = {}
   for (const [look, typed] of Object.entries(on)) {
-    const handle = typed.trim().replace(/^@/, '')
+    const handle = shown(typed).replace(/^@/, '')
     if (!handle || !(look in NAMED_ON)) continue
     if (/[\s/]/.test(handle)) throw new UserError(`Enter the @name alone, not “${typed.trim()}”.`)
     handles[look] = handle

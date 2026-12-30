@@ -41,6 +41,8 @@ const LIGHT: [number, number][] = [
   [8208, 8223],
   [8242, 8247],
 ]
+/** Signs that turn text around and do not show: pasted from a chat, or from Bluesky, they stand around a link or a name. */
+export const TURNS = '\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069'
 // Every domain ending (the IANA list): X and bsky.app link a name typed without https:// when it
 // ends in one, like cbc.ca or abc.net.au. X counts a link to .рф or .中国 as 23 too.
 const TLD = TLDS.join('|')
@@ -49,10 +51,8 @@ const TLD = TLDS.join('|')
 // without https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
 // Chinese, Japanese or Korean text, or full-width punctuation, ends a link too: written right
 // after one with no space ("https://a.com/newsをご覧ください"), it is the sentence, not the address. So
-// does a sign that does not show, as pasted text has: a space, a soft hyphen, or one of those a chat
-// puts around a link for languages written from right to left.
-const CJK =
-  '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef\\u00ad\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069'
+// does a sign that does not show, as pasted text has: a space, a soft hyphen, or one that turns text.
+const CJK = `\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef\\u00ad\\u200b\\u2060${TURNS}`
 const END = `(?:[^\\s.,;:!?()<>\\[\\]'"“”‘’«»…${CJK}]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
 // Not one right before @ either (hello.world@example.com is an email address), nor part of a
 // longer name (hello.com in hello.com.au@example.com).
@@ -86,7 +86,7 @@ export const X_CASHTAG = /(?<!\S)\$[a-z]{1,6}(?:[._][a-z]{1,2})?(?![^\s\p{P}\p{S
 /** The same as bsky.app reads it. */
 export const CASHTAG = /(?<![^\s(])\$[a-z][a-z0-9]{0,4}(?![^\s.,;:!?)"'’])/giu
 /** What a #tag on Bluesky runs over: up to a space, also one that does not show (pasted text has some). */
-export const BSKY_TAG = '[^\\s\\u00AD\\u2060\\u200A-\\u200D\\u20E2]'
+export const BSKY_TAG = `[^\\s\\u00AD\\u2060\\u200A-\\u200D\\u20E2${TURNS}]`
 // An emoji shown as one (so © and ® are letters unless followed by the emoji sign U+FE0F).
 const EMOJI =
   /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|\p{Regional_Indicator}|\u20E3/u
