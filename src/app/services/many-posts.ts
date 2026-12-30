@@ -14,7 +14,7 @@ import * as channels from './channels'
 import { draftedBy } from './drafted'
 import { get, load, overdue, type PostDTO } from './post-list'
 import { saveInput } from './post-rules'
-import { byKey, findLost, move, retry, save, store } from './posts'
+import { byKey, findLost, putAt, retry, store } from './posts'
 import { tz } from './settings'
 import { nextSlot, timesFor } from './slots'
 
@@ -65,11 +65,16 @@ const drafts = (inst: Instance, ids: string[]) =>
  * next free posting times, the one written first the soonest. One not ready to go out is left.
  */
 export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
-  return saveEach(inst, drafts(inst, ids), (p) => {
+  const r = saveEach(inst, drafts(inst, ids), (p) => {
     const planned = p.scheduledAt && p.scheduledAt > inst.now()
-    save(inst, actor, { ...asSaved(p), action: planned ? 'schedule' : 'queue' })
+    store(inst, { ...asSaved(p), action: planned ? 'schedule' : 'queue' }, actor.name)
   })
+  if (r.done) inst.audit.add(actor, 'post.schedule', `Scheduled ${some(r.done, 'draft')}`)
+  return r
 }
+
+/** For the activity log, where what is done to many posts at once is one line. */
+const some = (n: number, what: string) => (n === 1 ? `a ${what}` : `${n} ${what}s`)
 
 /** Posts of which nothing is out (or may be) yet, but not those with such a target. */
 const nothingOut = (inst: Instance, but?: SQL) =>
@@ -166,11 +171,7 @@ export function replaceWords(
   )
   const what = by ? `Replaced “${cut(find, 60)}” with “${cut(by, 60)}”` : `Took “${cut(find, 60)}”`
   if (r.done)
-    inst.audit.add(
-      actor,
-      'post.words',
-      `${what} ${by ? 'in' : 'out of'} ${r.done === 1 ? 'a post' : `${r.done} posts`}`,
-    )
+    inst.audit.add(actor, 'post.words', `${what} ${by ? 'in' : 'out of'} ${some(r.done, 'post')}`)
   return r
 }
 
@@ -200,8 +201,12 @@ export function moveDays(
     const { date, time } = zoned(p.scheduledAt!, zone)
     const at = fromZoned(addDays(date, days), time, zone)
     if (at < inst.now()) throw new UserError('That time is in the past.')
-    move(inst, actor, p.id, at)
+    putAt(inst, actor, p.id, at)
   })
+  if (r.done) {
+    const far = `${some(Math.abs(days), 'day')} ${days < 0 ? 'earlier' : 'later'}`
+    inst.audit.add(actor, 'post.move', `Moved ${some(r.done, 'post')} ${far}`)
+  }
   const other = ids.length - all.length
   if (!other) return r
   return { ...r, left: r.left + other, why: [...r.why, 'A channel has it already.'] }
@@ -225,11 +230,7 @@ export function addChannel(inst: Instance, actor: Actor, channel: string) {
     ),
   )
   if (r.done)
-    inst.audit.add(
-      actor,
-      'post.schedule',
-      `Added ${name} to ${r.done === 1 ? 'a scheduled post' : `${r.done} scheduled posts`}`,
-    )
+    inst.audit.add(actor, 'post.schedule', `Added ${name} to ${some(r.done, 'scheduled post')}`)
   return r
 }
 
@@ -269,8 +270,14 @@ export const leaveOldTimes = (inst: Instance, actor: Actor, old: OldTimes) =>
       // Two minutes before its day: a posting time at midnight counts too.
       const day = shift(fromZoned(zoned(p.scheduledAt!, zone).date, '00:00', zone), -120_000)
       const from = new Date(Math.max(+day, +inst.now()))
-      move(inst, actor, p.id, nextSlot(inst, p.channels, p.labels, from, p.id))
+      putAt(inst, actor, p.id, nextSlot(inst, p.channels, p.labels, from, p.id))
     }
+    if (all.length)
+      inst.audit.add(
+        actor,
+        'post.move',
+        `Moved ${some(all.length, 'post')} to the new posting times`,
+      )
     return all.length
   })
 
@@ -287,8 +294,14 @@ export function keepClockTimes(inst: Instance, actor: Actor, before: string) {
   for (const p of all) {
     const { date, time } = zoned(p.at!, before)
     const at = fromZoned(date, time, tz(inst))
-    if (at > inst.now()) move(inst, actor, p.id, at)
+    if (at > inst.now()) putAt(inst, actor, p.id, at)
   }
+  if (all.length)
+    inst.audit.add(
+      actor,
+      'post.move',
+      `Moved ${some(all.length, 'post')} to keep their time on the clock`,
+    )
 }
 
 /**
@@ -301,8 +314,14 @@ export async function spread(inst: Instance, actor: Actor) {
   const due = overdue(inst).filter(({ id }) => !get(inst, id).targets.some((t) => t.remoteId))
   for (const { id } of due) {
     const p = get(inst, id)
-    move(inst, actor, id, nextSlot(inst, p.channels, p.labels, inst.now(), id))
+    putAt(inst, actor, id, nextSlot(inst, p.channels, p.labels, inst.now(), id))
   }
+  if (due.length)
+    inst.audit.add(
+      actor,
+      'post.move',
+      `Moved ${some(due.length, 'post')} to the next posting times`,
+    )
   return due.length
 }
 
@@ -313,7 +332,7 @@ export function removeDrafts(inst: Instance, actor: Actor, ids: string[]) {
   if (!n) return { deleted }
   const gone = deleted.map((p) => p.id)
   inst.db.delete(posts).where(inArray(posts.id, gone)).run()
-  inst.audit.add(actor, 'post.delete', `Deleted ${n === 1 ? 'a draft' : `${n} drafts`}`)
+  inst.audit.add(actor, 'post.delete', `Deleted ${some(n, 'draft')}`)
   return { deleted }
 }
 

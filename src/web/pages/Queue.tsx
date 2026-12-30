@@ -206,7 +206,7 @@ export function Queue() {
     )
   /** All of them, also those not listed yet. */
   const download = () =>
-    act(api.posts.list({ ...those, limit: 10_000 }), (all) => {
+    act(api.posts.list({ ...those, limit: Number.MAX_SAFE_INTEGER }), (all) => {
       saveSheet(`plan-${t}.csv`, planRows(all, state.channels, tz))
       return `Saved ${plural(all.length, 'post')}`
     })

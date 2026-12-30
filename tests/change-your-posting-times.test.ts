@@ -61,6 +61,8 @@ test('posts still at an old posting time move to the new one on their own day wi
   await times.getByRole('button', { name: 'Click again to move 6 posts' }).click({ delay: 500 })
   await see(p.locator('.toast'), 'Moved 6 posts.')
   await until(async () => !(await times.innerText()).includes('old posting time'))
+  const [said] = await c.ok<any[]>('audit.list', { action: 'post.move' })
+  expect(said.summary).toBe('Moved 6 posts to the new posting times')
 
   const when = async (id: string) => (await c.ok('posts.get', { id })).scheduledAt
   expect(await when(first)).toEqual(at(3, '11:00'))

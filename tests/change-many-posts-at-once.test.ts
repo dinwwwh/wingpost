@@ -149,6 +149,12 @@ test('a launch slips: its posts are found by their label and all move by some da
   expect(await when(teaser)).toBe(day(change - 4, '14:00').toISOString())
   expect(await when(live)).toBe(day(change - 4, '20:30').toISOString())
   expect(await when(near)).toBe(later)
+  // One line each in the activity log, not one for every post.
+  const log = await c.ok<any[]>('audit.list', { action: 'post.move' })
+  expect(log.map((e) => e.summary)).toEqual([
+    'Moved 2 posts 10 days earlier',
+    'Moved 3 posts 7 days later',
+  ])
 
   // One that a channel has already stays where it is, here while Bluesky asks to wait.
   up.fail['repo.createRecord'] = {
