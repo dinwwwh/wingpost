@@ -45,7 +45,7 @@ export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {
 export function noteSpent(inst: Instance, ctx: PlatformCtx, e: unknown) {
   if (!(e instanceof ApiError) || e.status !== 402) return
   const r = channels.find(inst, channels.channelOf(ctx))
-  const why = e.message.replace(/^.* failed: /, '')
+  const why = e.message.replace(/^.* failed( \(402\))?: /, '')
   if (r) channels.setSpent(inst, r, why[0].toUpperCase() + why.slice(1))
 }
 
