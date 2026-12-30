@@ -25,7 +25,7 @@ export const PROMPTS: Prompt[] = [
     title: 'Plan my week',
     desc: 'Ideas for the days with no post yet, then drafts',
     scope: 'draft',
-    text: `Plan my posts for the next 7 days in ${BRAND.name}. Look at my channels (list_channels), what is planned already (list_posts) and what did well lately (get_analytics). If I have not said what is new this week, ask me first. Then suggest one post for each day that has none. ${TELL} Once I agree, save each as a draft for its day, at one of my posting times (create_draft).`,
+    text: `Plan my posts for the next 7 days in ${BRAND.name}. Look at my channels (list_channels), what is planned already (list_posts) and what did well lately (get_analytics). If I have not said what is new this week, ask me first. Then suggest one post for each day that has none. ${TELL} Once I agree, save each as a draft for its day, at one of my posting times (create_draft), and show me all of them (show_posts).`,
     arg: { name: 'news', desc: 'What is new this week', before: 'New this week' },
   },
   {
@@ -33,7 +33,7 @@ export const PROMPTS: Prompt[] = [
     title: 'Turn this into a post',
     desc: 'A draft for all your channels, from a link or a text',
     scope: 'draft',
-    text: `Make a post for my channels in ${BRAND.name} from what I give you below. ${TELL} Look at what each channel takes (list_channels), and give one its own version where that helps. Save it as one draft (create_draft), and show me how it looks (show_post).`,
+    text: `Make a post for my channels in ${BRAND.name} from what I give you below. ${TELL} Look at what each channel takes (list_channels), and give one its own version where that helps. Save it as one draft (create_draft), and show me how it looks (show_posts).`,
     arg: { name: 'source', desc: 'A link or a text', required: true, before: 'Make it from this' },
   },
   {

@@ -1008,12 +1008,18 @@ const ALL: Tool[] = [
     },
   },
   {
-    id: 'show_post',
-    desc: 'Show how a post looks on each of its channels, in the chat. Call it once you have written or changed one. The person sees the post itself; where the app cannot show it, give them the link',
+    id: 'show_posts',
+    desc: 'Show how posts look on each of their channels, in the chat. Call it once you have written or changed some: once for all of them. The person sees the posts themselves; where the app cannot show them, give them the links',
     scope: 'read',
-    input: z.strictObject({ id: z.string().describe('Post id from list_posts') }),
+    input: z.strictObject({
+      ids: z.array(z.string()).min(1).max(20).describe('Post ids from list_posts, in this order'),
+    }),
     view: true,
-    run: (inst, { id }) => new WithView({ id, link: inst.url(`?post=${id}`) }, view(inst, id)),
+    run: (inst, { ids }: { ids: string[] }) =>
+      new WithView(
+        { posts: ids.map((id) => ({ id, link: inst.url(`?post=${id}`) })) },
+        view(inst, ids),
+      ),
   },
   {
     id: 'share_preview',
