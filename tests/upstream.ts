@@ -2574,7 +2574,28 @@ export function startUpstream() {
           const files: { url: string }[] = body.mediaItems ?? []
           if (!files.every((m) => zReserved.get(m.url.split('/').pop()!)?.completed))
             return json({ error: { message: 'An upload is not complete' } }, 400)
+          const names = (xs: any[] = []) => JSON.stringify(xs.map((m) => m.url))
+          const twin = state.zPosts.find(
+            (x) =>
+              x.content === body.content &&
+              names(x.mediaItems) === names(body.mediaItems) &&
+              x.platforms[0].accountId === body.platforms[0].accountId &&
+              !['failed', 'cancelled'].includes(x.platforms[0].status) &&
+              Date.parse(x.createdAt) > Date.now() - 24 * 3600_000,
+          )
+          if (twin)
+            return json(
+              {
+                error: {
+                  code: 'duplicate_content',
+                  message: 'This content is already posted on this account within 24 hours.',
+                  details: { existingPostId: twin.id },
+                },
+              },
+              409,
+            )
           const post = {
+            createdAt: new Date().toISOString(),
             id: `zpost${++seq}`,
             key,
             externalId: body.externalId ?? null,
