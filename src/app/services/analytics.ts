@@ -298,11 +298,11 @@ export async function ofPost(inst: Instance, id: string) {
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** The heat map's 3-hour blocks, the whole day: night posts count too (an audience far away). */
 const BLOCKS = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
-/** What people did with each post of a block, on all channels together. */
-const slot = () => new Map<string, number>()
-/** What a post of a block typically got: the middle one, so a single hit does not decide. */
-function typical(block: Map<string, number>) {
-  const all = [...block.values()].toSorted((a, b) => a - b)
+/** The posts of a block, and what each got on each channel. */
+const slot = () => ({ posts: new Set<string>(), got: [] as number[] })
+/** What a post typically got: the middle one, so a single hit does not decide. */
+function typical(got: number[]) {
+  const all = got.toSorted((a, b) => a - b)
   const mid = all.length / 2
   return all.length ? (all[Math.ceil(mid) - 1] + all[Math.floor(mid)]) / 2 : 0
 }
@@ -448,6 +448,13 @@ export async function report(
   }
   const current = kpi(cur)
 
+  const curBy = Map.groupBy(cur, (r) => r.channelId)
+  // Against what a post on its channel gets: 20 likes are many on one account and few on another.
+  const usual = new Map([...curBy].map(([id, rs]) => [id, sum(rs, eng) / rs.length]))
+  // A channel where nobody reacts yet compares nothing.
+  const reacted = cur.filter((r) => usual.get(r.channelId))
+  const times = (r: Row) => eng(r) / usual.get(r.channelId)!
+
   const days: { date: string; impressions: number; engagements: number }[] = []
   for (let date = first; date < end; date = addDays(date, 1))
     days.push({ date, impressions: 0, engagements: 0 })
@@ -465,19 +472,21 @@ export async function report(
       days[i].engagements += eng(r)
     }
     const block = Math.floor(z.hour / 3)
-    for (const x of [sent[dows.indexOf(z.weekday)][block], hours[block]])
-      x.set(r.postId, (x.get(r.postId) ?? 0) + eng(r))
+    for (const x of [sent[dows.indexOf(z.weekday)][block], hours[block]]) {
+      x.posts.add(r.postId)
+      if (usual.get(r.channelId)) x.got.push(times(r))
+    }
   }
 
-  // The hours whose posts did best, on any day. Null until two have enough posts to compare.
-  const known = hours.flatMap((x, i) => (x.size >= 3 ? [{ i, got: typical(x) }] : []))
-  const best = known.length > 1 ? BLOCKS[known.reduce((a, b) => (b.got > a.got ? b : a)).i] : null
+  // The hours whose posts did best, on any day. Null until two have enough posts to compare, and
+  // while all do the same.
+  const known = hours
+    .flatMap((x, i) =>
+      x.posts.size >= 3 && x.got.length >= 3 ? [{ hours: BLOCKS[i], got: typical(x.got) }] : [],
+    )
+    .toSorted((a, b) => b.got - a.got)
+  const best = known.length && known[0].got > known.at(-1)!.got ? known[0].hours : null
 
-  const curBy = Map.groupBy(cur, (r) => r.channelId)
-  // Against what a post on its channel gets: 20 likes are many on one account and few on another.
-  const usual = new Map([...curBy].map(([id, rs]) => [id, sum(rs, eng) / rs.length]))
-  // A channel where nobody reacts yet compares nothing.
-  const reacted = cur.filter((r) => usual.get(r.channelId))
   const compared = <K extends string>(by: (r: Row) => K[]) =>
     [
       ...Map.groupBy(
@@ -489,9 +498,7 @@ export async function report(
         kind,
         posts: new Set(all.map(({ r }) => r.postId)).size,
         /** 2: a typical one gets twice what its channel usually gets. */
-        times: typical(
-          new Map(all.map(({ r }) => [r.postId + r.channelId, eng(r) / usual.get(r.channelId)!])),
-        ),
+        times: typical(all.map(({ r }) => times(r))),
       }))
       .filter((k) => k.posts >= 3)
       .toSorted((a, b) => b.times - a.times)
@@ -548,12 +555,15 @@ export async function report(
   return {
     kpis: { current, previous: kpi(prev) },
     days,
-    /** Engagements of a typical post, by when it went out, and how many posts that was. */
+    /**
+     * How a typical post did by when it went out (2: twice what its channel usually gets), and how
+     * many posts that was.
+     */
     heat: {
       dows,
       blocks: BLOCKS,
-      cells: sent.map((row) => row.map(typical)),
-      posts: sent.map((row) => row.map((x) => x.size)),
+      cells: sent.map((row) => row.map((x) => typical(x.got))),
+      posts: sent.map((row) => row.map((x) => x.posts.size)),
       best,
     },
     /** Which kinds of posts do best. Empty until two have enough posts to compare. */

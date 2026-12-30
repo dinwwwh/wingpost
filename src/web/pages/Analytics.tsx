@@ -247,7 +247,7 @@ export function Analytics() {
     const d = parts(date)
     return `${d.mon} ${d.num}, ${d.year}`
   }
-  const heatMax = Math.max(1, ...r.heat.cells.flat())
+  const heatMax = Math.max(...r.heat.cells.flat()) || 1
   const best = r.heat.best
   return (
     <div className={uncounted ? 'an an-few' : 'an'}>
@@ -521,9 +521,7 @@ export function Analytics() {
             <section className="an-sec">
               <div className="an-h">
                 <h3 className="grow">When your posts do best</h3>
-                <span className="muted small">
-                  {best ? `Best: ${best}h` : 'Not enough posts yet'}
-                </span>
+                <span className="muted small">{best ? `Best: ${best}h` : 'No best hours yet'}</span>
                 {best && (
                   <button type="button" className="btn sm" onClick={() => go('queue?times')}>
                     <Icon n="clock" /> Posting times
@@ -543,7 +541,7 @@ export function Analytics() {
                     {row.map((v, j) => {
                       const lv = v ? Math.min(4, 1 + Math.floor((v / heatMax) * 4)) : 0
                       const of = r.heat.posts[i][j]
-                      const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${of ? `typically ${plural(v, 'engagement')} (${plural(of, 'post')})` : 'no posts'}`
+                      const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${of ? `typically ${v.toFixed(1)}× the usual (${plural(of, 'post')})` : 'no posts'}`
                       return (
                         <span key={j} className={`hm hm-${lv}`} title={tip}>
                           <span className="sr">{tip}</span>

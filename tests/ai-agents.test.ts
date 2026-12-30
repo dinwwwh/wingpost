@@ -1120,7 +1120,7 @@ test('an agent asked to publish a scheduled post now does so, and the numbers it
     day: expect.any(String),
     hours: expect.stringMatching(/^\d+–\d+$/),
     posts: expect.any(Number),
-    typical_engagements: expect.any(Number),
+    times: expect.any(Number),
   })
   const inAll = when.went_out.reduce((n: number, x: any) => n + x.posts, 0)
   expect(inAll).toBe(kpis.current.posts)
