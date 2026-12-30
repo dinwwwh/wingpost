@@ -673,12 +673,12 @@ describe('where a photo was taken', () => {
         action: 'draft',
       })
       const { link } = await c.ok('posts.share', { id: p.id, on: true })
-      const { post } = await client(s.base).ok('posts.shared', {
+      const { posts } = await client(s.base).ok('posts.shared', {
         key: new URL(link).pathname.replace('/p/', ''),
       })
       for (const kept of [
         await c.fetch(m.path),
-        await fetch(new URL(post.media[0].path, s.base)),
+        await fetch(new URL(posts[0].post.media[0].path, s.base)),
       ]) {
         const now = Buffer.from(await kept.arrayBuffer())
         expect(now.length).toBe(bytes.length)

@@ -10,7 +10,7 @@ import { channelGroups, channels as channelTable, groupChannels } from '../schem
 import * as channels from './channels'
 import { clean } from './settings'
 
-export type Group = { id: string; name: string; channels: string[] }
+export type Group = { id: string; name: string; channels: string[]; shared?: boolean }
 
 /** Every group by name, each with its channels in the order Settings › Channels lists them. */
 export function list(inst: Instance): Group[] {
@@ -26,6 +26,7 @@ export function list(inst: Instance): Group[] {
       channels: (members.get(g.id) ?? [])
         .map((m) => m.channelId)
         .toSorted((a, b) => order.get(a)! - order.get(b)!),
+      ...(g.sharedAt && { shared: true }),
     }))
     .toSorted((a, b) => byName(a.name, b.name))
 }

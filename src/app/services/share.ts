@@ -6,9 +6,10 @@ import type { Instance } from '../../core/instance'
 import { fromChannel, whenSent } from '../from-channel'
 import { cut } from '../platforms/count'
 import { quotedIn, quoteOn } from '../quotes'
-import { posts } from '../schema'
+import { channelGroups, posts } from '../schema'
 import { auditPost, called, snip } from './audit'
 import * as channels from './channels'
+import * as groups from './groups'
 import { isSignature, publicPath, signature } from './media'
 import * as postList from './post-list'
 import { row } from './post-rules'
@@ -16,6 +17,10 @@ import { notify } from './push'
 import { general, tz } from './settings'
 
 const words = (id: string, since: Date) => `post|${id}|${+since}`
+/** Before the id of a group, in the link to its plan. */
+const PLAN = 'plan-'
+/** The most posts a plan shows. */
+const NEXT = 50
 
 /**
  * A link that shows how one post will look, without signing in, for as long as it is on. Off and
@@ -32,23 +37,54 @@ export function share(inst: Instance, actor: Actor, id: string, on: boolean) {
   return { link: since && inst.url(`p/${id}.${signature(inst, words(id, since))}`) }
 }
 
+/** A link that shows what is planned for the channels of a group, as it is at any time. */
+export function sharePlan(inst: Instance, actor: Actor, id: string, on: boolean) {
+  const g = inst.db.select().from(channelGroups).where(eq(channelGroups.id, id)).get()
+  if (!g) throw new UserError('Group not found', 'NOT_FOUND')
+  const since = on ? (g.sharedAt ?? inst.now()) : null
+  if (on === !g.sharedAt) {
+    inst.db.update(channelGroups).set({ sharedAt: since }).where(eq(channelGroups.id, id)).run()
+    inst.audit.add(
+      actor,
+      on ? 'group.share' : 'group.unshare',
+      `${on ? 'Shared' : 'Stopped sharing'} what is planned for ${g.name}`,
+      id,
+    )
+  }
+  const what = PLAN + id
+  return { link: since && inst.url(`p/${what}.${signature(inst, words(what, since))}`) }
+}
+
+/** The posts a link shows: the one it is for, or what is planned for a group. */
 function behind(inst: Instance, key: string) {
-  const [id, sig = ''] = key.split('.')
-  const since = row(inst, id)?.sharedAt
-  if (!since || !isSignature(inst, words(id, since), sig))
+  const [what, sig = ''] = key.split('.')
+  const id = what.replace(PLAN, '')
+  const group =
+    what === id ? null : inst.db.select().from(channelGroups).where(eq(channelGroups.id, id)).get()
+  const since = (what === id ? row(inst, id) : group)?.sharedAt
+  if (!since || !isSignature(inst, words(what, since), sig))
     throw new UserError('This link does not work any more.', 'NOT_FOUND')
-  return postList.get(inst, id)
+  if (!group) return { list: [postList.get(inst, id)] }
+  const on = groups.channelsOf(inst, id)
+  const list = postList.list(inst, {
+    channels: on,
+    status: ['draft', 'scheduled', 'publishing'],
+    // Drafts with no day are not planned yet.
+    from: inst.now(),
+    limit: NEXT,
+  })
+  return { list, on, name: group.name }
 }
 
 /** More than a few people write under one post, and a link that got around cannot fill the disk. */
 const MOST = 30
 
 /** What someone with such a link says of the post: that it looks good, or what to change. */
-export function remark(inst: Instance, key: string, ok: boolean, said: string) {
-  const p = behind(inst, key)
+export function remark(inst: Instance, key: string, id: string, ok: boolean, said: string) {
+  const p = behind(inst, key).list.find((x) => x.id === id)
   const text = said.trim()
   if (!ok && !text) throw new UserError('Write what you would change first.')
-  if (p.status === 'published') throw new UserError('This post is out already.')
+  if (!p || p.status === 'published') throw new UserError('This post is out already.')
   if (p.remarks.length >= MOST)
     throw new UserError('This post has all the answers it can take. Tell the person who sent it.')
   const last = p.remarks.at(-1)
@@ -95,14 +131,31 @@ export const SHOWN = [
   'storyText',
 ] as const
 
-/** The post behind such a link: what its readers will see, and when. */
+/** What is behind such a link. `plan`: the name of the group it is for. */
 export function shared(inst: Instance, key: string) {
-  const p = behind(inst, key)
+  const { list, on, name } = behind(inst, key)
+  const known = channels.summaries(inst).filter((c) => !on || on.includes(c.id))
+  const faces = known
+    .filter((c) => list.some((p) => p.channels.includes(c.id)))
+    .map((c) => {
+      const face = channels.picture(inst, c.id)
+      // Its own link needs a sign-in.
+      return [c.id, face && `data:image/webp;base64,${Buffer.from(face).toString('base64')}`]
+    })
+  return {
+    tz: tz(inst),
+    plan: name,
+    pictures: Object.fromEntries(faces) as Record<string, string | null>,
+    posts: list.map((p) => looks(inst, p, known)),
+  }
+}
+
+/** What the readers of a post will see, and when. */
+function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof channels.summaries>) {
   const { thread, noThread, overrides, firstComment, story, storyText, carousel, poll } = p
   // A note is for yourself.
   const text = story && !storyText ? '' : p.text
   const { collaborators, tags, music, topic, background, warning, sensitive } = p
-  const list = channels.summaries(inst)
   const own = general(inst)
   const open = ({ path, ...m }: (typeof p.media)[number]) => ({
     ...m,
@@ -115,7 +168,7 @@ export function shared(inst: Instance, key: string) {
     p.status === 'published' ? [] : [text, ...Object.values(overrides)].flatMap(quotedIn)
   const quoted = about[0] && row(inst, about[0]) ? postList.get(inst, about[0]) : null
   return {
-    tz: tz(inst),
+    id: p.id,
     /** When it went out, or is meant to. Null: no time yet. */
     at: p.publishedAt ?? p.scheduledAt,
     out: p.status === 'published',
@@ -125,7 +178,6 @@ export function shared(inst: Instance, key: string) {
     channels: list
       .filter((c) => p.channels.includes(c.id))
       .map((c) => {
-        const face = channels.picture(inst, c.id)
         const words = overrides[c.id] ?? text
         const quote =
           quoted && quoteOn(c.id, words, quoted, (id) => list.find((x) => x.id === id)?.look)
@@ -145,8 +197,8 @@ export function shared(inst: Instance, key: string) {
             typeof c,
             (typeof SHOWN)[number]
           >),
-          // Its own link needs a sign-in.
-          picture: face && `data:image/webp;base64,${Buffer.from(face).toString('base64')}`,
+          // In `pictures`, once for all the posts.
+          picture: null,
         }
       }),
     post: {

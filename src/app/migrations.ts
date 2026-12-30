@@ -71,6 +71,7 @@ import noCard from './drizzle/0067_no_card.sql' with { type: 'text' }
 import ping from './drizzle/0068_ping.sql' with { type: 'text' }
 import removeAfter from './drizzle/0069_remove_after.sql' with { type: 'text' }
 import remarks from './drizzle/0070_remarks.sql' with { type: 'text' }
+import sharedPlan from './drizzle/0071_shared_plan.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -144,4 +145,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0068_ping', up: ping },
   { id: 'app:0069_remove_after', up: removeAfter },
   { id: 'app:0070_remarks', up: remarks },
+  { id: 'app:0071_shared_plan', up: sharedPlan },
 ]

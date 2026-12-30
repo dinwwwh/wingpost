@@ -183,7 +183,7 @@ test('a post keeps the names it went out with, in every part of it', async () =>
   const seen = await client(own.base).ok('posts.shared', {
     key: new URL(link).pathname.replace('/p/', ''),
   })
-  const onX = seen.channels.find((x: { id: string }) => x.id === 'x')
+  const onX = seen.posts[0].channels.find((x: { id: string }) => x.id === 'x')
   expect([onX.words, onX.thread]).toEqual(['By @jose_1', ['And @jose_1 and @mia_x']])
 
   // The words shown on a story too.
