@@ -1813,7 +1813,10 @@ describe('what an agent client is told about its messages', () => {
     const prompt = { method: 'prompts/get', params: { name: 'what_worked', _meta: meta } }
     expect(code(await ask(prompt))).toEqual([400, -32020])
     expect(code(await ask(prompt, { 'mcp-name': 'what_worked' }))).toEqual([200, undefined])
-    const page = { method: 'resources/read', params: { uri: 'ui://wingpost/post', _meta: meta } }
+    const page = {
+      method: 'resources/read',
+      params: { uri: 'ui://wingpost/post/old', _meta: meta },
+    }
     expect(code(await ask(page, { 'mcp-name': 'ui://wingpost/other' }))).toEqual([400, -32020])
     expect(code(await ask(page, { 'mcp-name': page.params.uri }))).toEqual([200, undefined])
     // A name sent in base64, as clients do for one that is not plain ASCII.

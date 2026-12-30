@@ -6,11 +6,11 @@ import type { Actor } from '../../core/auth/provider'
 import { errMsg, isFault, serverError, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { allows, SCOPE_LABEL } from '../../core/scopes'
-import { SHOWN_AT, VIEW } from '../in-chat'
+import { SHOWN_AT } from '../in-chat'
 import { cut } from '../platforms/count'
 import { mcpLog } from '../schema'
 import { isoIn } from '../time'
-import { page } from './in-chat'
+import * as inChat from './in-chat'
 import { asked, PROMPTS } from './mcp-prompts'
 import { POST_FIELDS, type Tool, TOOLS, useless, WithImage, WithView } from './mcp-tools'
 import { tz } from './settings'
@@ -77,7 +77,7 @@ const takesPost = (t: Tool) => 'thread' in t.input.shape
  * What tools/list shows for a tool, without the inputs in `skip`. The fields of a post are long to
  * explain, and an agent reads every word: they are explained once, in the tool `explains`.
  */
-function listed(t: Tool, skip: string[], explains: Tool | undefined) {
+function listed(t: Tool, skip: string[], explains: Tool | undefined, app: string) {
   const schema = SCHEMAS.get(t.id)!
   const brief = explains && explains !== t && takesPost(t)
   return {
@@ -96,7 +96,7 @@ function listed(t: Tool, skip: string[], explains: Tool | undefined) {
           ]),
       ),
     },
-    ...(t.view && { _meta: { ui: { resourceUri: VIEW } } }),
+    ...(t.view && { _meta: inChat.shownBy(app) }),
     annotations:
       t.scope === 'read'
         ? { readOnlyHint: true, openWorldHint: false }
@@ -401,6 +401,7 @@ async function handleOne(
           tools: { listChanged: false },
           prompts: { listChanged: false },
           resources: { listChanged: false },
+          extensions: inChat.EXTENSIONS,
         },
         serverInfo: { name: BRAND.bin, version: BRAND.version },
         instructions: instructions(inst, actor),
@@ -410,7 +411,7 @@ async function handleOne(
     case 'server/discover':
       return reply({
         supportedVersions: VERSIONS,
-        capabilities: { tools: {}, prompts: {}, resources: {} },
+        capabilities: { tools: {}, prompts: {}, resources: {}, extensions: inChat.EXTENSIONS },
         instructions: instructions(inst, actor),
         ...cache,
       })
@@ -420,7 +421,7 @@ async function handleOne(
       const tools = TOOLS.filter((t) => !refusal(t, actor, off) && !skip.includes(t.id))
       const explains = tools.find(takesPost)
       return reply({
-        tools: tools.map((t) => listed(t, skip, explains)),
+        tools: tools.map((t) => listed(t, skip, explains, app)),
         ...cache,
       })
     }
@@ -477,7 +478,7 @@ async function handleOne(
               : []),
           ],
           structuredContent: Array.isArray(result) ? { items: result } : result,
-          ...(shown && { _meta: { [SHOWN_AT]: shown.view } }),
+          ...(shown && { _meta: { ...inChat.shownBy(app), [SHOWN_AT]: shown.view } }),
         })
       } catch (e) {
         // A fault of ours (a TypeError, a RangeError) is logged; the agent is told plainly.
@@ -488,14 +489,12 @@ async function handleOne(
     }
     case 'resources/list':
       return reply({
-        resources: [
-          { uri: VIEW, name: 'A post as it will look', mimeType: 'text/html;profile=mcp-app' },
-        ],
+        resources: [inChat.listed(app)],
         ...cache,
       })
     case 'resources/read':
-      return m.params?.uri === VIEW
-        ? reply({ contents: [page(inst, app)], ...cache })
+      return inChat.isPage(m.params?.uri)
+        ? reply({ contents: [inChat.page(inst, app, m.params.uri)], ...cache })
         : rpcErr(id, -32602, `Unknown resource: ${m.params?.uri}`)
     case 'prompts/list':
       return reply({
