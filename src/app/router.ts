@@ -931,6 +931,7 @@ const appRouter = {
     post: read
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => analytics.ofPost(context.inst, input.id)),
+    bestHours: read.handler(({ context }) => analytics.bestHours(context.inst)),
   },
 
   mcp: {

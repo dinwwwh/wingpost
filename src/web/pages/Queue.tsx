@@ -163,6 +163,10 @@ export function Queue() {
   })
   const free = Object.values(open.data ?? {}).flatMap((ts) => ts.flatMap((o) => o.channels))
   const some = show !== 'all' || !!find
+  const { data: best } = useQuery({
+    ...orpc.analytics.bestHours.queryOptions(),
+    enabled: slotsOpen,
+  })
   const shownCounts = useQuery({
     ...orpc.posts.counts.queryOptions({
       input: { channels: showChannels ?? undefined, label: showLabel ?? undefined, q: find },
@@ -359,7 +363,7 @@ export function Queue() {
             </div>
           )}
           {on.map((c) => (
-            <SlotRow key={c.id} c={c} />
+            <SlotRow key={c.id} c={c} best={best?.[c.id]?.split('–')} />
           ))}
           {canFull && <OldTimes on={on} />}
           {!on.length && (
@@ -852,7 +856,9 @@ function OldTimes({ on }: { on: State['channels'] }) {
   )
 }
 
-function SlotRow({ c }: { c: State['channels'][number] }) {
+const hour = (h: string) => clock(`${h.padStart(2, '0')}:00`.replace('24', '00'))
+
+function SlotRow({ c, best }: { c: State['channels'][number]; best?: string[] }) {
   const { id, platform, short, postingTimes } = c
   const name = accountName(c)
   const { state, canFull } = useApp()
@@ -946,6 +952,11 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
           </span>
         )}
         {canFull && <AddTime name={name} btn={addBtn} onAdd={(add) => save({ add })} />}
+        {best && (
+          <span className="muted small">
+            Its posts did best from {hour(best[0])} to {hour(best[1])}
+          </span>
+        )}
       </div>
     </div>
   )

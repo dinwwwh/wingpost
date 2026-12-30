@@ -114,7 +114,7 @@ Press one to read more.
 <details>
 <summary><b>Planning</b>: posting times, repeats, spreadsheets, your blog as a source, a plan on paper</summary>
 
-- Posting times on every day or on those you pick, for any post or kept for a label, such as Mondays at 9:00 for “Tips”. A post for several channels can go out on each at its own next time.
+- Posting times on every day or on those you pick, for any post or kept for a label, such as Mondays at 9:00 for “Tips”. Next to them each channel says at which hours its posts did best. A post for several channels can go out on each at its own next time.
 - A post can go first in the queue, and the others each move to the next time.
 - A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next.
 - A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
