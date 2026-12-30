@@ -210,6 +210,7 @@ const META_WHY: Record<string, string> = {
   INVALID_VIDEO_FORMAT: 'its format is not one Threads takes. Save it again as MP4 (H.264).',
   UNKNOWN: 'Meta gives no reason.',
   ERROR: 'Meta gives no reason.',
+  0: 'Meta gives no reason. Save a video again as MP4 (H.264, no HDR, 25 Mbps at most), a photo as JPEG, and replace it.',
   2207003: 'it could not download the file from this server in time.',
   2207004: 'the photo is too large (Instagram takes up to 8 MB).',
   2207005: 'its format is not one Instagram takes. Save it again as JPEG.',
@@ -427,14 +428,14 @@ export function metaApi(o: {
         // busy for a moment) may well work on the next try.
         // Instagram puts a number in a sentence ("...failed with error code 2207026").
         const why = String(c.error_message ?? c.status ?? code)
-        const key = /\b2207\d{3}\b/.exec(why)?.[0] ?? why
+        const key = /\b2207\d{3}\b|(?<=error code )0\b/.exec(why)?.[0] ?? why
         const says = META_WHY[key] ?? why
         const err = new (says === NO_DOWNLOAD ? NoDownload : ApiError)(
           `${o.name} could not use ${file}: ${says}`,
           400,
         )
         err.retryable =
-          /^(FAILED_DOWNLOADING|UNKNOWN|ERROR$)/.test(key) || TRY_AGAIN.includes(Number(key))
+          /^(FAILED_DOWNLOADING|UNKNOWN|ERROR$|0$)/.test(key) || TRY_AGAIN.includes(Number(key))
         throw err
       }
       await pollWait(ctx, n)

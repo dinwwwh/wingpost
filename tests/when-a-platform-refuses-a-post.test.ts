@@ -1494,34 +1494,38 @@ describe('Instagram asks to try again', () => {
     }
   })
 
-  test('a video Instagram says to upload again is uploaded again, not failed', async () => {
-    const v = await uploadMp4(c)
-    up.state.igPosts.length = 0
-    // The reel's container ends in an error Meta says to fix by making a new container.
-    up.fail['graph.instagram.com/v26.0/ic'] = {
-      status: 200,
-      method: 'GET',
-      times: 1,
-      body: {
-        status_code: 'ERROR',
-        status: 'Error: Media upload has failed with error code 2207053',
-      },
-    }
-    try {
-      const p = await c.ok('posts.save', {
-        channels: ['instagram'],
-        text: 'Clip',
-        media: [{ id: v.id }],
-        action: 'now',
-      })
-      const done = await settled(p.id)
-      expect(done.targets[0].error).toBeNull()
-      expect(done.status).toBe('published')
-      expect(up.state.igPosts).toHaveLength(1)
-    } finally {
-      delete up.fail['graph.instagram.com/v26.0/ic']
-    }
-  })
+  // 0 is when Meta had no time for it, or does not say.
+  test.each(['2207053', '0'])(
+    'a video Instagram could not take for now (%s) is uploaded again, not failed',
+    async (code) => {
+      const v = await uploadMp4(c)
+      up.state.igPosts.length = 0
+      // The reel's container ends in an error that a new container can mend.
+      up.fail['graph.instagram.com/v26.0/ic'] = {
+        status: 200,
+        method: 'GET',
+        times: 1,
+        body: {
+          status_code: 'ERROR',
+          status: `Error: Media upload has failed with error code ${code}`,
+        },
+      }
+      try {
+        const p = await c.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Clip',
+          media: [{ id: v.id }],
+          action: 'now',
+        })
+        const done = await settled(p.id)
+        expect(done.targets[0].error).toBeNull()
+        expect(done.status).toBe('published')
+        expect(up.state.igPosts).toHaveLength(1)
+      } finally {
+        delete up.fail['graph.instagram.com/v26.0/ic']
+      }
+    },
+  )
 })
 
 describe('Bluesky mentions and threads when something is off', () => {
