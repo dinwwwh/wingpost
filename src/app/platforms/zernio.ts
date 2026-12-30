@@ -185,13 +185,9 @@ async function call(
     throw new SetupError('This account is parked in Zernio. Unpark it there, then try again.')
   if (res.status === 401)
     throw new AuthExpiredError('Zernio rejected the API key. Paste a new one from Zernio.')
-  if (code === 'instagram_poll_requires_facebook_login')
+  if (/^instagram_.*_facebook_login$/.test(code))
     throw new SetupError(
-      'A poll on Instagram needs the account connected in Zernio through Facebook. Connect it that way there, or take the poll off.',
-    )
-  if (code === 'instagram_likes_require_facebook_login')
-    throw new SetupError(
-      'To like comments on Instagram, connect the account in Zernio through Facebook.',
+      'Polls, songs, paid partnership labels and likes on comments need the Instagram account connected in Zernio through Facebook. Connect it that way there, then try again.',
     )
   // X, which is paid from the balance there. Everything else goes on.
   if (code === 'insufficient_balance' || code === 'usage_limit_reached')
@@ -770,7 +766,7 @@ function through(
     guide: () => [
       {
         title: `Connect ${name} in Zernio`,
-        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X charges for each post ($0.015, or $0.20 with a link), and Zernio takes that from your balance: add a few dollars there under Billing first. For replies and numbers here, turn Inbox and Analytics on in the X settings of the account there: X bills each read.' : ''}${net === 'instagram' ? ' For polls, music and to like comments, connect it through Facebook.' : ''}`,
+        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X charges for each post ($0.015, or $0.20 with a link), and Zernio takes that from your balance: add a few dollars there under Billing first. For replies and numbers here, turn Inbox and Analytics on in the X settings of the account there: X bills each read.' : ''}${net === 'instagram' ? ' For polls, songs, paid partnership labels and likes on comments, connect it through Facebook.' : ''}`,
         link: { href: 'https://zernio.com/dashboard', label: 'Open Zernio' },
       },
       {
