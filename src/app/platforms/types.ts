@@ -138,7 +138,10 @@ export async function fewAtATime<T, R>(items: T[], fn: (x: T) => Promise<R>, n =
   return out
 }
 
-/** Sends photos 4 at a time: 20 at once on a slow line would each take too long. */
+/**
+ * Sends photos 4 at a time, or has them downloaded from here: 20 at once on a slow line would each
+ * take too long.
+ */
 export const uploadEach = <T, R>(files: T[], fn: (x: T) => Promise<R>) => fewAtATime(files, fn, 4)
 
 const EXT: Record<string, string> = {

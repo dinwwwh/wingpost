@@ -2915,7 +2915,10 @@ export function startUpstream() {
   const server = Bun.serve({
     port: 0,
     fetch: async (req) => {
-      if (state.slowLineMs && /^(multipart|image)\//.test(req.headers.get('content-type') ?? ''))
+      // Meta downloads each file over it.
+      const byMeta = req.method === 'POST' && /\/(media|threads)$/.test(new URL(req.url).pathname)
+      const type = req.headers.get('content-type') ?? ''
+      if (state.slowLineMs && (byMeta || /^(multipart|image)\//.test(type)))
         await (line = line.then(() => Bun.sleep(state.slowLineMs)))
       return onlyAsked(req, await answer(req))
     },

@@ -585,6 +585,36 @@ describe('publishing a post', () => {
     }
   })
 
+  test('20 photos reach Instagram and Threads on a slow line too, in order', async () => {
+    await connectInstagram(c)
+    await connectThreads(c)
+    const media = []
+    for (let i = 1; i <= 20; i++)
+      media.push({ id: (await addFile(c, photo(40, 40), `s${i}.png`, `Photo ${i}`)).id })
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      up.clear()
+      // Each photo is downloaded from here: all 20 at once would take longer than Meta waits.
+      up.state.slowLineMs = 130
+      for (const [channel, path] of [
+        ['instagram', '/v26.0/88/media'],
+        ['threads', '/v1.0/77/threads'],
+      ]) {
+        const p = await c.ok('posts.save', { channels: [channel], text: 'x', media, action: 'now' })
+        await waitForPost(c, p.id, 'published')
+        const made = up.find((x) => x.path === path && x.method === 'POST').map((x) => x.body)
+        const { children } = made.find((x) => x.media_type === 'CAROUSEL')
+        const { igContainers, thContainers } = up.state
+        expect(
+          children.split(',').map((id: string) => (igContainers[id] ?? thContainers[id]).alt_text),
+        ).toEqual(media.map((_, n) => `Photo ${n + 1}`))
+      }
+    } finally {
+      up.state.slowLineMs = 0
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
   test('an Instagram video goes out as a reel once Instagram has processed it', async () => {
     await connectInstagram(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
