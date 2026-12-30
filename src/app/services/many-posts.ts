@@ -90,10 +90,22 @@ const nothingOut = (inst: Instance, but?: SQL) =>
 const waiting = (inst: Instance, but?: SQL) =>
   and(eq(posts.status, 'scheduled'), nothingOut(inst, but))
 
+/**
+ * Why some of many posts were left, alike reasons as one, and two at most: each of hundreds of posts
+ * can be too long by a number of its own.
+ */
+function reasons(why: string[]) {
+  const alike = Map.groupBy(new Set(why), (w) => w.replace(/\d+/g, ''))
+  const each = [...alike.values()].map((ws) =>
+    ws[1] ? ws[0].replace(/ \d+ characters?(?= too long)/g, '') : ws[0],
+  )
+  return each.length > 2 ? [...each.slice(0, 2), 'Open each to see what else is wrong.'] : each
+}
+
 /** Saves each of these posts with a change, all in one go. One it does not suit is left as it is: says why. */
 const saveEach = (inst: Instance, all: PostDTO[], change: (p: PostDTO) => void) =>
   inst.db.transaction(() => {
-    const why = new Set<string>()
+    const why: string[] = []
     let done = 0
     for (const p of all)
       try {
@@ -101,9 +113,9 @@ const saveEach = (inst: Instance, all: PostDTO[], change: (p: PostDTO) => void) 
         done++
       } catch (e) {
         if (!(e instanceof UserError)) throw e
-        why.add(e.message)
+        why.push(e.message)
       }
-    return { done, left: all.length - done, why: [...why] }
+    return { done, left: all.length - done, why: reasons(why) }
   })
 
 /** A post as it is, to save again with a change. */
@@ -320,5 +332,5 @@ export async function retryAll(inst: Instance, actor: Actor, ids: string[], late
     oldest.map((p) => retry(inst, actor, p.id, { unsure: false, later })),
   )
   const left = all.flatMap((r) => (r.status === 'rejected' ? [errMsg(r.reason)] : []))
-  return { retried: all.length - left.length, why: [...new Set(left)] }
+  return { retried: all.length - left.length, why: reasons(left) }
 }
