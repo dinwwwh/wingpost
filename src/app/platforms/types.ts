@@ -913,7 +913,7 @@ export async function tokenOrThrow(res: Response, name: string, keys: string) {
 const soon = (asked: Promise<Response>) =>
   Promise.race([
     asked.then(async (r) => ({
-      ok: r.ok,
+      status: r.status,
       to: r.headers.get('location') ?? '',
       text: await r.text(),
     })),
@@ -928,7 +928,7 @@ const soon = (asked: Promise<Response>) =>
 export async function refuseWrongApp(asked: Promise<Response>, name: string, keys: string) {
   const a = await soon(asked)
   // "Invalid Client ID", "Invalid client_id: 123", "Error validating client secret.", "invalid_client".
-  if (a && !a.ok && /client[ _](id|secret)|invalid_client/i.test(a.text))
+  if (a && [400, 401].includes(a.status) && /client[ _](id|secret)|invalid_client/i.test(a.text))
     throw new SetupError(`${name} refused the ${keys}`)
 }
 

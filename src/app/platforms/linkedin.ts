@@ -403,6 +403,11 @@ export const linkedin: Platform = {
   },
 
   async callback(ctx, params, redirectUri) {
+    // It names only the scope: 'Scope &quot;w_member_social&quot; is not authorized for your application'.
+    if (params.get('error') === 'unauthorized_scope_error')
+      throw new SetupError(
+        'LinkedIn sign-in failed: the app lacks a product. On its Products page, add Share on LinkedIn and Sign In with LinkedIn using OpenID Connect, then connect again.',
+      )
     signInRefused(params, 'LinkedIn')
     const code = params.get('code')
     if (!code) throw new Error('LinkedIn did not return a code')

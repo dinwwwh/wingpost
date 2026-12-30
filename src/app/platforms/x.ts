@@ -79,7 +79,14 @@ async function getToken(ctx: PlatformCtx, what: string, form: Record<string, str
   if ([400, 401].includes(res.status)) {
     const e = await peekJson(res)
     if (res.status === 401 || /client/.test(e?.error ?? ''))
-      throw new AuthExpiredError(`${what} failed: X refused the ${KEYS}`)
+      throw new AuthExpiredError(
+        `${what} failed: ${
+          // In base64, a Client ID ends in what kind of app it is for: "ci" (confidential) or "na".
+          Buffer.from(id, 'base64').toString().endsWith(':na')
+            ? 'the X app is a Native App, which has no Client Secret. Open User authentication settings, choose Web App, and copy both keys again.'
+            : `X refused the ${KEYS}`
+        }`,
+      )
     if (form.grant_type === 'refresh_token')
       throw new AuthExpiredError('X signed Wingpost out. Reconnect X.')
   }

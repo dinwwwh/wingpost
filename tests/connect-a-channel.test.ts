@@ -750,7 +750,7 @@ describe('connecting a channel', () => {
     await c.ok('channels.setFeature', { id: 'threads', feature: 'analytics', on: true })
     const { url } = await c.ok('channels.connect', { id: 'threads' })
     const auth = new URL(url)
-    expect(auth.host).toBe('threads.net')
+    expect(auth.host).toBe('www.threads.com')
     expect(auth.searchParams.get('client_id')).toBe('55')
     const callback = (code: string) =>
       c.fetch(`oauth/threads/callback?code=${code}&state=${auth.searchParams.get('state')}`, {
@@ -1545,6 +1545,22 @@ describe('connecting a channel', () => {
     }
   })
 
+  test('an X app set up as a Native App is told to be a Web App', async () => {
+    const own = await startServer({ upstream: up.url })
+    const c = await signIn(own)
+    try {
+      await c.ok('channels.add', { platform: 'x' })
+      const clientId = btoa('RJ_0lMcXamoe4FzthoGv:1:na')
+      await c.ok('channels.saveKeys', { id: 'x', keys: { clientId, clientSecret: 'none' } })
+      const back = await signInOn(c, 'x')
+      expect(new URL(back.headers.get('location')!).searchParams.get('error')).toStartWith(
+        'X sign-in failed: the X app is a Native App',
+      )
+    } finally {
+      await own.stop()
+    }
+  })
+
   test('keys of no app are refused before you are sent to sign in, as the page there would not say why', async () => {
     const own = await startServer({ upstream: up.url })
     const c = await signIn(own)
@@ -1574,10 +1590,13 @@ describe('connecting a channel', () => {
         expect(await c.err('channels.connect', { id })).toStartWith(`400 ${says}`)
       }
       // The platform is down, or says something else: the way to its page is open.
-      for (const status of [500, 400]) {
+      for (const [status, message] of [
+        [503, 'No answer for /oauth/access_token?client_id=1234567890'],
+        [400, 'Please try again later'],
+      ] as const) {
         up.fail['graph.facebook.com/v25.0/oauth/access_token'] = {
           status,
-          body: { error: { message: 'Please try again later', code: 2 } },
+          body: { error: { message, code: 2 } },
           times: 1,
         }
         const { url } = await c.ok('channels.connect', { id: 'facebook' })
@@ -1586,6 +1605,27 @@ describe('connecting a channel', () => {
     } finally {
       await own.stop()
     }
+  })
+
+  test('a LinkedIn app without its two products is told which ones to add', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.saveKeys', {
+      id: 'linkedin',
+      keys: { clientId: 'li-id', clientSecret: 'li-secret' },
+    })
+    const { url } = await c.ok('channels.connect', { id: 'linkedin' })
+    const back = await c.fetch(
+      `oauth/linkedin/callback?${new URLSearchParams({
+        error: 'unauthorized_scope_error',
+        error_description:
+          'Scope &quot;w_member_social&quot; is not authorized for your application',
+        state: new URL(url).searchParams.get('state')!,
+      })}`,
+      { redirect: 'manual' },
+    )
+    expect(new URL(back.headers.get('location')!).searchParams.get('error')).toStartWith(
+      'LinkedIn sign-in failed: the app lacks a product. On its Products page, add Share on LinkedIn',
+    )
   })
 
   test('an app that does not know where the sign-in comes back is told what to add, and where', async () => {

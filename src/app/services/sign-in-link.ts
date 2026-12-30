@@ -152,7 +152,8 @@ export async function start(inst: Instance, link: string) {
     return await channels.startOAuth(inst, id, link)
   } catch (e) {
     // Keys of the app, which are not theirs to look after.
-    throw new UserError(`${asker(inst)} has to fix something first: ${errMsg(e)}`)
+    if (!(e instanceof UserError)) throw e
+    throw new UserError(`${asker(inst)} has to fix something first: ${e.message}`)
   }
 }
 

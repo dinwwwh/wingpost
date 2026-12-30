@@ -41,7 +41,7 @@ const { tokenOf, fresh, api, newest, ready, publish, lost, authorize, signIn } =
   name: 'Threads',
   graph: GRAPH,
   api: `${GRAPH}/v1.0`,
-  authorizeUrl: 'https://threads.net/oauth/authorize',
+  authorizeUrl: 'https://www.threads.com/oauth/authorize',
   tokenUrl: `${GRAPH}/oauth/access_token`,
   keys: KEYS,
   exchange: 'th_exchange_token',
