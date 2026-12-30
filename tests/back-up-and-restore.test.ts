@@ -1276,6 +1276,40 @@ describe('backups', () => {
     }
   })
 
+  test('a post you were taking down when you restored goes on being taken down', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    let c = await signIn(s, 'full', 'Owner')
+    await connectAll(c)
+    const { id } = await c.ok('posts.save', { channels: ['bluesky'], text: 'Oops', action: 'now' })
+    await waitForPost(c, id, 'published')
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await s.cli('backup', file)).code).toBe(0)
+    try {
+      const path = '/xrpc/com.atproto.repo.deleteRecord'
+      up.fail[path] = { status: 400, body: { message: 'Not today' } }
+      await c.ok('posts.remove', { id })
+      const failed = () =>
+        until(async () => {
+          const p = await c.ok('posts.get', { id })
+          return p.targets[0].takedown === 'failed' && p
+        })
+      const before = await failed()
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
+      c = client(s.base, { cookie: c.cookie })
+      const after = await c.ok('posts.get', { id })
+      expect(after).toMatchObject({ status: 'deleting', targets: before.targets })
+      delete up.fail[path]
+      await c.ok('posts.remove', { id })
+      await until(async () => (await c.call('posts.get', { id })).status === 404)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
+
   test('a file deleted from Media while an export downloads is left out, and the rest arrives whole', async () => {
     const s = await startServer()
     try {
