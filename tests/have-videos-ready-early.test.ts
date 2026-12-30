@@ -1,5 +1,5 @@
-// A video goes to X, Instagram, Threads and LinkedIn hours before its post is due: it is out on time,
-// and you hear early of one they refuse. (YouTube: post-to-youtube.test.ts.)
+// A video goes to X, Instagram, Threads, LinkedIn and Zernio hours before its post is due: it is out
+// on time, and you hear early of one they refuse. (YouTube: post-to-youtube.test.ts.)
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
@@ -8,6 +8,7 @@ import {
   connectInstagram,
   connectLinkedIn,
   connectThreads,
+  connectZernio,
   mp4,
   photo,
   type Server,
@@ -222,6 +223,27 @@ describe('a video that waits for its time', () => {
       if (gone) up.state.liVideoGone = `urn:li:video:V${early}`
       await now({ ...post, text: 'Rye at ten' })
       expect(content()).toBe(`urn:li:video:V${gone ? early + 1 : early}`)
+    }
+  })
+
+  test('goes to Zernio ahead, and only its words when it is due', async () => {
+    const [any] = up.state.zAccounts
+    up.state.zAccounts.push({ ...any, id: 'zfb', platform: 'facebook', displayName: 'My Page' })
+    for (const platform of ['zernio-x', 'zernio-facebook']) {
+      await connectZernio(c, platform)
+      const post = await plan({ channels: [platform], text: 'Rye' })
+      const out = up.state.zPosts.length
+      up.state.zUploads = []
+      await look()
+      await kept(post.id)
+      const names = up.state.zUploads.map((x) => x.name)
+      expect(names[0]).toBe('rye.mp4')
+      expect(up.state.zPosts).toHaveLength(out)
+      await now({ ...post, text: 'Rye at ten' })
+      expect(up.state.zUploads).toHaveLength(names.length)
+      const { content, mediaItems } = up.state.zPosts.at(-1)
+      expect([content, mediaItems.length, mediaItems[0].type]).toEqual(['Rye at ten', 1, 'video'])
+      expect(mediaItems[0].url).toBeTruthy()
     }
   })
 
