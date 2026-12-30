@@ -1257,7 +1257,7 @@ export async function finishOAuth(
   }>(oauthKey(params))
   const r = saved && find(inst, saved.id)
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
-    throw new UserError('This sign-in link expired. Start the connection again from Settings.')
+    throw new UserError('This sign-in expired. Connect again.')
   const p = platform(platformId)
   // A Test still running now finds the account this replaces: it must not put it back.
   bump(inst, r.id)
@@ -1279,7 +1279,7 @@ export async function finishOAuth(
     const twin = twinOf(inst, r.id, acc.id)
     if (r.accountName && r.accountId && acc.id !== r.accountId && !twin)
       throw new UserError(
-        `You signed in to ${p.name} as ${acc.handle ?? acc.name}, but this channel is ${r.accountHandle ?? r.accountName}. Sign out of ${p.name}, then connect again as ${r.accountHandle ?? r.accountName}. To switch accounts, disconnect this channel first.`,
+        `You signed in to ${p.name} as ${acc.handle ?? acc.name}, but this channel is ${r.accountHandle ?? r.accountName}. Sign out of ${p.name}, then connect again as ${r.accountHandle ?? r.accountName}.${actor ? ' To switch accounts, disconnect this channel first.' : ''}`,
       )
     // Adding an account while the browser is still signed in as the one another channel has: that
     // channel's sign-in just ended, so it gets this one.

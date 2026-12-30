@@ -72,11 +72,17 @@ export async function finish(
   platform: string,
   params: URLSearchParams,
 ) {
-  channelOf(inst, link)
+  const was = channelOf(inst, link)
   const c = await channels.finishOAuth(inst, null, platform, params)
+  const who = c.account?.handle || c.account?.name
+  // A new one took the first: only the owner can pick another.
+  const more =
+    !was.accountId && c.choices.length > 1
+      ? `. They gave ${c.choices.length} accounts: check that this is the right one`
+      : ''
   void notify(inst, {
     title: `${c.name} is connected`,
-    body: `Someone used your link to sign in as ${c.account?.handle || c.account?.name}`,
+    body: `Someone used your link to sign in as ${who}${more}`,
     url: inst.url(`settings/channels?ch=${encodeURIComponent(c.id)}`),
     tag: `connected-${c.id}`,
     about: 'news',

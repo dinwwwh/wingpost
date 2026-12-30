@@ -947,7 +947,7 @@ describe('settings and setup', () => {
     await login(page, 'full', 'Laptop')
     // An expired sign-in link comes back with no channel to open.
     await page.goto(s.base + 'oauth/facebook/callback?code=x&state=gone')
-    await see(page.locator('.toast'), 'This sign-in link expired')
+    await see(page.locator('.toast'), 'This sign-in expired')
     expect(new URL(page.url()).search).toBe('')
     await page.reload()
     await see(page.locator('.chan'))
