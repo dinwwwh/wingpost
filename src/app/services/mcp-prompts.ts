@@ -41,7 +41,7 @@ export const PROMPTS: Prompt[] = [
     title: 'Answer my inbox',
     desc: 'A reply to look over for each conversation that needs one',
     scope: 'draft',
-    text: `Go through my open conversations in ${BRAND.name} (read_inbox). For each that needs an answer, write a short one that sounds like me (draft_reply), for me to look over and send. Do not guess a fact: ask me. At the end, list the conversations that need no answer, and mark them as done (mark_done) only if I say so.`,
+    text: `Go through my open conversations in ${BRAND.name} (read_inbox). For each that needs an answer, write a short one that sounds like me and keeps to what list_channels says on how to write for me (draft_reply), for me to look over and send. Do not guess a fact: ask me. At the end, list the conversations that need no answer, and mark them as done (mark_done) only if I say so.`,
   },
   {
     id: 'what_worked',

@@ -1115,6 +1115,33 @@ test('an agent asked to publish a scheduled post now does so, and the numbers it
   expect(heat).toBeUndefined()
 })
 
+test('an agent can send the rest of a post whose other channel was removed since', async () => {
+  // Its own platforms: removing a channel ends the sign-in there.
+  const there = startUpstream()
+  const one = await startServer({ upstream: there.url })
+  try {
+    const me = await signIn(one, 'full', 'Owner')
+    await connectAll(me)
+    const { token } = await me.ok('tokens.create', { name: 'Finisher', scope: 'write' })
+    const ask = mcpClient(one.base, token)
+    const send = async (args: object) =>
+      (await ask('tools/call', { name: 'publish_now', arguments: args })).body.result
+    there.fail['/xrpc/com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'No such thing' },
+    }
+    const post = (await send({ channels: ['x', 'bluesky'], text: 'Half of it is out' }))
+      .structuredContent
+    expect(post.status).toBe('failed')
+    delete there.fail['/xrpc/com.atproto.repo.createRecord']
+    await me.ok('channels.remove', { id: 'x' })
+    expect((await send({ id: post.id })).structuredContent.status).toBe('published')
+  } finally {
+    await one.stop()
+    await there.stop()
+  }
+})
+
 test('an agent asked to hold a scheduled post back makes it a draft again', async () => {
   const writer = await agent('write', 'Careful')
   const planned = await call(writer, 'schedule_post', {
