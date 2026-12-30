@@ -371,10 +371,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
       // A command to run against this server. In the image (see README), it runs through docker
       // exec. A folder with a space or a quote is quoted, so it stays one argument when pasted.
       const dir = shellArg(cfg.dataDir)
+      // From source (bun run dev) there is no `wingpost` to call.
+      const bin = Bun.main.endsWith('.ts') ? 'bun src/main.ts' : BRAND.bin
       const command = (what: string) =>
         existsSync('/.dockerenv')
           ? `docker exec -it ${BRAND.bin} ${BRAND.bin} ${what}`
-          : `${BRAND.bin} ${what} --data ${dir}${cfg.port === 8080 ? '' : ` --port ${cfg.port}`}`
+          : `${bin} ${what} --data ${dir}${cfg.port === 8080 ? '' : ` --port ${cfg.port}`}`
       if (inst.urlSource === 'default')
         inst.log.warn(
           `No public URL saved yet. Sign in and confirm it in the app, or run \`${command('url https://your.domain')}\`.`,

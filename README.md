@@ -357,7 +357,7 @@ Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/
 
 ```sh
 bun install
-bun run dev          # http://localhost:8080, data in ./.data
+bun run dev          # http://localhost:8080, data in ./.data; it prints how to sign in
 bun run test         # end-to-end tests: real server, temp data folders, mocked platform APIs
 bun run check        # lint and type check
 bun run format       # bun fmt
@@ -366,6 +366,8 @@ bun run test:bin     # the same tests against the compiled binary
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, type check, the format check and the e2e suite on every PR and push to `main`, then builds the `--aot` binary, runs the suite against it and checks that the Docker image starts. To release, bump `version` in `package.json` and the image tag in `compose.yaml` and this README (a test checks they match), then publish a GitHub release tagged `v<version>`.
+
+The rules of this code, for people as for agents, are in [AGENTS.md](AGENTS.md).
 
 Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only services outside Wingpost, such as the platforms, are mocked (`tests/upstream.ts`).
 
