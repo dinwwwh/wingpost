@@ -416,6 +416,8 @@ export const threads: Platform = {
           authorName: c.username ?? 'A private profile',
           authorHandle: c.username && `@${c.username}`,
           replyRef: c.id,
+          // The person blocked or restricted who wrote it.
+          unwanted: ['BLOCKED', 'RESTRICTED'].includes(c.hide_status),
         })
       }
     }
