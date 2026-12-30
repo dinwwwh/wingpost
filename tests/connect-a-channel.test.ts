@@ -2262,9 +2262,23 @@ describe('a sign-in that stops working', () => {
     up.fail['api.x.com/2/oauth2/token'] = { ...refused }
     await c.ok('channels.test', { id: 'x' })
     expect(await statusOf(c, 'x')).toBe('expired')
-    const p = await c.ok('posts.save', { channels: ['x'], text: 'Still works', action: 'now' })
-    await waitForPost(c, p.id, 'published')
+    const post = async (channel: string) => {
+      const p = await c.ok('posts.save', {
+        channels: [channel],
+        text: 'Still works',
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+    }
+    await post('x')
     expect(await statusOf(c, 'x')).toBe('ok')
+    // The same after a Test that failed as the platform was down.
+    up.fail['graph.facebook.com/v25.0/555'] = { status: 500, body: {}, times: 9 }
+    await c.ok('channels.test', { id: 'facebook' })
+    expect(await statusOf(c, 'facebook')).toBe('ready')
+    delete up.fail['graph.facebook.com/v25.0/555']
+    await post('facebook')
+    expect(await statusOf(c, 'facebook')).toBe('ok')
     up.clear()
     await c.ok('inbox.sync')
     expect(up.find((r) => r.path === '/2/users/42/mentions')).toHaveLength(1)
