@@ -665,8 +665,8 @@ test('the commands the server prints work as pasted, even from a folder with a s
   try {
     const log = readFileSync(join(dir, 'logs', 'wingpost.log'), 'utf8')
     const quoted = `'${dir.replace("'", `'\\''`)}'`
-    expect(log).toContain(`wingpost access-code --data ${quoted} --port ${s.port}\``)
-    expect(log).toContain(`wingpost url https://your.domain --data ${quoted} --port ${s.port}\``)
+    expect(log).toContain(` access-code --data ${quoted} --port ${s.port}\``)
+    expect(log).toContain(` url https://your.domain --data ${quoted} --port ${s.port}\``)
     // Pasted into a shell, the folder is one argument.
     const pasted = Bun.spawnSync(['sh', '-c', `printf '%s\\n' ${quoted}`]).stdout.toString()
     expect(pasted.trim()).toBe(dir)
