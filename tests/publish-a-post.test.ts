@@ -4486,6 +4486,38 @@ describe('posting through Zernio', () => {
     expect(up.state.zPosts.filter((x) => x.content === 'Good evening')).toHaveLength(1)
   })
 
+  test('a post that waits at Zernio, as it sends only so many an hour, is looked at again then', async () => {
+    up.state.zLater = 8000
+    const post = { channels: ['zernio-x'], text: 'One of many', action: 'now' }
+    const { id } = await c.ok('posts.save', post)
+    await until(async () => (await c.ok('posts.get', { id })).failReason)
+    up.state.zLater = 0
+    expect(await c.ok('posts.get', { id })).toMatchObject({
+      status: 'scheduled',
+      failReason: expect.stringMatching(/25 posts an hour, so this one waits there\. Trying again/),
+    })
+    await waitForPost(c, id, 'published')
+    expect(up.state.zPosts.filter((x) => x.content === 'One of many')).toHaveLength(1)
+  })
+
+  test('a post that Zernio says may be out is never sent again by itself', async () => {
+    up.clear()
+    up.state.zFail.push({
+      message: 'X did not answer. The post may already be live',
+      category: 'platform_error',
+    })
+    const post = { channels: ['zernio-x'], text: 'Is it there?', action: 'now' }
+    const { id } = await c.ok('posts.save', post)
+    const no = await waitForPost(c, id, 'failed')
+    expect(no.failReason).toContain('If you see it on X via Zernio, mark it as published.')
+    const retries = () => up.find((x) => x.path.endsWith('/retries'))
+    expect(retries()).toHaveLength(0)
+    // You looked, and it is not there.
+    await c.ok('posts.retry', { id })
+    await waitForPost(c, id, 'published')
+    expect(retries()).toHaveLength(1)
+  })
+
   test('X through Zernio takes photos, or one video or GIF on its own', async () => {
     const [png, clip] = [await uploadPng(c), await uploadMp4(c)]
     const gif = await addFile(c, GIF, 'dance.gif')
