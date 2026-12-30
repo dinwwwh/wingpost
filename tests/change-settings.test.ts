@@ -832,6 +832,10 @@ describe('settings and setup', () => {
     await see(page.locator('.chan-detail'), 'The app keys are shared with X (@me_x)')
     await see(page.getByRole('button', { name: 'Save and connect X' }))
     await shot(page, '03-add-account')
+    // X's own page would not say what to change, and it sends nobody back.
+    await page.getByText('X shows an error instead?').click()
+    await see(page.getByText('paste the Callback URL there again'))
+    await shot(page, '03-add-account-error')
     // Next to the platform tile, lists show the account's own name on one line, and leave out
     // an account that was never connected.
     const inbox = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))

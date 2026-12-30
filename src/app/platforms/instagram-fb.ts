@@ -165,6 +165,8 @@ export const instagramFb: Platform = {
     'on Facebook, open Settings & privacy, Your activity, Apps and Websites, then Requests',
   ),
   hint: 'Put your Instagram account in a business portfolio, create a Meta app with a login configuration, and paste the App ID, App secret and Configuration ID. With an app that has no configuration, link the account to a Facebook Page and leave Configuration ID empty.',
+  stuck:
+    '“URL Blocked”: the Callback URL is missing in the app under Facebook Login for Business, Settings, Valid OAuth Redirect URIs. “Invalid Scopes”, or “needs at least one supported permission”: a permission is not added yet, to the use case and to the configuration, if you use one. “App not active”: sign in as someone with a role in the app, or publish it.',
   fields: [
     { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false, app: true },
     { key: 'appSecret', label: 'App secret', secret: true, app: true },

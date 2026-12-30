@@ -73,6 +73,8 @@ export const instagram: Platform = {
     'in Instagram, open Settings, Website permissions, Apps and websites, then Tester invites',
   ),
   hint: 'Meta offers this sign-in only to apps made before November 2026. Add your account to yours as an Instagram tester, and paste its Instagram App ID and secret.',
+  stuck:
+    '“Invalid redirect_uri”: the Callback URL is missing in API setup with Instagram login, under Set up Instagram business login. “Insufficient developer role”: accept the tester invite in Instagram, in Settings, Website permissions, Apps and websites.',
   // Meta lets apps delete only posts of accounts connected through Facebook login.
   noRemove: 'Instagram does not let Wingpost delete posts. Delete it in the Instagram app.',
   fields: [

@@ -539,6 +539,12 @@ function Detail({
                 : 'Test the connection'}
           </div>
           {testRow}
+          {notYet && c.stuck && (
+            <details className="cd-stuck">
+              <summary>{c.platformName} shows an error instead?</summary>
+              <p className="muted small">{c.stuck}</p>
+            </details>
+          )}
           {notYet && someoneElse}
           {c.connected && c.longer && <p className="muted small">{c.longer}</p>}
         </div>

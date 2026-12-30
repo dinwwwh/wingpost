@@ -3355,6 +3355,15 @@ textarea.own-note {
 .cd-setup > .steps {
   margin-top: 18px;
 }
+/* What to do when the platform's page says no, folded. */
+.cd-stuck > summary {
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.cd-stuck > p {
+  margin: 6px 0 0;
+}
 /* What can be done to all the posts found, folded: most people search to find one. */
 .qchange {
   padding: 0 0 20px;

@@ -598,6 +598,8 @@ export interface Platform {
   named?: boolean
   about: string
   hint: string
+  /** What its sign-in page may say instead of asking to sign in, and what to do then. It sends nobody back. */
+  stuck?: string
   /**
    * Someone else signs in with the person's own app, through a link: what the person does before
    * sending it, and what the other one should know when there. Without `oauth` they paste the keys

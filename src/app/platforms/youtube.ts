@@ -427,6 +427,8 @@ export const youtube: Platform = {
     they: 'Google says it has not verified the app, as it is made only for this. Press Advanced, then Go to Wingpost, and tick the permission. If you opened this page inside another app, such as a chat, open it in your browser first: Google asks for that.',
   },
   hint: 'Uses your own free app at Google, made in about 10 minutes. It can send 100 videos a day.',
+  stuck:
+    '“Access blocked” with error 403: the app is still in testing. In Google Cloud open Audience and press Publish app.',
   fields: [
     {
       key: 'clientId',

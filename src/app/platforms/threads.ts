@@ -202,6 +202,8 @@ export const threads: Platform = {
     'in Threads, open Settings, Account, Website permissions, then Invites',
   ),
   hint: 'No review needed. Create a Meta app with the Threads use case, add yourself as a Threads tester, and paste its Threads App ID and secret.',
+  stuck:
+    'Something about the redirect: the Callback URL is missing in the Threads use case Settings, under Redirect Callback URLs. Something about an invite: accept it in the Threads app, in Settings, Account, Website permissions, Invites.',
   fields: [
     { key: 'appId', label: 'Threads App ID', placeholder: '1234567890', secret: false, app: true },
     { key: 'appSecret', label: 'Threads App secret', secret: true, app: true },

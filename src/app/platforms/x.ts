@@ -357,6 +357,8 @@ export const x: Platform = {
   inboxBackoff: true,
   about: 'Post text, images and threads to your X account.',
   hint: 'Create an app at console.x.com, turn on sign-in for it as a Web App, and paste its Client ID and Client Secret.',
+  stuck:
+    'If X says only that something went wrong, its app has another Callback URI: open User authentication settings, and paste the Callback URL there again. The type of App has to be Web App.',
   fields: [
     { key: 'clientId', label: 'Client ID', secret: false, app: true },
     { key: 'clientSecret', label: 'Client Secret', secret: true, app: true },

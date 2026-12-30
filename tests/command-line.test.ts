@@ -861,6 +861,7 @@ describe('the command line in less usual places', () => {
   test('a data folder from a newer version is told to roll back that folder', async () => {
     const dir = tmp('wp-newer')
     expect((await runCli(dir, 'migrate')).code).toBe(0)
+    expect((await runCli(dir, 'sessions')).out).toStartWith('No sessions yet.')
     const db = new Database(join(dir, 'wingpost.sqlite'))
     db.exec("INSERT INTO _migrations VALUES ('app:9999_future', 1)")
     db.close()
