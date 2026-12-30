@@ -1118,6 +1118,93 @@ describe('backups', () => {
     }
   })
 
+  test('restoring an older backup still says which channel to connect again', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    let c = await signIn(s, 'full', 'Owner')
+    try {
+      await connectMastodon(c)
+      const file = join(tmp('wp-file'), 'b.tar')
+      expect((await s.cli('backup', file)).code).toBe(0)
+      // Since then you took its access away on Mastodon.
+      up.fail['/api/v1/accounts/verify_credentials'] = {
+        status: 401,
+        body: { error: 'The access token was revoked' },
+      }
+      expect((await c.ok('channels.test', { id: 'mastodon' })).ok).toBe(false)
+      const told = async () =>
+        (await c.ok<any[]>('channels.list')).map((x) => [x.id, x.status, x.lastError])
+      const was = await told()
+      expect(was[0][1]).toBe('expired')
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      c = client(s.base, { cookie: c.cookie })
+      expect(await told()).toEqual(was)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
+
+  test('the backup of another server, restored over one you use, keeps its published posts published', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    const here = await startServer({ upstream: up.url })
+    try {
+      let c = await signIn(s, 'full', 'Owner')
+      await connectMastodon(c)
+      const { id } = await c.ok('posts.save', { channels: ['mastodon'], text: 'Hi', action: 'now' })
+      const { targets } = await waitForPost(c, id, 'published')
+      const file = join(tmp('wp-file'), 'b.tar')
+      expect((await s.cli('backup', file)).code).toBe(0)
+      await s.stop()
+      const mine = await signIn(here, 'full', 'Owner')
+      await mine.ok('posts.save', { channels: [], text: 'Mine', action: 'draft' })
+      await here.stop()
+      expect((await runCli(here.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ upstream: up.url, dataDir: here.dataDir })
+      c = client(s.base, { cookie: mine.cookie })
+      expect(await c.ok('posts.list', {})).toMatchObject([
+        { text: 'Hi', status: 'published', targets: [{ remoteUrl: targets[0].remoteUrl }] },
+      ])
+    } finally {
+      await s.stop()
+      await here.stop()
+      void up.stop()
+    }
+  })
+
+  test('a channel you moved to another account since the backup is back on the first, and posts there', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    let c = await signIn(s, 'full', 'Owner')
+    const signedInAs = async (handle: string) => {
+      const keys = { handle, appPassword: up.state.blueskyPassword }
+      await c.ok('channels.saveKeys', { id: 'bluesky', keys })
+      expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+    }
+    try {
+      await connectAll(c)
+      const file = join(tmp('wp-file'), 'b.tar')
+      expect((await s.cli('backup', file)).code).toBe(0)
+      await signedInAs('work.bsky.social')
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      c = client(s.base, { cookie: c.cookie })
+      await c.ok('settings.setQueuePaused', { paused: false })
+      up.clear()
+      const post = { channels: ['bluesky'], text: 'As me', action: 'now' }
+      await waitForPost(c, (await c.ok('posts.save', post)).id, 'published')
+      const sent = up.find((x) => x.method === 'POST' && x.path.endsWith('repo.createRecord'))
+      expect(sent.map((x) => x.body.repo)).toEqual(['did:plc:me'])
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
+
   test('a post you made by hand since the backup does not wait for you again', async () => {
     let s = await startServer({})
     let c = await signIn(s, 'full', 'Owner')
@@ -1752,8 +1839,9 @@ describe('posts due since the backup a restore puts back', () => {
       })
       const link = await until(async () => {
         const p = await c.ok('posts.get', { id: early.id })
-        return p.status === 'published' && p.targets.map((t: any) => t.remoteUrl)
+        return p.status === 'published' && p.targets.map((t: any) => [t.remoteUrl, t.publishedAt])
       })
+      const { publishedAt } = await c.ok('posts.get', { id: early.id })
       await c.ok('posts.save', {
         id: ids.weekly,
         channels: ['discord'],
@@ -1790,8 +1878,8 @@ describe('posts due since the backup a restore puts back', () => {
       s = await startServer({ upstream: up.url, dataDir: s.dataDir })
       c = client(s.base, { cookie: c.cookie })
       const now = await c.ok('posts.get', { id: ids.early })
-      expect(now.status).toBe('published')
-      expect(now.targets.map((t: any) => t.remoteUrl)).toEqual(link)
+      expect(now).toMatchObject({ status: 'published', publishedAt })
+      expect(now.targets.map((t: any) => [t.remoteUrl, t.publishedAt])).toEqual(link)
       expect(now.overrides).toEqual({ discord: 'Early here' })
       expect((await c.ok('posts.get', { id: ids.typo })).text).toBe('The plan')
       // Answered since: still answered, and finished.
