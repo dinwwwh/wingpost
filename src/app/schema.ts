@@ -63,6 +63,14 @@ export const POST_STATUSES = [
 export type PostStatus = (typeof POST_STATUSES)[number]
 /** `ok`: it looks good to them. Else `text` is what they would change. `of`: the version they saw. */
 export type Remark = { at: number; ok: boolean; text: string; of: string }
+/** The words of a post as they were before an AI agent changed them, and which one did (`by`). */
+export type Before = {
+  text: string
+  thread: string[]
+  overrides: Record<string, string>
+  firstComment: string | null
+  by: string
+}
 const FILES_WERE = ['photo', 'photos', 'video'] as const
 export const posts = sqliteTable(
   'posts',
@@ -136,6 +144,8 @@ export const posts = sqliteTable(
     sharedAt: integer({ mode: 'timestamp_ms' }),
     /** What people with that link said of it, the oldest first. */
     remarks: text({ mode: 'json' }).$type<Remark[]>().notNull().default([]),
+    /** Kept from an agent's first change until the person saves the post. */
+    before: text({ mode: 'json' }).$type<Before>(),
     /** Goes out again: once it is out, a copy due at the next time takes this over. */
     repeat: text({ enum: REPEATS }),
     /** The last day it may, such as 2026-12-31. Null: until the person stops it. */

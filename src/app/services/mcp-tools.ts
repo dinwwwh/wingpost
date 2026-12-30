@@ -86,7 +86,7 @@ const postInput = z.strictObject({
     .max(MAX_THREAD, `A thread takes at most ${MAX_THREAD + 1} posts.`)
     .optional()
     .describe(
-      'More posts that follow as a thread: each its text, or {text, media_ids} with photos or videos of its own. threads in list_channels says how each channel sends them: as replies, comments or next messages. One without it joins them into the post. Where they are not replies or messages, all files go with the first post',
+      'More posts that follow as a thread: each its text, or {text, media_ids} with photos or videos of its own. In a change of a post, one without media_ids keeps the files it has. threads in list_channels says how each channel sends them: as replies, comments or next messages. One without it joins them into the post. Where they are not replies or messages, all files go with the first post',
     ),
   first_comment: f.firstComment.describe('A comment posted under the post'),
   story: f.story.describe(
@@ -580,6 +580,20 @@ function toSend(
   return e
 }
 
+/**
+ * A new thread for a post: one that names no files keeps those of the post with the same words, else
+ * of the one in its place, so new words do not drop a photo.
+ */
+function withFiles(cur: postList.PostDTO, thread: NonNullable<PostArgs['thread']>) {
+  const all = thread.map((t) => (typeof t === 'string' ? { text: t } : t))
+  return all.map((t, i) => {
+    if ('media_ids' in t) return t
+    const same = cur.thread[i] === t.text ? i : cur.thread.indexOf(t.text)
+    const from = same >= 0 ? same : all.some((x) => x.text === cur.thread[i]) ? -1 : i
+    return { ...t, media_ids: from < 0 ? [] : idsOn(cur, from + 1) }
+  })
+}
+
 /** A saved post with what the call names changed: it keeps the rest, and its files' alt text. */
 function edited(
   inst: Instance,
@@ -602,6 +616,7 @@ function edited(
   const next = {
     ...fromPost(cur),
     ...a,
+    thread: a.thread ? withFiles(cur, a.thread) : fromPost(cur).thread,
     overrides: { ...Object.fromEntries(kept), ...a.overrides },
   }
   const alt = new Map(cur.media.map((m) => [m.id, m.alt]))

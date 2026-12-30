@@ -157,6 +157,7 @@ export function repeatLater(inst: Instance, id: string, due?: Date) {
         repeatFrom: null,
         sharedAt: null,
         remarks: [],
+        before: null,
         scheduledAt: at,
         publishedAt: null,
         failReason: null,

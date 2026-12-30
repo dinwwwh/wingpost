@@ -182,6 +182,7 @@ const OWN = 3
 
 /** The options a new composer offers at once; the others are behind More options. */
 const COMMON = ['fc', 'poll', 'story', 'storyText']
+const sameWords = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b)
 /** How long Undo shows after Publish now. */
 const UNDO_MS = 5000
 const MORE = 'composer:more'
@@ -903,6 +904,21 @@ function Editor({
       busy={fetching}
     />
   )
+  /** The words as they were before an AI agent changed them. */
+  const before = post?.before
+  const isAsBefore =
+    text === before?.text &&
+    sameWords(thread, before.thread) &&
+    sameWords(ov, before.overrides) &&
+    (o.fc || null) === before.firstComment
+  const putWords = (w: Omit<NonNullable<typeof before>, 'by'>) => {
+    setText(w.text)
+    setThread(w.thread)
+    setOv(w.overrides)
+    set({ fc: w.firstComment })
+    // Files of a thread post that is not there any more go to the last one.
+    setMedia(media.map((m) => ({ ...m, part: Math.min(m.part ?? 0, w.thread.length) })))
+  }
   const setCur = (v: string) => (tab === 'all' ? setText(v) : setOv({ ...ov, [tab]: v }))
 
   const title = !post
@@ -1283,6 +1299,26 @@ function Editor({
                 {formatOn.length > 0 &&
                   `Bold, italics, buttons and links in words show on ${names(formatOn)}. `}
                 {names(plainOn)} get{plainOn.length > 1 ? '' : 's'} the words without the marks.
+              </p>
+            )}
+            {!readOnly && before && !isAsBefore && (
+              <p className="muted small">
+                {before.by} changed these words.{' '}
+                <button
+                  type="button"
+                  className="lnk"
+                  onClick={() => {
+                    const now = { text, thread, overrides: ov, firstComment: o.fc }
+                    putWords(before)
+                    undo('The words from before are back. Save to keep them', () => {
+                      putWords(now)
+                      setMedia(media)
+                    })
+                    document.getElementById('cm-text')?.focus()
+                  }}
+                >
+                  Put back the words from before
+                </button>
               </p>
             )}
             {post && (post.outside || post.filesWere) && (
