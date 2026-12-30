@@ -29,6 +29,7 @@ import {
 } from '../lib'
 import { act, Icon, toast, useMinute, useUndo } from '../ui'
 import { Grid, Views } from './Grid'
+import { Thumb } from './Media'
 
 // The week shows 8 AM to 10 PM, and earlier or later hours when a post that week needs them.
 const HSTART = 8,
@@ -482,6 +483,11 @@ function Dates() {
                                 </span>
                               </span>
                               <span className="ev-text">{snippet(x)}</span>
+                              {of === 1 && x.media.length > 0 && (
+                                <span className="qr-th">
+                                  <Thumb m={x.media[0]} size={14} />
+                                </span>
+                              )}
                               {/* Said, not seen: the colour shows it. */}
                               <span className="sr">
                                 {said(x)}, {p.dow} {p.num}
@@ -606,6 +612,11 @@ function Dates() {
                       <span className="ag-time">{clock(x.at.time)}</span>
                       <span className="ag-text">{snippet(x)}</span>
                       <span className="sr">{said(x)}</span>
+                      {x.media.length > 0 && (
+                        <span className="qr-th">
+                          <Thumb m={x.media[0]} size={14} />
+                        </span>
+                      )}
                       <span className="chs">
                         {/* Three and a count, as on the week grid, so the text has room. */}
                         <Chips ids={x.channels} max={3} />
