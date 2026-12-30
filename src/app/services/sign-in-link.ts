@@ -1,6 +1,7 @@
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { platform } from '../platforms'
 import * as channels from './channels'
 import { isSignature, signature } from './media'
 import { notify } from './push'
@@ -8,6 +9,8 @@ import { general } from './settings'
 
 // A link to sign in on a platform for a channel here, without signing in to Wingpost: a client
 // connects their own account on their own device. It works once, for a day.
+
+const guestOf = (inst: Instance, id: string) => platform(channels.row(inst, id).platform).guest
 
 const LASTS = 86400_000
 const words = (id: string, since: number) => `connect|${id}|${since}`
@@ -18,10 +21,13 @@ const sinceOf = (inst: Instance, id: string) => {
   return since + LASTS > +inst.now() ? since : null
 }
 
-/** The link of a channel, if it has one. */
+/** The link of a channel, if it has one, and what to do before sending it. */
 export function get(inst: Instance, id: string) {
   const since = sinceOf(inst, id)
-  return { link: since ? inst.url(`c/${id}.${signature(inst, words(id, since))}`) : null }
+  return {
+    link: since ? inst.url(`c/${id}.${signature(inst, words(id, since))}`) : null,
+    first: guestOf(inst, id)?.you,
+  }
 }
 
 export function set(inst: Instance, actor: Actor, id: string, on: boolean) {
@@ -51,6 +57,7 @@ export function about(inst: Instance, link: string) {
     short: c.short,
     /** Connected before: the account to sign in as again. */
     account: c.account && (c.account.handle || c.account.name),
+    first: guestOf(inst, c.id)?.they,
     workspace: general(inst).workspaceName,
   }
 }

@@ -354,6 +354,19 @@ describe('the composer keeps what was written and picked', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     await see(page.locator('#cm-text'))
     expect(await page.locator('#cm-text').inputValue()).toBe(mine)
+
+    // Deleted as well, the next one does not take the place of what is there.
+    const next = await c.ok('posts.save', { channels: ['x'], text: 'Lunch', action: 'draft' })
+    await page.goto(`${s.base}?post=${next.id}`)
+    await see(dialog.getByRole('heading', { name: 'Edit draft' }))
+    await page.locator('#cm-text').fill('Lunch at noon')
+    await c.ok('posts.remove', { id: next.id })
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await see(page.locator('.toast').getByText('This post was deleted.', { exact: true }))
+    await gone(dialog)
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('#cm-text'))
+    expect(await page.locator('#cm-text').inputValue()).toBe(mine)
     await page.close()
   })
 

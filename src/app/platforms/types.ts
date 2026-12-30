@@ -589,6 +589,11 @@ export interface Platform {
   named?: boolean
   about: string
   hint: string
+  /**
+   * Someone else signs in with the person's own app, through a link: what the person does before
+   * sending it, and what the other one should know when there.
+   */
+  guest?: { you?: string; they: string }
   fields: KeyField[]
   /**
    * Its app keys are shared with every platform of the same `appOf` (one Zernio API key serves

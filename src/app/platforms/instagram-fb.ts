@@ -11,7 +11,7 @@ import {
   signInEnds,
 } from './facebook'
 import { instagramPosting } from './instagram'
-import { metaApi, metaDelete, type MetaToken } from './meta'
+import { asTester, metaApi, metaDelete, type MetaToken } from './meta'
 import { type Platform, type PlatformCtx, POLLS_10_MIN, SetupError } from './types'
 
 // Instagram on Facebook's Graph API: the same calls as with Instagram login, and Meta lets apps
@@ -160,6 +160,10 @@ export const instagramFb: Platform = {
   look: 'instagram',
   about:
     'Post to an Instagram Business or Creator account, with a new or an older Meta app. Wingpost can delete its posts.',
+  guest: asTester(
+    'Tester',
+    'on Facebook, open Settings & privacy, Your activity, Apps and Websites, then Requests',
+  ),
   hint: 'Put your Instagram account in a business portfolio, create a Meta app with a login configuration, and paste the App ID, App secret and Configuration ID. With an app that has no configuration, link the account to a Facebook Page and leave Configuration ID empty.',
   fields: [
     { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false, app: true },
