@@ -3,6 +3,7 @@ import * as React from 'react'
 import { Chips, TickChannels, useApp } from '../ctx'
 import { api, type State } from '../lib'
 import { act, ConfirmButton, useOneAtATime } from '../ui'
+import { SignInLinks } from './SignInFor'
 
 type Group = State['groups'][number]
 
@@ -118,6 +119,7 @@ function GroupRow({
             <span className="flabel">Channels</span>
             <TickChannels sel={sel} onPick={setSel} />
           </div>
+          {!fresh && <SignInLinks group={g.id} />}
           <div className="row">
             {fresh ? (
               <button type="button" className="lnk danger" onClick={onClose}>

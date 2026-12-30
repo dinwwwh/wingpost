@@ -40,7 +40,7 @@ import { Queue } from './pages/Queue'
 import { Settings } from './pages/Settings'
 import { Setup } from './pages/Setup'
 import { Shared } from './pages/Shared'
-import { SignInFor } from './pages/SignInFor'
+import { SignInFor, SignInForAll } from './pages/SignInFor'
 import { Unlock, Unreachable } from './pages/Unlock'
 import { afterStep, Brand, dropOldSteps, Icon, Toasts, WaitBar, Waiting } from './ui'
 import { leftWriting } from './unsent'
@@ -404,6 +404,8 @@ createRoot(document.getElementById('root')!).render(
         <InChat />
       ) : pathNow().startsWith('p/') ? (
         <Shared link={pathNow().slice(2)} />
+      ) : pathNow().startsWith('c/g-') ? (
+        <SignInForAll link={pathNow().slice(2)} />
       ) : pathNow().startsWith('c/') ? (
         <SignInFor link={pathNow().slice(2)} />
       ) : (

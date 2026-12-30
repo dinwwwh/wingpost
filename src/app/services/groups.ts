@@ -100,6 +100,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   const g = list(inst).find((x) => x.id === id)
   if (!g) throw new UserError('Group not found', 'NOT_FOUND')
   inst.db.delete(channelGroups).where(eq(channelGroups.id, id)).run()
+  inst.settings.delete(`link:g-${id}`)
   inst.audit.add(actor, 'group.delete', `Deleted the group ${g.name}`, id)
   return { ok: true }
 }
