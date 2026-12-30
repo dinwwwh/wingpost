@@ -267,7 +267,9 @@ describe('AI agents over MCP', () => {
       capabilities: {},
       clientInfo: { name: 'test', version: '1' },
     })
-    expect(init.body.result.serverInfo.name).toBe('wingpost')
+    const { name, title, icons } = init.body.result.serverInfo
+    expect({ name, title }).toEqual({ name: 'wingpost', title: 'Wingpost' })
+    expect((await fetch(icons[0].src)).headers.get('content-type')).toBe('image/png')
     expect(init.body.result.protocolVersion).toBe('2025-06-18')
     // An older client gets its own version; one this server doesn't know gets the newest.
     const older = await draftT('initialize', { protocolVersion: '2024-11-05', capabilities: {} })
@@ -1911,6 +1913,9 @@ describe('what an agent client is told about its messages', () => {
     ])
     // Its version and capabilities come with every request.
     expect(code(await ask({ method: 'tools/list' }))).toEqual([400, -32602])
+    // Codex asks any server that has resources.
+    const templates = { method: 'resources/templates/list', params: { _meta: meta } }
+    expect((await ask(templates)).body.result.resourceTemplates).toEqual([])
     // Claude still asks whether the server is there.
     expect(code(await ask({ method: 'ping', params: { _meta: meta } }))).toEqual([200, undefined])
     // There is no handshake in the 2026 protocol.
