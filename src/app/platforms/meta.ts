@@ -89,6 +89,15 @@ export async function graphJson(
   if (err.code === 10 && /not enough viewers/i.test(err.message))
     throw new NoInsights('Not enough viewers yet', res.status)
   const reconnect = expired.split('. ')[1]
+  // The app itself: one Meta blocked or nobody used for 90 days (code 200), or a deleted one (190).
+  if (/^API access (blocked|deactivated)/i.test(err.message))
+    throw new AuthExpiredError(
+      `Meta has switched off your app. Open it at developers.facebook.com/apps and do what Meta asks there. ${reconnect}`,
+    )
+  if (/application has been deleted/i.test(err.message))
+    throw new AuthExpiredError(
+      'Your Meta app was deleted. Make a new one, as the setup guide shows, and paste its keys.',
+    )
   if (err.code === 190 && FIRST[sub]) throw new AuthExpiredError(`${FIRST[sub]} ${reconnect}`)
   if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
     throw new AuthExpiredError(expired)
