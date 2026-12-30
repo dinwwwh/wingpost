@@ -737,6 +737,10 @@ const appRouter = {
         free: freeOn(context.inst.dataDir),
       }
     }),
+    /** The files of the posts with these words. */
+    inPosts: read
+      .input(z.object({ q: z.string().max(100) }))
+      .handler(({ input, context }) => postList.filesSaying(context.inst, input.q)),
     /** A file named by its link, pasted or in a spreadsheet. */
     fromLink: draft
       .input(

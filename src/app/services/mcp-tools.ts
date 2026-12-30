@@ -1036,15 +1036,17 @@ const ALL: Tool[] = [
     input: z.strictObject({
       limit: z.number().int().min(1).max(200).optional(),
       after: z.string().optional().describe('next from the last answer: the files after those'),
-      q: wordsInput('files whose name or alt text has'),
+      q: wordsInput('files whose name, alt text or posts have'),
     }),
     run: (inst, a) => {
       const limit = a.limit ?? 50
       // A place in the list, not a count: a file added or deleted meanwhile shifts nothing.
       const at = (m: { createdAt: Date; id: string }) => `${m.createdAt.toISOString()}|${m.id}`
+      const q = a.q?.trim()
+      const inPosts = q ? postList.filesSaying(inst, q) : []
       const found = media
         .list(inst)
-        .filter((m) => !a.q || hasWords(`${m.name} ${m.alt}`, a.q.trim()))
+        .filter((m) => !q || hasWords(`${m.name} ${m.alt}`, q) || inPosts.includes(m.id))
         .filter((m) => !a.after || at(m) < a.after)
       const items = found.slice(0, limit)
       return {

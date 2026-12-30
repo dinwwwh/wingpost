@@ -190,6 +190,16 @@ const saying = (q: string | undefined) =>
     ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, ${posts.labels}, ${posts.note}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})), ${q})`
     : undefined
 
+/** The files of the posts that say `q`: a photo straight from a phone has no name to find it by. */
+export const filesSaying = (inst: Instance, q: string) =>
+  inst.db
+    .selectDistinct({ id: postMedia.mediaId })
+    .from(postMedia)
+    .innerJoin(posts, eq(posts.id, postMedia.postId))
+    .where(saying(q))
+    .all()
+    .map((m) => m.id)
+
 export function list(
   inst: Instance,
   opts: {

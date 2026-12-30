@@ -36,6 +36,7 @@ import {
   useFocusNew,
   useInPlaceOfList,
   useKept,
+  useSettled,
 } from '../ui'
 import {
   droppedIn,
@@ -181,9 +182,20 @@ const FILTERS: [Filter, string][] = [
 const matches = (k: Filter) => (m: MediaItem) =>
   k === 'all' || (k === 'unused' ? !m.used : k === 'old' ? m.old : m.kind === k)
 
-/** Files with all these words in their name or alt text. */
-export const withWords = (items: MediaItem[], q: string) =>
-  q.trim() ? items.filter((m) => hasWords(`${m.name} ${m.alt}`, q.trim())) : items
+/** Files with all these words in their name or alt text, or in a post they are in. */
+export function useWithWords(items: MediaItem[], typed: string) {
+  const words = typed.trim()
+  const q = useSettled(words)
+  const asks = !!q && !isLink(q) && q.length <= 100
+  const { data } = useQuery({
+    ...orpc.media.inPosts.queryOptions({ input: { q } }),
+    enabled: asks,
+    placeholderData: keepPreviousData,
+  })
+  if (!words) return items
+  const inPosts = new Set(asks ? data : [])
+  return items.filter((m) => hasWords(`${m.name} ${m.alt}`, words) || inPosts.has(m.id))
+}
 
 /** The box that finds files. A link pasted there adds its file, where `onLink` is given. */
 export function FindFiles({
@@ -204,7 +216,7 @@ export function FindFiles({
         value={value}
         onChange={onChange}
         what="files"
-        hint={onLink ? 'Find files, or paste a link' : 'Find files by name or alt text'}
+        hint={onLink ? 'Find files, or paste a link' : 'Find files by name, alt text or post'}
         max={4000}
       />
       {onLink && isLink(value.trim()) && (
@@ -233,7 +245,7 @@ export function Media() {
   const q = useQuery(orpc.media.list.queryOptions())
   const [words, setWords] = useKept('words', '')
   const all = q.data?.items ?? []
-  const items = withWords(all, words)
+  const items = useWithWords(all, words)
   const [f, setF] = useKept<Filter>('filter', 'all')
   const [limit, setLimit] = useKept('limit', PAGE)
   const [sel, setSel] = React.useState<string | null>(null)

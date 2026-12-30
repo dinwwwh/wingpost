@@ -8,7 +8,7 @@ import type { M } from '../unsent'
 import type { Uploaded } from '../uploads'
 import { canCrop, Crop } from './Crop'
 import { canCut, Cut } from './Cut'
-import { FindFiles, Thumb, withWords } from './Media'
+import { FindFiles, Thumb, useWithWords } from './Media'
 
 /**
  * The photos and videos of one post in the composer: their order, crop or cut, and alt text. On the tab of
@@ -171,7 +171,8 @@ export function Library({
 }) {
   const [words, setWords] = React.useState('')
   const { data } = useQuery(orpc.media.list.queryOptions())
-  const found = withWords(data?.items ?? [], words).filter((l) => !but.some((m) => m.id === l.id))
+  const all = useWithWords(data?.items ?? [], words)
+  const found = all.filter((l) => !but.some((m) => m.id === l.id))
   return (
     <div className="lib" role="group" aria-label="Media library">
       <FindFiles value={words} onChange={setWords} busy={busy} onLink={onLink} />
@@ -194,7 +195,7 @@ export function Library({
           {!data.items.length
             ? 'The library is empty.'
             : found.length
-              ? `The newest ${MOST} of ${found.length} files. Find older ones by name or alt text.`
+              ? `The newest ${MOST} of ${found.length} files. Find older ones by name, alt text or post.`
               : words.trim()
                 ? 'No other file has these words.'
                 : 'Every file is in this post.'}
