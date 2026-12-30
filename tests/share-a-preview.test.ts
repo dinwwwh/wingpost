@@ -589,4 +589,32 @@ describe('sharing what is planned for a group', () => {
     await guest.context().close()
     expect(errors).toEqual([])
   })
+
+  test('a client who goes through the whole plan is one notification, not one for each post', async () => {
+    const c = await ready()
+    const group = await c.ok('groups.save', { name: 'Florist', channels: ['bluesky'] })
+    const ids: string[] = []
+    for (const text of ['Roses', 'Tulips', 'Lilies']) {
+      const post = { channels: ['bluesky'], text, action: 'draft', scheduledAt: tomorrow() }
+      ids.push((await c.ok('posts.save', post)).id)
+    }
+    const { link } = await c.ok('groups.share', { id: group.id, on: true })
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/plan', keys: phone.keys })
+    const say = (id: string, ok: boolean, text = '') =>
+      anyone().ok('posts.remark', { key: keyOf(link), id, ok, text })
+    await say(ids[0], true)
+    await say(ids[1], false, 'White ones')
+    await say(ids[2], true)
+    const told = await until(async () => {
+      const x = up.find((x) => x.path === '/plan')
+      return x.length > 0 && x
+    })
+    expect(told).toHaveLength(1)
+    expect(phone.read(told[0].body)).toMatchObject({
+      title: 'Someone looked over 3 posts for Florist',
+      body: '2 look good, 1 to change',
+      url: `${s.base}queue`,
+    })
+  })
 })
