@@ -87,7 +87,8 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
   const cut = (delimiter: string) =>
     parse<string[]>(raw, { delimiter, skipEmptyLines: 'greedy' }).data.map((r) =>
       // The mark that keeps "=1" a text in a file (`saveSheet`) is no part of the words.
-      r.map((c) => c.replace(/^'(?=[=+\-@][^']*$)/, '')),
+      // One that a second one closes is a quotation: '@bun' is.
+      r.map((c) => c.replace(/^'(?=[=+\-@])(?!.+'(\W|$))/s, '')),
     )
   const textIn = (rows: string[][]) => rows[0]?.findIndex((c) => TEXT.test(named(c))) ?? -1
   // Copied cells have tabs between them. Commas only count in what is clearly a CSV: elsewhere

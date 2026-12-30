@@ -305,7 +305,7 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
   const { id } = await upload(c, photo(400, 300), 'beach day.jpg')
   await c.ok('posts.save', {
     channels: ['x', 'bluesky', 'telegram'],
-    text: '=Sheets, and "quotes"\nof two lines',
+    text: `=Sheets, and "quotes"\nit's two lines`,
     thread: ['Part two'],
     media: [{ id, alt: 'The beach', part: 1, skip: ['telegram'] }],
     overrides: { bluesky: 'Sheets for Bluesky' },
@@ -335,9 +335,9 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
   expect(await Bun.file(plan).text()).toBe(
     [
       'Text,Date,Channel,Label,First comment,Thread 2,Thread 2 Image,Thread 2 Alt',
-      `"'=Sheets, and ""quotes""\nof two lines",2031-05-06 07:08,X,Sheet,Ask us,Part two,beach day.jpg,The beach`,
+      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,X,Sheet,Ask us,Part two,beach day.jpg,The beach`,
       'Sheets for Bluesky,2031-05-06 07:08,Bluesky,Sheet,Ask us,Part two,beach day.jpg,The beach',
-      `"'=Sheets, and ""quotes""\nof two lines",2031-05-06 07:08,Telegram,Sheet,Ask us,Part two,,`,
+      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,Telegram,Sheet,Ask us,Part two,,`,
     ].join('\r\n'),
   )
   await page.goto(`${s.base}queue?filter=draft`)
@@ -356,7 +356,7 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
     firstComment: 'Ask us',
     scheduledAt: new Date('2031-05-06T07:08:00Z'),
   })
-  expect(back.filter((p) => p.text === '=Sheets, and "quotes"\nof two lines')).toHaveLength(2)
+  expect(back.filter((p) => p.text === `=Sheets, and "quotes"\nit's two lines`)).toHaveLength(2)
   await page.context().close()
 })
 
