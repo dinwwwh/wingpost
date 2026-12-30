@@ -72,6 +72,10 @@ describe('with more accounts than fit a button each', () => {
       await see(p.getByText('No published posts in this range.'))
       await shot(p, p === page ? 'many-analytics' : 'many-analytics-phone')
     }
+    // On paper the first line says which ones.
+    await page.emulateMedia({ media: 'print' })
+    await gone(page.getByLabel('Channels', { exact: true }))
+    await page.emulateMedia({ media: null })
   })
 
   test('the Inbox says in that list who has replies', async () => {

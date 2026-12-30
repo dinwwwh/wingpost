@@ -924,7 +924,10 @@ const appRouter = {
           all: z.boolean().optional(),
         }),
       )
-      .handler(({ input, context }) => analytics.report(context.inst, input)),
+      .handler(async ({ input, context: { inst } }) => {
+        const r = await analytics.report(inst, input)
+        return { ...r, top: r.top.map((t) => ({ ...t, file: postList.firstFile(inst, t.postId) })) }
+      }),
     post: read
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => analytics.ofPost(context.inst, input.id)),

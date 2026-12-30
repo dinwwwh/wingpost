@@ -91,6 +91,8 @@ describe('the Analytics page', () => {
     await shot(page, '08-media')
     await page.getByRole('link', { name: 'Analytics', exact: true }).click()
     await see(page.locator('.kpi').nth(1), '500')
+    // Its photo tells it from others, also without words.
+    await see(page.locator('.tops .trow img.thumb'))
     await shot(page, '09-analytics')
     // By channel, Bluesky has no views to show, but its engagements count like X's.
     const sky = page.locator('.chrow').filter({ has: page.locator('.t-bluesky') })

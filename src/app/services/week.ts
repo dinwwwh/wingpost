@@ -2,7 +2,7 @@ import type { Instance } from '../../core/instance'
 import { andList } from '../../core/words'
 import { addDays, fromZoned, WEEKDAYS, zoned } from '../time'
 import { report } from './analytics'
-import { snip } from './audit'
+import { NO_TEXT, snip } from './audit'
 import * as channels from './channels'
 import { heard, notify } from './push'
 import { general, tz } from './settings'
@@ -53,7 +53,9 @@ export async function tellWeek(inst: Instance) {
     body: [
       `${andList(got)}.`,
       ...(before ? [`${many(before, 'engagement')} the week before.`] : []),
-      ...(posts > 1 && top[0].engagements ? [`The best: “${snip(top[0].text)}”.`] : []),
+      ...(posts > 1 && top[0].engagements && top[0].text !== NO_TEXT
+        ? [`The best: “${snip(top[0].text)}”.`]
+        : []),
       ...(paid ? [`Open it for the newest numbers from ${paid.name}.`] : []),
     ].join(' '),
     url: inst.url('analytics?days=7'),

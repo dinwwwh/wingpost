@@ -17,7 +17,7 @@ import { fileProblems } from './file-problems'
 import { downloadable } from './lend'
 import { mediaFiles } from './lost'
 import * as media from './media'
-import { channelText, mediaOf } from './post-list'
+import { channelText, firstFile } from './post-list'
 import { mediaRows, missingFile, tooLong } from './post-rules'
 import { smaller } from './profile'
 import { notify } from './push'
@@ -523,11 +523,7 @@ function postIn(inst: Instance, channelId: string, postId: string | null) {
     .where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, channelId)))
     .get()
   if (!tg) return null
-  const [m] = mediaOf(inst, [postId])
-  return {
-    url: tg.url,
-    file: m ? { kind: m.kind, name: m.name, cover: m.cover, path: `media/${m.fileKey}` } : null,
-  }
+  return { url: tg.url, file: firstFile(inst, postId) }
 }
 
 export function thread(inst: Instance, key: string) {
