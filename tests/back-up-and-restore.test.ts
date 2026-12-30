@@ -1092,7 +1092,7 @@ describe('backups', () => {
       const keys = { handle: 'me.bsky.social', appPassword: up.state.blueskyPassword }
       await c.ok('channels.saveKeys', { id: 'bluesky', keys })
       expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
-      const numbers = await c.ok('analytics.report', { days: 7, channel: 'x' })
+      const numbers = await c.ok('analytics.report', { days: 7, channels: ['x'] })
       expect(numbers.followers[0].count).toBeGreaterThan(0)
       const phone = phoneKeys()
       await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
@@ -1104,7 +1104,7 @@ describe('backups', () => {
       c = client(s.base, { cookie: c.cookie })
       up.clear()
       // X charges for each read: numbers it gave since the backup are not asked again.
-      expect(await c.ok('analytics.report', { days: 7, channel: 'x' })).toEqual(numbers)
+      expect(await c.ok('analytics.report', { days: 7, channels: ['x'] })).toEqual(numbers)
       expect(up.find((x) => x.path.startsWith('/2/'))).toEqual([])
       for (const ch of ['x', 'bluesky'])
         expect(await c.ok('channels.test', { id: ch })).toMatchObject({ ok: true })

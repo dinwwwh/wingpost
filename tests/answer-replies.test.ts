@@ -387,7 +387,7 @@ describe('the Inbox page', () => {
     expect((await unread()).map((t: any) => t.snippet)).toEqual(['Calm comment'])
     await c.ok('inbox.markAllRead', {
       newest: (await c.ok('inbox.threads', {})).newest,
-      channel: 'x',
+      channels: ['x'],
     })
     expect(await unread()).toHaveLength(0)
     expect((await c.ok<any[]>('audit.list', {})).slice(0, 2).map((e) => e.summary)).toEqual([

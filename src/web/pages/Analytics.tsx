@@ -143,10 +143,15 @@ export function Analytics() {
   // Accounts never connected, and platforms with no numbers, have nothing to show.
   const chans = state.channels.filter((c) => c.enabled && c.account && c.metrics)
   // A channel removed or turned off meanwhile leaves All channels.
-  const ch = chans.some((c) => c.id === pick) ? pick : undefined
+  const ch = chans.find((c) => c.id === pick)
+  // The channels of one client, say.
+  const groups = state.groups.filter((g) => chans.some((c) => g.channels.includes(c.id)))
+  const group = groups.find((g) => g.id === pick)
+  const only = ch ? [ch.id] : group?.channels
+  const there = ch ? ' on this channel' : group ? ' on these channels' : ''
   // The last report stays on screen while another range or channel loads, so the page never blanks.
   const q = useQuery({
-    ...orpc.analytics.report.queryOptions({ input: { days, channel: ch } }),
+    ...orpc.analytics.report.queryOptions({ input: { days, channels: only } }),
     placeholderData: keepPreviousData,
   })
   const [saving, one] = useOneAtATime()
@@ -154,7 +159,7 @@ export function Analytics() {
     one(async () => {
       const { each = [], noImpressions } = await api.analytics.report({
         days,
-        channel: ch,
+        channels: only,
         all: true,
       })
       const rows = each.map((t) => {
@@ -216,7 +221,7 @@ export function Analytics() {
   ].filter((x) => !uncounted || !['Impressions', 'Eng. rate'].includes(x.label))
   // Nothing went out in this time or the one before it: one line says more than empty charts.
   const none = !k.posts && !p.posts && !r.top.length && !r.noNumbers.length
-  const brings = chans.filter((c) => c.brings && (!ch || c.id === ch))
+  const brings = chans.filter((c) => c.brings && (!only || only.includes(c.id)))
   const metric = r.hasImpressions ? 'impressions' : 'engagements'
   // A year in weeks: a bar for each day would be too thin.
   const year = r.days.length > 90
@@ -242,7 +247,7 @@ export function Analytics() {
   return (
     <div className={uncounted ? 'an an-few' : 'an'}>
       <p className="print-only">
-        {ch ? accountName(chans.find((c) => c.id === ch)!) : 'All channels'}, {shown(r.days[0])} to{' '}
+        {ch ? accountName(ch) : (group?.name ?? 'All channels')}, {shown(r.days[0])} to{' '}
         {shown(r.days.at(-1)!)}, compared with the {year ? 'year' : `${days} days`} before
       </p>
       <div className="an-tool">
@@ -256,18 +261,29 @@ export function Analytics() {
           <div className="an-chs">
             <button
               type="button"
-              className={!ch ? 'anch anch-on' : 'anch'}
-              aria-pressed={!ch}
+              className={!only ? 'anch anch-on' : 'anch'}
+              aria-pressed={!only}
               onClick={() => setCh(undefined)}
             >
               All channels
             </button>
+            {groups.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                className={group === g ? 'anch anch-on' : 'anch'}
+                aria-pressed={group === g}
+                onClick={() => setCh(g.id)}
+              >
+                <span className="one-line">{g.name}</span>
+              </button>
+            ))}
             {chans.map((c) => (
               <button
                 key={c.id}
                 type="button"
-                className={ch === c.id ? 'anch anch-on' : 'anch'}
-                aria-pressed={ch === c.id}
+                className={ch === c ? 'anch anch-on' : 'anch'}
+                aria-pressed={ch === c}
                 title={accountName(c)}
                 onClick={() => setCh(c.id)}
               >
@@ -302,7 +318,7 @@ export function Analytics() {
         </div>
       ))}
       {none ? (
-        <div className="empty">No published posts{ch && ' on this channel'} in this range yet.</div>
+        <div className="empty">No published posts{there} in this range yet.</div>
       ) : (
         <>
           <div className="kpis">
@@ -438,8 +454,8 @@ export function Analytics() {
               {!r.top.length && (
                 <div className="empty">
                   {r.noNumbers.length
-                    ? `No posts with numbers${ch ? ' on this channel' : ''} in this range.`
-                    : `No published posts${ch ? ' on this channel' : ''} in this range yet.`}
+                    ? `No posts with numbers${there} in this range.`
+                    : `No published posts${there} in this range yet.`}
                 </div>
               )}
             </div>

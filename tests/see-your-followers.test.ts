@@ -36,7 +36,11 @@ const ready = async () => {
   return c
 }
 const report = async (channel?: string) =>
-  (await (await ready()).ok('analytics.report', { days: 30, channel })).followers
+  (
+    await (
+      await ready()
+    ).ok('analytics.report', { days: 30, channels: channel ? [channel] : undefined })
+  ).followers
 const day = (ago: number) => new Date(Date.now() - ago * 86400_000).toISOString().slice(0, 10)
 /** What an earlier look at Analytics found. */
 const earlier = (channel: string, ago: number, count: number) => {

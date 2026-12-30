@@ -4,6 +4,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { andList } from '../../core/words'
 import { PartlyRead, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
 import { needsPublicUrl, NotThere } from '../platforms/meta'
@@ -417,7 +418,7 @@ export function threads(
   inst: Instance,
   opts: {
     filter?: 'all' | 'unread' | 'done'
-    channel?: string
+    channels?: string[]
     /** Only conversations about this post of yours. The counts too. */
     post?: string
     /** Only conversations with all these words, in a message or a name. The counts too. */
@@ -462,7 +463,7 @@ export function threads(
   for (const t of open) counts.byChannel[t.channelId] = (counts.byChannel[t.channelId] ?? 0) + 1
   const f = opts.filter ?? 'all'
   const shown = (f === 'done' ? all.filter((t) => t.done) : open).filter(
-    (t) => (f !== 'unread' || t.unread) && (!opts.channel || t.channelId === opts.channel),
+    (t) => (f !== 'unread' || t.unread) && (opts.channels?.includes(t.channelId) ?? true),
   )
   const cursor = (t: (typeof all)[number]) => `${t.last}:${t.key}`
   let from = 0
@@ -662,13 +663,13 @@ export function markRead(inst: Instance, key: string, seen?: string) {
     .run()
 }
 /**
- * Marks every conversation read, or those about one post or on one channel, up to the message that
+ * Marks every conversation read, or those about one post or on some channels, up to the message that
  * came in last (`newest`) when it was asked.
  */
 export function markAllRead(
   inst: Instance,
   actor: Actor,
-  { newest, post, channel }: { newest: string; post?: string; channel?: string },
+  { newest, post, channels: only }: { newest: string; post?: string; channels?: string[] },
 ) {
   const upTo = inst.db
     .select({ n: sql`rowid` })
@@ -689,7 +690,7 @@ export function markAllRead(
               inst.db.select({ key: inbox.threadKey }).from(inbox).where(eq(inbox.postId, post)),
             )
           : undefined,
-        channel ? eq(inbox.channelId, channel) : undefined,
+        only ? inArray(inbox.channelId, only) : undefined,
       ),
     )
     .returning({ about: inbox.postText })
@@ -697,7 +698,7 @@ export function markAllRead(
   const which = [
     'every conversation',
     post && `about “${snip(read[0]?.about ?? '')}”`,
-    channel && `on ${channels.nameOf(inst, channel)}`,
+    only && `on ${andList(channels.namesOf(inst, only))}`,
   ]
   if (read.length)
     inst.audit.add(actor, 'inbox.read', `Marked ${which.filter(Boolean).join(' ')} as read`)

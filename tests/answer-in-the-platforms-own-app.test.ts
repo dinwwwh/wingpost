@@ -32,7 +32,7 @@ afterAll(async () => {
 })
 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString()
-const of = async (channel: string) => (await c.ok('inbox.threads', { channel })).threads
+const of = async (channel: string) => (await c.ok('inbox.threads', { channels: [channel] })).threads
 const words = async (t: any) =>
   (await c.ok('inbox.thread', { key: t.key })).messages.map((m: any) =>
     m.mine ? `You: ${m.text}` : m.text,
@@ -187,7 +187,7 @@ test('on Threads, Bluesky and Mastodon too, and an AI agent sees that nothing is
 })
 
 test('answering, liking or hiding a comment its author deleted says so', async () => {
-  const { threads } = await c.ok('inbox.threads', { channel: 'facebook' })
+  const { threads } = await c.ok('inbox.threads', { channels: ['facebook'] })
   const { key, messages } = await c.ok('inbox.thread', { key: threads[0].key })
   const { id } = messages.findLast((m: any) => !m.mine)
   const error = { message: 'Unsupported post request', code: 100, error_subcode: 33 }

@@ -402,7 +402,7 @@ describe('YouTube', () => {
   })
 
   test('its views and subscribers show in Analytics', async () => {
-    const r = await c.ok('analytics.report', { days: 7, channel: 'youtube' })
+    const r = await c.ok('analytics.report', { days: 7, channels: ['youtube'] })
     expect(r.kpis.current.posts).toBeGreaterThan(5)
     expect(r.kpis.current.impressions).toBe(1200 * r.kpis.current.posts)
     expect(r.followers).toMatchObject([{ id: 'youtube', count: 1200 }])
