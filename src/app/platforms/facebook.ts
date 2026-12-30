@@ -817,7 +817,7 @@ export const facebook: Platform = {
   followers: async (ctx) =>
     (await graph(ctx, page(ctx).pageId, { params: { fields: 'followers_count' } })).followers_count,
 
-  noViews: `${FEW_LIKES}. If others do not see your posts, publish your Meta app: until then only you see them`,
+  noViews: `${FEW_LIKES}. If others do not see your posts, publish your Meta app: until then only you and others with a role in it see them`,
   async posts(ctx) {
     const { pageId } = page(ctx)
     const fields = 'id,message,permalink_url,created_time,attachments{media_type,unshimmed_url}'
