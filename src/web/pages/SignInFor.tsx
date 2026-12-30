@@ -19,7 +19,7 @@ export function SignInLink({ c }: { c: Channel }) {
       put={async (on) =>
         queryClient.setQueryData(its.queryKey, await api.channels.setLink({ id: c.id, on }))
       }
-      about={`Send this link to the person whose account it is. They sign in on ${c.platformName}, and you never see their password. It works once, for a day, and opens nothing else here.`}
+      about={`${data.first ? `${data.first} ` : ''}Send this link to the person whose account it is. They sign in on ${c.platformName}, and you never see their password. It works once, for a day, and opens nothing else here.`}
     />
   )
 }
@@ -82,6 +82,7 @@ export function SignInFor({ link }: { link: string }) {
               on {a.platformName} itself, so nobody here sees your password. You can take it back in
               your {a.platformName} settings at any time.
             </p>
+            {a.first && <p>{a.first}</p>}
             {err && (
               <div className="err" role="alert">
                 {err}

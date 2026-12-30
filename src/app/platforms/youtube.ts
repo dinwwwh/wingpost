@@ -418,6 +418,9 @@ export const youtube: Platform = {
   // Of the description. The first line is the title.
   limit: 5000,
   about: 'Post videos and Shorts to your YouTube channel, and answer comments.',
+  guest: {
+    they: 'Google says it has not verified the app, as it is made only for this. Press Advanced, then Go to Wingpost, and tick the permission. If you opened this page inside another app, such as a chat, open it in your browser first: Google asks for that.',
+  },
   hint: 'Uses your own free app at Google, made in about 10 minutes. It can send 100 videos a day.',
   fields: [
     {

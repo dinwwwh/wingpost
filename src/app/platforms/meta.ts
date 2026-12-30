@@ -285,6 +285,12 @@ export function reachable(url: string | URL): boolean {
   return isIP(host) ? !isPrivateAddress(host) : !LOCAL_NAME.test(host) && host.includes('.')
 }
 
+/** An app without App Review signs in only people with a role in it. */
+export const asTester = (role: string, invites: string) => ({
+  you: `First add them to your Meta app: open App roles, then Roles, then Add people, and choose ${role}. Meta lets nobody else sign in with it.`,
+  they: `First accept the invite to the app: ${invites}.`,
+})
+
 /** What to fix when a platform that downloads media (Threads, Instagram) cannot reach this server. */
 export const needsPublicUrl = (name: string, what = 'Photos and videos') =>
   `${what} for ${name} are downloaded from this server, so it needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they go through that.`

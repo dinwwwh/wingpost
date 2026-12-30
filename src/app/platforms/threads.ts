@@ -1,6 +1,7 @@
 import { errMsg } from '../../core/errors'
 import { cut, firstLink, THREADS_POST } from './count'
 import {
+  asTester,
   filesOnMeta,
   insights,
   mediaLink,
@@ -189,6 +190,10 @@ export const threads: Platform = {
   limit: 500,
   maxLinks: 5,
   about: 'Post to your Threads profile.',
+  guest: asTester(
+    'Threads Tester with their Threads username',
+    'in Threads, open Settings, Account, Website permissions, then Invites',
+  ),
   hint: 'No review needed. Create a Meta app with the Threads use case, add yourself as a Threads tester, and paste its Threads App ID and secret.',
   fields: [
     { key: 'appId', label: 'Threads App ID', placeholder: '1234567890', secret: false, app: true },

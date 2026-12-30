@@ -3,6 +3,7 @@ import { errMsg } from '../../core/errors'
 import { BACKGROUNDS } from '../backgrounds'
 import { firstLink } from './count'
 import {
+  asTester,
   graphJson,
   insights,
   lostStory,
@@ -406,6 +407,10 @@ export const facebook: Platform = {
   short: 'f',
   limit: 63206,
   about: 'Publish to a Facebook Page you manage.',
+  guest: asTester(
+    'Tester',
+    'on Facebook, open Settings & privacy, Your activity, Apps and Websites, then Requests',
+  ),
   hint: 'Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post. Publish the app too: until then, only you and others with a role in it can see its posts.',
   fields: [
     { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false, app: true },

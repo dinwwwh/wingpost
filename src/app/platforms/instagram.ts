@@ -1,6 +1,7 @@
 import { errMsg } from '../../core/errors'
 import { cut, tagCount, withMention } from './count'
 import {
+  asTester,
   filesOnMeta,
   insights,
   lostStory,
@@ -65,6 +66,10 @@ export const instagram: Platform = {
   short: 'I',
   about:
     'Only with a Meta app made before November 2026; with a newer one, add plain Instagram instead. Wingpost cannot delete its posts.',
+  guest: asTester(
+    'Instagram Tester with their Instagram username',
+    'in Instagram, open Settings, Website permissions, Apps and websites, then Tester invites',
+  ),
   hint: 'Meta offers this sign-in only to apps made before November 2026. Add your account to yours as an Instagram tester, and paste its Instagram App ID and secret.',
   // Meta lets apps delete only posts of accounts connected through Facebook login.
   noRemove: 'Instagram does not let Wingpost delete posts. Delete it in the Instagram app.',
