@@ -382,17 +382,28 @@ function NotifyBar() {
   )
 }
 
-/** With no account on: what to do first. */
+/** With no account a post can go to: what to do first. */
 function FirstBar() {
   const { state, canFull } = useApp()
   const { go } = useRoute()
-  if (state.channels.some((c) => c.enabled)) return null
+  const on = state.channels.filter((c) => c.enabled)
+  if (on.some(canPost)) return null
+  // Added, and then left before it was connected.
+  const [half] = on
   return (
     <div className="ask-bar">
-      <span className="grow">No account is on yet, so posts have nowhere to go.</span>
+      <span className="grow">
+        {half
+          ? `${on.length > 1 ? 'Your accounts are' : `${half.name} is`} not set up yet, so posts have nowhere to go.`
+          : 'No account is on yet, so posts have nowhere to go.'}
+      </span>
       {canFull && (
-        <button type="button" className="btn sm primary" onClick={() => go('settings/channels')}>
-          {state.channels.length ? 'Turn one on' : 'Add your first account'}
+        <button
+          type="button"
+          className="btn sm primary"
+          onClick={() => go(`settings/channels${half ? `?ch=${half.id}` : ''}`)}
+        >
+          {half ? 'Set up' : state.channels.length ? 'Turn one on' : 'Add your first account'}
         </button>
       )}
     </div>
