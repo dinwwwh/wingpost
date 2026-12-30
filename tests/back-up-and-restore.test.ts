@@ -1970,6 +1970,32 @@ test.each([
   }
 })
 
+test('the power goes while a restore is put in place: the next start finishes it', async () => {
+  const s = await startServer()
+  const c = await signIn(s, 'full', 'Owner')
+  await c.ok('settings.saveGeneral', { workspaceName: 'In the backup' })
+  const { id, path } = await upload(c, photo(40, 40), 'kept.png')
+  const file = join(tmp('wp-b'), 'b.tar')
+  expect((await s.cli('backup', file)).code).toBe(0)
+  await c.ok('media.remove', { id })
+  await c.ok('settings.saveGeneral', { workspaceName: 'After the backup' })
+  await s.stop()
+  // Unpacked and ready, as it is a moment before its files are moved into place.
+  const stage = join(s.dataDir, '.restore')
+  mkdirSync(stage)
+  expect(Bun.spawnSync(['tar', '-xf', file, '-C', stage]).exitCode).toBe(0)
+  writeFileSync(join(stage, 'restored.json'), JSON.stringify({ name: 'b.tar', by: 'Owner' }))
+  const s2 = await startServer({ dataDir: s.dataDir })
+  try {
+    const c2 = await signIn(s2, 'full', 'Owner')
+    expect((await c2.ok('state')).general.workspaceName).toBe('In the backup')
+    expect((await c2.fetch(path)).status).toBe(200)
+    expect(existsSync(stage)).toBe(false)
+  } finally {
+    await s2.stop()
+  }
+})
+
 test('a restore from Settings stopped while it clears the old media keeps your data from before, and leaves nothing behind', async () => {
   const s = await startServer()
   const c = await signIn(s, 'full', 'Owner')

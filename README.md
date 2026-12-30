@@ -83,7 +83,7 @@ On YouTube the first line of a post is the title of the video, and the rest its 
 
 Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 
-Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet, for all channels, one, or a group of them, such as those of a client. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord).
+Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord).
 
 Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself, now or tomorrow. Tell your AI assistant that you did, and it ticks the post off.
 
@@ -102,9 +102,7 @@ Press one to read more.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On Bluesky and Mastodon, people are found as you type.
 - A picture on another page? Drag it into your post, or paste its link. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
 - Pressed Publish now too soon? You have five seconds to press Undo.
-- A link shows a post's preview to someone without access, and they can say what to change.
 - A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
-- Group channels, say per client, to post to them in one click and see only their posts.
 - A video can be up to 8 GB, and have a cover of your own, and subtitles from an .srt or .vtt file.
 - A video too large for a channel, or filmed in a format it refuses (HEVC on X), gets a copy that fits in one press, and a GIF becomes a video for Bluesky, Instagram, Threads, Pixelfed and Facebook. You can cut a video to the part you want, and split one that is too long for a story. Your browser does it, so Wingpost has to be open over https.
 - Phones write where they were into each photo and video. Wingpost takes that out, so nobody can read it there. It also takes out the seconds of video, with sound, that Android can keep behind a photo.
@@ -128,7 +126,6 @@ Press one to read more.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all by seven days. Connect an account later, and one click adds it to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
 - A link shows your posts in Apple, Google or Outlook Calendar.
-- A client wants to see what is planned? Pick their group in the Queue and share one link: it shows every post to come on their channels, and they answer under each. One click then schedules the drafts they liked.
 - The Queue can be printed or saved as a PDF, with all the words of each post, for someone who wants to read the plan, or downloaded as a CSV file for a spreadsheet.
 
 </details>
@@ -154,6 +151,16 @@ Press one to read more.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
 - At the end of each week, a notification says how your posts did.
 - Open an Instagram story that went out to see its views, shares and replies. They are kept when Instagram drops them after a day.
+
+</details>
+
+<details>
+<summary><b>For several brands or clients</b>: a group each, a plan to look over, a report</summary>
+
+- Put the channels of each in a group. A post goes to all of them in one click, and the Calendar, Queue, Inbox and Analytics show one group at a time.
+- Share what is planned for a group with one link. It shows every post to come there, without signing in, and they answer under each: it looks good, or what to change. One click then schedules the drafts they liked. A single post can be shared too.
+- Print or save the Analytics of a group as a PDF: a report for them.
+- A post that would go to the channels of two groups says so, and your phone tells you when the queue of one is empty.
 
 </details>
 
