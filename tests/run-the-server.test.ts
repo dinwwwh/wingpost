@@ -272,7 +272,7 @@ describe('several people on one server', () => {
 })
 
 describe('keeping the data folder small', () => {
-  test('finished background work is forgotten after a week, and uploads left unfinished after an hour', async () => {
+  test('finished background work is forgotten after a week, uploads left unfinished after an hour, and Activity after 90 days', async () => {
     const s = await startServer()
     await s.stop()
     // Half-written files: one left two hours ago, one being written now.
@@ -295,21 +295,28 @@ describe('keeping the data folder small', () => {
       ['done', Date.now()],
     ] as const)
       add.run(at, status, at, at)
+    for (const days of [91, 89])
+      db.run(
+        "INSERT INTO audit (at, actor_kind, actor_label, action, summary) VALUES (?, 'system', 'System', 'x', ?)",
+        [Date.now() - days * 86400_000, `${days} days ago`],
+      )
     // The clean-ups are due.
     db.run(
-      `UPDATE jobs SET run_at = 0 WHERE kind IN ('jobs.prune', 'files.sweep') AND status = 'pending'`,
+      `UPDATE jobs SET run_at = 0 WHERE kind IN ('jobs.prune', 'files.sweep', 'audit.prune') AND status = 'pending'`,
     )
     db.close()
 
     const s2 = await startServer({ dataDir: s.dataDir })
-    const left = () =>
-      new Database(join(s.dataDir, 'wingpost.sqlite'), { readonly: true })
-        .query(`SELECT status FROM jobs WHERE kind = 'post.publish'`)
-        .all()
+    const ask = (sql: string) =>
+      new Database(join(s.dataDir, 'wingpost.sqlite'), { readonly: true }).query(sql).all()
+    const left = () => ask(`SELECT status FROM jobs WHERE kind = 'post.publish'`)
+    const lines = () => ask(`SELECT summary FROM audit WHERE action = 'x'`)
     await until(async () => left().length === 1)
     expect(left()).toEqual([{ status: 'done' }])
     await until(async () => readdirSync(media).length === 1)
     expect(readdirSync(media)).toEqual(['now.part'])
+    await until(async () => lines().length === 1)
+    expect(lines()).toEqual([{ summary: '89 days ago' }])
     await s2.stop()
   })
 

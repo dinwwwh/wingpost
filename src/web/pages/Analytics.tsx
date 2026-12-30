@@ -1,15 +1,16 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { addDays } from '../../app/time'
 import { andList } from '../../core/words'
 import { Chips, PickOne, tooMany, useApp, useRoute } from '../ctx'
 import {
   accountName,
+  addMonths,
   api,
   byReason,
   errMsg,
   fmtN,
+  monthName,
   orpc,
   parts,
   plural,
@@ -139,6 +140,8 @@ export function Analytics() {
     'days',
     new URLSearchParams(location.search).get('days') === '7' ? 7 : 30,
   )
+  // With 'month': how many months back.
+  const [back, setBack] = useKept('back', 1)
   // The day under a finger on the chart: a bar is too thin to tap, so it follows the finger.
   const [touched, setTouched] = React.useState<string>()
   const [pick, setCh] = useKept<string | undefined>('channel', undefined)
@@ -151,8 +154,8 @@ export function Analytics() {
   const group = groups.find((g) => g.id === pick)
   const only = ch ? [ch.id] : group?.channels
   const there = ch ? ' on this channel' : group ? ' on these channels' : ''
-  const thisMonth = `${today(tz).slice(0, 7)}-01`
-  const period = days === 'month' ? { month: addDays(thisMonth, -1).slice(0, 7) } : { days }
+  const month = addMonths(today(tz), -back)
+  const period = days === 'month' ? { month: month.slice(0, 7) } : { days }
   // The last report stays on screen while another range or channel loads, so the page never blanks.
   const q = useQuery({
     ...orpc.analytics.report.queryOptions({ input: { ...period, channels: only } }),
@@ -260,11 +263,35 @@ export function Analytics() {
           value={days}
           options={([7, 30, 'month', 90, 365] as const).map((d) => [
             d,
-            d === 'month' ? 'Last month' : d === 365 ? '1 year' : `${d} days`,
+            d === 'month' ? 'Month' : d === 365 ? '1 year' : `${d} days`,
           ])}
           onChange={setDays}
           label="Time range"
         />
+        {days === 'month' && (
+          <div className="row">
+            <button
+              type="button"
+              className="ghost icon"
+              aria-label="Previous month"
+              onClick={() => setBack(back + 1)}
+            >
+              <Icon n="back" />
+            </button>
+            <span className="an-month" aria-live="polite">
+              {monthName(month)}
+            </span>
+            <button
+              type="button"
+              className="ghost icon"
+              aria-label="Next month"
+              disabled={back === 1}
+              onClick={() => setBack(back - 1)}
+            >
+              <Icon n="next" />
+            </button>
+          </div>
+        )}
         {tooMany(groups, chans) ? (
           <PickOne groups={groups} channels={chans} value={(ch ?? group)?.id} onChange={setCh} />
         ) : (

@@ -2225,8 +2225,12 @@ test('after a restore only your own user can read the files with your keys, and 
   const now = join(s.dataDir, 'wingpost.sqlite')
   for (const f of [now, join(backups, kept[0])])
     expect([f, statSync(f).mode & 0o077]).toEqual([f, 0])
-  using db = new Database(now)
+  const db = new Database(now)
   expect(db.query('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 })
+  db.close()
+  // Nor does the first start leave a copy of the database from before lying around.
+  await (await startServer({ dataDir: s.dataDir })).stop()
+  expect(readdirSync(s.dataDir).filter((f) => f.includes('replaced'))).toEqual([])
 })
 
 test('the power goes while a restore is put in place: the next start finishes it', async () => {

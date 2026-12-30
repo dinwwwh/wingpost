@@ -403,6 +403,9 @@ export function parts(iso: string) {
     year: d.getUTCFullYear(),
   }
 }
+const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+/** "November 2026", the month `iso` is in. */
+export const monthName = (iso: string) => MONTH.format(new Date(iso))
 export function today(tz: string) {
   return zoned(new Date(), tz).date
 }

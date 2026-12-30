@@ -364,7 +364,7 @@ describe('the Analytics screen', () => {
     const page = track(await browser.newPage({ ...devices['iPhone SE'] }))
     await login(page, s2, 'full', 'Phone')
     await page.goto(new URL('analytics', s2.base).toString())
-    await page.getByRole('button', { name: 'Last month' }).click()
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
     const tops = page.locator('.tops')
     await gone(tops.getByText('This month'))
     expect(await tops.locator('.tpost-text').allInnerTexts()).toEqual(['Last day', 'First day'])
@@ -379,6 +379,23 @@ describe('the Analytics screen', () => {
     expect(await range.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - screen.width)).toBe(0)
     await shot(page, '09g-last-month')
+    // And any month before it: a client may ask for the numbers of an older one.
+    const name = (d: Date) =>
+      d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    await see(page.locator('.an-month'), name(lastDay))
+    const [before, next] = ['Previous month', 'Next month'].map((name) =>
+      page.getByRole('button', { name }),
+    )
+    expect(await next.isDisabled()).toBe(true)
+    await before.click()
+    await see(page.locator('.an-month'), name(day(1, 0)))
+    await gone(tops.getByText('Last day'))
+    expect(await tops.locator('.tpost-text').allInnerTexts()).toEqual(['The month before'])
+    // It is there again after a reload, and forward leads back to last month.
+    await page.reload()
+    await see(tops, 'The month before')
+    await next.click()
+    await see(tops, 'Last day')
     await page.emulateMedia({ media: 'print' })
     const mon = (d: Date) =>
       d.toLocaleDateString('en-US', {

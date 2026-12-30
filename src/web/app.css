@@ -3834,6 +3834,13 @@ input[type='search'],
     transform: translateX(334%);
   }
 }
+/* As wide as the longest one, so the arrows stay in place. */
+.an-month {
+  min-width: 118px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+}
 .an-from {
   display: flex;
   align-items: center;
@@ -3864,6 +3871,7 @@ input[type='search'],
   .toast,
   .btn,
   .an-tool .seg,
+  .an-tool > .row,
   .an-chs,
   .an-tool .pick-one {
     display: none;
