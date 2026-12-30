@@ -420,6 +420,8 @@ export const facebook: Platform = {
     'on Facebook, open Settings & privacy, Your activity, Apps and Websites, then Requests',
   ),
   hint: 'Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post. Publish the app too: until then, only you and others with a role in it can see its posts.',
+  stuck:
+    '“URL Blocked”: the Callback URL is missing in the app under Facebook Login for Business, Settings, Valid OAuth Redirect URIs. “Invalid Scopes”, or “needs at least one supported permission”: a permission is not added yet, to the use case and to the configuration, if you use one. “App not active”: sign in as someone with a role in the app, or publish it.',
   fields: [
     { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false, app: true },
     { key: 'appSecret', label: 'App secret', secret: true, app: true },

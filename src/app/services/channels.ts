@@ -601,6 +601,7 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     appOf: p.appOf ?? null,
     about: p.about,
     hint: p.hint,
+    stuck: p.stuck ?? null,
     oauth: p.oauth,
     /** Someone else can connect it with a link (see sign-in-link.ts). */
     guest: p.oauth ? !pastesBack(inst, p) : !!p.guest,
@@ -842,6 +843,7 @@ export function howTo(inst: Instance, id: string) {
       (f) => f.label + (f.optional && !f.label.includes('(') ? ' (optional)' : ''),
     ),
     permissions: p.permissions.map(({ id, need, why }) => ({ id, need, why })),
+    instead_of_a_sign_in_it_says: p.stuck,
     ...(p.oauth &&
       pastesBack(inst, p) && {
         without_https: `${p.name} takes only https addresses, and this server has none. After signing in, the browser ends on a page that does not open: its address is then pasted in Settings › Channels.`,

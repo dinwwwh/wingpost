@@ -1999,6 +1999,7 @@ describe('what an agent client is told about its messages', () => {
     expect((await how('x')).without_https).toBeUndefined()
     const insta = await how('instagram-fb')
     expect(insta.without_https).toContain('its address is then pasted in Settings › Channels')
+    expect(insta.instead_of_a_sign_in_it_says).toContain('“URL Blocked”')
     expect(insta.fields.at(-1)).toBe('Configuration ID (if your app has one)')
     await c.ok('settings.savePublicUrl', { url: 'https://wing.example' })
     const open = await how('instagram-fb')
