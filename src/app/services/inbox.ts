@@ -661,8 +661,15 @@ export function markRead(inst: Instance, key: string, seen?: string) {
     .where(and(byThread(key), onScreen(inst, key, seen)))
     .run()
 }
-/** Marks every conversation read, up to the message that came in last (`newest`) when it was asked. */
-export function markAllRead(inst: Instance, actor: Actor, newest: string) {
+/**
+ * Marks every conversation read, or those about one post or on one channel, up to the message that
+ * came in last (`newest`) when it was asked.
+ */
+export function markAllRead(
+  inst: Instance,
+  actor: Actor,
+  { newest, post, channel }: { newest: string; post?: string; channel?: string },
+) {
   const upTo = inst.db
     .select({ n: sql`rowid` })
     .from(inbox)
@@ -670,10 +677,30 @@ export function markAllRead(inst: Instance, actor: Actor, newest: string) {
   const read = inst.db
     .update(inbox)
     .set({ read: true })
-    .where(and(eq(inbox.mine, false), eq(inbox.read, false), sql`rowid <= ${upTo}`))
-    .returning({ id: inbox.id })
+    .where(
+      and(
+        eq(inbox.mine, false),
+        eq(inbox.read, false),
+        sql`rowid <= ${upTo}`,
+        // Whole conversations, as the list shows them.
+        post
+          ? inArray(
+              inbox.threadKey,
+              inst.db.select({ key: inbox.threadKey }).from(inbox).where(eq(inbox.postId, post)),
+            )
+          : undefined,
+        channel ? eq(inbox.channelId, channel) : undefined,
+      ),
+    )
+    .returning({ about: inbox.postText })
     .all()
-  if (read.length) inst.audit.add(actor, 'inbox.read', 'Marked every conversation as read')
+  const which = [
+    'every conversation',
+    post && `about “${snip(read[0]?.about ?? '')}”`,
+    channel && `on ${channels.nameOf(inst, channel)}`,
+  ]
+  if (read.length)
+    inst.audit.add(actor, 'inbox.read', `Marked ${which.filter(Boolean).join(' ')} as read`)
   return { ok: true }
 }
 

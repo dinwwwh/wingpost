@@ -794,10 +794,15 @@ const appRouter = {
         inbox.setDone(context.inst, context.actor, input.key, input.done, input.seen),
       ),
     markAllRead: draft
-      .input(z.object({ newest: z.string() }))
-      .handler(({ input, context }) =>
-        inbox.markAllRead(context.inst, context.actor, input.newest),
-      ),
+      .input(
+        z.object({
+          newest: z.string(),
+          /** Only those about this post, or on this channel. */
+          post: z.string().optional(),
+          channel: z.string().optional(),
+        }),
+      )
+      .handler(({ input, context }) => inbox.markAllRead(context.inst, context.actor, input)),
     reply: write
       // `seen`: as for setDone, so a message that came in while you wrote is not the one answered.
       .input(

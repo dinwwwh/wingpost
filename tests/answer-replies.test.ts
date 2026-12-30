@@ -361,7 +361,7 @@ describe('the Inbox page', () => {
       await r.fulfill({ response })
     })
     await all.click()
-    await see(page.locator('.toast'), 'All marked as read')
+    await see(page.locator('.toast'), 'Marked as read')
     expect(left.map((t) => t.snippet)).toEqual(['Busy comment 5'])
     await page.reload()
     await page.getByRole('button', { name: /^Open/ }).click()
@@ -369,6 +369,31 @@ describe('the Inbox page', () => {
     expect((await c.ok<any[]>('audit.list', {}))[0].summary).toBe(
       'Marked every conversation as read',
     )
+
+    // Only the replies to one post, or on one channel.
+    const other = await c.ok('posts.save', { channels: ['x'], text: 'A calm day', action: 'now' })
+    const calm = (await waitForPost(c, other.id, 'published')).targets[0].remoteId
+    up.state.xMentions = [
+      { ...mention(9), conversation_id: calm, text: 'Calm comment' },
+      ...[8, 7, 6].map(mention),
+    ]
+    await c.ok('inbox.sync')
+    await page.goto(`${s.base}inbox?about=${p.id}`)
+    await see(page.locator('.ib-pane .bubble'), 'Busy comment 8')
+    await page.getByRole('button', { name: 'Mark these as read' }).click()
+    await see(page.locator('.toast'), 'Marked as read')
+    await gone(page.getByRole('button', { name: 'Mark these as read' }))
+    await shot(page, '08g-inbox-about')
+    expect((await unread()).map((t: any) => t.snippet)).toEqual(['Calm comment'])
+    await c.ok('inbox.markAllRead', {
+      newest: (await c.ok('inbox.threads', {})).newest,
+      channel: 'x',
+    })
+    expect(await unread()).toHaveLength(0)
+    expect((await c.ok<any[]>('audit.list', {})).slice(0, 2).map((e) => e.summary)).toEqual([
+      'Marked every conversation on X as read',
+      'Marked every conversation about “A busy day” as read',
+    ])
     await page.close()
   })
 

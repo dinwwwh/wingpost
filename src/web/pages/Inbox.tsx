@@ -67,6 +67,12 @@ export function Inbox() {
   // Those of one post show at once, from the list there was.
   const threads = (q.data?.threads ?? []).filter((x) => !about || x.postId === about)
   const focusNew = useFocusNew('.th', q.isPlaceholderData)
+  // Under Unread, and for the replies to one post or on one channel: some may have hundreds.
+  const canRead =
+    canDraft &&
+    !find &&
+    (filter === 'unread' || !!about || !!channel) &&
+    threads.filter((x) => x.unread).length > 1
   // None until they load: 0 would say there are no replies.
   const counts = q.data?.counts
   // Side by side, the newest conversation opens at once. On a phone the conversation takes the
@@ -161,9 +167,10 @@ export function Inbox() {
     )
       pane.current?.focus()
   }
-  /** Every unread conversation, also those not listed yet; one that came in since stays unread. */
+  /** Every unread conversation here, also those not listed yet; one that came in since stays unread. */
   async function readAll() {
-    if (await act(api.inbox.markAllRead({ newest: q.data!.newest! }), 'All marked as read'))
+    const those = { newest: q.data!.newest!, post: about, channel }
+    if (await act(api.inbox.markAllRead(those), 'Marked as read'))
       // The button went with the list.
       pane.current?.focus()
   }
@@ -255,10 +262,10 @@ export function Inbox() {
             </span>
           </div>
         ))}
-        {filter === 'unread' && !find && !about && canDraft && threads.length > 1 && (
+        {canRead && (
           <div className="ib-more">
             <button type="button" className="btn sm" onClick={() => void readAll()}>
-              Mark all as read
+              Mark {about || channel ? 'these' : 'all'} as read
             </button>
           </div>
         )}
