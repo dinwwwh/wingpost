@@ -9,7 +9,7 @@ import { shown } from '../../core/words'
 import { withoutMarkdown } from '../markdown'
 import { cut } from '../platforms/count'
 import { posts, postTargets } from '../schema'
-import { called, snip } from './audit'
+import { called, orFile, snip } from './audit'
 import * as channels from './channels'
 import { notify } from './push'
 import { toDo, waiting } from './to-do'
@@ -25,7 +25,7 @@ export function remind(inst: Instance, post: { id: string; text: string }, chann
   inst.audit.add(
     null,
     'post.due',
-    `“${snip(post.text)}” is due on ${name}, for you to post`,
+    `“${snip(orFile(inst, post.id, post.text))}” is due on ${name}, for you to post`,
     post.id,
   )
   void tell(inst, `Time to post on ${name}`, post, channelId)
@@ -79,7 +79,7 @@ export function tomorrow(inst: Instance, actor: Actor, id: string, channelId: st
   const post = waiting(inst).find((w) => w.id === id && w.channelId === channelId)
   if (!post) throw new UserError(OVER, 'CONFLICT')
   tellAgain(inst, { postId: id, channelId }, 24)
-  const what = `Put off posting “${snip(post.text)}” on ${post.name} until tomorrow`
+  const what = `Put off posting “${snip(orFile(inst, id, post.text))}” on ${post.name} until tomorrow`
   inst.audit.add(actor, 'post.by-hand', what, id)
   return { ok: true }
 }

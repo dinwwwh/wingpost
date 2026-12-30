@@ -25,7 +25,7 @@ import { firstLink } from '../platforms/count'
 import type { Metrics, Platform, PlatformCtx } from '../platforms/types'
 import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
-import { NO_TEXT } from './audit'
+import { orFile } from './audit'
 import { readFailed, resting } from './background'
 import * as channels from './channels'
 import * as fans from './followers'
@@ -523,7 +523,7 @@ export async function report(
   })
   const told = (r: Row) => ({
     postId: r.postId,
-    text: r.text.trim() || NO_TEXT,
+    text: orFile(inst, r.postId, r.text).trim() || '(no text)',
     labels: r.labels,
     at: r.publishedAt,
   })

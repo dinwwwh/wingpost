@@ -7,20 +7,29 @@ import { andList } from '../../core/words'
 import { withoutMarkdown } from '../markdown'
 import { cut } from '../platforms/count'
 import { ownWords, says, unquoted } from '../quotes'
-import { type posts, postTargets } from '../schema'
+import { media, postMedia, type posts, postTargets } from '../schema'
 import { namesOf } from './channels'
 import type { PostDTO } from './post-list'
 import { tz } from './settings'
 
 const on = (inst: Instance, ids: string[]) =>
   ids.length ? ` on ${andList(namesOf(inst, ids))}` : ''
-/** Named in place of the words of a post that has none. */
-export const NO_TEXT = '(no text)'
 export const snip = (t: string) => {
   const s = withoutMarkdown(unquoted(t)).replace(/\s+/g, ' ').trim()
   // Whole characters: an emoji is never cut in half.
-  return s === cut(s, 60) ? s || NO_TEXT : cut(s, 57) + '…'
+  return s === cut(s, 60) ? s || '(no text)' : cut(s, 57) + '…'
 }
+/** These words of a post, or the name of its first photo or video where it has none. */
+export const orFile = (inst: Instance, id: string, text: string) =>
+  text.trim()
+    ? text
+    : (inst.db
+        .select({ name: media.name })
+        .from(postMedia)
+        .innerJoin(media, eq(media.id, postMedia.mediaId))
+        .where(eq(postMedia.postId, id))
+        .orderBy(postMedia.position)
+        .get()?.name ?? '')
 /** What a post says, as lists name it. */
 export function wordsOf(
   inst: Instance,
@@ -35,7 +44,7 @@ export function wordsOf(
           .where(eq(postTargets.postId, p.id))
           .all()
           .map((t) => (t.asSent ? null : t.text))
-  return says(p.text, own, p.thread) || (p.story ? 'Story' : '')
+  return orFile(inst, p.id, says(p.text, own, p.thread) || (p.story ? 'Story' : ''))
 }
 /** A post by its first words, as notices and the activity log name it. */
 export const called = (...a: Parameters<typeof wordsOf>) => `“${snip(wordsOf(...a))}”`
