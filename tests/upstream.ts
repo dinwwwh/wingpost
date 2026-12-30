@@ -262,6 +262,8 @@ export function startUpstream() {
     igFbUploads: {} as Record<string, number>,
     /** Who can reply to posts on Bluesky. */
     bskyGates: [] as any[],
+    /** What the account chose in Bluesky's own settings. */
+    bskyPrefs: [] as any[],
     igFbPosts: [] as string[],
     /** The Business and Creator accounts it knows, by username: their ids. */
     igBrands: {} as Record<string, string>,
@@ -656,6 +658,7 @@ export function startUpstream() {
           avatar: 'https://files.example/avatars/bluesky.jpg',
           followersCount: state.followers,
         })
+      if (p.endsWith('app.bsky.actor.getPreferences')) return json({ preferences: state.bskyPrefs })
       if (p.endsWith('app.bsky.actor.searchActorsTypeahead'))
         return json({
           actors: state.people.map((x) => ({
@@ -743,20 +746,20 @@ export function startUpstream() {
         records.set(rkey, ref)
         return json({ uri: ref.uri, cid: ref.cid })
       }
-      // A post and who can reply to it, in one step.
+      // A post and who can reply to it or quote it, in one step.
       if (p.endsWith('com.atproto.repo.applyWrites')) {
-        const [post, gate] = body.writes
+        const [post] = body.writes
         if (records.has(post.rkey))
           return json({ error: 'InternalServerError', message: 'Internal Server Error' }, 500)
-        const [ref, by] = [post, gate].map((w: any) => ({
+        const [ref, ...gates] = body.writes.map((w: any) => ({
           uri: `at://did:plc:me/${w.collection}/${w.rkey}`,
           cid: `cid${++seq}`,
           value: w.value,
           indexedAt: new Date().toISOString(),
         }))
         records.set(post.rkey, ref)
-        state.bskyGates.push(by)
-        return json({ results: [ref, by].map(({ uri, cid }) => ({ uri, cid })) })
+        state.bskyGates.push(...gates)
+        return json({ results: [ref, ...gates].map(({ uri, cid }) => ({ uri, cid })) })
       }
       if (p.endsWith('com.atproto.repo.putRecord')) {
         if (body.collection === 'app.bsky.feed.repost') {
