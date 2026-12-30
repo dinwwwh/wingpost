@@ -1100,6 +1100,46 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       }
     })
 
+    test('the screen stays on while a file goes up, also after you come back to the page, and may go off after', async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        // The locks held now. As a phone does, it lets go of them when one leaves the page.
+        await page.addInitScript(() => {
+          const held = new Set<object>()
+          const request = async () => {
+            const lock = { release: async () => void held.delete(lock) }
+            held.add(lock)
+            return lock
+          }
+          Object.assign(window, { held })
+          Object.defineProperty(navigator, 'wakeLock', { value: { request } })
+        })
+        const held = () => page.evaluate(() => (window as any).held.size as number)
+        await login(page, 'Stays awake')
+        await page.goto(s.base + 'media')
+        await see(page.getByText(/ used$/))
+        const go = Promise.withResolvers<void>()
+        await page.route('**/api/media?*', async (r) => (await go.promise, r.continue()))
+        expect(await held()).toBe(0)
+        await page
+          .locator('.med-tool input[type=file]')
+          .setInputFiles({ name: 'long.png', mimeType: 'image/png', buffer: PNG })
+        await until(async () => (await held()) === 1)
+        await page.evaluate(() => {
+          ;(window as any).held.clear()
+          document.dispatchEvent(new Event('visibilitychange'))
+        })
+        expect(await held()).toBe(1)
+        go.resolve()
+        await see(page.locator('.mtile', { hasText: 'long.png' }))
+        await until(async () => (await held()) === 0)
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+        expect(await held()).toBe(0)
+      } finally {
+        await page.close()
+      }
+    })
+
     test('a file too large for the proxy in front of Wingpost says what to change', async () => {
       const page = await browser.newPage()
       try {

@@ -49,6 +49,10 @@ describe('a client connects their own account', () => {
     })
     await guest.goto(link)
     await see(guest.getByRole('heading', { name: 'Connect your X account' }))
+    // A chat the link is sent in shows this.
+    expect(await (await fetch(link)).text()).toContain(
+      '<meta property="og:title" content="Connect your X account"><meta property="og:description" content="North Agency asks to post for you.',
+    )
     await see(guest.getByText('North Agency asks to post for you'))
     await shot(guest, 'sign-in-for')
     await guest.getByRole('button', { name: 'Go to X' }).click()
