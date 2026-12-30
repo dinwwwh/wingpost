@@ -81,7 +81,8 @@ const MOST = 30
 
 /** What someone with such a link says of the post: that it looks good, or what to change. */
 export function remark(inst: Instance, key: string, id: string, ok: boolean, said: string) {
-  const p = behind(inst, key).list.find((x) => x.id === id)
+  const { list, name } = behind(inst, key)
+  const p = list.find((x) => x.id === id)
   const text = said.trim()
   if (!ok && !text) throw new UserError('Write what you would change first.')
   if (!p || p.status === 'published') throw new UserError('This post is out already.')
@@ -96,14 +97,56 @@ export function remark(inst: Instance, key: string, id: string, ok: boolean, sai
   inst.db.update(posts).set({ remarks }).where(eq(posts.id, p.id)).run()
   const words = [ok && 'Looks good', text && `“${snip(text)}”`].filter(Boolean).join(': ')
   auditPost(inst, null, 'post.remark', p, words)
+  const answer = { p, ok, text }
+  if (name === undefined) tell(inst, [answer])
+  else gather(inst, key, name, answer)
+  return { remarks }
+}
+
+type Answer = { p: postList.PostDTO; ok: boolean; text: string }
+const waiting = new WeakMap<
+  Instance,
+  Map<string, { all: Map<string, Answer>; timer?: ReturnType<typeof setTimeout> }>
+>()
+
+/** Someone goes through a whole plan: phones hear of it once, two minutes after the last answer. */
+function gather(inst: Instance, key: string, plan: string, answer: Answer) {
+  const plans = waiting.get(inst) ?? new Map()
+  waiting.set(inst, plans)
+  const w = plans.get(key) ?? { all: new Map() }
+  plans.set(key, w)
+  w.all.set(answer.p.id, answer)
+  clearTimeout(w.timer)
+  w.timer = setTimeout(() => {
+    plans.delete(key)
+    tell(inst, [...w.all.values()], plan)
+  }, inst.jobs.retryBaseMs * 4).unref()
+}
+
+function tell(inst: Instance, all: Answer[], plan?: string) {
+  const [{ p, ok, text }] = all
+  const good = all.filter((x) => x.ok).length
   void notify(inst, {
-    title: ok ? 'Someone says your post looks good' : 'Someone asks you to change a post',
-    body: text ? cut(text, 160) : called(inst, p),
-    url: inst.url(`?post=${p.id}`),
-    tag: `remark-${p.id}`,
+    ...(all.length === 1
+      ? {
+          title: ok ? 'Someone says your post looks good' : 'Someone asks you to change a post',
+          body: text ? cut(text, 160) : called(inst, p),
+          url: inst.url(`?post=${p.id}`),
+          tag: `remark-${p.id}`,
+        }
+      : {
+          title: `Someone looked over ${all.length} posts for ${plan}`,
+          body: [
+            good && `${good} ${good === 1 ? 'looks' : 'look'} good`,
+            good < all.length && `${all.length - good} to change`,
+          ]
+            .filter(Boolean)
+            .join(', '),
+          url: inst.url('queue'),
+          tag: `remarks-${plan}`,
+        }),
     about: 'news',
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
-  return { remarks }
 }
 
 /** What the preview needs to know of a channel. */
