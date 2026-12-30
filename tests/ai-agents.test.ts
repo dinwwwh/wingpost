@@ -611,7 +611,7 @@ describe('AI agents over MCP', () => {
     // An agent that sends the same reply twice at once, or again after a lost answer, posts it once.
     const answer = () =>
       call(writer, 'reply_to_comment', {
-        thread_key: gus.key,
+        thread_key: gus.thread_key,
         last_read: gus.messages.at(-1).id,
         text: 'Soon!',
       })
@@ -627,11 +627,13 @@ describe('AI agents over MCP', () => {
     expect(said.summary).toBe('Replied to Gus on Facebook: “Soon!”')
     // Agents read each conversation whole.
     const read = await call(writer, 'read_inbox', {})
-    const convo = read.structuredContent.items.find((t: any) => t.key === gus.key)
+    const convo = read.structuredContent.items.find((t: any) => t.thread_key === gus.thread_key)
     expect(convo.messages.map((m: any) => m.text)).toEqual(['Any docs?', 'Soon!'])
     // Newest first, as many as asked for, saying when there are more.
     const one = await call(writer, 'read_inbox', { limit: 1 })
-    expect(one.structuredContent).toEqual({ items: [expect.objectContaining({ key: gus.key })] })
+    expect(one.structuredContent).toEqual({
+      items: [expect.objectContaining({ thread_key: gus.thread_key })],
+    })
     up.state.fbComments.push({
       id: '555_1_c10',
       from: { id: '79', name: 'Hal' },
@@ -644,30 +646,30 @@ describe('AI agents over MCP', () => {
     // Older ones come after the last answer's next.
     expect(
       (await call(writer, 'read_inbox', { limit: 1, after: newest.next })).structuredContent,
-    ).toEqual({ items: [expect.objectContaining({ key: gus.key })] })
+    ).toEqual({ items: [expect.objectContaining({ thread_key: gus.thread_key })] })
     // Conversations marked done stay within reach, and one channel can be asked for.
     const finish = (last_read: string, more = {}) =>
-      call(drafter, 'mark_done', { thread_key: gus.key, last_read, ...more })
+      call(drafter, 'mark_done', { thread_key: gus.thread_key, last_read, ...more })
     expect((await finish('nope')).content[0].text).toBe(
       'last_read is not a message in this conversation. Read it again.',
     )
-    expect((await finish(convo.latest)).structuredContent).toEqual({ ok: true, done: true })
+    expect((await finish(convo.last_read)).structuredContent).toEqual({ ok: true, done: true })
     const done = await call(writer, 'read_inbox', { show: 'done' })
-    expect(done.structuredContent.items.map((t: any) => t.key)).toEqual([gus.key])
+    expect(done.structuredContent.items.map((t: any) => t.thread_key)).toEqual([gus.thread_key])
     const open = await call(writer, 'read_inbox', {})
-    expect(open.structuredContent.items.map((t: any) => t.key)).not.toContain(gus.key)
+    expect(open.structuredContent.items.map((t: any) => t.thread_key)).not.toContain(gus.thread_key)
     expect((await c.ok('audit.list', { action: 'inbox.done' }))[0]).toMatchObject({
       actor: 'Token “Drafter” (Draft)',
       summary: 'Marked the conversation with Gus on Facebook as done',
     })
-    expect((await finish(convo.latest, { done: false })).structuredContent).toEqual({
+    expect((await finish(convo.last_read, { done: false })).structuredContent).toEqual({
       ok: true,
       done: false,
     })
     const docs = await call(writer, 'read_inbox', { q: 'gus DOCS' })
-    expect(docs.structuredContent.items.map((t: any) => t.key)).toEqual([gus.key])
+    expect(docs.structuredContent.items.map((t: any) => t.thread_key)).toEqual([gus.thread_key])
     const fb = await call(writer, 'read_inbox', { channel: 'facebook' })
-    expect(fb.structuredContent.items.every((t: any) => t.channelId === 'facebook')).toBe(true)
+    expect(fb.structuredContent.items.every((t: any) => t.channel === 'facebook')).toBe(true)
     expect((await call(writer, 'read_inbox', { channel: 'twitter' })).content[0].text).toBe(
       'Unknown channel: twitter',
     )
@@ -681,6 +683,10 @@ describe('AI agents over MCP', () => {
     ])
     expect((await call(writer, 'get_analytics', { days: 14 })).content[0].text).toBe(
       'Invalid arguments. days: Use 7, 30, 90 or 365 days.',
+    )
+    const nowhere = await call(writer, 'create_draft', { text: 'Hi', channels: ['Bluesky'] })
+    expect(nowhere.content[0].text).toMatch(
+      /^There is no channel “Bluesky”\. Their ids: .*\bbluesky\b/,
     )
     // A misnamed argument is refused, not dropped: scheduled_at must not leave the post at the next slot.
     const misnamed = await call(writer, 'schedule_post', {
@@ -1014,7 +1020,7 @@ test('an agent whose app sends lists and line breaks as text, or null for what i
     overrides: '{"x": "Rye!\\\\n\\\\nToday."}',
     poll: 'null',
     first_comment: 'true',
-    thread: null,
+    thread: 'null',
     story: null,
   }
   for (const sent of [args, JSON.stringify(args)]) {
@@ -1025,6 +1031,7 @@ test('an agent whose app sends lists and line breaks as text, or null for what i
       ['x', 'Rye!\n\nToday.'],
       ['bluesky', null],
     ])
+    expect(p.thread).toEqual([])
     // Words that only look like a yes stay words.
     expect(p.firstComment).toBe('true')
     await c.ok('posts.remove', { id: made.id })
@@ -1650,19 +1657,24 @@ describe('what an agent is told', () => {
     up.state.bskyNotifications = [reply(2, 'Is it free?')]
     await c.ok('inbox.sync')
     expect(
-      (await call(w, 'reply_to_comment', { thread_key: t.key, last_read: 'nope', text: 'Hi' }))
-        .content[0].text,
+      (
+        await call(w, 'reply_to_comment', {
+          thread_key: t.thread_key,
+          last_read: 'nope',
+          text: 'Hi',
+        })
+      ).content[0].text,
     ).toBe('last_read is not a message in this conversation. Read it again.')
     up.clear()
     const r = await call(w, 'reply_to_comment', {
-      thread_key: t.key,
+      thread_key: t.thread_key,
       last_read: t.messages.at(-1).id,
       text: 'It is out Monday.',
     })
     expect(r.isError).toBeFalsy()
     const sent = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
     expect(sent.reply.parent.uri).toBe('at://did:plc:ann/app.bsky.feed.post/q1')
-    const now = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === t.key)
+    const now = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === t.thread_key)
     expect(now.unread).toBe(true)
   })
 
@@ -1986,20 +1998,20 @@ describe('an agent with replies, files and a paused queue', () => {
       // The agent was shown both comments.
       expect(t.messages.map((m: any) => m.text)).toEqual(['Also, is it free?', 'When is it out?'])
       const r = await call(w, 'reply_to_comment', {
-        thread_key: t.key,
-        last_read: t.latest,
+        thread_key: t.thread_key,
+        last_read: t.last_read,
         text: 'Monday, and yes.',
       })
       expect(r.isError).toBeFalsy()
       // Nothing came in since the agent read it: the conversation is answered and read.
-      const now = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === t.key)
+      const now = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === t.thread_key)
       expect(now.unread).toBe(false)
     })
 
     test('an agent reading the inbox a page at a time sees each conversation once, also when an older one gets a new comment meanwhile', async () => {
       // Only these three conversations are open.
-      for (const t of (await c.ok('inbox.threads', {})).threads)
-        await c.ok('inbox.setDone', { key: t.key, done: true })
+      for (const { key } of (await c.ok('inbox.threads', {})).threads)
+        await c.ok('inbox.setDone', { key, done: true })
       up.state.bskyNotifications = [reply('bob', 'b1'), reply('cy', 'c1'), reply('dee', 'd1')]
       await c.ok('inbox.sync')
       const w = await agent('read', 'Inbox reader')
@@ -2099,7 +2111,7 @@ test('your phone hears once what an AI assistant wrote for you to look over', as
     const { id } = await write('Wednesday')
     await call(m, 'schedule_post', { id })
     const [t] = (await call(m, 'read_inbox', {})).structuredContent.items
-    const reply = { thread_key: t.key, last_read: t.latest, text: 'Yes, three!' }
+    const reply = { thread_key: t.thread_key, last_read: t.last_read, text: 'Yes, three!' }
     expect((await call(m, 'draft_reply', reply)).isError).toBeFalsy()
     expect(await heard()).toMatchObject({
       title: 'Claude wrote 2 drafts and a reply',
@@ -2109,7 +2121,7 @@ test('your phone hears once what an AI assistant wrote for you to look over', as
     await call(m, 'draft_reply', { ...reply, text: 'Yes, four!' })
     expect(await heard()).toMatchObject({
       title: 'Claude wrote a reply',
-      url: `${s2.base}inbox?c=${encodeURIComponent(t.key)}`,
+      url: `${s2.base}inbox?c=${encodeURIComponent(t.thread_key)}`,
     })
   } finally {
     await s2.stop()

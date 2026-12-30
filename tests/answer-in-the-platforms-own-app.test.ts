@@ -183,7 +183,13 @@ test('on Threads, Bluesky and Mastodon too, and an AI agent sees that nothing is
     return (await agent('tools/call', args)).body.result.structuredContent.items
   }
   expect(await read('unread')).toEqual([])
-  expect(await read('all')).toMatchObject([{ mine: true, snippet: 'Thanks Dee' }])
+  expect(await read('all')).toMatchObject([
+    {
+      messages: expect.arrayContaining([
+        expect.objectContaining({ mine: true, text: 'Thanks Dee' }),
+      ]),
+    },
+  ])
 })
 
 test('answering, liking or hiding a comment its author deleted says so', async () => {

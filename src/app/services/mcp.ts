@@ -350,7 +350,12 @@ function readable(tool: Tool, args: unknown) {
   if (!all || typeof all !== 'object' || Array.isArray(all)) return all
   const takes = (k: string, v: unknown) => tool.input.shape[k]?.safeParse(v).success
   const meant = Object.entries(all)
-    .map(([k, v]) => [k, [v, read(v), [v]].find((x) => takes(k, x)) ?? read(v)] as const)
+    .map(([k, v]) => {
+      if (takes(k, v)) return [k, v] as const
+      const said = read(v)
+      const one = said !== null && !takes(k, said) && takes(k, [v])
+      return [k, one ? [v] : said] as const
+    })
     .filter(([k, v]) => v !== null || takes(k, null))
   return JSON.parse(JSON.stringify(Object.fromEntries(meant)), (_, v) =>
     typeof v === 'string' && v.includes('\\n\\n') && !v.includes('\n')

@@ -193,12 +193,12 @@ describe('answer with a photo', () => {
       (await m('tools/call', { name, arguments: args })).body.result.structuredContent
     const [t] = (await call('read_inbox', { channel: 'bluesky' })).items
     await call('reply_to_comment', {
-      thread_key: t.key,
-      last_read: t.latest,
+      thread_key: t.thread_key,
+      last_read: t.last_read,
       text: 'As asked',
       media_id: photo.id,
     })
-    expect((await c.ok('inbox.thread', { key: t.key })).messages.at(-1)).toMatchObject({
+    expect((await c.ok('inbox.thread', { key: t.thread_key })).messages.at(-1)).toMatchObject({
       text: 'As asked',
       files: [{ kind: 'photo' }],
     })

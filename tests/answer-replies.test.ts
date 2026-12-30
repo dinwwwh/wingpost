@@ -137,7 +137,7 @@ describe('the Inbox page', () => {
     const call = async (name: string, args: object) =>
       (await agent('tools/call', { name, arguments: args })).body.result
     const read = async () =>
-      (await call('read_inbox', { q: 'taken' })).structuredContent.items[0].postMedia
+      (await call('read_inbox', { q: 'taken' })).structuredContent.items[0].post_media
     expect(await read()).toEqual([{ id: png.id, alt: 'A tiny test image' }])
     const look = await call('view_media', { media_id: png.id })
     expect(look.content.some((x: any) => x.type === 'image')).toBe(true)
@@ -148,7 +148,7 @@ describe('the Inbox page', () => {
     await page.locator('.th', { hasText: 'Where was this taken?' }).click()
     await see(page.locator('.ib-pane .bubble'), 'Where was this taken?')
     expect(await about.count()).toBe(0)
-    expect(await read()).toEqual([])
+    expect(await read()).toBeUndefined()
     await page.close()
   })
 
@@ -203,10 +203,9 @@ describe('the Inbox page', () => {
       name: 'read_inbox',
       arguments: { post: asked.id },
     })
-    expect(read.body.result.structuredContent.items.map((x: any) => x.snippet).toSorted()).toEqual([
-      'Dark mode',
-      'More platforms',
-    ])
+    expect(
+      read.body.result.structuredContent.items.map((x: any) => x.messages.at(-1).text).toSorted(),
+    ).toEqual(['Dark mode', 'More platforms'])
     await page.close()
   })
 
@@ -569,12 +568,12 @@ describe('the Inbox page', () => {
       (await agent('tools/call', { name, arguments: args })).body.result
     const read = async () => (await call('read_inbox', { q: 'vegan' })).structuredContent.items[0]
     const t = await read()
-    const draft = (text: string, last_read = t.latest) =>
-      call('draft_reply', { thread_key: t.key, last_read, text })
+    const draft = (text: string, last_read = t.last_read) =>
+      call('draft_reply', { thread_key: t.thread_key, last_read, text })
     // One the channel would not take is refused while the agent can still change it.
     expect((await draft('a'.repeat(300))).content[0].text).toContain('The reply is')
     const d = (await draft('Yes, three of them!')).structuredContent
-    expect(d.suggestion).toEqual({ text: 'Yes, three of them!', by: 'Claude' })
+    expect(d.drafted_reply).toBe('Yes, three of them!')
     expect(d.review_url).toBe(`${s.base}inbox`)
     // Nothing went out.
     expect((await read()).messages).toHaveLength(1)
@@ -608,14 +607,14 @@ describe('the Inbox page', () => {
       ]),
     )
     // Answered: there is nothing left to write to, until they write again.
-    expect((await draft('Again', (await read()).latest)).content[0].text).toBe(
+    expect((await draft('Again', (await read()).last_read)).content[0].text).toBe(
       'This conversation is answered already.',
     )
     up.state.xMentions = [mention('6002', 'Which vegan one is best?'), ...up.state.xMentions]
     await c.ok('inbox.sync')
     expect((await draft('Late')).content[0].text).toContain('A new message came in')
     // One that needs no change is sent as it is.
-    await draft('The lentil pie.', (await read()).latest)
+    await draft('The lentil pie.', (await read()).last_read)
     await nextLook(page.locator('.sug'), 'The lentil pie.')
     await page.getByRole('button', { name: 'Send this reply' }).click()
     await see(page.locator('.ib-pane .bubble'), 'The lentil pie.')
@@ -627,14 +626,18 @@ describe('the Inbox page', () => {
     up.state.xMentions = [more, ...up.state.xMentions]
     await c.ok('inbox.sync')
     const soup = (await call('read_inbox', { q: 'soup' })).structuredContent.items[0]
-    await call('draft_reply', { thread_key: soup.key, last_read: soup.latest, text: 'Very!' })
+    await call('draft_reply', {
+      thread_key: soup.thread_key,
+      last_read: soup.last_read,
+      text: 'Very!',
+    })
     await page.reload()
     await page.locator('.th', { hasText: 'soup' }).click()
     await page.locator('.sug').getByRole('button', { name: 'Send and done' }).click()
     await see(page.locator('.toast'), 'Marked as done')
     await gone(page.locator('.th', { hasText: 'soup' }))
     expect(up.find((x) => JSON.stringify(x.body ?? '').includes('Very!'))).toHaveLength(1)
-    await c.ok('inbox.setDone', { key: t.key, done: true })
+    await c.ok('inbox.setDone', { key: t.thread_key, done: true })
     await page.close()
     await c.ok('posts.remove', { id: p.id })
   })
