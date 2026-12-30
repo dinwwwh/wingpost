@@ -33,7 +33,7 @@ export const PROMPTS: Prompt[] = [
     title: 'Turn this into a post',
     desc: 'A draft for all your channels, from a link or a text',
     scope: 'draft',
-    text: `Make a post for my channels in ${BRAND.name} from what I give you below. ${TELL} Look at what each channel takes (list_channels), and give one its own version where that helps. Save it as one draft (create_draft).`,
+    text: `Make a post for my channels in ${BRAND.name} from what I give you below. ${TELL} Look at what each channel takes (list_channels), and give one its own version where that helps. Save it as one draft (create_draft), and show me how it looks (show_post).`,
     arg: { name: 'source', desc: 'A link or a text', required: true, before: 'Make it from this' },
   },
   {
