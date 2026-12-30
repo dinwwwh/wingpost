@@ -102,4 +102,28 @@ describe('writing from right to left', () => {
       expect(made.facets.map((f: any) => f.features[0].uri)).toEqual([link])
     }
   })
+
+  test('an @name and a #tag copied with unseen marks around them still lead to the person and the tag', async () => {
+    const c = await signIn(s, 'full', 'Names')
+    await connectAll(c)
+    up.clear()
+    const text = 'Thanks \u2068@ana.bsky.social\u2069 \u200F#שלום\u200F'
+    const post = { channels: ['bluesky'], text, action: 'now' }
+    await waitForPost(c, (await c.ok('posts.save', post)).id, 'published')
+    const [made] = up.find((r) => r.path.endsWith('createRecord')).map((r) => r.body.record)
+    expect(made.facets.map((f: any) => f.features[0].did ?? f.features[0].tag)).toEqual([
+      'did:plc:ana.bsky.social',
+      'שלום',
+    ])
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Preview')
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page.getByRole('textbox', { name: 'Post text' }).fill(text)
+    await see(page.locator('.cm-prev .pv-link', { hasText: '@ana.bsky.social' }).first())
+    await page.close()
+    // Who one of your own names is there, pasted the same way.
+    await c.ok('mentions.save', { name: 'Ana', on: { bluesky: '\u202A@ana.bsky.social\u202C' } })
+    const { people } = (await c.ok('state')).general
+    expect(people.find((p: any) => p.name === 'Ana').on.bluesky).toBe('ana.bsky.social')
+  })
 })

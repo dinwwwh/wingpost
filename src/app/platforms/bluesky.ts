@@ -10,6 +10,7 @@ import {
   graphemes,
   LINK_RE,
   shortLink,
+  TURNS,
 } from './count'
 import { languageOf } from './language'
 import { loadCard } from './link-card'
@@ -309,7 +310,9 @@ async function deleteRecord(ctx: PlatformCtx, uri: string) {
 
 type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] }
 
-const TAG = new RegExp(`(^|\\s)[#＃](?!\\uFE0F)(${BSKY_TAG}+)`, 'gu')
+const BEFORE = new RegExp(`[\\s(${TURNS}]`)
+const NAME = new RegExp(`(^|${BEFORE.source})@([a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})`, 'g')
+const TAG = new RegExp(`(^|[\\s${TURNS}])[#＃](?!\\uFE0F)(${BSKY_TAG}+)`, 'gu')
 
 /**
  * Post text and its rich-text facets (byte offsets in UTF-8): long links shown short, as bsky.app
@@ -348,7 +351,7 @@ async function richText(
   const linked = facets.map((f) => f.index)
   for (const m of text.matchAll(BARE_LINK)) {
     const [start, end] = [byteAt(m.index), byteAt(m.index + m[0].length)]
-    if (m.index && !/[\s(]/.test(text[m.index - 1])) continue
+    if (m.index && !BEFORE.test(text[m.index - 1])) continue
     if (linked.some((l) => start < l.byteEnd && end > l.byteStart)) continue
     add(m.index, m.index + m[0].length, {
       $type: 'app.bsky.richtext.facet#link',
@@ -370,7 +373,7 @@ async function richText(
       tag: m[0].toUpperCase(),
     })
   // A mention may follow a space or an opening bracket, as on bsky.app.
-  for (const m of text.matchAll(/(^|\s|\()@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g)) {
+  for (const m of text.matchAll(NAME)) {
     try {
       const r = await xrpc(ctx, 'com.atproto.identity.resolveHandle', { query: { handle: m[2] } })
       const start = m.index + m[1].length

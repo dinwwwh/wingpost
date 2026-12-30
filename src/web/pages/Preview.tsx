@@ -17,6 +17,7 @@ import {
   LINK_RE,
   mastodonPost,
   shownLink,
+  TURNS,
   warningLength,
   X_CASHTAG,
   youtubeWords,
@@ -302,7 +303,7 @@ const TAGS: Record<string, string> = {
   // Also the wide sign of a Japanese keyboard.
   x: `(?<![\\p{L}\\p{M}\\p{N}_&])${TAG.replace('#', '[#＃]')}|${X_CASHTAG.source}`,
   linkedin: '(?:^|(?<=\\s))#[\\p{L}\\p{M}\\p{N}_]+',
-  bluesky: `(?:^|(?<=\\s))[#＃](?!\\uFE0F)(?=${BSKY_TAG}*(?![\\d\\p{P}])${BSKY_TAG})${BSKY_TAG}*(?!\\p{P})${BSKY_TAG}|${CASHTAG.source}`,
+  bluesky: `(?:^|(?<=[\\s${TURNS}]))[#＃](?!\\uFE0F)(?=${BSKY_TAG}*(?![\\d\\p{P}])${BSKY_TAG})${BSKY_TAG}*(?!\\p{P})${BSKY_TAG}|${CASHTAG.source}`,
 }
 const NAMES: Record<string, string> = { bluesky: '@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}' }
 const tokens = new Map<string, RegExp>()
@@ -312,7 +313,7 @@ const tokenFor = (id: string) => {
     const tag = TAGS[id] ?? `(?:^|(?<=\\s))${TAG}`
     const name = NAMES[id] ?? '@[\\w.]*\\w(?:@[\\w.-]+\\.[a-z]{2,})?'
     re = new RegExp(
-      `(${LINK_RE.source})|(${BARE_LINK.source})|(${tag})|((?:^|(?<=[\\s(]))${name})`,
+      `(${LINK_RE.source})|(${BARE_LINK.source})|(${tag})|((?:^|(?<=[\\s(${TURNS}]))${name})`,
       'giu',
     )
     tokens.set(id, re)
