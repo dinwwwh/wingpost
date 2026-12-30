@@ -2689,6 +2689,26 @@ button.mday-more:hover {
   margin: -4px 0;
 }
 
+/* In the week on a computer, where a day is wide enough for it and the words. */
+.ev .qr-th {
+  display: none;
+  /* The post is dragged by it, not the photo. */
+  pointer-events: none;
+}
+@media (min-width: 1360px) {
+  .ev .qr-th {
+    display: flex;
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 34px;
+    height: 34px;
+  }
+  .ev:has(.qr-th) {
+    padding-left: 45px;
+  }
+}
+
 /* An Instagram profile: three across, each cut to 3:4 as Instagram does. */
 .igrid {
   display: grid;

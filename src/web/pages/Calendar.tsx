@@ -483,6 +483,11 @@ function Dates() {
                                 </span>
                               </span>
                               <span className="ev-text">{snippet(x)}</span>
+                              {of === 1 && x.media.length > 0 && (
+                                <span className="qr-th">
+                                  <Thumb m={x.media[0]} size={14} />
+                                </span>
+                              )}
                               {/* Said, not seen: the colour shows it. */}
                               <span className="sr">
                                 {said(x)}, {p.dow} {p.num}

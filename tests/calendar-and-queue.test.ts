@@ -1152,7 +1152,7 @@ describe('the calendar and the queue', () => {
           await api.ok('posts.save', {
             channels: ['bluesky'],
             text,
-            media: text === 'Busy D' ? [{ id: photo.id }] : [],
+            media: ['Busy A', 'Busy D'].includes(text) ? [{ id: photo.id }] : [],
             action: 'draft',
             scheduledAt: at(h),
           })
@@ -1191,6 +1191,9 @@ describe('the calendar and the queue', () => {
       .getByRole('button', { name: /^\d+ more on [A-Z][a-z]{2} \d+$/ })
       .click()
     await see(page.locator('.ev', { hasText: 'Busy D' }))
+    // A day wide enough shows the photo beside the words.
+    await see(page.locator('.ev', { hasText: 'Busy A' }).locator('img.thumb'))
+    await shot(page, 'week-photos')
     // Two posts at the same time sit side by side, so neither hides the other.
     const [a, b] = await Promise.all(
       ['Busy D', 'Also with D'].map(
