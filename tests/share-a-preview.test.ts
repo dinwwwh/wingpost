@@ -118,7 +118,7 @@ describe('sharing the preview of a post', () => {
     expect(seen.posts).toMatchObject([{ at: null, out: false, channels: [{ words: 'To show' }] }])
     expect(Object.keys(seen).toSorted()).toEqual(['pictures', 'posts', 'tz'])
     expect(Object.keys(seen.posts[0]).toSorted().join(' ')).toBe(
-      'at changedAt channels draft id out post remarks',
+      'at channels draft id out post remarks version',
     )
     expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error|boring/)
     // The words of a story are a note to find it by.
@@ -425,7 +425,16 @@ describe('answering a shared preview', () => {
     await see(said, 'Looks good')
     // Changed once more, it can be looked over once more.
     await c.ok('posts.save', { ...saved, text: 'Open on Saturday!', action: 'schedule' })
-    await anyone().ok('posts.remark', { key: keyOf(link), id: p.id, ok: true, text: '' })
+    // Not by someone who still has the words of before in front of them: they get the new ones first.
+    await guest.getByLabel('What do you think?').fill('Fine by me')
+    await guest.getByRole('button', { name: 'Looks good' }).click()
+    await see(guest.getByText('This post was changed while you had it open.'))
+    await see(guest.getByText('Open on Saturday!'))
+    expect((await c.ok('posts.get', { id: p.id })).remarks).toHaveLength(2)
+    expect(await guest.getByLabel('What do you think?').inputValue()).toBe('Fine by me')
+    await guest.getByLabel('What do you think?').fill('')
+    await guest.getByRole('button', { name: 'Looks good' }).click()
+    await see(guest.getByText('Sent. You can close this page.'))
     await guest.context().close()
 
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
@@ -450,7 +459,14 @@ describe('answering a shared preview', () => {
       name: 'list_posts',
       arguments: { status: ['scheduled'] },
     })
-    expect(JSON.stringify(seen.body)).toContain('It is Saturday')
+    const [post] = JSON.parse(seen.body.result.content[0].text).items.filter(
+      (x: any) => x.id === p.id,
+    )
+    expect(post.remarks.map((r: any) => [r.looks_good, r.text, r.before_last_change])).toEqual([
+      [false, 'It is Saturday,\nnot Sunday', true],
+      [true, '', true],
+      [true, '', undefined],
+    ])
     // With Write access it gets the link, for you to send.
     const writer = await c.ok('tokens.create', { name: 'Writer', scope: 'write' })
     const got = await mcpClient(s.base, writer.token)('tools/call', {
@@ -466,7 +482,8 @@ describe('answering a shared preview', () => {
     const c = await ready()
     const { id } = await c.ok('posts.save', { channels: ['x'], text: 'Soon', action: 'draft' })
     const { link } = await c.ok('posts.share', { id, on: true })
-    const say = (text: string, ok = false) => ({ key: keyOf(link), id, ok, text })
+    const { version: seen } = await c.ok('posts.get', { id })
+    const say = (text: string, ok = false) => ({ key: keyOf(link), id, seen, ok, text })
     await Promise.all([1, 2].map(() => anyone().ok('posts.remark', say('Shorter'))))
     expect((await c.ok('posts.get', { id })).remarks).toHaveLength(1)
     expect(await anyone().err('posts.remark', say('  '))).toContain('Write what you would change')
@@ -555,7 +572,7 @@ describe('sharing what is planned for a group', () => {
 
     // A post outside the plan cannot be answered through it, and a stopped link shows nothing.
     const other = await c.ok('posts.list', { q: 'someone else' })
-    const say = { key: keyOf(link), ok: true, text: '' }
+    const say = { key: keyOf(link), seen: '', ok: true, text: '' }
     expect(await anyone().err('posts.remark', { ...say, id: other[0].id })).toContain('out already')
     await page.reload()
     expect(await box.inputValue()).toBe(link)
@@ -578,6 +595,15 @@ describe('sharing what is planned for a group', () => {
     await see(page.locator('.toast'), 'Scheduled 1 post.')
     await gone(rows.filter({ hasText: 'Bread day' }))
     await see(rows, 'Only an idea')
+    // On the schedule, or on another day, it is still the post they liked: nobody asks them again.
+    const [bread] = await c.ok('posts.list', { q: 'Bread day' })
+    await c.ok('posts.move', { id: bread.id, at: new Date(+bread.scheduledAt + 36e5) })
+    await page.getByRole('button', { name: /^Scheduled/ }).click()
+    await see(rows.filter({ hasText: 'Bread day' }), 'Looks good to them')
+    await guest.reload()
+    await see(posts.nth(0), 'Bread day')
+    await see(posts.nth(0), 'Looks good')
+    expect(await posts.nth(0).textContent()).not.toContain('before the last change')
     await page.getByRole('button', { name: 'Stop sharing' }).click()
     await gone(box)
     expect(await anyone().err('posts.shared', { key: keyOf(link) })).toContain('any more')
@@ -621,8 +647,10 @@ describe('sharing what is planned for a group', () => {
     const { link } = await c.ok('groups.share', { id: group.id, on: true })
     const phone = phoneKeys()
     await c.ok('push.subscribe', { endpoint: 'https://push.example/plan', keys: phone.keys })
-    const say = (id: string, ok: boolean, text = '') =>
-      anyone().ok('posts.remark', { key: keyOf(link), id, ok, text })
+    const say = async (id: string, ok: boolean, text = '') => {
+      const { version: seen } = await c.ok('posts.get', { id })
+      await anyone().ok('posts.remark', { key: keyOf(link), id, seen, ok, text })
+    }
     await say(ids[0], true)
     await say(ids[1], false, 'White ones')
     await say(ids[2], true)

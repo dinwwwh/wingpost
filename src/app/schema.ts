@@ -61,8 +61,8 @@ export const POST_STATUSES = [
   'deleting',
 ] as const
 export type PostStatus = (typeof POST_STATUSES)[number]
-/** `ok`: it looks good to them. Else `text` is what they would change. */
-export type Remark = { at: number; ok: boolean; text: string }
+/** `ok`: it looks good to them. Else `text` is what they would change. `of`: the version they saw. */
+export type Remark = { at: number; ok: boolean; text: string; of: string }
 const FILES_WERE = ['photo', 'photos', 'video'] as const
 export const posts = sqliteTable(
   'posts',

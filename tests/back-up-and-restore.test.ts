@@ -2136,6 +2136,10 @@ describe('backup storage that goes wrong', () => {
         passwordUpdatedAt: null,
         last: null,
       })
+      // Nor is the key kept that opens the photos sent with that password.
+      const db = serverDb(s)
+      expect(db.query("SELECT name FROM secrets WHERE name LIKE 'backup%'").all()).toEqual([])
+      db.close()
       await c.ok('backup.saveSchedule', { every: 24, keep: 1 })
       await c.ok('backup.saveStorage', where(s3, { secretAccessKey: 's3-secret-value' }))
       const plain = await c.ok('backup.now')

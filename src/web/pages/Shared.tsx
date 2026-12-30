@@ -3,8 +3,7 @@ import * as React from 'react'
 import { flushSync } from 'react-dom'
 
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
-import type { Remark } from '../../app/schema'
-import { accountName, api, errMsg, orpc, thumbOf, url, when, whenInText } from '../lib'
+import { accountName, api, errMsg, orpc, type Post, thumbOf, url, when, whenInText } from '../lib'
 import { Brand, CopyButton, Icon, Tile, toast, toastError, useMinute, Waiting } from '../ui'
 import { Preview } from './Preview'
 import { Unreachable } from './Unlock'
@@ -16,7 +15,7 @@ const showLink = (el: HTMLElement | null) => {
 }
 
 /** What people sent the link said of the post. */
-function Remarks({ all, changedAt, tz }: { all: Remark[]; changedAt: Date; tz: string }) {
+function Remarks({ all, tz }: { all: Post['remarks']; tz: string }) {
   if (!all.length) return null
   return (
     <ul className="remarks" aria-label="What they said">
@@ -30,7 +29,7 @@ function Remarks({ all, changedAt, tz }: { all: Remark[]; changedAt: Date; tz: s
           {r.text && <p>{r.text}</p>}
           <span className="muted small">
             {when(new Date(r.at), tz)}
-            {r.at < +changedAt && ', before the last change'}
+            {!r.now && ', before the last change'}
           </span>
         </li>
       ))}
@@ -43,7 +42,7 @@ export function SharePreview({
   post,
   tz,
 }: {
-  post: { id: string; sharedAt: Date | null; remarks: Remark[]; updatedAt: Date }
+  post: Pick<Post, 'id' | 'sharedAt' | 'remarks'>
   tz: string
 }) {
   return (
@@ -54,7 +53,7 @@ export function SharePreview({
         put={(on) => api.posts.share({ id: post.id, on })}
         about="Anyone with this link sees the post as last saved, without signing in, and can say what to change."
       />
-      <Remarks all={post.remarks} changedAt={post.updatedAt} tz={tz} />
+      <Remarks all={post.remarks} tz={tz} />
     </>
   )
 }
@@ -157,12 +156,12 @@ function ShareLink({
 /** Where the person who looks says what they think. Of many posts, each has only the buttons first. */
 function Answer({
   link,
-  id,
+  post: { id, version },
   many,
   onSent,
 }: {
   link: string
-  id: string
+  post: SeenPost
   many: boolean
   onSent: () => Promise<unknown>
 }) {
@@ -180,15 +179,16 @@ function Answer({
     }
     setBusy(true)
     try {
-      await api.posts.remark({ key: link, id, ok, text })
+      await api.posts.remark({ key: link, id, seen: version, ok, text })
       setText('')
       setOpen(!many)
       setSaid(many ? 'Sent.' : 'Sent. You can close this page.')
-      void onSent()
     } catch (e) {
       setSaid(errMsg(e))
     } finally {
       setBusy(false)
+      // Also when it was not taken: the post may have changed.
+      void onSent()
     }
   }
   return (
@@ -313,7 +313,7 @@ export function Shared({ link }: { link: string }) {
   const shown = gone ? undefined : s
   const many = !!shown?.plan
   // Nobody said anything about them, or not since they changed.
-  const open = (shown?.posts ?? []).filter((p) => !p.remarks.some((r) => r.at >= +p.changedAt))
+  const open = (shown?.posts ?? []).filter((p) => !p.remarks.at(-1)?.now)
   return (
     <div className="shared">
       <header className="e-lhead">
@@ -352,8 +352,8 @@ export function Shared({ link }: { link: string }) {
                 </h2>
               )}
               <Looks p={p} s={shown} />
-              <Remarks all={p.remarks} changedAt={p.changedAt} tz={shown.tz} />
-              {!p.out && <Answer link={link} id={p.id} many={many} onSent={() => q.refetch()} />}
+              <Remarks all={p.remarks} tz={shown.tz} />
+              {!p.out && <Answer link={link} post={p} many={many} onSent={() => q.refetch()} />}
             </article>
           ))}
       </main>

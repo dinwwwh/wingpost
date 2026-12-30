@@ -77,7 +77,10 @@ const FILTERS: [F, string][] = [
 ]
 
 /** What someone sent its preview said last, of the post as it is now. */
-const news = (p: Post) => p.remarks.findLast((r) => r.at >= +p.updatedAt)
+const news = (p: Post) => {
+  const last = p.remarks.at(-1)
+  return last?.now ? last : null
+}
 
 export function Queue() {
   const {
