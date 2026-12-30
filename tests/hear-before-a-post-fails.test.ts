@@ -1,7 +1,7 @@
 // What a post needs can change after it is scheduled: you hear of it before the post is due.
 import { expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
 import { connectAll, phoneKeys, serverDb, signIn, until, waitForPost } from './harness'
 
 openBrowser()
@@ -90,4 +90,27 @@ test('a post that will not go out tomorrow says so today, and your phone tells y
   expect(await why(blue)).toBe(null)
   await c.ok('posts.move', { id: blue, at: new Date(Date.now() + 1000) })
   await waitForPost(c, blue, 'published')
+})
+
+test('a server whose clock is wrong says so: posts would go out late or early', async () => {
+  const open = async (off: number, name: string) => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'read', name)
+    await page.clock.setSystemTime(Date.now() + off)
+    await page.goto(s.base + 'queue')
+    await see(page.getByRole('heading', { name: 'Queue' }))
+    return page
+  }
+  const bar = 'The server’s clock is'
+  // After a night's sleep of the computer, Docker's clock stands where it was.
+  const late = await open(8 * 3600_000, 'Late')
+  await see(late.getByText(`${bar} 8 hours behind this device’s`))
+  await shot(late, 'clock')
+  const early = await open(-12 * 60_000, 'Early')
+  await see(early.getByText(`${bar} 12 minutes ahead of this device’s`))
+  const right = await open(0, 'Right')
+  await right.waitForLoadState('networkidle')
+  expect(await right.getByText(bar).count()).toBe(0)
+  for (const p of [late, early, right]) await p.close()
+  expect(errors).toEqual([])
 })

@@ -87,6 +87,8 @@ const oldTimes = z.array(z.object({ channel: z.string(), time: z.string() })).ma
 const linkQuery = z.record(z.string(), z.string())
 
 const appRouter = {
+  /** What time it is on the server, which publishes by it. */
+  clock: read.handler(({ context: { inst } }) => ({ now: +inst.now() })),
   state: read.handler(({ context: { inst, actor } }) => {
     const c = postList.counts(inst)
     const failing = allows(actor.scope, 'full') ? backup.status(inst) : null
