@@ -80,6 +80,8 @@ export function setQueuePaused(inst: Instance, v: boolean) {
     if (!v) inst.settings.set('queueResumedAt', inst.now().getTime())
     inst.settings.set('queuePaused', v)
   })
+  // Nothing looked at them while they waited.
+  if (!v) inst.jobs.runNow('posts.ahead')
 }
 export const setupDone = (inst: Instance) => inst.settings.get('setupDone', false)
 

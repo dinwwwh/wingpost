@@ -236,6 +236,8 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
     writeAccount(inst, id, acc)
     setStatus(inst, id, 'ok', { accountId: acc.id, lastError: null, lastTestAt: inst.now() })
   })
+  // It may take more than before, or less: its scheduled posts say so at once.
+  inst.jobs.runNow('posts.ahead')
   // Only now, after the account is written: until then another test of the same account, or a
   // reply check of the old one, would still find the old account here.
   await savePicture(inst, id, acc)

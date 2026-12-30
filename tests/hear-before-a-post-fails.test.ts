@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
-import { connectAll, phoneKeys, serverDb, signIn, until, waitForPost } from './harness'
+import { connectAll, phoneKeys, serverDb, signIn, signInOn, until, waitForPost } from './harness'
 
 openBrowser()
 
@@ -10,10 +10,11 @@ openBrowser()
 async function look() {
   const db = serverDb(s)
   const next = "FROM jobs WHERE kind = 'posts.ahead' AND status = 'pending'"
-  const { id } = db.query(`SELECT id ${next}`).get() as { id: number }
+  const waiting = () => db.query(`SELECT id ${next}`).get() as { id: number } | null
+  const { id } = await until(async () => waiting())
   db.run('UPDATE jobs SET run_at = 0 WHERE id = ?', [id])
   await until(async () => {
-    const row = db.query(`SELECT id ${next}`).get() as { id: number } | null
+    const row = waiting()
     return row && row.id !== id
   })
   db.close()
@@ -98,6 +99,45 @@ test('a post that will not go out tomorrow says so today, and your phone tells y
   expect(await why(id)).toBe('Will not go out: Bluesky is turned off.')
   await c.ok('channels.remove', { id: 'bluesky' })
   expect(await why(id)).toBe(null)
+})
+
+test('a post says so as soon as you sign in to an account that takes less, and is fine once it takes more again', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  const signInWith = (plan: string) => {
+    up.state.xSubscription = plan
+    return signInOn(c, 'x')
+  }
+  await signInWith('Premium')
+  const { id } = await c.ok<{ id: string }>('posts.save', {
+    channels: ['x'],
+    text: `Our long story. ${'word '.repeat(80)}end`,
+    scheduledAt: new Date(Date.now() + 9 * 3600_000),
+    action: 'schedule',
+  })
+  const why = async () => (await c.ok('posts.get', { id })).failReason
+  await signInWith('None')
+  await until(async () => (await why())?.startsWith('Will not go out: The X version is '))
+  await signInWith('Premium')
+  await until(async () => (await why()) === null)
+  await c.ok('posts.remove', { id })
+})
+
+test('posts that waited in a paused queue say at once, when you resume it, that they will not go out', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await c.ok('settings.setQueuePaused', { paused: true })
+  const { id } = await c.ok<{ id: string }>('posts.save', {
+    channels: ['x'],
+    text: 'Bread at nine',
+    scheduledAt: new Date(Date.now() + 9 * 3600_000),
+    action: 'schedule',
+  })
+  const why = async () => (await c.ok('posts.get', { id })).failReason
+  await c.ok('channels.setEnabled', { id: 'x', enabled: false })
+  expect(await why()).toBe(null)
+  await c.ok('settings.setQueuePaused', { paused: false })
+  await until(async () => (await why()) === 'Will not go out: X is turned off.')
+  await c.ok('channels.setEnabled', { id: 'x', enabled: true })
+  await c.ok('posts.remove', { id })
 })
 
 test('when your X credits run out, the posts of the next day say so, and your phone tells you once', async () => {
