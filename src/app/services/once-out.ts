@@ -64,7 +64,7 @@ export async function lookWhetherItStays(inst: Instance, { postId, channelId }: 
   inst.db.update(postTargets).set({ error }).where(here).run()
   inst.audit.add(null, 'post.taken-back', `${line} Post: ${called(inst, now.posts)}`, postId)
   await notify(inst, {
-    title: 'A post does not show',
+    title: 'A post is out, but not as it should be',
     body: `${called(inst, now.posts)}: ${line}`,
     url: inst.url(`?post=${postId}`),
     tag: `note-${postId}`,

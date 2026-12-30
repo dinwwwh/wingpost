@@ -295,6 +295,10 @@ export function startUpstream() {
     ytMade: 0,
     ytUploads: [] as { about: any; size: number; got: number; id?: string }[],
     ytStatus: { uploadStatus: 'processed' } as Record<string, string>,
+    /** What Instagram finds in a video that belongs to someone else. */
+    igCopyright: undefined as object | undefined,
+    /** The countries a claim on its music leaves a video, or takes. */
+    ytCountries: undefined as { allowed?: string[]; blocked?: string[] } | undefined,
     ytLong: 'allowed', // or 'eligible': no confirmed phone number
     ytWorking: 0, // looks at a new video until YouTube has worked on it
     ytThreads: [] as any[], // comments, newest first
@@ -2030,7 +2034,10 @@ export function startUpstream() {
           })
         }
         if (one && state.igPosts.some((x) => x.id === one[1]))
-          return json({ permalink: `https://www.instagram.com/p/${one[1]}/` })
+          return json({
+            permalink: `https://www.instagram.com/p/${one[1]}/`,
+            copyright_check_information: state.igCopyright,
+          })
       }
 
       // YouTube
@@ -2175,6 +2182,7 @@ export function startUpstream() {
                 id: x.id,
                 snippet: { categoryId: '22', tags: ['kept'], ...x.snippet },
                 status: { ...x.status, ...state.ytStatus },
+                contentDetails: { duration: 'PT12S', regionRestriction: state.ytCountries },
                 processingDetails: { processingStatus: working ? 'processing' : 'succeeded' },
                 statistics: { viewCount: '1200', likeCount: '30', commentCount: '2' },
               })),

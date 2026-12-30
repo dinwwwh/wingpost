@@ -300,6 +300,23 @@ describe('YouTube', () => {
       new Set([expect.stringMatching(/For everyone.*YouTube: The video is private there/)]),
     )
     up.state.ytStatus = { uploadStatus: 'processed' }
+
+    // Music that belongs to someone else can close it to some countries, or to all.
+    for (const [countries, says] of [
+      [{ blocked: ['DE', 'JP'] }, 'is blocked in Germany and Japan, most likely over music'],
+      [{ allowed: ['VN'] }, 'can only be watched in Vietnam'],
+      [{ blocked: ['AT', 'BE', 'CH', 'DE', 'FR', 'IT'] }, 'is blocked in 6 countries'],
+      [{ allowed: [] }, 'is blocked in every country'],
+    ] as const) {
+      up.state.ytCountries = countries as any
+      const { id } = await publish({ media, text: 'With a song' })
+      look()
+      await until(async () => looks().every((x) => x.status === 'done'))
+      expect((await c.ok('posts.get', { id })).targets[0].error).toStartWith(
+        `YouTube: The video ${says}`,
+      )
+    }
+    up.state.ytCountries = undefined
     await c.ok('push.removeHook')
   })
 

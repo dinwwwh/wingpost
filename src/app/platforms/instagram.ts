@@ -1,4 +1,5 @@
 import { errMsg } from '../../core/errors'
+import { andList } from '../../core/words'
 import { cut, tagCount, withMention } from './count'
 import {
   asTester,
@@ -22,6 +23,7 @@ import {
 import {
   answersTo,
   ApiError,
+  countries,
   jsonOrThrow,
   type Media,
   type MediaFile,
@@ -693,6 +695,30 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
       ),
 
     hide: (ctx, { id }, on) => api(ctx, id, { hide: String(on) }, 'POST', 'Instagram hide'),
+
+    // Instagram takes a video with a song in it, then looks whose it is. Each owner says where nobody
+    // may watch or hear it.
+    async takenBack(ctx, id) {
+      const r = await api(ctx, id, { fields: 'copyright_check_information' })
+      const { status, copyright_matches } = r.copyright_check_information ?? {}
+      if (status?.status === 'in_progress') return undefined
+      const found: any[] = copyright_matches ?? []
+      const where = (what: 'BLOCK' | 'MUTE') => [
+        ...new Set<string>(
+          found
+            .flatMap((x) => x.owner_copyright_policy?.actions ?? [])
+            .flatMap((a) => (a.action === what ? (a.geos ?? []) : [])),
+        ),
+      ]
+      const [blocked, muted] = [where('BLOCK'), where('MUTE')]
+      if (!blocked.length && !muted.length) return null
+      const does = [
+        ...(blocked.length ? [`is blocked in ${countries(blocked)}`] : []),
+        ...(muted.length ? [`has no sound in ${countries(muted)}`] : []),
+      ]
+      const works = found.map((x) => `“${x.content_title}”${x.author ? ` by ${x.author}` : ''}`)
+      return `The video ${does.join(' and ')}, over ${andList(new Set(works))}. The Instagram app says more.`
+    },
 
     followers: async (ctx) =>
       (await api(ctx, tokenOf(ctx).userId, { fields: 'followers_count' })).followers_count,

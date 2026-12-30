@@ -11,7 +11,9 @@ import {
   connectZernio,
   FILM,
   mcpClient,
+  serverDb,
   signIn,
+  until,
   uploadMp4,
   uploadPng,
   waitForPost,
@@ -260,4 +262,37 @@ describe('a reel that stays off the grid', () => {
       instagram_reels_tab_only: true,
     })
   })
+})
+test('with a song Instagram blocks or mutes somewhere, it says where, and over what', async () => {
+  const c = await ready()
+  const clip = await uploadMp4(c)
+  const post = { channels: ['instagram'], text: 'Dancing', media: [{ id: clip.id }] }
+  const db = serverDb(s)
+  const looks = () =>
+    db.query("SELECT * FROM jobs WHERE kind = 'post.stays' AND status = 'pending'").all().length
+  const look = async (found?: object) => {
+    const { id } = await send(post)
+    up.state.igCopyright = found
+    db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.stays'")
+    await until(async () => !looks())
+    up.state.igCopyright = undefined
+    return (await c.ok('posts.get', { id })).targets[0].error
+  }
+  const owner = (...actions: object[]) => ({
+    content_title: 'In My Feelings',
+    author: 'Drake',
+    owner_copyright_policy: { name: 'UMG', actions },
+  })
+  const status = { status: 'complete', matches_found: true }
+  expect(await look()).toBeNull()
+  expect(await look({ status: { ...status, matches_found: false } })).toBeNull()
+  // Its owner only counts who watches.
+  const track = { action: 'TRACK', territories: '1', geos: ['Italy'] }
+  expect(await look({ status, copyright_matches: [owner(track)] })).toBeNull()
+  const block = { action: 'BLOCK', territories: '2', geos: ['Canada', 'India'] }
+  const mute = { action: 'MUTE', territories: '6', geos: ['A', 'B', 'C', 'D', 'E', 'F'] }
+  expect(await look({ status, copyright_matches: [owner(track, block, mute)] })).toBe(
+    'Instagram: The video is blocked in Canada and India and has no sound in 6 countries, over “In My Feelings” by Drake. The Instagram app says more.',
+  )
+  db.close()
 })
