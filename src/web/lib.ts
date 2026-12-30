@@ -37,8 +37,7 @@ export const inIosBrowser = () =>
  * Opened by an AI app to show a post in the chat: where Wingpost is, as the page then has an
  * address of that app's.
  */
-export const inChat = document.querySelector<HTMLMetaElement>('meta[name=home]')?.content
-const home = inChat ?? document.baseURI
+const home = document.querySelector<HTMLMetaElement>('meta[name=home]')?.content ?? document.baseURI
 /** The app's base path, from the <base href> the server injects ("/" or "/wp/"). */
 export const BASE = new URL(home).pathname
 /** Opens New post with the words after it. After a "#", so they are never sent to the server or logged. */

@@ -20,7 +20,6 @@ import {
   BASE,
   codeFrom,
   errMsg,
-  inChat,
   orpc,
   pollPosts,
   pushAgain,
@@ -35,7 +34,6 @@ import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
 import { Connect } from './pages/Connect'
 import { Inbox } from './pages/Inbox'
-import { InChat } from './pages/InChat'
 import { Media } from './pages/Media'
 import { Queue } from './pages/Queue'
 import { Settings } from './pages/Settings'
@@ -340,7 +338,7 @@ for (const kind of ['dragover', 'drop'] as const)
 
 // ---- PWA: service worker scoped to the base path ----
 // Where the browser allows one: https, or this computer (localhost, *.localhost, 127.x, [::1]).
-if (!inChat && 'serviceWorker' in navigator && isSecureContext) {
+if ('serviceWorker' in navigator && isSecureContext) {
   navigator.serviceWorker?.register(BASE + 'sw.js', { scope: BASE }).catch(() => {})
   // A tapped notification, in a window its worker cannot move (after a hard reload).
   navigator.serviceWorker.addEventListener('message', (e) => {
@@ -397,13 +395,11 @@ class Broken extends React.Component<
 try {
   if (localStorage.getItem(SHOW)) void queryClient.prefetchQuery(orpc.state.queryOptions())
 } catch {}
-if (!inChat) await dropOldSteps()
+await dropOldSteps()
 createRoot(document.getElementById('root')!).render(
   <Broken>
     <QueryClientProvider client={queryClient}>
-      {inChat ? (
-        <InChat />
-      ) : pathNow().startsWith('p/') ? (
+      {pathNow().startsWith('p/') ? (
         <Shared link={pathNow().slice(2)} />
       ) : pathNow().startsWith('c/g-') ? (
         <SignInForAll link={pathNow().slice(2)} />

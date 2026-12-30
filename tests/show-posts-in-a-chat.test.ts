@@ -2,14 +2,24 @@
 import { describe, expect, test } from 'bun:test'
 
 import { browser, errors, openBrowser, s, see, shot, track } from './browser'
-import { type Client, connectAll, mcpClient, photo, signIn, until, upload } from './harness'
+import {
+  type Client,
+  connectAll,
+  mcpClient,
+  photo,
+  sendStill,
+  signIn,
+  until,
+  upload,
+  uploadMp4,
+} from './harness'
 
 openBrowser()
 
 const asText = (v: unknown) => JSON.stringify(v).replaceAll('<', '\\u003c')
 /**
  * A chat, as such an app makes it: the page sits in a closed frame, may load only from where it
- * said, and is told what the tool answered once it has said hello.
+ * said (Claude: from nowhere), and is told what the tool answered once it has said hello.
  */
 const chat = (html: string, domains: string[], answer: object, again: object = {}) => {
   const from = domains.join(' ')
@@ -26,18 +36,22 @@ const frame = document.querySelector('iframe')
 const send = (m) => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...m }, '*')
 window.opened = []
 window.asked = []
+window.told = []
 addEventListener('message', ({ data }) => {
   if (data.method === 'ui/initialize')
-    send({ id: data.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'chat', version: '1' }, hostCapabilities: { openLinks: {} }, hostContext: { theme: 'light' } } })
+    send({ id: data.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'chat', version: '1' }, hostCapabilities: { openLinks: {}, updateModelContext: { text: {} } }, hostContext: { theme: 'light' } } })
   if (data.method === 'ui/notifications/initialized') {
     send({ method: 'ui/notifications/tool-input', params: { arguments: {} } })
     send({ method: 'ui/notifications/tool-result', params: ${asText(answer)} })
   }
   if (data.method === 'ui/notifications/size-changed') frame.style.height = data.params.height + 'px'
-  if (data.method === 'tools/call') {
+  if (data.method === 'tools/call' && data.params.name === 'view_media')
+    call(data.params).then((result) => send({ id: data.id, result }))
+  else if (data.method === 'tools/call') {
     asked.push(data.params)
     window.answer = () => send({ id: data.id, result: ${asText(again)} })
   }
+  if (data.method === 'ui/update-model-context') { told.push(data.params.content[0].text); send({ id: data.id, result: {} }) }
   if (data.method === 'ui/open-link') { opened.push(data.params.url); send({ id: data.id, result: {} }) }
 })
 frame.srcdoc = ${asText(inFrame)}
@@ -56,7 +70,7 @@ const ready = async () => {
 const shown = async (...ids: string[]) =>
   (await ask('tools/call', { name: 'show_posts', arguments: { ids } })).body.result
 /** The chat with the page in it, in a window of its own. */
-const openChat = async (answer: object, again?: object) => {
+const openChat = async (answer: object, again?: object, closed = false) => {
   const { tools } = (await ask('tools/list')).body.result
   const uri = tools.find((t: any) => t.name === 'show_posts')._meta.ui.resourceUri
   const [view] = (await ask('resources/read', { uri })).body.result.contents
@@ -64,14 +78,22 @@ const openChat = async (answer: object, again?: object) => {
   const host = Bun.serve({
     port: 0,
     fetch: () =>
-      new Response(chat(view.text, view._meta.ui.csp.resourceDomains, answer, again), {
-        headers: { 'content-type': 'text/html; charset=utf-8' },
-      }),
+      new Response(
+        chat(view.text, closed ? [] : view._meta.ui.csp.resourceDomains, answer, again),
+        {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        },
+      ),
   })
   const page = track(await browser.newPage({ viewport: { width: 820, height: 900 } }))
   page.on('close', () => void host.stop(true))
+  const calls: string[] = []
+  await page.exposeFunction('call', async (params: any) => {
+    calls.push(params.arguments.media_id)
+    return (await ask('tools/call', params)).body.result
+  })
   await page.goto(host.url.href)
-  return { page, frame: page.frameLocator('iframe') }
+  return { page, frame: page.frameLocator('iframe'), calls }
 }
 
 describe('a post in the chat of an AI app', () => {
@@ -119,6 +141,38 @@ describe('a post in the chat of an AI app', () => {
     await page.close()
   })
 
+  test('its photos and videos come through the AI app where that lets nothing load from here', async () => {
+    await ready()
+    const pic = await upload(c, photo(400, 300), 'hats.jpg', 'Two hats')
+    const film = await uploadMp4(c)
+    await sendStill(c, film.id, photo(90, 160), 0)
+    const add = async (text: string, id: string) =>
+      (
+        await c.ok('posts.save', {
+          channels: ['x', 'bluesky'],
+          text,
+          media: [{ id }],
+          action: 'draft',
+        })
+      ).id as string
+    const ids = [await add('Hats', pic.id), await add('Hats in a film', film.id)]
+    const { page, frame, calls } = await openChat(await shown(...ids), {}, true)
+    const seen = frame.getByAltText('Two hats')
+    const there = () => seen.evaluate((el: HTMLImageElement) => el.naturalWidth > 0)
+    await until(there)
+    await shot(page, 'in-a-closed-chat')
+    // Asked for once, not again on the next channel.
+    await frame.getByRole('button', { name: /Bluesky/ }).click()
+    await until(there)
+    expect(calls).toEqual([pic.id])
+    await frame.getByRole('button', { name: 'Next post' }).click()
+    await until(() =>
+      frame.locator('video').evaluate((el: HTMLVideoElement) => el.poster.startsWith('data:')),
+    )
+    expect(calls).toEqual([pic.id, film.id])
+    await page.close()
+  })
+
   test('a week of posts is gone through one by one', async () => {
     await ready()
     const day = (n: number) => new Date(Date.now() + n * 864e5)
@@ -147,6 +201,10 @@ describe('a post in the chat of an AI app', () => {
     // Still on the channel looked at.
     await see(frame.getByRole('button', { name: /Bluesky/, pressed: true }))
     expect(await next.isDisabled()).toBe(true)
+    // The assistant knows which one "make this shorter" is about.
+    expect((await page.evaluate<string[]>('told')).at(-1)).toBe(
+      `The person now looks at the post ${ids[2]}, on Bluesky.`,
+    )
     await frame.getByRole('button', { name: 'Open in Wingpost' }).click()
     await until(() => page.evaluate('opened.length'))
     expect(await page.evaluate('opened')).toEqual([`${s.base}?post=${ids[2]}`])
@@ -155,19 +213,30 @@ describe('a post in the chat of an AI app', () => {
 
   test('an old chat opened again shows the post as it is now', async () => {
     await ready()
-    const { id } = await c.ok('posts.save', { channels: ['x'], text: 'As now', action: 'draft' })
+    const pic = await upload(c, photo(300, 300), 'cap.jpg', 'A cap')
+    const { id } = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'As now',
+      media: [{ id: pic.id }],
+      action: 'draft',
+    })
     const now = await shown(id)
     const old = structuredClone(now)
     old._meta['wingpost/post'].made -= 2 * 864e5
     const [was] = old._meta['wingpost/post'].posts[0].channels
+    const [file] = old._meta['wingpost/post'].posts[0].post.media
+    file.path = file.path.replace(/exp=\d+/, 'exp=1')
     was.words = 'As it was'
     // One channel was taken off since.
     old._meta['wingpost/post'].posts[0].channels.push({ ...was, id: 'bluesky', name: 'Gone' })
-    const { page, frame } = await openChat(old, now)
+    const { page, frame } = await openChat(old, now, true)
     await see(frame.getByText('As it was'))
     await frame.getByRole('button', { name: 'Preview on' }).last().click()
     await page.evaluate('answer()')
     await see(frame.getByText('As now'))
+    // Its photo too, whose first link has ended.
+    const cap = frame.getByAltText('A cap')
+    await until(() => cap.evaluate((el: HTMLImageElement) => el.src.startsWith('data:')))
     expect(await page.evaluate('asked')).toEqual([{ name: 'show_posts', arguments: { ids: [id] } }])
     await page.close()
   })
@@ -196,7 +265,8 @@ describe('a post in the chat of an AI app', () => {
     const { page, frame } = await openChat(await shown(id))
     await see(frame.getByText('“Nowhere” has no channel yet, so there is nothing to show.'))
     await page.close()
-    // Playwright's own script stumbles over the closed frame.
-    expect(errors.filter((e) => !e.includes("'serviceWorker' property"))).toEqual([])
+    // Playwright's own script stumbles over the closed frame, and that chat blocks our photos.
+    const expected = /'serviceWorker' property|Loading (the image|media) .* violates/
+    expect(errors.filter((e) => !expected.test(e))).toEqual([])
   })
 })

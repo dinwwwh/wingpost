@@ -10,6 +10,8 @@ import { $ } from 'bun'
 import { BRAND } from '../src/brand'
 import {
   buildWeb,
+  CHAT_PAGE,
+  chatPage,
   fontFiles,
   laterFiles,
   licences,
@@ -30,6 +32,7 @@ await buildWeb(webOut)
 for (const [path, file] of [...fontFiles(), ...laterFiles()])
   await Bun.write(join(webOut, path), file)
 await Bun.write(join(webOut, 'licences.txt'), licences())
+await Bun.write(join(webOut, CHAT_PAGE), await chatPage())
 const htmlPath = join(webOut, 'index.html')
 writeFileSync(htmlPath, withPwaHead(await Bun.file(htmlPath).text()))
 const version = `${BRAND.version}-${Date.now().toString(36)}`
