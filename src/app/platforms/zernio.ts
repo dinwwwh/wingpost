@@ -989,7 +989,7 @@ export const ZERNIO_PLATFORMS: Platform[] = [
   through('twitter', {
     media: { maxVideoBytes: 512_000_000, mixed: false, gifAlone: true },
   }),
-  through('facebook', { media: { maxImageBytes: 4_000_000 } }),
+  through('facebook', { media: { maxImages: 10, maxImageBytes: 4_000_000 } }),
   through('instagram', {
     noRemove: 'Instagram does not let Zernio delete posts. Delete it in the Instagram app.',
     // Instagram takes only JPEG photos: others go as JPEG copies.

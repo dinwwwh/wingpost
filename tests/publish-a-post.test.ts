@@ -190,7 +190,7 @@ describe('publishing a post', () => {
     expect(media.preview_media_id).toBeUndefined()
   })
 
-  test('up to 20 photos go out in one X post, and 10 in one Bluesky post, in order', async () => {
+  test('up to 20 photos go out in one X or Facebook post, and 10 in one Bluesky post, in order', async () => {
     const media = []
     for (let i = 1; i <= 20; i++)
       media.push({ id: (await uploadPng(c, `b${i}.png`, `Photo ${i}`)).id })
@@ -200,7 +200,7 @@ describe('publishing a post', () => {
     )
     up.clear()
     for (const p of [
-      await c.ok('posts.save', { ...post, channels: ['x'] }),
+      await c.ok('posts.save', { ...post, channels: ['x', 'facebook'] }),
       await c.ok('posts.save', { ...post, channels: ['bluesky'], media: media.slice(0, 10) }),
     ])
       await waitForPost(c, p.id, 'published')
@@ -208,6 +208,13 @@ describe('publishing a post', () => {
     expect(tweet.media.media_ids.map((id: string) => up.state.xMedia[id].alt)).toEqual(
       Array.from({ length: 20 }, (_, i) => `Photo ${i + 1}`),
     )
+    const feed = up.find((x) => x.path.endsWith('/555/feed') && x.method === 'POST')[0].body
+    expect(
+      Array.from(
+        { length: 20 },
+        (_, i) => up.state.fbPhotos[JSON.parse(feed[`attached_media[${i}]`]).media_fbid],
+      ),
+    ).toEqual(Array.from({ length: 20 }, (_, i) => `Photo ${i + 1}`))
     const { embed } = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
     expect(embed.$type).toBe('app.bsky.embed.gallery')
     expect(embed.items.map((i: any) => i.alt)).toEqual(
