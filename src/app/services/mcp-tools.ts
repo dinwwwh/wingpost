@@ -48,6 +48,8 @@ export type Tool = {
   input: z.ZodObject<any>
   /** The person sees what it answers in the chat (see in-chat.ts). */
   view?: true
+  /** Its inputs that ChatGPT fills with a file from the chat. */
+  files?: string[]
   /** `stopped` says why the call may no longer finish (the server turned off, the tool blocked). */
   run: (inst: Instance, args: any, actor: Actor, stopped: () => string | undefined) => unknown
 }
@@ -1124,11 +1126,21 @@ const ALL: Tool[] = [
   },
   {
     id: 'upload_media',
-    desc: 'Add an image or video to the library. By a public link to it, as base64, or, for a file you have yourself, with neither: you get a link to send it to',
+    desc: 'Add an image or video to the library. One attached in the chat (file), by a public link to it, or as base64. If you can do none of these, leave them out: you get a link to send it to, and a page where the person can add it',
     scope: 'draft',
+    files: ['file'],
     hints: { openWorld: true },
     input: z.strictObject({
       name: z.string().describe('File name, like photo.jpg'),
+      file: z
+        .strictObject({
+          download_url: z.string().url(),
+          file_id: z.string(),
+          mime_type: z.string().optional(),
+          file_name: z.string().optional(),
+        })
+        .optional()
+        .describe('A file attached in the chat, where your app can pass one on'),
       data_base64: z
         .string()
         .optional()
@@ -1155,7 +1167,8 @@ const ALL: Tool[] = [
         ),
     }),
     run: async (inst, a, actor, stopped) => {
-      if (a.data_base64 && a.url) throw new UserError('Send either data_base64 or url')
+      const link = a.file?.download_url ?? a.url
+      if (a.data_base64 && link) throw new UserError('Send either data_base64 or url')
       // Wrong ones are said before the video is added.
       if (a.subtitles) asSrt(a.subtitles.text)
       // Agents often send a data URL: its "data:image/png;base64," start is not the file.
@@ -1173,11 +1186,13 @@ const ALL: Tool[] = [
         return { id: m.id, name: m.name, kind: m.kind, size: m.size }
       }
       if (b64 !== undefined) return add(new Response(Buffer.from(b64, 'base64')))
-      if (a.url) return add(await openLink(inst, a.url))
-      const link = media.linkFor(inst, add)
+      if (link) return add(await openLink(inst, link))
+      const to = media.linkFor(inst, add)
       return {
-        send_to: link,
-        how: `Send the file itself there within an hour: curl -T <file> "${link}". The answer has its id`,
+        send_to: to,
+        how: `Send the file itself there within an hour: curl -T <file> "${to}". The answer has its id`,
+        page: media.pageFor(inst, actor, stopped),
+        or: 'If you cannot send it, give the person the link in page: they add their files there within an hour, without signing in. Once they say so, list_media has them, newest first',
       }
     },
   },

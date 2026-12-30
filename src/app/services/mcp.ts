@@ -97,6 +97,7 @@ function listed(t: Tool, skip: string[], explains: Tool | undefined, app: string
       ),
     },
     ...(t.view && { _meta: inChat.shownBy(app) }),
+    ...(t.files && { _meta: { 'openai/fileParams': t.files } }),
     annotations:
       t.scope === 'read'
         ? { readOnlyHint: true, openWorldHint: false }

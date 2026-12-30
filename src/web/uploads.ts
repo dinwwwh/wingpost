@@ -29,6 +29,11 @@ import {
   soundAsVideo,
 } from './video'
 
+/** On the page behind a link to add files (AddFiles.tsx), that link stands in for a sign-in. */
+const PASS = /\/u\/([\w-]+)$/.exec(location.pathname)?.[1]
+const toMedia = (path: string, q: Record<string, string>) =>
+  url(`api/media${path}?${new URLSearchParams({ ...q, ...(PASS && { pass: PASS }) })}`)
+
 /** A photo, or what a video shows now, as a JPEG at most `most` px long. */
 export function jpegOf(from: CanvasImageSource, w: number, h: number, most = Infinity) {
   const small = Math.min(1, most / Math.max(w, h))
@@ -146,7 +151,7 @@ export const frameOf = (v: HTMLVideoElement) => jpegOf(v, v.videoWidth, v.videoH
 
 /** Saves the cover of a video: what it shows `at` a moment, or a photo. */
 export async function sendCover(id: string, picture: Blob, at?: number) {
-  const r = await fetch(url(`api/media/${id}/still${at === undefined ? '' : `?at=${at}`}`), {
+  const r = await fetch(toMedia(`/${id}/still`, at === undefined ? {} : { at: `${at}` }), {
     method: 'POST',
     body: picture,
   })
@@ -197,20 +202,20 @@ export async function sendWhole(
   sent: (part: number) => void,
   more?: { of?: string; alt?: string; start?: string },
 ): Promise<Uploaded> {
-  const to = `api/media?${new URLSearchParams({ name: f.name, ...more })}`
-  if (f.size <= PIECE) return send(url(to), f, signal, sent)
+  const q = { name: f.name, ...more }
+  if (f.size <= PIECE) return send(toMedia('', q), f, signal, sent)
   const whole = await sendPieces(f, signal, sent)
-  return surely(url(`${to}&whole=${whole}`), new Blob(), signal, () => {})
+  return surely(toMedia('', { ...q, whole }), new Blob(), signal, () => {})
 }
 
 /** Sends a file in pieces, and returns the id the server has it under for an hour. */
 export async function sendPieces(f: File, signal: AbortSignal, sent: (part: number) => void) {
   const whole = newKey()
-  const to = `api/media?${new URLSearchParams({ name: f.name, whole, size: `${f.size}` })}`
+  const q = { name: f.name, whole, size: `${f.size}` }
   for (let from = 0; from < f.size; from += PIECE) {
     const piece = f.slice(from, from + PIECE)
     const up = (p: number) => sent((from + p * piece.size) / f.size)
-    await surely(url(`${to}&from=${from}`), piece, signal, up)
+    await surely(toMedia('', { ...q, from: `${from}` }), piece, signal, up)
   }
   return whole
 }

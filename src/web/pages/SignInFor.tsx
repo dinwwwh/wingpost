@@ -95,7 +95,13 @@ export function SignInForAll({ link }: { link: string }) {
   )
 }
 
-const Page = ({ title, children }: { title: React.ReactNode; children: React.ReactNode }) => (
+export const Page = ({
+  title,
+  children,
+}: {
+  title: React.ReactNode
+  children: React.ReactNode
+}) => (
   <div className="e-login">
     <header className="e-lhead">
       <Brand />
@@ -107,11 +113,9 @@ const Page = ({ title, children }: { title: React.ReactNode; children: React.Rea
   </div>
 )
 
-const Gone = () => (
+export const Gone = ({ from = 'the person who sent it' }) => (
   <Page title="Nothing to see here">
-    <p className="muted e-lead">
-      This link does not work any more. Ask the person who sent it for a new one.
-    </p>
+    <p className="muted e-lead">{`This link does not work any more. Ask ${from} for a new one.`}</p>
   </Page>
 )
 

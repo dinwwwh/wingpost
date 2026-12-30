@@ -434,6 +434,24 @@ export function linkFor(inst: Instance, add: Add) {
   setTimeout(() => all.delete(key), 3600_000).unref()
   return inst.url(`api/upload/${key}`)
 }
+type Pass = { actor: Actor; stopped: () => string | undefined; added: Set<string> }
+const passes = new WeakMap<Instance, Map<string, Pass>>()
+/** A page on which the person adds files themselves, for an hour: many chats cannot pass one on. */
+export function pageFor(inst: Instance, actor: Actor, stopped: Pass['stopped']) {
+  const all = passes.get(inst) ?? new Map<string, Pass>()
+  passes.set(inst, all)
+  const key = newToken()
+  all.set(key, { actor, stopped, added: new Set() })
+  setTimeout(() => all.delete(key), 3600_000).unref()
+  return inst.url(`u/${key}`)
+}
+export const PASS_OVER = 'This link does not work any more. Ask your assistant for a new one.'
+/** Who asked for the files and which came, while such a page works. */
+export function passOf(inst: Instance, key: string | null) {
+  const pass = passes.get(inst)?.get(key ?? '')
+  return pass?.stopped() ? undefined : pass
+}
+
 /** Adds the file sent to such an address. One that is refused can be sent again. */
 export async function sentTo(inst: Instance, key: string, file: Response) {
   const all = links.get(inst)

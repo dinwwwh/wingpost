@@ -88,10 +88,14 @@ const routes: HttpRoute[] = [
 
   async ({ inst, path, req, actor }) => {
     if (path !== 'api/media' || req.method !== 'POST') return
-    if (!actor || !allows(actor.scope, 'draft'))
-      return deny(actor ? 403 : 401, 'Uploading needs draft access')
-    // One file per request, as the body: it streams to disk (a form would be held in memory).
     const q = new URL(req.url).searchParams
+    // The link of a page to add files stands in for a sign-in (see upload_media).
+    const pass = media.passOf(inst, q.get('pass'))
+    if (q.has('pass') && !pass) return deny(400, media.PASS_OVER)
+    const who = pass?.actor ?? actor
+    if (!who || !allows(who.scope, 'draft'))
+      return deny(who ? 403 : 401, 'Uploading needs draft access')
+    // One file per request, as the body: it streams to disk (a form would be held in memory).
     const name = q.get('name')
     if (!name) return deny(400, 'Send the file as the body and its name as ?name=')
     // A large file comes in pieces (`from` says where each starts), then once more without one.
@@ -107,11 +111,11 @@ const routes: HttpRoute[] = [
       }
       const start = Number(q.get('start')) || 0
       const about = [name, q.get('alt') ?? '', undefined, q.get('of'), start] as const
-      return Response.json(
-        whole
-          ? await media.finish(inst, actor, whole, ...about)
-          : await media.upload(inst, actor, new Response(req.body ?? ''), ...about),
-      )
+      const made = whole
+        ? await media.finish(inst, who, whole, ...about)
+        : await media.upload(inst, who, new Response(req.body ?? ''), ...about)
+      pass?.added.add(made.id)
+      return Response.json(made)
     } catch (e) {
       return notUploaded(inst, req, e)
     }
@@ -154,15 +158,19 @@ const routes: HttpRoute[] = [
   async ({ inst, path, req, actor }) => {
     const id = path.match(/^api\/media\/([^/]+)\/still$/)?.[1]
     if (!id || req.method !== 'POST') return
-    if (!actor || !allows(actor.scope, 'draft'))
-      return deny(actor ? 403 : 401, 'Uploading needs draft access')
+    const q = new URL(req.url).searchParams
+    // The link is for the files added with it, not for others.
+    const pass = media.passOf(inst, q.get('pass'))
+    const who = pass?.added.has(id) ? pass.actor : actor
+    if (!who || !allows(who.scope, 'draft'))
+      return deny(who ? 403 : 401, 'Uploading needs draft access')
     // One that does not say its size is not read either.
     if (!(Number(req.headers.get('content-length') ?? NaN) <= MAX_STILL))
       return deny(413, 'This picture is too large.')
     try {
       // Without a moment it is a photo of the person's own.
-      const at = new URL(req.url).searchParams.get('at')
-      await media.setStill(inst, actor, id, await req.blob(), at === null ? null : Number(at))
+      const at = q.get('at')
+      await media.setStill(inst, who, id, await req.blob(), at === null ? null : Number(at))
       return Response.json({ ok: true })
     } catch (e) {
       return deny(
