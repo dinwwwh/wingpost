@@ -648,13 +648,13 @@ describe('checking for replies', () => {
     try {
       const c2 = await signIn(s2)
       await connectAll(c2)
-      // Three years of Bluesky posts, one an hour, and replies to the newest 150 of them.
       const db = serverDb(s2)
       const now = Date.now()
       const uri = (i: number) => `at://did:plc:me/app.bsky.feed.post/s${i}`
-      db.transaction(() => {
-        for (let i = 0; i < 26_000; i++) {
-          const at = now - (26_000 - i) * 3600_000
+      // Bluesky posts, one an hour, from number `from` up to number `to`.
+      const add = db.transaction((from: number, to: number) => {
+        for (let i = from; i < to; i++) {
+          const at = now - (50_000 - i) * 3600_000
           db.run(
             `INSERT INTO posts (id, status, text, thread, scheduled_at, published_at, attempts, created_at, updated_at)
              VALUES (?, 'published', ?, '[]', ?, ?, 0, ?, ?)`,
@@ -666,32 +666,41 @@ describe('checking for replies', () => {
             [`p${i}`, uri(i), JSON.stringify([uri(i)]), at],
           )
         }
-      })()
-      db.close()
-      const iso = new Date().toISOString()
-      up2.state.bskyNotifications = Array.from({ length: 300 }, (_, k) => ({
-        uri: `at://did:plc:u${k}/app.bsky.feed.post/r${k}`,
-        cid: `c${k}`,
-        reason: 'reply',
-        indexedAt: iso,
-        author: { did: `did:plc:u${k}`, handle: `u${k}.bsky.social`, displayName: `U ${k}` },
-        record: {
-          text: 'Nice one',
-          createdAt: iso,
-          reply: {
-            root: { uri: uri(25_999 - (k % 150)), cid: 'x' },
-            parent: { uri: uri(25_999 - (k % 150)), cid: 'x' },
+      })
+      // 300 people reply to the newest 150 posts: how much work is that?
+      const check = async (round: string) => {
+        const iso = new Date().toISOString()
+        up2.state.bskyNotifications = Array.from({ length: 300 }, (_, k) => ({
+          uri: `at://did:plc:u${k}/app.bsky.feed.post/${round}${k}`,
+          cid: `${round}${k}`,
+          reason: 'reply',
+          indexedAt: iso,
+          author: { did: `did:plc:u${k}`, handle: `u${k}.bsky.social`, displayName: `U ${k}` },
+          record: {
+            text: 'Nice one',
+            createdAt: iso,
+            reply: {
+              root: { uri: uri(49_999 - (k % 150)), cid: 'x' },
+              parent: { uri: uri(49_999 - (k % 150)), cid: 'x' },
+            },
           },
-        },
-      }))
-      // The app answers other requests meanwhile (the server does one thing at a time).
-      const work = cpuUsed(s2)
-      expect(await c2.ok('inbox.sync')).toMatchObject({ added: 300, failed: [] })
-      expect(work()).toBeLessThan(350)
+        }))
+        const work = cpuUsed(s2)
+        expect(await c2.ok('inbox.sync')).toMatchObject({ added: 300, failed: [] })
+        return work()
+      }
+      // Compared with itself, as the machine may be slow: the app answers other requests
+      // meanwhile (the server does one thing at a time).
+      add(49_850, 50_000)
+      const few = await check('few')
+      add(0, 49_850)
+      const years = await check('years')
+      expect(years).toBeLessThan(few * 2.5)
+      db.close()
       // Each is shown with the post it answers.
       const { threads } = await c2.ok('inbox.threads', { limit: 300 })
       expect(new Set(threads.map((x: any) => x.postText)).size).toBe(150)
-      expect(threads.map((x: any) => x.postText)).toContain('Post 25999')
+      expect(threads.map((x: any) => x.postText)).toContain('Post 49999')
     } finally {
       await s2.stop()
       void up2.stop()
