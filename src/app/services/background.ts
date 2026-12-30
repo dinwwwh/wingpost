@@ -105,8 +105,8 @@ export async function watchDisk(inst: Instance) {
 
 /**
  * Once a day: reads who each account is again, keeps sign-ins that run out when unused alive while
- * nothing is posted, and tells the owner a week before one that cannot be renewed (LinkedIn,
- * Instagram through Facebook) runs out.
+ * nothing is posted, and tells the owner of one its platform now holds back, and a week before one
+ * that cannot be renewed (LinkedIn, Instagram through Facebook) runs out.
  */
 export async function renewSignIns(inst: Instance) {
   const told = new Set<number>()
@@ -114,6 +114,7 @@ export async function renewSignIns(inst: Instance) {
     const p = platform(r.platform)
     if (!r.enabled || r.status === 'expired') continue
     const ctx = channels.ctxOf(inst, r)
+    const before = channels.heldBack(inst, r.id)
     for (const job of [() => channels.lookAgain(inst, r, ctx), () => p.renew?.(ctx)])
       try {
         await job()
@@ -121,6 +122,14 @@ export async function renewSignIns(inst: Instance) {
         inst.log.warn(`renew ${r.id} failed`, errMsg(e))
         rest(inst, ctx, e)
       }
+    const held = channels.heldBack(inst, r.id)
+    if (held && held !== before)
+      await notify(inst, {
+        title: `Fewer people see your posts on ${channels.nameOf(inst, r.id)}`,
+        body: held,
+        url: inst.url(`settings/channels?ch=${r.id}`),
+        tag: `held-${r.id}`,
+      }).catch(() => 0)
     const ends = p.signInEnds?.(ctx)
     if (!ends || +ends < +inst.now()) continue
     const left = Math.ceil((+ends - +inst.now()) / DAY)

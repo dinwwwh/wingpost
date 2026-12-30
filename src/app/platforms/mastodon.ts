@@ -289,6 +289,9 @@ export const mastodon: Platform = {
       name: me.display_name || me.username,
       handle: `@${me.acct}@${server(ctx).host}`,
       picture: me.avatar_static,
+      held:
+        me.limited &&
+        `The moderators of ${server(ctx).host} limited this account: only people who follow it see its posts. To read why, or to appeal, open Preferences › Account there.`,
       // Akkoma and Pleroma have names of their own for both.
       limit: n(site?.configuration?.statuses?.max_characters ?? site?.max_toot_chars),
       keepLimits,

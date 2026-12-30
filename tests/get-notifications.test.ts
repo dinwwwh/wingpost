@@ -17,7 +17,16 @@ import {
   track,
   up,
 } from './browser'
-import { connectAll, phoneKeys, serverDb, signIn, startServer, until, waitForPost } from './harness'
+import {
+  connectAll,
+  connectMastodon,
+  phoneKeys,
+  serverDb,
+  signIn,
+  startServer,
+  until,
+  waitForPost,
+} from './harness'
 import { startUpstream } from './upstream'
 
 openBrowser('allow')
@@ -605,6 +614,65 @@ test('your phone hears once what someone with Draft access wrote, and theirs doe
       body: 'Look them over, then send them.',
       url: `${s2.base}queue?filter=draft`,
     })
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
+})
+
+test('you hear it when Bluesky or your Mastodon server shows an account’s posts to fewer people', async () => {
+  const up2 = startUpstream()
+  const s2 = await startServer({ upstream: up2.url })
+  try {
+    const you = await signIn(s2)
+    await you.ok('settings.finishSetup')
+    await connectAll(you)
+    await connectMastodon(you)
+    const phone = phoneKeys()
+    await you.ok('push.subscribe', { endpoint: 'https://push.example/held', keys: phone.keys })
+    const lookAgain = () => {
+      const db = serverDb(s2)
+      db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
+      db.close()
+    }
+    const heard = () => up2.find((x) => x.path === '/held').map((x) => phone.read(x.body))
+    const held = async () =>
+      (await you.ok<any[]>('channels.list')).filter((c) => c.held).map((c) => c.id)
+    const label = { src: 'did:plc:moderators', uri: 'did:plc:me', val: 'spam' }
+    // One you gave yourself, and one on your picture, hide no posts.
+    up2.state.bskyLabels = [
+      { ...label, src: 'did:plc:me', val: '!no-unauthenticated' },
+      { ...label, uri: 'at://did:plc:me/app.bsky.actor.profile/self', val: 'sexual' },
+    ]
+    await you.ok('channels.test', { id: 'bluesky' })
+    expect(await held()).toEqual([])
+    up2.state.bskyLabels.push(label)
+    up2.state.mastoLimited = true
+    lookAgain()
+    await until(async () => heard().length === 2)
+    expect(heard().find((m) => m.title.includes('Bluesky'))).toMatchObject({
+      title: 'Fewer people see your posts on Bluesky',
+      body: expect.stringContaining('put the label “spam” on this account'),
+      url: `${s2.base}settings/channels?ch=bluesky`,
+    })
+    expect(heard().find((m) => m.title.includes('Mastodon'))!.body).toStartWith(
+      'The moderators of social.example limited this account',
+    )
+    const page = await browser.newPage()
+    await page.goto(s2.base)
+    await page.getByRole('button', { name: 'Full', exact: true }).click()
+    await page.locator('#code-in').fill(await s2.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    await page.goto(`${s2.base}settings/channels?ch=bluesky`)
+    await see(page.locator('.fail-box'), 'Fewer people see what you post here')
+    await shot(page, '31-held-back')
+    // Said once, and gone when the moderators take it back.
+    up2.state.bskyLabels = []
+    lookAgain()
+    await until(async () => (await held()).join() === 'mastodon')
+    expect(heard()).toHaveLength(2)
+    await page.close()
   } finally {
     await s2.stop()
     void up2.stop()

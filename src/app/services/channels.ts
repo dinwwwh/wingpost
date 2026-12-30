@@ -257,7 +257,13 @@ function writeAccount(inst: Instance, id: string, acc: Account) {
     .set({ accountName: acc.name, accountHandle: acc.handle ?? null, updatedAt: inst.now() })
     .where(eq(channels.id, id))
     .run()
+  if (acc.held) inst.settings.set(`held:${id}`, acc.held)
+  else if (!acc.partial) inst.settings.delete(`held:${id}`)
 }
+
+/** Why fewer people see what this account posts, as its platform says. */
+export const heldBack = (inst: Instance, id: string) =>
+  inst.settings.get<string | null>(`held:${id}`, null)
 
 /**
  * A small copy of the account's profile picture, so previews look like the real post. Kept in the
@@ -546,6 +552,7 @@ function summary(
     status,
     /** Why the last connection test failed, until one works. */
     lastError: r.lastError,
+    held: heldBack(inst, r.id),
     /** When its sign-in runs out, if it cannot be renewed (LinkedIn): reconnect it before then. */
     signInEnds: p.signInEnds?.(ctxOf(inst, r)) ?? null,
     ...limitsOf(inst, r),
@@ -876,6 +883,7 @@ const PER_CHANNEL = [
   'features',
   'limit',
   'media',
+  'held',
   'inbox:every',
   'inbox:quiet',
   'inbox:last',
@@ -1551,7 +1559,7 @@ export function disconnect(inst: Instance, id: string) {
     // The account id stays, so connecting another account here later is seen as a change. What the
     // account showed (its picture, limits, last error) goes with it.
     setStatus(inst, id, 'ready', { accountName: null, accountHandle: null, lastError: null })
-    for (const k of ['picture', 'limit', 'media']) inst.settings.delete(`${k}:${id}`)
+    for (const k of ['picture', 'limit', 'media', 'held']) inst.settings.delete(`${k}:${id}`)
   })
   return describe(inst, id)
 }
