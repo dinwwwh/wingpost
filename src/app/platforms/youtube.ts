@@ -647,14 +647,17 @@ export const youtube: Platform = {
     await drop(ctx, id)
   },
 
-  async takenBack(ctx, id) {
+  async takenBack(ctx, id, shown) {
     const r = await api(ctx, 'YouTube video check', `videos?part=status&id=${id}`)
     // None: deleted on YouTube, by the person.
-    const { uploadStatus, rejectionReason: why } = r.items?.[0]?.status ?? {}
+    const { uploadStatus, rejectionReason: why, privacyStatus: to } = r.items?.[0]?.status ?? {}
     if (uploadStatus === 'uploaded') return undefined
     if (uploadStatus === 'failed')
       return 'The video could not be read. Save it again as MP4 (H.264) and post it again.'
-    if (uploadStatus !== 'rejected') return null
+    if (uploadStatus !== 'rejected')
+      return shown && to === 'private'
+        ? 'The video is private there, so only you can see it. If you did not choose that, YouTube Studio says why.'
+        : null
     // termsOfUse: "terms of use".
     const reason = why?.replace(/[A-Z]/g, (c: string) => ` ${c.toLowerCase()}`)
     return (

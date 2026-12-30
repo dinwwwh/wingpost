@@ -212,6 +212,32 @@ describe('each channel tries again on its own', () => {
         expect(end.targets[0].error).toContain(message)
         expect(end.targets[0].error).not.toContain('Not sure')
       }
+      // Meta switches off an app nobody used for 90 days, or one it has questions about: signing in
+      // again is not enough then.
+      for (const [code, message, says] of [
+        [
+          200,
+          'API access deactivated. To reactivate, go to the app dashboard.',
+          'Meta has switched off your app. Open it at developers.facebook.com/apps and do what Meta asks there. Reconnect Facebook.',
+        ],
+        [
+          190,
+          'Error validating application. Application has been deleted.',
+          'Your Meta app was deleted. Make a new one, as the setup guide shows, and paste its keys.',
+        ],
+      ] as const) {
+        await connectAll(c2)
+        up2.fail['graph.facebook.com/v25.0/555/feed'] = {
+          status: 400,
+          body: { error: { message, type: 'OAuthException', code } },
+          method: 'POST',
+          times: 1,
+        }
+        const no = await c2.ok('posts.save', { channels: ['facebook'], text: says, action: 'now' })
+        expect((await waitForPost(c2, no.id, 'failed')).targets[0].error).toBe(says)
+        const page = (await c2.ok('channels.list')).find((x: any) => x.id === 'facebook')
+        expect(page.status).toBe('expired')
+      }
     } finally {
       await s2.stop()
       void up2.stop()

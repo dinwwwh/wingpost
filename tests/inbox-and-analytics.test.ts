@@ -3974,7 +3974,10 @@ describe('analytics when a read goes wrong', () => {
         const r = await c.ok('analytics.report', { days: 7 })
         expect(r.failed).toEqual([])
         expect(r.kpis.current).toMatchObject({ impressions: 0, engagements: 6 })
-        expect(r.noViews).toEqual(['Facebook counts views only on a Page with 100 likes or more'])
+        // An app that is not published posts all the same, and Facebook says nothing of it.
+        expect(r.noViews).toEqual([
+          expect.stringMatching(/a Page with 100 likes or more\..* publish your Meta app/),
+        ])
         // Views read once stay when Facebook stops counting them.
         for (const again of [() => {}, refuse]) {
           const db = serverDb(s)
