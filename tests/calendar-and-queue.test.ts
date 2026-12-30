@@ -365,6 +365,8 @@ describe('the calendar and the queue', () => {
     await page.waitForTimeout(600)
     await page.getByRole('button', { name: 'Click again to schedule 5 posts' }).click()
     await see(page.locator('.toast'), 'Scheduled 4 of 5 posts. Pick at least one channel.')
+    const [said] = await api.ok<any[]>('audit.list', { action: 'post.schedule' })
+    expect(said.summary).toBe('Scheduled 4 drafts')
     // The one not ready is left, to open and finish.
     await until(async () => (await page.locator('.qrow').count()) === 1)
     await see(page.locator('.qrow'), 'Not ready')

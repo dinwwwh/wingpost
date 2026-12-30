@@ -624,6 +624,14 @@ export function takeAway(inst: Instance, actor: Actor | null, p: PostDTO) {
  * post moved later is tried again then.
  */
 export function move(inst: Instance, actor: Actor, id: string, at: Date) {
+  const before = +(must(inst, id).scheduledAt ?? 0)
+  const moved = putAt(inst, actor, id, at)
+  if (before !== +at) auditPost(inst, actor, 'post.move', moved)
+  return moved
+}
+
+/** `move`, for one of many posts: what is done to them all is one line in the activity log. */
+export function putAt(inst: Instance, actor: Actor, id: string, at: Date) {
   const p = changeable(inst, actor.scope, id, 'move')
   if (p.status === 'publishing') throw busy()
   if (isOut(p.status)) throw new UserError('Published posts stay where they are.', 'CONFLICT')
@@ -657,9 +665,7 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
         .run()
       if (p.status === 'scheduled') queuePublish(inst, id, at)
     })
-  const moved = get(inst, id)
-  auditPost(inst, actor, 'post.move', moved)
-  return moved
+  return get(inst, id)
 }
 
 /** Two scheduled posts take each other's time. Answers with the first. */
