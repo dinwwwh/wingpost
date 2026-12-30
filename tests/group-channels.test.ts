@@ -111,7 +111,7 @@ describe('channel groups', () => {
     }
   })
 
-  test('an agent can list groups and read only their posts', async () => {
+  test('an agent can list groups and read only their posts, or those of one channel', async () => {
     // An account not set up yet can be in a group, but a post can't go there: the agent is not
     // told to send it there, or the post would be refused.
     const extra = await c.ok('channels.add', { platform: 'mastodon' })
@@ -128,6 +128,9 @@ describe('channel groups', () => {
     expect((await call('list_posts', { group: g.id })).map((p: any) => p.text)).toEqual([
       'Facebook and Bluesky',
     ])
+    // Or those of one channel.
+    const on = async (channel: string) => (await call('list_posts', { channel })).length
+    expect(await on('facebook')).toBe(1)
   })
 
   test("a group name that looks blank, or looks like another group's, is refused", async () => {

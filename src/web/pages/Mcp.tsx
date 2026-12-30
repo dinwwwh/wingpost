@@ -49,11 +49,14 @@ export function Mcp() {
   // Done or a revoke takes away the button pressed: focus moves to the list's heading.
   const heading = React.useRef<HTMLHeadingElement>(null)
   const [picked, setClient] = React.useState('')
+  /** What is typed of the notes and not saved yet. */
+  const [notes, setNotes] = React.useState<string | null>(null)
   const [creating, one] = useOneAtATime()
   const s = st.data
   const leads = useLeads(!!s?.url.startsWith('https:'))
   // With its tokens, not before: they would push what is under them away.
   if (!s || toks.isLoading) return null
+  const words = notes ?? s.notes
   const off = s.tools.filter((t) => !t.on).length
   // A revoked token (here or in another tab) is no longer shown.
   const fresh = made && toks.data?.some((k) => k.id === made.id) ? made : null
@@ -376,6 +379,40 @@ export function Mcp() {
             ))}
             {toks.data?.length === 0 && <div className="empty">No tokens yet.</div>}
           </div>
+        </div>
+      </section>
+      <section className="card">
+        <div className="card-h">
+          <h3>How to write for you</h3>
+          <p>Every assistant you connect reads this before it writes a post or a reply.</p>
+        </div>
+        <div className="card-b">
+          <form
+            className="saved-new"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void act(api.mcp.setNotes({ notes: words }), () => {
+                setNotes(null)
+                return 'Saved'
+              })
+            }}
+          >
+            <textarea
+              className="input"
+              aria-label="How to write for you"
+              rows={5}
+              maxLength={2000}
+              value={words}
+              onChange={(e) => setNotes(e.target.value)}
+              readOnly={!canFull}
+              placeholder="For example: short and friendly, no hashtags. Never promise a delivery date. For Bakery, always end with the shop’s address."
+            />
+            {canFull && (
+              <button className="btn sm" type="submit" disabled={words.trim() === s.notes}>
+                Save
+              </button>
+            )}
+          </form>
         </div>
       </section>
       <section className="card">

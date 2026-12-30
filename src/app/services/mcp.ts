@@ -13,7 +13,7 @@ import { isoIn } from '../time'
 import * as inChat from './in-chat'
 import { asked, PROMPTS } from './mcp-prompts'
 import { POST_FIELDS, type Tool, TOOLS, useless, WithImage, WithView } from './mcp-tools'
-import { tz } from './settings'
+import { notesFor, tz } from './settings'
 
 export const mcpEnabled = (inst: Instance) => inst.settings.get('mcpEnabled', true)
 const disabledTools = (inst: Instance) =>
@@ -25,6 +25,17 @@ export function setEnabled(inst: Instance, actor: Actor, on: boolean) {
   inst.settings.set('mcpEnabled', on)
   inst.audit.add(actor, 'mcp.enable', on ? 'Turned on the MCP server' : 'Turned off the MCP server')
   return { enabled: on }
+}
+
+export function setNotes(inst: Instance, actor: Actor, notes: string) {
+  if (notesFor(inst) === notes) return { notes }
+  inst.settings.set('mcpNotes', notes)
+  inst.audit.add(
+    actor,
+    'mcp.notes',
+    notes ? 'Changed the notes for AI assistants' : 'Removed the notes for AI assistants',
+  )
+  return { notes }
 }
 
 export function toolStates(inst: Instance) {
@@ -169,7 +180,7 @@ const LEGACY_METHODS = ['initialize', ...METHODS]
 const LIST_TTL = 60_000
 
 const instructions = (inst: Instance, actor: Actor) =>
-  `${BRAND.name} schedules social posts. Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}`
+  `${BRAND.name} schedules social posts. Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}${notesFor(inst) && `\n\nWhat the person wants you to keep to when you write:\n${notesFor(inst)}`}`
 
 /** Streamable HTTP MCP endpoint (JSON responses, no server-initiated streams or sessions). */
 export async function handleMcp(

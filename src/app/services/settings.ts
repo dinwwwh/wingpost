@@ -119,3 +119,6 @@ export function setPublicUrl(inst: Instance, actor: Actor | null, raw: string): 
     )
   return u
 }
+
+/** What the person wants AI assistants to keep to when they write: each one reads it. */
+export const notesFor = (inst: Instance) => inst.settings.get('mcpNotes', '')
