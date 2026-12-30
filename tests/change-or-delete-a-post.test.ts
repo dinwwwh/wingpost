@@ -551,6 +551,51 @@ describe('saving a post that is partly out', () => {
     expect(job.all(`post:${others[0].id}`)).toEqual([{ status: 'pending' }])
     db.close()
   })
+
+  test('of two channels a post still has to go to, each keeps its own words and its own state', async () => {
+    const soon = (n: number) => new Date(Date.now() + n * 60_000)
+    /** X has the first part only; Bluesky waits for three hours. */
+    const halfway = async (thread: string[]) => {
+      up.fail['com.atproto.repo.createRecord'] = {
+        status: 429,
+        body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
+        headers: { 'ratelimit-reset': String(Math.ceil((Date.now() + 3 * 3600_000) / 1000)) },
+      }
+      if (thread.length)
+        up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', after: 1 }
+      const post = { channels: ['x', 'bluesky'], text: 'Fresh rolls', thread }
+      const { id } = await c.ok('posts.save', { ...post, action: 'now' })
+      const state = async () =>
+        Object.fromEntries(
+          (await c.ok('posts.get', { id })).targets.map((t: any) => [t.channelId, t]),
+        )
+      await until(async () => {
+        const { x, bluesky } = await state()
+        return bluesky.retryAt && x.status === (thread.length ? 'failed' : 'published')
+      })
+      return { post: { ...post, id, action: 'schedule', scheduledAt: soon(60) }, id, state }
+    }
+    try {
+      const { post, id, state } = await halfway(['With butter'])
+      const overrides = { bluesky: 'Fresh rolls on Bluesky' }
+      await c.ok('posts.save', { ...post, overrides })
+      expect((await c.ok('posts.get', { id })).overrides).toEqual(overrides)
+      // Taken off X, it still goes to Bluesky.
+      await c.ok('posts.save', { ...post, channels: ['bluesky'] })
+      const { x, bluesky } = await state()
+      expect([x.status, bluesky.status]).toEqual(['published', 'pending'])
+      await c.ok('posts.remove', { id })
+
+      // Out on X as a whole: another time is only for Bluesky.
+      const whole = await halfway([])
+      await c.ok('posts.move', { id: whole.id, at: soon(90) })
+      const now = await whole.state()
+      expect([now.x.status, now.bluesky.status]).toEqual(['published', 'pending'])
+    } finally {
+      delete up.fail['com.atproto.repo.createRecord']
+      delete up.fail['api.x.com/2/tweets']
+    }
+  })
 })
 
 describe('changing the words of a published post', () => {

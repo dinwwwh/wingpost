@@ -418,6 +418,34 @@ describe('a post is never sent twice', () => {
     },
   )
 
+  test('a post found on one channel says nothing of another channel, or of another post there', async () => {
+    const lost = { method: 'POST', times: 1, status: 0, body: null, lost: true }
+    const send = async (channels: string[], text: string) => {
+      up.fail['/555/feed'] = { ...lost }
+      const { id } = await c.ok('posts.save', { channels, text, action: 'now' })
+      return (await final(id, 'failed')).id
+    }
+    up.state.behind = true
+    up.fail['api.x.com/2/tweets'] = { ...lost }
+    const mine = await send(['facebook', 'x'], 'Found on Facebook')
+    const other = await send(['facebook'], 'Not looked for yet')
+    up.state.behind = false
+    // X cannot be asked now.
+    up.fail['api.x.com/2/users'] = { status: 503, body: {}, method: 'GET', times: 1000 }
+    try {
+      await c.ok('posts.move', { id: mine, at: new Date(Date.now() + 3600_000) })
+      const isOut = async (id: string) =>
+        Object.fromEntries(
+          (await c.ok('posts.get', { id })).targets.map((t: any) => [t.channelId, !!t.remoteId]),
+        )
+      expect(await isOut(mine)).toEqual({ facebook: true, x: false })
+      expect(await isOut(other)).toEqual({ facebook: false })
+      for (const id of [mine, other]) await c.ok('posts.remove', { id })
+    } finally {
+      delete up.fail['api.x.com/2/users']
+    }
+  })
+
   test('a post that may be out settles by itself: Wingpost looks again a while later', async () => {
     up.clear()
     const wall = { method: 'POST', times: 1 }

@@ -493,12 +493,7 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
       const out = !!r.remoteParts?.length || toSettle(r)
       return { textOverride: same && !out ? null : own, asSent: same && out }
     }
-    const kept = (ch: string) =>
-      and(
-        eq(postTargets.postId, id),
-        eq(postTargets.channelId, ch),
-        ne(postTargets.status, 'published'),
-      )
+    const kept = (ch: string) => and(eq(postTargets.postId, id), eq(postTargets.channelId, ch))
     for (const r of rows.filter((r) => r.status !== 'published'))
       if (picked(r.channelId))
         // Kept and not out yet: it takes the new version. An edit is the person's go-ahead too, so
