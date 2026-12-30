@@ -1209,38 +1209,44 @@ describe('Threads when something goes wrong', () => {
     void up.stop()
   })
 
-  test('a Threads post deleted before the rest of its thread goes out says so, and is not tried again', async () => {
-    // Part 1's container and publish go through; part 2 answers to a post that is gone, in
-    // Meta's words (the same answer the Facebook test uses).
-    up.fail['graph.threads.net/v1.0/77/threads'] = {
-      status: 400,
-      method: 'POST',
-      after: 2,
-      times: 1,
-      body: {
-        error: {
-          message: "Unsupported post request. Object with ID 'th9' does not exist.",
-          type: 'GraphMethodException',
-          code: 100,
-          error_subcode: 33,
+  test.each([
+    ['made', 2],
+    ['published', 3],
+  ])(
+    'a Threads post deleted before the rest of its thread is %s says so, and is not tried again',
+    async (_, after) => {
+      // Part 1's container and publish go through; part 2 answers to a post that is gone, in
+      // Meta's words (the same answer the Facebook test uses).
+      up.fail['graph.threads.net/v1.0/77/threads'] = {
+        status: 400,
+        method: 'POST',
+        after,
+        times: 1,
+        body: {
+          error: {
+            message: "Unsupported post request. Object with ID 'th9' does not exist.",
+            type: 'GraphMethodException',
+            code: 100,
+            error_subcode: 33,
+          },
         },
-      },
-    }
-    try {
-      const p = await c.ok('posts.save', {
-        channels: ['threads'],
-        text: 'Main post',
-        thread: ['Second part'],
-        action: 'now',
-      })
-      const failed = await waitForPost(c, p.id, 'failed')
-      expect(failed.attempts).toBe(1)
-      expect(failed.targets[0].error).toContain('deleted on Threads')
-      await c.ok('posts.remove', { id: p.id }).catch(() => {})
-    } finally {
-      delete up.fail['graph.threads.net/v1.0/77/threads']
-    }
-  })
+      }
+      try {
+        const p = await c.ok('posts.save', {
+          channels: ['threads'],
+          text: 'Main post',
+          thread: ['Second part'],
+          action: 'now',
+        })
+        const failed = await waitForPost(c, p.id, 'failed')
+        expect(failed.attempts).toBe(1)
+        expect(failed.targets[0].error).toContain('deleted on Threads')
+        await c.ok('posts.remove', { id: p.id }).catch(() => {})
+      } finally {
+        delete up.fail['graph.threads.net/v1.0/77/threads']
+      }
+    },
+  )
 
   test.each([
     ['', 'https://example.com/new', 'threads_publish'],

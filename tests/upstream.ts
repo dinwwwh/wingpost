@@ -258,6 +258,8 @@ export function startUpstream() {
     igTokens: new Set(['ig-long']),
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
     igFbContainers: [] as any[],
+    /** Accounts that take no invites to share a post. */
+    igNoInvites: [] as string[],
     /** Bytes that came for a video sent itself, by container. */
     igFbUploads: {} as Record<string, number>,
     /** Who can reply to posts on Bluesky. */
@@ -1212,6 +1214,15 @@ export function startUpstream() {
           return json({
             id,
             ...(state.igNoPoll && { caption_add_on_attachment_status: 'POLL_CREATION_FAILURE' }),
+          })
+        }
+        // Who is invited to share a post: only those who take invites.
+        if (/\/igm\d+\/collaborators$/.test(p)) {
+          const asked: string[] = JSON.parse(state.igFbContainers.at(-1).collaborators ?? '[]')
+          return json({
+            data: asked
+              .filter((x) => !state.igNoInvites.includes(x))
+              .map((username) => ({ id: '1', username, invite_status: 'Pending' })),
           })
         }
         // Songs for a reel: found by words, or trending.

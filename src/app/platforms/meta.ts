@@ -473,7 +473,7 @@ export function metaApi(o: {
       }
       // Seen while a Page or account has to confirm who it is: what it is given is thrown away.
       if (e instanceof NotThere && !out)
-        throw new ApiError(
+        throw new NotThere(
           `${what} failed: ${o.name} did not keep what it was just given. See in the Facebook and ${o.name} apps whether Meta asks something of you, do that, then use Retry.`,
           400,
         )

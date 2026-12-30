@@ -30,6 +30,7 @@ import {
   type Platform,
   type PlatformCtx,
   POLLS_10_MIN,
+  pollWait,
   type Progress,
   type PublishPart,
   type PublishResult,
@@ -264,6 +265,27 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     return { id, url: post?.permalink }
   }
 
+  /**
+   * Who of `asked` is not among those invited to share a post: it goes out without a word about
+   * them. Meta lists them only with Facebook login.
+   */
+  async function notInvited(ctx: PlatformCtx, id: string, asked: string[]): Promise<string[]> {
+    if (!asked.length) return []
+    const look = async () => {
+      const { data } = await api(ctx, `${id}/collaborators`, { fields: 'username' })
+      return asked.filter((x) => !data.some((c: any) => c.username.toLowerCase() === x))
+    }
+    try {
+      if (!(await look()).length) return []
+      // The list may be a moment behind.
+      await pollWait(ctx, 2)
+      return await look()
+    } catch (e) {
+      ctx.log('collaborators', errMsg(e))
+      return []
+    }
+  }
+
   /** What a post in the feed is, ready to be published within a day. */
   async function prepare(ctx: PlatformCtx, userId: string, post: PublishPart): Promise<string> {
     const media = pickMedia(post.media, MEDIA)
@@ -480,6 +502,13 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
               ? 'The poll was left off, and cannot be added later. To have it, delete the post and post it again.'
               : undefined
         progress.created(0, ids[0], bare)
+        const missing = sendsVideos ? await notInvited(ctx, ids[0], post.collaborators ?? []) : []
+        if (missing.length)
+          progress.created(
+            0,
+            ids[0],
+            `Not invited to share it: ${missing.map((x) => `@${x}`).join(', ')}. An account must be public and take invites. Then you can invite it in the Instagram app.`,
+          )
       }
       if (post.replyFrom) {
         const off = () => api(ctx, ids[0], { comment_enabled: 'false' }, 'POST', 'Comments off')
