@@ -18,7 +18,7 @@ export function InChat() {
   const [wrong, setWrong] = React.useState<string>()
   const show = (a: Answer) => {
     const seen = a._meta?.[SHOWN_AT]
-    if (!seen) return setWrong(a.content?.[0]?.text || 'There is no post to show.')
+    if (!seen) return setWrong((a.isError && a.content?.[0]?.text) || 'There is no post to show.')
     // A time comes as text.
     for (const p of seen.posts) p.at &&= new Date(p.at)
     setSeen(seen)
