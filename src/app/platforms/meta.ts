@@ -470,6 +470,12 @@ export function metaApi(o: {
         const post = r.data?.[0]
         if (new Date(post?.timestamp).getTime() >= from) return post
       }
+      // Seen while a Page or account has to confirm who it is: what it is given is thrown away.
+      if (e instanceof NotThere && !out)
+        throw new ApiError(
+          `${what} failed: ${o.name} did not keep what it was just given. See in the Facebook and ${o.name} apps whether Meta asks something of you, do that, then use Retry.`,
+          400,
+        )
       // Out, but not in the list yet: told as no clear answer (a 500), so it is not sent again.
       throw out ? new ApiError(e instanceof Error ? e.message : String(e), 500) : e
     }

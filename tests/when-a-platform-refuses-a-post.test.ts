@@ -537,6 +537,27 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     )
   })
 
+  test('an Instagram post thrown away because Meta wants something of you says where to look', async () => {
+    const img = await addFile(c2, photo(40, 40), 'sq.png')
+    const message = "Unsupported post request. Object with ID '17900000000' does not exist."
+    const error = { message, type: 'GraphMethodException', code: 100, error_subcode: 33 }
+    await failing(
+      'graph.instagram.com/v26.0/88/media_publish',
+      { status: 400, method: 'POST', body: { error } },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Photo',
+          media: [{ id: img.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toBe(
+          'Instagram post failed: Instagram did not keep what it was just given. See in the Facebook and Instagram apps whether Meta asks something of you, do that, then use Retry.',
+        )
+      },
+    )
+  })
+
   test('an Instagram post deleted before its first comment goes out says so', async () => {
     const img = await addFile(c2, photo(40, 40), 'sq.png')
     await failing(

@@ -407,13 +407,15 @@ describe('AI agents over MCP', () => {
 
   test('a token turned away is not shown as used, and Activity lists only switches that changed', async () => {
     const c = await signIn(s, 'full', 'Laptop')
-    const { token, row } = await c.ok('tokens.create', { name: 'Idle', scope: 'read' })
+    const { token } = await c.ok('tokens.create', { name: 'Idle', scope: 'read' })
     await c.ok('mcp.setEnabled', { enabled: false })
     expect((await mcpClient(s.base, token)('tools/list')).status).toBe(503)
     // The app's own API does not take tokens either.
     expect((await client(s.base, { bearer: token }).call('state')).status).toBe(401)
     await c.ok('mcp.setEnabled', { enabled: true })
-    expect((await c.ok<any[]>('tokens.list')).find((t) => t.id === row.id).lastUsedAt).toBeNull()
+    const used = async (name: string) =>
+      (await c.ok<any[]>('tokens.list')).find((t) => t.name === name).lastUsedAt
+    expect(await used('Idle')).toBeNull()
     // Already on, already allowed (another tab, an agent asking twice): nothing is logged.
     const before = (await c.ok<any[]>('audit.list', {})).length
     await c.ok('mcp.setEnabled', { enabled: true })
@@ -433,6 +435,7 @@ describe('AI agents over MCP', () => {
     const { token: busy } = await c.ok('tokens.create', { name: 'Busy', scope: 'read' })
     for (let i = 0; i < 21; i++) await call(mcpClient(s.base, busy), 'list_channels', {})
     expect((await c.ok('mcp.state')).activity).toHaveLength(20)
+    expect([await used('Busy'), await used('Idle')]).toEqual([expect.any(Date), null])
   })
 
   test('agents can schedule, edit and delete posts and answer comments', async () => {
