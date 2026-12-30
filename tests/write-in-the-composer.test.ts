@@ -2090,13 +2090,13 @@ describe('previews as each platform links, and an unchanged save', () => {
       await page.keyboard.press('Escape')
     })
 
-    test('on X, a hashtag in brackets shows linked in the preview, as X links it', async () => {
+    test('on X, a hashtag in brackets, or with the wide sign of a Japanese keyboard, shows linked in the preview, as X links it', async () => {
       const draft = await c.ok('posts.save', {
         channels: ['x'],
-        text: 'We shipped it (#launch) today',
+        text: 'We shipped it (#launch) in Tokyo ＃東京',
         action: 'draft',
       })
-      expect(await shownLinked(page, draft.id, 'X')).toEqual(['#launch'])
+      expect(await shownLinked(page, draft.id, 'X')).toEqual(['#launch', '＃東京'])
       await page.keyboard.press('Escape')
     })
 

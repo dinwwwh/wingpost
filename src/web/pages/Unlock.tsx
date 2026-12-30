@@ -17,6 +17,7 @@ import { Brand, CopyButton, Icon, Seg, wait } from '../ui'
 
 const asCode = (s: string) =>
   s
+    .normalize('NFKC')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 6)
@@ -24,7 +25,9 @@ const asCode = (s: string) =>
 /** Also shown where someone is signed in already, when they open it with a code. */
 export function Unlock({ signedIn, close }: { signedIn: boolean; close: () => void }) {
   const [scope, setScope] = React.useState<Scope>('full')
-  const [code, setCode] = React.useState('')
+  // As typed while a keyboard still puts its letters together (Japanese): changing them would stop it.
+  const [typed, setTyped] = React.useState('')
+  const code = asCode(typed)
   // Brought by a QR code: how to get one is only said if it turns out not to work.
   const [scanned, setScanned] = React.useState(false)
   const [focus, setFocus] = React.useState(false)
@@ -37,7 +40,7 @@ export function Unlock({ signedIn, close }: { signedIn: boolean; close: () => vo
     const scan = () => {
       const c = asCode(codeFrom(location.hash))
       if (!c) return
-      setCode(c)
+      setTyped(c)
       setErr('')
       setScanned(true)
       // It works once, so it need not stay in the address.
@@ -175,15 +178,17 @@ export function Unlock({ signedIn, close }: { signedIn: boolean; close: () => vo
                 id="code-in"
                 autoFocus
                 className="cinput"
-                value={code}
+                value={typed}
                 autoComplete="one-time-code"
                 spellCheck={false}
                 autoCapitalize="characters"
                 inputMode="text"
                 onChange={(e) => {
                   setErr('')
-                  setCode(asCode(e.target.value))
+                  const { value } = e.target
+                  setTyped((e.nativeEvent as InputEvent).isComposing ? value : asCode(value))
                 }}
+                onCompositionEnd={(e) => setTyped(asCode(e.currentTarget.value))}
                 onFocus={() => setFocus(true)}
                 onBlur={() => setFocus(false)}
               />

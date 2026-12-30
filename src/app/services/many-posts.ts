@@ -159,8 +159,13 @@ export function replaceWords(
   actor: Actor,
   { ids, find, by }: { ids: string[]; find: string; by: string },
 ) {
-  // In any case, as they are found. Taken out, the space before them goes too.
-  const words = new RegExp((by ? '' : ' ?') + RegExp.escape(find), 'giu')
+  // In any case, as they are found, and with the quote marks of a phone or a computer.
+  const each = Array.from(find, (c) => {
+    const marks = ["'‘’", '"“”'].find((m) => m.includes(c))
+    return marks ? `[${marks}]` : RegExp.escape(c)
+  })
+  // Taken out, the space before them goes too.
+  const words = new RegExp((by ? '' : ' ?') + each.join(''), 'giu')
   const put = (s: string) => s.replace(words, () => by)
   const has = (s: string | null) => !!s && s.search(words) >= 0
   const all = notOut(inst, ids, ['draft', 'scheduled']).filter((p) =>

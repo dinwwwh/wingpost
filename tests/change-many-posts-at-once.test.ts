@@ -262,3 +262,15 @@ test('words are found and replaced however their accents were typed', async () =
   await c.ok('posts.replaceWords', { ids: [id], find, by: 'Trà'.normalize('NFD') })
   expect((await c.ok('posts.get', { id })).text).toBe('Trà sữa đá')
 })
+
+test('words typed on a phone are found and replaced in a post written on a computer', async () => {
+  const c = await signIn(s, 'full', 'iPhone')
+  const text = 'We\'re open ❤ "Soup" at nine'
+  const { id } = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'draft' })
+  const found = async (q: string) =>
+    (await c.ok<any[]>('posts.list', { q })).filter((p) => p.id === id).length
+  expect(await Promise.all(['we’re', '❤️', '“soup”', 'where’s'].map(found))).toEqual([1, 1, 1, 0])
+  await c.ok('posts.replaceWords', { ids: [id], find: 'we’re open', by: 'We’re closed' })
+  await c.ok('posts.replaceWords', { ids: [id], find: '“soup”', by: '' })
+  expect((await c.ok('posts.get', { id })).text).toBe('We’re closed ❤ at nine')
+})

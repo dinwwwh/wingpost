@@ -25,15 +25,16 @@ export const track = (page: Page) => {
 
 // bun:test has no web-first assertions, so wait explicitly.
 export const T = 20_000
-export const see = async (l: Locator, text?: string | RegExp) => {
-  try {
-    await (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
-  } catch (e) {
-    // What the person saw instead, for a failure that cannot be repeated.
-    const saw = await l.page().locator('body').innerText({ timeout: 2000 }).catch(String)
-    throw new Error(`${String(e)}\nOn ${l.page().url()}:\n${saw}`, { cause: e })
-  }
+/** Says what the person saw instead, for a failure that cannot be repeated. */
+const sawInstead = async (l: Locator, e: unknown) => {
+  const saw = await l.page().locator('body').innerText({ timeout: 2000 }).catch(String)
+  throw new Error(`${String(e)}\nOn ${l.page().url()}:\n${saw}`, { cause: e })
 }
+export const see = (l: Locator, text?: string | RegExp) =>
+  (text ? l.filter({ hasText: text }) : l)
+    .first()
+    .waitFor({ timeout: T })
+    .catch((e) => sawInstead(l, e))
 /**
  * What the page's next look at the server, a minute on, shows. A look while an older answer is
  * still on its way shares that one, so there may be a second.
@@ -48,7 +49,10 @@ export const nextLook = async (l: Locator, text: string) => {
 }
 // Hidden, and a closed dialog's Back step done (a page load during it is cut off).
 export const gone = async (l: Locator) => {
-  await l.first().waitFor({ state: 'hidden', timeout: T })
+  await l
+    .first()
+    .waitFor({ state: 'hidden', timeout: T })
+    .catch((e) => sawInstead(l, e))
   await l
     .page()
     .waitForFunction(

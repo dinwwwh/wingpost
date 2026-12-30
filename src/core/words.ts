@@ -8,12 +8,17 @@ const LETTERS: Record<string, string> = {
   æ: 'ae',
   œ: 'oe',
 }
-/** As people search: any case, and accents may be left out ("ca phe" finds "Cà phê", "do" "đỏ"). */
+/**
+ * As people search: any case, accents may be left out ("ca phe" finds "Cà phê", "do" "đỏ"), and the
+ * quote marks and emoji of a phone are those of a computer ("don’t" and "don't").
+ */
 const plain = (s: string) =>
   s
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0300-\u036f\ufe0f]/g, '')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
     .replace(/[đłøıßæœ]/g, (c) => LETTERS[c])
 /** Each word of `q` is in `text`, in any order. */
 export function hasWords(text: string, q: string) {

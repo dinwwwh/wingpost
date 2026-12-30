@@ -299,7 +299,8 @@ function stamp(id: string, at: Date, tz: string) {
 // sentence's full stop; on Bluesky it is a whole handle ("@jay-graber.bsky.social").
 const TAG = '#(?=[\\p{N}_]*[\\p{L}\\p{M}])[\\p{L}\\p{M}\\p{N}_]+'
 const TAGS: Record<string, string> = {
-  x: `(?<![\\p{L}\\p{M}\\p{N}_&])${TAG}|${X_CASHTAG.source}`,
+  // Also the wide sign of a Japanese keyboard.
+  x: `(?<![\\p{L}\\p{M}\\p{N}_&])${TAG.replace('#', '[#＃]')}|${X_CASHTAG.source}`,
   linkedin: '(?:^|(?<=\\s))#[\\p{L}\\p{M}\\p{N}_]+',
   bluesky: `(?:^|(?<=\\s))[#＃](?!\\uFE0F)(?=${BSKY_TAG}*(?![\\d\\p{P}])${BSKY_TAG})${BSKY_TAG}*(?!\\p{P})${BSKY_TAG}|${CASHTAG.source}`,
 }

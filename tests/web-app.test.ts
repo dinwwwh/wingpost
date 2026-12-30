@@ -372,6 +372,30 @@ describe('the web app', () => {
     await page.close()
   })
 
+  test('a code can be typed on a Vietnamese or a Japanese keyboard', async () => {
+    // A Vietnamese keyboard makes other letters of vowels, D and W ("AS" is "Á"): no code has them.
+    const made = await Promise.all(Array.from({ length: 5 }, () => s.code('read')))
+    expect(made.join('')).not.toMatch(/[AEIOUYDW]/)
+    // A Japanese one types wide letters, and puts them together before they are the page's.
+    const code = await s.code('full', 'Tokyo')
+    const wide = code.replace(/./g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0))
+    const page = track(await browser.newPage())
+    await page.goto(s.base)
+    const box = page.locator('#code-in')
+    await box.focus()
+    const keys = await page.context().newCDPSession(page)
+    for (let n = 1; n <= wide.length; n++) {
+      const text = wide.slice(0, n).toLowerCase()
+      await keys.send('Input.imeSetComposition', { text, selectionStart: n, selectionEnd: n })
+      expect(await box.inputValue()).toBe(text)
+    }
+    expect((await page.locator('.cbox').allInnerTexts()).join('')).toBe(code)
+    await keys.send('Input.insertText', { text: wide })
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(box)
+    await page.close()
+  })
+
   test('signing in with cookies blocked says what to allow', async () => {
     const page = await browser.newPage()
     await page.route('**/api/rpc/auth/redeem', async (r) => {
