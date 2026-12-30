@@ -761,7 +761,7 @@ describe('connecting a channel', () => {
     // A sign-in link works once, even when that try failed.
     const again = await callback('good-code')
     expect(decodeURIComponent(again.headers.get('location')!)).toContain(
-      'This sign-in link expired. Start the connection again from Settings.',
+      'This sign-in expired. Connect again.',
     )
     await connectThreads(c)
     const list = await c.ok<any[]>('channels.list')
@@ -2203,7 +2203,7 @@ describe('a sign-in that stops working', () => {
     const back = await start(id)
     await c.ok('channels.remove', { id })
     expect(errorOf(await c.fetch(back, { redirect: 'manual' }))).toBe(
-      'This sign-in link expired. Start the connection again from Settings.',
+      'This sign-in expired. Connect again.',
     )
   })
 
@@ -2507,9 +2507,7 @@ describe('switching accounts and starting over', () => {
     )
     const back = new URL(res.headers.get('location')!)
     // It was for the removed account: said plainly, and not tied to the new one.
-    expect(back.searchParams.get('error')).toBe(
-      'This sign-in link expired. Start the connection again from Settings.',
-    )
+    expect(back.searchParams.get('error')).toBe('This sign-in expired. Connect again.')
     expect(back.searchParams.get('ch')).not.toBe(fresh2.id)
   })
 

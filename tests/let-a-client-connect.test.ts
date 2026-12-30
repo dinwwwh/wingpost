@@ -6,6 +6,7 @@ import { browser, errors, login, openBrowser, s, see, shot, track, up } from './
 import {
   type Client,
   client,
+  phoneKeys,
   runCli,
   serverDb,
   signIn,
@@ -187,6 +188,34 @@ describe('a client connects their own account', () => {
     await shot(page, 'sign-in-for-threads')
     await page.close()
     expect(errors).toEqual([])
+  })
+
+  test('a client with several Pages: you are told to check which one it is', async () => {
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/pages', keys: phone.keys })
+    const told = () =>
+      up.find((u) => u.path === '/pages').map((u) => phone.read(u.body).body as string)
+    await c.ok('channels.add', { platform: 'facebook' })
+    await c.ok('channels.saveKeys', { id: 'facebook', keys: { appId: '123', appSecret: 'sec' } })
+    // As someone without a sign-in here: what the page they come back to says.
+    const connect = async () => {
+      const { link } = await c.ok('channels.setLink', { id: 'facebook', on: true })
+      const { url } = await anyone().ok('channels.connectInvited', { link: linkOf(link) })
+      const state = new URL(url).searchParams.get('state')
+      const to = `oauth/facebook/callback?code=good-code&state=${state}&passed=1`
+      const back = await anyone().fetch(to, { redirect: 'manual' })
+      return new URL(back.headers.get('location')!).searchParams
+    }
+    expect((await connect()).has('connected')).toBe(true)
+    await until(async () => told().length === 1)
+    expect(told()[0]).toBe(
+      'Someone used your link to sign in as @mypage. They gave 2 accounts: check that this is the right one',
+    )
+    // The one you picked stays when they sign in again, so there is nothing to check.
+    await c.ok('channels.choose', { id: 'facebook', accountId: '777' })
+    expect((await connect()).has('connected')).toBe(true)
+    await until(async () => told().length === 2)
+    expect(told()[1]).toBe('Someone used your link to sign in as @sidepage')
   })
 
   test('after a restore no link of the backup works', async () => {
