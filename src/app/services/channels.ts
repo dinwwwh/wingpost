@@ -851,6 +851,7 @@ const PER_CHANNEL = [
   'memo',
   'account:since',
   'gen',
+  'link',
 ]
 
 /**
@@ -1188,7 +1189,8 @@ export async function told<T>(ctx: PlatformCtx, run: Promise<T>): Promise<T> {
   }
 }
 
-export async function startOAuth(inst: Instance, id: string): Promise<string> {
+/** `link`: the one that lets someone without a sign-in here do this (see sign-in-link.ts). */
+export async function startOAuth(inst: Instance, id: string, link?: string): Promise<string> {
   const p = platformOf(inst, id)
   if (!p.oauth || !p.authorize) throw new UserError(`${p.name} does not use OAuth`)
   const ctx = ctxFor(inst, id, true)
@@ -1216,6 +1218,7 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
     scopes: ctx.scopes,
     back,
     keep,
+    link,
   })
   return url
 }
@@ -1233,14 +1236,15 @@ export async function pasteBack(inst: Instance, actor: Actor, id: string, addres
 
 const oauthKey = (params: URLSearchParams) => `oauth:${params.get('state')}`
 
-/** The channel a sign-in callback is for, without using it up. */
-export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
-  inst.settings.get<{ id: string } | null>(oauthKey(params), null)?.id
+/** The channel a sign-in callback is for, without using it up, and the link it began with. */
+export const oauthFor = (inst: Instance, params: URLSearchParams) =>
+  inst.settings.get<{ id?: string; link?: string }>(oauthKey(params), {})
 
 /** Signed in on the platform, which sent the person back with a code. */
 export async function finishOAuth(
   inst: Instance,
-  actor: Actor,
+  /** Null: someone with a link. */
+  actor: Actor | null,
   platformId: string,
   params: URLSearchParams,
 ) {
@@ -1289,7 +1293,7 @@ export async function finishOAuth(
   inst.audit.add(
     actor,
     'channel.connect',
-    `Connected ${nameOf(inst, r.id)} as ${account.name}` +
+    `Connected ${nameOf(inst, r.id)} as ${account.name}${actor ? '' : ', through a link'}` +
       (also.length ? `. The same sign-in now serves ${andList(also)}` : ''),
     r.id,
   )
@@ -1371,8 +1375,19 @@ async function signIn(inst: Instance, r: Row, find: (ctx: PlatformCtx) => Promis
   const acc = await find(ctx)
   if (outdated(inst, ctx))
     throw new UserError('The channel changed while you signed in. Connect it again.')
-  await connectedAs(inst, r.id, acc, () => save(ctx.token))
+  await connectedAs(inst, r.id, acc, () => {
+    save(ctx.token)
+    inst.settings.delete(`link:${r.id}`) // one sent for it has nothing left to do
+  })
   return acc
+}
+
+/** When its link for someone else to sign in was made (see sign-in-link.ts). */
+export const linkSince = (inst: Instance, id: string) => inst.settings.get(`link:${id}`, 0)
+export function setLink(inst: Instance, id: string, on: boolean) {
+  if (on) return inst.settings.set(`link:${id}`, +inst.now())
+  inst.settings.delete(`link:${id}`)
+  bump(inst, id) // someone signing in with it right now does not get in either
 }
 
 /**

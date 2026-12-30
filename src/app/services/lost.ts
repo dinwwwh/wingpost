@@ -1,9 +1,10 @@
-import { and, eq, inArray, isNull, lte } from 'drizzle-orm'
+import { and, eq, inArray, isNull, like, lte } from 'drizzle-orm'
 
 import { sha256 } from '../../core/auth/tokens'
 import { columnsOfBoth } from '../../core/db'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { settings } from '../../core/schema'
 import { shift } from '../../core/time'
 import { fromChannel } from '../from-channel'
 import { type Platform, platform, type PlatformCtx } from '../platforms'
@@ -394,6 +395,8 @@ function restSince(db: Instance['sqlite']) {
 export function afterRestore(inst: Instance) {
   const now = inst.now()
   inst.settings.set('restoredAt', +now)
+  // A link to sign in with that was used or stopped since must not work again: all of them end.
+  inst.db.delete(settings).where(like(settings.key, 'link:%')).run()
   if (inst.replaced) takeOver(inst, inst.replaced)
   const due = inst.db
     .select()

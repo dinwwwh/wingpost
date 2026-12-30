@@ -48,6 +48,7 @@ export function SharePreview({
   return (
     <>
       <ShareLink
+        id={post.id}
         label="Share this preview"
         shared={!!post.sharedAt}
         put={(on) => api.posts.share({ id: post.id, on })}
@@ -63,6 +64,7 @@ export function SharePlan({ group }: { group: { id: string; name: string; shared
   return (
     <div className="plan-link">
       <ShareLink
+        id={group.id}
         label={`Share what is planned for ${group.name}`}
         shared={!!group.shared}
         put={(on) => api.groups.share({ id: group.id, on })}
@@ -73,32 +75,55 @@ export function SharePlan({ group }: { group: { id: string; name: string; shared
 }
 
 function ShareLink({
-  label,
+  id,
   shared,
   put,
-  about,
+  ...more
 }: {
-  label: string
+  id: string
   /** It has a link already. */
   shared: boolean
   put: (on: boolean) => Promise<{ link: string | null }>
+  label: string
   about: string
 }) {
   const [now, setNow] = React.useState<{ link: string | null }>()
   // Shared before: its link shows again.
   const kept = useQuery({
-    queryKey: ['link', label, shared],
+    queryKey: ['link', id, shared],
     queryFn: () => put(true),
     enabled: shared && !now,
     staleTime: Infinity,
     gcTime: 0,
   })
-  const link = (now ?? kept.data)?.link
+  return (
+    <LinkToSend
+      {...more}
+      link={(now ?? kept.data)?.link}
+      put={async (on) => setNow(await put(on))}
+    />
+  )
+}
+
+/** A button that makes a link, then the link, to copy, send or stop. */
+export function LinkToSend({
+  label,
+  link,
+  put,
+  about,
+}: {
+  label: string
+  link?: string | null
+  put: (on: boolean) => Promise<unknown>
+  about: string
+}) {
+  const [pressed, setPressed] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const set = async (on: boolean) => {
     setBusy(true)
+    setPressed(true)
     try {
-      setNow(await put(on))
+      await put(on)
       if (!on) toast('The link does not work any more')
     } catch (e) {
       toastError(e)
@@ -112,7 +137,7 @@ function ShareLink({
         type="button"
         className="btn sm share-on"
         // The sharing just stopped: the keyboard stays here.
-        autoFocus={!!now}
+        autoFocus={pressed}
         disabled={busy}
         onClick={() => set(true)}
       >
@@ -120,7 +145,7 @@ function ShareLink({
       </button>
     )
   return (
-    <div className="share-link" ref={now && showLink}>
+    <div className="share-link" ref={pressed ? showLink : undefined}>
       <input
         className="input mono"
         readOnly

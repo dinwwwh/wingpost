@@ -34,6 +34,7 @@ import {
   useOneAtATime,
 } from '../ui'
 import { PasteBack } from './PasteBack'
+import { SignInLink } from './SignInFor'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
 export function ChannelsPanel() {
@@ -442,12 +443,21 @@ function Detail({
       )}
     </div>
   )
+  // Once it can be connected here too.
+  const someoneElse = canFull && c.oauth && !c.pastesBack && !missing && !dirty && (
+    <SignInLink c={c} />
+  )
   const setup = direct ? (
     <div className="cd-direct">
       <p className="muted small">{c.hint}</p>
       {fields}
       {testRow}
-      <Perms c={c} onReconnect={reconnect} />
+      {!c.connected && someoneElse}
+      <Perms
+        c={c}
+        onReconnect={reconnect}
+        someoneElse={c.status === 'ok' && !ends && someoneElse}
+      />
     </div>
   ) : (
     <div className="steps">
@@ -456,7 +466,11 @@ function Detail({
         <div className="stp-b">
           <div className="stp-t">{c.guide[0].title}</div>
           <p className="muted small">{c.hint}</p>
-          <Perms c={c} onReconnect={reconnect} />
+          <Perms
+            c={c}
+            onReconnect={reconnect}
+            someoneElse={c.status === 'ok' && !ends && someoneElse}
+          />
           {c.callbackUrl && (
             <div className="field">
               <span className="flabel">Callback URL</span>
@@ -526,6 +540,7 @@ function Detail({
                 : 'Test the connection'}
           </div>
           {testRow}
+          {!c.connected && someoneElse}
           {c.connected && c.longer && <p className="muted small">{c.longer}</p>}
         </div>
       </div>
@@ -577,6 +592,7 @@ function Detail({
               <button type="button" className="btn primary sm" onClick={reconnect}>
                 Reconnect {c.name}
               </button>
+              {someoneElse}
             </div>
           )}
         </div>
@@ -598,6 +614,7 @@ function Detail({
               <button type="button" className="btn primary sm" onClick={reconnect}>
                 Reconnect {c.name}
               </button>
+              {someoneElse}
             </div>
           )}
         </div>
@@ -952,7 +969,15 @@ function PermRow({
 }
 
 /** What to allow on the platform's side: required for posting, optional per feature, and what to leave off. */
-function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
+function Perms({
+  c,
+  onReconnect,
+  someoneElse,
+}: {
+  c: Channel
+  onReconnect: () => void
+  someoneElse: React.ReactNode
+}) {
   const { canFull } = useApp()
   if (!c.permissions.length) return null
   const setFeature = (feature: Feature, on: boolean) =>
@@ -1007,6 +1032,7 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
           <button type="button" className="btn sm" onClick={onReconnect}>
             Reconnect {c.name}
           </button>
+          {someoneElse}
         </div>
       )}
     </div>

@@ -160,6 +160,7 @@ Press one to read more.
 
 - Put the channels of each in a group. A post goes to all of them in one click, and the Calendar, Queue, Inbox and Analytics show one group at a time.
 - Share what is planned for a group with one link. It shows every post to come there, without signing in, and they answer under each: it looks good, or what to change. One click then schedules the drafts they liked. A single post can be shared too.
+- The account is theirs? Send them a link: they sign in on their own device, and you never see their password.
 - Print or save the Analytics of a group for last month as a PDF: a report for them.
 - A post that would go to the channels of two groups says so, and your phone tells you when the queue of one is empty.
 
@@ -248,7 +249,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 - **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Gotify, Apprise, Discord, Slack, Mattermost or Rocket.Chat in Settings › General. There you also pick what each tells you: only what goes wrong, replies and how your week went too, or also each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
-- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/assets/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For previews you share, also `/p/`, `/api/rpc/posts/shared` and `/api/rpc/posts/remark`, and for your calendar app, `/calendar/`.
+- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/assets/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For links you send to others, also `/p/`, `/c/`, `/api/rpc/posts/shared`, `/api/rpc/posts/remark`, `/api/rpc/channels/invited` and `/api/rpc/channels/connectInvited`, and for your calendar app, `/calendar/`.
 - **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
 
 ### The image

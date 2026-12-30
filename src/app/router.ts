@@ -54,6 +54,7 @@ import { cancelRepost } from './services/repost'
 import { reword, rewordInput } from './services/reword'
 import * as settings from './services/settings'
 import * as share from './services/share'
+import * as signInLink from './services/sign-in-link'
 import * as slots from './services/slots'
 import * as texts from './services/texts'
 import { unreadCount, waiting } from './services/to-do'
@@ -290,6 +291,24 @@ const appRouter = {
     connect: full.input(z.object({ id: z.string() })).handler(async ({ input, context }) => ({
       url: await channels.startOAuth(context.inst, input.id),
     })),
+    /** A link with which someone else signs in for it, on their own device. */
+    link: full
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => signInLink.get(context.inst, input.id)),
+    setLink: full
+      .input(z.object({ id: z.string(), on: z.boolean() }))
+      .handler(({ input, context }) =>
+        signInLink.set(context.inst, context.actor, input.id, input.on),
+      ),
+    /** Open to anyone with that link, as is the next one. */
+    invited: pub
+      .input(z.object({ link: z.string().max(200) }))
+      .handler(({ input, context }) => signInLink.about(context.inst, input.link)),
+    connectInvited: pub
+      .input(z.object({ link: z.string().max(200) }))
+      .handler(async ({ input, context }) => ({
+        url: await signInLink.start(context.inst, input.link),
+      })),
     /** The address the browser ended at, where the platform cannot send people back to this server. */
     pasteBack: full
       .input(z.object({ id: z.string(), address: z.string().max(5000) }))
