@@ -261,7 +261,7 @@ describe('the inbox', () => {
       { id: '555_1_g1', from: gia, message: 'When is it out?', created_time: at(3) },
     ]
     await c.ok('inbox.sync')
-    const key = (await c.ok('inbox.threads', { channel: 'facebook' })).threads.find(
+    const key = (await c.ok('inbox.threads', { channels: ['facebook'] })).threads.find(
       (t: any) => t.author === 'Gia',
     ).key
     await c.ok('inbox.reply', { key, text: 'Today!' })
@@ -313,7 +313,7 @@ describe('the inbox', () => {
       quote(2, { $type: 'app.bsky.embed.recordWithMedia', record: { record: ref } }),
     ]
     await c.ok('inbox.sync')
-    const dees = (await c.ok('inbox.threads', { channel: 'bluesky' })).threads.filter(
+    const dees = (await c.ok('inbox.threads', { channels: ['bluesky'] })).threads.filter(
       (t: any) => t.author === 'Dee',
     )
     expect(dees.map((t: any) => t.postText)).toEqual(['Launch day', 'Launch day'])
@@ -331,7 +331,7 @@ describe('the inbox', () => {
     up.state.bskyNotifications = [reply('ec1', 'Is it out in Marhc?')]
     await c.ok('inbox.sync')
     const eve = async () =>
-      (await c.ok('inbox.threads', { channel: 'bluesky' })).threads.find(
+      (await c.ok('inbox.threads', { channels: ['bluesky'] })).threads.find(
         (t: any) => t.author === 'Eve',
       )
     const { key } = await eve()
@@ -916,7 +916,7 @@ describe('analytics', () => {
     expect(best).toBeNull()
     expect(xReads(up)).toEqual([1, 0])
     // Looking again within 15 minutes shows the same numbers without asking X again.
-    const only = await c.ok('analytics.report', { days: 30, channel: 'x' })
+    const only = await c.ok('analytics.report', { days: 30, channels: ['x'] })
     expect(xReads(up)).toEqual([1, 0])
     expect(only.kpis.current.impressions).toBe(500)
     expect(only.noImpressions).toEqual([])
@@ -2492,7 +2492,7 @@ describe('Instagram', () => {
     expect(up.find((x) => x.path.endsWith('/comments')).map((x) => x.path)).toEqual([
       `/v26.0/${id}/comments`,
     ])
-    const t = (await c.ok('inbox.threads', { channel: 'instagram' })).threads[0]
+    const t = (await c.ok('inbox.threads', { channels: ['instagram'] })).threads[0]
     expect(t).toMatchObject({ author: 'bea', handle: '@bea', postText: 'Hi Instagram' })
     up.clear()
     await c.ok('inbox.reply', { key: t.key, text: 'In Da Lat!' })
@@ -2508,7 +2508,7 @@ describe('Instagram', () => {
       timestamp: new Date().toISOString(),
     })
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
-    const ann = (await c.ok('inbox.threads', { channel: 'instagram' })).threads.find(
+    const ann = (await c.ok('inbox.threads', { channels: ['instagram'] })).threads.find(
       (x: any) => x.author === 'ann',
     )
     up.clear()
@@ -2519,7 +2519,7 @@ describe('Instagram', () => {
         .map((x) => [x.path, x.body.message]),
     ).toEqual([['/v26.0/c1/replies', '@ann Two hours']])
 
-    const r = await c.ok('analytics.report', { days: 7, channel: 'instagram' })
+    const r = await c.ok('analytics.report', { days: 7, channels: ['instagram'] })
     expect(r.byChannel.find((x: any) => x.id === 'instagram')).toMatchObject({
       impressions: 300,
       engagements: 17,
@@ -2547,7 +2547,7 @@ describe('Instagram', () => {
       { id: 'c9', text: 'Nice', username: 'cam', timestamp: new Date().toISOString() },
     ]
     expect(await c.ok('inbox.sync')).toMatchObject({ failed: [] })
-    const t = (await c.ok('inbox.threads', { channel: 'instagram-fb' })).threads[0]
+    const t = (await c.ok('inbox.threads', { channels: ['instagram-fb'] })).threads[0]
     expect(t).toMatchObject({ author: 'cam', postText: 'Hi from the Page' })
     // Their own comment is answered: no name to put first.
     expect((await c.ok('inbox.thread', { key: t.key })).mention).toBeNull()
@@ -2557,7 +2557,7 @@ describe('Instagram', () => {
     expect(sent.map((x) => [x.host, x.path, x.headers.authorization])).toEqual([
       ['graph.facebook.com', '/v25.0/c9/replies', 'Bearer page-token'],
     ])
-    const r = await c.ok('analytics.report', { days: 7, channel: 'instagram-fb' })
+    const r = await c.ok('analytics.report', { days: 7, channels: ['instagram-fb'] })
     expect(r.byChannel.find((x: any) => x.id === 'instagram-fb')).toMatchObject({
       impressions: 500,
       engagements: 24, // your own first comment left out
@@ -2628,7 +2628,7 @@ describe('Threads', () => {
         times: 1,
         method: 'GET',
       }
-      const r = await c2.ok('analytics.report', { days: 7, channel: 'threads' })
+      const r = await c2.ok('analytics.report', { days: 7, channels: ['threads'] })
       expect(r.failed.length).toBe(1)
       const kept = () =>
         db
@@ -2655,7 +2655,7 @@ describe('Threads', () => {
       { id: 'r2', text: 'Our own answer', username: 'me.threads', timestamp: at },
     ]
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
-    const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads[0]
+    const t = (await c.ok('inbox.threads', { channels: ['threads'] })).threads[0]
     expect(t).toMatchObject({
       author: 'ann',
       handle: '@ann',
@@ -2678,9 +2678,9 @@ describe('Threads', () => {
       times: 1,
       method: 'GET',
     }
-    const down = await c.ok('analytics.report', { days: 7, channel: 'threads' })
+    const down = await c.ok('analytics.report', { days: 7, channels: ['threads'] })
     expect(down.failed.map((x: any) => x.name)).toEqual(['Threads'])
-    const r = await c.ok('analytics.report', { days: 7, channel: 'threads' })
+    const r = await c.ok('analytics.report', { days: 7, channels: ['threads'] })
     expect(r.byChannel.find((x: any) => x.id === 'threads')).toMatchObject({
       impressions: 120,
       engagements: 10,
@@ -2752,7 +2752,7 @@ describe('Threads', () => {
       { id: 'priv1', text: 'From a private profile', timestamp: at },
     ]
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 2, failed: [] })
-    const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
+    const t = (await c.ok('inbox.threads', { channels: ['threads'] })).threads.find(
       (x: any) => x.snippet === 'From a private profile',
     )
     expect(t).toMatchObject({ author: 'A private profile' })
@@ -2866,7 +2866,7 @@ describe('Mastodon', () => {
       ),
     ]
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
-    const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads[0]
+    const t = (await c.ok('inbox.threads', { channels: ['mastodon'] })).threads[0]
     expect(t).toMatchObject({
       author: 'Ann',
       handle: '@ann@other.example',
@@ -2889,7 +2889,7 @@ describe('Mastodon', () => {
       ...up.state.mastoNotifications,
     ]
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
-    const again = await c.ok('inbox.threads', { channel: 'mastodon' })
+    const again = await c.ok('inbox.threads', { channels: ['mastodon'] })
     expect(again.threads).toHaveLength(1)
     expect((await c.ok('inbox.thread', { key: t.key })).messages.map((m: any) => m.text)).toEqual([
       '@me Nice & tidy\n\nTwo lines',
@@ -3028,7 +3028,7 @@ describe('Mastodon', () => {
   })
 
   test('analytics counts likes, boosts and replies, and says Mastodon has no impressions', async () => {
-    const r = await c.ok('analytics.report', { days: 7, channel: 'mastodon' }) // looking fetches them
+    const r = await c.ok('analytics.report', { days: 7, channels: ['mastodon'] }) // looking fetches them
     expect(r.byChannel.find((x: any) => x.id === 'mastodon').engagements).toBe(8)
     expect(r.noImpressions).toEqual(['Mastodon'])
     const q = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'GET')
@@ -3049,15 +3049,15 @@ describe('Mastodon', () => {
     await post('Old server one')
     await post('Old server two')
     up.clear()
-    await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+    await c.ok('analytics.report', { days: 7, channels: ['mastodon'] })
     expect(reads()).toEqual({ bulk: 1, single: 2 }) // the bulk try, then each new post
     await post('Old server three')
     up.clear()
-    await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+    await c.ok('analytics.report', { days: 7, channels: ['mastodon'] })
     expect(reads()).toEqual({ bulk: 0, single: 1 })
     // One deleted on Mastodon meanwhile does not hold up the numbers of the others.
     const engagements = async () => {
-      const r = await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+      const r = await c.ok('analytics.report', { days: 7, channels: ['mastodon'] })
       return r.byChannel.find((x: any) => x.id === 'mastodon').engagements
     }
     const before = await engagements()
@@ -3095,7 +3095,7 @@ describe('Mastodon', () => {
       },
     ]
     await c.ok('inbox.sync')
-    const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+    const t = (await c.ok('inbox.threads', { channels: ['mastodon'] })).threads.find(
       (x: any) => x.author === 'Cy',
     )
     expect(t.snippet).toBe('CW: Film spoilers\n\nThe twist!')
@@ -3175,7 +3175,7 @@ describe('Mastodon', () => {
       },
     ]
     await c.ok('inbox.sync')
-    const mine = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.filter(
+    const mine = (await c.ok('inbox.threads', { channels: ['mastodon'] })).threads.filter(
       (t: any) => t.author === 'Bo',
     )
     expect(mine).toHaveLength(1)
@@ -3201,7 +3201,9 @@ describe('Mastodon', () => {
     ]
     await c.ok('inbox.sync')
     const of = async (channel: string) =>
-      (await c.ok('inbox.threads', { channel })).threads.filter((t: any) => t.author === 'Cy')
+      (await c.ok('inbox.threads', { channels: [channel] })).threads.filter(
+        (t: any) => t.author === 'Cy',
+      )
     const [one, other] = [await of('mastodon'), await of(two.id)]
     expect([one.length, other.length]).toEqual([1, 1])
     expect(one[0].key).not.toBe(other[0].key)
@@ -3224,7 +3226,7 @@ describe('Mastodon', () => {
       },
     ]
     await c.ok('inbox.sync')
-    const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+    const t = (await c.ok('inbox.threads', { channels: ['mastodon'] })).threads.find(
       (x: any) => x.author === 'Dee',
     )
     up.clear()
@@ -3257,7 +3259,7 @@ describe('Mastodon', () => {
       },
     ]
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
-    const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads[0]
+    const t = (await c.ok('inbox.threads', { channels: ['mastodon'] })).threads[0]
     expect(t).toMatchObject({
       author: 'Quin',
       snippet: 'So true\nEvery word',
@@ -3289,7 +3291,8 @@ test('an account removed while its replies are being fetched leaves nothing behi
         status: { id: 'es1', content: '<p>Hello</p>', visibility: 'public' },
       },
     ]
-    const threads = async (channel: string) => (await c2.ok('inbox.threads', { channel })).threads
+    const threads = async (channel: string) =>
+      (await c2.ok('inbox.threads', { channels: [channel] })).threads
     // The first account's check is refused, late; it is removed while that call waits.
     up2.fail['social.example/api/v1/notifications'] = {
       status: 401,
@@ -3355,7 +3358,7 @@ describe('answering who is on screen', () => {
     status: { id: n, in_reply_to_id: to, content: `<p>${text}</p>`, visibility: 'public' },
   })
   const keyOf = async (author: string) =>
-    (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+    (await c.ok('inbox.threads', { channels: ['mastodon'] })).threads.find(
       (x: any) => x.author === author,
     ).key
   const sentReply = () =>
@@ -3418,7 +3421,7 @@ describe('answering who is on screen', () => {
     up.clear()
     await c.ok('inbox.reply', { key, text: 'Yes', seen: onScreen.latest })
     expect(sentReply().in_reply_to_id).toBe('d1')
-    const after = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+    const after = (await c.ok('inbox.threads', { channels: ['mastodon'] })).threads.find(
       (x: any) => x.key === key,
     )
     expect(after.unread).toBe(true)
@@ -3459,7 +3462,7 @@ describe('answering who is on screen', () => {
       },
     ]
     await c.ok('inbox.sync')
-    const authors = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.map(
+    const authors = (await c.ok('inbox.threads', { channels: ['mastodon'] })).threads.map(
       (t: any) => t.author,
     )
     expect(authors).toEqual(['Fay'])
@@ -3874,7 +3877,7 @@ describe('a channel that moves to another account while replies come and go', ()
     expect((await c7.ok('channels.test', { id })).ok).toBe(true)
     up7.state.bskyNotifications = [note(3, 'Removed soon')]
     await c7.ok('inbox.sync')
-    const th = (await c7.ok('inbox.threads', { channel: id })).threads[0]
+    const th = (await c7.ok('inbox.threads', { channels: [id] })).threads[0]
     up7.fail['com.atproto.repo.createRecord'] = { status: 0, body: null, lost: true, hangMs: 1500 }
     const name = (await c7.ok<any[]>('channels.list')).find((x) => x.id === id).name
     const sent = c7.err('inbox.reply', { key: th.key, text: 'Bye now' })
@@ -4034,7 +4037,7 @@ describe('a Threads reply', () => {
       { id: 'q1', text: 'Links?', username: 'ann', timestamp: new Date().toISOString() },
     ]
     await c.ok('inbox.sync')
-    const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
+    const t = (await c.ok('inbox.threads', { channels: ['threads'] })).threads.find(
       (x: any) => x.snippet === 'Links?',
     )
     up.clear()
@@ -4214,7 +4217,7 @@ describe('replies sent once, to everyone in the conversation', () => {
     display_name: name,
   })
   const keyOf = async (author: string) =>
-    (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+    (await c.ok('inbox.threads', { channels: ['mastodon'] })).threads.find(
       (x: any) => x.author === author,
     ).key
   const statusesSent = () => up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')
@@ -4373,7 +4376,7 @@ describe('Instagram and Threads replies when something is off', () => {
         ],
       }
       expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
-      const hal = (await c.ok('inbox.threads', { channel: 'instagram' })).threads.find(
+      const hal = (await c.ok('inbox.threads', { channels: ['instagram'] })).threads.find(
         (x: any) => x.author === 'hal',
       )
       expect(hal?.snippet).toBe('Any news?')
@@ -4388,7 +4391,7 @@ describe('Instagram and Threads replies when something is off', () => {
         { id: 'q1', text: 'A question', username: 'ivy', timestamp: new Date().toISOString() },
       ]
       await c.ok('inbox.sync')
-      const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
+      const t = (await c.ok('inbox.threads', { channels: ['threads'] })).threads.find(
         (x: any) => x.author === 'ivy',
       )
       // Meta's "unexpected error" on the draft (the container): nothing was published.
@@ -4415,7 +4418,7 @@ describe('Instagram and Threads replies when something is off', () => {
         { id: 'q2', text: 'And this?', username: 'jon', timestamp: new Date().toISOString() },
       ]
       await c.ok('inbox.sync')
-      const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
+      const t = (await c.ok('inbox.threads', { channels: ['threads'] })).threads.find(
         (x: any) => x.author === 'jon',
       )
       up.fail['graph.threads.net/v1.0/77/threads_publish'] = {
@@ -4449,7 +4452,7 @@ describe('analytics after picking another Facebook Page and back', () => {
       const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Hello', action: 'now' })
       await waitForPost(c, p.id, 'published')
       const posts = async () =>
-        (await c.ok('analytics.report', { days: 7, channel: 'facebook' })).byChannel.find(
+        (await c.ok('analytics.report', { days: 7, channels: ['facebook'] })).byChannel.find(
           (x: any) => x.id === 'facebook',
         ).posts
       expect(await posts()).toBe(1)
@@ -4551,7 +4554,7 @@ describe('Bluesky replies with links', () => {
       },
     ]
     await c.ok('inbox.sync')
-    const ann = (await c.ok('inbox.threads', { channel: 'bluesky' })).threads.find(
+    const ann = (await c.ok('inbox.threads', { channels: ['bluesky'] })).threads.find(
       (t: any) => t.author === 'Ann',
     )
     // The person can only follow the link if its address is there: "example.com/docs/getti..." leads nowhere.
@@ -4591,7 +4594,7 @@ describe('a reply hidden on Threads', () => {
       },
     ]
     await c.ok('inbox.sync')
-    const shown = (await c.ok('inbox.threads', { channel: 'threads' })).threads.map(
+    const shown = (await c.ok('inbox.threads', { channels: ['threads'] })).threads.map(
       (t: any) => t.snippet,
     )
     expect(shown).toContain('Nice post')
@@ -4627,7 +4630,7 @@ describe('comments hidden on Facebook and Instagram', () => {
       { id: '555_1_h2', from: { id: '82', name: 'Hana' }, message: 'Nice one', created_time: at },
     ]
     await c.ok('inbox.sync')
-    const authors = (await c.ok('inbox.threads', { channel: 'facebook' })).threads.map(
+    const authors = (await c.ok('inbox.threads', { channels: ['facebook'] })).threads.map(
       (t: any) => t.author,
     )
     expect(authors).toEqual(['Hana'])
@@ -4654,7 +4657,7 @@ describe('comments hidden on Facebook and Instagram', () => {
       { id: 'h1', text: 'Cheap followers', username: 'spam.bot', timestamp: at, hidden: true },
     ]
     await c.ok('inbox.sync')
-    const authors = (await c.ok('inbox.threads', { channel: 'instagram' })).threads.map(
+    const authors = (await c.ok('inbox.threads', { channels: ['instagram'] })).threads.map(
       (t: any) => t.author,
     )
     expect(authors).toEqual(['ivy'])

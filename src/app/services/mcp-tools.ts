@@ -566,6 +566,11 @@ const wordsInput = (what: string) =>
     .optional()
     .describe(`Only ${what} all these words, in any case, with or without accents`)
 
+const groupInput = z.string().optional().describe('Group id from list_groups: only its channels')
+/** The channels asked for: one, or those of a group. An unknown id says so, not nothing found. */
+const onlyOn = (inst: Instance, { channel, group }: { channel?: string; group?: string }) =>
+  group ? groups.channelsOf(inst, group) : channel ? [channels.row(inst, channel).id] : undefined
+
 const replyText = rules.words
   .max(10000)
   .describe('The reply, without Markdown: no channel reads it')
@@ -659,10 +664,7 @@ const ALL: Tool[] = [
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed', 'deleting'])).optional(),
       from: isoTime.optional(),
       to: isoTime.optional().describe('Up to this time; a date alone includes that whole day'),
-      group: z
-        .string()
-        .optional()
-        .describe('Group id from list_groups: only posts to its channels'),
+      group: groupInput,
       label: z.string().optional().describe('Only posts with this label'),
       q: wordsInput('posts with'),
       limit: z.number().int().min(1).max(200).optional(),
@@ -705,6 +707,7 @@ const ALL: Tool[] = [
         .optional()
         .describe('Open conversations (all, the default), unread ones, or those marked done'),
       channel: z.string().optional().describe('Only this channel id'),
+      group: groupInput,
       post: z.string().optional().describe('Only replies to this post id'),
       q: wordsInput('conversations with'),
       limit: z.number().int().min(1).max(200).optional(),
@@ -715,10 +718,9 @@ const ALL: Tool[] = [
     }),
     run: (inst, a) => {
       const limit = a.limit ?? 50
-      if (a.channel) channels.row(inst, a.channel)
       const r = inbox.threads(inst, {
         filter: a.show ?? 'all',
-        channel: a.channel,
+        channels: onlyOn(inst, a),
         post: a.post,
         q: a.q,
         withMessages: true,
@@ -1156,12 +1158,12 @@ const ALL: Tool[] = [
     input: z.strictObject({
       days: analytics.DAYS.optional().describe('7, 30, 90 or 365; 30 when left out'),
       channel: z.string().optional(),
+      group: groupInput,
       post_id: z.string().optional().describe('A published post, from list_posts'),
     }),
     run: async (inst, a) => {
       if (a.post_id) return analytics.ofPost(inst, a.post_id)
-      if (a.channel) channels.row(inst, a.channel) // an unknown id says so, not all zeros
-      const r = await analytics.report(inst, { days: a.days ?? 30, channel: a.channel })
+      const r = await analytics.report(inst, { days: a.days ?? 30, channels: onlyOn(inst, a) })
       const { dows, blocks, cells, posts: sent, best } = r.heat
       return {
         ...r,

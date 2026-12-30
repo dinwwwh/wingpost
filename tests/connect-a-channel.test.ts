@@ -385,7 +385,7 @@ describe('connecting a channel', () => {
       expect(
         threads.filter((t: any) => t.author.startsWith(server)).map((t: any) => t.snippet),
       ).toEqual(['Nice'])
-      const { top } = await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+      const { top } = await c.ok('analytics.report', { days: 7, channels: ['mastodon'] })
       expect(top.find((x: any) => x.postId === id).engagements).toBeGreaterThan(0)
       up.state.mastoNotifications = []
       up.state.mastoKind = undefined
@@ -1934,7 +1934,7 @@ describe('switching accounts on a channel', () => {
     await c.ok('channels.disconnect', { id: 'bluesky' })
     await c.ok('channels.test', { id: 'bluesky' })
     expect(await mine()).toHaveLength(1)
-    const counted = await c.ok('analytics.report', { days: 7, channel: 'bluesky' })
+    const counted = await c.ok('analytics.report', { days: 7, channels: ['bluesky'] })
     expect(counted.byChannel.find((x: any) => x.id === 'bluesky').posts).toBe(1)
     // One from a version that did not keep which account a post went out as.
     const older = await c.ok('posts.save', { channels: ['bluesky'], text: 'Old', action: 'now' })
@@ -1950,7 +1950,7 @@ describe('switching accounts on a channel', () => {
     expect(await mine()).toHaveLength(0)
     // The old account's posts are not this one's: not counted, and their numbers not fetched.
     up2.clear()
-    const r = await c.ok('analytics.report', { days: 7, channel: 'bluesky' })
+    const r = await c.ok('analytics.report', { days: 7, channels: ['bluesky'] })
     expect(r.byChannel.find((x: any) => x.id === 'bluesky').posts).toBe(0)
     expect(r.top).toEqual([])
     expect(up2.find((x) => x.path.endsWith('getPosts'))).toHaveLength(0)
@@ -1960,7 +1960,7 @@ describe('switching accounts on a channel', () => {
       keys: { handle: 'me.bsky.social', appPassword: BSKY_SECRET },
     })
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
-    const back = await c.ok('analytics.report', { days: 7, channel: 'bluesky' })
+    const back = await c.ok('analytics.report', { days: 7, channels: ['bluesky'] })
     expect(back.top.map((x: any) => x.text)).toEqual(['Launch'])
   })
 

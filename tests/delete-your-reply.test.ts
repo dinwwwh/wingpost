@@ -30,7 +30,7 @@ async function out(channel: string, more = {}) {
 /** Answers the newest conversation on `channel`, and gives it back with the answer in it. */
 async function answered(channel: string, text: string) {
   await c.ok('inbox.sync')
-  const { key } = (await c.ok('inbox.threads', { channel })).threads[0]
+  const { key } = (await c.ok('inbox.threads', { channels: [channel] })).threads[0]
   return c.ok('inbox.reply', { key, text })
 }
 const deleted = () => up.find((x) => x.method === 'DELETE').map((x) => x.path)

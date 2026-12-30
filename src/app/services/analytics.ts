@@ -331,7 +331,7 @@ export async function report(
    * `all`: also `each`, every post on every channel (to download them). `free`: reads only what
    * costs nothing (X bills each read); the rest is as last read.
    */
-  opts: { days: z.infer<typeof DAYS>; channel?: string; all?: boolean; free?: boolean },
+  opts: { days: z.infer<typeof DAYS>; channels?: string[]; all?: boolean; free?: boolean },
 ) {
   const zone = tz(inst)
   const now = inst.now()
@@ -349,7 +349,7 @@ export async function report(
         gte(postTargets.publishedAt, prevFrom),
         // A story is no post to compare others with.
         eq(posts.story, false),
-        opts.channel ? eq(postTargets.channelId, opts.channel) : undefined,
+        opts.channels ? inArray(postTargets.channelId, opts.channels) : undefined,
         opts.free ? notInArray(postTargets.channelId, channels.paidReads(inst)) : undefined,
       ),
     ),
@@ -392,7 +392,7 @@ export async function report(
         eq(posts.story, false),
         isNull(postTargets.takedown),
         gte(postTargets.publishedAt, prevFrom),
-        opts.channel ? eq(postTargets.channelId, opts.channel) : undefined,
+        opts.channels ? inArray(postTargets.channelId, opts.channels) : undefined,
       ),
     )
     .all()
@@ -470,11 +470,11 @@ export async function report(
       .toSorted((a, b) => b.times - a.times)
   const kinds = compared((r) => [kindOf(r)])
   const byChannel = summaries
-    // One channel picked: only that one, not the others at zero.
+    // Some channels picked: only those, not the others at zero.
     .filter(
       (c) =>
         c.metrics &&
-        (opts.channel ? c.id === opts.channel : (c.enabled && c.account) || curBy.has(c.id)),
+        (opts.channels?.includes(c.id) ?? ((c.enabled && c.account) || curBy.has(c.id))),
     )
     .map((c) => ({
       id: c.id,

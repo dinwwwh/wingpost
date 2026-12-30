@@ -1,21 +1,14 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { connectAll, mcpClient, type Server, signIn, startServer } from './harness'
-import { startUpstream } from './upstream'
+import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import { type Client, connectAll, mcpClient, signIn, until, waitForPost } from './harness'
 
-let s: Server
-let up: ReturnType<typeof startUpstream>
-let c: Awaited<ReturnType<typeof signIn>>
+openBrowser()
+let c: Client
 
 beforeAll(async () => {
-  up = startUpstream()
-  s = await startServer({ upstream: up.url })
   c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
-})
-afterAll(async () => {
-  await s.stop()
-  void up.stop()
 })
 
 const draft = (channels: string[], text: string) =>
@@ -239,5 +232,55 @@ describe('group names', () => {
     } finally {
       await c.ok('groups.remove', { id: g.id })
     }
+  })
+})
+
+describe('a client with a group of channels', () => {
+  test('Analytics and the Inbox can show the channels of one group', async () => {
+    await c.ok('settings.finishSetup')
+    const g = await c.ok('groups.save', { name: 'Clients B', channels: ['facebook', 'bluesky'] })
+    for (const channel of ['x', 'facebook', 'bluesky']) {
+      const p = await c.ok('posts.save', {
+        channels: [channel],
+        text: `On ${channel}`,
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+    }
+    const created_time = new Date().toISOString()
+    const comment = { id: 'g1', message: 'Lovely', from: { id: '71', name: 'Ann' }, created_time }
+    up.state.fbComments = [comment]
+    const { targets } = (await c.ok('posts.list', { q: 'On x' }))[0]
+    const { remoteId: conversation_id } = targets[0]
+    up.state.xMentions = [
+      { id: '9100', text: 'Nice', author_id: '7', conversation_id, created_at: created_time },
+    ]
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Reports')
+    await page.goto(s.base + 'analytics')
+    await page.getByRole('button', { name: 'Clients B' }).click()
+    const by = page.locator('main')
+    await see(by, 'On facebook')
+    await gone(page.getByText('On x', { exact: true }))
+    await see(by, 'On bluesky')
+    await shot(page, 'group-analytics')
+    await page.emulateMedia({ media: 'print' })
+    await see(page.locator('.print-only'), 'Clients B, ')
+    await page.emulateMedia({ media: 'screen' })
+
+    const { threads } = await c.ok('inbox.threads', {})
+    const theirs = threads.filter((t: any) => g.channels.includes(t.channelId))
+    expect(theirs.length).toBeGreaterThan(0)
+    expect(theirs.length).toBeLessThan(threads.length)
+    await page.goto(s.base + 'inbox')
+    await page.getByRole('button', { name: /^Clients B/ }).click()
+    await until(async () => (await page.locator('.th').count()) === theirs.length)
+    await shot(page, 'group-inbox')
+    // Deleted on another device: every conversation is back.
+    await c.ok('groups.remove', { id: g.id })
+    await page.reload()
+    await until(async () => (await page.locator('.th').count()) === threads.length)
+    await page.close()
   })
 })

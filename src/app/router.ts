@@ -789,7 +789,7 @@ const appRouter = {
       .input(
         z.object({
           filter: z.enum(['all', 'unread', 'done']).optional(),
-          channel: z.string().optional(),
+          channels: z.array(z.string()).optional(),
           post: z.string().optional(),
           /** Only conversations with all these words, in a message or a name. The counts too. */
           q: z.string().max(100).optional(),
@@ -811,9 +811,9 @@ const appRouter = {
       .input(
         z.object({
           newest: z.string(),
-          /** Only those about this post, or on this channel. */
+          /** Only those about this post, or on these channels. */
           post: z.string().optional(),
-          channel: z.string().optional(),
+          channels: z.array(z.string()).optional(),
         }),
       )
       .handler(({ input, context }) => inbox.markAllRead(context.inst, context.actor, input)),
@@ -856,7 +856,7 @@ const appRouter = {
       .input(
         z.object({
           days: analytics.DAYS,
-          channel: z.string().optional(),
+          channels: z.array(z.string()).optional(),
           all: z.boolean().optional(),
         }),
       )

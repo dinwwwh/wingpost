@@ -16,7 +16,7 @@ import { tz } from './settings'
 export async function report(
   inst: Instance,
   first: string,
-  { channel, free }: { channel?: string; free?: boolean },
+  { channels: only, free }: { channels?: string[]; free?: boolean },
 ) {
   const paid = free ? channels.paidReads(inst) : []
   const day = zoned(inst.now(), tz(inst)).date
@@ -24,7 +24,7 @@ export async function report(
     channels.summaries(inst).map(async (c) => {
       const p = channels.platformOf(inst, c.id)
       const accountId = channels.find(inst, c.id)?.accountId
-      if (!p.followers || !accountId || (channel && c.id !== channel)) return []
+      if (!p.followers || !accountId || (only && !only.includes(c.id))) return []
       if (channels.cannot(inst, c.id, 'analytics')) return []
       const kept = () =>
         inst.db

@@ -94,7 +94,7 @@ describe('answer with a photo', () => {
       { id: '970', author_id: '7', text: 'Show me', conversation_id: '970', created_at: now() },
     ]
     await c.ok('inbox.sync')
-    const x = (await c.ok('inbox.threads', { channel: 'x' })).threads[0].author
+    const x = (await c.ok('inbox.threads', { channels: ['x'] })).threads[0].author
     const onX = (await answer(x)).sent.at(-1)!.body
     expect(onX).toEqual({
       media: { media_ids: [expect.any(String)] },

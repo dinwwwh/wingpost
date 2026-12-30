@@ -44,7 +44,13 @@ export function Inbox() {
   // Only accounts that are connected can get replies.
   const listening = state.channels.filter((c) => c.enabled && c.replies && c.account)
   const [filter, setFilter] = useKept<(typeof FILTERS)[number][0]>('filter', 'all')
+  /** One channel, or a group of them. */
   const [channel, setChannel] = useKept<string | undefined>('channel', undefined)
+  const groups = state.groups.filter((g) => listening.some((c) => g.channels.includes(c.id)))
+  // One removed meanwhile leaves all of them.
+  const channels = [...groups, ...listening.map((c) => ({ id: c.id, channels: [c.id] }))].find(
+    (x) => x.id === channel,
+  )?.channels
   // A notification opens its conversation: ?c=<key>, and a post those about it: ?about=<id>.
   const [query] = React.useState(() => new URLSearchParams(location.search))
   const asked = query.get('c')
@@ -60,18 +66,20 @@ export function Inbox() {
   const find = useSettled(words).trim() || undefined
   // The list stays while more of it loads.
   const q = useQuery({
-    ...orpc.inbox.threads.queryOptions({ input: { filter, channel, post: about, limit, q: find } }),
+    ...orpc.inbox.threads.queryOptions({
+      input: { filter, channels, post: about, limit, q: find },
+    }),
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   })
   // Those of one post show at once, from the list there was.
   const threads = (q.data?.threads ?? []).filter((x) => !about || x.postId === about)
   const focusNew = useFocusNew('.th', q.isPlaceholderData)
-  // Under Unread, and for the replies to one post or on one channel: some may have hundreds.
+  // Under Unread, and for the replies to one post or on some channels: they may be hundreds.
   const canRead =
     canDraft &&
     !find &&
-    (filter === 'unread' || !!about || !!channel) &&
+    (filter === 'unread' || !!about || !!channels) &&
     threads.filter((x) => x.unread).length > 1
   // None until they load: 0 would say there are no replies.
   const counts = q.data?.counts
@@ -169,7 +177,7 @@ export function Inbox() {
   }
   /** Every unread conversation here, also those not listed yet; one that came in since stays unread. */
   async function readAll() {
-    const those = { newest: q.data!.newest!, post: about, channel }
+    const those = { newest: q.data!.newest!, post: about, channels }
     if (await act(api.inbox.markAllRead(those), 'Marked as read'))
       // The button went with the list.
       pane.current?.focus()
@@ -205,8 +213,8 @@ export function Inbox() {
           <button
             key={f}
             type="button"
-            className={filter === f && !channel ? 'fi fi-on' : 'fi'}
-            aria-pressed={filter === f && !channel}
+            className={filter === f && !channels ? 'fi fi-on' : 'fi'}
+            aria-pressed={filter === f && !channels}
             onClick={() => show(f)}
           >
             <span>{l}</span>
@@ -214,6 +222,20 @@ export function Inbox() {
           </button>
         ))}
         <div className="fsec">Channels</div>
+        {groups.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            className={channel === g.id ? 'fi fi-on' : 'fi'}
+            aria-pressed={channel === g.id}
+            onClick={() => show('all', g.id)}
+          >
+            <span className="one-line">{g.name}</span>
+            <span className="fcount">
+              {counts && g.channels.reduce((n, id) => n + (counts.byChannel[id] ?? 0), 0)}
+            </span>
+          </button>
+        ))}
         {listening.map((c) => (
           <button
             key={c.id}
@@ -265,7 +287,7 @@ export function Inbox() {
         {canRead && (
           <div className="ib-more">
             <button type="button" className="btn sm" onClick={() => void readAll()}>
-              Mark {about || channel ? 'these' : 'all'} as read
+              Mark {about || channels ? 'these' : 'all'} as read
             </button>
           </div>
         )}
