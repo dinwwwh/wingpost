@@ -29,6 +29,7 @@ import {
   type ReplyFile,
   sentNothing,
   SetupError,
+  uploadEach,
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
@@ -138,10 +139,11 @@ async function container(
     await ready(ctx, id, media[0].name)
     return id
   }
-  const items = await Promise.all(
-    media.map((m) => mediaContainer(ctx, user, m, { is_carousel_item: 'true' })),
-  )
-  await Promise.all(items.map((id, i) => ready(ctx, id, media[i].name)))
+  const items = await uploadEach(media, async (m) => {
+    const id = await mediaContainer(ctx, user, m, { is_carousel_item: 'true' })
+    await ready(ctx, id, m.name)
+    return id
+  })
   const { id } = await quoting(ctx, quotes, (quote_post_id) =>
     api(
       ctx,

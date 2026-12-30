@@ -38,6 +38,7 @@ import {
   type RemoteReply,
   tagSpots,
   toRead,
+  uploadEach,
 } from './types'
 
 // The Instagram API with Instagram Login: a Business or Creator account, no Facebook Page.
@@ -314,20 +315,16 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     const [one] = media
     if (media.length > 1) {
       // A carousel: each photo or video is its own item first.
-      const items = await Promise.all(
-        media.map(async (m, i) =>
-          made(
-            ctx,
-            userId,
-            {
-              ...(m.kind === 'video'
-                ? { media_type: 'VIDEO', ...(await video(m)) }
-                : await photo(m)),
-              is_carousel_item: 'true',
-              user_tags: i ? undefined : tagged(post),
-            },
-            m,
-          ),
+      const items = await uploadEach(media, async (m) =>
+        made(
+          ctx,
+          userId,
+          {
+            ...(m.kind === 'video' ? { media_type: 'VIDEO', ...(await video(m)) } : await photo(m)),
+            is_carousel_item: 'true',
+            user_tags: m === one ? tagged(post) : undefined,
+          },
+          m,
         ),
       )
       return made(ctx, userId, {
@@ -377,26 +374,24 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     { done, sending, created }: Progress,
   ) {
     const left = [...parts.keys()].filter((i) => !done[i])
-    const ids = await Promise.all(
-      left.map(async (i) => {
-        const [m] = parts[i].media
-        return made(
-          ctx,
-          user,
-          {
-            media_type: 'STORIES',
-            ...(m.kind === 'image'
-              ? { image_url: await mediaLink(m, 'Instagram', true) }
-              : await video(m)),
-            is_ai_generated: parts[i].ai ? 'true' : undefined,
-            user_tags: tagged(parts[i]),
-            // Shown on the story since October 2026.
-            caption: parts[i].text || undefined,
-          },
-          m,
-        )
-      }),
-    )
+    const ids = await uploadEach(left, async (i) => {
+      const [m] = parts[i].media
+      return made(
+        ctx,
+        user,
+        {
+          media_type: 'STORIES',
+          ...(m.kind === 'image'
+            ? { image_url: await mediaLink(m, 'Instagram', true) }
+            : await video(m)),
+          is_ai_generated: parts[i].ai ? 'true' : undefined,
+          user_tags: tagged(parts[i]),
+          // Shown on the story since October 2026.
+          caption: parts[i].text || undefined,
+        },
+        m,
+      )
+    })
     for (const [n, i] of left.entries()) {
       sending(i)
       const r = await publish(
