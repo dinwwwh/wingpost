@@ -295,8 +295,8 @@ export function startUpstream() {
     ytMade: 0,
     ytUploads: [] as { about: any; size: number; got: number; id?: string }[],
     ytStatus: { uploadStatus: 'processed' } as Record<string, string>,
-    /** What Instagram finds in a video that belongs to someone else. */
-    igCopyright: undefined as object | undefined,
+    /** What Instagram and Facebook find in a video that belongs to someone else. */
+    metaCopyright: undefined as object | undefined,
     /** The countries a claim on its music leaves a video, or takes. */
     ytCountries: undefined as { allowed?: string[]; blocked?: string[] } | undefined,
     ytLong: 'allowed', // or 'eligible': no confirmed phone number
@@ -1383,6 +1383,7 @@ export function startUpstream() {
               ? state.fbVideoStatus
               : { video_status: 'processing', processing_phase: { status: 'in_progress' } },
             post_id: fbVideo.post.split('_')[1],
+            copyright_check_information: state.metaCopyright,
           })
         if (p.endsWith('/555/photos')) {
           state.fbPhotos[`ph${++seq}`] = body?.alt_text_custom
@@ -1463,6 +1464,9 @@ export function startUpstream() {
           post.ai = true
           return json({ success: true })
         }
+        const shows = Object.entries(state.fbVideos).find(([, x]) => p.endsWith(`/${x.post}`))?.[0]
+        if (shows && u.searchParams.get('fields') === 'attachments{media_type,target}')
+          return json({ attachments: { data: [{ media_type: 'video', target: { id: shows } }] } })
         if (/\/555_\d+$/.test(p)) {
           // Meta retired post_impressions (Nov 2025): asking for it fails the whole request.
           if (/\bpost_impressions\b/.test(u.searchParams.get('fields') ?? ''))
@@ -2036,7 +2040,7 @@ export function startUpstream() {
         if (one && state.igPosts.some((x) => x.id === one[1]))
           return json({
             permalink: `https://www.instagram.com/p/${one[1]}/`,
-            copyright_check_information: state.igCopyright,
+            copyright_check_information: state.metaCopyright,
           })
       }
 

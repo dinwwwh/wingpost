@@ -1,10 +1,12 @@
 import { isIP } from 'node:net'
 
 import { isPrivateAddress } from '../../core/public-fetch'
+import { andList } from '../../core/words'
 import {
   among,
   ApiError,
   AuthExpiredError,
+  countries,
   fewAtATime,
   type FileThere,
   jsonOrThrow,
@@ -625,6 +627,32 @@ export async function metricsOf(
     throw new PartlyRead(out, e)
   })
   return out
+}
+
+/**
+ * Meta takes a video with a song in it, then looks whose it is. Each owner says where nobody may
+ * watch or hear it. Null: everyone may. Undefined: not known yet.
+ */
+export const CLAIMS = 'copyright_check_information'
+export function claimed(video: any, more: string) {
+  const { status, copyright_matches } = video[CLAIMS] ?? {}
+  if (status?.status === 'in_progress') return undefined
+  const found: any[] = copyright_matches ?? []
+  const where = (what: 'BLOCK' | 'MUTE') => [
+    ...new Set<string>(
+      found
+        .flatMap((x) => x.owner_copyright_policy?.actions ?? [])
+        .flatMap((a) => (a.action === what ? (a.geos ?? []) : [])),
+    ),
+  ]
+  const [blocked, muted] = [where('BLOCK'), where('MUTE')]
+  if (!blocked.length && !muted.length) return null
+  const does = [
+    ...(blocked.length ? [`is blocked in ${countries(blocked)}`] : []),
+    ...(muted.length ? [`has no sound in ${countries(muted)}`] : []),
+  ]
+  const works = found.map((x) => `“${x.content_title}”${x.author ? ` by ${x.author}` : ''}`)
+  return `The video ${does.join(' and ')}, over ${andList(new Set(works))}. ${more}`
 }
 
 /** The files of a post on Threads or Instagram; `read` asks for fields of a post or of one of its files. */

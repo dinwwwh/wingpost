@@ -263,19 +263,19 @@ describe('a reel that stays off the grid', () => {
     })
   })
 })
-test('with a song Instagram blocks or mutes somewhere, it says where, and over what', async () => {
+test('with a song Instagram or Facebook blocks or mutes somewhere, it says where, and over what', async () => {
   const c = await ready()
   const clip = await uploadMp4(c)
-  const post = { channels: ['instagram'], text: 'Dancing', media: [{ id: clip.id }] }
+  const post = { text: 'Dancing', media: [{ id: clip.id }] }
   const db = serverDb(s)
   const looks = () =>
     db.query("SELECT * FROM jobs WHERE kind = 'post.stays' AND status = 'pending'").all().length
-  const look = async (found?: object) => {
-    const { id } = await send(post)
-    up.state.igCopyright = found
+  const look = async (found?: object, on = 'instagram') => {
+    const { id } = await send({ ...post, channels: [on] })
+    up.state.metaCopyright = found
     db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.stays'")
     await until(async () => !looks())
-    up.state.igCopyright = undefined
+    up.state.metaCopyright = undefined
     return (await c.ok('posts.get', { id })).targets[0].error
   }
   const owner = (...actions: object[]) => ({
@@ -293,6 +293,10 @@ test('with a song Instagram blocks or mutes somewhere, it says where, and over w
   const mute = { action: 'MUTE', territories: '6', geos: ['A', 'B', 'C', 'D', 'E', 'F'] }
   expect(await look({ status, copyright_matches: [owner(track, block, mute)] })).toBe(
     'Instagram: The video is blocked in Canada and India and has no sound in 6 countries, over “In My Feelings” by Drake. The Instagram app says more.',
+  )
+  expect(await look({ status, copyright_matches: [owner(track)] }, 'facebook')).toBeNull()
+  expect(await look({ status, copyright_matches: [owner(block)] }, 'facebook')).toBe(
+    'Facebook: The video is blocked in Canada and India, over “In My Feelings” by Drake. Meta Business Suite says more.',
   )
   db.close()
 })
