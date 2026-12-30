@@ -2681,6 +2681,14 @@ button.mday-more:hover {
   }
 }
 
+/* In a phone's week, beside the words: no taller than they are with no photo. */
+.ag-row .qr-th {
+  order: 0;
+  width: 32px;
+  height: 32px;
+  margin: -4px 0;
+}
+
 /* An Instagram profile: three across, each cut to 3:4 as Instagram does. */
 .igrid {
   display: grid;

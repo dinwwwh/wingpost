@@ -1139,6 +1139,7 @@ describe('the calendar and the queue', () => {
     const at = (h: number) =>
       new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), base + h))
     const ids = []
+    const photo = await uploadPng(api)
     for (const [h, text] of [
       [0, 'Busy A'],
       [1, 'Busy B'],
@@ -1151,6 +1152,7 @@ describe('the calendar and the queue', () => {
           await api.ok('posts.save', {
             channels: ['bluesky'],
             text,
+            media: text === 'Busy D' ? [{ id: photo.id }] : [],
             action: 'draft',
             scheduledAt: at(h),
           })
@@ -1206,7 +1208,8 @@ describe('the calendar and the queue', () => {
       .locator('.mday-today')
       .getByRole('button', { name: /posts\. Show its week$/ })
       .click()
-    await see(phone.locator('.ag-row', { hasText: 'Busy D' }))
+    await see(phone.locator('.ag-row', { hasText: 'Busy D' }).locator('img.thumb'))
+    await shot(phone, 'phone-week')
     await ctx.close()
     for (const id of ids) await api.ok('posts.remove', { id })
     await api.ok('settings.saveGeneral', { timezone })
