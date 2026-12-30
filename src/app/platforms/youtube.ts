@@ -174,10 +174,11 @@ async function me(ctx: PlatformCtx, part: string) {
 async function upload(
   ctx: PlatformCtx,
   video: MediaFile,
-  about: object,
+  words: { snippet: object; status: object },
   silent: boolean | undefined,
   last: () => void,
 ) {
+  const about = { ...words, snippet: { ...words.snippet, categoryId: await category(ctx) } }
   const what = `YouTube upload of ${video.name}`
   const { size } = video
   const how = query({
@@ -389,6 +390,22 @@ async function uploads(ctx: PlatformCtx, pages: number) {
     pageToken = r.nextPageToken
   }
   return out
+}
+
+/**
+ * The category of the channel's newest video, for the next one. YouTube uses the person's own
+ * "upload defaults" only on its site, and puts what an app sends in "People & Blogs".
+ */
+async function category(ctx: PlatformCtx): Promise<string | undefined> {
+  try {
+    const [newest] = await uploads(ctx, 1)
+    if (!newest) return
+    const r = await api(ctx, 'YouTube category', `videos?part=snippet&id=${newest.id}`)
+    return r.items?.[0]?.snippet.categoryId
+  } catch (e) {
+    // Not worth a post that fails.
+    ctx.log('YouTube category', errMsg(e))
+  }
 }
 
 /** An answer goes under the first comment, and names whom it is for when that is another one. */
