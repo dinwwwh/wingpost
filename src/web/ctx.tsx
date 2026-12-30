@@ -424,6 +424,11 @@ export function PickChannels({
   const { state } = useApp()
   // Two accounts on one platform look alike: those show the account's picture, with the platform's.
   const shared = (platform: string) => from.filter((c) => c.platform === platform).length > 1
+  // One of them in no group with the first: another client's, say.
+  const grouped = sel
+    .map((id) => state.groups.filter((g) => g.channels.includes(id)))
+    .filter((gs) => gs.length)
+  const other = grouped.find((gs) => !gs.some((g) => grouped[0].includes(g)))
   return (
     <>
       {!disabled && state.groups.length > 0 && (
@@ -485,6 +490,11 @@ export function PickChannels({
           )
         })}
       </div>
+      {!disabled && other && (
+        <p className="chps-note small">
+          Goes to different groups: {names([grouped[0][0], other[0]])}.
+        </p>
+      )}
     </>
   )
 }
