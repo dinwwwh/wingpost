@@ -98,48 +98,49 @@ Press one to read more.
 <details>
 <summary><b>Writing</b>: saved texts, mentions, links, videos and PDFs made to fit, quotes</summary>
 
-- Your usual hashtags and links are one click away, and AI assistants see them too. A bookmark starts a post from any page you read.
+- Your usual hashtags and links are one click away, for AI assistants too. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On Bluesky and Mastodon, people are found as you type.
-- A picture on another page? Drag it into your post, or paste its link. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
-- Pressed Publish now too soon? You have five seconds to press Undo.
+- Drag a picture in from another page, or paste a link to it. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
+- Pressed Publish now too soon? You have five seconds to undo it.
 - A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
-- A video can be up to 8 GB, and have a cover of your own, and subtitles from an .srt or .vtt file.
-- A video too large for a channel, or filmed in a format it refuses (HEVC on X), gets a copy that fits in one press, and a GIF becomes a video for Bluesky, Instagram, Threads, Pixelfed and Facebook. You can cut a video to the part you want, and split one that is too long for a story. Your browser does it, so Wingpost has to be open over https.
-- Phones write where they were into each photo and video. Wingpost takes that out, so nobody can read it there. It also takes out the seconds of video, with sound, that Android can keep behind a photo.
-- A PDF becomes photos, or a carousel on LinkedIn. An iPhone photo (HEIC) becomes a JPEG, a logo as SVG a PNG, and a recording from OBS (MKV, TS) an MP4. A voice memo, a voice message or an MP3 becomes a video too, with the picture it carries or its sound wave. The same when they come from a link.
-- Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there. Quote a YouTube video, and your other channels get its link once it is up.
+- A video can be up to 8 GB, with a cover of your own and subtitles from an .srt or .vtt file.
+- A video too large for a channel, or in a format it refuses, gets a copy that fits in one press. You can also cut a video, or split one too long for a story. Your browser does this, so Wingpost has to be open over https.
+- Other files are turned into what the channels take: a PDF into photos or a LinkedIn carousel, HEIC into JPEG, SVG into PNG, MKV and TS into MP4, a GIF into a video where it has to be one, and a voice memo or an MP3 into a video with its picture or sound wave.
+- The place a phone writes into each photo and video is taken out. So are the seconds of video that Android can hide behind a photo.
+- Quote one of your posts, also before it is out: each channel gets the link of the post there.
 
 </details>
 
 <details>
 <summary><b>Planning</b>: posting times, repeats, spreadsheets, your blog as a source, a plan on paper</summary>
 
-- Posting times on every day or on those you pick, for any post or kept for a label, such as Mondays at 9:00 for “Tips”. Move a post up to send it sooner.
-- A post for several channels can go out on each at its own next posting time.
-- A video goes to YouTube, X, Instagram, Threads and LinkedIn up to three hours before its post is due, and nobody sees it until then. So a large one is out on time, and you hear early of one they cannot use.
-- A post can go first in the queue. Those that wait each move to the next posting time.
-- A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next. It stops on the last day you pick, if any.
-- An offer ends? Its post can be deleted by itself, a day, three days, a week or 30 days after it is out. Where a channel lets no app do that, you are told.
+- Posting times on every day or on those you pick, for any post or kept for a label, such as Mondays at 9:00 for “Tips”. A post for several channels can go out on each at its own next time.
+- A post can go first in the queue, and the others each move to the next time.
+- A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next.
+- A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
+- A large video goes up to three hours early to YouTube, X, Instagram, Threads and LinkedIn, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.
-- Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. The last ten can become drafts too, so you have something to start with.
-- Posted something in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed or Telegram yourself? Your other channels can get it too, photos and videos included, as a draft or right away. A long one becomes a thread on X or Bluesky. A person it names goes by the name you gave for that platform, or else loses the @, which there could be a stranger.
-- A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all by seven days. Connect an account later, and one click adds it to the posts already scheduled.
+- Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself.
+- So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed or Telegram: your other channels can get it too, photos and videos included.
+- A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all. A new channel can be added to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
-- A link shows your posts in Apple, Google or Outlook Calendar.
-- The Queue can be printed or saved as a PDF, with all the words of each post, for someone who wants to read the plan, or downloaded as a CSV file for a spreadsheet.
+- See your posts in Apple, Google or Outlook Calendar through a link.
+- Print the Queue, save it as a PDF, or download it for a spreadsheet, with all the words of each post.
 
 </details>
 
 <details>
-<summary><b>Answering</b>: photos in replies, likes, saved answers</summary>
+<summary><b>Answering</b>: photos in replies, likes, spam, saved answers</summary>
 
+- Answer with words, and with a photo or a GIF where the channel takes one. Replies you write often are one click away.
 - Photos, videos and GIFs people reply with show in your Inbox, and each reply has a link to it. (On X only the link, on Instagram neither.)
-- On Instagram, Facebook and Threads, comments arrive from your last 100 posts. Threads does not say which post has a new one, so on an older post it can take a few hours.
-- Answer with words, and with a photo or a GIF where the channel takes one.
-- Answered someone in the platform's own app? Your Inbox shows that too, and does not count it as new. (Not on Telegram, nor on X, where reading costs money.)
-- A post does well? Add a comment of yours under it, such as a link, on all its channels at once.
 - Like a comment, or delete a reply you sent by mistake: on the platform too.
-- Replies you write often are one click away.
+- Hide a comment, such as spam: on X, Facebook, Instagram, Threads, YouTube and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
+- Words you muted on Bluesky or filter on Mastodon, what Bluesky hides as spam, and people you blocked or restricted on Threads do not disturb you here either: those replies are under Done.
+- Answered someone in the platform's own app? Your Inbox shows that too. (Not on Telegram, nor on X, where reading costs money.)
+- A post got hundreds of comments? Open its conversations from the post, and mark them all as read at once.
+- A post does well? Add a comment of yours under it, such as a link, on all its channels at once.
+- On Instagram, Facebook and Threads, comments arrive from your last 100 posts. Threads does not say which post has a new one, so on an older post it can take a few hours.
 - On Telegram, comments come from the channel’s discussion group, once the bot is an admin there too. In a group, answers to your posts come by themselves.
 
 </details>
@@ -150,7 +151,7 @@ Press one to read more.
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
 - At the end of each week, a notification says how your posts did.
-- Open an Instagram story that went out to see its views, shares and replies. They are kept when Instagram drops them after a day.
+- The views, shares and replies of an Instagram story are kept when Instagram drops them after a day.
 
 </details>
 
@@ -181,9 +182,6 @@ Press one to read more.
 - Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Bluesky, LinkedIn and Facebook: links without a preview.
 - Bluesky: the fuller card for articles on blogs it knows, such as Leaflet or WordPress with its plugin.
-- A post got hundreds of comments? Open its conversations from the post, and mark them all as read at once.
-- Hide a comment, such as spam, from your Inbox: X, Facebook, Instagram, Threads, YouTube and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
-- Words you muted on Bluesky or filter on Mastodon, what Bluesky hides as spam, and people you blocked or restricted on Threads do not disturb you here either: those replies are under Done in your Inbox.
 - Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
 - The “made with AI” and “paid partnership” labels, where there are any.
 - An account on GoToSocial, Akkoma, Sharkey or Iceshrimp connects as a Mastodon one.
@@ -318,7 +316,7 @@ If the upgrade of the database fails, nothing is changed and the server stops wi
 
 ## Roll back
 
-If the new version upgraded the database but you want the old one back, stop the server and run `rollback` with the old version. It puts back the copy made before the upgrade (changes made since then are lost) and keeps the replaced database in `backups/`. Who can sign in stays as it is now, so a session or token ended since stays ended:
+If the new version upgraded the database but you want the old one back, stop the server and run `rollback` with the old version. It puts back the copy made before the upgrade and keeps the replaced database in `backups/`. Changes made since then are lost, but posts that went out are marked as published, and who can sign in stays as it is now. The queue starts paused:
 
 ```sh
 docker stop wingpost; docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:<old> rollback
