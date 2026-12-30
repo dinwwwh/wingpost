@@ -1,9 +1,8 @@
-import { and, eq, inArray, isNull, lte, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNull, lte } from 'drizzle-orm'
 
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { audit } from '../../core/schema'
 import { shift } from '../../core/time'
 import { fromChannel } from '../from-channel'
 import { type Platform, platform, type PlatformCtx } from '../platforms'
@@ -225,9 +224,9 @@ function takeOver(inst: Instance, replaced: string) {
   const db = inst.sqlite
   db.run('ATTACH ? AS old', [replaced])
   try {
-    // Each on its own: that of another version may lack what one needs. Without the first, each
+    // Each on its own: that of another version may lack what one needs. Without the second, each
     // post is looked up instead.
-    for (const part of [postsSince, restSince])
+    for (const part of [deletedSince, postsSince, restSince])
       try {
         db.transaction(() => part(db))()
       } catch (e) {
@@ -236,6 +235,23 @@ function takeOver(inst: Instance, replaced: string) {
   } finally {
     db.run('DETACH old')
   }
+}
+
+/** One deleted since comes back as a draft: taken down where it was out, it is as if it never was. */
+function deletedSince(db: Instance['sqlite']) {
+  // In the log alone it may be one that an earlier restore brought back.
+  const deleted = (id: string) => `${id} NOT IN (SELECT id FROM old.posts)
+    AND ${id} IN (SELECT target FROM audit WHERE action IN ('post.delete', 'post.deleted'))`
+  db.run(`
+    UPDATE posts SET status = 'draft', scheduled_at = NULL, published_at = NULL, fail_reason = NULL
+    WHERE status <> 'draft' AND ${deleted('id')}`)
+  db.run(`
+    UPDATE post_targets
+    SET status = 'pending', remote_id = NULL, remote_url = NULL, remote_parts = NULL, error = NULL,
+      published_at = NULL, account_id = NULL, sending = NULL, sent_at = NULL, retry_at = NULL,
+      takedown = NULL, sites = NULL, people = NULL,
+      text_override = iif(as_sent, NULL, text_override), as_sent = false
+    WHERE ${deleted('post_id')}`)
 }
 
 /**
@@ -358,51 +374,12 @@ function restSince(db: Instance['sqlite']) {
 /**
  * A backup has posts as they were then: one due since may have gone out. Unless the replaced
  * database says so, it counts as sent with no answer, so it is looked up first and never sent
- * again on a guess. One deleted since comes back as a draft.
+ * again on a guess.
  */
 export function afterRestore(inst: Instance) {
   const now = inst.now()
   inst.settings.set('restoredAt', +now)
   if (inst.replaced) takeOver(inst, inst.replaced)
-  const gone = inst.db
-    .update(posts)
-    .set({ status: 'draft', scheduledAt: null, publishedAt: null, failReason: null })
-    .where(
-      and(
-        ne(posts.status, 'draft'),
-        inArray(
-          posts.id,
-          inst.db
-            .select({ id: audit.target })
-            .from(audit)
-            .where(inArray(audit.action, ['post.delete', 'post.deleted'])),
-        ),
-      ),
-    )
-    .returning({ id: posts.id })
-    .all()
-  // Taken down there too: as if it never went out.
-  const targets = inst.db
-    .delete(postTargets)
-    .where(
-      inArray(
-        postTargets.postId,
-        gone.map((p) => p.id),
-      ),
-    )
-    .returning()
-    .all()
-  if (targets.length)
-    inst.db
-      .insert(postTargets)
-      .values(
-        targets.map(({ postId, channelId, textOverride: own, asSent }) => ({
-          postId,
-          channelId,
-          textOverride: asSent ? null : own,
-        })),
-      )
-      .run()
   const due = inst.db
     .select()
     .from(posts)
