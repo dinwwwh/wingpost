@@ -83,9 +83,15 @@ test('pressed again after a lost answer, no channel gets the post twice', async 
     key: 'a-key-of-this-composer',
   }
   const times = (r: any) => r.posts.map((p: any) => [p.channels.join(), +p.scheduledAt])
+  // Another one, sent the same way, stays as it is.
+  const other = { ...post, text: 'Another', key: 'a-key-of-another-composer' }
+  const before = times(await c.ok('posts.saveApart', other))
   const first = await c.ok('posts.saveApart', post)
   expect(first.posts).toHaveLength(2)
   expect(times(await c.ok('posts.saveApart', post))).toEqual(times(first))
+  const others = (await c.ok('posts.list', {})).filter((p: any) => p.text === 'Another')
+  expect(times({ posts: others }).toSorted()).toEqual(before.toSorted())
+  for (const p of others) await c.ok('posts.remove', { id: p.id })
   // Changed before it was pressed again: the last press counts.
   const less = await c.ok('posts.saveApart', { ...post, channels: ['x'], text: 'Only on X' })
   expect(less.posts).toHaveLength(1)
