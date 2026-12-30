@@ -595,7 +595,7 @@ export function Analytics() {
         <section className="an-sec">
           <div className="an-h">
             <h3>Followers</h3>
-            <span className="muted small">
+            <span className="muted small no-print">
               Counted once a day
               {r.followers.some((x) => ['x', 'zernio-x'].includes(x.platform)) &&
                 ', but on X only when you look here, as it charges for it'}

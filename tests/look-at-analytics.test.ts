@@ -408,6 +408,8 @@ describe('the Analytics screen', () => {
       page.locator('.print-only').first(),
       `All channels, ${mon(day(1, 1))} to ${mon(lastDay)}, compared with the month before`,
     )
+    // How the numbers are read is for you, not for the client.
+    expect(await page.getByText('Counted once a day').isVisible()).toBe(false)
     await page.close()
 
     const ask = async (month: string) => {
