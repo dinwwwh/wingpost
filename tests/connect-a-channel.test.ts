@@ -1087,6 +1087,9 @@ describe('connecting a channel', () => {
       'Zernio rejected the API key. Paste a new one from Zernio.',
     )
     await c.ok('channels.saveKeys', { id: 'zernio-x', keys: { apiKey: 'sk_test' } })
+    // One that only runs ads takes no posts, so it is not offered.
+    const ads = { ...up.state.zAccounts[0], id: 'zads', username: 'only_ads', isEnabled: false }
+    up.state.zAccounts.push(ads)
     const r = await c.ok('channels.test', { id: 'zernio-x' })
     expect(r).toMatchObject({ ok: true, account: { name: 'Me on X', handle: '@me_x' } })
     expect(r.channel.fields).toEqual([
@@ -1128,6 +1131,18 @@ describe('connecting a channel', () => {
       'Zernio needs @second_x reconnected. Reconnect it in Zernio, then test again.',
     )
     up.state.zAccounts[1].needsReconnection = false
+    // So does one Zernio cannot post as, and what to do about it.
+    const second_x = up.state.zAccounts[1]
+    second_x.unusable = 'notification_only'
+    expect((await c.ok('channels.test', { id: two.id })).error).toBe(
+      '@second_x is in Zernio for notifications only. Reconnect it there for posting, then test again.',
+    )
+    delete second_x.unusable
+    second_x.posting = { available: false, unavailableReason: 'missing_scope' }
+    expect((await c.ok('channels.test', { id: two.id })).error).toBe(
+      '@second_x did not allow Zernio to post. Reconnect it there and allow posting, then test again.',
+    )
+    delete second_x.posting
     // Tested again, it keeps its account.
     expect((await c.ok('channels.test', { id: two.id })).account.handle).toBe('@second_x')
     // The account a channel posted as removed from Zernio: another can be picked under Post as.
@@ -1147,6 +1162,7 @@ describe('connecting a channel', () => {
     expect((await c.ok('channels.test', { id: fresh.id })).account.handle).toBe('@second_x')
     up.state.zAccounts[0].needsReconnection = false
     await c.ok('channels.remove', { id: fresh.id })
+    up.state.zAccounts.pop()
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {

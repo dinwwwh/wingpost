@@ -2548,7 +2548,8 @@ export function startUpstream() {
           const maxLength = { twitter: a.paid ? 25_000 : 280, linkedin: 3000 }[a.platform as string]
           return json({
             accountType: a.platform === 'linkedin' ? 'personal' : null,
-            posting: { text: maxLength ? { maxLength } : null },
+            posting: { text: maxLength ? { maxLength } : null, ...a.posting },
+            unusableReason: a.unusable,
           })
         }
         if (z === '/media/uploads') {

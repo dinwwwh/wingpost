@@ -71,6 +71,8 @@ type ZAccount = {
   profilePicture?: string | null
   status: 'connected' | 'disconnected' | 'parked'
   needsReconnection?: boolean
+  /** False for one that only runs ads: nothing can be posted there. */
+  isEnabled?: boolean
 }
 
 const handleOf = (a: ZAccount) =>
@@ -130,6 +132,16 @@ const OFF_ON_X: Record<string, string> = {
     'The X inbox is off in Zernio, as X bills each read. Turn it on in the X settings of this account there.',
   X_ANALYTICS_NOT_ENABLED:
     'X analytics is off in Zernio, as X bills each read. Turn it on in the X settings of this account there.',
+}
+
+/** Why Zernio cannot post as a connected account. */
+const CANNOT_POST: Record<string, string> = {
+  notification_only:
+    'is in Zernio for notifications only. Reconnect it there for posting, then test again',
+  missing_scope:
+    'did not allow Zernio to post. Reconnect it there and allow posting, then test again',
+  restricted_by_platform:
+    'is restricted by its network, so nothing can be posted. Look at it there, then test again',
 }
 
 /** What Zernio answers when an account lost its sign-in to the network. */
@@ -293,7 +305,7 @@ function through(
       const r = await call(ctx, 'Zernio accounts', 'GET', '/accounts', {
         query: { platform: Object.keys(NETS).join(','), limit: '100', ...(cursor && { cursor }) },
       })
-      out.push(...(r.data ?? []))
+      out.push(...(r.data ?? []).filter((a: ZAccount) => a.isEnabled !== false))
       cursor = r.pagination?.nextCursor ?? undefined
       if (!cursor) break
     }
@@ -334,6 +346,12 @@ function through(
     const can = await call(ctx, 'Zernio limits', 'GET', `/accounts/${a.id}/capabilities`).catch(
       () => null,
     )
+    const { unusableReason, posting } = can ?? {}
+    const why = unusableReason ?? (posting?.available === false && posting.unavailableReason)
+    if (why)
+      throw new SetupError(
+        `${labelOf(a)} ${CANNOT_POST[why] ?? `cannot be posted to through Zernio (${why})`}.`,
+      )
     return {
       ...asAccount(a),
       keepLimits: !can,
