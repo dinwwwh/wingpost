@@ -30,7 +30,7 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   await see(main, 'No channel gets replies yet.')
   expect(await check.count()).toBe(0)
   await page.goto(s.base + 'analytics')
-  await see(main, 'No published posts in this range yet.')
+  await see(main, 'No published posts in this range.')
   expect(await page.getByRole('heading', { name: 'When your posts do best' }).count()).toBe(0)
   await page.goto(s.base + 'settings/channels')
   await see(main, 'Add your first account')

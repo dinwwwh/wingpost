@@ -254,6 +254,15 @@ function postsSince(db: Instance['sqlite']) {
       -- '': it waited for the person, who may have posted it since.
       AND (t.status <> 'published' OR t.remote_id = '')
       AND (o.status = 'published' OR o.remote_parts IS NOT NULL OR o.sending IS NOT NULL)`)
+  // Out already then: a comment sent under it since, and the link you gave it.
+  db.run(`
+    UPDATE post_targets AS t
+    SET remote_url = coalesce(t.remote_url, o.remote_url),
+      remote_parts = iif(json_array_length(o.remote_parts) > coalesce(json_array_length(t.remote_parts), 0),
+        o.remote_parts, t.remote_parts)
+    FROM old.post_targets AS o
+    WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id
+      AND t.status = 'published' AND o.status = 'published'`)
   // One that repeats is finished by its next run, which also plans the next one (`repeatDue`
   // does when it had failed).
   db.run(`
@@ -275,7 +284,7 @@ function postsSince(db: Instance['sqlite']) {
         WHERE remote_parts IS NOT NULL OR sending IS NOT NULL))`)
   db.run(`
     UPDATE post_targets AS t
-    SET text_override = o.text_override, as_sent = o.as_sent, sites = o.sites
+    SET text_override = o.text_override, as_sent = o.as_sent, sites = o.sites, people = o.people
     FROM old.post_targets AS o
     JOIN old.posts AS was ON was.id = o.post_id
     JOIN posts AS p ON p.id = o.post_id AND p.updated_at = was.updated_at
@@ -327,9 +336,15 @@ function restSince(db: Instance['sqlite']) {
     FROM (SELECT was.* FROM ${same}) AS n
     WHERE n.id = channels.id AND n.updated_at > channels.updated_at`)
   // A preview you stopped sharing stays closed.
-  db.run(
-    'UPDATE posts SET shared_at = (SELECT o.shared_at FROM old.posts AS o WHERE o.id = posts.id)',
-  )
+  for (const table of ['posts', 'channel_groups'])
+    db.run(
+      `UPDATE ${table} SET shared_at = (SELECT o.shared_at FROM old.${table} AS o WHERE o.id = ${table}.id)`,
+    )
+  // What people said there of a post that is still the same.
+  db.run(`
+    UPDATE posts SET remarks = o.remarks FROM old.posts AS o
+    WHERE o.id = posts.id AND o.updated_at = posts.updated_at
+      AND json_array_length(o.remarks) > json_array_length(posts.remarks)`)
   for (const [table, which] of [
     ['push_subs', 'true'],
     ['secrets', "name IN ('push:vapid', 'push.hook', 'media:link-key')"],
