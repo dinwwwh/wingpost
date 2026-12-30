@@ -325,7 +325,7 @@ export function Analytics() {
         </div>
       ))}
       {none ? (
-        <div className="empty">No published posts{there} in this range yet.</div>
+        <div className="empty">No published posts{there} in this range.</div>
       ) : (
         <>
           <div className="kpis">
@@ -459,7 +459,7 @@ export function Analytics() {
                 <div className="empty">
                   {r.noNumbers.length
                     ? `No posts with numbers${there} in this range.`
-                    : `No published posts${there} in this range yet.`}
+                    : `No published posts${there} in this range.`}
                 </div>
               )}
             </div>

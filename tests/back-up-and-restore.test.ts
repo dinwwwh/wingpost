@@ -1155,7 +1155,12 @@ describe('backups', () => {
     const share = async (p: { id: string }, on = true) =>
       (await c.ok('posts.share', { id: p.id, on })).link
     const [closed, opened] = [await draft('For the client'), await draft('For a friend')]
-    const off = [(await c.ok('calendarLink.make')).link, await share(closed)]
+    await c.ok('channels.add', { platform: 'reminder' })
+    const group = (name: string) => c.ok('groups.save', { name, channels: ['reminder'] })
+    const [ended, begun] = [await group('Bakery'), await group('Florist')]
+    const plan = async ({ id }: { id: string }, on = true) =>
+      (await c.ok('groups.share', { id, on })).link
+    const off = [(await c.ok('calendarLink.make')).link, await share(closed), await plan(ended)]
     await s.stop()
     const file = join(tmp('wp-file'), 'b.tar')
     expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
@@ -1163,7 +1168,8 @@ describe('backups', () => {
     c = client(s.base, { cookie: c.cookie })
     try {
       await share(closed, false)
-      const on = [(await c.ok('calendarLink.make')).link, await share(opened)]
+      await plan(ended, false)
+      const on = [(await c.ok('calendarLink.make')).link, await share(opened), await plan(begun)]
       await s.stop()
       expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
       s = await startServer({ dataDir: s.dataDir, port: s.port })
@@ -1172,10 +1178,65 @@ describe('backups', () => {
         link.endsWith('.ics')
           ? (await fetch(link)).ok
           : (await visitor.call('posts.shared', { key: link.split('/p/')[1] })).status === 200
-      expect(await Promise.all(on.map(works))).toEqual([true, true])
-      expect(await Promise.all(off.map(works))).toEqual([false, false])
+      expect(await Promise.all(on.map(works))).toEqual([true, true, true])
+      expect(await Promise.all(off.map(works))).toEqual([false, false, false])
     } finally {
       await s.stop()
+    }
+  })
+
+  test('a comment sent, a link given and what a client said since the backup are still there', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    let c = await signIn(s, 'full', 'Owner')
+    await connectAll(c)
+    const { id: byHand } = await c.ok('channels.add', { platform: 'reminder' })
+    await c.ok('channels.saveKeys', { id: byHand, keys: { name: 'TikTok' } })
+    await c.ok('channels.test', { id: byHand })
+    const save = (text: string, channel: string, action: string) =>
+      c.ok('posts.save', { channels: [channel], text, action })
+    const out = async (text: string, channel: string) => {
+      const { id } = await save(text, channel, 'now')
+      await waitForPost(c, id, 'published')
+      return id
+    }
+    const [bread, video] = [await out('Fresh bread', 'bluesky'), await out('A dance', byHand)]
+    await c.ok('posts.posted', { id: video, channel: byHand })
+    const draft = await save('For the client', 'bluesky', 'draft')
+    const key = (await c.ok('posts.share', { id: draft.id, on: true })).link.split('/p/')[1]
+    await s.stop()
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
+    c = client(s.base, { cookie: c.cookie })
+    try {
+      await c.ok('posts.comment', { id: bread, channels: ['bluesky'], text: 'Until noon' })
+      const url = 'https://www.tiktok.com/@me/video/1'
+      await c.ok('posts.setLink', { id: video, channel: byHand, url })
+      const [seen] = (await client(s.base).ok('posts.shared', { key })).posts
+      const said = { key, id: draft.id, seen: seen.version, ok: true, text: 'Lovely' }
+      await client(s.base).ok('posts.remark', said)
+      const all = async () =>
+        (await c.ok('posts.list', {})).map((p: any) => ({
+          text: p.text,
+          comment: p.firstComment,
+          said: p.remarks.map((r: any) => r.text),
+          on: p.targets.map((t: any) => [t.parts, t.remoteUrl]),
+        }))
+      const before = await all()
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
+      c = client(s.base, { cookie: c.cookie })
+      expect(await all()).toEqual(before)
+      expect(before).toContainEqual(expect.objectContaining({ said: ['Lovely'] }))
+      expect(before).toContainEqual(expect.objectContaining({ on: [[0, url]] }))
+      expect(before).toContainEqual(
+        expect.objectContaining({ comment: 'Until noon', on: [[2, expect.any(String)]] }),
+      )
+    } finally {
+      await s.stop()
+      void up.stop()
     }
   })
 
