@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { hasWords } from '../../core/words'
 import { api, orpc } from '../lib'
-import { act, ConfirmButton, Icon } from '../ui'
+import { act, ConfirmButton, Find, Icon } from '../ui'
 
 /** Words used again and again (hashtags, a link, a usual answer): one click puts them `into` a box. */
 export function SavedTexts({
@@ -14,6 +15,9 @@ export function SavedTexts({
 }) {
   const q = useQuery(orpc.texts.list.queryOptions())
   const [text, setText] = React.useState('')
+  const [find, setFind] = React.useState('')
+  const words = find.trim()
+  const found = q.data?.filter((t) => !words || hasWords(t, words))
   const [busy, setBusy] = React.useState(false)
   // It opens above its button: on a phone, maybe out of view.
   const panel = React.useRef<HTMLDivElement>(null)
@@ -49,8 +53,15 @@ export function SavedTexts({
   }
   return (
     <div ref={panel} className="saved" role="group" aria-label="Saved texts">
+      {/* Once there are more than the list shows without scrolling. */}
+      {(q.data?.length ?? 0) > 6 && (
+        <Find value={find} onChange={setFind} what="saved texts" hint="Find a saved text" />
+      )}
       <div className="saved-list">
-        {q.data?.map((t) => (
+        {found?.length === 0 && !!words && (
+          <div className="muted small">No text has these words.</div>
+        )}
+        {found?.map((t) => (
           <div key={t} className="saved-row">
             <button type="button" className="ghost saved-text" title={t} onClick={() => insert(t)}>
               <span className="one-line">{t}</span>

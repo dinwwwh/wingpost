@@ -211,9 +211,13 @@ export function list(
      * keeps its place ('' starts).
      */
     after?: string
+    /** In the order 'next', those past this post: `placeOf` the last one, as it was listed. */
+    past?: string
   } = {},
 ): PostDTO[] {
-  const t = inst.now()
+  // Held against the same moment as the pages before: a post due meanwhile hides none of the rest.
+  const [asked, at, id] = opts.past?.split('|') ?? []
+  const t = asked ? new Date(+asked) : inst.now()
   const where: (SQL | undefined)[] = []
   if (opts.channels) where.push(onChannels(inst, opts.channels))
   if (opts.label) where.push(labels.having(inst, opts.label))
@@ -224,6 +228,11 @@ export function list(
   if (opts.status?.length) where.push(inArray(posts.status, opts.status))
   if (opts.repeating) where.push(isNotNull(posts.repeat))
   if (opts.after !== undefined) where.push(gt(posts.id, opts.after))
+  if (asked) {
+    const beside = and(sql`${when} = ${+at}`, gt(posts.id, id))
+    const older = lt(when, Math.min(+at, +t))
+    where.push(+at < +t ? or(beside, older) : or(beside, gt(when, +at), older))
+  }
   const q = inst.db
     .select()
     .from(posts)
@@ -240,6 +249,10 @@ export function list(
   const limit = opts.limit ?? (opts.from && opts.to ? 'all' : 1000)
   return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
 }
+
+/** Where a post stands in a list in the order 'next' made at `now`, for its `past`. */
+export const placeOf = (p: PostDTO, now: Date) =>
+  [+now, +(p.publishedAt ?? p.scheduledAt ?? p.updatedAt), p.id].join('|')
 
 /** Posts that repeat and are not out, as they will be at each later time from `from` until `to`. */
 export function repeats(

@@ -66,6 +66,37 @@ describe('saved texts', () => {
     expect(log).toContain('Saved the text “#bakery #sourdough #hanoi” to use again')
   })
 
+  test('one of many saved texts is found by its words', async () => {
+    const api = await signIn(s, 'full', 'API')
+    for (const w of [
+      'Opening hours',
+      'Parking',
+      'Gluten free',
+      'Orders',
+      'Jobs',
+      'Delivery',
+      'Gift cards',
+    ])
+      await api.ok('texts.save', { text: `${w}: thank you for asking!` })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Finder')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Saved texts' }).click()
+    const find = dialog.getByLabel('Find saved texts')
+    await find.fill('asking free')
+    await gone(dialog.getByRole('button', { name: /^Parking/ }))
+    await shot(page, '06g-saved-texts-found')
+    await dialog.getByRole('button', { name: /^Gluten free/ }).click()
+    expect(await dialog.getByLabel('Post text').inputValue()).toBe(
+      'Gluten free: thank you for asking!',
+    )
+    await dialog.getByRole('button', { name: 'Saved texts' }).click()
+    await find.fill('nothing like it')
+    await see(dialog, 'No text has these words.')
+    await page.close()
+  })
+
   test('a post opened again gets a saved text at its end, not before its words', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('texts.save', { text: '#weekend' })
