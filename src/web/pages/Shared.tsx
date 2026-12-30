@@ -4,7 +4,17 @@ import { flushSync } from 'react-dom'
 
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
 import { accountName, api, errMsg, orpc, type Post, thumbOf, url, when, whenInText } from '../lib'
-import { Brand, CopyButton, Icon, Tile, toast, toastError, useMinute, Waiting } from '../ui'
+import {
+  Brand,
+  CopyButton,
+  Icon,
+  Tile,
+  toast,
+  toastError,
+  useKept,
+  useMinute,
+  Waiting,
+} from '../ui'
 import { Preview } from './Preview'
 import { Unreachable } from './Unlock'
 
@@ -190,8 +200,9 @@ function Answer({
   many: boolean
   onSent: () => Promise<unknown>
 }) {
-  const [text, setText] = React.useState('')
-  const [open, setOpen] = React.useState(!many)
+  // A phone may end the page while they look something up elsewhere: their words stay.
+  const [text, setText] = useKept(`say-${id}`, '')
+  const [open, setOpen] = React.useState(!many || !!text)
   const [busy, setBusy] = React.useState(false)
   const [said, setSaid] = React.useState('')
   const box = React.useRef<HTMLTextAreaElement>(null)
