@@ -43,6 +43,7 @@ import {
   willNot,
   yourTurn,
 } from '../lib'
+import { planRows, saveSheet } from '../sheet'
 import {
   act,
   ConfirmButton,
@@ -566,9 +567,21 @@ export function Queue() {
       ))}
       {/* Once all of them are listed. */}
       {counts && !!q.data?.length && q.data.length >= counts[filter] && (
-        <button type="button" className="ghost" onClick={() => window.print()}>
-          Print or save as PDF
-        </button>
+        <div className="row">
+          <button type="button" className="ghost" onClick={() => window.print()}>
+            Print or save as PDF
+          </button>
+          {/* Published ones are in Analytics, with their numbers. */}
+          {waiting && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => saveSheet(`plan-${t}.csv`, planRows(q.data, state.channels, tz))}
+            >
+              Download as CSV
+            </button>
+          )}
+        </div>
       )}
       {counts && q.data && q.data.length < counts[filter] && (
         <div className="qmore">

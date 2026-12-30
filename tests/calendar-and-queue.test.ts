@@ -983,6 +983,15 @@ describe('the calendar and the queue', () => {
     await vi.getByRole('link', { name: /^Queue/ }).click()
     await see(vi.locator('.qopen'), '15:47')
     expect(await vi.locator('.qopen', { hasText: /[AP]M/ }).count()).toBe(0)
+    // Dates that can only have the month first are read so, though this browser has the day first.
+    await vi.goto(new URL('queue?filter=draft', s.base).href)
+    await vi.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const found = vi.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+    await vi.getByLabel('Rows').fill('Our tea day\t07/04/2031')
+    await see(found, 'Apr 7, 2031')
+    await vi.getByLabel('Rows').fill('Our tea day\t07/04/2031\nThe day after\t07/15/2031')
+    await see(found.first(), 'Jul 4, 2031')
+    await vi.keyboard.press('Escape')
     // So do the times in what the server wrote, but not in the words of a post.
     const doors = await api.ok('posts.save', {
       channels: ['bluesky'],
@@ -1581,8 +1590,7 @@ describe('the calendar and queue over time', () => {
       await api.ok('channels.setPostingTimes', { id, times: ['15:47'] })
     const page = await open()
     await page.getByRole('link', { name: /^Queue/ }).click()
-    const tomorrow = page.locator('.qg', { hasText: 'Tomorrow' })
-    await see(tomorrow.locator('.qopen'))
+    await see(page.locator('.qg', { hasText: 'Tomorrow' }).locator('.qopen'))
     const d = new Date()
     await api.ok('posts.save', {
       channels: ['bluesky', 'x', 'facebook'],
@@ -1593,8 +1601,10 @@ describe('the calendar and queue over time', () => {
       ),
     })
     await page.clock.fastForward('00:31')
-    await see(tomorrow.locator('.qrow', { hasText: 'Agent took it' }))
-    await gone(tomorrow.locator('.qopen'))
+    // Its day by the post: at midnight UTC, the page's tomorrow is another day by now.
+    const day = page.locator('.qg', { hasText: 'Agent took it' })
+    await see(day)
+    await gone(day.locator('.qopen'))
     for (const id of ['bluesky', 'x', 'facebook'])
       await api.ok('channels.setPostingTimes', { id, times: [] })
     await page.context().close()

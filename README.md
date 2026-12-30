@@ -128,7 +128,7 @@ Press one to read more.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all by seven days. Connect an account later, and one click adds it to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
 - A link shows your posts in Apple, Google or Outlook Calendar.
-- The Queue can be printed or saved as a PDF, with all the words of each post, for someone who wants to read the plan.
+- The Queue can be printed or saved as a PDF, with all the words of each post, for someone who wants to read the plan, or downloaded as a CSV file for a spreadsheet.
 
 </details>
 
