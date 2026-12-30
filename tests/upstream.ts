@@ -272,6 +272,8 @@ export function startUpstream() {
     bskyPrefs: [] as any[],
     /** What Bluesky's moderators put on the account. */
     bskyLabels: [] as any[],
+    /** The Facebook Page is hidden from everyone who does not manage it. */
+    fbUnpublished: false,
     /** The Mastodon server's moderators limited the account. */
     mastoLimited: false,
     igFbPosts: [] as string[],
@@ -1313,6 +1315,7 @@ export function startUpstream() {
             name: 'My Page',
             username: 'mypage',
             picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
+            is_published: !state.fbUnpublished,
           })
         // Asked to read a page before a post links to it.
         if (p === '/v25.0/' && req.method === 'POST' && body.scrape === 'true')

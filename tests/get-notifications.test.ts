@@ -20,6 +20,7 @@ import {
 import {
   connectAll,
   connectMastodon,
+  mcpClient,
   phoneKeys,
   serverDb,
   signIn,
@@ -620,7 +621,7 @@ test('your phone hears once what someone with Draft access wrote, and theirs doe
   }
 })
 
-test('you hear it when Bluesky or your Mastodon server shows an account’s posts to fewer people', async () => {
+test('you hear it when Bluesky or your Mastodon server shows an account’s posts to fewer people, or a Facebook Page is not published', async () => {
   const up2 = startUpstream()
   const s2 = await startServer({ upstream: up2.url })
   try {
@@ -648,8 +649,12 @@ test('you hear it when Bluesky or your Mastodon server shows an account’s post
     expect(await held()).toEqual([])
     up2.state.bskyLabels.push(label)
     up2.state.mastoLimited = true
+    up2.state.fbUnpublished = true
     lookAgain()
-    await until(async () => heard().length === 2)
+    await until(async () => heard().length === 3)
+    expect(heard().find((m) => m.title.includes('Facebook'))!.body).toStartWith(
+      'The Page is not published, so only people who manage it see its posts.',
+    )
     expect(heard().find((m) => m.title.includes('Bluesky'))).toMatchObject({
       title: 'Fewer people see your posts on Bluesky',
       body: expect.stringContaining('put the label “spam” on this account'),
@@ -657,6 +662,15 @@ test('you hear it when Bluesky or your Mastodon server shows an account’s post
     })
     expect(heard().find((m) => m.title.includes('Mastodon'))!.body).toStartWith(
       'The moderators of social.example limited this account',
+    )
+    // An assistant asked why so few people like the posts can tell, too.
+    const { token } = await you.ok('tokens.create', { name: 'Agent', scope: 'read' })
+    const { body } = await mcpClient(s2.base, token)('tools/call', { name: 'list_channels' })
+    expect(JSON.parse(body.result.content[0].text)).toContainEqual(
+      expect.objectContaining({
+        id: 'bluesky',
+        fewer_people_see_it: expect.stringContaining('“spam”'),
+      }),
     )
     const page = await browser.newPage()
     await page.goto(s2.base)
@@ -669,9 +683,10 @@ test('you hear it when Bluesky or your Mastodon server shows an account’s post
     await shot(page, '31-held-back')
     // Said once, and gone when the moderators take it back.
     up2.state.bskyLabels = []
+    up2.state.fbUnpublished = false
     lookAgain()
     await until(async () => (await held()).join() === 'mastodon')
-    expect(heard()).toHaveLength(2)
+    expect(heard()).toHaveLength(3)
     await page.close()
   } finally {
     await s2.stop()
