@@ -652,6 +652,15 @@ describe('the Media page', () => {
     await see(page.locator('.toast'), 'Uploaded mark.png')
     const mark = (await api.ok('media.list')).items.find((m: any) => m.name === 'mark.png')
     expect(mark).toMatchObject({ width: 2000, height: 1000, seeThrough: true })
+    // Its circle is there, and around it nothing.
+    const [middle, edge] = await page.evaluate(async (path) => {
+      const img = await createImageBitmap(await (await fetch(path)).blob())
+      const draw = new OffscreenCanvas(img.width, img.height).getContext('2d')!
+      draw.drawImage(img, 0, 0)
+      return [1000, 10].map((x) => [...draw.getImageData(x, 500, 1, 1).data])
+    }, mark.path)
+    expect(middle).toEqual([0xc2, 0x41, 0x0c, 255])
+    expect(edge[3]).toBe(0)
     // A file picked while another still goes up goes up too.
     await file.setInputFiles({ name: 'one.png', mimeType: 'image/png', buffer: PNG })
     await file.setInputFiles({ name: 'two.png', mimeType: 'image/png', buffer: PNG })

@@ -256,6 +256,10 @@ describe('a thread with photos', () => {
     expect(await dlg.locator('.tp-text').nth(1).inputValue()).toBe('Day one')
     await dlg.getByRole('button', { name: 'Move post 3 up' }).click()
     expect(await dlg.locator('.tp-text').first().inputValue()).toBe('Day one')
+    // Not saved yet, it comes back after a reload with each photo on its own post.
+    await page.reload()
+    await see(dlg.locator('.tpart').first(), 'day-one.png')
+    await see(dlg.locator('.tpart').last(), 'sunset.png')
     // The post in the middle goes, with its photo; the one after it moves up with its own.
     await dlg.getByRole('button', { name: 'Remove post 2' }).click()
     expect(await dlg.getByLabel('Alt text for day-one.png').count()).toBe(0)

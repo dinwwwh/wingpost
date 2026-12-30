@@ -4079,3 +4079,9 @@ input[type='search'],
     padding: 10px;
   }
 }
+
+/* A platform's logo in a title: in the middle of its line. */
+.e-h1 .tile {
+  vertical-align: middle;
+  margin-top: -0.15em;
+}
