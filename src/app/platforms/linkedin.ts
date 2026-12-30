@@ -1,3 +1,4 @@
+import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import { firstLink, titleOf } from './count'
 import { loadCard } from './link-card'
@@ -6,6 +7,7 @@ import {
   ApiError,
   AuthExpiredError,
   jsonOrThrow,
+  lookAtSignIn,
   type MediaFile,
   must,
   NO_SUBTITLES,
@@ -388,10 +390,24 @@ export const linkedin: Platform = {
     u.searchParams.set('redirect_uri', redirectUri)
     u.searchParams.set('state', state)
     u.searchParams.set('scope', ctx.scopes.join(' '))
-    return u.toString()
+    const says = (await lookAtSignIn(ctx, u.href))?.text ?? ''
+    if (/client_id is invalid/.test(says))
+      throw new SetupError(
+        "LinkedIn does not know this Client ID. Copy it again from your app's Auth page.",
+      )
+    if (/redirect_uri does not match/.test(says))
+      throw new SetupError(
+        `The LinkedIn app does not know ${BRAND.name}'s address yet. On its Auth page, add ${redirectUri} under Authorized redirect URLs, and save.`,
+      )
+    return u.href
   },
 
   async callback(ctx, params, redirectUri) {
+    // It names only the scope: 'Scope &quot;w_member_social&quot; is not authorized for your application'.
+    if (params.get('error') === 'unauthorized_scope_error')
+      throw new SetupError(
+        'LinkedIn sign-in failed: the app lacks a product. On its Products page, add Share on LinkedIn and Sign In with LinkedIn using OpenID Connect, then connect again.',
+      )
     signInRefused(params, 'LinkedIn')
     const code = params.get('code')
     if (!code) throw new Error('LinkedIn did not return a code')

@@ -146,8 +146,16 @@ export function about(inst: Instance, link: string) {
   }
 }
 
-export const start = (inst: Instance, link: string) =>
-  channels.startOAuth(inst, channelOf(inst, link).id, link)
+export async function start(inst: Instance, link: string) {
+  const { id } = channelOf(inst, link)
+  try {
+    return await channels.startOAuth(inst, id, link)
+  } catch (e) {
+    // Keys of the app, which are not theirs to look after.
+    if (!(e instanceof UserError)) throw e
+    throw new UserError(`${asker(inst)} has to fix something first: ${e.message}`)
+  }
+}
 
 /** Signed in on the platform, which sent them back. */
 export async function finish(

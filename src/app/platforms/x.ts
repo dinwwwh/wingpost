@@ -19,6 +19,7 @@ import {
   type Platform,
   type PlatformCtx,
   type PublishPart,
+  refuseWrongApp,
   type RemoteReply,
   REPLY_PAGES,
   type ReplyFile,
@@ -60,19 +61,31 @@ const appOf = ({ keys }: PlatformCtx) => {
   return { id: keys.clientId.trim(), secret: keys.clientSecret.trim() }
 }
 
-/** Asks X for tokens, with a code from its sign-in page or the last refresh token. */
-async function getToken(ctx: PlatformCtx, what: string, form: Record<string, string>) {
+const KEYS = "Client ID or Client Secret. Copy both again from your app's Keys and tokens."
+
+const askToken = (ctx: PlatformCtx, form: Record<string, string>) => {
   const { id, secret } = appOf(ctx)
-  const res = await ctx.fetch(`${API}/oauth2/token`, {
+  return ctx.fetch(`${API}/oauth2/token`, {
     method: 'POST',
     headers: { authorization: `Basic ${btoa(`${id}:${secret}`)}` },
     body: new URLSearchParams(form),
   })
+}
+
+/** Asks X for tokens, with a code from its sign-in page or the last refresh token. */
+async function getToken(ctx: PlatformCtx, what: string, form: Record<string, string>) {
+  const { id } = appOf(ctx)
+  const res = await askToken(ctx, form)
   if ([400, 401].includes(res.status)) {
     const e = await peekJson(res)
     if (res.status === 401 || /client/.test(e?.error ?? ''))
       throw new AuthExpiredError(
-        `${what} failed: X refused the Client ID or Client Secret. Copy both again from your app's Keys and tokens.`,
+        `${what} failed: ${
+          // In base64, a Client ID ends in what kind of app it is for: "ci" (confidential) or "na".
+          Buffer.from(id, 'base64').toString().endsWith(':na')
+            ? 'the X app is a Native App, which has no Client Secret. Open User authentication settings, choose Web App, and copy both keys again.'
+            : `X refused the ${KEYS}`
+        }`,
       )
     if (form.grant_type === 'refresh_token')
       throw new AuthExpiredError('X signed Wingpost out. Reconnect X.')
@@ -460,6 +473,15 @@ export const x: Platform = {
 
   // OAuth 2.0 with PKCE.
   async authorize(ctx, redirectUri, state) {
+    // X looks at the Client ID before this code. It does not say so when only the secret is wrong.
+    const grant_type = 'authorization_code'
+    const asked = askToken(ctx, {
+      grant_type,
+      code: '-',
+      redirect_uri: redirectUri,
+      code_verifier: '-',
+    })
+    await refuseWrongApp(asked, 'X', KEYS)
     const u = new URL('https://x.com/i/oauth2/authorize')
     u.search = new URLSearchParams({
       response_type: 'code',

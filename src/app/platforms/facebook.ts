@@ -3,6 +3,7 @@ import { errMsg } from '../../core/errors'
 import { BACKGROUNDS } from '../backgrounds'
 import { firstLink } from './count'
 import {
+  asMetaApp,
   asTester,
   graphJson,
   insights,
@@ -32,6 +33,7 @@ import {
   type Progress,
   type PublishPart,
   type PublishResult,
+  refuseWrongApp,
   type RemoteReply,
   REPLY_PAGES,
   type ReplyFile,
@@ -297,9 +299,12 @@ async function readLink(ctx: PlatformCtx, text: string): Promise<string | undefi
 /** Lets an app like comments on Instagram, since April 2026. */
 export const LIKES = 'instagram_manage_engagement'
 
+const KEYS = 'App ID or App secret. Copy both again from App settings, then Basic.'
+
 /** Where to sign in with Facebook, asking for `ctx.scopes`. */
 export async function facebookAuthorize(ctx: PlatformCtx, redirectUri: string, state: string) {
   if (!ctx.keys.appId) throw new SetupError('Add the App ID first')
+  await refuseWrongApp(asMetaApp(ctx, GRAPH), 'Facebook', KEYS)
   const u = new URL(`https://www.facebook.com/${V}/dialog/oauth`)
   u.searchParams.set('client_id', ctx.keys.appId.trim())
   u.searchParams.set('redirect_uri', redirectUri)
@@ -340,7 +345,7 @@ export async function facebookSignIn(
       `${GRAPH}/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, redirect_uri: redirectUri, code })}`,
     ),
     'Facebook',
-    'App ID or App secret. Copy both again from App settings, then Basic.',
+    KEYS,
   )
   if (configOf(ctx)) {
     const { data } = await graph(ctx, 'debug_token', {
