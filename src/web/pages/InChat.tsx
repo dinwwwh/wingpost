@@ -66,31 +66,32 @@ export function InChat() {
       grown.disconnect()
     }
   }, [])
-  const [on, setOn] = React.useState(0)
+  const [on, setOn] = React.useState('')
   const p = seen?.posts[0]
   if (wrong) return <p className="e-lmain">{wrong}</p>
   if (!p) return <Waiting />
   const all = p.channels
+  const cur = all.find((c) => c.id === on) ?? all[0]
   return (
     <main className="in-chat">
       <p className="muted">{timeOf(p, seen.tz)}</p>
       {all.length > 1 && (
         <div className="pvtabs">
-          {all.map((c, i) => (
+          {all.map((c) => (
             <button
               key={c.id}
               type="button"
-              className={i === on ? 'pvt pvt-on' : 'pvt'}
-              aria-pressed={i === on}
+              className={c === cur ? 'pvt pvt-on' : 'pvt'}
+              aria-pressed={c === cur}
               aria-label={`Preview on ${accountName(c)}`}
-              onClick={() => setOn(i)}
+              onClick={() => setOn(c.id)}
             >
               <Tile id={c.platform} short={c.short} size="sm" />
             </button>
           ))}
         </div>
       )}
-      <Looks p={{ ...p, channels: all.slice(on, on + 1) }} s={seen} />
+      <Looks p={{ ...p, channels: [cur] }} s={seen} />
       <button
         type="button"
         className="btn"

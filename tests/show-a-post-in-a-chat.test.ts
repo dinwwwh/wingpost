@@ -36,7 +36,7 @@ addEventListener('message', ({ data }) => {
   if (data.method === 'ui/notifications/size-changed') frame.style.height = data.params.height + 'px'
   if (data.method === 'tools/call') {
     asked.push(data.params)
-    send({ id: data.id, result: ${asText(again)} })
+    window.answer = () => send({ id: data.id, result: ${asText(again)} })
   }
   if (data.method === 'ui/open-link') { opened.push(data.params.url); send({ id: data.id, result: {} }) }
 })
@@ -122,8 +122,14 @@ describe('a post in the chat of an AI app', () => {
     const now = await shown(id)
     const old = structuredClone(now)
     old._meta['wingpost/post'].made -= 2 * 864e5
-    old._meta['wingpost/post'].posts[0].channels[0].words = 'As it was'
+    const [was] = old._meta['wingpost/post'].posts[0].channels
+    was.words = 'As it was'
+    // One channel was taken off since.
+    old._meta['wingpost/post'].posts[0].channels.push({ ...was, id: 'bluesky', name: 'Gone' })
     const { page, frame } = await openChat(old, now)
+    await see(frame.getByText('As it was'))
+    await frame.getByRole('button', { name: 'Preview on' }).last().click()
+    await page.evaluate('answer()')
     await see(frame.getByText('As now'))
     expect(await page.evaluate('asked')).toEqual([{ name: 'show_post', arguments: { id } }])
     await page.close()
