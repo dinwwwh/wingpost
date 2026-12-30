@@ -126,7 +126,7 @@ describe('signing in with a code from the server', () => {
     const needFull = `settings.saveGeneral settings.savePublicUrl settings.finishSetup settings.checkUpdates
       settings.setQueuePaused channels.add channels.remove channels.setEnabled channels.saveKeys
       channels.test channels.connect channels.setFeature channels.choose channels.addOther channels.disconnect
-      channels.setInboxEvery channels.setPostingTimes channels.link channels.setLink groups.save groups.remove groups.link groups.setLink feeds.list feeds.add feeds.change feeds.remove calendarLink.get calendarLink.make calendarLink.off push.hook push.saveHook push.changeHook push.removeHook mcp.setEnabled
+      channels.setInboxEvery channels.setPostingTimes channels.link channels.setLink groups.save groups.remove groups.link groups.setLink feeds.list feeds.add feeds.change feeds.remove calendarLink.get calendarLink.make calendarLink.off push.hook push.saveHook push.changeHook push.removeHook mcp.setEnabled mcp.setNotes
       backup.saveStorage backup.test backup.removePassword backup.removeStorage
       backup.saveSchedule backup.now backup.restore access.newCode access.revoke access.revokeOthers`
     await refused(reader, `${needDraft} ${needWrite} ${needFull}`)

@@ -16,9 +16,11 @@ import {
   type Client as Session,
   connectTelegram,
   cutOff,
+  mcpClient,
   type Server,
   signIn,
   startServer,
+  until,
 } from './harness'
 
 openBrowser()
@@ -429,4 +431,51 @@ describe('Wingpost under a path (/wp/)', () => {
     const client = await claude.finish(url, sub.base)
     expect((await client.listTools()).tools.length).toBeGreaterThan(0)
   })
+})
+
+test('what you write in Settings about how to write for you reaches every assistant', async () => {
+  const c = await signIn(s, 'full', 'API')
+  await c.ok('settings.finishSetup')
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const page = track(await context.newPage())
+  await login(page, 'full', 'Desk')
+  await page.goto(new URL('settings/mcp', s.base).href)
+  const box = page.getByLabel('How to write for you')
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  expect(await save.isDisabled()).toBe(true)
+  await box.fill('Short and friendly.\nNever promise a delivery date.  ')
+  await shot(page, 'how-to-write')
+  await save.click()
+  await see(page.locator('.toast'), 'Saved')
+  expect(await box.inputValue()).toBe('Short and friendly.\nNever promise a delivery date.')
+
+  const { token } = await c.ok('tokens.create', { name: 'Reader', scope: 'read' })
+  const ask = mcpClient(s.base, token)
+  const told = async () => {
+    const start = await ask('initialize', { protocolVersion: '2025-06-18' })
+    const list = await ask('tools/call', { name: 'list_channels', arguments: {} })
+    return [start.body.result.instructions, list.body.result.structuredContent]
+  }
+  const [said, channels] = await told()
+  expect(said).toEndWith(':\nShort and friendly.\nNever promise a delivery date.')
+  // Some apps leave out what a server says at the start: it comes with the channels too.
+  expect(channels.how_to_write).toStartWith('Short and friendly.')
+  expect(channels.items).toBeArray()
+  const log = await c.ok('audit.list', { action: 'mcp.notes' })
+  expect(log[0].summary).toBe('Changed the notes for AI assistants')
+
+  // Less than Full access reads it, and cannot change what assistants are told.
+  const other = await browser.newPage()
+  await login(track(other), 'write', 'Helper')
+  await other.goto(new URL('settings/mcp', s.base).href)
+  expect(await other.getByLabel('How to write for you').getAttribute('readonly')).not.toBeNull()
+  await other.close()
+
+  await box.fill('')
+  await save.click()
+  await until(async () => !(await c.ok('mcp.state')).notes)
+  const [quiet, plain] = await told()
+  expect(quiet).not.toContain('What the person wants')
+  expect(plain).not.toHaveProperty('how_to_write')
+  await context.close()
 })

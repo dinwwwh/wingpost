@@ -930,11 +930,15 @@ const appRouter = {
       enabled: mcp.mcpEnabled(context.inst),
       url: context.inst.url('mcp'),
       tools: mcp.toolStates(context.inst),
+      notes: settings.notesFor(context.inst),
       activity: mcp.activity(context.inst),
     })),
     setEnabled: full
       .input(z.object({ enabled: z.boolean() }))
       .handler(({ input, context }) => mcp.setEnabled(context.inst, context.actor, input.enabled)),
+    setNotes: full
+      .input(z.object({ notes: rules.words.trim().max(2000) }))
+      .handler(({ input, context }) => mcp.setNotes(context.inst, context.actor, input.notes)),
     // A session can switch only tools its own scope may use.
     setTool: draft
       .input(z.object({ id: z.string(), on: z.boolean() }))

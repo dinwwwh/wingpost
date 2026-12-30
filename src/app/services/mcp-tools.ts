@@ -28,7 +28,7 @@ import { problems } from './post-problems'
 import * as rules from './post-rules'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
-import { general, queuePaused, tz } from './settings'
+import { general, notesFor, queuePaused, tz } from './settings'
 import { share, sharePlan, view } from './share'
 import { timesFor } from './slots'
 import * as texts from './texts'
@@ -687,11 +687,11 @@ function checkRead(inst: Instance, a: z.infer<typeof conversation>) {
 const ALL: Tool[] = [
   {
     id: 'list_channels',
-    desc: 'See which channels are connected. Each is one account, with what it can do; a platform can have several. mentions: people the person has named; write the short @name in a post, and each channel gets the one they have there',
+    desc: 'See which channels are connected. Each is one account, with what it can do; a platform can have several. mentions: people the person has named; write the short @name in a post, and each channel gets the one they have there. how_to_write: what the person wants every post and reply to keep to',
     scope: 'read',
     input: z.strictObject({}),
-    run: (inst) =>
-      channels.summaries(inst).map((c) => ({
+    run: (inst) => {
+      const items = channels.summaries(inst).map((c) => ({
         id: c.id,
         platform: c.platform,
         name: c.name,
@@ -727,7 +727,10 @@ const ALL: Tool[] = [
             ),
           ),
         }),
-      })),
+      }))
+      const notes = notesFor(inst)
+      return notes ? { how_to_write: notes, items } : items
+    },
   },
   {
     id: 'list_groups',
@@ -759,6 +762,7 @@ const ALL: Tool[] = [
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed', 'deleting'])).optional(),
       from: isoTime.optional(),
       to: isoTime.optional().describe('Up to this time; a date alone includes that whole day'),
+      channel: z.string().optional().describe('Only this channel id'),
       group: groupInput,
       label: z.string().optional().describe('Only posts with this label'),
       q: wordsInput('posts with'),
@@ -769,7 +773,7 @@ const ALL: Tool[] = [
         .optional()
         .describe('next from the last answer: the posts after those'),
     }),
-    run: (inst, { group, from, to, status, after, ...a }) => {
+    run: (inst, { channel, group, from, to, status, after, ...a }) => {
       const limit = a.limit ?? 50
       const now = after ? new Date(+after.split('|')[0]) : inst.now()
       const list = postList.list(inst, {
@@ -778,7 +782,7 @@ const ALL: Tool[] = [
         status: status?.includes('scheduled') ? [...status, 'publishing'] : status,
         from: timeIn(inst, from),
         to: timeIn(inst, to && isDate(to) ? addDays(to, 1) : to),
-        channels: group ? groups.channelsOf(inst, group) : undefined,
+        channels: onlyOn(inst, { channel, group }),
         limit: limit + 1,
         order: 'next',
         past: after,
@@ -1009,7 +1013,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'update_post',
-    desc: 'Edit a draft or move it to another time, with Write access also a scheduled or failed post. To send a draft, use schedule_post or publish_now with its id',
+    desc: 'Edit a draft or move it to another time, with Write access also a scheduled or failed post. What you leave out stays; a list you give, such as labels, takes the place of the one it has. To send a draft, use schedule_post or publish_now with its id',
     scope: 'draft',
     hints: { destructive: true, idempotent: true },
     input: postInput.partial().extend({
