@@ -217,6 +217,8 @@ export function startUpstream() {
     fbDeclined: [] as string[], // permissions the user unticked in the Facebook dialog
     fbPostTime: new Date().toISOString(),
     xMedia: {} as Record<string, any>,
+    // How long each file takes on a line they share, one after the other.
+    slowLineMs: 0,
     // What each Page photo shows.
     fbPhotos: {} as Record<string, string | undefined>,
     // Mastodon (server social.example, sign-in code good-code; work-code is a second account)
@@ -2909,9 +2911,14 @@ export function startUpstream() {
       return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404)
     }
   }
+  let line = Promise.resolve()
   const server = Bun.serve({
     port: 0,
-    fetch: async (req) => onlyAsked(req, await answer(req)),
+    fetch: async (req) => {
+      if (state.slowLineMs && /^(multipart|image)\//.test(req.headers.get('content-type') ?? ''))
+        await (line = line.then(() => Bun.sleep(state.slowLineMs)))
+      return onlyAsked(req, await answer(req))
+    },
   })
 
   return {

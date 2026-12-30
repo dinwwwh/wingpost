@@ -27,6 +27,7 @@ import {
   sentNothing,
   SetupError,
   signInRefused,
+  uploadEach,
   votesOf,
 } from './types'
 
@@ -320,9 +321,9 @@ async function addSubtitles(ctx: PlatformCtx, { subtitles }: MediaFile, id: stri
  */
 async function sendFiles(ctx: PlatformCtx, { media: all, sensitive }: PublishPart) {
   const media = pickMedia(all, x.media)
-  const [cover, ...files] = await Promise.all([
+  const [cover, files] = await Promise.all([
     uploadCover(ctx, media),
-    ...media.map((m) => uploadMedia(ctx, m, categoryOf(m), sensitive)),
+    uploadEach(media, (m) => uploadMedia(ctx, m, categoryOf(m), sensitive)),
   ])
   const added = await Promise.all(media.map((m, n) => addSubtitles(ctx, m, files[n])))
   return { cover, files, bare: added.includes(false) }

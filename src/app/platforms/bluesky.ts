@@ -36,6 +36,7 @@ import {
   type ReplyFrom,
   SENSITIVE,
   SetupError,
+  uploadEach,
 } from './types'
 
 type Session = {
@@ -807,7 +808,7 @@ export const bluesky: Platform = {
           }
         }
       } else if (media.length) {
-        const images = await Promise.all(media.map((m) => uploadImage(ctx, m)))
+        const images = await uploadEach(media, (m) => uploadImage(ctx, m))
         // Up to 4 as before galleries came (June 2026), so older apps show them too. A gallery wants
         // each photo's shape.
         record.embed =

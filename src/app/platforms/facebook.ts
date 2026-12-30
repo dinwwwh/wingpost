@@ -38,6 +38,7 @@ import {
   SetupError,
   signInRefused,
   toRead,
+  uploadEach,
 } from './types'
 
 // Each Graph version works for about two years: v25.0 until July 2028.
@@ -599,8 +600,8 @@ export const facebook: Platform = {
       } else {
         // Photos go up unpublished, then one feed post carries them: one path for one image or many,
         // and the post id is always a feed post (a published photo's id is not).
-        const ids = await Promise.all(
-          media.slice(0, this.media.maxImages).map((m) => uploadPhoto(ctx, t.pageId, m)),
+        const ids = await uploadEach(media.slice(0, this.media.maxImages), (m) =>
+          uploadPhoto(ctx, t.pageId, m),
         )
         const params: Record<string, string> = { message: text }
         for (const [i, id] of ids.entries())
