@@ -372,7 +372,7 @@ describe('the Analytics screen', () => {
     for (let i = 11; i <= 20; i++) await touch('touchMove', i / 20)
     await until(async () => (await read.textContent()) === labels[29])
     expect(
-      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      await page.evaluate(() => document.documentElement.scrollWidth - screen.width),
     ).toBeLessThanOrEqual(0)
     await ctx.close()
   })

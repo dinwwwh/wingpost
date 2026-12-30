@@ -83,7 +83,7 @@ describe('sharing the preview of a post', () => {
     await shot(guest, 'share-page')
     await guest.setViewportSize({ width: 375, height: 800 })
     await shot(guest, 'share-page-phone')
-    expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth <= screen.width)).toBe(
       true,
     )
 
@@ -588,6 +588,20 @@ describe('sharing what is planned for a group', () => {
     await page.close()
     await guest.context().close()
     expect(errors).toEqual([])
+  })
+
+  test('a long group name does not make the page slide sideways on a phone', async () => {
+    const c = await ready()
+    const name = 'Bakery Sunrise and Sons in the old town'
+    const { id } = await c.ok('groups.save', { name, channels: ['facebook'] })
+    await c.ok('posts.save', { channels: ['facebook'], text: 'An idea', action: 'draft' })
+    const page = track(await browser.newPage(devices['iPhone 13']))
+    await login(page, 'write', 'Phone')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByLabel('Show posts for').selectOption(name)
+    await see(page.getByRole('button', { name: `Share what is planned for ${name}` }))
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    await c.ok('groups.remove', { id })
   })
 
   test('a client who goes through the whole plan is one notification, not one for each post', async () => {

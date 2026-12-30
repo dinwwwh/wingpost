@@ -117,7 +117,7 @@ function ShareLink({
         disabled={busy}
         onClick={() => set(true)}
       >
-        <Icon n="globe" /> {label}
+        <Icon n="globe" /> <span className="one-line">{label}</span>
       </button>
     )
   return (
