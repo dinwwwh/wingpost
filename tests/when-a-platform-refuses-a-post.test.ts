@@ -537,6 +537,27 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     )
   })
 
+  test('an Instagram post thrown away because Meta wants something of you says where to look', async () => {
+    const img = await addFile(c2, photo(40, 40), 'sq.png')
+    const message = "Unsupported post request. Object with ID '17900000000' does not exist."
+    const error = { message, type: 'GraphMethodException', code: 100, error_subcode: 33 }
+    await failing(
+      'graph.instagram.com/v26.0/88/media_publish',
+      { status: 400, method: 'POST', body: { error } },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Photo',
+          media: [{ id: img.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toBe(
+          'Instagram post failed: Instagram did not keep what it was just given. See in the Facebook and Instagram apps whether Meta asks something of you, do that, then use Retry.',
+        )
+      },
+    )
+  })
+
   test('an Instagram post deleted before its first comment goes out says so', async () => {
     const img = await addFile(c2, photo(40, 40), 'sq.png')
     await failing(
@@ -1188,38 +1209,44 @@ describe('Threads when something goes wrong', () => {
     void up.stop()
   })
 
-  test('a Threads post deleted before the rest of its thread goes out says so, and is not tried again', async () => {
-    // Part 1's container and publish go through; part 2 answers to a post that is gone, in
-    // Meta's words (the same answer the Facebook test uses).
-    up.fail['graph.threads.net/v1.0/77/threads'] = {
-      status: 400,
-      method: 'POST',
-      after: 2,
-      times: 1,
-      body: {
-        error: {
-          message: "Unsupported post request. Object with ID 'th9' does not exist.",
-          type: 'GraphMethodException',
-          code: 100,
-          error_subcode: 33,
+  test.each([
+    ['made', 2],
+    ['published', 3],
+  ])(
+    'a Threads post deleted before the rest of its thread is %s says so, and is not tried again',
+    async (_, after) => {
+      // Part 1's container and publish go through; part 2 answers to a post that is gone, in
+      // Meta's words (the same answer the Facebook test uses).
+      up.fail['graph.threads.net/v1.0/77/threads'] = {
+        status: 400,
+        method: 'POST',
+        after,
+        times: 1,
+        body: {
+          error: {
+            message: "Unsupported post request. Object with ID 'th9' does not exist.",
+            type: 'GraphMethodException',
+            code: 100,
+            error_subcode: 33,
+          },
         },
-      },
-    }
-    try {
-      const p = await c.ok('posts.save', {
-        channels: ['threads'],
-        text: 'Main post',
-        thread: ['Second part'],
-        action: 'now',
-      })
-      const failed = await waitForPost(c, p.id, 'failed')
-      expect(failed.attempts).toBe(1)
-      expect(failed.targets[0].error).toContain('deleted on Threads')
-      await c.ok('posts.remove', { id: p.id }).catch(() => {})
-    } finally {
-      delete up.fail['graph.threads.net/v1.0/77/threads']
-    }
-  })
+      }
+      try {
+        const p = await c.ok('posts.save', {
+          channels: ['threads'],
+          text: 'Main post',
+          thread: ['Second part'],
+          action: 'now',
+        })
+        const failed = await waitForPost(c, p.id, 'failed')
+        expect(failed.attempts).toBe(1)
+        expect(failed.targets[0].error).toContain('deleted on Threads')
+        await c.ok('posts.remove', { id: p.id }).catch(() => {})
+      } finally {
+        delete up.fail['graph.threads.net/v1.0/77/threads']
+      }
+    },
+  )
 
   test.each([
     ['', 'https://example.com/new', 'threads_publish'],
@@ -1473,34 +1500,38 @@ describe('Instagram asks to try again', () => {
     }
   })
 
-  test('a video Instagram says to upload again is uploaded again, not failed', async () => {
-    const v = await uploadMp4(c)
-    up.state.igPosts.length = 0
-    // The reel's container ends in an error Meta says to fix by making a new container.
-    up.fail['graph.instagram.com/v26.0/ic'] = {
-      status: 200,
-      method: 'GET',
-      times: 1,
-      body: {
-        status_code: 'ERROR',
-        status: 'Error: Media upload has failed with error code 2207053',
-      },
-    }
-    try {
-      const p = await c.ok('posts.save', {
-        channels: ['instagram'],
-        text: 'Clip',
-        media: [{ id: v.id }],
-        action: 'now',
-      })
-      const done = await settled(p.id)
-      expect(done.targets[0].error).toBeNull()
-      expect(done.status).toBe('published')
-      expect(up.state.igPosts).toHaveLength(1)
-    } finally {
-      delete up.fail['graph.instagram.com/v26.0/ic']
-    }
-  })
+  // 0 is when Meta had no time for it, or does not say.
+  test.each(['2207053', '0'])(
+    'a video Instagram could not take for now (%s) is uploaded again, not failed',
+    async (code) => {
+      const v = await uploadMp4(c)
+      up.state.igPosts.length = 0
+      // The reel's container ends in an error that a new container can mend.
+      up.fail['graph.instagram.com/v26.0/ic'] = {
+        status: 200,
+        method: 'GET',
+        times: 1,
+        body: {
+          status_code: 'ERROR',
+          status: `Error: Media upload has failed with error code ${code}`,
+        },
+      }
+      try {
+        const p = await c.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Clip',
+          media: [{ id: v.id }],
+          action: 'now',
+        })
+        const done = await settled(p.id)
+        expect(done.targets[0].error).toBeNull()
+        expect(done.status).toBe('published')
+        expect(up.state.igPosts).toHaveLength(1)
+      } finally {
+        delete up.fail['graph.instagram.com/v26.0/ic']
+      }
+    },
+  )
 })
 
 describe('Bluesky mentions and threads when something is off', () => {

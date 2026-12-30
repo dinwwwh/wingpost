@@ -60,13 +60,22 @@ describe('collaborators on Instagram', () => {
       for (const id of container().children?.split(',') ?? [])
         expect(up.state.igContainers[id].collaborators).toBeUndefined()
     }
-    await send({
+    const viaFacebook = {
       channels: ['instagram-fb'],
       text: 'Through Facebook',
       media: [{ id: png.id }],
-      collaborators: ['ben_99'],
+      collaborators: ['ben_99', 'anna.bakes'],
+    }
+    expect((await send(viaFacebook)).targets[0].error).toBeNull()
+    expect(up.state.igFbContainers.at(-1)).toMatchObject({
+      collaborators: '["ben_99","anna.bakes"]',
     })
-    expect(up.state.igFbContainers.at(-1)).toMatchObject({ collaborators: '["ben_99"]' })
+    // Out without one of them, which Meta says nowhere but in its list: said with the post.
+    up.state.igNoInvites = ['ben_99']
+    expect((await send(viaFacebook)).targets[0].error).toBe(
+      'Instagram (@me.insta 1): Not invited to share it: @ben_99. An account must be public and take invites. Then you can invite it in the Instagram app.',
+    )
+    up.state.igNoInvites = []
     await send({ channels: ['instagram'], text: 'Alone', media: [{ id: png.id }] })
     expect(container().collaborators).toBeUndefined()
     await c.ok('channels.remove', { id: 'instagram-fb' })

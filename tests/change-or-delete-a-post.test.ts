@@ -502,12 +502,15 @@ describe('saving a post that is partly out', () => {
       await c.ok('posts.save', { ...post, action: 'now' }),
     ]
     await waitForPost(c, others[2].id, 'published')
+    const refuse = { status: 403, body: { message: 'Missing Permissions', code: 50013 } }
+    up.fail[HOOK] = { ...refuse, method: 'POST' }
+    others.push(await c.ok('posts.save', { ...post, channels: ['discord'], action: 'now' }))
+    await waitForPost(c, others[3].id, 'failed')
     const all = () => Promise.all(others.map((o) => c.ok('posts.get', { id: o.id })))
     const before = await all()
     const same = async () => expect(await all()).toEqual(before)
 
     // One that is out on X only.
-    const refuse = { status: 403, body: { message: 'Missing Permissions', code: 50013 } }
     up.fail[HOOK] = { ...refuse, method: 'POST', times: 3 }
     const words = { channels: ['x', 'discord'], text: 'Mine', thread: ['Mine, part two'] }
     const p = await c.ok('posts.save', { ...words, action: 'now' })
@@ -518,6 +521,8 @@ describe('saving a post that is partly out', () => {
     await waitForPost(c, p.id, 'failed')
     const plan = { action: 'schedule', scheduledAt: later(3) }
     await c.ok('posts.save', { ...words, ...plan, id: p.id, text: 'Mine, better' })
+    await same()
+    await c.ok('posts.move', { id: p.id, at: later(5) })
     await same()
 
     // One with only its first part out on X.
