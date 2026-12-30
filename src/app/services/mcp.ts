@@ -160,9 +160,11 @@ const METHODS = [
   'prompts/get',
   'resources/list',
   'resources/read',
+  // Dropped in 2026-07-28 too, but Claude goes on asking, and takes a server without it for down.
+  'ping',
 ]
 const MODERN_METHODS = ['server/discover', ...METHODS]
-const LEGACY_METHODS = ['initialize', 'ping', ...METHODS]
+const LEGACY_METHODS = ['initialize', ...METHODS]
 /** How long a client may keep the tool list: a tool switched off drops out within a minute (and is refused at once). */
 const LIST_TTL = 60_000
 
@@ -388,7 +390,7 @@ async function handleOne(
   })
   // The tool list depends on the token: a cache may keep it for this token only.
   const cache = modern ? { ttlMs: LIST_TTL, cacheScope: 'private' } : {}
-  // 2026-07-28 dropped the handshake and ping, and added server/discover.
+  // 2026-07-28 dropped the handshake, and added server/discover.
   if (!(modern ? MODERN_METHODS : LEGACY_METHODS).includes(m.method))
     return rpcErr(id, -32601, `Method not found: ${m.method}`)
   switch (m.method) {
@@ -478,7 +480,9 @@ async function handleOne(
                 ]
               : []),
           ],
-          structuredContent: Array.isArray(result) ? { items: result } : result,
+          structuredContent: Array.isArray(result)
+            ? { items: result }
+            : { ...result, ...(shown?.toPage && { [SHOWN_AT]: shown.view }) },
           ...(shown && { _meta: { ...inChat.shownBy(app), [SHOWN_AT]: shown.view } }),
         })
       } catch (e) {

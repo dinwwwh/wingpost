@@ -1831,8 +1831,10 @@ describe('what an agent client is told about its messages', () => {
     ])
     // Its version and capabilities come with every request.
     expect(code(await ask({ method: 'tools/list' }))).toEqual([400, -32602])
-    // There is no handshake, and no ping, in the 2026 protocol.
-    for (const method of ['initialize', 'ping', 'resources/subscribe'])
+    // Claude still asks whether the server is there.
+    expect(code(await ask({ method: 'ping', params: { _meta: meta } }))).toEqual([200, undefined])
+    // There is no handshake in the 2026 protocol.
+    for (const method of ['initialize', 'resources/subscribe'])
       expect(code(await ask({ method, params: { _meta: meta } }))).toEqual([404, -32601])
     // One message per request.
     const many = await send(

@@ -35,6 +35,22 @@ export async function buildWeb(outdir?: string) {
   return r
 }
 
+/**
+ * The page an AI app shows in the chat (app/services/in-chat.ts), all in one file: such an app may
+ * load nothing from here. So it does without our fonts too.
+ */
+export async function chatPage() {
+  const r = await Bun.build({
+    entrypoints: [join(import.meta.dir, 'in-chat.html')],
+    external: ['*.woff', '*.woff2'],
+    compile: true,
+    minify: true,
+    target: 'browser',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  })
+  return (await r.outputs[0].text()).replaceAll(/@font-face\s*{[^}]*}/g, '')
+}
+
 /** The fonts app.css imports, at the paths its stylesheet asks for them (one file per alphabet). */
 export function fontFiles(): Map<string, BunFile> {
   const m = new Map<string, BunFile>()
@@ -87,6 +103,9 @@ export function licences(): Blob {
   return new Blob([texts.join(`\n\n${'-'.repeat(72)}\n\n`)], { type: 'text/plain;charset=utf-8' })
 }
 
+/** Where the build script writes it, beside the web app. */
+export const CHAT_PAGE = 'in-chat.html'
+
 /** Where the build script writes the web app, which the binary then embeds. */
 export const WEB_ASSETS = 'dist/web'
 
@@ -113,10 +132,12 @@ export async function loadWebAssets(): Promise<WebAssets> {
       if (f.name) files.set(f.name.replace(/^(dist\/)?web\//, ''), f)
     const html = files.get('index.html')
     if (!html) throw new Error('The web app is missing from this binary. Build it again.')
+    const inChat = files.get(CHAT_PAGE)!
     files.delete('index.html')
-    return { indexHtml: await html.text(), files }
+    files.delete(CHAT_PAGE)
+    return { indexHtml: await html.text(), chatPage: await inChat.text(), files }
   }
-  const r = await buildWeb()
+  const [r, inChat] = await Promise.all([buildWeb(), chatPage()])
   const files = new Map<string, Blob>([...publicFiles(), ...fontFiles(), ...laterFiles()])
   let indexHtml = ''
   for (const o of r.outputs) {
@@ -126,5 +147,5 @@ export async function loadWebAssets(): Promise<WebAssets> {
   }
   files.set('licences.txt', licences())
   files.set('sw.js', await serviceWorker(`dev-${Date.now()}`))
-  return { indexHtml, files }
+  return { indexHtml, chatPage: inChat, files }
 }

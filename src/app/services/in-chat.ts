@@ -1,5 +1,7 @@
-// A post shown in the chat of an AI app (MCP Apps: Claude, ChatGPT and others): the app's own page,
+// A post shown in the chat of an AI app (MCP Apps: Claude, ChatGPT and others): a page of ours,
 // opened by the AI app in a frame of its own, which it then hands what a tool answered.
+// Claude often lets such a page load nothing from here, whatever it asks for: so it is one file, and
+// asks for the photos through the AI app when they do not come.
 import { BRAND } from '../../brand'
 import type { Instance } from '../../core/instance'
 
@@ -12,7 +14,11 @@ const NAME = `ui://${BRAND.bin}/post`
 const nameOf = (html: string) => `${NAME}/${Bun.hash(html).toString(36)}`
 
 /** For a tool that shows a post, and for its answer. */
-export const shownBy = (html: string) => ({ ui: { resourceUri: nameOf(html) } })
+export const shownBy = (html: string) => {
+  const resourceUri = nameOf(html)
+  // Some apps still look for its older name.
+  return { 'ui': { resourceUri }, 'ui/resourceUri': resourceUri }
+}
 export const listed = (html: string) => ({
   uri: nameOf(html),
   name: 'A post as it will look',
@@ -26,12 +32,11 @@ export function page(inst: Instance, html: string, uri: string) {
   return {
     uri,
     mimeType: MIME,
-    text: html
-      // What installs the app has no place there.
-      .replaceAll(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>/g, '')
-      .replace('<head>', `<head><meta name="home" content="${Bun.escapeHTML(href)}">`)
-      .replaceAll(/(src|href)="\.\//g, (_, k) => `${k}="${Bun.escapeHTML(href)}`),
-    // The frame may load the app and the photos from here, and nothing else.
+    text: html.replace(
+      '<head>',
+      () => `<head><meta name="home" content="${Bun.escapeHTML(href)}">`,
+    ),
+    // The frame may load the photos from here, and nothing else.
     _meta: { ui: { csp: { resourceDomains: [origin] }, prefersBorder: true } },
   }
 }
