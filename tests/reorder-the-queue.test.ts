@@ -101,6 +101,12 @@ test('a new post is put first, and those that wait each move one posting time on
   const noon = new Date(+one.scheduledAt + 3 * 3600_000)
   await c.ok('posts.save', { channels: ['x'], text: 'Noon', action: 'schedule', scheduledAt: noon })
   await queue('Elsewhere', { channels: ['bluesky'] })
+  // Nor one that repeats, or a draft with a time.
+  const after = (days: number) => new Date(+one.scheduledAt + days * 86400_000)
+  const weekly = { text: 'Weekly', repeat: 'week', scheduledAt: after(3) }
+  await c.ok('posts.save', { channels: ['x'], action: 'schedule', ...weekly })
+  const idea = { channels: ['x'], text: 'Idea', action: 'draft', scheduledAt: after(1) }
+  const { id: draft } = await c.ok('posts.save', idea)
   const plan = async () =>
     Object.fromEntries(
       (await c.ok('posts.list', { status: ['scheduled'] })).map((p: any) => [
@@ -108,7 +114,7 @@ test('a new post is put first, and those that wait each move one posting time on
         (+p.scheduledAt - +one.scheduledAt) / 3600_000,
       ]),
     )
-  expect(await plan()).toEqual({ One: 0, Elsewhere: 0, Noon: 3, Two: 24 })
+  expect(await plan()).toEqual({ One: 0, Elsewhere: 0, Noon: 3, Two: 24, Weekly: 72 })
 
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
   await login(page, 'write', 'Desk')
@@ -123,7 +129,14 @@ test('a new post is put first, and those that wait each move one posting time on
   await shot(page, 'put-it-first')
   await first.click()
   await gone(dialog)
-  expect(await plan()).toEqual({ News: 0, Elsewhere: 0, Noon: 3, One: 24, Two: 48 })
+  expect(await plan()).toEqual({
+    News: 0,
+    Elsewhere: 0,
+    Noon: 3,
+    One: 24,
+    Two: 48,
+    Weekly: 72,
+  })
   expect((await c.ok('audit.list', {})).map((x: any) => x.summary)).toContain(
     'Moved 2 posts after it in the queue to the next posting time',
   )
@@ -132,7 +145,14 @@ test('a new post is put first, and those that wait each move one posting time on
   await page.locator('.qrow', { hasText: 'Two' }).click()
   await first.click()
   await gone(dialog)
-  expect(await plan()).toEqual({ Two: 0, Elsewhere: 0, Noon: 3, News: 24, One: 48 })
+  expect(await plan()).toEqual({
+    Two: 0,
+    Elsewhere: 0,
+    Noon: 3,
+    News: 24,
+    One: 48,
+    Weekly: 72,
+  })
   const { token } = await c.ok('tokens.create', { name: 'Planner', scope: 'write' })
   const args = { channels: ['x'], text: 'Urgent', put_first: true }
   const schedule = (more: object = {}) =>
@@ -144,7 +164,8 @@ test('a new post is put first, and those that wait each move one posting time on
     'To put the post first, leave out at.',
   )
   await schedule()
-  expect(await plan()).toMatchObject({ Urgent: 0, Two: 24, News: 48, One: 72 })
+  expect(await plan()).toMatchObject({ Urgent: 0, Two: 24, News: 48, Weekly: 72, One: 96 })
+  expect((await c.ok('posts.get', { id: draft })).scheduledAt).toEqual(after(1))
 
   // The first of the queue has nothing to go before.
   await page.goto(`${s.base}queue`)

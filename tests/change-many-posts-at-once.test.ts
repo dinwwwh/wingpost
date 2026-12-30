@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
-import { connectAll, signIn, until, uploadPng, waitForPost } from './harness'
+import { connectAll, serverDb, signIn, until, uploadPng, waitForPost } from './harness'
 
 openBrowser()
 
@@ -175,4 +175,81 @@ test('a launch slips: its posts are found by their label and all move by some da
   })
   delete up.fail['repo.createRecord']
   await p.context().close()
+})
+
+test('what changes many posts at once changes only those you picked, and never one that is out', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  for (const p of await c.ok('posts.list', {})) await c.ok('posts.remove', { id: p.id })
+  await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+  await c.ok('channels.setPostingTimes', { id: 'x', times: ['09:00'] })
+  const nine = new Date(Date.now() + 3 * 86400_000)
+  nine.setUTCHours(9, 0, 0, 0)
+  const ids: Record<string, string> = {}
+  const add = async (name: string, more: object) => {
+    const post = { channels: ['x'], text: `Shoes, ${name}`, scheduledAt: nine, ...more }
+    ids[name] = (await c.ok('posts.save', post)).id
+  }
+  for (const who of ['', ' left alone']) {
+    await add(`draft${who}`, { action: 'draft' })
+    await add(`planned${who}`, { action: 'schedule' })
+  }
+  await add('weekly', { action: 'schedule', repeat: 'week' })
+  for (const name of ['out', 'half out']) {
+    await add(name, { action: 'now', channels: ['x', 'facebook'], scheduledAt: null })
+    await waitForPost(c, ids[name], 'published')
+  }
+  // Out on X, and to go out on Facebook later.
+  const db = serverDb(s)
+  db.run("UPDATE posts SET status = 'scheduled', scheduled_at = ? WHERE id = ?", [
+    +nine,
+    ids['half out'],
+  ])
+  db.run(
+    `UPDATE post_targets SET status = 'pending', remote_id = NULL, remote_parts = NULL
+     WHERE post_id = ? AND channel_id = 'facebook'`,
+    [ids['half out']],
+  )
+  db.close()
+
+  const all = async () => {
+    const posts = await c.ok<any[]>('posts.list', {})
+    return new Map(
+      Object.entries(ids).map(([name, id]) => {
+        const p = posts.find((x) => x.id === id)
+        return [name, p && JSON.stringify([p.status, p.text, p.scheduledAt, p.channels])]
+      }),
+    )
+  }
+  /** The posts that this changed. */
+  const changed = async (proc: string, input: object) => {
+    const before = await all()
+    await c.ok(proc, input)
+    const now = await all()
+    return Object.keys(ids).filter((name) => before.get(name) !== now.get(name))
+  }
+  const picked = ['draft', 'planned', 'out', 'half out'].map((name) => ids[name])
+  const both = ['draft', 'planned']
+  const words = { ids: picked, find: 'Shoes', by: 'Boots' }
+  expect(await changed('posts.replaceWords', words)).toEqual(both)
+  const old = { channel: 'x', time: '09:00' }
+  await c.ok('channels.setPostingTimes', { id: 'x', times: ['10:00'] })
+  expect(await c.ok('posts.atOldTimes', [old])).toBe(2)
+  expect(await changed('posts.leaveOldTimes', [old])).toEqual(['planned', 'planned left alone'])
+  expect(await changed('posts.moveDays', { ids: picked, days: 2 })).toEqual(both)
+  expect(await changed('posts.addChannel', { channel: 'bluesky' })).toEqual([
+    'planned',
+    'planned left alone',
+    'weekly',
+  ])
+  const abroad = { timezone: 'Asia/Tokyo', keepClock: true }
+  expect(await changed('settings.saveGeneral', abroad)).toEqual([
+    'planned',
+    'planned left alone',
+    'weekly',
+  ])
+  expect(await changed('posts.toDrafts', { ids: picked })).toEqual(['planned'])
+  expect(await changed('posts.scheduleAll', { ids: picked })).toEqual(both)
+  await c.ok('posts.toDrafts', { ids: picked })
+  expect(await changed('posts.removeDrafts', { ids: picked })).toEqual(both)
+  await c.ok('settings.saveGeneral', { timezone: 'UTC' })
 })

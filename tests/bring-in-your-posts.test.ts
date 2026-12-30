@@ -174,6 +174,8 @@ describe('posts made outside Wingpost', () => {
       data: [
         one('t1', { text: 'We open today' }),
         one('t2', { text: 'By a friend', media_type: 'REPOST_FACADE' }),
+        // Said in the same hour, but other words: a post of its own.
+        one('t3', { text: 'Rye is ready' }),
       ],
     }
     up.state.listed['/v26.0/88/media'] = {
@@ -183,7 +185,7 @@ describe('posts made outside Wingpost', () => {
       ],
     }
     expect(await bring('facebook')).toBe(1)
-    expect(await bring('threads')).toBe(1)
+    expect(await bring('threads')).toBe(2)
     expect(await bring('instagram')).toBe(2)
     const post = await byText('We open today')
     expect(post.targets.map((t: any) => [t.channelId, t.remoteId]).toSorted()).toEqual([
@@ -192,6 +194,7 @@ describe('posts made outside Wingpost', () => {
       ['threads', 't1'],
     ])
     expect((await published(c)).filter((t: string) => t === 'We open today')).toHaveLength(1)
+    expect((await byText('Rye is ready')).targets).toHaveLength(1)
     // A film with no words is one too.
     expect(await byText('')).toMatchObject({ filesWere: 'video' })
   })
