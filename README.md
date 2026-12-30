@@ -118,7 +118,7 @@ Press one to read more.
 - A post can go first in the queue, and the others each move to the next time.
 - A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next.
 - A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
-- A large video goes up to three hours early to YouTube, X, Instagram, Threads and LinkedIn, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
+- A large video goes up to three hours early to YouTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.
 - Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself.
 - So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed or Telegram: your other channels can get it too, photos and videos included.

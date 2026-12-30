@@ -498,50 +498,62 @@ function through(
     }
   }
 
-  /** The post as Zernio takes it. Its files go there first: nothing is posted until it is sent. */
-  async function bodyOf(
-    ctx: PlatformCtx,
-    parts: PublishPart[],
-    key: string,
-    media: Platform['media'],
-  ) {
+  // Files go to Zernio, so this server need not be reachable from the internet.
+  const takesFiles: Platform['media'] = {
+    ...native.media,
+    byUrl: undefined,
+    jpeg: undefined,
+    stillGifs: undefined,
+    ...opts.media,
+  }
+
+  /** Puts files in Zernio's storage under names that start with `key`: nothing is out yet. */
+  const putter =
+    (ctx: PlatformCtx, key: string): Put =>
+    (file, as) =>
+      upload(ctx, file, `${key}|${as}`).catch((e) => {
+        throw sentNothing(e)
+      })
+  async function coverOf(m: MediaFile, put: Put) {
+    const photo = await m.still(1920)
+    const as = { name: 'cover.jpg', mime: 'image/jpeg' }
+    return photo && (await put({ ...as, size: photo.size, file: photo }, 'cover'))
+  }
+  /** The files of a part, put there, as a post takes them. */
+  const itemsFor = ({ media, story }: PublishPart, put: Put) =>
+    uploadEach(pickMedia(media, takesFiles), async (m) => {
+      const url = await put(m, m.id)
+      const alone = media.length === 1
+      const film = alone && !story && m.kind === 'video'
+      const cover = film && (net === 'facebook' || net === 'linkedin') && (await coverOf(m, put))
+      return {
+        // Facebook plays a GIF only as a video.
+        type: alone && net === 'facebook' && kindOf(m) === 'gif' ? 'video' : kindOf(m),
+        url,
+        ...(cover && { thumbnail: cover }),
+        ...(m.alt && { altText: m.alt }),
+        ...(await subtitlesOf(m, put)),
+      }
+    })
+
+  /** The post as Zernio takes it. `early`: the files of its first part, put there before it was due. */
+  async function bodyOf(ctx: PlatformCtx, parts: PublishPart[], key: string, early?: string) {
     const t = tokenOf(ctx)
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
     const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
     const ai = parts.some((p) => p.ai)
     const sensitive = parts.find((p) => p.sensitive)?.sensitive
-    const put: Put = (file, as) =>
-      upload(ctx, file, `${key}|${as}`).catch((e) => {
-        throw sentNothing(e)
-      })
-    const coverOf = async (m: MediaFile) => {
-      const photo = await m.still(1920)
-      const as = { name: 'cover.jpg', mime: 'image/jpeg' }
-      return photo && (await put({ ...as, size: photo.size, file: photo }, 'cover'))
-    }
-    const itemsFor = (part: PublishPart) =>
-      uploadEach(pickMedia(part.media, media), async (m) => {
-        const url = await put(m, m.id)
-        const alone = part.media.length === 1
-        const film = alone && !story && m.kind === 'video'
-        const cover = film && (net === 'facebook' || net === 'linkedin') && (await coverOf(m))
-        return {
-          // Facebook plays a GIF only as a video.
-          type: alone && net === 'facebook' && kindOf(m) === 'gif' ? 'video' : kindOf(m),
-          url,
-          ...(cover && { thumbnail: cover }),
-          ...(m.alt && { altText: m.alt }),
-          ...(await subtitlesOf(m, put)),
-        }
-      })
+    const put = putter(ctx, key)
     const pages = async () => {
-      const file = await carouselOf(pickMedia(parts[0].media, media))
+      const file = await carouselOf(pickMedia(parts[0].media, takesFiles))
       const pdf = { name: 'photos.pdf', mime: file.type, size: file.size, file }
       return [{ type: 'document', url: await put(pdf, 'carousel') }]
     }
-    const [mediaItems, ...rest] = carousel
+    const [mediaItems, ...rest]: { type: string; url: string }[][] = carousel
       ? [await pages()]
-      : await Promise.all(parts.map(itemsFor))
+      : await Promise.all(
+          parts.map((part, i) => (!i && early ? JSON.parse(early) : itemsFor(part, put))),
+        )
     // A post of yours is quoted by its id. On X its link comes off the end of the text, as a
     // post with a link costs 13 times as much there.
     const said = parts[0].text.trimEnd()
@@ -551,7 +563,7 @@ function through(
     const text = onX ? bare : parts[0].text
     // The cover of a reel, by its moment or as a photo.
     const film = net === 'instagram' && mediaItems.length === 1 ? parts[0].media[0] : undefined
-    const thumbnailUrl = film?.coverPhoto && (await coverOf(film))
+    const thumbnailUrl = film?.coverPhoto && (await coverOf(film, put))
     // Zernio does not say when a comment it sends itself fails, so what goes under the post (a
     // thread, the first comment) is sent once it is out. An old plan without the Inbox cannot:
     // there all of it goes along as one comment.
@@ -809,7 +821,12 @@ function through(
               files: filesOf(x),
             })),
     noCard: net === 'linkedin',
-    early: undefined,
+    // Zernio keeps a file no post uses for a day at least.
+    early: {
+      send: async (ctx, part) =>
+        JSON.stringify(await itemsFor(part, putter(ctx, `early|${crypto.randomUUID()}`))),
+      holds: ({ media }) => media.map((m) => [m.id, m.alt, m.cover, m.coverPhoto, m.subtitles]),
+    },
     // On X it goes out without a thread, and long posts have none.
     poll:
       net === 'twitter'
@@ -860,14 +877,7 @@ function through(
     brands: net === 'instagram',
     covers: net === 'instagram' || net === 'facebook' || net === 'linkedin',
     linkCost: undefined,
-    // Files go to Zernio, so this server need not be reachable from the internet.
-    media: {
-      ...native.media,
-      byUrl: undefined,
-      jpeg: undefined,
-      stillGifs: undefined,
-      ...opts.media,
-    },
+    media: takesFiles,
     story: native.story && {
       ...native.story,
       byUrl: undefined,
@@ -945,7 +955,7 @@ function through(
         ? await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${progress.done[0]}`)
         : await byKey(ctx, key)
       if (!post) {
-        const body = await bodyOf(ctx, parts, key, this.media)
+        const body = await bodyOf(ctx, parts, key, progress.early)
         progress.sending(0)
         post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', { key, body }).catch((e) =>
           waitADay(ctx, e),
