@@ -4057,3 +4057,15 @@ input[type='search'],
     margin: 0 0 -4px;
   }
 }
+
+/* A post in the chat of an AI app. */
+.in-chat {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 16px;
+}
+.in-chat > * {
+  max-width: 100%;
+  margin: 0;
+}

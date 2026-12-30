@@ -283,6 +283,7 @@ describe('AI agents over MCP', () => {
       'list_saved_texts',
       'list_posts',
       'read_inbox',
+      'show_post',
       'list_media',
       'view_media',
       'get_analytics',
@@ -291,7 +292,7 @@ describe('AI agents over MCP', () => {
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
     // All but find_music and mark_posted: no channel here takes a song or is a reminder.
-    expect(await names(fullT)).toHaveLength(24)
+    expect(await names(fullT)).toHaveLength(25)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)
@@ -1812,6 +1813,9 @@ describe('what an agent client is told about its messages', () => {
     const prompt = { method: 'prompts/get', params: { name: 'what_worked', _meta: meta } }
     expect(code(await ask(prompt))).toEqual([400, -32020])
     expect(code(await ask(prompt, { 'mcp-name': 'what_worked' }))).toEqual([200, undefined])
+    const page = { method: 'resources/read', params: { uri: 'ui://wingpost/post', _meta: meta } }
+    expect(code(await ask(page, { 'mcp-name': 'ui://wingpost/other' }))).toEqual([400, -32020])
+    expect(code(await ask(page, { 'mcp-name': page.params.uri }))).toEqual([200, undefined])
     // A name sent in base64, as clients do for one that is not plain ASCII.
     const b64 = `=?base64?${btoa('list_posts')}?=`
     expect(code(await ask(call, { 'mcp-name': b64 }))).toEqual([200, undefined])
@@ -1825,7 +1829,7 @@ describe('what an agent client is told about its messages', () => {
     // Its version and capabilities come with every request.
     expect(code(await ask({ method: 'tools/list' }))).toEqual([400, -32602])
     // There is no handshake, and no ping, in the 2026 protocol.
-    for (const method of ['initialize', 'ping', 'resources/list'])
+    for (const method of ['initialize', 'ping', 'resources/subscribe'])
       expect(code(await ask({ method, params: { _meta: meta } }))).toEqual([404, -32601])
     // One message per request.
     const many = await send(

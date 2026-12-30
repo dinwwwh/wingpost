@@ -230,11 +230,11 @@ function Answer({
   )
 }
 
-type Seen = Awaited<ReturnType<typeof api.posts.shared>>
+export type Seen = Awaited<ReturnType<typeof api.posts.shared>>
 type SeenPost = Seen['posts'][number]
 
 /** When it goes out: "is planned for tomorrow, 9:00 AM (Asia/Saigon)". */
-function timeOf(p: SeenPost, tz: string) {
+export function timeOf(p: SeenPost, tz: string) {
   if (p.out) return `It went out ${whenInText(p.at!, tz)}.`
   if (!p.at) return 'It has no time to go out yet.'
   const is = p.draft ? 'is a draft' : `${+p.at > Date.now() ? 'is' : 'was'} planned`
@@ -242,7 +242,7 @@ function timeOf(p: SeenPost, tz: string) {
 }
 
 /** How a post looks on each of its channels. */
-function Looks({ p, s }: { p: SeenPost; s: Seen }) {
+export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
   const { post } = p
   const Name = s.plan ? 'h3' : 'h2'
   return (

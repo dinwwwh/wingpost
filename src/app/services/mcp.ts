@@ -6,11 +6,13 @@ import type { Actor } from '../../core/auth/provider'
 import { errMsg, isFault, serverError, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { allows, SCOPE_LABEL } from '../../core/scopes'
+import { SHOWN_AT, VIEW } from '../in-chat'
 import { cut } from '../platforms/count'
 import { mcpLog } from '../schema'
 import { isoIn } from '../time'
+import { page } from './in-chat'
 import { asked, PROMPTS } from './mcp-prompts'
-import { POST_FIELDS, type Tool, TOOLS, useless, WithImage } from './mcp-tools'
+import { POST_FIELDS, type Tool, TOOLS, useless, WithImage, WithView } from './mcp-tools'
 import { tz } from './settings'
 
 export const mcpEnabled = (inst: Instance) => inst.settings.get('mcpEnabled', true)
@@ -94,6 +96,7 @@ function listed(t: Tool, skip: string[], explains: Tool | undefined) {
           ]),
       ),
     },
+    ...(t.view && { _meta: { ui: { resourceUri: VIEW } } }),
     annotations:
       t.scope === 'read'
         ? { readOnlyHint: true, openWorldHint: false }
@@ -149,7 +152,14 @@ const MODERN = ['2026-07-28']
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const VERSIONS = [...MODERN, ...LEGACY]
 const META = 'io.modelcontextprotocol/'
-const METHODS = ['tools/list', 'tools/call', 'prompts/list', 'prompts/get']
+const METHODS = [
+  'tools/list',
+  'tools/call',
+  'prompts/list',
+  'prompts/get',
+  'resources/list',
+  'resources/read',
+]
 const MODERN_METHODS = ['server/discover', ...METHODS]
 const LEGACY_METHODS = ['initialize', 'ping', ...METHODS]
 /** How long a client may keep the tool list: a tool switched off drops out within a minute (and is refused at once). */
@@ -165,6 +175,8 @@ export async function handleMcp(
   actor: Actor | null,
   /** The WWW-Authenticate header for a caller without a token. */
   signIn: string,
+  /** The app's page, to show a post in the chat. */
+  app = '',
 ): Promise<Response> {
   if (req.method === 'DELETE') return new Response(null, { status: 204 })
   if (req.method !== 'POST')
@@ -226,7 +238,7 @@ export async function handleMcp(
       { status: 400, headers },
     )
   if (version && MODERN.includes(version)) {
-    const r = await modern(inst, req, actor, body)
+    const r = await modern(inst, req, actor, body, app)
     return r === null
       ? new Response(null, { status: 202 })
       : Response.json(r, { status: statusOf(r), headers })
@@ -243,7 +255,7 @@ export async function handleMcp(
     )
   const out: unknown[] = []
   for (const m of batch ? body : [body]) {
-    const r = await handleOne(inst, actor, m, false)
+    const r = await handleOne(inst, actor, m, false, app)
     if (r !== null) out.push(r)
   }
   if (!out.length) return new Response(null, { status: 202 })
@@ -254,7 +266,7 @@ export async function handleMcp(
  * One message in the 2026-07-28 way: one per request, with its version and the client's
  * capabilities in `_meta`, and its method (and tool or prompt) repeated in headers, which must agree.
  */
-async function modern(inst: Instance, req: Request, actor: Actor, m: any) {
+async function modern(inst: Instance, req: Request, actor: Actor, m: any, app: string) {
   if (!m || typeof m !== 'object' || Array.isArray(m))
     return rpcErr(null, -32600, 'Invalid request: send one JSON-RPC message')
   // A notification gets no reply.
@@ -276,11 +288,14 @@ async function modern(inst: Instance, req: Request, actor: Actor, m: any) {
     )
   const method = req.headers.get('mcp-method')
   if (method !== m.method) return mismatch('Mcp-Method', method, m.method)
-  if (m.method === 'tools/call' || m.method === 'prompts/get') {
+  const key = { 'tools/call': 'name', 'prompts/get': 'name', 'resources/read': 'uri' }[
+    m.method as string
+  ]
+  if (key) {
     const name = req.headers.get('mcp-name')
-    if (plain(name) !== m.params?.name) return mismatch('Mcp-Name', name, m.params?.name)
+    if (plain(name) !== m.params?.[key]) return mismatch('Mcp-Name', name, m.params?.[key])
   }
-  return handleOne(inst, actor, m, true)
+  return handleOne(inst, actor, m, true, app)
 }
 
 /** A header value, with the =?base64?…?= form a client uses for any value not plain ASCII decoded. */
@@ -341,7 +356,13 @@ function readable(tool: Tool, args: unknown) {
   )
 }
 
-async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean): Promise<unknown> {
+async function handleOne(
+  inst: Instance,
+  actor: Actor,
+  m: any,
+  modern: boolean,
+  app: string,
+): Promise<unknown> {
   if (!m || typeof m !== 'object' || Array.isArray(m))
     return rpcErr(null, -32600, 'Invalid request: send a JSON-RPC message')
   // A client's answer to the server, or a notification, gets no reply.
@@ -350,14 +371,17 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
   if (typeof m.method !== 'string') return rpcErr(id, -32600, 'Invalid request: no method')
   if (m.id === undefined) return null
   // From 2026-07-28 each result says it is complete, and who answered.
-  const reply = (result: object) => ({
+  const reply = (result: { _meta?: object; [k: string]: unknown }) => ({
     jsonrpc: '2.0',
     id,
     result: modern
       ? {
           resultType: 'complete',
           ...result,
-          _meta: { [`${META}serverInfo`]: { name: BRAND.bin, version: BRAND.version } },
+          _meta: {
+            ...result._meta,
+            [`${META}serverInfo`]: { name: BRAND.bin, version: BRAND.version },
+          },
         }
       : result,
   })
@@ -373,7 +397,11 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
         protocolVersion: LEGACY.includes(m.params?.protocolVersion)
           ? m.params.protocolVersion
           : LEGACY[0],
-        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
+        capabilities: {
+          tools: { listChanged: false },
+          prompts: { listChanged: false },
+          resources: { listChanged: false },
+        },
         serverInfo: { name: BRAND.bin, version: BRAND.version },
         instructions: instructions(inst, actor),
       })
@@ -382,7 +410,7 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
     case 'server/discover':
       return reply({
         supportedVersions: VERSIONS,
-        capabilities: { tools: {}, prompts: {} },
+        capabilities: { tools: {}, prompts: {}, resources: {} },
         instructions: instructions(inst, actor),
         ...cache,
       })
@@ -430,7 +458,8 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
         const image = answer instanceof WithImage ? answer : null
         // Times on the person's own clock: an agent that has to work them out tells a wrong hour.
         const zone = tz(inst)
-        const text = JSON.stringify(image ? image.about : answer, function (key, value) {
+        const shown = answer instanceof WithView ? answer : null
+        const text = JSON.stringify((image ?? shown)?.about ?? answer, function (key, value) {
           return this[key] instanceof Date ? isoIn(this[key], zone) : value
         })
         const result = JSON.parse(text)
@@ -448,6 +477,7 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
               : []),
           ],
           structuredContent: Array.isArray(result) ? { items: result } : result,
+          ...(shown && { _meta: { [SHOWN_AT]: shown.view } }),
         })
       } catch (e) {
         // A fault of ours (a TypeError, a RangeError) is logged; the agent is told plainly.
@@ -456,6 +486,17 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
         return fail(serverError(e))
       }
     }
+    case 'resources/list':
+      return reply({
+        resources: [
+          { uri: VIEW, name: 'A post as it will look', mimeType: 'text/html;profile=mcp-app' },
+        ],
+        ...cache,
+      })
+    case 'resources/read':
+      return m.params?.uri === VIEW
+        ? reply({ contents: [page(inst, app)], ...cache })
+        : rpcErr(id, -32602, `Unknown resource: ${m.params?.uri}`)
     case 'prompts/list':
       return reply({
         prompts: PROMPTS.filter((p) => allows(actor.scope, p.scope)).map((p) => ({

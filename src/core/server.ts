@@ -29,7 +29,14 @@ z.config({
   },
 })
 
-type HttpCtx = { inst: Instance; path: string; req: Request; actor: Actor | null }
+type HttpCtx = {
+  inst: Instance
+  path: string
+  req: Request
+  actor: Actor | null
+  /** The app's page, as in `WebAssets`. */
+  page?: string
+}
 /** App HTTP routes outside oRPC (OAuth callbacks, MCP, media). Return undefined to pass. */
 export type HttpRoute = (ctx: HttpCtx) => Response | undefined | Promise<Response | undefined>
 
@@ -155,9 +162,13 @@ export function createFetchHandler(opts: {
     const file = opts.web?.files.get(path)
     if (file) {
       const cache = path.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
-      return send(req, file, { 'content-type': file.type, 'cache-control': cache }, () =>
-        gzipped(file),
-      )
+      const headers = {
+        'content-type': file.type,
+        'cache-control': cache,
+        // An AI app opens the page in the chat from an address of its own (see services/in-chat.ts).
+        'access-control-allow-origin': '*',
+      }
+      return send(req, file, headers, () => gzipped(file))
     }
 
     const actor = opts.provider.actor(inst, req)
@@ -214,7 +225,7 @@ export function createFetchHandler(opts: {
     }
 
     for (const r of routes) {
-      const res = await r({ inst, path, req, actor })
+      const res = await r({ inst, path, req, actor, page: opts.web?.indexHtml })
       if (res) return res
     }
 

@@ -33,8 +33,14 @@ const IOS =
 export const inIosBrowser = () =>
   IOS && !matchMedia('(display-mode: standalone)').matches && !(navigator as any).standalone
 
+/**
+ * Opened by an AI app to show a post in the chat: where Wingpost is, as the page then has an
+ * address of that app's.
+ */
+export const inChat = document.querySelector<HTMLMetaElement>('meta[name=home]')?.content
+const home = inChat ?? document.baseURI
 /** The app's base path, from the <base href> the server injects ("/" or "/wp/"). */
-export const BASE = new URL(document.baseURI).pathname
+export const BASE = new URL(home).pathname
 /** Opens New post with the words after it. After a "#", so they are never sent to the server or logged. */
 export const NEW_POST = `${location.origin}${BASE}#new=`
 /** The words such an address brings. An iPhone shortcut may add them as they are, not encoded. */
@@ -50,7 +56,7 @@ export function wordsFrom(hash: string) {
 /** A link that opens the sign-in page with a code filled in. After a "#", as above. */
 export const signInLink = (base: string, code: string) => `${base}#code=${code}`
 export const codeFrom = (hash: string) => (hash.startsWith('#code=') ? hash.slice(6) : '')
-export const url = (p: string) => new URL(p, document.baseURI).toString()
+export const url = (p: string) => new URL(p, home).toString()
 
 /** An address that opens nothing on another device. */
 export const onlyHere = (address: string) =>
