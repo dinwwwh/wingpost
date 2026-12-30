@@ -145,6 +145,20 @@ describe('labels', () => {
     await page.close()
   })
 
+  test('a label whose accents are typed another way, as from a Mac or a Vietnamese keyboard, is the same label', async () => {
+    const c = await ready()
+    const apart = 'Cà phê'.normalize('NFD')
+    const one = await write('Rang mỗi sáng', { labels: ['Cà phê'] })
+    const two = await write('Pha bằng phin', { labels: [apart] })
+    expect((await c.ok('posts.get', { id: two.id })).labels).toEqual(['Cà phê'])
+    expect((await c.ok('state')).labels.filter((l: string) => l.endsWith('phê'))).toEqual([
+      'Cà phê',
+    ])
+    expect(await c.ok('posts.list', { label: apart })).toHaveLength(2)
+    await c.ok('posts.label', { ids: [one.id, two.id], remove: [apart] })
+    expect((await c.ok('posts.get', { id: one.id })).labels).toEqual([])
+  })
+
   test('changes not saved yet stay when a label is put on the post meanwhile', async () => {
     const c = await ready()
     const { id } = await write('A draft to go on with')

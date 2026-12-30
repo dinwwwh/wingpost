@@ -253,3 +253,12 @@ test('what changes many posts at once changes only those you picked, and never o
   expect(await changed('posts.removeDrafts', { ids: picked })).toEqual(both)
   await c.ok('settings.saveGeneral', { timezone: 'UTC' })
 })
+
+test('words are found and replaced however their accents were typed', async () => {
+  const c = await signIn(s, 'full', 'Quán')
+  const post = { channels: ['bluesky'], text: 'Cà phê sữa đá', action: 'draft' }
+  const { id } = await c.ok('posts.save', post)
+  const find = 'Cà phê'.normalize('NFD')
+  await c.ok('posts.replaceWords', { ids: [id], find, by: 'Trà'.normalize('NFD') })
+  expect((await c.ok('posts.get', { id })).text).toBe('Trà sữa đá')
+})

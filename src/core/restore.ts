@@ -52,7 +52,7 @@ const AGE = 'age-encryption.org/v1'
 /** Decrypts into `dest`. False when the password is wrong. */
 async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: string) {
   const d = new Decrypter()
-  d.addPassphrase(password)
+  for (const p of new Set([password.normalize('NFC'), password])) d.addPassphrase(p)
   try {
     await Bun.write(dest, new Response(await d.decrypt(src)))
     return true
