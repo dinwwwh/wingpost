@@ -511,13 +511,14 @@ export const facebook: Platform = {
   noCard: true,
   covers: true,
   subtitles: 'any',
-  // Page photos: JPEG, PNG or GIF (shown still), up to 10 MB. Meta says no number for one post;
-  // 20 is what a carousel takes, so one post can go to both.
+  // Page photos: JPEG, PNG or GIF (shown still). Meta's page says up to 10 MB, its error (1366046)
+  // under 4. Meta says no number for one post; 20 is what a carousel takes, so one post can go to
+  // both.
   media: {
     maxImages: 20,
     imageTypes: ['image/jpeg', 'image/png', 'image/gif'],
     stillGifs: true,
-    maxImageBytes: 10_000_000,
+    maxImageBytes: 4_000_000,
     // Of one sent in one go.
     maxVideoBytes: 1_000_000_000,
   },
@@ -525,7 +526,7 @@ export const facebook: Platform = {
     maxImages: 10,
     mixed: true,
     imageTypes: ['image/jpeg', 'image/png'],
-    maxImageBytes: 10_000_000,
+    maxImageBytes: 4_000_000,
     minVideoSeconds: 3,
     maxVideoSeconds: 60,
   },

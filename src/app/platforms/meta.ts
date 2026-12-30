@@ -29,9 +29,9 @@ const TRY_AGAIN = [2207001, 2207003, 2207032, 2207053, 2207076, 2207082]
 /**
  * A clear no among codes that mean something else: a link or words against Facebook's rules, ones
  * people reported, an identity still to confirm (two codes), an account restricted for some days, a
- * role on the Page that may not post.
+ * role on the Page that may not post, a security check to do first.
  */
-const REFUSED = [1404102, 1404132, 1346003, 1404078, 4854002, 1404112, 2853006]
+const REFUSED = [1404102, 1404132, 1346003, 1404078, 4854002, 1404112, 2853006, 1404006]
 const CONFIRM =
   'Meta asks something of you first: sign in at facebook.com, or open the Instagram app, and do what it says.'
 /** What to do before a lost sign-in is made again, by Meta's subcode: else the new one ends too. */

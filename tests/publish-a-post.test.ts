@@ -3612,14 +3612,14 @@ describe('channels and limits', () => {
     }
   })
 
-  test('a photo too big for X and Bluesky goes out smaller there, and the library keeps it whole', async () => {
-    // A photo of noise: 5.4 MB, over X's 5 MB and Bluesky's 2 MB.
+  test('a photo too big for X, Facebook and Bluesky goes out smaller there, and the library keeps it whole', async () => {
+    // A photo of noise: 5.4 MB, over X's 5 MB, Facebook's 4 MB and Bluesky's 2 MB.
     const png = photo(1800, 1000)
     expect(png.length).toBeGreaterThan(5_000_000)
     const m = await addFile(c, png, 'noise.png')
     up.clear()
     const p = await c.ok('posts.save', {
-      channels: ['x', 'bluesky'],
+      channels: ['x', 'facebook', 'bluesky'],
       text: 'Big photo',
       media: [{ id: m.id }],
       action: 'now',
@@ -3634,6 +3634,8 @@ describe('channels and limits', () => {
     const init = up.find((x) => x.path === '/2/media/upload/initialize')[0].body
     expect(init.media_type).toBe('image/jpeg')
     expect(init.total_bytes).toBeLessThanOrEqual(5_000_000)
+    const { source } = up.find((x) => x.path.endsWith('/555/photos'))[0].body
+    expect(Number(/ (\d+)>$/.exec(source)?.[1])).toBeLessThanOrEqual(4_000_000)
     expect((await c.ok('media.list')).items.find((x: any) => x.id === m.id).size).toBe(png.length)
     await c.ok('posts.remove', { id: p.id }).catch(() => {})
     // Smaller is a JPEG, so one with see-through parts is refused first: they would show black.
