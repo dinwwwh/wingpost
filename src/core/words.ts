@@ -1,3 +1,12 @@
+/** Letters and digits drawn bold, italic or in script, made for maths: 𝗯𝗼𝗹𝗱, 𝒔𝒄𝒓𝒊𝒑𝒕. */
+const DRAWN = /[\u{1D400}-\u{1D7FF}]/u
+export const hasDrawn = (text: string) => DRAWN.test(text)
+/** The same words in plain letters. A few of such an alphabet stand elsewhere: ℎ, ℬ, ℳ. */
+export const undrawn = (text: string) =>
+  text
+    .replace(/[\u{1D400}-\u{1D7FF}ℂℊ-ℕℙ-ℝℤℨℬℭℯ-ℱℳℴ]/gu, (c) => c.normalize('NFKC'))
+    .normalize('NFC')
+
 /** Letters of their own, which do not come apart into a letter and an accent. */
 const LETTERS: Record<string, string> = {
   đ: 'd',
@@ -10,10 +19,10 @@ const LETTERS: Record<string, string> = {
 }
 /**
  * As people search: any case, accents may be left out ("ca phe" finds "Cà phê", "do" "đỏ"), and the
- * quote marks and emoji of a phone are those of a computer ("don’t" and "don't").
+ * quote marks and emoji of a phone are those of a computer ("don’t" and "don't"). "Fresh" finds 𝗙𝗿𝗲𝘀𝗵.
  */
 const plain = (s: string) =>
-  s
+  (hasDrawn(s) ? undrawn(s) : s)
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f\ufe0f]/g, '')

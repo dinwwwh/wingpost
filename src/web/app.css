@@ -1815,6 +1815,18 @@ select.input:disabled {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* On a phone the size stands beside the name, and what it is below. */
+@media (max-width: 640px) {
+  .drow:has(> .dsize) {
+    row-gap: 4px;
+    > code {
+      flex-basis: 0;
+    }
+    > .muted {
+      order: 1;
+    }
+  }
+}
 
 /* A card head whose title sits in a row with a switch or a status. */
 .card-h > .row {
