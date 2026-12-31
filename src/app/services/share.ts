@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { andList } from '../../core/words'
 import { fromChannel, whenSent } from '../from-channel'
 import { cut } from '../platforms/count'
 import { quotedIn, quoteOn } from '../quotes'
@@ -125,7 +126,13 @@ const MOST = 30
 export function remark(
   inst: Instance,
   key: string,
-  { id, seen, ok, text: said }: { id: string; seen: string; ok: boolean; text: string },
+  {
+    id,
+    seen,
+    ok,
+    text: said,
+    by,
+  }: { id: string; seen: string; ok: boolean; text: string; by?: string },
 ) {
   const { list, on, name, likedGoOut } = behind(inst, key)
   const p = list.find((x) => x.id === id)
@@ -141,15 +148,19 @@ export function remark(
     throw new UserError('This post has all the answers it can take. Tell the person who sent it.')
   const last = p.remarks.at(-1)
   // Pressed twice, or sent again after a lost answer. Of a post changed since, it is news.
-  if (last?.now && last.ok === ok && last.text === text) return { ok: true }
-  const remarks = [...row(inst, id)!.remarks, { at: +inst.now(), ok, text, of: seen }]
+  if (last?.now && last.ok === ok && last.text === text && last.by === (by || undefined))
+    return { ok: true }
+  const remarks = [
+    ...row(inst, id)!.remarks,
+    { at: +inst.now(), ok, text, of: seen, ...(by && { by }) },
+  ]
   // Not a change to the post: a composer that has it open can still save.
   inst.db.update(posts).set({ remarks }).where(eq(posts.id, p.id)).run()
   const words = [ok && 'Looks good', text && `“${snip(text)}”`].filter(Boolean).join(': ')
-  auditPost(inst, null, 'post.remark', p, words)
+  auditPost(inst, null, 'post.remark', p, by ? `${by}: ${words}` : words)
   // With words, it may be fine but for something.
   const goes = likedGoOut && ok && !text && p.status === 'draft' ? schedule(inst, p, on) : undefined
-  const answer = { p, ok, text, goes }
+  const answer = { p, ok, text, by, goes }
   if (name === undefined) tell(inst, [answer])
   else gather(inst, key, name, answer)
   return { ok: true }
@@ -170,7 +181,13 @@ function schedule(inst: Instance, p: postList.PostDTO, on: string[]): string | n
 }
 
 /** `goes`: null when that scheduled it, else why it could not. */
-type Answer = { p: postList.PostDTO; ok: boolean; text: string; goes?: string | null }
+type Answer = {
+  p: postList.PostDTO
+  ok: boolean
+  text: string
+  by?: string
+  goes?: string | null
+}
 const waiting = new WeakMap<
   Instance,
   Map<string, { all: Map<string, Answer>; timer?: ReturnType<typeof setTimeout> }>
@@ -195,10 +212,11 @@ function tell(inst: Instance, all: Answer[], plan?: string) {
   const good = all.filter((x) => x.ok).length
   const due = all.filter((x) => x.goes === null).length
   const stuck = all.filter((x) => x.goes).length
+  const who = andList([...new Set(all.map((x) => x.by || 'Someone'))])
   void notify(inst, {
     ...(all.length === 1
       ? {
-          title: ok ? 'Someone says your post looks good' : 'Someone asks you to change a post',
+          title: `${who} ${ok ? 'says your post looks good' : 'asks you to change a post'}`,
           body: goes
             ? `It is still a draft: ${goes}`
             : (goes === null ? 'Scheduled: ' : '') + (text ? cut(text, 160) : called(inst, p)),
@@ -206,7 +224,7 @@ function tell(inst: Instance, all: Answer[], plan?: string) {
           tag: `remark-${p.id}`,
         }
       : {
-          title: `Someone looked over ${all.length} posts for ${plan}`,
+          title: `${who} looked over ${all.length} posts for ${plan}`,
           body: [
             good && `${good} ${good === 1 ? 'looks' : 'look'} good`,
             due && `${due} scheduled`,

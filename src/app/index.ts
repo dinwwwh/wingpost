@@ -7,6 +7,7 @@ import { cut } from './platforms/count'
 import { lastLook } from './services/analytics'
 import { renewSignIns, tellOut, watchDisk } from './services/background'
 import { remindAgain, type Waiting } from './services/by-hand'
+import { draftsDue } from './services/drafts-due'
 import { sendEarly } from './services/early'
 import * as feeds from './services/feeds'
 import { countDaily } from './services/followers'
@@ -87,6 +88,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('feeds.own', 10 * MINUTE, 3 * MINUTE, () => feeds.check(inst, 'channels'))
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('posts.ahead', HOUR, 4 * MINUTE, () => lookAhead(inst))
+    inst.jobs.every('posts.drafts', HOUR, 5 * MINUTE, () => draftsDue(inst))
     inst.jobs.every('posts.remove', 5 * MINUTE, 3 * MINUTE, () => removeDue(inst))
     inst.jobs.every('posts.early', 5 * MINUTE, 2 * MINUTE, () => sendEarly(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))

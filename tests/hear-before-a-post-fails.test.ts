@@ -7,9 +7,9 @@ import { connectAll, phoneKeys, serverDb, signIn, signInOn, until, waitForPost }
 openBrowser()
 
 /** The server looks every hour: here, now. */
-async function look() {
+async function look(kind = 'posts.ahead') {
   const db = serverDb(s)
-  const next = "FROM jobs WHERE kind = 'posts.ahead' AND status = 'pending'"
+  const next = `FROM jobs WHERE kind = '${kind}' AND status = 'pending'`
   const waiting = () => db.query(`SELECT id ${next}`).get() as { id: number } | null
   const { id } = await until(async () => waiting())
   db.run('UPDATE jobs SET run_at = 0 WHERE id = ?', [id])
@@ -200,4 +200,33 @@ test('a server whose clock is wrong says so: posts would go out late or early', 
   expect(await right.getByText(bar).count()).toBe(0)
   for (const p of [late, early, right]) await p.close()
   expect(errors).toEqual([])
+})
+
+test('a draft planned for tomorrow that nobody scheduled is told of today, once', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  const phone = phoneKeys()
+  await c.ok('push.subscribe', { endpoint: 'https://push.example/drafts', keys: phone.keys })
+  const heard = () => up.find((x) => x.path === '/drafts').map((x) => phone.read(x.body))
+  const plan = async (text: string, hours: number | null, action = 'draft') =>
+    (
+      await c.ok('posts.save', {
+        channels: ['x'],
+        text,
+        action,
+        scheduledAt: hours && new Date(Date.now() + hours * 3600_000),
+      })
+    ).id as string
+  const bread = await plan('Bread day', 20)
+  await plan('Next week', 170)
+  await plan('Only an idea', null)
+  await plan('Pie week', 21, 'schedule')
+  await look('posts.drafts')
+  await until(async () => heard().length > 0)
+  await look('posts.drafts')
+  expect(heard()).toHaveLength(1)
+  expect(heard()[0]).toMatchObject({
+    title: 'A draft is not scheduled',
+    body: expect.stringMatching(/^“Bread day” is planned for .+\. It stays a draft until you/),
+    url: `${s.base}?post=${bread}`,
+  })
 })
