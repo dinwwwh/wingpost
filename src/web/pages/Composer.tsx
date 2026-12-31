@@ -511,6 +511,7 @@ function Editor({
   const tagged = can('tags') ? usernames(o.tags ?? '') : []
   const named = can('paid') && o.paid && selC.some((c) => c.brands) ? usernames(o.brands ?? '') : []
   const music = can('music') ? sent.music : null
+  const sound = can('sound') ? sent.sound : null
   // The button and the part take each other's place: the keyboard goes along.
   const [turned, setTurned] = React.useState('')
   React.useEffect(() => {
@@ -648,6 +649,7 @@ function Editor({
     button: can('button') ? o.button : null,
     event: can('event') ? o.event : null,
     music,
+    sound,
     replyFrom: o.replyFrom,
     warning: can('warning') ? o.warning : null,
     sensitive: can('sensitive') ? o.sensitive : null,
@@ -1648,6 +1650,7 @@ function Editor({
             out={wasOut}
             partOut={partOut}
             seen={seen}
+            silent={!media.some((m) => m.kind === 'video')}
           />
           {post && out && canWrite && <SentLabels post={post} />}
           {!readOnly && (
@@ -1750,7 +1753,7 @@ function Editor({
                 carousel={o.carousel}
                 collaborators={pvC.collaborators ? invited : []}
                 tags={pvC.tags ? tagged : []}
-                music={pvC.music ? music : null}
+                music={pvC.music ? music : pvC.sound ? sound : null}
                 topic={pvC.topic ? o.topic : null}
                 background={pvC.background ? o.background : null}
                 textAbove={pvC.textAbove && o.textAbove}

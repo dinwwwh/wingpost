@@ -58,6 +58,8 @@ export type Options = {
   event: PostEvent | null
   /** Without an id: no song is picked yet. */
   music: Music | { id?: undefined } | null
+  /** The same on TikTok. */
+  sound: Music | { id?: undefined } | null
   /** Null: everyone. */
   replyFrom: ReplyFrom | null
   warning: string | null
@@ -176,7 +178,9 @@ export const usernames = (typed: string) => [
 ]
 
 /** The options as they are kept and sent: one left empty is none. */
-export const tidy = (o: Partial<Options>): Options & { music: Music | null } => ({
+export const tidy = (
+  o: Partial<Options>,
+): Options & { music: Music | null; sound: Music | null } => ({
   noThread: (o.noThread ?? []).toSorted(),
   fc: o.fc?.trim() ? o.fc : null,
   poll: o.poll ? pollSent(o.poll) : null,
@@ -195,6 +199,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   button: o.button ?? null,
   event: o.event ?? null,
   music: o.music?.id ? o.music : null,
+  sound: o.sound?.id ? o.sound : null,
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,
   sensitive: o.sensitive ?? null,

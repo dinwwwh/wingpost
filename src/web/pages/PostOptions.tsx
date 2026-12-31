@@ -46,6 +46,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'finish',
       'bioLink',
       'music',
+      'sound',
       'trial',
       'reelsOnly',
       'playlist',
@@ -114,6 +115,7 @@ export function optionsOf(
   const buttons = channels.filter((c) => c.button)
   const events = channels.filter((c) => c.event)
   const plays = channels.filter((c) => c.music && reel(c))
+  const sounds = channels.filter((c) => c.sound)
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
   const warns = channels.filter((c) => c.warning)
@@ -168,7 +170,8 @@ export function optionsOf(
       fresh: '',
       see: channels.filter((c) => c.bioLink),
     },
-    { id: 'music', name: 'Music', can: plays.length > 0, fresh: {}, see: plays },
+    { id: 'music', name: 'Music on Instagram', can: plays.length > 0, fresh: {}, see: plays },
+    { id: 'sound', name: 'Music on TikTok', can: sounds.length > 0, fresh: {}, see: sounds },
     { id: 'trial', name: 'Trial reel', can: canTry, fresh: true, see: tries },
     {
       id: 'reelsOnly',
@@ -405,6 +408,7 @@ export function PostOptions({
   out,
   partOut,
   seen,
+  silent,
 }: {
   options: Option[]
   o: Options
@@ -416,6 +420,8 @@ export function PostOptions({
   out: boolean
   partOut: boolean
   seen: boolean
+  /** Its files are photos, which have no sound. */
+  silent: boolean
 }) {
   const body = (id: Option['id']): React.ReactNode => {
     switch (id) {
@@ -649,6 +655,22 @@ export function PostOptions({
             />
             <p className="muted small">
               Plays with the video on Instagram. These are the songs Instagram lets other apps use.
+            </p>
+          </>
+        )
+      case 'sound':
+        return (
+          <>
+            <MusicPicker
+              channel={channels.find((c) => c.sound)!.id}
+              music={o.sound?.id ? o.sound : null}
+              readOnly={readOnly}
+              alone={silent}
+              onChange={(song) => set({ sound: song ?? {} })}
+            />
+            <p className="muted small">
+              Plays on TikTok. These are the songs in its charts that a business may use. Photos
+              without one get a song TikTok picks.
             </p>
           </>
         )

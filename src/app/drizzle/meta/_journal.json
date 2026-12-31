@@ -610,6 +610,13 @@
       "when": 1798707326557,
       "tag": "0086_story_after",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1798713944535,
+      "tag": "0087_sound",
+      "breakpoints": true
     }
   ]
 }

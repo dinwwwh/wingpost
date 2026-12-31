@@ -219,7 +219,7 @@ export function Preview({
   return (
     <>
       {c.look === 'tiktok' ? (
-        <TikTok p={p} text={all[0]} />
+        <TikTok p={p} text={all[0]} music={music} />
       ) : (
         <div className={`pv pv-p-${c.look}${sensitive ? ' pv-blur' : ''}`}>
           {c.threads === 'replies' && <Feed p={p} parts={all} warning={warning} />}
@@ -1258,7 +1258,7 @@ function Google({
 }
 
 /** TikTok: its words over the photo or video. Photos can have a title. */
-function TikTok({ p, text }: { p: Look; text: string }) {
+function TikTok({ p, text, music }: { p: Look; text: string; music: Music | null }) {
   const photos = p.files.some((m) => m.kind === 'image')
   const { title, description } = photos ? tiktokWords(text) : { title: '', description: text }
   return (
@@ -1269,6 +1269,7 @@ function TikTok({ p, text }: { p: Look; text: string }) {
           <div className="pv-name">{p.handle.replace(/^@/, '') || p.name}</div>
           {title && <div className="pv-name">{title}</div>}
           <Short id={p.id} text={description} chars={80} more="more" />
+          {music && <div className="small">♫ {songOf(music)}</div>}
         </>
       }
     />

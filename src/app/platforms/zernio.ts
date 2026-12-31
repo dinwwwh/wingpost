@@ -601,6 +601,7 @@ function through(
       ...(trial ? ['trial'] : []),
       ...(reelsOnly ? ['reelsOnly'] : []),
       ...(music ? [music] : []),
+      ...(parts[0].sound ? [parts[0].sound] : []),
       ...(replyFrom ? [{ replyFrom }] : []),
       ...(carousel ? ['carousel'] : []),
       ...(noCard ? ['noCard'] : []),
@@ -612,10 +613,13 @@ function through(
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
   }
 
+  /** The songs in TikTok's charts that it lets other apps use. The part of one to play has its own id. */
+  const trending = async (ctx: PlatformCtx): Promise<any[]> => (await sounds(ctx, '')).data
+
   /** A song for photos someone pays for, which TikTok gives none itself: the first in its charts. */
   async function paidSong(ctx: PlatformCtx): Promise<string | undefined> {
     try {
-      const [song] = (await sounds(ctx, '')).data
+      const [song] = await trending(ctx)
       return song?.clip?.id ?? song?.id
     } catch (e) {
       // An account Zernio connected in the other way cannot pick one.
@@ -767,7 +771,8 @@ function through(
     // On TikTok photos have a title and a text; a video has one text.
     const slides = net === 'tiktok' && parts[0].media[0]?.kind !== 'video' && tiktokWords(text)
     // TikTok refuses photos without a song. Other photos get theirs from it.
-    const song = slides && paid && !finish && (await paidSong(ctx))
+    const { sound } = parts[0]
+    const song = sound?.id ?? (slides && paid && !finish && (await paidSong(ctx)))
     // Zernio does not say when a comment it sends itself fails, so what goes under the post (a
     // thread, the first comment) is sent once it is out. An old plan without the Inbox cannot:
     // there all of it goes along as one comment.
@@ -828,6 +833,8 @@ function through(
           : { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true })),
       ...(slides && slides.description && { description: slides.description }),
       ...(song && { musicSoundInfo: { musicSoundId: song } }),
+      // Without this TikTok leaves out what is heard in the video.
+      ...(sound && !slides && !sound.only && { videoOriginalSoundVolume: 100 }),
       ...(brands.length && { brandedContentSponsors: brands }),
       ...(sensitive && {
         sensitiveMedia: {
@@ -1130,6 +1137,27 @@ function through(
               }))
             },
             link: async (ctx, id) => (await sounds(ctx, `/${encodeURIComponent(id)}`)).downloadUrl,
+          }
+        : undefined,
+    sound:
+      net === 'tiktok'
+        ? {
+            // It lists what is trending, and searches nothing.
+            async find(ctx, words) {
+              const said = words.toLowerCase()
+              return (await trending(ctx))
+                .map((x) => ({
+                  id: x.clip?.id ?? x.id,
+                  title: x.name ?? '',
+                  artist: x.artist ?? '',
+                  seconds: Math.round(x.clip?.durationSec ?? x.durationSec ?? 0),
+                }))
+                .filter((x) => `${x.title} ${x.artist}`.toLowerCase().includes(said))
+            },
+            async link(ctx, id) {
+              const x = (await trending(ctx)).find((x) => (x.clip?.id ?? x.id) === id)
+              return (x?.clip ?? x)?.previewUrl ?? null
+            },
           }
         : undefined,
     replyFrom:

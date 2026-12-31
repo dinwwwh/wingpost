@@ -104,6 +104,7 @@ export const partsOf = (
     button: (p.button && post.button) || undefined,
     event: (p.event && post.event) || undefined,
     music: (p.music && post.music) || undefined,
+    sound: (p.sound && post.sound) || undefined,
     replyFrom: p.replyFrom?.find((x) => x === post.replyFrom),
     topic: (p.topic && post.topic) || undefined,
     companies: companiesIn(tg.people ?? [], p.companies),

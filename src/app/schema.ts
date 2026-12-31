@@ -131,6 +131,8 @@ export const posts = sqliteTable(
     filesWere: text({ enum: FILES_WERE }),
     /** The song that plays with its one video, where the platform has them (Instagram). */
     music: text({ mode: 'json' }).$type<Music>(),
+    /** The same on TikTok, which has songs of its own. */
+    sound: text({ mode: 'json' }).$type<Music>(),
     /** Who can reply, where the platform can say so (X, Threads, Bluesky). Null: everyone. */
     replyFrom: text({ enum: REPLY_FROM }),
     /** Words shown in place of the post until it is opened, where the platform has them (Mastodon). */

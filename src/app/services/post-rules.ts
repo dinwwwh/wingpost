@@ -101,6 +101,17 @@ export const labels = z
     `A label takes at most ${MAX_LABEL} characters.`,
   )
 
+/** A song on a post. Null: none. Left out: as it was. */
+const song = z
+  .object({
+    id: z.string().regex(/^\d{1,30}$/, 'Not the id of a song.'),
+    title: words.max(300),
+    artist: words.max(300),
+    only: z.boolean().default(false),
+  })
+  .nullable()
+  .optional()
+
 /** What a saved post may hold, the same for the app and for AI agents. */
 export const saveInput = z.object({
   id: z.string().optional(),
@@ -150,15 +161,9 @@ export const saveInput = z.object({
   /** A story shows the post's text, where the platform can: else that is only a note. */
   storyText: z.boolean().optional(),
   /** The song on its one video, on Instagram. Null: none. Left out: as it was. */
-  music: z
-    .object({
-      id: z.string().regex(/^\d{1,30}$/, 'Not the id of a song.'),
-      title: words.max(300),
-      artist: words.max(300),
-      only: z.boolean().default(false),
-    })
-    .nullable()
-    .optional(),
+  music: song,
+  /** The same on TikTok, on photos too. */
+  sound: song,
   /** Who can reply, on X, Threads, Bluesky and Instagram (nobody). Null: everyone. Left out: as it was. */
   replyFrom: z.enum(REPLY_FROM).nullable().optional(),
   /** Shown in place of the post until it is opened, on Mastodon. Left out: as it was. */
@@ -300,6 +305,7 @@ export const OPTIONS = [
   'button',
   'event',
   'music',
+  'sound',
   'replyFrom',
   'warning',
   'sensitive',

@@ -62,6 +62,7 @@ function versionOf(p: PostRow, targets: TargetRow[], media: Shown[]) {
     ...(p.textAbove ? ['above'] : []),
     ...(p.button ? [p.button] : []),
     ...(p.event ? [p.event] : []),
+    ...(p.sound ? [p.sound] : []),
     targets.map((t) => JSON.stringify([t.channelId, t.textOverride])).toSorted(),
     media.map((m) => [m.id, m.part, m.skip, m.cover, m.coverPhoto]),
   ]

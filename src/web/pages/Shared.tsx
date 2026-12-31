@@ -473,7 +473,7 @@ export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
               carousel={post.carousel}
               collaborators={c.collaborators ? post.collaborators : []}
               tags={c.tags ? post.tags : []}
-              music={c.music ? post.music : null}
+              music={c.music ? post.music : c.sound ? post.sound : null}
               topic={c.topic ? post.topic : null}
               background={c.background ? post.background : null}
               textAbove={c.textAbove && post.textAbove}
