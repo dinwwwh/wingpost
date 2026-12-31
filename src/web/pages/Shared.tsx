@@ -505,6 +505,11 @@ export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
           {p.likedComment.text}”
         </p>
       )}
+      {p.wordAnswer && (
+        <p className="muted">
+          Comments that say “{p.wordAnswer.word}” get this answer: “{p.wordAnswer.answer}”
+        </p>
+      )}
     </div>
   )
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `word_answer` text;

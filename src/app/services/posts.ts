@@ -328,6 +328,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       'pin',
       'removeAfter',
       'likedComment',
+      'wordAnswer',
       'labels',
       'note',
       'storyToo',
@@ -479,6 +480,11 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
   const fields = {
     // Drizzle leaves alone what is undefined.
     ...Object.fromEntries(OPTIONS.map((k) => [k, input[k]])),
+    // Another post, a copy, has not failed yet.
+    likedComment: input.likedComment && {
+      text: input.likedComment.text,
+      likes: input.likedComment.likes,
+    },
     ...(input.repeat === null && { repeatUntil: null, repeatTexts: null }),
     labels: input.labels && labels.spelled(inst, input.labels),
     status,

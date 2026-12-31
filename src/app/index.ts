@@ -39,6 +39,7 @@ import { queuePaused, setQueuePaused } from './services/settings'
 import * as takedown from './services/takedown'
 import * as updates from './services/updates'
 import { tellWeek } from './services/week'
+import { answerFailed, answerWord } from './services/word-answer'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -83,6 +84,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
     inst.jobs.handle('post.link', (p: ToRepost, job) => askLink(inst, p, job))
     inst.jobs.handle('inbox.hide', (p: { id: string }) => inbox.hideForMe(inst, p.id))
+    inst.jobs.handle('inbox.answer', (p: { id: string }) => answerWord(inst, p.id))
     inst.jobs.handle('files.got', async () => tellGot(inst))
     inst.jobs.handle('lent.drop', (p: { as: string }) => dropLent(inst, p.as))
     inst.jobs.handle('story.numbers', (p: ToRepost) => lastLook(inst, p))
@@ -196,6 +198,8 @@ export const wingpostApp: AppModule = {
       if (job.kind === 'post.pin') return pinFailed(inst, job.payload as ToRepost, error)
       if (job.kind === 'inbox.hide')
         return inbox.hideFailed(inst, (job.payload as { id: string }).id, error)
+      if (job.kind === 'inbox.answer')
+        return answerFailed(inst, (job.payload as { id: string }).id, error)
       if (job.kind !== 'post.publish') return
       const { postId } = job.payload as { postId: string }
       markFailed(inst, postId, error)

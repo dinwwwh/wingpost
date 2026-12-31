@@ -176,6 +176,8 @@ export const posts = sqliteTable(
     removeAfter: integer().$type<Remove>(),
     /** Goes under it on each channel once it has this many likes there. */
     likedComment: text({ mode: 'json' }).$type<LikedComment>(),
+    /** A comment that says this word is answered so by itself. */
+    wordAnswer: text({ mode: 'json' }).$type<{ word: string; answer: string }>(),
     /** Since when anyone with its link may see how it will look. Null: nobody. */
     sharedAt: integer({ mode: 'timestamp_ms' }),
     /** What people with that link said of it, the oldest first. */

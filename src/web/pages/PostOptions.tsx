@@ -69,7 +69,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
   ],
   ['People', ['collabs', 'tags', 'visibility', 'replyFrom']],
   ['To declare', ['warning', 'sensitive', 'ai', 'paid']],
-  ['Afterwards', ['storyToo', 'pin', 'repost', 'likedComment', 'removeAfter']],
+  ['Afterwards', ['storyToo', 'pin', 'repost', 'likedComment', 'wordAnswer', 'removeAfter']],
   ['Only for you', ['labels', 'note']],
 ]
 
@@ -126,6 +126,7 @@ export function optionsOf(
   const sounds = channels.filter((c) => c.sound)
   const copies = channels.filter((c) => c.original)
   const liked = channels.filter((c) => c.likedComment)
+  const answers = channels.filter((c) => c.wordAnswer)
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
   const warns = channels.filter((c) => c.warning)
@@ -350,6 +351,13 @@ export function optionsOf(
       can: !story && o.fc === null && liked.length > 0,
       fresh: { text: '', likes: 20 },
       by: liked,
+    },
+    {
+      id: 'wordAnswer',
+      name: 'Auto-answer',
+      can: !story && answers.length > 0,
+      fresh: { word: '', answer: '' },
+      by: answers,
     },
     {
       id: 'removeAfter',
@@ -929,6 +937,40 @@ export function PostOptions({
               By itself on {names(on)}, each by its own likes, during its first {LIKES_DAYS} days.
               {!!not.length && ` Not on ${names(not)}.`}
               {cost && ` ${cost}`}
+            </p>
+          </>
+        )
+      }
+      case 'wordAnswer': {
+        const plan = o.wordAnswer!
+        const on = channels.filter((c) => c.wordAnswer)
+        const x = channels.filter((c) => c.replies && c.linkCost)
+        return (
+          <>
+            <input
+              className="input"
+              type="text"
+              aria-label="Word to answer"
+              placeholder="A word people comment, such as GUIDE"
+              maxLength={100}
+              value={plan.word}
+              readOnly={readOnly}
+              onChange={(e) => set({ wordAnswer: { ...plan, word: e.target.value } })}
+            />
+            <div className="fc-box">
+              <textarea
+                className="ed-text"
+                aria-label="Answer to the word"
+                value={plan.answer}
+                readOnly={readOnly}
+                onChange={(e) => set({ wordAnswer: { ...plan, answer: e.target.value } })}
+                placeholder="Here is the guide: https://…"
+              />
+            </div>
+            <p className="muted small">
+              Everyone who says the word in a comment on {names(on)} gets this answer, once and by
+              itself. Ask for the word in your post.
+              {!!x.length && ` Not on ${names(x)}, where each answer costs up to $0.20.`}
             </p>
           </>
         )

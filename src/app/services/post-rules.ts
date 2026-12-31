@@ -254,6 +254,21 @@ export const saveInput = z.object({
     })
     .nullable()
     .optional(),
+  /** Comments that say this word are answered so by themselves, once for each person. Left out: as it was. */
+  wordAnswer: z
+    .object({
+      word: words
+        .transform(clean)
+        .pipe(
+          z
+            .string()
+            .min(1, 'Which word is answered?')
+            .max(100, 'The word takes at most 100 characters.'),
+        ),
+      answer: words.trim().min(1, 'Write the answer first.').max(10000),
+    })
+    .nullable()
+    .optional(),
   /** Goes out again and again, this long apart or back into the queue. Null: once. Left out: as it was. */
   repeat: z.enum(REPEATS).nullable().optional(),
   /** The last day it may. Null: until it is stopped. Left out: as it was. */
@@ -345,6 +360,7 @@ export const OPTIONS = [
   'pin',
   'removeAfter',
   'likedComment',
+  'wordAnswer',
   'repeat',
   'repeatUntil',
   'repeatTexts',

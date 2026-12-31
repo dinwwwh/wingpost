@@ -575,6 +575,16 @@ export const lateComment = (p: Platform) =>
 export const countsLikes = (inst: Instance, r: Row) =>
   lateComment(platform(r.platform)) && hasNumbers(inst, r) && featureOn(inst, r, 'analytics')
 
+/**
+ * Comments there can be answered by themselves. Not where an answer costs up to $0.20 (X), nor on
+ * Google, where people write about the place and not about a post.
+ */
+export const answersWords = (inst: Instance, r: Row) => {
+  const p = platform(r.platform)
+  const can = !!p.fetchReplies && !!p.reply && !p.linkCost && p.look !== 'google'
+  return can && featureOn(inst, r, 'inbox')
+}
+
 /** What every screen needs about a channel. */
 function summary(
   inst: Instance,
@@ -614,6 +624,7 @@ function summary(
     lateComment: lateComment(p),
     likedComment: countsLikes(inst, r),
     likesCost: p.likesCost ?? null,
+    wordAnswer: answersWords(inst, r),
     /** Who can reply can be limited to these, or null: it cannot. */
     replyFrom: p.replyFrom ?? null,
     linkCost: p.linkCost ?? null,
@@ -1323,7 +1334,7 @@ export async function told<T>(ctx: PlatformCtx, run: Promise<T>): Promise<T> {
   try {
     return await run
   } catch (e) {
-    throw e instanceof UserError ? e : new UserError(said(e, ctx.log))
+    throw e instanceof UserError ? e : new UserError(said(e, ctx.log), undefined, undefined, e)
   }
 }
 

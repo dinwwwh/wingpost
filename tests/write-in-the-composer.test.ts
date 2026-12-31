@@ -2167,6 +2167,7 @@ describe('options few posts need', () => {
       'Pin itbsM',
       'Repost',
       'Comment once it is liked',
+      'Auto-answerfbsM',
       'Delete it later',
     ])
     const pin = later.getByRole('button', { name: 'Pin it', exact: true })
