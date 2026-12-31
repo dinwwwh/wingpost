@@ -1382,7 +1382,7 @@ function Tube({
   )
 }
 
-/** WordPress, Ghost, dev.to and listmonk: the title, the first photo, the words, then the other files. */
+/** A website, dev.to or an email: the title, the first photo, the words, then the other files. */
 function Article({ p, text, html }: { p: Look; text: string; html?: string }) {
   const [first] = p.files
   const { title, body, tags } = articleWords(
@@ -1414,7 +1414,9 @@ function Article({ p, text, html }: { p: Look; text: string; html?: string }) {
         <Clamp id={p.id} text={body} />
       )}
       {rest.length > 0 && <Gallery p={{ ...p, files: rest }} />}
-      {tags.length > 0 && <div className="muted small">Tags: {tags.join(', ')}</div>}
+      {tags.length > 0 && p.id !== 'buttondown' && (
+        <div className="muted small">Tags: {tags.join(', ')}</div>
+      )}
     </div>
   )
 }

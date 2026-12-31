@@ -78,6 +78,7 @@ const PAGES = [
   ['devto', 'article'],
   ['youtube', 'video'],
   ['peertube', 'video'],
+  ['buttondown', 'article'],
   // Last: only a list that anyone can join has pages to link to.
   ['listmonk', 'article'],
 ] as const

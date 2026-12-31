@@ -134,8 +134,8 @@ describe('Nostr', () => {
   test('answers come to the Inbox, where you can reply and like', async () => {
     const [, , first] = notes().filter((e) => e.content !== 'Half the relays')
     nostr().say('bob', 0, JSON.stringify({ name: 'Bob' }))
-    const say = (name: string, content: string, tags: string[][]) => {
-      const e = nostr().say(name, 1, content, [...tags, ['p', idOf('ana')]])
+    const say = (name: string, content: string, tags: string[][], at = Date.now()) => {
+      const e = nostr().say(name, 1, content, [...tags, ['p', idOf('ana')]], at)
       e.on = 'nos.lol'
       nostr().events.find((x) => x.id === e.id)!.on = 'nos.lol'
       return e
@@ -143,7 +143,10 @@ describe('Nostr', () => {
     const asked = say(
       'bob',
       `nostr:${npubEncode(idOf('ana'))} is it vegan? https://files.example/loaf.jpg`,
-      [['e', first.id, '', 'root']],
+      [
+        ['e', first.id, '', 'root'],
+        ['imeta', 'url https://files.example/loaf.jpg', 'alt My loaf'],
+      ],
     )
     // Someone who only says that he is Bob.
     nostr().events.push({ ...asked, id: 'f'.repeat(64), content: 'Buy coins' })
@@ -156,7 +159,13 @@ describe('Nostr', () => {
     expect(threads).toHaveLength(1)
     const [{ key }] = threads
     const { messages } = await c.ok('inbox.thread', { key })
-    expect(messages).toMatchObject([{ author: 'Bob', text: '@Ana Bakes is it vegan?' }])
+    expect(messages).toMatchObject([
+      {
+        author: 'Bob',
+        text: '@Ana Bakes is it vegan?',
+        files: [{ kind: 'photo', alt: 'My loaf' }],
+      },
+    ])
     await c.ok('inbox.like', { id: messages[0].id, on: true })
     expect(notes(undefined, 7)).toMatchObject([
       {
@@ -176,6 +185,28 @@ describe('Nostr', () => {
       ['e', first.id, 'wss://relay.ana.example', 'root'],
       ['e', asked.id, 'wss://relay.ana.example', 'reply'],
       ['p', idOf('bob')],
+    ])
+    // Bob goes on below her answer, with a clock that runs fast, and she answers him in another app.
+    const inThread = (to: string) => [
+      ['e', first.id, '', 'root'],
+      ['e', to, '', 'reply'],
+    ]
+    const soon = Date.now() + 60_000
+    const more = say(
+      'bob',
+      'And the icing? https://files.example/icing.mp4',
+      inThread(asked.id),
+      soon,
+    )
+    nostr().say('ana', 1, 'That too.', inThread(more.id), soon)
+    nostr().events.at(-1)!.on = 'nos.lol'
+    await c.ok('inbox.sync')
+    const later = (await c.ok('inbox.thread', { key })).messages
+    expect(later).toMatchObject([
+      { author: 'Bob' },
+      { text: 'It is!' },
+      { author: 'Bob', text: 'And the icing?', files: [{ kind: 'video' }] },
+      { text: 'That too.' },
     ])
   })
 
@@ -200,10 +231,13 @@ describe('Nostr', () => {
     const db = serverDb(s)
     db.run('UPDATE metrics SET fetched_at = 0')
     db.close()
+    // Who quotes it shares it too.
+    nostr().say('dan', 1, 'Look at this', [['q', note.id]])
+    nostr().events.at(-1)!.on = 'nos.lol'
     await until(async () => {
       const { each } = await c.ok('analytics.report', { days: 7, all: true })
       const it = each.find((x: any) => x.postId === post.id)
-      return it?.likes === 2 && it.reposts === 1 && it.replies === 1
+      return it?.likes === 2 && it.reposts === 2 && it.replies === 1
     })
   })
 
@@ -253,9 +287,18 @@ describe('Nostr', () => {
     // Not hers, whatever this relay says.
     nostr().say('eve', 1, 'Buy my coins', [], at)
     Object.assign(nostr().events.at(-1)!, { on: 'nos.lol', pubkey: idOf('ana') })
+    // More than a relay gives at once.
+    for (let i = 0; i < 70; i++) {
+      nostr().say('ana', 1, `Note ${i}`, [], at - i * 60_000)
+      nostr().events.at(-1)!.on = 'nos.lol'
+    }
+    nostr().most = 50
     await c.ok('posts.bringIn', { channel: 'nostr' })
+    nostr().most = 5000
     const all = await c.ok('posts.list', { status: ['published'] })
-    expect(all.some((p: any) => p.text === 'By hand')).toBe(true)
-    expect(all.some((p: any) => p.text === 'Buy my coins')).toBe(false)
+    const found = (text: string) => all.find((p: any) => p.text === text)
+    expect(found('By hand')).toMatchObject({ filesWere: 'photo' })
+    expect(found('Note 69')).toBeDefined()
+    expect(found('Buy my coins')).toBeUndefined()
   })
 })

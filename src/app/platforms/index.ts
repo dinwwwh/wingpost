@@ -1,5 +1,6 @@
 import { UserError } from '../../core/errors'
 import { bluesky } from './bluesky'
+import { buttondown } from './buttondown'
 import { devto } from './devto'
 import { discord } from './discord'
 import { facebook } from './facebook'
@@ -49,6 +50,7 @@ export const PLATFORMS: Platform[] = [
   devto,
   nostr,
   listmonk,
+  buttondown,
   webhook,
   reminder,
   ...ZERNIO_PLATFORMS,
