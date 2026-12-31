@@ -366,8 +366,9 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const copies = whole ? ids.filter((id) => pageOn(lookOf(inst, id)) === 'article') : []
     const post = {
       channels: ids,
-      text,
-      overrides: Object.fromEntries(copies.map((id) => [id, whole])),
+      ...(copies.length === ids.length
+        ? { text: whole }
+        : { text, overrides: Object.fromEntries(copies.map((id) => [id, whole])) }),
       original: copies.length ? a.link : undefined,
       // dev.to shows photos from here, where it may not reach them: the words have their own.
       media: media?.map((m) => ({

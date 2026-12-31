@@ -143,6 +143,10 @@ describe('dev.to', () => {
     db.close()
     await until(async () => dev().articles[0].title === 'Slow rye')
     const [there] = dev().articles
+    const post = (await c.ok('posts.list', {})).find((p: any) =>
+      p.original?.includes('ana.example'),
+    )
+    expect(post.text).toStartWith('Slow rye\n\nRye has')
     expect(there).toMatchObject({ canonical_url: 'https://ana.example/rye', tags: ['sourdough'] })
     expect(there.body_markdown).toBe(
       'Rye has **little** gluten.\n\n## You need\n\n- flour\n  - fine\n\n| Rye |\n| --- |\n| slow good |\n\n![Loaf](https://ana.example/loaf.png)\n\n{% embed https://www.youtube.com/watch?v=dQw4w9WgXcQ %}',
