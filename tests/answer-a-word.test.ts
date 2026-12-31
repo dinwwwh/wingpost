@@ -35,23 +35,21 @@ beforeAll(async () => {
 })
 let n = 0
 /** Someone comments on Bluesky: their conversation in the Inbox. */
-async function says(text: string, who = `guest${++n}`) {
+async function says(text: string, who = `guest${++n}`, times = 1) {
   const at = new Date().toISOString()
   const root = post.targets.find((t: any) => t.channelId === 'bluesky').remoteId
-  up.state.bskyNotifications = [
-    {
-      uri: `at://did:plc:${who}/app.bsky.feed.post/r${++n}`,
-      cid: `c${who}`,
-      reason: 'reply',
-      indexedAt: at,
-      author: { did: `did:plc:${who}`, handle: `${who}.bsky.social`, displayName: who },
-      record: {
-        text,
-        createdAt: at,
-        reply: { root: { uri: root, cid: 'c' }, parent: { uri: root, cid: 'c' } },
-      },
+  up.state.bskyNotifications = Array.from({ length: times }, () => ({
+    uri: `at://did:plc:${who}/app.bsky.feed.post/r${++n}`,
+    cid: `c${who}`,
+    reason: 'reply',
+    indexedAt: at,
+    author: { did: `did:plc:${who}`, handle: `${who}.bsky.social`, displayName: who },
+    record: {
+      text,
+      createdAt: at,
+      reply: { root: { uri: root, cid: 'c' }, parent: { uri: root, cid: 'c' } },
     },
-  ]
+  }))
   await c.ok('inbox.sync')
   const both = await Promise.all(
     ['all', 'done'].map(async (filter) => (await c.ok('inbox.threads', { filter })).threads),
@@ -96,10 +94,12 @@ test('each person gets it once, and other comments get nothing', async () => {
   const first = await says('GUIDE', 'ana')
   await until(async () => (await thread(first.key)).messages.length === 2)
   await says('guide guide', 'ana')
+  await says('guide', 'twice', 2)
+  await until(async () => answers().length === before + 2)
   const other = await says('What a guidebook')
   await Bun.sleep(400)
   expect((await thread(other.key)).messages).toHaveLength(1)
-  expect(answers()).toHaveLength(before + 1)
+  expect(answers()).toHaveLength(before + 2)
   // That one is told as ever.
   await until(async () => pushed().some((x) => x.includes('What a guidebook')))
 })
@@ -125,6 +125,12 @@ test('a busy platform is asked again, and an answer that may be out is not sent 
   db.close()
   await until(async () => (await thread(t.key)).messages.length === 2)
   expect(answers()).toHaveLength(before + 2)
+  // Deleted by who wrote it: nothing to say.
+  up.fail[make] = { status: 404, body: { message: 'Not found' }, times: 1 }
+  await says('guide', 'shy')
+  await until(async () => up.fail[make]?.times === 0)
+  await Bun.sleep(200)
+  expect(pushed().filter((x) => x.includes('not answered'))).toEqual([])
   up.fail[make] = { status: 502, body: {}, times: 1, done: true }
   await says('guide', 'lost')
   await until(async () =>
@@ -133,7 +139,7 @@ test('a busy platform is asked again, and an answer that may be out is not sent 
     ),
   )
   await until(async () => pushed().some((x) => x.includes('A comment is not answered')))
-  expect(answers()).toHaveLength(before + 3)
+  expect(answers()).toHaveLength(before + 4)
 })
 
 test('it can be stopped, also from the post itself', async () => {

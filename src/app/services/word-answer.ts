@@ -7,6 +7,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { PermanentError, RetryLater } from '../../core/jobs'
 import { ApiError, isRetryable } from '../platforms'
+import { NotThere } from '../platforms/meta'
 import { inbox, posts } from '../schema'
 import { called } from './audit'
 import * as channels from './channels'
@@ -60,6 +61,8 @@ export async function answerWord(inst: Instance, id: string) {
   } catch (e) {
     // `cause`: the platform said no, so it is not out. Without one, it may be.
     const { cause } = e as Error
+    // They deleted it.
+    if (cause instanceof NotThere || (cause instanceof ApiError && cause.status === 404)) return
     const again = e instanceof UserError && (e.code === 'CONFLICT' || (cause && isRetryable(cause)))
     // Too many at once, when a post does well: they go out one by one, as the platform allows it.
     if (cause instanceof ApiError && cause.status === 429)

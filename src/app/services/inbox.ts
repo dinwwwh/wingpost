@@ -273,7 +273,10 @@ async function check(
         if (r?.id !== newOne) continue
         // Not for one that is hidden in a moment.
         const answer = !it.unwanted && !(p.hide && whyHide(inst, it.text)) && answerTo(inst, r)
-        if (answer) inst.jobs.enqueue('inbox.answer', { id: r.id }, { maxAttempts: 4 })
+        // Who says it twice at once gets one answer.
+        const once = `answer:${id}:${r.postId}:${r.authorHandle ?? r.authorName}`
+        if (answer)
+          inst.jobs.enqueue('inbox.answer', { id: r.id }, { maxAttempts: 4, dedupeKey: once })
         // Nobody is told of one they asked not to see, or that gets its answer by itself.
         if (!it.unwanted && !answer) n++
         // A reply to this one, later in the batch, joins its conversation.
@@ -580,7 +583,12 @@ const onlyThere = (p: Platform) =>
 /** Someone deleted their message there: told in plain words. */
 const orGone = (e: unknown, m: Row, name: string) =>
   e instanceof NotThere || (e instanceof ApiError && e.status === 404)
-    ? new UserError(`${m.authorName}'s message is no longer on ${name}. It was probably deleted.`)
+    ? new UserError(
+        `${m.authorName}'s message is no longer on ${name}. It was probably deleted.`,
+        undefined,
+        undefined,
+        e,
+      )
     : e
 
 /** Asks a message's platform for something. */
