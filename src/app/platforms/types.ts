@@ -482,6 +482,9 @@ export type Account = {
   held?: string | null
 }
 
+/** A Facebook Page with an address. */
+export type Place = { id: string; name: string }
+
 /** Stored state for a connection. `keys` are what the user pasted, `token` is what OAuth or login returned. */
 export type PlatformCtx = {
   /** The platform's name, where one module serves several (Mastodon, Pixelfed). */
@@ -490,6 +493,8 @@ export type PlatformCtx = {
   token?: any
   /** Permission ids to ask for: the required ones plus the optional ones whose feature is on. */
   scopes: string[]
+  /** The place to put on posts: the Facebook Page of the shop. Taken away here once Meta refused it. */
+  place?: string
   saveToken(token: any): void
   fetch: typeof fetch
   /** Downloads a link from post text (link cards): public addresses only, at most `maxBytes`. */
@@ -954,6 +959,8 @@ export interface Platform {
   newPosts?(ctx: PlatformCtx): Promise<OnAccount[]>
   /** Where the picture of a post on `profile` is now, when that does not say. */
   profilePicture?(ctx: PlatformCtx, id: string): Promise<string | undefined>
+  /** The Facebook Page that says where the account's shop is, to put on its posts; null without an address. */
+  placeOf?(ctx: PlatformCtx): Promise<Place | null>
   /** How many people follow the account now, or nothing when the platform does not say. */
   followers?(ctx: PlatformCtx): Promise<number | undefined>
   /** False when the platform does not count impressions, so Analytics says so. */

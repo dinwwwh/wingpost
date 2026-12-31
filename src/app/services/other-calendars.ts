@@ -210,7 +210,7 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
           if (!(day <= end)) break
           if (day + long > start - 2 * DAY) {
             const one = e.getOccurrenceDetails(next)
-            // One that was moved is added below, wherever it came from.
+            // One that was moved was added above, wherever it came from.
             if (!moved.has(next.toUnixTime())) add(one.item, one.startDate, one.endDate)
           }
           // A big calendar keeps nothing else waiting.

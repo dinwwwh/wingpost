@@ -655,6 +655,7 @@ function Detail({
       {c.enabled && !settled && setup}
       {c.enabled && c.inbox && <InboxEvery c={c} />}
       {c.enabled && settled && <SlotZone c={c} />}
+      {c.enabled && settled && c.hasPlace && <PlaceOn c={c} />}
       {canWrite && c.enabled && c.status === 'ok' && <AddToPosts c={c} />}
       {c.enabled && settled && (
         <details
@@ -1089,6 +1090,37 @@ function SlotZone({ c }: { c: Channel }) {
       </label>
       <p className="muted small">
         For readers elsewhere: 9:00 there stays 9:00, also when their clocks change.
+      </p>
+    </div>
+  )
+}
+
+/** Where your shop is, on every post: for people nearby. */
+function PlaceOn({ c }: { c: Channel }) {
+  const { canFull } = useApp()
+  const facebook = c.look === 'facebook'
+  const [busy, setBusy] = React.useState(false)
+  const set = async (on: boolean) => {
+    setBusy(true)
+    await act(api.channels.setPlace({ id: c.id, on }), 'Saved')
+    setBusy(false)
+  }
+  return (
+    <div className="cd-inbox">
+      <div className="perm-feat">
+        <span className="grow">Add your place to posts</span>
+        <Switch
+          on={!!c.place}
+          onChange={(v) => void set(v)}
+          label={`Add your place to posts on ${c.name}`}
+          disabled={!canFull || busy}
+        />
+      </div>
+      <p className="muted small">
+        {c.place
+          ? `Each post says ${c.place}.`
+          : `For a shop or café: each post says where you are, from the address of ${facebook ? 'your Page' : 'your Facebook Page'}, so people nearby find it.`}{' '}
+        Not on stories{facebook && ' or videos'}.
       </p>
     </div>
   )

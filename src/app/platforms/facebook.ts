@@ -30,6 +30,7 @@ import {
   NO_SUBTITLES,
   type OnAccount,
   PartGoneError,
+  type Place,
   type Platform,
   type PlatformCtx,
   pollWait,
@@ -111,6 +112,12 @@ export async function pagesOf(
   return all
 }
 /** The token fields for posting as Page `p`, and the Pages to choose from. */
+/** The place a Page is: Meta takes only one with an address as a place. */
+export const placeAt = (p: any): Place | null =>
+  p?.location?.latitude != null
+    ? { id: p.id, name: [p.name, p.location.city].filter(Boolean).join(', ') }
+    : null
+
 const onPage = (p: any, list: any[]) => ({
   pageId: p.id as string,
   pageName: p.name as string,
@@ -599,6 +606,10 @@ export const facebook: Platform = {
     }
   },
 
+  async placeOf(ctx) {
+    return placeAt(await graph(ctx, page(ctx).pageId, { params: { fields: 'id,name,location' } }))
+  },
+
   async publish(ctx, parts, progress) {
     const t = page(ctx)
     const { text, media, story, background } = parts[0]
@@ -640,14 +651,25 @@ export const facebook: Platform = {
           ...(background && { text_format_preset_id: BACKGROUNDS[background].id }),
         }
         progress.sending(0)
-        const r = await post(more).catch((e) => {
-          // A page Facebook cannot read or show, or a background it no longer has: the words go
-          // out without it.
-          const refused = e instanceof ApiError && [400, 403].includes(e.status) && !e.retryable
-          if (!refused || !(link || background)) throw e
-          if (background) bare = 'Facebook left the background off.'
-          return post({})
-        })
+        const at = ctx.place && { place: ctx.place }
+        const refused = (e: unknown) => {
+          if (!(e instanceof ApiError && [400, 403].includes(e.status)) || e.retryable) throw e
+        }
+        const r = await post({ ...more, ...at })
+          .catch((e) => {
+            // A page Facebook cannot read or show, or a background it no longer has: the words go
+            // out without it.
+            refused(e)
+            if (!(link || background)) throw e
+            if (background) bare = 'Facebook left the background off.'
+            return post({ ...at })
+          })
+          .catch((e) => {
+            refused(e)
+            if (!at) throw e
+            bare = [bare, 'Facebook left your place off.'].filter(Boolean).join(' ')
+            return post({})
+          })
         postId = r.id as string
       }
       progress.created(0, postId, bare)

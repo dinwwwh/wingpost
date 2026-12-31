@@ -183,6 +183,7 @@ Press one to read more.
 - Instagram: collaborators, tagged people, trial reels, reels kept off your grid, songs, the text of a story shown on it, and comments turned off.
 - X, Threads and Bluesky: who can reply. What you chose on Bluesky for all your posts, quotes too, counts here as well.
 - Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
+- Facebook and Instagram: where your shop is, on every post, from the address of your Facebook Page (Settings › Channels; an Instagram account connected through Facebook).
 - Threads: a topic.
 - Facebook: a short text on a coloured background.
 - Pinterest: the board. YouTube: a playlist. Google: what the button says.

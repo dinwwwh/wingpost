@@ -180,6 +180,7 @@ export function Preview({
     name: accountName(c),
     handle: c.account?.handle ?? '',
     picture: c.picture,
+    place: c.look === 'facebook' && files.some((m) => m.kind === 'video') ? null : c.place,
     topic: topic?.replace(/^[\s#]+/, ''),
     background: files.length ? undefined : (background ?? undefined),
     stamp: stamp(c.look, at, tz),
@@ -264,6 +265,8 @@ type Look = {
   name: string
   handle: string
   picture: string | null
+  /** The place the post says it is at. */
+  place: string | null
   topic: string | undefined
   background: Background | undefined
   stamp: string
@@ -891,7 +894,10 @@ function CardPost({ p, parts: [text, ...comments] }: { p: Look; parts: string[] 
       <div className="pvk-h">
         <Av p={p} size={fb ? undefined : 48} />
         <div className="grow">
-          <div className="pv-name">{p.name}</div>
+          <div className="pv-name">
+            {p.name}
+            {p.place && <span className="pvk-at"> is at {p.place}</span>}
+          </div>
           <div className="muted small pvk-sub">
             {p.stamp} · <Icon n="globe" size={12} />
           </div>
@@ -1343,6 +1349,7 @@ function Instagram({
           {user}
           {others.length > 0 && ` and ${others.length > 1 ? `${others.length} others` : others[0]}`}
           {music && <span className="pvi-song small">♫ {songOf(music)}</span>}
+          {p.place && <span className="pvi-song small">{p.place}</span>}
         </span>
         <Icon n="more" />
       </div>

@@ -448,6 +448,22 @@ const appRouter = {
           )
         return { timezone: now }
       }),
+    // On Instagram and Facebook: where the shop is, on every post.
+    setPlace: full
+      .input(z.object({ id: z.string(), on: z.boolean() }))
+      .handler(async ({ input, context: { inst, actor } }) => {
+        const place = await channels.setPlace(inst, input.id, input.on)
+        const name = channels.nameOf(inst, input.id)
+        inst.audit.add(
+          actor,
+          'channel.place',
+          place
+            ? `Put ${place} on every post on ${name}`
+            : `Took the place off new posts on ${name}`,
+          input.id,
+        )
+        return { place }
+      }),
     setPostingTimes: full
       // All times at once, or one time added or removed: a device that has not seen a change made
       // elsewhere does not undo it.

@@ -3440,6 +3440,12 @@ textarea.own-note {
 .song-pick:hover {
   text-decoration: underline;
 }
+.pvk-at {
+  font-weight: 400;
+}
+.pv-name:has(.pvk-at) {
+  white-space: normal;
+}
 .pvi-song {
   display: block;
   font-weight: 400;

@@ -236,7 +236,16 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     m?: MediaFile,
   ): Promise<string> => {
     const what = `Instagram upload${m ? ` of ${m.name}` : ''}`
-    const { id, uri } = await api(ctx, `${user}/media`, params, 'POST', what).catch((e) => {
+    const create = (p: typeof params) => api(ctx, `${user}/media`, p, 'POST', what)
+    const { id, uri } = await create(params).catch(async (e) => {
+      // Its Page may have no address any more: the post matters more than its place.
+      if (params.location_id && e instanceof ApiError && e.status === 400 && !e.retryable) {
+        const made = await create({ ...params, location_id: undefined }).catch(() => null)
+        if (made) {
+          ctx.place = undefined
+          return made
+        }
+      }
       // The account itself: its Page has to be confirmed first, or is no longer joined to it.
       if (e instanceof NotThere) throw new ApiError(UNREACHABLE, e.status)
       throw e
@@ -313,6 +322,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
       is_paid_partnership: post.paid ? 'true' : undefined,
       // Not by JSON.stringify: the ids are longer than a number holds.
       branded_content_sponsor_ids: brands.length ? `[${brands.join()}]` : undefined,
+      location_id: ctx.place,
       collaborators: post.collaborators?.length ? JSON.stringify(post.collaborators) : undefined,
       // Under the caption, which is its question.
       poll_attachment:
@@ -494,6 +504,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
       const [post, comment] = parts
       if (post.story) return stories(ctx, userId, parts, progress)
       if (!ids[0]) {
+        const { place } = ctx
         const id = progress.early ?? (await prepare(ctx, userId, post))
         progress.sending(0)
         const r = await publish(
@@ -510,7 +521,9 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
             ? 'The caption was left off. Add it in the Instagram app.'
             : r.caption_add_on_attachment_status
               ? 'The poll was left off, and cannot be added later. To have it, delete the post and post it again.'
-              : undefined
+              : place && !ctx.place
+                ? 'Instagram left your place off. Add it in the Instagram app.'
+                : undefined
         progress.created(0, ids[0], bare)
         const missing = sendsVideos ? await notInvited(ctx, ids[0], post.collaborators ?? []) : []
         if (missing.length)
