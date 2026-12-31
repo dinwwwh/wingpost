@@ -498,9 +498,12 @@ export function byReason(failed: { name: string; error: string }[]) {
 }
 
 const letters = new Intl.Segmenter()
-/** The first letter for an avatar, whole even when it is an emoji or an accented letter: "😀 Bob" gives "😀". */
+/** The first letter for an avatar, whole even when it is an emoji or an accented letter: "😀 Bob" gives "😀", "#news" "N". */
 export const initial = (name: string) =>
-  letters.segment(name.trim()).containing(0)?.segment.toUpperCase() ?? '?'
+  letters
+    .segment(name.trim().replace(/^#(?=.)/, ''))
+    .containing(0)
+    ?.segment.toUpperCase() ?? '?'
 
 /** The file types the media library keeps (see src/app/services/media.ts). */
 export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp'

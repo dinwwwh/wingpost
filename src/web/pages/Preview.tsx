@@ -337,7 +337,7 @@ function stamp(id: string, at: Date, tz: string) {
   const s = (Date.now() - at.getTime()) / 1000
   const z = zoned(at, tz)
   const time = clock(z.time)
-  if (id === 'telegram') return time
+  if (id === 'telegram' || id === 'slack') return time
   if (id === 'discord') return z.date === today(tz) ? `Today at ${time}` : `${z.date} ${time}`
   if (s < 60) return id === 'facebook' ? 'Just now' : 'now'
   if (s < 3600) return `${Math.floor(s / 60)}m`
@@ -430,8 +430,8 @@ function Inline({ id, words, styles }: { id: string; words: string; styles: Styl
 function Plain({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0
-  const tags = !['discord', 'google'].includes(id)
-  const names = !['discord', 'facebook', 'google', 'linkedin'].includes(id)
+  const tags = !['discord', 'google', 'slack'].includes(id)
+  const names = !['discord', 'facebook', 'google', 'linkedin', 'slack'].includes(id)
   const links = !NO_LINKS.includes(id) && !['google', 'pinterest'].includes(id)
   for (const m of text.matchAll(tokenFor(id))) {
     const [all, lnk, bare, tag, at] = m
@@ -792,7 +792,7 @@ function LinkCard({ id, card }: { id: string; card: Card }) {
         {img && <span className="pvc-from">From {card.host}</span>}
       </div>
     )
-  if (id === 'telegram' || id === 'discord')
+  if (['telegram', 'discord', 'slack'].includes(id))
     return (
       <div className={`pvc pvc-bar pvc-${id}`}>
         <span className="pvc-site">{card.host}</span>
@@ -835,7 +835,7 @@ function Actions({ id }: { id: string }) {
   )
 }
 
-/** X, Bluesky, Mastodon, Threads: a post, its replies under it joined by a line. */
+/** X, Bluesky, Mastodon, Threads, Slack: a post, its replies under it joined by a line. */
 function Feed({ p, parts, warning }: { p: Look; parts: string[]; warning?: string }) {
   return (
     <div className="pvf">

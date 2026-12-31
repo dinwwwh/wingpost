@@ -807,6 +807,9 @@ select.input:disabled {
 .t-discord {
   --c: #5865f2;
 }
+.t-slack {
+  --c: #611f69;
+}
 .t-zalo {
   --c: #0068ff;
 }
@@ -1468,6 +1471,7 @@ select.input:disabled {
   color: var(--ac);
   font-size: 13px;
 }
+.pvc-slack,
 .pvc-discord {
   border-left-color: var(--line3);
   max-width: 420px;
@@ -1819,12 +1823,12 @@ select.input:disabled {
 @media (max-width: 640px) {
   .drow:has(> .dsize) {
     row-gap: 4px;
-    > code {
-      flex-basis: 0;
-    }
-    > .muted {
-      order: 1;
-    }
+  }
+  .drow:has(> .dsize) > code {
+    flex-basis: 0;
+  }
+  .drow:has(> .dsize) > .muted {
+    order: 1;
   }
 }
 

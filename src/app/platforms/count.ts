@@ -322,6 +322,7 @@ const COUNT: Record<string, (text: string) => number> = {
   threads: countThreads,
   // The marks of bold words and links are not sent, nor where a link leads.
   telegram: (text) => styled(text).text.length,
+  slack: (text) => styled(text).text.length,
   youtube: codeUnits,
   tiktok: codeUnits,
   google: codeUnits,
