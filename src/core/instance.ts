@@ -51,6 +51,8 @@ type InstanceOptions = {
   quiet?: boolean
   now?: () => Date
   fetch?: typeof fetch
+  /** Opens a WebSocket to another server (Nostr's relays). */
+  socket?: (url: string) => WebSocket
   /** Outbound requests (platform APIs) give up after this long. Default 2 minutes. */
   upstreamTimeoutMs?: number
   /** Longer work is answered in steps (see `longWork`). Default 25 seconds. */
@@ -90,6 +92,7 @@ export class Instance {
   readonly upstreamTimeoutMs: number
   readonly answerWithinMs: number
   readonly lookup: (host: string) => Promise<string[]>
+  readonly socket: (url: string) => WebSocket
   readonly restart?: () => void
   /** Every migration this version knows, to refuse a backup from a newer one. */
   readonly migrationIds: string[]
@@ -111,6 +114,7 @@ export class Instance {
     this.upstreamTimeoutMs = opts.upstreamTimeoutMs ?? 120_000
     this.answerWithinMs = opts.answerWithinMs ?? 25_000
     this.fetch = withTimeout(opts.fetch ?? fetch, this.upstreamTimeoutMs)
+    this.socket = opts.socket ?? ((url) => new WebSocket(url))
     this.lookup =
       opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address))
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet)

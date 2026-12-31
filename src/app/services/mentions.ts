@@ -24,6 +24,8 @@ export function save(inst: Instance, actor: Actor, { name, on }: Person) {
       handles[look] = companyText(company)
       continue
     }
+    if (look === 'nostr' && !/^(?:npub|nprofile)1[0-9a-z]{50,}$/.test(handle))
+      throw new UserError('For Nostr, enter their public key. It starts with npub1.')
     if (/[\s/]/.test(handle)) throw new UserError(`Enter the @name alone, not “${typed.trim()}”.`)
     handles[look] = handle
   }

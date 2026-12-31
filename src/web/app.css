@@ -828,6 +828,9 @@ select.input:disabled {
 .t-devto {
   --c: #0a0a0a;
 }
+.t-nostr {
+  --c: #7a3fc2;
+}
 .t-peertube {
   --c: #b8520a;
 }
