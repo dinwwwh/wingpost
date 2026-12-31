@@ -20,7 +20,7 @@ import { counts, get as getPost, mediaOf, missed, overdue, waitingOn } from './p
 import { missingFile, quoting, row as postRow } from './post-rules'
 import { notify } from './push'
 import { repeatFailed, repeatLater, storyFollows } from './repeat'
-import { again, causeOf, LONG_WAIT_MS, type Run, sendTo, unsure, when } from './send'
+import { again, causeOf, LONG_WAIT_MS, QUOTE_WAIT, type Run, sendTo, unsure, when } from './send'
 import { queuePaused } from './settings'
 import { isLive } from './takedown'
 
@@ -158,13 +158,12 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     .run()
 
   if (quoteToCome(inst, post, targets, job)) {
-    const why = 'Waiting for the post it quotes, which is going out now.'
     inst.db
       .update(posts)
-      .set({ status: 'scheduled', failReason: why })
+      .set({ status: 'scheduled', failReason: QUOTE_WAIT })
       .where(eq(posts.id, postId))
       .run()
-    throw new RetryLater(why, QUOTE_LOOK_MS)
+    throw new RetryLater(QUOTE_WAIT, QUOTE_LOOK_MS)
   }
   const toCome = await pageToCome(inst, post, targets, job)
   if (toCome) {

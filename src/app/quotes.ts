@@ -50,7 +50,7 @@ export const ownWords = (p: {
 
 /**
  * Where a quoted post went for a channel: on it, else on another account of the same platform. Else
- * to YouTube or PeerTube: people anywhere can watch a video there. `look`: the platform of a channel.
+ * where it has a page anyone can open. `look`: the platform of a channel.
  */
 export function sentFor<T extends { channelId: string; status: string; takedown: unknown }>(
   channelId: string,
@@ -62,13 +62,22 @@ export function sentFor<T extends { channelId: string; status: string; takedown:
     const all = x ? targets.filter((t) => look(t.channelId) === x) : []
     return all.find((t) => t.status === 'published' && !t.takedown) ?? all[0]
   }
+  const pages = PAGES.flatMap(([x]) => on(x) ?? [])
   return (
     targets.find((t) => t.channelId === channelId) ??
-    (on(look(channelId)) || on('youtube') || on('peertube'))
+    on(look(channelId)) ??
+    // Not one that failed there, when another has it.
+    pages.find((t) => t.status !== 'failed' && !t.takedown) ??
+    pages[0]
   )
 }
-/** Where a post is a video with a page of its own. */
-export const isTube = (look: string | undefined) => look === 'youtube' || look === 'peertube'
+/** Where a post is a page of its own, and what it is. */
+const PAGES = [
+  ['wordpress', 'article'],
+  ['youtube', 'video'],
+  ['peertube', 'video'],
+] as const
+export const pageOn = (look: string | undefined) => PAGES.find((x) => x[0] === look)?.[1]
 
 /** How a post that links to `quoted` looks on a channel, before it goes out there. */
 export function quoteOn(
@@ -81,16 +90,16 @@ export function quoteOn(
   look: (id: string) => string | undefined,
 ) {
   const t = sentFor(channelId, quoted.targets, look)
-  /** It is not there, and gets the link of the video. */
-  const video = !!t && isTube(look(t.channelId)) && look(channelId) !== look(t.channelId)
+  /** It is not there, and gets the link of this. */
+  const page = t && look(channelId) !== look(t.channelId) ? pageOn(look(t.channelId)) : undefined
   /** Null when it has none there, undefined when it is not out yet. */
   const link = !t || t.takedown ? null : t.status === 'published' ? t.remoteUrl : undefined
   return {
     link,
-    video,
+    page,
     // Not out yet, its link is not known: the post itself shows below the words.
     words: withQuotes(words, (id) => (id === quoted.id ? (link ?? null) : undefined)),
-    // A link to a video has its own card, once it is known.
-    shows: (video ? link === undefined : link !== null) && quotedIn(words).includes(quoted.id),
+    // A page has a card of its own, once its link is known.
+    shows: (page ? link === undefined : link !== null) && quotedIn(words).includes(quoted.id),
   }
 }

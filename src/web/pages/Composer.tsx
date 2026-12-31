@@ -7,7 +7,7 @@ import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-chan
 import { labelsIn, sameLabel } from '../../app/labels'
 import { FORMATS, hasMarkdown, hasQuote } from '../../app/markdown'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
-import { isTube, quotedIn, quoteOn } from '../../app/quotes'
+import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
 import { twoGroups } from '../../app/two-groups'
 import { hasDrawn, undrawn } from '../../core/words'
@@ -983,14 +983,16 @@ function Editor({
     enabled: !!quotes && !out,
     retry: false,
   }).data
-  // A video quotes nothing: a quote of one is for the other channels.
-  const quoters = usable.filter((c) => !isTube(c.look)).map((c) => c.id)
+  // A video or an article is told of on the other channels.
+  const quoters = usable.filter((c) => !pageOn(c.look)).map((c) => c.id)
   const on = (id: string) => !!post?.channels.includes(id)
+  /** Only a page: nothing on the other channels to quote. */
+  const toldOf = !quoters.some(on)
   const looks = (id: string) => state.channels.find((c) => c.id === id)?.look
   const quoting = (c: { id: string }, words: string) =>
     quoted && quoteOn(c.id, words, quoted, looks)
   const unlinked = selC.filter((c) => quoting(c, '')?.link === null)
-  const toVideo = selC.filter((c) => quoting(c, '')?.video)
+  const toPage = selC.filter((c) => quoting(c, '')?.page)
   const pvWords = pvC ? (newWords?.[pvC.id] ?? ov[pvC.id] ?? text) : ''
   const pvQuote = pvC && quoting(pvC, pvWords)
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
@@ -1417,8 +1419,8 @@ function Editor({
             {quoted && (
               <p className="muted small">
                 Each channel gets its own link to your post “{cut(postText(quoted), 40)}”.
-                {toVideo.length > 0 &&
-                  ` It is not on ${names(toVideo)}, so the link of its video goes there.`}
+                {toPage.length > 0 &&
+                  ` It is not on ${names(toPage)}, so the link of its ${quoting(toPage[0], '')!.page} goes there.`}
                 {unlinked.length > 0 &&
                   ` It is not on ${names(unlinked)}, so the link is left out there.`}
               </p>
@@ -1914,18 +1916,22 @@ function Editor({
           <button
             type="button"
             className="ghost"
-            title="A new post with a link to this one, right on each channel"
+            title={
+              toldOf
+                ? 'A new post with a link to this one, for your other channels'
+                : 'A new post with a link to this one, right on each channel'
+            }
             disabled={held}
             onClick={() =>
               compose({
                 quote: post.id,
-                channels: quoters.some(on) ? quoters.filter(on) : quoters,
-                // The day after that one, when it is not out yet.
-                date: z0 && !out ? addDays(z0.date, 1) : undefined,
+                channels: toldOf ? quoters : quoters.filter(on),
+                // With an article or video, or the day after a post, when it is not out yet.
+                ...(z0 && !out && (toldOf ? z0 : { date: addDays(z0.date, 1) })),
               })
             }
           >
-            <Icon n="reply" /> Quote
+            <Icon n="reply" /> {toldOf ? 'Share its link' : 'Quote'}
           </button>
         )}
         {post && <StateMark p={post} />}

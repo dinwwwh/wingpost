@@ -126,7 +126,7 @@ Press one to read more.
 - A video too large for a channel, or in a format it refuses, gets a copy that fits in one press. You can also cut a video, or split one too long for a story. Your browser does this, so Wingpost has to be open over https.
 - Other files are turned into what the channels take: a PDF into photos or a LinkedIn carousel, HEIC into JPEG, SVG into PNG, MKV and TS into MP4, a GIF into a video where it has to be one, and a voice memo or an MP3 into a video with its picture or sound wave.
 - The place a phone writes into each photo and video is taken out. So are the seconds of video that Android can hide behind a photo.
-- Quote one of your posts, also before it is out: each channel gets the link of the post there.
+- Quote one of your posts, also before it is out: each channel gets the link of the post there. An article on your website or a video on YouTube gives its link to every other channel, at the same minute if you like.
 
 </details>
 

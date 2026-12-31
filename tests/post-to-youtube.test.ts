@@ -559,7 +559,7 @@ describe('YouTube', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'write', 'Desk')
     await page.goto(`${s.base}?post=${video.id}`)
-    await page.getByRole('button', { name: 'Quote', exact: true }).click()
+    await page.getByRole('button', { name: 'Share its link' }).click()
     const note = page.locator('.cm').getByText('Each channel gets its own link')
     await see(note, 'It is not on X, Facebook, and Bluesky, so the link of its video goes there.')
     await page.keyboard.type('A new video!')
@@ -580,7 +580,8 @@ describe('YouTube', () => {
       'The post you quote will not be out on YouTube by then. Publish it first, or take its link out.',
     ])
     // At the same time as the video, which takes a while to upload.
-    await c.ok('posts.save', { ...quote, media: [], ...plan })
+    const own = Object.fromEntries(quote.channels.map((id: string) => [id, quote.text]))
+    await c.ok('posts.save', { ...quote, text: 'News', overrides: own, media: [], ...plan })
     const db = serverDb(s)
     db.run("UPDATE posts SET status = 'publishing', scheduled_at = ? WHERE id = ?", [
       Date.now(),
@@ -602,10 +603,10 @@ describe('YouTube', () => {
     await go(video.id)
     const link = (await waitForPost(c, video.id, 'published')).targets[0].remoteUrl
     expect(link).toContain('youtube.com/')
+    // It follows at once.
+    const out = await waitForPost(c, quote.id, 'published')
     await page.goto(`${s.base}?post=${quote.id}`)
     await until(async () => (await page.locator('.pv').innerText()).includes('youtube.com/'))
-    await go(quote.id)
-    const out = await waitForPost(c, quote.id, 'published')
     const words = `A new video!\n\n${link}`
     expect(out.overrides).toEqual({ x: words, facebook: words, bluesky: words })
 
@@ -629,6 +630,31 @@ describe('YouTube', () => {
       'The post it quotes is not out on YouTube.',
     )
     await page.close()
+  })
+
+  test('when an article failed on your website, its video still gives a link to the other channels', async () => {
+    await c.ok('channels.add', { platform: 'wordpress' })
+    const keys = { site: 'blog.example', username: 'ana', appPassword: 'abcdEFGHijklMNOPqrstUVWX' }
+    await c.ok('channels.saveKeys', { id: 'wordpress', keys })
+    await c.ok('channels.test', { id: 'wordpress' })
+    up.fail['blog.example/wp-json/wp/v2/media'] = { status: 403, body: { message: 'No' } }
+    const media = [{ id: await film() }]
+    const both = await c.ok('posts.save', {
+      channels: ['wordpress', 'youtube'],
+      text: 'Oat bread',
+      media,
+      action: 'now',
+    })
+    const { targets } = await waitForPost(c, both.id, 'failed')
+    const link = targets.find((t: any) => t.channelId === 'youtube').remoteUrl
+    expect(link).toContain('youtube.com/')
+    const { id } = await c.ok('posts.save', {
+      channels: ['x'],
+      text: `Look: ${s.base}?post=${both.id}`,
+      action: 'now',
+    })
+    expect((await waitForPost(c, id, 'published')).overrides).toEqual({ x: `Look: ${link}` })
+    delete up.fail['blog.example/wp-json/wp/v2/media']
   })
 
   test('videos you made yourself can be added to Analytics, but not a private one', async () => {

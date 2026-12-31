@@ -134,6 +134,16 @@ export class Jobs {
     })
   }
 
+  /** What a queued job waits for is there: it runs now. */
+  hurry(dedupeKey: string) {
+    this.db
+      .update(jobs)
+      .set({ runAt: this.now() })
+      .where(and(eq(jobs.dedupeKey, dedupeKey), eq(jobs.status, 'pending')))
+      .run()
+    this.soon()
+  }
+
   cancel(dedupeKey: string) {
     this.db
       .update(jobs)
