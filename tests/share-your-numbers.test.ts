@@ -119,6 +119,22 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   expect(await ask({ group: group.id, numbers: true })).toContain(link)
   expect(await ask({ id: bread.id, numbers: true })).toContain('Give either')
   expect(await box.inputValue()).toBe(link)
+  // What you say of them stands above, for whoever opens it.
+  await page.getByLabel('Words above the numbers').fill('A good month.\nMore bread in January.')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await until(async () => (await c.ok('state')).sharedReports[0].note.startsWith('A good month.'))
+  await shot(page, 'numbers-share-note')
+  await guest.reload()
+  await see(guest.locator('.report-note'), 'More bread in January.')
+  await guest.setViewportSize({ width: 390, height: 700 })
+  await shot(guest, 'numbers-page-note')
+  expect(await ask({ group: group.id, numbers: true, note: 'Bread did best.' })).toContain(link)
+  await guest.reload()
+  await see(guest.locator('.report-note'), 'Bread did best.')
+  await ask({ group: group.id, numbers: true, note: '' })
+  await guest.reload()
+  await see(guest.locator('.tops'), 'Fresh bread')
+  expect(await guest.locator('.report-note').count()).toBe(0)
   // It can be stopped on days without posts too.
   await page.getByRole('button', { name: 'Month', exact: true }).click()
   await see(page.getByText('No published posts on these channels in this range.'))
@@ -132,6 +148,7 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   const log = (await c.ok<any[]>('audit.list', { action: 'report.*' })).map((x) => x.summary)
   expect(log).toContain('Shared the numbers of Bakery')
   expect(log).toContain('Stopped sharing the numbers of Bakery')
+  expect(log).toContain('Changed the words above the numbers of Bakery')
   await page.close()
   await guest.context().close()
   expect(errors).toEqual([])
@@ -172,7 +189,7 @@ test('a link to the numbers of every channel is no key to a plan, and costs you 
   // With its group gone, the link is too.
   await c.ok('groups.remove', { id: group.id })
   expect(await anyone().err('analytics.shared', { key: shoes })).toContain('any more')
-  expect((await c.ok('state')).sharedReports).toEqual(['all'])
+  expect((await c.ok('state')).sharedReports).toEqual([{ id: 'all', note: '' }])
 })
 
 test('they can let their browser translate the page: other days still show their own numbers', async () => {

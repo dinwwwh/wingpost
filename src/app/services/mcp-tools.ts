@@ -32,7 +32,7 @@ import * as posts from './posts'
 import { reword, rewordInput } from './reword'
 import { general, notesFor, queuePaused, tz } from './settings'
 import { share, sharePlan, view } from './share'
-import { shareReport } from './share-report'
+import { note, setNote, shareReport } from './share-report'
 import { timesFor } from './slots'
 import * as texts from './texts'
 import { votes } from './votes'
@@ -1212,15 +1212,22 @@ const ALL: Tool[] = [
         .describe(
           'True: how posts did, as get_analytics tells it, for any days they pick: those of the group, or of every channel without one',
         ),
+      note: note
+        .optional()
+        .describe(
+          'With numbers: plain words that stand above them for whoever opens the link, such as what went well, why, and what comes next. Empty takes them away. Left out: as they were',
+        ),
     }),
-    run: (inst, { id, group, numbers }, actor) => {
+    run: (inst, { id, group, numbers, note }, actor) => {
       if (numbers ? id : !id === !group)
         throw new UserError('Give either the id of a post or a group.')
+      if (note !== undefined && !numbers) throw new UserError('A note goes with numbers: true.')
       const made = numbers
         ? shareReport(inst, actor, group ?? 'all', true)
         : group
           ? sharePlan(inst, actor, group, true)
           : share(inst, actor, id, true)
+      if (note !== undefined) setNote(inst, actor, group ?? 'all', note)
       if (reachable(inst.baseUrl)) return made
       const warning = `Nobody outside the person’s own network can open it: ${BRAND.name} has no public address yet. They set one in Settings › General.`
       return { ...made, warning }
