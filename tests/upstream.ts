@@ -2332,7 +2332,10 @@ export function startUpstream() {
         const raw = ({ title, content, ...x }: any) => ({
           ...x,
           ...(title && { title: { raw: title } }),
-          ...(content && { content: { raw: content } }),
+          ...(content !== undefined && {
+            content: { raw: content },
+            excerpt: { rendered: `<p>${content.replace(/<[^>]+>/g, '').trim()}</p>\n` },
+          }),
         })
         if (!id && req.method === 'POST') {
           const n = 1 + (wp.posts[0]?.id ?? 10)
@@ -3664,6 +3667,14 @@ export function startUpstream() {
             `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
             { headers: { 'content-type': 'text/html' } },
           )
+        // An article on a plain WordPress, and what that says of it.
+        if (p === '/oat-rye')
+          return new Response(
+            '<title>Oat &amp; rye &#8211; Ana bakes</title><link rel="alternate" title="oEmbed (JSON)" type="application/json+oembed" href="https://files.example/embed?a=1&#038;url=oat-rye" />',
+            { headers: { 'content-type': 'text/html' } },
+          )
+        if (p === '/embed' && u.searchParams.get('url') === 'oat-rye')
+          return json({ title: 'Oat &amp; rye', thumbnail_url: 'https://files.example/dot.png' })
         // On a blog that Bluesky knows. The second names an article that is not its own.
         if (p === '/letter' || p === '/copied-letter')
           return new Response(

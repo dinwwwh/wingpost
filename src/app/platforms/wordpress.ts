@@ -285,6 +285,19 @@ const post = (ctx: PlatformCtx, id: string) =>
 
 const sentAt = (x: { date_gmt: string }) => new Date(`${x.date_gmt}Z`)
 
+/** The newest 100 articles of the account, those from `since`. */
+async function newest(ctx: PlatformCtx, since = new Date(0)) {
+  const list: any[] = await api(ctx, 'WordPress posts', 'posts', {
+    query: {
+      author: String((await signedIn(ctx)).id),
+      after: since.toISOString(),
+      context: 'edit',
+      per_page: '100',
+    },
+  })
+  return list.filter((x) => sentAt(x) >= since)
+}
+
 /** What an answer goes under. */
 type Ref = { post: number; comment: number }
 const commentOf = (id: string) => `comments/${id.split('/')[1]}`
@@ -441,19 +454,22 @@ export const wordpress: Platform = {
 
   async find(ctx, { parts, since, done }) {
     const { title } = wordsOf(parts[0])
-    const list: any[] = await api(ctx, 'WordPress posts', 'posts', {
-      query: {
-        author: String((await signedIn(ctx)).id),
-        after: since.toISOString(),
-        context: 'edit',
-        per_page: '100',
-      },
-    })
-    const all = list
-      .filter((x) => sentAt(x) >= since)
-      .map((x) => ({ id: String(x.id), title: decodeHTML(x.title.raw) }))
+    const all = (await newest(ctx, since)).map((x) => ({
+      id: String(x.id),
+      title: decodeHTML(x.title.raw),
+    }))
     return among(all, done, (x) => x.title === title)
   },
+
+  posts: async (ctx, since) =>
+    (await newest(ctx, since)).map((x) => ({
+      id: String(x.id),
+      url: x.link,
+      at: sentAt(x),
+      // How it starts: the whole article is on the website.
+      text: [decodeHTML(x.title.raw), plain(x.excerpt.rendered)].filter(Boolean).join('\n\n'),
+      files: x.featured_media ? 'photo' : undefined,
+    })),
 
   async fetchReplies(ctx, since) {
     const { id: me, moderates } = await signedIn(ctx)

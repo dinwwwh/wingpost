@@ -303,6 +303,12 @@ describe('a client connects their own account', () => {
     await guest.getByRole('button', { name: 'Connect' }).click()
     await see(guest.getByRole('alert'), 'This is not an app password')
     await guest.getByLabel('App password').fill('abcd EFGH ijkl MNOP qrst UVWX')
+    // Nor can they make this server call one on its own network.
+    await guest.getByLabel('Website').fill('192.168.1.1')
+    await guest.getByRole('button', { name: 'Connect' }).click()
+    await see(guest.getByRole('alert'), 'This address is on a private network.')
+    expect(up.find((x) => x.host === '192.168.1.1')).toEqual([])
+    await guest.getByLabel('Website').fill('blog.example')
     await guest.getByRole('button', { name: 'Connect' }).click()
     await see(guest.getByRole('heading', { name: 'Your account is connected' }))
     await guest.close()

@@ -234,6 +234,22 @@ describe('your own website', () => {
     expect(targets[0].error).toContain('no such category')
   })
 
+  test('articles written in WordPress can be counted too', async () => {
+    const [first] = wp().posts
+    wp().posts.unshift({
+      ...first,
+      id: 90,
+      status: 'publish',
+      link: 'https://blog.example/?p=90',
+      title: { raw: 'Salt &amp; time' },
+      excerpt: { rendered: '<p>Written there [&hellip;]</p>\n' },
+    })
+    expect(await c.ok('posts.bringIn', { channel: 'wordpress' })).toEqual({ added: 1 })
+    const texts = (await c.ok('posts.list', { status: ['published'] })).map((p: any) => p.text)
+    expect(texts).toContain('Salt & time\n\nWritten there […]')
+    wp().posts.shift()
+  })
+
   test('Analytics counts the comments', async () => {
     await c.ok('analytics.report', { days: 7 })
     const db = serverDb(s)

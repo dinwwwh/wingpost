@@ -168,6 +168,16 @@ describe('preview a post', () => {
     await close()
   })
 
+  test('a link to an article on a plain WordPress shows its picture too', async () => {
+    const pv = await preview(
+      { channels: ['bluesky'], text: 'Read https://files.example/oat-rye' },
+      'Bluesky',
+    )
+    await see(pv.locator('.pvc'), 'Oat & rye – Ana bakes')
+    expect(await pv.locator('.pvc img').getAttribute('src')).toStartWith('data:image/png;base64,')
+    await close()
+  })
+
   test('a link to a page that is not there says so under the text, until the page is up', async () => {
     up.fail['files.example/soon'] = { status: 404, body: {}, times: 1000 }
     await preview({ channels: ['x'], text: 'Out soon: https://files.example/soon' }, 'X')

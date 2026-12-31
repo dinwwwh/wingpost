@@ -96,6 +96,27 @@ export async function fetchPublicOnce(
   return ask(addrs.at(-1)!)
 }
 
+/** The same, following redirects. A sign-in stays with the server it was meant for. */
+export async function followPublic(
+  inst: Instance,
+  from: URL,
+  init: RequestInit = {},
+  home?: string,
+) {
+  let u = from
+  const headers = new Headers(init.headers)
+  for (let hop = 0; ; hop++) {
+    const res = await fetchPublicOnce(inst, u, { ...init, headers }, home)
+    const to = res.headers.get('location')
+    if (res.status < 300 || res.status >= 400 || !to || (init.method ?? 'GET') !== 'GET')
+      return { res, u }
+    if (hop >= 4) throw new Error('Too many redirects.')
+    const next = new URL(headerText(to), u)
+    if (next.origin !== u.origin) headers.delete('authorization')
+    u = next
+  }
+}
+
 /**
  * Opens a URL someone gave us (say an agent asking to add an image by link), refusing anything
  * that is not a public http(s) address, at every redirect. The body stops with an error past
@@ -130,38 +151,29 @@ async function openFinal(
     ...(since?.etag && { 'if-none-match': since.etag }),
     ...(since?.modified && { 'if-modified-since': since.modified }),
   }
-  let u = new URL(url)
-  for (let hop = 0; ; hop++) {
-    const r = await fetchPublicOnce(inst, u, { headers }, home)
-    const to = r.headers.get('location')
-    if (r.status >= 300 && r.status < 400 && to) {
-      if (hop >= 4) throw new Error('Too many redirects.')
-      u = new URL(headerText(to), u)
-      continue
-    }
-    if (since && r.status === 304) throw new Unchanged()
-    if (!r.ok)
-      throw Object.assign(new Error(`${u.host} answered with an error (${r.status}).`), {
-        noPage: r.status === 404 || r.status === 410,
-      })
-    if (!cut && Number(r.headers.get('content-length') ?? 0) > maxBytes)
-      throw new Error('The file is too large.')
-    let size = 0
-    const capped = new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, out) {
-        if (performance.now() > end) {
-          if (!cut) throw new Error(`${u.host} took too long to send the file.`)
-          return out.terminate()
-        }
-        size += chunk.byteLength
-        if (size <= maxBytes) return out.enqueue(chunk)
-        if (!cut) throw new Error('The file is too large.')
-        out.enqueue(chunk.subarray(0, chunk.byteLength - (size - maxBytes)))
-        out.terminate()
-      },
+  const { res: r, u } = await followPublic(inst, new URL(url), { headers }, home)
+  if (since && r.status === 304) throw new Unchanged()
+  if (!r.ok)
+    throw Object.assign(new Error(`${u.host} answered with an error (${r.status}).`), {
+      noPage: r.status === 404 || r.status === 410,
     })
-    return { res: new Response(r.body?.pipeThrough(capped), { headers: r.headers }), url: u.href }
-  }
+  if (!cut && Number(r.headers.get('content-length') ?? 0) > maxBytes)
+    throw new Error('The file is too large.')
+  let size = 0
+  const capped = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, out) {
+      if (performance.now() > end) {
+        if (!cut) throw new Error(`${u.host} took too long to send the file.`)
+        return out.terminate()
+      }
+      size += chunk.byteLength
+      if (size <= maxBytes) return out.enqueue(chunk)
+      if (!cut) throw new Error('The file is too large.')
+      out.enqueue(chunk.subarray(0, chunk.byteLength - (size - maxBytes)))
+      out.terminate()
+    },
+  })
+  return { res: new Response(r.body?.pipeThrough(capped), { headers: r.headers }), url: u.href }
 }
 
 /** A downloaded file, and the URL it came from after redirects. */
