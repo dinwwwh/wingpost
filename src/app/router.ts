@@ -572,7 +572,7 @@ const appRouter = {
   texts: {
     list: read.handler(({ context }) => texts.list(context.inst)),
     save: draft
-      .input(z.object({ text: z.string().trim().min(1).max(5000) }))
+      .input(z.object({ text: rules.words.trim().min(1).max(5000) }))
       .handler(({ input, context }) => texts.save(context.inst, context.actor, input.text)),
     remove: draft
       .input(z.object({ text: z.string() }))
