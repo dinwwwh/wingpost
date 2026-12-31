@@ -15,6 +15,7 @@ import {
 } from '../platforms'
 import { firstLink } from '../platforms/count'
 import { NoDownload } from '../platforms/meta'
+import { quotedIn } from '../quotes'
 import { posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { called } from './audit'
@@ -128,6 +129,27 @@ const next = ({ inst, job, t }: Run, msg: string, ms: number, at = shift(t, ms))
         new Date(Math.max(+at, +inst.now() + inst.jobs.backoff(job.attempts - job.waits))),
       )
     : msg
+
+export const QUOTE_WAIT = 'Waiting for the post it quotes, which is going out now.'
+
+/** The post has a link on a channel: those that wait for one look again. */
+function quotesFollow(inst: Instance, postId: string) {
+  const waiting = inst.db
+    .select({
+      id: posts.id,
+      at: posts.scheduledAt,
+      text: posts.text,
+      own: postTargets.textOverride,
+    })
+    .from(posts)
+    .innerJoin(postTargets, eq(postTargets.postId, posts.id))
+    .where(and(eq(posts.status, 'scheduled'), eq(posts.failReason, QUOTE_WAIT)))
+    .all()
+  // Not one that was given a later time meanwhile.
+  for (const { id, at, text, own } of waiting)
+    if ((!at || at <= inst.now()) && quotedIn(own ?? text).includes(postId))
+      inst.jobs.hurry(`post:${id}`)
+}
 
 /** Sends the post to one channel, or what is left of it. Returns what went wrong, if anything. */
 export async function sendTo(run: Run, tg: Target, name: string): Promise<string | undefined> {
@@ -330,6 +352,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
             id,
           )
       })
+      if (res.url) quotesFollow(inst, postId)
       if (sent) channels.worked(inst, id)
     } catch (e) {
       let msg = said(e, ctx.log)

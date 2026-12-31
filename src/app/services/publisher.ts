@@ -7,7 +7,6 @@ import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import { andList } from '../../core/words'
-import { quotedIn } from '../quotes'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { auditPost, called, snip, wordsOf } from './audit'
 import { waits as waitsForYou } from './by-hand'
@@ -21,7 +20,7 @@ import { counts, get as getPost, mediaOf, missed, overdue, waitingOn } from './p
 import { missingFile, quoting, row as postRow } from './post-rules'
 import { notify } from './push'
 import { repeatFailed, repeatLater, storyFollows } from './repeat'
-import { again, causeOf, LONG_WAIT_MS, type Run, sendTo, unsure, when } from './send'
+import { again, causeOf, LONG_WAIT_MS, QUOTE_WAIT, type Run, sendTo, unsure, when } from './send'
 import { queuePaused } from './settings'
 import { isLive } from './takedown'
 
@@ -80,19 +79,6 @@ export async function publishPost(inst: Instance, postId: string, job: JobRow) {
  */
 const QUOTE_LOOK_MS = 3 * 60_000
 const QUOTE_LOOKS = 10
-const QUOTE_WAIT = 'Waiting for the post it quotes, which is going out now.'
-
-/** The post is out: those that wait for its link go out too. */
-function quotesFollow(inst: Instance, postId: string) {
-  const waiting = inst.db
-    .select({ id: posts.id, text: posts.text, at: posts.scheduledAt })
-    .from(posts)
-    .where(and(eq(posts.status, 'scheduled'), eq(posts.failReason, QUOTE_WAIT)))
-    .all()
-  // Not one that was given a later time meanwhile.
-  for (const { id, text, at } of waiting)
-    if ((!at || at <= inst.now()) && quotedIn(text).includes(postId)) inst.jobs.hurry(`post:${id}`)
-}
 
 /** True while a channel needs the link of a post that is going out right now. */
 function quoteToCome(inst: Instance, post: Post, targets: Target[], job: JobRow) {
@@ -244,7 +230,6 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       storyFollows(inst, postId, atOnce)
       repeatLater(inst, postId)
     })
-    quotesFollow(inst, postId)
     void tellOut(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     if (!atOnce) void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return

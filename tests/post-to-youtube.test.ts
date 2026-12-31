@@ -580,7 +580,8 @@ describe('YouTube', () => {
       'The post you quote will not be out on YouTube by then. Publish it first, or take its link out.',
     ])
     // At the same time as the video, which takes a while to upload.
-    await c.ok('posts.save', { ...quote, media: [], ...plan })
+    const own = Object.fromEntries(quote.channels.map((id: string) => [id, quote.text]))
+    await c.ok('posts.save', { ...quote, text: 'News', overrides: own, media: [], ...plan })
     const db = serverDb(s)
     db.run("UPDATE posts SET status = 'publishing', scheduled_at = ? WHERE id = ?", [
       Date.now(),
@@ -629,6 +630,31 @@ describe('YouTube', () => {
       'The post it quotes is not out on YouTube.',
     )
     await page.close()
+  })
+
+  test('when an article failed on your website, its video still gives a link to the other channels', async () => {
+    await c.ok('channels.add', { platform: 'wordpress' })
+    const keys = { site: 'blog.example', username: 'ana', appPassword: 'abcdEFGHijklMNOPqrstUVWX' }
+    await c.ok('channels.saveKeys', { id: 'wordpress', keys })
+    await c.ok('channels.test', { id: 'wordpress' })
+    up.fail['blog.example/wp-json/wp/v2/media'] = { status: 403, body: { message: 'No' } }
+    const media = [{ id: await film() }]
+    const both = await c.ok('posts.save', {
+      channels: ['wordpress', 'youtube'],
+      text: 'Oat bread',
+      media,
+      action: 'now',
+    })
+    const { targets } = await waitForPost(c, both.id, 'failed')
+    const link = targets.find((t: any) => t.channelId === 'youtube').remoteUrl
+    expect(link).toContain('youtube.com/')
+    const { id } = await c.ok('posts.save', {
+      channels: ['x'],
+      text: `Look: ${s.base}?post=${both.id}`,
+      action: 'now',
+    })
+    expect((await waitForPost(c, id, 'published')).overrides).toEqual({ x: `Look: ${link}` })
+    delete up.fail['blog.example/wp-json/wp/v2/media']
   })
 
   test('videos you made yourself can be added to Analytics, but not a private one', async () => {

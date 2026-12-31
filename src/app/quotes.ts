@@ -62,9 +62,13 @@ export function sentFor<T extends { channelId: string; status: string; takedown:
     const all = x ? targets.filter((t) => look(t.channelId) === x) : []
     return all.find((t) => t.status === 'published' && !t.takedown) ?? all[0]
   }
+  const pages = PAGES.flatMap(([x]) => on(x) ?? [])
   return (
     targets.find((t) => t.channelId === channelId) ??
-    PAGES.map((x) => x[0]).reduce((t: T | undefined, x) => t ?? on(x), on(look(channelId)))
+    on(look(channelId)) ??
+    // Not one that failed there, when another has it.
+    pages.find((t) => t.status !== 'failed' && !t.takedown) ??
+    pages[0]
   )
 }
 /** Where a post is a page of its own, and what it is. */
