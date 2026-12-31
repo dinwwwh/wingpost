@@ -663,7 +663,7 @@ describe('what you post on a channel yourself', () => {
       expect(JSON.stringify([got, await c.ok('audit.list')])).not.toContain('tg-secret')
     })
 
-    test('Discord gets it with the same bold words and links', async () => {
+    test('Discord gets it with the same bold words, links, quotes and code', async () => {
       await connectDiscord(c)
       await start('draft', ['discord', 'bluesky'])
       up.state.tgUpdates.push(
@@ -693,6 +693,14 @@ describe('what you post on a channel yourself', () => {
             { type: 'text_link', offset: 17, length: 8, url: 'https://cafe.example/menu' },
           ],
         }),
+        post(5, {
+          text: 'She said:\nGood bread\n\nis slow.\nType BREAD here',
+          entities: [
+            { type: 'blockquote', offset: 10, length: 20 },
+            { type: 'bold', offset: 10, length: 4 },
+            { type: 'code', offset: 36, length: 5 },
+          ],
+        }),
       )
       await look()
       const got = await drafts()
@@ -701,6 +709,7 @@ describe('what you post on a channel yourself', () => {
           '**Open** **_late_**\n**today**: see [the menu](https://cafe.example/menu), https://cafe.example/',
           '**Write** to us (tg://user?id=5) (or [here])',
           '**https://cafe.example/** has [the menu](https://cafe.example/menu)',
+          'She said:\n> **Good** bread\n>\n> is slow.\nType `BREAD` here',
         ]),
       )
     })

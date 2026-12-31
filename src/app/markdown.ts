@@ -182,7 +182,14 @@ export function forDiscord(text: string, escape: (text: string) => string) {
 }
 
 /** Words of a text, one after the other, on one line each. */
-export type Look = { at: number; end: number; bold?: boolean; italic?: boolean; to?: string }
+export type Look = {
+  at: number
+  end: number
+  bold?: boolean
+  italic?: boolean
+  code?: boolean
+  to?: string
+}
 
 /** A list may be written with stars, which show as dashes. */
 const shown = (text: string) => styled(text).text.replace(/^( *)\* +/gm, '$1- ')
@@ -206,7 +213,11 @@ export function marked(text: string, looks: Look[], keep = false) {
       })
     else whole.push({ ...x })
   }
-  for (const { at, end, bold, italic, to } of whole.toReversed()) {
+  for (const { at, end, bold, italic, code, to } of whole.toReversed()) {
+    if (code) {
+      out = `${out.slice(0, at)}\`${text.slice(at, end)}\`${out.slice(end)}`
+      continue
+    }
     if (!bold && !italic && !to) continue
     // A mark counts on its own line only, so only that one is read again.
     const line = [out.lastIndexOf('\n', at) + 1, (out + '\n').indexOf('\n', end)]
