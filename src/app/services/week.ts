@@ -41,12 +41,11 @@ const DATE = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', tim
 /** The holidays and other whole days of the next two weeks, while there is time to make a post. */
 function comingUp(inst: Instance) {
   const today = zoned(inst.now(), tz(inst)).date
-  const found = days(inst, { from: addDays(today, 1), to: addDays(today, 14) })
-  const whole = Map.groupBy(
-    found.filter((d) => !d.time),
-    (d) => d.title,
-  )
-  const first = [...whole].slice(0, 3)
+  const found = days(inst, { from: today, to: addDays(today, 14) })
+  const byTitle = Map.groupBy(found, (d) => d.title)
+  const first = [...byTitle]
+    .filter(([, on]) => on[0].date > today && !on.some((d) => d.time))
+    .slice(0, 3)
   return first.map(([title, [{ date }]]) => `${title} on ${DATE.format(new Date(date))}`)
 }
 

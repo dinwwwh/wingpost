@@ -191,7 +191,7 @@ test('a calendar with a weekly class shows each one, moved and left out as in yo
       event(`UID:${n}`, ...more, `DTSTART;VALUE=DATE:${compact(date(20))}`, `SUMMARY:${n}`),
     )
   up.state.feeds['/loose.ics'] =
-    `\uFEFF${loose('Market', 'no colon here')}\r\n${loose('Fair', 'DESCRIPTION:long', ' and longer')}\r\n`
+    `\uFEFF${loose('Market', 'no colon here')}\r\n${loose('Fair', 'DESCRIPTION:long', ' and longer')}\r\n${loose('Fair')}\r\n`
   expect(await c.ok('otherCalendars.add', { url: 'https://files.example/loose.ics' })).toEqual({
     name: 'Market',
   })

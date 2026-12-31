@@ -103,7 +103,7 @@ export function days(inst: Instance, { from, to }: { from: string; to: string })
   const zone = tz(inst)
   // Reading a clock takes longest: only near those days.
   const [start, end] = [Date.parse(from) - DAY, Date.parse(to) + 2 * DAY]
-  return all(inst)
+  const found = all(inst)
     .flatMap((c) => c.events)
     .filter((e) => !('from' in e) || (e.to > start && e.from < end))
     .flatMap((e) => {
@@ -116,7 +116,9 @@ export function days(inst: Instance, { from, to }: { from: string; to: string })
         out.push({ date: d, time: d === first ? (at?.time ?? null) : null, title: e.title })
       return out
     })
-    .toSorted((a, b) => (a.date + (a.time ?? '') < b.date + (b.time ?? '') ? -1 : 1))
+  // New Year is in the calendars of two countries: said once.
+  const once = new Map(found.map((d) => [`${d.date} ${d.time ?? ''} ${d.title}`, d]))
+  return [...once].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([, d]) => d)
 }
 
 async function load(inst: Instance, url: string) {
@@ -171,8 +173,8 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
     const [changed, own] = [true, false].map((is) =>
       same.filter((e) => e.hasProperty('recurrence-id') === is),
     )
-    try {
-      for (const c of own.length ? own : changed) {
+    for (const c of own.length ? own : changed)
+      try {
         const e = new One(c, { exceptions: own.length ? changed : [] })
         if (!e.isRecurring()) {
           add(e, e.startDate, e.endDate)
@@ -193,10 +195,9 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
           // A big calendar keeps nothing else waiting.
           if (++steps % 500 === 0) await Bun.sleep(0)
         }
+      } catch {
+        // One event that makes no sense is left out.
       }
-    } catch {
-      // One event that makes no sense is left out.
-    }
     if (++steps % 500 === 0) await Bun.sleep(0)
   }
   return out.toSorted((a, b) => begins(a) - begins(b)).slice(0, MAX_EVENTS)

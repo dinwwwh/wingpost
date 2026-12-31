@@ -103,7 +103,7 @@ test('at the end of a week, your phone says how your posts did, and opens that w
     'BEGIN:VCALENDAR',
     ...[
       [`DTSTART;VALUE=DATE:${ics(day(9))}`, `DTEND;VALUE=DATE:${ics(day(12))}`, 'SUMMARY:Tet'],
-      [`DTSTART:${ics(day(5))}T170000Z`, 'SUMMARY:Dentist'],
+      [`DTSTART:${ics(day(5))}T170000Z`, `DTEND:${ics(day(7))}T170000Z`, 'SUMMARY:Fair'],
       [`DTSTART;VALUE=DATE:${ics(day(40))}`, 'SUMMARY:Far away'],
     ].flatMap((e) => ['BEGIN:VEVENT', ...e, 'END:VEVENT']),
     'END:VCALENDAR',
