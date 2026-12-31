@@ -97,12 +97,15 @@ describe('a Slack channel', () => {
       `https://bakery.slack.com/archives/C1/p${m.ts.replace('.', '')}`,
     )
     // Changed, pinned and deleted from here.
-    await c.ok('posts.reword', { id: p.id, channels: ['slack'], text: 'Open **later**' })
+    const reword = (text: string) => c.ok('posts.reword', { id: p.id, channels: ['slack'], text })
+    expect((await reword('Open **later**')).failed).toEqual([])
     expect(said(up.state.slMessages[0])).toEqual([
       ['section', 'Open ', { text: 'later', style: { bold: true } }],
     ])
+    // Someone deleted it in Slack.
+    up.state.slMessages = []
+    expect((await reword('Open')).failed[0].error).toBe('The post is no longer on Slack.')
     await c.ok('posts.remove', { id: p.id })
-    await until(async () => up.state.slMessages.length === 0)
   })
 
   test('photos go along with their alt text, and the rest of a thread under the post', async () => {
@@ -125,7 +128,10 @@ describe('a Slack channel', () => {
       [first.ts, 'Come by'],
     ])
     expect(p.targets[0].remoteUrl).toContain(`/C1/p${first.ts.replace('.', '')}`)
-    await until(async () => up.state.slMessages[0].pinned)
+    await until(async () =>
+      (await c.ok<any[]>('audit.list', {})).some((x) => x.action === 'post.pin'),
+    )
+    expect(up.state.slMessages[0].pinned).toBe(true)
     // Deleted with its files, which Slack would keep.
     await c.ok('posts.remove', { id })
     await until(async () => up.state.slMessages.length === 0)

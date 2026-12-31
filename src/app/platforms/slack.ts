@@ -289,7 +289,6 @@ export const slack: Platform = {
   addAnother: `write ${INVITE} in the other channel, then test again`,
 
   async test(ctx) {
-    await api(ctx, 'auth.test')
     const found = await channels(ctx)
     const chat = tokenOf(ctx)?.chat ?? found[0]?.id
     if (!chat)

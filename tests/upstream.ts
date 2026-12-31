@@ -2709,8 +2709,6 @@ export function startUpstream() {
           return m
         }
         switch (p.slice(5)) {
-          case 'auth.test':
-            return ok({ team_id: 'T1', user: 'wingpost', url: 'https://bakery.slack.com/' })
           case 'users.conversations': {
             // One on a page.
             const n = Number(body.cursor ?? 0)
