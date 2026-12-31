@@ -58,7 +58,7 @@ import {
   url,
   zoned,
 } from '../lib'
-import { Icon } from '../ui'
+import { Icon, useSettled } from '../ui'
 import { PickCover } from './Media'
 import { songOf } from './MusicPicker'
 import { days } from './PollFields'
@@ -89,6 +89,7 @@ export const Tagged = React.createContext(NOBODY)
 export function Preview({
   c,
   parts,
+  article,
   firstComment,
   media,
   story,
@@ -117,6 +118,8 @@ export function Preview({
   cards: boolean
   /** The post, then its thread posts (one joined part where the channel has no threads). */
   parts: string[]
+  /** The post as the article it becomes, where the server cannot be asked for it. */
+  article?: string
   firstComment: string | null
   media: PvMedia[]
   story: boolean
@@ -247,7 +250,7 @@ export function Preview({
           ) : c.look === 'peertube' ? (
             <Tube name="PeerTube" p={p} parts={all} words={peertubeWords} warning={warning} />
           ) : pageOn(c.look) === 'article' ? (
-            <Article p={p} text={all[0]} />
+            <Article p={p} text={all[0]} html={article} />
           ) : (
             c.threads === false && (
               <Telegram p={p} parts={all} warning={warning} above={textAbove} />
@@ -1370,14 +1373,15 @@ function Tube({
 }
 
 /** WordPress, Ghost and dev.to: the title, the first photo, the words, then the other files. */
-function Article({ p, text }: { p: Look; text: string }) {
-  const { title, body: typed, tags } = articleWords(text)
-  // Roughly: the website makes pictures and lines of these.
-  const body = typed.replace(
-    /```[^]*?(?:```|(?![^]))|`[^`\n]+`|!\[([^\]\n]*)\]\(https?:[^)]+\)|^ {0,3}([-*_])(?: *\2){2,} *$/gm,
-    (m, alt?: string, line?: string) =>
-      line ? '⸻' : alt === undefined ? m : `[Picture${alt && `: ${alt}`}]`,
-  )
+function Article({ p, text, html }: { p: Look; text: string; html?: string }) {
+  const { title, body, tags } = articleWords(text)
+  const settled = useSettled(text)
+  const read = useQuery({
+    ...orpc.posts.article.queryOptions({ input: { text: settled } }),
+    enabled: html === undefined && !!body,
+    placeholderData: (was) => was,
+  })
+  const shown = html ?? read.data
   const top = p.files.filter((m, i) => !i && m.kind === 'image')
   const rest = p.files.slice(top.length)
   return (
@@ -1390,7 +1394,12 @@ function Article({ p, text }: { p: Look; text: string }) {
         {p.name} · {p.stamp}
       </div>
       {top.length > 0 && <Gallery p={{ ...p, files: top }} />}
-      <Clamp id={p.id} text={body} />
+      {/* Made on the server, with every sign in the words escaped. */}
+      {shown && body ? (
+        <div className="pv-text pv-html" dangerouslySetInnerHTML={{ __html: shown }} />
+      ) : (
+        <Clamp id={p.id} text={body} />
+      )}
       {rest.length > 0 && <Gallery p={{ ...p, files: rest }} />}
       {tags.length > 0 && <div className="muted small">Tags: {tags.join(', ')}</div>}
     </div>

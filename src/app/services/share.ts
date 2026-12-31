@@ -5,8 +5,9 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { andList } from '../../core/words'
 import { fromChannel, whenSent } from '../from-channel'
+import { preview } from '../platforms/article'
 import { cut } from '../platforms/count'
-import { quotedIn, quoteOn } from '../quotes'
+import { pageOn, quotedIn, quoteOn } from '../quotes'
 import { channelGroups, posts } from '../schema'
 import { auditPost, called, snip } from './audit'
 import * as channels from './channels'
@@ -360,6 +361,7 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
         return {
           words: said(quote?.words ?? words),
           thread: thread.map(said),
+          article: pageOn(c.look) === 'article' ? preview(said(words)) : undefined,
           comment: c.firstComment ? said(firstComment ?? '') : null,
           quoted: quote?.shows
             ? {

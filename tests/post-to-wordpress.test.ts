@@ -283,7 +283,7 @@ describe('your own website', () => {
     const { id } = await c.ok('posts.save', {
       channels: ['wordpress'],
       action: 'draft',
-      text: 'Why rye is slow\n\nRye has **little** gluten.\n\n## You need\n- flour\n- time\n\n![My loaf](https://pics.example/loaf.png)\n\n---\n\n`![code](https://pics.example/a.png)`\n\n#rye #bread',
+      text: 'Why rye is slow\n\nRye has **little** gluten.\n\n## You need\n- flour\n  - fine <b>\n- time\n\n| Rye | Wheat |\n|---|---|\n| slow | fast |\n\nhttps://youtu.be/dQw4w9WgXcQ\n\n[[Order now]](https://a.example/order)\n\n> slow\n> good\n\n1. mix\n2. bake\n\n```\nlet a\n  b\n```\n\n![My loaf](https://pics.example/loaf.png)\n\n---\n\n`![code](https://pics.example/a.png)`\n\n#rye #bread',
       media: [{ id: a }],
     })
     await page.goto(`${s.base}?post=${id}`)
@@ -292,9 +292,24 @@ describe('your own website', () => {
     await see(article, 'Tags: rye, bread')
     await see(article.locator('strong, b').first(), 'little')
     await see(article, '[Picture: My loaf]')
-    await see(article, '⸻')
     await see(article, '![code](https://pics.example/a.png)')
+    const looks = async (on: typeof page) => {
+      await see(on.locator('.pv-article li li'), 'fine <b>')
+      await see(on.locator('.pv-article td').first(), 'slow')
+      await see(on.locator('.pv-article .pv-player'), 'https://youtu.be/dQw4w9WgXcQ')
+      const order = on.locator('.pv-article').getByRole('link', { name: 'Order now' })
+      expect(await order.getAttribute('href')).toBe('https://a.example/order')
+      expect(await on.locator('.pv-article hr').count()).toBe(1)
+    }
+    await looks(page)
     await shot(page, 'wordpress-preview')
+    // Also for someone it is shown to, who is not signed in.
+    const { link } = await c.ok('posts.share', { id, on: true })
+    const guest = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+    await guest.goto(link)
+    await looks(guest)
+    await shot(guest, 'wordpress-shared')
+    await guest.context().close()
     await page.close()
   })
 
