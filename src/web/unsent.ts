@@ -40,6 +40,8 @@ export type Options = {
   poll: Poll | null
   story: boolean
   storyToo: boolean
+  /** Hours after the post. Null: at once. */
+  storyAfter: Repost | null
   carousel: boolean
   /** Usernames as typed: "@anna, ben". */
   collabs: string | null
@@ -180,6 +182,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   poll: o.poll ? pollSent(o.poll) : null,
   story: !!o.story,
   storyToo: !!o.storyToo,
+  storyAfter: (o.storyToo && o.storyAfter) || null,
   carousel: !!o.carousel,
   collabs: withAt(usernames(o.collabs ?? '')) || null,
   tags: withAt(usernames(o.tags ?? '')) || null,

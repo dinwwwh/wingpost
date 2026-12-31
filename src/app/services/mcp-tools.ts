@@ -102,6 +102,9 @@ const postInput = z.strictObject({
   also_story: f.storyToo.describe(
     'True: once the post is out, its first photo or video follows as a story, a post of its own, on the channels with story',
   ),
+  also_story_after_hours: f.storyAfter.describe(
+    'With also_story: the story follows this many hours after the post (8, 24, 72 or 168), to remind people of an offer. null: at once',
+  ),
   linkedin_carousel: f.carousel.describe(
     'True: two or more photos go to LinkedIn as one carousel, without alt text',
   ),
@@ -278,7 +281,7 @@ export function useless(inst: Instance): string[] {
   const had = all.flatMap(has)
   return [
     ...options.filter((k) => !had.includes(k)),
-    ...(had.includes('story') ? [] : ['also_story']),
+    ...(had.includes('story') ? [] : ['also_story', 'also_story_after_hours']),
     ...(had.includes('instagram_music') ? [] : ['find_music']),
     ...(all.some((c) => c.byHand || c.finish) ? [] : ['mark_posted']),
   ]
@@ -378,6 +381,7 @@ const toSave = (
     repeatUntil: a.repeat_until,
     repeatTexts: a.repeat_texts,
     storyToo: a.also_story,
+    storyAfter: a.also_story_after_hours,
     labels: a.labels,
     note: a.note_to_person,
     media: filesIn(a),
@@ -402,6 +406,7 @@ const fromPost = (p: postList.PostDTO): PostArgs => ({
   repeat_until: p.repeatUntil,
   repeat_texts: p.repeatTexts,
   also_story: p.storyToo,
+  also_story_after_hours: p.storyAfter,
   labels: p.labels,
   note_to_person: p.note,
   no_thread_on: p.noThread,

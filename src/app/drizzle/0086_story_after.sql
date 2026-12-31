@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `story_after` integer;

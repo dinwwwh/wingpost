@@ -612,6 +612,7 @@ function Editor({
     story,
     storyText: o.storyText && can('storyText'),
     storyToo: o.storyToo && can('storyToo'),
+    storyAfter: o.storyToo && can('storyToo') ? o.storyAfter : null,
     carousel: o.carousel,
     poll: sent.poll,
     ai: o.ai,

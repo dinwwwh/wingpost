@@ -66,6 +66,15 @@ const GROUPS: [name: string, Option['id'][]][] = [
   ['Only for you', ['labels', 'note']],
 ]
 
+const LATER = (
+  <>
+    <option value="8">8 hours after it is out</option>
+    <option value="24">1 day after it is out</option>
+    <option value="72">3 days after it is out</option>
+    <option value="168">1 week after it is out</option>
+  </>
+)
+
 /** What a post can have besides its words and files: a button each, and once on, a part of its own. */
 export function optionsOf(
   o: Options,
@@ -478,10 +487,25 @@ export function PostOptions({
         )
       case 'storyToo':
         return (
-          <p className="muted small">
-            Once the post is out, its first photo or video follows as a story for 24 hours on{' '}
-            {names(channels.filter((c) => c.story))}. The story is a post of its own in the Queue.
-          </p>
+          <>
+            <select
+              className="input"
+              aria-label="When the story follows"
+              value={o.storyAfter ?? ''}
+              disabled={readOnly}
+              onChange={(e) =>
+                set({ storyAfter: (Number(e.target.value) || null) as Repost | null })
+              }
+            >
+              <option value="">As soon as the post is out</option>
+              {LATER}
+            </select>
+            <p className="muted small">
+              Its first photo or video follows as a story for 24 hours on{' '}
+              {names(channels.filter((c) => c.story))}, a post of its own in the Queue. Later, it
+              reminds people of an offer.
+            </p>
+          </>
         )
       case 'carousel':
         return (
@@ -764,10 +788,7 @@ export function PostOptions({
               disabled={readOnly}
               onChange={(e) => set({ repost: Number(e.target.value) as Repost })}
             >
-              <option value="8">8 hours after it is out</option>
-              <option value="24">1 day after it is out</option>
-              <option value="72">3 days after it is out</option>
-              <option value="168">1 week after it is out</option>
+              {LATER}
             </select>
             <p className="muted small">
               On {names(channels.filter((c) => c.repost))}, by itself, so people who missed it see

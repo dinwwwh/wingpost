@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "169dff81-b13f-46e6-b894-b05b451c8999",
-  "prevId": "db508db6-5535-46b6-b3e3-2457c63c02bb",
+  "id": "d5d3f460-e37a-4ebc-bf24-963f7eb81715",
+  "prevId": "169dff81-b13f-46e6-b894-b05b451c8999",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1189,6 +1189,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "story_after": {
+          "name": "story_after",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "paid": {
           "name": "paid",
