@@ -8,6 +8,7 @@ import { linkedin } from './linkedin'
 import { mastodon } from './mastodon'
 import { pixelfed } from './pixelfed'
 import { reminder } from './reminder'
+import { slack } from './slack'
 import { telegram } from './telegram'
 import { threads } from './threads'
 import type { Platform } from './types'
@@ -34,6 +35,7 @@ export const PLATFORMS: Platform[] = [
   pixelfed,
   telegram,
   discord,
+  slack,
   zalo,
   webhook,
   reminder,

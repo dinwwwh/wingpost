@@ -334,6 +334,10 @@ export function startUpstream() {
     tgLast: 0, // the number of the message sent last
     tgTopics: [] as number[], // the topics of the group
     tgTaken: false, // another app reads what the bot is told
+    // Slack (bot token xoxb-sl-secret): the channels its app is in, what is there, and its files
+    slChannels: [{ id: 'C1', name: 'bakery' }] as { id: string; name: string }[],
+    slMessages: [] as any[],
+    slFiles: {} as Record<string, any>,
     zaloHeard: [] as any[], // what a Zalo bot has still to be told
     zaloGroups: ['g-bakery', 'g-family'], // the groups it is in
     zaloJoins: true,
@@ -2678,6 +2682,86 @@ export function startUpstream() {
           })
           if (m[2] !== 'sendMediaGroup') return ok(msg())
           return ok(parts.map(msg))
+        }
+      }
+
+      // Slack: an error comes with status 200 too
+      if (host === 'files.slack.example') return new Response('OK')
+      if (host === 'slack.com' && p.startsWith('/api/')) {
+        const no = (error: string, more = {}) => json({ ok: false, error, ...more })
+        const ok = (more = {}) => json({ ok: true, ...more })
+        if (req.headers.get('authorization') !== 'Bearer xoxb-sl-secret') return no('invalid_auth')
+        const { channel = body.channel_id, ts = body.timestamp } = body
+        if (channel && !state.slChannels.some((x) => x.id === channel)) return no('not_in_channel')
+        const at = state.slMessages.findIndex((x) => x.channel === channel && x.ts === ts)
+        const post = (more: object) => {
+          const { thread_ts, blocks, text } = body
+          const m = {
+            channel,
+            ts: `17000000${++seq}.000100`,
+            thread_ts,
+            text,
+            blocks: blocks && JSON.parse(blocks),
+            ...more,
+          }
+          if (JSON.stringify(m.blocks ?? '').includes('"text":""')) return
+          state.slMessages.push(m)
+          return m
+        }
+        switch (p.slice(5)) {
+          case 'auth.test':
+            return ok({ team_id: 'T1', user: 'wingpost', url: 'https://bakery.slack.com/' })
+          case 'users.conversations':
+            return ok({ channels: state.slChannels, response_metadata: { next_cursor: '' } })
+          case 'files.getUploadURLExternal': {
+            if (!Number(body.length)) return no('missing_argument')
+            const file_id = `F${++seq}`
+            state.slFiles[file_id] = { name: body.filename, alt: body.alt_txt }
+            return ok({ file_id, upload_url: `https://files.slack.example/up/${file_id}` })
+          }
+          case 'files.completeUploadExternal': {
+            const files = JSON.parse(body.files).map((f: any) => f.id)
+            const m = post({ files })
+            if (!m) return no('invalid_blocks')
+            for (const f of files)
+              state.slFiles[f].shares = { private: { [channel]: [{ ts: m.ts }] } }
+            return ok({ files: files.map((id: string) => ({ id })) })
+          }
+          case 'files.info': {
+            const f = state.slFiles[body.file]
+            // In the channel a moment later.
+            const shares = f.asked ? f.shares : {}
+            f.asked = true
+            return ok({ file: { id: body.file, shares } })
+          }
+          case 'files.delete':
+            if (!state.slFiles[body.file]) return no('file_not_found')
+            delete state.slFiles[body.file]
+            return ok()
+          case 'chat.postMessage': {
+            const m = post({})
+            return m ? ok({ channel, ts: m.ts }) : no('invalid_blocks')
+          }
+          case 'chat.getPermalink':
+            return ok({
+              permalink: `https://bakery.slack.com/archives/${channel}/p${body.message_ts.replace('.', '')}`,
+            })
+          case 'chat.update':
+            if (at < 0) return no('message_not_found')
+            state.slMessages[at] = {
+              ...state.slMessages[at],
+              text: body.text,
+              blocks: JSON.parse(body.blocks),
+            }
+            return ok({ channel, ts })
+          case 'chat.delete':
+            if (at < 0) return no('message_not_found')
+            state.slMessages.splice(at, 1)
+            return ok()
+          case 'pins.add':
+            if (at < 0) return no('message_not_found')
+            state.slMessages[at].pinned = true
+            return ok()
         }
       }
 

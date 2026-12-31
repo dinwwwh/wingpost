@@ -123,6 +123,7 @@ describe('the web app', () => {
       'Pixelfed',
       'Telegram',
       'Discord',
+      'Slack',
       'Zalo',
     ])
     expect(await way('With a developer app of your own')).toContain('LinkedIn')
