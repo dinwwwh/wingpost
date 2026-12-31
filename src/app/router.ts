@@ -30,6 +30,7 @@ import * as calendarLink from './services/calendar-link'
 import * as channels from './services/channels'
 import { from, setLogo } from './services/client-brand'
 import { comment, commentInput } from './services/comment'
+import * as dayNotes from './services/day-notes'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
 import { fromBuffer } from './services/from-buffer'
@@ -554,6 +555,17 @@ const appRouter = {
     days: read
       .input(otherCalendars.daysInput)
       .handler(({ input, context }) => otherCalendars.days(context.inst, input)),
+  },
+
+  /** Notes of one's own on the days of the Calendar. */
+  dayNotes: {
+    list: read.handler(({ context }) => dayNotes.list(context.inst)),
+    add: draft
+      .input(dayNotes.noteInput)
+      .handler(({ input, context }) => dayNotes.add(context.inst, context.actor, input)),
+    remove: draft
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => dayNotes.remove(context.inst, context.actor, input.id)),
   },
 
   /** Saved texts: words to use again in posts and replies. */

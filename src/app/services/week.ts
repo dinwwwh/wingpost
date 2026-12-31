@@ -1,6 +1,6 @@
 import type { Instance } from '../../core/instance'
 import { andList } from '../../core/words'
-import { addDays, fromZoned, WEEKDAYS, zoned } from '../time'
+import { addDays, dateText, fromZoned, WEEKDAYS, zoned } from '../time'
 import { report } from './analytics'
 import { called } from './audit'
 import * as channels from './channels'
@@ -36,8 +36,6 @@ function planned(inst: Instance, had: { id: string; name: string }[]) {
   return `Planned for the next 7 days: ${many(all.length, 'post')}${none}.`
 }
 
-const DATE = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
-
 /** The holidays and other whole days of the next two weeks, while there is time to make a post. */
 function comingUp(inst: Instance) {
   const today = zoned(inst.now(), tz(inst)).date
@@ -49,7 +47,7 @@ function comingUp(inst: Instance) {
   )
   return [...Map.groupBy(begin, (d) => d.title)]
     .slice(0, 3)
-    .map(([title, [{ date }]]) => `${title} on ${DATE.format(new Date(date))}`)
+    .map(([title, [{ date }]]) => `${title} on ${dateText(date)}`)
 }
 
 /**

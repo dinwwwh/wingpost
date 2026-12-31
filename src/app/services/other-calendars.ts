@@ -9,6 +9,7 @@ import { fetchPublic, PrivateAddress } from '../../core/public-fetch'
 import { clean, shown } from '../../core/words'
 import { cut } from '../platforms/count'
 import { addDays, fromZoned, isDate, zoned } from '../time'
+import { list as notes } from './day-notes'
 import { tz } from './settings'
 
 // Other calendars, shown on the days of this one: public holidays, a shop's events, one's own
@@ -109,13 +110,12 @@ export const daysInput = z
   .object({ from: z.string(), to: z.string() })
   .refine(({ from, to }) => isDate(from) && isDate(to), 'Give both days, like 2026-11-30.')
 
-/** What they have from one date to another, both included: for each day, whole days first. */
+/** What they and one's own notes have from one date to another, both included: for each day, whole days first. */
 export function days(inst: Instance, { from, to }: { from: string; to: string }) {
   const zone = tz(inst)
   // Reading a clock takes longest: only near those days.
   const [start, end] = [Date.parse(from) - DAY, Date.parse(to) + 2 * DAY]
-  const found = all(inst)
-    .flatMap((c) => c.events)
+  const found = [...notes(inst), ...all(inst).flatMap((c) => c.events)]
     .filter((e) => !('from' in e) || (e.to > start && e.from < end))
     .flatMap((e) => {
       const at = 'from' in e ? zoned(new Date(e.from), zone) : null

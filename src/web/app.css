@@ -4447,3 +4447,17 @@ input[type='search'],
     text-underline-offset: 4px;
   }
 }
+
+/* Your own notes on the days of the Calendar. */
+.day-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day-notes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
