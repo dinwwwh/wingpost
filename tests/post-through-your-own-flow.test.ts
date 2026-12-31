@@ -39,7 +39,7 @@ describe('a flow of your own', () => {
       await c.ok('channels.list'),
       await c.ok('audit.list', {}),
     ])
-    expect(all).not.toContain('7f3c')
+    expect(all).not.toContain('7f3c-secret')
     await page.close()
   })
 

@@ -797,6 +797,9 @@ describe('sharing what is planned for a group', () => {
   test('if you want, a draft goes on the schedule once the client likes it', async () => {
     const c = await ready()
     const group = await c.ok('groups.save', { name: 'Flowers', channels: ['facebook'] })
+    // Another client's stays as it is.
+    const other = await c.ok('groups.save', { name: 'Books', channels: ['facebook'] })
+    await c.ok('groups.share', { id: other.id, on: true })
     const at = new Date(Math.floor(Date.now() / 1000) * 1000 + 2 * 864e5)
     const draft = (text: string, channels = ['facebook']) =>
       c.ok('posts.save', { channels, text, action: 'draft', scheduledAt: at })
@@ -831,7 +834,10 @@ describe('sharing what is planned for a group', () => {
     const box = page.getByLabel('Schedule a draft once they say it looks good')
     expect(await box.isChecked()).toBe(false)
     await box.click()
-    await until(async () => (await c.ok('state')).groups.some((g: any) => g.likedGoOut))
+    const go = async () =>
+      (await c.ok('state')).groups.filter((g: any) => g.likedGoOut).map((g: any) => g.name)
+    await until(async () => (await go()).length > 0)
+    expect(await go()).toEqual(['Flowers'])
     await shot(page, 'plan-goes-out')
 
     const guest = track(
@@ -862,8 +868,10 @@ describe('sharing what is planned for a group', () => {
     // Another link starts without it.
     await c.ok('groups.share', { id: group.id, on: false })
     await c.ok('groups.share', { id: group.id, on: true })
+    expect(await go()).toEqual([])
+    await c.ok('groups.share', { id: group.id, on: false })
     const { groups } = await c.ok('state')
-    expect(groups.find((g: any) => g.id === group.id).likedGoOut).toBe(false)
+    expect(groups.find((g: any) => g.id === other.id).shared).toBe(true)
     await page.close()
     await guest.context().close()
     expect(errors).toEqual([])

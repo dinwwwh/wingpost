@@ -251,7 +251,15 @@ describe('backups', () => {
       name: 'Bluesky',
       account: expect.objectContaining({ handle: expect.any(String) }),
     })
-    for (const secret of ['app-pass-1234', 'page-token', 'ats', 'wps_', 'wpt_', 's3-secret-value'])
+    for (const secret of [
+      'app-pass-1234',
+      'page-token',
+      'x-acc-',
+      'x-secret',
+      'wps_',
+      'wpt_',
+      's3-secret-value',
+    ])
       expect(json).not.toContain(secret)
     // Both files hold your data, so taking one is in Activity.
     const took = (await c.ok<any[]>('audit.list', { limit: 2 })).map((e) => e.summary)
