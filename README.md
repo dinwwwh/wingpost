@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, PeerTube, Bluesky, Mastodon, Pixelfed, Telegram, Discord, Slack and Zalo**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, PeerTube, Telegram, Discord, Slack and Zalo**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free), and TikTok, Pinterest, Google Business Profile and LinkedIn company pages connect only there: connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 

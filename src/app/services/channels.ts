@@ -559,6 +559,7 @@ const HAS = [
   'people',
   'profile',
   'filesOn',
+  'hide',
   'newPosts',
 ] as const
 

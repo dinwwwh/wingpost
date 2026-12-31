@@ -301,7 +301,7 @@ function Channels() {
       <ChannelsPanel />
       {/* With the accounts above it, not before: they would push it away. One needs no group. */}
       {list.data && (state.channels.length > 1 || state.groups.length > 0) && <Groups />}
-      {list.data && canFull && <HideComments />}
+      {list.data && canFull && state.channels.some((c) => c.hide) && <HideComments />}
     </>
   )
 }
