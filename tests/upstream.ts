@@ -647,6 +647,16 @@ export function startUpstream() {
       // Bluesky
       if (expiredAccess.has(req.headers.get('authorization') ?? ''))
         return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)
+      // What an account's server does not know itself, it asks only where it is told to.
+      if (
+        /^(pds\.|bsky\.social)/.test(host) &&
+        p.startsWith('/xrpc/app.bsky.') &&
+        req.headers.get('atproto-proxy') !== 'did:web:api.bsky.app#bsky_appview'
+      )
+        return json(
+          { error: 'InvalidRequest', message: `No service configured for ${p.slice(6)}` },
+          400,
+        )
       // Where each account is: one on a server of its own, the others on Bluesky's.
       if (host === 'plc.directory')
         return json({

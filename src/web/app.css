@@ -505,9 +505,9 @@ html:has(.cm-backdrop) {
     gap: 0;
   }
   .an-tool .seg-btn {
-    /* All five fit on the smallest phone. */
+    /* All six fit on the smallest phone. */
     flex: 1 0 auto;
-    padding: 0 3px;
+    padding: 0 2px;
     justify-content: center;
   }
   .an-chs {
@@ -3867,6 +3867,17 @@ input[type='search'],
   to {
     transform: translateX(334%);
   }
+}
+.an-dates {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.an-dates .input {
+  /* Beside each other on the smallest phone too. */
+  flex: 1 1 118px;
+  width: 118px;
+  max-width: 160px;
+  padding: 0 8px;
 }
 /* As wide as the longest one, so the arrows stay in place. */
 .an-month {

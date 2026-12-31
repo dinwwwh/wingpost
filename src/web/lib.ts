@@ -17,13 +17,24 @@ import {
   type Repeat,
   REPEATS,
   repeatText,
+  wrongDates,
   zoned,
 } from '../app/time'
 import { BRAND } from '../brand'
 import { errMsg as coreErrMsg } from '../core/errors'
 import { allows, type Scope } from '../core/scopes'
 
-export { addDays, fromZoned, isDate, nextRepeat, type Repeat, REPEATS, repeatText, zoned }
+export {
+  addDays,
+  fromZoned,
+  isDate,
+  nextRepeat,
+  type Repeat,
+  REPEATS,
+  repeatText,
+  wrongDates,
+  zoned,
+}
 
 /** An iPhone or iPad. Safari on an iPad says it is a Mac: a Mac with a touch screen is an iPad. */
 const IOS =

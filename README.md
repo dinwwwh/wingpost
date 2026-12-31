@@ -163,7 +163,7 @@ Press one to read more.
 - Say how to write for each group, and the AI assistants you connect keep to it: one voice per brand. An assistant can also be for one group only: then it cannot see or post on the accounts of another.
 - Share what is planned for a group with one link. It shows every post to come there, without signing in, and they answer under each: it looks good, or what to change. One click then schedules the drafts they liked, or it happens by itself, if you turn that on. A single post can be shared too.
 - The accounts are theirs? Send them one link for all in the group, or one for a single account: they sign in on their own device, and you never see their password.
-- Print or save the Analytics of a group as a PDF, for last month or one before it: a report for them.
+- Print or save the Analytics of a group as a PDF, for a month that is over or any days you pick: a report for them.
 - A new post starts with the channels of your last one, not of everyone. One that would go to the channels of two groups says so, and your phone tells you when the queue of one is empty.
 
 </details>

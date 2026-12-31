@@ -426,21 +426,51 @@ describe('the Analytics screen', () => {
     )
     // How the numbers are read is for you, not for the client.
     expect(await page.getByText('Counted once a day').isVisible()).toBe(false)
+    await page.emulateMedia({ media: 'screen' })
+
+    // Or any days: here the last of one month and the first of the next.
+    await range.getByRole('button', { name: 'Dates' }).click()
+    const iso = (d: Date) => d.toISOString().slice(0, 10)
+    const span = { from: iso(day(1, 0)), to: iso(day(1, 1)) }
+    await page.getByLabel('Last day').fill(span.to)
+    await see(page.getByText('The first day comes after the last.'))
+    await page.getByLabel('First day').fill(span.from)
+    await gone(page.getByText('The first day comes after the last.'))
+    await gone(tops.getByText('Last day'))
+    await see(tops, 'The month before')
+    expect((await tops.locator('.tpost-text').allInnerTexts()).toSorted()).toEqual([
+      'First day',
+      'The month before',
+    ])
+    expect(await page.locator('.bar').count()).toBe(2)
+    expect(await range.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - screen.width)).toBe(0)
+    await shot(page, '09h-any-days')
+    await page.reload()
+    await see(tops, 'The month before')
+    expect(await page.getByLabel('First day').inputValue()).toBe(span.from)
     await page.close()
 
-    const ask = async (month: string) => {
+    const ask = async (period: object) => {
       const { body } = await mcpClient(s2.base, token)('tools/call', {
         name: 'get_analytics',
-        arguments: { month },
+        arguments: period,
       })
       return body.result
     }
-    const told = (await ask(lastDay.toISOString().slice(0, 7))).structuredContent
+    const told = (await ask({ month: iso(lastDay).slice(0, 7) })).structuredContent
     expect(told.kpis.current).toMatchObject({ posts: 2, engagements: 12 })
     expect(told.kpis.previous).toMatchObject({ posts: 1, engagements: 4 })
-    expect((await ask(now.toISOString().slice(0, 7))).content[0].text).toBe(
+    expect((await ask({ month: iso(now).slice(0, 7) })).content[0].text).toBe(
       'Pick a month that is over. For this one, use the last 30 days.',
     )
+    expect((await ask(span)).structuredContent.kpis.current).toMatchObject({ posts: 2 })
+    for (const [period, wrong] of [
+      [{ from: span.from }, 'Give both days, like 2026-11-30.'],
+      [{ from: '2024-01-01', to: '2025-06-01' }, 'Pick a year at most.'],
+      [{ ...span, to: '2999-01-01' }, 'The last day is still to come.'],
+    ] as const)
+      expect((await ask(period)).content[0].text).toBe(wrong)
     await s2.stop()
     void up2.stop()
   })
