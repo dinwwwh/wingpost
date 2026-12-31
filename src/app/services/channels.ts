@@ -689,6 +689,7 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       secret: f.secret,
       optional: !!f.optional,
       once: !!f.once,
+      page: f.page,
       app: isApp(r, f),
       set: !!keys[f.key] || (!!f.once && !f.optional && !!token),
       value: f.secret ? null : (keys[f.key] ?? ''),

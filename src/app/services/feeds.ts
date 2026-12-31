@@ -15,7 +15,7 @@ import { decode, type OnAccount } from '../platforms/types'
 import * as channels from './channels'
 import { drafted } from './drafted'
 import { upload } from './media'
-import { copyFiles, nameFor, notHere, threadsOf } from './outside'
+import { channelsOf, copyFiles, nameFor, notHere, threadsOf } from './outside'
 import { labels } from './post-rules'
 import * as posts from './posts'
 import { notify } from './push'
@@ -327,7 +327,10 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const note = [a.note, files].filter(Boolean).join('\n') || undefined
     // One from before a restore may have gone out since the backup was made: you decide.
     const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
-    const ids = f.channels.filter((id) => channels.exists(inst, id))
+    // Your own website: the post that made this article may have gone to them too.
+    const went = a.link ? channelsOf(inst, a.link) : []
+    const ids = f.channels.filter((id) => channels.exists(inst, id) && !went.includes(id))
+    if (went.length && !ids.length) continue
     const to = ids.map((id) => lookOf(inst, id))
     const said = (words: string) =>
       f.from ? forOthers(words, lookOf(inst, f.from), to, general(inst).people, a.names) : words

@@ -1,5 +1,5 @@
 // Posts made outside Wingpost (by hand, or before it), brought in so Analytics counts them too.
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
@@ -49,6 +49,19 @@ export async function bringIn(inst: Instance, actor: Actor, channel: string) {
       `Added ${added === 1 ? 'a post' : `${added} posts`} made outside Wingpost from ${channels.nameOf(inst, channel)}`,
     )
   return { added }
+}
+
+/** The channels of the post from here that is at this address. */
+export function channelsOf(inst: Instance, link: string) {
+  const here = inst.db
+    .select({ id: postTargets.postId })
+    .from(postTargets)
+    .where(eq(postTargets.remoteUrl, link))
+  const all = inst.db.select({ id: postTargets.channelId }).from(postTargets)
+  return all
+    .where(inArray(postTargets.postId, here))
+    .all()
+    .map((t) => t.id)
 }
 
 /** Those of a channel's posts that did not go out from here, nor were brought in (unless `anew`). */

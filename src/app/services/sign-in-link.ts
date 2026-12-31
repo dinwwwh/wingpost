@@ -141,7 +141,13 @@ export function about(inst: Instance, link: string) {
       ? []
       : c.fields
           .filter((f) => !f.optional)
-          .map(({ key, label, placeholder, secret }) => ({ key, label, placeholder, secret })),
+          .map(({ key, label, placeholder, secret, page }) => ({
+            key,
+            label,
+            placeholder,
+            secret,
+            page,
+          })),
     at: guestOf(inst, c.id)?.link,
     asker: asker(inst),
     by: from(inst),

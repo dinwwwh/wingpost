@@ -50,6 +50,11 @@ describe('your own website', () => {
     await see(about, 'shop.example is not a WordPress site')
     // As copied from the browser's address bar.
     await page.getByLabel('Website').fill('http://blog.example/wp-admin/profile.php')
+    const make = page.getByRole('link', { name: 'Create an app password on blog.example' })
+    expect(await make.getAttribute('href')).toBe(
+      'https://blog.example/wp-admin/authorize-application.php?app_name=Wingpost',
+    )
+    await shot(page, 'wordpress-keys')
     await page.getByLabel('App password').fill('wxyz wxyz wxyz wxyz wxyz wxyz')
     await test.click()
     await see(about, 'blog.example does not take this username and app password.')

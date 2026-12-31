@@ -35,6 +35,7 @@ import {
   useInPlaceOfList,
   useOneAtATime,
 } from '../ui'
+import { KeyPage } from './KeyPage'
 import { PasteBack } from './PasteBack'
 import { SignInLink } from './SignInFor'
 import { ZoneOptions } from './ZoneOptions'
@@ -461,6 +462,7 @@ function Detail({
     <div className="cd-direct">
       <p className="muted small">{c.hint}</p>
       {fields}
+      {canFull && <KeyPage fields={c.fields} typed={vals} />}
       {testRow}
       {notYet && someoneElse}
       <Perms

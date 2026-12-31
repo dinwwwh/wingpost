@@ -282,6 +282,29 @@ describe('a client connects their own account', () => {
     expect(errors).toEqual([])
   })
 
+  test('for WordPress a link leads to the page of their website that makes an app password', async () => {
+    const { id } = await c.ok('channels.add', { platform: 'wordpress' })
+    const { link } = await c.ok('channels.setLink', { id, on: true })
+    const guest = track(await browser.newPage({ viewport: { width: 390, height: 800 } }))
+    await guest.goto(`${s.base}c/${linkOf(link)}`)
+    await see(guest.getByText('Type your website, then open its page for app passwords.'))
+    const make = guest.getByRole('link', { name: 'Create an app password on blog.example' })
+    expect(await make.count()).toBe(0)
+    await guest.getByLabel('Website').fill('blog.example')
+    expect(await make.getAttribute('href')).toBe(
+      'https://blog.example/wp-admin/authorize-application.php?app_name=Wingpost',
+    )
+    await shot(guest, 'sign-in-for-wordpress')
+    await guest.getByLabel('Username or email').fill('ana')
+    await guest.getByLabel('App password').fill('my own password')
+    await guest.getByRole('button', { name: 'Connect' }).click()
+    await see(guest.getByRole('alert'), 'This is not an app password')
+    await guest.getByLabel('App password').fill('abcd EFGH ijkl MNOP qrst UVWX')
+    await guest.getByRole('button', { name: 'Connect' }).click()
+    await see(guest.getByRole('heading', { name: 'Your account is connected' }))
+    await guest.close()
+  })
+
   test('one on another Bluesky server is told who has to enter it, then connects', async () => {
     const { id } = await c.ok('channels.add', { platform: 'bluesky' })
     const link = linkOf((await c.ok('channels.setLink', { id, on: true })).link)

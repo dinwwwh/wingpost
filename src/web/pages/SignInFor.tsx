@@ -5,6 +5,7 @@ import type { From } from '../../app/services/client-brand'
 import { andList } from '../../core/words'
 import { api, type Channel, errMsg, orpc, queryClient, url } from '../lib'
 import { Brand, Icon, Tile, useOneAtATime, Waiting } from '../ui'
+import { KeyPage } from './KeyPage'
 import { LinkToSend } from './Shared'
 import { Unreachable } from './Unlock'
 
@@ -215,6 +216,7 @@ export function SignInFor({ link }: { link: string }) {
             />
           </label>
         ))}
+        <KeyPage fields={a.fields} typed={keys} />
         <button type="submit" className="btn primary lg" disabled={busy} aria-busy={busy}>
           {a.fields.length ? (
             'Connect'

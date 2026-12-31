@@ -15,6 +15,8 @@ export type KeyField = {
   optional?: boolean
   /** Only used to sign in, and never written to the disk: a password where there are no app passwords. */
   once?: boolean
+  /** A page of the address typed here, where the other keys are made. */
+  page?: { path: string; label: string }
   /** Belongs to the app (API key, App ID), which several accounts can share. Else to the account. */
   app?: boolean
 }
