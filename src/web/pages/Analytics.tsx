@@ -304,7 +304,7 @@ export function Analytics({ link }: { link?: string }) {
   const best = r.heat.best
   return (
     <div className={uncounted ? 'an an-few' : 'an'}>
-      <p className="print-only">
+      <p key={words([r.days[0].date, r.days.length, days])} className="print-only">
         {link === undefined && `${ch ? accountName(ch) : (group?.name ?? 'All channels')}, `}
         {shown(r.days[0])} to {shown(r.days.at(-1)!)}, compared with the {before} before
       </p>
@@ -699,7 +699,9 @@ export function Analytics({ link }: { link?: string }) {
           </section>
         )}
       </React.Fragment>
-      {canWrite && !ch && !none && <ShareReport key={group?.id} group={group} />}
+      {canWrite && !ch && (!none || state.sharedReports.includes(group?.id ?? 'all')) && (
+        <ShareReport key={group?.id} group={group} />
+      )}
       {canWrite && brings.length > 0 && <BringIn from={brings} />}
     </div>
   )

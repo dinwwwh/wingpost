@@ -10,12 +10,13 @@ import { Unreachable } from './Unlock'
 /** The page behind a link to the numbers of a group, or of every channel. */
 export function SharedReport({ link }: { link: string }) {
   const q = useQuery(orpc.analytics.shared.queryOptions({ input: { key: link, days: 30 } }))
-  const s = q.data
   React.useEffect(() => {
     document.title = 'How posts did · Wingpost'
   }, [])
   const gone = (q.error as { code?: string } | null)?.code === 'NOT_FOUND'
-  if (q.isError && !gone) return <Unreachable retry={() => q.refetch()} />
+  // Taken back while it was open.
+  const s = gone ? undefined : q.data
+  if (q.isError && !gone && !s) return <Unreachable retry={() => q.refetch()} />
   if (q.isLoading) return <Waiting />
   return (
     <div className="shared">

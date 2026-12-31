@@ -91,13 +91,15 @@ describe('reposting a post later', () => {
       visibility: 'PUBLIC',
       reshareContext: { parent: remoteId },
     })
-    await c.ok('posts.remove', { id: p.id })
-    await until(async () => asked('DELETE').length === 2)
-    expect(asked('DELETE').at(-1)!.path).toEndWith(encodeURIComponent(remoteId))
     // One without a repost goes alone.
     await c.ok('posts.remove', { id: other.id })
     await until(async () => !serverDb(s).query('SELECT 1 FROM posts WHERE id = ?').get(other.id))
-    expect(asked('DELETE')).toHaveLength(3)
+    expect(asked('DELETE').map((r) => r.path)).toEqual([
+      expect.stringContaining(encodeURIComponent(other.targets[0].remoteId)),
+    ])
+    await c.ok('posts.remove', { id: p.id })
+    await until(async () => asked('DELETE').length === 3)
+    expect(asked('DELETE').at(-1)!.path).toEndWith(encodeURIComponent(remoteId))
 
     // No answer: never asked for again, as it may be out twice then.
     const unsure = await send({ channels: ['linkedin'], text: 'Maybe twice', repost: 24 })

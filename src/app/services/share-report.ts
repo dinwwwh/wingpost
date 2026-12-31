@@ -2,6 +2,7 @@ import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import * as analytics from './analytics'
+import { orFile } from './audit'
 import * as channels from './channels'
 import * as groups from './groups'
 import { isSignature, publicPath, signature } from './media'
@@ -9,8 +10,7 @@ import { firstFile } from './post-list'
 import { tz } from './settings'
 
 /** Since when anyone with its link sees the numbers of a group, or of every channel (`ALL`). */
-const KEY = 'sharedReports'
-const all = (inst: Instance) => inst.settings.get<Record<string, number>>(KEY, {})
+const all = (inst: Instance) => inst.settings.get<Record<string, number>>(groups.REPORTS, {})
 const ALL = 'all'
 /** Before that id, in the link. */
 const REPORT = 'report-'
@@ -23,16 +23,13 @@ export const reports = (inst: Instance) => Object.keys(all(inst))
 
 /** A link to the numbers of a group, or of every channel, as Analytics shows them at that time. */
 export function shareReport(inst: Instance, actor: Actor, id: string, on: boolean) {
-  const list = groups.list(inst)
-  const g = list.find((x) => x.id === id)
+  const g = groups.list(inst).find((x) => x.id === id)
   if (!g && id !== ALL) throw new UserError('Group not found', 'NOT_FOUND')
   const { [id]: was, ...others } = all(inst)
   // Off and on again, it is another link.
   const since = on ? (was ?? +inst.now()) : undefined
   if (since !== was) {
-    // Groups that are gone drop out.
-    const kept = Object.entries(others).filter(([x]) => x === ALL || list.some((y) => y.id === x))
-    inst.settings.set(KEY, Object.fromEntries(since ? [...kept, [id, since]] : kept))
+    inst.settings.set(groups.REPORTS, since ? { ...others, [id]: since } : others)
     inst.audit.add(
       actor,
       on ? 'report.share' : 'report.unshare',
@@ -73,9 +70,14 @@ export async function sharedReport(
     noViews: [],
     failed: [],
     top: r.top.map(({ labels: _, ...t }) => {
-      const file = firstFile(inst, t.postId)
+      const file = firstFile(inst, t.postId, t.channels)
       const path = file && publicPath(inst, file.path.slice('media/'.length))
-      return { ...t, file: file && { ...file, name: '', path: path! } }
+      return {
+        ...t,
+        // A post without words is named by its file: that name is for yourself too.
+        text: t.text === orFile(inst, t.postId, '').trim() ? '(no text)' : t.text,
+        file: file && { ...file, name: '', path: path! },
+      }
     }),
     tz: tz(inst),
     name: group?.name ?? null,

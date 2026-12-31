@@ -93,6 +93,17 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   const given = JSON.stringify(await anyone().ok('analytics.shared', { key: keyOf(link) }))
   for (const secret of ['Offers for later', 'someone else', 'secret-name', '"x"'])
     expect(given).not.toContain(secret)
+  // A post without words is not named by its file, and its photo is one that went to them.
+  const { id: other, path } = await uploadPng(c, 'other-secret.png', 'A cake')
+  const wordless = await send('', ['facebook', 'x'], {
+    media: [{ id: photo, skip: ['facebook'] }, { id: other }],
+  })
+  const { top } = await anyone().ok('analytics.shared', { key: keyOf(link) })
+  expect(JSON.stringify(top)).not.toContain('secret')
+  const shown = top.find((x: any) => x.postId === wordless.id)
+  expect(shown.text).toBe('(no text)')
+  expect(shown.file.path).toContain(path.split('/').at(-1))
+  await c.ok('posts.remove', { id: wordless.id })
   // A chat it is sent in says what it is.
   const html = await (await anyone().fetch(new URL(link).pathname.slice(1))).text()
   expect(html).toContain('<meta property="og:title" content="How posts did for Bakery">')
@@ -108,9 +119,14 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   expect(await ask({ group: group.id, numbers: true })).toContain(link)
   expect(await ask({ id: bread.id, numbers: true })).toContain('Give either')
   expect(await box.inputValue()).toBe(link)
+  // It can be stopped on days without posts too.
+  await page.getByRole('button', { name: 'Month', exact: true }).click()
+  await see(page.getByText('No published posts on these channels in this range.'))
   await page.getByRole('button', { name: 'Stop sharing' }).click()
   await gone(box)
-  await guest.reload()
+  // Someone who has it open sees that when they come back to it a minute later.
+  await guest.clock.setFixedTime(Date.now() + 60_000)
+  await guest.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
   await see(guest.getByText('This link does not work any more.'))
   expect(await anyone().err('analytics.shared', { key: keyOf(link) })).toContain('any more')
   const log = (await c.ok<any[]>('audit.list', { action: 'report.*' })).map((x) => x.summary)
@@ -156,7 +172,7 @@ test('a link to the numbers of every channel is no key to a plan, and costs you 
   // With its group gone, the link is too.
   await c.ok('groups.remove', { id: group.id })
   expect(await anyone().err('analytics.shared', { key: shoes })).toContain('any more')
-  expect((await c.ok('state')).sharedReports).toContain('all')
+  expect((await c.ok('state')).sharedReports).toEqual(['all'])
 })
 
 test('they can let their browser translate the page: other days still show their own numbers', async () => {
