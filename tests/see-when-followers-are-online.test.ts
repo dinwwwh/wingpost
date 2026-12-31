@@ -102,11 +102,23 @@ test('when Instagram did not answer, it is asked again the next day', async () =
   expect(await at()).toBeUndefined()
   await look()
   expect(await at()).toBeUndefined()
-  db.run(
-    "UPDATE settings SET value = json_set(value, '$.at', json_extract(value, '$.at') - 86400000) WHERE key = 'online:instagram'",
-  )
+  /** As if days had passed since. */
+  const wait = (days: number) => {
+    for (const k of ['$.at', '$.next'])
+      db.run(
+        `UPDATE settings SET value = json_set(value, '${k}', json_extract(value, '${k}') - ${days * 86400_000}) WHERE key = 'online:instagram'`,
+      )
+  }
+  wait(1)
   await look()
   expect(await at()).toBe('17:30–20:30')
+  // What it said last holds while it does not answer, but not for ever.
+  wait(8)
+  up.fail['graph.instagram.com/v26.0/88/insights'] = { status: 500, body: {}, times: 1 }
+  await look()
+  expect(await at()).toBe('17:30–20:30')
+  wait(23)
+  expect(await at()).toBeUndefined()
 })
 
 test('it goes with the account', async () => {

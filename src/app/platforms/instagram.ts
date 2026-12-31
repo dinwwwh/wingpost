@@ -732,7 +732,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
       // Hours of a day in California, midnight to midnight, which is over at `end_time`.
       return (data?.[0]?.values ?? []).flatMap((day: any) =>
         Object.entries(day.value ?? {}).map(([hour, count]) => ({
-          at: new Date(+new Date(day.end_time) + Number(hour) * 3600_000),
+          at: new Date(+new Date(day.end_time) - (24 - Number(hour)) * 3600_000),
           count: Number(count),
         })),
       )

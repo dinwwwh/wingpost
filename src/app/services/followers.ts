@@ -77,7 +77,7 @@ export async function countDaily(inst: Instance) {
 }
 
 /** Followers online at each hour of the day (UTC), on average. Null: the platform cannot say. */
-type Hours = { at: number; hours: number[] | null }
+type Hours = { at: number; hours: number[] | null; next: number }
 const keptOnline = (inst: Instance, id: string) =>
   inst.settings.get<Hours | null>(`online:${id}`, null)
 
@@ -88,8 +88,8 @@ const WEEK = 7 * DAY
 async function lookOnline(inst: Instance) {
   for (const { id } of channels.summaries(inst)) {
     const p = channels.platformOf(inst, id)
-    const was = keptOnline(inst, id)
-    if (!p.online || (was && was.at > +inst.now() - WEEK)) continue
+    const now = +inst.now()
+    if (!p.online || (keptOnline(inst, id)?.next ?? 0) > now) continue
     if (channels.cannot(inst, id, 'analytics') || resting(inst, id)) continue
     const accountId = channels.find(inst, id)?.accountId
     const ctx = channels.ctxFor(inst, id)
@@ -101,18 +101,20 @@ async function lookOnline(inst: Instance) {
       const all = by.get(h) ?? []
       return all.length ? all.reduce((n, x) => n + x.count, 0) / all.length : 0
     })
-    inst.settings.set(`online:${id}`, {
-      // One that failed is asked again tomorrow.
-      at: +inst.now() - (seen ? 0 : WEEK - DAY),
-      hours: seen?.length ? hours : (was?.hours ?? null),
-    })
+    inst.settings.set(
+      `online:${id}`,
+      seen
+        ? { at: now, hours: seen.length ? hours : null, next: now + WEEK }
+        : { at: now, hours: null, ...keptOnline(inst, id), next: now + DAY },
+    )
   }
 }
 
 /** The three hours in which most followers of a channel are online ("18:00–21:00"), or null. */
 export function mostOnline(inst: Instance, id: string) {
-  const { hours } = keptOnline(inst, id) ?? {}
-  if (!hours) return null
+  const { at, hours } = keptOnline(inst, id) ?? {}
+  // It has not answered for a month.
+  if (!hours || at! < +inst.now() - 30 * DAY) return null
   const three = hours.map((n, h) => n + hours[(h + 1) % 24] + hours[(h + 2) % 24])
   const most = Math.max(...three)
   if (most === Math.min(...three)) return null
