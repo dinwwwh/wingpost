@@ -34,7 +34,7 @@ function Fields({ saved }: { saved: Rules }) {
             Other people no longer see a comment that has one of these, a few minutes after it is
             written (on Facebook, friends of whoever wrote it still do). It still comes to your
             Inbox, where you can answer it or show it again. Works on Facebook, Instagram, Threads,
-            YouTube, Bluesky and X.
+            YouTube, Bluesky and X, and on TikTok through Zernio.
           </p>
         </div>
         <div className="card-b">

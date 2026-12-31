@@ -266,9 +266,10 @@ async function check(
           })
           .returning({ id: inbox.id })
           .get()
+        // New, or with other words than before.
+        if (r && p.hide && !it.hidden && !it.unwanted && whyHide(inst, it.text))
+          inst.jobs.enqueue('inbox.hide', { id: r.id }, { maxAttempts: 4 })
         if (r?.id !== newOne) continue
-        if (p.hide && !it.hidden && !it.unwanted && whyHide(inst, it.text))
-          inst.jobs.enqueue('inbox.hide', { id: newOne }, { maxAttempts: 4 })
         // Nobody is told of one they asked not to see.
         if (!it.unwanted) n++
         // A reply to this one, later in the batch, joins its conversation.
@@ -639,6 +640,22 @@ export async function hideForMe(inst: Instance, id: string) {
     `Hid a reply from ${m.authorName} on ${channels.nameOf(inst, m.channelId)}: ${why}`,
     m.threadKey,
   )
+}
+
+/** No more tries: others still see it, so the person is told. */
+export function hideFailed(inst: Instance, id: string, why: string) {
+  const m = inst.db.select().from(inbox).where(eq(inbox.id, id)).get()
+  if (!m || m.hidden) return
+  const line = channels.line(channels.nameOf(inst, m.channelId), why)
+  const what = `Could not hide a reply from ${m.authorName}. ${line}`
+  inst.audit.add(null, 'inbox.hide.failed', what, m.threadKey)
+  notify(inst, {
+    title: 'A comment is not hidden',
+    body: what,
+    url: inst.url(`inbox?c=${encodeURIComponent(m.threadKey)}`),
+    // One for a channel that hides nothing, not one for each comment.
+    tag: `hide-${m.channelId}`,
+  }).catch(() => {})
 }
 
 /** Deletes a reply of your own, on its platform and here. */
