@@ -59,7 +59,11 @@ export function When({
   const here = when && timeHere(when, tz)
   // The clocks of readers elsewhere.
   const away = [...new Set(channels.flatMap((c) => c.timezone ?? []))].filter((z) => z !== tz)
-  const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual, repeatUntil) : null
+  const [one, ...more] = new Set(channels.map((c) => c.timezone))
+  const again =
+    repeat && usual
+      ? nextRepeat(usual, repeat, (!more.length && one) || tz, usual, repeatUntil, tz)
+      : null
   const echo = channels.filter(
     (c) => (c.look === 'x' || c.look === 'facebook') && !(varied && ov[c.id] === undefined),
   )

@@ -159,7 +159,7 @@ const DAYS = { 'day': 1, 'week': 7, '2 weeks': 14 }
 /**
  * When a post that went out at `at` goes out again: at the same time of day, the first time after
  * `after`. Every month is on the same day: a month without a 31st is left out. When one goes back into
- * the queue is known only once it is out. Null too past its last day, `until`.
+ * the queue is known only once it is out. Null too past its last day, `until`, as it is `here`.
  */
 export function nextRepeat(
   at: Date,
@@ -167,6 +167,7 @@ export function nextRepeat(
   tz: string,
   after: Date,
   until?: string | null,
+  here = tz,
 ): Date | null {
   if (repeat === 'queue') return null
   const { date, time } = zoned(at, tz)
@@ -177,7 +178,7 @@ export function nextRepeat(
         ? new Date(Date.UTC(year, month - 1 + n)).toISOString().slice(0, 8) + date.slice(8)
         : addDays(date, n * DAYS[repeat])
     const next = isDate(day) && fromZoned(day, time, tz)
-    if (next && next > after) return until && day > until ? null : next
+    if (next && next > after) return until && zoned(next, here).date > until ? null : next
   }
   return null
 }

@@ -6,7 +6,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { sameLabel } from '../labels'
-import { posts, postTargets } from '../schema'
+import { channels as channelTable, posts, postTargets } from '../schema'
 import {
   addDays,
   fromZoned,
@@ -25,10 +25,25 @@ import { general, tz } from './settings'
 /** How far ahead a free posting time is looked for. */
 const DAYS_AHEAD = 120
 
+/**
+ * The clock a post repeats by: that of its readers, where all its channels have the same one, so it
+ * stays at 9:00 for them when their clocks change.
+ */
+export function clockOf(inst: Instance, postId: string) {
+  const zones = inst.db
+    .selectDistinct({ zone: channelTable.timezone })
+    .from(postTargets)
+    .innerJoin(channelTable, eq(channelTable.id, postTargets.channelId))
+    .where(eq(postTargets.postId, postId))
+    .all()
+  return (zones.length === 1 && zones[0].zone) || tz(inst)
+}
+
 /** The later times of a post that repeats, from `from` (not before now) until `to`: `most` at most. */
 export function laterTimes(
   inst: Instance,
   p: {
+    id: string
     scheduledAt: Date | null
     repeat: Repeat | null
     repeatFrom: Date | null
@@ -38,12 +53,13 @@ export function laterTimes(
   to: Date,
   most = DAYS_AHEAD,
 ) {
-  const zone = tz(inst)
+  if (!p.repeat) return []
+  const zone = clockOf(inst, p.id)
   const start = new Date(Math.max(+from - 1, +inst.now()))
   const times: Date[] = []
   let at = p.repeatFrom ?? p.scheduledAt
-  while (at && p.repeat && times.length < most) {
-    at = nextRepeat(at, p.repeat, zone, at > start ? at : start, p.repeatUntil)
+  while (at && times.length < most) {
+    at = nextRepeat(at, p.repeat, zone, at > start ? at : start, p.repeatUntil, tz(inst))
     if (!at || at >= to) break
     times.push(at)
   }

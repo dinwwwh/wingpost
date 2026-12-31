@@ -2,9 +2,12 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track } from './browser'
-import { type Client, connectAll, mcpClient, signIn, until } from './harness'
+import { type Client, connectAll, cutOff, mcpClient, signIn, until } from './harness'
 
 openBrowser()
+const NEW_YORK = 'America/New_York'
+const clock = (d: Date, timeZone: string) =>
+  new Date(d).toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' })
 let c: Client
 /** The year of the next 1 March, when New York is not on summer time yet. */
 const year = new Date().getUTCFullYear() + 1
@@ -45,6 +48,9 @@ test('you pick their time zone, and see their clock beside yours', async () => {
   // The evening before, there.
   await see(box, ' 8:00 PM in New York)')
   await shot(page, 'readers-clock')
+  await page.setViewportSize({ width: 360, height: 740 })
+  expect(await cutOff(page, 360)).toEqual([])
+  await shot(page, 'readers-clock-phone')
   await page.close()
   expect((await c.ok('audit.list', { action: 'channel.timezone' }))[0].summary).toBe(
     'Set X posting times to the time in America/New York',
@@ -67,11 +73,9 @@ test('Add to queue goes by their clock, on each channel by its own', async () =>
   await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['07:30'] })
   const at = async (channel: string, text: string) =>
     (await c.ok('posts.save', { channels: [channel], text, action: 'queue' })).scheduledAt as Date
-  const clock = (d: Date, timeZone: string) =>
-    new Date(d).toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' })
   const first = await at('x', 'Good morning, New York')
   const second = await at('x', 'And again')
-  expect([first, second].map((d) => clock(d, 'America/New_York'))).toEqual(['09:15', '09:15'])
+  expect([first, second].map((d) => clock(d, NEW_YORK))).toEqual(['09:15', '09:15'])
   expect(+new Date(second)).toBeGreaterThan(+new Date(first))
   expect(clock(await at('bluesky', 'Chào buổi sáng'), 'Asia/Ho_Chi_Minh')).toBe('07:30')
 
@@ -91,7 +95,7 @@ test('Add to queue goes by their clock, on each channel by its own', async () =>
   expect(await c.ok('posts.atOldTimes', old)).toBe(2)
   expect(await c.ok('posts.leaveOldTimes', old)).toBe(2)
   const moved = (await c.ok<any[]>('posts.list', { channels: ['x'] })).map((p) => p.scheduledAt)
-  expect(moved.map((d) => clock(d, 'America/New_York'))).toEqual(['10:00', '10:00'])
+  expect(moved.map((d) => clock(d, NEW_YORK))).toEqual(['10:00', '10:00'])
 
   // You move, they do not: what goes to them only stays at its moment.
   await c.ok('settings.saveGeneral', { timezone: 'Europe/Paris', keepClock: true })
@@ -104,4 +108,27 @@ test('Add to queue goes by their clock, on each channel by its own', async () =>
   expect(await c.err('channels.setTimezone', { id: 'x', timezone: 'Mars/Base' })).toContain(
     'Unknown time zone',
   )
+})
+
+test('a post that repeats stays at 9:00 for them too, unless it also goes to readers elsewhere', async () => {
+  await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
+  // 9:00 in New York, some weeks before their clocks change.
+  const start = new Date(`${year}-02-20T14:00:00Z`)
+  const times = async (channels: string[], repeatUntil?: string) => {
+    const { id } = await c.ok('posts.save', {
+      channels,
+      text: `Weekly on ${channels.join()} ${repeatUntil}`,
+      scheduledAt: start,
+      action: 'schedule',
+      repeat: 'week',
+      repeatUntil,
+    })
+    const to = new Date(+start + 36 * 86400_000)
+    const all = await c.ok<any[]>('posts.calendar', { from: start, to })
+    return all.filter((p) => p.id === id && p.again).map((p) => clock(p.scheduledAt, NEW_YORK))
+  }
+  expect(await times(['x'])).toEqual(Array(5).fill('09:00'))
+  expect(await times(['x', 'bluesky'])).toContain('10:00')
+  // Its last day is one on your calendar.
+  expect(await times(['x'], `${year}-03-06`)).toHaveLength(2)
 })
