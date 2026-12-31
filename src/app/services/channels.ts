@@ -602,6 +602,7 @@ function summary(
     removeAfter: !!p.remove,
     /** What a poll may hold there, or null: it has none. */
     poll: p.poll ? { ...p.poll, votes: !!p.votes } : null,
+    companies: p.companies ?? null,
     ...(Object.fromEntries(HAS.map((k) => [k, !!p[k]])) as Record<(typeof HAS)[number], boolean>),
     /** Its posts are on the links page, while that is on. */
     bioLink: !!p.bioLink && linksPage(inst).on,

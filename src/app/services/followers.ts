@@ -120,6 +120,8 @@ function audience(inst: Instance, id: string) {
   // Some tell shares of one instead of counts.
   const most = (k: (typeof TRAITS)[number], of = Math.max(1, sum(k))) =>
     all[k]
+      // Those who told nothing may have no name.
+      .filter(([name]) => name)
       .toSorted((a, b) => b[1] - a[1])
       .slice(0, 5)
       .map(([name, count]) => ({ name, percent: Math.round((count / of) * 100) }))

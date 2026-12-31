@@ -1,4 +1,5 @@
 import { FORMATS, withoutMarkdown } from './markdown'
+import { companyIn, isNumber } from './platforms/companies'
 import { LINK_RE } from './platforms/count'
 
 /** Someone you name in posts: written `@name`, and the name they have on each platform. */
@@ -14,6 +15,7 @@ export const NAMED_ON: Record<string, string> = {
   youtube: 'YouTube',
   telegram: 'Telegram',
   tiktok: 'TikTok',
+  linkedin: 'LinkedIn',
 }
 /** Where nobody can press a link in the words of a post. */
 export const NO_LINKS = ['instagram', 'tiktok']
@@ -72,6 +74,13 @@ export function forOthers(
 /** What is the same in every channel until it goes out: your websites, and people you name. */
 export type Own = { sites: string[]; people: Person[] }
 
+/** The companies among them that LinkedIn can tag: by number alone, or by `any` address. */
+export const companiesIn = (people: Person[], by?: 'number' | 'any' | null) =>
+  people.flatMap((p) => {
+    const c = by && companyIn(p.on.linkedin)
+    return c && (by === 'any' || isNumber(c.page)) ? c : []
+  })
+
 /** For a post that is out: whom it named then. Its links are kept as you typed them. */
 export const whenSent = (t: { people: Person[] | null }): Own => ({
   sites: [],
@@ -87,7 +96,9 @@ export function fromChannel(text: string, platform: string, { sites, people }: O
   if (people.length)
     text = changeNames(text, (name) => {
       const who = people.find((p) => sameName(p.name, name))
-      return who && (who.on[platform] ? `@${who.on[platform]}` : who.name)
+      if (!who) return
+      if (platform === 'linkedin') return companyIn(who.on.linkedin)?.name ?? who.name
+      return who.on[platform] ? `@${who.on[platform]}` : who.name
     })
   // Instagram may drop the line break after a space.
   if (platform === 'instagram') text = text.replace(/(?<![\t\p{Zs}])[\t\p{Zs}]+$/gmu, '')

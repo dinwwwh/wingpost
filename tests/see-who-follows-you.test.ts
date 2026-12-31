@@ -79,6 +79,7 @@ test('the largest countries, cities, ages and genders show with their share', as
       ['F', 600],
       ['M', 350],
       ['U', 50],
+      ['', 0],
     ],
   }
   await look()

@@ -3,6 +3,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { byName, shown } from '../../core/words'
 import { isName, NAMED_ON, type Person, sameName } from '../from-channel'
+import { companyIn, companyText } from '../platforms/companies'
 import { general } from './settings'
 
 const MAX = 500
@@ -14,6 +15,15 @@ export function save(inst: Instance, actor: Actor, { name, on }: Person) {
   for (const [look, typed] of Object.entries(on)) {
     const handle = shown(typed).replace(/^@/, '')
     if (!handle || !(look in NAMED_ON)) continue
+    if (look === 'linkedin') {
+      const company = companyIn(handle)
+      if (!company)
+        throw new UserError(
+          'For LinkedIn, enter the name of the company there and the address of its page, such as https://www.linkedin.com/company/1035.',
+        )
+      handles[look] = companyText(company)
+      continue
+    }
     if (/[\s/]/.test(handle)) throw new UserError(`Enter the @name alone, not “${typed.trim()}”.`)
     handles[look] = handle
   }

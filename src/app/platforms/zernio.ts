@@ -1,5 +1,6 @@
 import { BACKGROUNDS } from '../backgrounds'
 import { fromZoned } from '../time'
+import { byCompany, type Company, isNumber } from './companies'
 import { firstLink, linkApart, pinWords, tiktokWords, withMention } from './count'
 import { facebook, FEW_LIKES } from './facebook'
 import { google } from './google'
@@ -880,9 +881,7 @@ function through(
           : shop
             ? // A link alone is said, as a post needs words or a photo.
               shop.words || (mediaItems.length ? undefined : text)
-            : poll && net === 'linkedin'
-              ? poll.rest
-              : text,
+            : tagged(poll && net === 'linkedin' ? poll.rest : text, parts[0].companies),
       ...(mediaItems.length && { mediaItems }),
       platforms: [
         {
@@ -1080,6 +1079,7 @@ function through(
               files: filesOf(x),
             })),
     noCard: net === 'linkedin',
+    companies: net === 'linkedin' ? 'any' : undefined,
     board: net === 'pinterest' ? async (ctx) => (await boards(ctx)).map((x) => x.name) : undefined,
     // Zernio keeps a file no post uses for a day at least.
     early: {
@@ -1308,11 +1308,13 @@ function through(
     // X changes a post only for Premium accounts, and only in its first hour: left out.
     edit:
       native.edit || onGoogle
-        ? async (ctx, { ids: [id], text, button }) => {
+        ? async (ctx, { ids: [id], text, button, companies }) => {
             const l = leg(await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${id}`))
             if (!l || l.removedFromPlatformAt) throw new ApiError('The post is gone.', 404)
             // Its button stays as it is.
-            const content = onGoogle ? linkApart(text, button).words || text : text
+            const content = onGoogle
+              ? linkApart(text, button).words || text
+              : tagged(text, companies)
             await job(ctx, 'edit', `/posts/${id}/edits`, { accountId: l.accountId, content })
           }
         : undefined,
@@ -1589,6 +1591,18 @@ function through(
     }),
   }
 }
+
+/** Zernio looks up the companies a LinkedIn post names by the address of their page. */
+const tagged = (text: string, companies: Company[] = []) =>
+  byCompany(text, companies)
+    .map(({ text: t, company: c }) =>
+      !c
+        ? t
+        : isNumber(c.page)
+          ? `@[${t}](urn:li:organization:${c.page})`
+          : `@[https://www.linkedin.com/company/${c.page}]`,
+    )
+    .join('')
 
 const COUNTED: Record<keyof Found['counts'], string[]> = {
   seen: ['DESKTOP_MAPS', 'DESKTOP_SEARCH', 'MOBILE_MAPS', 'MOBILE_SEARCH'].map(

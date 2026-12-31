@@ -3,7 +3,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 
-import { fromChannel, namedIn, whenSent } from '../../app/from-channel'
+import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
 import { FORMATS, hasMarkdown, hasQuote } from '../../app/markdown'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
@@ -90,7 +90,7 @@ import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
 import { AddOptions, AllOptions, optionsOf, PostOptions } from './PostOptions'
 import { PostState } from './PostState'
-import { NoPage, Preview } from './Preview'
+import { NoPage, Preview, Tagged } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
 import { SharePreview } from './Shared'
@@ -1732,67 +1732,71 @@ function Editor({
             </div>
           </div>
           {pvC ? (
-            <Preview
-              c={pvC}
-              tz={tz}
-              cards={canDraft && !(pvC.noCard && o.noCard)}
-              parts={pvParts}
-              firstComment={
-                pvC.firstComment && o.fc && !(post && lacksComment(post, pvC))
-                  ? shownAs(pvC.look, o.fc)
-                  : null
-              }
-              story={story}
-              storyText={pvC.storyText && o.storyText}
-              carousel={o.carousel}
-              collaborators={pvC.collaborators ? invited : []}
-              tags={pvC.tags ? tagged : []}
-              music={pvC.music ? music : null}
-              topic={pvC.topic ? o.topic : null}
-              background={pvC.background ? o.background : null}
-              textAbove={pvC.textAbove && o.textAbove}
-              button={pvC.button ? o.button : null}
-              event={pvC.event ? o.event : null}
-              warning={pvC.warning ? o.warning?.trim() : undefined}
-              sensitive={pvC.sensitive && !!o.sensitive}
-              poll={
-                sent.poll && pvC.poll
-                  ? {
-                      ...sent.poll,
-                      ...(pvC.poll.question &&
-                        askFor(
-                          pvC.threads,
-                          shownAs(pvC.look, pvWords),
-                          pvGets.thread.map((t) => shownAs(pvC.look, t)),
-                        )),
-                      out: pvOut && {
-                        id: post!.id,
-                        channel: pvC.id,
-                        since: new Date(pvOut.publishedAt ?? post!.publishedAt ?? 0),
-                        votes: pvC.poll.votes,
-                      },
-                    }
-                  : null
-              }
-              quoted={
-                quoted && pvQuote?.shows
-                  ? {
-                      text: quoted.overrides[pvC.id] ?? quoted.text,
-                      image: quoted.media[0] && url(thumbOf(quoted.media[0])),
-                    }
-                  : null
-              }
-              media={pvGets.files}
-              onVideo={
-                readOnly
-                  ? undefined
-                  : (id, now) => {
-                      setVideos((c) => ({ ...c, [id]: { ...c[id], ...now } }))
-                      void refresh()
-                    }
-              }
-              at={post?.publishedAt ?? when ?? new Date()}
-            />
+            <Tagged.Provider
+              value={companiesIn(namedIn([pvWords], state.general.people), pvC.companies)}
+            >
+              <Preview
+                c={pvC}
+                tz={tz}
+                cards={canDraft && !(pvC.noCard && o.noCard)}
+                parts={pvParts}
+                firstComment={
+                  pvC.firstComment && o.fc && !(post && lacksComment(post, pvC))
+                    ? shownAs(pvC.look, o.fc)
+                    : null
+                }
+                story={story}
+                storyText={pvC.storyText && o.storyText}
+                carousel={o.carousel}
+                collaborators={pvC.collaborators ? invited : []}
+                tags={pvC.tags ? tagged : []}
+                music={pvC.music ? music : null}
+                topic={pvC.topic ? o.topic : null}
+                background={pvC.background ? o.background : null}
+                textAbove={pvC.textAbove && o.textAbove}
+                button={pvC.button ? o.button : null}
+                event={pvC.event ? o.event : null}
+                warning={pvC.warning ? o.warning?.trim() : undefined}
+                sensitive={pvC.sensitive && !!o.sensitive}
+                poll={
+                  sent.poll && pvC.poll
+                    ? {
+                        ...sent.poll,
+                        ...(pvC.poll.question &&
+                          askFor(
+                            pvC.threads,
+                            shownAs(pvC.look, pvWords),
+                            pvGets.thread.map((t) => shownAs(pvC.look, t)),
+                          )),
+                        out: pvOut && {
+                          id: post!.id,
+                          channel: pvC.id,
+                          since: new Date(pvOut.publishedAt ?? post!.publishedAt ?? 0),
+                          votes: pvC.poll.votes,
+                        },
+                      }
+                    : null
+                }
+                quoted={
+                  quoted && pvQuote?.shows
+                    ? {
+                        text: quoted.overrides[pvC.id] ?? quoted.text,
+                        image: quoted.media[0] && url(thumbOf(quoted.media[0])),
+                      }
+                    : null
+                }
+                media={pvGets.files}
+                onVideo={
+                  readOnly
+                    ? undefined
+                    : (id, now) => {
+                        setVideos((c) => ({ ...c, [id]: { ...c[id], ...now } }))
+                        void refresh()
+                      }
+                }
+                at={post?.publishedAt ?? when ?? new Date()}
+              />
+            </Tagged.Provider>
           ) : (
             <div className="pv-empty">
               {wasOut ? 'Its channel was removed.' : 'Pick a channel to see a preview.'}
