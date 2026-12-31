@@ -184,10 +184,10 @@ const HEIC = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'm
 // Photos in the same box: Canon raw (CR3) and JPEG 2000.
 const NOT_VIDEO = new Set(['crx ', 'jp2 ', 'jpx '])
 
-/** Nothing is published once the disk is full: a large file has to leave some of it free. */
-export function roomFor(inst: Instance, size: number) {
+/** Nothing is published once the disk is full: a large file, or `any`, has to leave some of it free. */
+export function roomFor(inst: Instance, size: number, any = false) {
   const free = freeOn(inst.dataDir)
-  if (free === null || size <= PIECE || free - size > 500_000_000) return
+  if (free === null || (size <= PIECE && !any) || free - size > 500_000_000) return
   const mb = (n: number) => Math.round(n / 1e6)
   throw new UserError(
     `The server has no room for this file: it is ${mb(size)} MB, and the disk has ${mb(free)} MB left, of which ${BRAND.name} keeps 500 MB free.`,
@@ -410,7 +410,13 @@ export function finish(
   inst: Instance,
   actor: Actor,
   whole: string,
-  ...more: [name: string, alt?: string, stopped?: undefined, of?: string | null, start?: number]
+  ...more: [
+    name: string,
+    alt?: string,
+    stopped?: () => string | undefined,
+    of?: string | null,
+    start?: number,
+  ]
 ) {
   const all = finished.get(inst) ?? new Map()
   finished.set(inst, all)
@@ -435,14 +441,26 @@ export function linkFor(inst: Instance, add: Add) {
   setTimeout(() => all.delete(key), 3600_000).unref()
   return inst.url(`api/upload/${key}`)
 }
-type Pass = { actor: Actor; stopped: () => string | undefined; added: Set<string> }
+/** Lets a page add files. `stopped`: why it no longer may. `has`: it added this one. */
+export type Pass = {
+  actor: Actor
+  stopped: () => string | undefined
+  has: (id: string) => boolean
+  add: (id: string) => void
+}
 const passes = new WeakMap<Instance, Map<string, Pass>>()
 /** A page on which the person adds files themselves, for an hour: many chats cannot pass one on. */
 export function pageFor(inst: Instance, actor: Actor, stopped: Pass['stopped']) {
   const all = passes.get(inst) ?? new Map<string, Pass>()
   passes.set(inst, all)
   const key = newToken()
-  all.set(key, { actor, stopped, added: new Set() })
+  const added = new Set<string>()
+  all.set(key, {
+    actor,
+    stopped,
+    has: (id) => added.has(id),
+    add: (id) => void added.add(id),
+  })
   setTimeout(() => all.delete(key), 3600_000).unref()
   return inst.url(`u/${key}`)
 }

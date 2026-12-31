@@ -3706,6 +3706,12 @@ textarea.own-note {
   flex: none;
   font-size: 12px;
 }
+.med-ask {
+  max-width: 520px;
+}
+.med-ask .qr {
+  margin-top: 12px;
+}
 .share-acts {
   display: flex;
   gap: 8px;

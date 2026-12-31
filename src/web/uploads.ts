@@ -31,8 +31,12 @@ import {
 
 /** On the page behind a link to add files (AddFiles.tsx), that link stands in for a sign-in. */
 const PASS = /\/u\/([\w-]+)$/.exec(location.pathname)?.[1]
+/** Who sends them, as typed on that page. */
+export const sender = { name: '' }
 const toMedia = (path: string, q: Record<string, string>) =>
-  url(`api/media${path}?${new URLSearchParams({ ...q, ...(PASS && { pass: PASS }) })}`)
+  url(
+    `api/media${path}?${new URLSearchParams({ ...q, ...(PASS && { pass: PASS, by: sender.name }) })}`,
+  )
 
 /** A photo, or what a video shows now, as a JPEG at most `most` px long. */
 export function jpegOf(from: CanvasImageSource, w: number, h: number, most = Infinity) {

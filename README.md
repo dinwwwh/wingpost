@@ -107,6 +107,7 @@ Press one to read more.
 - Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 - Your usual hashtags and links are one click away, for AI assistants too. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On Bluesky and Mastodon, people are found as you type.
+- Others have the photos? Send staff or a client a link: they add photos and videos from their phone, without a sign-in, and your phone tells you (in Media, "Get files from others").
 - Drag a picture in from another page, or paste a link to it. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
 - Pressed Publish now too soon? You have five seconds to undo it.
 - A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
@@ -264,7 +265,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 - **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Gotify, Apprise, Discord, Slack, Mattermost or Rocket.Chat in Settings › General. There you also pick what each tells you: only what goes wrong, replies and how your week went too, or also each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
-- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/assets/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For your links page, also `/links`. For links you send to others, also `/p/`, `/c/`, `/api/rpc/posts/shared`, `/api/rpc/posts/remark`, `/api/rpc/analytics/shared`, `/api/rpc/channels/invited`, `/api/rpc/channels/invitedAll`, `/api/rpc/channels/connectInvited` and `/api/rpc/channels/pasteInvited`, and for your calendar app, `/calendar/`.
+- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/assets/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For your links page, also `/links`. For links you send to others, also `/p/`, `/c/`, `/u/`, `/api/media`, `/api/rpc/media/pass`, `/api/rpc/posts/shared`, `/api/rpc/posts/remark`, `/api/rpc/analytics/shared`, `/api/rpc/channels/invited`, `/api/rpc/channels/invitedAll`, `/api/rpc/channels/connectInvited` and `/api/rpc/channels/pasteInvited`, and for your calendar app, `/calendar/`.
 - **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
 
 ### The image

@@ -22,6 +22,7 @@ import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
 import { asked } from './services/ask'
+import * as askForFiles from './services/ask-for-files'
 import { orFile, snip } from './services/audit'
 import * as byHand from './services/by-hand'
 import * as calendarLink from './services/calendar-link'
@@ -873,10 +874,13 @@ const appRouter = {
   media: {
     /** Who asked for files, for the page on which they are added (see upload_media). */
     pass: pub.input(z.object({ pass: z.string().max(200) })).handler(({ input, context }) => {
-      const pass = media.passOf(context.inst, input.pass)
-      if (!pass) throw new UserError(media.PASS_OVER, 'NOT_FOUND')
-      return { by: pass.actor.name }
+      return askForFiles.about(context.inst, input.pass)
     }),
+    /** A link with which others add files, without a sign-in. */
+    link: write.handler(({ context }) => askForFiles.link(context.inst)),
+    setLink: write
+      .input(z.object({ on: z.boolean() }))
+      .handler(({ input, context }) => askForFiles.setLink(context.inst, context.actor, input.on)),
     list: read.handler(({ context }) => {
       const items = media.list(context.inst)
       return {

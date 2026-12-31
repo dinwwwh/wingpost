@@ -11,8 +11,9 @@ import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
 import { type TarSource, tarStream } from '../core/tar'
 import { PLATFORMS, said } from './platforms'
-import { cut } from './platforms/count'
+import { cut, MAX_UPLOAD } from './platforms/count'
 import { inbox, metrics } from './schema'
+import * as askForFiles from './services/ask-for-files'
 import { calendar } from './services/calendar-link'
 import * as channels from './services/channels'
 import { LOGO_PATH, logoFile } from './services/client-brand'
@@ -92,8 +93,10 @@ const routes: HttpRoute[] = [
     if (path !== 'api/media' || req.method !== 'POST') return
     const q = new URL(req.url).searchParams
     // The link of a page to add files stands in for a sign-in (see upload_media).
-    const pass = media.passOf(inst, q.get('pass'))
-    if (q.has('pass') && !pass) return deny(400, media.PASS_OVER)
+    const key = q.get('pass')
+    const pass = askForFiles.passOf(inst, key, q.get('by') ?? '')
+    const no = pass ? pass.stopped() : key !== null && askForFiles.over(key)
+    if (no) return deny(400, no)
     const who = pass?.actor ?? actor
     if (!who || !allows(who.scope, 'draft'))
       return deny(who ? 403 : 401, 'Uploading needs draft access')
@@ -106,17 +109,19 @@ const routes: HttpRoute[] = [
     if (whole && !media.PIECES_ID.test(whole)) return deny(400, 'Bad ?whole=')
     if (from && !/^\d{1,10}$/.test(from)) return deny(400, 'Bad ?from=')
     try {
+      // Behind a link that others have, no file is small enough to fill the disk.
+      if (pass) media.roomFor(inst, Number(req.headers.get('content-length') ?? MAX_UPLOAD), true)
       if (whole && from) {
         if (!Number(from)) media.roomFor(inst, Number(q.get('size') ?? 0))
         await media.addPiece(inst, whole, Number(from), req)
         return Response.json({ ok: true })
       }
       const start = Number(q.get('start')) || 0
-      const about = [name, q.get('alt') ?? '', undefined, q.get('of'), start] as const
+      const about = [name, q.get('alt') ?? '', pass?.stopped, q.get('of'), start] as const
       const made = whole
         ? await media.finish(inst, who, whole, ...about)
         : await media.upload(inst, who, new Response(req.body ?? ''), ...about)
-      pass?.added.add(made.id)
+      pass?.add(made.id)
       return Response.json(made)
     } catch (e) {
       return notUploaded(inst, req, e)
@@ -162,8 +167,8 @@ const routes: HttpRoute[] = [
     if (!id || req.method !== 'POST') return
     const q = new URL(req.url).searchParams
     // The link is for the files added with it, not for others.
-    const pass = media.passOf(inst, q.get('pass'))
-    const who = pass?.added.has(id) ? pass.actor : actor
+    const pass = askForFiles.passOf(inst, q.get('pass'))
+    const who = pass?.has(id) ? pass.actor : actor
     if (!who || !allows(who.scope, 'draft'))
       return deny(who ? 403 : 401, 'Uploading needs draft access')
     // One that does not say its size is not read either.
