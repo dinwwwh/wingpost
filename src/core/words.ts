@@ -31,6 +31,14 @@ export const shown = (s: string) =>
   s.replace(/[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, '').trim()
 /** A name as people see it: one way to write "é", and one space between words. */
 export const clean = (name: string) => oneLine(shown(name.normalize('NFC')))
+/** Letters and digits drawn bold, italic or in script, made for maths: 𝗯𝗼𝗹𝗱, 𝒔𝒄𝒓𝒊𝒑𝒕. */
+const DRAWN = /[\u{1D400}-\u{1D7FF}]/u
+export const hasDrawn = (text: string) => DRAWN.test(text)
+/** The same words in plain letters. A few of such an alphabet stand elsewhere: ℎ, ℬ, ℳ. */
+export const undrawn = (text: string) =>
+  text
+    .replace(/[\u{1D400}-\u{1D7FF}ℂℊ-ℕℙ-ℝℤℨℬℭℯ-ℱℳℴ]/gu, (c) => c.normalize('NFKC'))
+    .normalize('NFC')
 /** Each word of `q` is in `text`, in any order. */
 export function hasWords(text: string, q: string) {
   const t = plain(text)

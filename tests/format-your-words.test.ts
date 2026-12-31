@@ -425,6 +425,29 @@ describe('words with formatting', () => {
     expect(errors).toEqual([])
   })
 
+  test('letters drawn bold, which a screen reader leaves out, become plain in one press', async () => {
+    await ready()
+    const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+    await login(page, 'write', 'Phone')
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    const dialog = page.getByRole('dialog')
+    const words = dialog.locator('#cm-text')
+    const hint = dialog.getByText('Screen readers leave out letters')
+    await words.fill('Bread for 5 € at noon')
+    expect(await hint.count()).toBe(0)
+    const drawn = '𝗙𝗿𝗲𝘀𝗵 𝑇ℎ𝑒 𝗰𝗮̀ 𝗽𝗵𝗲̂ 𝟮𝟰 😀 for **you**'
+    await words.fill(drawn)
+    await see(hint)
+    await shot(page, 'drawn-letters')
+    await dialog.getByRole('button', { name: 'Use plain letters' }).click()
+    expect(await words.inputValue()).toBe('Fresh The cà phê 24 😀 for **you**')
+    await gone(hint)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    expect(await words.inputValue()).toBe(drawn)
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
   test("with a channel's own words, its tab and the count of characters are in view", async () => {
     await ready()
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))

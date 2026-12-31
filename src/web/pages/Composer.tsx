@@ -10,6 +10,7 @@ import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
 import { twoGroups } from '../../app/two-groups'
+import { hasDrawn, undrawn } from '../../core/words'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -1341,6 +1342,35 @@ function Editor({
                   {allWords.some(hasQuote) && ', a quote with its >'}.
                 </p>
               )}
+            {!readOnly && allWords.some(hasDrawn) && (
+              <p className="fhelp" role="status">
+                Screen readers leave out letters drawn like 𝗯𝗼𝗹𝗱 or 𝒊𝒕𝒂𝒍𝒊𝒄, or spell them one by
+                one.{' '}
+                <button
+                  type="button"
+                  className="lnk"
+                  onClick={() => {
+                    const now = { text, thread, overrides: ov, firstComment: o.fc }
+                    putWords({
+                      text: undrawn(text),
+                      thread: thread.map(undrawn),
+                      overrides: Object.fromEntries(
+                        Object.entries(ov).map(([id, words]) => [id, undrawn(words)]),
+                      ),
+                      firstComment: o.fc && undrawn(o.fc),
+                    })
+                    set({ repeatTexts: o.repeatTexts?.map(undrawn) })
+                    undo('The letters are plain', () => {
+                      putWords(now)
+                      set({ repeatTexts: o.repeatTexts })
+                    })
+                    document.getElementById('cm-text')?.focus()
+                  }}
+                >
+                  Use plain letters
+                </button>
+              </p>
+            )}
             {!readOnly && before && !isAsBefore && (
               <p className="muted small">
                 {before.by} changed these words.{' '}
