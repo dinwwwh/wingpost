@@ -638,7 +638,8 @@ describe('new articles from a blog', () => {
   })
 
   test('a feed that stops working says so in Settings, and goes on once it is back', async () => {
-    up.state.feeds['/feed.xml'] = rss({ n: 1 })
+    const same = rss({ n: 1 })
+    up.state.feeds['/feed.xml'] = same
     await follow()
     expect(
       await c.err('feeds.add', { url: FEED, channels: ['x'], become: 'draft', text: '{title}' }),
@@ -646,6 +647,14 @@ describe('new articles from a blog', () => {
     delete up.state.feeds['/feed.xml']
     await look()
     expect((await c.ok('feeds.list'))[0].error).toContain('(404)')
+    // The same as it was: its blog need not send it once more.
+    up.state.feeds['/feed.xml'] = same
+    up.clear()
+    await look()
+    expect(up.find((x) => x.path === '/feed.xml')).toMatchObject([
+      { headers: { 'if-none-match': expect.any(String) } },
+    ])
+    expect((await c.ok('feeds.list'))[0]).toMatchObject({ error: null, newest: 'Article 1' })
     up.state.feeds['/feed.xml'] = '<rss><channel><item>'
     await look()
     expect((await c.ok('feeds.list'))[0].error).toContain('not valid RSS or Atom')

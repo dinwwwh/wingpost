@@ -4,7 +4,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { fetchPublic } from '../../core/public-fetch'
+import { fetchPublic, Unchanged, type Version } from '../../core/public-fetch'
 import { andList, oneLine, shown } from '../../core/words'
 import { forOthers } from '../from-channel'
 import { FORMATS } from '../markdown'
@@ -52,6 +52,8 @@ type Feed = {
   /** When the failures in a row began, until phones heard of them: once, after a day. */
   badSince?: number
   seen: string[]
+  /** The version of its feed read last: the same one is not sent again. */
+  version?: Version
   /** What it had already becomes drafts first. */
   past?: true
 }
@@ -87,13 +89,15 @@ const all = (inst: Instance) =>
     .filter((f) => !f.from || channels.exists(inst, f.from))
 
 export const list = (inst: Instance) =>
-  all(inst).map(({ seen: _s, badSince: _b, account: _a, text = PLAIN, labels = [], ...f }) => ({
-    ...f,
-    labels,
-    title: titleOf(inst, f),
-    text,
-    channels: f.channels.filter((id) => channels.exists(inst, id)),
-  }))
+  all(inst).map(
+    ({ seen: _s, version: _v, badSince: _b, account: _a, text = PLAIN, labels = [], ...f }) => ({
+      ...f,
+      labels,
+      title: titleOf(inst, f),
+      text,
+      channels: f.channels.filter((id) => channels.exists(inst, id)),
+    }),
+  )
 
 const titleOf = (inst: Instance, f: Pick<Feed, 'from' | 'title'>) =>
   f.from ? channels.nameOf(inst, f.from) : f.title
@@ -132,9 +136,11 @@ export const changeInput = feedInput.extend({ id: z.string() })
 export async function add(inst: Instance, actor: Actor, input: z.infer<typeof addInput>) {
   const { from } = input
   const to = targets(inst, input.channels, from)
-  const { url, title, articles } = await source(inst, { url: input.url!, from }).catch((e) => {
-    throw new UserError(errMsg(e))
-  })
+  const { url, title, articles, version } = await source(inst, { url: input.url!, from }).catch(
+    (e) => {
+      throw new UserError(errMsg(e))
+    },
+  )
   const now = all(inst)
   if (now.some((f) => f.url === url && f.from === from))
     throw new UserError(`${title} is in the list already.`, 'CONFLICT')
@@ -150,6 +156,7 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     text: input.text,
     labels: input.labels,
     newest: newestOf(articles),
+    version,
     error: null,
     ...(input.past ? { past: true, seen: [] } : { seen: articles.flatMap(marks) }),
   }
@@ -211,10 +218,10 @@ export async function check(inst: Instance, on: 'blogs' | 'channels', only?: str
   const some = all(inst).filter((f) => !!f.from === (on === 'channels') && (!only || f.id === only))
   for (const feed of some) {
     const { id } = feed
-    const got = await source(inst, feed).catch((e) => errMsg(e))
+    const got = await source(inst, feed).catch((e) => (e instanceof Unchanged ? null : errMsg(e)))
     const moved = !!feed.from && channels.find(inst, feed.from)?.accountId !== feed.account
     const pics =
-      typeof got === 'string' || moved
+      !got || typeof got === 'string' || moved
         ? null
         : await pictures(inst, feed, news(inst, feed, got.articles).now)
     inst.db.transaction(() => {
@@ -232,7 +239,9 @@ export async function check(inst: Instance, on: 'blogs' | 'channels', only?: str
       } else {
         f.error = null
         delete f.badSince
+        if (!got) return inst.settings.set('feeds', now)
         f.newest = newestOf(got.articles)
+        f.version = got.version
         // Another account: what that one has is only remembered.
         if (moved) {
           f.account = channels.row(inst, f.from!).accountId
@@ -368,8 +377,8 @@ const marks = (a: Article) =>
   [a.id || a.link || a.title, `${a.title}\n${a.link}`].map((s) => Bun.hash(s).toString(36))
 
 /** What a blog, or a channel you post on yourself, has now. */
-const source = (inst: Instance, f: Pick<Feed, 'url' | 'from'>) =>
-  f.from ? made(inst, f.from) : read(inst, f.url)
+const source = (inst: Instance, f: Pick<Feed, 'url' | 'from' | 'version' | 'past'>) =>
+  f.from ? made(inst, f.from) : read(inst, f.url, f.past ? undefined : f.version)
 
 /** The posts on a channel that did not go out from here. */
 async function made(inst: Instance, from: string) {
@@ -404,17 +413,18 @@ async function made(inst: Instance, from: string) {
       note: untold && `${untold} is not in this copy. See ${x.url}`,
     }
   })
-  return { url: '', title, articles }
+  return { url: '', title, articles, version: undefined }
 }
 
 /** Reads a feed, or the feed that a web page names. */
-async function read(inst: Instance, address: string) {
+async function read(inst: Instance, address: string, since?: Version) {
   let url = address
   // Medium's pages turn a server away, but not its feeds: so one refused is looked at further too.
   let refused: Error | undefined
-  let text = await get(inst, url).catch((e: Error) => {
+  let { text, version } = await get(inst, url, since).catch((e: Error) => {
+    if (e instanceof Unchanged) throw e
     refused = e
-    return ''
+    return none
   })
   if (!isFeed(text)) {
     const link = text
@@ -433,28 +443,30 @@ async function read(inst: Instance, address: string) {
           : `${path}/feed`
     const at = named ? decode(named) : guess
     if (URL.canParse(at, url)) url = new URL(at, url).href
-    text = await get(inst, url).catch((e) => {
+    ;({ text, version } = await get(inst, url).catch((e) => {
       if (named) throw e
-      return ''
-    })
+      return none
+    }))
     if (!isFeed(text))
       throw refused ?? new Error('No feed found there. Enter the address of its RSS or Atom feed.')
   }
   try {
-    return { url, ...parse(text, url) }
+    return { url, version, ...parse(text, url) }
   } catch {
     throw new Error('Its feed cannot be read: it is not valid RSS or Atom.')
   }
 }
 
 const MAX_BYTES = 5_000_000
-async function get(inst: Instance, url: string) {
-  const file = await fetchPublic(inst, url, MAX_BYTES, true, undefined, 30_000)
+const none: { text: string; version?: Version } = { text: '' }
+async function get(inst: Instance, url: string, since?: Version) {
+  const file = await fetchPublic(inst, url, MAX_BYTES, true, { withinMs: 30_000, since })
   const text = await pageText(file)
-  if (file.size < MAX_BYTES) return text
+  const { version } = file
+  if (file.size < MAX_BYTES) return { text, version }
   // Thousands of podcast episodes: the newest come first, so it is read up to the last whole one.
   const [whole, last] = /^[^]*<\/(item|entry)>/.exec(text) ?? [text]
-  return whole + (last === 'entry' ? '</feed>' : '</channel></rss>')
+  return { text: whole + (last === 'entry' ? '</feed>' : '</channel></rss>'), version }
 }
 
 const isFeed = (text: string) => /<(?:rss|feed|rdf:RDF)[\s>]/.test(text.slice(0, 5000))

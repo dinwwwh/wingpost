@@ -180,7 +180,7 @@ Press one to read more.
 <details>
 <summary><b>AI assistants</b>: ready-made asks, your posts in the chat, your way of writing</summary>
 
-- Ready-made asks get you started, such as “Plan my week”, or “Connect an account”, which takes you through every step on Instagram or X.
+- Ready-made asks get you started, such as “Plan my week” or “Plan a launch”, or “Connect an account”, which takes you through every step on Instagram or X.
 - Say once how to write for you, and each of them keeps to it. When one rewrites your draft, your own words are a click away.
 - Claude and ChatGPT can show your posts right in the chat, as they will look on each channel.
 - A photo you attach in ChatGPT goes to your library. Claude gives you a page to add yours, with no sign-in.

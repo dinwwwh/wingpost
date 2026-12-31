@@ -29,6 +29,14 @@ export const PROMPTS: Prompt[] = [
     arg: { name: 'news', desc: 'What is new this week', before: 'New this week' },
   },
   {
+    id: 'plan_launch',
+    title: 'Plan a launch',
+    desc: 'Posts before, on and after the day of a release, an opening or an event',
+    scope: 'draft',
+    text: `Plan the posts for something I launch, with ${BRAND.name}. If I have not said what it is and on which day, ask me first. Look at my channels (list_channels) and what is planned already (list_posts, with from and to). Then suggest a plan: a hint or two, the announcement about two weeks before, the day itself, and the two or three weeks after it, when many go quiet (how it was made, what people say). Do not make up facts or quotes: ask me. ${TELL} Once I agree, save each as a draft for its day (create_draft), all with the same label, so that I can move them together if the day changes, and show me all of them (show_posts).`,
+    arg: { name: 'what', desc: 'What it is, and the day', before: 'What I launch' },
+  },
+  {
     id: 'turn_into_posts',
     title: 'Turn this into a post',
     desc: 'A draft for all your channels, from a link or a text',

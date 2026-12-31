@@ -46,6 +46,8 @@ export function headerText(s: string) {
 }
 
 export class PrivateAddress extends Error {}
+/** What is there has not changed since it was read last (`since`). */
+export class Unchanged extends Error {}
 
 /**
  * One request to a URL someone gave us, refusing anything that is not a public http(s)
@@ -104,6 +106,16 @@ export async function openPublic(inst: Instance, url: string, maxBytes: number, 
   return (await openFinal(inst, url, maxBytes, cut)).res
 }
 
+type Opts = {
+  withinMs?: number
+  /** An origin that may be on the person's own network. */
+  home?: string
+  /** The version read last: throws `Unchanged` when it is still that one. */
+  since?: Version
+}
+/** What a server tells a file's versions apart by. */
+export type Version = { etag?: string; modified?: string }
+
 /** openPublic, with the URL it ended at after redirects. Past `withinMs`, a cut read ends there
  * and any other fails: a page that keeps sending a byte at a time never holds a post. */
 async function openFinal(
@@ -111,19 +123,23 @@ async function openFinal(
   url: string,
   maxBytes: number,
   cut: boolean,
-  withinMs = Infinity,
-  home?: string,
+  { withinMs = Infinity, home, since }: Opts = {},
 ) {
   const end = performance.now() + withinMs
+  const headers = {
+    ...(since?.etag && { 'if-none-match': since.etag }),
+    ...(since?.modified && { 'if-modified-since': since.modified }),
+  }
   let u = new URL(url)
   for (let hop = 0; ; hop++) {
-    const r = await fetchPublicOnce(inst, u, {}, home)
+    const r = await fetchPublicOnce(inst, u, { headers }, home)
     const to = r.headers.get('location')
     if (r.status >= 300 && r.status < 400 && to) {
       if (hop >= 4) throw new Error('Too many redirects.')
       u = new URL(headerText(to), u)
       continue
     }
+    if (since && r.status === 304) throw new Unchanged()
     if (!r.ok)
       throw Object.assign(new Error(`${u.host} answered with an error (${r.status}).`), {
         noPage: r.status === 404 || r.status === 410,
@@ -149,7 +165,7 @@ async function openFinal(
 }
 
 /** A downloaded file, and the URL it came from after redirects. */
-export type PublicFile = Blob & { url: string }
+export type PublicFile = Blob & { url: string; version: Version }
 
 /** Downloads a small public file (a link preview page, an image for a card) into memory. */
 export async function fetchPublic(
@@ -157,13 +173,19 @@ export async function fetchPublic(
   url: string,
   maxBytes: number,
   cut = false,
-  home?: string,
-  withinMs = cut ? 10_000 : 30_000,
+  opts: Opts = {},
 ): Promise<PublicFile> {
-  const { res, url: at } = await openFinal(inst, url, maxBytes, cut, withinMs, home)
+  const { res, url: at } = await openFinal(inst, url, maxBytes, cut, {
+    withinMs: cut ? 10_000 : 30_000,
+    ...opts,
+  })
   // Set by hand: a Blob read from a stream has no type in Bun.
   const blob = new Blob([await res.arrayBuffer()], { type: res.headers.get('content-type') ?? '' })
-  return Object.assign(blob, { url: at })
+  const said = (h: string) => res.headers.get(h) ?? undefined
+  return Object.assign(blob, {
+    url: at,
+    version: { etag: said('etag'), modified: said('last-modified') },
+  })
 }
 
 /** Whether a site says it has no such page. Any other answer, or none within 10 seconds, is a no. */

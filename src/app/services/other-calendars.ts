@@ -133,7 +133,9 @@ export function days(inst: Instance, { from, to }: { from: string; to: string })
 }
 
 async function load(inst: Instance, url: string, home?: true) {
-  const file = await fetchPublic(inst, url, MAX_BYTES, false, home && new URL(url).origin)
+  const file = await fetchPublic(inst, url, MAX_BYTES, false, {
+    home: home ? new URL(url).origin : undefined,
+  })
   const text = await file.text()
   const ICAL = (await import('ical.js')).default
   let calendars: ICAL.Component[]
