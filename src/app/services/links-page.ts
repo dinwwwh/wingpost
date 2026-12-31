@@ -43,8 +43,8 @@ export function saveLinks(inst: Instance, actor: Actor, page: LinksPage) {
   return { ok: true }
 }
 
-/** The posts on the page, the newest first: out for everyone, where a link in the text leads nowhere. */
-function onPage(inst: Instance) {
+/** The posts on the page, the newest first: out for everyone, where a link in the text leads nowhere. `id`: only this one. */
+function onPage(inst: Instance, id?: string) {
   const there = channels.all(inst).filter((c) => platform(c.platform).bioLink)
   const ids = there.map((c) => c.id)
   const out = inst.db
@@ -62,7 +62,14 @@ function onPage(inst: Instance) {
   const rows = inst.db
     .select()
     .from(posts)
-    .where(and(inArray(posts.id, out), eq(posts.story, false), isNull(posts.visibility)))
+    .where(
+      and(
+        id ? eq(posts.id, id) : undefined,
+        inArray(posts.id, out),
+        eq(posts.story, false),
+        isNull(posts.visibility),
+      ),
+    )
     .orderBy(desc(posts.publishedAt))
     .limit(200)
     .all()
@@ -92,9 +99,7 @@ export async function linksRoute(inst: Instance, path: string) {
   if (!page.on) return off()
   const id = path.slice(LINKS_PATH.length + 1)
   if (!id) return html(inst, page)
-  const key = onPage(inst)
-    .find((x) => x.post.id === id)
-    ?.file?.path.slice('media/'.length)
+  const key = onPage(inst, id)[0]?.file?.path.slice('media/'.length)
   const small = key && (await pictureOf(inst, key))
   if (!small) return off()
   return new Response(small, {
