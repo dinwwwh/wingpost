@@ -851,11 +851,13 @@ describe('sharing what is planned for a group', () => {
     await like(shared)
     await like(long)
     await like(lilies, 'But only from Monday')
+    // Nor does another who likes it make up for that.
+    await like(lilies)
     for (const p of [shared, long, lilies]) expect((await now(p)).status).toBe('draft')
     const [log] = await c.ok<any[]>('audit.list', { action: 'post.schedule' })
     expect(log.summary).toContain('“Roses are in” on Facebook for ')
     expect(log.summary).toEndWith('Someone with the link likes it')
-    await until(async () => told().at(-1) === '3 look good, 1 could not be scheduled')
+    await until(async () => told().at(-1) === '3 look good, 3 still drafts')
 
     // Another link starts without it.
     await c.ok('groups.share', { id: group.id, on: false })

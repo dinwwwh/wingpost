@@ -133,9 +133,8 @@ export function remark(
   inst.db.update(posts).set({ remarks }).where(eq(posts.id, p.id)).run()
   const words = [ok && 'Looks good', text && `“${snip(text)}”`].filter(Boolean).join(': ')
   auditPost(inst, null, 'post.remark', p, words)
-  // With words, it may be fine but for something. Nor for another client's channels.
-  const go = likedGoOut && ok && !text && p.status === 'draft'
-  const goes = go && p.channels.every((c) => on.includes(c)) ? schedule(inst, p) : undefined
+  // With words, it may be fine but for something.
+  const goes = likedGoOut && ok && !text && p.status === 'draft' ? schedule(inst, p, on) : undefined
   const answer = { p, ok, text, goes }
   if (name === undefined) tell(inst, [answer])
   else gather(inst, key, name, answer)
@@ -143,7 +142,10 @@ export function remark(
 }
 
 /** Liked, so it goes out at its time. Null, or why not: it then stays a draft. */
-function schedule(inst: Instance, p: postList.PostDTO): string | null {
+function schedule(inst: Instance, p: postList.PostDTO, on: string[]): string | null {
+  if (!p.channels.every((c) => on.includes(c)))
+    return 'it also goes to a channel outside the group.'
+  if (p.remarks.some((r) => r.now && r.text)) return 'someone asked to change something in it.'
   try {
     const now = store(inst, { ...asSaved(p), action: 'schedule' }, '')
     auditPost(inst, null, 'post.schedule', now, 'Someone with the link likes it')
@@ -194,7 +196,7 @@ function tell(inst: Instance, all: Answer[], plan?: string) {
           body: [
             good && `${good} ${good === 1 ? 'looks' : 'look'} good`,
             due && `${due} scheduled`,
-            stuck && `${stuck} could not be scheduled`,
+            stuck && `${stuck} still ${stuck === 1 ? 'a draft' : 'drafts'}`,
             good < all.length && `${all.length - good} to change`,
           ]
             .filter(Boolean)
