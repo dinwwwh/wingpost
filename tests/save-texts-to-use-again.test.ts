@@ -168,9 +168,11 @@ describe('saved texts', () => {
 
   test('the same text is kept once, and a full list says so', async () => {
     const api = await signIn(s, 'full', 'API')
-    for (const text of ['#twice', '  #twice ']) await api.ok('texts.save', { text })
+    // A Mac can send the accents of a file or a page apart from their letters.
+    for (const text of ['#cà-phê', '  #cà-phê ', '#cà-phê'.normalize('NFD')])
+      await api.ok('texts.save', { text })
     const all = await api.ok<string[]>('texts.list')
-    expect(all.filter((t) => t === '#twice')).toHaveLength(1)
+    expect(all.filter((t) => t.normalize() === '#cà-phê')).toHaveLength(1)
     for (let i = all.length; i < 100; i++) await api.ok('texts.save', { text: `#tag${i}` })
     const r = await api.call('texts.save', { text: 'One too many' })
     expect(JSON.stringify(r.data ?? r)).toContain('You have 100 saved texts. Delete one')

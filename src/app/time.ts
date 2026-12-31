@@ -134,12 +134,12 @@ export const slotText = (slot: string) =>
   (daysText(slot) && ` (${daysText(slot)})`) +
   (slotLabel(slot) && ` for ${slotLabel(slot)}`)
 
-/** A real calendar date like 2026-11-26 (not 2026-02-30). */
 const DATE = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 /** "Jan 5", or "Jan 5 to Jan 7". */
 export const dateText = (first: string, last = first) =>
   [...new Set([first, last])].map((d) => DATE.format(new Date(d))).join(' to ')
 
+/** A real calendar date like 2026-11-26 (not 2026-02-30). */
 export const isDate = (s: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) &&
   new Date(Date.parse(`${s}T00:00:00Z`) || 0).toISOString().startsWith(s)

@@ -4,6 +4,7 @@ import { BRAND } from '../brand'
 import { sessionActor, sessionCookie } from './auth/provider'
 import { authed, ORPCError, pub } from './rpc'
 import { allows, SCOPE_LABEL, SCOPES } from './scopes'
+import { clean } from './words'
 
 /** "1 MCP token", "2 MCP tokens". */
 const tokens = (n: number) => `${n} MCP token${n === 1 ? '' : 's'}`
@@ -134,7 +135,12 @@ export const coreRouter = {
     list: authed('read').handler(({ context }) => context.inst.auth.listApiTokens()),
     // A session can only make or revoke tokens with no more access than its own.
     create: authed('draft')
-      .input(z.object({ name: z.string().trim().min(1).max(80), scope: scopeSchema }))
+      .input(
+        z.object({
+          name: z.string().transform(clean).pipe(z.string().min(1).max(80)),
+          scope: scopeSchema,
+        }),
+      )
       .handler(({ input, context }) => {
         if (!allows(context.actor.scope, input.scope))
           throw new ORPCError('FORBIDDEN', {
