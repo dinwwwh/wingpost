@@ -56,29 +56,49 @@ describe('a Zalo group', () => {
     const media = [bread, oven].map(({ id }) => ({ id }))
     await waitForPost(c, await post('Look', { media }), 'published')
     expect(sent().slice(1)).toMatchObject([
-      { how: 'sendPhoto', caption: 'Look', photo: expect.anything() },
-      { how: 'sendFile', file: expect.anything() },
+      { how: 'sendPhoto', chat_id: 'g-bakery', caption: 'Look', photo: expect.anything() },
+      { how: 'sendFile', chat_id: 'g-bakery', file: expect.anything() },
     ])
     expect(sent().at(-1)).not.toHaveProperty('caption')
   })
 
-  test('one that stopped half way goes on where it was', async () => {
+  test('one that stopped half way goes on where it was, also with another photo for the refused one', async () => {
     const before = sent().length
-    const [one, two] = [await uploadPng(c, 'one.png'), await uploadPng(c, 'two.png')]
+    const [one, two, three] = await Promise.all(
+      ['one.png', 'two.png', 'three.png'].map((name) => uploadPng(c, name)),
+    )
     up.fail['bot-api.zaloplatforms.com/bot77:zalo-secret/sendPhoto'] = {
       status: 200,
       body: { ok: false, error_code: 424, description: 'Invalid photo' },
       after: 1,
-      times: 1,
+      times: 2,
     }
     const id = await post('Two', { media: [{ id: one.id }, { id: two.id }] })
     const p = await waitForPost(c, id, 'failed')
     expect(p.targets[0].error).toContain('Zalo post failed (424): Invalid photo')
     await c.ok('posts.retry', { id })
+    await waitForPost(c, id, 'failed')
+    // What is out stays: the first photo, and the text with it.
+    const change = (text: string, ...files: { id: string }[]) =>
+      c.call('posts.save', {
+        id,
+        channels: ['zalo'],
+        text,
+        media: files.map((f) => ({ id: f.id })),
+        action: 'now',
+      })
+    expect((await change('Three', one, three)).error.message).toContain('words of this post are')
+    expect((await change('Two', three)).error.message).toContain('The first photo or video is')
+    await change('Two', one, three)
     await waitForPost(c, id, 'published')
-    // The first photo is not sent again.
-    expect(sent().length - before).toBe(3)
-    expect(sent().at(-1)).not.toHaveProperty('caption')
+    const out = sent().slice(before)
+    expect(out.map((x) => /\w+\.png/.exec(x.photo)?.[0])).toEqual([
+      'one.png',
+      'two.png',
+      'two.png',
+      'three.png',
+    ])
+    expect(out.map((x) => x.caption)).toEqual(['Two', undefined, undefined, undefined])
   })
 
   test('what Zalo refuses is said in plain words', async () => {
@@ -99,6 +119,11 @@ describe('a Zalo group', () => {
     up.state.zaloGroups = ['g-new', 'g-family']
     const test = () => c.ok('channels.test', { id: 'zalo' })
     expect((await test()).error).toContain('The bot can’t write in this Zalo group')
+    // Heard there, but the bot may not write: posts do not go to it.
+    up.state.zaloHeard = [wrote('g-elsewhere', 'GROUP')]
+    expect((await test()).error).toContain('The bot can’t write in this Zalo group')
+    await waitForPost(c, await post('Where'), 'failed')
+    expect(sent().at(-1)).toMatchObject({ chat_id: 'g-bakery', text: 'Where' })
     up.state.zaloHeard = [wrote('g-new', 'GROUP')]
     expect(await test()).toMatchObject({ ok: true, account: { name: 'Bakery friends' } })
     await waitForPost(c, await post('Moved'), 'published')

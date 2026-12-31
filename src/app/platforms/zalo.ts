@@ -82,13 +82,19 @@ async function listen(ctx: PlatformCtx) {
 }
 
 /** That the bot may write in the group: Zalo tells no more about one. */
-async function check(ctx: PlatformCtx): Promise<Account> {
-  const { chat, found } = tokenOf(ctx)!
+async function check(ctx: PlatformCtx, { chat, found }: Token): Promise<Account> {
   await bot(ctx, 'sendChatAction', { chat_id: chat, action: 'typing' })
   return {
     id: chat!,
     name: (ctx.keys.name ?? '').trim() || found.find((x) => x.id === chat)?.name || 'Zalo group',
   }
+}
+
+/** Posts go to this group from now on, once it is known that they can. */
+async function pick(ctx: PlatformCtx, token: Token) {
+  const account = await check(ctx, token)
+  ctx.saveToken(token)
+  return account
 }
 
 export const zalo: Platform = {
@@ -133,8 +139,9 @@ export const zalo: Platform = {
   ],
   oauth: false,
   threads: false,
+  fileByFile: true,
   firstComment: false,
-  // Each file is a message of its own. A video goes as a file, which plays in the chat.
+  // A video goes as a file, which plays in the chat.
   media: {
     maxImages: 10,
     mixed: true,
@@ -153,7 +160,7 @@ export const zalo: Platform = {
     let out: AuthExpiredError | undefined
     if (chat)
       try {
-        return await check(ctx)
+        return await check(ctx, { chat, found })
       } catch (e) {
         if (!(e instanceof AuthExpiredError) || e.message !== OUT) throw e
         out = e
@@ -171,8 +178,7 @@ export const zalo: Platform = {
         )
       )
     const before = found.filter((x) => x.id !== chat && !groups.some((g) => g.id === x.id))
-    ctx.saveToken({ chat: groups[0].id, found: [...groups, ...before] } satisfies Token)
-    return check(ctx)
+    return pick(ctx, { chat: groups[0].id, found: [...groups, ...before] })
   },
 
   choices(ctx) {
@@ -181,8 +187,7 @@ export const zalo: Platform = {
   },
 
   async choose(ctx, id) {
-    ctx.saveToken({ chat: id, found: tokenOf(ctx)?.found ?? [] } satisfies Token)
-    return check(ctx)
+    return pick(ctx, { chat: id, found: tokenOf(ctx)?.found ?? [] })
   },
 
   async publish(ctx, [{ text, media }], progress) {
