@@ -87,7 +87,11 @@ async function drawn(f: File) {
  * a JPEG, a drawing (SVG) as a PNG, a WebP that moves, a recording (MKV, TS) or a sound as an MP4.
  * A photo that cannot be read goes as it is, and the server says what to do.
  */
-async function readable(f: File, signal: AbortSignal, done: (part: number) => void): Promise<File> {
+export async function readable(
+  f: File,
+  signal: AbortSignal,
+  done: (part: number) => void,
+): Promise<File> {
   const named = (made: Blob, type: string) => new File([made], f.name.replace(/\.\w+$/, '') + type)
   if (isRecording(f)) return named(await recordingAsMp4(f, signal), '.mp4')
   if (isSound(f)) return named(await soundAsVideo(f, signal, done), '.mp4')

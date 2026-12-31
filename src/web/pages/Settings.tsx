@@ -10,6 +10,7 @@ import { Activity } from './Activity'
 import { Backup } from './Backup'
 import { CalendarLink } from './CalendarLink'
 import { ChannelsPanel } from './Channels'
+import { ClientBrand } from './ClientBrand'
 import { Feeds } from './Feeds'
 import { Groups } from './Groups'
 import { Mcp } from './Mcp'
@@ -201,6 +202,7 @@ function General() {
           </form>
         )}
       </section>
+      <ClientBrand />
       <Notifications />
       {canFull && <ProblemHook />}
       {canDraft && <AnyPage />}

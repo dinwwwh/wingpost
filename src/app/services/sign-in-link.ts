@@ -4,6 +4,7 @@ import type { Instance } from '../../core/instance'
 import { andList } from '../../core/words'
 import { platform } from '../platforms'
 import * as channels from './channels'
+import { from } from './client-brand'
 import * as groups from './groups'
 import { isSignature, signature } from './media'
 import { notify } from './push'
@@ -121,7 +122,7 @@ export function aboutAll(inst: Instance, link: string) {
       link: own,
     }
   })
-  return { asker: asker(inst), accounts }
+  return { asker: asker(inst), by: from(inst), accounts }
 }
 export const isAll = (link: string) => link.startsWith(GROUP)
 
@@ -143,6 +144,7 @@ export function about(inst: Instance, link: string) {
           .map(({ key, label, placeholder, secret }) => ({ key, label, placeholder, secret })),
     at: guestOf(inst, c.id)?.link,
     asker: asker(inst),
+    by: from(inst),
   }
 }
 

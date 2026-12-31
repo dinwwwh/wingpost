@@ -65,7 +65,7 @@ import {
 } from '../ui'
 import { Thumb } from './Media'
 import { Photos } from './Photos'
-import { SharePlan } from './Shared'
+import { PlansOut, SharePlan } from './Shared'
 import { Sheet } from './Sheet'
 
 type OpenTime = { time: string; label?: string; channels: string[] }
@@ -635,6 +635,9 @@ export function Queue() {
       )}
       {canWrite && group && (filter === 'scheduled' || filter === 'draft') && (
         <SharePlan key={group.id} group={group} />
+      )}
+      {canWrite && show === 'all' && !find && (filter === 'scheduled' || filter === 'draft') && (
+        <PlansOut onPick={(id) => setShow(`g:${id}`)} />
       )}
     </div>
   )

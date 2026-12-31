@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import type { From } from '../../app/services/client-brand'
 import { andList } from '../../core/words'
 import { api, type Channel, errMsg, orpc, queryClient, url } from '../lib'
 import { Brand, Icon, Tile, useOneAtATime, Waiting } from '../ui'
@@ -61,7 +62,7 @@ export function SignInForAll({ link }: { link: string }) {
   if (!a?.accounts.length) return <Gone />
   const left = a.accounts.some((x) => x.link)
   return (
-    <Page title={left ? 'Connect your accounts' : 'Your accounts are connected'}>
+    <Page by={a.by} title={left ? 'Connect your accounts' : 'Your accounts are connected'}>
       <p className="muted e-lead">
         {left
           ? `${a.asker} asks to post for you with Wingpost. You connect each account yourself, so nobody here sees your passwords. You can take it back in the settings of each at any time.`
@@ -97,14 +98,16 @@ export function SignInForAll({ link }: { link: string }) {
 
 export const Page = ({
   title,
+  by,
   children,
 }: {
+  by?: From
   title: React.ReactNode
   children: React.ReactNode
 }) => (
   <div className="e-login">
     <header className="e-lhead">
-      <Brand />
+      <Brand by={by} />
     </header>
     <main className="e-lmain">
       <h1 className="serif e-h1">{title}</h1>
@@ -153,6 +156,7 @@ export function SignInFor({ link }: { link: string }) {
   if (!a) return <Gone />
   return (
     <Page
+      by={a.by}
       title={
         <>
           <Tile id={a.platform} short={a.short} /> Connect your {a.platformName} account

@@ -3749,6 +3749,31 @@ textarea.own-note {
 .shared-open {
   margin-top: 16px;
 }
+/* Your logo, where a page is for someone else */
+.brand-logo {
+  max-width: 200px;
+  height: 32px;
+  object-fit: contain;
+}
+.plans-out {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.plans-out li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.logo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
 .report-note {
   max-width: 68ch;
   margin: 20px 0 0;
@@ -3994,6 +4019,11 @@ input[type='search'],
   }
   html:has(.cm-backdrop) {
     background: #090807;
+  }
+  /* Many logos are dark on nothing. */
+  .brand-logo {
+    padding: 3px;
+    background: #fff;
   }
   .root {
     --bg: #171411;
