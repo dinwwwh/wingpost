@@ -4,6 +4,7 @@ import type { Instance } from '../../core/instance'
 import * as analytics from './analytics'
 import { orFile } from './audit'
 import * as channels from './channels'
+import { from } from './client-brand'
 import * as groups from './groups'
 import { isSignature, publicPath, signature } from './media'
 import { firstFile } from './post-list'
@@ -115,6 +116,7 @@ export async function sharedReport(
       }
     }),
     tz: tz(inst),
+    by: from(inst),
     note: note ? { text: note, at: new Date(at!) } : null,
     name: group?.name ?? null,
     channels: channels

@@ -450,7 +450,8 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
     else if (input.action === 'queue') {
       at = nextSlot(inst, due, input.labels ?? existing?.labels ?? [], t, input.id)
       // Its day is known only now, and an event may be over by then.
-      const late = input.event && problems(inst, { ...input, action: 'schedule', scheduledAt: at })
+      const event = input.event === undefined ? existing?.event : input.event
+      const late = event && problems(inst, { ...input, action: 'schedule', scheduledAt: at })
       if (late?.length) throw new UserError(late.join(' '))
     } else {
       if (!at) throw new UserError('Pick a date and time.')

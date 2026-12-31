@@ -26,6 +26,7 @@ import { orFile, snip } from './services/audit'
 import * as byHand from './services/by-hand'
 import * as calendarLink from './services/calendar-link'
 import * as channels from './services/channels'
+import { from, setLogo } from './services/client-brand'
 import { comment, commentInput } from './services/comment'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
@@ -128,6 +129,8 @@ const appRouter = {
       labels: labels.used(inst),
       /** For Full sessions, who can upgrade it. */
       updates: allows(actor.scope, 'full') ? updates.status(inst) : null,
+      /** Who the pages behind the links you send are from. */
+      by: from(inst),
       /** Some device gets notifications. */
       notified: push.heard(inst),
     }
@@ -171,6 +174,10 @@ const appRouter = {
           context.inst.audit.add(context.actor, 'settings.general', `Changed ${andList(changed)}`)
         return r
       }),
+    /** Shown on the pages behind the links you send. A file in base64; null: none. */
+    setLogo: full
+      .input(z.object({ picture: z.base64().max(7_000_000).nullable() }))
+      .handler(({ input, context }) => setLogo(context.inst, context.actor, input.picture)),
     savePublicUrl: full
       .input(z.object({ url: z.string().max(500) }))
       .handler(({ input, context }) => {
@@ -624,6 +631,8 @@ const appRouter = {
       .handler(({ input, context }) =>
         share.share(context.inst, context.actor, input.id, input.on),
       ),
+    /** Apart from the state, as it reads every post in these plans. */
+    unanswered: read.handler(({ context }) => share.unanswered(context.inst)),
     /** Open to anyone with the link. */
     shared: pub
       .input(z.object({ key: z.string().max(200) }))

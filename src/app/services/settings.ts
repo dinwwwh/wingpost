@@ -34,11 +34,14 @@ export function general(inst: Instance): General {
   }
 }
 
-/** Who asks, on a page for someone with a link. */
-export function asker(inst: Instance) {
+/** The name of the workspace, once it has one. */
+export function named(inst: Instance) {
   const { workspaceName } = general(inst)
-  return workspaceName === UNNAMED ? 'The person who sent you this link' : workspaceName
+  return workspaceName === UNNAMED ? null : workspaceName
 }
+
+/** Who asks, on a page for someone with a link. */
+export const asker = (inst: Instance) => named(inst) ?? 'The person who sent you this link'
 
 /** "www.shop.com, https://ana.blog/about" as the names of the sites. */
 export function sitesIn(typed: string) {

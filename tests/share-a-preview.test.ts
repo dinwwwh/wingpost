@@ -128,7 +128,8 @@ describe('sharing the preview of a post', () => {
     const { link } = await c.ok('posts.share', { id: mine.id, on: true })
     const seen = await anyone().ok('posts.shared', { key: keyOf(link) })
     expect(seen.posts).toMatchObject([{ at: null, out: false, channels: [{ words: 'To show' }] }])
-    expect(Object.keys(seen).toSorted()).toEqual(['pictures', 'posts', 'tz'])
+    expect(Object.keys(seen).toSorted()).toEqual(['by', 'pictures', 'posts', 'tz'])
+    expect(seen.by).toEqual({ name: null, logo: null })
     // Nor which other accounts you have.
     expect(Object.keys(seen.pictures)).toEqual(['x'])
     expect(Object.keys(seen.posts[0]).toSorted().join(' ')).toBe(
@@ -680,6 +681,15 @@ describe('sharing what is planned for a group', () => {
     await guest.reload()
     await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
     expect(await guest.getByLabel('What do you think?').count()).toBe(0)
+    // You see who has not answered yet, for every plan you shared.
+    await page.getByLabel('Show posts for').selectOption('All channels')
+    const plans = page.locator('.plans-out li')
+    await see(plans.filter({ hasText: 'Bakery' }), '1 of 2 posts has no answer yet.')
+    await plans.first().scrollIntoViewIfNeeded()
+    await shot(page, 'plans-out')
+    await plans.getByRole('button', { name: 'Bakery' }).click()
+    await see(box)
+    await see(page.locator('.plan-link'), '1 of 2 posts has no answer yet.')
     // Back another day: only what is new. One answered meanwhile stays.
     await shot(guest, 'plan-page-half')
     await guest.getByRole('button', { name: 'Show only the one without an answer' }).click()
@@ -720,6 +730,7 @@ describe('sharing what is planned for a group', () => {
     await see(page.locator('.toast'), 'Scheduled 1 post.')
     await gone(rows.filter({ hasText: 'Bread day' }))
     await see(rows, 'Only an idea')
+    await see(page.locator('.plan-link'), 'All 2 posts have an answer.')
     // On the schedule, or on another day, it is still the post they liked: nobody asks them again.
     const [bread] = await c.ok('posts.list', { q: 'Bread day' })
     await c.ok('posts.move', { id: bread.id, at: new Date(+bread.scheduledAt + 36e5) })

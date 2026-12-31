@@ -9,6 +9,7 @@ import { quotedIn, quoteOn } from '../quotes'
 import { channelGroups, posts } from '../schema'
 import { auditPost, called, snip } from './audit'
 import * as channels from './channels'
+import { from } from './client-brand'
 import * as groups from './groups'
 import { asSaved } from './many-posts'
 import { isSignature, publicPath, signature } from './media'
@@ -91,15 +92,28 @@ function behind(inst: Instance, key: string) {
     throw new UserError('This link does not work any more.', 'NOT_FOUND')
   if (!group) return { list: [postList.get(inst, id)] }
   const on = groups.channelsOf(inst, id)
-  const list = postList.list(inst, {
-    channels: on,
+  return { list: planned(inst, on), on, name: group.name, likedGoOut: group.likedGoOut }
+}
+
+/** What someone with the link of a group sees: what comes next on its channels. */
+const planned = (inst: Instance, channels: string[]) =>
+  postList.list(inst, {
+    channels,
     status: ['draft', 'scheduled', 'publishing'],
     // Drafts with no day are not planned yet.
     from: inst.now(),
     limit: NEXT,
   })
-  return { list, on, name: group.name, likedGoOut: group.likedGoOut }
-}
+
+/** Of each plan someone has a link to: how many posts it shows, and how many have no answer as they are now. */
+export const unanswered = (inst: Instance) =>
+  groups
+    .list(inst)
+    .filter((g) => g.shared)
+    .map((g) => {
+      const list = planned(inst, g.channels)
+      return { id: g.id, all: list.length, open: list.filter((p) => !p.remarks.at(-1)?.now).length }
+    })
 
 /** More than a few people write under one post, and a link that got around cannot fill the disk. */
 const MOST = 30
@@ -242,7 +256,7 @@ export const planOf = (inst: Instance, key: string) => behind(inst, key).name ??
 /** What is behind such a link. `plan`: the name of the group it is for. */
 export function shared(inst: Instance, key: string) {
   const { list, on, name, likedGoOut } = behind(inst, key)
-  return { ...seen(inst, list, on, name), likedGoOut }
+  return { ...seen(inst, list, on, name), likedGoOut, by: from(inst) }
 }
 
 function seen(

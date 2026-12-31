@@ -95,6 +95,7 @@
     "tests/post-on-the-clock-of-your-readers.test.ts": 3000,
     "tests/post-to-tiktok.test.ts": 9000,
     "tests/post-to-pinterest.test.ts": 7000,
-    "tests/post-to-google.test.ts": 6000
+    "tests/post-to-google.test.ts": 6000,
+    "tests/show-your-own-name.test.ts": 5000
   }
 }

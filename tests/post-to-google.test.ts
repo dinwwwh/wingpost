@@ -154,6 +154,9 @@ test('an event has its title and days, an offer its code and terms', async () =>
   expect(await why({ title: 'x'.repeat(60) })).toContain('2 characters too long for Google')
   expect(await why({ to: '' })).toContain('a first and a last day')
   expect(await why({ start: '09:00' })).toContain('both times, or none')
+  expect(await why({ start: '09:00', end: '25:00' })).toContain('both times, or none')
+  const backwards = { to: on(0), start: '17:00', end: '09:00' }
+  expect(await why(backwards)).toContain('ends before it starts')
   expect(await why({ from: on(9) })).toContain('ends before it starts')
   expect(await why({ from: on(-9), to: on(-8) })).toContain('is over before the post goes out')
   // It is over today, or by the next free time in the queue.
@@ -230,6 +233,11 @@ test('reviews are in the inbox, each with one answer', async () => {
   expect(up.state.zReviews[2].reply).toBeNull()
   await c.ok('inbox.reply', { key, text: 'And again' })
   expect(up.state.zReviews[2].reply.text).toBe('And again')
+  // Its author took the review back: the answer went with it.
+  up.state.zReviews.pop()
+  const { messages: now } = await c.ok('inbox.thread', { key })
+  await c.ok('inbox.removeReply', { id: now.at(-1).id })
+  expect((await c.ok('inbox.thread', { key })).messages).toHaveLength(1)
   expect(errors).toEqual([])
   await page.close()
 })

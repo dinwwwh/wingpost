@@ -15,6 +15,7 @@ import { cut } from './platforms/count'
 import { inbox, metrics } from './schema'
 import { calendar } from './services/calendar-link'
 import * as channels from './services/channels'
+import { LOGO_PATH, logoFile } from './services/client-brand'
 import { picture as replyPicture } from './services/inbox'
 import { openLink } from './services/links'
 import * as mcp from './services/mcp'
@@ -178,6 +179,15 @@ const routes: HttpRoute[] = [
         said(e, (m, x) => inst.log.warn(`still: ${m}`, x)),
       )
     }
+  },
+
+  ({ inst, path }) => {
+    if (path !== LOGO_PATH) return
+    const png = logoFile(inst)
+    if (!png.length) return deny(404, 'Not found')
+    return new Response(png, {
+      headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
+    })
   },
 
   async ({ inst, path, req, actor }) => {

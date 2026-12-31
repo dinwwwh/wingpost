@@ -11,6 +11,7 @@ import {
   errMsg,
   onlyHere,
   orpc,
+  pollPosts,
   type Post,
   refresh,
   type State,
@@ -85,8 +86,46 @@ export function SharePreview({
   )
 }
 
+/** Asked each time one looks: someone may have just answered. */
+const usePlans = () => {
+  const { state } = useApp()
+  const its = orpc.posts.unanswered.queryOptions()
+  return useQuery({ ...its, staleTime: 0, refetchInterval: pollPosts(state) }).data ?? []
+}
+const answersIn = ({ all, open }: { all: number; open: number }) =>
+  !all
+    ? 'Nothing is planned.'
+    : all === 1
+      ? `The one post planned has ${open ? 'no answer yet' : 'an answer'}.`
+      : open
+        ? `${open} of ${all} posts ${open === 1 ? 'has' : 'have'} no answer yet.`
+        : `All ${all} posts have an answer.`
+
+/** In the Queue, with every channel shown: who has a plan to look over, and has not answered. */
+export function PlansOut({ onPick }: { onPick: (group: string) => void }) {
+  const { state } = useApp()
+  const plans = usePlans()
+  if (!plans.length) return null
+  return (
+    <section className="plan-link">
+      <h3>Plans you shared</h3>
+      <ul className="plans-out">
+        {plans.map((p) => (
+          <li key={p.id}>
+            <button type="button" className="link" onClick={() => onPick(p.id)}>
+              {state.groups.find((g) => g.id === p.id)?.name}
+            </button>
+            <span className="muted small">{answersIn(p)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** In the Queue, with a group picked: a link to all that is planned for it. */
 export function SharePlan({ group }: { group: State['groups'][number] }) {
+  const mine = usePlans().find((p) => p.id === group.id)
   return (
     <div className="plan-link">
       <ShareLink
@@ -96,10 +135,12 @@ export function SharePlan({ group }: { group: State['groups'][number] }) {
         put={async (on) => {
           const made = await api.groups.share({ id: group.id, on })
           void refresh(orpc.state.key())
+          void refresh(orpc.posts.unanswered.key())
           return made
         }}
         about="Anyone with this link sees the next 50 posts for this group, drafts with a day too, as they are at that time, and can say what to change."
       />
+      {group.shared && mine && <p className="muted small">{answersIn(mine)}</p>}
       {group.shared && (
         <label className="grp-ch plan-auto">
           <input
@@ -450,8 +491,8 @@ export function Shared({ link }: { link: string }) {
   const s = q.data
   const title = s?.plan ? 'Posts to look over' : 'A post to look over'
   React.useEffect(() => {
-    document.title = `${title} · Wingpost`
-  }, [title])
+    document.title = `${title} · ${s?.by.name ?? 'Wingpost'}`
+  }, [title, s])
   const gone = (q.error as { code?: string } | null)?.code === 'NOT_FOUND'
   if (q.isError && !gone && !s) return <Unreachable retry={() => q.refetch()} />
   if (q.isLoading) return <Waiting />
@@ -462,7 +503,7 @@ export function Shared({ link }: { link: string }) {
   return (
     <div className="shared">
       <header className="e-lhead">
-        <Brand />
+        <Brand by={shown?.by} />
       </header>
       <main>
         <h1 className="serif e-h1">{shown ? title : 'Nothing to see here'}</h1>
