@@ -110,6 +110,7 @@
     "tests/post-to-google.test.ts": 6000,
     "tests/show-your-own-name.test.ts": 5000,
     "tests/post-to-zalo.test.ts": 5000,
-    "tests/hide-comments-by-themselves.test.ts": 6000
+    "tests/hide-comments-by-themselves.test.ts": 6000,
+    "tests/put-your-logo-on-photos.test.ts": 5000
   }
 }
