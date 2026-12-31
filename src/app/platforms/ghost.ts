@@ -112,9 +112,11 @@ async function content(ctx: PlatformCtx, text: string) {
   return all.replace(/<!--embed (\d+)-->/g, (_, i) => players[i])
 }
 
-/** Where the files of a post begin, after its words: those are on the site itself. */
+/** Tells a file of the post from a picture in its words. */
+const MINE = '#file'
+/** Where the files of a post begin, after its words. */
 const FILES =
-  /<figure class="kg-card kg-(?:image|video)-card[^>]*>\s*(?:<div[^>]*>\s*)?<(?:img|video) src="[^"]*\/content\/(?:images|media)\//
+  /<figure class="kg-card kg-(?:image|video)-card[^>]*>\s*(?:<div[^>]*>\s*)?<(?:img|video) src="[^"]*#file"/
 
 /** Puts a file on the site. Where it is. */
 async function upload(
@@ -257,12 +259,12 @@ export const ghost: Platform = {
         files.push(
           card(
             'video',
-            `<div class="kg-video-container"><video src="${escape(url)}" width="${m.width ?? 1280}" height="${m.height ?? 720}"></video><span class="kg-video-duration">${minutes(m.seconds ?? 0)}</span></div>`,
+            `<div class="kg-video-container"><video src="${escape(url + MINE)}" width="${m.width ?? 1280}" height="${m.height ?? 720}"></video><span class="kg-video-duration">${minutes(m.seconds ?? 0)}</span></div>`,
             cover ? ` data-kg-thumbnail="${escape(cover)}"` : '',
           ),
         )
       else if (url !== top)
-        files.push(card('image', `<img src="${escape(url)}" alt="${escape(m.alt)}">`))
+        files.push(card('image', `<img src="${escape(url + MINE)}" alt="${escape(m.alt)}">`))
     }
     const json = {
       title,

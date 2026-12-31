@@ -24,35 +24,61 @@ export type Style = {
 const EMBEDS =
   /^https:\/\/(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch|shorts|live|playlist)|youtu\.be\/|vimeo\.com\/|soundcloud\.com\/|tiktok\.com\/@|bsky\.app\/profile\/\S+\/post\/|open\.spotify\.com\/)\S+$/
 
-/** What the Markdown reader would get wrong, and where to leave it alone: code and links' addresses. */
+const CODE = '```[^]*?(?:```|(?![^]))'
+/** After an address: what a mouse shows of it. */
+const SAID = `(?:[ \\t]+(?:"[^"\\n]*"|'[^'\\n]*'))?[ \\t]*`
+/** What the Markdown reader would get wrong, and where to leave it alone: code and whole links. */
 const TYPED = new RegExp(
   [
-    '```[^]*?(?:```|$)|(`+)[^\\n]*?\\1|\\]\\(\\S{0,2000}?\\)|\\\\[^]',
+    `${CODE}|(\`+)[^\\n]*?\\1|\\\\[^]`,
+    // Words in brackets, which may have a picture or brackets in them, and an address.
+    `!?\\[(?:!?\\[[^[\\]\\n]*\\](?:\\([^()\\n]*\\))?|[^[\\]\\n]){0,500}\\]\\([ \\t]*(?:<[^<>\\n]*>|(?:[^\\s()]|\\([^\\s()]*\\)){0,2000})${SAID}\\)`,
+    // Where [words][1] lead: "[1]: https://…" on a line of its own.
+    `(?<![^\\n]) {0,3}\\[([^[\\]\\n]{1,300})\\]:[ \\t]*(\\S+${SAID})(?![^\\n])`,
     // Words between stars, also where no space is around them, as in Chinese.
-    `(?<![${LETTER}])(\\*{1,3})(?=[^\\s*|])([^*\\n|]*[^\\s*|])\\2(?!\\*)`,
+    `(?<![${LETTER}])(\\*{1,3})(?=[^\\s*|])([^*\\n|]*[^\\s*|])\\4(?!\\*)`,
     // Stars that stand for letters (f**k) or a sum (2*3*4), and a row of tildes, which starts code.
     `(?<=[${LETTER}])(?<!\\*)\\*+(?!\\*)(?=[${LETTER}])|~{3,}`,
-    // A link as typed.
+    // A link as typed, also as <https://…>.
+    `<https?://[^\\s<>]+>`,
     LINK_RE.source,
   ].join('|'),
   LINK_RE.flags,
 )
 const plainly = (words: string) => words.replace(/[\\`*_[\]~<>&]/g, '\\$&')
 function marked(text: string): string {
-  return text.replace(TYPED, (m, _, stars?: string, words?: string) => {
+  let named: string[] | undefined
+  return text.replace(TYPED, (m, _, name?: string, to?: string, stars?: string, ...more) => {
+    if (name) {
+      named ??= text.match(/(?<=\[)[^[\]\n]+(?=\])/g)!
+      // A line that nothing leads to is one of the words.
+      return named.indexOf(name) < named.lastIndexOf(name) ? m : `\\[${name}]: ${marked(to!)}`
+    }
     if (stars) {
-      const inside = marked(words!)
+      const words = more[0] as string
+      const inside = marked(words)
       // Other marks in them may end elsewhere: the reader sorts them out.
-      if (/[[\]_~`]/.test(words!)) return stars + inside + stars
+      if (/[[\]_~`]/.test(words)) return stars + inside + stars
       return `${stars.length > 1 ? S : ''}${stars.length !== 2 ? E : ''}${inside}${stars.length !== 2 ? E_ : ''}${stars.length > 1 ? S_ : ''}`
     }
     if (/^[~*]/.test(m)) return plainly(m)
+    if (/^<h/i.test(m)) return `[${plainly(m.slice(1, -1))}](${m})`
     if (!/^https?:/i.test(m)) return m
-    // **https://…** ends before its stars.
+    // **https://…** ends before its stars, while a "_" that ends nothing is part of it.
     const [, link, marks] = /^(.*?)([*_~]*)$/s.exec(m)!
+    const at = more[1] as number
+    const before = text
+      .slice(Math.max(0, at - 1000), at)
+      .split('\n')
+      .pop()!
+    if (!marks || !before.includes(marks)) return `[${plainly(m)}](<${m}>)`
     return `[${plainly(link)}](<${link}>)${marks}`
   })
 }
+
+/** Where a quote or an item of a list starts. */
+const STARTS = '[ \\t]*(?:>|[-*+]|\\d+[.)])(?=[ \\t>])'
+const LINES = new RegExp(`${CODE}|^((?:${STARTS}){8}[ \\t]*\\d*)(?=[>*+.)-][ \\t>])|^( *)• +`, 'gm')
 
 /** A new line of the HTML, while a "\n" is one of the words. And where a paragraph starts and ends. */
 const [NL, P, P_] = ['\uFDD0', '\uFDD1', '\uFDD2']
@@ -84,12 +110,10 @@ export function article(text: string, style: Style): string {
     (words: string, { align }: { align?: string } = {}) =>
       `<${name}${align ? ` style="text-align:${align}"` : ''}>${inline(words)}</${name}>`
   const typed = marked(
-    text
-      .replace(/[\uFDD0-\uFDD6]/g, '')
+    text.replace(/[\uFDD0-\uFDD6]/g, '').replace(LINES, (m, deep?: string, item?: string) =>
       // Quotes and lists within each other a thousand times take the reader seconds.
-      .replace(/^((?:[ \t]*(?:>|[-*+]|\d+[.)])(?=[ \t>])){8})[ \t>*+\-\d.)]*/gm, '$1 ')
-      // As some apps write a list.
-      .replace(/^( *)• +/gm, '$1- '),
+      deep ? `${deep}\\` : item === undefined ? m : `${item}- `,
+    ),
   )
   const parts = {
     text: escape,

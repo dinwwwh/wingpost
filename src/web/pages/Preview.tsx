@@ -1373,9 +1373,11 @@ function Tube({
 function Article({ p, text }: { p: Look; text: string }) {
   const { title, body: typed, tags } = articleWords(text)
   // Roughly: the website makes pictures and lines of these.
-  const body = typed
-    .replace(/!\[([^\]\n]*)\]\(https?:\S+?\)/g, (_, alt) => `[Picture${alt && `: ${alt}`}]`)
-    .replace(/^ {0,3}([-*_])(?: *\1){2,} *$/gm, '⸻')
+  const body = typed.replace(
+    /```[^]*?(?:```|(?![^]))|`[^`\n]+`|!\[([^\]\n]*)\]\(https?:[^)]+\)|^ {0,3}([-*_])(?: *\2){2,} *$/gm,
+    (m, alt?: string, line?: string) =>
+      line ? '⸻' : alt === undefined ? m : `[Picture${alt && `: ${alt}`}]`,
+  )
   const top = p.files.filter((m, i) => !i && m.kind === 'image')
   const rest = p.files.slice(top.length)
   return (

@@ -283,7 +283,7 @@ describe('your own website', () => {
     const { id } = await c.ok('posts.save', {
       channels: ['wordpress'],
       action: 'draft',
-      text: 'Why rye is slow\n\nRye has **little** gluten.\n\n## You need\n- flour\n- time\n\n#rye #bread',
+      text: 'Why rye is slow\n\nRye has **little** gluten.\n\n## You need\n- flour\n- time\n\n![My loaf](https://pics.example/loaf.png)\n\n---\n\n`![code](https://pics.example/a.png)`\n\n#rye #bread',
       media: [{ id: a }],
     })
     await page.goto(`${s.base}?post=${id}`)
@@ -291,6 +291,9 @@ describe('your own website', () => {
     await see(article.locator('.pv-article-title'), 'Why rye is slow')
     await see(article, 'Tags: rye, bread')
     await see(article.locator('strong, b').first(), 'little')
+    await see(article, '[Picture: My loaf]')
+    await see(article, '⸻')
+    await see(article, '![code](https://pics.example/a.png)')
     await shot(page, 'wordpress-preview')
     await page.close()
   })

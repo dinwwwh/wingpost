@@ -115,7 +115,7 @@ describe('your own Ghost website', () => {
       '<p><a href="https://vimeo.com/123">https://vimeo.com/123</a></p>',
       '<div class="kg-card kg-button-card kg-align-left"><a href="https://a.example/order" class="kg-btn kg-btn-accent">Order now</a></div>',
       '<pre><code>if (a &lt; b)</code></pre>',
-      '<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/images/2" alt="The oven"></figure>',
+      '<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/images/2#file" alt="The oven"></figure>',
     ])
   })
 
@@ -125,7 +125,7 @@ describe('your own Ghost website', () => {
         'Notes',
         '• flour\n  • rye\n• water',
         '| Flour | Time |\n| --- | ---: |\n| Rye | 2 d |',
-        '![A loaf](https://pics.example/loaf.png)',
+        '![A loaf](https://ghost.example/content/images/loaf.png)',
         '- [x] ~~Mix~~\n- [ ] Bake',
         '---',
         '3. Rest\n4. Eat',
@@ -143,7 +143,7 @@ describe('your own Ghost website', () => {
       '<li>water</li>',
       '</ul>',
       '<table><thead><tr><th>Flour</th><th style="text-align:right">Time</th></tr></thead><tbody><tr><td>Rye</td><td style="text-align:right">2 d</td></tr></tbody></table>',
-      '<figure class="kg-card kg-image-card"><img src="https://pics.example/loaf.png" alt="A loaf"/></figure>',
+      '<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/images/loaf.png" alt="A loaf"/></figure>',
       '<ul><li>☑ <s>Mix</s></li>',
       '<li>☐ Bake</li>',
       '</ul>',
@@ -160,6 +160,32 @@ describe('your own Ghost website', () => {
     expect(there.html).toBe('<p>New</p>')
   })
 
+  test('links in an article lead where they should, however they are written', async () => {
+    const a = (to: string, words = to) => `<a href="${to}">${words}</a>`
+    const deep = '> > > > > > > > '
+    const lines = [
+      ['[Menu](https://a.example/menu "Today")', a('https://a.example/menu', 'Menu')],
+      ['[https://a.example/b](https://a.example/b)', a('https://a.example/b')],
+      [
+        '[see https://a.example](https://b.example/)',
+        a('https://b.example/', 'see https://a.example'),
+      ],
+      [
+        'https://a.example/?t=abc_ <https://a.example/c>',
+        `${a('https://a.example/?t=abc_')} ${a('https://a.example/c')}`,
+      ],
+      ['_https://a.example/d_', `<em>${a('https://a.example/d')}</em>`],
+      ['[the oven][1]', a('https://a.example/oven', 'the oven')],
+      ['[Shop]: https://a.example/shop', `&#91;Shop]: ${a('https://a.example/shop')}`],
+    ]
+    const text = `Links\n\n${lines.map(([typed]) => typed).join('\n')}\n\n${deep}2026. 3.14\n\n[1]: https://a.example/oven\n\n\`\`\`\n• ${deep}> 1\n\`\`\``
+    await publish(text)
+    const { html } = gh().posts[0]
+    expect(html.match(/<p>(.*?)<\/p>/)[1].split('<br>')).toEqual(lines.map(([, shown]) => shown))
+    expect(html).toContain('<p>2026. 3.14</p>')
+    expect(html).toContain(`<code>• ${`${deep}>`.replaceAll('>', '&gt;')} 1</code>`)
+  })
+
   test('changing the text of an article keeps its photos, and deleting the post takes it down', async () => {
     const files = [await uploadPng(c, 'a.png', 'One'), await uploadPng(c, 'b.png', 'Two')]
     const { id } = await publish('Oat bread\n\nWith oats.\n\n#oats', { media: files })
@@ -167,7 +193,7 @@ describe('your own Ghost website', () => {
     await c.ok('posts.reword', { id, channels: ['ghost'], text: 'Oat loaf\n\nWith more oats.' })
     expect(there).toMatchObject({ title: 'Oat loaf', tags: [{ name: 'oats' }] })
     expect(there.html).toBe(
-      `<p>With more oats.</p>\n<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/images/${gh().files.length}" alt="Two"></figure>`,
+      `<p>With more oats.</p>\n<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/images/${gh().files.length}#file" alt="Two"></figure>`,
     )
     await c.ok('posts.remove', { id })
     await until(async () => !gh().posts.includes(there))
