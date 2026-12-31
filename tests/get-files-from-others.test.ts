@@ -144,6 +144,13 @@ test('the link opens nothing else, and ends when you stop it', async () => {
   }).then((r) => r.json())
   expect(await cover(film.id)).toBe(200)
   expect((await quiet()).title).toBe('Someone sent you a file')
+  // At a party many send something: not all their names.
+  for (const by of ['Ann', 'Bo', 'Cy', 'Di'])
+    await fetch(`${s.base}api/media?name=${by}.png&pass=${key}&by=${by}`, {
+      method: 'POST',
+      body: photo(9, 9),
+    })
+  expect((await quiet()).title).toBe('4 people sent you 4 files')
 
   // Those who only read, or write drafts, do not make one.
   const draft = await signIn(s, 'draft', 'Helper')

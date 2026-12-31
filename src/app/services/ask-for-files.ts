@@ -101,7 +101,7 @@ export function tellGot(inst: Instance) {
   inst.settings.delete(GOT)
   if (!n) return
   void notify(inst, {
-    title: `${andList(by)} sent you ${n === 1 ? 'a file' : `${n} files`}`,
+    title: `${by.length > 3 ? `${by.length} people` : andList(by)} sent you ${n === 1 ? 'a file' : `${n} files`}`,
     body: 'In Media, ready for a post.',
     url: inst.url('media'),
     tag: 'files',

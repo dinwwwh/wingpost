@@ -140,6 +140,7 @@ describe('sharing the preview of a post', () => {
     const story = await c.ok('posts.save', {
       channels: ['facebook'],
       text: 'My own note',
+      overrides: { facebook: 'My own note for one' },
       story: true,
       action: 'draft',
     })

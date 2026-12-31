@@ -313,7 +313,8 @@ export function view(inst: Instance, ids: string[]) {
 function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof channels.summaries>) {
   const { thread, noThread, overrides, firstComment, story, storyText, carousel, poll } = p
   // A note is for yourself.
-  const text = story && !storyText ? '' : p.text
+  const note = story && !storyText
+  const text = note ? '' : p.text
   const {
     collaborators,
     tags,
@@ -348,7 +349,7 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
     channels: list
       .filter((c) => p.channels.includes(c.id))
       .map((c) => {
-        const words = overrides[c.id] ?? text
+        const words = (note ? undefined : overrides[c.id]) ?? text
         const quote =
           quoted && quoteOn(c.id, words, quoted, (id) => list.find((x) => x.id === id)?.look)
         const out = p.targets.find((t) => t.channelId === c.id && t.status === 'published')
