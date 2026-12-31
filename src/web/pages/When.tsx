@@ -167,7 +167,7 @@ export function When({
               <label key={i} className="field">
                 <span className="flabel">Other words {i + 1}</span>
                 <textarea
-                  className="input own-note"
+                  className="input"
                   rows={3}
                   value={t}
                   onChange={(e) => set({ repeatTexts: others.with(i, e.currentTarget.value) })}

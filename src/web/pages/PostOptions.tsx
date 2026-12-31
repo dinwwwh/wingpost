@@ -799,7 +799,7 @@ export function PostOptions({
         return (
           <>
             <textarea
-              className="input own-note"
+              className="input"
               aria-label="Note to yourself"
               placeholder="Add the song, tag the shop"
               rows={2}
