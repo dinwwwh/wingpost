@@ -1596,6 +1596,7 @@ function Editor({
               {!readOnly && (
                 <AddOptions
                   list={offered.filter((x) => COMMON.includes(x.id))}
+                  channels={selC}
                   onAdd={(x) => turn(x, true)}
                 />
               )}
@@ -1617,7 +1618,7 @@ function Editor({
               )}
             </div>
             {!readOnly && more && rare.length > 0 && (
-              <AllOptions list={rare} onAdd={(x) => turn(x, true)} />
+              <AllOptions list={rare} channels={selC} onAdd={(x) => turn(x, true)} />
             )}
             {!readOnly && same && !blank(now) && (
               <p className="muted small link-cost">
