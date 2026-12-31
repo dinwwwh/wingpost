@@ -41,8 +41,8 @@ const HOUR = 60 * MINUTE
 export const wingpostApp: AppModule = {
   migrations: appMigrations,
   // What agents may do is access, like sign-ins: an older backup never unblocks a tool, or
-  // shows an app more channels.
-  keep: ['mcpEnabled', 'mcpDisabledTools', 'mcpGroups', 'calendarLink'],
+  // shows an app more channels. Nor does it open a link again that was stopped since.
+  keep: ['mcpEnabled', 'mcpDisabledTools', 'mcpGroups', 'calendarLink', 'sharedReports'],
   setup(inst) {
     if (inst.restored) {
       setQueuePaused(inst, true)

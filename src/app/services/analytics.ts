@@ -571,7 +571,12 @@ export async function report(
   const ranked = cur.toSorted((a, b) => eng(b) - eng(a) || b.impressions - a.impressions)
   // A post counts once, with what it got on all of its channels, the best one first.
   const top = [...Map.groupBy(ranked, (r) => r.postId).values()]
-    .map((rs) => ({ ...told(rs[0]), channels: rs.map((r) => r.channelId), ...counts(rs) }))
+    .map((rs) => ({
+      ...told(rs[0]),
+      url: rs[0].url,
+      channels: rs.map((r) => r.channelId),
+      ...counts(rs),
+    }))
     .toSorted((a, b) => b.engagements - a.engagements || b.impressions - a.impressions)
     .slice(0, 5)
   const each = ranked.map((r) => ({
@@ -613,6 +618,8 @@ export async function report(
     hasImpressions: current.impressions > 0,
     /** When the oldest numbers shown were fetched, or null before any were. */
     fetchedAt: fetched.length ? new Date(Math.min(...fetched)) : null,
+    /** Channels with posts in this period whose numbers were not read yet: they count as none. */
+    notRead: byChannel.filter((c) => curBy.get(c.id)?.some((r) => !r.fetchedAt)).map((c) => c.name),
     /** Channels with posts in this period whose platform does not count impressions. */
     noImpressions: byChannel
       .filter((c) => c.posts && platform(c.platform).impressions === false)

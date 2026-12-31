@@ -1271,7 +1271,14 @@ describe('backups', () => {
     ]
     const plan = async ({ id }: { id: string }, on = true) =>
       (await c.ok('groups.share', { id, on })).link
-    const off = [(await c.ok('calendarLink.make')).link, await share(closed), await plan(ended)]
+    const numbers = async (id: string, on = true) =>
+      (await c.ok('analytics.share', { id, on })).link
+    const off = [
+      (await c.ok('calendarLink.make')).link,
+      await share(closed),
+      await plan(ended),
+      await numbers('all'),
+    ]
     // What they like goes on the schedule: turned off for one since, on for another.
     await plan(kept)
     await c.ok('groups.setLikedGoOut', { id: kept.id, on: true })
@@ -1283,7 +1290,13 @@ describe('backups', () => {
     try {
       await share(closed, false)
       await plan(ended, false)
-      const on = [(await c.ok('calendarLink.make')).link, await share(opened), await plan(begun)]
+      await numbers('all', false)
+      const on = [
+        (await c.ok('calendarLink.make')).link,
+        await share(opened),
+        await plan(begun),
+        await numbers(kept.id),
+      ]
       await c.ok('groups.setLikedGoOut', { id: kept.id, on: false })
       await c.ok('groups.setLikedGoOut', { id: begun.id, on: true })
       await s.stop()
@@ -1293,9 +1306,13 @@ describe('backups', () => {
       const works = async (link: string) =>
         link.endsWith('.ics')
           ? (await fetch(link)).ok
-          : (await visitor.call('posts.shared', { key: link.split('/p/')[1] })).status === 200
-      expect(await Promise.all(on.map(works))).toEqual([true, true, true])
-      expect(await Promise.all(off.map(works))).toEqual([false, false, false])
+          : (
+              await visitor.call(link.includes('report-') ? 'analytics.shared' : 'posts.shared', {
+                key: link.split('/p/')[1],
+              })
+            ).status === 200
+      expect(await Promise.all(on.map(works))).toEqual([true, true, true, true])
+      expect(await Promise.all(off.map(works))).toEqual([false, false, false, false])
       const { groups } = await c.ok('state')
       expect(groups.map((g: any) => [g.name, g.likedGoOut])).toEqual([
         ['Bakery', undefined],

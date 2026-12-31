@@ -78,20 +78,27 @@ describe('reposting a post later', () => {
     await connectLinkedIn(c)
     const asked = (method: string) =>
       up.seen.filter((r) => r.path.startsWith('/rest/posts') && r.method === method)
+    const other = await send({ channels: ['linkedin'], text: 'Another one' })
     const p = await send({ channels: ['linkedin'], text: 'Read me again', repost: 24 })
     const { remoteId } = p.targets[0]
     // Busy for once: it goes out a little later, by itself.
     up.fail['/rest/posts'] = { status: 503, body: {}, times: 1, method: 'POST' }
     later(p.id)
     await until(async () => (await log('Reposted “Read me again” on LinkedIn')).length === 1)
-    expect(asked('POST')).toHaveLength(3)
+    expect(asked('POST')).toHaveLength(4)
     expect(asked('POST').at(-1)!.body).toMatchObject({
       commentary: ' ',
       visibility: 'PUBLIC',
       reshareContext: { parent: remoteId },
     })
+    // One without a repost goes alone.
+    await c.ok('posts.remove', { id: other.id })
+    await until(async () => !serverDb(s).query('SELECT 1 FROM posts WHERE id = ?').get(other.id))
+    expect(asked('DELETE').map((r) => r.path)).toEqual([
+      expect.stringContaining(encodeURIComponent(other.targets[0].remoteId)),
+    ])
     await c.ok('posts.remove', { id: p.id })
-    await until(async () => asked('DELETE').length === 2)
+    await until(async () => asked('DELETE').length === 3)
     expect(asked('DELETE').at(-1)!.path).toEndWith(encodeURIComponent(remoteId))
 
     // No answer: never asked for again, as it may be out twice then.

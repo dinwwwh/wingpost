@@ -120,6 +120,30 @@ export function SharePlan({ group }: { group: State['groups'][number] }) {
   )
 }
 
+/** Under Analytics: a link to the numbers, of the group picked or of every channel. */
+export function ShareReport({ group }: { group?: State['groups'][number] }) {
+  const { state } = useApp()
+  const id = group?.id ?? 'all'
+  const paid = state.channels.some(
+    (c) => ['x', 'zernio-x'].includes(c.platform) && (!group || group.channels.includes(c.id)),
+  )
+  return (
+    <div className="plan-link no-print">
+      <ShareLink
+        id={`report-${id}`}
+        label={`Share these numbers${group ? ` of ${group.name}` : ''}`}
+        shared={state.sharedReports.includes(id)}
+        put={async (on) => {
+          const made = await api.analytics.share({ id, on })
+          void refresh(orpc.state.key())
+          return made
+        }}
+        about={`Anyone with this link sees this page as it is at that time, for any days they pick, without signing in: a client or a sponsor. Your labels are left out.${paid ? ' The numbers from X are those you last looked at here, as X charges for reading them.' : ''}`}
+      />
+    </div>
+  )
+}
+
 function ShareLink({
   id,
   shared,

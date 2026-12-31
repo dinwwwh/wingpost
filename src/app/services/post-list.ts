@@ -119,9 +119,9 @@ export const mediaOf = (inst: Instance, ids: string[]) =>
     .where(inArray(postMedia.postId, ids))
     .orderBy(asc(postMedia.position))
     .all()
-/** The first photo or video of a post, for a small picture beside its words. */
-export function firstFile(inst: Instance, id: string) {
-  const [m] = mediaOf(inst, [id])
+/** The first photo or video of a post (that went to one of `on`), for a small picture beside its words. */
+export function firstFile(inst: Instance, id: string, on?: string[]) {
+  const m = mediaOf(inst, [id]).find((x) => !on || on.some((c) => !x.skip.includes(c)))
   return m ? { kind: m.kind, name: m.name, cover: m.cover, path: `media/${m.fileKey}` } : null
 }
 

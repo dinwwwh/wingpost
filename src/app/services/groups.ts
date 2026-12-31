@@ -108,11 +108,20 @@ export function save(inst: Instance, actor: Actor, input: z.infer<typeof saveInp
   return g
 }
 
+/** The setting with the groups whose numbers have a link (share-report.ts). */
+export const REPORTS = 'sharedReports'
+/** Its links go with it, so none opens again when a backup brings the group back. */
+function drop(inst: Instance, id: string) {
+  inst.db.delete(channelGroups).where(eq(channelGroups.id, id)).run()
+  inst.settings.delete(`link:g-${id}`)
+  const { [id]: was, ...others } = inst.settings.get<Record<string, number>>(REPORTS, {})
+  if (was) inst.settings.set(REPORTS, others)
+}
+
 export function remove(inst: Instance, actor: Actor, id: string) {
   const g = list(inst).find((x) => x.id === id)
   if (!g) throw new UserError('Group not found', 'NOT_FOUND')
-  inst.db.delete(channelGroups).where(eq(channelGroups.id, id)).run()
-  inst.settings.delete(`link:g-${id}`)
+  drop(inst, id)
   inst.audit.add(actor, 'group.delete', `Deleted the group ${g.name}`, id)
   return { ok: true }
 }
@@ -120,7 +129,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 /** Deletes the groups a removed account left with no channels: such a group would pick nothing. */
 export function dropEmpty(inst: Instance, actor: Actor) {
   for (const g of list(inst).filter((x) => !x.channels.length)) {
-    inst.db.delete(channelGroups).where(eq(channelGroups.id, g.id)).run()
+    drop(inst, g.id)
     inst.audit.add(
       actor,
       'group.delete',

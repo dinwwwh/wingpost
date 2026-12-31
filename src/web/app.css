@@ -3721,6 +3721,9 @@ textarea.own-note {
 .shared main > p {
   margin-top: 10px;
 }
+.shared .an {
+  margin-top: 24px;
+}
 .shared-open {
   margin-top: 16px;
 }

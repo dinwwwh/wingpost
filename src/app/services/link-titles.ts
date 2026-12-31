@@ -2,7 +2,10 @@ import { BRAND } from '../../brand'
 import type { Instance } from '../../core/instance'
 import { asker } from './settings'
 import { planOf } from './share'
+import { isReport, reportOf } from './share-report'
 import * as signInLink from './sign-in-link'
+
+const on = (g: { name: string } | null) => (g ? ` for ${g.name}` : '')
 
 /** What a link you send says of itself. Never what is in the post: a chat shows this to all in it. */
 function said(inst: Instance, path: string) {
@@ -17,6 +20,11 @@ function said(inst: Instance, path: string) {
     return [`Connect your ${platformName} account`, `${asks} The link works once, for a day.`]
   }
   if (kind !== 'p') return null
+  if (isReport(link))
+    return [
+      `How posts did${on(reportOf(inst, link))}`,
+      `${asker(inst)} shares these numbers with you. No sign-in needed.`,
+    ]
   const plan = planOf(inst, link)
   return [
     plan ? `What is planned for ${plan}` : 'A post to look over',
