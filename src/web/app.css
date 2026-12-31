@@ -1718,6 +1718,42 @@ select.input:disabled {
   fill: var(--ac);
   stroke: none;
 }
+.crowd {
+  padding: 14px 0 18px;
+  border-top: 1px solid var(--line);
+  break-inside: avoid;
+}
+.crowd h4 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.crowd-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 16px 32px;
+}
+.crowd ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.crowd li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.crowd i {
+  position: absolute;
+  bottom: 1px;
+  left: 0;
+  height: 2px;
+  background: var(--ac);
+}
 /* A post being published looks like a scheduled one (the canvas has no style for it). */
 .ps-publishing {
   background: var(--sch-bg);
@@ -3558,6 +3594,12 @@ textarea.own-note {
   padding: 10px 0;
   border-top: 1px solid var(--line);
 }
+.kinds.searches {
+  margin-top: 8px;
+}
+.kinds.searches li {
+  grid-template-columns: minmax(96px, 1.2fr) minmax(0, 2fr) 68px;
+}
 .kinds li > :first-child {
   /* A label may be one long word. */
   overflow-wrap: anywhere;
@@ -3574,11 +3616,9 @@ textarea.own-note {
   .an-2 {
     grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
   }
+  /* All in one row, however many. */
   .kpis {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .an-few .kpis {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid: auto / auto-flow minmax(0, 1fr);
   }
   .kpi:first-child {
     padding-left: 0;

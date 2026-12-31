@@ -92,7 +92,7 @@ A "link in bio" page comes with it, for Instagram and TikTok, where links in the
 - YouTube: the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted, or private until you finish it in YouTube Studio. It gets the category of your newest video.
 - TikTok takes a video or up to 35 photos, whose first line is their title. Photos get a song of TikTok's choice. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. To add a sound yourself, pick “Finish it in the TikTok app”: at its time the post waits in your TikTok inbox, and your phone tells you. It lets no app delete or change a post.
 - Pinterest takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
-- Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
+- Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers for a single post, only for the business. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
 - Through Zernio, LinkedIn also has the inbox and all its numbers. Not possible there: polls and later reposts on Threads and LinkedIn, and deleting Instagram posts.
 
 </details>
@@ -159,6 +159,8 @@ Press one to read more.
 <summary><b>Looking back</b>: labels, where visitors come from, how your week went</summary>
 
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
+- See who follows you on Instagram, Threads and TikTok (from 100 followers on): their countries, cities, ages and genders.
+- For a business on Google: how often it was seen in Search and Maps, what people searched for, and how many called, asked for directions or opened the website.
 - Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
 - At the end of each week, a notification says how your posts did, and what is planned for the next.

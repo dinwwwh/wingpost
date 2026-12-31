@@ -5,6 +5,7 @@ import { andList } from '../../core/words'
 import {
   among,
   ApiError,
+  type Audience,
   AuthExpiredError,
   countries,
   fewAtATime,
@@ -24,6 +25,7 @@ import {
   SetupError,
   signInRefused,
   tokenOrThrow,
+  TRAITS,
   TWICE,
 } from './types'
 
@@ -597,6 +599,25 @@ export function metaApi(o: {
   return { tokenOf, fresh, api, newest, ready, publish, lost, authorize, signIn }
 }
 export type MetaApi = ReturnType<typeof metaApi>
+
+/** Who the followers are, from Meta's insights: each trait is a question of its own. */
+export async function audienceOf(
+  ask: (query: Record<string, string>) => Promise<any>,
+): Promise<Audience> {
+  const all = await Promise.all(
+    TRAITS.map(async (breakdown) => {
+      const r = await ask({
+        metric: 'follower_demographics',
+        period: 'lifetime',
+        metric_type: 'total_value',
+        breakdown,
+      })
+      const found: any[] = r.data?.[0]?.total_value?.breakdowns?.[0]?.results ?? []
+      return [breakdown, found.map((x) => [x.dimension_values.at(-1), x.value])]
+    }),
+  )
+  return Object.fromEntries(all)
+}
 
 /** One number by its name, from an answer of Meta's insights. */
 export const insights = (r: any) => (name: string) => {

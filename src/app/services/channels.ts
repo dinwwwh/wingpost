@@ -234,6 +234,8 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
         'held',
         'place',
         'online',
+        'audience',
+        'found',
       ])
         inst.settings.delete(`${k}:${id}`)
       inst.settings.set(`account:since:${id}`, +inst.now())
@@ -250,8 +252,9 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
   })
   // It may take more than before, or less: its scheduled posts say so at once.
   inst.jobs.runNow('posts.ahead')
-  // When its followers are online, to pick posting times by.
-  if (platformOf(inst, id).online) inst.jobs.runNow('followers')
+  // Who its followers are and when they are online, or how people find the business.
+  const p = platformOf(inst, id)
+  if (p.online || p.audience || p.found) inst.jobs.runNow('followers')
   // Only now, after the account is written: until then another test of the same account, or a
   // reply check of the old one, would still find the old account here.
   await savePicture(inst, id, acc)
@@ -927,6 +930,8 @@ const PER_CHANNEL = [
   'inbox:bad',
   'analytics:error',
   'online',
+  'audience',
+  'found',
   'rest',
   'renew:warned',
   'picture',

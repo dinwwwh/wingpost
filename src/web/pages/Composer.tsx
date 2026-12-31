@@ -597,7 +597,7 @@ function Editor({
       !story &&
       c.look === 'telegram' &&
       counted(c.look, textFor(c.threads, newWords?.[c.id] ?? ov[c.id] ?? text, gets(c).thread)[0]) >
-        PLAIN,
+        PLAIN - (o.warning ? warningLength(c.look, o.warning) : 0),
   )
   // Platforms count differently (links, emoji), so the counter shows the one with the least room.
   const limitC = story

@@ -465,6 +465,22 @@ export type Media = {
 /** So many followers were online in the hour from `at` on. */
 export type Online = { at: Date; count: number }
 
+/** Who the followers are: how many are of each country (its code), city, age ("25-34") and gender (F, M or U). */
+export const TRAITS = ['country', 'city', 'age', 'gender'] as const
+export type Audience = Record<(typeof TRAITS)[number], [string, number][]>
+
+/** How people found a business, and what they did then: how often in 30 days, and in the 30 before. */
+export type Found = {
+  /** The last of those days. */
+  until: string
+  counts: Record<
+    'seen' | 'directions' | 'calls' | 'website' | 'bookings' | 'orders' | 'menu',
+    [now: number, before: number]
+  >
+  /** What they searched for in the last months. `under`: fewer than that. */
+  searches: { words: string; count: number; under: boolean }[]
+}
+
 /** The connected account. `limit` and the file sizes are set when its server allows other than the platform's defaults. */
 export type Account = {
   id: string
@@ -970,6 +986,10 @@ export interface Platform {
   followers?(ctx: PlatformCtx): Promise<number | undefined>
   /** How many of them were online at which hours of the last weeks. None: too few followers to say. */
   online?(ctx: PlatformCtx): Promise<Online[]>
+  /** Who they are. Empty: too few to say. */
+  audience?(ctx: PlatformCtx): Promise<Audience>
+  /** How people find the business. */
+  found?(ctx: PlatformCtx): Promise<Found>
   /** False when the platform does not count impressions, so Analytics says so. */
   impressions?: boolean
   /** When it counts none though it can, said in Analytics while they are all 0. */

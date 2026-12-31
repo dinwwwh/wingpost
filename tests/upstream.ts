@@ -226,6 +226,12 @@ export function startUpstream() {
     followers: 1200, // of every account
     /** Followers online on Instagram at an hour of the day (UTC). None: it has fewer than 100. */
     online: null as null | ((hour: number) => number),
+    /** What people searched for to find the business on Google, and how often (0: under 15). */
+    searches: null as null | [string, number][],
+    /** What they did, day by day. */
+    business: (_from: string, _to: string): object[] => [],
+    /** Who the followers are on Instagram and Threads. None: fewer than 100. */
+    audience: null as null | Record<string, [string, number][]>,
     saves: 0, // of every post, where the platform counts them
     /** What Meta tells of how long a video is watched, by the name of the number. */
     igWatched: {} as Record<string, number>,
@@ -479,6 +485,14 @@ export function startUpstream() {
             : Object.fromEntries(Array.from({ length: 24 }, (_, h) => [h, online((h + 8) % 24)])),
       }))
       return { data: online ? [{ name: 'online_followers', period: 'lifetime', values }] : [] }
+    }
+    const whoFollows = ({ searchParams: q }: URL) => {
+      if (q.get('metric') !== 'follower_demographics') return null
+      const by = q.get('breakdown')!
+      const results = state.audience?.[by]?.map(([x, value]) => ({ dimension_values: [x], value }))
+      return {
+        data: results ? [{ total_value: { breakdowns: [{ dimension_keys: [by], results }] } }] : [],
+      }
     }
     const notWatched = ({ searchParams }: URL) =>
       searchParams.get('metric')?.includes('ig_reels') && !Object.keys(state.igWatched).length
@@ -1378,6 +1392,7 @@ export function startUpstream() {
             })),
           })
         if (onlineFollowers(u)) return json(onlineFollowers(u))
+        if (whoFollows(u)) return json(whoFollows(u))
         const igFb = p.match(/\/(igm\d+|c\d+)\/(comments|replies|insights)$/)
         if (igFb?.[2] === 'insights' && notWatched(u)) return json(notWatched(u), 400)
         if (igFb?.[2] === 'insights')
@@ -1976,6 +1991,7 @@ export function startUpstream() {
             ...(more && { paging: { cursors: { after: String(from + 25) }, next: 'more' } }),
           })
         }
+        if (whoFollows(u)) return json(whoFollows(u))
         if (p.endsWith('/threads_insights'))
           return json({
             data: [{ name: 'followers_count', total_value: { value: state.followers } }],
@@ -2120,6 +2136,7 @@ export function startUpstream() {
         if (u.searchParams.get('fields') === 'followers_count')
           return json({ id: p.split('/').pop(), followers_count: state.followers })
         if (onlineFollowers(u)) return json(onlineFollowers(u))
+        if (whoFollows(u)) return json(whoFollows(u))
         const ins = p.match(/^\/v26\.0\/(\w+)\/insights$/)
         if (ins && notWatched(u)) return json(notWatched(u), 400)
         if (ins)
@@ -3058,6 +3075,41 @@ export function startUpstream() {
             })),
             pagination: { nextCursor: null, hasMore: false },
           })
+        // How people find a business on Google: each page of searches is sorted on its own.
+        if (q.get('groupBy') === 'keyword') {
+          const second = q.get('cursor') === 'more'
+          return json({
+            data: (state.searches ?? [])
+              .filter((_, i) => i >= 2 === second)
+              .map(([dimension, n]) => ({
+                breakdown: 'keyword',
+                dimension,
+                metrics: n ? { impressions: n } : { impressions: null, impressions_threshold: 15 },
+              })),
+            pagination: { nextCursor: second ? null : 'more', hasMore: !second },
+          })
+        }
+        if (q.get('metrics')?.includes('CALL_CLICKS'))
+          return json({
+            data: state.searches ? state.business(q.get('fromDate')!, q.get('toDate')!) : [],
+            pagination: { nextCursor: null, hasMore: false },
+          })
+        if (q.get('groupBy') === 'demographic') {
+          const by = state.zAccounts.find((x) => x.id === q.get('accountId'))
+          // TikTok tells shares of all followers.
+          const count = (n: number) =>
+            by?.platform === 'tiktok' ? { audience: n / 1000 } : { follower_demographics: n }
+          return json({
+            data: Object.entries(state.audience ?? {}).flatMap(([breakdown, all]) =>
+              all.map(([dimension, n]) => ({
+                breakdown,
+                dimension,
+                metrics: count(n),
+              })),
+            ),
+            pagination: { nextCursor: null, hasMore: false },
+          })
+        }
         if (z === '/metrics/insights') {
           const { online } = state
           const there = new Intl.DateTimeFormat('en-US', {

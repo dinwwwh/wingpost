@@ -1426,7 +1426,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'get_analytics',
-    desc: 'Read how posts did. Impressions and engagement: totals against the period before, by channel with its best hours (followersOnline: when most of its followers are online), by kind of post, by label, by time of week, the top posts, how many followers each channel has, and what people pressed on the links page. times: how a typical post did against what its channel usually gets (2: twice as much). With post_id, how that post did on each channel, for a Reel or Facebook video also how long people watched it on average and how many skipped it in its first 3 seconds',
+    desc: 'Read how posts did. Impressions and engagement: totals against the period before, by channel with its best hours (followersOnline: when most of its followers are online), by kind of post, by label, by time of week, the top posts, how many followers each channel has and who they are (audience: shares in percent, on Instagram, Threads and TikTok), how people found a business on Google (found: [last 30 days, the 30 before], and what they searched for), and what people pressed on the links page. times: how a typical post did against what its channel usually gets (2: twice as much). With post_id, how that post did on each channel, for a Reel or Facebook video also how long people watched it on average and how many skipped it in its first 3 seconds',
     scope: 'read',
     input: z.strictObject({
       ...analytics.PERIOD,
