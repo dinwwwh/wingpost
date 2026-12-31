@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, Telegram, Discord, Slack and Zalo**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, PeerTube, Bluesky, Mastodon, Pixelfed, Telegram, Discord, Slack and Zalo**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free), and TikTok, Pinterest, Google Business Profile and LinkedIn company pages connect only there: connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
@@ -82,6 +82,8 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 
 **TikTok, Pinterest and Google Business Profile** work through Zernio (more below).
 
+**PeerTube** gets your videos on any server, with their cover and subtitles. Its comments come to the inbox, its views and likes to Analytics, and you can change and delete videos from here. You sign in with your password, which is used once and not kept.
+
 **Slack** channels get your posts through a free app of your own, made from a link with everything filled in: text of up to 10,000 characters with its formatting, photos, videos and threads. You can change, pin and delete them from here.
 
 **Zalo** groups get your text, photos and videos through a free bot of your own. Zalo lets no bot change or delete a message.
@@ -93,7 +95,7 @@ A "link in bio" page comes with it, for Instagram and TikTok, where links in the
 <details>
 <summary><b>Good to know</b>: YouTube, TikTok, Pinterest, Google, Zalo, LinkedIn through Zernio</summary>
 
-- YouTube: the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted, or private until you finish it in YouTube Studio. It gets the category of your newest video.
+- YouTube and PeerTube: the first line of a post is the title of the video, and the rest its description. A video can be unlisted or private. On YouTube it can go on a playlist, and gets the category of your newest video.
 - TikTok takes a video, or up to 35 photos with a text of up to 4,000 characters, whose first line is their title. Pick a song from its charts, or photos get one of TikTok's choice. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. For any other sound, pick “Finish it in the TikTok app”: at its time the post waits in your TikTok inbox, and your phone tells you. It lets no app delete or change a post.
 - Pinterest takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
 - Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers for a single post, only for the business. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
@@ -134,10 +136,10 @@ Press one to read more.
 - A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next.
 - The photo or video of a post can follow as a story on Instagram and Facebook, at once or up to a week later, to remind people.
 - A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
-- A large video goes up to three hours early to YouTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
+- A large video goes up to three hours early to YouTube, PeerTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.
 - Each new article on your blog, episode of your podcast, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself.
-- So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed or Telegram: your other channels can get it too, photos and videos included.
+- So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed, PeerTube or Telegram: your other channels can get it too, photos and videos included.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all. A new channel can be added to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
 - See your posts in Apple, Google or Outlook Calendar through a link.
@@ -211,9 +213,9 @@ Press one to read more.
 - Threads: a topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
 - Facebook: a short text on a coloured background.
 - Pinterest: the board. YouTube: a playlist. Google: what the button says.
-- YouTube, Mastodon, Pixelfed and LinkedIn: who can see it, such as only your followers.
-- Mastodon, Pixelfed, Threads, Telegram and Discord: content warnings.
-- X, Bluesky, Mastodon, Pixelfed, Threads, Telegram and Discord: photos and videos marked as sensitive.
+- YouTube, PeerTube, Mastodon, Pixelfed and LinkedIn: who can see it, such as only your followers.
+- Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
+- X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram: a channel, a group, or one topic of a group, and the text above the photos if you like. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
 - Telegram, Discord and Slack: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram and Discord: buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.

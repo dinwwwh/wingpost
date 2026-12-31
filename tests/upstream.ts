@@ -315,6 +315,40 @@ export function startUpstream() {
     liVideoGone: '', // a video LinkedIn no longer has
     // YouTube (sign-in code good-code, client secret g-secret)
     ytScope: 'https://www.googleapis.com/auth/youtube.force-ssl',
+    /** PeerTube at tube.example, as PeerTube 9 answers. */
+    pt: {
+      code: '', // set: the account asks for this two-factor code
+      token: 0, // counts sign-ins and renewals: only the newest works
+      quota: -1,
+      channels: [{ id: 2, name: 'ana_cooks', displayName: 'Ana cooks' }],
+      videos: [] as any[], // newest first
+      comments: [] as any[], // newest first
+      uploads: [] as { about: any; size: number; got: number; done?: true }[],
+      /** What a new video is, once uploaded. */
+      made: { state: { id: 1, label: 'Published' }, blacklisted: false } as Record<string, any>,
+      /** Someone writes a comment, or an answer to one. */
+      say(uuid: string, text: string, name: string, to: number | null = null) {
+        const id = 100 + this.comments.length
+        const comment = {
+          id,
+          text,
+          threadId: this.comments.find((x) => x.id === to)?.threadId ?? id,
+          inReplyToCommentId: to,
+          // Never two at the same moment.
+          createdAt: new Date(Date.now() + this.comments.length).toISOString(),
+          heldForReview: false,
+          video: { uuid, channel: this.videos.find((v) => v.uuid === uuid).channel },
+          account: {
+            name,
+            displayName: name === 'ana' ? 'Ana' : name,
+            host: 'tube.example',
+            url: `https://tube.example/accounts/${name}`,
+          },
+        }
+        this.comments.unshift(comment)
+        return comment
+      },
+    },
     ytVideos: [] as any[], // newest first
     ytMade: 0,
     ytUploads: [] as { about: any; size: number; got: number; id?: string }[],
@@ -2204,6 +2238,145 @@ export function startUpstream() {
               },
             })
           : new Response('Sign in with Google')
+      if (host === 'tube.example') {
+        const no = (status: number, detail: string, code?: string) =>
+          json({ type: 'about:blank', title: 'Error', detail, status, code }, status)
+        const { pt } = state
+        const api = p.replace('/api/v1/', '')
+        const q = u.searchParams
+        const client = { client_id: 'tube-client', client_secret: 'tube-secret' }
+        if (api === 'oauth-clients/local') return json(client)
+        if (api === 'users/token') {
+          if (body.client_secret !== client.client_secret)
+            return no(400, 'Invalid client: client is invalid', 'invalid_client')
+          if (body.grant_type === 'password') {
+            if (body.username !== 'ana' || body.password !== 'rye  and spelt')
+              return no(400, 'Invalid grant: user credentials are invalid', 'invalid_grant')
+            const code = req.headers.get('x-peertube-otp')
+            if (pt.code && !code) return no(401, 'Missing two factor header', 'missing_two_factor')
+            if (pt.code && code !== pt.code)
+              return no(400, 'Invalid two factor header', 'invalid_two_factor')
+          } else if (body.refresh_token !== `pt-refresh-${pt.token}`)
+            return no(400, 'Invalid grant: refresh token is invalid', 'invalid_grant')
+          pt.token++
+          return json({
+            token_type: 'Bearer',
+            access_token: `pt-token-${pt.token}`,
+            refresh_token: `pt-refresh-${pt.token}`,
+            expires_in: 86399,
+          })
+        }
+        if (p.startsWith('/files/')) return new Response(Bun.file(`${import.meta.dir}/film.mp4`))
+        if (req.headers.get('authorization') !== `Bearer pt-token-${pt.token}`)
+          return no(401, 'Token is invalid', 'invalid_token')
+        const ana = { name: 'ana', displayName: 'Ana', host, url: `https://${host}/accounts/ana` }
+        if (api === 'users/me')
+          return json({
+            username: 'ana',
+            account: ana,
+            videoQuota: pt.quota,
+            videoQuotaDaily: -1,
+            videoChannels: pt.channels.map((x) => ({ ...x, avatars: [] })),
+            videoChannelCollaborations: [],
+          })
+        const newest = (list: any[]) => {
+          const from = Number(q.get('start') ?? 0)
+          return json({ total: list.length, data: list.slice(from, from + Number(q.get('count'))) })
+        }
+        const shown = (v: any) => ({ ...v, comments: v.comments ?? 0 })
+        if (api === 'users/me/videos')
+          return newest(
+            // Only the start of a long description.
+            pt.videos.map((v) => ({
+              ...shown(v),
+              description: v.description?.slice(0, 250) ?? null,
+            })),
+          )
+        if (api === 'users/me/videos/comments') return newest(pt.comments)
+        if (api.startsWith('video-channels/')) return json({ followersCount: 41 })
+        const channel = (id: number) => pt.channels.find((x) => x.id === id)
+        /** What a PUT or an upload says of a video, as the server keeps it. */
+        const kept = ({ privacy, channelId, aiUsage, commercialContent, ...x }: any) => ({
+          ...x,
+          ...(privacy && { privacy: { id: privacy } }),
+          ...(channelId && { channel: channel(channelId) }),
+          ...(aiUsage && { aiUsage: { id: aiUsage } }),
+          ...(commercialContent && { commercialContent: { id: commercialContent } }),
+        })
+        const wrong = (x: any) => {
+          const short = (s: any, max: number) => s != null && (s.length < 3 || s.length > max)
+          if (short(x.name, 120)) return no(400, 'Incorrect request parameters: name')
+          if (short(x.description, 10_000))
+            return no(400, 'Incorrect request parameters: description')
+          if (x.nsfwSummary && !x.nsfw)
+            return no(400, 'Cannot set nsfwSummary if the video is not NSFW')
+          return null
+        }
+        if (api === 'videos/upload-resumable') {
+          if (req.method === 'POST') {
+            if (!channel(body.channelId)) return no(400, 'Incorrect request parameters: channelId')
+            const size = Number(req.headers.get('x-upload-content-length'))
+            const location = `https://${host}${p}?upload_id=${pt.uploads.length}`
+            const bad = wrong(body)
+            if (bad) return bad
+            pt.uploads.push({ about: body, size, got: 0 })
+            return new Response(null, { status: 201, headers: { location } })
+          }
+          const one = pt.uploads[Number(q.get('upload_id'))]
+          if (one.done) return json({ error: { code: 'FileNotFound', message: 'Not found' } }, 404)
+          const to = /^bytes \d+-(\d+)\//.exec(req.headers.get('content-range')!)?.[1]
+          if (to) one.got = Number(to) + 1
+          if (one.got < one.size)
+            return new Response(null, {
+              status: 308,
+              headers: one.got ? { range: `bytes=0-${one.got - 1}` } : {},
+            })
+          one.done = true
+          const uuid = crypto.randomUUID()
+          const now = new Date().toISOString()
+          pt.videos.unshift({
+            ...kept(one.about),
+            ...pt.made,
+            uuid,
+            createdAt: now,
+            publishedAt: now,
+            views: 0,
+            likes: 0,
+            files: [{ size: 1, fileUrl: `https://${host}/files/${uuid}.mp4` }],
+            streamingPlaylists: [],
+          })
+          return json({ video: { id: pt.videos.length, uuid } })
+        }
+        const [, uuid, what, more] = api.split('/')
+        const video = pt.videos.find((x) => x.uuid === uuid)
+        if (!video) return no(404, 'Video not found')
+        const nothing = () => new Response(null, { status: 204 })
+        if (what === 'captions') {
+          video.captions = { ...video.captions, [more]: body.captionfile }
+          return nothing()
+        }
+        if (what === 'comment-threads' && req.method === 'GET')
+          return newest(pt.comments.filter((x) => x.video.uuid === uuid && !x.inReplyToCommentId))
+        if (what?.startsWith('comment')) {
+          if (req.method === 'DELETE') {
+            pt.comments = pt.comments.filter((x) => String(x.id) !== more)
+            return nothing()
+          }
+          return json({ comment: pt.say(uuid, body.text, 'ana', Number(more) || null) })
+        }
+        if (req.method === 'DELETE') {
+          pt.videos = pt.videos.filter((x) => x !== video)
+          return nothing()
+        }
+        if (req.method === 'PUT') {
+          const bad = wrong(body)
+          if (bad) return bad
+          const { thumbnailfile: cover, previewfile: _, ...x } = body
+          Object.assign(video, kept(x), cover && { cover })
+          return nothing()
+        }
+        return json(shown(video))
+      }
       if (host === 'oauth2.googleapis.com') {
         if (body.client_secret !== 'g-secret')
           return json({ error: 'invalid_client', error_description: 'Unauthorized' }, 401)

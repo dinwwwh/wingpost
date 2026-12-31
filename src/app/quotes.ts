@@ -50,16 +50,25 @@ export const ownWords = (p: {
 
 /**
  * Where a quoted post went for a channel: on it, else on another account of the same platform. Else
- * to YouTube: people anywhere can watch a video there. `look`: the platform of a channel.
+ * to YouTube or PeerTube: people anywhere can watch a video there. `look`: the platform of a channel.
  */
-export function sentFor<T extends { channelId: string }>(
+export function sentFor<T extends { channelId: string; status: string; takedown: unknown }>(
   channelId: string,
   targets: T[],
   look: (id: string) => string | undefined,
 ) {
-  const on = (x: string | undefined) => x && targets.find((t) => look(t.channelId) === x)
-  return targets.find((t) => t.channelId === channelId) ?? (on(look(channelId)) || on('youtube'))
+  // One that is out before one that failed there.
+  const on = (x: string | undefined) => {
+    const all = x ? targets.filter((t) => look(t.channelId) === x) : []
+    return all.find((t) => t.status === 'published' && !t.takedown) ?? all[0]
+  }
+  return (
+    targets.find((t) => t.channelId === channelId) ??
+    (on(look(channelId)) || on('youtube') || on('peertube'))
+  )
 }
+/** Where a post is a video with a page of its own. */
+export const isTube = (look: string | undefined) => look === 'youtube' || look === 'peertube'
 
 /** How a post that links to `quoted` looks on a channel, before it goes out there. */
 export function quoteOn(
@@ -72,8 +81,8 @@ export function quoteOn(
   look: (id: string) => string | undefined,
 ) {
   const t = sentFor(channelId, quoted.targets, look)
-  /** It is not there, and gets the link of the video on YouTube. */
-  const video = !!t && look(t.channelId) === 'youtube' && look(channelId) !== 'youtube'
+  /** It is not there, and gets the link of the video. */
+  const video = !!t && isTube(look(t.channelId)) && look(channelId) !== look(t.channelId)
   /** Null when it has none there, undefined when it is not out yet. */
   const link = !t || t.takedown ? null : t.status === 'published' ? t.remoteUrl : undefined
   return {

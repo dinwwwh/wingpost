@@ -13,6 +13,8 @@ export type KeyField = {
   placeholder?: string
   secret: boolean
   optional?: boolean
+  /** Only used to sign in, and never written to the disk: a password where there are no app passwords. */
+  once?: boolean
   /** Belongs to the app (API key, App ID), which several accounts can share. Else to the account. */
   app?: boolean
 }
@@ -1221,6 +1223,68 @@ export function isRetryable(e: unknown): boolean {
   if (e instanceof SetupError) return false
   if (!(e instanceof ApiError)) return true
   return e.retryable === true || e.status >= 500 || e.status === 408 || e.status === 429
+}
+
+// One renewal per refresh token, where each is taken only once. A call that started with the old one
+// (a reply sent while a long video goes up) finds the new one here for as long as it may run.
+const renewed = new Map<string, Promise<any>>()
+
+/** The sign-in with what `next` gets for its refresh token, saved. */
+export function renewOnce<T extends { refresh: string }>(
+  ctx: PlatformCtx,
+  old: T,
+  next: () => Promise<Partial<T>>,
+): Promise<T> {
+  let p: Promise<T> | undefined = renewed.get(old.refresh)
+  if (!p) {
+    p = next().then((got) => {
+      const t = { ...old, ...got }
+      ctx.saveToken(t)
+      return t
+    })
+    renewed.set(old.refresh, p)
+    const forget = () => renewed.delete(old.refresh)
+    p.then(() => setTimeout(forget, 3 * 3600_000).unref(), forget)
+  }
+  return p.then((t) => (ctx.token = t))
+}
+/** The sign-in after this one, where another call renewed it meanwhile. */
+export const newest = async <T extends { refresh: string }>(t: T): Promise<T> =>
+  (await renewed.get(t.refresh)) ?? t
+
+/**
+ * Sends a video in pieces, as Google's servers take them (PeerTube's too), and gives the answer to
+ * the last one. It is there once that one is, so a piece cut off before posts nothing: `put` with no
+ * body asks how far it got, and it goes on from there. `last`: called before the last piece.
+ */
+export async function putInPieces(
+  ctx: PlatformCtx,
+  what: string,
+  { file, size }: MediaFile,
+  piece: number,
+  put: (range: string, body?: Blob) => Promise<Response>,
+  last: () => void,
+) {
+  /** Up to where they have it: "bytes=0-999". */
+  const got = (res: Response) => Number(res.headers.get('range')?.split('-')[1] ?? -1) + 1
+  for (let at = 0, tries = 0; ;) {
+    const end = Math.min(at + piece, size)
+    if (end === size) last()
+    let res: Response
+    try {
+      res = await put(`bytes ${at}-${end - 1}/${size}`, file.slice(at, end))
+    } catch (e) {
+      // Cut off, or a fault of theirs: they say what they have, or that the video is there.
+      if ((e instanceof ApiError && e.status < 500) || tries++ > 4) throw e
+      await pollWait(ctx, tries)
+      res = await sendPiece(ctx, () => put(`bytes */${size}`))
+    }
+    if (res.status !== 308) return jsonOrThrow(res, what)
+    const next = got(res)
+    if (next > at) tries = 0
+    else if (tries++ > 4) throw new ApiError(`${what} failed: ${ctx.name} takes no more of it`, 503)
+    at = next
+  }
 }
 
 /**

@@ -21,6 +21,7 @@ import {
   linkApart,
   longWords,
   mastodonPost,
+  peertubeWords,
   pinWords,
   PLAIN,
   shownLink,
@@ -239,7 +240,9 @@ export function Preview({
           ) : c.look === 'google' ? (
             <Google p={p} text={all[0]} button={button} event={event} />
           ) : c.look === 'youtube' ? (
-            <YouTube p={p} parts={all} />
+            <Tube name="YouTube" p={p} parts={all} words={youtubeWords} />
+          ) : c.look === 'peertube' ? (
+            <Tube name="PeerTube" p={p} parts={all} words={peertubeWords} warning={warning} />
           ) : (
             c.threads === false && (
               <Telegram p={p} parts={all} warning={warning} above={textAbove} />
@@ -1316,16 +1319,29 @@ function Whole({
   )
 }
 
-/** YouTube: the first line is the title, and the rest the description. */
-function YouTube({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
-  const { title, description } = youtubeWords(text)
+/** YouTube and PeerTube: the first line is the title, and the rest the description. */
+function Tube({
+  name,
+  p,
+  parts: [text, ...comments],
+  words,
+  warning,
+}: {
+  p: Look
+  parts: string[]
+  name: string
+  words: typeof youtubeWords
+  warning?: string
+}) {
+  const { title, description } = text.trim() ? words(text) : { title: '', description: '' }
   return (
     <div className="pvy">
       {p.files.length ? (
         <Gallery p={p} />
       ) : (
-        <div className="pvi-none muted small">YouTube needs a video.</div>
+        <div className="pvi-none muted small">{name} needs a video.</div>
       )}
+      {warning && <div className="muted small">{warning}</div>}
       <div className={title ? 'pvy-title' : 'muted'}>{title || 'The first line is the title.'}</div>
       <div className="pvy-row">
         <Av p={p} size={32} />

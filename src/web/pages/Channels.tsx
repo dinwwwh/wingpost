@@ -404,7 +404,9 @@ function Detail({
             value={vals[f.key] ?? ''}
             placeholder={
               f.secret && saved(f)
-                ? 'Saved. Paste to replace'
+                ? f.once
+                  ? 'To sign in again'
+                  : 'Saved. Paste to replace'
                 : f.secret && f.set
                   ? 'Paste it again'
                   : f.placeholder

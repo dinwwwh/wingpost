@@ -819,6 +819,9 @@ select.input:disabled {
 .t-youtube {
   --c: #c4302b;
 }
+.t-peertube {
+  --c: #b8520a;
+}
 .t-zernio-pinterest {
   --c: #b3202c;
 }

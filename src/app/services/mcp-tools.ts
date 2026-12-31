@@ -73,7 +73,7 @@ const postInput = z.strictObject({
       'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
-    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram, Discord and Slack; every other channel gets the words without the marks, and the link after them. Lines that start with "> " are a quote on those three and `words` are code; elsewhere they go out as typed. A last line [[words]](link) is a button on Telegram and Discord. On YouTube its first line is the title, and the rest the description. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its video on YouTube); it may still be scheduled, for before this one',
+    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram, Discord and Slack; every other channel gets the words without the marks, and the link after them. Lines that start with "> " are a quote on those three and `words` are code; elsewhere they go out as typed. A last line [[words]](link) is a button on Telegram and Discord. On YouTube and PeerTube its first line is the title, and the rest the description. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its video on YouTube or PeerTube); it may still be scheduled, for before this one',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())
@@ -122,7 +122,7 @@ const postInput = z.strictObject({
     'True: its one video is only under Reels on Instagram, not on the grid of the profile (not with a trial reel)',
   ),
   visibility: f.visibility.describe(
-    'Who can see it. "unlisted": on YouTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube only the person (no first comment there), on Mastodon and Pixelfed followers, on LinkedIn connections. null: everyone',
+    'Who can see it. "unlisted": on YouTube and PeerTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube (no first comment there) and PeerTube only the person, on Mastodon and Pixelfed followers, on LinkedIn connections. null: everyone',
   ),
   youtube_playlist: f.playlist.describe(
     'The name of a playlist the channel has on YouTube, for the video to go on. A wrong name is answered with those there are. null: none',
@@ -149,7 +149,7 @@ const postInput = z.strictObject({
     'A content warning ("Film spoilers") shown over the post, whose text and files stay hidden until someone opens it. Counts toward the limit. null takes it off',
   ),
   sensitive_media: f.sensitive.describe(
-    'Its photos and videos are not for everyone: "suggestive", "nudity" (not sexual, such as art), "adult" (sexual) or "graphic" (violence, blood). X and Bluesky mark them so, as their rules ask; Mastodon, Pixelfed, Threads, Telegram and Discord cover them until someone opens them; the others show them. null: they are for everyone',
+    'Its photos and videos are not for everyone: "suggestive", "nudity" (not sexual, such as art), "adult" (sexual) or "graphic" (violence, blood). X and Bluesky mark them so, as their rules ask; Mastodon, Pixelfed, Threads, Telegram, Discord and PeerTube cover them until someone opens them; the others show them. null: they are for everyone',
   ),
   threads_topic: f.topic.describe(
     'The topic the post is listed under on Threads, such as "Book Threads": up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',
@@ -1399,7 +1399,7 @@ const ALL: Tool[] = [
         })
         .optional()
         .describe(
-          'Of a video. X, Bluesky, Facebook, YouTube and LinkedIn (English only) show them',
+          'Of a video. X, Bluesky, Facebook, YouTube, PeerTube and LinkedIn (English only) show them',
         ),
     }),
     run: async (inst, a, actor, stopped) => {

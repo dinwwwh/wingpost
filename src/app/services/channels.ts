@@ -132,11 +132,17 @@ const isApp = (r: Row, f: KeyField) => !!f.app && !!r.appId
 const keysOf = (inst: Instance, r: Row): Record<string, string> => ({
   ...(r.appId ? inst.secrets.get<Record<string, string>>(appKeysName(r.appId)) : {}),
   ...inst.secrets.get<Record<string, string>>(keysName(r.id)),
+  ...typedOf(inst).get(r.id),
 })
+/** Passwords (`once`) by channel, from when they are typed until they were tried. */
+const typed = new WeakMap<Instance, Map<string, Record<string, string>>>()
+const typedOf = (inst: Instance) => typed.getOrInsertComputed(inst, () => new Map())
 const tokenOf = (inst: Instance, id: string) => inst.secrets.get<any>(tokenName(id))
 
-function hasKeys(p: Platform, keys: Record<string, string>) {
-  return p.fields.every((f) => f.optional || (keys[f.key] ?? '').trim().length > 0)
+function hasKeys(p: Platform, keys: Record<string, string>, token?: unknown) {
+  return p.fields.every(
+    (f) => f.optional || (f.once && token) || (keys[f.key] ?? '').trim().length > 0,
+  )
 }
 /** Signed in on the platform's page (OAuth), rather than with pasted keys. */
 const signedIn = (p: Platform, token: unknown) => p.oauth && !!token
@@ -150,7 +156,7 @@ function computeStatus(
 ): ChannelStatus {
   if (!r.enabled) return 'off'
   if (r.status === 'expired') return 'expired'
-  if (!hasKeys(p, keys)) return 'need'
+  if (!hasKeys(p, keys, token)) return 'need'
   if (p.oauth && !token) return 'need'
   return r.status === 'ok' ? 'ok' : 'ready'
 }
@@ -680,8 +686,9 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       placeholder: f.placeholder ?? '',
       secret: f.secret,
       optional: !!f.optional,
+      once: !!f.once,
       app: isApp(r, f),
-      set: !!keys[f.key],
+      set: !!keys[f.key] || (!!f.once && !f.optional && !!token),
       value: f.secret ? null : (keys[f.key] ?? ''),
     })),
     keysUpdatedAt: updated.length ? new Date(Math.max(...updated.map((d) => d.getTime()))) : null,
@@ -726,6 +733,8 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
 /** Accounts the sign-in of `r` reaches that no channel posts as yet, also on other platforms (Zernio). */
 function others(inst: Instance, r: Row) {
   const p = platform(r.platform)
+  // Each signs in by itself: a sign-in made with a password is renewed with a key that works once.
+  if (p.fields.some((f) => f.once)) return []
   const ctx = ctxOf(inst, r)
   return [
     ...(p.choices?.(ctx) ?? []).map((c) => ({ ...c, platform: p.id })),
@@ -990,6 +999,7 @@ function forget(inst: Instance, id: string) {
     .run()
   inst.secrets.delete(keysName(id))
   inst.secrets.delete(tokenName(id))
+  typedOf(inst).delete(id)
 }
 
 /**
@@ -1132,6 +1142,10 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     if (changed) inst.secrets.set(name, next)
     return changed
   }
+  // As typed: a password may have signs that a key never has.
+  const once = p.fields.filter((f) => f.once && input[f.key])
+  changes.push(...once.map((f) => f.label))
+  typedOf(inst).set(id, Object.fromEntries(once.map((f) => [f.key, input[f.key]])))
   // All or nothing: the old sign-in must not stay beside keys for another server.
   inst.db.transaction(() => {
     const appChanged =
@@ -1140,10 +1154,11 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
         p.fields.filter((f) => isApp(r, f)),
         appKeysName(r.appId),
       )
-    const ownChanged = save(
-      p.fields.filter((f) => !isApp(r, f)),
-      keysName(id),
-    )
+    const ownChanged =
+      save(
+        p.fields.filter((f) => !isApp(r, f) && !f.once),
+        keysName(id),
+      ) || once.length > 0
     const touched = appChanged
       ? all(inst).filter((x) => x.appId === r.appId)
       : ownChanged
@@ -1158,7 +1173,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
       }
       // Any other sign-in belongs to the keys it was made with. Zernio's and Telegram's is only
       // which account to post as: it stays, so the other channels on the key keep posting.
-      else if (!p.choose) inst.secrets.delete(tokenName(t.id))
+      else if (!p.choose || p.fields.some((f) => f.once)) inst.secrets.delete(tokenName(t.id))
       setStatus(inst, t.id, 'ready', {
         lastError: null,
         // The account on the server before is not the one that signs in next.
@@ -1172,6 +1187,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
 export async function test(inst: Instance, id: string) {
   const p = platformOf(inst, id)
   const ctx = ctxFor(inst, id, true)
+  typedOf(inst).delete(id) // `ctx` has it, and it is tried once
   const changed = () => ({
     ok: false as const,
     error: 'The channel changed while this test ran. Test again.',

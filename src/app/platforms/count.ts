@@ -276,11 +276,21 @@ export const pixelfedText = (text: string) => text.replace(/<(?=\S)/g, '< ')
 export const youtubeText = (text: string) => text.replaceAll('<', '‹').replaceAll('>', '›')
 /** A video's title is the first line, and the rest its description. A longer line stays there whole. */
 export const youtubeWords = (text: string) => titled(youtubeText(text))
-function titled(text: string) {
+/** The same on PeerTube, which takes no title or description of one or two characters. */
+export function peertubeWords(text: string) {
+  const { title, description } = titled(text, 120)
+  return { title: title.padEnd(3, '.'), description: description && description.padEnd(3, '.') }
+}
+function titled(text: string, max = 100) {
   const all = text.trim()
   const line = all.split('\n')[0].trim()
-  if (line.length <= 100) return { title: line, description: all.slice(line.length).trim() }
-  const start = cut(line, 99).slice(0, 99)
+  if (line.length <= max) return { title: line, description: all.slice(line.length).trim() }
+  // No letter or emoji cut in two.
+  let start = ''
+  for (const { segment } of seg.segment(line)) {
+    if (start.length + segment.length >= max) break
+    start += segment
+  }
   return { title: `${start.replace(/\s+\S*$/, '') || start}…`, description: all }
 }
 
@@ -324,6 +334,7 @@ const COUNT: Record<string, (text: string) => number> = {
   telegram: (text) => styled(text).text.length,
   slack: (text) => styled(text).text.length,
   youtube: codeUnits,
+  peertube: codeUnits,
   tiktok: codeUnits,
   google: codeUnits,
   zalo: codeUnits,
