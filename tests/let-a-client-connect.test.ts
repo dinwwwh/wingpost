@@ -290,6 +290,9 @@ describe('a client connects their own account', () => {
     await see(guest.getByText('Type your website, then open its page for app passwords.'))
     const make = guest.getByRole('link', { name: 'Create an app password on blog.example' })
     expect(await make.count()).toBe(0)
+    // A blog in a folder has its own.
+    await guest.getByLabel('Website').fill('blog.example/bread')
+    expect(await make.getAttribute('href')).toContain('https://blog.example/bread/wp-admin/')
     await guest.getByLabel('Website').fill('blog.example')
     expect(await make.getAttribute('href')).toBe(
       'https://blog.example/wp-admin/authorize-application.php?app_name=Wingpost',
