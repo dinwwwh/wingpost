@@ -8,6 +8,7 @@ import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
 import { linkedin } from './linkedin'
 import { mastodon } from './mastodon'
+import { nostr } from './nostr'
 import { peertube } from './peertube'
 import { pixelfed } from './pixelfed'
 import { reminder } from './reminder'
@@ -45,6 +46,7 @@ export const PLATFORMS: Platform[] = [
   wordpress,
   ghost,
   devto,
+  nostr,
   webhook,
   reminder,
   ...ZERNIO_PLATFORMS,

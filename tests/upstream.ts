@@ -1,6 +1,8 @@
 // Fake X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Telegram, Discord and Zernio APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
+import { type Event, finalizeEvent, verifyEvent } from 'nostr-tools/pure'
+
 export type Seen = {
   at: number
   host: string
@@ -22,6 +24,10 @@ const png = () =>
     ),
     { headers: { 'content-type': 'image/png' } },
   )
+
+/** Someone's private key on Nostr. */
+export const nostrKey = (name: string) =>
+  new Uint8Array(new Bun.CryptoHasher('sha256').update(name).digest())
 
 /** The Instagram account linked to the Facebook Page 555. */
 const IG_ON_PAGE = {
@@ -417,6 +423,24 @@ export function startUpstream() {
         return one
       },
     },
+    /** Nostr's relays: what each was sent, and those that are down, say no, or ask who you are. */
+    nostr: {
+      events: [] as (Event & { on: string })[],
+      down: [] as string[],
+      refuse: {} as Record<string, string>,
+      private: [] as string[],
+      /** Takes what it is sent, and is gone before it says so. */
+      silent: false,
+      files: [] as { sha: string; type: string; size: number }[],
+      /** Someone with this name (their key is made of it) signs something. */
+      say(name: string, kind: number, content: string, tags: string[][] = [], at = Date.now()) {
+        const key = nostrKey(name)
+        const event = { kind, content, tags, created_at: Math.floor(at / 1000) }
+        const e = { ...finalizeEvent(event, key), on: 'relay.damus.io' }
+        this.events.push(e)
+        return e
+      },
+    },
     ytVideos: [] as any[], // newest first
     ytMade: 0,
     ytUploads: [] as { about: any; size: number; got: number; id?: string }[],
@@ -564,6 +588,7 @@ export function startUpstream() {
       body =
         host.includes('push.example') ||
         u.pathname.endsWith('uploadBlob') ||
+        u.pathname === '/upload' ||
         u.pathname.startsWith('/dms-uploads/')
           ? b
           : `<${b.byteLength} bytes>`
@@ -2391,6 +2416,24 @@ export function startUpstream() {
         } else if (req.method === 'POST') Object.assign(one, raw(body))
         return json(one)
       }
+      if (host === 'blossom.primal.net' || host === 'files.nostr.example') {
+        const { files } = state.nostr
+        const [, token] = /^Nostr ([\w-]+)$/.exec(req.headers.get('authorization') ?? '') ?? []
+        const pass = JSON.parse(Buffer.from(token ?? 'e30', 'base64url').toString())
+        const bytes: Uint8Array = body
+        const sha = new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+        const has = (tag: string, value: string) =>
+          pass.tags?.some((t: string[]) => t[0] === tag && t[1] === value)
+        if (!pass.sig || !verifyEvent(pass) || !has('t', 'upload') || !has('x', sha))
+          return new Response('', { status: 401, headers: { 'x-reason': 'Not signed' } })
+        const type = req.headers.get('content-type')!
+        files.push({ sha, type, size: bytes.length })
+        const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'video/mp4': 'mp4' }[type]
+        return json(
+          { url: `https://${host}/${sha}.${ext}`, sha256: sha, size: bytes.length, type },
+          201,
+        )
+      }
       if (host === 'dev.to') {
         const { dev } = state
         const no = (status: number, error: string) => json({ error, status }, status)
@@ -3947,9 +3990,67 @@ export function startUpstream() {
     }
   }
   let line = Promise.resolve()
+  type Relay = { host: string; challenge: string; who?: string }
   const server = Bun.serve({
     port: 0,
-    fetch: async (req) => {
+    /** A relay of Nostr. */
+    websocket: {
+      data: {} as Relay,
+      open(ws) {
+        if (state.nostr.private.includes(ws.data.host))
+          ws.send(JSON.stringify(['AUTH', ws.data.challenge]))
+      },
+      message(ws, data) {
+        const { events, refuse } = state.nostr
+        const { host } = ws.data
+        const [what, about, filter] = JSON.parse(String(data))
+        const say = (...m: unknown[]) => void ws.send(JSON.stringify(m))
+        if (what === 'AUTH') {
+          const signed = about.tags.some((t: string[]) => t[1] === ws.data.challenge)
+          if (signed && verifyEvent(about)) ws.data.who = about.pubkey
+          return say('OK', about.id, !!ws.data.who, '')
+        }
+        const locked = state.nostr.private.includes(host) && !ws.data.who
+        if (what === 'EVENT') {
+          if (locked) return say('OK', about.id, false, 'auth-required: who are you?')
+          if (refuse[host]) return say('OK', about.id, false, refuse[host])
+          if (!verifyEvent(about)) return say('OK', about.id, false, 'invalid: bad signature')
+          if (events.some((e) => e.id === about.id && e.on === host))
+            return say('OK', about.id, true, 'duplicate: have it')
+          if (about.kind === 5) {
+            const gone = about.tags.filter((t: string[]) => t[0] === 'e').map((t: string[]) => t[1])
+            const stay = (e: Event) => e.pubkey !== about.pubkey || !gone.includes(e.id)
+            state.nostr.events = events.filter(stay)
+          }
+          state.nostr.events.push({ ...about, on: host })
+          if (state.nostr.silent) return ws.close()
+          return say('OK', about.id, true, '')
+        }
+        if (what === 'CLOSE') return
+        if (locked) return say('CLOSED', about, 'auth-required: who are you?')
+        const fits = (e: Event & { on: string }) =>
+          e.on === host &&
+          filter.kinds.includes(e.kind) &&
+          (!filter.ids || filter.ids.includes(e.id)) &&
+          (!filter.authors || filter.authors.includes(e.pubkey)) &&
+          (!filter.since || e.created_at >= filter.since) &&
+          (!filter.until || e.created_at <= filter.until) &&
+          Object.entries(filter)
+            .filter(([k]) => k[0] === '#')
+            .every(([k, v]) => e.tags.some((t) => t[0] === k[1] && (v as string[]).includes(t[1])))
+        const found = events.filter(fits).toSorted((a, b) => b.created_at - a.created_at)
+        if (what === 'COUNT') return say('COUNT', about, { count: found.length })
+        for (const { on: _, ...e } of found.slice(0, filter.limit)) say('EVENT', about, e)
+        say('EOSE', about)
+      },
+    },
+    fetch: async (req, server) => {
+      if (req.headers.get('upgrade') === 'websocket') {
+        const host = req.headers.get('x-upstream-host')!
+        if (state.nostr.down.includes(host)) return new Response('', { status: 503 })
+        const data: Relay = { host, challenge: crypto.randomUUID() }
+        return server.upgrade(req, { data }) ? undefined : new Response('', { status: 400 })
+      }
       // Meta downloads each file over it.
       const byMeta = req.method === 'POST' && /\/(media|threads)$/.test(new URL(req.url).pathname)
       const type = req.headers.get('content-type') ?? ''

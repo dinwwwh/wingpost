@@ -317,6 +317,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       quiet,
       fetch: upstreamFetch(),
       lookup: upstreamLookup(),
+      socket: upstreamSocket(),
       upstreamTimeoutMs: n('UPSTREAM_TIMEOUT_MS'),
       answerWithinMs: n('ANSWER_WITHIN_MS'),
     })
@@ -715,6 +716,16 @@ function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
         ? '2606:4700::1111'
         : '203.0.113.10',
   ]
+}
+
+/** The same for a WebSocket. */
+function upstreamSocket(): ((url: string) => WebSocket) | undefined {
+  const target = env('UPSTREAM_OVERRIDE')
+  if (!target) return undefined
+  return (url) =>
+    new WebSocket(target.replace(/^http/, 'ws'), {
+      headers: { 'x-upstream-host': new URL(url).host },
+    } as any)
 }
 
 /**

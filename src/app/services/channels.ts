@@ -473,6 +473,7 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
       started.set(ctx, { ...started.get(ctx)!, signIn: signInOf(inst, r.id) })
     },
     fetch: quiet(inst.fetch),
+    socket: inst.socket,
     fetchPublic: (url, max, cut) => fetchPublic(inst, url, max, cut),
     log: (m, e) => inst.log.warn(`[${r.id}] ${m}`, e),
     wait: Bun.sleep,

@@ -539,6 +539,8 @@ export type PlatformCtx = {
   place?: string
   saveToken(token: any): void
   fetch: typeof fetch
+  /** Opens a WebSocket (Nostr's relays). */
+  socket(url: string): WebSocket
   /** Downloads a link from post text (link cards): public addresses only, at most `maxBytes`. */
   fetchPublic(url: string, maxBytes: number, cut?: boolean): Promise<PublicFile>
   log: (msg: string, extra?: unknown) => void

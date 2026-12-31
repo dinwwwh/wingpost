@@ -367,7 +367,10 @@ const TAGS: Record<string, string> = {
   linkedin: '(?:^|(?<=\\s))#[\\p{L}\\p{M}\\p{N}_]+',
   bluesky: `(?:^|(?<=[\\s${TURNS}]))[#＃](?!\\uFE0F)(?=${BSKY_TAG}*(?![\\d\\p{P}])${BSKY_TAG})${BSKY_TAG}*(?!\\p{P})${BSKY_TAG}|${CASHTAG.source}`,
 }
-const NAMES: Record<string, string> = { bluesky: '@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}' }
+const NAMES: Record<string, string> = {
+  bluesky: '@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}',
+  nostr: '@(?:npub|nprofile)1[0-9a-z]+',
+}
 const tokens = new Map<string, RegExp>()
 const tokenFor = (id: string) => {
   let re = tokens.get(id)
@@ -451,7 +454,12 @@ function Plain({ id, text }: { id: string; text: string }) {
     out.push(text.slice(last, m.index))
     out.push(
       <span key={m.index} className="pv-link">
-        {lnk || bare ? shownLink(id, all) : all}
+        {/* Nostr's apps show the person's name for their key. */}
+        {lnk || bare
+          ? shownLink(id, all)
+          : at && id === 'nostr'
+            ? `${all.slice(0, 11)}…${all.slice(-4)}`
+            : all}
       </span>,
     )
     last = m.index + all.length
