@@ -307,7 +307,6 @@ const filesOf = ({ mediaType: t }: { mediaType?: string | null }) =>
           ? 'photo'
           : undefined
 
-/** A network Zernio posts to, built on Wingpost's own platform for it. */
 /** What the buttons of a post are called in Google's API. */
 const GO: Record<Button, string> = {
   book: 'BOOK',
@@ -388,6 +387,7 @@ const reviews: Pick<Platform, 'fetchReplies' | 'reply' | 'removeReply'> = {
   },
 }
 
+/** A network Zernio posts to, built on Wingpost's own platform for it. */
 function through(
   net: Net,
   opts: { noRemove?: string; media?: Partial<Platform['media']> },
@@ -814,7 +814,8 @@ function through(
         : pin
           ? pin.description || undefined
           : shop
-            ? shop.words || undefined
+            ? // A link alone is said, as a post needs words or a photo.
+              shop.words || (mediaItems.length ? undefined : text)
             : poll && net === 'linkedin'
               ? poll.rest
               : text,
@@ -1238,7 +1239,7 @@ function through(
             const l = leg(await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${id}`))
             if (!l || l.removedFromPlatformAt) throw new ApiError('The post is gone.', 404)
             // Its button stays as it is.
-            const content = onGoogle ? linkApart(text, button).words : text
+            const content = onGoogle ? linkApart(text, button).words || text : text
             await job(ctx, 'edit', `/posts/${id}/edits`, { accountId: l.accountId, content })
           }
         : undefined,

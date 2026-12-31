@@ -7,19 +7,30 @@ import * as channels from './channels'
 import * as groups from './groups'
 import { isSignature, publicPath, signature } from './media'
 import { firstFile } from './post-list'
+import * as rules from './post-rules'
 import { tz } from './settings'
 
-/** Since when anyone with its link sees the numbers of a group, or of every channel (`ALL`). */
-const all = (inst: Instance) => inst.settings.get<Record<string, number>>(groups.REPORTS, {})
+/**
+ * Since when anyone with its link sees the numbers of a group, or of every channel (`ALL`), and
+ * what you say of them (`note`), written at `at`.
+ */
+type Report = { since: number; note?: string; at?: number }
+const all = (inst: Instance) => inst.settings.get<Record<string, Report>>(groups.REPORTS, {})
 const ALL = 'all'
 /** Before that id, in the link. */
 const REPORT = 'report-'
 const words = (id: string, since: number) => `report|${id}|${since}`
 
+export const note = rules.words.trim().max(2000)
+
 export const isReport = (key: string) => key.startsWith(REPORT)
 
 /** What is shared now. */
-export const reports = (inst: Instance) => Object.keys(all(inst))
+export const reports = (inst: Instance) =>
+  Object.entries(all(inst)).map(([id, { note = '' }]) => ({ id, note }))
+
+const nameOf = (inst: Instance, id: string) =>
+  groups.list(inst).find((x) => x.id === id)?.name ?? 'every channel'
 
 /** A link to the numbers of a group, or of every channel, as Analytics shows them at that time. */
 export function shareReport(inst: Instance, actor: Actor, id: string, on: boolean) {
@@ -27,23 +38,46 @@ export function shareReport(inst: Instance, actor: Actor, id: string, on: boolea
   if (!g && id !== ALL) throw new UserError('Group not found', 'NOT_FOUND')
   const { [id]: was, ...others } = all(inst)
   // Off and on again, it is another link.
-  const since = on ? (was ?? +inst.now()) : undefined
-  if (since !== was) {
-    inst.settings.set(groups.REPORTS, since ? { ...others, [id]: since } : others)
+  const now = on ? (was ?? { since: +inst.now() }) : undefined
+  if (now !== was) {
+    inst.settings.set(groups.REPORTS, now ? { ...others, [id]: now } : others)
     inst.audit.add(
       actor,
       on ? 'report.share' : 'report.unshare',
-      `${on ? 'Shared' : 'Stopped sharing'} the numbers of ${g?.name ?? 'every channel'}`,
+      `${on ? 'Shared' : 'Stopped sharing'} the numbers of ${nameOf(inst, id)}`,
       id,
     )
   }
-  return { link: since ? inst.url(`p/${REPORT}${id}.${signature(inst, words(id, since))}`) : null }
+  return {
+    link: now ? inst.url(`p/${REPORT}${id}.${signature(inst, words(id, now.since))}`) : null,
+  }
+}
+
+/** What stands above the numbers behind a link: how it went, and why. Empty: nothing. */
+export function setNote(inst: Instance, actor: Actor, id: string, note: string) {
+  const { [id]: was, ...others } = all(inst)
+  if (!was?.since)
+    throw new UserError('These numbers have no link yet. Share them first.', 'NOT_FOUND')
+  if (note !== (was.note ?? '')) {
+    const { since } = was
+    inst.settings.set(groups.REPORTS, {
+      ...others,
+      [id]: { since, ...(note && { note, at: +inst.now() }) },
+    })
+    inst.audit.add(
+      actor,
+      'report.note',
+      `${note ? 'Changed' : 'Took away'} the words above the numbers of ${nameOf(inst, id)}`,
+      id,
+    )
+  }
+  return { ok: true }
 }
 
 /** The group such a link is for; null for every channel. */
 export function reportOf(inst: Instance, key: string) {
   const [id, sig = ''] = key.slice(REPORT.length).split('.')
-  const since = all(inst)[id]
+  const since = all(inst)[id]?.since
   const group = groups.list(inst).find((x) => x.id === id) ?? null
   if (
     !isReport(key) ||
@@ -62,6 +96,7 @@ export async function sharedReport(
   period: Pick<Parameters<typeof analytics.report>[1], 'days' | 'month' | 'from' | 'to'>,
 ) {
   const group = reportOf(inst, key)
+  const { note, at } = all(inst)[group?.id ?? ALL]
   const r = await analytics.report(inst, { ...period, channels: group?.channels, free: true })
   return {
     ...r,
@@ -80,6 +115,7 @@ export async function sharedReport(
       }
     }),
     tz: tz(inst),
+    note: note ? { text: note, at: new Date(at!) } : null,
     name: group?.name ?? null,
     channels: channels
       .summaries(inst)

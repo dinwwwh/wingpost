@@ -699,9 +699,11 @@ export function Analytics({ link }: { link?: string }) {
           </section>
         )}
       </React.Fragment>
-      {canWrite && !ch && (!none || state.sharedReports.includes(group?.id ?? 'all')) && (
-        <ShareReport key={group?.id} group={group} />
-      )}
+      {canWrite &&
+        !ch &&
+        (!none || state.sharedReports.some((x) => x.id === (group?.id ?? 'all'))) && (
+          <ShareReport key={group?.id} group={group} />
+        )}
       {canWrite && brings.length > 0 && <BringIn from={brings} />}
     </div>
   )

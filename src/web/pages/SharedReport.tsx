@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { type AppCtx, Ctx } from '../ctx'
-import { orpc } from '../lib'
+import { orpc, shortDate } from '../lib'
 import { Brand, Waiting } from '../ui'
 import { Analytics } from './Analytics'
 import { Unreachable } from './Unlock'
@@ -30,6 +30,12 @@ export function SharedReport({ link }: { link: string }) {
             ? 'This link does not work any more. Ask the person who sent it for a new one.'
             : `${s.name ? `On the channels for ${s.name}` : 'On every channel'}. Times are in ${s.tz.replaceAll('_', ' ')}.`}
         </p>
+        {s?.note && (
+          <blockquote key={+s.note.at} className="report-note">
+            <p>{s.note.text}</p>
+            <footer className="muted small">{shortDate(s.note.at, s.tz)}</footer>
+          </blockquote>
+        )}
         {s && (
           <Ctx.Provider
             // All that the page reads of it for someone who only looks.

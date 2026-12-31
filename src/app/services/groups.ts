@@ -114,7 +114,7 @@ export const REPORTS = 'sharedReports'
 function drop(inst: Instance, id: string) {
   inst.db.delete(channelGroups).where(eq(channelGroups.id, id)).run()
   inst.settings.delete(`link:g-${id}`)
-  const { [id]: was, ...others } = inst.settings.get<Record<string, number>>(REPORTS, {})
+  const { [id]: was, ...others } = inst.settings.get<Record<string, unknown>>(REPORTS, {})
   if (was) inst.settings.set(REPORTS, others)
 }
 

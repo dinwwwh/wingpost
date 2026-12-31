@@ -65,6 +65,9 @@ test('an update goes out with its photo, and its link as a button', async () => 
   const plain = await send({ text: 'Closed on Monday.' })
   expect(plain.body).toMatchObject({ content: 'Closed on Monday.' })
   expect(plain.options).toBeUndefined()
+  // A link alone is said and is the button, as Google takes no post without words or a photo.
+  const link = await send({ text: 'https://bakery.example/rye' })
+  expect(link.body.content).toBe('https://bakery.example/rye')
 })
 
 test('the button can say something else, or call the business', async () => {

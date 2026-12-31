@@ -124,6 +124,7 @@ export function SharePlan({ group }: { group: State['groups'][number] }) {
 export function ShareReport({ group }: { group?: State['groups'][number] }) {
   const { state } = useApp()
   const id = group?.id ?? 'all'
+  const shared = state.sharedReports.find((x) => x.id === id)
   const paid = state.channels.some(
     (c) => ['x', 'zernio-x'].includes(c.platform) && (!group || group.channels.includes(c.id)),
   )
@@ -132,7 +133,7 @@ export function ShareReport({ group }: { group?: State['groups'][number] }) {
       <ShareLink
         id={`report-${id}`}
         label={`Share these numbers${group ? ` of ${group.name}` : ''}`}
-        shared={state.sharedReports.includes(id)}
+        shared={!!shared}
         put={async (on) => {
           const made = await api.analytics.share({ id, on })
           void refresh(orpc.state.key())
@@ -140,7 +141,37 @@ export function ShareReport({ group }: { group?: State['groups'][number] }) {
         }}
         about={`Anyone with this link sees this page as it is at that time, for any days they pick, without signing in: a client or a sponsor. Your labels are left out.${paid ? ' The numbers from X are those you last looked at here, as X charges for reading them.' : ''}`}
       />
+      {shared && <ReportNote key={id} id={id} saved={shared.note} />}
     </div>
+  )
+}
+
+/** What you say of the numbers, above them behind the link. */
+function ReportNote({ id, saved }: { id: string; saved: string }) {
+  const [typed, setTyped] = React.useState<string | null>(null)
+  const note = typed ?? saved
+  return (
+    <form
+      className="saved-new report-say"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (await act(api.analytics.note({ id, note }), 'Saved'))
+          setTyped((now) => (now === typed ? null : now))
+      }}
+    >
+      <textarea
+        className="input"
+        aria-label="Words above the numbers"
+        rows={3}
+        maxLength={2000}
+        value={note}
+        onChange={(e) => setTyped(e.target.value)}
+        placeholder="Words above the numbers, if you like: what went well, why, and what comes next."
+      />
+      <button className="btn sm" type="submit" disabled={note.trim() === saved}>
+        Save
+      </button>
+    </form>
   )
 }
 

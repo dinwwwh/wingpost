@@ -967,6 +967,11 @@ const appRouter = {
       .handler(({ input, context }) =>
         shareReport.shareReport(context.inst, context.actor, input.id, input.on),
       ),
+    note: write
+      .input(z.object({ id: z.string(), note: shareReport.note }))
+      .handler(({ input, context }) =>
+        shareReport.setNote(context.inst, context.actor, input.id, input.note),
+      ),
     /** Open to anyone with the link. */
     shared: pub
       .input(z.object({ key: z.string().max(200), ...analytics.PERIOD }))

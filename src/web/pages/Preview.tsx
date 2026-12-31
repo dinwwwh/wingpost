@@ -1157,7 +1157,8 @@ function Google({ p, text, button }: { p: Look; text: string; button?: Goes | nu
         <Av p={p} size={32} />
         <div className="pv-name">{p.name}</div>
       </div>
-      <Clamp id={p.id} text={words} lines={4} more="More" />
+      {/* A link alone is said too, as nothing else is. */}
+      <Clamp id={p.id} text={words || (p.files.length ? '' : text)} lines={4} more="More" />
       {link || button ? (
         <div>
           <span className="pvg-go">{button ? BUTTON_NAMES[button] : 'Learn more'}</span>
