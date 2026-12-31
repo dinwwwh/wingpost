@@ -12,12 +12,15 @@ import {
   onlyHere,
   orpc,
   type Post,
+  refresh,
+  type State,
   thumbOf,
   url,
   when,
   whenInText,
 } from '../lib'
 import {
+  act,
   Brand,
   CopyButton,
   Icon,
@@ -83,16 +86,36 @@ export function SharePreview({
 }
 
 /** In the Queue, with a group picked: a link to all that is planned for it. */
-export function SharePlan({ group }: { group: { id: string; name: string; shared?: boolean } }) {
+export function SharePlan({ group }: { group: State['groups'][number] }) {
   return (
     <div className="plan-link">
       <ShareLink
         id={group.id}
         label={`Share what is planned for ${group.name}`}
         shared={!!group.shared}
-        put={(on) => api.groups.share({ id: group.id, on })}
+        put={async (on) => {
+          const made = await api.groups.share({ id: group.id, on })
+          void refresh(orpc.state.key())
+          return made
+        }}
         about="Anyone with this link sees the next 50 posts for this group, drafts with a day too, as they are at that time, and can say what to change."
       />
+      {group.shared && (
+        <label className="grp-ch plan-auto">
+          <input
+            type="checkbox"
+            checked={!!group.likedGoOut}
+            onChange={(e) => {
+              const on = e.target.checked
+              void act(api.groups.setLikedGoOut({ id: group.id, on }), on ? 'On' : 'Off')
+            }}
+          />
+          <span>
+            Schedule a draft once they say it looks good and write nothing with it. It then goes out
+            at its time.
+          </span>
+        </label>
+      )}
     </div>
   )
 }
@@ -392,7 +415,7 @@ export function Shared({ link }: { link: string }) {
             : !many
               ? timeOf(shown.posts[0], shown.tz)
               : shown.posts.length
-                ? `What is planned for ${shown.plan}, the soonest first. Times are in ${shown.tz.replaceAll('_', ' ')}.`
+                ? `What is planned for ${shown.plan}, the soonest first. Times are in ${shown.tz.replaceAll('_', ' ')}.${shown.likedGoOut && shown.posts.some((p) => p.draft) ? ' A draft that you say looks good goes out at its time.' : ''}`
                 : `Nothing is planned for ${shown.plan} yet. Look again later.`}
         </p>
         {many && (only || (open.length > 0 && open.length < shown.posts.length)) && (

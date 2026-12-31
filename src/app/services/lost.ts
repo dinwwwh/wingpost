@@ -372,6 +372,9 @@ function restSince(db: Instance['sqlite']) {
     db.run(
       `UPDATE ${table} SET shared_at = (SELECT o.shared_at FROM old.${table} AS o WHERE o.id = ${table}.id)`,
     )
+  db.run(`
+    UPDATE channel_groups SET liked_go_out =
+      coalesce((SELECT o.liked_go_out FROM old.channel_groups AS o WHERE o.id = channel_groups.id), 0)`)
   // What people said there of a post that is still the same.
   db.run(`
     UPDATE posts SET remarks = o.remarks FROM old.posts AS o

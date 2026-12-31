@@ -447,6 +447,11 @@ const appRouter = {
       .handler(({ input, context }) =>
         share.sharePlan(context.inst, context.actor, input.id, input.on),
       ),
+    setLikedGoOut: write
+      .input(z.object({ id: z.string(), on: z.boolean() }))
+      .handler(({ input, context }) =>
+        share.setLikedGoOut(context.inst, context.actor, input.id, input.on),
+      ),
     /** A link with which someone else connects its accounts, on their own device. */
     link: full
       .input(z.object({ id: z.string() }))

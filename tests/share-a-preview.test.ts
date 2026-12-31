@@ -794,6 +794,79 @@ describe('sharing what is planned for a group', () => {
     expect(errors).toEqual([])
   })
 
+  test('if you want, a draft goes on the schedule once the client likes it', async () => {
+    const c = await ready()
+    const group = await c.ok('groups.save', { name: 'Flowers', channels: ['facebook'] })
+    const at = new Date(Math.floor(Date.now() / 1000) * 1000 + 2 * 864e5)
+    const draft = (text: string, channels = ['facebook']) =>
+      c.ok('posts.save', { channels, text, action: 'draft', scheduledAt: at })
+    const [roses, tulips, shared, long] = [
+      await draft('Roses are in'),
+      await draft('Tulips are in'),
+      await draft('In both shops', ['facebook', 'x']),
+      await draft('x'.repeat(70_000)),
+    ]
+    const now = async (p: { id: string }) => c.ok('posts.get', { id: p.id })
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/florist', keys: phone.keys })
+    const told = () =>
+      up.find((u) => u.path === '/florist').map((u) => phone.read(u.body).body as string)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Florist')
+    await page.goto(s.base + 'queue')
+    await page.getByLabel('Show posts for').selectOption('Flowers')
+    await page.getByRole('button', { name: 'Share what is planned for Flowers' }).click()
+    const key = keyOf(await page.getByLabel('Link to share').inputValue())
+    const like = async (p: { id: string }, text = '') =>
+      anyone().call('posts.remark', {
+        key,
+        id: p.id,
+        seen: (await now(p)).version,
+        ok: true,
+        text,
+      })
+    // Off until you turn it on.
+    await like(tulips)
+    expect((await now(tulips)).status).toBe('draft')
+    const box = page.getByLabel('Schedule a draft once they say it looks good')
+    expect(await box.isChecked()).toBe(false)
+    await box.click()
+    await until(async () => (await c.ok('state')).groups.some((g: any) => g.likedGoOut))
+    await shot(page, 'plan-goes-out')
+
+    const guest = track(
+      await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage(),
+    )
+    await guest.goto(`${s.base}p/${key}`)
+    await see(guest.getByText('A draft that you say looks good goes out at its time.'))
+    const post = guest.getByRole('article').filter({ hasText: 'Roses are in' })
+    await post.getByRole('button', { name: 'Looks good' }).click()
+    await see(post.getByRole('list'), 'Looks good')
+    expect(await now(roses)).toMatchObject({ status: 'scheduled', scheduledAt: at })
+    expect((await now(roses)).remarks.at(-1).now).toBe(true)
+    await until(async () => told().at(-1) === 'Scheduled: “Roses are in”')
+    // With words it may be fine but for something, one also goes to another client's channel, and
+    // one is too long for Facebook.
+    const lilies = await draft('Lilies are in')
+    await like(shared)
+    await like(long)
+    await like(lilies, 'But only from Monday')
+    for (const p of [shared, long, lilies]) expect((await now(p)).status).toBe('draft')
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.schedule' })
+    expect(log.summary).toContain('“Roses are in” on Facebook for ')
+    expect(log.summary).toEndWith('Someone with the link likes it')
+    await until(async () => told().at(-1) === '3 look good, 1 could not be scheduled')
+
+    // Another link starts without it.
+    await c.ok('groups.share', { id: group.id, on: false })
+    await c.ok('groups.share', { id: group.id, on: true })
+    const { groups } = await c.ok('state')
+    expect(groups.find((g: any) => g.id === group.id).likedGoOut).toBe(false)
+    await page.close()
+    await guest.context().close()
+    expect(errors).toEqual([])
+  })
+
   test('a long group name does not make the page slide sideways on a phone', async () => {
     const c = await ready()
     const name = 'Bakery Sunrise and Sons in the old town'

@@ -160,7 +160,7 @@ Press one to read more.
 <summary><b>For several brands or clients</b>: a group each, a plan to look over, a report</summary>
 
 - Put the channels of each in a group. A post goes to all of them in one click, and the Calendar, Queue, Inbox and Analytics show one group at a time.
-- Share what is planned for a group with one link. It shows every post to come there, without signing in, and they answer under each: it looks good, or what to change. One click then schedules the drafts they liked. A single post can be shared too.
+- Share what is planned for a group with one link. It shows every post to come there, without signing in, and they answer under each: it looks good, or what to change. One click then schedules the drafts they liked, or it happens by itself, if you turn that on. A single post can be shared too.
 - The accounts are theirs? Send them one link for all in the group, or one for a single account: they sign in on their own device, and you never see their password.
 - Print or save the Analytics of a group as a PDF, for last month or one before it: a report for them.
 - A new post starts with the channels of your last one, not of everyone. One that would go to the channels of two groups says so, and your phone tells you when the queue of one is empty.

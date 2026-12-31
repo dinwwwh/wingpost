@@ -1256,10 +1256,17 @@ describe('backups', () => {
     const [closed, opened] = [await draft('For the client'), await draft('For a friend')]
     await c.ok('channels.add', { platform: 'reminder' })
     const group = (name: string) => c.ok('groups.save', { name, channels: ['reminder'] })
-    const [ended, begun] = [await group('Bakery'), await group('Florist')]
+    const [ended, begun, kept] = [
+      await group('Bakery'),
+      await group('Florist'),
+      await group('Shoes'),
+    ]
     const plan = async ({ id }: { id: string }, on = true) =>
       (await c.ok('groups.share', { id, on })).link
     const off = [(await c.ok('calendarLink.make')).link, await share(closed), await plan(ended)]
+    // What they like goes on the schedule: turned off for one since, on for another.
+    await plan(kept)
+    await c.ok('groups.setLikedGoOut', { id: kept.id, on: true })
     await s.stop()
     const file = join(tmp('wp-file'), 'b.tar')
     expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
@@ -1269,6 +1276,8 @@ describe('backups', () => {
       await share(closed, false)
       await plan(ended, false)
       const on = [(await c.ok('calendarLink.make')).link, await share(opened), await plan(begun)]
+      await c.ok('groups.setLikedGoOut', { id: kept.id, on: false })
+      await c.ok('groups.setLikedGoOut', { id: begun.id, on: true })
       await s.stop()
       expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
       s = await startServer({ dataDir: s.dataDir, port: s.port })
@@ -1279,6 +1288,12 @@ describe('backups', () => {
           : (await visitor.call('posts.shared', { key: link.split('/p/')[1] })).status === 200
       expect(await Promise.all(on.map(works))).toEqual([true, true, true])
       expect(await Promise.all(off.map(works))).toEqual([false, false, false])
+      const { groups } = await c.ok('state')
+      expect(groups.map((g: any) => [g.name, g.likedGoOut])).toEqual([
+        ['Bakery', undefined],
+        ['Florist', true],
+        ['Shoes', false],
+      ])
     } finally {
       await s.stop()
     }

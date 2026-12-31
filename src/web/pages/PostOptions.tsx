@@ -668,6 +668,7 @@ export function PostOptions({
           <p className="muted small">
             On {names(on)}, at the top as soon as it is out.
             {has('bluesky') && ' On Bluesky it takes the place of the one pinned now.'}
+            {has('mastodon') && ' Most Mastodon servers have room for five.'}
             {has('telegram') &&
               ' On Telegram the bot needs the right to edit messages of others, in a group to pin messages.'}
           </p>

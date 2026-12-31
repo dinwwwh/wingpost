@@ -1,0 +1,1 @@
+ALTER TABLE `channel_groups` ADD `liked_go_out` integer DEFAULT false NOT NULL;

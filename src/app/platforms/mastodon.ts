@@ -470,7 +470,14 @@ export const mastodon: Platform = {
     if (!seen?.reblogged) await api(ctx, `${path}/reblog`, { method: 'POST', what: 'boost' })
   },
 
-  pin: (ctx, id) => api(ctx, `/api/v1/statuses/${id}/pin`, { method: 'POST', what: 'pin' }),
+  pin: (ctx, id) =>
+    api(ctx, `/api/v1/statuses/${id}/pin`, { method: 'POST', what: 'pin' }).catch((e) => {
+      if (/maximum number/.test(errMsg(e)))
+        throw new SetupError(
+          `No more posts can be pinned on ${server(ctx).host}. Unpin an older one there, then pin this one there too.`,
+        )
+      throw e
+    }),
 
   async fetchReplies(ctx, since) {
     const me = tokenOf(ctx)?.id
