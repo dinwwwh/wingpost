@@ -3,6 +3,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
+import { pageOn } from '../../app/quotes'
 import { BRAND } from '../../brand'
 import { andList, hasWords } from '../../core/words'
 import { tooMany, useApp, useRoute } from '../ctx'
@@ -201,15 +202,18 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   const add = (platform: string, app: string | null) =>
     one(() => act(api.channels.add({ platform, app }), (ch) => onAdded(ch.id)))
   const all = q.data ?? []
+  const quick = all.filter((x) => !x.ownApp && !x.appOf && !x.named)
+  const isPage = (x: { id: string }) => pageOn(x.id) === 'article'
   // A heading comes with its platforms, not before they have loaded.
   const ways = (
     [
-      ['Quick to connect', all.filter((x) => !x.ownApp && !x.appOf && !x.named)],
+      ['Quick to connect', quick.filter((x) => !isPage(x))],
       ['With a developer app of your own (each has a guide)', all.filter((x) => x.ownApp)],
       [
         'Without a developer app: through Zernio, a paid service, with one API key',
         all.filter((x) => x.appOf),
       ],
+      ['Articles and email', quick.filter(isPage)],
       ['Anywhere else', all.filter((x) => x.named)],
     ] as const
   ).filter(([, list]) => list.length)
@@ -243,7 +247,8 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
                 onClick={() => choose(x)}
               >
                 <Tile id={x.id} short={x.short} size="sm" />
-                <span className="prow-name">{x.name}</span>
+                {/* The heading says Zernio already. */}
+                <span className="prow-name">{x.name.replace(/ via \w+$/, '')}</span>
               </button>
             ))}
           </div>
@@ -326,10 +331,10 @@ function Detail({
       : c.lastError
         ? { ok: false, text: c.lastError }
         : null
-  // Changing a plain field clears saved secrets on the server (of the app, or of the account),
+  // Changing most plain fields clears saved secrets on the server (of the app, or of the account),
   // so they must be pasted again.
   const reenter = (app: boolean) =>
-    c.fields.some((f) => f.app === app && !f.secret && vals[f.key] !== base[f.key])
+    c.fields.some((f) => f.app === app && !f.secret && !f.loose && vals[f.key] !== base[f.key])
   const saved = (f: Channel['fields'][number]) => f.set && !(f.secret && reenter(f.app))
   const filled = (f: Channel['fields'][number]) => saved(f) || !!vals[f.key]?.trim()
   const missing = c.fields.some((f) => !f.optional && !filled(f))

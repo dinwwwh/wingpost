@@ -73,6 +73,8 @@ type PvMedia = {
   id: string
   kind: string
   alt: string
+  /** Not told to a client. */
+  name?: string
   path?: string
   width: number | null
   height: number | null
@@ -1382,7 +1384,10 @@ function Tube({
 
 /** WordPress, Ghost, dev.to and listmonk: the title, the first photo, the words, then the other files. */
 function Article({ p, text, html }: { p: Look; text: string; html?: string }) {
-  const { title, body, tags } = articleWords(text)
+  const [first] = p.files
+  const { title, body, tags } = articleWords(
+    text || first?.alt || first?.name?.replace(/\.\w+$/, '') || '',
+  )
   const settled = useSettled(text)
   const read = useQuery({
     ...orpc.posts.article.queryOptions({ input: { text: settled } }),

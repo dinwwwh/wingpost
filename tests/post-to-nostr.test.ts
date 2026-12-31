@@ -101,6 +101,23 @@ describe('Nostr', () => {
     expect(second.created_at).toBeGreaterThan(first.created_at)
   })
 
+  test('typed relays take the place of those of the account', async () => {
+    const save = async (relays: string) => {
+      await c.ok('channels.saveKeys', { id: 'nostr', keys: { relays } })
+      return c.ok('channels.test', { id: 'nostr' })
+    }
+    expect((await save('relay.typed.example, my relay:x:')).error).toContain(
+      '“relay:x:” is not the address of a relay.',
+    )
+    expect(await save('relay.typed.example')).toMatchObject({ ok: true })
+    await publish('Only there')
+    const where = nostr().events.filter((e) => e.content === 'Only there')
+    expect(where.map((e) => e.on)).toEqual(['relay.typed.example'])
+    expect(await save('')).toMatchObject({ ok: true })
+    // No connection is left open.
+    await until(async () => nostr().open === 0)
+  })
+
   test('one relay that takes a post is enough, and what all of them say is shown', async () => {
     nostr().down = ['nos.lol']
     // This one wants to know who asks.
@@ -223,7 +240,8 @@ describe('Nostr', () => {
       db.close()
       return (await c.ok('posts.get', { id })).status === 'published'
     })
-    expect(sent()).toHaveLength(1)
+    // Once to each relay. (Made again in the same second it would be the very same note.)
+    expect(nostr().told.filter((x) => x.startsWith('Once more'))).toHaveLength(2)
     expect(sent()[0].tags).toContainEqual(['q', first.id, 'wss://relay.ana.example', idOf('ana')])
   })
 

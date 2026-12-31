@@ -55,19 +55,19 @@ export function HowItDid({ post }: { post: Post }) {
               ? !r.impressions && 'fewer than 5 views'
               : (!article || r.likes) && count(r.likes, 'like'),
             r.reposts && count(r.reposts, 'repost'),
-            ((article && c.replies) || r.replies) &&
+            ((article && c.comments) || r.replies) &&
               (r.replies === 1 ? '1 reply' : `${fmtN(r.replies)} replies`),
             r.saves && count(r.saves, 'save'),
             r.clicks && count(r.clicks, 'click'),
             // A video.
             r.watchedSeconds && `watched for ${seconds(r.watchedSeconds)} on average`,
             r.skippedPercent != null && `${Math.round(r.skippedPercent)}% skipped it within 3 s`,
-          ]
+          ].flatMap((x) => (x ? x.replaceAll(' ', '\u00a0') : []))
           return (
             <li key={c.id}>
               <Chips ids={[c.id]} />
               <span>
-                {c.name}: {said.flatMap((x) => (x ? x.replaceAll(' ', '\u00a0') : [])).join(' · ')}
+                {c.name}: {said.join(' · ') || 'No numbers yet'}
               </span>
             </li>
           )

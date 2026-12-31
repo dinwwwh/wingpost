@@ -3,7 +3,6 @@ import { withoutMarkdown } from '../markdown'
 import { article, escape } from './article'
 import { articleWords } from './count'
 import {
-  among,
   ApiError,
   AuthExpiredError,
   fileName,
@@ -51,11 +50,16 @@ async function signedIn(ctx: PlatformCtx): Promise<Token> {
   return ctx.token
 }
 
+const KEY = 'X-Wingpost-Post'
+
 /** Words of its own templates ({{ … }}) go out as they are. */
 const still = (words: string) => words.replaceAll('{{', '{{ "{{" }}')
-/** Its own link, so that it counts who follows it. */
-const link = (to: string, words: string, more = '') =>
-  `<a${more} href="${to}@TrackLink">${words}</a>`
+/**
+ * An address as its own link, so that it counts who follows it: only made of the signs it knows, as
+ * on any other the mark would stay in the address. Before 6.1, "%" is not one of them.
+ */
+const tracked = (to: string) =>
+  /^https?:\/\/[\p{L}\p{N}_\-.~!#$&'()*+,/:;=?@]+$/u.test(to) ? `${to}@TrackLink` : to
 
 /** The words as HTML for an email. */
 const content = (text: string) =>
@@ -70,9 +74,9 @@ const content = (text: string) =>
     table: (rows) => `<table>${rows}</table>`,
     rule: '<hr>',
     image: (img) => `<p>${img}</p>`,
-    button: (words, to) => `<p>${link(to, words, ' class="button"')}</p>`,
-    embed: (url) => `<p>${link(escape(url), escape(url))}</p>`,
-  }).replace(/<a href="(https?:[^"]*?)(?<!@TrackLink)">/g, '<a href="$1@TrackLink">')
+    button: (words, to) => `<p><a class="button" href="${to}">${words}</a></p>`,
+    embed: (url) => `<p><a href="${escape(url)}">${escape(url)}</a></p>`,
+  }).replace(/(<a [^>]*?href=")([^"]*)/g, (_, start, to) => start + tracked(to))
 
 const wordsOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
   articleWords(text || media[0].alt || media[0].name.replace(/\.\w+$/, ''))
@@ -84,18 +88,21 @@ const pageOf = ({ root, archive }: Token, x: any): string | undefined =>
 const campaign = (ctx: PlatformCtx, id: string) =>
   api(ctx, 'listmonk campaign check', `campaigns/${id}?no_body=true`)
 
-/** The newest 100 emails from `since` that went out to this list. */
+/** The emails since then that went out to this list, newest first (of its newest 1,000). */
 async function newest(ctx: PlatformCtx, since = new Date(0)): Promise<any[]> {
   const { list } = await signedIn(ctx)
-  const { results } = await api(
-    ctx,
-    'listmonk campaigns',
-    'campaigns?order_by=created_at&order=DESC&per_page=100&no_body=true',
-  )
-  return results.filter(
-    (x: any) =>
-      x.started_at && new Date(x.started_at) >= since && x.lists?.some((l: any) => l.id === list),
-  )
+  const all: any[] = []
+  for (let page = 1; page <= 10; page++) {
+    const path = `campaigns?order_by=created_at&order=DESC&per_page=100&page=${page}&no_body=true`
+    const { results } = await api(ctx, 'listmonk campaigns', path)
+    all.push(...results)
+    if (results.length < 100 || new Date(results.at(-1).created_at) < since) break
+  }
+  // One that was just told to start has no time of it yet.
+  return all
+    .filter((x) => !['draft', 'scheduled'].includes(x.status))
+    .map((x) => ({ ...x, id: String(x.id), at: new Date(x.started_at ?? x.updated_at) }))
+    .filter((x) => x.at >= since && x.lists?.some((l: any) => l.id === list))
 }
 
 export const listmonk: Platform = {
@@ -208,6 +215,8 @@ export const listmonk: Platform = {
         altbody: still(withoutMarkdown(body)),
         tags,
         archive: about.archive,
+        // To find it by, should the answer get lost. The name is no help: another may have the same.
+        headers: [{ [KEY]: progress.key(0) }],
       },
     }).catch((e) => {
       throw sentNothing(e)
@@ -231,27 +240,25 @@ export const listmonk: Platform = {
 
   async takenBack(ctx, id) {
     const { status, sent, to_send } = await campaign(ctx, id)
-    if (status === 'paused' || status === 'cancelled')
-      return `The email went to ${sent} of ${to_send} people, then listmonk stopped. Its log says why. You can start it again there.`
+    const some = `The email went to ${sent} of ${to_send} people, then`
+    if (status === 'paused')
+      return `${some} listmonk stopped. Its log says why. You can start it again there.`
+    if (status === 'cancelled') return `${some} it was cancelled in listmonk.`
     if (status !== 'finished') return undefined
     return to_send ? null : 'The email went to nobody: the list has no confirmed subscribers.'
   },
 
-  async find(ctx, { parts, since, done }) {
-    const { title } = wordsOf(parts[0])
-    return among(
-      (await newest(ctx, since)).map((x) => ({ ...x, id: String(x.id) })),
-      done,
-      (x) => x.name === title,
-    )
+  async find(ctx, { key, since }) {
+    const all = await newest(ctx, since)
+    return all.find((x) => x.headers?.some((h: any) => h[KEY] === key))?.id ?? null
   },
 
   async posts(ctx, since) {
     const about = await signedIn(ctx)
     return (await newest(ctx, since)).map((x) => ({
-      id: String(x.id),
+      id: x.id,
       url: pageOf(about, x),
-      at: new Date(x.started_at),
+      at: x.at,
       text: x.name,
     }))
   },

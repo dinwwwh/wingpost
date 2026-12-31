@@ -435,6 +435,10 @@ export function startUpstream() {
       down: [] as string[],
       refuse: {} as Record<string, string>,
       private: [] as string[],
+      /** Connections open now. */
+      open: 0,
+      /** What each note sent to a relay says, also when it is not kept. */
+      told: [] as string[],
       /** Takes what it is sent, and is gone before it says so. */
       silent: false,
       files: [] as { sha: string; type: string; size: number }[],
@@ -2465,15 +2469,19 @@ export function startUpstream() {
         if (act === 'status') {
           if (one.status !== 'draft')
             return no(400, 'Only paused campaigns and drafts can be started.')
-          one.started_at = new Date().toISOString()
-          return json({ data: Object.assign(one, { status: 'finished', sent: 40, to_send: 40 }) })
+          // It starts a moment later, and says so only then.
+          return json({ data: Object.assign(one, { status: 'running', sent: 0, to_send: 40 }) })
         }
         if (req.method === 'DELETE') {
           lm.campaigns = lm.campaigns.filter((x) => x !== one)
           return json({ data: true })
         }
         if (one) return json({ data: one })
-        if (req.method === 'GET') return json({ data: { results: lm.campaigns } })
+        if (req.method === 'GET') {
+          const from = 100 * (Number(u.searchParams.get('page') ?? 1) - 1)
+          return json({ data: { results: lm.campaigns.slice(from, from + 100) } })
+        }
+        const now = new Date().toISOString()
         const made = {
           ...body,
           id: ++seq,
@@ -2481,6 +2489,8 @@ export function startUpstream() {
           lists: body.lists.map((x: number) => ({ id: x })),
           status: 'draft',
           started_at: null,
+          created_at: now,
+          updated_at: now,
           archive_slug: null,
           views: 0,
           clicks: 0,
@@ -4052,7 +4062,11 @@ export function startUpstream() {
     /** A relay of Nostr. */
     websocket: {
       data: {} as Relay,
+      close() {
+        state.nostr.open--
+      },
       open(ws) {
+        state.nostr.open++
         if (state.nostr.private.includes(ws.data.host))
           ws.send(JSON.stringify(['AUTH', ws.data.challenge]))
       },
@@ -4069,6 +4083,7 @@ export function startUpstream() {
         const locked = state.nostr.private.includes(host) && !ws.data.who
         if (what === 'EVENT') {
           if (locked) return say('OK', about.id, false, 'auth-required: who are you?')
+          state.nostr.told.push(about.content)
           if (refuse[host]) return say('OK', about.id, false, refuse[host])
           if (!verifyEvent(about)) return say('OK', about.id, false, 'invalid: bad signature')
           if (events.some((e) => e.id === about.id && e.on === host))

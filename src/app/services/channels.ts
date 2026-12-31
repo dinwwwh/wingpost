@@ -630,6 +630,8 @@ function summary(
     brings: p.posts ? { cost: p.postsCost ?? null } : null,
     /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */
     replies: !!p.fetchReplies && featureOn(inst, r, 'inbox'),
+    /** People can comment there, whether that is read here or not. */
+    comments: !!p.fetchReplies,
     /** Why the last check for replies failed, until one works. */
     inboxError: inst.settings.get<string | null>(`inbox:error:${r.id}`, null),
     account: accountName ? { name: accountName, handle: r.accountHandle } : null,
@@ -692,6 +694,7 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       secret: f.secret,
       optional: !!f.optional,
       once: !!f.once,
+      loose: !!f.loose,
       page: f.page,
       app: isApp(r, f),
       set: !!keys[f.key] || (!!f.once && !f.optional && !!token),
