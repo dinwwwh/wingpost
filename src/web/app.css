@@ -4319,18 +4319,26 @@ input[type='search'],
 }
 /* A link on the links page: its name and address, one under the other on a phone. */
 .link-row {
-  display: flex;
+  display: grid;
+  grid-template: 'name url up x' / 220px 1fr 36px 36px;
   gap: 8px;
+  align-items: center;
+}
+.link-row .input {
+  grid-area: url;
 }
 .link-row .input:first-child {
-  flex: 0 1 220px;
+  grid-area: name;
+}
+.link-row .up {
+  grid-area: up;
+}
+.link-row .x {
+  grid-area: x;
 }
 @media (max-width: 640px) {
   .link-row {
-    flex-wrap: wrap;
+    grid-template: 'name up' 'url x' / 1fr 36px;
     padding-bottom: 8px;
-  }
-  .link-row .input:first-child {
-    flex: 1 0 calc(100% - 60px);
   }
 }
