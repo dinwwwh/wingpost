@@ -327,6 +327,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       'repost',
       'pin',
       'removeAfter',
+      'likedComment',
       'labels',
       'note',
       'storyToo',

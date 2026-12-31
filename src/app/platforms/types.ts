@@ -710,6 +710,8 @@ export interface Platform {
   maxCashtags?: number
   /** What a post with a link costs, where that is much more than one without (X). */
   linkCost?: string
+  /** What it costs to look for likes until a comment may go under a post (X). */
+  likesCost?: string
   /** @mentions one post may hold (Instagram: 20). */
   maxMentions?: number
   /** Each file is a message of its own, and the text goes with the first (Zalo). */

@@ -271,6 +271,18 @@ export async function lastLook(inst: Instance, { postId, channelId }: ToRepost) 
     throw new RetryLater('No numbers yet', 5 * 60_000)
 }
 
+/** The likes a post has on a channel, as just read there; 0 while they are not known. */
+export async function likesOf(inst: Instance, { postId, channelId }: ToRepost) {
+  if (channels.cannot(inst, channelId, 'analytics')) return 0
+  await look(inst, and(eq(postTargets.postId, postId), eq(postTargets.channelId, channelId)))
+  const [m] = inst.db
+    .select({ likes: metrics.likes })
+    .from(metrics)
+    .where(and(eq(metrics.postId, postId), eq(metrics.channelId, channelId)))
+    .all()
+  return m?.likes ?? 0
+}
+
 /** How one post does on each channel it is out on, where there are numbers. */
 export async function ofPost(inst: Instance, id: string) {
   get(inst, id) // an unknown one says so

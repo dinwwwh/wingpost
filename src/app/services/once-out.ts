@@ -8,6 +8,7 @@ import { posts, postTargets } from '../schema'
 import { STORY_MS } from './analytics'
 import { called } from './audit'
 import * as channels from './channels'
+import { commentOnceLiked } from './liked-comment'
 import { notify } from './push'
 import { repostLater, type ToRepost } from './repost'
 
@@ -17,7 +18,7 @@ const MINUTE = 60_000
 export function onceOut(
   inst: Instance,
   to: ToRepost,
-  post: { repost: number | null; pin: boolean; story: boolean },
+  post: { repost: number | null; pin: boolean; story: boolean; likedComment: object | null },
   out: Date,
 ) {
   const r = channels.find(inst, to.channelId)
@@ -30,6 +31,7 @@ export function onceOut(
       dedupeKey: `pin:${to.postId}:${to.channelId}`,
       maxAttempts: 8,
     })
+  if (post.likedComment && channels.countsLikes(inst, r)) commentOnceLiked(inst, to, out)
   if (post.story && p.storyMetrics)
     inst.jobs.enqueue('story.numbers', to, {
       runAt: shift(out, STORY_MS - 30 * MINUTE),

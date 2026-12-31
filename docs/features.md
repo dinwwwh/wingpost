@@ -25,6 +25,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - A post can go first in the queue, and the others each move to the next time.
 - A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next.
 - The photo or video of a post can follow as a story on Instagram and Facebook, at once or up to a week later, to remind people.
+- A link holds a post back? Let it follow as a comment once the post has the number of likes you pick, on each channel by its own likes. Wingpost looks for them during the first 3 days.
 - A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
 - A large video goes up to three hours early to YouTube, PeerTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.

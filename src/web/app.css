@@ -4597,3 +4597,14 @@ input[type='search'],
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+
+/* At how many likes a comment follows. */
+.liked-at {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.liked-at .input {
+  width: 96px;
+}

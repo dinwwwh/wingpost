@@ -169,7 +169,13 @@ export function replaceWords(
   const put = (s: string) => s.replace(words, () => by)
   const has = (s: string | null) => !!s && s.search(words) >= 0
   const all = notOut(inst, ids, ['draft', 'scheduled']).filter((p) =>
-    [p.text, ...p.thread, p.firstComment, ...Object.values(p.overrides)].some(has),
+    [
+      p.text,
+      ...p.thread,
+      p.firstComment,
+      p.likedComment?.text ?? null,
+      ...Object.values(p.overrides),
+    ].some(has),
   )
   const r = saveEach(inst, all, (p) =>
     store(
@@ -179,6 +185,7 @@ export function replaceWords(
         text: put(p.text),
         thread: p.thread.map(put),
         firstComment: p.firstComment && put(p.firstComment),
+        likedComment: p.likedComment && { ...p.likedComment, text: put(p.likedComment.text) },
         overrides: Object.fromEntries(
           Object.entries(p.overrides).map(([id, text]) => [id, text && put(text)]),
         ),

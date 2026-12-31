@@ -1,6 +1,7 @@
 import * as React from 'react'
 
 import { BACKGROUND_MAX, BACKGROUND_NAMES, BACKGROUNDS } from '../../app/backgrounds'
+import { LIKES_DAYS } from '../../app/liked'
 import {
   type Button,
   BUTTON_NAMES,
@@ -68,7 +69,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
   ],
   ['People', ['collabs', 'tags', 'visibility', 'replyFrom']],
   ['To declare', ['warning', 'sensitive', 'ai', 'paid']],
-  ['Afterwards', ['storyToo', 'pin', 'repost', 'removeAfter']],
+  ['Afterwards', ['storyToo', 'pin', 'repost', 'likedComment', 'removeAfter']],
   ['Only for you', ['labels', 'note']],
 ]
 
@@ -124,6 +125,7 @@ export function optionsOf(
   const plays = channels.filter((c) => c.music && reel(c))
   const sounds = channels.filter((c) => c.sound)
   const copies = channels.filter((c) => c.original)
+  const liked = channels.filter((c) => c.likedComment)
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
   const warns = channels.filter((c) => c.warning)
@@ -134,7 +136,8 @@ export function optionsOf(
     {
       id: 'fc',
       name: 'First comment',
-      can: !story && channels.some((c) => c.firstComment),
+      // A post takes one comment.
+      can: !story && o.likedComment === null && channels.some((c) => c.firstComment),
       fresh: '',
       by: channels.filter((c) => c.firstComment),
     },
@@ -340,6 +343,13 @@ export function optionsOf(
       can: !story && channels.some((c) => c.repost),
       fresh: 24,
       by: channels.filter((c) => c.repost),
+    },
+    {
+      id: 'likedComment',
+      name: 'Comment once it is liked',
+      can: !story && o.fc === null && liked.length > 0,
+      fresh: { text: '', likes: 20 },
+      by: liked,
     },
     {
       id: 'removeAfter',
@@ -882,6 +892,47 @@ export function PostOptions({
             </p>
           </>
         )
+      case 'likedComment': {
+        const { text, likes } = o.likedComment!
+        const on = channels.filter((c) => c.likedComment)
+        const not = channels.filter((c) => !c.likedComment)
+        const cost = on.find((c) => c.likesCost)?.likesCost
+        return (
+          <>
+            <div className="fc-box">
+              <textarea
+                className="ed-text"
+                aria-label="Comment once it is liked"
+                value={text}
+                readOnly={readOnly}
+                onChange={(e) => set({ likedComment: { likes, text: e.target.value } })}
+                placeholder="A link or an offer, once people like the post"
+              />
+            </div>
+            <label className="liked-at">
+              Goes under the post at{' '}
+              <input
+                className="input"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={1_000_000}
+                value={likes || ''}
+                readOnly={readOnly}
+                onChange={(e) =>
+                  set({ likedComment: { text, likes: Math.trunc(Number(e.target.value)) || 0 } })
+                }
+              />{' '}
+              {likes === 1 ? 'like' : 'likes'}
+            </label>
+            <p className="muted small">
+              By itself on {names(on)}, each by its own likes, during its first {LIKES_DAYS} days.
+              {!!not.length && ` Not on ${names(not)}.`}
+              {cost && ` ${cost}`}
+            </p>
+          </>
+        )
+      }
       case 'removeAfter': {
         const hand = channels.filter((c) => !c.removeAfter)
         return (

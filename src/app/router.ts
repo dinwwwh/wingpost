@@ -30,7 +30,7 @@ import * as byHand from './services/by-hand'
 import * as calendarLink from './services/calendar-link'
 import * as channels from './services/channels'
 import { from, setLogo } from './services/client-brand'
-import { comment, commentInput } from './services/comment'
+import { comment } from './services/comment'
 import * as dayNotes from './services/day-notes'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
@@ -39,6 +39,7 @@ import * as groups from './services/groups'
 import * as hideComments from './services/hide-comments'
 import * as inbox from './services/inbox'
 import * as labels from './services/labels'
+import { cancelLikedComment } from './services/liked-comment'
 import { linksInput, linksState, saveLinks, setBioLink } from './services/links-page'
 import { lookAhead } from './services/look-ahead'
 import * as many from './services/many-posts'
@@ -725,6 +726,9 @@ const appRouter = {
     cancelRepost: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => cancelRepost(context.inst, context.actor, input.id)),
+    cancelLikedComment: write
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => cancelLikedComment(context.inst, context.actor, input.id)),
     cancelRemove: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => cancelRemove(context.inst, context.actor, input.id)),
@@ -776,7 +780,7 @@ const appRouter = {
         byHand.skip(context.inst, context.actor, input.id, input.channel),
       ),
     comment: write
-      .input(commentInput)
+      .input(rules.commentInput)
       .handler(({ input, context }) => comment(context.inst, context.actor, input)),
     reword: write
       .input(rewordInput)

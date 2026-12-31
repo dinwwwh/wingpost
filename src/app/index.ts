@@ -15,6 +15,7 @@ import * as feeds from './services/feeds'
 import { countDaily } from './services/followers'
 import * as inbox from './services/inbox'
 import { dropLent } from './services/lend'
+import { lookAtLikes } from './services/liked-comment'
 import { lookAgain } from './services/look-again'
 import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
@@ -77,6 +78,7 @@ export const wingpostApp: AppModule = {
       repeatDue(inst, p.postId, new Date(p.at)),
     )
     inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
+    inst.jobs.handle('post.liked', (p: ToRepost) => lookAtLikes(inst, p))
     inst.jobs.handle('post.pin', (p: ToRepost) => pin(inst, p))
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
     inst.jobs.handle('post.link', (p: ToRepost, job) => askLink(inst, p, job))
@@ -91,7 +93,7 @@ export const wingpostApp: AppModule = {
       inst.jobs.aside(job.id, push.again(inst, p)),
     )
     // While the queue is paused, posts wait; they go out as soon as it is resumed.
-    for (const kind of ['post.publish', 'post.repost'])
+    for (const kind of ['post.publish', 'post.repost', 'post.liked'])
       inst.jobs.hold(kind, () => queuePaused(inst))
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
       await inbox.sync(inst, { due: true })

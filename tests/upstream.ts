@@ -240,6 +240,7 @@ export function startUpstream() {
     business: (_from: string, _to: string): object[] => [],
     /** Who the followers are on Instagram and Threads. None: fewer than 100. */
     audience: null as null | Record<string, [string, number][]>,
+    bskyLikes: 7, // of every post
     saves: 0, // of every post, where the platform counts them
     /** What Meta tells of how long a video is watched, by the name of the number. */
     igWatched: {} as Record<string, number>,
@@ -1129,7 +1130,7 @@ export function startUpstream() {
           posts: u.searchParams.getAll('uris').map((uri) => {
             const { indexedAt, editedAt } = records.get(uri.split('/').pop()!) ?? {}
             const counts = {
-              likeCount: 7,
+              likeCount: state.bskyLikes,
               repostCount: 2,
               quoteCount: 1,
               replyCount: 3,

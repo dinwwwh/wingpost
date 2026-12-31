@@ -16,7 +16,7 @@ import * as analytics from './analytics'
 import { asked } from './ask'
 import * as byHand from './by-hand'
 import * as channels from './channels'
-import { comment, commentInput } from './comment'
+import { comment } from './comment'
 import { deadLink } from './dead-link'
 import { drafted } from './drafted'
 import * as groups from './groups'
@@ -175,6 +175,9 @@ const postInput = z.strictObject({
   pin: f.pin.describe(
     'True: pinned to the top of the channel or profile as soon as it is out, on Telegram, Bluesky (in place of the one pinned there) and Mastodon',
   ),
+  comment_when_liked: f.likedComment.describe(
+    'A comment that is put under the post by itself, on each channel once the post has this many likes there: looked for during the first 3 days. Good for a link or an offer that would hold the post back at first. Not together with first_comment. Looking costs up to $0.02 on X. null takes it off',
+  ),
   delete_after_hours: f.removeAfter.describe(
     'Takes the post down and deletes it by itself this many hours after it is out (24, 72, 168 or 720), such as an offer that ends. null: it stays',
   ),
@@ -282,6 +285,7 @@ const OPTIONS = {
   repost_after_hours: 'repost',
   pin: 'pin',
   delete_after_hours: 'removeAfter',
+  comment_when_liked: 'likedComment',
   poll: 'poll',
   made_with_ai: 'ai',
   paid_partnership: 'paid',
@@ -605,7 +609,13 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
     notes.push(
       `It goes to channels of different groups: ${two[0].name} and ${two[1].name}. Take the others off, unless all are meant.`,
     )
-  const words = [p.text, ...p.thread, p.firstComment, ...Object.values(p.overrides)]
+  const words = [
+    p.text,
+    ...p.thread,
+    p.firstComment,
+    p.likedComment?.text ?? null,
+    ...Object.values(p.overrides),
+  ]
   // Assistants make links up.
   const dead = await deadLink(inst, words)
   if (dead)
@@ -1218,10 +1228,10 @@ const ALL: Tool[] = [
     hints: { openWorld: true },
     input: z.strictObject({
       id: z.string().describe('Post id from list_posts'),
-      channels: commentInput.shape.channels.describe(
+      channels: rules.commentInput.shape.channels.describe(
         'The channels to comment on: those the post is out on whose can_comment_later is true in list_channels',
       ),
-      text: commentInput.shape.text.describe('The comment'),
+      text: rules.commentInput.shape.text.describe('The comment'),
     }),
     run: async (inst, a, actor) => {
       const { failed } = await comment(inst, actor, a)

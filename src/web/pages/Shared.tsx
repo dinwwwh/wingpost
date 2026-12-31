@@ -11,6 +11,7 @@ import {
   errMsg,
   onlyHere,
   orpc,
+  plural,
   pollPosts,
   type Post,
   refresh,
@@ -498,6 +499,12 @@ export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
           </section>
         )
       })}
+      {p.likedComment && (
+        <p className="muted">
+          Once it has {plural(p.likedComment.likes, 'like')}, this comment follows: “
+          {p.likedComment.text}”
+        </p>
+      )}
     </div>
   )
 }

@@ -195,7 +195,14 @@ function getsOn(
 /** The same, each channel by itself and its name marked. */
 function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
   const was = raw.id ? row(inst, raw.id) : undefined
-  const input = withRest(once(raw), was)
+  const all = withRest(once(raw), was)
+  const { likedComment } = all
+  const twoComments = !!likedComment && !!all.firstComment?.trim()
+  // What a comment may be is the same, whenever it goes out.
+  const input =
+    likedComment && !twoComments
+      ? { ...all, firstComment: likedComment.text, likedComment: null }
+      : all
   const done = outOn(inst, input.id)
   const due = input.channels.filter((c) => !done.has(c))
   const out: string[] = []
@@ -208,6 +215,12 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     if (gone) out.push(gone)
   }
   const names = channels.namesOf(inst, due)
+  /** Its comment goes there. */
+  const comments = (id: string) => {
+    const r = channels.row(inst, id)
+    return likedComment ? channels.countsLikes(inst, r) : platform(r.platform).firstComment
+  }
+  const theComment = likedComment ? 'The comment' : 'The first comment'
   if (input.story) {
     if (!input.media?.length) out.push('A story needs a photo or video.')
     if (
@@ -371,13 +384,13 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
           out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
         out.push(...textProblems(name, p, `Thread post ${i + 2}`, part, commentLimit))
       }
-    if (p.firstComment && !input.story && firstComment.trim()) {
+    if (comments(id) && !input.story && firstComment.trim()) {
       const over = count(firstComment) - commentLimit
-      if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
-      out.push(...textProblems(name, p, 'The first comment', firstComment, commentLimit))
+      if (over > 0) out.push(`${tooLong(theComment, over)} for ${name}.`)
+      out.push(...textProblems(name, p, theComment, firstComment, commentLimit))
       if (p.replyFrom?.length === 1 && input.replyFrom === 'nobody')
         out.push(
-          `With comments off, ${name} hides the first comment too. Leave it empty, or let people reply.`,
+          `With comments off, ${name} hides ${theComment.toLowerCase()} too. Leave it empty, or let people reply.`,
         )
     }
     // Found out now, not when the post is due.
@@ -397,14 +410,14 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
   }
   // The app hides the field then; an agent would see its comment quietly left out.
   // One already out with it (X) keeps it: the rest go out without.
-  if (
-    input.firstComment?.trim() &&
-    due.length &&
-    !input.channels.some((id) => platform(channels.row(inst, id).platform).firstComment)
-  )
+  if (input.firstComment?.trim() && due.length && !input.channels.some(comments))
     out.push(
-      `${andList(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
+      likedComment
+        ? `No comment can follow once a post is liked on ${andList(names)}. Take it off.`
+        : `${andList(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
     )
+  if (twoComments)
+    out.push('A post takes one comment: a first comment, or one once it is liked. Take one off.')
   // Known now, not once the post is out and its story fails.
   if (!input.story && input.storyToo) {
     // On the channels the post is out on already too: the story comes once it is out on all.
@@ -440,10 +453,11 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
 export function toLeaveOut(inst: Instance, input: SaveInput): string[] {
   const due = input.channels.filter((id) => !outOn(inst, input.id).has(id))
   const out = due.filter((id) => {
-    // One that takes no first comment goes out without it.
-    const takes = platform(channels.row(inst, id).platform).firstComment
-    const firstComment = takes ? input.firstComment : null
-    const alone = { ...input, channels: [id], firstComment }
+    // One that takes no comment goes out without it.
+    const r = channels.row(inst, id)
+    const firstComment = platform(r.platform).firstComment ? input.firstComment : null
+    const likedComment = channels.countsLikes(inst, r) ? input.likedComment : null
+    const alone = { ...input, channels: [id], firstComment, likedComment }
     return problems(inst, alone).some((x) => !x.includes('too long'))
   })
   // On every channel, something else is wrong.
