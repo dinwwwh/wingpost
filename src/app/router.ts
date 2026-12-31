@@ -57,6 +57,7 @@ import { cancelRepost } from './services/repost'
 import { reword, rewordInput } from './services/reword'
 import * as settings from './services/settings'
 import * as share from './services/share'
+import * as shareReport from './services/share-report'
 import * as signInLink from './services/sign-in-link'
 import * as slots from './services/slots'
 import * as texts from './services/texts'
@@ -121,6 +122,8 @@ const appRouter = {
         failing?.error && backup.storage(inst) ? { lastAt: failing.last?.at ?? null } : null,
       channels: channels.summaries(inst),
       groups: groups.list(inst),
+      /** Groups whose numbers anyone with a link sees; `all`: every channel. */
+      sharedReports: shareReport.reports(inst),
       /** Every label some post has. */
       labels: labels.used(inst),
       /** For Full sessions, who can upgrade it. */
@@ -953,6 +956,17 @@ const appRouter = {
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => analytics.ofPost(context.inst, input.id)),
     bestHours: read.handler(({ context }) => analytics.bestHours(context.inst)),
+    share: write
+      .input(z.object({ id: z.string(), on: z.boolean() }))
+      .handler(({ input, context }) =>
+        shareReport.shareReport(context.inst, context.actor, input.id, input.on),
+      ),
+    /** Open to anyone with the link. */
+    shared: pub
+      .input(z.object({ key: z.string().max(200), ...analytics.PERIOD }))
+      .handler(({ input: { key, ...period }, context }) =>
+        shareReport.sharedReport(context.inst, key, period),
+      ),
   },
 
   mcp: {

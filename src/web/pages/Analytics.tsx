@@ -26,6 +26,7 @@ import {
 import { saveSheet } from '../sheet'
 import { ConfirmButton, Icon, Seg, Tile, toast, toastError, useKept, useOneAtATime } from '../ui'
 import { Thumb } from './Media'
+import { ShareReport } from './Shared'
 
 const KINDS: Record<string, string> = {
   words: 'Words only',
@@ -167,7 +168,8 @@ function BringIn({ from }: { from: State['channels'] }) {
   )
 }
 
-export function Analytics() {
+/** `link`: the key of a link you gave someone, who only looks at what is behind it. */
+export function Analytics({ link }: { link?: string }) {
   const { state, tz, compose, canWrite } = useApp()
   const { go } = useRoute()
   // The weekly summary opens the week it tells of.
@@ -199,7 +201,9 @@ export function Analytics() {
     days === 'month' ? { month: month.slice(0, 7) } : days === 'dates' ? dates : { days }
   // The last report stays on screen while another range or channel loads, so the page never blanks.
   const q = useQuery({
-    ...orpc.analytics.report.queryOptions({ input: { ...period, channels: only } }),
+    ...(link === undefined
+      ? orpc.analytics.report.queryOptions({ input: { ...period, channels: only } })
+      : (orpc.analytics.shared.queryOptions({ input: { key: link, ...period } }) as never)),
     placeholderData: keepPreviousData,
   })
   const [saving, one] = useOneAtATime()
@@ -294,13 +298,15 @@ export function Analytics() {
     const d = parts(date)
     return `${d.mon} ${d.num}, ${d.year}`
   }
+  // Where a browser translated the page, new words show only in new elements.
+  const words = (of: unknown) => (link === undefined ? undefined : String(of))
   const heatMax = Math.max(...r.heat.cells.flat()) || 1
   const best = r.heat.best
   return (
     <div className={uncounted ? 'an an-few' : 'an'}>
       <p className="print-only">
-        {ch ? accountName(ch) : (group?.name ?? 'All channels')}, {shown(r.days[0])} to{' '}
-        {shown(r.days.at(-1)!)}, compared with the {before} before
+        {link === undefined && `${ch ? accountName(ch) : (group?.name ?? 'All channels')}, `}
+        {shown(r.days[0])} to {shown(r.days.at(-1)!)}, compared with the {before} before
       </p>
       <div className="an-tool">
         <Seg
@@ -324,7 +330,7 @@ export function Analytics() {
               <Icon n="back" />
             </button>
             <span className="an-month" aria-live="polite">
-              {monthName(month)}
+              <span key={month}>{monthName(month)}</span>
             </span>
             <button
               type="button"
@@ -337,7 +343,7 @@ export function Analytics() {
             </button>
           </div>
         )}
-        {tooMany(groups, chans) ? (
+        {link !== undefined ? null : tooMany(groups, chans) ? (
           <PickOne groups={groups} channels={chans} value={(ch ?? group)?.id} onChange={setCh} />
         ) : (
           (chans.length > 1 || ch) && (
@@ -379,8 +385,13 @@ export function Analytics() {
         )}
         <div className="an-from">
           <span
+            key={words(+(r.fetchedAt ?? 0))}
             className="muted small"
-            title="Numbers are fetched when you open this page: at most every 15 minutes, once a day for posts older than two days, and once a week for those over a month old. On X, where reading them costs money, that is once more and then never."
+            title={
+              link === undefined
+                ? 'Numbers are fetched when you open this page: at most every 15 minutes, once a day for posts older than two days, and once a week for those over a month old. On X, where reading them costs money, that is once more and then never.'
+                : undefined
+            }
           >
             {r.fetchedAt
               ? `Numbers from ${whenInText(r.fetchedAt, tz)}`
@@ -393,285 +404,299 @@ export function Analytics() {
           )}
         </div>
       </div>
-      {byReason(r.failed).map((f) => (
-        <div key={f.error} className="qpaused" role="status">
-          <Icon n="warn" />
-          <span className="grow">
-            Numbers from {f.names} could not be fetched: {f.error}
-          </span>
-        </div>
-      ))}
-      {none ? (
-        <div className="empty">No published posts{there} in this range.</div>
-      ) : (
-        <>
-          <div className="kpis">
-            {kpis.map((x) => (
-              <div key={x.label} className="kpi">
-                <div className="kpi-l">{x.label}</div>
-                <div className="kpi-v">{x.value}</div>
-                <div className={x.cls} title={`Compared with the previous ${before}`}>
-                  {x.delta}
-                </div>
-              </div>
-            ))}
+      <React.Fragment key={words([r.days[0].date, r.days.length, +(r.fetchedAt ?? 0)])}>
+        {byReason(r.failed).map((f) => (
+          <div key={f.error} className="qpaused" role="status">
+            <Icon n="warn" />
+            <span className="grow">
+              Numbers from {f.names} could not be fetched: {f.error}
+            </span>
           </div>
-          <section className="an-sec">
-            <div className="an-h">
-              <h3>{r.hasImpressions ? 'Impressions' : 'Engagements'}</h3>
-              <span className="muted small">
-                {year ? 'Per week, by the week' : 'Per day, by the day'} each post went out
-                {r.noImpressions.length > 0 &&
-                  `. ${andList(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
-                {r.noViews.map((why) => `. ${why}`)}
-                {r.noNumbers.length > 0 &&
-                  `. ${andList(r.noNumbers)} ${r.noNumbers.length > 1 ? 'have' : 'has'} no numbers, so ${r.noNumbers.length > 1 ? 'they are' : 'it is'} left out`}
-                .
-              </span>
-            </div>
-            <div className="chart">
-              <div className="yax">
-                <span>{fmtN(nice)}</span>
-                <span>{fmtN(nice / 2)}</span>
-                <span>0</span>
-              </div>
-              <div className="plot">
-                <div className="gridl">
-                  <span></span>
-                  <span></span>
-                  <span></span>
+        ))}
+        {none ? (
+          <div className="empty">No published posts{there} in this range.</div>
+        ) : (
+          <>
+            <div className="kpis">
+              {kpis.map((x) => (
+                <div key={x.label} className="kpi">
+                  <div className="kpi-l">{x.label}</div>
+                  <div className="kpi-v">{x.value}</div>
+                  <div className={x.cls} title={`Compared with the previous ${before}`}>
+                    {x.delta}
+                  </div>
                 </div>
-                <div className="bars" onPointerDown={slide} onPointerMove={slide}>
+              ))}
+            </div>
+            <section className="an-sec">
+              <div className="an-h">
+                <h3>{r.hasImpressions ? 'Impressions' : 'Engagements'}</h3>
+                <span className="muted small">
+                  {year ? 'Per week, by the week' : 'Per day, by the day'} each post went out
+                  {r.noImpressions.length > 0 &&
+                    `. ${andList(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
+                  {r.noViews.map((why) => `. ${why}`)}
+                  {r.noNumbers.length > 0 &&
+                    `. ${andList(r.noNumbers)} ${r.noNumbers.length > 1 ? 'have' : 'has'} no numbers, so ${r.noNumbers.length > 1 ? 'they are' : 'it is'} left out`}
+                  .
+                </span>
+              </div>
+              <div className="chart">
+                <div className="yax">
+                  <span>{fmtN(nice)}</span>
+                  <span>{fmtN(nice / 2)}</span>
+                  <span>0</span>
+                </div>
+                <div className="plot">
+                  <div className="gridl">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </div>
+                  <div className="bars" onPointerDown={slide} onPointerMove={slide}>
+                    {bars.map((d, i) => {
+                      const pd = parts(d.date)
+                      // Over its bar, and never past either end of the chart.
+                      const at = (i / (bars.length - 1)) * 100
+                      return (
+                        <button
+                          key={d.date}
+                          type="button"
+                          className={d.date === touched ? 'bar bar-on' : 'bar'}
+                          aria-label={`${year ? 'Week from ' : ''}${pd.mon} ${pd.num}: ${plural(d[metric], metric.slice(0, -1))}`}
+                        >
+                          <span
+                            className="bar-fill"
+                            style={{ height: `${(d[metric] / nice) * 100}%` }}
+                          ></span>
+                          <span
+                            className="tip"
+                            style={{ left: `${at}%`, transform: `translate(-${at}%, -100%)` }}
+                          >
+                            <strong>{fmtN(d[metric])}</strong>
+                            <span>
+                              {year ? 'Week from' : `${pd.dow},`} {pd.mon} {pd.num}
+                            </span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                <div></div>
+                {/* A week's dates on the smallest phones: every other one, so none run together. */}
+                <div className={few && bars.length > 4 ? 'xax xax-7' : 'xax'}>
                   {bars.map((d, i) => {
                     const pd = parts(d.date)
-                    // Over its bar, and never past either end of the chart.
-                    const at = (i / (bars.length - 1)) * 100
+                    // Counted back from the newest day, so the last day always has its date.
+                    const back = bars.length - 1 - i
+                    const cls =
+                      back === 0 ? 'xax-last' : back === every && every > 1 ? 'xax-prev' : undefined
                     return (
-                      <button
-                        key={d.date}
-                        type="button"
-                        className={d.date === touched ? 'bar bar-on' : 'bar'}
-                        aria-label={`${year ? 'Week from ' : ''}${pd.mon} ${pd.num}: ${plural(d[metric], metric.slice(0, -1))}`}
-                      >
-                        <span
-                          className="bar-fill"
-                          style={{ height: `${(d[metric] / nice) * 100}%` }}
-                        ></span>
-                        <span
-                          className="tip"
-                          style={{ left: `${at}%`, transform: `translate(-${at}%, -100%)` }}
-                        >
-                          <strong>{fmtN(d[metric])}</strong>
-                          <span>
-                            {year ? 'Week from' : `${pd.dow},`} {pd.mon} {pd.num}
-                          </span>
-                        </span>
-                      </button>
+                      <span key={d.date} className={cls}>
+                        {back % every === 0 ? `${pd.mon} ${pd.num}` : ''}
+                      </span>
                     )
                   })}
                 </div>
               </div>
-              <div></div>
-              {/* A week's dates on the smallest phones: every other one, so none run together. */}
-              <div className={few && bars.length > 4 ? 'xax xax-7' : 'xax'}>
-                {bars.map((d, i) => {
-                  const pd = parts(d.date)
-                  // Counted back from the newest day, so the last day always has its date.
-                  const back = bars.length - 1 - i
-                  const cls =
-                    back === 0 ? 'xax-last' : back === every && every > 1 ? 'xax-prev' : undefined
-                  return (
-                    <span key={d.date} className={cls}>
-                      {back % every === 0 ? `${pd.mon} ${pd.num}` : ''}
-                    </span>
-                  )
-                })}
-              </div>
-            </div>
-          </section>
-          <section className="an-sec">
-            <div className="an-h">
-              <h3 className="grow">Top posts</h3>
-              {r.top.length > 0 && (
-                <button
-                  type="button"
-                  className="btn sm"
-                  disabled={saving}
-                  onClick={() => void save()}
-                >
-                  <Icon n="download" /> Download all as CSV
-                </button>
-              )}
-            </div>
-            <div className="tops">
-              <div className="trow trow-h">
-                <span>#</span>
-                <span>Post</span>
-                <span>Impressions</span>
-                <span>Engagements</span>
-              </div>
-              {r.top.map((t, i) => (
-                <div key={t.postId} className="trow">
-                  <span className="muted">{i + 1}</span>
-                  <span className="tpost-row">
-                    {/* Its place is kept, so that the words line up. */}
-                    {r.top.some((x) => x.file) && (
-                      <span className="ctx-pic">{t.file && <Thumb m={t.file} size={18} />}</span>
-                    )}
-                    <span className="tpost">
-                      <button
-                        type="button"
-                        className="tpost-text"
-                        onClick={() => compose({ id: t.postId, show: t.channels[0] })}
-                      >
-                        {t.text}
-                      </button>
-                      <span className="tpost-meta">
-                        <span className="chs">
-                          <Chips ids={t.channels} />
-                        </span>
-                        <span className="muted small">{shortDate(t.at, tz)}</span>
-                      </span>
-                    </span>
-                  </span>
-                  <span>{t.impressions ? fmtN(t.impressions) : '–'}</span>
-                  <span>{fmtN(t.engagements)}</span>
-                </div>
-              ))}
-              {!r.top.length && (
-                <div className="empty">
-                  {r.noNumbers.length
-                    ? `No posts with numbers${there} in this range.`
-                    : `No published posts${there} in this range.`}
-                </div>
-              )}
-            </div>
-          </section>
-          <div className="an-2">
-            <div className="an-col">
-              <section className="an-sec">
-                <div className="an-h">
-                  <h3>By channel</h3>
-                </div>
-                <div className="cht">
-                  <div className="chrow chrow-h">
-                    <span>Channel</span>
-                    <span>Posts</span>
-                    <span>Impressions</span>
-                    <span>Eng. rate</span>
-                    <span>Engagements</span>
-                  </div>
-                  {r.byChannel.map((x) => (
-                    <div key={x.id} className="chrow">
-                      <span className="chn" title={x.account ?? x.name}>
-                        <Tile id={x.platform} short={x.short} size="sm" title={x.name} />
-                        <span className="one-line">{x.account ?? x.name}</span>
-                      </span>
-                      <span>{x.posts}</span>
-                      <span>{x.impressions ? fmtN(x.impressions) : '–'}</span>
-                      <span>{x.impressions ? (x.rate * 100).toFixed(1) + '%' : '–'}</span>
-                      {/* What every channel reports, so what they are compared by. */}
-                      <span className="cheng">
-                        <span>{fmtN(x.engagements)}</span>
-                        <span className="share">
-                          <span
-                            style={{ width: `${(x.engagements / (k.engagements || 1)) * 100}%` }}
-                          ></span>
-                        </span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-              <Best
-                name="What does best"
-                rows={r.kinds.map((x) => ({ ...x, kind: KINDS[x.kind] }))}
-                one={!!ch}
-              />
-              <Best name="Your labels" rows={r.labels} one={!!ch} />
-            </div>
+            </section>
             <section className="an-sec">
               <div className="an-h">
-                <h3 className="grow">When your posts do best</h3>
-                <span className="muted small">{best ? `Best: ${best}h` : 'No best hours yet'}</span>
-                {best && (
-                  <button type="button" className="btn sm" onClick={() => go('queue?times')}>
-                    <Icon n="clock" /> Posting times
+                <h3 className="grow">Top posts</h3>
+                {r.top.length > 0 && link === undefined && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={saving}
+                    onClick={() => void save()}
+                  >
+                    <Icon n="download" /> Download all as CSV
                   </button>
                 )}
               </div>
-              <div className="hmap">
-                <div className="hm-row hm-head">
-                  <span></span>
-                  {r.heat.blocks.map((b) => (
-                    <span key={b}>{b}</span>
-                  ))}
+              <div className="tops">
+                <div className="trow trow-h">
+                  <span>#</span>
+                  <span>Post</span>
+                  <span>Impressions</span>
+                  <span>Engagements</span>
                 </div>
-                {r.heat.cells.map((row, i) => (
-                  <div key={i} className="hm-row">
-                    <span className="hm-day">{r.heat.dows[i]}</span>
-                    {row.map((v, j) => {
-                      const lv = v ? Math.min(4, 1 + Math.floor((v / heatMax) * 4)) : 0
-                      const of = r.heat.posts[i][j]
-                      const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${of ? `typically ${v.toFixed(1)}× the usual (${plural(of, 'post')})` : 'no posts'}`
-                      return (
-                        <span key={j} className={`hm hm-${lv}`} title={tip}>
-                          <span className="sr">{tip}</span>
+                {r.top.map((t, i) => (
+                  <div key={t.postId} className="trow">
+                    <span className="muted">{i + 1}</span>
+                    <span className="tpost-row">
+                      {/* Its place is kept, so that the words line up. */}
+                      {r.top.some((x) => x.file) && (
+                        <span className="ctx-pic">{t.file && <Thumb m={t.file} size={18} />}</span>
+                      )}
+                      <span className="tpost">
+                        {link === undefined ? (
+                          <button
+                            type="button"
+                            className="tpost-text"
+                            onClick={() => compose({ id: t.postId, show: t.channels[0] })}
+                          >
+                            {t.text}
+                          </button>
+                        ) : t.url ? (
+                          <a className="tpost-text" href={t.url} target="_blank" rel="noreferrer">
+                            {t.text}
+                          </a>
+                        ) : (
+                          <span className="tpost-text">{t.text}</span>
+                        )}
+                        <span className="tpost-meta">
+                          <span className="chs">
+                            <Chips ids={t.channels} />
+                          </span>
+                          <span className="muted small">{shortDate(t.at, tz)}</span>
                         </span>
-                      )
-                    })}
+                      </span>
+                    </span>
+                    <span>{t.impressions ? fmtN(t.impressions) : '–'}</span>
+                    <span>{fmtN(t.engagements)}</span>
                   </div>
                 ))}
-              </div>
-              <div className="hm-legend">
-                <span className="muted small">Less</span>
-                <span className="hm hm-0"></span>
-                <span className="hm hm-1"></span>
-                <span className="hm hm-2"></span>
-                <span className="hm hm-3"></span>
-                <span className="hm hm-4"></span>
-                <span className="muted small">More engagement for a typical post</span>
-              </div>
-            </section>
-          </div>
-        </>
-      )}
-      {r.followers.length > 0 && (
-        <section className="an-sec">
-          <div className="an-h">
-            <h3>Followers</h3>
-            <span className="muted small no-print">
-              Counted once a day
-              {r.followers.some((x) => ['x', 'zernio-x'].includes(x.platform)) &&
-                ', but on X only when you look here, as it charges for it'}
-              .
-            </span>
-          </div>
-          <div className="fans">
-            {r.followers.map((x) => (
-              <div key={x.id} className="fan">
-                <span className="chn" title={x.account ?? x.name}>
-                  <Tile id={x.platform} short={x.short} size="sm" title={x.name} />
-                  <span className="one-line">{x.account ?? x.name}</span>
-                </span>
-                {/* Two counts say no more than the change beside them. */}
-                {x.days.length > 2 && <Trend days={x.days} />}
-                <strong>{x.count.toLocaleString('en-US')}</strong>
-                {x.change !== null && (
-                  <span
-                    className={`small ${x.change > 0 ? 'kpi-up' : x.change < 0 ? 'kpi-down' : 'muted'}`}
-                  >
-                    {x.change
-                      ? `${x.change > 0 ? '+' : '−'}${Math.abs(x.change).toLocaleString('en-US')}`
-                      : 'No change'}{' '}
-                    since {parts(x.since).mon} {parts(x.since).num}
-                  </span>
+                {!r.top.length && (
+                  <div className="empty">
+                    {r.noNumbers.length
+                      ? `No posts with numbers${there} in this range.`
+                      : `No published posts${there} in this range.`}
+                  </div>
                 )}
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+            </section>
+            <div className="an-2">
+              <div className="an-col">
+                <section className="an-sec">
+                  <div className="an-h">
+                    <h3>By channel</h3>
+                  </div>
+                  <div className="cht">
+                    <div className="chrow chrow-h">
+                      <span>Channel</span>
+                      <span>Posts</span>
+                      <span>Impressions</span>
+                      <span>Eng. rate</span>
+                      <span>Engagements</span>
+                    </div>
+                    {r.byChannel.map((x) => (
+                      <div key={x.id} className="chrow">
+                        <span className="chn" title={x.account ?? x.name}>
+                          <Tile id={x.platform} short={x.short} size="sm" title={x.name} />
+                          <span className="one-line">{x.account ?? x.name}</span>
+                        </span>
+                        <span>{x.posts}</span>
+                        <span>{x.impressions ? fmtN(x.impressions) : '–'}</span>
+                        <span>{x.impressions ? (x.rate * 100).toFixed(1) + '%' : '–'}</span>
+                        {/* What every channel reports, so what they are compared by. */}
+                        <span className="cheng">
+                          <span>{fmtN(x.engagements)}</span>
+                          <span className="share">
+                            <span
+                              style={{ width: `${(x.engagements / (k.engagements || 1)) * 100}%` }}
+                            ></span>
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+                <Best
+                  name="What does best"
+                  rows={r.kinds.map((x) => ({ ...x, kind: KINDS[x.kind] }))}
+                  one={!!ch}
+                />
+                <Best name="Your labels" rows={r.labels} one={!!ch} />
+              </div>
+              <section className="an-sec">
+                <div className="an-h">
+                  <h3 className="grow">When your posts do best</h3>
+                  <span className="muted small">
+                    {best ? `Best: ${best}h` : 'No best hours yet'}
+                  </span>
+                  {best && link === undefined && (
+                    <button type="button" className="btn sm" onClick={() => go('queue?times')}>
+                      <Icon n="clock" /> Posting times
+                    </button>
+                  )}
+                </div>
+                <div className="hmap">
+                  <div className="hm-row hm-head">
+                    <span></span>
+                    {r.heat.blocks.map((b) => (
+                      <span key={b}>{b}</span>
+                    ))}
+                  </div>
+                  {r.heat.cells.map((row, i) => (
+                    <div key={i} className="hm-row">
+                      <span className="hm-day">{r.heat.dows[i]}</span>
+                      {row.map((v, j) => {
+                        const lv = v ? Math.min(4, 1 + Math.floor((v / heatMax) * 4)) : 0
+                        const of = r.heat.posts[i][j]
+                        const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${of ? `typically ${v.toFixed(1)}× the usual (${plural(of, 'post')})` : 'no posts'}`
+                        return (
+                          <span key={j} className={`hm hm-${lv}`} title={tip}>
+                            <span className="sr">{tip}</span>
+                          </span>
+                        )
+                      })}
+                    </div>
+                  ))}
+                </div>
+                <div className="hm-legend">
+                  <span className="muted small">Less</span>
+                  <span className="hm hm-0"></span>
+                  <span className="hm hm-1"></span>
+                  <span className="hm hm-2"></span>
+                  <span className="hm hm-3"></span>
+                  <span className="hm hm-4"></span>
+                  <span className="muted small">More engagement for a typical post</span>
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+        {r.followers.length > 0 && (
+          <section className="an-sec">
+            <div className="an-h">
+              <h3>Followers</h3>
+              <span className="muted small no-print">
+                Counted once a day
+                {link === undefined &&
+                  r.followers.some((x) => ['x', 'zernio-x'].includes(x.platform)) &&
+                  ', but on X only when you look here, as it charges for it'}
+                .
+              </span>
+            </div>
+            <div className="fans">
+              {r.followers.map((x) => (
+                <div key={x.id} className="fan">
+                  <span className="chn" title={x.account ?? x.name}>
+                    <Tile id={x.platform} short={x.short} size="sm" title={x.name} />
+                    <span className="one-line">{x.account ?? x.name}</span>
+                  </span>
+                  {/* Two counts say no more than the change beside them. */}
+                  {x.days.length > 2 && <Trend days={x.days} />}
+                  <strong>{x.count.toLocaleString('en-US')}</strong>
+                  {x.change !== null && (
+                    <span
+                      className={`small ${x.change > 0 ? 'kpi-up' : x.change < 0 ? 'kpi-down' : 'muted'}`}
+                    >
+                      {x.change
+                        ? `${x.change > 0 ? '+' : '−'}${Math.abs(x.change).toLocaleString('en-US')}`
+                        : 'No change'}{' '}
+                      since {parts(x.since).mon} {parts(x.since).num}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </React.Fragment>
+      {canWrite && !ch && !none && <ShareReport key={group?.id} group={group} />}
       {canWrite && brings.length > 0 && <BringIn from={brings} />}
     </div>
   )

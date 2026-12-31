@@ -8,6 +8,7 @@ import {
   connectMastodon,
   connectTelegram,
   mcpClient,
+  serverDb,
   signIn,
   until,
   waitForPost,
@@ -53,8 +54,22 @@ test('a post is pinned on Telegram, Bluesky and Mastodon as soon as it is out', 
     pinnedPost: { uri: idOn('bluesky') },
   })
 
-  // Not one that was not to be.
+  // Nor days later, from an old backup: something newer may be pinned there by now.
   up.state.pins = []
+  const db = serverDb(s)
+  db.run('UPDATE post_targets SET published_at = published_at - 172800000 WHERE post_id = ?', [
+    p.id,
+  ])
+  db.run(
+    `INSERT INTO jobs (kind, payload, run_at, max_attempts, created_at, updated_at) VALUES ('post.pin', ?, 0, 8, 0, 0)`,
+    [JSON.stringify({ postId: p.id, channelId: 'telegram' })],
+  )
+  await until(
+    async () => !db.query(`SELECT 1 FROM jobs WHERE kind = 'post.pin' AND status <> 'done'`).get(),
+  )
+  expect(up.state.pins).toEqual([])
+
+  // Not one that was not to be.
   await send({ channels, text: 'Any other day' })
   await Bun.sleep(500)
   expect(up.state.pins).toEqual([])

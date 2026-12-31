@@ -122,7 +122,7 @@ describe('signing in with a code from the server', () => {
     const needDraft = `posts.save posts.saveDrafts posts.fromBuffer media.fromLink posts.remove posts.removeDrafts posts.move
       posts.linkCard posts.music posts.people texts.save texts.remove media.setAlt inbox.setDone inbox.markAllRead mcp.setTool mcp.limit mcp.allow tokens.create tokens.revoke`
     const needWrite =
-      'groups.share groups.setLikedGoOut posts.swap posts.retry posts.share posts.retryAll posts.markPublished posts.posted posts.cancelRepost posts.reword posts.scheduleAll posts.addChannel posts.leaveOldTimes posts.replaceWords posts.label posts.bringIn posts.toDrafts media.remove media.removeUnneeded inbox.reply inbox.like inbox.hide inbox.removeReply inbox.sync'
+      'groups.share groups.setLikedGoOut analytics.share posts.swap posts.retry posts.share posts.retryAll posts.markPublished posts.posted posts.cancelRepost posts.reword posts.scheduleAll posts.addChannel posts.leaveOldTimes posts.replaceWords posts.label posts.bringIn posts.toDrafts media.remove media.removeUnneeded inbox.reply inbox.like inbox.hide inbox.removeReply inbox.sync'
     const needFull = `settings.saveGeneral settings.savePublicUrl settings.finishSetup settings.checkUpdates
       settings.setQueuePaused channels.add channels.remove channels.setEnabled channels.saveKeys
       channels.test channels.connect channels.setFeature channels.choose channels.addOther channels.disconnect

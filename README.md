@@ -163,7 +163,7 @@ Press one to read more.
 - Say how to write for each group, and the AI assistants you connect keep to it: one voice per brand. An assistant can also be for one group only: then it cannot see or post on the accounts of another.
 - Share what is planned for a group with one link. It shows every post to come there, without signing in, and they answer under each: it looks good, or what to change. One click then schedules the drafts they liked, or it happens by itself, if you turn that on. A single post can be shared too.
 - The accounts are theirs? Send them one link for all in the group, or one for a single account: they sign in on their own device, and you never see their password.
-- Print or save the Analytics of a group as a PDF, for a month that is over or any days you pick: a report for them.
+- Share the Analytics of a group, or of every channel (for a sponsor, say), with one link: they see how posts did, for any days they pick, without signing in. The numbers from X are those you last looked at, as X charges for reading them. Or print them, or save them as a PDF.
 - A new post starts with the channels of your last one, not of everyone. One that would go to the channels of two groups says so, and your phone tells you when the queue of one is empty.
 
 </details>
@@ -253,7 +253,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 - **Notifications** on your phone or computer work only over https. Without it, have them sent to ntfy, Gotify, Apprise, Discord, Slack, Mattermost or Rocket.Chat in Settings › General. There you also pick what each tells you: only what goes wrong, replies and how your week went too, or also each published post, with its links.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
-- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/assets/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For links you send to others, also `/p/`, `/c/`, `/api/rpc/posts/shared`, `/api/rpc/posts/remark`, `/api/rpc/channels/invited`, `/api/rpc/channels/invitedAll`, `/api/rpc/channels/connectInvited` and `/api/rpc/channels/pasteInvited`, and for your calendar app, `/calendar/`.
+- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/assets/`, `/mcp`, `/api/upload/`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself. For links you send to others, also `/p/`, `/c/`, `/api/rpc/posts/shared`, `/api/rpc/posts/remark`, `/api/rpc/analytics/shared`, `/api/rpc/channels/invited`, `/api/rpc/channels/invitedAll`, `/api/rpc/channels/connectInvited` and `/api/rpc/channels/pasteInvited`, and for your calendar app, `/calendar/`.
 - **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
 
 ### The image

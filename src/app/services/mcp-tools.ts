@@ -31,6 +31,7 @@ import * as posts from './posts'
 import { reword, rewordInput } from './reword'
 import { general, notesFor, queuePaused, tz } from './settings'
 import { share, sharePlan, view } from './share'
+import { shareReport } from './share-report'
 import { timesFor } from './slots'
 import * as texts from './texts'
 import { votes } from './votes'
@@ -1167,7 +1168,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'share_preview',
-    desc: 'Get a link that shows a post’s preview, or all that is planned for a group, without signing in, for the person to send to someone. What they say of a post comes back in its remarks',
+    desc: 'Get a link that shows a post’s preview, all that is planned for a group, or how posts did (numbers), without signing in, for the person to send to someone. What they say of a post comes back in its remarks',
     scope: 'write',
     hints: { idempotent: true },
     input: z.strictObject({
@@ -1176,10 +1177,21 @@ const ALL: Tool[] = [
         .string()
         .optional()
         .describe('Instead of a post: a group id from list_groups, for its next 50 posts'),
+      numbers: z
+        .boolean()
+        .optional()
+        .describe(
+          'True: how posts did, as get_analytics tells it, for any days they pick: those of the group, or of every channel without one',
+        ),
     }),
-    run: (inst, { id, group }, actor) => {
-      if (!id === !group) throw new UserError('Give either the id of a post or a group.')
-      const made = group ? sharePlan(inst, actor, group, true) : share(inst, actor, id, true)
+    run: (inst, { id, group, numbers }, actor) => {
+      if (numbers ? id : !id === !group)
+        throw new UserError('Give either the id of a post or a group.')
+      const made = numbers
+        ? shareReport(inst, actor, group ?? 'all', true)
+        : group
+          ? sharePlan(inst, actor, group, true)
+          : share(inst, actor, id, true)
       if (reachable(inst.baseUrl)) return made
       const warning = `Nobody outside the person’s own network can open it: ${BRAND.name} has no public address yet. They set one in Settings › General.`
       return { ...made, warning }

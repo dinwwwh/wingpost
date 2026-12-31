@@ -76,6 +76,7 @@
     "tests/add-a-channel-to-scheduled-posts.test.ts": 4838,
     "tests/answer-with-a-photo.test.ts": 4771,
     "tests/share-a-preview.test.ts": 4760,
+    "tests/share-your-numbers.test.ts": 4500,
     "tests/list-a-post-under-a-topic.test.ts": 4610,
     "tests/hear-before-a-post-fails.test.ts": 4506,
     "tests/like-a-comment.test.ts": 4245,

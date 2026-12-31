@@ -130,3 +130,22 @@ export const copied = (page: Page, html: string, text: string) =>
       ]),
     [html, text],
   )
+
+/** As Chrome translates a page: each text makes way for a <font> with "~" and the words, now and later. */
+export const translatePage = (page: Page) =>
+  page.evaluate(() => {
+    const translate = () => {
+      const all = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      const texts: Text[] = []
+      while (all.nextNode()) texts.push(all.currentNode as Text)
+      for (const t of texts) {
+        const own = t.parentElement!
+        if (!t.data.trim() || own.closest('[translate=no], font, textarea, script')) continue
+        const font = document.createElement('font')
+        font.textContent = `~${t.data}`
+        t.replaceWith(font)
+      }
+    }
+    translate()
+    new MutationObserver(translate).observe(document.body, { childList: true, subtree: true })
+  })

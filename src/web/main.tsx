@@ -39,6 +39,7 @@ import { Queue } from './pages/Queue'
 import { Settings } from './pages/Settings'
 import { Setup } from './pages/Setup'
 import { Shared } from './pages/Shared'
+import { SharedReport } from './pages/SharedReport'
 import { SignInFor, SignInForAll } from './pages/SignInFor'
 import { Unlock, Unreachable } from './pages/Unlock'
 import { afterStep, Brand, dropOldSteps, Icon, Toasts, WaitBar, Waiting } from './ui'
@@ -399,7 +400,9 @@ await dropOldSteps()
 createRoot(document.getElementById('root')!).render(
   <Broken>
     <QueryClientProvider client={queryClient}>
-      {pathNow().startsWith('p/') ? (
+      {pathNow().startsWith('p/report-') ? (
+        <SharedReport link={pathNow().slice(2)} />
+      ) : pathNow().startsWith('p/') ? (
         <Shared link={pathNow().slice(2)} />
       ) : pathNow().startsWith('c/g-') ? (
         <SignInForAll link={pathNow().slice(2)} />

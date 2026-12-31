@@ -3,7 +3,19 @@ import { describe, expect, test } from 'bun:test'
 
 import { devices } from 'playwright'
 
-import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  login,
+  openBrowser,
+  s,
+  see,
+  shot,
+  track,
+  translatePage,
+  up,
+} from './browser'
 import {
   type Client,
   client,
@@ -755,23 +767,7 @@ describe('sharing what is planned for a group', () => {
     )
     await guest.goto(link)
     await see(guest.getByRole('heading', { name: 'Posts to look over' }))
-    // As Chrome does it: each text makes way for a <font> with the translated words, now and later.
-    await guest.evaluate(() => {
-      const translate = () => {
-        const all = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-        const texts: Text[] = []
-        while (all.nextNode()) texts.push(all.currentNode as Text)
-        for (const t of texts) {
-          const own = t.parentElement!
-          if (!t.data.trim() || own.closest('[translate=no], font, textarea, script')) continue
-          const font = document.createElement('font')
-          font.textContent = `~${t.data}`
-          t.replaceWith(font)
-        }
-      }
-      translate()
-      new MutationObserver(translate).observe(document.body, { childList: true, subtree: true })
-    })
+    await translatePage(guest)
     await see(guest.getByRole('heading', { name: '~Posts to look over' }))
     const [bread, shoes] = [0, 1].map((i) => guest.getByRole('article').nth(i))
     await see(bread, 'Fresh bread')
