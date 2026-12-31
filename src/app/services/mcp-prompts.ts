@@ -25,7 +25,7 @@ export const PROMPTS: Prompt[] = [
     title: 'Plan my week',
     desc: 'Ideas for the days with no post yet, then drafts',
     scope: 'draft',
-    text: `Plan my posts for the next 7 days in ${BRAND.name}. Look at my channels (list_channels), what is planned already (list_posts) and what did well lately (get_analytics). If I have not said what is new this week, ask me first. Then suggest one post for each day that has none. ${TELL} Once I agree, save each as a draft for its day, at one of my posting times (create_draft), and show me all of them (show_posts).`,
+    text: `Plan my posts for the next 7 days in ${BRAND.name}. Look at my channels (list_channels), what is planned already and which holidays or events those days have (list_posts, with from and to) and what did well lately (get_analytics). If I have not said what is new this week, ask me first. Then suggest one post for each day that has none. ${TELL} Once I agree, save each as a draft for its day, at one of my posting times (create_draft), and show me all of them (show_posts).`,
     arg: { name: 'news', desc: 'What is new this week', before: 'New this week' },
   },
   {

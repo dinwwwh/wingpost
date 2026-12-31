@@ -66,7 +66,7 @@ export function OtherCalendars() {
             onChange={(e) => setUrl(e.target.value)}
           />
           <button type="submit" className="btn sm" disabled={adding || !url.trim()}>
-            Add
+            Add calendar
           </button>
         </form>
         <p className="fhelp" id="calendar-why">

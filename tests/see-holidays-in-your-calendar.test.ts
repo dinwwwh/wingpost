@@ -41,10 +41,10 @@ test('public holidays and your own events are on the days of the Calendar', asyn
   // A page that is not a calendar.
   up.state.feeds['/shop'] = '<html>Shop</html>'
   await field.fill('https://files.example/shop')
-  await card.getByRole('button', { name: 'Add', exact: true }).click()
+  await card.getByRole('button', { name: 'Add calendar' }).click()
   await see(page.locator('.toast'), 'There is no calendar at this address.')
   await field.fill('webcal://files.example/holidays/vn.ics?key=s3cret-address')
-  await card.getByRole('button', { name: 'Add', exact: true }).click()
+  await card.getByRole('button', { name: 'Add calendar' }).click()
   await see(page.locator('.toast'), 'Vietnam Holidays added')
   await see(card.locator('.sec'), 'files.example · 2 events')
   await card.scrollIntoViewIfNeeded()
@@ -105,6 +105,9 @@ test('public holidays and your own events are on the days of the Calendar', asyn
   await page.waitForTimeout(700)
   await card.getByRole('button', { name: 'Click again to remove' }).click()
   await gone(card.locator('.sec'))
+  const log = (await c.ok('audit.list', {})).map((x: any) => x.summary)
+  expect(log).toContain('Added the calendar “Vietnam Holidays”')
+  expect(log).toContain('Removed the calendar “Vietnam Holidays”')
   expect(await c.ok('otherCalendars.days', { from: date(0), to: date(1) })).toEqual([])
   expect(
     serverDb(s).query("select count(*) n from secrets where name like 'calendar.%'").get(),
@@ -144,6 +147,24 @@ test('a calendar with a weekly class shows each one, moved and left out as in yo
       `DTEND:${compact(date(3))}T170000Z`,
       'SUMMARY:Night market',
     ),
+    // Outlook has names of its own for time zones, and says in the file what they are.
+    [
+      'BEGIN:VTIMEZONE',
+      'TZID:Tokyo Standard Time',
+      'BEGIN:STANDARD',
+      'DTSTART:16010101T000000',
+      'TZOFFSETFROM:+0900',
+      'TZOFFSETTO:+0900',
+      'END:STANDARD',
+      'END:VTIMEZONE',
+    ],
+    event(
+      'UID:outlook',
+      `DTSTART;TZID=Tokyo Standard Time:${compact(date(5))}T110000`,
+      `DTEND;TZID=Tokyo Standard Time:${compact(date(5))}T113000`,
+      'SUMMARY:Tasting',
+    ),
+    event('UID:loop', `DTSTART:${compact(date(1))}T000000Z`, 'RRULE:FREQ=MINUTELY', 'SUMMARY:Tick'),
     event('UID:bad', 'DTSTART:nonsense', 'SUMMARY:Broken'),
   )
   up.state.feeds['/shop.ics'] = weekly
@@ -155,6 +176,7 @@ test('a calendar with a weekly class shows each one, moved and left out as in yo
     { date: date(0), time: '08:00', title: 'Baking class' },
     // Until midnight here: not on the next day.
     { date: date(3), time: '22:00', title: 'Night market' },
+    { date: date(5), time: '09:00', title: 'Tasting' },
     { date: date(15), time: '13:00', title: 'Baking class (moved)' },
   ])
   expect(
@@ -169,6 +191,6 @@ test('a calendar with a weekly class shows each one, moved and left out as in yo
   up.fail['files.example/shop.ics'] = { status: 503, body: 'down' }
   again()
   await until(async () => (await c.ok('otherCalendars.list'))[0].error?.includes('503'))
-  expect(await all()).toHaveLength(3)
+  expect(await all()).toHaveLength(4)
   delete up.fail['files.example/shop.ics']
 })
