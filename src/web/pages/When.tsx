@@ -8,10 +8,12 @@ import {
   names,
   nextRepeat,
   orpc,
+  placeOf,
   type Repeat,
   REPEATS,
   repeatText,
   timeHere,
+  timeThere,
   tzLabel,
   whenInText,
 } from '../lib'
@@ -47,7 +49,7 @@ export function When({
   text: string
   /** The channels' own versions of the text. */
   ov: Record<string, string>
-  channels: { id: string; name: string; look: string }[]
+  channels: { id: string; name: string; look: string; timezone: string | null }[]
   tz: string
   children: React.ReactNode
 }) {
@@ -55,6 +57,8 @@ export function When({
   const others = o.repeatTexts ?? []
   const varied = others.some((t) => t.trim() && t.trim() !== text.trim())
   const here = when && timeHere(when, tz)
+  // The clocks of readers elsewhere.
+  const away = [...new Set(channels.flatMap((c) => c.timezone ?? []))].filter((z) => z !== tz)
   const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual, repeatUntil) : null
   const echo = channels.filter(
     (c) => (c.look === 'x' || c.look === 'facebook') && !(varied && ov[c.id] === undefined),
@@ -72,6 +76,7 @@ export function When({
         <span className="muted small">
           <Icon n="clock" /> {tzLabel(tz)}
           {here && ` (${here} here)`}
+          {when && away.map((z) => ` (${timeThere(when, z, tz)} in ${placeOf(z)})`).join('')}
         </span>
       </div>
       <div className="when">

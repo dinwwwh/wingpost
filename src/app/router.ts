@@ -411,6 +411,21 @@ const appRouter = {
           )
         return ch
       }),
+    // For readers elsewhere: its posting times are on their clock. Null: on yours.
+    setTimezone: full
+      .input(z.object({ id: z.string(), timezone: z.string().nullable() }))
+      .handler(({ input, context: { inst, actor } }) => {
+        const was = channels.row(inst, input.id).timezone
+        const now = channels.setTimezone(inst, input.id, input.timezone)
+        if (now !== was)
+          inst.audit.add(
+            actor,
+            'channel.timezone',
+            `Set ${channels.nameOf(inst, input.id)} posting times to ${now ? `the time in ${now.replaceAll('_', ' ')}` : 'your own time zone'}`,
+            input.id,
+          )
+        return { timezone: now }
+      }),
     setPostingTimes: full
       // All times at once, or one time added or removed: a device that has not seen a change made
       // elsewhere does not undo it.

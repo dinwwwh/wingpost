@@ -547,6 +547,13 @@
       "when": 1798686222249,
       "tag": "0077_group_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "6",
+      "when": 1798687360959,
+      "tag": "0078_channel_zone",
+      "breakpoints": true
     }
   ]
 }

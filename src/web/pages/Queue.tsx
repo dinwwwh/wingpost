@@ -24,11 +24,13 @@ import {
   dayInText,
   dayLabel,
   hoursText,
+  hoursThere,
   names,
   newKey,
   orpc,
   ownClock,
   parts,
+  placeOf,
   plural,
   pollPosts,
   type Post,
@@ -336,7 +338,8 @@ export function Queue() {
             <h3>Posting times</h3>
             <span className="muted small grow">
               "Add to queue" puts a post in the next free time for its channels. A time with a label
-              is kept for posts with that label. Times are in {tzLabel(tz)}.
+              is kept for posts with that label. Times are in {tzLabel(tz)}, unless a channel has a
+              time zone of its own (Settings › Channels).
             </span>
             <span className="muted small">{state.queuePaused ? 'Paused' : 'Running'}</span>
             <Switch
@@ -860,7 +863,7 @@ function OldTimes({ on }: { on: State['channels'] }) {
 function SlotRow({ c, best }: { c: State['channels'][number]; best?: string }) {
   const { id, platform, short, postingTimes } = c
   const name = accountName(c)
-  const { state, canFull } = useApp()
+  const { state, canFull, tz } = useApp()
   const addBtn = React.useRef<HTMLButtonElement>(null)
   // Quick edits show at once and are saved one after another, so a later one never undoes an
   // earlier one. The saved times show again once the last one is saved.
@@ -892,6 +895,7 @@ function SlotRow({ c, best }: { c: State['channels'][number]; best?: string }) {
         </span>
       </span>
       <div className="qs-times">
+        {c.timezone && <span className="muted small">In {placeOf(c.timezone)}:</span>}
         {times.map((t) => {
           const label = `${slotName(t)} for ${name}`
           const days = daysText(t)
@@ -951,7 +955,11 @@ function SlotRow({ c, best }: { c: State['channels'][number]; best?: string }) {
           </span>
         )}
         {canFull && <AddTime name={name} btn={addBtn} onAdd={(add) => save({ add })} />}
-        {best && <span className="muted small">Its posts did best {hoursText(best)}</span>}
+        {best && (
+          <span className="muted small">
+            Its posts did best {hoursText(c.timezone ? hoursThere(best, c.timezone, tz) : best)}
+          </span>
+        )}
       </div>
     </div>
   )

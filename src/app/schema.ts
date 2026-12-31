@@ -47,6 +47,8 @@ export const channels = sqliteTable('channels', {
   lastError: text(),
   /** "09:00", or "09:00 67" on some days only (Monday is 1). */
   postingTimes: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
+  /** Where its posting times are on the clock. Null: in the workspace's time zone. */
+  timezone: text(),
   inboxCursor: text(),
   updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })

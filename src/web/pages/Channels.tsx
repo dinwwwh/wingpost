@@ -15,6 +15,7 @@ import {
   orpc,
   plural,
   showDetail,
+  tzLabel,
   whenInText,
 } from '../lib'
 import {
@@ -36,6 +37,7 @@ import {
 } from '../ui'
 import { PasteBack } from './PasteBack'
 import { SignInLink } from './SignInFor'
+import { ZoneOptions } from './ZoneOptions'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
 export function ChannelsPanel() {
@@ -652,6 +654,7 @@ function Detail({
       )}
       {c.enabled && !settled && setup}
       {c.enabled && c.inbox && <InboxEvery c={c} />}
+      {c.enabled && settled && <SlotZone c={c} />}
       {canWrite && c.enabled && c.status === 'ok' && <AddToPosts c={c} />}
       {c.enabled && settled && (
         <details
@@ -1058,6 +1061,35 @@ function Perms({
           {someoneElse}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Whose clock its posting times are on: yours, or that of readers elsewhere. */
+function SlotZone({ c }: { c: Channel }) {
+  const { canFull, tz } = useApp()
+  const set = (timezone: string) =>
+    act(
+      api.channels.setTimezone({ id: c.id, timezone: timezone || null }),
+      'Saved. Posts already scheduled stay at their time.',
+    )
+  return (
+    <div className="cd-inbox">
+      <label className="field">
+        <span className="flabel">Time zone of its posting times</span>
+        <select
+          className="input"
+          value={c.timezone ?? ''}
+          disabled={!canFull}
+          onChange={(e) => void set(e.target.value)}
+        >
+          <option value="">Yours: {tzLabel(tz)}</option>
+          <ZoneOptions now={c.timezone} />
+        </select>
+      </label>
+      <p className="muted small">
+        For readers elsewhere: 9:00 there stays 9:00, also when their clocks change.
+      </p>
     </div>
   )
 }

@@ -26,8 +26,8 @@ import {
 } from '../platforms'
 import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
-import { changeSlots, isSlot } from '../time'
-import { asker } from './settings'
+import { changeSlots, isSlot, zoneName } from '../time'
+import { asker, tz } from './settings'
 import * as takedown from './takedown'
 
 export type { ChannelStatus }
@@ -592,6 +592,7 @@ function summary(
     /** The account's profile picture (a link that changes with it), or null. */
     picture: pictureLink(inst, r.id),
     postingTimes: r.postingTimes,
+    timezone: r.timezone,
   }
 }
 
@@ -1526,6 +1527,18 @@ export function setPostingTimes(
     .where(eq(channels.id, id))
     .run()
   return clean
+}
+
+/** The time zone of a channel's posting times: its own, or the workspace's. */
+export const zoneOf = (inst: Instance, id: string) => row(inst, id).timezone ?? tz(inst)
+
+/** Puts its posting times on the clock of another place, for readers there. Null: yours again. */
+export function setTimezone(inst: Instance, id: string, zone: string | null) {
+  const timezone = zone && zoneName(zone)
+  if (zone && !timezone) throw new UserError(`Unknown time zone: ${zone}`)
+  row(inst, id)
+  inst.db.update(channels).set({ timezone, updatedAt: inst.now() }).where(eq(channels.id, id)).run()
+  return timezone
 }
 
 /** Posts as another account of the same login, such as another Facebook Page. */

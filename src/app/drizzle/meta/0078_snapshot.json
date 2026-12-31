@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d858025f-4b8b-4ea9-892e-47b1b9cfcf46",
-  "prevId": "319f788a-d386-41ab-b3f0-75dab89eb996",
+  "id": "1749461c-036b-441b-9735-4cf3050f3097",
+  "prevId": "d858025f-4b8b-4ea9-892e-47b1b9cfcf46",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -140,6 +140,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'[]'"
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "inbox_cursor": {
           "name": "inbox_cursor",

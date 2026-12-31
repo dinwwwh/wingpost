@@ -9,7 +9,6 @@ import { sameLabel } from '../labels'
 import { posts, postTargets } from '../schema'
 import {
   addDays,
-  changeSlots,
   fromZoned,
   nextRepeat,
   type Repeat,
@@ -51,19 +50,41 @@ export function laterTimes(
   return times
 }
 
-/** The posting times of these channels together; a channel with none uses the default time. */
-export function timesFor(inst: Instance, ids: string[]): string[] {
-  const { defaultTime } = general(inst)
-  const all = ids.flatMap((id) => withDefault(channels.row(inst, id).postingTimes, defaultTime))
-  return changeSlots(all.length ? all : [defaultTime], {})
+/** A posting time, and the time zone it is in. */
+type Slot = { slot: string; zone: string }
+
+/** The posting times of a channel; one with none uses the default time. */
+export function timesFor(inst: Instance, id: string): Slot[] {
+  const zone = channels.zoneOf(inst, id)
+  return withDefault(channels.row(inst, id).postingTimes, general(inst).defaultTime)
+    .toSorted()
+    .map((slot) => ({ slot, zone }))
 }
 
-/** Those of them for a post with these labels: the times kept for one of them, else those for any post. */
+/** Those of these channels for a post with these labels: the times kept for one of them, else those for any post. */
 function timesOf(inst: Instance, ids: string[], labels: string[]) {
-  const all = timesFor(inst, ids)
-  const own = all.filter((s) => labels.some((l) => sameLabel(l, slotLabel(s))))
-  return own.length ? own : all.filter((s) => !slotLabel(s))
+  const all = ids.length
+    ? ids.flatMap((id) => timesFor(inst, id))
+    : [{ slot: general(inst).defaultTime, zone: tz(inst) }]
+  const own = all.filter((s) => labels.some((l) => sameLabel(l, slotLabel(s.slot))))
+  return own.length ? own : all.filter((s) => !slotLabel(s.slot))
 }
+
+/** Whether a posting time is at this moment. */
+export function isAt({ slot, zone }: Slot, at: Date) {
+  const { date, time } = zoned(at, zone)
+  return slotTime(slot) === time && slotOn(slot, date)
+}
+
+/**
+ * When a posting time is on this day of the workspace. Elsewhere that day may be another: 9:00 in
+ * New York is the evening in Saigon. One the clocks skip past midnight (Greenland) is the next day's.
+ */
+const on = ({ slot, zone }: Slot, date: string, here: string) =>
+  (zone === here ? [date] : [-1, 0, 1].map((n) => addDays(date, n)))
+    .filter((d) => slotOn(slot, d))
+    .map((d) => fromZoned(d, slotTime(slot), zone))
+    .filter((at) => zoned(at, here).date === date)
 
 /** The minutes each of these channels has a post at, or will: one that repeats has its later times too. */
 function taken(inst: Instance, ids: string[], exceptPost?: string) {
@@ -132,12 +153,7 @@ function freeAfter(
   for (let d = 0; d < DAYS_AHEAD; d++) {
     const date = addDays(start, d)
     // In time order: on a clock-change day a skipped time (02:30) lands after a later one (03:00).
-    // One the clocks skip past midnight (Greenland) is the next day's: not this day's, as in Open times.
-    const ats = times
-      .filter((s) => slotOn(s, date))
-      .map((s) => fromZoned(date, slotTime(s), zone))
-      .filter((at) => zoned(at, zone).date === date)
-      .toSorted((a, b) => +a - +b)
+    const ats = times.flatMap((s) => on(s, date, zone)).toSorted((a, b) => +a - +b)
     for (const at of ats)
       if (at > soonest && !ids.some((id) => used.get(id)!.has(minute(at)))) return at
   }
@@ -181,7 +197,6 @@ export function inLine(
 ) {
   const out = outOn(inst, exceptPost)
   const mine = ids.filter((c) => !out.has(c)).toSorted()
-  const zone = tz(inst)
   const times = timesOf(inst, mine, labels)
   const rows = inst.db
     .select({ id: posts.id, at: posts.scheduledAt })
@@ -199,8 +214,7 @@ export function inLine(
     .orderBy(posts.scheduledAt)
     .all()
   return rows.flatMap(({ id, at }) => {
-    const { date, time } = zoned(at!, zone)
-    if (!times.some((s) => slotOn(s, date) && slotTime(s) === time)) return []
+    if (!times.some((s) => isAt(s, at!))) return []
     const to = inst.db
       .select({ c: postTargets.channelId })
       .from(postTargets)
@@ -222,40 +236,38 @@ export function inLine(
 export function openTimes(inst: Instance, dates: string[], only?: string[]) {
   const zone = tz(inst)
   const now = inst.now()
-  const byTime = new Map<string, string[]>()
-  // A channel with no posting times of its own uses the default time, as "Add to queue" does.
-  const { defaultTime } = general(inst)
   // Only channels a post can be scheduled for: not one still waiting for its keys or sign-in.
-  for (const c of channels.all(inst))
-    if (
-      c.enabled &&
-      (!only || only.includes(c.id)) &&
-      ['ok', 'ready', 'expired'].includes(channels.statusOf(inst, c))
+  const ids = channels
+    .all(inst)
+    .filter(
+      (c) =>
+        c.enabled &&
+        (!only || only.includes(c.id)) &&
+        ['ok', 'ready', 'expired'].includes(channels.statusOf(inst, c)),
     )
-      for (const t of withDefault(c.postingTimes, defaultTime))
-        byTime.set(t, [...(byTime.get(t) ?? []), c.id])
-  const slots = [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))
-  const used = taken(inst, [...new Set(slots.flatMap(([, chs]) => chs))])
+    .map((c) => c.id)
+  const slots = ids
+    .flatMap((id) => timesFor(inst, id).map((s) => ({ ...s, id })))
+    .toSorted((a, b) => a.slot.localeCompare(b.slot))
+  const used = taken(inst, ids)
   return Object.fromEntries(
     dates.map((date) => {
       // A time the clocks skip that day (02:30 when they jump to 03:00) shows as the time it
       // becomes, together with any posting time already there.
       const byAt = new Map<string, { time: string; label?: string; at: Date; channels: string[] }>()
-      for (const [slot, chs] of slots) {
-        if (!slotOn(slot, date)) continue
-        const at = fromZoned(date, slotTime(slot), zone)
-        const label = slotLabel(slot) || undefined
-        const key = `${+at} ${label?.toLowerCase()}`
-        const o = byAt.get(key) ?? { time: zoned(at, zone).time, label, at, channels: [] }
-        o.channels = [...new Set([...o.channels, ...chs])]
-        byAt.set(key, o)
-      }
+      for (const s of slots)
+        for (const at of on(s, date, zone)) {
+          const label = slotLabel(s.slot) || undefined
+          const key = `${+at} ${label?.toLowerCase()}`
+          const o = byAt.get(key) ?? { time: zoned(at, zone).time, label, at, channels: [] }
+          o.channels = [...new Set([...o.channels, s.id])]
+          byAt.set(key, o)
+        }
       const open = [...byAt.values()]
         .toSorted((a, b) => +a.at - +b.at)
         // Open for the channels free at that minute; another channel's post there takes only its own.
         .map((o) => ({ ...o, channels: o.channels.filter((c) => !used.get(c)!.has(minute(o.at))) }))
-        // One the clocks skip past midnight (Greenland) is the next day's: not offered on this one.
-        .filter((o) => o.at > now && o.channels.length && zoned(o.at, zone).date === date)
+        .filter((o) => o.at > now && o.channels.length)
       return [date, open]
     }),
   )

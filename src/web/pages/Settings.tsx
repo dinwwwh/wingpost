@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { WEEK_STARTS, type WeekStart } from '../../app/time'
 import { PageLink, useApp, useRoute } from '../ctx'
-import { api, NEW_POST, orpc, tzLabel } from '../lib'
+import { api, NEW_POST, orpc } from '../lib'
 import { act, CopyButton, toast } from '../ui'
 import { Access } from './Access'
 import { Activity } from './Activity'
@@ -15,6 +15,7 @@ import { Groups } from './Groups'
 import { Mcp } from './Mcp'
 import { Notifications, ProblemHook } from './Notifications'
 import { PublicUrl } from './Setup'
+import { ZoneOptions } from './ZoneOptions'
 
 const TABS = [
   ['general', 'General', General],
@@ -65,20 +66,6 @@ export function Settings() {
   )
 }
 
-// Chrome's list leaves out UTC, so it is put first.
-const ZONES: string[] = (() => {
-  try {
-    return ['UTC', ...Intl.supportedValuesOf('timeZone').filter((z) => z !== 'UTC')]
-  } catch {
-    return ['UTC']
-  }
-})()
-const ZONE_OPTIONS = ZONES.map((z) => (
-  <option key={z} value={z}>
-    {tzLabel(z)}
-  </option>
-))
-
 function General() {
   const { state, canDraft, canFull } = useApp()
   // Only what was changed here is saved: a field changed meanwhile in another tab or on another
@@ -127,10 +114,7 @@ function General() {
                 disabled={!canFull}
                 onChange={(e) => setG({ ...g, timezone: e.target.value })}
               >
-                {!ZONES.includes(g.timezone) && (
-                  <option value={g.timezone}>{tzLabel(g.timezone)}</option>
-                )}
-                {ZONE_OPTIONS}
+                <ZoneOptions now={g.timezone} />
               </select>
             </label>
             {edits.timezone && state.counts.scheduled > 0 && (

@@ -387,6 +387,12 @@ export function hoursText(hours: string) {
   const [from, to] = hours.split('–').map((h) => clock(h === '24' ? '00' : h))
   return `from ${from} to ${to}`
 }
+/** Such hours on the clock of another place. */
+export function hoursThere(hours: string, there: string, tz: string) {
+  const day = zoned(new Date(), tz).date
+  const at = (h: string) => zoned(fromZoned(day, `${pad(Number(h) % 24)}:00`, tz), there).time
+  return hours.split('–').map(at).join('–')
+}
 /** Words the server wrote, with their times of day as this browser shows them. Quoted ones stay. */
 export const ownClock = (words: string) =>
   words.replace(/“[^”]*”|\b(\d{1,2}):(\d\d) ([AP])M\b/g, (all, h, m, half) =>
@@ -569,6 +575,13 @@ export function timeHere(d: Date, tz: string) {
   return `${parts(here.date).dow} ${clock(here.time)}`
 }
 export const tzLabel = (tz: string) => tz.replace(/_/g, ' ')
+/** "New York" of America/New_York. */
+export const placeOf = (tz: string) => tzLabel(tz).split('/').at(-1)!
+/** What the clock says then in another place: "9:00 AM", with the day where that is another. */
+export function timeThere(d: Date, there: string, tz: string) {
+  const at = zoned(d, there)
+  return `${at.date === zoned(d, tz).date ? '' : `${parts(at.date).dow} `}${clock(at.time)}`
+}
 /** The first day of the month `n` months from the one `iso` is in. */
 export function addMonths(iso: string, n: number) {
   const p = parts(iso)
