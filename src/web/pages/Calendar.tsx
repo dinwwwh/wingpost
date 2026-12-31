@@ -29,6 +29,7 @@ import {
   zoned,
 } from '../lib'
 import { act, Icon, toast, useMinute, useUndo } from '../ui'
+import { DayNotes } from './DayNotes'
 import { Grid, Views } from './Grid'
 import { Thumb } from './Media'
 
@@ -284,6 +285,7 @@ function Dates() {
     const p = q.data?.find((x) => x.id === dragId)
     if (!p || +postAt(p) !== dragFrom.current) endDrag()
   }, [dragId, q.data])
+  const [notes, setNotes] = React.useState(false)
   const undo = useUndo()
   async function drop(date: string, time?: string) {
     const id = dragId
@@ -392,10 +394,21 @@ function Dates() {
             </>
           )}
         </span>
+        {canDraft && (
+          <button type="button" className="btn sm" onClick={() => setNotes(true)}>
+            Notes
+          </button>
+        )}
         <ShowFor />
         <Views value={view} pick={pickView} />
       </div>
       <Bars />
+      {notes && (
+        <DayNotes
+          day={(view === 'week' ? days.includes(t) : t.startsWith(anchor.slice(0, 7))) ? t : anchor}
+          onClose={() => setNotes(false)}
+        />
+      )}
       {view === 'week' ? (
         <>
           <div className="calw">
