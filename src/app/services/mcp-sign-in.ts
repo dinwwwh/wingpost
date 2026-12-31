@@ -13,6 +13,7 @@ import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
 import type { HttpRoute } from '../../core/server'
 import { cut } from '../platforms/count'
 import { mcpEnabled, readCapped } from './mcp'
+import { only, setGroup } from './mcp-group'
 
 /** How long an app has to swap the code it is sent back with for its token. */
 const CODE_MS = 2 * 60_000
@@ -25,6 +26,9 @@ type Pending = {
   challenge: string
   name: string
   scope: Scope
+  /** The one channel group it sees, if not all, and that in words. */
+  group?: string
+  sees: string
   expires: number
 }
 /** Codes on their way to an app, used once. In memory: after a restart the person connects again. */
@@ -168,10 +172,12 @@ export async function allow(
   actor: Actor,
   query: Record<string, string>,
   scope: Scope,
+  group?: string,
 ): Promise<string> {
   const { input, name } = await read(inst, query)
   if (!allows(actor.scope, scope))
     throw new UserError(`${SCOPE_LABEL[scope]} access needs a ${SCOPE_LABEL[scope]} session.`)
+  const sees = only(inst, group)
   const now = inst.now().getTime()
   const map = codes.get(inst) ?? new Map<string, Pending>()
   codes.set(inst, map)
@@ -184,6 +190,8 @@ export async function allow(
     challenge: input.code_challenge,
     name,
     scope,
+    group,
+    sees,
     expires: now + CODE_MS,
   })
   return back(inst, input, { code })
@@ -218,10 +226,11 @@ async function token(inst: Instance, req: Request): Promise<Response> {
     p.challenge === proof &&
     inst.auth.createApiToken(p.name, p.scope, p.actor.id)
   if (!made) return fail('invalid_grant', 'This code is wrong, used or too old. Connect again.')
+  if (p.group) setGroup(inst, made.row.id, p.group)
   inst.audit.add(
     p.actor,
     'token.create',
-    `Connected the app “${p.name}” to MCP (${SCOPE_LABEL[p.scope]})`,
+    `Connected the app “${p.name}” to MCP (${SCOPE_LABEL[p.scope]}${p.group ? `, ${p.sees}` : ''})`,
     made.row.id,
   )
   return Response.json(

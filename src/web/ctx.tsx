@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { twoGroups } from '../app/two-groups'
 import { BRAND } from '../brand'
 import {
   accountName,
@@ -506,15 +507,6 @@ export function channelsFor(s: State, show: string): string[] | null {
 /** The label a "Show posts for" value stands for, or null when it is something else or gone. */
 export const labelFor = (s: State, show: string) =>
   show.startsWith('l:') && s.labels.includes(show.slice(2)) ? show.slice(2) : null
-
-/** Two groups that these channels are in, when they have none in common: two clients, say. */
-export function twoGroups(all: State['groups'], ids: string[]) {
-  const grouped = ids
-    .map((id) => all.filter((g) => g.channels.includes(id)))
-    .filter((gs) => gs.length)
-  const other = grouped.find((gs) => !gs.some((g) => grouped[0].includes(g)))
-  return other && [grouped[0][0], other[0]]
-}
 
 /** Picks the channels of a post among `from`: groups in one click, then a tile each. */
 export function PickChannels({

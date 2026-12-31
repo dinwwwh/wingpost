@@ -38,6 +38,41 @@ export const TOKEN_HELP: Record<Scope, string> = {
   full: 'The same tools as Write: no tool changes settings, channels, access or backups.',
 }
 
+/** What an app sees: every channel, or those of one group. Nothing where there are no groups. */
+export function PickGroup({
+  label,
+  value = '',
+  onChange,
+  disabled,
+}: {
+  label: string
+  value?: string
+  onChange: (group?: string) => void
+  disabled?: boolean
+}) {
+  const { groups } = useApp().state
+  if (!groups.length && !value) return null
+  return (
+    <select
+      className="input"
+      aria-label={label}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value || undefined)}
+    >
+      <option value="">All channels</option>
+      {groups.map((g) => (
+        <option key={g.id} value={g.id}>
+          Only {g.name}
+        </option>
+      ))}
+      {value && !groups.some((g) => g.id === value) && (
+        <option value={value}>A deleted group</option>
+      )}
+    </select>
+  )
+}
+
 /** Settings › MCP: the server switch, its tools and the tokens agents use. */
 export function Mcp() {
   const { canFull, canDraft, scope: my, tz, state } = useApp()
@@ -273,7 +308,9 @@ export function Mcp() {
           </h3>
           <p>
             For apps that cannot sign in by themselves. Make one per app, so you can revoke them one
-            at a time.
+            at a time.{' '}
+            {state.groups.length > 0 &&
+              'An app can be for the channels of one group only: it cannot see or post on the others.'}
           </p>
         </div>
         <div className="card-b">
@@ -349,8 +386,14 @@ export function Mcp() {
                 <span className="tok-name">
                   <Icon n="key" /> {k.name}
                 </span>
-                <span>
+                <span className="tok-may">
                   <span className={SCOPE_CLS[k.scope]}>{SCOPE_LABEL[k.scope]}</span>
+                  <PickGroup
+                    label={`Channels ${k.name} sees`}
+                    value={s.groups[k.id]}
+                    disabled={!canDraft || !allows(my, k.scope)}
+                    onChange={(group) => void act(api.mcp.limit({ id: k.id, group }), 'Saved')}
+                  />
                 </span>
                 <span className="muted">{shortDate(k.createdAt, tz)}</span>
                 <span className="muted">{ago(k.lastUsedAt)}</span>

@@ -2536,6 +2536,24 @@ button.mday-more:hover {
   }
 }
 
+/* What an app may do, and on which channels. */
+.tok-may {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.tok-may .input {
+  width: auto;
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .tok-may .input {
+    max-width: 150px;
+  }
+}
+
 /* Names people type (a group, a token, a session) wrap when they are one long word. */
 .tok-name,
 .th-author,

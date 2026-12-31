@@ -87,7 +87,10 @@ describe('connecting Claude by the address alone', () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
     const page = track(await context.newPage())
     await page.route('https://claude.ai/**', (r) => r.fulfill({ body: 'Back in Claude' }))
-    await (await signIn(s, 'full', 'Setup')).ok('settings.finishSetup')
+    const c = await signIn(s, 'full', 'Setup')
+    await c.ok('settings.finishSetup')
+    const channel = await c.ok('channels.add', { platform: 'telegram' })
+    await c.ok('groups.save', { name: 'Bakery', channels: [channel.id] })
     await login(page, 'full', 'Laptop')
     const claude = app('Claude')
     await page.goto(await claude.start())
@@ -98,6 +101,7 @@ describe('connecting Claude by the address alone', () => {
     await shot(page, 'connect-app')
     await page.getByRole('button', { name: 'Write' }).click()
     await see(page.locator('main'), 'Agents can also schedule, publish, reply')
+    await page.getByLabel('Channels it sees').selectOption({ label: 'Only Bakery' })
     await page.getByRole('button', { name: 'Allow' }).click()
     await page.waitForURL('https://claude.ai/**')
 
@@ -108,13 +112,20 @@ describe('connecting Claude by the address alone', () => {
     const row = page.locator('.tok', { hasText: 'Claude' })
     await shot(page, 'mcp')
     await see(row, 'Write')
+    expect(await row.getByRole('combobox').locator('option:checked').innerText()).toBe(
+      'Only Bakery',
+    )
     await page.goto(new URL('settings/activity', s.base).href)
-    await see(page.locator('main'), 'Connected the app “Claude” to MCP (Write)')
+    await see(
+      page.locator('main'),
+      'Connected the app “Claude” to MCP (Write, only the group Bakery)',
+    )
     await page.goto(new URL('settings/mcp', s.base).href)
     await row.getByRole('button', { name: 'Revoke Claude' }).click()
     await row.getByRole('button', { name: 'Click again to revoke' }).click({ delay: 500 })
     await see(page.locator('.empty'), 'No tokens yet.')
     expect(await client.listTools().catch((e) => e)).toBeInstanceOf(Error)
+    await c.ok('channels.remove', { id: channel.id })
     await context.close()
   })
 

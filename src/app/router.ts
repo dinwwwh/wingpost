@@ -36,6 +36,7 @@ import * as labels from './services/labels'
 import { lookAhead } from './services/look-ahead'
 import * as many from './services/many-posts'
 import * as mcp from './services/mcp'
+import * as mcpGroup from './services/mcp-group'
 import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
 import * as mentions from './services/mentions'
@@ -945,6 +946,7 @@ const appRouter = {
       url: context.inst.url('mcp'),
       tools: mcp.toolStates(context.inst),
       notes: settings.notesFor(context.inst),
+      groups: mcpGroup.limits(context.inst),
       activity: mcp.activity(context.inst),
     })),
     setEnabled: full
@@ -953,6 +955,12 @@ const appRouter = {
     setNotes: full
       .input(z.object({ notes: rules.words.trim().max(2000) }))
       .handler(({ input, context }) => mcp.setNotes(context.inst, context.actor, input.notes)),
+    // The one channel group an app sees, by its token. Without a group: every channel.
+    limit: draft
+      .input(z.object({ id: z.string(), group: z.string().optional() }))
+      .handler(({ input, context }) =>
+        mcpGroup.limit(context.inst, context.actor, input.id, input.group),
+      ),
     // A session can switch only tools its own scope may use.
     setTool: draft
       .input(z.object({ id: z.string(), on: z.boolean() }))
@@ -964,9 +972,9 @@ const appRouter = {
       .input(z.object({ query: linkQuery }))
       .handler(({ input, context }) => signIn.asking(context.inst, input.query)),
     allow: draft
-      .input(z.object({ query: linkQuery, scope: z.enum(SCOPES) }))
+      .input(z.object({ query: linkQuery, scope: z.enum(SCOPES), group: z.string().optional() }))
       .handler(async ({ input, context }) => ({
-        url: await signIn.allow(context.inst, context.actor, input.query, input.scope),
+        url: await signIn.allow(context.inst, context.actor, input.query, input.scope, input.group),
       })),
   },
 

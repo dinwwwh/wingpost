@@ -12,6 +12,7 @@ import { mcpLog } from '../schema'
 import { isoIn } from '../time'
 import * as groups from './groups'
 import * as inChat from './in-chat'
+import { groupOf, limits, shownOf, within } from './mcp-group'
 import { asked, PROMPTS } from './mcp-prompts'
 import { POST_FIELDS, type Tool, TOOLS, useless, WithImage, WithView } from './mcp-tools'
 import { notesFor, tz } from './settings'
@@ -202,7 +203,7 @@ const about = (inst: Instance) => ({
 })
 
 const instructions = (inst: Instance, actor: Actor) =>
-  `${BRAND.name} schedules social posts. Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}${notesFor(inst) && `\n\nWhat the person wants you to keep to when you write:\n${notesFor(inst)}`}${groups.list(inst).some((g) => g.notes) ? '\n\nHow to write differs by channel group: read it in list_channels (how_to_write_by_group) before you write a post or a reply.' : ''}`
+  `${BRAND.name} schedules social posts.${limits(inst)[actor.id] ? ' You see the channels of one group only (list_groups), and what is on them.' : ''} Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}${notesFor(inst) && `\n\nWhat the person wants you to keep to when you write:\n${notesFor(inst)}`}${groups.list(inst).some((g) => g.notes) ? '\n\nHow to write differs by channel group: read it in list_channels (how_to_write_by_group) before you write a post or a reply.' : ''}`
 
 /** Streamable HTTP MCP endpoint (JSON responses, no server-initiated streams or sessions). */
 export async function handleMcp(
@@ -495,7 +496,10 @@ async function handleOne(
           ),
         )
       try {
-        const answer = await tool.run(inst, parsed.data, actor, () => blocked()?.[1])
+        const only = groupOf(inst, actor)
+        const args = only ? within(inst, only, tool, parsed.data) : parsed.data
+        const all = await tool.run(inst, args, actor, () => blocked()?.[1])
+        const answer = only ? shownOf(only, tool, all) : all
         log(inst, actor, tool.id, true, summarize(parsed.data))
         const image = answer instanceof WithImage ? answer : null
         // Times on the person's own clock: an agent that has to work them out tells a wrong hour.

@@ -10,6 +10,7 @@ import { MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
 import { reachable } from '../platforms/meta'
 import { asSrt, LANGUAGES } from '../subtitles'
 import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
+import { twoGroups } from '../two-groups'
 import * as analytics from './analytics'
 import * as byHand from './by-hand'
 import * as channels from './channels'
@@ -530,6 +531,11 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
   if (onX)
     notes.push(
       `X does not allow the same post on several accounts, and may suspend them. Give ${onX.id} other words in overrides.`,
+    )
+  const two = twoGroups(groups.list(inst), p.channels)
+  if (two)
+    notes.push(
+      `It goes to channels of different groups: ${two[0].name} and ${two[1].name}. Take the others off, unless all are meant.`,
     )
   const words = [p.text, ...p.thread, p.firstComment, ...Object.values(p.overrides)]
   // Assistants make links up.

@@ -4,13 +4,14 @@ import * as React from 'react'
 import { useApp } from '../ctx'
 import { allows, api, errMsg, orpc, type Scope, SCOPE_LABEL, SCOPES } from '../lib'
 import { Brand, Seg } from '../ui'
-import { TOKEN_HELP } from './Mcp'
+import { PickGroup, TOKEN_HELP } from './Mcp'
 
 /** An app (Claude, ChatGPT) sent the person here to be let in to MCP: oauth/authorize. */
 export function Connect() {
   const { scope: my, canDraft } = useApp()
   const [query] = React.useState(() => Object.fromEntries(new URLSearchParams(location.search)))
   const [scope, setScope] = React.useState<Scope>('draft')
+  const [group, setGroup] = React.useState<string>()
   const [err, setErr] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   /** The address of an app on this device: opening it leaves this page where it is. */
@@ -26,7 +27,7 @@ export function Connect() {
     setBusy(true)
     setErr('')
     try {
-      const { url } = await api.mcp.allow({ query, scope })
+      const { url } = await api.mcp.allow({ query, scope, group })
       if (!/^https?:/.test(url)) setOpens(url)
       // The page is left: Back does not come here again.
       location.replace(url)
@@ -83,6 +84,7 @@ export function Connect() {
                     options={SCOPES.filter((s) => allows(my, s)).map((s) => [s, SCOPE_LABEL[s]])}
                   />
                   <p className="muted small">{TOKEN_HELP[scope]}</p>
+                  <PickGroup label="Channels it sees" value={group} onChange={setGroup} />
                 </div>
               </div>
             ) : (
