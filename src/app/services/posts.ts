@@ -19,6 +19,7 @@ import * as lost from './lost'
 import { get, mediaOf, must, type PostDTO, type PostRow } from './post-list'
 import { problems } from './post-problems'
 import {
+  LISTS,
   mediaRows,
   NOT_IN_LIBRARY,
   once,
@@ -330,10 +331,9 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       )
     )
       throw refuse('')
-    if (p.playlist && input.playlist !== undefined && input.playlist !== post.playlist)
-      throw refuse(`This post is on ${on} already: change its playlist there.`)
-    if (p.board && input.board !== undefined && input.board !== post.board)
-      throw refuse(`This post is on ${on} already: change its board there.`)
+    for (const list of LISTS)
+      if (p[list] && input[list] !== undefined && input[list] !== post[list])
+        throw refuse(`This post is on ${on} already: change its ${list} there.`)
     if (p.button && input.button !== undefined && input.button !== post.button)
       throw refuse(`This post is on ${on} already: its button stays as it is.`)
     if (

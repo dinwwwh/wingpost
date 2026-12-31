@@ -540,6 +540,7 @@ const HAS = [
   'storyText',
   'playlist',
   'board',
+  'category',
   'button',
   'event',
   'music',

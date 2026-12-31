@@ -13,6 +13,11 @@ const LISTS = {
     pick: 'The default board',
     none: 'Your account has no boards yet. Make one on Pinterest.',
   },
+  category: {
+    on: 'Category on WordPress',
+    pick: 'The usual category',
+    none: 'Your website has no categories yet. Make one in WordPress.',
+  },
 }
 
 /** A list on the platform that the post goes on: one of those the channels have. */
@@ -32,8 +37,8 @@ export function ListPicker({
   const { on, pick, none } = LISTS[of]
   const asked = useQueries({
     queries: channels.map((c) =>
-      orpc.posts[`${of}s`].queryOptions({
-        input: { channel: c.id },
+      orpc.posts.lists.queryOptions({
+        input: { channel: c.id, of },
         enabled: !readOnly,
         staleTime: 60_000,
         retry: false,

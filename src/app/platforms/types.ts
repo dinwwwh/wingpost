@@ -272,6 +272,8 @@ export type PublishPart = {
   playlist?: string
   /** The name of the board it is pinned to. Only where the platform has `board`. */
   board?: string
+  /** The name of the category it is filed under. Only where the platform has `category`. */
+  category?: string
   /** What its button says. Only where the platform has `button`. */
   button?: Button
   /** The event or offer it is about. Only where the platform has `event`. */
@@ -801,6 +803,8 @@ export interface Platform {
   playlist?(ctx: PlatformCtx): Promise<string[]>
   /** A post is pinned to one of these boards of the account: their names. Else it goes to its usual one. */
   board?(ctx: PlatformCtx): Promise<string[]>
+  /** A post is filed under one of these categories: their names. Else it goes under the usual one. */
+  category?(ctx: PlatformCtx): Promise<string[]>
   /** The first link of a post is a button, which can say something else than "Learn more". */
   button?: boolean
   /** A post can be an event or an offer, with a title and dates. */

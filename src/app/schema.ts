@@ -121,6 +121,8 @@ export const posts = sqliteTable(
     playlist: text(),
     /** The name of the board it is pinned to, where the platform has them (Pinterest). Null: the usual one. */
     board: text(),
+    /** The name of the category it is filed under, where the platform has them (WordPress). Null: the usual one. */
+    category: text(),
     /** What its button says, where the platform has one (Google). Null: "Learn more", for a link. */
     button: text({ enum: BUTTONS }),
     /** The event or offer it is about, where the platform has them (Google). */

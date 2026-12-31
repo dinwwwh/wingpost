@@ -735,17 +735,11 @@ const appRouter = {
     music: draft
       .input(z.object({ channel: z.string(), words: z.string().max(200) }))
       .handler(({ input, context }) => music.find(context.inst, input.channel, input.words)),
-    /** The names of a channel's playlists. */
-    playlists: draft
-      .input(z.object({ channel: z.string() }))
+    /** The names of a channel's playlists, boards or categories. */
+    lists: draft
+      .input(z.object({ channel: z.string(), of: z.enum(rules.LISTS) }))
       .handler(({ input, context }) =>
-        asked(context.inst, input.channel, (p, ctx) => p.playlist?.(ctx) ?? []),
-      ),
-    /** The names of a channel's boards. */
-    boards: draft
-      .input(z.object({ channel: z.string() }))
-      .handler(({ input, context }) =>
-        asked(context.inst, input.channel, (p, ctx) => p.board?.(ctx) ?? []),
+        asked(context.inst, input.channel, (p, ctx) => p[input.of]?.(ctx) ?? []),
       ),
     people: draft
       .input(z.object({ channel: z.string(), words: z.string().min(1).max(200) }))

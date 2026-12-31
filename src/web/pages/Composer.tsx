@@ -650,6 +650,7 @@ function Editor({
     visibility: can('visibility') ? o.visibility : null,
     playlist: can('playlist') ? o.playlist || null : null,
     board: can('board') ? o.board || null : null,
+    category: can('category') ? o.category || null : null,
     button: can('button') ? o.button : null,
     event: can('event') ? o.event : null,
     music,

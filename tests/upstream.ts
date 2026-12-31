@@ -2299,6 +2299,11 @@ export function startUpstream() {
           wp.media.push(one)
           return json({ id: one.id, source_url: `https://${host}/files/${one.id}` }, 201)
         }
+        if (what === 'categories')
+          return json([
+            { id: 1, name: 'Uncategorized' },
+            { id: 4, name: 'Bread &amp; Butter' },
+          ])
         if (what === 'tags') {
           const at = wp.tags.indexOf(body.name)
           if (at >= 0) return no(400, 'term_exists', 'Exists already.', { term_id: at + 1 })

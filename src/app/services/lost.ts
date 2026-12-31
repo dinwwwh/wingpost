@@ -101,6 +101,7 @@ export const partsOf = (
     reelsOnly: p.reelsOnly && post.reelsOnly,
     playlist: (p.playlist && post.playlist) || undefined,
     board: (p.board && post.board) || undefined,
+    category: (p.category && post.category) || undefined,
     button: (p.button && post.button) || undefined,
     event: (p.event && post.event) || undefined,
     music: (p.music && post.music) || undefined,

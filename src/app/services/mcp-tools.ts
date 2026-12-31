@@ -130,6 +130,9 @@ const postInput = z.strictObject({
   pinterest_board: f.board.describe(
     'The name of the board on Pinterest it is pinned to. A wrong name is answered with those there are. null: its default board',
   ),
+  wordpress_category: f.category.describe(
+    'The name of the category on WordPress it is filed under. A wrong name is answered with those there are. null: the usual one of the website',
+  ),
   google_button: f.button.describe(
     'What the button of a Google Business post says. It leads to the first link in the text; "call" dials the business and needs none. null: "Learn more", when there is a link',
   ),
@@ -252,6 +255,7 @@ const OPTIONS = {
   visibility: 'visibility',
   playlist: 'playlist',
   pinterest_board: 'board',
+  wordpress_category: 'category',
   google_button: 'button',
   google_event: 'event',
   instagram_music: 'music',
@@ -533,10 +537,10 @@ const changedSince = () =>
     'CONFLICT',
   )
 
-/** A playlist or board of that name must be there: an assistant cannot see them, so it hears which there are. */
+/** A playlist, board or category of that name must be there: an assistant cannot see them, so it hears which there are. */
 async function checkLists(inst: Instance, input: rules.SaveInput) {
   const was = input.id ? postList.get(inst, input.id) : undefined
-  for (const kind of ['playlist', 'board'] as const) {
+  for (const kind of rules.LISTS) {
     const name = input[kind]
     if (!name || name === was?.[kind]) continue
     const on = channels.summaries(inst).filter((c) => c[kind] && input.channels.includes(c.id))

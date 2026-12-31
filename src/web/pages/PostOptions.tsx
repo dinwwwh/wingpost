@@ -53,6 +53,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'reelsOnly',
       'playlist',
       'board',
+      'category',
       'button',
       'event',
       'topic',
@@ -114,6 +115,7 @@ export function optionsOf(
   const hides = channels.filter((c) => c.visibility)
   const lists = channels.filter((c) => c.playlist)
   const boards = channels.filter((c) => c.board)
+  const filed = channels.filter((c) => c.category)
   const buttons = channels.filter((c) => c.button)
   const events = channels.filter((c) => c.event)
   const plays = channels.filter((c) => c.music && reel(c))
@@ -192,6 +194,7 @@ export function optionsOf(
       see: lists,
     },
     { id: 'board', name: 'Board on Pinterest', can: boards.length > 0, fresh: '', see: boards },
+    { id: 'category', name: 'Category on WordPress', can: filed.length > 0, fresh: '', see: filed },
     {
       id: 'button',
       name: 'Button on Google',
@@ -625,23 +628,15 @@ export function PostOptions({
         )
       }
       case 'playlist':
-        return (
-          <ListPicker
-            of="playlist"
-            channels={channels.filter((c) => c.playlist)}
-            value={o.playlist!}
-            readOnly={readOnly}
-            onChange={(playlist) => set({ playlist })}
-          />
-        )
       case 'board':
+      case 'category':
         return (
           <ListPicker
-            of="board"
-            channels={channels.filter((c) => c.board)}
-            value={o.board!}
+            of={id}
+            channels={channels.filter((c) => c[id])}
+            value={o[id]!}
             readOnly={readOnly}
-            onChange={(board) => set({ board })}
+            onChange={(name) => set({ [id]: name })}
           />
         )
       case 'button':
