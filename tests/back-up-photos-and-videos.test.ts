@@ -1,10 +1,10 @@
 // Photos and videos in the backup storage: each sent once, kept while a backup needs it, and back
 // again after a restore.
 import { expect, test } from 'bun:test'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { indexTar } from '../src/core/tar'
+import { indexTar, tarStream } from '../src/core/tar'
 import {
   ageStoredFiles,
   photo,
@@ -87,6 +87,60 @@ test('each photo is sent once, and stays until no kept backup needs it', async (
     expect(stored()).toEqual([two.path])
   } finally {
     await s.stop()
+    void s3.stop()
+  }
+})
+
+test('a photo sent for a backup that then failed goes too, once it is deleted here', async () => {
+  const { s3, s, c, backUp, stored } = await setUp()
+  try {
+    const all = [await uploadPng(c, 'one.png'), await uploadPng(c, 'two.png')]
+    // One photo is up, the other is refused.
+    const { came, go } = holdNext(s3, 'PUT', /^media/)
+    const failed = c.err('backup.now')
+    await came
+    go()
+    const second = holdNext(s3, 'PUT', /^media/)
+    await second.came
+    s3.state.deny = 'write'
+    second.go()
+    expect(await failed).toContain('Access denied')
+    s3.state.deny = null
+    expect(stored()).toHaveLength(1)
+    for (const { id } of all) await c.ok('media.remove', { id })
+    ageStoredFiles(s)
+    await backUp()
+    expect(stored()).toEqual([])
+  } finally {
+    await s.stop()
+    void s3.stop()
+  }
+})
+
+test('a backup someone else made up puts no file outside media', async () => {
+  const t = await setUp()
+  const { s3, s, backUp } = t
+  let started = s
+  try {
+    const name = await backUp()
+    s3.objects.set('media/planted', new Uint8Array([1]))
+    const as = 'media/planted'
+    const files = ['../../planted', '../logs/planted', '/planted', 'ok/planted'].map((file) => ({
+      file,
+      as,
+    }))
+    const db = new Uint8Array(readFileSync(join(s.dataDir, 'wingpost.sqlite')))
+    const made = tarStream([
+      { name: 'wingpost.sqlite', data: db },
+      { name: 'files.json', data: new TextEncoder().encode(JSON.stringify({ files })) },
+    ])
+    s3.objects.set(name, new Uint8Array(await new Response(made).arrayBuffer()))
+    started = (await restore(t, name)).s
+    const all = [...new Bun.Glob('**/planted').scanSync({ cwd: s.dataDir, dot: true })]
+    expect(all).toEqual(['media/ok/planted'])
+    expect(existsSync(join(s.dataDir, '..', 'planted'))).toBe(false)
+  } finally {
+    await started.stop()
     void s3.stop()
   }
 })

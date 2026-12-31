@@ -67,17 +67,19 @@ function GroupRow({
   const [picked, setSel] = React.useState(g.channels)
   // A channel removed meanwhile drops out, so saving still works.
   const sel = picked.filter((id) => state.channels.some((c) => c.id === id))
+  const [notes, setNotes] = React.useState(g.notes ?? '')
   const [saving, one] = useOneAtATime()
   async function done(e: React.FormEvent) {
     e.preventDefault()
     // Only what was changed here, so a change made elsewhere meanwhile stays.
     const had = opened.channels.filter((id) => state.channels.some((c) => c.id === id))
     const input = fresh
-      ? { name, channels: sel }
+      ? { name, channels: sel, notes }
       : {
           id: g.id,
           name: name !== opened.name ? name : undefined,
           channels: sel.join() !== had.join() ? sel : undefined,
+          notes: notes !== (opened.notes ?? '') ? notes : undefined,
         }
     await one(async () => {
       if (await act(api.groups.save(input), `Saved ${name.trim()}`)) onClose()
@@ -119,6 +121,17 @@ function GroupRow({
             <span className="flabel">Channels</span>
             <TickChannels sel={sel} onPick={setSel} />
           </div>
+          <label className="field">
+            <span className="flabel">How AI assistants write for it</span>
+            <textarea
+              className="input"
+              rows={3}
+              value={notes}
+              maxLength={2000}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="For example: warm and playful, for families. Always end with the shop’s address."
+            />
+          </label>
           {!fresh && <SignInLinks group={g.id} />}
           <div className="row">
             {fresh ? (

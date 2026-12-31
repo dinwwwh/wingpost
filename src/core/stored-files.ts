@@ -1,6 +1,6 @@
 // Photos and videos in the backup storage. They never change, so each is sent once, to media/
 // beside the backups, and stays there until no kept backup needs it.
-import { closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { Decrypter, Encrypter, generateX25519Identity, identityToRecipient } from 'age-encryption'
@@ -155,7 +155,6 @@ export async function fetchFiles(
     for (const { file, as } of todo) {
       const to = join(dataDir, FETCHED, file)
       const part = `${to}.${crypto.randomUUID()}.part`
-      mkdirSync(join(to, '..'), { recursive: true })
       try {
         let body = watched(p, c.s3.file(c.prefix + as).stream())
         if (as.endsWith('.age')) {

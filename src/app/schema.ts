@@ -379,6 +379,8 @@ export const channelGroups = sqliteTable('channel_groups', {
   sharedAt: integer({ mode: 'timestamp_ms' }),
   /** A draft someone with that link says looks good goes out at its time. */
   likedGoOut: integer({ mode: 'boolean' }).notNull().default(false),
+  /** How to write for it, which AI assistants keep to. */
+  notes: text().notNull().default(''),
 })
 
 export const groupChannels = sqliteTable(

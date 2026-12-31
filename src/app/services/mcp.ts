@@ -10,6 +10,7 @@ import { SHOWN_AT } from '../in-chat'
 import { cut } from '../platforms/count'
 import { mcpLog } from '../schema'
 import { isoIn } from '../time'
+import * as groups from './groups'
 import * as inChat from './in-chat'
 import { asked, PROMPTS } from './mcp-prompts'
 import { POST_FIELDS, type Tool, TOOLS, useless, WithImage, WithView } from './mcp-tools'
@@ -201,7 +202,7 @@ const about = (inst: Instance) => ({
 })
 
 const instructions = (inst: Instance, actor: Actor) =>
-  `${BRAND.name} schedules social posts. Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}${notesFor(inst) && `\n\nWhat the person wants you to keep to when you write:\n${notesFor(inst)}`}`
+  `${BRAND.name} schedules social posts. Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}${notesFor(inst) && `\n\nWhat the person wants you to keep to when you write:\n${notesFor(inst)}`}${groups.list(inst).some((g) => g.notes) ? '\n\nHow to write differs by channel group: read it in list_channels (how_to_write_by_group) before you write a post or a reply.' : ''}`
 
 /** Streamable HTTP MCP endpoint (JSON responses, no server-initiated streams or sessions). */
 export async function handleMcp(
