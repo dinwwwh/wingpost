@@ -116,7 +116,7 @@ export const devto: Platform = {
   oauth: false,
   threads: false,
   firstComment: false,
-  canonical: true,
+  original: true,
   media: {
     maxImages: 20,
     noVideo: 'takes no videos. Put a YouTube link on a line of its own: it becomes a player.',
@@ -152,7 +152,7 @@ export const devto: Platform = {
       published: true,
       tags: tagsOf(tags),
       ...(top && { main_image: top }),
-      ...(part.canonical && { canonical_url: part.canonical }),
+      ...(part.original && { canonical_url: part.original }),
     })
     const id = String(must(r.id, 'dev.to article'))
     progress.created(0, id)

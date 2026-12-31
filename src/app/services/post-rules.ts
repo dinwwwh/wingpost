@@ -216,6 +216,8 @@ export const saveInput = z.object({
     })
     .nullable()
     .optional(),
+  /** Where the article was first, for search engines, on dev.to and Ghost. Null: nowhere else. Left out: as it was. */
+  original: pageLink.nullable().optional(),
   /** The topic it is listed under, on Threads. Left out: as it was. */
   topic: words
     .transform((s) => s.replace(/^[\s#]+/, '').trim())
@@ -321,6 +323,7 @@ export const OPTIONS = [
   'textAbove',
   'finish',
   'bioLink',
+  'original',
   'ping',
   'topic',
   'background',

@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { labelsIn } from '../../app/labels'
+import { pageOn } from '../../app/quotes'
+import { andList } from '../../core/words'
 import { Chips, TickChannels, useApp } from '../ctx'
 import { api, orpc } from '../lib'
 import { act, ConfirmButton, Seg, Switch, useOneAtATime } from '../ui'
@@ -90,10 +92,14 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [become, setBecome] = React.useState<Feed['become']>(feed?.become ?? 'draft')
   const [text, setText] = React.useState(feed?.text ?? '{title}\n\n{link}')
   const [labels, setLabels] = React.useState(feed?.labels.join(', ') ?? '')
+  const [whole, setWhole] = React.useState(feed?.whole ?? false)
   const [past, setPast] = React.useState(false)
   const [saving, one] = useOneAtATime()
   const to = sel.filter((id) => id !== from)
   const what = from ? 'posts' : 'articles'
+  const articles = from
+    ? []
+    : channels.filter((c) => to.includes(c.id) && pageOn(c.look) === 'article')
   const needy = !from && channels.find((c) => sel.includes(c.id) && c.media.needed)
   return (
     <form
@@ -101,7 +107,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
       onSubmit={(e) => {
         e.preventDefault()
         void one(async () => {
-          const input = { channels: to, become, text, labels: labelsIn(labels) }
+          const input = { channels: to, become, text, labels: labelsIn(labels), whole }
           const saved = feed
             ? act(api.feeds.change({ ...input, id: feed.id }), `Saved for the ${what} to come`)
             : act(
@@ -177,6 +183,20 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
             }
           </span>
         </label>
+      )}
+      {articles.length > 0 && (
+        <div className="field">
+          <div className="row">
+            <span className="grow">
+              Copy the whole article to {andList(articles.map((c) => c.name))}
+            </span>
+            <Switch on={whole} label="Copy the whole article" onChange={setWhole} />
+          </div>
+          <span className="fhelp">
+            Only for what you wrote yourself. It works when the feed has the whole text. dev.to and
+            Ghost name your page as the original, so search engines send people there.
+          </span>
+        </div>
       )}
       <div className="field">
         <span className="flabel">Labels</span>

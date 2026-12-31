@@ -75,6 +75,8 @@ export type Options = {
   finish: boolean
   /** Where it leads to on the links page. Empty: not typed yet. */
   bioLink: string | null
+  /** Where an article was first. */
+  original: string | null
   /** @everyone and @here notify people, on Discord. */
   ping: boolean
   topic: string | null
@@ -212,6 +214,7 @@ export const tidy = (
   textAbove: !!o.textAbove,
   finish: !!o.finish,
   bioLink: o.bioLink?.trim() || null,
+  original: o.original?.trim() || null,
   ping: !!o.ping,
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
   background: o.background ?? null,

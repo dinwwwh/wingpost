@@ -665,6 +665,8 @@ function Editor({
     finish: o.finish && can('finish'),
     bioLink: can('bioLink') ? o.bioLink?.trim() || null : null,
     ping: o.ping && can('ping'),
+    // A channel that names it may be added later.
+    original: can('original') ? o.original?.trim() || null : (post?.original ?? null),
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
     labels: labelsIn(o.labels ?? ''),

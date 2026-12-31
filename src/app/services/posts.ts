@@ -250,7 +250,16 @@ export function saveFrom(
   become: 'draft' | 'queue' | 'now',
   input: Pick<
     SaveInput,
-    'channels' | 'text' | 'thread' | 'media' | 'note' | 'warning' | 'poll' | 'labels'
+    | 'channels'
+    | 'text'
+    | 'overrides'
+    | 'original'
+    | 'thread'
+    | 'media'
+    | 'note'
+    | 'warning'
+    | 'poll'
+    | 'labels'
   >,
   fit = false,
 ) {

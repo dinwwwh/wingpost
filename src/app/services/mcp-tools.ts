@@ -157,6 +157,9 @@ const postInput = z.strictObject({
   sensitive_media: f.sensitive.describe(
     'Its photos and videos are not for everyone: "suggestive", "nudity" (not sexual, such as art), "adult" (sexual) or "graphic" (violence, blood). X and Bluesky mark them so, as their rules ask; Mastodon, Pixelfed, Threads, Telegram, Discord and PeerTube cover them until someone opens them; the others show them. null: they are for everyone',
   ),
+  original_link: f.original.describe(
+    "The link of the same article where it was first, such as on the person's own website. dev.to and Ghost name it as the original (canonical), so search engines send people there. On dev.to the article of the same post on WordPress or Ghost is named without it. null: it was nowhere else",
+  ),
   threads_topic: f.topic.describe(
     'The topic the post is listed under on Threads, such as "Book Threads": up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',
   ),
@@ -273,6 +276,7 @@ const OPTIONS = {
   finish_in_app: 'finish',
   link_in_bio: 'bioLink',
   discord_notify_everyone: 'ping',
+  original_link: 'original',
   threads_topic: 'topic',
   facebook_background: 'background',
   repost_after_hours: 'repost',

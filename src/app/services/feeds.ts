@@ -7,11 +7,14 @@ import type { Instance } from '../../core/instance'
 import { fetchPublic, Unchanged, type Version } from '../../core/public-fetch'
 import { andList, oneLine, shown } from '../../core/words'
 import { forOthers } from '../from-channel'
+import { fromHtml } from '../from-html'
 import { FORMATS } from '../markdown'
 import { platform } from '../platforms'
 import { cut } from '../platforms/count'
 import { attr, loadCard, pageText } from '../platforms/link-card'
+import { reachable } from '../platforms/meta'
 import { decode, type OnAccount } from '../platforms/types'
+import { pageOn } from '../quotes'
 import * as channels from './channels'
 import { drafted } from './drafted'
 import { upload } from './media'
@@ -47,6 +50,8 @@ type Feed = {
   text?: string
   /** The labels its posts get. Older ones have none. */
   labels?: string[]
+  /** Its articles are copied whole to channels that publish articles. */
+  whole?: boolean
   newest: string
   error: string | null
   /** When the failures in a row began, until phones heard of them: once, after a day. */
@@ -64,6 +69,8 @@ type Article = { id: string; title: string; link: string; at: number } & Pick<
     /** How it starts, in plain words, and its categories as hashtags. */
     summary?: string
     tags?: string
+    /** All of it, as HTML, where its feed has that. */
+    html?: string
     /** What the person must look at before a copy goes out. */
     note?: string
     /** The picture of a podcast's episode. */
@@ -74,7 +81,7 @@ type Article = { id: string; title: string; link: string; at: number } & Pick<
     filesOf?: OnAccount[]
   }
 /** The files an article's post gets, and what the person must add themselves. */
-type Files = { media: { id: string; part?: number }[]; note?: string }
+type Files = { media: { id: string; part?: number; skip?: string[] }[]; note?: string }
 
 const newestOf = (all: Article[]) => cut(all[0]?.title ?? '', 80)
 
@@ -90,8 +97,18 @@ const all = (inst: Instance) =>
 
 export const list = (inst: Instance) =>
   all(inst).map(
-    ({ seen: _s, version: _v, badSince: _b, account: _a, text = PLAIN, labels = [], ...f }) => ({
+    ({
+      seen: _s,
+      version: _v,
+      badSince: _b,
+      account: _a,
+      text = PLAIN,
+      labels = [],
+      whole = false,
+      ...f
+    }) => ({
       ...f,
+      whole,
       labels,
       title: titleOf(inst, f),
       text,
@@ -123,6 +140,7 @@ const feedInput = z.object({
     .refine((t) => /\{(title|link)\}/.test(t), 'Keep {title} or {link} in the text.'),
   /** Left out: as they were. */
   labels: labels.optional(),
+  whole: z.boolean().optional(),
 })
 export const addInput = feedInput
   .extend({ ...sourceInput.shape, past: z.boolean().optional() })
@@ -155,6 +173,7 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     become: input.become,
     text: input.text,
     labels: input.labels,
+    whole: input.whole,
     newest: newestOf(articles),
     version,
     error: null,
@@ -343,10 +362,19 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const title = titleOf(inst, f)
     // Not every channel can show a warning or a poll, or cover a photo: you decide.
     const become = f.past || old || note || a.warning || a.sensitive || a.poll ? 'draft' : f.become
+    const whole = f.whole && a.link && a.html ? wholeOf(a) : ''
+    const copies = whole ? ids.filter((id) => pageOn(lookOf(inst, id)) === 'article') : []
     const post = {
       channels: ids,
-      text,
-      media,
+      ...(copies.length && copies.length === ids.length
+        ? { text: whole }
+        : { text, overrides: Object.fromEntries(copies.map((id) => [id, whole])) }),
+      original: copies.length ? a.link : undefined,
+      // dev.to shows photos from here, where it may not reach them: the words have their own.
+      media: media?.map((m) => ({
+        ...m,
+        skip: reachable(inst.baseUrl) ? [] : copies.filter((id) => shows(inst, id)),
+      })),
       note,
       warning: a.warning,
       sensitive: a.sensitive,
@@ -363,6 +391,19 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
   f.seen = [...seen, ...f.seen.filter((m) => !seen.has(m)).slice(0, 500)]
   delete f.past
 }
+
+/** The whole article as a post: its title, its words and its categories. Empty: too long for one. */
+function wholeOf(a: Article) {
+  let words = ''
+  try {
+    words = fromHtml(a.html!, a.link)
+  } catch {} // Too broken to read: its title and link go out.
+  const text = [a.title, words, a.tags].filter(Boolean).join('\n\n')
+  return words && text.length <= 70_000 ? text : ''
+}
+
+const shows = (inst: Instance, id: string) =>
+  platform(channels.row(inst, id).platform).media.byUrl === 'lasting'
 
 const lookOf = (inst: Instance, id: string) => {
   const on = channels.find(inst, id)?.platform
@@ -511,6 +552,19 @@ function summary(it: El) {
   return words && `${words}…`
 }
 
+/** How a blog ends what it shortened. */
+const SHORTENED =
+  /\[(?:…|\.{3}|&hellip;|&#8230;)\]|(?:…|\.{3}|&hellip;|&#8230;)\s*(?:<[^<>]*>\s*)*$/
+
+/** The whole article, where its feed has it: what is only a description must be long to be that. */
+function html(it: El) {
+  const all = own(child(it, 'content:encoded')) || own(child(it, 'content'))
+  const said = all || own(child(it, 'description')) || own(child(it, 'summary'))
+  return /<\w/.test(said) && (all || (said.length > 1500 && !SHORTENED.test(said)))
+    ? said
+    : undefined
+}
+
 /** The first five categories of an article as hashtags: "Sour dough" is #SourDough. */
 function hashtags(it: El) {
   const names = [...many(child(it, 'category')), ...many(child(it, 'dc:subject'))].map(
@@ -533,13 +587,30 @@ const mended = (text: string) =>
     return name ? decode(all).replace(/^&/, '&amp;') : '&amp;'
   })
 
+/** XHTML in an Atom feed is read as the HTML it is. */
+function xhtmlAsText(feed: string) {
+  let out = ''
+  let at = 0
+  for (const m of feed.matchAll(/<(content|summary)\b[^<>]*\stype=["']xhtml["'][^<>]*(?<!\/)>/g)) {
+    if (m.index < at) continue
+    const from = m.index + m[0].length
+    const end = feed.indexOf(`</${m[1]}>`, from)
+    if (end < 0) break
+    const html = feed.slice(from, end).replaceAll(']]>', ']]]]><![CDATA[>')
+    out += `${feed.slice(at, from)}<![CDATA[${html}]]>`
+    at = end
+  }
+  return out + feed.slice(at)
+}
+
 /** An RSS or Atom feed's name, and its articles with the newest first. */
 function parse(text: string, url: string) {
+  const said = xhtmlAsText(text.trim())
   let doc: Record<string, Bun.XML.Value>
   try {
-    doc = Bun.XML.parse(text.trim())
+    doc = Bun.XML.parse(said)
   } catch {
-    doc = Bun.XML.parse(mended(text.trim()))
+    doc = Bun.XML.parse(mended(said))
   }
   const [root] = Object.values(doc)
   const top = child(root, 'channel') ?? root
@@ -567,6 +638,7 @@ function parse(text: string, url: string) {
       // The words of one with no title are its title.
       summary: title && summary(it),
       tags: hashtags(it),
+      html: html(it),
       link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
       at: Date.parse(at.find(Boolean) ?? '') || 0,
       picture: (episode && (art(it) || art(top))) || undefined,

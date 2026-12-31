@@ -557,6 +557,7 @@ const HAS = [
   'textAbove',
   'finish',
   'bioLink',
+  'original',
   'ping',
   'people',
   'profile',
