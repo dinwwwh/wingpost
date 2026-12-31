@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "db966d2d-e7a1-45d2-994c-8a212d513bcc",
-  "prevId": "1749461c-036b-441b-9735-4cf3050f3097",
+  "id": "e9ab094e-aaa9-4dc5-ba1b-9abcaef23dba",
+  "prevId": "db966d2d-e7a1-45d2-994c-8a212d513bcc",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1216,6 +1216,13 @@
         },
         "playlist": {
           "name": "playlist",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "board": {
+          "name": "board",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

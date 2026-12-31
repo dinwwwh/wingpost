@@ -74,6 +74,13 @@ const usernames = (max: number, what: string) =>
     .max(max, `Instagram takes at most ${max} ${what}.`)
     .transform((names) => [...new Set(names)])
 
+/** A list there (a playlist, a board) by its name. */
+const listName = words
+  .max(180)
+  .transform((s) => s.trim() || null)
+  .nullable()
+  .optional()
+
 /** Labels of a post, each once. */
 export const labels = z
   .array(words)
@@ -164,11 +171,9 @@ export const saveInput = z.object({
   /** Who can see it, on YouTube. Null: everyone. Left out: as it was. */
   visibility: z.enum(VISIBILITY).nullable().optional(),
   /** The name of the playlist it goes on, on YouTube. Null: none. Left out: as it was. */
-  playlist: words
-    .max(150)
-    .transform((s) => s.trim() || null)
-    .nullable()
-    .optional(),
+  playlist: listName,
+  /** The name of the board it is pinned to, on Pinterest. Null: the usual one. Left out: as it was. */
+  board: listName,
   /** The topic it is listed under, on Threads. Left out: as it was. */
   topic: words
     .transform((s) => s.replace(/^[\s#]+/, '').trim())
@@ -258,6 +263,7 @@ export const OPTIONS = [
   'storyText',
   'visibility',
   'playlist',
+  'board',
   'music',
   'replyFrom',
   'warning',

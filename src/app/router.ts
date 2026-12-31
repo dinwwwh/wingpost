@@ -672,6 +672,12 @@ const appRouter = {
       .handler(({ input, context }) =>
         asked(context.inst, input.channel, (p, ctx) => p.playlist?.(ctx) ?? []),
       ),
+    /** The names of a channel's boards. */
+    boards: draft
+      .input(z.object({ channel: z.string() }))
+      .handler(({ input, context }) =>
+        asked(context.inst, input.channel, (p, ctx) => p.board?.(ctx) ?? []),
+      ),
     people: draft
       .input(z.object({ channel: z.string(), words: z.string().min(1).max(200) }))
       .handler(({ input, context }) => people.find(context.inst, input.channel, input.words)),

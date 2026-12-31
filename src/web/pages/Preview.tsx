@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { type Background, BACKGROUNDS } from '../../app/backgrounds'
+import { NO_LINKS } from '../../app/from-channel'
 import { type Button, buttonsOf, FORMATS, type Style, styled } from '../../app/markdown'
 import {
   BARE_LINK,
@@ -16,7 +17,9 @@ import {
   graphemes,
   LINK_RE,
   mastodonPost,
+  pinWords,
   shownLink,
+  tiktokWords,
   TURNS,
   warningLength,
   X_CASHTAG,
@@ -184,25 +187,33 @@ export function Preview({
   ]
   return (
     <>
-      <div className={`pv pv-p-${c.look}${sensitive ? ' pv-blur' : ''}`}>
-        {c.threads === 'replies' && <Feed p={p} parts={all} warning={warning} />}
-        {c.threads === 'comments' && <CardPost p={p} parts={all} />}
-        {c.threads === 'messages' && <Discord p={p} parts={all} warning={warning} />}
-        {photoFirst ? (
-          <Instagram
-            p={p}
-            parts={all}
-            others={collaborators}
-            tags={tags}
-            music={music}
-            warning={warning}
-          />
-        ) : c.look === 'youtube' ? (
-          <YouTube p={p} parts={all} />
-        ) : (
-          c.threads === false && <Telegram p={p} parts={all} warning={warning} above={textAbove} />
-        )}
-      </div>
+      {c.look === 'tiktok' ? (
+        <TikTok p={p} text={all[0]} />
+      ) : (
+        <div className={`pv pv-p-${c.look}${sensitive ? ' pv-blur' : ''}`}>
+          {c.threads === 'replies' && <Feed p={p} parts={all} warning={warning} />}
+          {c.threads === 'comments' && <CardPost p={p} parts={all} />}
+          {c.threads === 'messages' && <Discord p={p} parts={all} warning={warning} />}
+          {photoFirst ? (
+            <Instagram
+              p={p}
+              parts={all}
+              others={collaborators}
+              tags={tags}
+              music={music}
+              warning={warning}
+            />
+          ) : c.look === 'pinterest' ? (
+            <Pin p={p} text={all[0]} />
+          ) : c.look === 'youtube' ? (
+            <YouTube p={p} parts={all} />
+          ) : (
+            c.threads === false && (
+              <Telegram p={p} parts={all} warning={warning} above={textAbove} />
+            )
+          )}
+        </div>
+      )}
       {files.length === 1 && files[0].kind === 'video' && onVideo && (
         <React.Fragment key={`${c.id}:${files[0].id}`}>
           {c.covers && (
@@ -373,7 +384,7 @@ function Plain({ id, text }: { id: string; text: string }) {
   let last = 0
   const tags = id !== 'discord'
   const names = !['discord', 'facebook', 'linkedin'].includes(id)
-  const links = id !== 'instagram'
+  const links = !NO_LINKS.includes(id) && id !== 'pinterest'
   for (const m of text.matchAll(tokenFor(id))) {
     const [all, lnk, bare, tag, at] = m
     if ((lnk && !links) || (bare && !LINKS_BARE.includes(id)) || (tag && !tags) || (at && !names))
@@ -1084,18 +1095,83 @@ const Tags = ({ names }: { names: string[] }) =>
   ))
 
 /** A story: each photo or video whole, on a phone's screen. */
-function Story({ p, tags, text }: { p: Look; tags: string[]; text?: string }) {
+const Story = ({ p, tags, text }: { p: Look; tags: string[]; text?: string }) => (
+  <Whole
+    p={p}
+    tags={tags}
+    head={
+      <div className="pvs-h">
+        <Av p={p} size={32} />
+        <span className="pv-name grow">{p.handle.replace(/^@/, '') || p.name}</span>
+        <Icon n="x" />
+      </div>
+    }
+    words={text?.trim()}
+  />
+)
+
+/** Pinterest: a click on the photo or video leads to the first link in the text. */
+function Pin({ p, text }: { p: Look; text: string }) {
+  const { title, description, link } = pinWords(text)
+  return (
+    <div className="pvy">
+      {p.files.length ? (
+        <Gallery p={p} />
+      ) : (
+        <div className="pvi-none muted small">Pinterest needs a photo or video.</div>
+      )}
+      <div className="muted small">
+        {link
+          ? `A click leads to ${link.replace(/^https?:\/\//i, '')}`
+          : 'A link in the text is where a click leads.'}
+      </div>
+      <div className={title ? 'pvy-title' : 'muted'}>{title || 'The first line is the title.'}</div>
+      <Clamp id={p.id} text={description} lines={3} more="...more" />
+      <div className="pvy-row">
+        <Av p={p} size={32} />
+        <div className="pv-name">{p.name}</div>
+      </div>
+    </div>
+  )
+}
+
+/** TikTok: its words over the photo or video. Photos can have a title. */
+function TikTok({ p, text }: { p: Look; text: string }) {
+  const photos = p.files.some((m) => m.kind === 'image')
+  const { title, description } = photos ? tiktokWords(text) : { title: '', description: text }
+  return (
+    <Whole
+      p={p}
+      words={
+        <>
+          <div className="pv-name">{p.handle.replace(/^@/, '') || p.name}</div>
+          {title && <div className="pv-name">{title}</div>}
+          <Short id={p.id} text={description} chars={80} more="more" />
+        </>
+      }
+    />
+  )
+}
+
+/** Photos or a video whole, one at a time, on a phone's screen. */
+function Whole({
+  p,
+  tags = [],
+  head,
+  words,
+}: {
+  p: Look
+  tags?: string[]
+  head?: React.ReactNode
+  words: React.ReactNode
+}) {
   const [picked, setAt] = React.useState(0)
   const n = p.files.length
   // Files taken out meanwhile: the last one left.
   const at = Math.min(picked, n - 1)
   return (
     <div className="pv pv-story">
-      <div className="pvs-h">
-        <Av p={p} size={32} />
-        <span className="pv-name grow">{p.handle.replace(/^@/, '') || p.name}</span>
-        <Icon n="x" />
-      </div>
+      {head}
       {n > 1 && (
         <div className="pvs-bars" role="img" aria-label={`Photo ${at + 1} of ${n}`}>
           {p.files.map((m, i) => (
@@ -1105,14 +1181,14 @@ function Story({ p, tags, text }: { p: Look; tags: string[]; text?: string }) {
       )}
       {n ? (
         <>
-          <Pic key={p.files[at].id} m={p.files[at]} alt={false} />
+          <Pic key={p.files[at].id} m={p.files[at]} alt={false} video={p.video} />
           {at === 0 && <Tags names={tags} />}
           <Arrows at={at} n={n} go={setAt} />
         </>
       ) : (
         <div className="small">Your photo or video appears here.</div>
       )}
-      {text?.trim() && <div className="pvs-text">{text}</div>}
+      {words && <div className="pvs-text">{words}</div>}
     </div>
   )
 }

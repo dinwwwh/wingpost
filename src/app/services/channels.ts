@@ -514,6 +514,7 @@ const HAS = [
   'reelsOnly',
   'storyText',
   'playlist',
+  'board',
   'music',
   'topic',
   'background',

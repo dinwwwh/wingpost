@@ -12,6 +12,7 @@ import { asSrt, LANGUAGES } from '../subtitles'
 import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
 import { twoGroups } from '../two-groups'
 import * as analytics from './analytics'
+import { asked } from './ask'
 import * as byHand from './by-hand'
 import * as channels from './channels'
 import { comment, commentInput } from './comment'
@@ -119,13 +120,16 @@ const postInput = z.strictObject({
     'Who can see it. "unlisted": on YouTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube only the person (no first comment there), on Mastodon and Pixelfed followers, on LinkedIn connections. null: everyone',
   ),
   youtube_playlist: f.playlist.describe(
-    'The name of a playlist the channel has on YouTube, for the video to go on. null: none',
+    'The name of a playlist the channel has on YouTube, for the video to go on. A wrong name is answered with those there are. null: none',
+  ),
+  pinterest_board: f.board.describe(
+    'The name of the board on Pinterest it is pinned to. A wrong name is answered with those there are. null: its default board',
   ),
   instagram_music: f.music.describe(
     'A song from find_music that plays with its one video on Instagram; not for a story. only: true leaves out the sound of the video itself. null takes it off',
   ),
   who_can_reply: f.replyFrom.describe(
-    'Who can reply on X, Threads and Bluesky: "following" = people the account follows, "followers" = its followers (not on X, where everyone still can), "mentioned" = only people the post mentions, "nobody" (on X and Threads people the post mentions still can; it also turns comments off on Instagram, which has no other choice). null lets everyone reply; on Bluesky, those the account chose there for all its posts',
+    'Who can reply on X, Threads and Bluesky: "following" = people the account follows, "followers" = its followers (not on X, where everyone still can), "mentioned" = only people the post mentions, "nobody" (on X and Threads people the post mentions still can; it also turns comments off on Instagram and TikTok, which have no other choice). null lets everyone reply; on Bluesky, those the account chose there for all its posts',
   ),
   content_warning: f.warning.describe(
     'A content warning ("Film spoilers") shown over the post, whose text and files stay hidden until someone opens it. Counts toward the limit. null takes it off',
@@ -170,7 +174,7 @@ const postInput = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "True: its photos or video were made with AI and look real, so they get the platform's AI label. Meta shows unlabelled ones to fewer people. Not for words written with AI. Left out: labelled when a file itself says it was made with AI",
+      "True: its photos or video were made with AI and look real, so they get the platform's AI label. Meta shows unlabelled ones to fewer people. TikTok takes it only for a video. Not for words written with AI. Left out: labelled when a file itself says it was made with AI",
     ),
   paid_partnership: f.paid.describe(
     'True: someone pays for this post, so it gets the platform\'s "paid partnership" label; not on a story. On channels without one, say so in the text',
@@ -227,6 +231,7 @@ const OPTIONS = {
   instagram_story_text: 'storyText',
   visibility: 'visibility',
   youtube_playlist: 'playlist',
+  pinterest_board: 'board',
   instagram_music: 'music',
   who_can_reply: 'replyFrom',
   content_warning: 'warning',
@@ -498,6 +503,25 @@ const changedSince = () =>
     'CONFLICT',
   )
 
+/** A playlist or board of that name must be there: an assistant cannot see them, so it hears which there are. */
+async function checkLists(inst: Instance, input: rules.SaveInput) {
+  const was = input.id ? postList.get(inst, input.id) : undefined
+  for (const kind of ['playlist', 'board'] as const) {
+    const name = input[kind]
+    if (!name || name === was?.[kind]) continue
+    const on = channels.summaries(inst).filter((c) => c[kind] && input.channels.includes(c.id))
+    // One that cannot say so now: the post tells when it goes out.
+    const there = await Promise.all(
+      on.map((c) => asked(inst, c.id, (p, ctx) => p[kind]!(ctx)).catch(() => [name])),
+    )
+    const names = [...new Set(there.flat())]
+    if (on.length && !names.includes(name))
+      throw new UserError(
+        `There is no ${kind} “${name}”. ${names.length ? `There are: ${names.join(', ')}.` : 'There are none yet.'}`,
+      )
+  }
+}
+
 /**
  * A new post sent again with its key gets the post it made, as it is now: a repeat of the call
  * never changes it (update_post does, when it is on).
@@ -515,6 +539,7 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
   const no = input.channels.find((id) => !ids.includes(id) && !had.includes(id))
   if (no) throw new UserError(`There is no channel “${no}”. Their ids: ${ids.join(', ')}.`)
   const made = !input.id && posts.byKey(inst, input.key)
+  if (!made) await checkLists(inst, input)
   const p = made ? postList.get(inst, made.id) : posts.save(inst, actor, input)
   const notes = notesOf(p)
   // The composer says so as the person types: here too, while the assistant can still correct it.
@@ -1019,7 +1044,7 @@ const ALL: Tool[] = [
         .string()
         .optional()
         .describe(
-          'A photo or GIF from list_media or upload_media to send with it. Not on Instagram',
+          'A photo or GIF from list_media or upload_media to send with it. Not on Instagram and TikTok',
         ),
     }),
     run: async (inst, a, actor) => {
@@ -1058,7 +1083,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'hide_comment',
-    desc: 'Hide a comment on a post from other people, such as spam, or show it again. For channels on X (only when the person asks for it: X does not allow hiding replies automatically), Facebook, Instagram, Threads, YouTube and Bluesky',
+    desc: 'Hide a comment on a post from other people, such as spam, or show it again. For channels on X (only when the person asks for it: X does not allow hiding replies automatically), Facebook, Instagram, Threads, YouTube, TikTok and Bluesky',
     scope: 'write',
     hints: { openWorld: true, idempotent: true },
     input: z.strictObject({

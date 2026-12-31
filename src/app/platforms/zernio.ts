@@ -1,10 +1,12 @@
 import { BACKGROUNDS } from '../backgrounds'
-import { firstLink, withMention } from './count'
+import { firstLink, pinWords, tiktokWords, withMention } from './count'
 import { facebook, FEW_LIKES } from './facebook'
 import { instagram, replyTo } from './instagram'
 import { instagramFb } from './instagram-fb'
 import { carouselOf, carouselTitle, linkedin } from './linkedin'
+import { pinterest } from './pinterest'
 import { threads } from './threads'
+import { tiktok } from './tiktok'
 import {
   type Account,
   ApiError,
@@ -25,6 +27,7 @@ import {
   type PublishPart,
   type PublishResult,
   type RemoteReply,
+  type Rules,
   sentNothing,
   SetupError,
   tagSpots,
@@ -58,7 +61,9 @@ const NETS = {
   instagram: { native: instagram, handles: true },
   threads: { native: threads, handles: true },
   linkedin: { native: linkedin, handles: false },
-}
+  tiktok: { native: tiktok, handles: true },
+  pinterest: { native: pinterest, handles: true },
+} satisfies Record<string, { native: Rules; handles: boolean }>
 type Net = keyof typeof NETS
 const idOf = (net: Net) => `zernio-${NETS[net].native.id}`
 
@@ -91,6 +96,10 @@ type Leg = {
   hold?: { reason: string }
   /** Later than asked for: Zernio sends an account 25 posts an hour. */
   scheduledFor?: string | null
+  /** Why it goes later. */
+  deferral?: { reason?: string }
+  /** TikTok took it, and Zernio cannot tell whether people see it. */
+  publicPostUnconfirmed?: boolean
   /** How often Zernio sent it to Instagram again, after trouble there. */
   publishRetries?: number
   platformOptions?: {
@@ -300,7 +309,7 @@ function through(
   net: Net,
   opts: { noRemove?: string; media?: Partial<Platform['media']> },
 ): Platform {
-  const { native } = NETS[net]
+  const native: Rules = NETS[net].native
   const { name } = native
   // A thread goes as Zernio's thread (X, Threads); elsewhere Zernio posts one comment.
   const thread = native.threads === 'replies'
@@ -310,6 +319,9 @@ function through(
     handle: handleOf(a),
     picture: a.profilePicture ?? undefined,
   })
+
+  // Pinterest gives its comments to no app.
+  const noInbox = net === 'pinterest'
 
   /** The workspace's accounts, connected or not: those of this network, and those of the others. */
   async function accounts(ctx: PlatformCtx) {
@@ -441,7 +453,7 @@ function through(
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
-    const { collaborators = [], tags = [], brands = [], carousel, noCard } = parts[0]
+    const { collaborators = [], tags = [], brands = [], carousel, noCard, board } = parts[0]
     const ai = parts.some((p) => p.ai)
     const whole = [
       accountId,
@@ -465,8 +477,23 @@ function through(
       ...(replyFrom ? [{ replyFrom }] : []),
       ...(carousel ? ['carousel'] : []),
       ...(noCard ? ['noCard'] : []),
+      ...(board ? [{ board }] : []),
     ]
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
+  }
+
+  /** The boards of a Pinterest account. */
+  async function boards(ctx: PlatformCtx) {
+    const out: { id: string; name: string }[] = []
+    let cursor: string | undefined
+    do {
+      const path = `/accounts/${tokenOf(ctx).accountId}/destinations`
+      const query = { limit: '100', ...(cursor && { cursor }) }
+      const { data, pagination } = await call(ctx, 'Zernio boards', 'GET', path, { query })
+      for (const x of data) out.push({ id: x.id, name: x.name.normalize('NFC').trim() })
+      cursor = pagination?.nextCursor ?? undefined
+    } while (cursor)
+    return out
   }
 
   const takes = ({ subtitles: x }: MediaFile) =>
@@ -504,7 +531,9 @@ function through(
           new ApiError(
             l.publishRetries
               ? `${name} had trouble, so Zernio sends this post again later.`
-              : 'Zernio sends an account 25 posts an hour, so this one waits there.',
+              : l.deferral?.reason === 'tiktok_daily_cap'
+                ? 'Zernio sends a TikTok account 15 videos and 15 posts with photos a day, so this one waits there.'
+                : 'Zernio sends an account 25 posts an hour, so this one waits there.',
             503,
           ),
           { retryAfterMs: left },
@@ -559,6 +588,8 @@ function through(
     const t = tokenOf(ctx)
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
     const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
+    const { board } = parts[0]
+    const onBoard = board && (await boards(ctx)).find((x) => x.name === board)?.id
     const ai = parts.some((p) => p.ai)
     const sensitive = parts.find((p) => p.sensitive)?.sensitive
     const put = putter(ctx, key)
@@ -580,8 +611,17 @@ function through(
     const onX = net === 'twitter' && quotable && bare && said.endsWith(firstLink(said)!)
     const text = onX ? bare : parts[0].text
     // The cover of a reel, by its moment or as a photo.
-    const film = net === 'instagram' && mediaItems.length === 1 ? parts[0].media[0] : undefined
-    const thumbnailUrl = film?.coverPhoto && (await coverOf(film, put))
+    const film =
+      ['instagram', 'tiktok', 'pinterest'].includes(net) && mediaItems.length === 1
+        ? parts[0].media[0]
+        : undefined
+    // Pinterest takes only a whole second: it gets the picture.
+    const thumbnailUrl =
+      (film?.coverPhoto || (net === 'pinterest' && film?.kind === 'video')) &&
+      (await coverOf(film, put))
+    const pin = net === 'pinterest' && pinWords(text)
+    // On TikTok photos have a title and a text; a video has one text.
+    const slides = net === 'tiktok' && parts[0].media[0]?.kind !== 'video' && tiktokWords(text)
     // Zernio does not say when a comment it sends itself fails, so what goes under the post (a
     // thread, the first comment) is sent once it is out. An old plan without the Inbox cannot:
     // there all of it goes along as one comment.
@@ -594,7 +634,8 @@ function through(
         () => false,
         (e) => e instanceof ApiError && e.status === 403,
       ))
-    const label = net === 'twitter' ? 'madeWithAi' : 'isAiGenerated'
+    const label =
+      net === 'twitter' ? 'madeWithAi' : net === 'tiktok' ? 'videoMadeWithAi' : 'isAiGenerated'
     const kind = story
       ? { contentType: 'story' }
       : thread
@@ -611,7 +652,12 @@ function through(
                 .map((x) => x.text)
                 .join('\n\n'),
             }),
-            ...(film?.cover != null && { thumbOffset: Math.round(film.cover * 1000) }),
+            ...(film?.cover != null &&
+              !pin && {
+                [net === 'tiktok' ? 'videoCoverTimestampMs' : 'thumbOffset']: Math.round(
+                  film.cover * 1000,
+                ),
+              }),
             ...(thumbnailUrl && { thumbnailUrl }),
           }
     const options = {
@@ -620,8 +666,15 @@ function through(
       ...(quotable && net === 'linkedin' && { reshareUrl: quotes }),
       ...(carousel && { documentTitle: carouselTitle(text) }),
       ...(noCard && { disableLinkPreview: true }),
+      ...(pin && pin.title && { title: pin.title }),
+      ...(pin && pin.link && { link: pin.link }),
+      ...(onBoard && { boardId: onBoard }),
       ...(ai && { [label]: true }),
-      ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
+      ...(paid &&
+        (net === 'tiktok'
+          ? { commercialContentType: 'brand_content' }
+          : { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true })),
+      ...(slides && slides.description && { description: slides.description }),
       ...(brands.length && { brandedContentSponsors: brands }),
       ...(sensitive && {
         sensitiveMedia: {
@@ -638,7 +691,9 @@ function through(
       ...(replyFrom &&
         (net === 'instagram'
           ? { commentsEnabled: false }
-          : { replySettings: replyFrom === 'following' ? 'following' : 'mentionedUsers' })),
+          : net === 'tiktok'
+            ? { allowComment: false }
+            : { replySettings: replyFrom === 'following' ? 'following' : 'mentionedUsers' })),
       ...(music && {
         audioConfiguration: {
           audioId: music.id,
@@ -662,7 +717,13 @@ function through(
       }),
     }
     return {
-      content: poll && net === 'linkedin' ? poll.rest : text,
+      content: slides
+        ? slides.title || undefined
+        : pin
+          ? pin.description || undefined
+          : poll && net === 'linkedin'
+            ? poll.rest
+            : text,
       ...(mediaItems.length && { mediaItems }),
       platforms: [
         {
@@ -690,6 +751,12 @@ function through(
     const look = halfOut(l, parts)
       ? ' Part of the thread may be out: look at it there first, as Retry sends the whole thread again.'
       : ''
+    // Asked for again within hours, it says the same.
+    if (/at capacity|active user quota/i.test(l.error?.message ?? ''))
+      return new ApiError(
+        `${name} takes no more posts from the app Zernio connected this account with. Reconnect the account in Zernio, which now has another app for it, then retry.`,
+        400,
+      )
     const cat = l.error?.category ?? ''
     if (cat === 'auth_expired' || cat === 'account_issue')
       return new SetupError(`${msg}. Fix the account in Zernio, then retry.${look}`)
@@ -749,16 +816,20 @@ function through(
       {
         id: 'write',
         label: 'Read & write',
-        why: 'Post, delete posts and answer comments. A Read only key cannot post.',
+        why: `Post, delete posts${noInbox ? '' : ' and answer comments'}. A Read only key cannot post.`,
         need: 'required',
       },
-      {
-        id: 'inbox',
-        label: 'Inbox',
-        why: 'Read comments for the inbox. Included on usage-based plans; older plans need the Inbox add-on.',
-        need: 'optional',
-        feature: 'inbox',
-      },
+      ...(noInbox
+        ? []
+        : [
+            {
+              id: 'inbox',
+              label: 'Inbox',
+              why: 'Read comments for the inbox. Included on usage-based plans; older plans need the Inbox add-on.',
+              need: 'optional' as const,
+              feature: 'inbox' as const,
+            },
+          ]),
       {
         id: 'analytics',
         label: 'Analytics',
@@ -840,10 +911,12 @@ function through(
               id: x.id,
               url: x.permalink,
               at: new Date(x.createdTime),
-              text: x.message,
+              // Pinterest has a title besides.
+              text: [x.title, x.message].filter(Boolean).join('\n'),
               files: filesOf(x),
             })),
     noCard: net === 'linkedin',
+    board: net === 'pinterest' ? async (ctx) => (await boards(ctx)).map((x) => x.name) : undefined,
     // Zernio keeps a file no post uses for a day at least.
     early: {
       send: async (ctx, part) =>
@@ -895,10 +968,11 @@ function through(
             link: async (ctx, id) => (await sounds(ctx, `/${encodeURIComponent(id)}`)).downloadUrl,
           }
         : undefined,
-    replyFrom: net === 'twitter' || net === 'instagram' ? native.replyFrom : undefined,
-    paid: net === 'twitter' || net === 'instagram',
+    replyFrom:
+      net === 'twitter' || net === 'instagram' || net === 'tiktok' ? native.replyFrom : undefined,
+    paid: net === 'twitter' || net === 'instagram' || net === 'tiktok',
     brands: net === 'instagram',
-    covers: net === 'instagram' || net === 'facebook' || net === 'linkedin',
+    covers: net !== 'twitter' && net !== 'threads',
     linkCost:
       native.linkCost &&
       'X charges $0.20 for a post with a link, and $0.015 without one. Zernio passes that on.',
@@ -976,11 +1050,14 @@ function through(
       const t = tokenOf(ctx)
       const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
+      const { board } = parts[0]
+      let lost = false
       let post: ZPost | undefined = progress.done[0]
         ? await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${progress.done[0]}`)
         : await byKey(ctx, key)
       if (!post) {
         const body = await bodyOf(ctx, parts, key, progress.early)
+        lost = !!board && !body.platforms[0].platformOptions?.boardId
         progress.sending(0)
         post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', { key, body }).catch((e) =>
           waitADay(ctx, e),
@@ -1005,9 +1082,13 @@ function through(
       )
       const notes = [
         ...(left?.length ? [`Instagram did not invite ${left.join(', ')}.`] : []),
+        ...(lost
+          ? [`It went to the default board: the account has none named “${board}”. Move it there.`]
+          : []),
         ...(post.warnings ?? []).map((w) => `Zernio says: ${w.replace(/^platforms\[\S*:? */, '')}`),
       ]
-      const id = l.platformPostId || post.id
+      // Until TikTok gives it a link, its id there is not the post's own.
+      const id = (net !== 'tiktok' || l.platformPostUrl ? l.platformPostId : null) || post.id
       if (!progress.done[0]) progress.created(0, post.id, notes.join(' ') || undefined)
       for (const i of parts.keys()) {
         if (progress.done[i]) continue
@@ -1025,6 +1106,18 @@ function through(
       }
       return { id, url: l.platformPostUrl ?? undefined }
     },
+
+    lateLink:
+      net === 'tiktok'
+        ? async (ctx, made) => {
+            const l = leg(await call(ctx, 'Zernio TikTok post', 'GET', `/posts/${made}`))
+            if (l?.platformPostId && l.platformPostUrl)
+              return { id: l.platformPostId, url: l.platformPostUrl }
+            return l?.publicPostUnconfirmed
+              ? 'TikTok took the post, but may not show it. Look at it in the TikTok app before you post it again.'
+              : undefined
+          }
+        : undefined,
 
     // One that Zernio still works on may yet go out: its end is waited for. One it could not post is
     // tried again by publish itself, which looks it up by the same key.
@@ -1149,7 +1242,7 @@ function through(
     },
 
     replyPhoto:
-      net === 'instagram'
+      net === 'instagram' || net === 'tiktok'
         ? undefined
         : async (ctx, m) => {
             const gif = m.mime === 'image/gif'
@@ -1253,6 +1346,15 @@ function through(
       }
       return out
     },
+    ...(noInbox && {
+      fetchReplies: undefined,
+      reply: undefined,
+      replyPhoto: undefined,
+      removeReply: undefined,
+      comment: undefined,
+      like: undefined,
+      hide: undefined,
+    }),
   }
 }
 
@@ -1272,4 +1374,8 @@ export const ZERNIO_PLATFORMS: Platform[] = [
     media: { imageTypes: ['image/jpeg', 'image/png'] },
   }),
   through('linkedin', { media: { maxImageBytes: 8_000_000 } }),
+  through('tiktok', {
+    noRemove: 'TikTok lets no app delete posts. Delete it in the TikTok app.',
+  }),
+  through('pinterest', {}),
 ]

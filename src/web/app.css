@@ -813,6 +813,12 @@ select.input:disabled {
 .t-youtube {
   --c: #c4302b;
 }
+.t-pinterest {
+  --c: #b3202c;
+}
+.t-tiktok {
+  --c: #17130f;
+}
 .t-webhook {
   --c: #0f766e;
 }
@@ -3254,6 +3260,10 @@ textarea.input.sheet-in {
   background: linear-gradient(#0000, #000a);
   /* The arrows under it still take the press. */
   pointer-events: none;
+}
+.pvs-text button {
+  color: inherit;
+  pointer-events: auto;
 }
 
 .cover input {

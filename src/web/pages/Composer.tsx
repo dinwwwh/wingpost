@@ -623,6 +623,7 @@ function Editor({
     reelsOnly: o.reelsOnly && can('reelsOnly'),
     visibility: can('visibility') ? o.visibility : null,
     playlist: can('playlist') ? o.playlist || null : null,
+    board: can('board') ? o.board || null : null,
     music,
     replyFrom: o.replyFrom,
     warning: can('warning') ? o.warning : null,

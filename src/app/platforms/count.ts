@@ -274,12 +274,33 @@ export const pixelfedText = (text: string) => text.replace(/<(?=\S)/g, '< ')
 /** YouTube takes no "<" and ">": it gets signs that look like them. */
 export const youtubeText = (text: string) => text.replaceAll('<', '‹').replaceAll('>', '›')
 /** A video's title is the first line, and the rest its description. A longer line stays there whole. */
-export function youtubeWords(text: string) {
-  const all = youtubeText(text).trim()
+export const youtubeWords = (text: string) => titled(youtubeText(text))
+function titled(text: string) {
+  const all = text.trim()
   const line = all.split('\n')[0].trim()
   if (line.length <= 100) return { title: line, description: all.slice(line.length).trim() }
   const start = cut(line, 99).slice(0, 99)
   return { title: `${start.replace(/\s+\S*$/, '') || start}…`, description: all }
+}
+
+/** A pin's title and description, in the same way. A click on it leads to its first link, so one at the end is not said too. */
+export function pinWords(text: string) {
+  const link = firstLink(text)
+  const all = text.trimEnd()
+  return { ...titled(link && all.endsWith(link) ? all.slice(0, -link.length) : all), link }
+}
+
+/**
+ * The first line of photos on TikTok is their title, where more follows and TikTok would leave
+ * nothing out of it: it takes hashtags and links off.
+ */
+export function tiktokWords(text: string) {
+  const all = text.trim()
+  const line = all.split('\n')[0].trim()
+  const rest = all.slice(line.length).trim()
+  return rest && line.length <= 90 && !/#|https?:/i.test(line)
+    ? { title: line, description: rest }
+    : { title: '', description: all }
 }
 
 /**
@@ -294,6 +315,7 @@ const COUNT: Record<string, (text: string) => number> = {
   // The marks of bold words and links are not sent, nor where a link leads.
   telegram: (text) => styled(text).text.length,
   youtube: codeUnits,
+  tiktok: codeUnits,
   // As sent: with its marks, and the rest escaped.
   discord: (text) => discordText(text).length,
   pixelfed: (text) => Array.from(pixelfedText(text)).length,

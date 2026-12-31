@@ -16,7 +16,7 @@ import { lookAgain } from './services/look-again'
 import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
-import { lookWhetherItStays } from './services/once-out'
+import { askLink, lookWhetherItStays } from './services/once-out'
 import { pin, pinFailed } from './services/pin'
 import { row as postRow } from './services/post-rules'
 import {
@@ -68,6 +68,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
     inst.jobs.handle('post.pin', (p: ToRepost) => pin(inst, p))
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
+    inst.jobs.handle('post.link', (p: ToRepost, job) => askLink(inst, p, job))
     inst.jobs.handle('lent.drop', (p: { as: string }) => dropLent(inst, p.as))
     inst.jobs.handle('story.numbers', (p: ToRepost) => lastLook(inst, p))
     inst.jobs.handle('channels.out', () => tellOut(inst))

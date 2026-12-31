@@ -350,6 +350,12 @@ export function startUpstream() {
     zPosts: [] as any[],
     /** The Instagram account is connected in Zernio without Facebook. */
     zInstagramLogin: false,
+    /** The boards of the Pinterest account. */
+    zBoards: ['Kitchen Ideas', 'Summer Bread'],
+    /** TikTok has given the posts it took a link. */
+    zNamed: false,
+    /** TikTok never said that people can see it. */
+    zUnconfirmed: false,
     /** How many times Zernio still says it works on a post. */
     zBusy: 0,
     /** How the next posts end on their network: published, or failed with this error. */
@@ -2637,6 +2643,10 @@ export function startUpstream() {
         // A post moves on each time it is read: processing, then published or failed.
         const read = (post: any) => {
           for (const l of post.platforms) {
+            if (state.zNamed && l.platform === 'tiktok' && l.status === 'published') {
+              l.platformPostId = l.platformPostId.replace(/.*~zp/, '73')
+              l.platformPostUrl = `https://www.tiktok.com/@me/video/${l.platformPostId}`
+            }
             // Over 25 posts in an hour: this one waits.
             if (Date.parse(l.scheduledFor) > Date.now()) continue
             if (l.status === 'processing' || l.status === 'pending') {
@@ -2654,6 +2664,13 @@ export function startUpstream() {
                   platformPostId: id,
                   platformPostUrl: `https://${l.platform}.example/posts/${id}`,
                 })
+                // TikTok names it later: until then its id is that of the upload.
+                if (l.platform === 'tiktok')
+                  Object.assign(l, {
+                    platformPostId: `v_pub_url~${id}`,
+                    platformPostUrl: null,
+                    ...(state.zUnconfirmed && { publicPostUnconfirmed: true }),
+                  })
                 if (state.zDropped.length)
                   l.platformOptions = {
                     ...l.platformOptions,
@@ -2667,6 +2684,19 @@ export function startUpstream() {
         if (/^\/channels\/x\/\w+\/retweets$/.test(z)) {
           state.reposts.add(`zernio-x ${body.tweetId}`)
           return json({ data: { retweeted: true } }, 201)
+        }
+        if (/^\/accounts\/\w+\/destinations$/.test(z)) {
+          const at = Number(q.get('cursor') ?? 0)
+          const hasMore = at + 1 < state.zBoards.length
+          return json({
+            data: state.zBoards.slice(at, at + 1).map((name, i) => ({
+              id: `board${at + i}`,
+              kind: 'board',
+              name,
+              isDefault: !at,
+            })),
+            pagination: { nextCursor: hasMore ? String(at + 1) : null, hasMore },
+          })
         }
         const { spendableCents, ...topUp } = state.zBalance
         if (z === '/balance')
@@ -2834,8 +2864,8 @@ export function startUpstream() {
           if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
           if (zAnswers.has(key)) return json(zAnswers.get(key), 202)
           const l = post.platforms.find((x: any) => x.accountId === body.accountId)
-          if (body.platform === 'instagram')
-            return json({ error: { message: 'Instagram does not let apps delete posts' } }, 400)
+          if (['instagram', 'tiktok'].includes(body.platform))
+            return json({ error: { message: 'It does not let apps delete posts' } }, 400)
           const job = {
             id: `job${++seq}`,
             status: 'queued',

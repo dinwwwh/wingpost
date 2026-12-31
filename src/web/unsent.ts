@@ -49,6 +49,7 @@ export type Options = {
   visibility: Visibility | null
   /** Its name. Empty: not picked yet. */
   playlist: string | null
+  board: string | null
   /** Without an id: no song is picked yet. */
   music: Music | { id?: undefined } | null
   /** Null: everyone. */
@@ -179,6 +180,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   storyText: !!o.storyText,
   visibility: o.visibility ?? null,
   playlist: o.playlist || null,
+  board: o.board || null,
   music: o.music?.id ? o.music : null,
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,

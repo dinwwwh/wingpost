@@ -100,6 +100,7 @@ export const partsOf = (
     trial: p.trial && post.trial,
     reelsOnly: p.reelsOnly && post.reelsOnly,
     playlist: (p.playlist && post.playlist) || undefined,
+    board: (p.board && post.board) || undefined,
     music: (p.music && post.music) || undefined,
     replyFrom: p.replyFrom?.find((x) => x === post.replyFrom),
     topic: (p.topic && post.topic) || undefined,
@@ -329,7 +330,7 @@ function postsSince(db: Instance['sqlite']) {
   db.run(`
     INSERT INTO jobs (kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at)
     SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
-    WHERE kind IN ('post.repost', 'post.pin') AND status = 'pending'
+    WHERE kind IN ('post.repost', 'post.pin', 'post.link') AND status = 'pending'
     ON CONFLICT DO NOTHING`)
 }
 

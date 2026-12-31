@@ -42,6 +42,10 @@ export function fileProblems(
     out.push(
       `${name} has no “made with AI” label for a photo story. Take it off, or turn off Made with AI.`,
     )
+  if (p.ai === 'videos' && vids < media.length && ai)
+    out.push(
+      `${name} takes the “made with AI” label only for a video. Leave the photos out there and post them in its app, or turn off Made with AI.`,
+    )
   if (vids && takes.noVideo) out.push(`${name} ${takes.noVideo}`)
   if (vids > 1 && !takes.mixed) out.push(`${name} takes one video in a post.`)
   else if (vids && media.length > 1 && !takes.mixed)

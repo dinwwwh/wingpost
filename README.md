@@ -2,7 +2,7 @@
 
 Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, Telegram and Discord**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
-No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free), and LinkedIn company pages connect only there: connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
+No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free), and TikTok, Pinterest and LinkedIn company pages connect only there: connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
 [Run it](#run-it) · [What works where](#what-works-where) · [What else it does](#what-else-it-does) · [On your server](#on-your-server) · [Back up](#back-up) · [Upgrade](#upgrade)
 
@@ -86,11 +86,15 @@ Each post of a thread can have photos and videos of its own, except where the la
 
 Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
 
-Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself, now or tomorrow. Tell your AI assistant that you did, and it ticks the post off.
+Anywhere else (or on TikTok and Pinterest without Zernio), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself, now or tomorrow. Tell your AI assistant that you did, and it ticks the post off.
 
 Or let a flow of your own in n8n, Zapier or Make post it: add a Webhook channel, and at the time of a post your flow gets the text and links to the files.
 
 Through Zernio, LinkedIn also has the inbox and all its numbers. Not possible there: polls and later reposts on Threads and LinkedIn, and deleting Instagram posts.
+
+TikTok, through Zernio, takes a video or up to 35 photos, whose first line is their title. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. It lets no app delete or change a post.
+
+Pinterest, through Zernio, takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
 
 ## What else it does
 
@@ -176,6 +180,7 @@ Press one to read more.
 - Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
 - Threads: a topic.
 - Facebook: a short text on a coloured background.
+- Pinterest: the board. YouTube: a playlist.
 - YouTube, Mastodon, Pixelfed and LinkedIn: who can see it, such as only your followers.
 - Mastodon, Pixelfed, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, Threads, Telegram and Discord: photos and videos marked as sensitive.
