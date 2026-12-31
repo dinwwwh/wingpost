@@ -100,7 +100,7 @@ test('photos go out together, their first line as the title', async () => {
   expect(paid.options).toEqual({
     commercialContentType: 'brand_content',
     description: 'Oats by Mill & Sons',
-    musicSoundInfo: { musicSoundId: 'clip1' },
+    musicSoundInfo: { musicSoundId: '800' },
   })
   expect((await target(paid.id)).error).toContain('one from its charts plays with these.')
   // Where the account cannot pick one, it goes as it is.
@@ -257,4 +257,61 @@ test('the composer shows the words over the video, as on a phone', async () => {
   await c.ok('posts.remove', { id })
   expect(errors).toEqual([])
   await page.close()
+})
+
+test('a song from its charts plays with a video or with photos', async () => {
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'write', 'Song desk')
+  const clip = await uploadMp4(c)
+  const media = [{ id: clip.id }]
+  const draft = await c.ok('posts.save', { channels, action: 'draft', text: 'Dough', media })
+  await page.goto(`${s.base}?post=${draft.id}`)
+  const dlg = page.getByRole('dialog', { name: 'Edit draft' })
+  await dlg.getByRole('button', { name: 'More options' }).click()
+  await dlg.getByRole('button', { name: 'Music on TikTok' }).click()
+  const songs = dlg.getByRole('list', { name: 'Trending songs' })
+  await see(songs, 'Rolling Dough · Baker Street0:30')
+  await dlg.getByLabel('Find a song').fill('crumbs')
+  await dlg.getByRole('button', { name: 'Night Oven · The Crumbs' }).click()
+  await see(dlg.locator('.cm-prev'), '♫ Night Oven · The Crumbs')
+  await shot(page, 'tiktok-song')
+  await dlg.getByRole('button', { name: 'Save draft' }).click()
+  await dlg.waitFor({ state: 'detached' })
+  await page.close()
+  expect(errors).toEqual([])
+  const { sound } = await c.ok('posts.get', { id: draft.id })
+  expect(sound).toEqual({ id: '801', title: 'Night Oven', artist: 'The Crumbs', only: false })
+  // The part that plays can be heard first.
+  const song = await fetch(`${s.base}api/song?channel=zernio-tiktok&id=801`, {
+    headers: { cookie: c.cookie },
+  })
+  expect((await song.arrayBuffer()).byteLength).toBe(up.state.song.length)
+
+  // TikTok leaves out the sound of the video itself unless told.
+  const both = await send({ text: 'Dough', media, sound })
+  expect(both.options).toMatchObject({
+    musicSoundInfo: { musicSoundId: '801' },
+    videoOriginalSoundVolume: 100,
+  })
+  const only = await send({ text: 'Dough again', media, sound: { ...sound, only: true } })
+  expect(only.options).not.toHaveProperty('videoOriginalSoundVolume')
+  const photos = await send({
+    text: 'Loaves',
+    media: [{ id: (await uploadPng(c, 'loaf.png')).id }],
+    sound,
+  })
+  expect(photos.options).toEqual({
+    description: 'Loaves',
+    musicSoundInfo: { musicSoundId: '801' },
+  })
+  // Finished in the app, it gets its song there.
+  const { problems } = await c.ok('posts.check', {
+    channels,
+    action: 'now',
+    text: 'Dough',
+    media,
+    sound,
+    finish: true,
+  })
+  expect(problems.join()).toContain('gets its music there')
 })

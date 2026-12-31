@@ -139,6 +139,9 @@ const postInput = z.strictObject({
   instagram_music: f.music.describe(
     'A song from find_music that plays with its one video on Instagram; not for a story. only: true leaves out the sound of the video itself. null takes it off',
   ),
+  tiktok_sound: f.sound.describe(
+    'A song from find_music that plays with its video or photos on TikTok, else TikTok picks one for photos; not with finish_in_app. only: true leaves out the sound of the video itself. null takes it off',
+  ),
   who_can_reply: f.replyFrom.describe(
     'Who can reply on X, Threads and Bluesky: "following" = people the account follows, "followers" = its followers (not on X, where everyone still can), "mentioned" = only people the post mentions, "nobody" (on X and Threads people the post mentions still can; it also turns comments off on Instagram and TikTok, which have no other choice). null lets everyone reply; on Bluesky, those the account chose there for all its posts',
   ),
@@ -252,6 +255,7 @@ const OPTIONS = {
   google_button: 'button',
   google_event: 'event',
   instagram_music: 'music',
+  tiktok_sound: 'sound',
   who_can_reply: 'replyFrom',
   content_warning: 'warning',
   sensitive_media: 'sensitive',
@@ -283,7 +287,7 @@ export function useless(inst: Instance): string[] {
   return [
     ...options.filter((k) => !had.includes(k)),
     ...(had.includes('story') ? [] : ['also_story', 'also_story_after_hours']),
-    ...(had.includes('instagram_music') ? [] : ['find_music']),
+    ...(had.includes('instagram_music') || had.includes('tiktok_sound') ? [] : ['find_music']),
     ...(all.some((c) => c.byHand || c.finish) ? [] : ['mark_posted']),
   ]
 }
@@ -1472,12 +1476,12 @@ const ALL: Tool[] = [
   },
   {
     id: 'find_music',
-    desc: 'Find a song for a reel on Instagram. By title or artist, or what is trending there now. Pass one of them as instagram_music',
+    desc: 'Find a song for a reel on Instagram, or for a post on TikTok. By title or artist, or what is trending there now (on TikTok only that). Pass one of them as instagram_music or tiktok_sound',
     scope: 'draft',
     input: z.strictObject({
       channel: z
         .string()
-        .describe('A channel with instagram_music in the options of list_channels'),
+        .describe('A channel with instagram_music or tiktok_sound in the options of list_channels'),
       words: z.string().max(200).optional().describe('Left out: what is trending'),
     }),
     run: (inst, a) => music.find(inst, a.channel, a.words ?? ''),

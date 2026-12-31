@@ -248,6 +248,8 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
   }
   if (input.music && due.map(gets).some((x) => x.p.music && (input.story || !isReel(x.files))))
     out.push('Music needs one video and no other file, and is not for a story.')
+  if (input.sound && input.finish && due.map(gets).some((x) => x.p.sound))
+    out.push('A post you finish in the TikTok app gets its music there. Take the song off.')
   if (
     input.visibility === 'private' &&
     input.firstComment?.trim() &&

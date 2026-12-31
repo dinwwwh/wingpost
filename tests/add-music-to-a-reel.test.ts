@@ -149,7 +149,7 @@ describe('music on a reel', () => {
     const none = await hear('1700002', cookie)
     expect([none.status, (await none.json()).error]).toEqual([
       400,
-      'This song can only be heard in the Instagram app.',
+      'This song can only be heard in the app.',
     ])
   })
 
@@ -200,7 +200,7 @@ describe('music on a reel', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Post text').fill('Sailing home')
     await dialog.getByRole('button', { name: 'More options' }).click()
-    const offer = dialog.getByRole('button', { name: 'Music', exact: true })
+    const offer = dialog.getByRole('button', { name: 'Music on Instagram', exact: true })
     expect(await offer.count()).toBe(0)
     await dialog
       .locator('input[type=file]')
@@ -238,7 +238,7 @@ describe('music on a reel', () => {
     ).toBe('true')
     await dialog.getByRole('button', { name: 'Change' }).click()
     await see(dialog.getByRole('list', { name: 'Trending songs' }))
-    await dialog.getByRole('switch', { name: 'Music' }).click()
+    await dialog.getByRole('switch', { name: 'Music on Instagram' }).click()
     await see(offer)
     await page.close()
     expect(errors).toEqual([])

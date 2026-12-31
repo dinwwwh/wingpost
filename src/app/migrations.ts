@@ -87,6 +87,7 @@ import finish from './drizzle/0083_finish.sql' with { type: 'text' }
 import bioLink from './drizzle/0084_bio_link.sql' with { type: 'text' }
 import linkVisits from './drizzle/0085_link_visits.sql' with { type: 'text' }
 import storyAfter from './drizzle/0086_story_after.sql' with { type: 'text' }
+import sound from './drizzle/0087_sound.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -176,4 +177,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0084_bio_link', up: bioLink },
   { id: 'app:0085_link_visits', up: linkVisits },
   { id: 'app:0086_story_after', up: storyAfter },
+  { id: 'app:0087_sound', up: sound },
 ]

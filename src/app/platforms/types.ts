@@ -238,6 +238,10 @@ export type Remove = (typeof REMOVES)[number]
 /** A song put on a reel. `only`: without the sound of the video itself. */
 export type Music = { id: string; title: string; artist: string; only: boolean }
 export type Song = Omit<Music, 'only'> & { seconds: number }
+export type Songs = {
+  find(ctx: PlatformCtx, words: string): Promise<Song[]>
+  link(ctx: PlatformCtx, id: string): Promise<string | null>
+}
 
 export type PublishPart = {
   text: string
@@ -272,6 +276,8 @@ export type PublishPart = {
   event?: PostEvent
   /** The song that plays with its video. Only where the platform has `music`. */
   music?: Music
+  /** The song on it on TikTok. Only where the platform has `sound`. */
+  sound?: Music
   /** Who can reply, when not everyone. Only on the first part, where the platform has `replyFrom`. */
   replyFrom?: ReplyFrom
   /** The topic it is listed under. Only on the first part, where the platform has `topic`. */
@@ -791,10 +797,9 @@ export interface Platform {
   /** A post can be an event or an offer, with a title and dates. */
   event?: boolean
   /** Songs that can go on a video alone in its post: found by words (with none, what is trending), and a link to hear one. */
-  music?: {
-    find(ctx: PlatformCtx, words: string): Promise<Song[]>
-    link(ctx: PlatformCtx, id: string): Promise<string | null>
-  }
+  music?: Songs
+  /** The same for TikTok, whose songs also go on photos. */
+  sound?: Songs
   /** Who can reply to a post (and its thread) can be limited: to these. */
   replyFrom?: readonly ReplyFrom[]
   /** A post can be listed under a topic. */

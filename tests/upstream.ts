@@ -2778,7 +2778,22 @@ export function startUpstream() {
           const by = state.zAccounts.find((a) => a.id === z.split('/')[2])
           // TikTok's charts: the part of a song to play has an id of its own.
           if (by?.platform === 'tiktok')
-            return json({ data: [{ platform: 'tiktok', id: 'song1', clip: { id: 'clip1' } }] })
+            return json({
+              data: ['Rolling Dough|Baker Street', 'Night Oven|The Crumbs'].map((x, i) => ({
+                platform: 'tiktok',
+                id: `70${i}`,
+                commercialMusicId: `c70${i}`,
+                name: x.split('|')[0],
+                artist: x.split('|')[1],
+                durationSec: 181,
+                previewUrl: 'https://files.example/whole.wav',
+                clip: {
+                  id: `80${i}`,
+                  durationSec: 30,
+                  previewUrl: 'https://files.example/song.wav',
+                },
+              })),
+            })
           return json({
             data: SONGS.map((x) => ({
               platform: 'instagram',

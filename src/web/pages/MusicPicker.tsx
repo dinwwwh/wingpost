@@ -8,17 +8,20 @@ import { Icon, Switch, toastError, useSettled } from '../ui'
 export const songOf = (m: { title: string; artist: string }) =>
   [m.title, m.artist].filter(Boolean).join(' · ')
 
-/** The song on a reel: picked by words or from what is trending, and heard before. */
+/** The song on a post: picked by words or from what is trending, and heard before. */
 export function MusicPicker({
   channel,
   music,
   readOnly,
+  alone,
   onChange,
 }: {
   /** The channel that is asked for songs. */
   channel: string
   music: Music | null
   readOnly: boolean
+  /** It goes with photos, which have no sound of their own. */
+  alone?: boolean
   onChange: (m: Music | null) => void
 }) {
   const [typed, setTyped] = React.useState('')
@@ -42,7 +45,7 @@ export function MusicPicker({
     a.play().catch((e) => {
       if (e.name === 'AbortError') return
       setPlaying('')
-      toastError(new Error('This song cannot be played here. Listen to it in the Instagram app.'))
+      toastError(new Error('This song cannot be played here. Listen to it in the app.'))
     })
   }
   const listenTo = (id: string, name: string) => (
@@ -70,15 +73,17 @@ export function MusicPicker({
               </button>
             )}
           </div>
-          <div className="song">
-            <span className="grow small">Leave out the sound of the video itself</span>
-            <Switch
-              on={music.only}
-              label="Leave out the sound of the video itself"
-              disabled={readOnly}
-              onChange={(only) => onChange({ ...music, only })}
-            />
-          </div>
+          {!alone && (
+            <div className="song">
+              <span className="grow small">Leave out the sound of the video itself</span>
+              <Switch
+                on={music.only}
+                label="Leave out the sound of the video itself"
+                disabled={readOnly}
+                onChange={(only) => onChange({ ...music, only })}
+              />
+            </div>
+          )}
         </>
       ) : (
         !readOnly && (

@@ -537,6 +537,7 @@ const HAS = [
   'button',
   'event',
   'music',
+  'sound',
   'topic',
   'background',
   'repost',
