@@ -46,6 +46,7 @@ export const pixelfed: Platform = {
   votes: undefined,
   covers: undefined,
   people: undefined,
+  pin: undefined,
 
   async test(ctx) {
     const me = await mastodon.test(ctx)

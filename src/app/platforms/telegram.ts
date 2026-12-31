@@ -67,6 +67,11 @@ async function bot(
     throw new AuthExpiredError(
       'The topic was closed or deleted on Telegram. Open it again, or enter the link of another one, then Test.',
     )
+  if (method === 'pinChatMessage' && /rights/i.test(msg))
+    throw new ApiError(
+      'Telegram does not let the bot pin messages. In its admin rights there, turn on Edit messages of others (in a group: Pin messages), and pin this one yourself.',
+      403,
+    )
   if (res.status === 403 || /need administrator rights|not enough rights/i.test(msg))
     throw new AuthExpiredError(
       `Telegram says the bot can’t post there (${msg}). Add it to the channel as an admin with Post messages on, or to the group, then Test.`,
@@ -536,8 +541,14 @@ export const telegram: Platform = {
       need: 'required',
     },
     {
+      id: 'pin',
+      label: 'Edit messages of others',
+      why: 'Telegram lets a bot pin posts in a channel only with this. Leave it off if you never pin.',
+      need: 'optional',
+    },
+    {
       id: 'other',
-      label: 'Edit or delete messages of others, add admins and the other admin rights',
+      label: 'Delete messages of others, add admins and the other admin rights',
       why: 'Post messages is enough to post, and to delete or replace its own posts. Leave them off.',
       need: 'no',
     },
@@ -551,7 +562,7 @@ export const telegram: Platform = {
     },
     {
       title: 'Add the bot to your channel or group',
-      text: 'Open the channel, then Administrators, then Add Admin, and pick your bot. Leave only Post messages on. In a group, add it as a member: it posts there under its own name.',
+      text: 'Open the channel, then Administrators, then Add Admin, and pick your bot. Leave only Post messages on, and Edit messages of others if it is to pin posts. In a group, add it as a member: it posts there under its own name.',
       perms: true,
     },
     {
@@ -692,6 +703,15 @@ export const telegram: Platform = {
     const where = first?.chat ?? (to.startsWith('@') ? { username: to.slice(1) } : { id: to })
     return { id: ids[0], url: linkOf({ chat: where, message_id: ids[0].split(',')[0] }) }
   },
+
+  // Told of the post already: nobody is told again.
+  pin: (ctx, id) =>
+    bot(
+      ctx,
+      'pinChatMessage',
+      { chat_id: chat(ctx), message_id: Number(id.split(',')[0]), disable_notification: true },
+      'Telegram pin',
+    ),
 
   async edit(ctx, { ids, text, warning, noCard, textAbove }) {
     // A long text went out after the files, as a message of its own.

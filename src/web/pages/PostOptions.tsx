@@ -53,7 +53,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
   ],
   ['People', ['collabs', 'tags', 'visibility', 'replyFrom']],
   ['To declare', ['warning', 'sensitive', 'ai', 'paid']],
-  ['Afterwards', ['storyToo', 'repost', 'removeAfter']],
+  ['Afterwards', ['storyToo', 'pin', 'repost', 'removeAfter']],
   ['Only for you', ['labels', 'note']],
 ]
 
@@ -242,6 +242,12 @@ export function optionsOf(
       id: 'storyToo',
       name: 'Also as a story',
       can: !story && stories.some((c) => got(c).length > 0),
+      fresh: true,
+    },
+    {
+      id: 'pin',
+      name: 'Pin it',
+      can: !story && channels.some((c) => c.pin),
       fresh: true,
     },
     {
@@ -655,6 +661,18 @@ export function PostOptions({
             </p>
           </>
         )
+      case 'pin': {
+        const on = channels.filter((c) => c.pin)
+        const has = (id: string) => on.some((c) => c.platform === id)
+        return (
+          <p className="muted small">
+            On {names(on)}, at the top as soon as it is out.
+            {has('bluesky') && ' On Bluesky it takes the place of the one pinned now.'}
+            {has('telegram') &&
+              ' On Telegram the bot needs the right to edit messages of others, in a group to pin messages.'}
+          </p>
+        )
+      }
       case 'repost':
         return (
           <>

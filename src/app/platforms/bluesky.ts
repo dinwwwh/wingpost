@@ -1050,6 +1050,26 @@ export const bluesky: Platform = {
     })
   },
 
+  async pin(ctx, id) {
+    const { uri, cid } = await getRecord(ctx, id)
+    const { did } = await session(ctx)
+    const profile = { repo: did, collection: 'app.bsky.actor.profile', rkey: 'self' }
+    const now = await getRecord(ctx, `at://${did}/${profile.collection}/self`).catch((e) => {
+      if (!isGone(e)) throw e // it never had a name or a picture
+    })
+    await xrpc(ctx, 'com.atproto.repo.putRecord', {
+      body: {
+        ...profile,
+        record: { $type: profile.collection, ...now?.value, pinnedPost: { uri, cid } },
+        swapRecord: now?.cid ?? null,
+      },
+    }).catch((e) => {
+      // Changed on Bluesky meanwhile: read again on the next try.
+      if (e instanceof ApiError && /InvalidSwap|Record was at/.test(e.message)) e.retryable = true
+      throw e
+    })
+  },
+
   async like(ctx, { ref, liked }, on) {
     if (!on) return deleteRecord(ctx, liked!)
     const s = await session(ctx)

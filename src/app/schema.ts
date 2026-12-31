@@ -140,6 +140,8 @@ export const posts = sqliteTable(
     note: text(),
     /** Reposted this many hours after it is out, where the platform has reposts. */
     repost: integer().$type<Repost>(),
+    /** Pinned to the top as soon as it is out, where the platform lets an app do so. */
+    pin: integer({ mode: 'boolean' }).notNull().default(false),
     /** Taken down and deleted this many hours after it is out, such as an offer that ends. */
     removeAfter: integer().$type<Remove>(),
     /** Since when anyone with its link may see how it will look. Null: nobody. */

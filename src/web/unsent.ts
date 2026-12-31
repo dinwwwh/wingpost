@@ -70,6 +70,8 @@ export type Options = {
   note: string | null
   /** Hours after it is out. Null: not reposted. */
   repost: Repost | null
+  /** Pinned as soon as it is out. */
+  pin: boolean
   removeAfter: Remove | null
   /** Null: as its files say. */
   ai: boolean | null
@@ -190,6 +192,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   labels: labelsIn(o.labels ?? '').join(', ') || null,
   note: o.note?.trim() || null,
   repost: o.repost ?? null,
+  pin: !!o.pin,
   removeAfter: o.removeAfter ?? null,
   ai: o.ai ?? null,
   paid: !!o.paid,

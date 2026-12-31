@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0932b27e-9dcd-4bbd-b8a4-620973c21222",
-  "prevId": "13786cf1-3ff3-4f4f-856b-b51954b4b73f",
+  "id": "e1b7509b-6c1e-4124-9b95-bfed8e5be7c7",
+  "prevId": "0932b27e-9dcd-4bbd-b8a4-620973c21222",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1294,6 +1294,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "pin": {
+          "name": "pin",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "remove_after": {
           "name": "remove_after",

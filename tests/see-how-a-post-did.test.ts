@@ -33,7 +33,9 @@ const send = async (post: object) => {
   const { id } = await c.ok('posts.save', { action: 'now', ...post })
   return waitForPost(c, id, 'published')
 }
-const xReads = () => up.find((x) => x.method === 'GET' && x.host === 'api.x.com').length
+/** X is asked for replies by itself: only the numbers count here. */
+const xReads = () =>
+  up.find((x) => x.method === 'GET' && x.host === 'api.x.com' && x.path.endsWith('/tweets')).length
 const open = async (text: string, scope: 'read' | 'write' = 'write') => {
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(page, scope, 'Notebook')

@@ -268,6 +268,7 @@ export function startUpstream() {
     igFbUploads: {} as Record<string, number>,
     /** Who can reply to posts on Bluesky. */
     bskyGates: [] as any[],
+    bskyProfile: undefined as { cid: string; value: any } | undefined,
     /** What the account chose in Bluesky's own settings. */
     bskyPrefs: [] as any[],
     /** What Bluesky's moderators put on the account. */
@@ -321,6 +322,7 @@ export function startUpstream() {
     tgTopics: [] as number[], // the topics of the group
     tgTaken: false, // another app reads what the bot is told
     tgUpdates: [] as any[], // what the bot was told in the last day (added to a channel, say)
+    tgCannotPin: false, // the bot has no right to
     tgOld: false, // the messages are too old for the bot to delete
     // Discord (webhook https://discord.com/api/webhooks/111/dc-secret)
     dcForum: false, // the webhook is in a forum channel: a message needs a thread
@@ -390,6 +392,7 @@ export function startUpstream() {
     feeds: {} as Record<string, string | Buffer<ArrayBuffer>>,
     /** Posts reposted: the network and the post's id. */
     reposts: new Set<string>(),
+    pins: [] as string[],
     /** The picture of the page at files.example/hero, when set. */
     heroPicture: null as Blob | null,
   }
@@ -801,6 +804,15 @@ export function startUpstream() {
           state.reposts.add(`bluesky ${body.record.subject.uri}`)
           return json({ uri: `at://${body.repo}/${body.collection}/${body.rkey}`, cid: 'cidr' })
         }
+        if (body.collection === 'app.bsky.actor.profile') {
+          if (body.swapRecord !== (state.bskyProfile?.cid ?? null))
+            return json({ error: 'InvalidSwap', message: 'Record was at another' }, 400)
+          state.bskyProfile = { cid: `cid${++seq}`, value: body.record }
+          return json({
+            uri: `at://did:plc:me/${body.collection}/self`,
+            cid: state.bskyProfile.cid,
+          })
+        }
         if (body.collection === 'app.bsky.feed.threadgate') {
           const uri = `at://did:plc:me/${body.collection}/${body.rkey}`
           const was = state.bskyGates.find((g) => g.uri === uri)
@@ -825,6 +837,8 @@ export function startUpstream() {
       }
       if (p.endsWith('com.atproto.repo.getRecord')) {
         const [rkey, kind] = ['rkey', 'collection'].map((k) => u.searchParams.get(k) ?? '')
+        if (kind === 'app.bsky.actor.profile' && state.bskyProfile)
+          return json({ uri: `at://did:plc:me/${kind}/self`, ...state.bskyProfile })
         const ref = kind.endsWith('.threadgate')
           ? state.bskyGates.find((g) => g.uri.endsWith(`/${rkey}`))
           : records.get(rkey)
@@ -1650,6 +1664,11 @@ export function startUpstream() {
           // As GoToSocial: asked twice, it boosts twice.
           state.reposts.add(state.reposts.has(post) ? `${post} again` : post)
           return json({ id: 'boost', reblog: { id: p.split('/')[4] } })
+        }
+        if (/^\/api\/v1\/statuses\/\w+\/pin$/.test(p)) {
+          if (!has('write:accounts')) return outside
+          state.pins.push(`mastodon ${p.split('/')[4]}`)
+          return json({ id: p.split('/')[4], pinned: true })
         }
         if (/^\/api\/v1\/statuses\/\w+\/(un)?favourite$/.test(p))
           return has('write:favourites') ? json({ id: p.split('/')[4] }) : outside
@@ -2480,6 +2499,19 @@ export function startUpstream() {
                 400,
               )
             : ok(true)
+        if (m[2] === 'pinChatMessage') {
+          if (state.tgCannotPin)
+            return json(
+              {
+                ok: false,
+                error_code: 400,
+                description: 'Bad Request: not enough rights to manage pinned messages in the chat',
+              },
+              400,
+            )
+          state.pins.push(`telegram ${body.message_id}`)
+          return ok(true)
+        }
         if (m[2] === 'editMessageMedia')
           return ok({ message_id: Number(body.message_id), chat: { id: chat.id } })
         // Words of a message, or those under a photo: each has its own call.

@@ -526,6 +526,13 @@
       "when": 1798676555730,
       "tag": "0074_text_above",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1798679034816,
+      "tag": "0075_pin",
+      "breakpoints": true
     }
   ]
 }

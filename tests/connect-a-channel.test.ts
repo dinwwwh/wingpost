@@ -256,7 +256,7 @@ describe('connecting a channel', () => {
       client_id: 'masto-app',
       redirect_uri: `${s.base}oauth/mastodon/callback`,
       scope:
-        'write:statuses write:media write:favourites read:accounts read:notifications read:statuses',
+        'write:statuses write:media write:favourites write:accounts read:accounts read:notifications read:statuses',
     })
     expect(up.state.mastoApp).toMatchObject({ client_name: 'Wingpost' })
     const back = async (from: URL, query: string) => {
@@ -324,6 +324,7 @@ describe('connecting a channel', () => {
       'write:media': true,
       // Works without it: not shown as missing.
       'write:favourites': null,
+      'write:accounts': null,
       'read:accounts': true,
       'read:notifications': false,
       'read:statuses': false,

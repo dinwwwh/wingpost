@@ -288,7 +288,13 @@ describe('the calendar and the queue', () => {
     await connectAll(api)
     await api.ok('settings.finishSetup')
     await api.ok('channels.setPostingTimes', { id: 'x', times: ['09:00'] })
-    up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'Nope' }, times: 2 }
+    // Only new posts: those of the last test may still be on their way out.
+    up.fail['api.x.com/2/tweets'] = {
+      method: 'POST',
+      status: 403,
+      body: { detail: 'Nope' },
+      times: 2,
+    }
     const ids: string[] = []
     // The second is out on Bluesky: only X is still to come.
     for (const [text, ...rest] of [['Missed one'], ['Missed two', 'bluesky']]) {

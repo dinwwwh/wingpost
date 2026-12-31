@@ -93,7 +93,8 @@ export function Grid({ pick }: { pick: (v: 'week' | 'month') => void }) {
           there.some((x) => x.id === idThere(p)) ||
           +p.at > now.dataUpdatedAt - 5 * 60_000),
     ),
-    ...(there ?? []).filter((x) => !known.has(x.id)),
+    // Once it is known which of them were made here.
+    ...((out.data && there) || []).filter((x) => !known.has(x.id)),
   ].toSorted((a, b) => +b.at - +a.at)
   const [drag, setDrag] = React.useState<string | null>(null)
   const [over, setOver] = React.useState<string | null>(null)
