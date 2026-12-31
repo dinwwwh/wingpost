@@ -52,15 +52,15 @@ export const ownWords = (p: {
  * Where a quoted post went for a channel: on it, else on another account of the same platform. Else
  * where it has a page anyone can open. `look`: the platform of a channel.
  */
-export function sentFor<T extends { channelId: string; status: string; takedown: unknown }>(
-  channelId: string,
-  targets: T[],
-  look: (id: string) => string | undefined,
-) {
-  // One that is out before one that failed there.
+export function sentFor<
+  T extends { channelId: string; status: string; remoteUrl: string | null; takedown: unknown },
+>(channelId: string, targets: T[], look: (id: string) => string | undefined) {
+  // One that is out before one that failed there, and one with a link before one that has none
+  // (an email to a list that only its owner fills).
   const on = (x: string | undefined) => {
     const all = x ? targets.filter((t) => look(t.channelId) === x) : []
-    return all.find((t) => t.status === 'published' && !t.takedown) ?? all[0]
+    const out = all.filter((t) => t.status === 'published' && !t.takedown)
+    return out.find((t) => t.remoteUrl) ?? out[0] ?? all[0]
   }
   const pages = PAGES.flatMap(([x]) => on(x) ?? [])
   return (
@@ -78,6 +78,8 @@ const PAGES = [
   ['devto', 'article'],
   ['youtube', 'video'],
   ['peertube', 'video'],
+  // Last: only a list that anyone can join has pages to link to.
+  ['listmonk', 'article'],
 ] as const
 export const pageOn = (look: string | undefined) => PAGES.find((x) => x[0] === look)?.[1]
 

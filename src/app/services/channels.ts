@@ -630,6 +630,8 @@ function summary(
     brings: p.posts ? { cost: p.postsCost ?? null } : null,
     /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */
     replies: !!p.fetchReplies && featureOn(inst, r, 'inbox'),
+    /** People can comment there, whether that is read here or not. */
+    comments: !!p.fetchReplies,
     /** Why the last check for replies failed, until one works. */
     inboxError: inst.settings.get<string | null>(`inbox:error:${r.id}`, null),
     account: accountName ? { name: accountName, handle: r.accountHandle } : null,
@@ -692,6 +694,7 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       secret: f.secret,
       optional: !!f.optional,
       once: !!f.once,
+      loose: !!f.loose,
       page: f.page,
       app: isApp(r, f),
       set: !!keys[f.key] || (!!f.once && !f.optional && !!token),
@@ -1133,7 +1136,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
       if (v === undefined || (f.secret && v === '') || (next[f.key] ?? '') === v) continue
       next[f.key] = v
       changes.push(v ? f.label : `${f.label} (cleared)`)
-      if (!f.secret) plainChanged = true
+      if (!f.secret && !f.loose) plainChanged = true
     }
     // Saved secrets belong to the account or server they were saved for (a changed Bluesky
     // server would otherwise get the app password), so changing a plain field drops any

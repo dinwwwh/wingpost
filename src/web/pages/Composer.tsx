@@ -10,7 +10,7 @@ import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
 import { twoGroups } from '../../app/two-groups'
-import { hasDrawn, undrawn } from '../../core/words'
+import { andList, hasDrawn, undrawn } from '../../core/words'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -986,6 +986,7 @@ function Editor({
     enabled: !!quotes && !out,
     retry: false,
   }).data
+  const emailed = selC.filter((c) => c.look === 'listmonk').map((c) => c.account?.name ?? c.name)
   // A video or an article is told of on the other channels.
   const quoters = usable.filter((c) => !pageOn(c.look)).map((c) => c.id)
   const on = (id: string) => !!post?.channels.includes(id)
@@ -1348,6 +1349,11 @@ function Editor({
                   {allWords.some(hasQuote) && ', a quote with its >'}.
                 </p>
               )}
+            {!readOnly && emailed.length > 0 && (
+              <p className="fhelp">
+                Goes to everyone on {andList(emailed)} by email, which cannot be taken back.
+              </p>
+            )}
             {!readOnly && allWords.some(hasDrawn) && (
               <p className="fhelp" role="status">
                 Screen readers leave out letters drawn like 𝗯𝗼𝗹𝗱 or 𝒊𝒕𝒂𝒍𝒊𝒄, or spell them one by

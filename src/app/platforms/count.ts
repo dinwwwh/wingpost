@@ -357,6 +357,7 @@ const COUNT: Record<string, (text: string) => number> = {
   wordpress: (text) => styled(text).text.length,
   ghost: (text) => styled(text).text.length,
   devto: (text) => styled(text).text.length,
+  listmonk: (text) => styled(text).text.length,
   youtube: codeUnits,
   peertube: codeUnits,
   tiktok: codeUnits,

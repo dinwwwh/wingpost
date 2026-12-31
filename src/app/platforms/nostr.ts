@@ -395,6 +395,7 @@ export const nostr: Platform = {
       label: 'Relays (only if not those of your account)',
       placeholder: 'relay.damus.io, nos.lol',
       secret: false,
+      loose: true,
       optional: true,
     },
     {
@@ -402,6 +403,7 @@ export const nostr: Platform = {
       label: 'Media server (Blossom)',
       placeholder: FILES,
       secret: false,
+      loose: true,
       optional: true,
     },
   ],
@@ -454,6 +456,8 @@ export const nostr: Platform = {
   },
 
   async publish(ctx, parts, progress) {
+    // Its relays are not known after a change of the keys that was not tested.
+    if (!ctx.token) await nostr.test(ctx)
     const [relay] = relaysOf(ctx)
     const ids = [...progress.done]
     // Apps sort by the second a note was made in: each part needs one of its own.

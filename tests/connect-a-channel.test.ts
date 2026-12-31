@@ -2001,6 +2001,7 @@ describe('connecting a channel', () => {
       'pds',
       'relays',
       'files',
+      'list',
       'server',
       'site',
       'appId',
@@ -3116,6 +3117,9 @@ describe('the keys you save', () => {
         'X: Client ID',
         'YouTube: Client ID',
         'Zalo: Name of the group (optional)',
+        'listmonk: API user',
+        'listmonk: Address of listmonk',
+        'listmonk: List (if you have several)',
       ])
     } finally {
       await fresh.stop()

@@ -117,6 +117,7 @@ export const zalo: Platform = {
       label: 'Name of the group (optional)',
       placeholder: 'Bakery friends',
       secret: false,
+      loose: true,
       optional: true,
     },
   ],

@@ -7,6 +7,7 @@ import { ghost } from './ghost'
 import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
 import { linkedin } from './linkedin'
+import { listmonk } from './listmonk'
 import { mastodon } from './mastodon'
 import { nostr } from './nostr'
 import { peertube } from './peertube'
@@ -47,6 +48,7 @@ export const PLATFORMS: Platform[] = [
   ghost,
   devto,
   nostr,
+  listmonk,
   webhook,
   reminder,
   ...ZERNIO_PLATFORMS,

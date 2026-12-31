@@ -44,7 +44,7 @@ export function HowItDid({ post }: { post: Post }) {
         {state.channels.map((c) => {
           const r = data?.find((x) => x.channelId === c.id)
           if (!r) return null
-          // An article has comments, and on a website of your own nobody can like it.
+          // An article may have comments, and on a website of your own nobody can like it.
           const article = pageOn(c.look) === 'article'
           // A number stays on one line with its word.
           const said = [
@@ -55,18 +55,19 @@ export function HowItDid({ post }: { post: Post }) {
               ? !r.impressions && 'fewer than 5 views'
               : (!article || r.likes) && count(r.likes, 'like'),
             r.reposts && count(r.reposts, 'repost'),
-            (article || r.replies) && (r.replies === 1 ? '1 reply' : `${fmtN(r.replies)} replies`),
+            ((article && c.comments) || r.replies) &&
+              (r.replies === 1 ? '1 reply' : `${fmtN(r.replies)} replies`),
             r.saves && count(r.saves, 'save'),
             r.clicks && count(r.clicks, 'click'),
             // A video.
             r.watchedSeconds && `watched for ${seconds(r.watchedSeconds)} on average`,
             r.skippedPercent != null && `${Math.round(r.skippedPercent)}% skipped it within 3 s`,
-          ]
+          ].flatMap((x) => (x ? x.replaceAll(' ', '\u00a0') : []))
           return (
             <li key={c.id}>
               <Chips ids={[c.id]} />
               <span>
-                {c.name}: {said.flatMap((x) => (x ? x.replaceAll(' ', '\u00a0') : [])).join(' · ')}
+                {c.name}: {said.join(' · ') || 'No numbers yet'}
               </span>
             </li>
           )

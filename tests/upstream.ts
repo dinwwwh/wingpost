@@ -410,6 +410,12 @@ export function startUpstream() {
       },
     },
     /** dev.to, as its software (Forem) answers. */
+    /** A listmonk server: its lists, and what it was told to send. */
+    lm: {
+      lists: [{ id: 1, name: 'Bread letter', type: 'public', optin: 'double' }] as any[],
+      campaigns: [] as any[], // newest first
+      root: 'https://lists.example',
+    },
     dev: {
       articles: [] as any[], // newest first
       comments: [] as any[],
@@ -429,6 +435,10 @@ export function startUpstream() {
       down: [] as string[],
       refuse: {} as Record<string, string>,
       private: [] as string[],
+      /** Connections open now. */
+      open: 0,
+      /** What each note sent to a relay says, also when it is not kept. */
+      told: [] as string[],
       /** Takes what it is sent, and is gone before it says so. */
       silent: false,
       files: [] as { sha: string; type: string; size: number }[],
@@ -2434,6 +2444,62 @@ export function startUpstream() {
           201,
         )
       }
+      if (host === 'lists.example') {
+        const { lm } = state
+        const no = (status: number, message: string) => json({ message }, status)
+        const [, , what, id, act] = p.split('/')
+        if (what === 'public') return json({ data: { results: [] } })
+        if (req.headers.get('authorization') !== 'token wingpost:lm-token')
+          return no(403, 'invalid API credentials')
+        if (what === 'config') return json({ data: { root_url: lm.root } })
+        if (what === 'media') {
+          const [, name] = /^<file (.*) \d+>$/.exec(body.file)!
+          return json({ data: { url: `${lm.root}/uploads/${name}` } })
+        }
+        if (what === 'lists') {
+          const all = lm.lists.map((x) => ({
+            ...x,
+            subscriber_statuses: { confirmed: 40, unconfirmed: 5, unsubscribed: 3 },
+          }))
+          if (!id) return json({ data: { results: all } })
+          return json({ data: all.find((x) => String(x.id) === id) })
+        }
+        const one = lm.campaigns.find((x) => String(x.id) === id)
+        if (id && !one) return no(400, 'Campaign not found')
+        if (act === 'status') {
+          if (one.status !== 'draft')
+            return no(400, 'Only paused campaigns and drafts can be started.')
+          // It starts a moment later, and says so only then.
+          return json({ data: Object.assign(one, { status: 'running', sent: 0, to_send: 40 }) })
+        }
+        if (req.method === 'DELETE') {
+          lm.campaigns = lm.campaigns.filter((x) => x !== one)
+          return json({ data: true })
+        }
+        if (one) return json({ data: one })
+        if (req.method === 'GET') {
+          const from = 100 * (Number(u.searchParams.get('page') ?? 1) - 1)
+          return json({ data: { results: lm.campaigns.slice(from, from + 100) } })
+        }
+        const now = new Date().toISOString()
+        const made = {
+          ...body,
+          id: ++seq,
+          uuid: crypto.randomUUID(),
+          lists: body.lists.map((x: number) => ({ id: x })),
+          status: 'draft',
+          started_at: null,
+          created_at: now,
+          updated_at: now,
+          archive_slug: null,
+          views: 0,
+          clicks: 0,
+          sent: 0,
+          to_send: 0,
+        }
+        lm.campaigns.unshift(made)
+        return json({ data: made })
+      }
       if (host === 'dev.to') {
         const { dev } = state
         const no = (status: number, error: string) => json({ error, status }, status)
@@ -3996,7 +4062,11 @@ export function startUpstream() {
     /** A relay of Nostr. */
     websocket: {
       data: {} as Relay,
+      close() {
+        state.nostr.open--
+      },
       open(ws) {
+        state.nostr.open++
         if (state.nostr.private.includes(ws.data.host))
           ws.send(JSON.stringify(['AUTH', ws.data.challenge]))
       },
@@ -4013,6 +4083,7 @@ export function startUpstream() {
         const locked = state.nostr.private.includes(host) && !ws.data.who
         if (what === 'EVENT') {
           if (locked) return say('OK', about.id, false, 'auth-required: who are you?')
+          state.nostr.told.push(about.content)
           if (refuse[host]) return say('OK', about.id, false, refuse[host])
           if (!verifyEvent(about)) return say('OK', about.id, false, 'invalid: bad signature')
           if (events.some((e) => e.id === about.id && e.on === host))

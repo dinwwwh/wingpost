@@ -17,6 +17,8 @@ export type KeyField = {
   once?: boolean
   /** A page of the address typed here, where the other keys are made. */
   page?: { path: string; label: string }
+  /** Says nothing of where the secrets go: they stay when it changes. */
+  loose?: boolean
   /** Belongs to the app (API key, App ID), which several accounts can share. Else to the account. */
   app?: boolean
 }
@@ -648,7 +650,8 @@ export type OnProfile = {
 /** A post on the account, whoever or whatever made it. Not an answer, nor someone else's post shared. */
 export type OnAccount = {
   id: string
-  url: string
+  /** Left out where nobody but its author can open it. */
+  url?: string
   at: Date
   text: string
   /** The same with **bold**, _italic_ and [links](https://...), where it has any. */
