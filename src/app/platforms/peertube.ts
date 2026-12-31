@@ -472,6 +472,13 @@ export const peertube: Platform = {
   async fetchReplies(ctx, since) {
     const { account } = ctx.token as Token
     const out: RemoteReply[] = []
+    const channels = new Map<string, Promise<any>>()
+    /** Whose video it is: PeerTube 7 does not say so with a comment. */
+    const channel = async ({ uuid, channel }: any) => {
+      if (channel) return channel
+      if (!channels.has(uuid)) channels.set(uuid, look(ctx, uuid).catch(gone))
+      return (await channels.get(uuid))?.channel
+    }
     for (let page = 0; page < REPLY_PAGES; page++) {
       const { data } = await api(
         ctx,
@@ -480,7 +487,9 @@ export const peertube: Platform = {
       )
       for (const c of data) {
         const createdAt = new Date(c.createdAt)
-        if (createdAt < since || !isOurs(ctx, c.video.channel)) continue
+        if (createdAt < since) continue
+        const on = await channel(c.video)
+        if (!on || !isOurs(ctx, on)) continue
         const remoteId = `${c.video.uuid}/${c.id}`
         const text = c.text
         if (c.account?.url === account) {

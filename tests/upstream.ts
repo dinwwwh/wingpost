@@ -329,7 +329,7 @@ export function startUpstream() {
       playlists: [] as { id: number; displayName: string; videos: string[] }[],
       /** Someone writes a comment, or an answer to one. */
       say(uuid: string, text: string, name: string, to: number | null = null) {
-        const id = 100 + this.comments.length
+        const id = (this.comments[0]?.id ?? 99) + 1
         const comment = {
           id,
           text,
