@@ -14,7 +14,7 @@ import { authed, pub } from '../core/rpc'
 import { freeOn } from '../core/running'
 import { allows, SCOPES } from '../core/scopes'
 import { BOOT } from '../core/server'
-import { andList, oneLine, shown } from '../core/words'
+import { andList, clean, oneLine, shown } from '../core/words'
 import { HEARS } from './hears'
 import { MAX_ALT } from './platforms/count'
 import { reachable } from './platforms/meta'
@@ -646,6 +646,7 @@ const appRouter = {
           seen: z.string(),
           ok: z.boolean(),
           text: z.string().max(2000),
+          by: z.string().max(60).transform(clean).optional(),
         }),
       )
       .handler(({ input: { key, ...said }, context }) => share.remark(context.inst, key, said)),

@@ -510,6 +510,7 @@ describe('answering a shared preview', () => {
     await see(guest.getByText('Write what you would change first.'))
     const phone = phoneKeys()
     await c.ok('push.subscribe', { endpoint: 'https://push.example/looks', keys: phone.keys })
+    await guest.getByLabel('Your name (optional)').fill('Ana')
     await guest.getByLabel('What do you think?').fill('It is Saturday,\nnot Sunday')
     await ask.click()
     await see(guest.getByText('Sent. You can close this page.'))
@@ -522,7 +523,7 @@ describe('answering a shared preview', () => {
       return x.length > 0 && x
     })
     expect(phone.read(told.body)).toMatchObject({
-      title: 'Someone asks you to change a post',
+      title: 'Ana asks you to change a post',
       body: 'It is Saturday,\nnot Sunday',
       url: `${s.base}?post=${p.id}`,
     })
@@ -538,6 +539,9 @@ describe('answering a shared preview', () => {
     })
     await guest.reload()
     await see(said, 'before the last change')
+    // Their name stays on their device, for the next answer.
+    await see(said, 'Ana, ')
+    expect(await guest.getByLabel('Your name (optional)').inputValue()).toBe('Ana')
     await guest.getByRole('button', { name: 'Looks good' }).click()
     await see(said, 'Looks good')
     // Changed once more, it can be looked over once more.
@@ -567,8 +571,10 @@ describe('answering a shared preview', () => {
     await shot(page, 'share-answers')
     await page.close()
     const log = (await c.ok<any[]>('audit.list', { action: 'post.remark' })).map((x) => x.summary)
-    expect(log[0]).toBe('Someone with the link looked over “Open on Saturday!” on X. Looks good')
-    expect(log[2]).toContain('“Open on Sunday” on X. “It is Saturday, not Sunday”')
+    expect(log[0]).toBe(
+      'Someone with the link looked over “Open on Saturday!” on X. Ana: Looks good',
+    )
+    expect(log[2]).toContain('“Open on Sunday” on X. Ana: “It is Saturday, not Sunday”')
 
     // An agent reads it too, and can make the change.
     const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
@@ -681,6 +687,12 @@ describe('sharing what is planned for a group', () => {
     await guest.reload()
     await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
     expect(await guest.getByLabel('What do you think?').count()).toBe(0)
+    // On paper there is nothing to press.
+    await guest.emulateMedia({ media: 'print' })
+    expect(
+      await guest.locator('main').locator('button, input').filter({ visible: true }).count(),
+    ).toBe(0)
+    await guest.emulateMedia({ media: 'screen' })
     // You see who has not answered yet, for every plan you shared.
     await page.getByLabel('Show posts for').selectOption('All channels')
     const plans = page.locator('.plans-out li')

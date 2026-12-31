@@ -55,6 +55,7 @@ function Remarks({ all, tz }: { all: Post['remarks']; tz: string }) {
           )}
           {r.text && <p>{r.text}</p>}
           <span className="muted small">
+            {r.by && `${r.by}, `}
             {when(new Date(r.at), tz)}
             {!r.now && ', before the last change'}
           </span>
@@ -339,11 +340,13 @@ function Answer({
   link,
   post: { id, version },
   many,
+  by,
   onSent,
 }: {
   link: string
   post: SeenPost
   many: boolean
+  by: string
   onSent: () => Promise<unknown>
 }) {
   // A phone may end the page while they look something up elsewhere: their words stay.
@@ -361,7 +364,7 @@ function Answer({
     }
     setBusy(true)
     try {
-      await api.posts.remark({ key: link, id, seen: version, ok, text })
+      await api.posts.remark({ key: link, id, seen: version, ok, text, by })
       setText('')
       setOpen(!many)
       setSaid(many ? 'Sent.' : 'Sent. You can close this page.')
@@ -374,7 +377,7 @@ function Answer({
     }
   }
   return (
-    <div className="shared-say">
+    <div className="shared-say no-print">
       {open && (
         <>
           <label className="flabel" htmlFor={`say-${id}`}>
@@ -410,6 +413,26 @@ function Answer({
       </p>
     </div>
   )
+}
+
+/** Who answers, kept on their device for the next time. */
+function useMyName() {
+  const [name, setName] = React.useState(() => {
+    try {
+      return localStorage.getItem('answers:by') ?? ''
+    } catch {
+      return ''
+    }
+  })
+  return [
+    name,
+    (to: string) => {
+      setName(to)
+      try {
+        localStorage.setItem('answers:by', to)
+      } catch {}
+    },
+  ] as const
 }
 
 export type Seen = Awaited<ReturnType<typeof api.posts.shared>>
@@ -493,6 +516,7 @@ export function Shared({ link }: { link: string }) {
   React.useEffect(() => {
     document.title = `${title} · ${s?.by.name ?? 'Wingpost'}`
   }, [title, s])
+  const [by, setBy] = useMyName()
   const gone = (q.error as { code?: string } | null)?.code === 'NOT_FOUND'
   if (q.isError && !gone && !s) return <Unreachable retry={() => q.refetch()} />
   if (q.isLoading) return <Waiting />
@@ -516,10 +540,22 @@ export function Shared({ link }: { link: string }) {
                 ? `What is planned for ${shown.plan}, the soonest first. Times are in ${shown.tz.replaceAll('_', ' ')}.${shown.likedGoOut && shown.posts.some((p) => p.draft) ? ' A draft that you say looks good goes out at its time.' : ''}`
                 : `Nothing is planned for ${shown.plan} yet. Look again later.`}
         </p>
+        {shown?.posts.some((p) => !p.out) && (
+          <label className="field shared-by no-print">
+            <span className="flabel">Your name (optional)</span>
+            <input
+              className="input"
+              autoComplete="name"
+              maxLength={60}
+              value={by}
+              onChange={(e) => setBy(e.target.value)}
+            />
+          </label>
+        )}
         {many && (only || (open.length > 0 && open.length < shown.posts.length)) && (
           <button
             type="button"
-            className="btn sm shared-open"
+            className="btn sm shared-open no-print"
             onClick={() => setOnly(only ? undefined : open.map((p) => p.id))}
           >
             {only
@@ -536,7 +572,9 @@ export function Shared({ link }: { link: string }) {
               )}
               <Looks p={p} s={shown} />
               <Remarks all={p.remarks} tz={shown.tz} />
-              {!p.out && <Answer link={link} post={p} many={many} onSent={() => q.refetch()} />}
+              {!p.out && (
+                <Answer link={link} post={p} many={many} by={by} onSent={() => q.refetch()} />
+              )}
             </article>
           ))}
       </main>
