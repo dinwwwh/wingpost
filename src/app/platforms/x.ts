@@ -2,7 +2,7 @@ import { createHash, createHmac } from 'node:crypto'
 
 import { errMsg } from '../../core/errors'
 import { languageName } from '../subtitles'
-import { cut } from './count'
+import { articleWords, cut } from './count'
 import {
   among,
   ApiError,
@@ -33,6 +33,7 @@ import {
   uploadEach,
   votesOf,
 } from './types'
+import { contentOf } from './x-article'
 
 const API = 'https://api.x.com/2'
 
@@ -680,7 +681,7 @@ export const x: Platform = {
     const q = new URLSearchParams({
       'max_results': '100',
       'exclude': 'replies,retweets',
-      'tweet.fields': 'created_at,note_tweet,entities,attachments',
+      'tweet.fields': 'created_at,note_tweet,entities,attachments,article',
       ...(since && { start_time: since.toISOString() }),
     })
     const url = `${API}/users/${userId}/tweets?${q}`
@@ -692,7 +693,8 @@ export const x: Platform = {
         id: t.id,
         url: `https://x.com/${username ?? 'i'}/status/${t.id}`,
         at: new Date(t.created_at),
-        text: asWritten(t),
+        // The words of an article are only a link to it.
+        text: t.article?.title ?? asWritten(t),
         files:
           keys.length === 0
             ? undefined
@@ -758,5 +760,82 @@ export const x: Platform = {
       throw new PartlyRead(out, e)
     }
     return out
+  },
+}
+
+const wordsOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
+  text || media[0].alt || media[0].name.replace(/\.\w+$/, '')
+
+/** X does not say so when an account may not publish articles through an app. */
+const noArticle = (e: unknown, more = '') =>
+  e instanceof ApiError && e.status === 403
+    ? new ApiError(
+        `${e.message.replace(/\.?$/, '.')}${more} X may take articles from apps only for accounts with Premium.`,
+        403,
+      )
+    : e
+
+/**
+ * An article: a title, and words with headings, lists and links. X opened them to every account in
+ * December 2026.
+ */
+x.asArticle = {
+  ...x,
+  look: 'x-article',
+  // X says no number; people counted 100,000.
+  limit: 70_000,
+  longer: undefined,
+  maxCashtags: undefined,
+  linkCost: undefined,
+  threads: false,
+  poll: undefined,
+  ai: undefined,
+  paid: undefined,
+  replyFrom: undefined,
+  covers: undefined,
+  subtitles: undefined,
+  early: undefined,
+  media: {
+    maxAlt: 1000,
+    maxImages: 20,
+    maxImageBytes: 5_000_000,
+    maxSide: 8192,
+    imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    noVideo: 'takes no videos in an article from an app.',
+  },
+
+  async publish(ctx, [part, ...comments], progress) {
+    if (!progress.done[0]) {
+      const [cover, ...photos] = await uploadEach(part.media, (m) =>
+        uploadMedia(ctx, m, 'tweet_image', part.sensitive),
+      )
+      const words = wordsOf(part)
+      const draft = await call(ctx, 'X article', 'POST', `${API}/articles/draft`, {
+        title: articleWords(words).title,
+        content_state: contentOf(words, photos),
+        cover_media: cover && { media_category: 'tweet_image', media_id: cover },
+      }).catch((e) => {
+        // Only a draft, which nobody else sees.
+        throw sentNothing(noArticle(e))
+      })
+      const id = must(draft.data?.id, 'X article')
+      progress.sending(0)
+      const r = await call(ctx, 'X article', 'POST', `${API}/articles/${id}/publish`).catch((e) => {
+        throw noArticle(e, ' Its draft is in Articles on x.com, where you can publish it by hand.')
+      })
+      progress.created(0, r.data?.post_id)
+    }
+    // The comment is a post like any other.
+    return x.publish(ctx, [part, ...comments], progress)
+  },
+
+  async find(ctx, item) {
+    if (item.i) return x.find!(ctx, item)
+    const { userId } = tokenOf(ctx)
+    if (!userId) return undefined
+    const url = `${API}/users/${userId}/tweets?max_results=10&exclude=retweets&tweet.fields=article&start_time=${item.since.toISOString()}`
+    const { data = [] } = await call(ctx, 'X posts', 'GET', url)
+    const { title } = articleWords(wordsOf(item.parts[0]))
+    return among(data, item.done, (t) => t.article?.title === title)
   },
 }

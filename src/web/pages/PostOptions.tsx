@@ -59,6 +59,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'button',
       'event',
       'original',
+      'asArticle',
       'topic',
       'background',
       'noCard',
@@ -127,6 +128,7 @@ export function optionsOf(
   const copies = channels.filter((c) => c.original)
   const liked = channels.filter((c) => c.likedComment)
   const answers = channels.filter((c) => c.wordAnswer)
+  const articles = channels.filter((c) => c.asArticle)
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
   const warns = channels.filter((c) => c.warning)
@@ -231,6 +233,13 @@ export function optionsOf(
       can: copies.length > 0,
       fresh: '',
       see: copies,
+    },
+    {
+      id: 'asArticle',
+      name: 'Article on X',
+      can: !story && articles.length > 0,
+      fresh: true,
+      see: articles,
     },
     {
       id: 'topic',
@@ -799,6 +808,14 @@ export function PostOptions({
               there, not to its copy on {names(channels.filter((c) => c.original))}.
             </p>
           </>
+        )
+      case 'asArticle':
+        return (
+          <p className="muted small">
+            On {names(channels.filter((c) => c.asArticle))}, it is an article of up to 70,000
+            characters: the first line is the title, and headings, lists and quotes show. The first
+            photo is its cover. A video cannot go with it.
+          </p>
         )
       case 'topic':
         return (

@@ -9,7 +9,7 @@ import {
   AuthExpiredError,
   isRetryable,
   PartGoneError,
-  platform,
+  platformFor,
   said,
 } from '../platforms'
 import { posts, postTargets } from '../schema'
@@ -62,7 +62,7 @@ export async function comment(inst: Instance, actor: Actor | null, input: Commen
     await Promise.all(
       input.channels.map(async (channel) => {
         const r = channels.row(inst, channel)
-        const p = platform(r.platform)
+        const p = platformFor(r.platform, post)
         const fail = (error: string, again = false) =>
           failed.push({ channel, name: channels.nameOf(inst, channel), error, again })
         const tg = targets.find((t) => t.channelId === channel && t.status === 'published')

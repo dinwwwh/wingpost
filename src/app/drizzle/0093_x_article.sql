@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `as_article` integer DEFAULT false NOT NULL;

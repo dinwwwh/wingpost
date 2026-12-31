@@ -3,6 +3,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 
+import { asSent } from '../../app/as-sent'
 import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
 import { FORMATS, hasMarkdown, hasQuote } from '../../app/markdown'
@@ -404,6 +405,7 @@ function Editor({
 
   const selC = chans
     .filter((c) => sel.includes(c.id))
+    .map((c) => asSent(c, o))
     // The words of a content warning count toward the limit.
     .map((c) => {
       const words = c.warning && o.warning ? warningLength(c.look, o.warning) : 0
@@ -430,7 +432,8 @@ function Editor({
   // Tabs gone: typing went to the main text, and stays there when they come back.
   if (!tabs && tabPick !== 'all') setTab('all')
   const pvId = pv && sel.includes(pv) ? pv : (selC[0]?.id ?? null)
-  const pvC = chans.find((c) => c.id === pvId)
+  const pvOn = chans.find((c) => c.id === pvId)
+  const pvC = pvOn && asSent(pvOn, o)
   const threadC = selC.filter((c) => c.threads && !alone(c))
   // Channels the post is out on already keep what they got, so new words do not count there.
   const outOn = new Set(
@@ -483,7 +486,7 @@ function Editor({
         }`
   const seen = outAt.some((t) => chans.some((c) => c.id === t.channelId && c.visibility))
   const formatOn = selC.filter((c) => FORMATS.includes(c.look))
-  const buttonsOn = formatOn.filter((c) => !['slack', 'matrix'].includes(c.look))
+  const buttonsOn = formatOn.filter((c) => !['slack', 'matrix', 'x-article'].includes(c.look))
   const plainOn = selC.filter((c) => !formatOn.includes(c) && c.look !== 'webhook')
   // Files take the place of a link's preview, but on Discord. Comments show what the platform likes.
   const previews = selC.filter((c) => {
@@ -585,6 +588,8 @@ function Editor({
     tab === 'all' &&
     !fits(text) &&
     mainC.every((c) => c.threads !== 'comments' || (whole.includes(c) && !thread.length))
+  /** Too long for a post there, but not for an article. */
+  const longFor = mainC.filter((c) => c.asArticle && c.threads && counted(c.look, text) > c.limit)
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
     counted(c.look, textFor(c.threads, curText, gets(c).thread)[0])
@@ -672,6 +677,7 @@ function Editor({
     ping: o.ping && can('ping'),
     // A channel that names it may be added later.
     original: can('original') ? o.original?.trim() || null : (post?.original ?? null),
+    asArticle: o.asArticle && can('asArticle'),
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
     labels: labelsIn(o.labels ?? ''),
@@ -1650,6 +1656,20 @@ function Editor({
                   Split into a thread
                 </button>
               )}
+              {!readOnly && tooLong && !thread.length && longFor.length > 0 && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() =>
+                    turn(
+                      options.find((x) => x.id === 'asArticle')!,
+                      true,
+                    )
+                  }
+                >
+                  Make it an article on {names(longFor)}
+                </button>
+              )}
               {!readOnly && (
                 <AddOptions
                   list={offered.filter((x) => COMMON.includes(x.id))}
@@ -1809,7 +1829,7 @@ function Editor({
                 parts={pvParts}
                 firstComment={
                   pvC.firstComment && o.fc && !(post && lacksComment(post, pvC))
-                    ? shownAs(pvC.look, o.fc)
+                    ? shownAs(pvOn.look, o.fc)
                     : null
                 }
                 story={story}

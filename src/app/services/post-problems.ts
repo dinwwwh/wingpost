@@ -5,8 +5,9 @@ import { andList } from '../../core/words'
 import { BACKGROUND_MAX } from '../backgrounds'
 import { fromChannel } from '../from-channel'
 import { unfinishedLink } from '../markdown'
-import { platform } from '../platforms'
+import { platform, platformFor } from '../platforms'
 import {
+  articleWords,
   askFor,
   bytesFor,
   countFor,
@@ -180,11 +181,11 @@ const filesOf = (inst: Instance, input: SaveInput) =>
 /** What a channel gets: its platform, thread and files, and the files on each post of the thread. */
 function getsOn(
   inst: Instance,
-  input: Pick<SaveInput, 'thread' | 'overrides'>,
+  input: Pick<SaveInput, 'thread' | 'overrides' | 'asArticle'>,
   media: ReturnType<typeof filesOf>,
   id: string,
 ) {
-  const p = platform(channels.row(inst, id).platform)
+  const p = platformFor(channels.row(inst, id).platform, input)
   const { thread, files } = onChannel(id, input, media)
   const each = filesPerPart(p.threads)
     ? [undefined, ...thread].map((_, i) => files.filter((m) => m.part === i))
@@ -315,9 +316,11 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     const said = (words: string) => fromChannel(words, look, own)
     const text = said(words)
     const thread = rest.thread.map(said)
-    const firstComment = said(input.firstComment ?? '')
     const count = (text: string) => countFor(look, text)
-    const { media: takes, ...most } = channels.limitsOf(inst, r, as)
+    // One under an article is no article.
+    const under = platform(p.id)
+    const firstComment = fromChannel(input.firstComment ?? '', under.look ?? under.id, own)
+    const { media: takes, ...most } = channels.limitsOf(inst, r, as, input)
     // Every part goes out with the warning, whose words count too.
     const warned = p.warning && warning ? warningLength(p.look ?? p.id, warning) : 0
     if (p.maxWarning && warned > p.maxWarning)
@@ -346,7 +349,11 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
       out.push(`${name} gets no photo or video, and a story needs one.`)
     if (poll && !input.story) {
       if (!p.poll) {
-        out.push(`${name} has no polls. Take it off, or turn off the poll.`)
+        out.push(
+          p.look === 'x-article'
+            ? `An article on ${name} takes no poll. Turn one of them off.`
+            : `${name} has no polls. Take it off, or turn off the poll.`,
+        )
         continue
       }
       if (warning && p.warning === 'covers')
@@ -367,6 +374,8 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
       out.push(`${name} needs a ${takes.maxImages ? 'photo or video' : 'video'}.`)
     else if (!blank && !input.story && !t.trim() && !each[0].length)
       out.push(`The ${name} version is empty.`)
+    if (p.look === 'x-article' && t.trim() && !articleWords(t).body && files.length < 2)
+      out.push(`An article on ${name} needs more than its title. Write on below the first line.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
     if (p.background && !input.story && input.background) {
       if (files.length)
@@ -385,9 +394,9 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
         out.push(...textProblems(name, p, `Thread post ${i + 2}`, part, commentLimit))
       }
     if (comments(id) && !input.story && firstComment.trim()) {
-      const over = count(firstComment) - commentLimit
+      const over = countFor(under.look ?? under.id, firstComment) - commentLimit
       if (over > 0) out.push(`${tooLong(theComment, over)} for ${name}.`)
-      out.push(...textProblems(name, p, theComment, firstComment, commentLimit))
+      out.push(...textProblems(name, under, theComment, firstComment, commentLimit))
       if (p.replyFrom?.length === 1 && input.replyFrom === 'nobody')
         out.push(
           `With comments off, ${name} hides ${theComment.toLowerCase()} too. Leave it empty, or let people reply.`,
@@ -496,7 +505,7 @@ export function toCopy(inst: Instance, input: SaveInput) {
     .flatMap((id) => {
       const { p, files } = getsOn(inst, input, media, id)
       const as = shownAs({ story: !!input.story, carousel: input.carousel ?? false }, files)
-      const { media: takes } = channels.limitsOf(inst, channels.row(inst, id), as)
+      const { media: takes } = channels.limitsOf(inst, channels.row(inst, id), as, input)
       return files.flatMap((m) => {
         // A GIF beside photos would be a video beside photos.
         if (m.kind === 'image' && files.length > 1 && !takes.mixed) return []

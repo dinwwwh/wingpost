@@ -9,7 +9,7 @@ import {
   AuthExpiredError,
   isRetryable,
   PartGoneError,
-  platform,
+  platformFor,
   type Progress,
   said,
 } from '../platforms'
@@ -171,7 +171,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
   if (tg.status === 'published') return
   const id = tg.channelId
   const r = channels.row(inst, id)
-  const p = platform(r.platform)
+  const p = platformFor(r.platform, post)
   const line = (msg: string) => channels.line(name, msg)
   const { post: mine, rows: own } = postOn(post, rows, id)
   // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
@@ -290,7 +290,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       Object.assign(tg, now)
     }
 
-    const { media: takes } = channels.limitsOf(inst, r, shownAs(mine, own))
+    const { media: takes } = channels.limitsOf(inst, r, shownAs(mine, own), post)
     let inflight: number | null = null
     // Something was sent with the sign-in in this run (not only parts saved before a restart).
     let sent = false

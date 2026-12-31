@@ -96,7 +96,8 @@ export const whenSent = (t: { people: Person[] | null }): Own => ({
  * they have none), links that say where they are, and no marks such as **bold** where it cannot show
  * them. A flow of your own gets those as typed.
  */
-export function fromChannel(text: string, platform: string, { sites, people }: Own) {
+export function fromChannel(text: string, look: string, { sites, people }: Own) {
+  const platform = look === 'x-article' ? 'x' : look
   if (people.length)
     text = changeNames(text, (name) => {
       const who = people.find((p) => sameName(p.name, name))
@@ -107,7 +108,7 @@ export function fromChannel(text: string, platform: string, { sites, people }: O
   // Instagram may drop the line break after a space.
   if (platform === 'instagram') text = text.replace(/(?<![\t\p{Zs}])[\t\p{Zs}]+$/gmu, '')
   const words = NO_LINKS.includes(platform) ? text : withSource(text, platform, sites)
-  return FORMATS.includes(platform) || platform === 'webhook' ? words : withoutMarkdown(words)
+  return FORMATS.includes(look) || platform === 'webhook' ? words : withoutMarkdown(words)
 }
 
 /**

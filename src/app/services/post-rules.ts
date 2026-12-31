@@ -218,6 +218,8 @@ export const saveInput = z.object({
     .optional(),
   /** Where the article was first, for search engines, on dev.to and Ghost. Null: nowhere else. Left out: as it was. */
   original: pageLink.nullable().optional(),
+  /** It goes out as an article where the platform has those (X). Left out: as it was. */
+  asArticle: z.boolean().optional(),
   /** The topic it is listed under, on Threads. Left out: as it was. */
   topic: words
     .transform((s) => s.replace(/^[\s#]+/, '').trim())
@@ -351,6 +353,7 @@ export const OPTIONS = [
   'finish',
   'bioLink',
   'original',
+  'asArticle',
   'ping',
   'topic',
   'background',
