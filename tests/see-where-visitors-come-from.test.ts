@@ -93,7 +93,13 @@ test('the longer link counts where the platform counts it', async () => {
   await page.goto(`${s.base}?post=${draft.id}`)
   await see(page.locator('.cm'), 'shop.com/?utm_source=threads')
   await shot(page, 'longer-link')
-  const { problems } = await c.ok('posts.check', { channels: ['threads'], text, action: 'now' })
+  const { problems } = await c.ok('posts.check', {
+    channels: ['threads'],
+    text,
+    // Alone, the rest of a long text would open with a press.
+    thread: ['More'],
+    action: 'now',
+  })
   expect(problems[0]).toContain('too long')
   await page.close()
 })
