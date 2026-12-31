@@ -79,6 +79,7 @@ export function PostState({
     !post.story &&
     !post.visibility &&
     state.channels.some((c) => c.bioLink && outOn(c.id))
+  const answers = state.channels.filter((c) => c.wordAnswer && outOn(c.id))
   const reposts = state.channels.filter((c) => c.repost && outOn(c.id))
   /** Conversations in the Inbox about this post. */
   const { all = 0, done = 0 } =
@@ -248,6 +249,22 @@ export function PostState({
                   onClick={() => run(api.posts.cancelLikedComment(it), 'Comment called off')}
                 >
                   Do not add it
+                </button>
+              )}
+            </div>
+          )}
+          {post.status === 'published' && post.wordAnswer && !!answers.length && (
+            <div>
+              Comments that say “{post.wordAnswer.word}” on {names(answers)} get this answer: “
+              {post.wordAnswer.answer}”{' '}
+              {canWrite && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => run(api.posts.cancelWordAnswer(it), 'Comments are not answered')}
+                >
+                  Stop
                 </button>
               )}
             </div>

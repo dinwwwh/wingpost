@@ -24,6 +24,7 @@ import { smaller } from './profile'
 import { notify } from './push'
 import { general } from './settings'
 import { toDo, unreadCount } from './to-do'
+import { answerSoon, answerTo } from './word-answer'
 
 const byThread = (key: string) => eq(inbox.threadKey, key)
 type Row = typeof inbox.$inferSelect
@@ -264,14 +265,17 @@ async function check(
             set: { text: sql`excluded.text`, replyRef: sql`excluded.reply_ref` },
             setWhere: sql`${inbox.mine} = 0 AND ${inbox.text} <> excluded.text`,
           })
-          .returning({ id: inbox.id })
+          .returning()
           .get()
         // New, or with other words than before.
         if (r && p.hide && it.replyRef && !it.hidden && !it.unwanted && whyHide(inst, it.text))
           inst.jobs.enqueue('inbox.hide', { id: r.id }, { maxAttempts: 4 })
         if (r?.id !== newOne) continue
-        // Nobody is told of one they asked not to see.
-        if (!it.unwanted) n++
+        // Not for one that is hidden in a moment.
+        const answer = !it.unwanted && !(p.hide && whyHide(inst, it.text)) && answerTo(inst, r)
+        if (answer) answerSoon(inst, r.id)
+        // Nobody is told of one they asked not to see, or that gets its answer by itself.
+        if (!it.unwanted && !answer) n++
         // A reply to this one, later in the batch, joins its conversation.
         found.set(it.remoteId, {
           threadKey,
@@ -576,7 +580,12 @@ const onlyThere = (p: Platform) =>
 /** Someone deleted their message there: told in plain words. */
 const orGone = (e: unknown, m: Row, name: string) =>
   e instanceof NotThere || (e instanceof ApiError && e.status === 404)
-    ? new UserError(`${m.authorName}'s message is no longer on ${name}. It was probably deleted.`)
+    ? new UserError(
+        `${m.authorName}'s message is no longer on ${name}. It was probably deleted.`,
+        undefined,
+        undefined,
+        e,
+      )
     : e
 
 /** Asks a message's platform for something. */
@@ -793,7 +802,7 @@ const SAME_REPLY_MS = 10 * 60_000
  */
 export async function reply(
   inst: Instance,
-  actor: Actor,
+  actor: Actor | null,
   key: string,
   text: string,
   seen?: string,
@@ -918,7 +927,7 @@ async function photoFor(inst: Instance, target: Row, { id, alt }: ReplyPhoto) {
 
 async function send(
   inst: Instance,
-  actor: Actor,
+  actor: Actor | null,
   key: string,
   text: string,
   target: Row,

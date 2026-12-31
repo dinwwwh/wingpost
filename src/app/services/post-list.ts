@@ -64,6 +64,7 @@ function versionOf(p: PostRow, targets: TargetRow[], media: Shown[]) {
     ...(p.event ? [p.event] : []),
     ...(p.sound ? [p.sound] : []),
     ...(p.likedComment ? [p.likedComment.text] : []),
+    ...(p.wordAnswer ? [p.wordAnswer] : []),
     targets.map((t) => JSON.stringify([t.channelId, t.textOverride])).toSorted(),
     media.map((m) => [m.id, m.part, m.skip, m.cover, m.coverPhoto]),
   ]
@@ -219,7 +220,7 @@ const withFile = (inst: Instance, id: string) =>
  */
 const saying = (q: string | undefined, files?: 'files') =>
   q?.trim()
-    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, ${posts.likedComment} ->> 'text', ${posts.labels}, ${posts.note}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})${
+    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, ${posts.likedComment} ->> 'text', ${posts.wordAnswer} ->> 'answer', ${posts.labels}, ${posts.note}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})${
         files &&
         sql`, (select group_concat(concat_ws(' ', ${media.name}, coalesce(${postMedia.alt}, ${media.alt})), ' ') from ${postMedia} join ${media} on ${media.id} = ${postMedia.mediaId} where ${postMedia.postId} = ${posts.id})`
       }), ${q})`

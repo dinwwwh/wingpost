@@ -71,6 +71,7 @@
     "tests/write-a-thread-with-photos.test.ts": 5995,
     "tests/write-from-right-to-left.test.ts": 5660,
     "tests/comment-once-it-is-liked.test.ts": 9000,
+    "tests/answer-a-word.test.ts": 10000,
     "tests/hide-a-comment.test.ts": 5654,
     "tests/put-a-text-on-a-colour.test.ts": 5344,
     "tests/bring-in-your-posts.test.ts": 5257,

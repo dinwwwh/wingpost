@@ -174,6 +174,7 @@ export function replaceWords(
       ...p.thread,
       p.firstComment,
       p.likedComment?.text ?? null,
+      p.wordAnswer?.answer ?? null,
       ...Object.values(p.overrides),
     ].some(has),
   )
@@ -186,6 +187,7 @@ export function replaceWords(
         thread: p.thread.map(put),
         firstComment: p.firstComment && put(p.firstComment),
         likedComment: p.likedComment && { ...p.likedComment, text: put(p.likedComment.text) },
+        wordAnswer: p.wordAnswer && { ...p.wordAnswer, answer: put(p.wordAnswer.answer) },
         overrides: Object.fromEntries(
           Object.entries(p.overrides).map(([id, text]) => [id, text && put(text)]),
         ),

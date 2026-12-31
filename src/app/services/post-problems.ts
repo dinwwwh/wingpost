@@ -393,6 +393,12 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
           `With comments off, ${name} hides ${theComment.toLowerCase()} too. Leave it empty, or let people reply.`,
         )
     }
+    if (input.wordAnswer && channels.answersWords(inst, r)) {
+      const { answer } = input.wordAnswer
+      const over = count(answer) - most.commentLimit
+      if (over > 0) out.push(`${tooLong('The answer to the word', over)} for ${name}.`)
+      out.push(...textProblems(name, p, 'The answer to the word', answer, most.commentLimit))
+    }
     // Found out now, not when the post is due.
     if (takes.byUrl === 'lasting') {
       if (files.length && !reachable(inst.baseUrl))
@@ -416,6 +422,12 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
         ? `No comment can follow once a post is liked on ${andList(names)}. Take it off.`
         : `${andList(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
     )
+  if (
+    input.wordAnswer &&
+    due.length &&
+    !input.channels.some((id) => channels.answersWords(inst, channels.row(inst, id)))
+  )
+    out.push(`Comments on ${andList(names)} cannot be answered by themselves. Take the answer off.`)
   if (twoComments)
     out.push('A post takes one comment: a first comment, or one once it is liked. Take one off.')
   // Known now, not once the post is out and its story fails.
@@ -457,7 +469,8 @@ export function toLeaveOut(inst: Instance, input: SaveInput): string[] {
     const r = channels.row(inst, id)
     const firstComment = platform(r.platform).firstComment ? input.firstComment : null
     const likedComment = channels.countsLikes(inst, r) ? input.likedComment : null
-    const alone = { ...input, channels: [id], firstComment, likedComment }
+    const wordAnswer = channels.answersWords(inst, r) ? input.wordAnswer : null
+    const alone = { ...input, channels: [id], firstComment, likedComment, wordAnswer }
     return problems(inst, alone).some((x) => !x.includes('too long'))
   })
   // On every channel, something else is wrong.

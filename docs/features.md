@@ -39,6 +39,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 
 ## Answering
 
+- “Comment GUIDE and I send you the link”: turn on Auto-answer for a post, and everyone who says its word in a comment gets your answer, once and by itself. Not on X, where each answer costs money.
 - Answer with words, and with a photo or a GIF where the channel takes one. Replies you write often are one click away.
 - Photos, videos and GIFs people reply with show in your Inbox, and each reply has a link to it. (On X only the link, on Instagram neither.)
 - Like a comment, or delete a reply you sent by mistake: on the platform too.

@@ -2,7 +2,7 @@
 import { and, asc, gte, inArray, sql } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
-import { channels, inbox } from '../schema'
+import { channels, inbox, posts } from '../schema'
 
 /** Fewer do not show how it usually goes. */
 const ENOUGH = 3
@@ -26,6 +26,8 @@ export function usualWait(
     .where(
       and(
         gte(inbox.createdAt, before),
+        // Not those sent by themselves to who says a post's word: nobody waited for you.
+        sql`not (${inbox.mine} and exists (select 1 from ${posts} where ${posts.id} = ${inbox.postId} and ${posts.wordAnswer} ->> 'answer' = ${inbox.text}))`,
         inArray(inbox.channelId, only ?? inst.db.select({ id: channels.id }).from(channels)),
       ),
     )

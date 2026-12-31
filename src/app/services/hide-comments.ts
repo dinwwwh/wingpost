@@ -62,6 +62,9 @@ const has = (text: string, word: string) =>
     'iu',
   ).test(text)
 
+/** Whether a comment has this word. */
+export const says = (said: string, word: string) => has(plain(said), plain(word))
+
 /** Why a comment is to be hidden, or undefined. */
 export function whyHide(inst: Instance, said: string) {
   const { numbers, links, words } = rules(inst)

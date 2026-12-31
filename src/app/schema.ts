@@ -176,6 +176,8 @@ export const posts = sqliteTable(
     removeAfter: integer().$type<Remove>(),
     /** Goes under it on each channel once it has this many likes there. */
     likedComment: text({ mode: 'json' }).$type<LikedComment>(),
+    /** A comment that says this word is answered so by itself. */
+    wordAnswer: text({ mode: 'json' }).$type<{ word: string; answer: string }>(),
     /** Since when anyone with its link may see how it will look. Null: nobody. */
     sharedAt: integer({ mode: 'timestamp_ms' }),
     /** What people with that link said of it, the oldest first. */
@@ -333,6 +335,8 @@ export const inbox = sqliteTable(
     suggestion: text({ mode: 'json' }).$type<{ text: string; by: string }>(),
     /** Liked from here: what the platform calls the like, or '1' where it needs no name. */
     liked: text(),
+    /** It said the word of its post: that answer is on its way to its author, who gets no other. */
+    saidWord: integer({ mode: 'boolean' }).notNull().default(false),
     /** Hidden from others on its platform, from here. */
     hidden: integer({ mode: 'boolean' }).notNull().default(false),
     /** Where it is on its platform. */

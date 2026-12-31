@@ -680,6 +680,7 @@ function Editor({
     pin: o.pin && can('pin'),
     removeAfter: can('removeAfter') ? o.removeAfter : null,
     likedComment: can('likedComment') ? sent.likedComment : null,
+    wordAnswer: can('wordAnswer') ? sent.wordAnswer : null,
     repeat,
     repeatUntil: repeat && repeatUntil,
     repeatTexts: repeat && !story ? sent.repeatTexts : null,
@@ -1702,7 +1703,7 @@ function Editor({
                 !(out && canWrite && x.id === 'labels') &&
                 !(
                   post?.status === 'published' &&
-                  ['repost', 'pin', 'removeAfter', 'likedComment'].includes(x.id)
+                  ['repost', 'pin', 'removeAfter', 'likedComment', 'wordAnswer'].includes(x.id)
                 ),
             )}
             o={o}

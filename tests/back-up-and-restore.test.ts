@@ -2043,7 +2043,8 @@ describe('posts due since the backup a restore puts back', () => {
       const thread = await save('Part one', 'schedule', parts)
       const idea = await save('Idea', 'draft')
       const lost = await save('Early words', 'schedule', { channels: ['bluesky'] })
-      const typo = await save('Teh plan', 'now', both)
+      const wordAnswer = { word: 'guide', answer: 'Here it is' }
+      const typo = await save('Teh plan', 'now', { ...both, wordAnswer })
       await out(c, typo.id)
       refuse()
       const weekly = await save('Weekly', 'now', { repeat: 'week' })
@@ -2086,6 +2087,23 @@ describe('posts due since the backup a restore puts back', () => {
       const [asked] = (await c.ok('inbox.threads', {})).threads
       const { messages } = await c.ok('inbox.thread', { key: asked.key })
       await c.ok('inbox.like', { id: messages[0].id, on: true })
+      // Someone says the word of a post, and Bluesky asks to wait with the answer.
+      up.fail['repo.createRecord'] = { status: 429, body: {}, times: 1 }
+      const [said] = up.state.bskyNotifications
+      up.state.bskyNotifications = [
+        {
+          ...said,
+          uri: 'at://did:plc:bo/app.bsky.feed.post/r2',
+          author: { did: 'did:plc:bo', handle: 'bo.bsky.social', displayName: 'Bo' },
+          record: { ...said.record, text: 'Guide' },
+        },
+      ]
+      await c.ok('inbox.sync')
+      const waits =
+        "SELECT 1 FROM jobs WHERE kind = 'inbox.answer' AND status = 'pending' AND waits"
+      const db = serverDb(s)
+      await until(async () => !!db.query(waits).get())
+      db.close()
       await s.stop()
       await backup(s.dataDir, 'second.tar')
       const { dataDir } = s
@@ -2100,7 +2118,8 @@ describe('posts due since the backup a restore puts back', () => {
         overrides: {},
       })
       expect((await c.ok('posts.get', { id: weekly.id })).status).toBe('published')
-      expect((await c.ok('inbox.threads', { filter: 'unread' })).threads).toEqual([])
+      const { threads: unread } = await c.ok('inbox.threads', { filter: 'unread' })
+      expect(unread.map((x: any) => x.author)).toEqual(['Bo'])
       const read = await c.ok('inbox.thread', { key: asked.key })
       expect(read.messages[0]).toMatchObject({ text: 'Congrats!', liked: true })
       // Out in part: still to come at their time, and only what is missing goes out then.
@@ -2118,6 +2137,12 @@ describe('posts due since the backup a restore puts back', () => {
       // Known by the words it went out with, though the backup has the old ones.
       expect((await c.ok('posts.get', { id: lost.id })).text).toBe(late)
       expect(up.find((x) => x.path.endsWith('createRecord'))).toEqual([])
+      // The answer still goes to who said the word since.
+      const jobs = serverDb(s)
+      jobs.run("UPDATE jobs SET run_at = ? WHERE kind = 'inbox.answer'", [Date.now()])
+      jobs.run("DELETE FROM settings WHERE key = 'rest:bluesky'")
+      jobs.close()
+      await until(async () => up.find((x) => x.body?.record?.text === 'Here it is').length === 1)
       await c.ok('posts.reword', { id: typo.id, channels: ['discord'], text: 'The plan' })
       const last = await c.ok('posts.get', { id: thread.id })
       await s.stop()

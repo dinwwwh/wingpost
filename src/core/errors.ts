@@ -7,8 +7,10 @@ export class UserError extends Error {
     readonly code: 'BAD_REQUEST' | 'NOT_FOUND' | 'CONFLICT' | 'FORBIDDEN' = 'BAD_REQUEST',
     /** What the app does about it, if it can. */
     readonly data?: object,
+    /** What the platform said, once it is told in plain words. */
+    cause?: unknown,
   ) {
-    super(message)
+    super(message, { cause })
   }
 }
 

@@ -653,6 +653,7 @@ function WholePost({ p }: { p: Post }) {
     ...own.map(([id, text]) => `${names(state.channels.filter((c) => c.id === id))}: ${text}`),
     p.firstComment && `First comment: ${p.firstComment}`,
     p.likedComment && `Comment at ${plural(p.likedComment.likes, 'like')}: ${p.likedComment.text}`,
+    p.wordAnswer && `Answer to “${p.wordAnswer.word}”: ${p.wordAnswer.answer}`,
   ].filter(Boolean)
   if (!more.length) return null
   return <span className="print-only qr-whole">{withoutMarkdown(more.join('\n\n'))}</span>

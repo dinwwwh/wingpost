@@ -92,6 +92,8 @@ export type Options = {
   removeAfter: Remove | null
   /** A comment that follows once the post has this many likes. */
   likedComment: { text: string; likes: number } | null
+  /** Comments that say the word are answered so. */
+  wordAnswer: { word: string; answer: string } | null
   /** Null: as its files say. */
   ai: boolean | null
   paid: boolean
@@ -228,6 +230,8 @@ export const tidy = (
   likedComment: o.likedComment?.text.trim()
     ? { text: o.likedComment.text, likes: o.likedComment.likes }
     : null,
+  // One half alone is told when it is saved.
+  wordAnswer: o.wordAnswer?.word.trim() || o.wordAnswer?.answer.trim() ? o.wordAnswer : null,
   ai: o.ai ?? null,
   paid: !!o.paid,
   brands: (o.paid && withAt(usernames(o.brands ?? ''))) || null,
