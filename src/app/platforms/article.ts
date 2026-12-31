@@ -1,5 +1,5 @@
 import { LETTER } from '../markdown'
-import { LINK_RE } from './count'
+import { articleWords, LINK_RE } from './count'
 
 /** As text in HTML. A [ would start a shortcode on WordPress, such as [gallery]. */
 export const escape = (text: string) => Bun.escapeHTML(text).replaceAll('[', '&#91;')
@@ -168,3 +168,27 @@ export function article(text: string, style: Style): string {
     .replaceAll(NL, '\n')
     .trim()
 }
+
+/** Roughly how a website shows it, for the preview. Pictures from elsewhere are named: the app loads none. */
+const PREVIEW: Style = {
+  paragraph: (words) => `<p>${words}</p>`,
+  heading: (words, level) => `<p class="pv-h${Math.min(level, 4)}">${words}</p>`,
+  quote: (paragraphs) => `<blockquote>${paragraphs}</blockquote>`,
+  code: (words) => `<pre>${words}</pre>`,
+  list: (items, ordered, start) =>
+    ordered ? `<ol start="${start}">${items}</ol>` : `<ul>${items}</ul>`,
+  item: (words) => `<li>${words}</li>`,
+  table: (rows) => `<div class="pv-table"><table>${rows}</table></div>`,
+  rule: '<hr/>',
+  image: (img) => `<p>${img}</p>`,
+  button: (words, to) => `<p><a class="btn primary sm" href="${to}">${words}</a></p>`,
+  embed: (url) => `<p class="pv-player">▶ <a href="${escape(url)}">${escape(url)}</a></p>`,
+}
+export const preview = (text: string) =>
+  article(articleWords(text).body, PREVIEW)
+    .replace(
+      /<img src="[^"]*" alt="([^"]*)"\/>/g,
+      (_, alt: string) => `[Picture${alt && `: ${alt}`}]`,
+    )
+    .replaceAll(' href="', ' target="_blank" rel="noreferrer" href="')
+    .replaceAll('<a target', '<a class="link" target')

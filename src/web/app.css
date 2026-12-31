@@ -2463,6 +2463,64 @@ button.mday-more:hover {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
+.pv-html {
+  white-space: normal;
+}
+.pv-html > * {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.pv-html > :last-child {
+  margin-bottom: 0;
+}
+.pv-html .pv-h2 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.pv-html .pv-h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.pv-html .pv-h4 {
+  font-weight: 600;
+}
+.pv-html blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+.pv-html blockquote p,
+.pv-html li > :is(ul, ol) {
+  margin: 0;
+}
+.pv-html :is(ul, ol) {
+  padding-left: 22px;
+}
+.pv-html pre {
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: var(--line);
+  font-size: 13px;
+  white-space: pre;
+}
+.pv-html hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.pv-table {
+  overflow-x: auto;
+}
+.pv-table table {
+  border-collapse: collapse;
+}
+.pv-table :is(th, td) {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.pv-player {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+}
 .pvy-row {
   display: flex;
   gap: 10px;

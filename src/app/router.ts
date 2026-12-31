@@ -17,6 +17,7 @@ import { BOOT } from '../core/server'
 import { lastTried } from '../core/tried'
 import { andList, clean, oneLine, shown } from '../core/words'
 import { HEARS } from './hears'
+import { preview } from './platforms/article'
 import { MAX_ALT } from './platforms/count'
 import { reachable } from './platforms/meta'
 import { type Feature, FEATURES } from './platforms/types'
@@ -835,6 +836,10 @@ const appRouter = {
     scheduleAll: write
       .input(z.object({ ids: postIds }))
       .handler(({ input, context }) => many.scheduleAll(context.inst, context.actor, input.ids)),
+    /** An article as HTML, for its preview. */
+    article: read
+      .input(z.object({ text: z.string().max(70_000) }))
+      .handler(({ input }) => preview(input.text)),
     linkCard: draft
       .input(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }))
       .handler(({ input, context }) => posts.linkCard(context.inst, input.url)),

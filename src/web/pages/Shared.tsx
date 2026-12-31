@@ -453,7 +453,7 @@ export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
   return (
     // The words as they go out, also where the page around them is translated.
     <div className="shared-all" translate="no">
-      {p.channels.map(({ words, quoted, comment, ...rest }) => {
+      {p.channels.map(({ words, article, quoted, comment, ...rest }) => {
         const c = { ...rest, picture: s.pictures[rest.id] ?? null }
         const { thread, files } = onChannel(c.id, { ...post, thread: c.thread }, post.media)
         return (
@@ -466,6 +466,7 @@ export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
               tz={s.tz}
               cards={false}
               parts={textFor(c.threads, words, thread)}
+              article={article}
               firstComment={comment}
               media={files}
               story={post.story}
