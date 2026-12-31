@@ -1,5 +1,6 @@
 // Nostr: posts are signed with the person's own key, and kept by several relays.
 import { beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
 import { npubEncode, nsecEncode } from 'nostr-tools/nip19'
 import { getPublicKey } from 'nostr-tools/pure'
@@ -208,8 +209,8 @@ describe('Nostr', () => {
       action: 'now',
     })
     const sent = () => notes().filter((e) => e.content.startsWith('Once more nostr:nevent1'))
-    // It tries again later.
-    await until(async () => (await c.ok('posts.get', { id })).status === 'scheduled')
+    const log = Bun.file(join(s.dataDir, 'logs', 'wingpost.log'))
+    await until(async () => (await log.text()).includes('nos.lol did not answer'))
     expect(sent()).toHaveLength(1)
     nostr().silent = false
     // Nonsense from a relay changes nothing.

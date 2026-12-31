@@ -121,7 +121,8 @@ function talk<T>(
     let told = false
     const silent = (why: string) => {
       const e = new Error(`${host(relay)} ${why}`)
-      end(() => no(told ? unclear(e) : e))
+      if (told) unclear(e)
+      end(() => no(e))
     }
     const late = setTimeout(() => silent('did not answer'), 10_000)
     ws.addEventListener('open', () => {
