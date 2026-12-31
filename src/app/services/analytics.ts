@@ -24,7 +24,7 @@ import { PartlyRead, platform } from '../platforms'
 import { firstLink } from '../platforms/count'
 import type { Metrics, Platform, PlatformCtx } from '../platforms/types'
 import { channels as channelRows, metrics, posts, postTargets } from '../schema'
-import { addDays, fromZoned, zoned } from '../time'
+import { addDays, fromZoned, wrongDates, zoned } from '../time'
 import { orFile } from './audit'
 import { readFailed, resting } from './background'
 import * as channels from './channels'
@@ -351,7 +351,7 @@ function kindOf(r: {
 }
 const n = (c: SQLiteColumn) => sql<number>`COALESCE(${c}, 0)`
 
-/** The period a report covers: the last days, or a month that is over (a client's report). */
+/** The period a report covers: the last days, a month that is over (a client's report), or any days (a launch). */
 export const PERIOD = {
   days: z
     .number()
@@ -363,6 +363,11 @@ export const PERIOD = {
     .regex(/^20\d\d-(0[1-9]|1[0-2])$/, 'Give the month like 2026-11.')
     .optional()
     .describe('A month that is over, like 2026-11, in place of days'),
+  from: z
+    .string()
+    .optional()
+    .describe('With to, in place of days: the first and the last day, like 2026-11-30'),
+  to: z.string().optional(),
 }
 const monthBefore = (first: string) => `${addDays(first, -1).slice(0, 7)}-01`
 const monthAfter = (first: string) => `${addDays(first, 31).slice(0, 7)}-01`
@@ -376,6 +381,8 @@ export async function report(
   opts: {
     days?: number
     month?: string
+    from?: string
+    to?: string
     channels?: string[]
     all?: boolean
     free?: boolean
@@ -386,11 +393,15 @@ export async function report(
   const now = inst.now()
   // Whole days in your time zone, today the last: the totals count what the chart shows.
   const today = zoned(now, zone).date
-  const { days: length = 30, month } = opts
+  const { month } = opts
   if (month && month >= today.slice(0, 7))
     throw new UserError('Pick a month that is over. For this one, use the last 30 days.')
-  const first = month ? `${month}-01` : addDays(today, 1 - length)
-  const end = month ? monthAfter(first) : addDays(today, 1)
+  const dates = opts.from !== undefined || opts.to !== undefined
+  const wrong = dates && wrongDates(opts.from ?? '', opts.to ?? '', today)
+  if (wrong) throw new UserError(wrong)
+  const first = month ? `${month}-01` : dates ? opts.from! : addDays(today, 1 - (opts.days ?? 30))
+  const end = month ? monthAfter(first) : addDays(dates ? opts.to! : today, 1)
+  const length = Math.round((Date.parse(end) - Date.parse(first)) / 86400_000)
   const from = fromZoned(first, '00:00', zone)
   const to = fromZoned(end, '00:00', zone)
   // The period before too, which the report compares with (its posts are old: fetched seldom).

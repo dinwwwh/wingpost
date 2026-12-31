@@ -5,6 +5,7 @@ import { andList } from '../../core/words'
 import { Chips, PickOne, tooMany, useApp, useRoute } from '../ctx'
 import {
   accountName,
+  addDays,
   addMonths,
   api,
   byReason,
@@ -19,6 +20,7 @@ import {
   type State,
   today,
   whenInText,
+  wrongDates,
   zoned,
 } from '../lib'
 import { saveSheet } from '../sheet'
@@ -85,6 +87,39 @@ function weeksOf(days: Day[]) {
   return weeks
 }
 
+type Dates = { from: string; to: string }
+/** The first and the last day to show. What is typed counts once both make sense. */
+function PickDates({ value, onChange }: { value: Dates; onChange: (d: Dates) => void }) {
+  const { tz } = useApp()
+  const [typed, setTyped] = React.useState(value)
+  const now = today(tz)
+  const wrong = typed.from && typed.to && wrongDates(typed.from, typed.to, now)
+  const day = (key: keyof Dates, name: string) => (
+    <input
+      className="input"
+      type="date"
+      aria-label={name}
+      max={now}
+      value={typed[key]}
+      onChange={(e) => {
+        const next = { ...typed, [key]: e.target.value }
+        setTyped(next)
+        if (!wrongDates(next.from, next.to, now)) onChange(next)
+      }}
+    />
+  )
+  return (
+    <div className="row an-dates">
+      {day('from', 'First day')} to {day('to', 'Last day')}
+      {wrong && (
+        <span className="muted small" role="status">
+          {wrong}
+        </span>
+      )}
+    </div>
+  )
+}
+
 /** Adds what was posted by hand, or before Wingpost, on the channels shown. */
 function BringIn({ from }: { from: State['channels'] }) {
   const [busy, one] = useOneAtATime()
@@ -136,12 +171,17 @@ export function Analytics() {
   const { state, tz, compose, canWrite } = useApp()
   const { go } = useRoute()
   // The weekly summary opens the week it tells of.
-  const [days, setDays] = useKept<7 | 30 | 'month' | 90 | 365>(
+  const [days, setDays] = useKept<7 | 30 | 'month' | 90 | 365 | 'dates'>(
     'days',
     new URLSearchParams(location.search).get('days') === '7' ? 7 : 30,
   )
   // With 'month': how many months back.
   const [back, setBack] = useKept('back', 1)
+  // With 'dates': the first and the last day, the last two weeks to begin with.
+  const [dates, setDates] = useKept<Dates>('dates', {
+    from: addDays(today(tz), -13),
+    to: today(tz),
+  })
   // The day under a finger on the chart: a bar is too thin to tap, so it follows the finger.
   const [touched, setTouched] = React.useState<string>()
   const [pick, setCh] = useKept<string | undefined>('channel', undefined)
@@ -155,7 +195,8 @@ export function Analytics() {
   const only = ch ? [ch.id] : group?.channels
   const there = ch ? ' on this channel' : group ? ' on these channels' : ''
   const month = addMonths(today(tz), -back)
-  const period = days === 'month' ? { month: month.slice(0, 7) } : { days }
+  const period =
+    days === 'month' ? { month: month.slice(0, 7) } : days === 'dates' ? dates : { days }
   // The last report stays on screen while another range or channel loads, so the page never blanks.
   const q = useQuery({
     ...orpc.analytics.report.queryOptions({ input: { ...period, channels: only } }),
@@ -246,8 +287,9 @@ export function Analytics() {
     const i = Math.floor(((e.clientX - left) / width) * bars.length)
     setTouched(bars[Math.max(0, Math.min(i, bars.length - 1))].date)
   }
-  const every = days === 7 ? 1 : days === 90 ? 15 : year ? 9 : 5
-  const before = year ? 'year' : days === 'month' ? 'month' : `${days} days`
+  const few = bars.length <= 7
+  const every = few ? 1 : Math.ceil(bars.length / 6)
+  const before = days === 365 ? 'year' : days === 'month' ? 'month' : plural(r.days.length, 'day')
   const shown = ({ date }: Day) => {
     const d = parts(date)
     return `${d.mon} ${d.num}, ${d.year}`
@@ -263,13 +305,14 @@ export function Analytics() {
       <div className="an-tool">
         <Seg
           value={days}
-          options={([7, 30, 'month', 90, 365] as const).map((d) => [
+          options={([7, 30, 'month', 90, 365, 'dates'] as const).map((d) => [
             d,
-            d === 'month' ? 'Month' : d === 365 ? '1 year' : `${d} days`,
+            d === 'month' ? 'Month' : d === 'dates' ? 'Dates' : d === 365 ? '1 year' : `${d} days`,
           ])}
           onChange={setDays}
           label="Time range"
         />
+        {days === 'dates' && <PickDates value={dates} onChange={setDates} />}
         {days === 'month' && (
           <div className="row">
             <button
@@ -430,7 +473,7 @@ export function Analytics() {
               </div>
               <div></div>
               {/* A week's dates on the smallest phones: every other one, so none run together. */}
-              <div className={days === 7 ? 'xax xax-7' : 'xax'}>
+              <div className={few && bars.length > 4 ? 'xax xax-7' : 'xax'}>
                 {bars.map((d, i) => {
                   const pd = parts(d.date)
                   // Counted back from the newest day, so the last day always has its date.

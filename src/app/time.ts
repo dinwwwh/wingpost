@@ -154,6 +154,14 @@ export function zoneName(tz: string): string | null {
 export const REPEATS = ['day', 'week', '2 weeks', 'month', 'queue'] as const
 export type Repeat = (typeof REPEATS)[number]
 export const repeatText = (r: Repeat) => (r === 'queue' ? 'Back into the queue' : `Every ${r}`)
+/** Why Analytics cannot show these days, or null. */
+export function wrongDates(from: string, to: string, today: string): string | null {
+  if (!isDate(from) || !isDate(to)) return 'Give both days, like 2026-11-30.'
+  if (from > to) return 'The first day comes after the last.'
+  if (to > today) return 'The last day is still to come.'
+  return addDays(from, 366) <= to ? 'Pick a year at most.' : null
+}
+
 const DAYS = { 'day': 1, 'week': 7, '2 weeks': 14 }
 
 /**

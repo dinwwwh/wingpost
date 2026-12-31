@@ -193,6 +193,9 @@ async function xrpc(
     for (const [k, v] of Object.entries(opts.query ?? {}))
       for (const x of [v].flat()) url.searchParams.append(k, x)
     const headers: Record<string, string> = { authorization: `Bearer ${s.accessJwt}` }
+    // The account's server passes these on to Bluesky's. Not every one does it by itself.
+    if (method.startsWith('app.bsky.'))
+      headers['atproto-proxy'] = 'did:web:api.bsky.app#bsky_appview'
     let body: BodyInit | undefined
     if (opts.raw) {
       body = opts.raw
