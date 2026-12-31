@@ -697,7 +697,7 @@ function checkRead(inst: Instance, a: z.infer<typeof conversation>) {
 const ALL: Tool[] = [
   {
     id: 'list_channels',
-    desc: 'See which channels are connected. Each is one account, with what it can do; a platform can have several. mentions: people the person has named; write the short @name in a post, and each channel gets the one they have there. how_to_write: what the person wants every post and reply to keep to',
+    desc: 'See which channels are connected. Each is one account, with what it can do; a platform can have several. mentions: people the person has named; write the short @name in a post, and each channel gets the one they have there. how_to_write: what the person wants every post and reply to keep to; how_to_write_by_group: what those on the channels of one group keep to as well',
     scope: 'read',
     input: z.strictObject({}),
     run: (inst) => {
@@ -741,7 +741,17 @@ const ALL: Tool[] = [
         }),
       }))
       const notes = notesFor(inst)
-      return notes ? { how_to_write: notes, items } : items
+      const byGroup = groups
+        .list(inst)
+        .flatMap((g) =>
+          g.notes ? [{ group: g.name, channels: g.channels, how_to_write: g.notes }] : [],
+        )
+      if (!notes && !byGroup.length) return items
+      return {
+        ...(notes && { how_to_write: notes }),
+        ...(byGroup.length && { how_to_write_by_group: byGroup }),
+        items,
+      }
     },
   },
   {
@@ -781,8 +791,9 @@ const ALL: Tool[] = [
     // Only the channels a post can go to now, as the app's group button picks: one turned off or
     // not set up would get the post refused.
     run: (inst) =>
-      groups.list(inst).map((g) => ({
+      groups.list(inst).map(({ notes, ...g }) => ({
         ...g,
+        ...(notes && { how_to_write: notes }),
         channels: g.channels.filter(
           (id) => !['off', 'need'].includes(channels.statusOf(inst, channels.row(inst, id))),
         ),

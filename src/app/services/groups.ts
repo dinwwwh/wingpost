@@ -8,6 +8,7 @@ import type { Instance } from '../../core/instance'
 import { andList, byName, clean } from '../../core/words'
 import { channelGroups, channels as channelTable, groupChannels } from '../schema'
 import * as channels from './channels'
+import * as rules from './post-rules'
 
 export type Group = {
   id: string
@@ -15,6 +16,8 @@ export type Group = {
   channels: string[]
   shared?: boolean
   likedGoOut?: boolean
+  /** How to write for it, for AI assistants. */
+  notes?: string
 }
 
 /** Every group by name, each with its channels in the order Settings › Channels lists them. */
@@ -31,6 +34,7 @@ export function list(inst: Instance): Group[] {
       channels: (members.get(g.id) ?? [])
         .map((m) => m.channelId)
         .toSorted((a, b) => order.get(a)! - order.get(b)!),
+      ...(g.notes && { notes: g.notes }),
       ...(g.sharedAt && { shared: true, likedGoOut: g.likedGoOut }),
     }))
     .toSorted((a, b) => byName(a.name, b.name))
@@ -49,6 +53,7 @@ export const saveInput = z.object({
   name: z.string().transform(clean).pipe(z.string().max(40)).optional(),
   // As many as a post may go to.
   channels: z.array(z.string()).max(100, 'A group holds at most 100 channels.').optional(),
+  notes: rules.words.trim().max(2000).optional(),
 })
 
 const names = (inst: Instance, ids: string[]) => andList(channels.namesOf(inst, ids))
@@ -78,11 +83,12 @@ export function save(inst: Instance, actor: Actor, input: z.infer<typeof saveInp
   if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
 
   const id = old?.id ?? newId()
+  const notes = input.notes ?? old?.notes ?? ''
   inst.db.transaction((tx) => {
     if (old) {
-      tx.update(channelGroups).set({ name }).where(eq(channelGroups.id, id)).run()
+      tx.update(channelGroups).set({ name, notes }).where(eq(channelGroups.id, id)).run()
       tx.delete(groupChannels).where(eq(groupChannels.groupId, id)).run()
-    } else tx.insert(channelGroups).values({ id, name, createdAt: inst.now() }).run()
+    } else tx.insert(channelGroups).values({ id, name, notes, createdAt: inst.now() }).run()
     tx.insert(groupChannels)
       .values(ids.map((channelId) => ({ groupId: id, channelId })))
       .run()
@@ -95,6 +101,7 @@ export function save(inst: Instance, actor: Actor, input: z.infer<typeof saveInp
       old.name !== name && `Renamed the group ${old.name} to ${name}`,
       old.channels.join() !== g.channels.join() &&
         `Set the group ${name} to ${names(inst, g.channels)}`,
+      (old.notes ?? '') !== notes && `Changed how to write for the group ${name}`,
     ].filter(Boolean)
     if (said.length) inst.audit.add(actor, 'group.change', said.join('. '), id)
   }

@@ -385,7 +385,10 @@ export function Mcp() {
       <section className="card">
         <div className="card-h">
           <h3>How to write for you</h3>
-          <p>Every assistant you connect reads this before it writes a post or a reply.</p>
+          <p>
+            Every assistant you connect reads this before it writes a post or a reply. A channel
+            group can have its own, in Settings › Channels.
+          </p>
         </div>
         <div className="card-b">
           <form
@@ -405,7 +408,7 @@ export function Mcp() {
               value={words}
               onChange={(e) => setNotes(e.target.value)}
               readOnly={!canFull}
-              placeholder="For example: short and friendly, no hashtags. Never promise a delivery date. For Bakery, always end with the shop’s address."
+              placeholder="For example: short and friendly, no hashtags. Never promise a delivery date."
             />
             {canFull && (
               <button className="btn sm" type="submit" disabled={words.trim() === s.notes}>

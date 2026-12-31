@@ -1,0 +1,1 @@
+ALTER TABLE `channel_groups` ADD `notes` text DEFAULT '' NOT NULL;

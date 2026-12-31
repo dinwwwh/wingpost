@@ -133,6 +133,58 @@ describe('channel groups', () => {
     expect(await on('facebook')).toBe(1)
   })
 
+  test('an assistant writes for each group the way you say there', async () => {
+    await c.ok('settings.finishSetup')
+    const [{ id: channel }] = (await c.ok('state')).channels
+    const { id } = await c.ok('groups.save', { name: 'Bakery', channels: [channel] })
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Desk')
+    await page.goto(new URL('settings/channels', s.base).href)
+    const row = page.locator('.drow', { hasText: 'Bakery' })
+    await row.getByRole('button', { name: 'Edit' }).click()
+    const form = page.locator('.grp-edit')
+    const how = form.getByLabel('How AI assistants write for it')
+    await how.fill('Warm and playful.\nEnd with the address. ')
+    await shot(page, 'how-to-write-for-a-group')
+    await form.getByRole('button', { name: 'Done' }).click()
+    await see(page.locator('.toast'), 'Saved Bakery')
+
+    const { token } = await c.ok('tokens.create', { name: 'Writer', scope: 'read' })
+    const ask = mcpClient(s.base, token)
+    const tool = async (name: string) =>
+      (await ask('tools/call', { name, arguments: {} })).body.result.structuredContent
+    const start = async () =>
+      (await ask('initialize', { protocolVersion: '2025-06-18' })).body.result.instructions
+    const said = 'Warm and playful.\nEnd with the address.'
+    expect((await tool('list_channels')).how_to_write_by_group).toEqual([
+      { group: 'Bakery', channels: [channel], how_to_write: said },
+    ])
+    expect((await tool('list_groups')).items).toContainEqual({
+      id,
+      name: 'Bakery',
+      channels: [channel],
+      how_to_write: said,
+    })
+    const notes = async () => (await c.ok('state')).groups.find((g: any) => g.id === id).notes
+    expect(await start()).toContain('how_to_write_by_group')
+
+    // A new name leaves it as it is, and it can be taken away again.
+    await c.ok('groups.save', { id, name: 'Bakery Ann' })
+    expect(await notes()).toBe(said)
+    await row.getByRole('button', { name: 'Edit' }).click()
+    expect(await how.inputValue()).toBe(said)
+    await how.fill('')
+    await form.getByRole('button', { name: 'Done' }).click()
+    await until(async () => !(await notes()))
+    expect(await tool('list_channels')).not.toHaveProperty('how_to_write_by_group')
+    expect(await start()).not.toContain('how_to_write_by_group')
+    expect((await c.ok('audit.list', { q: 'how to write' }))[0].summary).toBe(
+      'Changed how to write for the group Bakery Ann',
+    )
+    await c.ok('groups.remove', { id })
+    await page.close()
+  })
+
   test("a group name that looks blank, or looks like another group's, is refused", async () => {
     expect(await c.err('groups.save', { name: '\u200b ', channels: ['x'] })).toBe(
       '400 Give the group a name.',
