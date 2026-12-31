@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, Telegram and Discord**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, Telegram, Discord and Zalo**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free), and TikTok, Pinterest, Google Business Profile and LinkedIn company pages connect only there: connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
@@ -82,17 +82,20 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 
 **TikTok, Pinterest and Google Business Profile** work through Zernio (more below).
 
+**Zalo** groups get your text, photos and videos through a free bot of your own. Zalo lets no bot change or delete a message.
+
 **Anywhere else** (or on these three without Zernio), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself, now or tomorrow. Tell your AI assistant that you did, and it ticks the post off. Or let a flow of your own in n8n, Zapier or Make post it: add a Webhook channel, and at the time of a post your flow gets the text and links to the files.
 
 A "link in bio" page comes with it, for Instagram and TikTok, where links in the text cannot be pressed: your links, and your posts there, each leading to its own. Turn it on in Settings › General. Analytics says how often it was opened, and which links people pressed.
 
 <details>
-<summary><b>Good to know</b>: YouTube, TikTok, Pinterest, Google, LinkedIn through Zernio</summary>
+<summary><b>Good to know</b>: YouTube, TikTok, Pinterest, Google, Zalo, LinkedIn through Zernio</summary>
 
 - YouTube: the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted, or private until you finish it in YouTube Studio. It gets the category of your newest video.
 - TikTok takes a video, or up to 35 photos with a text of up to 4,000 characters, whose first line is their title. Pick a song from its charts, or photos get one of TikTok's choice. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. For any other sound, pick “Finish it in the TikTok app”: at its time the post waits in your TikTok inbox, and your phone tells you. It lets no app delete or change a post.
 - Pinterest takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
 - Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers for a single post, only for the business. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
+- Zalo: a free bot can be in three groups and send 3,000 messages a month. Each photo or video is a message, and a text has up to 2,000 characters. Write a message in the group that names the bot, and Wingpost finds the group.
 - Through Zernio, LinkedIn also has the inbox and all its numbers. Not possible there: polls and later reposts on Threads and LinkedIn, and deleting Instagram posts.
 
 </details>

@@ -176,7 +176,8 @@ describe('a post that repeats', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'write', 'Notebook')
     const dialog = page.getByRole('dialog')
-    for (const time of [undefined, '07:20']) {
+    // Not this very minute, which the composer shows already: that would change nothing.
+    for (const time of [undefined, clock(new Date(Date.now() + 5 * 3600_000))]) {
       const id = await refused(was, 'Daily tpi')
       up.fail['com.atproto.repo.createRecord'] = {
         status: 400,

@@ -291,7 +291,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     // One text only (Telegram): the adapter itself splits it. With its files out, the words may still
     // be to come, and can change; the second part says that they are out.
     const whole = !p.threads && !p.firstComment
-    const oneText = whole && n === 1
+    const oneText = whole && n === 1 && !p.fileByFile
     const on = channels.nameOf(inst, ch.id)
     const refuse = (why: string) =>
       new UserError(
@@ -357,13 +357,13 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     const files = out(now.files)
     const were = out(was.files)
     // Each photo of a story went out on its own: those still to come may change.
-    if (post.story) {
-      if (files.slice(0, n).join() === were.slice(0, n).join()) continue
+    const apart = post.story || p.fileByFile
+    if (apart && files.slice(0, n).join() !== were.slice(0, n).join())
       throw refuse(
         `${n === 1 ? 'The first photo or video is' : `The first ${n} photos and videos are`} already live on ${on}: leave ${n === 1 ? 'it' : 'them'} in place.`,
       )
-    }
-    if (files.join() !== were.join() && !(oneText && !files.length))
+    if (post.story) continue
+    if (!apart && files.join() !== were.join() && !(oneText && !files.length))
       throw refuse(
         `The photos and videos of this post are already live on ${on}: leave them as they are.`,
       )

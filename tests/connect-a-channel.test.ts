@@ -3088,6 +3088,7 @@ describe('the keys you save', () => {
         'Webhook: Where it posts',
         'X: Client ID',
         'YouTube: Client ID',
+        'Zalo: Name of the group (optional)',
       ])
     } finally {
       await fresh.stop()

@@ -693,6 +693,8 @@ export interface Platform {
   linkCost?: string
   /** @mentions one post may hold (Instagram: 20). */
   maxMentions?: number
+  /** Each file is a message of its own, and the text goes with the first (Zalo). */
+  fileByFile?: boolean
   /** Nothing is sent: at its time the person is told, and posts it there. */
   byHand?: boolean
   /** The person names each of these: it goes by that name alone. */
