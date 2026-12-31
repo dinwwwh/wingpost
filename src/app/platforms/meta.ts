@@ -605,6 +605,17 @@ export const insights = (r: any) => (name: string) => {
 }
 
 /**
+ * How long people watch a video, from its insights. Left out where Meta does not tell: it would cost
+ * the post its other numbers.
+ */
+export async function watching(ctx: PlatformCtx, answer: Promise<any>, time: string, skips = '') {
+  const n = insights(await answer.catch((e) => ctx.log('watch time', e)))
+  // Nobody watched it yet, or an old video that has none.
+  if (!n(time)) return {}
+  return { watchedSeconds: n(time) / 1000, ...(skips && { skippedPercent: n(skips) }) }
+}
+
+/**
  * The numbers of each post, a few at a time: one by one, a few hundred posts take minutes. A post
  * deleted on Meta only skips that post. Anything else (a retired metric, a permission taken away, a
  * lost login, a rate limit) stops the read and is shown: never zeros that look fresh.

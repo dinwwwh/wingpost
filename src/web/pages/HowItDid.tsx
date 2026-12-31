@@ -4,6 +4,11 @@ import { Chips, useApp } from '../ctx'
 import { fmtN, orpc, plural, type Post } from '../lib'
 
 const count = (n: number, word: string) => (n === 1 ? plural(n, word) : `${fmtN(n)} ${word}s`)
+/** "6.2 s", or "1:05 min" for a long one. */
+const seconds = (s: number) =>
+  s < 60
+    ? `${Math.round(s * 10) / 10} s`
+    : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')} min`
 
 /** The numbers of a post that is out, on each channel that has them. */
 export function HowItDid({ post }: { post: Post }) {
@@ -48,12 +53,15 @@ export function HowItDid({ post }: { post: Post }) {
             r.replies && (r.replies === 1 ? '1 reply' : `${fmtN(r.replies)} replies`),
             r.saves && count(r.saves, 'save'),
             r.clicks && count(r.clicks, 'click'),
+            // A video.
+            r.watchedSeconds && `watched for ${seconds(r.watchedSeconds)} on average`,
+            r.skippedPercent != null && `${Math.round(r.skippedPercent)}% skipped it within 3 s`,
           ]
           return (
             <li key={c.id}>
               <Chips ids={[c.id]} />
               <span>
-                {c.name}: {said.flatMap((x) => (x ? x.replace(' ', '\u00a0') : [])).join(' · ')}
+                {c.name}: {said.flatMap((x) => (x ? x.replaceAll(' ', '\u00a0') : [])).join(' · ')}
               </span>
             </li>
           )

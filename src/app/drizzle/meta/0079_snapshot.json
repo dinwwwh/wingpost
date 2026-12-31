@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1749461c-036b-441b-9735-4cf3050f3097",
-  "prevId": "d858025f-4b8b-4ea9-892e-47b1b9cfcf46",
+  "id": "db966d2d-e7a1-45d2-994c-8a212d513bcc",
+  "prevId": "1749461c-036b-441b-9735-4cf3050f3097",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -740,6 +740,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "watched_seconds": {
+          "name": "watched_seconds",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "skipped_percent": {
+          "name": "skipped_percent",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "fetched_at": {
           "name": "fetched_at",

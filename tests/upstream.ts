@@ -225,6 +225,9 @@ export function startUpstream() {
     mastoApp: undefined as any, // the app last made there
     followers: 1200, // of every account
     saves: 0, // of every post, where the platform counts them
+    /** What Meta tells of how long a video is watched, by the name of the number. */
+    igWatched: {} as Record<string, number>,
+    fbWatched: 0,
     people: ['Ana', 'Anatole'], // found by any words
     mastoScopes: undefined as string[] | undefined, // what a sign-in gets; all it asks for if unset
     mastoKind: undefined as 'sharkey' | 'akkoma' | undefined, // a relative with ways of its own
@@ -445,6 +448,12 @@ export function startUpstream() {
       body,
     }
     seen.push(entry)
+
+    // Instagram tells how long a reel was watched, and says no for anything else.
+    const notWatched = ({ searchParams }: URL) =>
+      searchParams.get('metric')?.includes('ig_reels') && !Object.keys(state.igWatched).length
+        ? { error: { code: 100, message: '(#100) The value must be a valid insights metric' } }
+        : null
 
     const key = `${host}${u.pathname}`
     // One used up no longer counts, so it never hides one set later for the same address.
@@ -1326,6 +1335,7 @@ export function startUpstream() {
             })),
           })
         const igFb = p.match(/\/(igm\d+|c\d+)\/(comments|replies|insights)$/)
+        if (igFb?.[2] === 'insights' && notWatched(u)) return json(notWatched(u), 400)
         if (igFb?.[2] === 'insights')
           return json({
             data: Object.entries({
@@ -1334,6 +1344,7 @@ export function startUpstream() {
               comments: 4,
               shares: 1,
               saved: state.saves,
+              ...state.igWatched,
             })
               .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
               .map(([name, value]) => ({ name, values: [{ value }] })),
@@ -1505,6 +1516,10 @@ export function startUpstream() {
         const shows = Object.entries(state.fbVideos).find(([, x]) => p.endsWith(`/${x.post}`))?.[0]
         if (shows && u.searchParams.get('fields') === 'attachments{media_type,target}')
           return json({ attachments: { data: [{ media_type: 'video', target: { id: shows } }] } })
+        if (/\/555_\d+\/insights$/.test(p))
+          return json({
+            data: [{ name: 'post_video_avg_time_watched', values: [{ value: state.fbWatched }] }],
+          })
         if (/\/555_\d+$/.test(p)) {
           // Meta retired post_impressions (Nov 2025): asking for it fails the whole request.
           if (/\bpost_impressions\b/.test(u.searchParams.get('fields') ?? ''))
@@ -2056,6 +2071,7 @@ export function startUpstream() {
         if (u.searchParams.get('fields') === 'followers_count')
           return json({ id: p.split('/').pop(), followers_count: state.followers })
         const ins = p.match(/^\/v26\.0\/(\w+)\/insights$/)
+        if (ins && notWatched(u)) return json(notWatched(u), 400)
         if (ins)
           return json({
             data: Object.entries({
@@ -2065,6 +2081,7 @@ export function startUpstream() {
               replies: 3,
               shares: 2,
               saved: state.saves,
+              ...state.igWatched,
             })
               .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
               .map(([name, value]) => ({ name, values: [{ value }] })),

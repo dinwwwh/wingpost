@@ -333,6 +333,9 @@ export const metrics = sqliteTable(
     replies: integer().notNull().default(0),
     saves: integer().notNull().default(0),
     clicks: integer().notNull().default(0),
+    /** A video: how long people watched on average, and how many of 100 skipped it in 3 seconds. */
+    watchedSeconds: real(),
+    skippedPercent: real(),
     fetchedAt: integer({ mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.postId, t.channelId] })],

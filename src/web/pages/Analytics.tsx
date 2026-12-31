@@ -173,20 +173,22 @@ export function Analytics() {
         const c = state.channels.find((x) => x.id === t.channelId)
         const at = zoned(t.at, tz)
         return {
-          Date: `${at.date} ${at.time}`,
-          Channel: c?.name,
-          Account: c && accountName(c),
-          Post: t.text,
-          Link: t.url,
-          Labels: t.labels.join(', '),
+          'Date': `${at.date} ${at.time}`,
+          'Channel': c?.name,
+          'Account': c && accountName(c),
+          'Post': t.text,
+          'Link': t.url,
+          'Labels': t.labels.join(', '),
           // Empty, not 0, for a platform that does not count them.
-          Impressions: c && noImpressions.includes(c.name) ? null : t.impressions,
-          Engagements: t.engagements,
-          Likes: t.likes,
-          Reposts: t.reposts,
-          Replies: t.replies,
-          Saves: t.saves,
-          Clicks: t.clicks,
+          'Impressions': c && noImpressions.includes(c.name) ? null : t.impressions,
+          'Engagements': t.engagements,
+          'Likes': t.likes,
+          'Reposts': t.reposts,
+          'Replies': t.replies,
+          'Saves': t.saves,
+          'Clicks': t.clicks,
+          'Watched (seconds)': t.watchedSeconds,
+          'Skipped (%)': t.skippedPercent,
         }
       })
       saveSheet(`posts-${today(tz)}.csv`, rows)
