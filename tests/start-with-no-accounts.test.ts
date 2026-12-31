@@ -15,6 +15,7 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   const picker = page.getByLabel('Show posts for')
   const groups = page.getByRole('heading', { name: 'Groups' })
   const check = page.getByRole('button', { name: 'Check for replies' })
+  const hiding = page.getByRole('heading', { name: 'Hide comments for me' })
 
   // What to do first, in one press.
   const first = page.getByText('No account is on yet, so posts have nowhere to go.')
@@ -35,6 +36,7 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   await page.goto(s.base + 'settings/channels')
   await see(main, 'Add your first account')
   expect(await groups.count()).toBe(0)
+  expect(await hiding.count()).toBe(0)
 
   // Added, then left before it was connected: one press goes on with it.
   const { id } = await c.ok('channels.add', { platform: 'x' })
@@ -72,6 +74,8 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   await connectTelegram(c)
   await page.goto(s.base + 'settings/channels')
   await see(groups)
+  // Neither Mastodon nor Telegram lets an app hide a comment.
+  expect(await hiding.count()).toBe(0)
   await page.goto(s.base + 'queue')
   await see(picker)
 
