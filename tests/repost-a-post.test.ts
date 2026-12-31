@@ -45,6 +45,19 @@ const waiting = (id: string) => {
   db.close()
   return rows.map((r) => Math.round((r.run_at - Date.now()) / 3600_000))
 }
+/** Whether every repost of a post was made, or left out. */
+const over = async (id: string) => {
+  const db = serverDb(s)
+  try {
+    return !db
+      .query(
+        "SELECT 1 FROM jobs WHERE kind = 'post.repost' AND status IN ('pending', 'running') AND json_extract(payload, '$.postId') = ?",
+      )
+      .get(id)
+  } finally {
+    db.close()
+  }
+}
 /** The hours have passed. */
 const later = (id: string) => {
   const db = serverDb(s)
@@ -67,12 +80,11 @@ describe('reposting a post later', () => {
       up.seen.filter((r) => r.path.startsWith('/rest/posts') && r.method === method)
     const p = await send({ channels: ['linkedin'], text: 'Read me again', repost: 24 })
     const { remoteId } = p.targets[0]
-    // Busy for once: it goes out a little later.
-    up.fail['/rest/posts'] = { status: 503, body: {}, times: 1 }
-    later(p.id)
-    await until(async () => asked('POST').length === 2 && waiting(p.id).length === 1)
+    // Busy for once: it goes out a little later, by itself.
+    up.fail['/rest/posts'] = { status: 503, body: {}, times: 1, method: 'POST' }
     later(p.id)
     await until(async () => (await log('Reposted “Read me again” on LinkedIn')).length === 1)
+    expect(asked('POST')).toHaveLength(3)
     expect(asked('POST').at(-1)!.body).toMatchObject({
       commentary: ' ',
       visibility: 'PUBLIC',
@@ -85,7 +97,7 @@ describe('reposting a post later', () => {
     // No answer: never asked for again, as it may be out twice then.
     const unsure = await send({ channels: ['linkedin'], text: 'Maybe twice', repost: 24 })
     const before = asked('POST').length
-    up.fail['/rest/posts'] = { status: 502, body: {}, times: 1, done: true }
+    up.fail['/rest/posts'] = { status: 502, body: {}, times: 1, done: true, method: 'POST' }
     later(unsure.id)
     await until(async () => (await log('Could not repost “Maybe twice”')).length === 1)
     expect(await log('“Maybe twice”. LinkedIn did not answer, so it may be reposted')).toHaveLength(
@@ -129,14 +141,14 @@ describe('reposting a post later', () => {
     up.fail['/retweets'] = { status: 404, body: {}, times: 1 }
     later(p.id)
     await until(async () => (await log('Could not repost “Not twice”. Mastodon')).length === 1)
-    await until(async () => waiting(p.id).length === 0)
+    await until(() => over(p.id))
     // Deleted on X itself: nothing to say.
     expect(await log('repost “Not twice”')).toEqual([expect.stringContaining('Validation failed')])
     const gone = await send({ channels: ['threads'], text: 'Soon gone', repost: 168 })
     expect(waiting(gone.id)).toEqual([168])
     await c.ok('posts.remove', { id: gone.id })
     later(gone.id)
-    await until(async () => waiting(gone.id).length === 0)
+    await until(() => over(gone.id))
     expect(await log('repost “Soon gone”')).toEqual([])
     expect(up.state.reposts.size).toBe(0)
   })
@@ -272,7 +284,7 @@ describe('reposting a post later', () => {
     await dialog.getByRole('button', { name: 'Do not repost' }).click()
     await see(page.locator('.toast', { hasText: 'Repost called off' }))
     later(id)
-    await until(async () => waiting(id).length === 0)
+    await until(() => over(id))
     expect(await log('Took the repost off “Twice is nice”')).toHaveLength(1)
     expect(await log('Reposted “Twice is nice”')).toEqual([])
     await page.close()
