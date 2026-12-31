@@ -411,6 +411,8 @@ export function startUpstream() {
     },
     /** dev.to, as its software (Forem) answers. */
     /** A listmonk server: its lists, and what it was told to send. */
+    /** Buttondown: its emails, the newest first. */
+    bd: { emails: [] as any[], archive: 'enabled' },
     lm: {
       lists: [{ id: 1, name: 'Bread letter', type: 'public', optin: 'double' }] as any[],
       campaigns: [] as any[], // newest first
@@ -437,6 +439,8 @@ export function startUpstream() {
       private: [] as string[],
       /** Connections open now. */
       open: 0,
+      /** How many events a relay gives at once. */
+      most: 5000,
       /** What each note sent to a relay says, also when it is not kept. */
       told: [] as string[],
       /** Takes what it is sent, and is gone before it says so. */
@@ -2444,6 +2448,61 @@ export function startUpstream() {
           201,
         )
       }
+      if (host === 'api.buttondown.com') {
+        const { bd } = state
+        const no = (status: number, code: string, detail: string) => json({ code, detail }, status)
+        const [, , what, id, more] = p.split('/')
+        if (req.headers.get('authorization') !== 'Token bd-key')
+          return no(401, 'invalid_token', 'Invalid token.')
+        if (what === 'newsletters') {
+          const one = { id: 'news_2', api_key: null, archive_visibility: 'enabled' }
+          const its = { id: 'news_1', api_key: 'bd-key', archive_visibility: bd.archive }
+          return json({
+            results: [
+              { ...one, name: 'Cake letter', username: 'cakes' },
+              { ...its, name: 'Bread letter', username: 'breads' },
+            ],
+          })
+        }
+        if (what === 'images') {
+          const [, name] = /^<file (.*) \d+>$/.exec(body.image)!
+          return json({ id: 'img_1', image: `https://assets.buttondown.email/${name}` }, 201)
+        }
+        if (what === 'subscribers')
+          return json({
+            results: [],
+            count: u.searchParams.getAll('type').includes('regular') ? 40 : 99,
+          })
+        const one = bd.emails.find((x) => x.id === id)
+        if (id && !one) return no(404, 'not_found', 'Not found.')
+        if (more === 'analytics') return json(one.analytics)
+        if (req.method === 'PATCH') {
+          if (one.status !== 'draft') return no(400, 'status_invalid', 'It is not a draft.')
+          return json(Object.assign(one, body, { publish_date: new Date().toISOString() }))
+        }
+        if (req.method === 'DELETE') {
+          bd.emails = bd.emails.filter((x) => x !== one)
+          return new Response(null, { status: 204 })
+        }
+        if (one) return json(one)
+        if (req.method === 'GET') {
+          const from = 100 * (Number(u.searchParams.get('page') ?? 1) - 1)
+          const next = bd.emails.length > from + 100 ? 'https://api.buttondown.com/more' : null
+          return json({ results: bd.emails.slice(from, from + 100), next })
+        }
+        const n = ++seq
+        const made = {
+          ...body,
+          id: `em_${n}`,
+          creation_date: new Date().toISOString(),
+          publish_date: null,
+          archival_mode: 'enabled',
+          absolute_url: `https://buttondown.com/breads/archive/${n}/`,
+          analytics: { recipients: 40, opens: 0, clicks: 0, replies: 0, comments: 0 },
+        }
+        bd.emails.unshift(made)
+        return json(made, 201)
+      }
       if (host === 'lists.example') {
         const { lm } = state
         const no = (status: number, message: string) => json({ message }, status)
@@ -4111,7 +4170,8 @@ export function startUpstream() {
             .every(([k, v]) => e.tags.some((t) => t[0] === k[1] && (v as string[]).includes(t[1])))
         const found = events.filter(fits).toSorted((a, b) => b.created_at - a.created_at)
         if (what === 'COUNT') return say('COUNT', about, { count: found.length })
-        for (const { on: _, ...e } of found.slice(0, filter.limit)) say('EVENT', about, e)
+        const limit = Math.min(filter.limit, state.nostr.most)
+        for (const { on: _, ...e } of found.slice(0, limit)) say('EVENT', about, e)
         say('EOSE', about)
       },
     },

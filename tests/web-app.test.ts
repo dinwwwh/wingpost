@@ -128,7 +128,13 @@ describe('the web app', () => {
       'Zalo',
       'Nostr',
     ])
-    expect(await way('Articles and email')).toEqual(['WordPress', 'Ghost', 'dev.to', 'listmonk'])
+    expect(await way('Articles and email')).toEqual([
+      'WordPress',
+      'Ghost',
+      'dev.to',
+      'listmonk',
+      'Buttondown',
+    ])
     expect(await way('With a developer app of your own')).toContain('LinkedIn')
     expect(await way('Without a developer app')).toContain('LinkedIn')
     await page.locator('.add-plats').getByRole('button', { name: 'Bluesky' }).click()

@@ -986,7 +986,9 @@ function Editor({
     enabled: !!quotes && !out,
     retry: false,
   }).data
-  const emailed = selC.filter((c) => c.look === 'listmonk').map((c) => c.account?.name ?? c.name)
+  const emailed = selC
+    .filter((c) => c.look === 'listmonk' || c.look === 'buttondown')
+    .map((c) => c.account?.name ?? c.name)
   // A video or an article is told of on the other channels.
   const quoters = usable.filter((c) => !pageOn(c.look)).map((c) => c.id)
   const on = (id: string) => !!post?.channels.includes(id)

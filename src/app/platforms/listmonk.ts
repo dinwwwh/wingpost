@@ -1,7 +1,6 @@
 import { httpUrl } from '../../core/errors'
 import { withoutMarkdown } from '../markdown'
-import { article, escape } from './article'
-import { articleWords } from './count'
+import { around, emailHtml, letterOf } from './email'
 import {
   ApiError,
   AuthExpiredError,
@@ -11,7 +10,6 @@ import {
   must,
   type Platform,
   type PlatformCtx,
-  type PublishPart,
   sentNothing,
   SetupError,
 } from './types'
@@ -61,25 +59,12 @@ const still = (words: string) => words.replaceAll('{{', '{{ "{{" }}')
 const tracked = (to: string) =>
   /^https?:\/\/[\p{L}\p{N}_\-.~!#$&'()*+,/:;=?@]+$/u.test(to) ? `${to}@TrackLink` : to
 
-/** The words as HTML for an email. */
+/** The words as HTML for an email, with its links counted. */
 const content = (text: string) =>
-  article(text, {
-    paragraph: (words) => `<p>${words}</p>`,
-    heading: (words, level) => `<h${level}>${words}</h${level}>`,
-    quote: (words) => `<blockquote>${words}</blockquote>`,
-    code: (words) => `<pre style="white-space:pre-wrap"><code>${words}</code></pre>`,
-    list: (items, ordered, start) =>
-      ordered ? `<ol${start === 1 ? '' : ` start="${start}"`}>${items}</ol>` : `<ul>${items}</ul>`,
-    item: (words) => `<li>${words}</li>`,
-    table: (rows) => `<table>${rows}</table>`,
-    rule: '<hr>',
-    image: (img) => `<p>${img}</p>`,
-    button: (words, to) => `<p><a class="button" href="${to}">${words}</a></p>`,
-    embed: (url) => `<p><a href="${escape(url)}">${escape(url)}</a></p>`,
-  }).replace(/(<a [^>]*?href=")([^"]*)/g, (_, start, to) => start + tracked(to))
-
-const wordsOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
-  articleWords(text || media[0].alt || media[0].name.replace(/\.\w+$/, ''))
+  emailHtml(text, 'class="button"').replace(
+    /(<a [^>]*?href=")([^"]*)/g,
+    (_, start, to) => start + tracked(to),
+  )
 
 /** What its readers can open, where it keeps past emails. */
 const pageOf = ({ root, archive }: Token, x: any): string | undefined =>
@@ -193,8 +178,8 @@ export const listmonk: Platform = {
       const x = await campaign(ctx, progress.done[0])
       return { id: progress.done[0], url: pageOf(about, x) }
     }
-    const { title, body, tags } = wordsOf(part)
-    const photos: string[] = []
+    const { title, body, tags } = letterOf(part)
+    const photos: { url: string; alt: string }[] = []
     for (const m of part.media) {
       const what = `listmonk upload of ${m.name}`
       const form = new FormData()
@@ -202,16 +187,15 @@ export const listmonk: Platform = {
       const { url } = await api(ctx, what, 'media', { body: form }).catch((e) => {
         throw sentNothing(e)
       })
-      photos.push(`<p><img src="${escape(must(url, what))}" alt="${escape(m.alt)}"></p>`)
+      photos.push({ url: must(url, what), alt: m.alt })
     }
-    const [top, ...rest] = photos
     const made = await api(ctx, 'listmonk campaign', 'campaigns', {
       json: {
         name: title,
         subject: still(title),
         lists: [about.list],
         content_type: 'html',
-        body: still([top, content(body), ...rest].filter(Boolean).join('\n')),
+        body: still(around(photos, content(body))),
         altbody: still(withoutMarkdown(body)),
         tags,
         archive: about.archive,

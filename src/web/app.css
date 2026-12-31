@@ -831,6 +831,9 @@ select.input:disabled {
 .t-listmonk {
   --c: #0055d4;
 }
+.t-buttondown {
+  --c: #1f5fd0;
+}
 .t-nostr {
   --c: #7a3fc2;
 }
