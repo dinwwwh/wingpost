@@ -11,6 +11,7 @@ import {
   bytesFor,
   countFor,
   filesPerPart,
+  firstLink,
   letters,
   linkCount,
   onChannel,
@@ -20,7 +21,7 @@ import {
   X_CASHTAG,
 } from '../platforms/count'
 import { needsPublicUrl } from '../platforms/meta'
-import type { Platform } from '../platforms/types'
+import { BUTTON_NAMES, type Platform } from '../platforms/types'
 import { quotedIn } from '../quotes'
 import { snip } from './audit'
 import * as channels from './channels'
@@ -272,6 +273,8 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
       out.push(`${tooLong('The content warning', warned - p.maxWarning)} for ${name}.`)
     const limit = most.limit - warned
     const commentLimit = most.commentLimit - warned
+    if (p.button && input.button && input.button !== 'call' && !input.story && !firstLink(text))
+      out.push(`“${BUTTON_NAMES[input.button]}” on ${name} needs a link in the text to lead to.`)
     const status = channels.statusOf(inst, r)
     if (status === 'off') out.push(`${name} is turned off.`)
     // An expired sign-in may be renewed before the time, so only a channel never set up is refused.

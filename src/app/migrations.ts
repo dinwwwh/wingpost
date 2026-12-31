@@ -81,6 +81,7 @@ import groupNotes from './drizzle/0077_group_notes.sql' with { type: 'text' }
 import channelZone from './drizzle/0078_channel_zone.sql' with { type: 'text' }
 import watchTime from './drizzle/0079_watch_time.sql' with { type: 'text' }
 import board from './drizzle/0080_board.sql' with { type: 'text' }
+import button from './drizzle/0081_button.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -164,4 +165,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0078_channel_zone', up: channelZone },
   { id: 'app:0079_watch_time', up: watchTime },
   { id: 'app:0080_board', up: board },
+  { id: 'app:0081_button', up: button },
 ]

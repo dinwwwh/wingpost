@@ -813,10 +813,13 @@ select.input:disabled {
 .t-youtube {
   --c: #c4302b;
 }
-.t-pinterest {
+.t-zernio-pinterest {
   --c: #b3202c;
 }
-.t-tiktok {
+.t-zernio-google {
+  --c: #1a66c2;
+}
+.t-zernio-tiktok {
   --c: #17130f;
 }
 .t-webhook {
@@ -2347,6 +2350,10 @@ button.mday-more:hover {
 .pvy-row {
   display: flex;
   gap: 10px;
+}
+.pvg-go {
+  color: var(--link);
+  font-weight: 600;
 }
 /* A carousel, one photo at a time, each cut to the shape of the first */
 .pvi-pics {
@@ -4027,7 +4034,8 @@ input[type='search'],
     color: var(--text);
   }
   .t-x,
-  .t-threads {
+  .t-threads,
+  .t-zernio-tiktok {
     --c: #8a8174;
   }
   .ev-failed,

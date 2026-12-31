@@ -1,6 +1,7 @@
 import { BACKGROUNDS } from '../backgrounds'
-import { firstLink, pinWords, tiktokWords, withMention } from './count'
+import { firstLink, linkApart, pinWords, tiktokWords, withMention } from './count'
 import { facebook, FEW_LIKES } from './facebook'
+import { google } from './google'
 import { instagram, replyTo } from './instagram'
 import { instagramFb } from './instagram-fb'
 import { carouselOf, carouselTitle, linkedin } from './linkedin'
@@ -11,6 +12,7 @@ import {
   type Account,
   ApiError,
   AuthExpiredError,
+  type Button,
   fileName,
   inTurns,
   jsonOrThrow,
@@ -63,6 +65,7 @@ const NETS = {
   linkedin: { native: linkedin, handles: false },
   tiktok: { native: tiktok, handles: true },
   pinterest: { native: pinterest, handles: true },
+  googlebusiness: { native: google, handles: false },
 } satisfies Record<string, { native: Rules; handles: boolean }>
 type Net = keyof typeof NETS
 const idOf = (net: Net) => `zernio-${NETS[net].native.id}`
@@ -305,6 +308,86 @@ const filesOf = ({ mediaType: t }: { mediaType?: string | null }) =>
           : undefined
 
 /** A network Zernio posts to, built on Wingpost's own platform for it. */
+/** What the buttons of a post are called in Google's API. */
+const GO: Record<Button, string> = {
+  book: 'BOOK',
+  order: 'ORDER',
+  shop: 'SHOP',
+  signup: 'SIGN_UP',
+  call: 'CALL',
+}
+
+const reviewPath = (id: string) => `/reviews/${encodeURIComponent(id)}`
+/** What people say of a business on Google: each review is a conversation, with one answer. */
+const reviews: Pick<Platform, 'fetchReplies' | 'reply' | 'removeReply'> = {
+  async fetchReplies(ctx, since) {
+    const out: RemoteReply[] = []
+    // Zernio reads them every few hours, so one new to it can be older.
+    const from = +since - 2 * 24 * HOUR
+    // Zernio tells what changed in the last 90 days.
+    const changed = new Date(Math.max(+since, Date.now() - 89 * 24 * HOUR))
+    let cursor: string | undefined
+    try {
+      do {
+        const { data, pagination } = await call(ctx, 'Zernio reviews', 'GET', '/reviews', {
+          query: {
+            accountId: tokenOf(ctx).accountId,
+            // Those that are new, changed or answered since.
+            updatedSince: changed.toISOString(),
+            limit: '100',
+            ...(cursor && { cursor }),
+          },
+        })
+        for (const r of data) {
+          if (r.deletedAt) continue
+          const stars = '★'.repeat(r.rating ?? 0).padEnd(5, '☆')
+          if (Date.parse(r.updatedAt ?? r.createdAt) >= from)
+            out.push({
+              remoteId: r.id,
+              threadKey: `zernio:review:${r.id}`,
+              authorName: r.reviewer.name || 'Someone',
+              text: `${stars} ${r.text ?? ''}`.trim(),
+              createdAt: new Date(r.createdAt),
+              replyRef: r.id,
+            })
+          if (r.reply)
+            out.push({
+              mine: true,
+              remoteId: `${r.id}#${r.reply.updatedAt}`,
+              postRemoteId: r.id,
+              text: r.reply.text ?? '',
+              createdAt: new Date(r.reply.updatedAt),
+            })
+        }
+        cursor = pagination.nextCursor ?? undefined
+      } while (cursor)
+    } catch (e) {
+      throw new PartlyRead(out, e)
+    }
+    return out
+  },
+  async reply(ctx, id, text) {
+    const { reply: was } = await call(ctx, 'Zernio review', 'GET', reviewPath(id))
+    // Sent already, its answer lost: the same words are not refused.
+    if (was && was.text !== text)
+      throw new ApiError(
+        'Google keeps one answer to a review, and this one has it. Delete that first, then send yours.',
+        400,
+      )
+    const { reply } = was
+      ? { reply: was }
+      : await call(ctx, 'Zernio reply', 'POST', `${reviewPath(id)}/replies`, { body: { text } })
+    return { id: `${id}#${reply.updatedAt}` }
+  },
+  async removeReply(ctx, id) {
+    const path = `${reviewPath(id.slice(0, id.lastIndexOf('#')))}/replies`
+    await call(ctx, 'Zernio reply', 'DELETE', path).catch((e) => {
+      // The review is gone, and the answer with it.
+      if (!(e instanceof ApiError && e.status === 404)) throw e
+    })
+  },
+}
+
 function through(
   net: Net,
   opts: { noRemove?: string; media?: Partial<Platform['media']> },
@@ -322,6 +405,8 @@ function through(
 
   // Pinterest gives its comments to no app.
   const noInbox = net === 'pinterest'
+  // Google has reviews instead, and numbers only of the business as a whole.
+  const onGoogle = net === 'googlebusiness'
 
   /** The workspace's accounts, connected or not: those of this network, and those of the others. */
   async function accounts(ctx: PlatformCtx) {
@@ -453,7 +538,7 @@ function through(
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
-    const { collaborators = [], tags = [], brands = [], carousel, noCard, board } = parts[0]
+    const { collaborators = [], tags = [], brands = [], carousel, noCard, board, button } = parts[0]
     const ai = parts.some((p) => p.ai)
     const whole = [
       accountId,
@@ -478,6 +563,7 @@ function through(
       ...(carousel ? ['carousel'] : []),
       ...(noCard ? ['noCard'] : []),
       ...(board ? [{ board }] : []),
+      ...(button ? [{ button }] : []),
     ]
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
   }
@@ -588,7 +674,7 @@ function through(
     const t = tokenOf(ctx)
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
     const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
-    const { board } = parts[0]
+    const { board, button } = parts[0]
     const onBoard = board && (await boards(ctx)).find((x) => x.name === board)?.id
     const ai = parts.some((p) => p.ai)
     const sensitive = parts.find((p) => p.sensitive)?.sensitive
@@ -620,6 +706,8 @@ function through(
       (film?.coverPhoto || (net === 'pinterest' && film?.kind === 'video')) &&
       (await coverOf(film, put))
     const pin = net === 'pinterest' && pinWords(text)
+    // A link in the words cannot be pressed there: it gets a button.
+    const shop = onGoogle && linkApart(text, button)
     // On TikTok photos have a title and a text; a video has one text.
     const slides = net === 'tiktok' && parts[0].media[0]?.kind !== 'video' && tiktokWords(text)
     // Zernio does not say when a comment it sends itself fails, so what goes under the post (a
@@ -669,6 +757,10 @@ function through(
       ...(pin && pin.title && { title: pin.title }),
       ...(pin && pin.link && { link: pin.link }),
       ...(onBoard && { boardId: onBoard }),
+      ...(shop &&
+        (shop.link || button) && {
+          callToAction: { type: button ? GO[button] : 'LEARN_MORE', url: shop.link },
+        }),
       ...(ai && { [label]: true }),
       ...(paid &&
         (net === 'tiktok'
@@ -721,9 +813,11 @@ function through(
         ? slides.title || undefined
         : pin
           ? pin.description || undefined
-          : poll && net === 'linkedin'
-            ? poll.rest
-            : text,
+          : shop
+            ? shop.words || undefined
+            : poll && net === 'linkedin'
+              ? poll.rest
+              : text,
       ...(mediaItems.length && { mediaItems }),
       platforms: [
         {
@@ -816,7 +910,7 @@ function through(
       {
         id: 'write',
         label: 'Read & write',
-        why: `Post, delete posts${noInbox ? '' : ' and answer comments'}. A Read only key cannot post.`,
+        why: `Post, delete posts${noInbox ? '' : ` and answer ${onGoogle ? 'reviews' : 'comments'}`}. A Read only key cannot post.`,
         need: 'required',
       },
       ...(noInbox
@@ -825,18 +919,22 @@ function through(
             {
               id: 'inbox',
               label: 'Inbox',
-              why: 'Read comments for the inbox. Included on usage-based plans; older plans need the Inbox add-on.',
+              why: `Read ${onGoogle ? 'reviews' : 'comments'} for the inbox. Included on usage-based plans; older plans need the Inbox add-on.`,
               need: 'optional' as const,
               feature: 'inbox' as const,
             },
           ]),
-      {
-        id: 'analytics',
-        label: 'Analytics',
-        why: 'Views and likes for analytics. Included on usage-based plans; older plans need the Analytics add-on.',
-        need: 'optional',
-        feature: 'analytics',
-      },
+      ...(onGoogle
+        ? []
+        : [
+            {
+              id: 'analytics',
+              label: 'Analytics',
+              why: 'Views and likes for analytics. Included on usage-based plans; older plans need the Analytics add-on.',
+              need: 'optional' as const,
+              feature: 'analytics' as const,
+            },
+          ]),
     ],
     guide: () => [
       {
@@ -901,9 +999,9 @@ function through(
               picture: x.picture ?? undefined,
             }))
         : undefined,
-    // LinkedIn tells no app what a person posted.
+    // LinkedIn tells no app what a person posted. Posts on Google come without numbers.
     posts:
-      net === 'linkedin'
+      net === 'linkedin' || onGoogle
         ? undefined
         : // X counts each one read: after the first time, fewer.
           async (ctx, since) =>
@@ -972,7 +1070,7 @@ function through(
       net === 'twitter' || net === 'instagram' || net === 'tiktok' ? native.replyFrom : undefined,
     paid: net === 'twitter' || net === 'instagram' || net === 'tiktok',
     brands: net === 'instagram',
-    covers: net !== 'twitter' && net !== 'threads',
+    covers: net !== 'twitter' && net !== 'threads' && !onGoogle,
     linkCost:
       native.linkCost &&
       'X charges $0.20 for a post with a link, and $0.015 without one. Zernio passes that on.',
@@ -1135,12 +1233,15 @@ function through(
 
     // X changes a post only for Premium accounts, and only in its first hour: left out.
     edit:
-      native.edit &&
-      (async (ctx, { ids: [id], text }) => {
-        const l = leg(await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${id}`))
-        if (!l || l.removedFromPlatformAt) throw new ApiError('The post is gone.', 404)
-        await job(ctx, 'edit', `/posts/${id}/edits`, { accountId: l.accountId, content: text })
-      }),
+      native.edit || onGoogle
+        ? async (ctx, { ids: [id], text, button }) => {
+            const l = leg(await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${id}`))
+            if (!l || l.removedFromPlatformAt) throw new ApiError('The post is gone.', 404)
+            // Its button stays as it is.
+            const content = onGoogle ? linkApart(text, button).words : text
+            await job(ctx, 'edit', `/posts/${id}/edits`, { accountId: l.accountId, content })
+          }
+        : undefined,
 
     ...(opts.noRemove
       ? { remove: undefined, noRemove: opts.noRemove }
@@ -1355,6 +1456,15 @@ function through(
       like: undefined,
       hide: undefined,
     }),
+    ...(onGoogle && {
+      ...reviews,
+      replyPhoto: undefined,
+      comment: undefined,
+      like: undefined,
+      hide: undefined,
+      followers: undefined,
+      metrics: undefined,
+    }),
   }
 }
 
@@ -1378,4 +1488,5 @@ export const ZERNIO_PLATFORMS: Platform[] = [
     noRemove: 'TikTok lets no app delete posts. Delete it in the TikTok app.',
   }),
   through('pinterest', {}),
+  through('googlebusiness', {}),
 ]

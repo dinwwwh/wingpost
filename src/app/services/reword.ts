@@ -94,6 +94,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
             warning: (p.warning && post.warning) || undefined,
             noCard: (p.noCard && post.noCard) || undefined,
             textAbove: (p.textAbove && post.textAbove) || undefined,
+            button: (p.button && post.button) || undefined,
           })
           done.set(ch, mine)
         } catch (e) {

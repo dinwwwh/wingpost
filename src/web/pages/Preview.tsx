@@ -16,6 +16,7 @@ import {
   firstLink,
   graphemes,
   LINK_RE,
+  linkApart,
   mastodonPost,
   pinWords,
   shownLink,
@@ -26,7 +27,14 @@ import {
   youtubeWords,
 } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
-import { type Music, pickMedia, type Poll, tagSpots } from '../../app/platforms/types'
+import {
+  type Button as Goes,
+  BUTTON_NAMES,
+  type Music,
+  pickMedia,
+  type Poll,
+  tagSpots,
+} from '../../app/platforms/types'
 import type { SHOWN } from '../../app/services/share'
 import {
   accountName,
@@ -80,6 +88,7 @@ export function Preview({
   topic,
   background,
   textAbove,
+  button,
   warning,
   sensitive = false,
   poll,
@@ -114,6 +123,7 @@ export function Preview({
   background: Background | null
   /** Telegram: the text goes above the files. */
   textAbove?: boolean
+  button?: Goes | null
   /** Shown in place of the post until it is opened. */
   warning?: string
   /** Its photos and videos are covered until they are opened. */
@@ -205,6 +215,8 @@ export function Preview({
             />
           ) : c.look === 'pinterest' ? (
             <Pin p={p} text={all[0]} />
+          ) : c.look === 'google' ? (
+            <Google p={p} text={all[0]} button={button} />
           ) : c.look === 'youtube' ? (
             <YouTube p={p} parts={all} />
           ) : (
@@ -382,9 +394,9 @@ function Inline({ id, words, styles }: { id: string; words: string; styles: Styl
 function Plain({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0
-  const tags = id !== 'discord'
-  const names = !['discord', 'facebook', 'linkedin'].includes(id)
-  const links = !NO_LINKS.includes(id) && id !== 'pinterest'
+  const tags = !['discord', 'google'].includes(id)
+  const names = !['discord', 'facebook', 'google', 'linkedin'].includes(id)
+  const links = !NO_LINKS.includes(id) && !['google', 'pinterest'].includes(id)
   for (const m of text.matchAll(tokenFor(id))) {
     const [all, lnk, bare, tag, at] = m
     if ((lnk && !links) || (bare && !LINKS_BARE.includes(id)) || (tag && !tags) || (at && !names))
@@ -1131,6 +1143,35 @@ function Pin({ p, text }: { p: Look; text: string }) {
         <Av p={p} size={32} />
         <div className="pv-name">{p.name}</div>
       </div>
+    </div>
+  )
+}
+
+/** An update on a Google Business Profile, as Search and Maps show it: its link is a button. */
+function Google({ p, text, button }: { p: Look; text: string; button?: Goes | null }) {
+  const { words, link } = linkApart(text, button)
+  return (
+    <div className="pvy">
+      {p.files.length > 0 && <Gallery p={p} />}
+      <div className="pvy-row">
+        <Av p={p} size={32} />
+        <div className="pv-name">{p.name}</div>
+      </div>
+      <Clamp id={p.id} text={words} lines={4} more="More" />
+      {link || button ? (
+        <div>
+          <span className="pvg-go">{button ? BUTTON_NAMES[button] : 'Learn more'}</span>
+          <div className="muted small">
+            {link
+              ? `Leads to ${link.replace(/^https?:\/\//i, '')}`
+              : button === 'call'
+                ? 'Calls your business'
+                : 'Add a link in the text for it to lead to.'}
+          </div>
+        </div>
+      ) : (
+        <div className="muted small">A link in the text becomes a button.</div>
+      )}
     </div>
   )
 }

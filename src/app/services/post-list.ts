@@ -60,6 +60,7 @@ function versionOf(p: PostRow, targets: TargetRow[], media: Shown[]) {
     [text, thread, noThread, firstComment, story, storyText, carousel, poll],
     [collaborators, tags, music, topic, background, warning, sensitive],
     ...(p.textAbove ? ['above'] : []),
+    ...(p.button ? [p.button] : []),
     targets.map((t) => JSON.stringify([t.channelId, t.textOverride])).toSorted(),
     media.map((m) => [m.id, m.part, m.skip, m.cover, m.coverPhoto]),
   ]

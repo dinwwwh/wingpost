@@ -95,6 +95,11 @@ export function fileProblems(
     if (max && m.size > max && !copy && !wrongType)
       out.push(`${m.name} is larger than ${mb(max)} MB, the ${name} limit.`)
     const big = tooLarge(m, takes)
+    const [w, h] = takes.minPhoto ?? [0, 0]
+    if (m.kind === 'image' && ((m.width ?? w) < w || (m.height ?? h) < h))
+      out.push(
+        `${m.name} is ${m.width} × ${m.height} pixels; ${name} takes images from ${w} × ${h} up.`,
+      )
     // A photo goes smaller; a GIF or a video cannot.
     const most = maxPixels(m, takes)
     if (most && (m.width ?? 0) * (m.height ?? 0) > most && !copy)

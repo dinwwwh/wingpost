@@ -2,6 +2,7 @@
 import TLDS from 'tlds'
 
 import { forDiscord, styled, withoutMarkdown } from '../markdown'
+import type { Button } from './types'
 
 const seg = new Intl.Segmenter()
 export const graphemes = (s: string) => {
@@ -283,11 +284,18 @@ function titled(text: string) {
   return { title: `${start.replace(/\s+\S*$/, '') || start}…`, description: all }
 }
 
-/** A pin's title and description, in the same way. A click on it leads to its first link, so one at the end is not said too. */
+/** Where a post leads to its first link by a button or a click on it: one at the end is not said too. */
+export function linkApart(text: string, button?: Button | null) {
+  // The one that calls leads nowhere else.
+  const link = button === 'call' ? undefined : firstLink(text)
+  const all = text.trim()
+  return { words: link && all.endsWith(link) ? all.slice(0, -link.length).trim() : all, link }
+}
+
+/** A pin's title and description, in the same way. */
 export function pinWords(text: string) {
-  const link = firstLink(text)
-  const all = text.trimEnd()
-  return { ...titled(link && all.endsWith(link) ? all.slice(0, -link.length) : all), link }
+  const { words, link } = linkApart(text)
+  return { ...titled(words), link }
 }
 
 /**
@@ -316,6 +324,7 @@ const COUNT: Record<string, (text: string) => number> = {
   telegram: (text) => styled(text).text.length,
   youtube: codeUnits,
   tiktok: codeUnits,
+  google: codeUnits,
   // As sent: with its marks, and the rest escaped.
   discord: (text) => discordText(text).length,
   pixelfed: (text) => Array.from(pixelfedText(text)).length,
