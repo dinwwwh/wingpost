@@ -6,6 +6,7 @@ export const tiktok: Rules = {
   name: 'TikTok',
   short: 'Tt',
   limit: 2200,
+  photoText: 4000,
   threads: false,
   // A new post takes comments only once TikTok has named it, minutes later.
   firstComment: false,

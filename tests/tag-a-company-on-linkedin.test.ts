@@ -72,3 +72,13 @@ test('without the number of its page, only Zernio can tag it: LinkedIn gets its 
   expect(own).toBe('Flour of Old Mill, from the Old Millers')
   expect(zernio).toBe('Flour of @[https://www.linkedin.com/company/old-mill], from the Old Millers')
 })
+
+test('of two companies whose names start alike, each is tagged with its own page', async () => {
+  const page = (n: number) => `https://www.linkedin.com/company/${n}`
+  await c.ok('mentions.save', { name: 'mill', on: { linkedin: `Old Mill ${page(1035)}` } })
+  await c.ok('mentions.save', { name: 'shop', on: { linkedin: `Old Mill Shop ${page(77)}` } })
+  const { own } = await send('Flour of @mill, at @shop')
+  expect(own).toBe(
+    'Flour of @[Old Mill](urn:li:organization:1035), at @[Old Mill Shop](urn:li:organization:77)',
+  )
+})

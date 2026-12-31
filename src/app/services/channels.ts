@@ -589,6 +589,7 @@ function summary(
     ...limitsOf(inst, r),
     /** How long a post of words only may be, where that is longer. */
     longText: p.longText ?? null,
+    photoText: p.photoText ?? null,
     /** How to write longer posts here, until it can. */
     longer: inst.settings.get(`limit:${r.id}`, 0) ? null : (p.longer ?? null),
     /** The person posts there, once reminded. */

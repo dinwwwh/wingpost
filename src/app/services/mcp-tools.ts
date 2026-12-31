@@ -785,6 +785,7 @@ const ALL: Tool[] = [
           threads: c.threads,
           /** For a post without files, thread, poll and warning: what goes over the limit opens with a press. */
           limit_words_only: c.longText,
+          limit_with_photos: c.photoText,
           comment_limit: c.commentLimit,
           options: has(c),
           poll: c.poll && {
