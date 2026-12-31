@@ -5,6 +5,7 @@ import { andList } from '../core/words'
 import { appMigrations } from './migrations'
 import { cut } from './platforms/count'
 import { lastLook } from './services/analytics'
+import { tellGot } from './services/ask-for-files'
 import { renewSignIns, tellOut, watchDisk } from './services/background'
 import { remindAgain, type Waiting } from './services/by-hand'
 import { draftsDue } from './services/drafts-due'
@@ -44,7 +45,14 @@ export const wingpostApp: AppModule = {
   migrations: appMigrations,
   // What agents may do is access, like sign-ins: an older backup never unblocks a tool, or
   // shows an app more channels. Nor does it open a link again that was stopped since.
-  keep: ['mcpEnabled', 'mcpDisabledTools', 'mcpGroups', 'calendarLink', 'sharedReports'],
+  keep: [
+    'mcpEnabled',
+    'mcpDisabledTools',
+    'mcpGroups',
+    'calendarLink',
+    'sharedReports',
+    'filesLink',
+  ],
   setup(inst) {
     if (inst.restored) {
       setQueuePaused(inst, true)
@@ -71,6 +79,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.pin', (p: ToRepost) => pin(inst, p))
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
     inst.jobs.handle('post.link', (p: ToRepost, job) => askLink(inst, p, job))
+    inst.jobs.handle('files.got', async () => tellGot(inst))
     inst.jobs.handle('lent.drop', (p: { as: string }) => dropLent(inst, p.as))
     inst.jobs.handle('story.numbers', (p: ToRepost) => lastLook(inst, p))
     inst.jobs.handle('channels.out', () => tellOut(inst))

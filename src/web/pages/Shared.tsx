@@ -416,7 +416,7 @@ function Answer({
 }
 
 /** Who answers, kept on their device for the next time. */
-function useMyName() {
+export function useMyName() {
   const [name, setName] = React.useState(() => {
     try {
       return localStorage.getItem('answers:by') ?? ''

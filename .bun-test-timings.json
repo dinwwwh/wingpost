@@ -77,6 +77,7 @@
     "tests/answer-with-a-photo.test.ts": 4771,
     "tests/share-a-preview.test.ts": 4760,
     "tests/share-your-numbers.test.ts": 4500,
+    "tests/get-files-from-others.test.ts": 8000,
     "tests/say-where-your-shop-is.test.ts": 6000,
     "tests/link-in-bio.test.ts": 13000,
     "tests/list-a-post-under-a-topic.test.ts": 4610,

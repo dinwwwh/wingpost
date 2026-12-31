@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
+import { renderSVG } from 'uqr'
 
 import { hasWords } from '../../core/words'
 import { useApp } from '../ctx'
@@ -10,11 +11,13 @@ import {
   isPhone,
   MAX_ALT,
   type MediaItem,
+  onlyHere,
   orpc,
   PDF_TYPE,
   PHOTO_TYPES,
   plural,
   postText,
+  queryClient,
   refresh,
   shortDate,
   showDetail,
@@ -50,6 +53,7 @@ import {
 } from '../uploads'
 import { canCrop, Crop } from './Crop'
 import { canCut, Cut } from './Cut'
+import { LinkToSend } from './Shared'
 import { Subtitles, SubtitleTrack } from './Subtitles'
 
 type Cover = Pick<MediaItem, 'cover' | 'coverPhoto'>
@@ -237,6 +241,44 @@ export function FindFiles({
   )
 }
 
+/** A link with which staff or a client send the photos they have. */
+function AskForFiles() {
+  const its = orpc.media.link.queryOptions()
+  // Asked each time one looks: it may have been stopped on another device.
+  const { data } = useQuery({ ...its, staleTime: 0 })
+  // The link is there for months: shown only when asked for.
+  const [open, setOpen] = React.useState(false)
+  if (!data) return null
+  const label = 'Get files from others'
+  return (
+    <div className="med-ask">
+      {data.link && !open ? (
+        <button type="button" className="btn sm" onClick={() => setOpen(true)}>
+          <Icon n="globe" /> {label}
+        </button>
+      ) : (
+        <LinkToSend
+          label={label}
+          link={data.link}
+          put={async (on) => {
+            queryClient.setQueryData(its.queryKey, await api.media.setLink({ on }))
+            setOpen(on)
+          }}
+          about="Send this link to staff or a client. They add photos and videos from their phone, without a sign-in, and see nothing of what is here. You are told when some arrive. The link works until you stop it."
+        />
+      )}
+      {data.link && open && !onlyHere(data.link) && (
+        <div
+          className="qr"
+          role="img"
+          aria-label="QR code of this link, to print and put up"
+          dangerouslySetInnerHTML={{ __html: renderSVG(data.link, { border: 2 }) }}
+        />
+      )}
+    </div>
+  )
+}
+
 /** Files shown at first, and added by each Show more: thousands at once make a phone wait. */
 const PAGE = 100
 
@@ -375,6 +417,7 @@ export function Media() {
           busy={fetching}
           onLink={canDraft ? onLink : undefined}
         />
+        {canWrite && <AskForFiles />}
         {(f === 'unused' || f === 'old') && canWrite && shown.length > 1 && (
           <div className="row">
             <span className="muted small grow">
