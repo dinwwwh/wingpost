@@ -79,7 +79,7 @@ async function readPage(get: Get, url: string) {
 }
 
 /** A JPEG of the picture under 1 MB, or null if it cannot be read. */
-async function smaller(pic: Blob): Promise<Blob | null> {
+export async function smaller(pic: Blob): Promise<Blob | null> {
   const src = await pic.bytes()
   for (const side of [1200, 800]) {
     const out = await new Bun.Image(src, { maxPixels: 60_000_000 })

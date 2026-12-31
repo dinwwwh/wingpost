@@ -67,8 +67,30 @@ function tableOf(html: string) {
   return [line(head), line(head.map(() => '---')), ...rest.map(line)].join('\n')
 }
 
-/** The words of an article, and its photos after them, as X takes both. */
-export function contentOf(text: string, photos: string[] = []) {
+/** The pictures its words name by their address. `first`: it opens with one, which can be its cover. */
+export function picturesIn(text: string) {
+  const html = article(articleWords(text).body, STYLE)
+  const pictures = [...html.matchAll(/<img [^>]*>/g)].map(([tag]) => ({
+    url: attribute(tag, 'src'),
+    alt: attribute(tag, 'alt'),
+  }))
+  return { pictures, first: /^(?:<p>|<a [^>]*>)+<img /.test(html) }
+}
+
+/**
+ * The words of an article, and its photos after them, as X takes both. `sent`: the pictures in the
+ * words that X has now, by their address. `cover`: the one that opens it, which stands on top.
+ */
+export function contentOf(
+  text: string,
+  {
+    photos = [],
+    sent = new Map(),
+    cover,
+  }: Partial<{ photos: string[]; cover: string }> & {
+    sent?: Map<string, string>
+  } = {},
+) {
   const { body, tags } = articleWords(text)
   const blocks: Block[] = []
   const entities: Entity[] = []
@@ -80,6 +102,9 @@ export function contentOf(text: string, photos: string[] = []) {
       text: ' ',
       entity_ranges: [{ key: entity({ type, mutability, data }), offset: 0, length: 1 }],
     })
+
+  const photo = (media_id: string) =>
+    alone('image', { media_items: [{ media_category: 'tweet_image', media_id }] })
 
   let now: (Block & { links: (Range & { url: string })[] }) | undefined
   const quotes: string[] = []
@@ -131,8 +156,15 @@ export function contentOf(text: string, photos: string[] = []) {
     else if (tag === 'br') say('\n')
     else if (tag === 'code') say('`')
     else if (tag === 'img') {
-      // Only a photo that was sent to X can stand there: its words lead to this one.
       const url = attribute(all, 'src')
+      const id = sent.get(url)
+      if (id) {
+        end()
+        if (url !== cover) photo(id)
+        cover = undefined
+        continue
+      }
+      // It could not be sent to X: its words lead to it.
       const words = attribute(all, 'alt') || url
       const offset = now?.text.length ?? 0
       say(words)
@@ -167,8 +199,7 @@ export function contentOf(text: string, photos: string[] = []) {
   }
   end()
   if (tags.length) blocks.push({ type: 'unstyled', text: tags.map((t) => `#${t}`).join(' ') })
-  for (const media_id of photos)
-    alone('image', { media_items: [{ media_category: 'tweet_image', media_id }] })
+  photos.forEach(photo)
   return {
     blocks,
     entities: entities.map((value, i) => ({ key: String(i), value })),

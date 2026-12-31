@@ -3,6 +3,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { errMsg } from '../../core/errors'
 import { languageName } from '../subtitles'
 import { articleWords, cut } from './count'
+import { smaller } from './link-card'
 import {
   among,
   ApiError,
@@ -33,7 +34,7 @@ import {
   uploadEach,
   votesOf,
 } from './types'
-import { contentOf } from './x-article'
+import { contentOf, picturesIn } from './x-article'
 
 const API = 'https://api.x.com/2'
 
@@ -775,6 +776,41 @@ const noArticle = (e: unknown, more = '') =>
       )
     : e
 
+const ARTICLE_PHOTOS = {
+  maxImages: 20,
+  maxImageBytes: 5_000_000,
+  imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
+}
+
+/**
+ * Sends the pictures that the words of an article name by their address, as X shows only its own.
+ * One that cannot be sent stays a link.
+ */
+async function sendPictures(ctx: PlatformCtx, { media, sensitive }: PublishPart, words: string) {
+  const { pictures, first } = picturesIn(words)
+  const sent = new Map<string, string>()
+  const byUrl = new Map(pictures.map((p) => [p.url, p]))
+  const most = ARTICLE_PHOTOS.maxImages - media.length
+  await uploadEach([...byUrl.values()].slice(0, most), async ({ url, alt }) => {
+    try {
+      const got: Blob = await ctx.fetchPublic(url, 10_000_000)
+      const mime = got.type.split(';')[0]
+      const fits =
+        ARTICLE_PHOTOS.imageTypes.includes(mime) && got.size <= ARTICLE_PHOTOS.maxImageBytes
+      const file = fits ? got : await smaller(got)
+      if (!file) throw new Error('It is no picture.')
+      const name = decodeURIComponent(new URL(url).pathname.split('/').at(-1)!)
+      const type = fits ? mime : 'image/jpeg'
+      const m = { name, kind: 'image' as const, mime: type, size: file.size, alt, file }
+      sent.set(url, await uploadMedia(ctx, m, 'tweet_image', sensitive))
+    } catch (e) {
+      ctx.log(`X article: ${url} stays a link`, errMsg(e))
+    }
+  })
+  const cover = first && !media.length ? pictures[0].url : undefined
+  return { sent, cover: cover && sent.has(cover) ? cover : undefined }
+}
+
 /**
  * An article: a title, and words with headings, lists and links. X opened them to every account in
  * December 2026.
@@ -796,23 +832,23 @@ x.asArticle = {
   subtitles: undefined,
   early: undefined,
   media: {
+    ...ARTICLE_PHOTOS,
     maxAlt: 1000,
-    maxImages: 20,
-    maxImageBytes: 5_000_000,
     maxSide: 8192,
-    imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     noVideo: 'takes no videos in an article from an app.',
   },
 
   async publish(ctx, [part, ...comments], progress) {
     if (!progress.done[0]) {
-      const [cover, ...photos] = await uploadEach(part.media, (m) =>
+      const words = wordsOf(part)
+      const [own, ...photos] = await uploadEach(part.media, (m) =>
         uploadMedia(ctx, m, 'tweet_image', part.sensitive),
       )
-      const words = wordsOf(part)
+      const { sent, cover: opens } = await sendPictures(ctx, part, words)
+      const cover = own ?? (opens && sent.get(opens))
       const draft = await call(ctx, 'X article', 'POST', `${API}/articles/draft`, {
         title: articleWords(words).title,
-        content_state: contentOf(words, photos),
+        content_state: contentOf(words, { photos, sent, cover: opens }),
         cover_media: cover && { media_category: 'tweet_image', media_id: cover },
       }).catch((e) => {
         // Only a draft, which nobody else sees.
