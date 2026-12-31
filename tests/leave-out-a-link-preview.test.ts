@@ -77,6 +77,11 @@ describe('posts without a link preview', () => {
     await c.ok('posts.reword', { id, channels: ['telegram'], text: `Do read this ${LINK}` })
     const edited = () => up.find((x) => x.path.endsWith('/editMessageText'))
     expect(edited().map((x) => x.body.link_preview_options)).toEqual([{ is_disabled: true }])
+    // Nor do they take it from one that has it.
+    const shown = await send({ channels: ['telegram'], text: `Read this ${LINK}` })
+    up.clear()
+    await c.ok('posts.reword', { id: shown, channels: ['telegram'], text: `Do read ${LINK}` })
+    expect(edited().map((x) => x.body.link_preview_options)).toEqual([undefined])
   })
 
   test('every message of a thread leaves it out, also one without a sound', async () => {

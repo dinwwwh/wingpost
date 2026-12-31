@@ -16,6 +16,7 @@ import {
   FEATURES,
   type KeyField,
   type Media,
+  OtherServerError,
   type Platform,
   platform,
   type PlatformCtx,
@@ -26,6 +27,7 @@ import {
 import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
 import { changeSlots, isSlot } from '../time'
+import { asker } from './settings'
 import * as takedown from './takedown'
 
 export type { ChannelStatus }
@@ -1301,7 +1303,16 @@ export async function pasteKeys(inst: Instance, id: string, input: Record<string
     async (ctx) => {
       ctx.keys = all
       ctx.token = undefined
-      const acc = await told(ctx, p.test(ctx))
+      const acc = await told(
+        ctx,
+        p.test(ctx).catch((e) => {
+          if (!(e instanceof OtherServerError)) throw e
+          // They have no field for it, and are not to make this server call any address.
+          throw new UserError(
+            `Your account is on another server: ${e.server}. ${asker(inst)} has to enter that as the server in Settings › Channels first. Then connect here again.`,
+          )
+        }),
+      )
       if (r.accountName && r.accountId && acc.id !== r.accountId)
         throw new UserError(
           `This is ${acc.handle ?? acc.name}. Use ${r.accountHandle ?? r.accountName}.`,

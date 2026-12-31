@@ -485,6 +485,16 @@ export function unclear(e: unknown): unknown {
 /** The platform turned the stored login down: the user must reconnect. */
 export class AuthExpiredError extends SetupError {}
 
+/** The account is on another server of the platform's than the one it is looked for on. */
+export class OtherServerError extends AuthExpiredError {
+  constructor(
+    account: string,
+    readonly server: string,
+  ) {
+    super(`${account} is on another server: ${server}. Enter that as the server.`)
+  }
+}
+
 /**
  * A read stopped partway (a later page of replies, a rate limit on post numbers): what was read
  * before it is kept, as it was paid for, and the rest is read next time.
