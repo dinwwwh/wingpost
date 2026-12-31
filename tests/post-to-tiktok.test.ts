@@ -95,6 +95,19 @@ test('photos go out together, their first line as the title', async () => {
   const plain = await send({ text: 'Our #saturday\nBread', media })
   expect(plain.body.content).toBeUndefined()
   expect(plain.options).toEqual({ description: 'Our #saturday\nBread' })
+  // It refuses photos without a song, and adds none itself to those someone pays for.
+  const paid = await send({ text: 'Oats by Mill & Sons', media, paid: true })
+  expect(paid.options).toEqual({
+    commercialContentType: 'brand_content',
+    description: 'Oats by Mill & Sons',
+    musicSoundInfo: { musicSoundId: 'clip1' },
+  })
+  expect((await target(paid.id)).error).toContain('one from its charts plays with these.')
+  // Where the account cannot pick one, it goes as it is.
+  up.fail['/v2/accounts/zk1/sounds'] = { status: 400, body: { error: { message: 'Not here' } } }
+  const without = await send({ text: 'Rye by Mill & Sons', media, paid: true })
+  expect(without.options).not.toHaveProperty('musicSoundInfo')
+  delete up.fail['/v2/accounts/zk1/sounds']
   expect(
     await c.err('posts.save', { channels, text: 'Not real', media, ai: true, action: 'now' }),
   ).toContain('takes the “made with AI” label only for a video')

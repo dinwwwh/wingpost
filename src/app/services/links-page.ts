@@ -6,7 +6,6 @@ import { httpUrl, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { clean } from '../../core/words'
 import { withSource } from '../from-channel'
-import { withoutMarkdown } from '../markdown'
 import { pageLinkOf } from '../page-link'
 import { platform } from '../platforms'
 import { posts, postTargets } from '../schema'
@@ -14,6 +13,7 @@ import { orFile, snip } from './audit'
 import { pageLink } from './by-hand'
 import * as channels from './channels'
 import { from } from './client-brand'
+import { count } from './links-count'
 import * as media from './media'
 import * as postList from './post-list'
 import { general, type LinksPage, linksPage } from './settings'
@@ -22,6 +22,8 @@ import { general, type LinksPage, linksPage } from './settings'
 // the posts there, each with where it leads to. Anyone can open it.
 
 export const LINKS_PATH = 'links'
+/** Before what was pressed: it is counted on the way to where it leads. */
+const TO = `${LINKS_PATH}/to/`
 const MAX_POSTS = 30
 
 export const linksInput = z.object({
@@ -93,13 +95,41 @@ function onPage(inst: Instance, id?: string) {
 
 const off = () => new Response('Not found', { status: 404 })
 
-/** The page, or the picture of a post on it. */
-export async function linksRoute(inst: Instance, path: string) {
+/** Short for the address of a link, in the page. */
+const short = (url: string) => Bun.hash(url).toString(36)
+
+/** The page, the picture of a post on it, or the way to where one of its links leads. */
+export async function linksRoute(
+  inst: Instance,
+  { path, req, actor }: { path: string; req: Request; actor: Actor | null },
+) {
   if (path !== LINKS_PATH && !path.startsWith(`${LINKS_PATH}/`)) return
   const page = linksPage(inst)
   if (!page.on) return off()
+  // Your own looks are not counted.
+  const seen = (key?: string) => actor || count(inst, req, key)
+  if (path.startsWith(TO)) {
+    const it = path.slice(TO.length)
+    const own = page.links.find((l) => short(l.url) === it)?.url
+    const link = own ?? (it && onPage(inst, it)[0]?.link)
+    if (link) seen(own ?? it)
+    const { sites } = general(inst)
+    return new Response(null, {
+      status: 302,
+      headers: {
+        // One taken off the page meanwhile leads back to it.
+        'location': link
+          ? httpUrl(withSource(link, 'link_in_bio', sites))!.href
+          : inst.url(LINKS_PATH),
+        'cache-control': 'no-store',
+      },
+    })
+  }
   const id = path.slice(LINKS_PATH.length + 1)
-  if (!id) return html(inst, page)
+  if (!id) {
+    seen()
+    return html(inst, page)
+  }
   const key = onPage(inst, id)[0]?.file?.path.slice('media/'.length)
   const small = key && (await pictureOf(inst, key))
   if (!small) return off()
@@ -117,15 +147,13 @@ async function html(inst: Instance, { about, links }: LinksPage) {
   // No <base>: the service worker would take this page for the app.
   const at = (path: string) => Bun.escapeHTML(inst.basePath + path)
   const says = Bun.escapeHTML(about)
-  const { sites } = general(inst)
-  const to = (link: string) => Bun.escapeHTML(withSource(link, 'link_in_bio', sites))
   const tiles = await Promise.all(
     onPage(inst).map(async ({ post, link, file }) => {
       // A file's name is for yourself.
-      const says = file?.alt || snip(withoutMarkdown(post.text).trim() || new URL(link).host)
+      const says = file?.alt || snip(post.text.trim() || httpUrl(link)!.host)
       const words = Bun.escapeHTML(says)
       const seen = file?.kind === 'image' || (file && (await media.still(inst, file.path.slice(6))))
-      return `<a href="${to(link)}">${
+      return `<a href="${at(TO)}${post.id}">${
         seen
           ? `<img src="${at(LINKS_PATH)}/${post.id}" alt="${words}" loading="lazy">`
           : `<span>${words}</span>`
@@ -144,7 +172,7 @@ async function html(inst: Instance, { about, links }: LinksPage) {
 ${logo ? `<meta property="og:image" content="${Bun.escapeHTML(inst.url(logo.src))}"><link rel="icon" href="${at(logo.src)}">` : '<link rel="icon" href="data:,">'}
 <style>${CSS}</style></head>
 <body><main><header>${mark ?? ''}${logo?.wide ? '' : `<h1>${title}</h1>`}${says && `<p>${says}</p>`}</header>
-${links.length ? `<nav>${links.map((l) => `<a href="${to(l.url)}">${Bun.escapeHTML(l.name)}</a>`).join('')}</nav>` : ''}
+${links.length ? `<nav>${links.map((l) => `<a href="${at(TO)}${short(l.url)}">${Bun.escapeHTML(l.name)}</a>`).join('')}</nav>` : ''}
 ${tiles.length ? `<section aria-label="Posts">${tiles.join('')}</section>` : ''}
 </main></body></html>`
   return new Response(page, {
@@ -181,7 +209,7 @@ section span{display:block;padding:10px;font-size:13px;overflow-wrap:anywhere}`
 export function setBioLink(inst: Instance, actor: Actor, id: string, url: string | null) {
   const post = postList.must(inst, id)
   if (post.status !== 'published') throw new UserError('This post is not out yet.', 'CONFLICT')
-  inst.db.update(posts).set({ bioLink: url, updatedAt: inst.now() }).where(eq(posts.id, id)).run()
+  inst.db.update(posts).set({ bioLink: url }).where(eq(posts.id, id)).run()
   inst.audit.add(
     actor,
     'post.bio-link',

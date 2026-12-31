@@ -371,6 +371,19 @@ export const followers = sqliteTable(
   (t) => [primaryKey({ columns: [t.channelId, t.accountId, t.day] })],
 )
 
+/** How often the links page was opened and what is on it was pressed, day by day (links-count.ts). */
+export const linkVisits = sqliteTable(
+  'link_visits',
+  {
+    /** '' for the page itself, a post by its id, a link of the person's own by its address. */
+    key: text().notNull(),
+    /** A date in the workspace's time zone, like 2026-12-26. */
+    day: text().notNull(),
+    count: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.day] })],
+)
+
 export const mcpLog = sqliteTable('mcp_log', {
   id: integer().primaryKey({ autoIncrement: true }),
   tokenId: text(),

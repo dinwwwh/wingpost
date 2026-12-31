@@ -29,6 +29,7 @@ import { orFile } from './audit'
 import { readFailed, resting } from './background'
 import * as channels from './channels'
 import * as fans from './followers'
+import { visits } from './links-count'
 import { channelText, get } from './post-list'
 import type { ToRepost } from './repost'
 import { general, tz } from './settings'
@@ -616,6 +617,8 @@ export async function report(
     labels: compared((r) => r.labels),
     byChannel,
     followers,
+    /** What people did on the links page, which is no channel's. */
+    linksPage: opts.channels || opts.kept ? null : visits(inst, first, addDays(end, -1)),
     top,
     ...(opts.all && { each }),
     hasImpressions: current.impressions > 0,

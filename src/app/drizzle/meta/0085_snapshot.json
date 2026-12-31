@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "db508db6-5535-46b6-b3e3-2457c63c02bb",
-  "prevId": "5585615e-576d-48d9-ba3c-f919058205a5",
+  "id": "169dff81-b13f-46e6-b894-b05b451c8999",
+  "prevId": "db508db6-5535-46b6-b3e3-2457c63c02bb",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -466,6 +466,45 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "link_visits": {
+      "name": "link_visits",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "day": {
+          "name": "day",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "link_visits_key_day_pk": {
+          "columns": [
+            "key",
+            "day"
+          ],
+          "name": "link_visits_key_day_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

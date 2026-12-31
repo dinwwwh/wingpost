@@ -90,7 +90,7 @@ Anywhere else (or on TikTok, Pinterest and Google without Zernio), add a Reminde
 
 Or let a flow of your own in n8n, Zapier or Make post it: add a Webhook channel, and at the time of a post your flow gets the text and links to the files.
 
-A "link in bio" page comes with it, for Instagram and TikTok, where links in the text cannot be pressed: your links, and your posts there, each leading to its own. Turn it on in Settings › General.
+A "link in bio" page comes with it, for Instagram and TikTok, where links in the text cannot be pressed: your links, and your posts there, each leading to its own. Turn it on in Settings › General. Analytics says how often it was opened, and which links people pressed.
 
 Through Zernio, LinkedIn also has the inbox and all its numbers. Not possible there: polls and later reposts on Threads and LinkedIn, and deleting Instagram posts.
 

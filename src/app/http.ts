@@ -191,7 +191,7 @@ const routes: HttpRoute[] = [
     })
   },
 
-  ({ inst, path }) => linksRoute(inst, path),
+  ({ inst, ...asked }) => linksRoute(inst, asked),
 
   async ({ inst, path, req, actor }) => {
     if (!path.startsWith('media/')) return
