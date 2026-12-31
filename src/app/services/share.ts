@@ -180,6 +180,7 @@ export const SHOWN = [
   'music',
   'topic',
   'background',
+  'textAbove',
   'warning',
   'sensitive',
   'storyText',
@@ -230,7 +231,7 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
   const { thread, noThread, overrides, firstComment, story, storyText, carousel, poll } = p
   // A note is for yourself.
   const text = story && !storyText ? '' : p.text
-  const { collaborators, tags, music, topic, background, warning, sensitive } = p
+  const { collaborators, tags, music, topic, background, textAbove, warning, sensitive } = p
   const own = general(inst)
   const open = ({ path, ...m }: (typeof p.media)[number]) => ({
     ...m,
@@ -287,6 +288,7 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
       music,
       topic,
       background,
+      textAbove,
       warning,
       sensitive,
       media: p.media.map(open),

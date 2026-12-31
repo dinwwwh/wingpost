@@ -628,6 +628,7 @@ function Editor({
     sensitive: can('sensitive') ? o.sensitive : null,
     silent: o.silent && can('silent'),
     noCard: o.noCard && can('noCard'),
+    textAbove: o.textAbove && can('textAbove'),
     ping: o.ping && can('ping'),
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
@@ -1706,6 +1707,7 @@ function Editor({
               music={pvC.music ? music : null}
               topic={pvC.topic ? o.topic : null}
               background={pvC.background ? o.background : null}
+              textAbove={pvC.textAbove && o.textAbove}
               warning={pvC.warning ? o.warning?.trim() : undefined}
               sensitive={pvC.sensitive && !!o.sensitive}
               poll={

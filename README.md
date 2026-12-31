@@ -177,7 +177,7 @@ Press one to read more.
 - YouTube, Mastodon, Pixelfed and LinkedIn: who can see it, such as only your followers.
 - Mastodon, Pixelfed, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, Threads, Telegram and Discord: photos and videos marked as sensitive.
-- Telegram: a channel, a group, or one topic of a group.
+- Telegram: a channel, a group, or one topic of a group, and the text above the photos if you like.
 - Telegram and Discord: bold, italics, links behind words (also from text you paste), and buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
 - Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.

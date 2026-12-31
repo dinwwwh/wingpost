@@ -253,6 +253,8 @@ export type PublishPart = {
   silent?: boolean
   /** Its links show no preview. Only where the platform has `noCard`. */
   noCard?: boolean
+  /** Its text goes above its files. Only where the platform has `textAbove`. */
+  textAbove?: boolean
   /** Its @everyone and @here notify people. Only where the platform has `ping`. */
   ping?: boolean
   /** The remote id of the post its first link leads to, when Wingpost sent that one. Only on the first part. */
@@ -725,6 +727,8 @@ export interface Platform {
   silent?: boolean
   /** A post can go out without the preview of what its first link leads to. */
   noCard?: boolean
+  /** Puts the text below the files, or above them when the person wants that. */
+  textAbove?: boolean
   /** @everyone and @here in a post can notify the people of a server. */
   ping?: boolean
 
@@ -783,7 +787,7 @@ export interface Platform {
    */
   edit?(
     ctx: PlatformCtx,
-    post: { ids: string[]; text: string; warning?: string; noCard?: boolean },
+    post: { ids: string[]; text: string } & Pick<PublishPart, 'warning' | 'noCard' | 'textAbove'>,
   ): Promise<unknown>
   /** Where a change is taken only for a while after the post went out: how long, and its rules. */
   editLimit?: { minutes: number; rules: string }

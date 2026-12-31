@@ -126,6 +126,8 @@ export const posts = sqliteTable(
     silent: integer({ mode: 'boolean' }).notNull().default(false),
     /** Its links show no preview, where the platform lets an app say so (Telegram, Discord...). */
     noCard: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Its text goes above its photos and videos, where the platform puts it below. */
+    textAbove: integer({ mode: 'boolean' }).notNull().default(false),
     /** Its @everyone and @here notify people, where the platform has them (Discord). */
     ping: integer({ mode: 'boolean' }).notNull().default(false),
     /** The topic it is listed under, where the platform has them (Threads). */
