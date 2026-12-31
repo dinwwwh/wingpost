@@ -261,6 +261,7 @@ export const SHOWN = [
   'topic',
   'background',
   'textAbove',
+  'longText',
   'button',
   'event',
   'warning',

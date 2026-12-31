@@ -532,7 +532,7 @@ describe('publishing a post', () => {
     }
     // Threads counts each emoji as its UTF-8 bytes: 497 letters and one emoji are 501.
     const check = (text: string) =>
-      c.ok('posts.check', { channels: ['threads'], text, action: 'now' })
+      c.ok('posts.check', { channels: ['threads'], text, thread: ['More'], action: 'now' })
     expect((await check('a'.repeat(497) + '🙂')).problems).toEqual([
       'The Threads version is 1 character too long.',
     ])

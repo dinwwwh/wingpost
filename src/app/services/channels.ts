@@ -583,6 +583,8 @@ function summary(
     /** When its sign-in runs out, if it cannot be renewed (LinkedIn): reconnect it before then. */
     signInEnds: p.signInEnds?.(ctxOf(inst, r)) ?? null,
     ...limitsOf(inst, r),
+    /** How long a post of words only may be, where that is longer. */
+    longText: p.longText ?? null,
     /** How to write longer posts here, until it can. */
     longer: inst.settings.get(`limit:${r.id}`, 0) ? null : (p.longer ?? null),
     /** The person posts there, once reminded. */

@@ -956,6 +956,7 @@ function through(
     name: `${name} via Zernio`,
     addAs: undefined,
     look: native.look ?? native.id,
+    longText: undefined,
     // Zernio's ids say nothing to the network.
     takenBack: undefined,
     // The app is Zernio's own, and published.

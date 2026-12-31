@@ -580,15 +580,27 @@ function Editor({
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
     counted(c.look, textFor(c.threads, curText, gets(c).thread)[0])
+  /** Words alone may go on, where the rest of them opens with a press. */
+  const roomOn = (c: (typeof selC)[number]) =>
+    (c.longText && !gets(c).files.length && !gets(c).thread.length && !o.poll && !o.warning
+      ? c.longText
+      : null) ?? c.limit
+  const longOn = story
+    ? []
+    : selC.filter((c) => {
+        const n = counted(c.look, ov[c.id] ?? text)
+        return n > c.limit && n <= roomOn(c)
+      })
   // Platforms count differently (links, emoji), so the counter shows the one with the least room.
   const limitC = story
     ? undefined
     : tab === 'all'
-      ? mainC.toSorted((a, b) => a.limit - usedOn(a) - (b.limit - usedOn(b)))[0]
+      ? mainC.toSorted((a, b) => roomOn(a) - usedOn(a) - (roomOn(b) - usedOn(b)))[0]
       : tabC
   const used = limitC ? usedOn(limitC) : 0
-  const rem = limitC ? limitC.limit - used : 0
-  const frac = limitC ? Math.min(1, used / limitC.limit) : 0
+  const max = limitC ? roomOn(limitC) : 0
+  const rem = max - used
+  const frac = max && Math.min(1, used / max)
 
   // Undefined while the Date or Time field is cleared. A time left as it was is sent as it was:
   // the night clocks go back, 1:30 happens twice, and the fields cannot say which.
@@ -1580,6 +1592,11 @@ function Editor({
                 </button>
               )}
               {threadNote && <span className="muted small">{threadNote}</span>}
+              {longOn.length > 0 && (
+                <span className="muted small">
+                  On {names(longOn)}, a press on the post opens the rest of the text.
+                </span>
+              )}
             </div>
             {!readOnly && more && rare.length > 0 && (
               <AllOptions list={rare} onAdd={(x) => turn(x, true)} />

@@ -308,9 +308,14 @@ describe('the composer', () => {
         // An open dialog lets nothing beside it be touched.
         const over = document.querySelector('[role=dialog]') ?? document.body
         over.append(from)
+        addEventListener('drop', () => from.classList.add('let-go'), { capture: true, once: true })
       }, html)
-      // A hand moves in steps: the page answers whether it takes it before it is let go.
-      await page.locator('#other-page a').dragTo(page.locator(onto), { steps: 10 })
+      // A hand moves in steps: the page answers whether it takes it before it is let go. On a busy
+      // machine the browser may not begin the drag at all, and a hand would try again.
+      await until(async () => {
+        await page.locator('#other-page a').dragTo(page.locator(onto), { steps: 10 })
+        return (await page.locator('#other-page.let-go').count()) > 0
+      })
       await page.locator('#other-page').evaluate((el) => el.remove())
     }
     const picture =

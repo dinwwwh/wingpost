@@ -752,7 +752,7 @@ function checkRead(inst: Instance, a: z.infer<typeof conversation>) {
 const ALL: Tool[] = [
   {
     id: 'list_channels',
-    desc: 'See which channels are connected. Each is one account, with what it can do; a platform can have several. mentions: people the person has named; write the short @name in a post, and each channel gets the one they have there. how_to_write: what the person wants every post and reply to keep to; how_to_write_by_group: what those on the channels of one group keep to as well',
+    desc: 'See which channels are connected. Each is one account, with what it can do; a platform can have several. mentions: people the person has named; write the short @name in a post, and each channel gets the one they have there. how_to_write: what the person wants every post and reply to keep to; how_to_write_by_group: what those on the channels of one group keep to as well. limit_words_only: how long a post without files, thread, poll and content warning may be; what goes over limit opens there with a press',
     scope: 'read',
     input: z.strictObject({}),
     run: (inst) => {
@@ -778,6 +778,8 @@ const ALL: Tool[] = [
           /** Nothing is posted there: the person gets a reminder and posts it. */
           reminder_only: c.byHand,
           threads: c.threads,
+          /** For a post without files, thread, poll and warning: what goes over the limit opens with a press. */
+          limit_words_only: c.longText,
           comment_limit: c.commentLimit,
           options: has(c),
           poll: c.poll && {

@@ -17,6 +17,7 @@ import {
   graphemes,
   LINK_RE,
   linkApart,
+  longWords,
   mastodonPost,
   pinWords,
   shownLink,
@@ -148,8 +149,14 @@ export function Preview({
   const files = story ? media : filesOn(0)
   const video = React.useRef<HTMLVideoElement>(null)
   const bare = LINKS_BARE.includes(c.look)
+  const long =
+    c.longText && !files.length && !poll && !warning && parts.length < 2
+      ? longWords(parts[0] ?? '')
+      : null
   // A button's link gets no card.
-  const words = FORMATS.includes(c.look) ? buttonsOf(parts[0] ?? '').text : (parts[0] ?? '')
+  const words = FORMATS.includes(c.look)
+    ? buttonsOf(parts[0] ?? '').text
+    : (long?.words ?? parts[0] ?? '')
   const first = firstLink(words, bare)
   // A card shows where there are no files, and also beside them on Discord, for a quoted post on
   // Bluesky and Mastodon, and under Telegram text too long for a caption (sent as its own message). Instagram
@@ -174,6 +181,7 @@ export function Preview({
   // LinkedIn shows a link card only with a title.
   const card = c.look === 'linkedin' && read && !read.title ? null : read
   const p: Look = {
+    rest: long?.rest,
     bare,
     cards,
     id: c.look,
@@ -196,7 +204,7 @@ export function Preview({
   if (story) return <Story p={p} tags={tags} text={storyText ? parts[0] : ''} />
   // The post, its thread posts, then the first comment: each layout shows them its own way.
   const all = [
-    poll?.rest ?? parts[0] ?? '',
+    poll?.rest ?? long?.words ?? parts[0] ?? '',
     ...parts.slice(1),
     ...(firstComment?.trim() ? [firstComment] : []),
   ]
@@ -258,6 +266,8 @@ const BESIDE_FILES = ['threads', 'bluesky', 'mastodon']
 
 type Look = {
   id: string
+  /** What opens with a press, where the text is longer than a post. */
+  rest: string | undefined
   /** Links typed without https:// count. */
   bare: boolean
   /** Link cards can be read (a Draft session). */
@@ -821,6 +831,11 @@ function Feed({ p, parts, warning }: { p: Look; parts: string[]; warning?: strin
               chars={p.id === 'x' ? 280 : undefined}
               more="Show more"
             />
+            {i === 0 && p.rest && (
+              <div className="pv-rest">
+                <Clamp id={p.id} text={p.rest} lines={5} more="Read more" />
+              </div>
+            )}
             {i === 0 ? (
               <Attached p={p} />
             ) : (

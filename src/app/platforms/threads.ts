@@ -1,5 +1,5 @@
 import { errMsg } from '../../core/errors'
-import { cut, firstLink, THREADS_POST } from './count'
+import { cut, firstLink, longWords, THREADS_POST } from './count'
 import {
   asMetaApp,
   asTester,
@@ -99,8 +99,9 @@ async function container(
   replyTo?: string,
 ): Promise<string> {
   const { text, covers } = behind(words, warning)
+  const long = longWords(text)
   const base = {
-    text: text || undefined,
+    text: long.words || undefined,
     text_entities: covers && JSON.stringify([{ entity_type: 'SPOILER', ...covers }]),
     reply_to_id: replyTo,
     is_made_with_ai: ai ? 'true' : undefined,
@@ -119,19 +120,28 @@ async function container(
   if (!media.length) {
     const answers = poll?.options.map((o, i) => [`option_${'abcd'[i]}`, o])
     // A link to a post on Threads shows it as a quote.
-    const link = poll ? undefined : firstLink(words)
-    const { id } = await quoting(ctx, link && THREADS_POST.test(link) ? link : undefined, (link) =>
-      api(
-        ctx,
-        `${user}/threads`,
-        {
-          media_type: 'TEXT',
-          ...base,
-          poll_attachment: answers && JSON.stringify(Object.fromEntries(answers)),
-          link_attachment: link,
-        },
-        'POST',
-      ),
+    const link = poll ? undefined : firstLink(long.rest ? long.words : words)
+    const { id } = await quoting(
+      ctx,
+      link && THREADS_POST.test(link) ? link : undefined,
+      (quote_link) =>
+        api(
+          ctx,
+          `${user}/threads`,
+          {
+            media_type: 'TEXT',
+            ...base,
+            poll_attachment: answers && JSON.stringify(Object.fromEntries(answers)),
+            link_attachment: quote_link,
+            text_attachment: long.rest
+              ? JSON.stringify({
+                  plaintext: long.rest,
+                  link_attachment_url: link ? undefined : firstLink(long.rest),
+                })
+              : undefined,
+          },
+          'POST',
+        ),
     )
     await ready(ctx, id, 'the text')
     return id
@@ -281,6 +291,7 @@ export const threads: Platform = {
   ],
   oauth: true,
   httpsCallback: 'always',
+  longText: 10_000,
   threads: 'replies',
   poll: { options: 4, option: 25, ownEnd: true },
   ai: 'all',
@@ -370,7 +381,7 @@ export const threads: Platform = {
   find: (ctx, item) =>
     lost(ctx, item.i ? 'me/replies' : 'me/threads', 'text', {
       ...item,
-      text: behind(item.text, item.parts[item.i]?.warning).text,
+      text: longWords(behind(item.text, item.parts[item.i]?.warning).text).words,
     }),
 
   async remove(ctx, { id }) {

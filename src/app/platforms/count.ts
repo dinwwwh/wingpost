@@ -440,3 +440,19 @@ export function toThread(text: string, fits: (part: string) => boolean): string[
   put(text, 0)
   return parts.map((p) => p.trim()).filter(Boolean)
 }
+
+/**
+ * A long text on Threads, whose posts hold 500 characters: the post has the paragraphs that fit, and
+ * the rest opens with a press.
+ */
+export function longWords(text: string) {
+  const fits = (part: string) => countThreads(part) <= 500
+  if (fits(text)) return { words: text, rest: '' }
+  let start = ''
+  for (const p of CUTS[0](text)) {
+    if (!fits((start + p).trim())) break
+    start += p
+  }
+  const words = start.trim() || toThread(text, fits)[0]
+  return { words, rest: text.trim().slice(words.length).trim() }
+}

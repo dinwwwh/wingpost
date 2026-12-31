@@ -652,6 +652,8 @@ export interface Platform {
   look?: string
   /** Characters per post, counted as `countFor` in count.ts says. */
   limit: number
+  /** A post of words only may be this long: see `longWords` in count.ts. */
+  longText?: number
   /** UTF-8 bytes one post may hold, besides `limit` (Bluesky: 3000). */
   maxBytes?: number
   /** Different links one post may hold (Threads: 5). */

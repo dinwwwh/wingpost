@@ -1041,6 +1041,12 @@ select.input:disabled {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+.pv-rest {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
 .pv-quoted {
   display: block;
   margin: 2px 0;

@@ -561,7 +561,7 @@ describe('what you post on a channel yourself', () => {
     up.state.listed['/v1.0/me/threads'] = {
       data: [
         post('831', 'So true', { is_quote_post: true }),
-        post('832', 'My long story', { text_attachment: { plaintext: 'Once' } }),
+        post('832', 'My long story', { text_attachment: { plaintext: 'Once upon a time' } }),
         post('833', 'This!', { gif_url: 'https://giphy.example/1.gif' }),
       ],
     }
@@ -569,8 +569,12 @@ describe('what you post on a channel yourself', () => {
     const notes = Object.fromEntries((await drafts()).map((p) => [p.text, p.note]))
     expect(notes).toEqual({
       'So true': 'The post it quotes is not in this copy. See https://t.example/831',
-      'My long story': 'Its text attachment is not in this copy. See https://t.example/832',
       'This!': 'Its GIF is not in this copy. See https://t.example/833',
+    })
+    // A long text whose rest opens with a press is copied whole.
+    await until(async () => {
+      const all = await c.ok<any[]>('posts.list', { status: ['published'] })
+      return all.some((p) => p.text === 'My long story\n\nOnce upon a time')
     })
   })
 
