@@ -315,3 +315,23 @@ test('a song from its charts plays with a video or with photos', async () => {
   })
   expect(problems.join()).toContain('gets its music there')
 })
+
+test('photos take a longer text than a video', async () => {
+  const text = `Our bread\n\n${'Rye. '.repeat(700)}`.trim()
+  const photos = [{ id: (await uploadPng(c, 'rye.png')).id }]
+  const { options } = await send({ text, media: photos })
+  expect(options.description).toHaveLength(text.length - 'Our bread\n\n'.length)
+  const check = async (media: object[], text: string) =>
+    (await c.ok('posts.check', { channels, action: 'now', text, media })).problems.join()
+  expect(await check(photos, text + 'x'.repeat(600))).toContain('too long')
+  expect(await check([{ id: (await uploadMp4(c)).id }], text)).toContain('too long')
+
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'write', 'Long desk')
+  const draft = await c.ok('posts.save', { channels, action: 'draft', text, media: photos })
+  await page.goto(`${s.base}?post=${draft.id}`)
+  const dlg = page.getByRole('dialog', { name: 'Edit draft' })
+  await see(dlg, String(4000 - text.length))
+  await page.close()
+  expect(errors).toEqual([])
+})

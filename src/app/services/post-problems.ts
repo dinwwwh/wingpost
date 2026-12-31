@@ -310,7 +310,9 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     if (p.maxWarning && warned > p.maxWarning)
       out.push(`${tooLong('The content warning', warned - p.maxWarning)} for ${name}.`)
     const wordsAlone = !files.length && !thread.length && !poll && !warned
-    const limit = ((wordsAlone && p.longText) || most.limit) - warned
+    const photos = files.length > 0 && files.every((f) => f.kind !== 'video')
+    const roomier = (wordsAlone && p.longText) || (photos && p.photoText)
+    const limit = (roomier || most.limit) - warned
     const commentLimit = most.commentLimit - warned
     if (p.button && input.button && input.button !== 'call' && !input.story && !firstLink(text))
       out.push(`“${BUTTON_NAMES[input.button]}” on ${name} needs a link in the text to lead to.`)

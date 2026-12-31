@@ -582,16 +582,19 @@ function Editor({
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
     counted(c.look, textFor(c.threads, curText, gets(c).thread)[0])
-  /** Words alone may go on, where the rest of them opens with a press. */
-  const roomOn = (c: (typeof selC)[number]) =>
-    (c.longText && !gets(c).files.length && !gets(c).thread.length && !o.poll && !o.warning
-      ? c.longText
-      : null) ?? c.limit
+  /** Words alone may go on, where the rest of them opens with a press. TikTok takes more with photos. */
+  const roomOn = (c: (typeof selC)[number]) => {
+    const { files, thread } = gets(c)
+    const longer = files.length
+      ? files.every((f) => f.kind !== 'video') && c.photoText
+      : !thread.length && !o.poll && !o.warning && c.longText
+    return longer || c.limit
+  }
   const longOn = story
     ? []
     : selC.filter((c) => {
         const n = counted(c.look, ov[c.id] ?? text)
-        return n > c.limit && n <= roomOn(c)
+        return c.longText && n > c.limit && n <= roomOn(c)
       })
   const richOn = selC.filter(
     (c) =>
