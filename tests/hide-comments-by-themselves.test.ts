@@ -52,7 +52,7 @@ test('nothing is hidden until you ask for it', async () => {
 test('a comment with a phone number is hidden from others, and still waits for your answer', async () => {
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
   await login(page, 'full', 'Desk')
-  await page.goto(`${s.base}settings/general`)
+  await page.goto(`${s.base}settings/channels`)
   const card = page.locator('.card', { hasText: 'Hide comments for me' })
   await card.getByRole('switch', { name: 'Hide comments with a phone number' }).click()
   await card.getByLabel('Words to hide').fill('Crypto, win a prize,, giá rẻ')

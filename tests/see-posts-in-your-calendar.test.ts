@@ -51,7 +51,7 @@ test('your posts show in your own calendar app by a link, until you turn it off'
 
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(page, 'full', 'Laptop')
-  await page.goto(s.base + 'settings/general')
+  await page.goto(s.base + 'settings/planning')
   const card = page.locator('.card', { hasText: 'Posts in your own calendar' })
   await card.getByRole('button', { name: 'Make a link' }).click()
   await see(card, 'it is not shown again')

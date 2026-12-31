@@ -86,7 +86,7 @@ describe('what you post on a channel yourself', () => {
     onBluesky(old)
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
     await login(page, 'full', 'Notebook')
-    await page.goto(`${s.base}settings/general`)
+    await page.goto(`${s.base}settings/planning`)
     await page.getByRole('button', { name: 'Add a source' }).click()
     await page.getByLabel('From').selectOption({ label: 'What I post on Bluesky myself' })
     // It goes to other channels only, as it is.

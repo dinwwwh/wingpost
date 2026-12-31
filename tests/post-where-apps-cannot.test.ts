@@ -368,7 +368,7 @@ describe('a place apps cannot post to', () => {
     await page.goto(`${s.base}?post=${id}`)
     const dialog = page.getByRole('dialog')
     await see(
-      dialog.getByText('Turn on notifications in Settings › General', { exact: false }),
+      dialog.getByText('Turn on notifications in Settings › Notifications', { exact: false }),
       'or nothing tells you when to post on TikTok.',
     )
     await dialog.getByRole('button', { name: 'More options' }).click()

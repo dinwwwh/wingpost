@@ -24,6 +24,8 @@ import { ZoneOptions } from './ZoneOptions'
 const TABS = [
   ['general', 'General', General],
   ['channels', 'Channels', Channels],
+  ['planning', 'Planning', Planning],
+  ['notifications', 'Notifications', Notify],
   ['mcp', 'MCP', Mcp],
   ['access', 'Access', Access],
   ['activity', 'Activity', Activity],
@@ -31,10 +33,12 @@ const TABS = [
 ] as const
 
 export function Settings() {
-  const { state } = useApp()
+  const { state, canDraft } = useApp()
   const { path } = useRoute()
+  // Nothing there for someone who only reads.
+  const tabs = TABS.filter(([id]) => id !== 'planning' || canDraft)
   // An unknown tab, such as one from an old link, opens General.
-  const [tab, , Body] = TABS.find(([id]) => id === path.split('/')[1]) ?? TABS[0]
+  const [tab, , Body] = tabs.find(([id]) => id === path.split('/')[1]) ?? tabs[0]
   // On a phone the tabs scroll sideways: the open one is brought into view, only sideways (the
   // page itself stays where it is), and only when another tab opens.
   const nav = React.useRef<HTMLElement>(null)
@@ -49,7 +53,7 @@ export function Settings() {
   return (
     <div className="set">
       <nav className="set-nav" aria-label="Settings" ref={nav}>
-        {TABS.map(([id, l]) => (
+        {tabs.map(([id, l]) => (
           <PageLink
             key={id}
             to={`settings/${id}`}
@@ -71,7 +75,7 @@ export function Settings() {
 }
 
 function General() {
-  const { state, canDraft, canFull } = useApp()
+  const { state, canFull } = useApp()
   // Only what was changed here is saved: a field changed meanwhile in another tab or on another
   // device is not put back. The rest shows as saved now, a name trimmed or the default for an empty one.
   const saved = { ...state.general, sites: state.general.sites.join(', ') }
@@ -207,13 +211,33 @@ function General() {
       </section>
       <ClientBrand />
       <LinksPage />
+    </>
+  )
+}
+
+/** Where posts come from, and what is around them in the Calendar. */
+function Planning() {
+  const { canFull } = useApp()
+  return (
+    <>
+      <AnyPage />
+      {canFull && (
+        <>
+          <Feeds />
+          <OtherCalendars />
+          <CalendarLink />
+        </>
+      )}
+    </>
+  )
+}
+
+function Notify() {
+  const { canFull } = useApp()
+  return (
+    <>
       <Notifications />
       {canFull && <ProblemHook />}
-      {canDraft && <AnyPage />}
-      {canFull && <CalendarLink />}
-      {canFull && <OtherCalendars />}
-      {canFull && <Feeds />}
-      {canFull && <HideComments />}
     </>
   )
 }
@@ -261,7 +285,7 @@ function AnyPage() {
 }
 
 function Channels() {
-  const { state } = useApp()
+  const { state, canFull } = useApp()
   const list = useQuery(orpc.channels.list.queryOptions())
   const on = state.channels.filter((c) => c.enabled)
   return (
@@ -277,6 +301,7 @@ function Channels() {
       <ChannelsPanel />
       {/* With the accounts above it, not before: they would push it away. One needs no group. */}
       {list.data && (state.channels.length > 1 || state.groups.length > 0) && <Groups />}
+      {list.data && canFull && <HideComments />}
     </>
   )
 }

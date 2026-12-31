@@ -402,7 +402,7 @@ export function Queue() {
           {canFull && !find && filter !== 'failed' && on.length > 0 && (
             <>
               {' or '}
-              <button type="button" className="link" onClick={() => go('settings/general?source')}>
+              <button type="button" className="link" onClick={() => go('settings/planning?source')}>
                 make some from your blog
               </button>
             </>

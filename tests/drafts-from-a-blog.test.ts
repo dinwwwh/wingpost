@@ -71,7 +71,7 @@ describe('new articles from a blog', () => {
     up.state.feeds['/blog/feed'] = rss({ n: 1, title: 'Hello world' })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
     await login(page, 'full', 'Notebook')
-    await page.goto(`${s.base}/settings/general`)
+    await page.goto(`${s.base}/settings/planning`)
     await page.getByRole('button', { name: 'Add a source' }).click()
     const blog = page.getByLabel('Address of the blog, channel, project or feed')
     await blog.fill('files.example/dot.png')
@@ -235,7 +235,7 @@ describe('new articles from a blog', () => {
     await follow()
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
     await login(page, 'full', 'Text')
-    await page.goto(`${s.base}/settings/general`)
+    await page.goto(`${s.base}/settings/planning`)
     await page.getByRole('button', { name: 'Edit Ana’s notes' }).click()
     const text = page.getByLabel('Text of each post')
     expect(await text.inputValue()).toBe('{title}\n\n{link}')
@@ -299,7 +299,7 @@ describe('new articles from a blog', () => {
     await follow(FEED, { become: 'queue', channels: ['x'] })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
     await login(page, 'full', 'Labels')
-    await page.goto(`${s.base}/settings/general`)
+    await page.goto(`${s.base}/settings/planning`)
     await page.getByRole('button', { name: 'Edit Ana’s notes' }).click()
     const form = page.locator('.feed ~ form')
     // The label a posting time is kept for is offered.
@@ -326,7 +326,7 @@ describe('new articles from a blog', () => {
     await follow()
     const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
     await login(page, 'full', 'Phone')
-    await page.goto(`${s.base}/settings/general`)
+    await page.goto(`${s.base}/settings/planning`)
     await page.getByRole('button', { name: 'Edit Ana’s notes' }).click()
     await page.getByRole('button', { name: 'Posts right away' }).click()
     await shot(page, 'blog-right-away-phone')
@@ -352,7 +352,7 @@ describe('new articles from a blog', () => {
     await follow()
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
     await login(page, 'full', 'Notebook')
-    await page.goto(`${s.base}/settings/general`)
+    await page.goto(`${s.base}/settings/planning`)
     await page.getByRole('button', { name: 'Edit Ana’s notes' }).click()
     await page.getByRole('checkbox', { name: 'Instagram' }).check()
     await see(
@@ -593,7 +593,7 @@ describe('new articles from a blog', () => {
     await look()
     await Bun.sleep(300)
     expect(heard()).toMatchObject([
-      { title: 'No new articles from Ana’s notes for a day', url: `${s.base}settings/general` },
+      { title: 'No new articles from Ana’s notes for a day', url: `${s.base}settings/planning` },
     ])
     expect(heard()[0].body).toContain('(404)')
   })

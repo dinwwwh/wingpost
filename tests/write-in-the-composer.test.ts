@@ -640,7 +640,7 @@ describe('the composer', () => {
     try {
       const page = track(await ctx.newPage())
       await login(page, 'draft', 'Reader')
-      await page.goto(s.base + 'settings')
+      await page.goto(s.base + 'settings/planning')
       const bookmark = page.getByRole('link', { name: 'Post with Wingpost' })
       await see(bookmark)
       await shot(page, '14g-settings-any-page')
@@ -692,7 +692,7 @@ describe('the composer', () => {
       await until(
         async () => (await page.locator('#cm-text').inputValue()) === 'Kept until I sign in',
       )
-      await page.goto(s.base + 'settings')
+      await page.goto(s.base + 'settings/planning')
       await see(page.locator('.cb-row code', { hasText: `${s.base}#new=` }))
       await shot(page, '14h-phone-settings-any-page')
     } finally {
