@@ -2158,6 +2158,7 @@ describe('options few posts need', () => {
     // They stand in rows, each named for what it is about.
     const later = a.dialog.getByRole('group', { name: 'Afterwards' })
     expect((await later.getByRole('button').allTextContents()).map((x) => x.trim())).toEqual([
+      'Pin it',
       'Repost',
       'Delete it later',
     ])

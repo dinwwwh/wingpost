@@ -189,6 +189,8 @@ export const saveInput = z.object({
     .optional(),
   /** Reposted this many hours after it is out, on X, Threads, LinkedIn, Bluesky and Mastodon. Null: not. Left out: as it was. */
   repost: z.literal(REPOSTS).nullable().optional(),
+  /** Pinned to the top as soon as it is out, on Telegram, Bluesky and Mastodon. Left out: as it was. */
+  pin: z.boolean().optional(),
   /** Taken down and deleted this many hours after it is out. Null: it stays. Left out: as it was. */
   removeAfter: z.literal(REMOVES).nullable().optional(),
   /** Goes out again and again, this long apart or back into the queue. Null: once. Left out: as it was. */
@@ -269,6 +271,7 @@ export const OPTIONS = [
   'labels',
   'note',
   'repost',
+  'pin',
   'removeAfter',
   'repeat',
   'repeatUntil',

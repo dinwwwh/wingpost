@@ -4,7 +4,14 @@ import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { PermanentError, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
-import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../platforms'
+import {
+  ApiError,
+  AuthExpiredError,
+  isRetryable,
+  platform,
+  type PlatformCtx,
+  said,
+} from '../platforms'
 import { posts, postTargets } from '../schema'
 import { called } from './audit'
 import * as channels from './channels'
@@ -25,8 +32,8 @@ export function repostLater(inst: Instance, to: ToRepost, hours: number | null, 
   })
 }
 
-/** The post and where it is out, while it still is to be reposted there. */
-function due(inst: Instance, { postId, channelId }: ToRepost) {
+/** The post and where it is out, while something is still to be done with it there. */
+export function outOn(inst: Instance, { postId, channelId }: ToRepost) {
   const found = inst.db
     .select()
     .from(posts)
@@ -34,11 +41,26 @@ function due(inst: Instance, { postId, channelId }: ToRepost) {
     .where(and(eq(posts.id, postId), eq(postTargets.channelId, channelId)))
     .get()
   const r = channels.find(inst, channelId)
-  // Deleted, its repost taken off, or the channel removed or moved to another account since.
-  if (!found?.posts.repost || found.posts.status === 'deleting' || !r?.enabled) return
+  // Deleted, or the channel removed or moved to another account since.
+  if (!found || found.posts.status === 'deleting' || !r?.enabled) return
   const { remoteId, repostId } = found.post_targets
   if (!remoteId || channels.fromOther(inst, r, found.post_targets)) return
   return { post: found.posts, remoteId, repostId, r, out: found.post_targets.publishedAt }
+}
+
+/** The same, unless its repost was taken off since. */
+function due(inst: Instance, to: ToRepost) {
+  const d = outOn(inst, to)
+  return d?.post.repost ? d : undefined
+}
+
+/** What a job throws when a platform refuses: whether and when it is tried again. */
+export function jobError(inst: Instance, ctx: PlatformCtx, e: unknown) {
+  const msg = said(e, ctx.log)
+  if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
+  if (!isRetryable(e)) return new PermanentError(msg)
+  const wait = e instanceof ApiError && e.retryAfterMs
+  return wait ? new RetryLater(msg, wait) : new Error(msg)
 }
 
 /**
@@ -83,11 +105,7 @@ export async function repost(inst: Instance, to: ToRepost) {
       (e.status === 404 || (!p.repostIsPost && /already/i.test(e.message)))
     )
       return
-    const msg = said(e, ctx.log)
-    if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
-    if (!isRetryable(e)) throw new PermanentError(msg)
-    const wait = e instanceof ApiError && e.retryAfterMs
-    throw wait ? new RetryLater(msg, wait) : new Error(msg)
+    throw jobError(inst, ctx, e)
   }
   inst.audit.add(null, 'post.repost', `Reposted ${what}`, to.postId)
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `pin` integer DEFAULT false NOT NULL;

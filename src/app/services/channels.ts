@@ -516,6 +516,7 @@ const HAS = [
   'topic',
   'background',
   'repost',
+  'pin',
   'warning',
   'sensitive',
   'silent',

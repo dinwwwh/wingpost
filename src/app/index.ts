@@ -17,6 +17,7 @@ import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
 import { lookWhetherItStays } from './services/once-out'
+import { pin, pinFailed } from './services/pin'
 import { row as postRow } from './services/post-rules'
 import {
   failedOn,
@@ -64,6 +65,7 @@ export const wingpostApp: AppModule = {
       repeatDue(inst, p.postId, new Date(p.at)),
     )
     inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
+    inst.jobs.handle('post.pin', (p: ToRepost) => pin(inst, p))
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
     inst.jobs.handle('lent.drop', (p: { as: string }) => dropLent(inst, p.as))
     inst.jobs.handle('story.numbers', (p: ToRepost) => lastLook(inst, p))
@@ -157,6 +159,7 @@ export const wingpostApp: AppModule = {
     }
     inst.jobs.onFailed = (job, error) => {
       if (job.kind === 'post.repost') return repostFailed(inst, job.payload as ToRepost, error)
+      if (job.kind === 'post.pin') return pinFailed(inst, job.payload as ToRepost, error)
       if (job.kind !== 'post.publish') return
       const { postId } = job.payload as { postId: string }
       markFailed(inst, postId, error)

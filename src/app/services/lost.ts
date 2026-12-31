@@ -294,7 +294,7 @@ function postsSince(db: Instance['sqlite']) {
   db.run(`
     UPDATE posts
     SET text = o.text, thread = o.thread, no_thread = o.no_thread, first_comment = o.first_comment, repost = o.repost,
-      remove_after = o.remove_after,
+      pin = o.pin, remove_after = o.remove_after,
       updated_at = o.updated_at
     FROM old.posts AS o
     WHERE o.id = posts.id AND o.updated_at > posts.updated_at
@@ -325,11 +325,11 @@ function postsSince(db: Instance['sqlite']) {
       JOIN old.channels AS was ON was.id = c.id AND was.account_id = c.account_id)
     ON CONFLICT DO UPDATE SET read = max(read, excluded.read), done = max(done, excluded.done),
       liked = coalesce(excluded.liked, liked)`)
-  // Reposting twice is still one repost, or `repost_id` says that it is out.
+  // Reposting twice is still one repost, or `repost_id` says that it is out. Pinning is once too.
   db.run(`
     INSERT INTO jobs (kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at)
     SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
-    WHERE kind = 'post.repost' AND status = 'pending'
+    WHERE kind IN ('post.repost', 'post.pin') AND status = 'pending'
     ON CONFLICT DO NOTHING`)
 }
 

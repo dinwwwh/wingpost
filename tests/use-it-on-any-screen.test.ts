@@ -735,6 +735,12 @@ describe('the app on any screen', () => {
         } else await page.goto(s.base + screen)
         if (screen.startsWith('?post=')) await see(page.getByRole('button', { name: 'Try again' }))
         await page.waitForLoadState('networkidle')
+        // Half faded in, words are too pale.
+        await page.waitForFunction(() =>
+          document
+            .getAnimations()
+            .every((a) => a.playState !== 'running' || a.effect!.getTiming().iterations !== 1),
+        )
         await page.addScriptTag({ content: axe })
         // WCAG A and AA. Platform logos (.tile) are exempt from contrast, like any logo.
         const problems: { id: string; nodes: { target: string[] }[] }[] = await page.evaluate(

@@ -210,6 +210,12 @@ export const mastodon: Platform = {
       need: 'optional',
     },
     {
+      id: 'write:accounts',
+      label: 'write:accounts',
+      why: 'Pin a post to your profile.',
+      need: 'optional',
+    },
+    {
       id: 'read:accounts',
       label: 'read:accounts',
       why: 'Show which account it posts as, and find people to mention.',
@@ -463,6 +469,8 @@ export const mastodon: Platform = {
     const seen = await api(ctx, path, { what: 'boost' }).catch(() => null)
     if (!seen?.reblogged) await api(ctx, `${path}/reblog`, { method: 'POST', what: 'boost' })
   },
+
+  pin: (ctx, id) => api(ctx, `/api/v1/statuses/${id}/pin`, { method: 'POST', what: 'pin' }),
 
   async fetchReplies(ctx, since) {
     const me = tokenOf(ctx)?.id

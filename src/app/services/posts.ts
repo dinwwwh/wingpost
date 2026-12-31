@@ -315,6 +315,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       'repeatUntil',
       'repeatTexts',
       'repost',
+      'pin',
       'removeAfter',
       'labels',
       'note',

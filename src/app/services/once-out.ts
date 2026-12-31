@@ -17,13 +17,19 @@ const MINUTE = 60_000
 export function onceOut(
   inst: Instance,
   to: ToRepost,
-  post: { repost: number | null; story: boolean },
+  post: { repost: number | null; pin: boolean; story: boolean },
   out: Date,
 ) {
   const r = channels.find(inst, to.channelId)
   if (!r) return // removed since
   const p = platform(r.platform)
   repostLater(inst, to, post.repost, out)
+  if (post.pin && p.pin && !post.story)
+    inst.jobs.enqueue('post.pin', to, {
+      runAt: out,
+      dedupeKey: `pin:${to.postId}:${to.channelId}`,
+      maxAttempts: 8,
+    })
   if (post.story && p.storyMetrics)
     inst.jobs.enqueue('story.numbers', to, {
       runAt: shift(out, STORY_MS - 30 * MINUTE),

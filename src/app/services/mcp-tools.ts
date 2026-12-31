@@ -143,6 +143,9 @@ const postInput = z.strictObject({
   repost_after_hours: f.repost.describe(
     'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, LinkedIn, Bluesky, Mastodon and Pixelfed. null takes it off',
   ),
+  pin: f.pin.describe(
+    'True: pinned to the top of the channel or profile as soon as it is out, on Telegram, Bluesky (in place of the one pinned there) and Mastodon',
+  ),
   delete_after_hours: f.removeAfter.describe(
     'Takes the post down and deletes it by itself this many hours after it is out (24, 72, 168 or 720), such as an offer that ends. null: it stays',
   ),
@@ -233,6 +236,7 @@ const OPTIONS = {
   threads_topic: 'topic',
   facebook_background: 'background',
   repost_after_hours: 'repost',
+  pin: 'pin',
   delete_after_hours: 'removeAfter',
   poll: 'poll',
   made_with_ai: 'ai',

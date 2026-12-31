@@ -834,6 +834,8 @@ export interface Platform {
    * twice, and it stays when the post is deleted.
    */
   repostIsPost?: true
+  /** Pins a post of the account's own to the top of its channel or profile. Pinned already is fine. */
+  pin?(ctx: PlatformCtx, id: string): Promise<unknown>
   /** Who a reply must name to reach them (Mastodon: @name@server; Instagram: who replied under someone else's comment); `withMention` adds it. */
   replyMention?(replyRef: string): string | undefined
   /** A content warning a reply carries over (Mastodon); it counts against the limit too. */

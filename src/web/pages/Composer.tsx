@@ -635,6 +635,7 @@ function Editor({
     labels: labelsIn(o.labels ?? ''),
     note: story ? null : o.note,
     repost: can('repost') ? o.repost : null,
+    pin: o.pin && can('pin'),
     removeAfter: can('removeAfter') ? o.removeAfter : null,
     repeat,
     repeatUntil: repeat && repeatUntil,
@@ -1595,7 +1596,7 @@ function Editor({
             options={options.filter(
               (x) =>
                 !(out && canWrite && x.id === 'labels') &&
-                !(post?.status === 'published' && ['repost', 'removeAfter'].includes(x.id)),
+                !(post?.status === 'published' && ['repost', 'pin', 'removeAfter'].includes(x.id)),
             )}
             o={o}
             set={set}

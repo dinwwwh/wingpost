@@ -73,6 +73,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 | Replies in the inbox             | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          | ✓        |                |
 | Analytics                        | ✓        | ✓        | ✓         | ✓        | ✓ ⁵      | ✓        | ✓               | ✓          | ✓          |          |                |
 | Reposting a post later           | ✓        |          |           | ✓        | ✓        |          | ✓               | ✓          | ✓          |          |                |
+| Pinning a post once it is out    |          |          |           |          |          |          | ✓               | ✓          |            | ✓        |                |
 | Follower count                   | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          | ✓        |                |
 | Fix the text of a sent post      |          | ✓        |           |          | ✓        | ✓        | ✓ ³             | ✓          | ✓          | ✓        | ✓              |
 | Deleting a post deletes it there | ✓        | ✓        | ✓ ²       | ✓        | ✓        | ✓        | ✓               | ✓          | ✓          | ✓        | ✓              |
