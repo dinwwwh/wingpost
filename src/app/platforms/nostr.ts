@@ -24,6 +24,7 @@ import {
   type RemoteReply,
   type ReplyFile,
   SetupError,
+  unclear,
   uploadEach,
 } from './types'
 
@@ -116,9 +117,19 @@ function talk<T>(
       f()
     }
     const fail = (why: string) => end(() => no(new Error(`${host(relay)} ${why}`)))
-    const late = setTimeout(() => fail('did not answer'), 10_000)
-    ws.addEventListener('open', () => say(first))
-    for (const x of ['error', 'close']) ws.addEventListener(x, () => fail('cannot be reached'))
+    // Once it was told something, it may have taken it.
+    let told = false
+    const silent = (why: string) => {
+      const e = new Error(`${host(relay)} ${why}`)
+      end(() => no(told ? unclear(e) : e))
+    }
+    const late = setTimeout(() => silent('did not answer'), 10_000)
+    ws.addEventListener('open', () => {
+      told = true
+      say(first)
+    })
+    for (const x of ['error', 'close'])
+      ws.addEventListener(x, () => silent(told ? 'did not answer' : 'cannot be reached'))
     ws.addEventListener('message', ({ data }) => {
       if (over) return
       try {
@@ -196,19 +207,24 @@ async function ask(
 /** Sends an event to all relays. One that took it is enough: apps read from several. */
 async function tell(ctx: PlatformCtx, what: string, event: Event) {
   const refused: string[] = []
+  let maybe = false
   await each(relaysOf(ctx), (relay) =>
     talk(ctx, relay, ['EVENT', event], (m) => {
       if (m[0] !== 'OK' || m[1] !== event.id) return
       if (m[2] || m[3]?.startsWith('duplicate')) return true
       refused.push(m[3])
       throw new Error(`refused it: ${m[3]}`)
+    }).catch((e) => {
+      maybe ||= !!e.unclear
+      throw e
     }),
   ).catch((e) => {
-    throw new ApiError(
+    const error = new ApiError(
       `${what} failed. ${errMsg(e)}`,
       // Said by all that answered, but for "slow down": it stays that way.
       refused.length && !refused.some((r) => /^(rate-limited|error)/.test(r)) ? 400 : 503,
     )
+    throw maybe ? unclear(error) : error
   })
   return event.id
 }

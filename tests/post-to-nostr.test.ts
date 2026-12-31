@@ -208,7 +208,9 @@ describe('Nostr', () => {
       action: 'now',
     })
     const sent = () => notes().filter((e) => e.content.startsWith('Once more nostr:nevent1'))
-    await until(async () => sent().length === 1)
+    // It tries again later.
+    await until(async () => (await c.ok('posts.get', { id })).status === 'scheduled')
+    expect(sent()).toHaveLength(1)
     nostr().silent = false
     // Nonsense from a relay changes nothing.
     const nonsense = { kind: 1, pubkey: idOf('ana'), id: 'x', on: 'nos.lol' }
