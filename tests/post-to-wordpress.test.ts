@@ -195,6 +195,29 @@ describe('your own website', () => {
     expect(there.status).toBe('trash')
   })
 
+  test('a post is filed under the category you pick', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Kitchen')
+    const { id } = await c.ok('posts.save', {
+      channels: ['wordpress'],
+      text: 'Rye',
+      action: 'draft',
+    })
+    await page.goto(`${s.base}?post=${id}`)
+    await page.getByRole('button', { name: 'More options' }).click()
+    await page.getByRole('button', { name: 'Category on WordPress' }).click()
+    await page.locator('#x-category select').selectOption('Bread & Butter')
+    await shot(page, 'wordpress-category')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await until(async () => (await c.ok('posts.get', { id })).category === 'Bread & Butter')
+    await page.close()
+    await publish('Butter', { category: 'Bread & Butter' })
+    expect(wp().posts[0].categories).toEqual([4])
+    const { targets } = await publish('Gone', { category: 'Old' })
+    expect(wp().posts[0].categories).toBeUndefined()
+    expect(targets[0].error).toContain('no such category')
+  })
+
   test('Analytics counts the comments', async () => {
     await c.ok('analytics.report', { days: 7 })
     const db = serverDb(s)

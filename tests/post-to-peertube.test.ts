@@ -175,7 +175,7 @@ describe('PeerTube', () => {
 
   test('a video goes on a playlist you pick', async () => {
     pt().playlists.push({ id: 7, displayName: 'Bread', videos: [] })
-    expect(await c.ok('posts.playlists', { channel: 'peertube' })).toEqual(['Bread'])
+    expect(await c.ok('posts.lists', { channel: 'peertube', of: 'playlist' })).toEqual(['Bread'])
     await publish({ text: 'Listed', playlist: 'Bread', media: [await film()] })
     expect(pt().playlists[0].videos).toEqual([pt().videos[0].uuid])
     const other = await publish({ text: 'Not listed', playlist: 'Pies', media: [await film()] })

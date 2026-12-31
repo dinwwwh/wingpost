@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6c5bdeda-5412-49f1-8815-6799f0427f38",
-  "prevId": "d5d3f460-e37a-4ebc-bf24-963f7eb81715",
+  "id": "30872330-eb62-46ca-a174-ae74be759e64",
+  "prevId": "6c5bdeda-5412-49f1-8815-6799f0427f38",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1269,6 +1269,13 @@
         },
         "board": {
           "name": "board",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category": {
+          "name": "category",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

@@ -270,6 +270,18 @@ async function tagIds(ctx: PlatformCtx, tags: string[]) {
   return ids
 }
 
+/** The categories of the website. */
+async function categories(ctx: PlatformCtx) {
+  const out: { id: number; name: string }[] = []
+  for (let page = 1; page <= 10; page++) {
+    const query = { per_page: '100', page: String(page) }
+    const list: any[] = await api(ctx, 'WordPress categories', 'categories', { query })
+    out.push(...list.map((x) => ({ id: x.id, name: decodeHTML(x.name) })))
+    if (list.length < 100) break
+  }
+  return out
+}
+
 const wordsOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
   articleWords(text || media[0].alt || media[0].name.replace(/\.\w+$/, ''))
 
@@ -375,6 +387,8 @@ export const wordpress: Platform = {
     }
   },
 
+  category: async (ctx) => (await categories(ctx)).map((x) => x.name),
+
   async publish(ctx, [part], progress) {
     // Out already, though its answer was lost.
     if (progress.done[0])
@@ -389,17 +403,23 @@ export const wordpress: Platform = {
       ? await upload(ctx, { ...first, kind: 'image' }, still, 'cover.jpg')
       : files[0]
     const featured = top && !top.video ? top.id : undefined
+    const under = part.category && (await categories(ctx)).find((x) => x.name === part.category)
     const json = {
       title: escape(title),
       content: [...blocks(body), ...files.filter((f) => f.id !== featured).map(shown)].join('\n\n'),
       status: 'publish',
       featured_media: featured,
       tags: await tagIds(ctx, tags),
+      ...(under && { categories: [under.id] }),
     }
     progress.sending(0)
     const r = await api(ctx, 'WordPress post', 'posts', { json })
     const id = String(must(r.id, 'WordPress post'))
-    progress.created(0, id)
+    const lost =
+      part.category && !under
+        ? `Not filed under “${part.category}”: the website has no such category.`
+        : undefined
+    progress.created(0, id, lost)
     return { id, url: r.link }
   },
 

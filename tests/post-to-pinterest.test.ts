@@ -42,7 +42,7 @@ const send = async (post: object) => {
 
 test('a photo is pinned to the board you picked, with a title and where a click leads', async () => {
   const media = [{ id: (await uploadPng(c, 'loaf.png')).id }]
-  expect(await c.ok('posts.boards', { channel: channels[0] })).toEqual([
+  expect(await c.ok('posts.lists', { channel: channels[0], of: 'board' })).toEqual([
     'Kitchen Ideas',
     'Summer Bread',
   ])

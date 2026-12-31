@@ -924,7 +924,8 @@ select.input:disabled {
   flex-wrap: wrap;
   gap: 4px;
 }
-.grp-card {
+/* It has a line of its own at its end. */
+.chan + .card {
   border-top: 0;
 }
 .grp-card .drow > strong {

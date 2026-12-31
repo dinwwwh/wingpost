@@ -120,7 +120,7 @@ describe('signing in with a code from the server', () => {
       expect(done).toEqual([])
     }
     const needDraft = `dayNotes.add dayNotes.remove posts.save posts.saveDrafts posts.fromBuffer media.fromLink posts.remove posts.removeDrafts posts.move
-      posts.linkCard posts.music posts.people posts.boards posts.playlists texts.save texts.remove media.setAlt inbox.setDone inbox.markAllRead mcp.setTool mcp.limit mcp.allow tokens.create tokens.revoke`
+      posts.linkCard posts.music posts.people posts.lists texts.save texts.remove media.setAlt inbox.setDone inbox.markAllRead mcp.setTool mcp.limit mcp.allow tokens.create tokens.revoke`
     const needWrite =
       'media.link media.setLink groups.share groups.setLikedGoOut analytics.share analytics.note posts.swap posts.retry posts.share posts.retryAll posts.markPublished posts.posted posts.setBioLink posts.cancelRepost posts.reword posts.scheduleAll posts.addChannel posts.leaveOldTimes posts.replaceWords posts.label posts.bringIn posts.toDrafts media.remove media.removeUnneeded inbox.reply inbox.like inbox.hide inbox.removeReply inbox.sync'
     const needFull = `inbox.setHiding settings.saveGeneral settings.setLogo settings.saveLinks settings.savePublicUrl settings.finishSetup settings.checkUpdates
