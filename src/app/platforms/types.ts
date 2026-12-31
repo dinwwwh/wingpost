@@ -381,8 +381,11 @@ export type TheirReply = {
   authorHandle?: string
   text: string
   createdAt: Date
-  /** Whatever the platform needs to reply to this message (uri/cid, comment id...). */
-  replyRef: string
+  /**
+   * Whatever the platform needs to reply to this message (uri/cid, comment id...). None where only
+   * its own app can answer: someone's post that tags you.
+   */
+  replyRef?: string
   /** Where it is on the platform. */
   url?: string
   files?: ReplyFile[]

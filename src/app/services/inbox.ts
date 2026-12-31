@@ -5,7 +5,7 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { andList } from '../../core/words'
-import { PartlyRead, platform, type PlatformCtx } from '../platforms'
+import { PartlyRead, type Platform, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
 import { needsPublicUrl, NotThere } from '../platforms/meta'
 import { ApiError, must, type OwnReply, type ReplyFile, sentNothing } from '../platforms/types'
@@ -267,7 +267,7 @@ async function check(
           .returning({ id: inbox.id })
           .get()
         // New, or with other words than before.
-        if (r && p.hide && !it.hidden && !it.unwanted && whyHide(inst, it.text))
+        if (r && p.hide && it.replyRef && !it.hidden && !it.unwanted && whyHide(inst, it.text))
           inst.jobs.enqueue('inbox.hide', { id: r.id }, { maxAttempts: 4 })
         if (r?.id !== newOne) continue
         // Nobody is told of one they asked not to see.
@@ -375,6 +375,8 @@ function summary(key: string, msgs: Row[]) {
     done: msgs.every((m) => m.done),
     postText: first.postText,
     postId: msgs.find((m) => m.postId)?.postId ?? null,
+    // A post that tags you: an app may not answer there.
+    onlyThere: !!theirs.length && !theirs.some((m) => m.replyRef),
     // Once answered, or once they wrote again, it no longer fits.
     suggestion: last.mine ? null : last.suggestion,
   }
@@ -550,8 +552,8 @@ export function thread(inst: Instance, key: string) {
   const about = summary(key, msgs)
   const post = postIn(inst, about.channelId, about.postId)
   const can = {
-    canLike: !!p?.like,
-    canHide: !!p?.hide,
+    canLike: !!p?.like && !about.onlyThere,
+    canHide: !!p?.hide && !about.onlyThere,
     canDelete: !!(p?.removeReply ?? p?.remove),
     canPhoto: !!p?.replyPhoto,
   }
@@ -562,8 +564,13 @@ export function thread(inst: Instance, key: string) {
 function theirs(inst: Instance, id: string) {
   const m = inst.db.select().from(inbox).where(eq(inbox.id, id)).get()
   if (!m || m.mine) throw new UserError('Message not found', 'NOT_FOUND')
-  return { m, p: channels.platformOf(inst, m.channelId) }
+  const p = channels.platformOf(inst, m.channelId)
+  if (!m.replyRef) throw onlyThere(p)
+  return { m, p }
 }
+
+const onlyThere = (p: Platform) =>
+  new UserError(`${p.name} lets no app answer a post that tags you. Answer it there.`)
 
 /** Someone deleted their message there: told in plain words. */
 const orGone = (e: unknown, m: Row, name: string) =>
@@ -800,7 +807,7 @@ export async function reply(
     .orderBy(desc(inbox.createdAt))
     .limit(1)
     .get()
-  if (!to?.replyRef) throw new UserError('Conversation not found', 'NOT_FOUND')
+  if (!to) throw new UserError('Conversation not found', 'NOT_FOUND')
   // A retry: the last one stored is this reply, sent to the same message (a message of theirs
   // that came in after it ends the window, even when it was written a little before).
   const last = inst.db
@@ -861,9 +868,10 @@ export function suggest(inst: Instance, actor: Actor, key: string, raw: string, 
 
 /** Refuses a reply its channel would not take. */
 function checkReply(inst: Instance, target: Row, text: string) {
-  const ref = target.replyRef!
+  const ref = target.replyRef
   const id = target.channelId
   const p = channels.platformOf(inst, id)
+  if (!ref) throw onlyThere(p)
   const name = channels.nameOf(inst, id)
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
   const why = channels.cannot(inst, id, 'inbox')

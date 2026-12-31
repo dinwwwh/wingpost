@@ -130,8 +130,8 @@ describe('saved texts', () => {
     await api.ok('texts.save', { text: 'Thank you! We open at 7.' })
     const db = serverDb(s)
     db.run(
-      `INSERT INTO inbox (id, channel_id, remote_id, thread_key, post_text, author_name, text, created_at)
-       VALUES ('i1', 'bluesky', 'r1', 't1', 'Fresh bread', 'Linh', 'When do you open?', ?)`,
+      `INSERT INTO inbox (id, channel_id, remote_id, thread_key, post_text, author_name, text, reply_ref, created_at)
+       VALUES ('i1', 'bluesky', 'r1', 't1', 'Fresh bread', 'Linh', 'When do you open?', '{}', ?)`,
       [Date.now()],
     )
     db.close()

@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
 
+import { errMsg } from '../../core/errors'
 import { isPrivateAddress } from '../../core/public-fetch'
 import { andList } from '../../core/words'
 import {
@@ -10,6 +11,7 @@ import {
   countries,
   fewAtATime,
   type FileThere,
+  isRetryable,
   jsonOrThrow,
   type LostItem,
   type MediaFile,
@@ -21,6 +23,7 @@ import {
   type PlatformCtx,
   pollOf,
   pollWait,
+  type RemoteReply,
   REPLY_PAGES,
   SetupError,
   signInRefused,
@@ -417,25 +420,12 @@ export function metaApi(o: {
   }
 
   /** A list that comes newest first, in pages: until one reaches back past `since`. */
-  async function newest(
+  const newest = (
     ctx: PlatformCtx,
     path: string,
     params: Record<string, string>,
     since: Date,
-  ): Promise<any[]> {
-    const out: any[] = []
-    let after: string | undefined
-    for (let page = 0; page < REPLY_PAGES; page++) {
-      const r = await api(ctx, path, { ...params, after })
-      const list: any[] = r.data ?? []
-      out.push(...list)
-      const next = r.paging?.next && r.paging.cursors?.after
-      // The same cursor again would read the same page over and over.
-      if (!next || next === after || !list.length || new Date(list.at(-1).timestamp) < since) break
-      after = next
-    }
-    return out
-  }
+  ): Promise<any[]> => pagesTo(since, 'timestamp', (after) => api(ctx, path, { ...params, after }))
 
   /**
    * Waits until Meta has fetched and processed a media container (a video takes a while). `file`
@@ -728,3 +718,54 @@ export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccoun
       x.media_type as string
     ],
   }))
+
+/** What Meta lists newest first, in pages: until one reaches back past `since`, by its field `at`. */
+export async function pagesTo(
+  since: Date,
+  at: string,
+  read: (after?: string) => Promise<any>,
+): Promise<any[]> {
+  const out: any[] = []
+  let after: string | undefined
+  for (let page = 0; page < REPLY_PAGES; page++) {
+    const r = await read(after)
+    const list: any[] = r.data ?? []
+    out.push(...list)
+    const next = r.paging?.next && r.paging.cursors?.after
+    // The same cursor again would read the same page over and over.
+    if (!next || next === after || !list.length || new Date(list.at(-1)[at]) < since) break
+    after = next
+  }
+  return out
+}
+
+/** From when to look for posts that tag the account: people also tag it a while after posting. */
+export const tagsFrom = (since: Date) => new Date(Math.min(+since, Date.now() - 2 * DAY))
+
+/**
+ * The comments, and posts of others that tag the account. Not every app may read those: one that
+ * was refused asks again a day later, and its comments arrive all the same.
+ */
+export async function andTags(
+  ctx: PlatformCtx,
+  comments: () => Promise<RemoteReply[]>,
+  tags: () => Promise<RemoteReply[]>,
+) {
+  let refused = ctx.memo.get<{ refused?: number }>()?.refused ?? 0
+  const out = await comments()
+  if (Date.now() - refused > DAY)
+    try {
+      out.push(...(await tags()))
+      refused = 0
+    } catch (e) {
+      if (isRetryable(e)) throw new PartlyRead(out, e)
+      ctx.log('posts that tag you', errMsg(e))
+      refused = Date.now()
+    }
+  ctx.memo.set({ ...ctx.memo.get<object>(), refused })
+  return out
+}
+
+/** What someone's post that tags the account says in the Inbox. */
+export const taggedYou = (words?: string) =>
+  `Tagged you in a post${words?.trim() ? `: ${words.trim()}` : ''}`

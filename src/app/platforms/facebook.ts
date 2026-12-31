@@ -3,6 +3,7 @@ import { errMsg } from '../../core/errors'
 import { BACKGROUNDS } from '../backgrounds'
 import { firstLink } from './count'
 import {
+  andTags,
   asMetaApp,
   asTester,
   claimed,
@@ -14,7 +15,10 @@ import {
   metricsOf,
   NoInsights,
   NotThere,
+  pagesTo,
   SHOWS,
+  taggedYou,
+  tagsFrom,
   watching,
 } from './meta'
 import {
@@ -424,6 +428,122 @@ function filesOf(a?: { type?: string; media?: { image?: { src?: string } } }): R
 
 export const FEW_LIKES = 'Facebook counts views only on a Page with 100 likes or more'
 
+/** What people say under the posts of the Page. */
+async function comments(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
+  const t = page(ctx)
+  const fields =
+    'id,from,message,created_time,parent{id},is_hidden,permalink_url,attachment{type,media}'
+  const feed = async (fields: string, limit: string): Promise<any[]> =>
+    (await graph(ctx, `${t.pageId}/feed`, { params: { fields, limit } })).data ?? []
+  // The 25 newest posts, whatever their age (`since` would filter posts, not comments),
+  // with their newest comments first so a busy post is not cut off at the oldest ones, and
+  // replies under comments too (`stream`), so an answer to your reply arrives.
+  const newest = 'comments.filter(stream).order(reverse_chronological).limit(100)'
+  const posts = await feed(`id,${newest}{${fields}}`, '25')
+  // Older ones once their count of comments has gone up. Should Meta find that count too much to
+  // ask of a large Page, the newest still arrive, and the older ones are read from the last count.
+  const memo = ctx.memo.get<{ at: number; counts: Record<string, number> }>()
+  const now = Date.now()
+  const all =
+    posts.length < 25
+      ? []
+      : await feed('id,comments.filter(stream).limit(0).summary(total_count)', '100').catch((e) =>
+          ctx.log('comments on older posts', errMsg(e)),
+        )
+  const count = (x: any): number => x.comments?.summary?.total_count ?? 0
+  const older = (all ?? []).filter((x) => !posts.some((p) => p.id === x.id))
+  const sinceCount = new Date(Math.min(+since, (memo?.at ?? Infinity) - 10 * 60_000))
+  for (const { id } of toRead(older, 0, count, memo?.counts)) posts.push({ id, since: sinceCount })
+  const out: RemoteReply[] = []
+  for (const post of posts) {
+    const from: Date = post.since ?? since
+    const read = (after?: string) =>
+      graph(ctx, `${post.id}/comments`, {
+        params: {
+          filter: 'stream',
+          order: 'reverse_chronological',
+          limit: '100',
+          fields,
+          ...(after && { after }),
+        },
+      })
+    // More than a page since the last check (a giveaway, a day offline): read on, newest first,
+    // until a page reaches back past `from`, or the rest would never arrive.
+    const first = post.since ? await read() : post.comments
+    const list: any[] = [...(first?.data ?? [])]
+    let next = first?.paging?.next && first.paging.cursors?.after
+    for (let n = 1; next && n < REPLY_PAGES; n++) {
+      if (!list.length || new Date(list.at(-1).created_time) < from) break
+      const more = await read(next)
+      list.push(...(more.data ?? []))
+      const after = more.data?.length && more.paging?.next && more.paging.cursors?.after
+      // The same cursor again would read the same page over and over.
+      next = after !== next && after
+    }
+    for (const c of list) {
+      const at = new Date(c.created_time)
+      // A comment hidden on the Page (spam) stays out of the inbox.
+      if (at < from || c.is_hidden) continue
+      const text = c.message ?? ''
+      if (c.from?.id === t.pageId) {
+        const under = list.filter((x) => c.parent && x.parent?.id === c.parent.id && x.from?.name)
+        const others = under.map((x) => ({
+          id: x.id,
+          name: x.from.name,
+          at: new Date(x.created_time),
+        }))
+        if (c.parent)
+          out.push({
+            mine: true,
+            remoteId: c.id,
+            postRemoteId: answersTo({ text, at }, c.parent.id, others),
+            text,
+            createdAt: at,
+            url: c.permalink_url,
+            files: filesOf(c.attachment),
+          })
+        continue
+      }
+      out.push({
+        remoteId: c.id,
+        threadKey: `facebook:${c.from?.id ?? c.id}:${post.id}`,
+        postRemoteId: post.id,
+        authorName: c.from?.name ?? 'Facebook user',
+        text,
+        createdAt: at,
+        // Facebook threads one level deep: an answer to a reply goes under its comment.
+        replyRef: c.parent?.id ?? c.id,
+        url: c.permalink_url,
+        files: filesOf(c.attachment),
+      })
+    }
+  }
+  if (all) ctx.memo.set({ at: now, counts: Object.fromEntries(older.map((x) => [x.id, count(x)])) })
+  return out
+}
+
+/** Posts of others that tag the Page. */
+async function tagged(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
+  const from = tagsFrom(since)
+  const { pageId } = page(ctx)
+  const fields = 'id,from,message,created_time,permalink_url,attachments{type,media}'
+  const posts = await pagesTo(from, 'created_time', (after) =>
+    graph(ctx, `${pageId}/tagged`, { params: { fields, limit: '50', ...(after && { after }) } }),
+  )
+  return posts
+    .filter((x) => new Date(x.created_time) >= from && x.from?.id !== pageId)
+    .map((x) => ({
+      remoteId: x.id,
+      threadKey: `facebook:tag:${x.id}`,
+      // Facebook often does not say who.
+      authorName: x.from?.name ?? 'Someone',
+      text: taggedYou(x.message),
+      createdAt: new Date(x.created_time),
+      url: x.permalink_url,
+      files: filesOf(x.attachments?.data?.[0]),
+    }))
+}
+
 export const facebook: Platform = {
   id: 'facebook',
   name: 'Facebook',
@@ -735,100 +855,12 @@ export const facebook: Platform = {
     )
   },
 
-  async fetchReplies(ctx, since) {
-    const t = page(ctx)
-    const fields =
-      'id,from,message,created_time,parent{id},is_hidden,permalink_url,attachment{type,media}'
-    const feed = async (fields: string, limit: string): Promise<any[]> =>
-      (await graph(ctx, `${t.pageId}/feed`, { params: { fields, limit } })).data ?? []
-    // The 25 newest posts, whatever their age (`since` would filter posts, not comments),
-    // with their newest comments first so a busy post is not cut off at the oldest ones, and
-    // replies under comments too (`stream`), so an answer to your reply arrives.
-    const newest = 'comments.filter(stream).order(reverse_chronological).limit(100)'
-    const posts = await feed(`id,${newest}{${fields}}`, '25')
-    // Older ones once their count of comments has gone up. Should Meta find that count too much to
-    // ask of a large Page, the newest still arrive, and the older ones are read from the last count.
-    const memo = ctx.memo.get<{ at: number; counts: Record<string, number> }>()
-    const now = Date.now()
-    const all =
-      posts.length < 25
-        ? []
-        : await feed('id,comments.filter(stream).limit(0).summary(total_count)', '100').catch((e) =>
-            ctx.log('comments on older posts', errMsg(e)),
-          )
-    const count = (x: any): number => x.comments?.summary?.total_count ?? 0
-    const older = (all ?? []).filter((x) => !posts.some((p) => p.id === x.id))
-    const sinceCount = new Date(Math.min(+since, (memo?.at ?? Infinity) - 10 * 60_000))
-    for (const { id } of toRead(older, 0, count, memo?.counts))
-      posts.push({ id, since: sinceCount })
-    const out: RemoteReply[] = []
-    for (const post of posts) {
-      const from: Date = post.since ?? since
-      const read = (after?: string) =>
-        graph(ctx, `${post.id}/comments`, {
-          params: {
-            filter: 'stream',
-            order: 'reverse_chronological',
-            limit: '100',
-            fields,
-            ...(after && { after }),
-          },
-        })
-      // More than a page since the last check (a giveaway, a day offline): read on, newest first,
-      // until a page reaches back past `from`, or the rest would never arrive.
-      const first = post.since ? await read() : post.comments
-      const list: any[] = [...(first?.data ?? [])]
-      let next = first?.paging?.next && first.paging.cursors?.after
-      for (let n = 1; next && n < REPLY_PAGES; n++) {
-        if (!list.length || new Date(list.at(-1).created_time) < from) break
-        const more = await read(next)
-        list.push(...(more.data ?? []))
-        const after = more.data?.length && more.paging?.next && more.paging.cursors?.after
-        // The same cursor again would read the same page over and over.
-        next = after !== next && after
-      }
-      for (const c of list) {
-        const at = new Date(c.created_time)
-        // A comment hidden on the Page (spam) stays out of the inbox.
-        if (at < from || c.is_hidden) continue
-        const text = c.message ?? ''
-        if (c.from?.id === t.pageId) {
-          const under = list.filter((x) => c.parent && x.parent?.id === c.parent.id && x.from?.name)
-          const others = under.map((x) => ({
-            id: x.id,
-            name: x.from.name,
-            at: new Date(x.created_time),
-          }))
-          if (c.parent)
-            out.push({
-              mine: true,
-              remoteId: c.id,
-              postRemoteId: answersTo({ text, at }, c.parent.id, others),
-              text,
-              createdAt: at,
-              url: c.permalink_url,
-              files: filesOf(c.attachment),
-            })
-          continue
-        }
-        out.push({
-          remoteId: c.id,
-          threadKey: `facebook:${c.from?.id ?? c.id}:${post.id}`,
-          postRemoteId: post.id,
-          authorName: c.from?.name ?? 'Facebook user',
-          text,
-          createdAt: at,
-          // Facebook threads one level deep: an answer to a reply goes under its comment.
-          replyRef: c.parent?.id ?? c.id,
-          url: c.permalink_url,
-          files: filesOf(c.attachment),
-        })
-      }
-    }
-    if (all)
-      ctx.memo.set({ at: now, counts: Object.fromEntries(older.map((x) => [x.id, count(x)])) })
-    return out
-  },
+  fetchReplies: (ctx, since) =>
+    andTags(
+      ctx,
+      () => comments(ctx, since),
+      () => tagged(ctx, since),
+    ),
 
   replyPhoto: (ctx, m) => uploadPhoto(ctx, page(ctx).pageId, m),
   async reply(ctx, replyRef, text, photo) {

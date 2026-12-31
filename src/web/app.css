@@ -2081,6 +2081,15 @@ textarea.input {
   margin-left: auto;
   font-size: 12px;
 }
+/* Where the reply box would be, for a post that can only be answered on its platform. */
+.ib-note {
+  margin: 0 20px 20px;
+}
+@media (max-width: 640px) {
+  .ib-note {
+    margin: 0 0 16px;
+  }
+}
 /* A reply an AI agent wrote, above the box it is sent from. */
 .sug {
   margin: 0 20px 12px;

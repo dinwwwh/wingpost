@@ -447,6 +447,7 @@ const talk = (
     | 'postId'
     | 'postText'
     | 'suggestion'
+    | 'onlyThere'
   > & { messages?: Talk['messages'] },
 ) => ({
   thread_key: t.key,
@@ -459,6 +460,7 @@ const talk = (
     done: t.done,
     post_id: t.postId,
     post_text: t.postText,
+    answer_only_in_its_app: t.onlyThere,
     /** Written for the person to look over, and not sent yet. */
     drafted_reply: t.suggestion?.text,
   }),

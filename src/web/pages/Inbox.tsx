@@ -457,7 +457,17 @@ export function Inbox() {
                   <Msg key={m.id} m={m} th={th} channel={chName(th.channelId)} />
                 ))}
               </div>
-              {chan(th.channelId) && (
+              {th.onlyThere && (
+                <p className="muted small ib-note">
+                  {chan(th.channelId)?.name} lets no app answer a post that tags you.{' '}
+                  {th.messages[0].url && (
+                    <a className="link" href={th.messages[0].url} target="_blank" rel="noreferrer">
+                      Answer it there
+                    </a>
+                  )}
+                </p>
+              )}
+              {chan(th.channelId) && !th.onlyThere && (
                 <ReplyBox
                   key={`reply to ${th.key}`}
                   th={th}
