@@ -1,0 +1,238 @@
+// WordPress: posts also go on the person's own website, and its comments come to the Inbox.
+import { beforeAll, describe, expect, test } from 'bun:test'
+
+import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  photo,
+  sendStill,
+  serverDb,
+  signIn,
+  until,
+  upload,
+  uploadMp4,
+  uploadPng,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+const KEY = 'abcd EFGH ijkl MNOP qrst UVWX'
+const wp = () => up.state.wp
+let c: Client
+beforeAll(async () => {
+  c = await signIn(s, 'full', 'Laptop')
+  await c.ok('settings.finishSetup')
+})
+const publish = async (text: string, more: object = {}, until = 'published') => {
+  const { id } = await c.ok('posts.save', {
+    channels: ['wordpress'],
+    text,
+    action: 'now',
+    ...more,
+  })
+  return waitForPost(c, id, until)
+}
+const threads = async () => (await c.ok('inbox.threads', {})).threads
+
+describe('your own website', () => {
+  test('connects with an app password, and says what is wrong until it does', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}settings/channels`)
+    await page.getByRole('button', { name: 'WordPress', exact: true }).click()
+    const about = page.locator('.chan-detail')
+    const test = page.getByRole('button', { name: /^(Save and test|Test connection)$/ })
+    await page.getByLabel('Website').fill('shop.example')
+    await page.getByLabel('Username or email').fill('ana')
+    await page.getByLabel('App password').fill('wxyz wxyz wxyz wxyz wxyz wxyz')
+    await test.click()
+    await see(about, 'shop.example is not a WordPress site')
+    // As copied from the browser's address bar.
+    await page.getByLabel('Website').fill('http://blog.example/wp-admin/profile.php')
+    await page.getByLabel('App password').fill('wxyz wxyz wxyz wxyz wxyz wxyz')
+    await test.click()
+    await see(about, 'blog.example does not take this username and app password.')
+    await page.getByLabel('App password').fill(KEY)
+    wp().can.publish_posts = false
+    await test.click()
+    await see(about, 'Ana may not publish on this website.')
+    wp().can.publish_posts = true
+    await test.click()
+    await see(about, 'Connected as Ana & bakes')
+    await shot(page, 'wordpress-setup')
+    expect(JSON.stringify(await c.ok('channels.list'))).not.toContain('MNOP')
+    await page.close()
+  })
+
+  test('a post becomes an article: title, headings, lists, links, tags and photos', async () => {
+    const files = [
+      await uploadPng(c, 'bánh mì.png', 'A "crusty" loaf'),
+      await uploadPng(c, 'oven.png', 'The oven'),
+    ]
+    const post = await publish(
+      [
+        '# Rye & <wheat>',
+        'It is **slow**, see [our menu](https://a.example/?a=1&b=2) or https://b.example [gallery]\nBye',
+        '## You need',
+        '- flour\n- _cold_ water',
+        '1. Mix\n2. Bake',
+        '> Good bread\n> is slow',
+        'https://www.youtube.com/watch?v=a--c',
+        'https://b.example/a--b',
+        '[[Order now]](https://a.example/order)',
+        '```\nif (a < b)\n```',
+        '#bread #sourdough',
+      ].join('\n\n'),
+      { media: files.map(({ id }) => ({ id })) },
+    )
+    const [there] = wp().posts
+    expect(post.targets[0]).toMatchObject({ error: null, remoteUrl: there.link })
+    expect(there).toMatchObject({
+      title: { raw: 'Rye &amp; &lt;wheat&gt;' },
+      status: 'publish',
+      featured_media: 500,
+      tags: [1, 2],
+    })
+    expect(wp().media).toMatchObject([
+      { name: 'bánh mì.png', type: 'image/png', alt: 'A "crusty" loaf' },
+      { name: 'oven.png' },
+    ])
+    // No -- in what WordPress keeps in a comment.
+    expect(there.content.raw).toContain('watch?v=a\\u002d\\u002dc"} -->')
+    const html = there.content.raw.replace(/<!-- .*? -->\n?/g, '').replace(/ class="[^"]*"/g, '')
+    expect(html.split(/\n+/)).toEqual([
+      '<p>It is <strong>slow</strong>, see <a href="https://a.example/?a=1&amp;b=2">our menu</a> or <a href="https://b.example">https://b.example</a> &#91;gallery]<br>Bye</p>',
+      '<h2>You need</h2>',
+      '<ul><li>flour</li>',
+      '<li><em>cold</em> water</li>',
+      '</ul>',
+      '<ol><li>Mix</li>',
+      '<li>Bake</li>',
+      '</ol>',
+      '<blockquote><p>Good bread<br>is slow</p>',
+      '</blockquote>',
+      '<figure><div>',
+      'https://www.youtube.com/watch?v=a--c',
+      '</div></figure>',
+      '<p><a href="https://b.example/a--b">https://b.example/a--b</a></p>',
+      '<div><div><a href="https://a.example/order">Order now</a></div>',
+      '</div>',
+      '<pre><code>if (a &lt; b)</code></pre>',
+      '<figure><img src="https://blog.example/files/501" alt="The oven"/></figure>',
+      '',
+    ])
+  })
+
+  test('a first line with a link stays whole under its title, and a photo alone is named by its words', async () => {
+    await publish('Read our new menu: https://a.example/menu')
+    expect(wp().posts[0].title.raw).toBe('Read our new menu')
+    expect(wp().posts[0].content.raw).toContain('<p>Read our new menu: <a href=')
+    const { id } = await uploadPng(c, 'x.png', 'A loaf')
+    await publish('', { media: [{ id }] })
+    expect(wp().posts[0]).toMatchObject({ title: { raw: 'A loaf' }, featured_media: 502 })
+  })
+
+  test('a video plays in the article, and its cover goes on top', async () => {
+    const { id } = await uploadMp4(c)
+    await sendStill(c, id, photo(640, 360))
+    await publish('Dawn\n\nThe first batch', { media: [{ id }] })
+    const [there] = wp().posts
+    const cover = wp().media.at(-1)
+    expect(cover).toMatchObject({ name: 'cover.jpg', type: 'image/jpeg' })
+    expect(there.featured_media).toBe(cover.id)
+    expect(there.content.raw).toContain(`<video controls src="https://blog.example/files/`)
+  })
+
+  test('what the website does not take is said in plain words', async () => {
+    const { id } = await uploadPng(c, 'huge.png')
+    up.fail['blog.example/wp-json/wp/v2/media'] = { status: 413, body: '<title>Too large</title>' }
+    const post = await publish('Huge', { media: [{ id }] }, 'failed')
+    expect(post.targets[0].error).toContain('blog.example takes no file as large as huge.png.')
+  })
+
+  test('a post whose answer was lost is on the website once', async () => {
+    up.fail['blog.example/wp-json/wp/v2/posts'] = {
+      method: 'POST',
+      status: 504,
+      body: 'Gateway',
+      done: true,
+    }
+    const post = await publish('Lost & found')
+    expect(wp().posts.filter((x) => x.title.raw === 'Lost &amp; found')).toHaveLength(1)
+    expect(post.targets[0].remoteUrl).toBe(wp().posts[0].link)
+  })
+
+  test('comments come to the Inbox, are approved there and answered', async () => {
+    const [{ id }] = wp().posts
+    const first = wp().say(id, 'Nice &amp; <b>warm</b><br />\nBob here', 'Bob')
+    wp().say(id, 'Seen by all', 'Eve', 0, 'approved')
+    await c.ok('inbox.sync')
+    const bob = (await threads()).find((t: any) => t.author === 'Bob')
+    expect(bob).toMatchObject({ snippet: 'Nice & warm\nBob here', postText: 'Lost & found' })
+    const [m] = (await c.ok('inbox.thread', { key: bob.key })).messages
+    expect(m.hidden).toBe(true)
+    await c.ok('inbox.hide', { id: m.id, on: false })
+    expect(first.status).toBe('approved')
+    await c.ok('inbox.reply', { key: bob.key, text: 'Thanks <3' })
+    expect(wp().comments[0].parent).toBe(first.id)
+    expect(wp().comments[0].content.rendered).toContain('Thanks &lt;3')
+    const { messages } = await c.ok('inbox.thread', { key: bob.key })
+    await c.ok('inbox.removeReply', { id: messages[1].id })
+    expect(wp().comments).toHaveLength(2)
+  })
+
+  test('its words can be changed, its photos stay, and it can be pinned and deleted', async () => {
+    const files = [await uploadPng(c, 'a.png'), await uploadPng(c, 'b.png')]
+    const post = await publish('Crust', { pin: true, media: files.map(({ id }) => ({ id })) })
+    await until(async () => wp().posts[0].sticky)
+    await c.ok('posts.reword', { id: post.id, channels: ['wordpress'], text: 'Crumb\n\nSoft' })
+    const [there] = wp().posts
+    expect(there.title.raw).toBe('Crumb')
+    expect(there.content.raw).toMatch(/^<!-- wp:paragraph -->\n<p>Soft<\/p>[^]*<img /)
+    await c.ok('posts.remove', { id: post.id })
+    await until(async () => (await c.call('posts.get', { id: post.id })).status === 404)
+    expect(there.status).toBe('trash')
+  })
+
+  test('Analytics counts the comments', async () => {
+    await c.ok('analytics.report', { days: 7 })
+    const db = serverDb(s)
+    db.run('UPDATE metrics SET fetched_at = 0')
+    db.close()
+    await c.ok('analytics.report', { days: 7 })
+    await until(
+      async () => (await c.ok('analytics.report', { days: 7 })).kpis.current.replies === 2,
+    )
+  })
+
+  test('the composer shows the article as it will look', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'write', 'Desk')
+    const { id: a } = await upload(c, photo(900, 600), 'loaf.png', 'A loaf')
+    const { id } = await c.ok('posts.save', {
+      channels: ['wordpress'],
+      action: 'draft',
+      text: 'Why rye is slow\n\nRye has **little** gluten.\n\n## You need\n- flour\n- time\n\n#rye #bread',
+      media: [{ id: a }],
+    })
+    await page.goto(`${s.base}?post=${id}`)
+    const article = page.locator('.pv-article')
+    await see(article.locator('.pv-article-title'), 'Why rye is slow')
+    await see(article, 'Tags: rye, bread')
+    await see(article.locator('strong, b').first(), 'little')
+    await shot(page, 'wordpress-preview')
+    await page.close()
+  })
+
+  test('an Author of a site without pretty links can post, and sees approved comments', async () => {
+    wp().plain = true
+    wp().can.moderate_comments = false
+    expect(await c.ok('channels.test', { id: 'wordpress' })).toMatchObject({ ok: true })
+    const post = await publish('Plain')
+    wp().say(Number(post.targets[0].remoteId), 'Waits', 'Zoe')
+    wp().say(Number(post.targets[0].remoteId), 'Shown', 'Max', 0, 'approved')
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+    expect((await threads())[0]).toMatchObject({ author: 'Max' })
+  })
+})

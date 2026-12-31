@@ -350,6 +350,38 @@ export function startUpstream() {
         return comment
       },
     },
+    /** WordPress at blog.example, as WordPress 7.2 answers. */
+    wp: {
+      /** No pretty links: its API is at /index.php?rest_route=/. */
+      plain: false,
+      /** What the person may do there. */
+      can: { publish_posts: true, upload_files: true, moderate_comments: true } as Record<
+        string,
+        boolean
+      >,
+      posts: [] as any[], // newest first
+      comments: [] as any[], // newest first
+      media: [] as any[],
+      tags: ['bread'],
+      /** A reader comments on a post, or on a comment. The site holds it until it is approved. */
+      say(post: number, text: string, name: string, parent = 0, status = 'hold') {
+        const at = new Date(Date.now() + this.comments.length * 1000).toISOString().slice(0, 19)
+        const one = {
+          id: 1 + (this.comments[0]?.id ?? 0),
+          post,
+          parent,
+          status,
+          type: 'comment',
+          author: name === 'ana' ? 2 : 0,
+          author_name: name,
+          date_gmt: at,
+          link: `https://blog.example/?p=${post}#comment`,
+          content: { rendered: `<p>${text}</p>\n` },
+        }
+        this.comments.unshift(one)
+        return one
+      },
+    },
     ytVideos: [] as any[], // newest first
     ytMade: 0,
     ytUploads: [] as { about: any; size: number; got: number; id?: string }[],
@@ -2239,6 +2271,83 @@ export function startUpstream() {
               },
             })
           : new Response('Sign in with Google')
+      if (host === 'blog.example') {
+        const { wp } = state
+        const root = `https://${host}/${wp.plain ? 'index.php?rest_route=/' : 'wp-json/'}`
+        const q = u.searchParams
+        const path = wp.plain ? q.get('rest_route') : p.replace('/wp-json', '')
+        if (p === '/')
+          return new Response('<h1>Ana bakes</h1>', {
+            headers: { link: `<${root}>; rel="https://api.w.org/"` },
+          })
+        const no = (status: number, code: string, message: string, data = {}) =>
+          json({ code, message, data: { status, ...data } }, status)
+        if (path === '/') return json({ name: 'Ana &amp; bakes', site_icon_url: '' })
+        const [, , , what, id] = path?.split('/') ?? []
+        const key = Buffer.from('ana:abcdEFGHijklMNOPqrstUVWX').toString('base64')
+        if (req.headers.get('authorization') !== `Basic ${key}`)
+          return no(401, 'rest_not_logged_in', 'You are not currently logged in.')
+        if (what === 'users') return json({ id: 2, name: 'Ana', capabilities: wp.can })
+        if (what === 'media') {
+          const name = /filename="([^"]+)"/.exec(req.headers.get('content-disposition')!)![1]
+          const one = {
+            id: 500 + wp.media.length,
+            name: Buffer.from(name, 'latin1').toString(),
+            type: req.headers.get('content-type'),
+            alt: q.get('alt_text'),
+          }
+          wp.media.push(one)
+          return json({ id: one.id, source_url: `https://${host}/files/${one.id}` }, 201)
+        }
+        if (what === 'tags') {
+          const at = wp.tags.indexOf(body.name)
+          if (at >= 0) return no(400, 'term_exists', 'Exists already.', { term_id: at + 1 })
+          return json({ id: wp.tags.push(body.name) }, 201)
+        }
+        if (what === 'comments') {
+          if (!wp.can.moderate_comments && (q.has('status') || body?.status))
+            return no(403, 'rest_forbidden_param', 'Query parameter not permitted: status')
+          if (req.method === 'GET') {
+            const all = wp.comments.filter(
+              (x) =>
+                (q.get('status') === 'all' || x.status === 'approved') &&
+                (!q.has('post') || q.get('post') === String(x.post)) &&
+                (!q.has('after') || `${x.date_gmt}Z` > q.get('after')!),
+            )
+            return Response.json(all, { headers: { 'x-wp-total': String(all.length) } })
+          }
+          if (!id) return json(wp.say(body.post, body.content, 'ana', body.parent, 'approved'), 201)
+          const one = wp.comments.find((x) => x.id === Number(id))
+          if (!one) return no(404, 'rest_comment_invalid_id', 'Invalid comment ID.')
+          if (req.method === 'DELETE') wp.comments.splice(wp.comments.indexOf(one), 1)
+          else Object.assign(one, body)
+          return json(one)
+        }
+        if (what !== 'posts') return no(404, 'rest_no_route', 'No route was found.')
+        const raw = ({ title, content, ...x }: any) => ({
+          ...x,
+          ...(title && { title: { raw: title } }),
+          ...(content && { content: { raw: content } }),
+        })
+        if (!id && req.method === 'POST') {
+          const n = 1 + (wp.posts[0]?.id ?? 10)
+          const link = `https://${host}/?p=${n}`
+          const date_gmt = new Date().toISOString().slice(0, 19)
+          wp.posts.unshift({ id: n, link, date_gmt, ...raw(body) })
+          return json(wp.posts[0], 201)
+        }
+        if (!id)
+          return json(
+            wp.posts.filter((x) => x.status === 'publish' && `${x.date_gmt}Z` > q.get('after')!),
+          )
+        const one = wp.posts.find((x) => x.id === Number(id))
+        if (!one) return no(404, 'rest_post_invalid_id', 'Invalid post ID.')
+        if (req.method === 'DELETE') {
+          if (one.status === 'trash') return no(410, 'rest_already_trashed', 'Already deleted.')
+          one.status = 'trash'
+        } else if (req.method === 'POST') Object.assign(one, raw(body))
+        return json(one)
+      }
       if (host === 'tube.example') {
         const no = (status: number, detail: string, code?: string) =>
           json({ type: 'about:blank', title: 'Error', detail, status, code }, status)

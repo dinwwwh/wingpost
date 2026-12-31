@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, PeerTube, Telegram, Discord, Slack and Zalo**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, PeerTube, Telegram, Discord, Slack and Zalo**, and on **your own WordPress website**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free), and TikTok, Pinterest, Google Business Profile and LinkedIn company pages connect only there: connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
@@ -83,6 +83,8 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 **TikTok, Pinterest and Google Business Profile** work through Zernio (more below).
 
 **PeerTube** gets your videos on any server (version 7 or newer), with their cover and subtitles. Its comments come to the inbox, its views and likes to Analytics, and you can change and delete videos from here. You sign in with your password, which is used once and not kept.
+
+**WordPress**: a post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and headings, lists, quotes and links look as they should. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin.
 
 **Slack** channels get your posts through a free app of your own, made from a link with everything filled in: text of up to 10,000 characters with its formatting, photos, videos and threads. You can change, pin and delete them from here.
 
@@ -218,7 +220,7 @@ Press one to read more.
 - Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram: a channel, a group, or one topic of a group, and the text above the photos if you like. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
-- Telegram, Discord and Slack: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram and Discord: buttons with a link (“Shop now”) under the post.
+- Telegram, Discord, Slack and WordPress: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord and WordPress: buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
 - Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Slack, Bluesky, LinkedIn and Facebook: links without a preview.

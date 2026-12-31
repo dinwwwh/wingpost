@@ -819,6 +819,9 @@ select.input:disabled {
 .t-youtube {
   --c: #c4302b;
 }
+.t-wordpress {
+  --c: #21759b;
+}
 .t-peertube {
   --c: #b8520a;
 }
@@ -2431,6 +2434,19 @@ button.mday-more:hover {
 .pvy-title {
   font-size: 16px;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* An article on a website */
+.pv-article {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+}
+.pv-article-title {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 .pvy-row {

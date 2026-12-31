@@ -8,6 +8,7 @@ import { NO_LINKS } from '../../app/from-channel'
 import { type Button, buttonsOf, FORMATS, type Style, styled } from '../../app/markdown'
 import { byCompany, type Company } from '../../app/platforms/companies'
 import {
+  articleWords,
   BARE_LINK,
   BSKY_POST,
   BSKY_TAG,
@@ -173,8 +174,8 @@ export function Preview({
     (c.look === 'bluesky' && BSKY_POST.test(first ?? '')) ||
     (c.look === 'mastodon' && mastodonPost(first, c.account?.handle?.split('@').at(-1) ?? '')) ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
-  // A rich message has none.
-  const rich = c.look === 'telegram' && countFor(c.look, words) > PLAIN
+  // A rich message has none, nor has an article.
+  const rich = c.look === 'wordpress' || (c.look === 'telegram' && countFor(c.look, words) > PLAIN)
   // Nor what a content warning covers.
   const covers = !!warning && (c.threads !== 'replies' || c.look === 'threads')
   const photoFirst = c.look === 'instagram' || c.look === 'pixelfed'
@@ -243,6 +244,8 @@ export function Preview({
             <Tube name="YouTube" p={p} parts={all} words={youtubeWords} />
           ) : c.look === 'peertube' ? (
             <Tube name="PeerTube" p={p} parts={all} words={peertubeWords} warning={warning} />
+          ) : c.look === 'wordpress' ? (
+            <Article p={p} text={all[0]} />
           ) : (
             c.threads === false && (
               <Telegram p={p} parts={all} warning={warning} above={textAbove} />
@@ -1360,6 +1363,28 @@ function Tube({
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+/** WordPress: the title, the first photo, the words, then the other files. */
+function Article({ p, text }: { p: Look; text: string }) {
+  const { title, body, tags } = articleWords(text)
+  const top = p.files.filter((m, i) => !i && m.kind === 'image')
+  const rest = p.files.slice(top.length)
+  return (
+    <div className="pv-article">
+      <div className="muted small">{p.handle}</div>
+      <div className={title ? 'pv-article-title' : 'muted'}>
+        {title || 'The first line is the title.'}
+      </div>
+      <div className="muted small">
+        {p.name} · {p.stamp}
+      </div>
+      {top.length > 0 && <Gallery p={{ ...p, files: top }} />}
+      <Clamp id={p.id} text={body} />
+      {rest.length > 0 && <Gallery p={{ ...p, files: rest }} />}
+      {tags.length > 0 && <div className="muted small">Tags: {tags.join(', ')}</div>}
     </div>
   )
 }
