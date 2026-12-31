@@ -5,6 +5,7 @@ import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } fr
 import {
   type Client,
   connectAll,
+  connectLinkedIn,
   connectMastodon,
   connectThreads,
   connectZernio,
@@ -59,6 +60,49 @@ const log = async (words: string) =>
     .filter((t: string) => t.includes(words))
 
 describe('reposting a post later', () => {
+  test('on LinkedIn a repost is a post of its own: made once, and deleted with the post', async () => {
+    const c = await ready()
+    await connectLinkedIn(c)
+    const asked = (method: string) =>
+      up.seen.filter((r) => r.path.startsWith('/rest/posts') && r.method === method)
+    const p = await send({ channels: ['linkedin'], text: 'Read me again', repost: 24 })
+    const { remoteId } = p.targets[0]
+    // Busy for once: it goes out a little later.
+    up.fail['/rest/posts'] = { status: 503, body: {}, times: 1 }
+    later(p.id)
+    await until(async () => asked('POST').length === 2)
+    later(p.id)
+    await until(async () => (await log('Reposted “Read me again” on LinkedIn')).length === 1)
+    expect(asked('POST').at(-1)!.body).toMatchObject({
+      commentary: ' ',
+      visibility: 'PUBLIC',
+      reshareContext: { parent: remoteId },
+    })
+    await c.ok('posts.remove', { id: p.id })
+    await until(async () => asked('DELETE').length === 2)
+    expect(asked('DELETE').at(-1)!.path).toEndWith(encodeURIComponent(remoteId))
+
+    // No answer: never asked for again, as it may be out twice then.
+    const unsure = await send({ channels: ['linkedin'], text: 'Maybe twice', repost: 24 })
+    const before = asked('POST').length
+    up.fail['/rest/posts'] = { status: 502, body: {}, times: 1, done: true }
+    later(unsure.id)
+    await until(async () => (await log('Could not repost “Maybe twice”')).length === 1)
+    expect(await log('“Maybe twice”. LinkedIn did not answer, so it may be reposted')).toHaveLength(
+      1,
+    )
+    expect(waiting(unsure.id)).toEqual([])
+    expect(asked('POST')).toHaveLength(before + 1)
+    await c.ok('posts.remove', { id: unsure.id })
+    await until(
+      async () => (await c.ok('posts.get', { id: unsure.id })).targets[0].takedown === 'manual',
+    )
+    expect((await c.ok('posts.get', { id: unsure.id })).targets[0].error).toContain(
+      'cannot tell whether its repost is out',
+    )
+    await c.ok('posts.remove', { id: unsure.id, byHand: true })
+  })
+
   test('a day after it is out it is reposted, once, wherever there are reposts', async () => {
     await ready()
     const channels = ['x', 'threads', 'bluesky', 'mastodon', 'zernio-x', 'facebook']

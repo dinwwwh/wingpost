@@ -21,6 +21,7 @@ import {
   client,
   connectAll,
   connectDiscord,
+  connectLinkedIn,
   connectMastodon,
   freePort,
   listFiles,
@@ -1839,8 +1840,20 @@ describe('posts due since the backup a restore puts back', () => {
       const regret = { channels: ['bluesky'], text: 'Regret', action: 'now' }
       const { id: regretted } = await c.ok('posts.save', regret)
       await out(c, regretted)
+      await connectLinkedIn(c)
+      const again = { channels: ['linkedin'], text: 'Again', repost: 24, action: 'now' }
+      await out(c, (await c.ok('posts.save', again)).id)
+      const onLinkedIn = () =>
+        up.find((x) => x.method === 'POST' && x.path === '/rest/posts').length
+      const day = () => {
+        const db = serverDb(s)
+        db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.repost' AND status = 'pending'")
+        db.close()
+      }
       const file = join(tmp('wp-same'), 'old.tar')
       expect((await s.cli('backup', file)).code).toBe(0)
+      day()
+      await until(async () => onLinkedIn() === 2)
       const early = await c.ok('posts.save', {
         id: ids.early,
         ...both,
@@ -1929,10 +1942,10 @@ describe('posts due since the backup a restore puts back', () => {
       expect(texts).toEqual(['Teh plan', 'Early here', 'Second', 'Weekly'])
       // The repost it was given since the backup still comes.
       expect(up.state.reposts.size).toBe(0)
-      const day = serverDb(s)
-      day.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.repost'")
-      day.close()
+      day()
       await until(async () => up.state.reposts.size === 1)
+      // On LinkedIn, where it would be a second one, it is known to be out.
+      expect(onLinkedIn()).toBe(2)
     } finally {
       await s.stop()
       void up.stop()

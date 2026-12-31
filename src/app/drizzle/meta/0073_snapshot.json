@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6c06a61a-7ea2-4c03-b27c-3940183a4d9d",
-  "prevId": "df7d51f0-329b-4463-915b-929281027eef",
+  "id": "13786cf1-3ff3-4f4f-856b-b51954b4b73f",
+  "prevId": "6c06a61a-7ea2-4c03-b27c-3940183a4d9d",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -942,6 +942,13 @@
         },
         "account_id": {
           "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "repost_id": {
+          "name": "repost_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

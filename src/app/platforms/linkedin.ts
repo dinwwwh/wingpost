@@ -25,6 +25,7 @@ import {
   tokenOrThrow,
   TWICE,
   uploadEach,
+  type Visibility,
 } from './types'
 
 const API = 'https://api.linkedin.com'
@@ -305,6 +306,25 @@ function littleText(text: string): string {
 /** How long a poll may run, in days. */
 const DURATION = { 1: 'ONE_DAY', 3: 'THREE_DAYS', 7: 'SEVEN_DAYS' }
 
+const seenBy = (to?: Visibility | null) => (to === 'private' ? 'CONNECTIONS' : 'PUBLIC')
+const addPost = (ctx: PlatformCtx, post: object, what: string) =>
+  api(
+    ctx,
+    '/rest/posts',
+    {
+      author: author(ctx),
+      distribution: {
+        feedDistribution: 'MAIN_FEED',
+        targetEntities: [],
+        thirdPartyDistributionChannels: [],
+      },
+      lifecycleState: 'PUBLISHED',
+      isReshareDisabledByAuthor: false,
+      ...post,
+    },
+    what,
+  )
+
 export const linkedin: Platform = {
   id: 'linkedin',
   name: 'LinkedIn',
@@ -515,22 +535,13 @@ export const linkedin: Platform = {
                   : await article(ctx, text)
       progress.sending(0)
       const create = (parent?: string) =>
-        api(
+        addPost(
           ctx,
-          '/rest/posts',
           {
-            author: author(ctx),
             // LinkedIn refuses empty words, though a photo needs none.
             commentary: littleText(text) || ' ',
-            visibility: parts[0].visibility === 'private' ? 'CONNECTIONS' : 'PUBLIC',
-            distribution: {
-              feedDistribution: 'MAIN_FEED',
-              targetEntities: [],
-              thirdPartyDistributionChannels: [],
-            },
+            visibility: seenBy(parts[0].visibility),
             content,
-            lifecycleState: 'PUBLISHED',
-            isReshareDisabledByAuthor: false,
             reshareContext: parent && { parent },
           },
           'LinkedIn post',
@@ -594,6 +605,13 @@ export const linkedin: Platform = {
       'LinkedIn edit',
       'PARTIAL_UPDATE',
     ),
+
+  // Without words, it shows this post as it is.
+  repostIsPost: true,
+  async repost(ctx, id, to) {
+    const post = { commentary: ' ', visibility: seenBy(to), reshareContext: { parent: id } }
+    return must((await addPost(ctx, post, 'LinkedIn repost')).id, 'LinkedIn repost')
+  },
 
   async remove(ctx, { id: urn, i }) {
     // Its comments (the thread, the first comment) go with the post.

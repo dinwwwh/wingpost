@@ -198,6 +198,8 @@ export const postTargets = sqliteTable(
     publishedAt: integer({ mode: 'timestamp_ms' }),
     /** The account its first part went out from: the channel may move to another one later. */
     accountId: text(),
+    /** Its repost, where that is a post of its own. '': asked for, and whether it is out is not known. */
+    repostId: text(),
     /** Index of the part being sent right now. Still set after a crash or a lost answer: the outcome is unknown. */
     sending: integer(),
     /** When that was, whatever the post's time is now. */

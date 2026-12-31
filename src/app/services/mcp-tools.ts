@@ -141,7 +141,7 @@ const postInput = z.strictObject({
     'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only on channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text (its last line on LinkedIn, Telegram and Discord). null takes the poll off',
   ),
   repost_after_hours: f.repost.describe(
-    'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, Bluesky, Mastodon and Pixelfed. null takes it off',
+    'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, LinkedIn, Bluesky, Mastodon and Pixelfed. null takes it off',
   ),
   delete_after_hours: f.removeAfter.describe(
     'Takes the post down and deletes it by itself this many hours after it is out (24, 72, 168 or 720), such as an offer that ends. null: it stays',

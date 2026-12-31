@@ -72,7 +72,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 | Stories                          |          | ✓        | ✓         |          |          |          |                 |            |            |          |                |
 | Replies in the inbox             | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          | ✓        |                |
 | Analytics                        | ✓        | ✓        | ✓         | ✓        | ✓ ⁵      | ✓        | ✓               | ✓          | ✓          |          |                |
-| Reposting a post later           | ✓        |          |           | ✓        |          |          | ✓               | ✓          | ✓          |          |                |
+| Reposting a post later           | ✓        |          |           | ✓        | ✓        |          | ✓               | ✓          | ✓          |          |                |
 | Follower count                   | ✓        | ✓        | ✓         | ✓        |          | ✓        | ✓               | ✓          | ✓          | ✓        |                |
 | Fix the text of a sent post      |          | ✓        |           |          | ✓        | ✓        | ✓ ³             | ✓          | ✓          | ✓        | ✓              |
 | Deleting a post deletes it there | ✓        | ✓        | ✓ ²       | ✓        | ✓        | ✓        | ✓               | ✓          | ✓          | ✓        | ✓              |
@@ -89,7 +89,7 @@ Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a p
 
 Or let a flow of your own in n8n, Zapier or Make post it: add a Webhook channel, and at the time of a post your flow gets the text and links to the files.
 
-Through Zernio, LinkedIn also has the inbox and all its numbers. Not possible there: polls and later reposts on Threads, and deleting Instagram posts.
+Through Zernio, LinkedIn also has the inbox and all its numbers. Not possible there: polls and later reposts on Threads and LinkedIn, and deleting Instagram posts.
 
 ## What else it does
 

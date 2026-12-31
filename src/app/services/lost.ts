@@ -250,7 +250,7 @@ function deletedSince(db: Instance['sqlite']) {
   db.run(`
     UPDATE post_targets
     SET status = 'pending', remote_id = NULL, remote_url = NULL, remote_parts = NULL, error = NULL,
-      published_at = NULL, account_id = NULL, sending = NULL, sent_at = NULL, retry_at = NULL,
+      published_at = NULL, account_id = NULL, repost_id = NULL, sending = NULL, sent_at = NULL, retry_at = NULL,
       takedown = NULL, sites = NULL, people = NULL,
       text_override = iif(as_sent, NULL, text_override), as_sent = false
     WHERE ${deleted('post_id')}`)
@@ -266,16 +266,16 @@ function postsSince(db: Instance['sqlite']) {
     UPDATE post_targets AS t
     SET status = iif(o.status = 'published', 'published', t.status), sending = o.sending, sent_at = o.sent_at,
       remote_id = o.remote_id, remote_url = o.remote_url, remote_parts = o.remote_parts,
-      published_at = o.published_at, account_id = o.account_id
+      published_at = o.published_at, account_id = o.account_id, repost_id = o.repost_id
     FROM old.post_targets AS o
     WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id
       -- '': it waited for the person, who may have posted it since.
       AND (t.status <> 'published' OR t.remote_id = '')
       AND (o.status = 'published' OR o.remote_parts IS NOT NULL OR o.sending IS NOT NULL)`)
-  // Out already then: a comment sent under it since, and the link you gave it.
+  // Out already then: a comment sent under it since, its repost, and the link you gave it.
   db.run(`
     UPDATE post_targets AS t
-    SET remote_url = coalesce(t.remote_url, o.remote_url),
+    SET remote_url = coalesce(t.remote_url, o.remote_url), repost_id = coalesce(o.repost_id, t.repost_id),
       remote_parts = iif(json_array_length(o.remote_parts) > coalesce(json_array_length(t.remote_parts), 0),
         o.remote_parts, t.remote_parts)
     FROM old.post_targets AS o
@@ -312,7 +312,7 @@ function postsSince(db: Instance['sqlite']) {
   db.run(`
     UPDATE post_targets AS t
     SET status = o.status, remote_id = o.remote_id, remote_parts = o.remote_parts, sending = o.sending,
-      takedown = o.takedown, error = o.error
+      takedown = o.takedown, error = o.error, repost_id = o.repost_id
     FROM old.post_targets AS o
     WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id AND t.post_id IN ${deleting}`)
   db.run(`UPDATE posts SET status = 'deleting', fail_reason = NULL WHERE id IN ${deleting}`)
@@ -324,7 +324,7 @@ function postsSince(db: Instance['sqlite']) {
       JOIN old.channels AS was ON was.id = c.id AND was.account_id = c.account_id)
     ON CONFLICT DO UPDATE SET read = max(read, excluded.read), done = max(done, excluded.done),
       liked = coalesce(excluded.liked, liked)`)
-  // Reposting twice is still one repost.
+  // Reposting twice is still one repost, or `repost_id` says that it is out.
   db.run(`
     INSERT INTO jobs (kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at)
     SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
