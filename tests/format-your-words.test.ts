@@ -112,6 +112,27 @@ describe('words with formatting', () => {
     ])
   })
 
+  test('words between ` are code on Telegram and Discord, and nothing in them is a mark', async () => {
+    const lines = '```sh\ndocker pull wing_post\ndocker run **it**\n```'
+    const text = `**Update** with \`docker _pull_ x\` today\n${lines}\nLike the \`90s and \`80s.`
+    await send({ channels: ['telegram', 'discord', 'x'], text })
+    const [{ text: words, entities }] = telegram()
+    expect(words).toBe(
+      'Update with docker _pull_ x today\ndocker pull wing_post\ndocker run **it**\nLike the `90s and `80s.',
+    )
+    expect(entities).toEqual([
+      { type: 'bold', offset: 0, length: 6 },
+      { type: 'code', offset: 12, length: 15 },
+      { type: 'pre', offset: 34, length: 39 },
+    ])
+    expect(discord()).toEqual([
+      `**Update** with \`docker _pull_ x\` today\n${lines}\nLike the \\\`90s and \\\`80s.`,
+    ])
+    expect(up.find((x) => x.path === '/2/tweets').map((x) => x.body.text)).toEqual([
+      text.replace('**Update**', 'Update'),
+    ])
+  })
+
   test('a link whose address has brackets in it is a link too', async () => {
     const to = 'https://en.wikipedia.org/wiki/Rye_(grain)'
     await send({
@@ -365,14 +386,20 @@ describe('words with formatting', () => {
       await shot(page, `button-${name}`)
     }
     // A quote: each line the picked words are on, and pressed again, none.
-    await words.fill('She said:\n**Good** bread\nis slow bread.\nWe agree.')
+    await words.fill('She said:\n\n**Good** bread\nis slow bread.\nWe agree.')
     await pick('bread\nis')
     await format.getByRole('button', { name: 'Quote' }).click()
-    const quoted = 'She said:\n> **Good** bread\n> is slow bread.\nWe agree.'
+    const quoted = 'She said:\n\n> **Good** bread\n> is slow bread.\nWe agree.'
     expect(await words.inputValue()).toBe(quoted)
     await see(preview.locator('.pv-quoted', { hasText: /^Good bread\nis slow bread\.$/ }))
     await see(preview.locator('.pv-quoted b', { hasText: 'Good' }))
     await see(dialog, 'get the words without the marks, a quote with its >.')
+    // The empty line before it stays.
+    const [box, said] = await Promise.all([
+      preview.locator('.pv-quoted').boundingBox(),
+      preview.getByText('She said:').boundingBox(),
+    ])
+    expect(box!.y - said!.y).toBeGreaterThan(35)
     await shot(page, 'quote')
     await page.setViewportSize({ width: 390, height: 844 })
     await shot(page, 'quote-phone')

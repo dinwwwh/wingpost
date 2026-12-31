@@ -1,12 +1,12 @@
 // Words marked as in Markdown (**bold**, _italic_, [words](link), # heading) show so where the
 // platform has formatting. Everywhere else they go out without the marks. Lines that start with "> "
-// are a quote there, and stay as typed everywhere else.
+// are a quote there and `words` are code; both stay as typed everywhere else.
 
 /** Where words can be bold, italic or a link. */
 export const FORMATS = ['telegram', 'discord']
 
 export type Style = {
-  is: 'bold' | 'italic' | 'link' | 'quote'
+  is: 'bold' | 'italic' | 'link' | 'quote' | 'code' | 'pre'
   at: number
   length: number
   to?: string
@@ -14,7 +14,12 @@ export type Style = {
 
 /** Stand for the marks while the text is read: characters that no text has. */
 const [B, B_, I, I_, L, L_, Q, Q_] = '\uFDD0\uFDD1\uFDD2\uFDD3\uFDD4\uFDD5\uFDD6\uFDD7'
-const MARK = /[\uFDD0-\uFDD7]/g
+/** Stands for a piece of code, in which nothing is a mark. */
+const C = '\uFDD8'
+const MARK = /[\uFDD0-\uFDD8]/g
+/** Lines between ```, or words between `. Not the `90s and `80s. */
+const CODE = /^```(?:[\w+-]*\n)?([^`]+?)\n?```$|(?<![\w`])`((?=\S)[^`\n]*[^\s`])`(?![\w`])/m
+const CODES = new RegExp(CODE, 'gm')
 
 /** Where a star may stand for a letter ("f**k") or a sum (2**3). Others may put no space around words. */
 const LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{N}*`
@@ -63,9 +68,11 @@ export const hasMarkdown = (text: string) =>
 export const hasQuote = (text: string) => text.search(QUOTE) >= 0
 
 /** The text with its marks replaced by the characters above, and where its links lead. */
-function read(text: string) {
+function read(typed: string, quote = (lines: string) => lines) {
   const links: string[] = []
-  if (!hasMarkdown(text)) return { text, links }
+  const codes = typed.match(CODES) ?? []
+  const text = typed.replace(CODES, C).replace(QUOTE, quote)
+  if (!hasMarkdown(text)) return { text, links, codes }
   const read = text
     .replace(TWO, '$1')
     // Words that are the address itself are a link already.
@@ -84,7 +91,7 @@ function read(text: string) {
     // Only beside those: alone, a star or a dash may well be meant.
     .replace(STARS, `${I}$1${I_}`)
     .replace(/^( *)\* +(?=\S)/gm, '$1- ')
-  return { text: read, links }
+  return { text: read, links, codes }
 }
 
 export type Button = { words: string; to: string }
@@ -107,9 +114,10 @@ export function buttonsOf(text: string, can = true, alone = true) {
 
 /** The same words without the marks, a link's address after its words. */
 export function withoutMarkdown(text: string) {
-  const { text: marked, links } = read(text)
-  let n = 0
-  return marked.replace(MARK, (c) => (c === L_ ? ` ${links[n++]}` : ''))
+  const { text: marked, links, codes } = read(text)
+  return marked.replace(MARK, (c) =>
+    c === L_ ? ` ${links.shift()}` : c === C ? codes.shift()! : '',
+  )
 }
 
 const STYLES: Record<string, Style['is']> = {
@@ -125,15 +133,19 @@ const ENDS: Record<string, Style['is']> = {
   [Q_]: 'quote',
 }
 
-/** The words as they show, and which of them are bold, italic, a link or a quote. */
+/** The words as they show, and which of them are bold, italic, a link, a quote or code. */
 export function styled(text: string): { text: string; styles: Style[] } {
-  const quoted = text.replace(QUOTE, (q) => Q + q.replace(/^> */gm, '') + Q_)
-  const { text: marked, links } = read(quoted)
+  const { text: marked, links, codes } = read(text, (q) => Q + q.replace(/^> */gm, '') + Q_)
   const styles: Style[] = []
   const open: Style[] = []
   let out = ''
   for (const c of marked) {
-    if (STYLES[c]) {
+    if (c === C) {
+      const [, lines, words] = codes.shift()!.match(CODE)!
+      const length = (lines ?? words).length
+      styles.push({ is: lines ? 'pre' : 'code', at: out.length, length })
+      out += lines ?? words
+    } else if (STYLES[c]) {
       const style: Style = {
         is: STYLES[c],
         at: out.length,
@@ -157,19 +169,16 @@ export function styled(text: string): { text: string; styles: Style[] } {
 
 /** As Discord reads it: `escape` keeps every other mark as it was typed. */
 export function forDiscord(text: string, escape: (text: string) => string) {
-  const { text: marked, links } = read(text.replace(QUOTE, (q) => q.replace(/^> */gm, Q)))
-  let n = 0
-  return escape(marked).replace(MARK, (c) =>
-    c === Q
-      ? '> '
-      : c === L
-        ? '['
-        : c === L_
-          ? `](${links[n++]})`
-          : c === I || c === I_
-            ? '*'
-            : '**',
-  )
+  const { text: marked, links, codes } = read(text, (q) => q.replace(/^> */gm, Q))
+  const as: Record<string, () => string> = {
+    [Q]: () => '> ',
+    [C]: () => codes.shift()!,
+    [L]: () => '[',
+    [L_]: () => `](${links.shift()})`,
+    [I]: () => '*',
+    [I_]: () => '*',
+  }
+  return escape(marked).replace(MARK, (c) => as[c]?.() ?? '**')
 }
 
 /** Words of a text, one after the other, on one line each. */

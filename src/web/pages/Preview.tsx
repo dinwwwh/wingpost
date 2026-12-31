@@ -340,9 +340,9 @@ function Rich({ id, text }: { id: string; text: string }) {
     )
   }
   let last = 0
-  // A quote is a block: the line break on each side of it is its own.
+  // A quote is a block: the line break after it is its own (the one before it shows as nothing).
   for (const { at, length } of quotes) {
-    add(last, at - 1)
+    add(last, at)
     add(at, at + length, true)
     last = at + length + 1
   }
@@ -362,6 +362,7 @@ function Inline({ id, words, styles }: { id: string; words: string; styles: Styl
     ) : (
       <Plain id={id} text={said} />
     )
+    if (on.includes('code') || on.includes('pre')) out = <code className="pv-code">{said}</code>
     if (on.includes('bold')) out = <b>{out}</b>
     if (on.includes('italic')) out = <i>{out}</i>
     return <React.Fragment key={at}>{out}</React.Fragment>
