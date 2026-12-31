@@ -215,12 +215,19 @@ test('a calendar with a weekly class shows each one, moved and left out as in yo
   )
 
   // Read again now and then. When it cannot be read, what was there stays.
-  const again = () => serverDb(s).query("update jobs set run_at = 0 where kind = 'calendars'").run()
+  // Once the last reading is over: until then the job sets its own next time.
+  const again = () =>
+    until(
+      async () =>
+        serverDb(s)
+          .query("update jobs set run_at = 0 where kind = 'calendars' and status = 'pending'")
+          .run().changes,
+    )
   up.state.feeds['/shop.ics'] = weekly.replace('Night market', 'Day market')
-  again()
+  await again()
   await until(async () => (await all()).some((x: any) => x.title === 'Day market'))
   up.fail['files.example/shop.ics'] = { status: 503, body: 'down' }
-  again()
+  await again()
   await until(async () => (await c.ok('otherCalendars.list'))[0].error?.includes('503'))
   expect(await all()).toHaveLength(4)
   delete up.fail['files.example/shop.ics']
