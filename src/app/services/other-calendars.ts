@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
-import { errMsg, httpUrl, UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { clean, shown } from '../../core/words'
@@ -60,7 +60,7 @@ export async function add(inst: Instance, actor: Actor, { url }: z.infer<typeof 
   if (now.length >= MAX) throw new UserError(`You can add ${MAX} at most.`)
   const id = newId()
   inst.secrets.set(urlOf(id), url)
-  inst.settings.set(KEY, [...now, { ...read, id, host: httpUrl(url)!.host, error: null }])
+  inst.settings.set(KEY, [...now, { ...read, id, host: new URL(url).host, error: null }])
   inst.audit.add(actor, 'settings.calendar', `Added the calendar “${read.name}”`)
   return { name: read.name }
 }
@@ -136,7 +136,7 @@ async function load(inst: Instance, url: string) {
   }
   const named = calendars[0].getFirstPropertyValue('x-wr-calname')
   return {
-    name: cut(clean(String(named ?? '')), 60) || httpUrl(url)!.host,
+    name: cut(clean(String(named ?? '')), 60) || new URL(url).host,
     events: withoutPrefix(await eventsOf(inst, ICAL, calendars)),
   }
 }

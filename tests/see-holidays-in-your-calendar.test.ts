@@ -203,8 +203,13 @@ test('a calendar with a weekly class shows each one, moved and left out as in yo
     'Home',
     event('UID:h', `DTSTART;VALUE=DATE:${compact(date(30))}`, 'SUMMARY:Cleaning'),
   )
-  const added = await c.ok('otherCalendars.add', { url: 'http://192.168.1.9:5232/home.ics' })
+  const added = await c.ok('otherCalendars.add', {
+    url: 'http://me:s3cret@192.168.1.9:5232/home.ics',
+  })
   expect(added).toEqual({ name: 'Home' })
+  const [asked] = up.find((x) => x.path === '/home.ics')
+  expect(asked.headers.authorization).toBe(`Basic ${btoa('me:s3cret')}`)
+  expect(JSON.stringify(await c.ok('otherCalendars.list'))).not.toContain('s3cret')
   expect(await c.err('otherCalendars.add', { url: 'https://files.example/to-metadata' })).toContain(
     'is a private address',
   )
