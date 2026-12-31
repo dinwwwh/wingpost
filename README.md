@@ -27,7 +27,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>AI agents, on a short leash</h3>
-<p>A built-in MCP server. Each token gets only the access you pick: read, draft, write or full. With draft access it writes posts and replies and your phone tells you; you look them over, schedule and send them. When one rewrites your draft, your own words are a click away. It works with Claude, ChatGPT, Gemini, Grok, Cursor and others. Claude and ChatGPT can show your posts right in the chat, as they will look on each channel. A photo you attach in ChatGPT goes to your library; Claude gives you a page to add yours, with no sign-in. Say once how to write for you, and each of them keeps to it. Ready-made asks get you started, such as “Plan my week”, or “Connect an account”, which takes you through every step on Instagram or X. Your own scripts can use it too: one <code>curl</code> makes a post.</p>
+<p>A built-in MCP server for Claude, ChatGPT, Gemini, Grok, Cursor and others. Each gets only the access you pick: read, draft, write or full. With draft access it writes posts and replies, your phone tells you, and you look them over and send them.</p>
 <img src="docs/images/mcp.png" alt="MCP settings with two scoped tokens">
 </td>
 </tr>
@@ -165,6 +165,17 @@ Press one to read more.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
 - At the end of each week, a notification says how your posts did, and what is planned for the next.
 - The views, shares and replies of an Instagram story are kept when Instagram drops them after a day.
+
+</details>
+
+<details>
+<summary><b>AI assistants</b>: ready-made asks, your posts in the chat, your way of writing</summary>
+
+- Ready-made asks get you started, such as “Plan my week”, or “Connect an account”, which takes you through every step on Instagram or X.
+- Say once how to write for you, and each of them keeps to it. When one rewrites your draft, your own words are a click away.
+- Claude and ChatGPT can show your posts right in the chat, as they will look on each channel.
+- A photo you attach in ChatGPT goes to your library. Claude gives you a page to add yours, with no sign-in.
+- Your own scripts can use it too: one `curl` makes a post (Settings › MCP).
 
 </details>
 
