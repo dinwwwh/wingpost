@@ -687,18 +687,14 @@ export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccoun
     id: x.id,
     url: x.permalink,
     at: new Date(x.timestamp),
-    text: x[words] ?? '',
-    link: x.link_attachment_url,
+    text: [x[words], x.text_attachment?.plaintext].filter(Boolean).join('\n\n'),
+    link: x.link_attachment_url ?? x.text_attachment?.link_attachment_url,
     // On Threads, words or files covered until tapped.
     warning:
       x.is_spoiler_media || [x.text_entities?.data ?? x.text_entities].flat().some(Boolean)
         ? 'Spoiler'
         : undefined,
-    untold: x.is_quote_post
-      ? 'The post it quotes'
-      : x.text_attachment
-        ? 'Its text attachment'
-        : x.gif_url && 'Its GIF',
+    untold: x.is_quote_post ? 'The post it quotes' : x.gif_url && 'Its GIF',
     after: x.replied_to?.id,
     poll: x.poll_attachment
       ? pollOf(

@@ -186,7 +186,7 @@ Press one to read more.
 - X, Threads and Bluesky: who can reply. What you chose on Bluesky for all your posts, quotes too, counts here as well.
 - Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
 - Facebook and Instagram: where your shop is, on every post, from the address of your Facebook Page (Settings › Channels; an Instagram account connected through Facebook).
-- Threads: a topic.
+- Threads: a topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
 - Facebook: a short text on a coloured background.
 - Pinterest: the board. YouTube: a playlist. Google: what the button says.
 - YouTube, Mastodon, Pixelfed and LinkedIn: who can see it, such as only your followers.

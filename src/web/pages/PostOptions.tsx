@@ -502,8 +502,8 @@ export function PostOptions({
             </select>
             <p className="muted small">
               Its first photo or video follows as a story for 24 hours on{' '}
-              {names(channels.filter((c) => c.story))}, a post of its own in the Queue. Later, it
-              reminds people of an offer.
+              {names(channels.filter((c) => c.story))}, a post of its own in the Queue. One that
+              follows later reminds people of an offer.
             </p>
           </>
         )

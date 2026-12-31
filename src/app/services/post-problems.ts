@@ -14,6 +14,7 @@ import {
   firstLink,
   letters,
   linkCount,
+  longWords,
   onChannel,
   tagCount,
   textFor,
@@ -55,7 +56,8 @@ const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kin
 /** What is wrong with a text by itself: each goes out as its own post, with limits of its own. */
 function textProblems(name: string, p: Platform, what: string, text: string, limit: number) {
   const out: string[] = []
-  const n = linkCount(text)
+  // The rest of a long text may have as many as it likes.
+  const n = linkCount(p.longText ? longWords(text).words : text)
   if (p.maxLinks && n > p.maxLinks)
     out.push(`${what} has ${n} links; ${name} takes at most ${p.maxLinks}.`)
   // Emoji and some letters take several bytes, so a post can fit the characters but not the bytes.
@@ -305,7 +307,8 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     const warned = p.warning && warning ? warningLength(p.look ?? p.id, warning) : 0
     if (p.maxWarning && warned > p.maxWarning)
       out.push(`${tooLong('The content warning', warned - p.maxWarning)} for ${name}.`)
-    const limit = most.limit - warned
+    const wordsAlone = !files.length && !thread.length && !poll && !warned
+    const limit = ((wordsAlone && p.longText) || most.limit) - warned
     const commentLimit = most.commentLimit - warned
     if (p.button && input.button && input.button !== 'call' && !input.story && !firstLink(text))
       out.push(`“${BUTTON_NAMES[input.button]}” on ${name} needs a link in the text to lead to.`)
