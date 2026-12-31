@@ -105,6 +105,9 @@ test('at the end of a week, your phone says how your posts did, and opens that w
       [`DTSTART;VALUE=DATE:${ics(day(9))}`, `DTEND;VALUE=DATE:${ics(day(12))}`, 'SUMMARY:Tet'],
       [`DTSTART:${ics(day(5))}T170000Z`, `DTEND:${ics(day(7))}T170000Z`, 'SUMMARY:Fair'],
       [`DTSTART;VALUE=DATE:${ics(day(40))}`, 'SUMMARY:Far away'],
+      // One that is on today comes again.
+      [`DTSTART;VALUE=DATE:${ics(day(0))}`, 'SUMMARY:Market'],
+      [`DTSTART;VALUE=DATE:${ics(day(10))}`, 'SUMMARY:Market'],
     ].flatMap((e) => ['BEGIN:VEVENT', ...e, 'END:VEVENT']),
     'END:VCALENDAR',
   ].join('\r\n')
@@ -120,13 +123,11 @@ test('at the end of a week, your phone says how your posts did, and opens that w
   over(1)
   await look()
   await until(async () => heard().length > 0)
-  const tet = day(9).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
+  const [tet, market] = [9, 10].map((n) =>
+    day(n).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+  )
   expect(heard()[0].body).toContain(
-    `Planned for the next 7 days: 1 post, none on Bluesky yet. Coming up: Tet on ${tet}.`,
+    `Planned for the next 7 days: 1 post, none on Bluesky yet. Coming up: Tet on ${tet} and Market on ${market}.`,
   )
 
   const page = track(await browser.newPage())

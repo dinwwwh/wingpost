@@ -98,6 +98,10 @@ test('public holidays and your own events are on the days of the Calendar', asyn
     [date(0), date(1)].map((d) => ({ date: d, title: 'Tet, the first days' })),
   )
   expect(await ask({})).not.toHaveProperty('also_on')
+  // A moment is on the day it is here: that evening two hours west of here is the day after.
+  expect(
+    await ask({ from: `${date(1)}T23:30:00-02:00`, to: `${date(2)}T10:00:00Z` }),
+  ).not.toHaveProperty('also_on')
   expect(await ask({ from: date(0), to: date(3), channel: 'x' })).toHaveProperty('also_on')
 
   await page.goto(`${s.base}settings`)
@@ -112,6 +116,33 @@ test('public holidays and your own events are on the days of the Calendar', asyn
   expect(
     serverDb(s).query("select count(*) n from secrets where name like 'calendar.%'").get(),
   ).toEqual({ n: 0 })
+})
+
+test('what comes back for many years, takes months or was moved far is there too', async () => {
+  const c = await signIn(s, 'full', 'Desk')
+  const day = (n: number) => `;VALUE=DATE:${compact(date(n))}`
+  up.state.feeds['/old.ics'] = calendar(
+    'Old',
+    event('UID:a', 'DTSTART;VALUE=DATE:20000101', 'RRULE:FREQ=DAILY', 'SUMMARY:Open'),
+    event(
+      'UID:b',
+      `DTSTART;VALUE=DATE:1972${compact(date(20)).slice(4)}`,
+      'RRULE:FREQ=YEARLY',
+      'SUMMARY:Founded',
+    ),
+    event('UID:c', `DTSTART${day(-90)}`, 'RRULE:FREQ=DAILY;COUNT=2', 'SUMMARY:Sale'),
+    event('UID:c', `RECURRENCE-ID${day(-90)}`, `DTSTART${day(20)}`, 'SUMMARY:Sale (moved)'),
+    event(
+      'UID:d',
+      `DTSTART${day(-80)}`,
+      `DTEND${day(40)}`,
+      'RRULE:FREQ=YEARLY',
+      'SUMMARY:Exhibition',
+    ),
+  )
+  await c.ok('otherCalendars.add', { url: 'https://files.example/old.ics' })
+  const found = await c.ok('otherCalendars.days', { from: date(20), to: date(20) })
+  expect(found.map((d: any) => d.title)).toEqual(['Exhibition', 'Founded', 'Open', 'Sale (moved)'])
 })
 
 test('a calendar with a weekly class shows each one, moved and left out as in your own app', async () => {

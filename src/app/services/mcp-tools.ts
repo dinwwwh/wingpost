@@ -9,7 +9,7 @@ import { hasWords } from '../../core/words'
 import { MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
 import { reachable } from '../platforms/meta'
 import { asSrt, LANGUAGES } from '../subtitles'
-import { addDays, fromZoned, isDate, isoIn, isTime, slotText } from '../time'
+import { addDays, fromZoned, isDate, isoIn, isTime, slotText, zoned } from '../time'
 import { twoGroups } from '../two-groups'
 import * as analytics from './analytics'
 import { asked } from './ask'
@@ -892,7 +892,9 @@ const ALL: Tool[] = [
         past: after,
       })
       const items = list.slice(0, limit)
-      const [first, last] = [from, to].map((d) => d?.slice(0, 10))
+      const [first, last] = [from, to].map((d) =>
+        d === undefined || isDate(d) ? d : zoned(timeIn(inst, d)!, tz(inst)).date,
+      )
       const also =
         first && last && !after ? otherCalendars.days(inst, { from: first, to: last }) : []
       return {

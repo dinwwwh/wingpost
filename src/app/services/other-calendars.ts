@@ -5,7 +5,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { fetchPublic } from '../../core/public-fetch'
+import { fetchPublic, PrivateAddress } from '../../core/public-fetch'
 import { clean, shown } from '../../core/words'
 import { cut } from '../platforms/count'
 import { addDays, fromZoned, isDate, zoned } from '../time'
@@ -20,8 +20,8 @@ const MAX = 10
 const MAX_BYTES = 10_000_000
 /** Of one calendar, over 14 months: a dozen a day. */
 const MAX_EVENTS = 5000
-/** Times one event may come again before the days asked for: twenty years of every day. */
-const MAX_AGAIN = 7500
+/** Times one event may come again: fifty years of every day. */
+const MAX_AGAIN = 20_000
 
 /** On whole days (both dates included), or from one moment to another. */
 type Event = { title: string } & ({ first: string; last: string } | { from: number; to: number })
@@ -30,6 +30,8 @@ type Calendar = {
   name: string
   /** Whose server it is on. The address itself is not shown again. */
   host: string
+  /** It was on one's own network when it was added: only then may its address lead there. */
+  home?: true
   events: Event[]
   error: string | null
 }
@@ -51,16 +53,25 @@ export const addInput = z.object({
 })
 
 export async function add(inst: Instance, actor: Actor, { url }: z.infer<typeof addInput>) {
-  const read = await load(inst, url).catch((e) => {
+  const no = (e: unknown) => {
     throw new UserError(errMsg(e))
-  })
+  }
+  let home: true | undefined
+  const read = await load(inst, url)
+    .catch((e) => {
+      // Only a Full session gives an address, and a calendar is often on a server at home.
+      if (!(e instanceof PrivateAddress)) throw e
+      home = true
+      return load(inst, url, home)
+    })
+    .catch(no)
   const now = all(inst)
   if (now.some((c) => inst.secrets.get(urlOf(c.id)) === url))
     throw new UserError(`${read.name} is in the list already.`, 'CONFLICT')
   if (now.length >= MAX) throw new UserError(`You can add ${MAX} at most.`)
   const id = newId()
   inst.secrets.set(urlOf(id), url)
-  inst.settings.set(KEY, [...now, { ...read, id, host: new URL(url).host, error: null }])
+  inst.settings.set(KEY, [...now, { ...read, id, host: new URL(url).host, home, error: null }])
   inst.audit.add(actor, 'settings.calendar', `Added the calendar “${read.name}”`)
   return { name: read.name }
 }
@@ -79,10 +90,10 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 
 /** Reads them all again. One that cannot be read keeps what it had. */
 export async function refresh(inst: Instance) {
-  for (const { id } of all(inst)) {
+  for (const { id, home } of all(inst)) {
     const url = inst.secrets.get<string>(urlOf(id))
     if (!url) continue
-    const now: Partial<Calendar> = await load(inst, url).then(
+    const now: Partial<Calendar> = await load(inst, url, home).then(
       (read) => ({ ...read, error: null }),
       (e) => ({ error: errMsg(e) }),
     )
@@ -121,9 +132,8 @@ export function days(inst: Instance, { from, to }: { from: string; to: string })
   return [...once].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([, d]) => d)
 }
 
-async function load(inst: Instance, url: string) {
-  // Only a Full session gives an address, and a calendar is often on a server at home.
-  const file = await fetchPublic(inst, url, MAX_BYTES, false, new URL(url).hostname)
+async function load(inst: Instance, url: string, home?: true) {
+  const file = await fetchPublic(inst, url, MAX_BYTES, false, home && new URL(url).origin)
   const text = await file.text()
   const ICAL = (await import('ical.js')).default
   let calendars: ICAL.Component[]
@@ -173,9 +183,19 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
     const [changed, own] = [true, false].map((is) =>
       same.filter((e) => e.hasProperty('recurrence-id') === is),
     )
+    const moved = new Set<number>()
+    for (const c of own.length ? changed : [])
+      try {
+        const e = new One(c)
+        add(e, e.startDate, e.endDate)
+        moved.add(e.recurrenceId.toUnixTime())
+      } catch {
+        // As below.
+      }
     for (const c of own.length ? own : changed)
       try {
         const e = new One(c, { exceptions: own.length ? changed : [] })
+        const long = +momentOf(e, e.endDate, zone) - +momentOf(e, e.startDate, zone)
         if (!e.isRecurring()) {
           add(e, e.startDate, e.endDate)
           continue
@@ -186,11 +206,12 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
         const again = e.iterator()
         for (let i = 0; i < MAX_AGAIN; i++) {
           const next = again.next()
-          const day = next && Date.parse(dateOf(next))
-          if (!day || day > end) break
-          if (day > start - 32 * DAY) {
+          const day = next ? Date.parse(dateOf(next)) : NaN
+          if (!(day <= end)) break
+          if (day + long > start - 2 * DAY) {
             const one = e.getOccurrenceDetails(next)
-            add(one.item, one.startDate, one.endDate)
+            // One that was moved is added below, wherever it came from.
+            if (!moved.has(next.toUnixTime())) add(one.item, one.startDate, one.endDate)
           }
           // A big calendar keeps nothing else waiting.
           if (++steps % 500 === 0) await Bun.sleep(0)

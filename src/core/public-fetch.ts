@@ -45,11 +45,13 @@ export function headerText(s: string) {
   }
 }
 
+export class PrivateAddress extends Error {}
+
 /**
  * One request to a URL someone gave us, refusing anything that is not a public http(s)
  * address. It connects to the address it checked, so a name that resolves to a public
  * address once and a private one the next time (DNS rebinding) cannot slip past. Redirects
- * are returned, not followed. The host `home` may be on the person's own network.
+ * are returned, not followed. The server at `home` (an origin) may be on the person's own network.
  */
 export async function fetchPublicOnce(
   inst: Instance,
@@ -62,8 +64,8 @@ export async function fetchPublicOnce(
   const host = u.hostname.replace(/^\[|\]$/g, '')
   const addrs = isIP(host) ? [host] : await inst.lookup(host).catch(() => [])
   if (!addrs.length) throw new Error(`Could not find ${host}.`)
-  if (u.hostname !== home && addrs.some(isPrivateAddress))
-    throw new Error(`${host} is a private address, so it cannot be downloaded.`)
+  if (u.origin !== home && addrs.some(isPrivateAddress))
+    throw new PrivateAddress(`${host} is a private address, so it cannot be downloaded.`)
   const headers = new Headers(init.headers)
   headers.set('host', u.host)
   // Some sites refuse a program that does not say its own name.

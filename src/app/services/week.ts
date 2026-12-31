@@ -42,11 +42,14 @@ const DATE = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', tim
 function comingUp(inst: Instance) {
   const today = zoned(inst.now(), tz(inst)).date
   const found = days(inst, { from: today, to: addDays(today, 14) })
-  const byTitle = Map.groupBy(found, (d) => d.title)
-  const first = [...byTitle]
-    .filter(([, on]) => on[0].date > today && !on.some((d) => d.time))
+  const on = new Set(found.map((d) => `${d.date} ${d.title}`))
+  // Not one that is on already, nor the second day of one.
+  const begin = found.filter(
+    (d) => !d.time && d.date > today && !on.has(`${addDays(d.date, -1)} ${d.title}`),
+  )
+  return [...Map.groupBy(begin, (d) => d.title)]
     .slice(0, 3)
-  return first.map(([title, [{ date }]]) => `${title} on ${DATE.format(new Date(date))}`)
+    .map(([title, [{ date }]]) => `${title} on ${DATE.format(new Date(date))}`)
 }
 
 /**
