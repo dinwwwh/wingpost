@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 
 import { fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
-import { FORMATS, hasMarkdown } from '../../app/markdown'
+import { FORMATS, hasMarkdown, hasQuote } from '../../app/markdown'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
@@ -1297,13 +1297,17 @@ function Editor({
                 </button>
               </p>
             )}
-            {!readOnly && plainOn.length > 0 && !story && allWords.some(hasMarkdown) && (
-              <p className="fhelp" role="status">
-                {formatOn.length > 0 &&
-                  `Bold, italics, buttons and links in words show on ${names(formatOn)}. `}
-                {names(plainOn)} get{plainOn.length > 1 ? '' : 's'} the words without the marks.
-              </p>
-            )}
+            {!readOnly &&
+              plainOn.length > 0 &&
+              !story &&
+              allWords.some((x) => hasMarkdown(x) || hasQuote(x)) && (
+                <p className="fhelp" role="status">
+                  {formatOn.length > 0 &&
+                    `Bold, italics, quotes, buttons and links in words show on ${names(formatOn)}. `}
+                  {names(plainOn)} get{plainOn.length > 1 ? '' : 's'} the words without the marks
+                  {allWords.some(hasQuote) && ', a quote with its >'}.
+                </p>
+              )}
             {!readOnly && before && !isAsBefore && (
               <p className="muted small">
                 {before.by} changed these words.{' '}

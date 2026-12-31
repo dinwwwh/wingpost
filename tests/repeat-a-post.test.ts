@@ -165,7 +165,7 @@ describe('a post that repeats', () => {
       body: { error: 'InvalidRequest', message: 'Still no' },
     }
     await c.ok('posts.retry', { id })
-    await until(async () => (await c.ok('posts.get', { id })).failReason?.includes('Still no'))
+    expect((await waitForPost(c, id, 'failed')).failReason).toContain('Still no')
     await c.ok('posts.retry', { id })
     await waitForPost(c, id, 'published')
     expect((await waiting()).map((x) => clock(x.scheduledAt))).toEqual([clock(was)])
@@ -183,7 +183,7 @@ describe('a post that repeats', () => {
         body: { error: 'InvalidRequest', message: 'Still no' },
       }
       await c.ok('posts.retry', { id })
-      await until(async () => (await c.ok('posts.get', { id })).failReason?.includes('Still no'))
+      expect((await waitForPost(c, id, 'failed')).failReason).toContain('Still no')
       await page.goto(`${s.base}?post=${id}`)
       await dialog.getByLabel('Post text').fill('Daily tip')
       if (time) await dialog.getByLabel('Time', { exact: true }).fill(time)

@@ -96,6 +96,7 @@ const P: Record<string, React.ReactNode> = {
       <path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </>
   ),
+  quote: <path d="M4 5v14M9 7h11M9 12h11M9 17h7" />,
   key: (
     <>
       <circle cx="7.5" cy="15.5" r="4.5" />

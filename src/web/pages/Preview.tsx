@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { type Background, BACKGROUNDS } from '../../app/backgrounds'
-import { type Button, buttonsOf, FORMATS, styled } from '../../app/markdown'
+import { type Button, buttonsOf, FORMATS, type Style, styled } from '../../app/markdown'
 import {
   BARE_LINK,
   BSKY_POST,
@@ -326,8 +326,34 @@ const tokenFor = (id: string) => {
 function Rich({ id, text }: { id: string; text: string }) {
   if (!FORMATS.includes(id)) return <Plain id={id} text={text} />
   const { text: words, styles } = styled(text)
+  const quotes = styles.filter((x) => x.is === 'quote')
+  if (!quotes.length) return <Inline id={id} words={words} styles={styles} />
+  const out: React.ReactNode[] = []
+  const add = (at: number, end: number, quote = false) => {
+    if (at >= end) return
+    const its = styles.map((x) => ({ ...x, at: x.at - at }))
+    const said = <Inline id={id} words={words.slice(at, end)} styles={its} />
+    out.push(
+      <span key={at} className={quote ? 'pv-quoted' : undefined}>
+        {said}
+      </span>,
+    )
+  }
+  let last = 0
+  // A quote is a block: the line break after it is its own (the one before it shows as nothing).
+  for (const { at, length } of quotes) {
+    add(last, at)
+    add(at, at + length, true)
+    last = at + length + 1
+  }
+  add(last, words.length)
+  return out
+}
+function Inline({ id, words, styles }: { id: string; words: string; styles: Style[] }) {
   const ends = styles.flatMap((x) => [x.at, x.at + x.length])
-  const cuts = [...new Set([0, ...ends, words.length])].toSorted((a, b) => a - b)
+  const cuts = [...new Set([0, ...ends, words.length])]
+    .filter((x) => x >= 0 && x <= words.length)
+    .toSorted((a, b) => a - b)
   return cuts.slice(0, -1).map((at, i) => {
     const on = styles.filter((x) => x.at <= at && at < x.at + x.length).map((x) => x.is)
     const said = words.slice(at, cuts[i + 1])
@@ -336,6 +362,7 @@ function Rich({ id, text }: { id: string; text: string }) {
     ) : (
       <Plain id={id} text={said} />
     )
+    if (on.includes('code') || on.includes('pre')) out = <code className="pv-code">{said}</code>
     if (on.includes('bold')) out = <b>{out}</b>
     if (on.includes('italic')) out = <i>{out}</i>
     return <React.Fragment key={at}>{out}</React.Fragment>

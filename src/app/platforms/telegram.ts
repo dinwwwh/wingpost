@@ -165,19 +165,20 @@ function plain(m: any): string {
   return text
 }
 
-/** The words as they look: the others that have bold and links behind words show it too. */
-function looks(m: any): string {
+/** The words as they look, for the others that have bold and links behind words, or `quotes` too. */
+function looks(m: any, quotes = false): string {
   if (m.rich_message) return plain(m)
   const text: string = m.text ?? m.caption ?? ''
-  const styles = (m.entities ?? m.caption_entities ?? []).filter((e: any) =>
-    ['bold', 'italic', 'text_link'].includes(e.type),
+  const entities: any[] = m.entities ?? m.caption_entities ?? []
+  const styles = entities.filter((e) =>
+    ['bold', 'italic', 'text_link', ...(quotes ? ['code'] : [])].includes(e.type),
   )
   // Styles may overlap: each piece between two ends looks one way.
   const ends = new Set<number>([0, text.length])
   for (const e of styles) ends.add(e.offset).add(e.offset + e.length)
   for (const { index } of text.matchAll(/\n/g)) ends.add(index).add(index + 1)
   const at = [...ends].toSorted((a, b) => a - b)
-  return marked(
+  const lines = marked(
     text,
     at.slice(1).flatMap((next, i) => {
       const piece = text.slice(at[i], next)
@@ -189,11 +190,32 @@ function looks(m: any): string {
         end: at[i] + piece.trimEnd().length,
         bold: !!on('bold'),
         italic: !!on('italic'),
+        code: !!on('code'),
         to: on('text_link')?.url,
       }
     }),
     true,
+  ).split('\n')
+  if (!quotes) return lines.join('\n')
+  // Marks are within a line: each still stands where it did.
+  const line = (before: string) => before.split('\n').length - 1
+  const [quoted, code] = [/^(expandable_)?blockquote$/, /^pre$/].map((is) =>
+    entities
+      .filter((e) => is.test(e.type))
+      .map((e) => [
+        line(text.slice(0, e.offset)),
+        line(text.slice(0, e.offset + e.length).trimEnd()),
+      ]),
   )
+  for (const [from, to] of quoted)
+    for (let i = from; i <= to; i++) lines[i] = `> ${lines[i]}`.trimEnd()
+  for (const [from, to] of code) {
+    // Lines of code have no marks in them, and are none within a quote.
+    if (lines.slice(from, to + 1).some((x) => /^>|```/.test(x))) continue
+    lines[from] = `\`\`\`\n${lines[from]}`
+    lines[to] += '\n```'
+  }
+  return lines.join('\n')
 }
 
 /** The words of a post laid out with headings, lists or tables: of its paragraphs and headings only. */
@@ -221,12 +243,18 @@ function postOf(ctx: PlatformCtx, all: any[]): OnAccount {
       (x.entities ?? x.caption_entities)?.some((e: any) => e.type === 'spoiler'),
   )
   const { poll } = m
+  const looksOf = (quotes?: boolean) =>
+    all
+      .map((x) => looks(x, quotes))
+      .filter(Boolean)
+      .join('\n\n')
   return {
     id: String(m.message_id),
     url: linkOf(m),
     at: new Date(m.date * 1000),
     text: poll ? poll.question : all.map(plain).filter(Boolean).join('\n\n'),
-    marked: poll ? undefined : all.map(looks).filter(Boolean).join('\n\n'),
+    marked: poll ? undefined : looksOf(),
+    quoted: poll ? undefined : looksOf(true),
     files: files.some((f) => f.video)
       ? 'video'
       : files.length > 1
@@ -291,7 +319,7 @@ function wordsOf(text: string, warning?: string): Words {
   const entities = [
     ...(covers ? [{ type: 'spoiler', ...covers }] : []),
     ...styles.map(({ is, at, length, to }) => ({
-      type: is === 'link' ? 'text_link' : is,
+      type: is === 'link' ? 'text_link' : is === 'quote' ? 'blockquote' : is,
       offset: at + (covers?.offset ?? 0),
       length,
       url: to,
