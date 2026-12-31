@@ -276,6 +276,8 @@ export type PublishPart = {
   board?: string
   /** The name of the category it is filed under. Only where the platform has `category`. */
   category?: string
+  /** The name of the newsletter it is also emailed as. Only where the platform has `newsletter`. */
+  newsletter?: string
   /** What its button says. Only where the platform has `button`. */
   button?: Button
   /** The event or offer it is about. Only where the platform has `event`. */
@@ -807,6 +809,8 @@ export interface Platform {
   board?(ctx: PlatformCtx): Promise<string[]>
   /** A post is filed under one of these categories: their names. Else it goes under the usual one. */
   category?(ctx: PlatformCtx): Promise<string[]>
+  /** A post can also be emailed as one of these newsletters: their names. */
+  newsletter?(ctx: PlatformCtx): Promise<string[]>
   /** The first link of a post is a button, which can say something else than "Learn more". */
   button?: boolean
   /** A post can be an event or an offer, with a title and dates. */
@@ -973,7 +977,7 @@ export interface Platform {
   ): Promise<{ id: string; url: string } | string | undefined>
   /**
    * Whether everyone can see a post it took a while ago (YouTube works on a video first, a song in
-   * one can close it to some countries): why not, or null when they can. Undefined: not known yet.
+   * one can close it to some countries), or whether its email went out (Ghost): why not, or null. Undefined: not known yet.
    * `shown`: others should see it by now.
    */
   takenBack?(

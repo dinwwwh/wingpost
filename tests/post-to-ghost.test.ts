@@ -251,6 +251,65 @@ describe('your own Ghost website', () => {
     expect(gh().posts.filter((x) => x.title === 'Lost & found')).toHaveLength(1)
   })
 
+  test('an article is emailed to the subscribers of the newsletter you pick', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Kitchen')
+    const { id } = await c.ok('posts.save', { channels: ['ghost'], text: 'Oats', action: 'draft' })
+    await page.goto(`${s.base}?post=${id}`)
+    await page.getByRole('button', { name: 'More options' }).click()
+    await page.getByRole('button', { name: 'Newsletter on Ghost' }).click()
+    await see(page.locator('#x-newsletter'), 'www.ghost.example cannot send newsletters yet.')
+    gh().mail = 'config'
+    await page.goto(`${s.base}?post=${id}`)
+    await page.getByRole('button', { name: 'Newsletter on Ghost' }).click()
+    await page.locator('#x-newsletter select').selectOption('Bread & Butter')
+    await see(page.locator('#x-newsletter'), 'An email cannot be taken back.')
+    await shot(page, 'ghost-newsletter')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await until(async () => (await c.ok('posts.get', { id })).newsletter === 'Bread & Butter')
+    await page.close()
+
+    const newsletter = 'Bread & Butter'
+    await publish('Oats', { newsletter })
+    const [oats] = gh().posts
+    expect(oats).toMatchObject({ title: 'Oats', status: 'published' })
+    expect(oats.email).toMatchObject({ to: 'bread-butter', of: 'all' })
+    await publish('Not mailed')
+    expect(gh().posts[0].email).toBeUndefined()
+    // It goes out all the same, and says that nobody was emailed.
+    const gone = await publish('Old letter', { newsletter: 'Weekly' })
+    expect(gone.targets[0].error).toContain('the website has no newsletter “Weekly”')
+    gh().mail = ''
+    const off = await publish('No mail', { newsletter })
+    expect(off.targets[0].error).toContain('cannot send newsletters yet')
+    gh().mail = 'settings'
+
+    // Refused, it leaves no draft behind on the website.
+    const count = gh().posts.length
+    up.fail['ghost.example/ghost/api/admin/posts'] = {
+      status: 403,
+      body: { errors: [{ message: 'You have sent all the emails of this month.' }] },
+      method: 'PUT',
+    }
+    const no = await publish('Too many', { newsletter }, 'failed')
+    expect(no.failReason).toContain('all the emails of this month')
+    expect(gh().posts).toHaveLength(count)
+  })
+
+  test('you hear of it when the email of an article did not go out', async () => {
+    gh().email = { status: 'failed', error: 'Mailgun is not reachable.' }
+    const { id } = await publish('Millet', { newsletter: 'Ana bakes' })
+    gh().email = { status: 'submitted' }
+    const db = serverDb(s)
+    db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.stays'")
+    db.close()
+    await until(async () =>
+      (await c.ok('posts.get', { id })).targets[0].error?.includes(
+        'did not go out: Mailgun is not reachable.',
+      ),
+    )
+  })
+
   test('comments come to the Inbox, where you answer and hide them', async () => {
     await publish('Seeded bread')
     const [there] = gh().posts
@@ -326,6 +385,7 @@ describe('your own Ghost website', () => {
     gh().posts.unshift({
       id: 'by-hand',
       title: 'By hand',
+      status: 'published',
       excerpt: 'Made\n\n\nslow',
       html: '<p>Made</p><p>slow</p>',
       url: 'https://ghost.example/by-hand/',

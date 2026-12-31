@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "30872330-eb62-46ca-a174-ae74be759e64",
-  "prevId": "6c5bdeda-5412-49f1-8815-6799f0427f38",
+  "id": "386b3940-9ee1-48e1-880d-6bb5499b2176",
+  "prevId": "30872330-eb62-46ca-a174-ae74be759e64",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1276,6 +1276,13 @@
         },
         "category": {
           "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "newsletter": {
+          "name": "newsletter",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

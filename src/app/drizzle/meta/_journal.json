@@ -624,6 +624,13 @@
       "when": 1798737405269,
       "tag": "0088_category",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "6",
+      "when": 1798743084770,
+      "tag": "0089_newsletter",
+      "breakpoints": true
     }
   ]
 }

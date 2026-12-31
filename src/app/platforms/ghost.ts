@@ -148,6 +148,23 @@ const wordsOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
 const post = async (ctx: PlatformCtx, id: string) =>
   (await api(ctx, 'Ghost post check', `posts/${id}`, { query: { formats: 'html' } })).posts[0]
 
+/** The newsletters of the website, once it can send them. */
+async function newsletters(ctx: PlatformCtx): Promise<{ name: string; slug: string }[]> {
+  // Set up in its config, as Ghost's own hosting has it, or in its settings.
+  const { config } = await api(ctx, 'Ghost settings', 'config')
+  const has = config.mailgunIsConfigured
+    ? undefined
+    : (await api(ctx, 'Ghost settings', 'settings')).settings.map((x: any) => x.value && x.key)
+  if (has && !['mailgun_domain', 'mailgun_api_key'].every((x) => has.includes(x)))
+    throw new SetupError(
+      `${site(ctx).host} cannot send newsletters yet. In Ghost, open Settings › Email newsletter › Mailgun.`,
+    )
+  const r = await api(ctx, 'Ghost newsletters', 'newsletters', {
+    query: { filter: 'status:active', limit: '100' },
+  })
+  return r.newsletters
+}
+
 /** The newest 100 articles from `since`. */
 async function newest(ctx: PlatformCtx, since = new Date(0)): Promise<any[]> {
   const { posts } = await api(ctx, 'Ghost posts', 'posts', {
@@ -274,14 +291,56 @@ export const ghost: Platform = {
       tags,
       ...(top && { feature_image: top, feature_image_alt: first.alt.slice(0, 191) || null }),
     }
-    progress.sending(0)
-    const r = await api(ctx, 'Ghost post', 'posts', {
-      query: { source: 'html' },
-      json: { posts: [json] },
-    })
+    let slug: string | undefined
+    let lost: string | undefined
+    if (part.newsletter)
+      try {
+        slug = (await newsletters(ctx)).find((x) => x.name === part.newsletter)?.slug
+        if (!slug) lost = `Not emailed: the website has no newsletter “${part.newsletter}”.`
+      } catch (e) {
+        if (!(e instanceof SetupError) || e instanceof AuthExpiredError) throw e
+        lost = `Not emailed: ${e.message}`
+      }
+    const send = (body: object, path = 'posts', init: Init = {}) =>
+      api(ctx, 'Ghost post', path, { ...init, json: { posts: [body] } })
+    const html = { source: 'html' }
+    let r
+    if (slug) {
+      // It only emails what was a draft before.
+      const draft = await send({ ...json, status: 'draft' }, 'posts', { query: html }).catch(
+        (e) => {
+          throw sentNothing(e)
+        },
+      )
+      const { id, updated_at } = draft.posts[0]
+      progress.sending(0)
+      r = await send({ status: 'published', updated_at }, `posts/${id}`, {
+        method: 'PUT',
+        query: { newsletter: slug, email_segment: 'all' },
+      }).catch(async (e) => {
+        // Refused: the next try makes a new one.
+        if (e instanceof ApiError && e.status < 500)
+          await ghost.remove!(ctx, { id } as any).catch((x) => ctx.log('Ghost draft', x.message))
+        throw e
+      })
+    } else {
+      progress.sending(0)
+      r = await send(json, 'posts', { query: html })
+    }
     const id = must(r.posts?.[0]?.id, 'Ghost post')
-    progress.created(0, id)
+    progress.created(0, id, lost)
     return { id, url: r.posts[0].url }
+  },
+
+  newsletter: async (ctx) => (await newsletters(ctx)).map((x) => x.name),
+  async takenBack(ctx, id) {
+    const { posts } = await api(ctx, 'Ghost post check', `posts/${id}`, {
+      query: { include: 'email' },
+    })
+    const { email } = posts[0]
+    if (email?.status === 'failed')
+      return `The email to your subscribers did not go out: ${email.error} Open the article in Ghost to send it again.`
+    return !email || email.status === 'submitted' ? null : undefined
   },
 
   async remove(ctx, { id }) {

@@ -392,6 +392,9 @@ export function startUpstream() {
       files: [] as { to: string; file: string }[],
       /** An older one: integrations cannot read comments. */
       old: false,
+      /** Whether it can send newsletters, and what becomes of an email. */
+      mail: '' as '' | 'config' | 'settings',
+      email: { status: 'submitted' } as { status: string; error?: string },
       say(post: any, member: any, html: string, parent_id: string | null = null) {
         const id = `c${this.comments.length + 1}`
         const created_at = new Date(Date.now() + this.comments.length * 1000).toISOString()
@@ -2404,6 +2407,20 @@ export function startUpstream() {
             201,
           )
         }
+        if (what === 'config')
+          return json({ config: { mailgunIsConfigured: gh.mail === 'config' } })
+        if (what === 'settings') {
+          const value = gh.mail === 'settings' ? 'mail.ghost.example' : null
+          const keys = ['title', 'mailgun_domain', 'mailgun_api_key']
+          return json({ settings: keys.map((key) => ({ key, value })) })
+        }
+        if (what === 'newsletters')
+          return json({
+            newsletters: [
+              { name: 'Ana bakes', slug: 'default-newsletter' },
+              { name: 'Bread & Butter', slug: 'bread-butter' },
+            ],
+          })
         if (what === 'oembed')
           return /youtube/.test(q.get('url')!)
             ? json({ html: '<iframe src="https://www.youtube.com/embed/loaf"></iframe>' })
@@ -2444,13 +2461,17 @@ export function startUpstream() {
           gh.posts.splice(gh.posts.indexOf(one), 1)
           return new Response(null, { status: 204 })
         }
-        if (req.method === 'GET') return json({ posts: one ? [one] : gh.posts })
+        if (req.method === 'GET')
+          return json({ posts: one ? [one] : gh.posts.filter((x) => x.status === 'published') })
         const { tags, updated_at, ...x } = body.posts[0]
         if (one && updated_at !== one.updated_at)
           return no(409, 'Saving failed! Someone else is editing this post.')
         const now = new Date(Date.now() + gh.posts.length).toISOString()
         const kept = { ...x, ...(tags && { tags: tags.map((name: string) => ({ name })) }) }
-        kept.excerpt = x.html.replace(/<[^>]+>/g, '')
+        if (x.html) kept.excerpt = x.html.replace(/<[^>]+>/g, '')
+        // Only a draft that is published now is emailed.
+        if (one?.status === 'draft' && x.status === 'published' && q.get('newsletter'))
+          kept.email = { ...gh.email, to: q.get('newsletter'), of: q.get('email_segment') }
         if (one) return json({ posts: [Object.assign(one, kept, { updated_at: now })] })
         const n = `p${gh.posts.length + 1}`
         gh.posts.unshift({
