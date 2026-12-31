@@ -61,8 +61,21 @@ async function askSite(get: Get, url: string): Promise<LinkCard | null> {
 
 async function readPage(get: Get, url: string) {
   const page = await get(url, 3_000_000, true)
+  const text = await pageText(page)
   // A picture's link is read from the page it is on, after any redirect.
-  return readCard(await pageText(page), url, page.url)
+  const card = readCard(text, url, page.url)
+  if (!card || card.image) return card
+  // A plain WordPress names the picture of an article only here (oEmbed).
+  const more = (text.match(/<link\b[^<>]*>/gi) ?? []).find(
+    (tag) => attr(tag, 'type')?.toLowerCase() === 'application/json+oembed',
+  )
+  const at = decode(more ? (attr(more, 'href') ?? '') : '')
+  if (!at || !URL.canParse(at, page.url)) return card
+  const said: any = await get(new URL(at, page.url).href, 100_000)
+    .then((r) => r.json())
+    .catch(() => null)
+  const { image } = cardOf(url, '', '', String(said?.thumbnail_url ?? ''), page.url)
+  return { ...card, image }
 }
 
 /** A JPEG of the picture under 1 MB, or null if it cannot be read. */

@@ -4,7 +4,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newToken } from '../../core/auth/tokens'
 import { errMsg, Unreached, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { fetchPublic } from '../../core/public-fetch'
+import { fetchPublic, followPublic, PrivateAddress } from '../../core/public-fetch'
 import { settings as settingsTable } from '../../core/schema'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
 import { andList, clean, shown } from '../../core/words'
@@ -1362,9 +1362,17 @@ export async function pasteKeys(inst: Instance, id: string, input: Record<string
     async (ctx) => {
       ctx.keys = all
       ctx.token = undefined
+      // An address they typed must not make this server call one on the owner's own network.
+      const open = async (to: string | URL, init?: RequestInit) =>
+        (await followPublic(inst, new URL(to), init)).res
+      ctx.fetch = quiet(open as typeof fetch)
       const acc = await told(
         ctx,
         p.test(ctx).catch((e) => {
+          if (e instanceof PrivateAddress)
+            throw new UserError(
+              `This address is on a private network. ${asker(inst)} has to enter it in Settings › Channels.`,
+            )
           if (!(e instanceof OtherServerError)) throw e
           // They have no field for it, and are not to make this server call any address.
           throw new UserError(
