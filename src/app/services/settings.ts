@@ -114,3 +114,8 @@ export function setPublicUrl(inst: Instance, actor: Actor | null, raw: string): 
 
 /** What the person wants AI assistants to keep to when they write: each one reads it. */
 export const notesFor = (inst: Instance) => inst.settings.get('mcpNotes', '')
+
+/** The page for the one link of a profile on Instagram or TikTok (links-page.ts). */
+export type LinksPage = { on: boolean; about: string; links: { name: string; url: string }[] }
+export const linksPage = (inst: Instance) =>
+  inst.settings.get<LinksPage>('linksPage', { on: false, about: '', links: [] })

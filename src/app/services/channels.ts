@@ -27,7 +27,7 @@ import {
 import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
 import { changeSlots, isSlot, zoneName } from '../time'
-import { asker, tz } from './settings'
+import { asker, linksPage, tz } from './settings'
 import * as takedown from './takedown'
 
 export type { ChannelStatus }
@@ -528,6 +528,7 @@ const HAS = [
   'noCard',
   'textAbove',
   'finish',
+  'bioLink',
   'ping',
   'people',
   'profile',
@@ -579,6 +580,8 @@ function summary(
     /** What a poll may hold there, or null: it has none. */
     poll: p.poll ? { ...p.poll, votes: !!p.votes } : null,
     ...(Object.fromEntries(HAS.map((k) => [k, !!p[k]])) as Record<(typeof HAS)[number], boolean>),
+    /** Its posts are on the links page, while that is on. */
+    bioLink: !!p.bioLink && linksPage(inst).on,
     /** The words of a post can be changed once it is out. */
     edits: !!p.edit,
     editLimit: p.editLimit ?? null,

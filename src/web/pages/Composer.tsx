@@ -634,6 +634,7 @@ function Editor({
     noCard: o.noCard && can('noCard'),
     textAbove: o.textAbove && can('textAbove'),
     finish: o.finish && can('finish'),
+    bioLink: can('bioLink') ? o.bioLink?.trim() || null : null,
     ping: o.ping && can('ping'),
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,

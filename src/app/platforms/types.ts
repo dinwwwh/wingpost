@@ -789,6 +789,8 @@ export interface Platform {
   textAbove?: boolean
   /** Takes a post the person finishes and posts in its app: `publish` then gives '' as the id. */
   finish?: boolean
+  /** A link in the words cannot be pressed there: posts get theirs on the links page. */
+  bioLink?: boolean
   /** @everyone and @here in a post can notify the people of a server. */
   ping?: boolean
 

@@ -33,6 +33,7 @@ import {
 import { sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { isDate, REPEATS } from '../time'
+import { pageLink } from './by-hand'
 import * as channels from './channels'
 import { general } from './settings'
 
@@ -175,6 +176,8 @@ export const saveInput = z.object({
   textAbove: z.boolean().optional(),
   /** It waits in the TikTok app for the person to finish and post it. Left out: as it was. */
   finish: z.boolean().optional(),
+  /** Where it leads to on the links page. Null: to the first link in its words. Left out: as it was. */
+  bioLink: pageLink.nullable().optional(),
   /** @everyone and @here in it notify people, on Discord. Left out: as it was. */
   ping: z.boolean().optional(),
   /** Channels that get only the first post of the thread. Left out: as it was. */
@@ -301,6 +304,7 @@ export const OPTIONS = [
   'noCard',
   'textAbove',
   'finish',
+  'bioLink',
   'ping',
   'topic',
   'background',

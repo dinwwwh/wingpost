@@ -200,6 +200,9 @@ const postInput = z.strictObject({
   finish_in_app: f.finish.describe(
     'True: on TikTok it is not posted. It waits in the inbox of the TikTok app at its time, and the person adds a sound and the text there and posts it',
   ),
+  link_in_bio: f.bioLink.describe(
+    'Where the post leads to on the "link in bio" page, as links in the text cannot be pressed on Instagram and TikTok. null: to the first link in the text of any channel',
+  ),
   silent: f.silent.describe(
     "True: arrives without a sound on readers' phones, on Telegram and Discord; YouTube does not tell your subscribers of the video",
   ),
@@ -251,6 +254,7 @@ const OPTIONS = {
   no_link_preview: 'noCard',
   text_above_media: 'textAbove',
   finish_in_app: 'finish',
+  link_in_bio: 'bioLink',
   discord_notify_everyone: 'ping',
   threads_topic: 'topic',
   facebook_background: 'background',

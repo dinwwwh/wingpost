@@ -91,16 +91,16 @@ export function fromChannel(text: string, platform: string, { sites, people }: O
     })
   // Instagram may drop the line break after a space.
   if (platform === 'instagram') text = text.replace(/(?<![\t\p{Zs}])[\t\p{Zs}]+$/gmu, '')
-  const words = withSource(text, platform, sites)
+  const words = NO_LINKS.includes(platform) ? text : withSource(text, platform, sites)
   return FORMATS.includes(platform) || platform === 'webhook' ? words : withoutMarkdown(words)
 }
 
 /**
- * Links to your own `sites` say which channel they are on, as visitor counters read it:
- * "?utm_source=x&utm_medium=social". One that has a source already stays as it is.
+ * Links to your own `sites` say which channel they are on, or the links page, as visitor counters
+ * read it: "?utm_source=x&utm_medium=social". One that has a source already stays as it is.
  */
-function withSource(text: string, platform: string, sites: string[]) {
-  if (!sites.length || NO_LINKS.includes(platform)) return text
+export function withSource(text: string, source: string, sites: string[]) {
+  if (!sites.length) return text
   return text.replace(LINK_RE, (link) => {
     const u = URL.parse(link)
     if (!u || u.searchParams.has('utm_source')) return link
@@ -108,6 +108,6 @@ function withSource(text: string, platform: string, sites: string[]) {
     const at = link.search(/#|$/)
     const page = link.slice(0, at)
     const join = page.includes('?') ? '&' : /:\/\/[^/]*$/.test(page) ? '/?' : '?'
-    return `${page}${join}utm_source=${platform}&utm_medium=social${link.slice(at)}`
+    return `${page}${join}utm_source=${source}&utm_medium=social${link.slice(at)}`
   })
 }

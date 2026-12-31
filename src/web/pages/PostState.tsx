@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { pageLinkOf } from '../../app/page-link'
 import { useApp, useRoute } from '../ctx'
 import { api, forYou, isOut, names, orpc, ownClock, type Post, whenInText } from '../lib'
 import { fixWord, Icon, Linked } from '../ui'
@@ -59,6 +60,12 @@ export function PostState({
       : null
   const outOn = (id: string) =>
     post.targets.some((t) => t.channelId === id && t.status === 'published')
+  /** It is on the links page, or could be. */
+  const onLinks =
+    post.status === 'published' &&
+    !post.story &&
+    !post.visibility &&
+    state.channels.some((c) => c.bioLink && outOn(c.id))
   const reposts = state.channels.filter((c) => c.repost && outOn(c.id))
   /** Conversations in the Inbox about this post. */
   const { all = 0, done = 0 } =
@@ -175,7 +182,28 @@ export function PostState({
           {canWrite &&
             post.targets
               .filter(takesLink)
-              .map((t) => <AddLink key={t.channelId} id={post.id} target={t} name={where(t)} />)}
+              .map((t) => (
+                <AddLink
+                  key={t.channelId}
+                  was={t.remoteUrl}
+                  name={`${t.remoteUrl ? 'Change' : 'Add'} its link on ${where(t)}`}
+                  label={`Link of the post on ${where(t)}`}
+                  save={(url) => api.posts.setLink({ id: post.id, channel: t.channelId, url })}
+                />
+              ))}
+          {canWrite && onLinks && (
+            <AddLink
+              was={pageLinkOf(post) ?? null}
+              name={
+                pageLinkOf(post)
+                  ? 'Change where it leads to on your links page'
+                  : 'Put it on your links page'
+              }
+              label="Link on your links page"
+              empty
+              save={(url) => api.posts.setBioLink({ id: post.id, url: url || null })}
+            />
+          )}
           {stays.map((line) => (
             <div key={line}>{line}</div>
           ))}

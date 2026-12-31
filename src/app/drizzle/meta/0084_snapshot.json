@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5585615e-576d-48d9-ba3c-f919058205a5",
-  "prevId": "42b32a3e-1cff-4ae8-83b6-5a03a4d66159",
+  "id": "db508db6-5535-46b6-b3e3-2457c63c02bb",
+  "prevId": "5585615e-576d-48d9-ba3c-f919058205a5",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1316,6 +1316,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "bio_link": {
+          "name": "bio_link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "ping": {
           "name": "ping",
