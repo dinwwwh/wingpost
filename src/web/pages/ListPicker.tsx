@@ -4,9 +4,9 @@ import { errMsg, orpc } from '../lib'
 
 const LISTS = {
   playlist: {
-    on: 'Playlist on YouTube',
+    on: 'Playlist',
     pick: 'Pick a playlist',
-    none: 'Your channel has no playlists yet. Make one on YouTube.',
+    none: 'Your channel has no playlists yet. Make one there first.',
   },
   board: {
     on: 'Board on Pinterest',

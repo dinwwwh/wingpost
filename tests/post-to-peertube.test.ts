@@ -173,6 +173,17 @@ describe('PeerTube', () => {
     expect(pt().comments[0]).toMatchObject({ text: 'The recipe: https://bread.example' })
   })
 
+  test('a video goes on a playlist you pick', async () => {
+    pt().playlists.push({ id: 7, displayName: 'Bread', videos: [] })
+    expect(await c.ok('posts.playlists', { channel: 'peertube' })).toEqual(['Bread'])
+    await publish({ text: 'Listed', playlist: 'Bread', media: [await film()] })
+    expect(pt().playlists[0].videos).toEqual([pt().videos[0].uuid])
+    const other = await publish({ text: 'Not listed', playlist: 'Pies', media: [await film()] })
+    expect(other.targets[0].error).toBe(
+      'PeerTube: Not put on a playlist: the channel has none named “Pies”.',
+    )
+  })
+
   test('you hear which part of a video PeerTube did not take', async () => {
     const { id } = await upload(c, mp4(20, { width: 640, height: 360 }), 'dusk.mp4')
     await sendStill(c, id, photo(640, 360))

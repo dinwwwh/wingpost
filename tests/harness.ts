@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
@@ -139,6 +139,9 @@ export function stopAll() {
   made.clear()
 }
 
+/** The data folder of the server started last. */
+let newest = ''
+
 /** Starts the real server as a child process on a temp data folder. */
 export async function startServer(
   opts: {
@@ -164,6 +167,7 @@ export async function startServer(
 }> {
   const port = opts.port ?? freePort()
   const dataDir = opts.dataDir ?? tmp('wp-data')
+  newest = dataDir
   const url = `http://127.0.0.1:${port}${opts.path ?? ''}`
   const env = {
     ...process.env,
@@ -298,6 +302,15 @@ export const waitForPost = (c: Client, id: string, status: string, ms?: number) 
     return p.status === status && p
   }, ms)
 
+/** The last warnings of the newest server: often why something never came. */
+function warned() {
+  const log = join(newest, 'logs', 'wingpost.log')
+  if (!newest || !existsSync(log)) return ''
+  const lines = readFileSync(log, 'utf8').split('\n')
+  const last = lines.filter((l) => / (WARN|ERROR) /.test(l)).slice(-5)
+  return last.length ? `\nThe server said:\n${last.join('\n').slice(0, 2000)}` : ''
+}
+
 export async function until<T>(
   fn: () => Promise<T | undefined | false | null>,
   // More than anything needs: a busy CI machine may stand still for seconds.
@@ -311,7 +324,7 @@ export async function until<T>(
     if (last) return last
     await Bun.sleep(step)
   }
-  throw new Error(`Timed out; last value: ${JSON.stringify(last)}`)
+  throw new Error(`Timed out; last value: ${JSON.stringify(last)}${warned()}`)
 }
 
 // Tests about dates use ones still to come, worked out from today, so they pass in any year.

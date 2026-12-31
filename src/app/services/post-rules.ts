@@ -191,7 +191,7 @@ export const saveInput = z.object({
   noThread: z.array(z.string()).max(1000).optional(),
   /** Who can see it, on YouTube. Null: everyone. Left out: as it was. */
   visibility: z.enum(VISIBILITY).nullable().optional(),
-  /** The name of the playlist it goes on, on YouTube. Null: none. Left out: as it was. */
+  /** The name of the playlist it goes on, on YouTube and PeerTube. Null: none. Left out: as it was. */
   playlist: listName,
   /** The name of the board it is pinned to, on Pinterest. Null: the usual one. Left out: as it was. */
   board: listName,
