@@ -12,6 +12,7 @@ beforeAll(async () => {
   c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
   await c.ok('settings.finishSetup')
+  await c.ok('push.saveHook', { url: 'https://ntfy.push.example/hide' })
   const { id } = await c.ok('posts.save', { channels: ['bluesky'], text: 'Cake', action: 'now' })
   root = (await waitForPost(c, id, 'published')).targets[0].remoteId
 })
@@ -99,6 +100,26 @@ test('it knows phone numbers from prices, and your words from others', async () 
   }
   await until(async () => (await which()).length >= hides.length)
   expect(await which()).toEqual(hides)
+})
+
+test('a comment that gets a phone number later is hidden then', async () => {
+  const t = await says('Lovely cake!')
+  up.state.bskyNotifications[0].record.text = 'Cheaper at 0987 654 321'
+  await c.ok('inbox.sync')
+  await until(async () => (await comment(t.key)).hidden)
+})
+
+test('you are told of one that could not be hidden', async () => {
+  up.fail['com.atproto.repo.putRecord'] = {
+    status: 400,
+    body: { error: 'InvalidRequest', message: 'No room' },
+    times: 4,
+  }
+  const t = await says('0987 654 321')
+  const told = () => up.find((x) => x.path === '/hide').map((x) => new TextDecoder().decode(x.body))
+  await until(async () => told().some((x) => x.includes(`Could not hide a reply from ${t.author}`)))
+  expect((await c.ok('audit.list', { action: 'inbox.*' }))[0].summary).toContain('No room')
+  expect((await comment(t.key)).hidden).toBe(false)
 })
 
 test('links are hidden too when you want that, and nothing once it is off', async () => {

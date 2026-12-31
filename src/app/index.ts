@@ -192,6 +192,8 @@ export const wingpostApp: AppModule = {
     inst.jobs.onFailed = (job, error) => {
       if (job.kind === 'post.repost') return repostFailed(inst, job.payload as ToRepost, error)
       if (job.kind === 'post.pin') return pinFailed(inst, job.payload as ToRepost, error)
+      if (job.kind === 'inbox.hide')
+        return inbox.hideFailed(inst, (job.payload as { id: string }).id, error)
       if (job.kind !== 'post.publish') return
       const { postId } = job.payload as { postId: string }
       markFailed(inst, postId, error)
