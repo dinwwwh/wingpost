@@ -160,8 +160,10 @@ test('a post can wait in the TikTok app, to add a sound there', async () => {
   await until(async () => told().some((x) => x.includes('It waits in the inbox of the app.')))
   // It is not out, so nobody asks for its numbers.
   up.clear()
-  await c.ok('analytics.report', { days: 7 })
+  const report = await c.ok('analytics.report', { days: 7 })
   expect(up.find((x) => x.path.includes('/analytics'))).toHaveLength(0)
+  expect(JSON.stringify(report.top)).not.toContain('Dough at dawn')
+  expect(report.notRead).toEqual([])
   // Nothing tells TikTok's app that it is posted yet.
   askAgain()
   await until(async () => up.find((x) => /^\/v2\/posts\/zpost\d+$/.test(x.path)).length > 0)

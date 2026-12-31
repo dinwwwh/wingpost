@@ -149,6 +149,13 @@ test('the links page shows your links, and your Instagram posts with where each 
     return (await leads()).includes('https://rye.example/plain')
   })
 
+  // One without words is called by where it leads, never by the name of its file.
+  const { id: unnamed } = await upload(c, photo(310, 400, false, true), 'IMG_2231 for Ana.png')
+  await send({ text: '', bioLink: 'https://silent.example/x', media: [{ id: unnamed }] })
+  await guest.reload()
+  await see(guest.getByRole('link', { name: 'silent.example' }))
+  expect(await guest.content()).not.toContain('for Ana')
+
   // An assistant can say it too.
   const { token } = await c.ok('tokens.create', { name: 'Bot', scope: 'write' })
   const made = await mcpClient(s.base, token)('tools/call', {
