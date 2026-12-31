@@ -73,4 +73,52 @@ export async function report(
 export async function countDaily(inst: Instance) {
   const day = zoned(inst.now(), tz(inst)).date
   await report(inst, day, day, { free: true })
+  await lookOnline(inst)
+}
+
+/** Followers online at each hour of the day (UTC), on average. Null: the platform cannot say. */
+type Hours = { at: number; hours: number[] | null; next: number }
+const keptOnline = (inst: Instance, id: string) =>
+  inst.settings.get<Hours | null>(`online:${id}`, null)
+
+const DAY = 86400_000
+const WEEK = 7 * DAY
+
+/** Asks once a week when followers are online: their habits change slowly. */
+async function lookOnline(inst: Instance) {
+  for (const { id } of channels.summaries(inst)) {
+    const p = channels.platformOf(inst, id)
+    const now = +inst.now()
+    if (!p.online || (keptOnline(inst, id)?.next ?? 0) > now) continue
+    if (channels.cannot(inst, id, 'analytics') || resting(inst, id)) continue
+    const accountId = channels.find(inst, id)?.accountId
+    const ctx = channels.ctxFor(inst, id)
+    const seen = await p.online(ctx).catch((e) => ctx.log('followers online', errMsg(e)))
+    // Not after the channel was removed or moved to another account meanwhile.
+    if (!accountId || channels.find(inst, id)?.accountId !== accountId) continue
+    const by = Map.groupBy(seen ?? [], (x) => x.at.getUTCHours())
+    const hours = Array.from({ length: 24 }, (_, h) => {
+      const all = by.get(h) ?? []
+      return all.length ? all.reduce((n, x) => n + x.count, 0) / all.length : 0
+    })
+    inst.settings.set(
+      `online:${id}`,
+      seen
+        ? { at: now, hours: seen.length ? hours : null, next: now + WEEK }
+        : { at: now, hours: null, ...keptOnline(inst, id), next: now + DAY },
+    )
+  }
+}
+
+/** The three hours in which most followers of a channel are online ("18:00–21:00"), or null. */
+export function mostOnline(inst: Instance, id: string) {
+  const { at, hours } = keptOnline(inst, id) ?? {}
+  // It has not answered for a month.
+  if (!hours || at! < +inst.now() - 30 * DAY) return null
+  const three = hours.map((n, h) => n + hours[(h + 1) % 24] + hours[(h + 2) % 24])
+  const most = Math.max(...three)
+  if (most === Math.min(...three)) return null
+  const day = inst.now().toISOString().slice(0, 10)
+  const from = Date.parse(`${day}T00:00Z`) + three.indexOf(most) * 3600_000
+  return [from, from + 3 * 3600_000].map((t) => zoned(new Date(t), tz(inst)).time).join('–')
 }

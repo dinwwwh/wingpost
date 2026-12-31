@@ -74,9 +74,16 @@ export function When({
   })
   // Over a dozen channels have no hours in common.
   const told = story || tooMany(channels) ? [] : channels
-  const best = [...Map.groupBy(told, (c) => hours[c.id])].flatMap(([at, on]) =>
-    at ? `${names(on)} ${hoursText(at)}` : [],
-  )
+  const at = (online: boolean) =>
+    [
+      ...Map.groupBy(
+        told.filter((c) => hours[c.id]?.online === online),
+        (c) => hours[c.id].hours,
+      ),
+    ]
+      .map(([at, on]) => `${names(on)} ${hoursText(at)}`)
+      .join('; on ')
+  const [best, online] = [at(false), at(true)]
   return (
     <div className="cm-sec">
       <div className="cm-label">
@@ -138,7 +145,8 @@ export function When({
         {thatDay.length > 0 && (
           <p className="muted small">That day: {thatDay.map((x) => x.title).join(' · ')}.</p>
         )}
-        {best.length > 0 && <p className="muted small">Posts did best on {best.join('; on ')}.</p>}
+        {best && <p className="muted small">Posts did best on {best}.</p>}
+        {online && <p className="muted small">Most followers are online on {online}.</p>}
         {repeat && (
           <p className="muted small">
             {again

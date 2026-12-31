@@ -462,6 +462,9 @@ export type Media = {
   aspect?: [string, string]
 }
 
+/** So many followers were online in the hour from `at` on. */
+export type Online = { at: Date; count: number }
+
 /** The connected account. `limit` and the file sizes are set when its server allows other than the platform's defaults. */
 export type Account = {
   id: string
@@ -963,6 +966,8 @@ export interface Platform {
   placeOf?(ctx: PlatformCtx): Promise<Place | null>
   /** How many people follow the account now, or nothing when the platform does not say. */
   followers?(ctx: PlatformCtx): Promise<number | undefined>
+  /** How many of them were online at which hours of the last weeks. None: too few followers to say. */
+  online?(ctx: PlatformCtx): Promise<Online[]>
   /** False when the platform does not count impressions, so Analytics says so. */
   impressions?: boolean
   /** When it counts none though it can, said in Analytics while they are all 0. */

@@ -863,7 +863,13 @@ function OldTimes({ on }: { on: State['channels'] }) {
   )
 }
 
-function SlotRow({ c, best }: { c: State['channels'][number]; best?: string }) {
+function SlotRow({
+  c,
+  best,
+}: {
+  c: State['channels'][number]
+  best?: { hours: string; online: boolean }
+}) {
   const { id, platform, short, postingTimes } = c
   const name = accountName(c)
   const { state, canFull, tz } = useApp()
@@ -960,7 +966,8 @@ function SlotRow({ c, best }: { c: State['channels'][number]; best?: string }) {
         {canFull && <AddTime name={name} btn={addBtn} onAdd={(add) => save({ add })} />}
         {best && (
           <span className="muted small">
-            Its posts did best {hoursText(c.timezone ? hoursThere(best, c.timezone, tz) : best)}
+            {best.online ? 'Most of its followers are online' : 'Its posts did best'}{' '}
+            {hoursText(c.timezone ? hoursThere(best.hours, c.timezone, tz) : best.hours)}
           </span>
         )}
       </div>

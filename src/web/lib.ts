@@ -401,7 +401,10 @@ export function hoursText(hours: string) {
 /** Such hours on the clock of another place. */
 export function hoursThere(hours: string, there: string, tz: string) {
   const day = zoned(new Date(), tz).date
-  const at = (h: string) => zoned(fromZoned(day, `${pad(Number(h) % 24)}:00`, tz), there).time
+  const at = (t: string) => {
+    const [h, m = '00'] = t.split(':')
+    return zoned(fromZoned(day, `${pad(Number(h) % 24)}:${m}`, tz), there).time
+  }
   return hours.split('–').map(at).join('–')
 }
 /** Words the server wrote, with their times of day as this browser shows them. Quoted ones stay. */
