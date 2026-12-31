@@ -76,6 +76,19 @@ describe('words with formatting', () => {
     expect(post.body.record.text).toBe(plain.replace('https://', ''))
   })
 
+  test('a picture written as in Markdown is a link where only articles show it', async () => {
+    await send({
+      channels: ['discord', 'x'],
+      text: '![The shop](https://files.example/a.png)\nHurry![Buy](https://files.example/b)',
+    })
+    expect(discord()).toEqual([
+      '[The shop](https://files.example/a.png)\nHurry![Buy](https://files.example/b)',
+    ])
+    expect(up.find((x) => x.path === '/2/tweets').map((x) => x.body.text)).toEqual([
+      'The shop https://files.example/a.png\nHurry!Buy https://files.example/b',
+    ])
+  })
+
   test('marks can be inside one another, and a list with stars shows dashes', async () => {
     await send({
       channels: ['telegram', 'discord'],

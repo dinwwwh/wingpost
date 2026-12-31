@@ -1,6 +1,6 @@
 import { decodeHTML } from 'entities/decode'
 
-import { escape, html, type Piece, pieces } from './article'
+import { article, escape, type Style } from './article'
 import { articleWords, siteOf } from './count'
 import { plain } from './mastodon'
 import {
@@ -99,39 +99,51 @@ function block(name: string, inner: string, is?: object) {
   const about = is ? ` ${JSON.stringify(is).replaceAll('--', '\\u002d\\u002d')}` : ''
   return `<!-- wp:${name}${about} -->\n${inner}\n<!-- /wp:${name} -->`
 }
-const paragraph = (text: string) => block('paragraph', `<p>${html(text)}</p>`)
-
-function blockOf(p: Piece): string {
-  if (p.is === 'paragraph') return paragraph(p.text)
-  if (p.is === 'code')
-    return block('code', `<pre class="wp-block-code"><code>${escape(p.code)}</code></pre>`)
-  if (p.is === 'quote')
-    return block('quote', `<blockquote class="wp-block-quote">${paragraph(p.text)}</blockquote>`)
-  if (p.is === 'heading') {
-    const tag = `<h${p.level} class="wp-block-heading">${html(p.text)}</h${p.level}>`
-    return block('heading', tag, p.level > 2 ? { level: p.level } : undefined)
-  }
-  if (p.is === 'list') {
-    const tag = p.ordered ? 'ol' : 'ul'
-    const items = p.items.map((x) => block('list-item', `<li>${html(x)}</li>`)).join('\n')
-    const about = p.ordered ? { ordered: true } : undefined
-    return block('list', `<${tag} class="wp-block-list">${items}</${tag}>`, about)
-  }
-  if (p.is === 'button') {
-    const link = `<a class="wp-block-button__link wp-element-button" href="${escape(p.to)}">${html(p.text)}</a>`
+const STYLE: Style = {
+  paragraph: (words) => block('paragraph', `<p>${words}</p>`),
+  heading: (words, level) =>
+    block(
+      'heading',
+      `<h${level} class="wp-block-heading">${words}</h${level}>`,
+      level > 2 ? { level } : undefined,
+    ),
+  quote: (words) => block('quote', `<blockquote class="wp-block-quote">${words}</blockquote>`),
+  code: (words) => block('code', `<pre class="wp-block-code"><code>${words}</code></pre>`),
+  list(items, ordered, start) {
+    const at = ordered && start !== 1
+    const tag = ordered ? 'ol' : 'ul'
+    return block(
+      'list',
+      `<${tag}${at ? ` start="${start}"` : ''} class="wp-block-list">${items}</${tag}>`,
+      ordered ? { ordered, ...(at && { start }) } : undefined,
+    )
+  },
+  item: (words) => block('list-item', `<li>${words}</li>`),
+  table: (rows) =>
+    block(
+      'table',
+      `<figure class="wp-block-table"><table>${rows.replace(/ style="text-align:(\w+)"/g, ' class="has-text-align-$1" data-align="$1"')}</table></figure>`,
+      {
+        hasFixedLayout: false,
+      },
+    ),
+  rule: block('separator', '<hr class="wp-block-separator has-alpha-channel-opacity"/>'),
+  image: (img) => block('image', `<figure class="wp-block-image">${img}</figure>`),
+  button(words, to) {
+    const link = `<a class="wp-block-button__link wp-element-button" href="${to}">${words}</a>`
     const button = block('button', `<div class="wp-block-button">${link}</div>`)
     return block('buttons', `<div class="wp-block-buttons">${button}</div>`)
-  }
-  return block(
-    'embed',
-    `<figure class="wp-block-embed"><div class="wp-block-embed__wrapper">\n${escape(p.url)}\n</div></figure>`,
-    { url: p.url },
-  )
+  },
+  embed: (url) =>
+    block(
+      'embed',
+      `<figure class="wp-block-embed"><div class="wp-block-embed__wrapper">\n${escape(url)}\n</div></figure>`,
+      { url },
+    ),
 }
-const blocks = (text: string) => pieces(text).map(blockOf)
 
-/** Where the files of a post begin, after its words. */
-const FILES = /<!-- wp:(?:image|gallery|video)\b/
+/** Where the files of a post begin, after its words. A picture in the words has nothing after its name. */
+const FILES = /<!-- wp:(?:gallery|video|image \{)/
 
 type Uploaded = { id: number; url: string; video: boolean; alt: string }
 const shown = ({ id, url, video, alt }: Uploaded) =>
@@ -334,7 +346,9 @@ export const wordpress: Platform = {
     const under = part.category && (await categories(ctx)).find((x) => x.name === part.category)
     const json = {
       title: escape(title),
-      content: [...blocks(body), ...files.filter((f) => f.id !== featured).map(shown)].join('\n\n'),
+      content: [article(body, STYLE), ...files.filter((f) => f.id !== featured).map(shown)].join(
+        '\n\n',
+      ),
       status: 'publish',
       featured_media: featured,
       tags: await tagIds(ctx, tags),
@@ -364,7 +378,7 @@ export const wordpress: Platform = {
     return api(ctx, 'Changing the post on WordPress', `posts/${id}`, {
       json: {
         title: escape(title),
-        content: [...blocks(body), ...kept].join('\n\n'),
+        content: [article(body, STYLE), ...kept].join('\n\n'),
         ...(tags.length && { tags: await tagIds(ctx, tags) }),
       },
     })

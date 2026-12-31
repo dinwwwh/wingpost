@@ -130,6 +130,21 @@ describe('your own website', () => {
     ])
   })
 
+  test('an article written in Markdown shows its tables, pictures, nested lists and lines', async () => {
+    await publish(
+      'Notes\n\n- flour\n  - rye\n\n| Flour | Time |\n| --- | ---: |\n| Rye | 2 d |\n\n![A loaf](https://pics.example/loaf.png)\n\n---\n\n3. Rest',
+    )
+    const said = wp().posts[0].content.raw
+    for (const part of [
+      '<li>flour\n<!-- wp:list -->\n<ul class="wp-block-list"><!-- wp:list-item -->\n<li>rye</li>',
+      '<td class="has-text-align-right" data-align="right">2 d</td>',
+      '<figure class="wp-block-image"><img src="https://pics.example/loaf.png" alt="A loaf"/></figure>',
+      '<hr class="wp-block-separator has-alpha-channel-opacity"/>',
+      '<!-- wp:list {"ordered":true,"start":3} -->\n<ol start="3" class="wp-block-list">',
+    ])
+      expect(said).toContain(part)
+  })
+
   test('a first line with a link stays whole under its title, and a photo alone is named by its words', async () => {
     await publish('Read our new menu: https://a.example/menu')
     expect(wp().posts[0].title.raw).toBe('Read our new menu')
@@ -268,7 +283,7 @@ describe('your own website', () => {
     const { id } = await c.ok('posts.save', {
       channels: ['wordpress'],
       action: 'draft',
-      text: 'Why rye is slow\n\nRye has **little** gluten.\n\n## You need\n- flour\n- time\n\n#rye #bread',
+      text: 'Why rye is slow\n\nRye has **little** gluten.\n\n## You need\n- flour\n- time\n\n![My loaf](https://pics.example/loaf.png)\n\n---\n\n`![code](https://pics.example/a.png)`\n\n#rye #bread',
       media: [{ id: a }],
     })
     await page.goto(`${s.base}?post=${id}`)
@@ -276,6 +291,9 @@ describe('your own website', () => {
     await see(article.locator('.pv-article-title'), 'Why rye is slow')
     await see(article, 'Tags: rye, bread')
     await see(article.locator('strong, b').first(), 'little')
+    await see(article, '[Picture: My loaf]')
+    await see(article, '⸻')
+    await see(article, '![code](https://pics.example/a.png)')
     await shot(page, 'wordpress-preview')
     await page.close()
   })
