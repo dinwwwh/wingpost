@@ -174,12 +174,13 @@ describe('settings and setup', () => {
     })
     const page = track(await ctx.newPage())
     await login(page, 'full', 'Slow line')
-    await page.goto(s.base + 'settings/general')
+    await page.goto(s.base + 'settings/notifications')
     const sw = page.getByRole('switch', { name: 'Notifications on this device' })
     await sw.click()
     await Bun.sleep(300)
     expect(await sw.count()).toBe(1)
     expect(await page.getByText('Notifications are blocked').count()).toBe(0)
+    await page.getByRole('link', { name: 'General', exact: true }).click()
     // The app state comes back slowly: the new name shows all along, not the old one in between.
     await page.route('**/api/rpc/state', async (r) => {
       await Bun.sleep(1500)

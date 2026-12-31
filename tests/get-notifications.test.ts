@@ -98,7 +98,7 @@ describe('notifications on your devices', () => {
         return !!db.query("SELECT 1 FROM push_subs WHERE endpoint LIKE '%/this-browser'").get()
       })
     await login(page, 'full', 'Push laptop')
-    await page.goto(s.base + 'settings/general')
+    await page.goto(s.base + 'settings/notifications')
     await sw.click()
     await see(page.locator('.card-h p'), 'This device gets a notification')
     expect(await pushed('/this-browser')).toBe(1)
@@ -132,7 +132,7 @@ describe('notifications on your devices', () => {
     await see(page.locator('#code-in'))
     expect(await pushed()).toBe(0)
     await login(page, 'full', 'Push laptop')
-    await page.goto(s.base + 'settings/general')
+    await page.goto(s.base + 'settings/notifications')
     await see(page.locator('.card-h p'), 'Get a notification when someone replies')
     expect(await sw.getAttribute('aria-checked')).toBe('false')
 
@@ -150,7 +150,7 @@ describe('notifications on your devices', () => {
     await gone(page.locator('#code-in'))
     await turnedOn()
     expect(await pushed('/this-browser')).toBe(1)
-    await page.goto(s.base + 'settings/general')
+    await page.goto(s.base + 'settings/notifications')
     await see(page.locator('.card-h p'), 'This device gets a notification')
 
     // The browser replaces the subscription (a new key): the server sends to the new one.
@@ -263,7 +263,7 @@ describe('notifications on your devices', () => {
         await page.getByRole('button', { name: 'Unlock workspace' }).click()
         await gone(page.locator('#code-in'))
       }
-      await page.goto(own.base + 'settings/general')
+      await page.goto(own.base + 'settings/notifications')
       await enter()
       const gets = page.getByRole('combobox', { name: 'What it gets' })
       await see(page.getByRole('switch', { name: 'Notifications on this device' }))
@@ -516,7 +516,7 @@ describe('notifications on your devices', () => {
     await login(page, 'full', 'Restored laptop')
     // This browser holds a subscription made for another key.
     await page.evaluate(() => localStorage.setItem('fake-push', JSON.stringify([4, 1, 2, 3])))
-    await page.goto(s.base + 'settings/general')
+    await page.goto(s.base + 'settings/notifications')
     await see(page.locator('.card-h p'), 'This device gets a notification')
     const { key } = await c.ok('push.publicKey')
     await until(
@@ -549,7 +549,7 @@ describe('notifications on your devices', () => {
     })
     const page = track(await ctx.newPage())
     await login(page, 'full', 'iPad')
-    await page.goto(s.base + 'settings/general')
+    await page.goto(s.base + 'settings/notifications')
     await see(page.getByText('add Wingpost to your Home Screen', { exact: false }))
     await ctx.close()
     // At a plain-http address on the home network, notifications need https, whatever the browser.
@@ -563,7 +563,7 @@ describe('notifications on your devices', () => {
       await at.locator('#code-in').fill(await s.code('full', 'Home network'))
       await at.getByRole('button', { name: 'Unlock workspace' }).click()
       await gone(at.locator('#code-in'))
-      await at.goto(base + 'settings/general')
+      await at.goto(base + 'settings/notifications')
       await see(at.getByText('Notifications need this server’s https address.'))
     } finally {
       await lan.close()

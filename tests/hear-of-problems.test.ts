@@ -42,7 +42,7 @@ describe('problems sent to a chat', () => {
   test('an ntfy topic hears of a failed post, and its address is never shown again', async () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
     await login(page, 'full', 'Notebook')
-    await page.goto(`${s.base}settings/general`)
+    await page.goto(`${s.base}settings/notifications`)
     const box = page.getByLabel('Address of the topic or webhook')
     const connect = page.getByRole('button', { name: 'Connect' })
     // One that takes nothing is not kept.
@@ -173,7 +173,7 @@ describe('problems sent to a chat', () => {
     await c.ok('push.saveHook', { url: 'https://ntfy.push.example/out' })
     const page = track(await browser.newPage())
     await login(page, 'full', 'Laptop')
-    await page.goto(s.base + 'settings/general')
+    await page.goto(s.base + 'settings/notifications')
     const gets = page.getByRole('combobox', { name: 'What it gets' })
     await see(gets)
     expect(await gets.inputValue()).toBe('problems')

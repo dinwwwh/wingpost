@@ -1313,7 +1313,7 @@ function Editor({
                 {!readOnly &&
                   !state.notified &&
                   byHand.length > 0 &&
-                  ` Turn on notifications in Settings › General, or nothing tells you when to post on ${names(byHand)}.`}
+                  ` Turn on notifications in Settings › Notifications, or nothing tells you when to post on ${names(byHand)}.`}
               </strong>
             </p>
             {!readOnly &&

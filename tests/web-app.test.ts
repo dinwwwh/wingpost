@@ -1095,6 +1095,7 @@ describe('first-run setup, signing in and the installed app', () => {
           .getByRole('link', { name: /^Settings/ })
           .first()
           .click()
+        await page.getByRole('link', { name: 'Notifications', exact: true }).click()
         await page.getByRole('switch', { name: 'Notifications on this device' }).click()
         // The page at /wp is outside the service worker's scope (/wp/): it waits for ever.
         await see(page.locator('.card-h p'), 'This device gets a notification')
@@ -1187,7 +1188,7 @@ describe('the app at an unusual address', () => {
       await c.ok('settings.finishSetup')
       await c.ok('settings.savePublicUrl', { url: at })
       const page = await ctx.newPage()
-      await unlock(page, s, at + 'settings/general')
+      await unlock(page, s, at + 'settings/notifications')
       expect(await page.evaluate(() => isSecureContext)).toBe(true)
       await page.getByRole('switch', { name: 'Notifications on this device' }).click()
       await page

@@ -35,7 +35,7 @@ test('public holidays and your own events are on the days of the Calendar', asyn
   )
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await login(page, 'full', 'Browser')
-  await page.goto(`${s.base}settings`)
+  await page.goto(`${s.base}settings/planning`)
   const card = page.locator('.card', { hasText: 'Holidays and events in your Calendar' })
   const field = card.getByLabel('Address of a calendar')
   // A page that is not a calendar.
@@ -104,7 +104,7 @@ test('public holidays and your own events are on the days of the Calendar', asyn
   ).not.toHaveProperty('also_on')
   expect(await ask({ from: date(0), to: date(3), channel: 'x' })).toHaveProperty('also_on')
 
-  await page.goto(`${s.base}settings`)
+  await page.goto(`${s.base}settings/planning`)
   await card.getByRole('button', { name: 'Remove Vietnam Holidays' }).click()
   await page.waitForTimeout(700)
   await card.getByRole('button', { name: 'Click again to remove' }).click()

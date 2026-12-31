@@ -18,7 +18,7 @@ export const reminder: Platform = {
   guide: () => [
     {
       title: 'Turn on notifications',
-      text: 'On the phone you post from, open Settings › General and turn on notifications. A post waiting for you also shows at the top of the Calendar and the Queue.',
+      text: 'On the phone you post from, open Settings › Notifications and turn them on. A post waiting for you also shows at the top of the Calendar and the Queue.',
     },
     {
       title: 'When a post is due',

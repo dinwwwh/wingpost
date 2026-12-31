@@ -246,7 +246,7 @@ const tellBad = (inst: Instance, f: Feed) =>
   void notify(inst, {
     title: `No new ${f.from ? 'posts' : 'articles'} from ${titleOf(inst, f)} for a day`,
     body: cut(`${f.from ? 'They' : 'Its feed'} could not be read: ${f.error}`, 160),
-    url: inst.url('settings/general'),
+    url: inst.url('settings/planning'),
     tag: `feed-bad-${f.id}`,
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
 
