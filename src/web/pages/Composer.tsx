@@ -7,7 +7,7 @@ import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-chan
 import { labelsIn, sameLabel } from '../../app/labels'
 import { FORMATS, hasMarkdown, hasQuote } from '../../app/markdown'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
-import { quotedIn, quoteOn } from '../../app/quotes'
+import { isTube, quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
 import { twoGroups } from '../../app/two-groups'
 import { hasDrawn, undrawn } from '../../core/words'
@@ -982,8 +982,8 @@ function Editor({
     enabled: !!quotes && !out,
     retry: false,
   }).data
-  // A video on YouTube quotes nothing: a quote of one is for the other channels.
-  const quoters = usable.filter((c) => c.look !== 'youtube').map((c) => c.id)
+  // A video quotes nothing: a quote of one is for the other channels.
+  const quoters = usable.filter((c) => !isTube(c.look)).map((c) => c.id)
   const on = (id: string) => !!post?.channels.includes(id)
   const looks = (id: string) => state.channels.find((c) => c.id === id)?.look
   const quoting = (c: { id: string }, words: string) =>
@@ -1417,7 +1417,7 @@ function Editor({
               <p className="muted small">
                 Each channel gets its own link to your post “{cut(postText(quoted), 40)}”.
                 {toVideo.length > 0 &&
-                  ` It is not on ${names(toVideo)}, so its link on YouTube goes there.`}
+                  ` It is not on ${names(toVideo)}, so the link of its video goes there.`}
                 {unlinked.length > 0 &&
                   ` It is not on ${names(unlinked)}, so the link is left out there.`}
               </p>

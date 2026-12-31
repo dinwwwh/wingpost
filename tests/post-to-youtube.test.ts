@@ -561,7 +561,7 @@ describe('YouTube', () => {
     await page.goto(`${s.base}?post=${video.id}`)
     await page.getByRole('button', { name: 'Quote', exact: true }).click()
     const note = page.locator('.cm').getByText('Each channel gets its own link')
-    await see(note, 'It is not on X, Facebook, and Bluesky, so its link on YouTube goes there.')
+    await see(note, 'It is not on X, Facebook, and Bluesky, so the link of its video goes there.')
     await page.keyboard.type('A new video!')
     // This video has no picture, so the card is only its words.
     await see(page.locator('.cm .pvc'), 'Rye bread')

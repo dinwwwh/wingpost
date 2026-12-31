@@ -118,6 +118,7 @@ describe('the web app', () => {
       page.locator('.add-way', { hasText: text }).locator('.prow-name').allInnerTexts()
     await see(page.locator('.add-way').first(), 'Quick to connect')
     expect(await way('Quick to connect')).toEqual([
+      'PeerTube',
       'Bluesky',
       'Mastodon',
       'Pixelfed',

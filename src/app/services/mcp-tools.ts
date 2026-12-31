@@ -122,7 +122,7 @@ const postInput = z.strictObject({
     'True: its one video is only under Reels on Instagram, not on the grid of the profile (not with a trial reel)',
   ),
   visibility: f.visibility.describe(
-    'Who can see it. "unlisted": on YouTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube only the person (no first comment there), on Mastodon and Pixelfed followers, on LinkedIn connections. null: everyone',
+    'Who can see it. "unlisted": on YouTube and PeerTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube (no first comment there) and PeerTube only the person, on Mastodon and Pixelfed followers, on LinkedIn connections. null: everyone',
   ),
   youtube_playlist: f.playlist.describe(
     'The name of a playlist the channel has on YouTube, for the video to go on. A wrong name is answered with those there are. null: none',
@@ -1399,7 +1399,7 @@ const ALL: Tool[] = [
         })
         .optional()
         .describe(
-          'Of a video. X, Bluesky, Facebook, YouTube and LinkedIn (English only) show them',
+          'Of a video. X, Bluesky, Facebook, YouTube, PeerTube and LinkedIn (English only) show them',
         ),
     }),
     run: async (inst, a, actor, stopped) => {

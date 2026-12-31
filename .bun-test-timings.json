@@ -41,6 +41,7 @@
     "tests/post-where-apps-cannot.test.ts": 16467,
     "tests/media-library.test.ts": 16428,
     "tests/quote-your-post.test.ts": 15233,
+    "tests/post-to-peertube.test.ts": 12000,
     "tests/post-to-youtube.test.ts": 15193,
     "tests/label-your-posts.test.ts": 14095,
     "tests/hear-of-problems.test.ts": 13513,

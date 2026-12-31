@@ -6,6 +6,7 @@ import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
 import { linkedin } from './linkedin'
 import { mastodon } from './mastodon'
+import { peertube } from './peertube'
 import { pixelfed } from './pixelfed'
 import { reminder } from './reminder'
 import { slack } from './slack'
@@ -30,6 +31,7 @@ export const PLATFORMS: Platform[] = [
   threads,
   linkedin,
   youtube,
+  peertube,
   bluesky,
   mastodon,
   pixelfed,

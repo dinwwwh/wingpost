@@ -11,6 +11,7 @@ import {
   type MediaFile,
   type Metrics,
   must,
+  newest,
   NO_SUBTITLES,
   PartGoneError,
   PartlyRead,
@@ -21,6 +22,7 @@ import {
   type PublishPart,
   refuseWrongApp,
   type RemoteReply,
+  renewOnce,
   REPLY_PAGES,
   type ReplyFile,
   sendPiece,
@@ -102,27 +104,10 @@ async function getToken(ctx: PlatformCtx, what: string, form: Record<string, str
   } satisfies Token
 }
 
-// One renewal per refresh token, as X takes each only once. A call that started with the old one
-// (a reply sent while a long video goes up) finds the new one here for as long as it may run.
-const renewed = new Map<string, Promise<Token>>()
-
-function renew(ctx: PlatformCtx, old: Token): Promise<Token> {
-  let p = renewed.get(old.refresh)
-  if (!p) {
-    p = getToken(ctx, 'X sign-in renewal', {
-      grant_type: 'refresh_token',
-      refresh_token: old.refresh,
-    }).then((next) => {
-      const t = { ...old, ...next }
-      ctx.saveToken(t)
-      return t
-    })
-    renewed.set(old.refresh, p)
-    const forget = () => renewed.delete(old.refresh)
-    p.then(() => setTimeout(forget, 3 * 3600_000).unref(), forget)
-  }
-  return p.then((t) => (ctx.token = t))
-}
+const renew = (ctx: PlatformCtx, old: Token): Promise<Token> =>
+  renewOnce(ctx, old, () =>
+    getToken(ctx, 'X sign-in renewal', { grant_type: 'refresh_token', refresh_token: old.refresh }),
+  )
 
 /** The account's token, renewed when it has less than a minute left. */
 async function fresh(ctx: PlatformCtx) {
@@ -456,7 +441,7 @@ export const x: Platform = {
       `${API}/users/me?user.fields=subscription_type,profile_image_url`,
     )
     // Renewed by another call meanwhile: the token this one began with is used up.
-    const t = await (renewed.get(tokenOf(ctx).refresh) ?? tokenOf(ctx))
+    const t = await newest(tokenOf(ctx))
     const who = { userId: must(r.data.id, 'X account check'), username: r.data.username }
     // Saved only when new: a call running meanwhile could not save the token it renews.
     if (t.userId !== who.userId || t.username !== who.username) ctx.saveToken({ ...t, ...who })

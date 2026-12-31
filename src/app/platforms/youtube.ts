@@ -20,10 +20,10 @@ import {
   type Platform,
   type PlatformCtx,
   pollWait,
+  putInPieces,
   refuseWrongApp,
   type RemoteReply,
   REPLY_PAGES,
-  sendPiece,
   sentNothing,
   SetupError,
   signInRefused,
@@ -173,10 +173,7 @@ async function me(ctx: PlatformCtx, part: string) {
   return r.items[0]
 }
 
-/**
- * Sends the video in pieces and returns its id. It is there once the last piece is, so a piece cut
- * off before that posts nothing. Google says how far it got, and it goes on from there.
- */
+/** Sends the video in pieces and returns its id. */
 async function upload(
   ctx: PlatformCtx,
   video: MediaFile,
@@ -186,7 +183,6 @@ async function upload(
 ) {
   const about = { ...words, snippet: { ...words.snippet, categoryId: await category(ctx) } }
   const what = `YouTube upload of ${video.name}`
-  const { size } = video
   const how = query({
     uploadType: 'resumable',
     part: Object.keys(about).join(','),
@@ -197,41 +193,15 @@ async function upload(
     method: 'POST',
     headers: {
       'content-type': 'application/json; charset=UTF-8',
-      'x-upload-content-length': String(size),
+      'x-upload-content-length': String(video.size),
       'x-upload-content-type': video.mime,
     },
     body: JSON.stringify(about),
   })
   const to = must(opened.headers.get('location'), what)
-  /** Up to where Google has it: "bytes=0-999". */
-  const got = (res: Response) => Number(res.headers.get('range')?.split('-')[1] ?? -1) + 1
-  for (let at = 0, tries = 0; ;) {
-    const end = Math.min(at + PIECE, size)
-    if (end === size) last()
-    let res: Response
-    try {
-      res = await send(ctx, what, to, {
-        method: 'PUT',
-        headers: { 'content-range': `bytes ${at}-${end - 1}/${size}` },
-        body: video.file.slice(at, end),
-      })
-    } catch (e) {
-      // Cut off, or a fault at Google's: it says what it has, or that the video is there.
-      if ((e instanceof ApiError && e.status < 500) || tries++ > 4) throw e
-      await pollWait(ctx, tries)
-      res = await sendPiece(ctx, () =>
-        send(ctx, what, to, {
-          method: 'PUT',
-          headers: { 'content-range': `bytes */${size}` },
-        }),
-      )
-    }
-    if (res.status !== 308) return must<string>((await jsonOrThrow(res, what)).id, what)
-    const next = got(res)
-    if (next > at) tries = 0
-    else if (tries++ > 4) throw new ApiError(`${what} failed: YouTube takes no more of it`, 503)
-    at = next
-  }
+  const put = (range: string, body?: Blob) =>
+    send(ctx, what, to, { method: 'PUT', headers: { 'content-range': range }, body })
+  return must<string>((await putInPieces(ctx, what, video, PIECE, put, last)).id, what)
 }
 
 const wordsOf = (text: string, video: MediaFile) =>

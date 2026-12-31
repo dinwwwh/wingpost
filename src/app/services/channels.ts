@@ -135,8 +135,10 @@ const keysOf = (inst: Instance, r: Row): Record<string, string> => ({
 })
 const tokenOf = (inst: Instance, id: string) => inst.secrets.get<any>(tokenName(id))
 
-function hasKeys(p: Platform, keys: Record<string, string>) {
-  return p.fields.every((f) => f.optional || (keys[f.key] ?? '').trim().length > 0)
+function hasKeys(p: Platform, keys: Record<string, string>, token?: unknown) {
+  return p.fields.every(
+    (f) => f.optional || (f.once && token) || (keys[f.key] ?? '').trim().length > 0,
+  )
 }
 /** Signed in on the platform's page (OAuth), rather than with pasted keys. */
 const signedIn = (p: Platform, token: unknown) => p.oauth && !!token
@@ -150,7 +152,7 @@ function computeStatus(
 ): ChannelStatus {
   if (!r.enabled) return 'off'
   if (r.status === 'expired') return 'expired'
-  if (!hasKeys(p, keys)) return 'need'
+  if (!hasKeys(p, keys, token)) return 'need'
   if (p.oauth && !token) return 'need'
   return r.status === 'ok' ? 'ok' : 'ready'
 }
@@ -680,8 +682,9 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       placeholder: f.placeholder ?? '',
       secret: f.secret,
       optional: !!f.optional,
+      once: !!f.once,
       app: isApp(r, f),
-      set: !!keys[f.key],
+      set: !!keys[f.key] || (!!f.once && !f.optional && !!token),
       value: f.secret ? null : (keys[f.key] ?? ''),
     })),
     keysUpdatedAt: updated.length ? new Date(Math.max(...updated.map((d) => d.getTime()))) : null,
@@ -1158,7 +1161,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
       }
       // Any other sign-in belongs to the keys it was made with. Zernio's and Telegram's is only
       // which account to post as: it stays, so the other channels on the key keep posting.
-      else if (!p.choose) inst.secrets.delete(tokenName(t.id))
+      else if (!p.choose || p.fields.some((f) => f.once)) inst.secrets.delete(tokenName(t.id))
       setStatus(inst, t.id, 'ready', {
         lastError: null,
         // The account on the server before is not the one that signs in next.
@@ -1167,6 +1170,14 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     }
   })
   return { channel: describe(inst, id), changes }
+}
+
+/** What is only used to sign in goes once it was tried, whether it was right or not. */
+function forgetPassword(inst: Instance, id: string, p: Platform) {
+  const keys = inst.secrets.get<Record<string, string>>(keysName(id)) ?? {}
+  const kept = Object.entries(keys).filter(([k]) => !p.fields.some((f) => f.once && f.key === k))
+  if (kept.length < Object.keys(keys).length)
+    inst.secrets.set(keysName(id), Object.fromEntries(kept))
 }
 
 export async function test(inst: Instance, id: string) {
@@ -1181,10 +1192,12 @@ export async function test(inst: Instance, id: string) {
     const acc = await settle(inst, row(inst, id), p, ctx, await p.test(ctx))
     if (outdated(inst, ctx)) return changed()
     await connectedAs(inst, id, acc)
+    forgetPassword(inst, id, p)
     const { picture: _, ...account } = acc // a file, at times: the channel has its link
     return { ok: true as const, account, channel: describe(inst, id) }
   } catch (e) {
     if (outdated(inst, ctx)) return changed()
+    forgetPassword(inst, id, p)
     const msg = said(e, ctx.log)
     // Another channel's account: what signed this one in goes, or every post would go out twice.
     if (e instanceof TwinError) {
