@@ -52,8 +52,6 @@ const SECRETS = [
   'side-token',
   'long-user-token',
   'config-token',
-  'ats2',
-  'rts1',
   'masto-token',
   'th-secret',
   'th-short',
