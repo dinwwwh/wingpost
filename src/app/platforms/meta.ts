@@ -307,8 +307,8 @@ export const asTester = (role: string, invites: string) => ({
 export const needsPublicUrl = (name: string, what = 'Photos and videos') =>
   `${what} for ${name} are downloaded from this server, so it needs a public address. Set the public URL in Settings, General. Without one, save storage in Settings, Backup: they go through that.`
 
-/** The link Meta downloads a file from (Threads, Instagram). `jpeg`: a JPEG copy of the photo. */
-export async function mediaLink(m: MediaFile, platform: string, jpeg = false): Promise<string> {
+/** The link Meta downloads a file from (Threads, Instagram). `jpeg`: a JPEG copy, at most so wide. */
+export async function mediaLink(m: MediaFile, platform: string, jpeg?: number): Promise<string> {
   const url = await m.publicUrl(jpeg)
   if (!reachable(url)) throw new ApiError(needsPublicUrl(platform), 400)
   return url

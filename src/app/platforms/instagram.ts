@@ -193,6 +193,9 @@ export const instagram: Platform = {
 const UNREACHABLE =
   'Instagram does not let Wingpost post to this account. Open the Instagram app, and your Page in the Facebook app if it has one: they may ask you to confirm who you are, or to connect the two again. Then try again.'
 
+/** The widest photo it shows, in pixels. */
+const WIDEST = 1440
+
 /**
  * Posting, the inbox and analytics on an Instagram account: the same calls through Instagram
  * login and through Facebook login, only the host and the token differ. `sendsVideos`: Meta also
@@ -202,7 +205,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
   const { tokenOf, fresh, api, newest, ready, publish, lost } = meta
   /** A photo's container fields: its JPEG copy, and its alt text. */
   const photo = async (m: MediaFile) => ({
-    image_url: await mediaLink(m, 'Instagram', true),
+    image_url: await mediaLink(m, 'Instagram', WIDEST),
     alt_text: cut(m.alt, 1000) || undefined,
   })
 
@@ -364,7 +367,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
             audio_volume: 100,
             video_volume: (await one.silent()) ? 0 : post.music.only ? 1 : 100,
           }),
-        cover_url: one.coverPhoto ? await mediaLink(one, 'Instagram', true) : undefined,
+        cover_url: one.coverPhoto ? await mediaLink(one, 'Instagram', WIDEST) : undefined,
         // Else its cover is the first frame, often a black one.
         thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
       },
@@ -388,7 +391,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
         {
           media_type: 'STORIES',
           ...(m.kind === 'image'
-            ? { image_url: await mediaLink(m, 'Instagram', true) }
+            ? { image_url: await mediaLink(m, 'Instagram', WIDEST) }
             : await video(m)),
           is_ai_generated: parts[i].ai ? 'true' : undefined,
           user_tags: tagged(parts[i]),

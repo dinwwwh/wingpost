@@ -502,8 +502,8 @@ describe('a link a platform downloads a photo from', () => {
       const copy = await anyone(link.search)
       expect(copy.status).toBe(200)
       expect(Buffer.from(await copy.arrayBuffer()).includes('Exif')).toBe(false)
-      // The same link without "&jpeg", as anyone who sees it can try.
-      expect((await anyone(link.search.replace('&jpeg', ''))).status).toBe(401)
+      // The same link without "&jpeg=4096", as anyone who sees it can try.
+      expect((await anyone(link.search.replace('&jpeg=4096', ''))).status).toBe(401)
       // Nor one that ran out, or that someone made without the key only this server has.
       const db = serverDb(s)
       const { value } = db
@@ -511,7 +511,7 @@ describe('a link a platform downloads a photo from', () => {
         .get() as { value: string }
       db.close()
       const signed = (exp: number, key?: string) =>
-        `?exp=${exp}&sig=${new Bun.CryptoHasher('sha256', key).update(`${link.pathname.slice('/media/'.length)}|${exp}|jpeg`).digest('hex')}&jpeg`
+        `?exp=${exp}&sig=${new Bun.CryptoHasher('sha256', key).update(`${link.pathname.slice('/media/'.length)}|${exp}|jpeg=4096`).digest('hex')}&jpeg=4096`
       const hour = 3600_000
       expect((await anyone(signed(Date.now() + hour, JSON.parse(value)))).status).toBe(200)
       expect((await anyone(signed(Date.now() - hour, JSON.parse(value)))).status).toBe(401)
