@@ -282,6 +282,23 @@ describe('a client connects their own account', () => {
     expect(errors).toEqual([])
   })
 
+  test('one on another Bluesky server is told who has to enter it, then connects', async () => {
+    const { id } = await c.ok('channels.add', { platform: 'bluesky' })
+    const link = linkOf((await c.ok('channels.setLink', { id, on: true })).link)
+    const keys = { handle: 'mai.own.example', appPassword: up.state.blueskyPassword }
+    expect(await anyone().err('channels.pasteInvited', { link, keys })).toBe(
+      '400 Your account is on another server: https://pds.own.example. North Agency has to enter that as the server in Settings › Channels first. Then connect here again.',
+    )
+    // Their own word for it changes nothing.
+    const own = { ...keys, pds: 'https://pds.own.example' }
+    expect(await anyone().err('channels.pasteInvited', { link, keys: own })).toContain('has to')
+    await c.ok('channels.saveKeys', { id, keys: { pds: 'https://pds.own.example' } })
+    await anyone().ok('channels.pasteInvited', { link, keys })
+    const sky = (await c.ok<any[]>('channels.list')).find((ch) => ch.id === id)
+    expect(sky).toMatchObject({ status: 'ok', account: { handle: '@mai.own.example' } })
+    await c.ok('channels.remove', { id })
+  })
+
   test('one link for all accounts of a group: they connect one after the other', async () => {
     await c.ok('settings.savePublicUrl', { url: s.base })
     for (const ch of await c.ok<any[]>('channels.list'))

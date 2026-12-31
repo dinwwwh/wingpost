@@ -49,8 +49,10 @@ test('the text goes above one photo and above an album, and stays there after a 
     { caption: 'Both of them', show_caption_above_media: true },
     { show_caption_above_media: true },
   ])
-  await send({ text: 'As usual', media })
+  const usual = await send({ text: 'As usual', media })
   expect(calls('sendMediaGroup').at(-1).media).not.toContain('show_caption_above_media')
+  await c.ok('posts.reword', { id: usual.id, channels: ['telegram'], text: 'As always' })
+  expect(calls('editMessageCaption').at(-1).show_caption_above_media).toBeUndefined()
 })
 
 test('the composer offers it with a photo, and the preview shows it', async () => {

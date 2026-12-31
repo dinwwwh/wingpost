@@ -23,6 +23,7 @@ import {
   must,
   NO_SUBTITLES,
   type OnAccount,
+  OtherServerError,
   PartGoneError,
   peekJson,
   pickMedia,
@@ -103,10 +104,7 @@ async function login(ctx: PlatformCtx): Promise<Session> {
         'Bluesky has suspended this account. Contact Bluesky support to get it back.',
       )
     const home = await serverOf(ctx, identifier).catch(() => null)
-    if (home && home !== pdsHint)
-      throw new AuthExpiredError(
-        `${identifier} is on another server: ${home}. Enter that as the server.`,
-      )
+    if (home && home !== pdsHint) throw new OtherServerError(identifier, home)
     throw new AuthExpiredError('Bluesky rejected the handle or app password')
   }
   const b = await jsonOrThrow(res, 'Bluesky sign-in', limitWait(res))
