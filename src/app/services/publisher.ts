@@ -21,7 +21,17 @@ import { counts, get as getPost, mediaOf, missed, overdue, waitingOn } from './p
 import { missingFile, quoting, row as postRow } from './post-rules'
 import { notify } from './push'
 import { repeatFailed, repeatLater, storyFollows } from './repeat'
-import { again, causeOf, LONG_WAIT_MS, QUOTE_WAIT, type Run, sendTo, unsure, when } from './send'
+import {
+  again,
+  causeOf,
+  isOwnSite,
+  LONG_WAIT_MS,
+  QUOTE_WAIT,
+  type Run,
+  sendTo,
+  unsure,
+  when,
+} from './send'
 import { queuePaused } from './settings'
 import { isLive } from './takedown'
 
@@ -206,7 +216,13 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   }
   const send = (late: boolean) =>
     Promise.all(
-      targets.map(async (tg, n) => (after(tg) === late ? sendTo(run, tg, names[n]) : undefined)),
+      targets.map(async (tg, n) => {
+        if (after(tg) !== late) return
+        const site = late && !last && [...waits].find(([id]) => isOwnSite(inst, id))
+        if (!site) return sendTo(run, tg, names[n])
+        waits.set(tg.channelId, site[1])
+        return channels.line(names[n], 'Goes out after the article on your website.')
+      }),
     )
   const [first, then] = [await send(false), await send(true)]
   const errors = targets.map((_, n) => first[n] ?? then[n]).filter((e) => e !== undefined)

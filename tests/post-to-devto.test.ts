@@ -47,7 +47,7 @@ describe('dev.to', () => {
         'https://youtu.be/dQw4w9WgXcQ?si=a_b\nhttps://youtu.be/loaf\nhttps://vimeo.com/76979871',
         '[[Order now]](https://a.example/order)',
         '```\n• {{ kept }}\n```',
-        '#bread #web_dev #baking #rye #more',
+        '#bread #web_dev #abakingtagthatisfartoolongforit #baking #rye #more',
       ].join('\n\n'),
     )
     const [there] = dev().articles
@@ -78,6 +78,18 @@ describe('dev.to', () => {
     const own = targets.find((t: any) => t.channelId === 'ghost').remoteUrl
     expect(own).toStartWith('https://ghost.example/')
     expect(dev().articles[0].canonical_url).toBe(own)
+    // The website is down for a moment: dev.to waits for it.
+    up.fail['ghost.example/ghost/api/admin/posts'] = {
+      status: 503,
+      body: '',
+      times: 1,
+      method: 'POST',
+    }
+    const late = await publish('Two late homes', { channels: ['devto', 'ghost'] })
+    expect(up.fail['ghost.example/ghost/api/admin/posts']?.times ?? 0).toBe(0)
+    const page = late.targets.find((t: any) => t.channelId === 'ghost').remoteUrl
+    expect(page).toStartWith('https://ghost.example/')
+    expect(dev().articles[0]).toMatchObject({ title: 'Two late homes', canonical_url: page })
   })
 
   test('photos are shown from your server for good, so it needs a public address', async () => {
@@ -154,7 +166,9 @@ describe('dev.to', () => {
       db.close()
       return (await c.ok('posts.get', { id })).status === 'published'
     })
-    expect(dev().articles.filter((x) => x.title === 'Lost loaf')).toHaveLength(1)
+    const there = dev().articles.filter((x) => x.title === 'Lost loaf')
+    expect(there).toHaveLength(1)
+    expect((await c.ok('posts.get', { id })).targets[0].remoteUrl).toBe(there[0].url)
   })
 
   test('articles written there can be counted too', async () => {

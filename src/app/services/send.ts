@@ -130,6 +130,10 @@ const next = ({ inst, job, t }: Run, msg: string, ms: number, at = shift(t, ms))
       )
     : msg
 
+/** The channel is a website of the person's own. */
+export const isOwnSite = (inst: Instance, channelId: string) =>
+  ['wordpress', 'ghost'].includes(lookOf(inst, channelId) ?? '')
+
 /** Where a post is an article on a website of the person's own. */
 const onOwnSite = (inst: Instance, postId: string) =>
   inst.db
@@ -137,8 +141,7 @@ const onOwnSite = (inst: Instance, postId: string) =>
     .from(postTargets)
     .where(and(eq(postTargets.postId, postId), eq(postTargets.status, 'published')))
     .all()
-    .find((t) => t.remoteUrl && ['wordpress', 'ghost'].includes(lookOf(inst, t.channelId) ?? ''))
-    ?.remoteUrl ?? undefined
+    .find((t) => t.remoteUrl && isOwnSite(inst, t.channelId))?.remoteUrl ?? undefined
 
 export const QUOTE_WAIT = 'Waiting for the post it quotes, which is going out now.'
 
