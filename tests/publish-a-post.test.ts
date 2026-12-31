@@ -518,7 +518,7 @@ describe('publishing a post', () => {
       const anyone = (q: string) => fetch(new URL(link.pathname.slice(1) + q, s.base))
       const got = await anyone(link.search)
       expect(got.status).toBe(200)
-      // A JPEG copy, at most 1440 px wide, as Threads shows it.
+      // A JPEG copy.
       expect(link.searchParams.has('jpeg')).toBe(true)
       expect(got.headers.get('content-type')).toBe('image/jpeg')
       expect((await anyone('')).status).toBe(401)
@@ -578,6 +578,40 @@ describe('publishing a post', () => {
       const got = await fetch(new URL(link.pathname.slice(1) + link.search, s.base))
       expect(got.headers.get('content-type')).toBe('image/jpeg')
       expect([...new Uint8Array(await got.arrayBuffer()).slice(0, 3)]).toEqual([0xff, 0xd8, 0xff])
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
+  test('a large photo reaches Threads as sharp as it shows them, within the size it takes', async () => {
+    await connectInstagram(c)
+    await connectThreads(c)
+    // The second one has so much detail that its copy would be over 8 MB.
+    const media = []
+    for (const [name, file] of [
+      ['large.png', photo(5000, 3000, false, true)],
+      ['grass.png', photo(4096, 2400)],
+    ] as const)
+      media.push({ id: (await addFile(c, file, name)).id })
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      up.clear()
+      const input = { channels: ['instagram', 'threads'], text: 'Large', media, action: 'now' }
+      await waitForPost(c, (await c.ok('posts.save', input)).id, 'published')
+      const copies = (path: string) =>
+        Promise.all(
+          up
+            .find((x) => x.path === path && !!x.body.image_url)
+            .map(async (x) => {
+              const { pathname, search } = new URL(x.body.image_url)
+              const copy = await fetch(new URL(pathname.slice(1) + search, s.base))
+              const bytes = await copy.bytes()
+              expect(bytes.length).toBeLessThan(8_000_000)
+              return (await new Bun.Image(bytes).metadata()).width
+            }),
+        )
+      expect(await copies('/v1.0/77/threads')).toEqual([4096, 2048])
+      expect(await copies('/v26.0/88/media')).toEqual([1440, 1440])
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }

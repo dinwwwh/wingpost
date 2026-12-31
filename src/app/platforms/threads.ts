@@ -66,7 +66,7 @@ async function mediaContainer(
       [kind === 'VIDEO' ? 'video_url' : 'image_url']: await mediaLink(
         m,
         'Threads',
-        kind === 'IMAGE',
+        kind === 'IMAGE' ? 4096 : undefined,
       ),
       alt_text: m.alt ? cut(m.alt, 1000) : undefined,
       ...extra,
@@ -203,7 +203,7 @@ export const threads: Platform = {
   ),
   hint: 'No review needed. Create a Meta app with the Threads use case, add yourself as a Threads tester, and paste its Threads App ID and secret.',
   stuck:
-    'Something about the redirect: the Callback URL is missing in the Threads use case Settings, under Redirect Callback URLs. Something about an invite: accept it in the Threads app, in Settings, Account, Website permissions, Invites.',
+    'Something about the redirect: the Callback URL is missing in the Threads use case Settings, under Redirect Callback URLs. Something about an invite: accept it in the Threads app, in Settings, Account, Website permissions, Invites. From March 22, 2027 it takes only public profiles of people who are 18 or older.',
   fields: [
     { key: 'appId', label: 'Threads App ID', placeholder: '1234567890', secret: false, app: true },
     { key: 'appSecret', label: 'Threads App secret', secret: true, app: true },
@@ -272,7 +272,7 @@ export const threads: Platform = {
     },
     {
       title: 'Add yourself as a tester',
-      text: 'Open App roles, then Roles, then Add people, and choose Threads Tester with your Threads username. Then in the Threads app open Settings, Account, Website permissions, Invites, and accept. The app stays in development mode, so it needs no review.',
+      text: 'Open App roles, then Roles, then Add people, and choose Threads Tester with your Threads username. Then in the Threads app open Settings, Account, Website permissions, Invites, and accept. The app stays in development mode, so it needs no review. Your profile must be public, and you 18 or older: from March 22, 2027 Threads lets no other profile use an app.',
     },
     {
       title: 'Copy the Threads App ID and secret',
@@ -288,7 +288,7 @@ export const threads: Platform = {
   warning: 'covers',
   sensitive: true,
   firstComment: true,
-  // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.
+  // Photos go as JPEG copies at most 4096 px wide, the widest Threads shows, so any size works.
   media: {
     maxAlt: 1000,
     maxImages: 20,

@@ -202,7 +202,7 @@ const routes: HttpRoute[] = [
         q.has('thumb') && (row.kind === 'video' || media.shrinks(row.mime))
           ? { file: await media.thumb(inst, key), type: 'image/webp' }
           : q.has('jpeg')
-            ? await media.downloadOf(inst, row, true)
+            ? await media.downloadOf(inst, row, Number(q.get('jpeg')) || 1440)
             : null
       // A link for the JPEG copy never gets the original, even when the copy cannot be made.
       if (!actor && copy && !copy.file) return deny(404, 'Not found')

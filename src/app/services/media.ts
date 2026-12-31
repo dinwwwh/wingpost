@@ -103,8 +103,8 @@ function linkKey(inst: Instance): string {
   return k
 }
 /** A link for the JPEG copy is signed for that copy only: never the original, with where it was taken. */
-const sign = (inst: Instance, key: string, exp: number, jpeg: boolean) =>
-  signature(inst, `${key}|${exp}${jpeg ? '|jpeg' : ''}`)
+const signed = (key: string, exp: number, jpeg?: number | string | null) =>
+  `${key}|${exp}${jpeg ? `|jpeg=${jpeg}` : ''}`
 /** Only this server can make it, so what a link says cannot be changed. */
 export const signature = (inst: Instance, words: string) =>
   new Bun.CryptoHasher('sha256', linkKey(inst)).update(words).digest('hex')
@@ -118,18 +118,19 @@ export function isSignature(inst: Instance, words: string, given: string) {
  * A link that downloads a file without signing in, for a day. For platforms that fetch media from
  * a URL instead of taking an upload (Threads).
  */
-export const publicLink = (inst: Instance, key: string, jpeg = false) =>
+export const publicLink = (inst: Instance, key: string, jpeg?: number) =>
   inst.url(publicPath(inst, key, jpeg))
-export function publicPath(inst: Instance, key: string, jpeg = false): string {
+export function publicPath(inst: Instance, key: string, jpeg?: number): string {
   const exp = inst.now().getTime() + 24 * 3600_000
-  return `media/${key}?exp=${exp}&sig=${sign(inst, key, exp, jpeg)}${jpeg ? '&jpeg' : ''}`
+  const sig = signature(inst, signed(key, exp, jpeg))
+  return `media/${key}?exp=${exp}&sig=${sig}${jpeg ? `&jpeg=${jpeg}` : ''}`
 }
 
 /** Whether a link from publicLink() is genuine and not out of date. */
 export function linkValid(inst: Instance, key: string, q: URLSearchParams): boolean {
   const exp = Number(q.get('exp'))
   if (!exp || exp < inst.now().getTime()) return false
-  return isSignature(inst, `${key}|${exp}${q.has('jpeg') ? '|jpeg' : ''}`, q.get('sig') ?? '')
+  return isSignature(inst, signed(key, exp, q.get('jpeg')), q.get('sig') ?? '')
 }
 
 export function get(inst: Instance, id: string): MediaRow {
@@ -832,30 +833,36 @@ export async function stillAsJpeg(inst: Instance, key: string, side = 1080) {
 }
 
 /**
- * A JPEG copy of a photo, at most 1440 px wide, as Threads and Instagram take it. Made each time it
- * is asked for; null if unreadable.
+ * A JPEG copy of a photo, at most `wide` px wide, or less where it would be over the 8 MB that Threads
+ * and Instagram take. Made each time it is asked for; null if unreadable.
  */
-export const asJpeg = (inst: Instance, key: string) =>
-  oneAtATime(() =>
-    new Bun.Image(inst.files.path(key), LIMIT)
-      .resize(1440, 4096, { fit: 'inside', withoutEnlargement: true })
-      .jpeg({ quality: 90 })
-      .blob()
-      .catch(() => null),
-  )
+const asJpeg = (inst: Instance, key: string, wide: number) =>
+  oneAtATime(async () => {
+    for (const w of [wide, 2048, 1440]) {
+      const copy = await new Bun.Image(inst.files.path(key), LIMIT)
+        .resize(Math.min(w, wide), 4096, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 90 })
+        .blob()
+        .catch(() => null)
+      if (!copy || copy.size <= 8_000_000 || w === 1440) return copy
+    }
+    return null
+  })
 
 /**
- * What a platform downloads. `jpeg`: a JPEG copy of a photo, or of a video's cover; null if it cannot
- * be made. A GIF comes whole, so it keeps moving.
+ * What a platform downloads. `jpeg`: a JPEG copy of a photo, at most so wide, or of a video's cover;
+ * null if it cannot be made. A GIF comes whole, so it keeps moving.
  */
 export async function downloadOf(
   inst: Instance,
   { fileKey, kind, mime }: MediaRow,
-  jpeg: boolean,
+  jpeg?: number,
 ): Promise<{ file: Blob | null; type: string }> {
   if (!jpeg || (kind === 'image' && !shrinks(mime)))
     return { file: inst.files.file(fileKey), type: mime }
-  const file = await (kind === 'video' ? stillAsJpeg(inst, fileKey, 1920) : asJpeg(inst, fileKey))
+  const file = await (kind === 'video'
+    ? stillAsJpeg(inst, fileKey, 1920)
+    : asJpeg(inst, fileKey, jpeg))
   return { file, type: 'image/jpeg' }
 }
 
