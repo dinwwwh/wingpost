@@ -44,6 +44,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
     [
       'carousel',
       'finish',
+      'bioLink',
       'music',
       'trial',
       'reelsOnly',
@@ -150,6 +151,13 @@ export function optionsOf(
       can: channels.some((c) => c.finish),
       fresh: true,
       see: channels.filter((c) => c.finish),
+    },
+    {
+      id: 'bioLink',
+      name: 'Link on your links page',
+      can: !story && channels.some((c) => c.bioLink),
+      fresh: '',
+      see: channels.filter((c) => c.bioLink),
     },
     { id: 'music', name: 'Music', can: plays.length > 0, fresh: {}, see: plays },
     { id: 'trial', name: 'Trial reel', can: canTry, fresh: true, see: tries },
@@ -874,6 +882,25 @@ export function PostOptions({
             waits in the inbox of the TikTok app and you get a notification: add a sound and the
             text there, then post it. A cover and labels are set there too.
           </p>
+        )
+      case 'bioLink':
+        return (
+          <>
+            <input
+              className="input"
+              type="url"
+              aria-label="Link on your links page"
+              placeholder="https://"
+              value={o.bioLink!}
+              readOnly={readOnly}
+              onChange={(e) => set({ bioLink: e.target.value })}
+            />
+            <p className="muted small">
+              Links in the text cannot be pressed on {names(channels.filter((c) => c.bioLink))}. On
+              your links page, the photo of this post leads here. Left empty, it leads to the first
+              link in the text of any channel.
+            </p>
+          </>
         )
       case 'textAbove':
         return (

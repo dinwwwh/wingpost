@@ -148,22 +148,28 @@ export function ByHand({
   )
 }
 
-/** For a post out where Wingpost cannot tell its link: the person pastes it. */
+/** A button that opens a field for a link. */
 export function AddLink({
-  id,
-  target: { channelId: channel, remoteUrl },
+  was,
   name,
+  label,
+  empty,
+  save,
 }: {
-  id: string
-  target: Post['targets'][number]
+  was: string | null
+  /** What the button says: "Add its link on Bluesky". */
   name: string
+  label: string
+  /** It may be left empty. */
+  empty?: boolean
+  save: (url: string) => Promise<unknown>
 }) {
   const [link, setLink] = React.useState<string | null>(null)
   const [busy, one] = useOneAtATime()
   if (link === null)
     return (
-      <button type="button" className="link out-link" onClick={() => setLink(remoteUrl ?? '')}>
-        {remoteUrl ? 'Change' : 'Add'} its link on {name}
+      <button type="button" className="link out-link" onClick={() => setLink(was ?? '')}>
+        {name}
       </button>
     )
   return (
@@ -172,17 +178,16 @@ export function AddLink({
       onSubmit={(e) => {
         e.preventDefault()
         void one(async () => {
-          const url = link.trim()
-          if (await act(api.posts.setLink({ id, channel, url }), 'Link saved')) setLink(null)
+          if (await act(save(link.trim()), 'Link saved')) setLink(null)
         })
       }}
     >
       <input
         className="input"
         type="url"
-        required
+        required={!empty}
         autoFocus
-        aria-label={`Link of the post on ${name}`}
+        aria-label={label}
         placeholder="https://"
         value={link}
         onChange={(e) => setLink(e.target.value)}

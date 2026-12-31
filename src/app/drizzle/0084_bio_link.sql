@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `bio_link` text;

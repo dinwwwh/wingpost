@@ -34,6 +34,7 @@ import { fromBuffer } from './services/from-buffer'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
 import * as labels from './services/labels'
+import { linksInput, linksState, saveLinks, setBioLink } from './services/links-page'
 import { lookAhead } from './services/look-ahead'
 import * as many from './services/many-posts'
 import * as mcp from './services/mcp'
@@ -136,6 +137,7 @@ const appRouter = {
       updates: allows(actor.scope, 'full') ? updates.status(inst) : null,
       /** Who the pages behind the links you send are from. */
       by: from(inst),
+      linksPage: linksState(inst),
       /** Some device gets notifications. */
       notified: push.heard(inst),
     }
@@ -183,6 +185,10 @@ const appRouter = {
     setLogo: full
       .input(z.object({ picture: z.base64().max(7_000_000).nullable() }))
       .handler(({ input, context }) => setLogo(context.inst, context.actor, input.picture)),
+    /** The page for the one link of a profile on Instagram or TikTok. */
+    saveLinks: full
+      .input(linksInput)
+      .handler(({ input, context }) => saveLinks(context.inst, context.actor, input)),
     savePublicUrl: full
       .input(z.object({ url: z.string().max(500) }))
       .handler(({ input, context }) => {
@@ -709,6 +715,12 @@ const appRouter = {
       .input(z.object({ id: z.string(), channel: z.string(), url: byHand.pageLink }))
       .handler(({ input, context }) =>
         byHand.setLink(context.inst, context.actor, input.id, input.channel, input.url),
+      ),
+    /** Where a post that is out leads to on the links page. */
+    setBioLink: write
+      .input(z.object({ id: z.string(), url: byHand.pageLink.nullable() }))
+      .handler(({ input, context }) =>
+        setBioLink(context.inst, context.actor, input.id, input.url),
       ),
     tomorrow: write
       .input(z.object({ id: z.string(), channel: z.string() }))

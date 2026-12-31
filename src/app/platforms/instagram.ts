@@ -478,6 +478,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     trial: true,
     reelsOnly: true,
     storyText: true,
+    bioLink: true,
     replyFrom: ['nobody'],
     covers: true,
     inboxEvery: 15,

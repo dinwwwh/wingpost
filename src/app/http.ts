@@ -18,6 +18,7 @@ import * as channels from './services/channels'
 import { LOGO_PATH, logoFile } from './services/client-brand'
 import { picture as replyPicture } from './services/inbox'
 import { openLink } from './services/links'
+import { linksRoute } from './services/links-page'
 import * as mcp from './services/mcp'
 import { signInAt, signInRoute } from './services/mcp-sign-in'
 import * as media from './services/media'
@@ -189,6 +190,8 @@ const routes: HttpRoute[] = [
       headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
     })
   },
+
+  ({ inst, path }) => linksRoute(inst, path),
 
   async ({ inst, path, req, actor }) => {
     if (!path.startsWith('media/')) return

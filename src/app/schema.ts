@@ -143,6 +143,8 @@ export const posts = sqliteTable(
     textAbove: integer({ mode: 'boolean' }).notNull().default(false),
     /** It waits in the platform's app for the person to finish and post it, where that is possible (TikTok). */
     finish: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Where it leads to on the links page. Null: to the first link in its words. */
+    bioLink: text(),
     /** Its @everyone and @here notify people, where the platform has them (Discord). */
     ping: integer({ mode: 'boolean' }).notNull().default(false),
     /** The topic it is listed under, where the platform has them (Threads). */

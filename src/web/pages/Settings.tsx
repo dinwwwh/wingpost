@@ -13,6 +13,7 @@ import { ChannelsPanel } from './Channels'
 import { ClientBrand } from './ClientBrand'
 import { Feeds } from './Feeds'
 import { Groups } from './Groups'
+import { LinksPage } from './LinksPage'
 import { Mcp } from './Mcp'
 import { Notifications, ProblemHook } from './Notifications'
 import { PublicUrl } from './Setup'
@@ -203,6 +204,7 @@ function General() {
         )}
       </section>
       <ClientBrand />
+      <LinksPage />
       <Notifications />
       {canFull && <ProblemHook />}
       {canDraft && <AnyPage />}

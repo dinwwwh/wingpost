@@ -4317,3 +4317,20 @@ input[type='search'],
 .plan-auto {
   margin-top: 12px;
 }
+/* A link on the links page: its name and address, one under the other on a phone. */
+.link-row {
+  display: flex;
+  gap: 8px;
+}
+.link-row .input:first-child {
+  flex: 0 1 220px;
+}
+@media (max-width: 640px) {
+  .link-row {
+    flex-wrap: wrap;
+    padding-bottom: 8px;
+  }
+  .link-row .input:first-child {
+    flex: 1 0 calc(100% - 60px);
+  }
+}

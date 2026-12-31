@@ -13,6 +13,7 @@ export const tiktok: Rules = {
   ai: 'videos',
   paid: true,
   finish: true,
+  bioLink: true,
   replyFrom: ['nobody'],
   media: {
     needed: true,
