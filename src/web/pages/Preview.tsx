@@ -1171,7 +1171,8 @@ function Google({
   button?: Goes | null
   event?: PostEvent | null
 }) {
-  const { words, link } = linkApart(text, button)
+  // An offer has its own button.
+  const { words, link } = linkApart(text, event?.offer ? null : button)
   const said = event?.offer ? 'View offer' : button ? BUTTON_NAMES[button] : link && 'Learn more'
   return (
     <div className="pvy">

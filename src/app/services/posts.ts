@@ -447,9 +447,12 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
     if (errs.length) throw new UserError(errs.join(' '))
     status = 'scheduled'
     if (input.action === 'now') at = t
-    else if (input.action === 'queue')
+    else if (input.action === 'queue') {
       at = nextSlot(inst, due, input.labels ?? existing?.labels ?? [], t, input.id)
-    else {
+      // Its day is known only now, and an event may be over by then.
+      const late = input.event && problems(inst, { ...input, action: 'schedule', scheduledAt: at })
+      if (late?.length) throw new UserError(late.join(' '))
+    } else {
       if (!at) throw new UserError('Pick a date and time.')
       // A scheduled post held past its time (a paused queue, a rate limit) keeps it when edited.
       // The composer shows minutes only, so the same minute counts.

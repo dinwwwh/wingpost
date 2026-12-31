@@ -111,11 +111,11 @@ const VERBS: Record<string, string> = {
 }
 const VERB = /^( |, which )(takes|has|needs|gets|is|are)\b/
 
-/** What is wrong with the event or offer on Google a post is about, which goes out on the day `day`. */
+/** What is wrong with the event or offer on Google a post is about, which goes out at `at`, as its clock shows. */
 function eventProblems(
   { offer, title, from, start, to, end }: PostEvent,
   { button, repeat, repeatUntil }: SaveInput,
-  day: string,
+  at: { date: string; time: string },
 ): string[] {
   const it = offer ? 'offer' : 'event'
   const out: string[] = []
@@ -130,7 +130,8 @@ function eventProblems(
     out.push(`Give the ${it} on Google both times, or none.`)
   if (from > to || (from === to && start && start >= end))
     out.push(`The ${it} on Google ends before it starts.`)
-  else if (to < day) out.push(`The ${it} on Google is over before the post goes out.`)
+  else if (`${to} ${end || '24:00'}` <= `${at.date} ${at.time}`)
+    out.push(`The ${it} on Google is over before the post goes out.`)
   else if (repeat && (repeatUntil ?? '9') > to)
     out.push(`The ${it} on Google ends on ${to}. Let the post repeat until then at most.`)
   return out
@@ -253,9 +254,10 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     out.push(
       'A private video on YouTube takes no comments. Take the first comment off, or make the video unlisted.',
     )
-  if (input.event && due.some((id) => gets(id).p.event)) {
+  // Words changed once it is out leave it as it is.
+  if (input.event && !wordsOnly && due.some((id) => gets(id).p.event)) {
     const at = input.action === 'schedule' && (input.scheduledAt ?? was?.scheduledAt)
-    out.push(...eventProblems(input.event, input, zoned(at || inst.now(), tz(inst)).date))
+    out.push(...eventProblems(input.event, input, zoned(at || inst.now(), tz(inst))))
   }
   if (/[.&]/.test(input.topic ?? '') && due.some((id) => gets(id).p.topic))
     out.push('A topic on Threads takes no “.” or “&”. Leave them out.')

@@ -7,6 +7,7 @@ import {
   connectZernio,
   mcpClient,
   photo,
+  serverDb,
   signIn,
   until,
   upload,
@@ -127,6 +128,19 @@ test('an event has its title and days, an offer its code and terms', async () =>
     offer: { couponCode: 'RYE20', redeemOnlineUrl: link, termsConditions: 'One each.' },
   })
 
+  // Once it is over, its words can still be put right.
+  const db = serverDb(s)
+  db.run('UPDATE posts SET event = json_set(event, ?, ?, ?, ?) WHERE id = ?', [
+    '$.from',
+    on(-9),
+    '$.to',
+    on(-8),
+    offer.id,
+  ])
+  db.close()
+  await c.ok('posts.reword', { id: offer.id, channels, text: `A quarter off. ${link}` })
+  await until(async () => up.state.edits.at(-1)?.text === 'A quarter off.')
+
   // What is wrong with one is said before.
   const why = (changed: object, post = {}) =>
     c.err('posts.save', {
@@ -142,6 +156,12 @@ test('an event has its title and days, an offer its code and terms', async () =>
   expect(await why({ start: '09:00' })).toContain('both times, or none')
   expect(await why({ from: on(9) })).toContain('ends before it starts')
   expect(await why({ from: on(-9), to: on(-8) })).toContain('is over before the post goes out')
+  // It is over today, or by the next free time in the queue.
+  const over = { from: on(-1), to: on(0), start: '09:00', end: '00:00' }
+  expect(await why(over)).toContain('is over before the post goes out')
+  await c.ok('channels.setPostingTimes', { id: channels[0], times: ['00:00'] })
+  const today = { to: on(0) }
+  expect(await why(today, { action: 'queue' })).toContain('is over before the post goes out')
   expect(await why({}, { button: 'book' })).toContain('has its own button. Take “Book” off')
   expect(await why({}, { repeat: 'day' })).toContain('Let the post repeat until then at most')
   // An AI assistant writes one too.
@@ -247,7 +267,10 @@ test('the composer shows the update with its button', async () => {
   await gone(look)
   // An offer has a code.
   await page.goto(`${s.base}?post=${id}`)
+  // It leads to the link, whatever the button was before.
+  await page.locator('#x-button select').selectOption('Call now')
   await page.getByRole('button', { name: 'Offer', exact: true }).click()
+  await see(look, 'Leads to bakery.example/rye')
   await page.getByLabel('Code (optional)').fill('RYE20')
   await see(look, 'Code: RYE20')
   await see(look, 'View offer')
