@@ -205,9 +205,34 @@ async function upload(
   return must<string>(done.video?.uuid, what)
 }
 
-/** Gives a video its cover and subtitles. Returns what PeerTube did not take. */
-async function finish(ctx: PlatformCtx, video: MediaFile, id: string) {
+/** The playlists the account made, of any of its channels. */
+async function playlists(ctx: PlatformCtx) {
+  const name = (ctx.token as Token).account!.split('/').at(-1)
+  const out: { id: number; name: string }[] = []
+  for (let more = true; more;) {
+    const q = `video-playlists?playlistType=1&count=100&start=${out.length}`
+    const { data } = await api(ctx, 'PeerTube playlists', `accounts/${name}/${q}`)
+    for (const x of data) out.push({ id: x.id, name: x.displayName.normalize('NFC').trim() })
+    more = data.length === 100
+  }
+  return out
+}
+
+/** Gives a video its playlist, cover and subtitles. Returns what PeerTube did not take. */
+async function finish(ctx: PlatformCtx, video: MediaFile, id: string, playlist?: string) {
   const left: string[] = []
+  if (playlist)
+    try {
+      const to = (await playlists(ctx)).find((x) => x.name === playlist)
+      if (!to) left.push(`Not put on a playlist: the channel has none named “${playlist}”.`)
+      else
+        await api(ctx, 'PeerTube playlist', `video-playlists/${to.id}/videos`, 'POST', {
+          videoId: id,
+        })
+    } catch (e) {
+      ctx.log('PeerTube playlist', errMsg(e))
+      left.push(`Not put on the playlist “${playlist}”. Add it on PeerTube.`)
+    }
   const { subtitles } = video
   if (subtitles)
     try {
@@ -303,6 +328,7 @@ export const peertube: Platform = {
     unlisted: 'anyone with the link. It is not on your channel page or in searches.',
     private: 'only you. You can publish it on your PeerTube server later.',
   },
+  playlist: async (ctx) => (await playlists(ctx)).map((x) => x.name),
   media: { maxImages: 0, needed: true, videoAlt: false },
 
   async test(ctx) {
@@ -362,7 +388,7 @@ export const peertube: Platform = {
         ))
       id = shown ? ahead : await upload(ctx, video, words, () => progress.sending(0))
       progress.created(0, id)
-      const left = await finish(ctx, video, id)
+      const left = await finish(ctx, video, id, post.playlist)
       if (left) progress.created(0, id, left)
     }
     const [comment] = more

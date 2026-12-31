@@ -222,8 +222,8 @@ describe('a client connects their own account', () => {
     // The one you picked stays when they sign in again, so there is nothing to check.
     await c.ok('channels.choose', { id: 'facebook', accountId: '777' })
     expect((await connect()).has('connected')).toBe(true)
-    await until(async () => told().length === 2)
-    expect(told()[1]).toBe('Someone used your link to sign in as @sidepage')
+    // The first may come twice: one whose answer is lost is sent again.
+    await until(async () => told().includes('Someone used your link to sign in as @sidepage'))
   })
 
   test('for Bluesky they paste an app password on the page, never their own one', async () => {

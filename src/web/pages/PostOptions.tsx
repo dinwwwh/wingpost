@@ -186,7 +186,7 @@ export function optionsOf(
     },
     {
       id: 'playlist',
-      name: 'Playlist on YouTube',
+      name: 'Playlist',
       can: lists.length > 0,
       fresh: '',
       see: lists,

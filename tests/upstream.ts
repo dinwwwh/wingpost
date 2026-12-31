@@ -326,6 +326,7 @@ export function startUpstream() {
       uploads: [] as { about: any; size: number; got: number; done?: true }[],
       /** What a new video is, once uploaded. */
       made: { state: { id: 1, label: 'Published' }, blacklisted: false } as Record<string, any>,
+      playlists: [] as { id: number; displayName: string; videos: string[] }[],
       /** Someone writes a comment, or an answer to one. */
       say(uuid: string, text: string, name: string, to: number | null = null) {
         const id = 100 + this.comments.length
@@ -2294,6 +2295,12 @@ export function startUpstream() {
           )
         if (api === 'users/me/videos/comments') return newest(pt.comments)
         if (api.startsWith('video-channels/')) return json({ followersCount: 41 })
+        if (api === 'accounts/ana/video-playlists') return newest(pt.playlists)
+        const list = pt.playlists.find((x) => api === `video-playlists/${x.id}/videos`)
+        if (list) {
+          list.videos.push(body.videoId)
+          return json({ videoPlaylistElement: { id: list.videos.length } })
+        }
         const channel = (id: number) => pt.channels.find((x) => x.id === id)
         /** What a PUT or an upload says of a video, as the server keeps it. */
         const kept = ({ privacy, channelId, aiUsage, commercialContent, ...x }: any) => ({

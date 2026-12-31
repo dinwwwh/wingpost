@@ -117,7 +117,7 @@ export const posts = sqliteTable(
     reelsOnly: integer({ mode: 'boolean' }).notNull().default(false),
     /** Who can see it, where the platform can say so (YouTube). Null: everyone. */
     visibility: text({ enum: VISIBILITY }),
-    /** The name of the playlist it goes on, where the platform has them (YouTube). */
+    /** The name of the playlist it goes on, where the platform has them (YouTube, PeerTube). */
     playlist: text(),
     /** The name of the board it is pinned to, where the platform has them (Pinterest). Null: the usual one. */
     board: text(),

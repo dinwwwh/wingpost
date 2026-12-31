@@ -124,8 +124,8 @@ const postInput = z.strictObject({
   visibility: f.visibility.describe(
     'Who can see it. "unlisted": on YouTube and PeerTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube (no first comment there) and PeerTube only the person, on Mastodon and Pixelfed followers, on LinkedIn connections. null: everyone',
   ),
-  youtube_playlist: f.playlist.describe(
-    'The name of a playlist the channel has on YouTube, for the video to go on. A wrong name is answered with those there are. null: none',
+  playlist: f.playlist.describe(
+    'The name of a playlist the channel has on YouTube or PeerTube, for the video to go on. A wrong name is answered with those there are. null: none',
   ),
   pinterest_board: f.board.describe(
     'The name of the board on Pinterest it is pinned to. A wrong name is answered with those there are. null: its default board',
@@ -250,7 +250,7 @@ const OPTIONS = {
   instagram_reels_tab_only: 'reelsOnly',
   instagram_story_text: 'storyText',
   visibility: 'visibility',
-  youtube_playlist: 'playlist',
+  playlist: 'playlist',
   pinterest_board: 'board',
   google_button: 'button',
   google_event: 'event',
