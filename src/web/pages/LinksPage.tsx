@@ -95,10 +95,27 @@ export function LinksPage() {
                 value={l.url}
                 onChange={(e) => set(i, { url: e.target.value })}
               />
+              {canFull && i > 0 && i < links.length && (
+                <button
+                  type="button"
+                  className="ghost up"
+                  title="Move up"
+                  aria-label={`Move link ${i + 1} up`}
+                  onClick={() =>
+                    setEdit({
+                      about,
+                      links: links.with(i, links[i - 1]).with(i - 1, links[i]),
+                    })
+                  }
+                >
+                  <Icon n="up" />
+                </button>
+              )}
               {canFull && i < links.length && (
                 <button
                   type="button"
-                  className="ghost"
+                  className="ghost x"
+                  title="Remove"
                   aria-label={`Remove link ${i + 1}`}
                   onClick={() => setEdit({ about, links: links.filter((_, n) => n !== i) })}
                 >
