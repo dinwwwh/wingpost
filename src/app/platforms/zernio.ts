@@ -1,4 +1,5 @@
 import { BACKGROUNDS } from '../backgrounds'
+import { fromZoned } from '../time'
 import { firstLink, linkApart, pinWords, tiktokWords, withMention } from './count'
 import { facebook, FEW_LIKES } from './facebook'
 import { google } from './google'
@@ -1482,6 +1483,29 @@ function through(
         .toSorted((a: any, b: any) => a.date.localeCompare(b.date))
         .at(-1)?.metrics.followers
     },
+
+    online:
+      net === 'instagram'
+        ? async (ctx) => {
+            const { data } = await call(ctx, 'Zernio insights', 'GET', '/metrics/insights', {
+              query: {
+                accountId: tokenOf(ctx).accountId,
+                metrics: 'online_followers',
+                granularity: 'day',
+                groupBy: 'hour',
+              },
+            })
+            // As Instagram tells them: hours of a day in California.
+            return (data ?? []).flatMap(({ date, dimension, metrics }: any) =>
+              metrics?.online_followers == null
+                ? []
+                : {
+                    at: fromZoned(date, `${dimension.padStart(2, '0')}:00`, 'America/Los_Angeles'),
+                    count: metrics.online_followers,
+                  },
+            )
+          }
+        : undefined,
 
     async metrics(ctx, ids) {
       const out: Record<string, Metrics> = {}

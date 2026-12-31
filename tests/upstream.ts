@@ -224,6 +224,8 @@ export function startUpstream() {
     // Mastodon (server social.example, sign-in code good-code; work-code is a second account)
     mastoApp: undefined as any, // the app last made there
     followers: 1200, // of every account
+    /** Followers online on Instagram at an hour of the day (UTC). None: it has fewer than 100. */
+    online: null as null | ((hour: number) => number),
     saves: 0, // of every post, where the platform counts them
     /** What Meta tells of how long a video is watched, by the name of the number. */
     igWatched: {} as Record<string, number>,
@@ -460,6 +462,24 @@ export function startUpstream() {
     seen.push(entry)
 
     // Instagram tells how long a reel was watched, and says no for anything else.
+    const onlineFollowers = ({ searchParams: q }: URL) => {
+      if (q.get('metric') !== 'online_followers') return null
+      const day = 86400_000
+      // It looks back one day unless asked, and the last two days are still empty.
+      const [from, to] = ['since', 'until'].map((k) => Number(q.get(k) ?? 0) * 1000)
+      const ends = Array.from({ length: from ? Math.floor((to - from) / day) : 1 }, (_, i) => i)
+      const { online } = state
+      const values = ends.toReversed().map((i) => ({
+        end_time: new Date(Math.floor(Date.now() / day - i) * day + 8 * 3600_000)
+          .toISOString()
+          .replace('.000Z', '+0000'),
+        value:
+          i < 2 || !online
+            ? {}
+            : Object.fromEntries(Array.from({ length: 24 }, (_, h) => [h, online((h + 8) % 24)])),
+      }))
+      return { data: online ? [{ name: 'online_followers', period: 'lifetime', values }] : [] }
+    }
     const notWatched = ({ searchParams }: URL) =>
       searchParams.get('metric')?.includes('ig_reels') && !Object.keys(state.igWatched).length
         ? { error: { code: 100, message: '(#100) The value must be a valid insights metric' } }
@@ -1357,6 +1377,7 @@ export function startUpstream() {
               ),
             })),
           })
+        if (onlineFollowers(u)) return json(onlineFollowers(u))
         const igFb = p.match(/\/(igm\d+|c\d+)\/(comments|replies|insights)$/)
         if (igFb?.[2] === 'insights' && notWatched(u)) return json(notWatched(u), 400)
         if (igFb?.[2] === 'insights')
@@ -2098,6 +2119,7 @@ export function startUpstream() {
         }
         if (u.searchParams.get('fields') === 'followers_count')
           return json({ id: p.split('/').pop(), followers_count: state.followers })
+        if (onlineFollowers(u)) return json(onlineFollowers(u))
         const ins = p.match(/^\/v26\.0\/(\w+)\/insights$/)
         if (ins && notWatched(u)) return json(notWatched(u), 400)
         if (ins)
@@ -3020,6 +3042,27 @@ export function startUpstream() {
             })),
             pagination: { nextCursor: null, hasMore: false },
           })
+        if (z === '/metrics/insights') {
+          const { online } = state
+          const there = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'America/Los_Angeles',
+            hour: 'numeric',
+            hourCycle: 'h23',
+          })
+          const date = new Date(Date.now() - 3 * 86400_000).toISOString().slice(0, 10)
+          return json({
+            data: !online
+              ? []
+              : Array.from({ length: 24 }, (_, h) => ({
+                  date,
+                  breakdown: 'hour',
+                  dimension: there.format(new Date(`${date}T${String(h).padStart(2, '0')}:00Z`)),
+                  dimensionId: null,
+                  metrics: { online_followers: online(h) },
+                })),
+            pagination: { nextCursor: null, hasMore: false },
+          })
+        }
         if (z === '/metrics/posts')
           return json({
             data: (q.get('platformPostId') ?? '')

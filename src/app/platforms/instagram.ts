@@ -720,6 +720,24 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     followers: async (ctx) =>
       (await api(ctx, tokenOf(ctx).userId, { fields: 'followers_count' })).followers_count,
 
+    async online(ctx) {
+      const now = Math.floor(Date.now() / 1000)
+      const { data } = await api(ctx, `${tokenOf(ctx).userId}/insights`, {
+        metric: 'online_followers',
+        period: 'lifetime',
+        // It keeps 30 days, and tells of one unless asked.
+        since: String(now - 29 * 86400),
+        until: String(now),
+      })
+      // Hours of a day in California, midnight to midnight, which is over at `end_time`.
+      return (data?.[0]?.values ?? []).flatMap((day: any) =>
+        Object.entries(day.value ?? {}).map(([hour, count]) => ({
+          at: new Date(+new Date(day.end_time) + Number(hour) * 3600_000),
+          count: Number(count),
+        })),
+      )
+    },
+
     metrics: (ctx, ids, videos) =>
       metricsOf(ctx, 'instagram', ids, async (id) => {
         const read = (metric: string) => api(ctx, `${id}/insights`, { metric })

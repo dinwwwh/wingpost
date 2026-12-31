@@ -11,6 +11,7 @@ import {
   byReason,
   errMsg,
   fmtN,
+  hoursText,
   monthName,
   orpc,
   parts,
@@ -340,6 +341,7 @@ export function Analytics({ link }: { link?: string }) {
   const words = (of: unknown) => (link === undefined ? undefined : String(of))
   const heatMax = Math.max(...r.heat.cells.flat()) || 1
   const best = r.heat.best
+  const online = link === undefined ? r.byChannel.filter((c) => c.followersOnline) : []
   return (
     <div className={uncounted ? 'an an-few' : 'an'}>
       <p key={words([r.days[0].date, r.days.length, days])} className="print-only">
@@ -686,6 +688,12 @@ export function Analytics({ link }: { link?: string }) {
                     </div>
                   ))}
                 </div>
+                {online.length > 0 && (
+                  <p className="muted small">
+                    Most followers are online on{' '}
+                    {online.map((c) => `${c.name} ${hoursText(c.followersOnline!)}`).join('; on ')}.
+                  </p>
+                )}
                 <div className="hm-legend">
                   <span className="muted small">Less</span>
                   <span className="hm hm-0"></span>

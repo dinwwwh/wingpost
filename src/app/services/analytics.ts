@@ -555,6 +555,8 @@ export async function report(
       short: c.short,
       ...kpi(curBy.get(c.id) ?? []),
       bestHours: bestOf(hoursOn.get(c.id) ?? []),
+      /** When most of its followers are online, where the platform tells (Instagram). */
+      followersOnline: fans.mostOnline(inst, c.id),
     }))
 
   const counts = (rs: Row[]) => ({
@@ -670,10 +672,15 @@ export async function report(
 }
 
 /**
- * The hours at which each channel's posts of the last 90 days did best, where that shows. From the
- * numbers as last read, so it is there at once.
+ * The hours at which each channel's posts of the last 90 days did best, where that shows, or else at
+ * which most of its followers are online. From the numbers as last read, so it is there at once.
  */
 export async function bestHours(inst: Instance) {
   const { byChannel } = await report(inst, { days: 90, kept: true })
-  return Object.fromEntries(byChannel.flatMap((c) => (c.bestHours ? [[c.id, c.bestHours]] : [])))
+  return Object.fromEntries(
+    byChannel.flatMap(({ id, bestHours, followersOnline }) => {
+      const hours = bestHours ?? followersOnline
+      return hours ? [[id, { hours, online: !bestHours }]] : []
+    }),
+  )
 }
