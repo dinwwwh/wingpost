@@ -559,7 +559,7 @@ describe('YouTube', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'write', 'Desk')
     await page.goto(`${s.base}?post=${video.id}`)
-    await page.getByRole('button', { name: 'Quote', exact: true }).click()
+    await page.getByRole('button', { name: 'Share its link' }).click()
     const note = page.locator('.cm').getByText('Each channel gets its own link')
     await see(note, 'It is not on X, Facebook, and Bluesky, so the link of its video goes there.')
     await page.keyboard.type('A new video!')
@@ -602,10 +602,10 @@ describe('YouTube', () => {
     await go(video.id)
     const link = (await waitForPost(c, video.id, 'published')).targets[0].remoteUrl
     expect(link).toContain('youtube.com/')
+    // It follows at once.
+    const out = await waitForPost(c, quote.id, 'published')
     await page.goto(`${s.base}?post=${quote.id}`)
     await until(async () => (await page.locator('.pv').innerText()).includes('youtube.com/'))
-    await go(quote.id)
-    const out = await waitForPost(c, quote.id, 'published')
     const words = `A new video!\n\n${link}`
     expect(out.overrides).toEqual({ x: words, facebook: words, bluesky: words })
 

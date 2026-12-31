@@ -470,7 +470,7 @@ export function lookOf(inst: Instance, channelId: string) {
 
 /**
  * The text as a channel gets it: a link here to a post of yours becomes that post's link there, or
- * goes where it has none (a video on YouTube has one for all). `late`: where that post should be,
+ * goes where it has none (an article or a video has one for all). `late`: where that post should be,
  * but is not out nor due by then, or was deleted.
  */
 export function quoting(inst: Instance, channelId: string, text: string, by: Date) {

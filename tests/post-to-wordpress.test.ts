@@ -1,9 +1,10 @@
 // WordPress: posts also go on the person's own website, and its comments come to the Inbox.
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
+  connectAll,
   photo,
   sendStill,
   serverDb,
@@ -260,6 +261,40 @@ describe('your own website', () => {
     await see(article, 'Tags: rye, bread')
     await see(article.locator('strong, b').first(), 'little')
     await shot(page, 'wordpress-preview')
+    await page.close()
+  })
+
+  test('your other channels can tell of an article with its link, also before it is out', async () => {
+    await connectAll(c)
+    const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 86400_000)
+    const { id } = await c.ok('posts.save', {
+      channels: ['wordpress'],
+      text: 'Slow bread\n\nIt takes a day.',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = track(await browser.newPage())
+    await login(page, 'write', 'Shop')
+    await page.goto(`${s.base}?post=${id}`)
+    const time = await page.getByLabel('Time', { exact: true }).inputValue()
+    await page.getByRole('button', { name: 'Share its link' }).click()
+    await see(
+      page.locator('.cm'),
+      'It is not on X, Facebook, and Bluesky, so the link of its article goes there.',
+    )
+    expect(await page.getByLabel('Time', { exact: true }).inputValue()).toBe(time)
+    await page.keyboard.type('New on the blog')
+    await shot(page, 'wordpress-share-its-link')
+    await page.getByRole('button', { name: /^Schedule/ }).click()
+    await gone(page.locator('.cm'))
+    const told = (await c.ok('posts.list', {})).find((p: any) => p.text.startsWith('New on the'))
+    expect(+new Date(told.scheduledAt)).toBe(+at)
+    for (const x of [id, told.id]) {
+      await c.ok('posts.save', { ...(await c.ok('posts.get', { id: x })), action: 'now' })
+      await waitForPost(c, x, 'published')
+    }
+    const x = up.find((q) => q.path === '/2/tweets' && q.method === 'POST').at(-1)!
+    expect(x.body.text).toBe(`New on the blog\n\n${wp().posts[0].link}`)
     await page.close()
   })
 
