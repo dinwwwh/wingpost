@@ -278,8 +278,8 @@ export type PublishPart = {
   category?: string
   /** The name of the newsletter it is also emailed as. Only where the platform has `newsletter`. */
   newsletter?: string
-  /** The page of the same article on a website of the person's own. Only where the platform has `canonical`. */
-  canonical?: string
+  /** Where the same article was first. Only where the platform has `original`. */
+  original?: string
   /** What its button says. Only where the platform has `button`. */
   button?: Button
   /** The event or offer it is about. Only where the platform has `event`. */
@@ -814,8 +814,8 @@ export interface Platform {
   category?(ctx: PlatformCtx): Promise<string[]>
   /** A post can also be emailed as one of these newsletters: their names. */
   newsletter?(ctx: PlatformCtx): Promise<string[]>
-  /** An article says where the same one is on a website of the person's own, for search engines. */
-  canonical?: boolean
+  /** An article can say where it was first, for search engines. */
+  original?: boolean
   /** The first link of a post is a button, which can say something else than "Learn more". */
   button?: boolean
   /** A post can be an event or an offer, with a title and dates. */

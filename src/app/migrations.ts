@@ -90,6 +90,7 @@ import storyAfter from './drizzle/0086_story_after.sql' with { type: 'text' }
 import sound from './drizzle/0087_sound.sql' with { type: 'text' }
 import category from './drizzle/0088_category.sql' with { type: 'text' }
 import newsletter from './drizzle/0089_newsletter.sql' with { type: 'text' }
+import original from './drizzle/0090_original.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -182,4 +183,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0087_sound', up: sound },
   { id: 'app:0088_category', up: category },
   { id: 'app:0089_newsletter', up: newsletter },
+  { id: 'app:0090_original', up: original },
 ]

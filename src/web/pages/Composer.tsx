@@ -665,6 +665,7 @@ function Editor({
     finish: o.finish && can('finish'),
     bioLink: can('bioLink') ? o.bioLink?.trim() || null : null,
     ping: o.ping && can('ping'),
+    original: can('original') ? o.original?.trim() || null : null,
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
     labels: labelsIn(o.labels ?? ''),

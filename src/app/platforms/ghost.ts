@@ -290,6 +290,7 @@ export const ghost: Platform = {
       visibility: part.visibility === 'private' ? 'members' : 'public',
       tags,
       ...(top && { feature_image: top, feature_image_alt: first.alt.slice(0, 191) || null }),
+      ...(part.original && { canonical_url: part.original }),
     }
     let slug: string | undefined
     let lost: string | undefined
@@ -332,6 +333,7 @@ export const ghost: Platform = {
     return { id, url: r.posts[0].url }
   },
 
+  original: true,
   newsletter: async (ctx) => (await newsletters(ctx)).map((x) => x.name),
   async takenBack(ctx, id) {
     const { posts } = await api(ctx, 'Ghost post check', `posts/${id}`, {

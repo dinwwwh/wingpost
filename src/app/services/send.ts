@@ -339,7 +339,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       const fitted = await media.fitAll(mediaFiles(inst, own), takes)
       const parts = partsOf(p, mine, tg, fitted, own)
       parts[0].quotes = sentAs(inst, firstLink(parts[0].text), id)
-      if (p.canonical) parts[0].canonical = onOwnSite(inst, postId)
+      if (p.original && !isOwnSite(inst, id)) parts[0].original ??= onOwnSite(inst, postId)
       if (p.early && !done[0])
         progress.early = await sentEarly(inst, job.id, { postId, channelId: id }, parts[0])
       const res = await p.publish(ctx, parts, progress)

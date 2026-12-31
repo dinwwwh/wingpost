@@ -92,6 +92,64 @@ describe('dev.to', () => {
     expect(dev().articles[0]).toMatchObject({ title: 'Two late homes', canonical_url: page })
   })
 
+  test('an article that was on another website first names it as the original', async () => {
+    const { id } = await c.ok('posts.save', {
+      channels: ['devto', 'ghost'],
+      text: 'Once more',
+      action: 'draft',
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'write', 'Shop')
+    await page.goto(`${s.base}?post=${id}`)
+    await page.getByRole('button', { name: 'More options' }).click()
+    await page.getByRole('button', { name: 'Link of the original' }).click()
+    const original = page.getByRole('textbox', { name: 'Link of the original' })
+    await original.fill('old.example/once')
+    await page.getByRole('button', { name: 'Publish now' }).click()
+    await see(page.locator('.cm'), 'Paste the whole link. It starts with https://')
+    await original.fill('https://old.example/once')
+    await shot(page, 'devto-original')
+    await page.getByRole('button', { name: 'Publish now' }).click()
+    await waitForPost(c, id, 'published')
+    const link = 'https://old.example/once'
+    expect(dev().articles[0].canonical_url).toBe(link)
+    expect(up.state.gh.posts[0].canonical_url).toBe(link)
+    await page.close()
+  })
+
+  test('a new article on your blog is copied there whole', async () => {
+    const html = `<p>Rye has <strong>little</strong> gluten.</p><h2>You need</h2><ul><li>flour<ul><li>fine</li></ul></li></ul>
+      <table><tr><th>Rye</th></tr><tr><td>slow<br>good</td></tr></table><p><img src="/loaf.png" alt="Loaf"></p>
+      <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?feature=oembed"></iframe><script>no()</script>`
+    const blog = (...items: string[]) =>
+      (up.state.feeds['/blog/feed'] =
+        `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Ana</title>${items.join('')}</channel></rss>`)
+    blog()
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'full', 'Office')
+    await page.goto(`${s.base}settings/planning`)
+    await page.getByRole('button', { name: 'Add a source' }).click()
+    await page.getByLabel('Address of the blog').fill('files.example/blog')
+    await page.getByRole('checkbox', { name: 'dev.to' }).check()
+    await page.getByRole('switch', { name: 'Copy the whole article' }).click()
+    await page.getByRole('button', { name: 'Posts right away' }).click()
+    await shot(page, 'devto-feed')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await until(async () => (await c.ok('feeds.list')).length === 1)
+    blog(`<item><title>Slow rye</title><link>https://ana.example/rye</link><category>Sour dough</category>
+      <pubDate>${new Date().toUTCString()}</pubDate><content:encoded><![CDATA[${html}]]></content:encoded></item>`)
+    const db = serverDb(s)
+    db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'")
+    db.close()
+    await until(async () => dev().articles[0].title === 'Slow rye')
+    const [there] = dev().articles
+    expect(there).toMatchObject({ canonical_url: 'https://ana.example/rye', tags: ['sourdough'] })
+    expect(there.body_markdown).toBe(
+      'Rye has **little** gluten.\n\n## You need\n\n- flour\n  - fine\n\n| Rye |\n| --- |\n| slow good |\n\n![Loaf](https://ana.example/loaf.png)\n\n{% embed https://www.youtube.com/watch?v=dQw4w9WgXcQ %}',
+    )
+    await page.close()
+  })
+
   test('photos are shown from your server for good, so it needs a public address', async () => {
     const files = [await uploadPng(c, 'a.png', 'A [big] loaf'), await uploadPng(c, 'b.png', 'Oven')]
     const post = { channels: ['devto'], text: 'Our oven\n\nIs hot', media: files }

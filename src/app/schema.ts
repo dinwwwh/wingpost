@@ -153,6 +153,8 @@ export const posts = sqliteTable(
     finish: integer({ mode: 'boolean' }).notNull().default(false),
     /** Where it leads to on the links page. Null: to the first link in its words. */
     bioLink: text(),
+    /** Where an article was first, for search engines, where the platform can say so (dev.to, Ghost). */
+    original: text(),
     /** Its @everyone and @here notify people, where the platform has them (Discord). */
     ping: integer({ mode: 'boolean' }).notNull().default(false),
     /** The topic it is listed under, where the platform has them (Threads). */

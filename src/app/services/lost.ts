@@ -108,6 +108,7 @@ export const partsOf = (
     music: (p.music && post.music) || undefined,
     sound: (p.sound && post.sound) || undefined,
     replyFrom: p.replyFrom?.find((x) => x === post.replyFrom),
+    original: (p.original && post.original) || undefined,
     topic: (p.topic && post.topic) || undefined,
     companies: companiesIn(tg.people ?? [], p.companies),
     background: (feed && p.background && post.background) || undefined,

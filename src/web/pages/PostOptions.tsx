@@ -57,6 +57,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'newsletter',
       'button',
       'event',
+      'original',
       'topic',
       'background',
       'noCard',
@@ -122,6 +123,7 @@ export function optionsOf(
   const events = channels.filter((c) => c.event)
   const plays = channels.filter((c) => c.music && reel(c))
   const sounds = channels.filter((c) => c.sound)
+  const copies = channels.filter((c) => c.original)
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
   const warns = channels.filter((c) => c.warning)
@@ -218,6 +220,13 @@ export function optionsOf(
       can: events.length > 0,
       fresh: { offer: false, title: '', from: '', start: '', to: '', end: '', code: '', terms: '' },
       see: events,
+    },
+    {
+      id: 'original',
+      name: 'Link of the original',
+      can: copies.length > 0,
+      fresh: '',
+      see: copies,
     },
     {
       id: 'topic',
@@ -750,6 +759,28 @@ export function PostOptions({
           </>
         )
       }
+      case 'original':
+        return (
+          <>
+            <input
+              className="input"
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-label="Link of the original"
+              placeholder="https://yourblog.com/article"
+              maxLength={2000}
+              value={o.original!}
+              readOnly={readOnly}
+              onChange={(e) => set({ original: e.target.value })}
+            />
+            <p className="muted small">
+              For an article that was on another website first. Search engines then send people
+              there, not to its copy on {names(channels.filter((c) => c.original))}.
+            </p>
+          </>
+        )
       case 'topic':
         return (
           <>
