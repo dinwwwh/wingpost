@@ -66,4 +66,10 @@ export function platform(id: string): Platform {
   return p
 }
 
+/** The platform as it takes this post: its articles have rules of their own. */
+export function platformFor(id: string, post: { asArticle?: boolean }): Platform {
+  const p = platform(id)
+  return (post.asArticle && p.asArticle) || p
+}
+
 export * from './types'

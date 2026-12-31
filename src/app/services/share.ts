@@ -4,6 +4,7 @@ import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { andList } from '../../core/words'
+import { asSent } from '../as-sent'
 import { fromChannel, whenSent } from '../from-channel'
 import { preview } from '../platforms/article'
 import { cut } from '../platforms/count'
@@ -355,17 +356,19 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
     wordAnswer: p.wordAnswer,
     channels: list
       .filter((c) => p.channels.includes(c.id))
-      .map((c) => {
+      .map((one) => {
+        const c = asSent(one, p)
         const words = (note ? undefined : overrides[c.id]) ?? text
         const quote =
           quoted && quoteOn(c.id, words, quoted, (id) => list.find((x) => x.id === id)?.look)
         const out = p.targets.find((t) => t.channelId === c.id && t.status === 'published')
-        const said = (words: string) => fromChannel(words, c.look, out ? whenSent(out) : own)
+        const theirs = out ? whenSent(out) : own
+        const said = (words: string) => fromChannel(words, c.look, theirs)
         return {
           words: said(quote?.words ?? words),
           thread: thread.map(said),
           article: pageOn(c.look) === 'article' ? preview(said(words)) : undefined,
-          comment: c.firstComment ? said(firstComment ?? '') : null,
+          comment: c.firstComment ? fromChannel(firstComment ?? '', one.look, theirs) : null,
           quoted: quote?.shows
             ? {
                 text: quoted!.overrides[c.id] ?? quoted!.text,

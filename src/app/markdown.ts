@@ -13,6 +13,7 @@ export const FORMATS = [
   'listmonk',
   'buttondown',
   'matrix',
+  'x-article',
 ]
 
 export type Style = {

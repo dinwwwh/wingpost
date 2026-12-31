@@ -8,7 +8,7 @@ import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
-import { platform } from '../platforms'
+import { platform, platformFor } from '../platforms'
 import { filesPerPart, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { type Before, postMedia, posts, type PostStatus, postTargets } from '../schema'
@@ -297,7 +297,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     const upTo = unsure ? Infinity : n
     const ch = channels.find(inst, tg.channelId)
     if (!ch) continue
-    const p = platform(ch.platform)
+    const p = platformFor(ch.platform, post)
     // One text only (Telegram): the adapter itself splits it. With its files out, the words may still
     // be to come, and can change; the second part says that they are out.
     const whole = !p.threads && !p.firstComment
@@ -342,6 +342,14 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       )
     )
       throw refuse('')
+    if (
+      platform(ch.platform).asArticle &&
+      input.asArticle !== undefined &&
+      input.asArticle !== post.asArticle
+    )
+      throw refuse(
+        `This post is on ${on} already: it stays ${post.asArticle ? 'an article' : 'a post'}.`,
+      )
     for (const list of LISTS)
       if (p[list] && input[list] !== undefined && input[list] !== post[list])
         throw refuse(`This post is on ${on} already: change its ${list} there.`)

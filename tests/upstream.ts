@@ -142,6 +142,52 @@ function silence() {
   return b
 }
 
+/** What X would refuse of an article: only what its API description names, with ranges that fit. */
+function wrongArticle(body: any, media: (id: string) => any): string | undefined {
+  const { title, content_state: content, cover_media: cover, ...rest } = body ?? {}
+  if (!title || !Array.isArray(content?.blocks) || !Array.isArray(content.entities))
+    return 'title and content_state are needed'
+  if (Object.keys(rest).length) return `unknown ${Object.keys(rest).join()}`
+  const isPhoto = (m: any) =>
+    m.media_category === 'tweet_image' && media(m.media_id)?.media_category === 'tweet_image'
+  if (cover && !isPhoto(cover)) return 'bad cover_media'
+  const kinds = new Map<number, string>()
+  for (const { key, value } of content.entities) {
+    if (typeof key !== 'string' || !['immutable', 'mutable'].includes(value.mutability))
+      return 'bad entity'
+    const { url, post_id, media_items, markdown } = value.data
+    const fits: Record<string, boolean> = {
+      link: /^https?:/.test(url),
+      post: /^\d+$/.test(post_id),
+      image: !!media_items?.every(isPhoto),
+      markdown: !!markdown,
+      divider: !Object.keys(value.data).length,
+    }
+    if (!fits[value.type]) return `bad ${value.type}`
+    kinds.set(Number(key), value.type)
+  }
+  for (const {
+    type,
+    text,
+    inline_style_ranges = [],
+    entity_ranges = [],
+    ...more
+  } of content.blocks) {
+    if (
+      !/^(unstyled|header-one|header-two|(un)?ordered-list-item|blockquote|atomic)$/.test(type) ||
+      Object.keys(more).length
+    )
+      return `bad block ${type}`
+    for (const r of [...inline_style_ranges, ...entity_ranges])
+      if (r.offset < 0 || r.length < 1 || r.offset + r.length > text.length) return 'bad range'
+    if (inline_style_ranges.some((r: any) => !/^(bold|italic|strikethrough)$/.test(r.style)))
+      return 'bad style'
+    // Words can be a link; the rest stands alone.
+    if (entity_ranges.some((r: any) => (kinds.get(r.key) === 'link') === (type === 'atomic')))
+      return 'bad entity_ranges'
+  }
+}
+
 export function startUpstream() {
   const seen: Seen[] = []
   // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
@@ -198,6 +244,8 @@ export function startUpstream() {
     flow: '',
     /** What each account posted on X, newest first. */
     xPosts: [] as any[],
+    /** The drafts of articles on X, by id, and the post of one that is out. */
+    xArticles: new Map<string, any>(),
     /** X and Facebook do not list new posts yet. */
     behind: false,
     fbVideos: {} as Record<string, { post: string; checks: number }>,
@@ -1209,6 +1257,29 @@ export function startUpstream() {
           })
           return json({ data: { id, text: body.text } })
         }
+        // Articles: a draft, whose words are checked as X's API description has them, then its post.
+        if (p === '/2/articles/draft') {
+          const wrong = wrongArticle(body, (id) => state.xMedia[id])
+          if (wrong) return json({ title: 'Invalid Request', detail: wrong, status: 400 }, 400)
+          const id = String(1900000000000000000n + BigInt(++seq))
+          state.xArticles.set(id, { ...body, by: me })
+          return json({ data: { id, title: body.title } }, 201)
+        }
+        const article = p.match(/^\/2\/articles\/(\d+)\/publish$/)
+        if (article) {
+          const draft = state.xArticles.get(article[1])
+          if (draft?.by !== me || draft.post) return json({ title: 'Not Found', status: 404 }, 404)
+          draft.post = String(1800000000000000000n + BigInt(++seq))
+          state.xPosts.unshift({
+            id: draft.post,
+            by: me,
+            reply: false,
+            text: `https://x.com/i/article/${article[1]}`,
+            article: { title: draft.title },
+            at: Date.now(),
+          })
+          return json({ data: { post_id: draft.post } })
+        }
         if (/^\/2\/users\/4[23]\/retweets$/.test(p)) {
           state.reposts.add(`x ${body.tweet_id}`)
           return json({ data: { retweeted: true } })
@@ -1253,6 +1324,7 @@ export function startUpstream() {
                   text: t.text
                     ?.replace(/https?:\/\/\S+/g, 'https://t.co/abc')
                     .replaceAll('&', '&amp;'),
+                  ...(q.get('tweet.fields')?.includes('article') && { article: t.article }),
                   ...xNumbers,
                 }))
               : undefined,

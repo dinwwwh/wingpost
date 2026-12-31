@@ -7,7 +7,7 @@ import type { Instance } from '../../core/instance'
 import { settings } from '../../core/schema'
 import { shift } from '../../core/time'
 import { companiesIn, fromChannel } from '../from-channel'
-import { type Platform, platform, type PlatformCtx } from '../platforms'
+import { type Platform, platform, type PlatformCtx, platformFor } from '../platforms'
 import { askFor, filesPerPart, onChannel, textFor } from '../platforms/count'
 import type { MediaFile, PublishPart } from '../platforms/types'
 import { posts, postTargets } from '../schema'
@@ -40,12 +40,14 @@ export function itemsOf(
   tg: Pick<Target, 'textOverride' | 'sites' | 'people'>,
   files: number,
 ): string[] {
-  const said = saidOn(p, tg)
   const texts = post.story
     ? Array.from({ length: files }, () => (p.storyText && post.storyText ? post.text : ''))
     : textFor(p.threads, tg.textOverride ?? post.text, post.thread)
-  if (!post.story && p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
-  return texts.map(said)
+  const items = texts.map(saidOn(p, tg))
+  // One under an article is no article.
+  if (!post.story && p.firstComment && post.firstComment?.trim())
+    items.push(saidOn(platform(p.id), tg)(post.firstComment))
+  return items
 }
 
 /** A text as this channel gets it. */
@@ -147,7 +149,7 @@ export function itemName(
   i: number,
 ) {
   if (i === 0) return 'the post'
-  const p = platform(channels.row(inst, tg.channelId).platform)
+  const p = platformFor(channels.row(inst, tg.channelId).platform, post)
   const { thread } = postOn(post, mediaOf(inst, [post.id]), tg.channelId).post
   const parts = textFor(p.threads, tg.textOverride ?? post.text, thread).length
   return p.firstComment && post.firstComment?.trim() && i === parts
@@ -169,7 +171,7 @@ export const keyOf = (post: Post, channelId: string, i: number, text = '') => {
  * to send again, undefined when the platform cannot tell.
  */
 export async function find(inst: Instance, ctx: PlatformCtx, whole: Post, tg: Target) {
-  const p = platform(channels.row(inst, tg.channelId).platform)
+  const p = platformFor(channels.row(inst, tg.channelId).platform, whole)
   const i = tg.sending!
   const { post, rows } = postOn(whole, mediaOf(inst, [whole.id]), tg.channelId)
   const parts = partsOf(p, post, tg, mediaFiles(inst, rows), rows)
@@ -223,7 +225,8 @@ export function foundAs(
 
 function countOf(inst: Instance, whole: Post, tg: Target) {
   const { post, rows } = postOn(whole, mediaOf(inst, [whole.id]), tg.channelId)
-  return itemsOf(platform(channels.row(inst, tg.channelId).platform), post, tg, rows.length).length
+  const p = platformFor(channels.row(inst, tg.channelId).platform, post)
+  return itemsOf(p, post, tg, rows.length).length
 }
 
 export function dueBeforeRestore(inst: Instance, post: Post, tg: Target) {

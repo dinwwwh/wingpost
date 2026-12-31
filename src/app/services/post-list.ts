@@ -60,6 +60,7 @@ function versionOf(p: PostRow, targets: TargetRow[], media: Shown[]) {
     [text, thread, noThread, firstComment, story, storyText, carousel, poll],
     [collaborators, tags, music, topic, background, warning, sensitive],
     ...(p.textAbove ? ['above'] : []),
+    ...(p.asArticle ? ['article'] : []),
     ...(p.button ? [p.button] : []),
     ...(p.event ? [p.event] : []),
     ...(p.sound ? [p.sound] : []),

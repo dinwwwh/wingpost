@@ -21,6 +21,7 @@ import {
   type Platform,
   platform,
   type PlatformCtx,
+  platformFor,
   PLATFORMS,
   said,
   SetupError,
@@ -328,11 +329,23 @@ export function picture(inst: Instance, id: string) {
 }
 
 /** Characters per post and per reply or comment, and the files it takes, on this account (its server may differ). */
-export function limitsOf(inst: Instance, r: Row, as?: 'story' | 'carousel') {
-  const p = platform(r.platform)
-  const limit = inst.settings.get(`limit:${r.id}`, p.limit)
-  const media: Media = { ...p.media, ...inst.settings.get<Partial<Media>>(`media:${r.id}`, {}) }
-  return { limit, commentLimit: p.commentLimit ?? limit, media: (as && p[as]) || media }
+export function limitsOf(
+  inst: Instance,
+  r: Row,
+  as?: 'story' | 'carousel',
+  post: { asArticle?: boolean } = {},
+) {
+  const plain = platform(r.platform)
+  const p = platformFor(r.platform, post)
+  const own = inst.settings.get(`limit:${r.id}`, plain.limit)
+  const theirs = inst.settings.get<Partial<Media>>(`media:${r.id}`, {})
+  // What an account may have more of is posts.
+  const media: Media = p === plain ? { ...p.media, ...theirs } : p.media
+  return {
+    limit: p === plain ? own : p.limit,
+    commentLimit: p.commentLimit ?? own,
+    media: (as && p[as]) || media,
+  }
 }
 
 /** Features of a channel that need optional permissions, and whether the user wants them (default yes). */
@@ -585,6 +598,26 @@ export const answersWords = (inst: Instance, r: Row) => {
   return can && featureOn(inst, r, 'inbox')
 }
 
+/** What a post there may be. */
+function takes(inst: Instance, r: Row, post: { asArticle?: boolean } = {}) {
+  const p = platformFor(r.platform, post)
+  return {
+    /** The platform whose posts it looks like, for the preview. */
+    look: p.look ?? p.id,
+    ...limitsOf(inst, r, undefined, post),
+    /** How long a post of words only may be, where that is longer. */
+    longText: p.longText ?? null,
+    photoText: p.photoText ?? null,
+    threads: p.threads,
+    /** Who can reply can be limited to these, or null: it cannot. */
+    replyFrom: p.replyFrom ?? null,
+    linkCost: p.linkCost ?? null,
+    /** What a poll may hold there, or null: it has none. */
+    poll: p.poll ? { ...p.poll, votes: !!p.votes } : null,
+    ...(Object.fromEntries(HAS.map((k) => [k, !!p[k]])) as Record<(typeof HAS)[number], boolean>),
+  }
+}
+
 /** What every screen needs about a channel. */
 function summary(
   inst: Instance,
@@ -597,8 +630,6 @@ function summary(
   return {
     id: r.id,
     platform: p.id,
-    /** The platform whose posts it looks like, for the preview. */
-    look: p.look ?? p.id,
     name,
     // Several reminders are told apart by the first letter of the place.
     short: (p.named && r.accountName?.match(/^./u)?.[0].toUpperCase()) || p.short,
@@ -611,29 +642,21 @@ function summary(
     place: placeOn(inst, r.id)?.name ?? null,
     /** When its sign-in runs out, if it cannot be renewed (LinkedIn): reconnect it before then. */
     signInEnds: p.signInEnds?.(ctxOf(inst, r)) ?? null,
-    ...limitsOf(inst, r),
-    /** How long a post of words only may be, where that is longer. */
-    longText: p.longText ?? null,
-    photoText: p.photoText ?? null,
+    ...takes(inst, r),
+    /** The same of an article, where a post can go out as one (X). */
+    asArticle: p.asArticle ? takes(inst, r, { asArticle: true }) : null,
     /** How to write longer posts here, until it can. */
     longer: inst.settings.get(`limit:${r.id}`, 0) ? null : (p.longer ?? null),
     /** The person posts there, once reminded. */
     byHand: !!p.byHand,
-    threads: p.threads,
     firstComment: p.firstComment,
     lateComment: lateComment(p),
     likedComment: countsLikes(inst, r),
     likesCost: p.likesCost ?? null,
     wordAnswer: answersWords(inst, r),
-    /** Who can reply can be limited to these, or null: it cannot. */
-    replyFrom: p.replyFrom ?? null,
-    linkCost: p.linkCost ?? null,
     /** A post can be deleted there by itself some time after it is out. */
     removeAfter: !!p.remove,
-    /** What a poll may hold there, or null: it has none. */
-    poll: p.poll ? { ...p.poll, votes: !!p.votes } : null,
     companies: p.companies ?? null,
-    ...(Object.fromEntries(HAS.map((k) => [k, !!p[k]])) as Record<(typeof HAS)[number], boolean>),
     /** Its posts are on the links page, while that is on. */
     bioLink: !!p.bioLink && linksPage(inst).on,
     /** The words of a post can be changed once it is out. */

@@ -252,7 +252,7 @@ export function Preview({
           ) : c.look === 'peertube' ? (
             <Tube name="PeerTube" p={p} parts={all} words={peertubeWords} warning={warning} />
           ) : pageOn(c.look) === 'article' ? (
-            <Article p={p} text={all[0]} html={article} />
+            <Article p={p} parts={all} html={article} />
           ) : (
             c.threads === false && (
               <Telegram p={p} parts={all} warning={warning} above={textAbove} />
@@ -1383,8 +1383,16 @@ function Tube({
   )
 }
 
-/** A website, dev.to or an email: the title, the first photo, the words, then the other files. */
-function Article({ p, text, html }: { p: Look; text: string; html?: string }) {
+/** A website, dev.to, X or an email: the title, the first photo, the words, then the other files. */
+function Article({
+  p,
+  parts: [text, ...comments],
+  html,
+}: {
+  p: Look
+  parts: string[]
+  html?: string
+}) {
   const [first] = p.files
   const { title, body, tags } = articleWords(
     text || first?.alt || first?.name?.replace(/\.\w+$/, '') || '',
@@ -1416,8 +1424,20 @@ function Article({ p, text, html }: { p: Look; text: string; html?: string }) {
       )}
       {rest.length > 0 && <Gallery p={{ ...p, files: rest }} />}
       {tags.length > 0 && p.id !== 'buttondown' && (
-        <div className="muted small">Tags: {tags.join(', ')}</div>
+        <div className="muted small">
+          {p.id === 'x-article' ? tags.map((t) => `#${t}`).join(' ') : `Tags: ${tags.join(', ')}`}
+        </div>
       )}
+      {comments.map((t, i) => (
+        <div key={i} className="pvy-row">
+          <Av p={p} size={32} />
+          <div className="grow">
+            <div className="muted small">{p.handle}</div>
+            {/* On X, a post like any other. */}
+            <Clamp id="x" text={t} lines={3} more="Show more" />
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

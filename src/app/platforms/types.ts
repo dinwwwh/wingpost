@@ -861,6 +861,12 @@ export interface Platform {
   /** @everyone and @here in a post can notify the people of a server. */
   ping?: boolean
 
+  /**
+   * A post can go out as an article: this platform with the rules those have. The first comment
+   * under one is still as on the platform itself.
+   */
+  asArticle?: Platform
+
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>
   /**

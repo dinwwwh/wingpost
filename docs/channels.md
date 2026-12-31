@@ -71,6 +71,7 @@ For a place Wingpost cannot post to, add a Reminder channel: at the time of a po
 ## Options of one platform or a few
 
 - Instagram: collaborators, tagged people, trial reels, reels kept off your grid, songs, the text of a story shown on it, and comments turned off.
+- X: a long text as an article, with a title, headings, lists, quotes, tables and photos, also on an account that has 280 characters for a post. X opened articles to everyone in December 2026, but may ask for Premium when an app sends one: the post then says so, and its draft waits on x.com.
 - X, Threads and Bluesky: who can reply. What you chose on Bluesky for all your posts, quotes too, counts here as well.
 - Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
 - Facebook and Instagram: where your shop is, on every post, from the address of your Facebook Page (Settings › Channels; an Instagram account connected through Facebook).
