@@ -84,7 +84,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 
 **PeerTube** gets your videos on any server (version 7 or newer), with their cover and subtitles. Its comments come to the inbox, its views and likes to Analytics, and you can change and delete videos from here. You sign in with your password, which is used once and not kept.
 
-**WordPress**: a post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and headings, lists, quotes and links look as they should. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
+**WordPress**: a post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and what you write in Markdown looks as it should: headings, lists, quotes, links, tables and pictures by their address. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
 
 **Ghost** gets articles the same way, with the Admin API key of a custom integration. They are published without an email to your subscribers. Your answers to comments show under the name of the website's owner, who becomes a member of it for that. Comments need Ghost 6.
 

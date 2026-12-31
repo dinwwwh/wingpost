@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 
-import { escape, html, type Piece, pieces } from './article'
+import { article, escape } from './article'
 import { articleWords, siteOf } from './count'
 import { plain } from './mastodon'
 import {
@@ -80,34 +80,41 @@ const gone = (e: unknown) => {
 const card = (name: string, inner: string, more = '') =>
   `<figure class="kg-card kg-${name}-card"${more}>${inner}</figure>`
 
-/** A part as HTML that Ghost turns into what its editor has. */
-async function partOf(ctx: PlatformCtx, p: Piece): Promise<string> {
-  if (p.is === 'paragraph') return `<p>${html(p.text)}</p>`
-  if (p.is === 'quote')
-    return `<blockquote>${p.text
-      .split(/\n\s*\n/)
-      .map((x) => `<p>${html(x)}</p>`)
-      .join('')}</blockquote>`
-  if (p.is === 'code') return `<pre><code>${escape(p.code)}</code></pre>`
-  if (p.is === 'heading') return `<h${p.level}>${html(p.text)}</h${p.level}>`
-  if (p.is === 'list') {
-    const tag = p.ordered ? 'ol' : 'ul'
-    return `<${tag}>${p.items.map((x) => `<li>${html(x)}</li>`).join('')}</${tag}>`
-  }
-  if (p.is === 'button')
-    return `<div class="kg-card kg-button-card kg-align-left"><a href="${escape(p.to)}" class="kg-btn kg-btn-accent">${html(p.text)}</a></div>`
+/** The words as HTML that Ghost turns into what its editor has. */
+async function content(ctx: PlatformCtx, text: string) {
+  const embeds: string[] = []
+  const all = article(text, {
+    paragraph: (words) => `<p>${words}</p>`,
+    heading: (words, level) => `<h${level}>${words}</h${level}>`,
+    quote: (words) => `<blockquote>${words}</blockquote>`,
+    code: (words, language) =>
+      `<pre><code${language ? ` class="language-${escape(language)}"` : ''}>${words}</code></pre>`,
+    list: (items, ordered, start) =>
+      ordered ? `<ol${start === 1 ? '' : ` start="${start}"`}>${items}</ol>` : `<ul>${items}</ul>`,
+    item: (words) => `<li>${words}</li>`,
+    table: (rows) => `<table>${rows}</table>`,
+    rule: '<hr>',
+    image: (img) => card('image', img),
+    button: (words, to) =>
+      `<div class="kg-card kg-button-card kg-align-left"><a href="${to}" class="kg-btn kg-btn-accent">${words}</a></div>`,
+    embed: (url) => `<!--embed ${embeds.push(url) - 1}-->`,
+  })
   // Its editor asks for the player of a link too. Without one it stays a link.
-  const said = await api(ctx, 'Ghost embed', 'oembed', {
-    query: { url: p.url, type: 'embed' },
-  }).catch((e) => ctx.log('Ghost embed', e.message))
-  return said?.html ? card('embed', said.html) : `<p>${html(p.url)}</p>`
+  const players = await Promise.all(
+    embeds.map(async (url) => {
+      const said = await api(ctx, 'Ghost embed', 'oembed', { query: { url, type: 'embed' } }).catch(
+        (e) => ctx.log('Ghost embed', e.message),
+      )
+      const link = escape(url)
+      return said?.html ? card('embed', said.html) : `<p><a href="${link}">${link}</a></p>`
+    }),
+  )
+  return all.replace(/<!--embed (\d+)-->/g, (_, i) => players[i])
 }
 
-const content = async (ctx: PlatformCtx, text: string) =>
-  (await Promise.all(pieces(text).map((p) => partOf(ctx, p)))).join('\n')
-
-/** Where the files of a post begin, after its words. */
-const FILES = /<figure class="kg-card kg-(?:image|video)-card/
+/** Where the files of a post begin, after its words: those are on the site itself. */
+const FILES =
+  /<figure class="kg-card kg-(?:image|video)-card[^>]*>\s*(?:<div[^>]*>\s*)?<(?:img|video) src="[^"]*\/content\/(?:images|media)\//
 
 /** Puts a file on the site. Where it is. */
 async function upload(

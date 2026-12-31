@@ -2399,7 +2399,10 @@ export function startUpstream() {
           })
         if (what === 'images' || what === 'media') {
           gh.files.push({ to: what, file: body.file })
-          return json({ [what]: [{ url: `https://${host}/content/${gh.files.length}` }] }, 201)
+          return json(
+            { [what]: [{ url: `https://${host}/content/${what}/${gh.files.length}` }] },
+            201,
+          )
         }
         if (what === 'oembed')
           return /youtube/.test(q.get('url')!)

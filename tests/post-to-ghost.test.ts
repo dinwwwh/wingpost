@@ -90,7 +90,7 @@ describe('your own Ghost website', () => {
     expect(there).toMatchObject({
       title: 'Rye & <wheat>',
       status: 'published',
-      feature_image: 'https://ghost.example/content/1',
+      feature_image: 'https://ghost.example/content/images/1',
       feature_image_alt: 'A "crusty" loaf',
       tags: [{ name: 'bread' }, { name: 'sourdough' }],
     })
@@ -98,19 +98,66 @@ describe('your own Ghost website', () => {
       { to: 'images', file: expect.stringContaining('bánh mì.png') },
       { to: 'images', file: expect.stringContaining('oven.png') },
     ])
-    expect(there.html.split('\n')).toEqual([
+    expect(there.html.split(/\n+/)).toEqual([
       '<p>It is <strong>slow</strong>, see <a href="https://a.example/?a=1&amp;b=2">our menu</a><br>Bye &lt;b&gt;</p>',
       '<h2>You need</h2>',
-      '<ul><li>flour</li><li><em>cold</em> water</li></ul>',
-      '<ol><li>Mix</li><li>Bake</li></ol>',
-      '<blockquote><p>Good bread</p><p>is slow</p></blockquote>',
+      '<ul><li>flour</li>',
+      '<li><em>cold</em> water</li>',
+      '</ul>',
+      '<ol><li>Mix</li>',
+      '<li>Bake</li>',
+      '</ol>',
+      '<blockquote><p>Good bread</p>',
+      '<p>is slow</p>',
+      '</blockquote>',
       '<figure class="kg-card kg-embed-card"><iframe src="https://www.youtube.com/embed/loaf"></iframe></figure>',
       // Ghost has no player for it.
       '<p><a href="https://vimeo.com/123">https://vimeo.com/123</a></p>',
       '<div class="kg-card kg-button-card kg-align-left"><a href="https://a.example/order" class="kg-btn kg-btn-accent">Order now</a></div>',
       '<pre><code>if (a &lt; b)</code></pre>',
-      '<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/2" alt="The oven"></figure>',
+      '<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/images/2" alt="The oven"></figure>',
     ])
+  })
+
+  test('an article written in Markdown shows its tables, pictures, nested lists and lines', async () => {
+    const { id } = await publish(
+      [
+        'Notes',
+        '• flour\n  • rye\n• water',
+        '| Flour | Time |\n| --- | ---: |\n| Rye | 2 d |',
+        '![A loaf](https://pics.example/loaf.png)',
+        '- [x] ~~Mix~~\n- [ ] Bake',
+        '---',
+        '3. Rest\n4. Eat',
+        '```js\nlet a = `b`\n```',
+        '~~~ Sale ~~~ 2*3*4 **https://a.example/x** <i> [no](javascript:alert)',
+      ].join('\n\n'),
+      { media: [await uploadPng(c, 'z.png', 'Z')] },
+    )
+    const [there] = gh().posts
+    const words = [
+      '<ul><li>flour',
+      '<ul><li>rye</li>',
+      '</ul>',
+      '</li>',
+      '<li>water</li>',
+      '</ul>',
+      '<table><thead><tr><th>Flour</th><th style="text-align:right">Time</th></tr></thead><tbody><tr><td>Rye</td><td style="text-align:right">2 d</td></tr></tbody></table>',
+      '<figure class="kg-card kg-image-card"><img src="https://pics.example/loaf.png" alt="A loaf"/></figure>',
+      '<ul><li>☑ <s>Mix</s></li>',
+      '<li>☐ Bake</li>',
+      '</ul>',
+      '<hr>',
+      '<ol start="3"><li>Rest</li>',
+      '<li>Eat</li>',
+      '</ol>',
+      '<pre><code class="language-js">let a = `b`</code></pre>',
+      '<p>~~~ Sale ~~~ 2*3*4 <strong><a href="https://a.example/x">https://a.example/x</a></strong> &lt;i&gt; no</p>',
+    ]
+    expect(there.html.split(/\n+/)).toEqual(words)
+    // The picture in the words is not one of the files that stay.
+    await c.ok('posts.reword', { id, channels: ['ghost'], text: 'Notes\n\nNew' })
+    expect(there.html).toBe('<p>New</p>')
   })
 
   test('changing the text of an article keeps its photos, and deleting the post takes it down', async () => {
@@ -120,7 +167,7 @@ describe('your own Ghost website', () => {
     await c.ok('posts.reword', { id, channels: ['ghost'], text: 'Oat loaf\n\nWith more oats.' })
     expect(there).toMatchObject({ title: 'Oat loaf', tags: [{ name: 'oats' }] })
     expect(there.html).toBe(
-      `<p>With more oats.</p>\n<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/${gh().files.length}" alt="Two"></figure>`,
+      `<p>With more oats.</p>\n<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/images/${gh().files.length}" alt="Two"></figure>`,
     )
     await c.ok('posts.remove', { id })
     await until(async () => !gh().posts.includes(there))
@@ -133,7 +180,7 @@ describe('your own Ghost website', () => {
     const [film, cover] = gh().files.slice(-2)
     expect([film.to, cover.to]).toEqual(['media', 'images'])
     const [there] = gh().posts
-    expect(there.feature_image).toBe(`https://ghost.example/content/${gh().files.length}`)
+    expect(there.feature_image).toBe(`https://ghost.example/content/images/${gh().files.length}`)
     expect(there.html).toContain(`data-kg-thumbnail="${there.feature_image}"`)
     expect(there.html).toMatch(/<video src="[^"]+" width="\d+" height="\d+"><\/video>/)
   })
@@ -254,7 +301,7 @@ describe('your own Ghost website', () => {
       excerpt: 'Made\n\n\nslow',
       html: '<p>Made</p><p>slow</p>',
       url: 'https://ghost.example/by-hand/',
-      feature_image: 'https://ghost.example/content/1',
+      feature_image: 'https://ghost.example/content/images/1',
       published_at: new Date(Date.now() - 3600_000).toISOString(),
     })
     expect(await c.ok('posts.bringIn', { channel: 'ghost' })).toMatchObject({ added: 1 })

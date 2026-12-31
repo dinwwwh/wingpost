@@ -130,6 +130,21 @@ describe('your own website', () => {
     ])
   })
 
+  test('an article written in Markdown shows its tables, pictures, nested lists and lines', async () => {
+    await publish(
+      'Notes\n\n- flour\n  - rye\n\n| Flour | Time |\n| --- | ---: |\n| Rye | 2 d |\n\n![A loaf](https://pics.example/loaf.png)\n\n---\n\n3. Rest',
+    )
+    const said = wp().posts[0].content.raw
+    for (const part of [
+      '<li>flour\n<!-- wp:list -->\n<ul class="wp-block-list"><!-- wp:list-item -->\n<li>rye</li>',
+      '<td class="has-text-align-right" data-align="right">2 d</td>',
+      '<figure class="wp-block-image"><img src="https://pics.example/loaf.png" alt="A loaf"/></figure>',
+      '<hr class="wp-block-separator has-alpha-channel-opacity"/>',
+      '<!-- wp:list {"ordered":true,"start":3} -->\n<ol start="3" class="wp-block-list">',
+    ])
+      expect(said).toContain(part)
+  })
+
   test('a first line with a link stays whole under its title, and a photo alone is named by its words', async () => {
     await publish('Read our new menu: https://a.example/menu')
     expect(wp().posts[0].title.raw).toBe('Read our new menu')

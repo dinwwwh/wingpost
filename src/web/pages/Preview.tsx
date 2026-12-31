@@ -1371,7 +1371,11 @@ function Tube({
 
 /** WordPress and Ghost: the title, the first photo, the words, then the other files. */
 function Article({ p, text }: { p: Look; text: string }) {
-  const { title, body, tags } = articleWords(text)
+  const { title, body: typed, tags } = articleWords(text)
+  // Roughly: the website makes pictures and lines of these.
+  const body = typed
+    .replace(/!\[([^\]\n]*)\]\(https?:\S+?\)/g, (_, alt) => `[Picture${alt && `: ${alt}`}]`)
+    .replace(/^ {0,3}([-*_])(?: *\1){2,} *$/gm, '⸻')
   const top = p.files.filter((m, i) => !i && m.kind === 'image')
   const rest = p.files.slice(top.length)
   return (
