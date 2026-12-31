@@ -212,7 +212,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   // Only one that says where the article is on the person's website goes after that.
   const after = (tg: { channelId: string }) => {
     const c = channels.find(inst, tg.channelId)
-    return !!c && !!platform(c.platform).original && !isOwnSite(inst, c.id)
+    return !post.original && !!c && !!platform(c.platform).original && !isOwnSite(inst, c.id)
   }
   const send = (late: boolean) =>
     Promise.all(

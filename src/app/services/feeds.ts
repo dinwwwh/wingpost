@@ -366,7 +366,7 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const copies = whole ? ids.filter((id) => pageOn(lookOf(inst, id)) === 'article') : []
     const post = {
       channels: ids,
-      ...(copies.length === ids.length
+      ...(copies.length && copies.length === ids.length
         ? { text: whole }
         : { text, overrides: Object.fromEntries(copies.map((id) => [id, whole])) }),
       original: copies.length ? a.link : undefined,
@@ -394,7 +394,10 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
 
 /** The whole article as a post: its title, its words and its categories. Empty: too long for one. */
 function wholeOf(a: Article) {
-  const words = fromHtml(a.html!, a.link)
+  let words = ''
+  try {
+    words = fromHtml(a.html!, a.link)
+  } catch {} // Too broken to read: its title and link go out.
   const text = [a.title, words, a.tags].filter(Boolean).join('\n\n')
   return words && text.length <= 70_000 ? text : ''
 }
@@ -549,11 +552,17 @@ function summary(it: El) {
   return words && `${words}…`
 }
 
+/** How a blog ends what it shortened. */
+const SHORTENED =
+  /\[(?:…|\.{3}|&hellip;|&#8230;)\]|(?:…|\.{3}|&hellip;|&#8230;)\s*(?:<[^<>]*>\s*)*$/
+
 /** The whole article, where its feed has it: what is only a description must be long to be that. */
 function html(it: El) {
   const all = own(child(it, 'content:encoded')) || own(child(it, 'content'))
   const said = all || own(child(it, 'description')) || own(child(it, 'summary'))
-  return /<\w/.test(said) && (all || said.length > 1500) ? said : undefined
+  return /<\w/.test(said) && (all || (said.length > 1500 && !SHORTENED.test(said)))
+    ? said
+    : undefined
 }
 
 /** The first five categories of an article as hashtags: "Sour dough" is #SourDough. */
@@ -580,11 +589,19 @@ const mended = (text: string) =>
 
 /** An RSS or Atom feed's name, and its articles with the newest first. */
 function parse(text: string, url: string) {
+  // XHTML in an Atom feed is read as the HTML it is.
+  const said = text
+    .trim()
+    .replace(
+      /(<(content|summary)\b[^<>]*\stype=["']xhtml["'][^<>]*(?<!\/)>)([^]*?)(<\/\2>)/g,
+      (_, start: string, _name, html: string, end: string) =>
+        `${start}<![CDATA[${html.replaceAll(']]>', ']]]]><![CDATA[>')}]]>${end}`,
+    )
   let doc: Record<string, Bun.XML.Value>
   try {
-    doc = Bun.XML.parse(text.trim())
+    doc = Bun.XML.parse(said)
   } catch {
-    doc = Bun.XML.parse(mended(text.trim()))
+    doc = Bun.XML.parse(mended(said))
   }
   const [root] = Object.values(doc)
   const top = child(root, 'channel') ?? root

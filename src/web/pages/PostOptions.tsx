@@ -764,6 +764,7 @@ export function PostOptions({
           <>
             <input
               className="input"
+              type="text"
               inputMode="url"
               autoCapitalize="off"
               autoCorrect="off"

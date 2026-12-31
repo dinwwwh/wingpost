@@ -4,6 +4,34 @@ import Turndown from 'turndown'
 
 const LISTS = new Set(['UL', 'OL'])
 
+/** Runs `f` on all but the blocks of code. */
+function aroundCode(text: string, f: (words: string) => string) {
+  let at = 0
+  let out = ''
+  for (const m of text.matchAll(/^ *(`{3,}).*\n[^]*?^ *\1$/gm)) {
+    out += f(text.slice(at, m.index)) + m[0]
+    at = m.index + m[0].length
+  }
+  return out + f(text.slice(at))
+}
+
+/** What no cell of a table can hold in Markdown. */
+const LARGE = /^(TABLE|UL|OL|PRE|BLOCKQUOTE|HR|H[1-6])$/
+/** How many cells are in it, or NaN with something large in one. */
+const cellsIn = (el: Element): number =>
+  Array.from(el.children).reduce(
+    (n, c) => (LARGE.test(c.nodeName) ? NaN : n + +/^T[DH]$/.test(c.nodeName) + cellsIn(c)),
+    0,
+  )
+const known = new WeakMap<Element, boolean>()
+/** In a table that only lays out a page, or that Markdown cannot show as one. */
+function loose(el: HTMLElement) {
+  const table = el.closest('table')
+  if (!table) return true
+  if (!known.has(table)) known.set(table, !(cellsIn(table) > 1))
+  return known.get(table)!
+}
+
 const reader = new Turndown({
   headingStyle: 'atx',
   codeBlockStyle: 'fenced',
@@ -19,7 +47,7 @@ const reader = new Turndown({
       const list = li.parentNode as HTMLElement
       const n = Array.from(list.children).indexOf(li)
       const mark = list.nodeName === 'OL' ? `${+(list.getAttribute('start') ?? 1) + n}. ` : '- '
-      const lines = words.trim().replace(/\n{2,}/g, '\n')
+      const lines = aroundCode(words.trim(), (x) => x.replace(/\n{2,}/g, '\n'))
       return `${mark}${lines.replaceAll('\n', `\n${' '.repeat(mark.length)}`)}\n`
     },
   })
@@ -31,7 +59,17 @@ const reader = new Turndown({
   // Code with its colours has no <code> in it.
   .addRule('code', {
     filter: (el) => el.nodeName === 'PRE' && el.firstElementChild?.nodeName !== 'CODE',
-    replacement: (_, el) => `\n\n\`\`\`\n${el.textContent.trimEnd()}\n\`\`\`\n\n`,
+    replacement(_, el) {
+      const code = el.textContent.trimEnd()
+      const fence = '`'.repeat(Math.max(2, ...(code.match(/`+/g) ?? []).map((x) => x.length)) + 1)
+      return `\n\n${fence}\n${code}\n${fence}\n\n`
+    },
+  })
+  // Its cells one after the other. Of code with a column of line numbers, only the code.
+  .addRule('loose', {
+    filter: (el) => /^(TABLE|TR|T[DH])$/i.test(el.nodeName) && loose(el),
+    replacement: (words) =>
+      /^\s*(`{3,})\n[\d\s]+\1\s*$/.test(words) ? '' : `\n\n${words.trim()}\n\n`,
   })
   // A player is the link of its video, alone on its line.
   .addRule('player', {
@@ -49,18 +87,22 @@ const reader = new Turndown({
 
 /** `page`: where the article is, for the links and pictures that name no website. */
 export function fromHtml(html: string, page: string): string {
-  const whole = html.replace(
-    /(<(?:a|img)\b[^<>]*?\s(?:href|src)=)(["'])(?!https?:|mailto:|tel:|data:)([^"'<>]+)\2/gi,
-    (m, start: string, quote: string, to: string) =>
-      URL.canParse(to, page) ? `${start}${quote}${new URL(to, page).href}${quote}` : m,
-  )
-  return (
-    reader
-      .turndown(whole)
+  const full = (name: string) => ({
+    element(el: HTMLRewriterTypes.Element) {
+      const to = el.getAttribute(name)
+      if (to && !URL.canParse(to) && URL.canParse(to, page))
+        el.setAttribute(name, new URL(to, page).href)
+    },
+  })
+  const whole = new HTMLRewriter()
+    .on('a[href]', full('href'))
+    .on('img[src]', full('src'))
+    .transform(html)
+  return aroundCode(reader.turndown(whole), (words) =>
+    words
       .replace(/ {2}\n/g, '\n')
       // A line of a table is one line.
       .replace(/^\|.*<br>.*$/gm, (row) => row.replace(/ *<br> */g, ' '))
-      .replace(/\n{3,}/g, '\n\n')
-      .trim()
-  )
+      .replace(/\n{3,}/g, '\n\n'),
+  ).trim()
 }

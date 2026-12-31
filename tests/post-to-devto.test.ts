@@ -2,7 +2,15 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
-import { type Client, serverDb, signIn, until, uploadPng, waitForPost } from './harness'
+import {
+  type Client,
+  connectDiscord,
+  serverDb,
+  signIn,
+  until,
+  uploadPng,
+  waitForPost,
+} from './harness'
 import { GHOST_KEY } from './upstream'
 
 openBrowser()
@@ -104,7 +112,8 @@ describe('dev.to', () => {
     await page.getByRole('button', { name: 'More options' }).click()
     await page.getByRole('button', { name: 'Link of the original' }).click()
     const original = page.getByRole('textbox', { name: 'Link of the original' })
-    await original.fill('old.example/once')
+    await until(async () => original.evaluate((el) => el === document.activeElement))
+    await page.keyboard.type('old.example/once')
     await page.getByRole('button', { name: 'Publish now' }).click()
     await see(page.locator('.cm'), 'Paste the whole link. It starts with https://')
     await original.fill('https://old.example/once')
@@ -114,6 +123,31 @@ describe('dev.to', () => {
     const link = 'https://old.example/once'
     expect(dev().articles[0].canonical_url).toBe(link)
     expect(up.state.gh.posts[0].canonical_url).toBe(link)
+    // It needs nothing from your website then, and does not wait for it.
+    up.fail['ghost.example/ghost/api/admin/posts'] = {
+      status: 503,
+      body: '',
+      times: 1,
+      method: 'POST',
+    }
+    const both = { channels: ['devto', 'ghost'], action: 'now', original: link }
+    await c.ok('posts.save', { ...both, text: 'Not waiting' })
+    await until(async () => dev().articles[0].title === 'Not waiting')
+    expect(up.state.gh.posts[0].title).toBe('Once more')
+    await until(async () => up.state.gh.posts[0].title === 'Not waiting')
+    // Channels that do not name it leave it as it is.
+    await connectDiscord(c)
+    const other = await c.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Kept',
+      original: link,
+      action: 'draft',
+    })
+    await page.goto(`${s.base}?post=${other.id}`)
+    await page.locator('#cm-text').fill('Kept on')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await until(async () => (await c.ok('posts.get', { id: other.id })).text === 'Kept on')
+    expect((await c.ok('posts.get', { id: other.id })).original).toBe(link)
     await page.close()
   })
 
@@ -152,6 +186,46 @@ describe('dev.to', () => {
       'Rye has **little** gluten.\n\n## You need\n\n- flour\n  - fine\n\n| Rye |\n| --- |\n| slow good |\n\n![Loaf](https://ana.example/loaf.png)\n\n{% embed https://www.youtube.com/watch?v=dQw4w9WgXcQ %}',
     )
     await page.close()
+    // An Atom feed with XHTML, and what is hard to read in it.
+    const next = (entry: string) => {
+      up.state.feeds['/blog/feed'] =
+        `<feed xmlns="http://www.w3.org/2005/Atom"><title>Ana</title>${entry}</feed>`
+      const db = serverDb(s)
+      db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'")
+      db.close()
+    }
+    const entry = (name: string, more: string) =>
+      `<entry><title>${name}</title><link href="https://ana.example/${name}"/><updated>${new Date().toISOString()}</updated>${more}</entry>`
+    next(
+      entry(
+        'Code',
+        `<content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>See <a href = '/a?b=1&amp;c=2'>this</a>.</p>
+        <table><tr><td><pre>1\n2</pre></td><td><pre><span>let a</span>\n\n\n\n\`\`\`  \n|b&lt;br&gt;|</pre></td></tr></table>
+        <table><tr><th>Plan</th><th>Has</th></tr><tr><td>Free</td><td><ul><li>one</li><li>two</li></ul></td></tr></table></div></content>`,
+      ),
+    )
+    await until(async () => dev().articles[0].title === 'Code')
+    expect(dev().articles[0].body_markdown).toBe(
+      'See [this](https://ana.example/a?b=1&c=2).\n\n````\nlet a\n\n\n\n```  \n|b<br>|\n````\n\nPlan\n\nHas\n\nFree\n\n- one\n- two',
+    )
+    // The start of an article is not the article, however long it is.
+    next(entry('Start', `<summary>&lt;p&gt;${'So it began. '.repeat(150)}[…]&lt;/p&gt;</summary>`))
+    await until(async () => dev().articles[0].title === 'Start')
+    expect(dev().articles[0].body_markdown).not.toContain('So it began')
+    // With no channel left to go to, a draft of its title and link waits.
+    const [feed] = await c.ok('feeds.list')
+    await c.ok('feeds.remove', { id: feed.id })
+    next('')
+    await connectDiscord(c)
+    const { channels, text } = { channels: ['discord'], text: '{title}: {link}' }
+    await c.ok('feeds.add', { url: 'files.example/blog', channels, text, become: 'queue' })
+    await c.ok('channels.remove', { id: 'discord' })
+    next(entry('Alone', '<summary>Hi</summary>'))
+    await until(async () =>
+      (await c.ok('posts.list', { status: ['draft'] })).some(
+        (p: any) => p.text === 'Alone: https://ana.example/Alone',
+      ),
+    )
   })
 
   test('photos are shown from your server for good, so it needs a public address', async () => {
