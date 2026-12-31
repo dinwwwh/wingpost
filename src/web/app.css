@@ -2125,6 +2125,13 @@ textarea.input {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* The start of a long article. */
+.ctx-t {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  overflow: hidden;
+}
 .ctx-post {
   display: flex;
   gap: 12px;

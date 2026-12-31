@@ -212,6 +212,25 @@ describe('your own Ghost website', () => {
     expect(gh().comments[0].status).toBe('deleted')
   })
 
+  test('a long article shows only its start above its comments, and has no likes', async () => {
+    const text = `Slow **rye**\n\n${'It takes a day or two.\n\n'.repeat(60)}The end`
+    const post = await publish(text)
+    gh().say(gh().posts[0], { name: 'Cy', email: 'cy@mail.example' }, '<p>Two days?</p>')
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Shelf')
+    await page.goto(`${s.base}inbox`)
+    await page.getByText('Two days?').first().click()
+    const about = page.locator('.ctx-t')
+    await see(about, 'Slow rye')
+    expect((await about.boundingBox())!.height).toBeLessThan(200)
+    await page.goto(`${s.base}?post=${post.id}`)
+    const did = page.getByRole('group', { name: 'How it did' })
+    await see(did, 'Ghost: 1\u00a0reply')
+    expect(await did.innerText()).not.toContain('like')
+    await page.close()
+  })
+
   test('all of many comments come, and a website that fails to give them is named', async () => {
     const zoe = { name: 'Zoe', email: 'zoe@mail.example' }
     for (let i = 0; i < 101; i++) gh().say(gh().posts[0], zoe, `<p>Zoe ${i}</p>`)

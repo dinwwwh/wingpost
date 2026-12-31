@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { withoutMarkdown } from '../../app/markdown'
 import { andList } from '../../core/words'
 import { PickOne, tooMany, useApp, useRoute } from '../ctx'
 import {
@@ -279,7 +280,8 @@ export function Inbox() {
         {about && (
           <div className="ib-about" role="status">
             <span className="grow one-line">
-              Replies to {threads[0]?.postText ? `“${threads[0].postText}”` : 'one post'}
+              Replies to{' '}
+              {threads[0]?.postText ? `“${withoutMarkdown(threads[0].postText)}”` : 'one post'}
             </span>
             <button type="button" className="btn sm" onClick={() => setAbout(undefined)}>
               Show all
@@ -449,7 +451,7 @@ export function Inbox() {
                           </>
                         )}
                       </div>
-                      <div className="ctx-t">{th.postText}</div>
+                      <div className="ctx-t">{withoutMarkdown(th.postText ?? '')}</div>
                     </div>
                   </div>
                 )}

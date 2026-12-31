@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { pageOn } from '../../app/quotes'
 import { Chips, useApp } from '../ctx'
 import { fmtN, orpc, plural, type Post } from '../lib'
 
@@ -43,14 +44,16 @@ export function HowItDid({ post }: { post: Post }) {
         {state.channels.map((c) => {
           const r = data?.find((x) => x.channelId === c.id)
           if (!r) return null
+          // An article has comments, and nobody can like it.
+          const article = pageOn(c.look) === 'article'
           // A number stays on one line with its word.
           const said = [
             // Not every platform counts them.
             r.impressions && count(r.impressions, 'impression'),
             // Nor a story's likes, nor views under 5.
-            story ? !r.impressions && 'fewer than 5 views' : count(r.likes, 'like'),
+            story ? !r.impressions && 'fewer than 5 views' : !article && count(r.likes, 'like'),
             r.reposts && count(r.reposts, 'repost'),
-            r.replies && (r.replies === 1 ? '1 reply' : `${fmtN(r.replies)} replies`),
+            (article || r.replies) && (r.replies === 1 ? '1 reply' : `${fmtN(r.replies)} replies`),
             r.saves && count(r.saves, 'save'),
             r.clicks && count(r.clicks, 'click'),
             // A video.
