@@ -1,5 +1,6 @@
 import { BRAND } from '../../brand'
 import { type Button, buttonsOf, marked, styled, withoutMarkdown } from '../markdown'
+import { PLAIN } from './count'
 import {
   type Account,
   ApiError,
@@ -306,7 +307,8 @@ async function stills(m: MediaFile): Promise<[string, Blob][]> {
     : []
 }
 
-type Words = { text: string; entities?: { type: string }[] }
+type Entity = { type: string; offset: number; length: number; url?: string }
+type Words = { text: string; entities?: Entity[] }
 /** Its buttons, a row each. Left out, an edit takes them off. */
 const under = (buttons: Button[]) =>
   buttons.length > 0
@@ -328,6 +330,58 @@ function wordsOf(text: string, warning?: string): Words {
   return { text: all, entities: entities.length ? entities : undefined }
 }
 
+const TAGS: Record<string, string> = {
+  bold: 'b',
+  italic: 'i',
+  code: 'code',
+  spoiler: 'tg-spoiler',
+  text_link: 'a',
+}
+const safe = (s: string) => Bun.escapeHTML(s)
+/**
+ * What says it: more than a plain message holds goes as a rich one, which shows the same (in apps
+ * from June 2026 on). It has no link card.
+ */
+function message(words: Words, noCard?: boolean) {
+  if (words.text.length <= PLAIN) return { ...words, ...cardOf(words, noCard) }
+  const { text, entities = [] } = words
+  const line = (from: number, to: number, breaks = '<br>') => {
+    const inside = entities.filter(
+      (e) => TAGS[e.type] && e.offset < to && e.offset + e.length > from,
+    )
+    const cuts = [from, to, ...inside.flatMap((e) => [e.offset, e.offset + e.length])]
+      .filter((n) => n >= from && n <= to)
+      .toSorted((a, b) => a - b)
+    let out = ''
+    for (const [i, end] of cuts.slice(1).entries()) {
+      const start = cuts[i]
+      let said = safe(text.slice(start, end)).replaceAll('\n', breaks)
+      if (!said) continue
+      for (const e of inside)
+        if (e.offset <= start && e.offset + e.length >= end)
+          said = `<${TAGS[e.type]}${e.url ? ` href="${safe(e.url)}"` : ''}>${said}</${TAGS[e.type]}>`
+      out += said
+    }
+    return out
+  }
+  let html = ''
+  let at = 0
+  const paragraphs = (to: number) => {
+    for (const m of text.slice(at, to).matchAll(/\S(?:.|\n(?!\s*\n))*/g))
+      html += `<p>${line(at + m.index, at + m.index + m[0].trimEnd().length)}</p>`
+  }
+  for (const e of entities.filter((x) => x.type === 'pre' || x.type === 'blockquote')) {
+    paragraphs(e.offset)
+    at = e.offset + e.length
+    html +=
+      e.type === 'pre'
+        ? `<pre>${line(e.offset, at, '\n')}</pre>`
+        : `<blockquote>${line(e.offset, at)}</blockquote>`
+  }
+  paragraphs(text.length)
+  return { rich_message: { html } }
+}
+
 /** A message of words only. */
 const sendText = (
   ctx: PlatformCtx,
@@ -338,11 +392,10 @@ const sendText = (
 ) =>
   bot(
     ctx,
-    'sendMessage',
+    words.text.length > PLAIN ? 'sendRichMessage' : 'sendMessage',
     {
       ...into(ctx),
-      ...words,
-      ...cardOf(words, noCard),
+      ...message(words, noCard),
       disable_notification: silent,
       reply_markup: under(buttons),
     },
@@ -542,7 +595,8 @@ export const telegram: Platform = {
   id: 'telegram',
   name: 'Telegram',
   short: 'T',
-  limit: 4096,
+  limit: 32_768,
+  commentLimit: PLAIN,
   about: 'Post to a Telegram channel or group through your own bot.',
   hint: 'No review needed. Make a bot with @BotFather, add it to your channel as an admin that can post, or to your group, and paste its token. The channel or group is then found.',
   fields: [
@@ -752,7 +806,7 @@ export const telegram: Platform = {
     await bot(
       ctx,
       'editMessageText',
-      { ...to, ...words, ...cardOf(words, noCard), reply_markup },
+      { ...to, ...message(words, noCard), reply_markup },
       'Telegram edit',
     )
       .catch((e) => {

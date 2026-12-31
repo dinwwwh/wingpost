@@ -1948,10 +1948,10 @@ describe('publishing a post', () => {
     expect(sent()).toEqual([
       { method: 'sendMessage', body: { chat_id: '@mychannel', text: 'Just text' } },
     ])
-    // Telegram's limit is 4096; the thread is joined into one message.
+    // Telegram's limit is 32,768; the thread is joined into one message.
     const check = (text: string) =>
       c.ok('posts.check', { channels: ['telegram'], text, action: 'now' })
-    expect((await check('a'.repeat(4097))).problems).toEqual([
+    expect((await check('a'.repeat(32_769))).problems).toEqual([
       'The Telegram version is 1 character too long.',
     ])
     // A photo at most 20 times as tall as wide; a very long one goes as a smaller copy.
@@ -3702,8 +3702,9 @@ describe('channels and limits', () => {
       'Thread post 2 is 1 character too long for LinkedIn.',
       'The first comment is 1 character too long for LinkedIn.',
     ])
-    // Telegram has no threads: 4,000 + two line breaks + 100 is 6 over its 4,096 limit.
-    expect(await check(['telegram'], ['b'.repeat(100)])).toEqual([
+    // Telegram has no threads: 4,000, 28,766 and two line breaks before each part are 6 over 32,768.
+    const parts = [9000, 9000, 9000, 1766].map((n) => 'b'.repeat(n))
+    expect(await check(['telegram'], parts)).toEqual([
       'The Telegram version is 6 characters too long.',
     ])
   })

@@ -20,6 +20,7 @@ import {
   longWords,
   mastodonPost,
   pinWords,
+  PLAIN,
   shownLink,
   tiktokWords,
   TURNS,
@@ -166,11 +167,13 @@ export function Preview({
     (c.look === 'bluesky' && BSKY_POST.test(first ?? '')) ||
     (c.look === 'mastodon' && mastodonPost(first, c.account?.handle?.split('@').at(-1) ?? '')) ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
+  // A rich message has none.
+  const rich = c.look === 'telegram' && (parts[0] ?? '').length > PLAIN
   // Nor what a content warning covers.
   const covers = !!warning && (c.threads !== 'replies' || c.look === 'threads')
   const photoFirst = c.look === 'instagram' || c.look === 'pixelfed'
   const link =
-    story || poll || covers || background || (files.length && !own) || c.media.needed
+    story || poll || covers || background || rich || (files.length && !own) || c.media.needed
       ? undefined
       : first
   // A post of yours it links to shows as a quote. Beside files, only Threads, Bluesky and Mastodon have that.

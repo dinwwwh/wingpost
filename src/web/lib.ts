@@ -622,6 +622,7 @@ export {
   MAX_THREAD,
   MAX_UPLOAD,
   PIECE,
+  PLAIN,
   askFor,
   textFor,
   toThread,

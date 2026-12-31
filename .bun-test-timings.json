@@ -84,6 +84,7 @@
     "tests/list-a-post-under-a-topic.test.ts": 4610,
     "tests/hear-before-a-post-fails.test.ts": 4506,
     "tests/like-a-comment.test.ts": 4245,
+    "tests/post-a-long-text-on-telegram.test.ts": 3000,
     "tests/post-a-long-text-on-threads.test.ts": 3000,
     "tests/put-the-text-above-the-photos.test.ts": 4000,
     "tests/undo-a-removal.test.ts": 4236,

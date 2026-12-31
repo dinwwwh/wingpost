@@ -199,8 +199,8 @@ describe('words with formatting', () => {
     const c = await ready()
     const check = async (text: string) =>
       (await c.ok('posts.check', { channels: ['telegram'], text, action: 'now' })).problems
-    expect(await check(`**${'a'.repeat(4096)}**`)).toEqual([])
-    expect(await check(`**${'a'.repeat(4097)}**`)).toEqual([
+    expect(await check(`**${'a'.repeat(32_768)}**`)).toEqual([])
+    expect(await check(`**${'a'.repeat(32_769)}**`)).toEqual([
       'The Telegram version is 1 character too long.',
     ])
   })
