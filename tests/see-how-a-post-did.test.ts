@@ -26,6 +26,7 @@ const ready = async () => {
   c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
   await connectTelegram(c)
+  await connectInstagram(c)
   await c.ok('settings.finishSetup')
   return c
 }
@@ -78,7 +79,6 @@ describe('how a post did', () => {
 
   test('people who saved a post to look at again are counted, where the platform tells', async () => {
     const c = await ready()
-    await connectInstagram(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     const media = [{ id: (await uploadPng(c, 'plan.png')).id }]
     up.state.saves = 4
@@ -199,7 +199,6 @@ describe('how a post did', () => {
 
   test('an Instagram story shows its views, answers and shares, and keeps them once it is gone', async () => {
     const c = await ready()
-    await connectInstagram(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     const media = [
       { id: (await uploadPng(c, 'one.png')).id },
