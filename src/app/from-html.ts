@@ -97,6 +97,7 @@ export function fromHtml(html: string, page: string): string {
   const whole = new HTMLRewriter()
     .on('a[href]', full('href'))
     .on('img[src]', full('src'))
+    .on('pre br', { element: (el) => void el.replace('\n') })
     .transform(html)
   return aroundCode(reader.turndown(whole), (words) =>
     words

@@ -200,13 +200,13 @@ describe('dev.to', () => {
       entry(
         'Code',
         `<content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>See <a href = '/a?b=1&amp;c=2'>this</a>.</p>
-        <table><tr><td><pre>1\n2</pre></td><td><pre><span>let a</span>\n\n\n\n\`\`\`  \n|b&lt;br&gt;|</pre></td></tr></table>
+        <table><tr><td><pre>1\n2</pre></td><td><pre><span>let a</span><br/>let b\n\n\n\n\`\`\`  \n|b&lt;br&gt;|</pre></td></tr></table>
         <table><tr><th>Plan</th><th>Has</th></tr><tr><td>Free</td><td><ul><li>one</li><li>two</li></ul></td></tr></table></div></content>`,
       ),
     )
     await until(async () => dev().articles[0].title === 'Code')
     expect(dev().articles[0].body_markdown).toBe(
-      'See [this](https://ana.example/a?b=1&c=2).\n\n````\nlet a\n\n\n\n```  \n|b<br>|\n````\n\nPlan\n\nHas\n\nFree\n\n- one\n- two',
+      'See [this](https://ana.example/a?b=1&c=2).\n\n````\nlet a\nlet b\n\n\n\n```  \n|b<br>|\n````\n\nPlan\n\nHas\n\nFree\n\n- one\n- two',
     )
     // The start of an article is not the article, however long it is.
     next(entry('Start', `<summary>&lt;p&gt;${'So it began. '.repeat(150)}[…]&lt;/p&gt;</summary>`))
