@@ -419,6 +419,8 @@ export function startUpstream() {
       events: [] as any[],
       pinned: [] as string[],
       signedIn: 0,
+      /** It no longer knows what it was sent before. */
+      forgets: false,
       /** Someone writes in the room, or reacts to a message there. */
       say(who: string, content: any, at = Date.now(), type = 'm.room.message') {
         const e = {
@@ -3425,7 +3427,7 @@ export function startUpstream() {
           case 'send': {
             // The same one again is the one that is there.
             const had = mx.events.find((e) => e.once === once)
-            if (had) return json({ event_id: had.event_id })
+            if (had && !mx.forgets) return json({ event_id: had.event_id })
             const again =
               id === 'm.reaction' &&
               mx.events.some(

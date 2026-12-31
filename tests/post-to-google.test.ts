@@ -227,7 +227,9 @@ test('reviews are in the inbox, each with one answer', async () => {
   await shot(page, 'google-review')
   // A second answer would take the place of the first.
   const { key } = (await list()).find((x: any) => x.author === 'Ana Guest')
-  expect(await c.err('inbox.reply', { key, text: 'And again' })).toContain('one answer to a review')
+  await until(async () =>
+    (await c.err('inbox.reply', { key, text: 'And again' })).includes('one answer to a review'),
+  )
   const { messages } = await c.ok('inbox.thread', { key })
   await c.ok('inbox.removeReply', { id: messages.at(-1).id })
   expect(up.state.zReviews[2].reply).toBeNull()

@@ -162,6 +162,17 @@ describe('a Matrix room', () => {
     expect(sent.map((e) => e.content.msgtype)).toEqual(['m.image', 'm.image', 'm.text'])
     expect(p.targets[0].remoteId).toBe(sent[0].event_id)
     await c.ok('posts.remove', { id: p.id })
+    // Also when the server is asked so late that it forgot.
+    mx().forgets = true
+    mx().say('ana', { body: 'Twice' })
+    up.fail['/send/m.room.message/'] = { status: 502, body: 'away', times: 1, done: true }
+    const late = await publish('Twice')
+    expect(up.fail['/send/m.room.message/'].times).toBe(0)
+    const twice = mx().events.filter((e) => e.content.body === 'Twice')
+    expect(twice).toHaveLength(2)
+    expect(late.targets[0].remoteId).toBe(twice[1].event_id)
+    mx().forgets = false
+    await c.ok('posts.remove', { id: late.id })
   })
 
   test('what people answer comes to the inbox, where you like it and answer', async () => {
@@ -222,9 +233,61 @@ describe('a Matrix room', () => {
     await c.ok('inbox.reply', { key: other, text: 'Until six' })
     await until(async () => last().content.body === 'Until six')
     expect(last().content['m.relates_to']).toEqual({ 'm.in_reply_to': { event_id: asked } })
+    // With a photo of your own.
+    const cake = await uploadPng(c, 'cake.png')
+    await c.ok('inbox.reply', { key: other, text: '', photo: { id: cake.id } })
+    await until(async () => last().content.msgtype === 'm.image')
+    expect(last().content).toMatchObject({
+      'body': 'A tiny test image',
+      'm.mentions': { user_ids: ['@cleo:mx.example'] },
+      'm.relates_to': { 'm.in_reply_to': { event_id: asked } },
+    })
+    expect(last().content.filename).toBeUndefined()
     // Read again, nothing comes twice.
     await c.ok('inbox.sync')
     expect(await of(key)).toHaveLength(all[0].length + (all[0].length === 1 ? 2 : 1))
+    await c.ok('posts.remove', { id: p.id })
+  })
+
+  test('answers to any photo of a post come with their own photos, and the talk of others stays out', async () => {
+    mx().events = []
+    const two = [await uploadPng(c, 'one.png'), await uploadPng(c, 'two.png')]
+    const p = await publish('Two loaves', { media: two.map((x) => ({ id: x.id })) })
+    const answer = (to: string) => ({ 'm.relates_to': { 'm.in_reply_to': { event_id: to } } })
+    const [, second] = mx().events
+    mx().say('bob', {
+      msgtype: 'm.image',
+      body: 'Mine',
+      filename: 'my.png',
+      ...answer(second.event_id),
+    })
+    const mine = mx().say('ana', { body: 'Lovely', ...answer(mx().events.at(-1).event_id) })
+    mx().say('bob', { msgtype: 'm.image', body: 'raw.png', ...answer(mine) })
+    // Bob and Cleo, about something else.
+    const chat = mx().say('bob', { body: 'Coffee?' })
+    mx().say('cleo', { body: 'At ten', ...answer(chat) })
+    // Someone changed what they wrote.
+    mx().say('cleo', {
+      'body': '* Hm',
+      'm.new_content': { msgtype: 'm.text', body: 'Hm' },
+      'm.mentions': { user_ids: ['@ana:mx.example'] },
+      'm.relates_to': { rel_type: 'm.replace', event_id: chat },
+    })
+    await c.ok('inbox.sync')
+    const { threads } = await c.ok('inbox.threads', {})
+    const all = await Promise.all(
+      threads.map(async (t: any) => (await c.ok('inbox.thread', { key: t.key })).messages),
+    )
+    const i = threads.findIndex((t: any) => t.postText === 'Two loaves')
+    expect(all[i].map((m: any) => [m.mine, m.text, m.files.map((f: any) => f.alt)])).toEqual([
+      [false, 'Mine', ['']],
+      [true, 'Lovely', []],
+      [false, '', ['raw.png']],
+    ])
+    const others = all
+      .flat()
+      .filter((m: any) => ['Coffee?', 'At ten', 'Hm', '* Hm'].includes(m.text))
+    expect(others).toEqual([])
     await c.ok('posts.remove', { id: p.id })
   })
 
@@ -242,14 +305,15 @@ describe('a Matrix room', () => {
     react('bob', '❤️')
     react('bob', '🎉')
     react('cleo', '👍')
+    react('ana', '👍')
     mx().say('cleo', { body: 'Wow', ...inThread(id) })
     for (let i = 0; i < 7; i++) mx().say('cleo', { body: `Talk ${i}` })
-    const each = async () =>
-      (await c.ok('analytics.report', { days: 7, all: true })).each.find(
-        (x: any) => x.postId === p.id,
-      )
+    const report = () => c.ok('analytics.report', { days: 7, all: true })
+    const each = async () => (await report()).each.find((x: any) => x.postId === p.id)
     await until(async () => (await each())?.likes === 2)
     expect(await each()).toMatchObject({ likes: 2, replies: 1 })
+    // The people in the room, without yourself.
+    await until(async () => (await report()).followers[0]?.count === 3)
     mx().say('ana', { body: 'Written by hand' }, Date.now() - 60_000)
     expect(await c.ok('posts.bringIn', { channel: 'matrix' })).toMatchObject({ added: 1 })
     const texts = (await c.ok<any[]>('posts.list', { status: ['published'] })).map((x) => x.text)
