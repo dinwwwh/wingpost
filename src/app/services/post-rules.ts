@@ -84,8 +84,8 @@ const usernames = (max: number, what: string) =>
     .max(max, `Instagram takes at most ${max} ${what}.`)
     .transform((names) => [...new Set(names)])
 
-/** A list there (a playlist, a board, a category) by its name. */
-export const LISTS = ['playlist', 'board', 'category'] as const
+/** A list there (a playlist, a board, a category, a newsletter) by its name. */
+export const LISTS = ['playlist', 'board', 'category', 'newsletter'] as const
 const listName = words
   .max(180)
   .transform((s) => s.trim() || null)
@@ -198,6 +198,8 @@ export const saveInput = z.object({
   board: listName,
   /** The name of the category it is filed under, on WordPress. Null: the usual one. Left out: as it was. */
   category: listName,
+  /** The name of the newsletter it is also emailed as, on Ghost. Null: none. Left out: as it was. */
+  newsletter: listName,
   /** What its button says, on Google. Null: "Learn more", for a link. Left out: as it was. */
   button: z.enum(BUTTONS).nullable().optional(),
   /** The event or offer it is about, on Google. Null: none. Left out: as it was. */
@@ -306,6 +308,7 @@ export const OPTIONS = [
   'playlist',
   'board',
   'category',
+  'newsletter',
   'button',
   'event',
   'music',

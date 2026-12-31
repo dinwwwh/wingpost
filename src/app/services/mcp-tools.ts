@@ -133,6 +133,9 @@ const postInput = z.strictObject({
   wordpress_category: f.category.describe(
     'The name of the category on WordPress it is filed under. A wrong name is answered with those there are. null: the usual one of the website',
   ),
+  ghost_newsletter: f.newsletter.describe(
+    'The name of a newsletter of the Ghost website: the article is also emailed to everyone who gets it, which cannot be taken back. Only when the person asks for it. A wrong name is answered with those there are. null: no email',
+  ),
   google_button: f.button.describe(
     'What the button of a Google Business post says. It leads to the first link in the text; "call" dials the business and needs none. null: "Learn more", when there is a link',
   ),
@@ -256,6 +259,7 @@ const OPTIONS = {
   playlist: 'playlist',
   pinterest_board: 'board',
   wordpress_category: 'category',
+  ghost_newsletter: 'newsletter',
   google_button: 'button',
   google_event: 'event',
   instagram_music: 'music',
@@ -537,7 +541,7 @@ const changedSince = () =>
     'CONFLICT',
   )
 
-/** A playlist, board or category of that name must be there: an assistant cannot see them, so it hears which there are. */
+/** A playlist, board, category or newsletter of that name must be there: an assistant cannot see them, so it hears which there are. */
 async function checkLists(inst: Instance, input: rules.SaveInput) {
   const was = input.id ? postList.get(inst, input.id) : undefined
   for (const kind of rules.LISTS) {

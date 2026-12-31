@@ -54,6 +54,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'playlist',
       'board',
       'category',
+      'newsletter',
       'button',
       'event',
       'topic',
@@ -116,6 +117,7 @@ export function optionsOf(
   const lists = channels.filter((c) => c.playlist)
   const boards = channels.filter((c) => c.board)
   const filed = channels.filter((c) => c.category)
+  const mailed = channels.filter((c) => c.newsletter)
   const buttons = channels.filter((c) => c.button)
   const events = channels.filter((c) => c.event)
   const plays = channels.filter((c) => c.music && reel(c))
@@ -195,6 +197,13 @@ export function optionsOf(
     },
     { id: 'board', name: 'Board on Pinterest', can: boards.length > 0, fresh: '', see: boards },
     { id: 'category', name: 'Category on WordPress', can: filed.length > 0, fresh: '', see: filed },
+    {
+      id: 'newsletter',
+      name: 'Newsletter on Ghost',
+      can: mailed.length > 0,
+      fresh: '',
+      see: mailed,
+    },
     {
       id: 'button',
       name: 'Button on Google',
@@ -630,6 +639,7 @@ export function PostOptions({
       case 'playlist':
       case 'board':
       case 'category':
+      case 'newsletter':
         return (
           <ListPicker
             of={id}

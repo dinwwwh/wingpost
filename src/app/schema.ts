@@ -123,6 +123,8 @@ export const posts = sqliteTable(
     board: text(),
     /** The name of the category it is filed under, where the platform has them (WordPress). Null: the usual one. */
     category: text(),
+    /** The name of the newsletter that it is also emailed as (Ghost). Null: it is not. */
+    newsletter: text(),
     /** What its button says, where the platform has one (Google). Null: "Learn more", for a link. */
     button: text({ enum: BUTTONS }),
     /** The event or offer it is about, where the platform has them (Google). */

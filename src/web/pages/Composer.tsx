@@ -651,6 +651,7 @@ function Editor({
     playlist: can('playlist') ? o.playlist || null : null,
     board: can('board') ? o.board || null : null,
     category: can('category') ? o.category || null : null,
+    newsletter: can('newsletter') ? o.newsletter || null : null,
     button: can('button') ? o.button : null,
     event: can('event') ? o.event : null,
     music,

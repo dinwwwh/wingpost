@@ -86,7 +86,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 
 **WordPress**: a post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and what you write in Markdown looks as it should: headings, lists, quotes, links, tables and pictures by their address. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
 
-**Ghost** gets articles the same way, with the Admin API key of a custom integration. They are published without an email to your subscribers. Your answers to comments show under the name of the website's owner, who becomes a member of it for that. Comments need Ghost 6.
+**Ghost** gets articles the same way, with the Admin API key of a custom integration. One can also be emailed to your subscribers as a newsletter. Your answers to comments show under the name of the website's owner, who becomes a member of it for that. Comments need Ghost 6.
 
 **Slack** channels get your posts through a free app of your own, made from a link with everything filled in: text of up to 10,000 characters with its formatting, photos, videos and threads. You can change, pin and delete them from here.
 
@@ -217,7 +217,7 @@ Press one to read more.
 - Facebook and Instagram: where your shop is, on every post, from the address of your Facebook Page (Settings › Channels; an Instagram account connected through Facebook).
 - Threads: a topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
 - Facebook: a short text on a coloured background.
-- Pinterest: the board. YouTube and PeerTube: a playlist. WordPress: the category. Google: what the button says.
+- Pinterest: the board. YouTube and PeerTube: a playlist. WordPress: the category. Ghost: also email the article as a newsletter. Google: what the button says.
 - YouTube, PeerTube, Mastodon, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.
 - Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.

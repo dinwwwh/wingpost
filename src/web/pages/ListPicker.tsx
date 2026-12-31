@@ -18,6 +18,13 @@ const LISTS = {
     pick: 'The usual category',
     none: 'Your website has no categories yet. Make one in WordPress.',
   },
+  newsletter: {
+    on: 'Newsletter on Ghost',
+    pick: 'No email',
+    none: 'Your website has no newsletters. Make one in Ghost.',
+    about:
+      'Everyone who gets this newsletter is emailed the article. An email cannot be taken back.',
+  },
 }
 
 /** A list on the platform that the post goes on: one of those the channels have. */
@@ -34,7 +41,7 @@ export function ListPicker({
   readOnly: boolean
   onChange: (name: string) => void
 }) {
-  const { on, pick, none } = LISTS[of]
+  const { on, pick, none, about } = { about: '', ...LISTS[of] }
   const asked = useQueries({
     queries: channels.map((c) =>
       orpc.posts.lists.queryOptions({
@@ -67,6 +74,7 @@ export function ListPicker({
       ) : (
         !waits && !names.length && !readOnly && <p className="muted small">{none}</p>
       )}
+      {value && about && <p className="muted small">{about}</p>}
     </>
   )
 }

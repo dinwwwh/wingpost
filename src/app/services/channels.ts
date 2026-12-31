@@ -541,6 +541,7 @@ const HAS = [
   'playlist',
   'board',
   'category',
+  'newsletter',
   'button',
   'event',
   'music',

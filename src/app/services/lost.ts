@@ -102,6 +102,7 @@ export const partsOf = (
     playlist: (p.playlist && post.playlist) || undefined,
     board: (p.board && post.board) || undefined,
     category: (p.category && post.category) || undefined,
+    newsletter: (p.newsletter && post.newsletter) || undefined,
     button: (p.button && post.button) || undefined,
     event: (p.event && post.event) || undefined,
     music: (p.music && post.music) || undefined,

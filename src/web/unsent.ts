@@ -55,6 +55,7 @@ export type Options = {
   playlist: string | null
   board: string | null
   category: string | null
+  newsletter: string | null
   button: Button | null
   event: PostEvent | null
   /** Without an id: no song is picked yet. */
@@ -198,6 +199,7 @@ export const tidy = (
   playlist: o.playlist || null,
   board: o.board || null,
   category: o.category || null,
+  newsletter: o.newsletter || null,
   button: o.button ?? null,
   event: o.event ?? null,
   music: o.music?.id ? o.music : null,
