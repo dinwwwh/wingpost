@@ -179,7 +179,7 @@ Press one to read more.
 - See how long people usually wait for your answer to a comment.
 - See who follows you on Instagram, Threads and TikTok (from 100 followers on): their countries, cities, ages and genders.
 - For a business on Google: how often it was seen in Search and Maps, what people searched for, and how many called, asked for directions or opened the website.
-- Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
+- Analytics can be printed or saved as a PDF, downloaded for a spreadsheet, and made into a picture of your month or year to post. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
 - At the end of each week, a notification says how your posts did, and what is planned for the next.
 - The views, shares and replies of an Instagram story are kept when Instagram drops them after a day.
@@ -189,7 +189,7 @@ Press one to read more.
 <details>
 <summary><b>AI assistants</b>: ready-made asks, your posts in the chat, your way of writing</summary>
 
-- Ready-made asks get you started, such as “Plan my week” or “Plan a launch”, or “Connect an account”, which takes you through every step on Instagram or X.
+- Ready-made asks get you started, such as “Plan my week”, “Plan a launch” or “A week of posts from one article”, or “Connect an account”, which takes you through every step on Instagram or X.
 - Say once how to write for you, and each of them keeps to it. When one rewrites your draft, your own words are a click away.
 - Claude and ChatGPT can show your posts right in the chat, as they will look on each channel.
 - A photo you attach in ChatGPT goes to your library. Claude gives you a page to add yours, with no sign-in.

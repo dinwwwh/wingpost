@@ -29,6 +29,7 @@ import { saveSheet } from '../sheet'
 import { ConfirmButton, Icon, Seg, Tile, toast, toastError, useKept, useOneAtATime } from '../ui'
 import { Thumb } from './Media'
 import { ShareReport } from './Shared'
+import { NumbersPicture } from './TextPicture'
 
 const KINDS: Record<string, string> = {
   words: 'Words only',
@@ -333,6 +334,7 @@ export function Analytics({ link }: { link?: string }) {
     placeholderData: keepPreviousData,
   })
   const [saving, one] = useOneAtATime()
+  const [drawing, setDrawing] = React.useState(false)
   const save = () =>
     one(async () => {
       const { each = [], noImpressions } = await api.analytics.report({
@@ -419,6 +421,19 @@ export function Analytics({ link }: { link?: string }) {
   }
   // Where a browser translated the page, new words show only in new elements.
   const words = (of: unknown) => (link === undefined ? undefined : String(of))
+  const followers = r.followers.reduce((n, x) => n + x.count, 0)
+  // What the days are called on a picture: "2026" for all of a year.
+  const [from, to] = [r.days[0].date, r.days.at(-1)!.date]
+  const named =
+    days === 'month'
+      ? monthName(month)
+      : days !== 'dates'
+        ? days === 365
+          ? 'The last 12 months'
+          : `The last ${days} days`
+        : from.endsWith('-01-01') && to === `${from.slice(0, 4)}-12-31`
+          ? from.slice(0, 4)
+          : `${shown(r.days[0])} to ${shown(r.days.at(-1)!)}`
   const heatMax = Math.max(...r.heat.cells.flat()) || 1
   const best = r.heat.best
   const online = link === undefined ? r.byChannel.filter((c) => c.followersOnline) : []
@@ -521,6 +536,36 @@ export function Analytics({ link }: { link?: string }) {
             <button type="button" className="btn sm" onClick={() => window.print()}>
               Print or save as PDF
             </button>
+          )}
+          {link === undefined && k.posts > 0 && (
+            <button type="button" className="btn sm" onClick={() => setDrawing(true)}>
+              <Icon n="image" /> Make a picture
+            </button>
+          )}
+          {drawing && (
+            <NumbersPicture
+              numbers={{
+                title: named,
+                who: ch ? accountName(ch) : (group?.name ?? ''),
+                rows: [
+                  ...kpis
+                    .filter((x) => !['–', '0', '0.0%'].includes(x.value))
+                    .map(({ label, value }) => ({
+                      label: label === 'Eng. rate' ? 'Engagement rate' : label,
+                      value,
+                    })),
+                  ...(followers ? [{ label: 'Followers', value: fmtN(followers) }] : []),
+                ],
+                bars: bars.map((d) => d[metric]),
+                by: `${r.hasImpressions ? 'Impressions' : 'Engagements'} by ${year ? 'week' : 'day'}`,
+              }}
+              onDone={(made) => {
+                // Closed first, so that Back closes only the composer.
+                setDrawing(false)
+                compose({ media: [made] })
+              }}
+              onClose={() => setDrawing(false)}
+            />
           )}
         </div>
       </div>

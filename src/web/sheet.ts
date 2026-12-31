@@ -328,11 +328,16 @@ export function planRows(
 
 /** Saves rows as a CSV file, one that Excel opens with its accents right. */
 export function saveSheet(name: string, rows: Record<string, unknown>[]) {
-  const a = document.createElement('a')
   // A post that starts with "=" stays text in a spreadsheet. (Papa Parse's own check, `true`,
   // misses one of several lines.)
   const csv = `\uFEFF${unparse(rows, { escapeFormulae: /^[=+\-@\t\r]/ })}`
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+  saveFile(name, new Blob([csv], { type: 'text/csv' }))
+}
+
+/** Puts a file made here in the downloads of this device. */
+export function saveFile(name: string, file: Blob) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file)
   a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
