@@ -117,7 +117,8 @@ export function days(inst: Instance, { from, to }: { from: string; to: string })
 }
 
 async function load(inst: Instance, url: string) {
-  const file = await fetchPublic(inst, url, MAX_BYTES)
+  // Only a Full session gives an address, and a calendar is often on a server at home.
+  const file = await fetchPublic(inst, url, MAX_BYTES, false, new URL(url).hostname)
   const text = await file.text()
   const ICAL = (await import('ical.js')).default
   let calendars: ICAL.Component[]

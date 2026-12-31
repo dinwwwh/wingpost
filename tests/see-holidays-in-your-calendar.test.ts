@@ -198,6 +198,17 @@ test('a calendar with a weekly class shows each one, moved and left out as in yo
   const later = await c.ok('otherCalendars.days', { from: date(20), to: date(20) })
   expect(later.map((x: any) => x.title).toSorted()).toEqual(['Fair', 'Market'])
 
+  // One on a server at home. A public address cannot lead there.
+  up.state.feeds['/home.ics'] = calendar(
+    'Home',
+    event('UID:h', `DTSTART;VALUE=DATE:${compact(date(30))}`, 'SUMMARY:Cleaning'),
+  )
+  const added = await c.ok('otherCalendars.add', { url: 'http://192.168.1.9:5232/home.ics' })
+  expect(added).toEqual({ name: 'Home' })
+  expect(await c.err('otherCalendars.add', { url: 'https://files.example/to-metadata' })).toContain(
+    'is a private address',
+  )
+
   // Read again now and then. When it cannot be read, what was there stays.
   const again = () => serverDb(s).query("update jobs set run_at = 0 where kind = 'calendars'").run()
   up.state.feeds['/shop.ics'] = weekly.replace('Night market', 'Day market')

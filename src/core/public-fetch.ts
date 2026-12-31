@@ -49,15 +49,20 @@ export function headerText(s: string) {
  * One request to a URL someone gave us, refusing anything that is not a public http(s)
  * address. It connects to the address it checked, so a name that resolves to a public
  * address once and a private one the next time (DNS rebinding) cannot slip past. Redirects
- * are returned, not followed.
+ * are returned, not followed. The host `home` may be on the person's own network.
  */
-export async function fetchPublicOnce(inst: Instance, u: URL, init: RequestInit = {}) {
+export async function fetchPublicOnce(
+  inst: Instance,
+  u: URL,
+  init: RequestInit = {},
+  home?: string,
+) {
   if (u.protocol !== 'https:' && u.protocol !== 'http:')
     throw new Error('Only http and https links can be downloaded.')
   const host = u.hostname.replace(/^\[|\]$/g, '')
   const addrs = isIP(host) ? [host] : await inst.lookup(host).catch(() => [])
   if (!addrs.length) throw new Error(`Could not find ${host}.`)
-  if (addrs.some(isPrivateAddress))
+  if (u.hostname !== home && addrs.some(isPrivateAddress))
     throw new Error(`${host} is a private address, so it cannot be downloaded.`)
   const headers = new Headers(init.headers)
   headers.set('host', u.host)
@@ -105,11 +110,12 @@ async function openFinal(
   maxBytes: number,
   cut: boolean,
   withinMs = Infinity,
+  home?: string,
 ) {
   const end = performance.now() + withinMs
   let u = new URL(url)
   for (let hop = 0; ; hop++) {
-    const r = await fetchPublicOnce(inst, u)
+    const r = await fetchPublicOnce(inst, u, {}, home)
     const to = r.headers.get('location')
     if (r.status >= 300 && r.status < 400 && to) {
       if (hop >= 4) throw new Error('Too many redirects.')
@@ -149,8 +155,9 @@ export async function fetchPublic(
   url: string,
   maxBytes: number,
   cut = false,
+  home?: string,
 ): Promise<PublicFile> {
-  const { res, url: at } = await openFinal(inst, url, maxBytes, cut, cut ? 10_000 : 30_000)
+  const { res, url: at } = await openFinal(inst, url, maxBytes, cut, cut ? 10_000 : 30_000, home)
   // Set by hand: a Blob read from a stream has no type in Bun.
   const blob = new Blob([await res.arrayBuffer()], { type: res.headers.get('content-type') ?? '' })
   return Object.assign(blob, { url: at })

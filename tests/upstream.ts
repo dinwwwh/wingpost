@@ -3090,7 +3090,7 @@ export function startUpstream() {
 
       // A public file host (also as files.example.com, a name typed without https://), with
       // redirects that point inside the network
-      if (host === 'files.example' || host === 'files.example.com') {
+      if (host === 'files.example' || host === 'files.example.com' || host === '192.168.1.9:5232') {
         // A picture, and the accounts' profile pictures.
         if (p.startsWith('/avatars/') && state.avatar) return new Response(state.avatar)
         if (p === '/dot.png' || p.startsWith('/avatars/')) return png()
