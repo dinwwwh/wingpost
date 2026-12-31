@@ -216,7 +216,9 @@ describe('your own Ghost website', () => {
     await until(async () => gh().posts.some((x) => x.title === 'Lost & found'))
     await until(async () => {
       const db = serverDb(s)
-      db.run("UPDATE jobs SET run_at = 0 WHERE status = 'pending' AND kind LIKE 'post%'")
+      // Not long ago: a post that is hours late is not sent any more.
+      const sql = "UPDATE jobs SET run_at = ? WHERE status = 'pending' AND kind LIKE 'post%'"
+      db.run(sql, [Date.now()])
       db.close()
       return (await c.ok('posts.get', { id })).status === 'published'
     })
