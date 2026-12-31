@@ -1019,6 +1019,12 @@ select.input:disabled {
 .pv-link {
   color: var(--link);
 }
+.pv-quoted {
+  display: block;
+  margin: 2px 0;
+  padding-inline-start: 8px;
+  border-inline-start: 3px solid var(--link);
+}
 .pv-clamp {
   position: relative;
 }

@@ -94,6 +94,24 @@ describe('words with formatting', () => {
     ])
   })
 
+  test('lines that start with > are a quote on Telegram and Discord, and stay as typed elsewhere', async () => {
+    const text = 'She said:\n> **Good** bread\n>\n> is _slow_ bread.\nWe agree.\n>be me\n-> or not'
+    await send({ channels: ['telegram', 'discord', 'x'], text })
+    const [{ text: words, entities }] = telegram()
+    expect(words).toBe('She said:\nGood bread\n\nis slow bread.\nWe agree.\n>be me\n-> or not')
+    expect(entities).toEqual([
+      { type: 'blockquote', offset: 10, length: 26 },
+      { type: 'bold', offset: 10, length: 4 },
+      { type: 'italic', offset: 25, length: 4 },
+    ])
+    expect(discord()).toEqual([
+      'She said:\n> **Good** bread\n> \n> is *slow* bread.\nWe agree.\n\\>be me\n\\-> or not',
+    ])
+    expect(up.find((x) => x.path === '/2/tweets').map((x) => x.body.text)).toEqual([
+      'She said:\n> Good bread\n>\n> is slow bread.\nWe agree.\n>be me\n-> or not',
+    ])
+  })
+
   test('a link whose address has brackets in it is a link too', async () => {
     const to = 'https://en.wikipedia.org/wiki/Rye_(grain)'
     await send({
@@ -320,7 +338,10 @@ describe('words with formatting', () => {
     expect(await words.inputValue()).toBe(
       '**Open** _late_: [see the menu](https://files.example/menu)',
     )
-    await see(dialog, 'Bold, italics, buttons and links in words show on Telegram and Discord.')
+    await see(
+      dialog,
+      'Bold, italics, quotes, buttons and links in words show on Telegram and Discord.',
+    )
     await see(dialog, 'get the words without the marks.')
     await dialog.getByRole('button', { name: 'Preview on Telegram' }).click()
     const preview = dialog.locator('.cm-prev')
@@ -343,9 +364,22 @@ describe('words with formatting', () => {
       expect(await preview.locator('.pv-text').innerText()).toBe('Open late: see the menu')
       await shot(page, `button-${name}`)
     }
+    // A quote: each line the picked words are on, and pressed again, none.
+    await words.fill('She said:\n**Good** bread\nis slow bread.\nWe agree.')
+    await pick('bread\nis')
+    await format.getByRole('button', { name: 'Quote' }).click()
+    const quoted = 'She said:\n> **Good** bread\n> is slow bread.\nWe agree.'
+    expect(await words.inputValue()).toBe(quoted)
+    await see(preview.locator('.pv-quoted', { hasText: /^Good bread\nis slow bread\.$/ }))
+    await see(preview.locator('.pv-quoted b', { hasText: 'Good' }))
+    await see(dialog, 'get the words without the marks, a quote with its >.')
+    await shot(page, 'quote')
     await page.setViewportSize({ width: 390, height: 844 })
-    await shot(page, 'button-phone')
+    await shot(page, 'quote-phone')
     await page.setViewportSize({ width: 1280, height: 900 })
+    await pick('**Good** bread\n> is')
+    await format.getByRole('button', { name: 'Quote' }).click()
+    expect(await words.inputValue()).toBe(quoted.replaceAll('> ', ''))
     // Only where a channel shows it.
     for (const name of ['Telegram', 'Discord'])
       await dialog.getByRole('button', { name, exact: true }).click()

@@ -6,7 +6,7 @@ const CTRL = /Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl+'
 const MARKS = { bold: '**', italic: '_' }
 
 /** Puts marks around the words picked in a text, or takes them off again. */
-function mark(box: HTMLTextAreaElement, how: keyof typeof MARKS | 'link' | 'button') {
+function mark(box: HTMLTextAreaElement, how: keyof typeof MARKS | 'link' | 'quote' | 'button') {
   let { selectionStart: from, selectionEnd: to } = box
   const { value } = box
   // Marks count only right beside the words, and on one line.
@@ -19,6 +19,16 @@ function mark(box: HTMLTextAreaElement, how: keyof typeof MARKS | 'link' | 'butt
     box.setSelectionRange(start, end)
     document.execCommand('insertText', false, text)
     box.setSelectionRange(start + picked[0], start + picked[1])
+  }
+  if (how === 'quote') {
+    // Whole lines.
+    const start = from && value.lastIndexOf('\n', from - 1) + 1
+    const end = (value + '\n').indexOf('\n', Math.max(from, to))
+    const lines = value.slice(start, end)
+    const text = /^(> .*(\n|$))+$/.test(lines)
+      ? lines.replace(/^> /gm, '')
+      : lines.replace(/^/gm, '> ')
+    return put(start, end, text, [text.length, text.length])
   }
   if (how === 'button') {
     // A line of its own, the last one.
@@ -41,7 +51,7 @@ function mark(box: HTMLTextAreaElement, how: keyof typeof MARKS | 'link' | 'butt
   put(from, to, marked, inside as [number, number])
 }
 
-/** Bold, italic, a link in words and a button, for where a post shows them. `into`: the text typed in. */
+/** Bold, italic, a link in words, a quote and a button, for where a post shows them. `into`: the text typed in. */
 export function Formats({ into }: { into: () => HTMLTextAreaElement | null }) {
   const press = (how: Parameters<typeof mark>[1]) => {
     const box = into()
@@ -59,17 +69,20 @@ export function Formats({ into }: { into: () => HTMLTextAreaElement | null }) {
   }, [])
   return (
     <span className="ed-formats" role="group" aria-label="Formatting">
-      {(['bold', 'italic', 'link', 'button'] as const).map((how) => (
+      {(['bold', 'italic', 'link', 'quote', 'button'] as const).map((how) => (
         <button
           key={how}
           type="button"
           className="ghost icon"
-          aria-label={{ bold: 'Bold', italic: 'Italic', link: 'Link', button: 'Button' }[how]}
+          aria-label={
+            { bold: 'Bold', italic: 'Italic', link: 'Link', quote: 'Quote', button: 'Button' }[how]
+          }
           title={
             {
               bold: `Bold (${CTRL}B)`,
               italic: `Italic (${CTRL}I)`,
               link: `Link (${CTRL}K)`,
+              quote: 'Quote',
               button: 'A button with a link, under the post',
             }[how]
           }

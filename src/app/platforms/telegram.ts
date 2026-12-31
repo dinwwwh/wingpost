@@ -291,7 +291,7 @@ function wordsOf(text: string, warning?: string): Words {
   const entities = [
     ...(covers ? [{ type: 'spoiler', ...covers }] : []),
     ...styles.map(({ is, at, length, to }) => ({
-      type: is === 'link' ? 'text_link' : is,
+      type: is === 'link' ? 'text_link' : is === 'quote' ? 'blockquote' : is,
       offset: at + (covers?.offset ?? 0),
       length,
       url: to,

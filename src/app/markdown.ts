@@ -1,14 +1,20 @@
 // Words marked as in Markdown (**bold**, _italic_, [words](link), # heading) show so where the
-// platform has formatting. Everywhere else they go out without the marks.
+// platform has formatting. Everywhere else they go out without the marks. Lines that start with "> "
+// are a quote there, and stay as typed everywhere else.
 
 /** Where words can be bold, italic or a link. */
 export const FORMATS = ['telegram', 'discord']
 
-export type Style = { is: 'bold' | 'italic' | 'link'; at: number; length: number; to?: string }
+export type Style = {
+  is: 'bold' | 'italic' | 'link' | 'quote'
+  at: number
+  length: number
+  to?: string
+}
 
 /** Stand for the marks while the text is read: characters that no text has. */
-const [B, B_, I, I_, L, L_] = '\uFDD0\uFDD1\uFDD2\uFDD3\uFDD4\uFDD5'
-const MARK = /[\uFDD0-\uFDD5]/g
+const [B, B_, I, I_, L, L_, Q, Q_] = '\uFDD0\uFDD1\uFDD2\uFDD3\uFDD4\uFDD5\uFDD6\uFDD7'
+const MARK = /[\uFDD0-\uFDD7]/g
 
 /** Where a star may stand for a letter ("f**k") or a sum (2**3). Others may put no space around words. */
 const LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{N}*`
@@ -25,11 +31,13 @@ const BOLD = around(String.raw`\*{2}`, '*')
 const STARS = around(String.raw`\*`)
 /** With a space, a bracket or the like on both sides: not in a name (@_anna_), face (-_-) or link. */
 const ITALIC = new RegExp(
-  String.raw`(?<=^|[\s("'“‘«[*\uFDD0-\uFDD5${ASIAN}])(?<!https?://\S{0,300})_(?=[^\s_])([^_\n]*[^\s_])_(?=$|[\s.,!?;:…)"'”’»\]*\uFDD0-\uFDD5${ASIAN}])`,
+  String.raw`(?<=^|[\s("'“‘«[*\uFDD0-\uFDD7${ASIAN}])(?<!https?://\S{0,300})_(?=[^\s_])([^_\n]*[^\s_])_(?=$|[\s.,!?;:…)"'”’»\]*\uFDD0-\uFDD7${ASIAN}])`,
   'gmu',
 )
 /** A # and a space; a hashtag has none. */
-const HEADING = /^(?:#{1,6} +)+(?=\S)(.*)$/gm
+const HEADING = /^(\uFDD6?)(?:#{1,6} +)+(?=\S)([^\n\uFDD7]*)/gm
+/** Lines that each start with ">" and a space. ">be me" and an arrow of dashes are none. */
+const QUOTE = /^> +\S.*(?:\n>(?: .*)?(?=\n|$))*/gm
 /** An address, also one with brackets in it, as Wikipedia has: .../Rye_(grain). */
 const TO = String.raw`https?:\/\/(?:[^\s()]|\([^\s()]*\))+`
 const LINK = new RegExp(String.raw`\[([^[\]\n]+)\]\((${TO})\)`, 'g')
@@ -52,6 +60,8 @@ const address = (link: string) => link.replace(/^(https?:\/\/)?(www\.)?|\/$/g, '
 export const hasMarkdown = (text: string) =>
   [BOTH, BOLD, ITALIC, HEADING, LINK, TWO].some((x) => text.search(x) >= 0)
 
+export const hasQuote = (text: string) => text.search(QUOTE) >= 0
+
 /** The text with its marks replaced by the characters above, and where its links lead. */
 function read(text: string) {
   const links: string[] = []
@@ -66,7 +76,10 @@ function read(text: string) {
     })
     .replace(BOTH, `${B}${I}$1${I_}${B_}`)
     .replace(BOLD, `${B}$1${B_}`)
-    .replace(HEADING, (_, words: string) => B + words.replace(/[\uFDD0\uFDD1]/g, '') + B_)
+    .replace(
+      HEADING,
+      (_, q: string, words: string) => q + B + words.replace(/[\uFDD0\uFDD1]/g, '') + B_,
+    )
     .replace(ITALIC, `${I}$1${I_}`)
     // Only beside those: alone, a star or a dash may well be meant.
     .replace(STARS, `${I}$1${I_}`)
@@ -99,24 +112,38 @@ export function withoutMarkdown(text: string) {
   return marked.replace(MARK, (c) => (c === L_ ? ` ${links[n++]}` : ''))
 }
 
-/** The words as they show, and which of them are bold, italic or a link. */
+const STYLES: Record<string, Style['is']> = {
+  [B]: 'bold',
+  [I]: 'italic',
+  [L]: 'link',
+  [Q]: 'quote',
+}
+const ENDS: Record<string, Style['is']> = {
+  [B_]: 'bold',
+  [I_]: 'italic',
+  [L_]: 'link',
+  [Q_]: 'quote',
+}
+
+/** The words as they show, and which of them are bold, italic, a link or a quote. */
 export function styled(text: string): { text: string; styles: Style[] } {
-  const { text: marked, links } = read(text)
+  const quoted = text.replace(QUOTE, (q) => Q + q.replace(/^> */gm, '') + Q_)
+  const { text: marked, links } = read(quoted)
   const styles: Style[] = []
   const open: Style[] = []
   let out = ''
   for (const c of marked) {
-    if (c === B || c === I || c === L) {
+    if (STYLES[c]) {
       const style: Style = {
-        is: c === B ? 'bold' : c === I ? 'italic' : 'link',
+        is: STYLES[c],
         at: out.length,
         length: 0,
         ...(c === L && { to: links[styles.filter((x) => x.is === 'link').length] }),
       }
       styles.push(style)
       open.push(style)
-    } else if (c === B_ || c === I_ || c === L_) {
-      const is = c === B_ ? 'bold' : c === I_ ? 'italic' : 'link'
+    } else if (ENDS[c]) {
+      const is = ENDS[c]
       const style = open.splice(
         open.findLastIndex((x) => x.is === is),
         1,
@@ -130,10 +157,18 @@ export function styled(text: string): { text: string; styles: Style[] } {
 
 /** As Discord reads it: `escape` keeps every other mark as it was typed. */
 export function forDiscord(text: string, escape: (text: string) => string) {
-  const { text: marked, links } = read(text)
+  const { text: marked, links } = read(text.replace(QUOTE, (q) => q.replace(/^> */gm, Q)))
   let n = 0
   return escape(marked).replace(MARK, (c) =>
-    c === L ? '[' : c === L_ ? `](${links[n++]})` : c === I || c === I_ ? '*' : '**',
+    c === Q
+      ? '> '
+      : c === L
+        ? '['
+        : c === L_
+          ? `](${links[n++]})`
+          : c === I || c === I_
+            ? '*'
+            : '**',
   )
 }
 
