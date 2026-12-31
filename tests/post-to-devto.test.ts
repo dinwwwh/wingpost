@@ -124,16 +124,12 @@ describe('dev.to', () => {
     expect(dev().articles[0].canonical_url).toBe(link)
     expect(up.state.gh.posts[0].canonical_url).toBe(link)
     // It needs nothing from your website then, and does not wait for it.
-    up.fail['ghost.example/ghost/api/admin/posts'] = {
-      status: 503,
-      body: '',
-      times: 1,
-      method: 'POST',
-    }
+    const down = 'ghost.example/ghost/api/admin/posts'
+    up.fail[down] = { status: 503, body: '', times: 99, method: 'POST' }
     const both = { channels: ['devto', 'ghost'], action: 'now', original: link }
     await c.ok('posts.save', { ...both, text: 'Not waiting' })
     await until(async () => dev().articles[0].title === 'Not waiting')
-    expect(up.state.gh.posts[0].title).toBe('Once more')
+    delete up.fail[down]
     await until(async () => up.state.gh.posts[0].title === 'Not waiting')
     // Channels that do not name it leave it as it is.
     await connectDiscord(c)
