@@ -21,7 +21,8 @@ openBrowser()
 
 let c: Client
 const pt = () => up.state.pt
-const PASSWORD = 'rye-and-spelt'
+// With two spaces, which PeerTube takes as they are.
+const PASSWORD = 'rye  and spelt'
 const film = async () => ({ id: (await upload(c, FILM, 'oven.mp4')).id as string })
 const save = async (more: object) =>
   c.ok('posts.save', { channels: ['peertube'], text: 'Bread', action: 'now', ...more })
@@ -32,6 +33,13 @@ const channel = async (id = 'peertube') =>
 const connect = async (keys: Record<string, string>, id = 'peertube') => {
   await c.ok('channels.saveKeys', { id, keys })
   return c.ok('channels.test', { id })
+}
+/** What is kept on the disk of the keys. */
+const inSecrets = () => {
+  const db = serverDb(s)
+  const all = JSON.stringify(db.query('SELECT value FROM secrets').all())
+  db.close()
+  return all
 }
 /** A job that waits for its time runs now. */
 const runNow = (kind: string) =>
@@ -58,12 +66,6 @@ describe('PeerTube', () => {
     await shot(page, 'connect-peertube')
     await page.getByRole('button', { name: 'Save and test' }).click()
     await see(page.getByText('tube.example does not take this username and password.'))
-    const inSecrets = () => {
-      const db = serverDb(s)
-      const all = JSON.stringify(db.query('SELECT value FROM secrets').all())
-      db.close()
-      return all
-    }
     expect(inSecrets()).not.toContain('wrong')
     await see(page.getByText('Not set up').first())
     // The account has two-factor sign-in.
@@ -74,7 +76,7 @@ describe('PeerTube', () => {
     await shot(page, 'peertube-code')
     expect(inSecrets()).not.toContain(PASSWORD)
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
-    await page.getByLabel('Two-factor code').fill('123456')
+    await page.getByLabel('Two-factor code').fill('123 456')
     await page.getByRole('button', { name: 'Save and test' }).click()
     await until(async () => (await channel()).status === 'ok')
     await see(page.getByPlaceholder('To sign in again'))
@@ -94,12 +96,36 @@ describe('PeerTube', () => {
     expect(errors).toEqual([])
   })
 
+  test('a password is not on the disk before it is tried either', async () => {
+    const { id } = await c.ok('channels.add', { platform: 'peertube' })
+    const keys = { server: 'tube.example', username: 'eve', password: 'poolish-first' }
+    const { fields } = await c.ok('channels.saveKeys', { id, keys })
+    expect(fields.map((f: any) => [f.key, f.set, f.value])).toEqual([
+      ['server', true, 'tube.example'],
+      ['username', true, 'eve'],
+      ['password', true, null],
+      ['code', false, null],
+    ])
+    expect(inSecrets()).toContain('eve')
+    expect(inSecrets()).not.toContain('poolish')
+    await c.ok('channels.remove', { id })
+  })
+
   test('another channel of the same account can be connected beside it', async () => {
     pt().channels.push({ id: 4, name: 'ana_travels', displayName: 'Ana travels' })
     await c.ok('channels.test', { id: 'peertube' })
     const { id } = await c.ok('channels.add', { platform: 'peertube' })
     const keys = { server: 'tube.example', username: 'ana', password: PASSWORD }
     expect((await connect(keys, id)).account.handle).toBe('ana_travels@tube.example')
+    // Those that no other channel here posts to.
+    const list = await c.ok('channels.list')
+    expect(list.find((x: any) => x.id === id).choices).toEqual([
+      { id: 'tube.example/4', name: 'Ana travels' },
+    ])
+    await publish({ channels: [id], text: 'On the road', media: [await film()] })
+    expect(pt().videos[0].channel.name).toBe('ana_travels')
+    // Each signs in by itself.
+    expect(list.find((x: any) => x.id === 'peertube').others).toEqual([])
     // No third one there to take.
     const { id: third } = await c.ok('channels.add', { platform: 'peertube' })
     expect((await connect(keys, third)).error).toContain('make another channel in PeerTube first')
@@ -147,6 +173,26 @@ describe('PeerTube', () => {
     expect(pt().comments[0]).toMatchObject({ text: 'The recipe: https://bread.example' })
   })
 
+  test('you hear which part of a video PeerTube did not take', async () => {
+    const { id } = await upload(c, mp4(20, { width: 640, height: 360 }), 'dusk.mp4')
+    await sendStill(c, id, photo(640, 360))
+    await c.ok('media.setSubtitles', {
+      id,
+      to: { lang: 'vi', text: '1\n00:00:00,500 --> 00:00:01,800\nChào!\n' },
+    })
+    up.fail['tube.example/api/v1/videos/'] = {
+      method: 'PUT',
+      after: 1,
+      times: 2,
+      status: 415,
+      body: {},
+    }
+    const post = await publish({ text: 'Dusk', media: [{ id }] })
+    delete up.fail['tube.example/api/v1/videos/']
+    expect(post.targets[0].error).toContain('subtitles')
+    expect(post.targets[0].error).toContain('The cover was left off.')
+  })
+
   test('it takes one video, no larger than your space on the server', async () => {
     const problems = async (media: object[]) =>
       (await c.ok('posts.check', { channels: ['peertube'], action: 'now', text: 'Hi', media }))
@@ -161,6 +207,12 @@ describe('PeerTube', () => {
     pt().quota = -1
     await c.ok('channels.test', { id: 'peertube' })
     expect(await problems([await film()])).toEqual([])
+  })
+
+  test('a long title ends at a whole letter', async () => {
+    const line = `${'a'.repeat(118)}😀z`
+    await publish({ text: line, media: [await film()] })
+    expect(pt().videos[0]).toMatchObject({ name: `${'a'.repeat(118)}…`, description: line })
   })
 
   test('short words and an unlisted video go out too', async () => {
@@ -188,6 +240,8 @@ describe('PeerTube', () => {
       ['Yes, rye', true],
       ['From the mill', true],
     ])
+    await c.ok('inbox.removeReply', { id: messages[2].id })
+    expect(pt().comments.map((x) => x.text)).not.toContain('Yes, rye')
   })
 
   test('the words of a video can be changed, and its numbers show in Analytics', async () => {
@@ -208,6 +262,8 @@ describe('PeerTube', () => {
   test('a video goes up ahead of its time, and nobody sees it until then', async () => {
     const { id } = await save({
       text: 'Later',
+      ai: true,
+      paid: true,
       action: 'schedule',
       scheduledAt: new Date(Date.now() + 2 * 3600_000),
       media: [await film()],
@@ -216,10 +272,43 @@ describe('PeerTube', () => {
     await until(async () => pt().videos[0].name === 'Later')
     expect(pt().videos[0].privacy.id).toBe(3)
     const n = pt().videos.length
-    await save({ id, text: 'Now\n\nFresh', media: (await c.ok('posts.get', { id })).media })
+    await save({
+      id,
+      text: 'Now\n\nFresh',
+      ai: false,
+      paid: false,
+      media: (await c.ok('posts.get', { id })).media,
+    })
     await waitForPost(c, id, 'published')
     expect(pt().videos).toHaveLength(n)
-    expect(pt().videos[0]).toMatchObject({ name: 'Now', privacy: { id: 1 } })
+    expect(pt().videos[0]).toMatchObject({
+      name: 'Now',
+      privacy: { id: 1 },
+      aiUsage: { id: 1 },
+      commercialContent: { id: 1 },
+    })
+  })
+
+  test('a video sent ahead goes when its post does, unless you published it there', async () => {
+    const ahead = async (text: string) => {
+      const { id } = await save({
+        text,
+        action: 'schedule',
+        scheduledAt: new Date(Date.now() + 2 * 3600_000),
+        media: [await film()],
+      })
+      await runNow('posts.early')
+      return until(async () => pt().videos[0].name === text && { id, uuid: pt().videos[0].uuid })
+    }
+    const names = () => pt().videos.map((v) => v.name)
+    const one = await ahead('Not needed')
+    const two = await ahead('Shown by hand')
+    pt().videos[0].privacy = { id: 1 }
+    await c.ok('posts.remove', { id: two.id })
+    await c.ok('posts.remove', { id: one.id })
+    await runNow('posts.early')
+    await until(async () => !names().includes('Not needed'))
+    expect(names()).toContain('Shown by hand')
   })
 
   test('a video whose answer was lost is found again, not sent twice', async () => {
@@ -238,6 +327,22 @@ describe('PeerTube', () => {
     await waitForPost(c, id, 'published')
     expect((await target(id)).remoteId).toBe(pt().videos[0].uuid)
     expect(pt().videos).toHaveLength(n + 1)
+  })
+
+  test('a first comment whose answer was lost is not written twice', async () => {
+    up.fail['tube.example/api/v1/videos/'] = {
+      method: 'POST',
+      after: 1,
+      times: 1,
+      status: 504,
+      body: 'Gateway',
+      done: true,
+    }
+    const { id } = await save({ text: 'Said', firstComment: 'Only once', media: [await film()] })
+    await waitForPost(c, id, 'published')
+    expect(up.fail['tube.example/api/v1/videos/'].times).toBe(0)
+    delete up.fail['tube.example/api/v1/videos/']
+    expect(pt().comments.filter((x) => x.text === 'Only once')).toHaveLength(1)
   })
 
   test('you hear of a video that the moderators hold back, or that the server could not use', async () => {
@@ -267,8 +372,13 @@ describe('PeerTube', () => {
       name: 'Made there',
       description: long,
       state: { id: 1 },
-      nsfw: false,
+      nsfw: true,
+      nsfwSummary: 'Sticky hands',
+      // Without a sound.
+      files: last.files.map((f: any) => ({ ...f, hasVideo: true, hasAudio: false })),
     })
+    // Not for everyone yet.
+    pt().videos.unshift({ ...pt().videos[0], uuid: crypto.randomUUID(), privacy: { id: 3 } })
     await c.ok('feeds.add', {
       from: 'peertube',
       channels: ['mastodon'],
@@ -282,6 +392,9 @@ describe('PeerTube', () => {
     // The whole description, though the list on PeerTube has only its start.
     expect(copy.text).toBe(`Made there\n\n${long}`)
     expect(copy.media).toHaveLength(1)
+    expect(copy.warning).toBe('Sticky hands')
+    const drafts = await c.ok('posts.list', {})
+    expect(drafts.filter((p: any) => p.text.startsWith('Made there'))).toHaveLength(1)
   })
 
   test('deleting the post deletes the video; one deleted there already is fine', async () => {

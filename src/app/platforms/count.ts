@@ -285,7 +285,12 @@ function titled(text: string, max = 100) {
   const all = text.trim()
   const line = all.split('\n')[0].trim()
   if (line.length <= max) return { title: line, description: all.slice(line.length).trim() }
-  const start = cut(line, max - 1).slice(0, max - 1)
+  // No letter or emoji cut in two.
+  let start = ''
+  for (const { segment } of seg.segment(line)) {
+    if (start.length + segment.length >= max) break
+    start += segment
+  }
   return { title: `${start.replace(/\s+\S*$/, '') || start}…`, description: all }
 }
 

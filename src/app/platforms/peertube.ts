@@ -83,7 +83,8 @@ async function getToken(ctx: PlatformCtx, client: Token['client'], form: Record<
 }
 
 async function signIn(ctx: PlatformCtx): Promise<Token> {
-  const { username, password, code } = ctx.keys
+  const { username, password } = ctx.keys
+  const code = ctx.keys.code?.replace(/\s/g, '')
   if (!password) throw new AuthExpiredError('Enter your PeerTube password.')
   const { host } = server(ctx)
   const res = await ctx.fetch(`${at(ctx)}/api/v1/oauth-clients/local`)
@@ -161,9 +162,9 @@ function about(ctx: PlatformCtx, part: PublishPart, video: MediaFile) {
     nsfwSummary: warning ? warning.padEnd(3, '.') : null,
     // Violent, and explicit.
     nsfwFlags: sensitive === 'graphic' ? 1 : sensitive === 'adult' ? 2 : 0,
-    // Contains it, and a paid partnership. Servers before PeerTube 9 know neither.
-    ...(ai && { aiUsage: 3 }),
-    ...(paid && { commercialContent: 3 }),
+    // Contains it, or not said; a paid partnership, or none. Servers before PeerTube 9 know neither.
+    aiUsage: ai ? 3 : 1,
+    commercialContent: paid ? 3 : 1,
     // Seen once every size of it is ready.
     waitTranscoding: true,
   }
@@ -305,7 +306,6 @@ export const peertube: Platform = {
   media: { maxImages: 0, needed: true, videoAlt: false },
 
   async test(ctx) {
-    await fresh(ctx)
     const me = await api(ctx, 'PeerTube account check', 'users/me')
     // Those someone else invited the account to, too (PeerTube 8).
     const list = [...me.videoChannels, ...(me.videoChannelCollaborations ?? [])]
@@ -339,7 +339,7 @@ export const peertube: Platform = {
   choices: (ctx) =>
     ((ctx.token as Token | undefined)?.channels ?? []).map((c) => ({ id: c.id, name: c.label })),
   async choose(ctx, id) {
-    const t: Token = { ...(ctx.token as Token), id }
+    const t: Token = { ...(await newest(ctx.token as Token)), id }
     ctx.saveToken((ctx.token = t))
     return accountOf(ctx, must(channelOf(t), 'PeerTube channel'))
   },
@@ -521,11 +521,13 @@ export const peertube: Platform = {
     return (await api(ctx, 'PeerTube channel', `video-channels/${name}`)).followersCount
   },
 
-  async posts(ctx) {
+  async posts(ctx, since) {
     const { list } = await videos(ctx)
-    const out = list.filter((v) => v.privacy.id === SEEN_BY.public && v.state.id === 1 && !v.isLive)
+    const out = list
+      .filter((v) => v.privacy.id === SEEN_BY.public && v.state.id === 1 && !v.isLive)
+      .filter((v) => !since || new Date(v.publishedAt) >= since)
     // The list has only the start of a long description.
-    for (const v of out.slice(0, 20))
+    for (const v of out)
       if (v.description?.length >= 250) v.description = (await look(ctx, v.uuid)).description
     return out.map((v): OnAccount => ({
       id: v.uuid,
@@ -540,8 +542,10 @@ export const peertube: Platform = {
   async filesOn(ctx, id) {
     const v = await look(ctx, id)
     const files = [...v.files, ...v.streamingPlaylists.flatMap((p: any) => p.files)]
-    // Some servers keep the sound apart.
-    const whole = files.filter((f: any) => f.hasAudio !== false && f.hasVideo !== false)
-    return [{ url: whole.toSorted((a: any, b: any) => b.size - a.size)[0]?.fileUrl }]
+    // Some servers keep the sound apart. A video may also have none.
+    const seen = files.filter((f: any) => f.hasVideo !== false)
+    const whole = seen.filter((f: any) => f.hasAudio !== false)
+    const from = whole.length ? whole : files.length === seen.length ? seen : []
+    return [{ url: from.toSorted((a: any, b: any) => b.size - a.size)[0]?.fileUrl }]
   },
 }

@@ -52,12 +52,16 @@ export const ownWords = (p: {
  * Where a quoted post went for a channel: on it, else on another account of the same platform. Else
  * to YouTube or PeerTube: people anywhere can watch a video there. `look`: the platform of a channel.
  */
-export function sentFor<T extends { channelId: string }>(
+export function sentFor<T extends { channelId: string; status: string; takedown: unknown }>(
   channelId: string,
   targets: T[],
   look: (id: string) => string | undefined,
 ) {
-  const on = (x: string | undefined) => x && targets.find((t) => look(t.channelId) === x)
+  // One that is out before one that failed there.
+  const on = (x: string | undefined) => {
+    const all = x ? targets.filter((t) => look(t.channelId) === x) : []
+    return all.find((t) => t.status === 'published' && !t.takedown) ?? all[0]
+  }
   return (
     targets.find((t) => t.channelId === channelId) ??
     (on(look(channelId)) || on('youtube') || on('peertube'))

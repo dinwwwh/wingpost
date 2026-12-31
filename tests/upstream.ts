@@ -2250,7 +2250,7 @@ export function startUpstream() {
           if (body.client_secret !== client.client_secret)
             return no(400, 'Invalid client: client is invalid', 'invalid_client')
           if (body.grant_type === 'password') {
-            if (body.username !== 'ana' || body.password !== 'rye-and-spelt')
+            if (body.username !== 'ana' || body.password !== 'rye  and spelt')
               return no(400, 'Invalid grant: user credentials are invalid', 'invalid_grant')
             const code = req.headers.get('x-peertube-otp')
             if (pt.code && !code) return no(401, 'Missing two factor header', 'missing_two_factor')

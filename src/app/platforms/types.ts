@@ -13,7 +13,7 @@ export type KeyField = {
   placeholder?: string
   secret: boolean
   optional?: boolean
-  /** Only used to sign in, and then forgotten: a password where there are no app passwords. */
+  /** Only used to sign in, and never written to the disk: a password where there are no app passwords. */
   once?: boolean
   /** Belongs to the app (API key, App ID), which several accounts can share. Else to the account. */
   app?: boolean
