@@ -22,14 +22,14 @@ import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { cut } from '../platforms/count'
 import { posts, postTargets } from '../schema'
-import { addDays, fromZoned, slotOn, slotTime, zoned } from '../time'
+import { addDays, fromZoned, zoned } from '../time'
 import * as channels from './channels'
 import { draftedBy } from './drafted'
 import { get, load, overdue, type PostDTO } from './post-list'
 import { saveInput } from './post-rules'
 import { byKey, findLost, putAt, retry, store } from './posts'
 import { tz } from './settings'
-import { nextSlot, timesFor } from './slots'
+import { isAt, nextSlot, timesFor } from './slots'
 
 /** Many posts at once, as drafts: all of them, or none. */
 export const draftsInput = z.object({
@@ -281,11 +281,12 @@ export function atOldTimes(inst: Instance, old: OldTimes) {
     .orderBy(asc(posts.scheduledAt), asc(posts.createdAt))
     .all()
   return load(inst, all).filter((p) => {
-    const { date, time } = zoned(p.scheduledAt!, tz(inst))
-    const isIt = (slot: string) => slotTime(slot) === time && slotOn(slot, date)
+    const zones = new Map(p.channels.map((id) => [id, channels.zoneOf(inst, id)]))
+    const at = p.scheduledAt!
     return (
-      old.some((o) => isIt(o.time) && p.channels.includes(o.channel)) &&
-      !timesFor(inst, p.channels).some(isIt)
+      old.some(
+        (o) => zones.has(o.channel) && isAt({ slot: o.time, zone: zones.get(o.channel)! }, at),
+      ) && !p.channels.some((id) => timesFor(inst, id).some((s) => isAt(s, at)))
     )
   })
 }
@@ -326,6 +327,8 @@ export function keepClockTimes(inst: Instance, actor: Actor, before: string) {
     const at = fromZoned(date, time, tz(inst))
     // That time is over there already: it goes out when it was to.
     if (at < inst.now()) continue
+    // Its channels are on the clock of their readers, which stays.
+    if (get(inst, p.id).channels.every((id) => channels.row(inst, id).timezone)) continue
     putAt(inst, actor, p.id, at)
     moved++
   }

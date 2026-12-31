@@ -718,10 +718,12 @@ const ALL: Tool[] = [
         account: c.account,
         limit: c.limit,
         /** When the person posts there: a draft for a day goes best at one of them. */
-        posting_times: timesFor(inst, [c.id]).map(slotText),
+        posting_times: timesFor(inst, c.id).map((s) => slotText(s.slot)),
         ...filled({
           /** Its posts go out, but the platform or its owner keeps people from seeing them. */
           fewer_people_see_it: c.held,
+          /** Its posting times are in this time zone, not the workspace's. */
+          posting_times_zone: c.timezone,
           /** Nothing is posted there: the person gets a reminder and posts it. */
           reminder_only: c.byHand,
           threads: c.threads,

@@ -11,7 +11,7 @@ import { get, must, type PostRow } from './post-list'
 import { row, storyOf } from './post-rules'
 import { queuePublish } from './posts'
 import { tz } from './settings'
-import { nextSlot } from './slots'
+import { clockOf, nextSlot } from './slots'
 
 /**
  * A post that goes out as a story too is out: its first photo or video follows as a post of its own,
@@ -79,7 +79,14 @@ function againAt(inst: Instance, p: PostRow, on: string[]) {
   if (p.repeat !== 'queue')
     return (
       p.repeat &&
-      nextRepeat(p.repeatFrom ?? p.scheduledAt ?? t, p.repeat, tz(inst), t, p.repeatUntil)
+      nextRepeat(
+        p.repeatFrom ?? p.scheduledAt ?? t,
+        p.repeat,
+        clockOf(inst, p.id),
+        t,
+        p.repeatUntil,
+        tz(inst),
+      )
     )
   // Out a little after its time, it can have the same one a week later.
   const zone = tz(inst)

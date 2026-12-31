@@ -78,6 +78,7 @@ import textAbove from './drizzle/0074_text_above.sql' with { type: 'text' }
 import pin from './drizzle/0075_pin.sql' with { type: 'text' }
 import likedGoOut from './drizzle/0076_liked_go_out.sql' with { type: 'text' }
 import groupNotes from './drizzle/0077_group_notes.sql' with { type: 'text' }
+import channelZone from './drizzle/0078_channel_zone.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -158,4 +159,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0075_pin', up: pin },
   { id: 'app:0076_liked_go_out', up: likedGoOut },
   { id: 'app:0077_group_notes', up: groupNotes },
+  { id: 'app:0078_channel_zone', up: channelZone },
 ]
