@@ -2,6 +2,7 @@ import { UserError } from '../../core/errors'
 import { bluesky } from './bluesky'
 import { discord } from './discord'
 import { facebook } from './facebook'
+import { ghost } from './ghost'
 import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
 import { linkedin } from './linkedin'
@@ -41,6 +42,7 @@ export const PLATFORMS: Platform[] = [
   slack,
   zalo,
   wordpress,
+  ghost,
   webhook,
   reminder,
   ...ZERNIO_PLATFORMS,

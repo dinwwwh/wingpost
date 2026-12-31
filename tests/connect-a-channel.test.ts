@@ -3094,6 +3094,7 @@ describe('the keys you save', () => {
         'Bluesky: Server (only if not on bsky.social)',
         'Facebook: App ID',
         'Facebook: Configuration ID (if your app has one)',
+        'Ghost: Website',
         'Instagram (older Meta app): Instagram App ID',
         'Instagram: App ID',
         'Instagram: Configuration ID (if your app has one)',

@@ -74,6 +74,7 @@ export function sentFor<T extends { channelId: string; status: string; takedown:
 /** Where a post is a page of its own, and what it is. */
 const PAGES = [
   ['wordpress', 'article'],
+  ['ghost', 'article'],
   ['youtube', 'video'],
   ['peertube', 'video'],
 ] as const
