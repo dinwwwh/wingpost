@@ -5,6 +5,7 @@ import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectAll,
+  connectMastodon,
   connectTelegram,
   serverDb,
   signIn,
