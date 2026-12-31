@@ -3436,8 +3436,12 @@ export function startUpstream() {
             '<!doctype html><title>Notes</title><link rel="stylesheet" href="/a.css"><link rel="alternate" type="application/rss+xml" href="/blog/feed?a=1&amp;b=2">',
             { headers: { 'content-type': 'text/html' } },
           )
-        if (state.feeds[p])
-          return new Response(state.feeds[p], { headers: { 'content-type': 'text/xml' } })
+        if (state.feeds[p]) {
+          // As most servers do: the same feed is not sent twice.
+          const etag = `"${Bun.hash(state.feeds[p])}"`
+          if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304 })
+          return new Response(state.feeds[p], { headers: { 'content-type': 'text/xml', etag } })
+        }
       }
       if (host === 'news.example') {
         if (p === '/2026/post')

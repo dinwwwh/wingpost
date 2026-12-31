@@ -1957,6 +1957,7 @@ describe('what an agent client is told about its messages', () => {
     expect(await titles(reader)).toEqual(['What worked?', 'Connect an account'])
     expect(await titles(writer)).toEqual([
       'Plan my week',
+      'Plan a launch',
       'Turn this into a post',
       'Answer my inbox',
       'What worked?',
