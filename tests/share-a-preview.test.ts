@@ -133,7 +133,7 @@ describe('sharing the preview of a post', () => {
     // Nor which other accounts you have.
     expect(Object.keys(seen.pictures)).toEqual(['x'])
     expect(Object.keys(seen.posts[0]).toSorted().join(' ')).toBe(
-      'at channels draft id out post remarks version',
+      'at channels draft id likedComment out post remarks version',
     )
     expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error|boring/)
     // The words of a story are a note to find it by.
