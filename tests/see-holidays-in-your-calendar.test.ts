@@ -183,6 +183,21 @@ test('a calendar with a weekly class shows each one, moved and left out as in yo
     (await c.call('otherCalendars.add', { url: 'https://files.example/shop.ics' })).status,
   ).toBe(409)
 
+  // Not every program writes them by the book: with a mark at the start, several in one file, or a
+  // line that makes no sense.
+  const loose = (n: string, ...more: string[]) =>
+    calendar(
+      n,
+      event(`UID:${n}`, ...more, `DTSTART;VALUE=DATE:${compact(date(20))}`, `SUMMARY:${n}`),
+    )
+  up.state.feeds['/loose.ics'] =
+    `\uFEFF${loose('Market', 'no colon here')}\r\n${loose('Fair', 'DESCRIPTION:long', ' and longer')}\r\n`
+  expect(await c.ok('otherCalendars.add', { url: 'https://files.example/loose.ics' })).toEqual({
+    name: 'Market',
+  })
+  const later = await c.ok('otherCalendars.days', { from: date(20), to: date(20) })
+  expect(later.map((x: any) => x.title).toSorted()).toEqual(['Fair', 'Market'])
+
   // Read again now and then. When it cannot be read, what was there stays.
   const again = () => serverDb(s).query("update jobs set run_at = 0 where kind = 'calendars'").run()
   up.state.feeds['/shop.ics'] = weekly.replace('Night market', 'Day market')

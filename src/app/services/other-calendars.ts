@@ -120,24 +120,28 @@ async function load(inst: Instance, url: string) {
   const file = await fetchPublic(inst, url, MAX_BYTES)
   const text = await file.text()
   const ICAL = (await import('ical.js')).default
-  let calendar: ICAL.Component
+  let calendars: ICAL.Component[]
   try {
     if (!/^\s*BEGIN:VCALENDAR/i.test(text)) throw new Error()
-    calendar = new ICAL.Component(ICAL.parse(text))
+    // One line that makes no sense would cost the whole calendar.
+    const lines = text.trim().match(/^([\w-]+[:;]|[ \t]).*$/gm)!
+    const read = ICAL.parse(lines.join('\r\n'))
+    // A file can hold several.
+    calendars = (Array.isArray(read[0]) ? read : [read]).map((c: any[]) => new ICAL.Component(c))
   } catch {
     throw new Error(
       'There is no calendar at this address. Use the one your calendar app gives for other apps, often ending in .ics.',
     )
   }
-  const named = calendar.getFirstPropertyValue('x-wr-calname')
+  const named = calendars[0].getFirstPropertyValue('x-wr-calname')
   return {
     name: cut(clean(String(named ?? '')), 60) || httpUrl(url)!.host,
-    events: withoutPrefix(await eventsOf(inst, ICAL, calendar)),
+    events: withoutPrefix(await eventsOf(inst, ICAL, calendars)),
   }
 }
 
 /** The events from a month ago to a year ahead. */
-async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendar: ICAL.Component) {
+async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: ICAL.Component[]) {
   const now = +inst.now()
   const [start, end] = [now - 32 * DAY, now + 400 * DAY]
   const zone = tz(inst)
@@ -154,8 +158,9 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendar: I
       out.push({ title, first, last: last < first ? first : last })
     } else out.push({ title, from: +momentOf(e, from, zone), to: +momentOf(e, ends, zone) })
   }
-  const byId = Map.groupBy(calendar.getAllSubcomponents('vevent'), (e) =>
-    String(e.getFirstPropertyValue('uid')),
+  const byId = Map.groupBy(
+    calendars.flatMap((c) => c.getAllSubcomponents('vevent')),
+    (e) => String(e.getFirstPropertyValue('uid')),
   )
   let steps = 0
   for (const same of byId.values()) {
