@@ -618,6 +618,8 @@ export async function report(
     hasImpressions: current.impressions > 0,
     /** When the oldest numbers shown were fetched, or null before any were. */
     fetchedAt: fetched.length ? new Date(Math.min(...fetched)) : null,
+    /** Channels with posts in this period whose numbers were not read yet: they count as none. */
+    notRead: byChannel.filter((c) => curBy.get(c.id)?.some((r) => !r.fetchedAt)).map((c) => c.name),
     /** Channels with posts in this period whose platform does not count impressions. */
     noImpressions: byChannel
       .filter((c) => c.posts && platform(c.platform).impressions === false)

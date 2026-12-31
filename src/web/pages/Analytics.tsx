@@ -436,6 +436,9 @@ export function Analytics({ link }: { link?: string }) {
                   {r.noImpressions.length > 0 &&
                     `. ${andList(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
                   {r.noViews.map((why) => `. ${why}`)}
+                  {link !== undefined &&
+                    r.notRead.length > 0 &&
+                    `. The newest posts on ${andList(r.notRead)} are not counted yet`}
                   {r.noNumbers.length > 0 &&
                     `. ${andList(r.noNumbers)} ${r.noNumbers.length > 1 ? 'have' : 'has'} no numbers, so ${r.noNumbers.length > 1 ? 'they are' : 'it is'} left out`}
                   .

@@ -135,6 +135,8 @@ test('a link to the numbers of every channel is no key to a plan, and costs you 
   const seen = await anyone().ok('analytics.shared', { key: all, days: 7 })
   expect(seen).toMatchObject({ name: null, kpis: { current: { posts: 2 } } })
   expect(reads()).toBe(before)
+  // It says that they are missing, not that nobody liked them.
+  expect(seen.notRead).toEqual(['X'])
 
   for (const key of [
     all.replace('all', group.id),
@@ -170,6 +172,7 @@ test('they can let their browser translate the page: other days still show their
     await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(),
   )
   await guest.goto(link)
+  await see(guest.getByText('The newest posts on X are not counted yet.'))
   const count = guest.locator('.kpi-v').first()
   await see(count, '2')
   await translatePage(guest)
