@@ -39,6 +39,7 @@ import {
   PST,
   refresh,
   repeatText,
+  startOf,
   type State,
   today,
   tzLabel,
@@ -879,6 +880,8 @@ function SlotRow({
   const [mine, setMine] = React.useState<string[] | null>(null)
   const saving = React.useRef({ last: Promise.resolve(), left: 0 })
   const times = mine ?? postingTimes
+  const hours = best && (c.timezone ? hoursThere(best.hours, c.timezone, tz) : best.hours)
+  const from = hours && startOf(hours)
   // The time being changed.
   const [open, setOpen] = React.useState<string | null>(null)
   // One time added, changed or removed: a change made meanwhile on another device stays.
@@ -963,11 +966,18 @@ function SlotRow({
             {times.length ? 'Other posts' : 'Default time'}: {clock(state.general.defaultTime)}
           </span>
         )}
-        {canFull && <AddTime name={name} btn={addBtn} onAdd={(add) => save({ add })} />}
-        {best && (
+        {canFull && (
+          <AddTime
+            name={name}
+            first={times.some((t) => slotTime(t) === from) ? undefined : from}
+            btn={addBtn}
+            onAdd={(add) => save({ add })}
+          />
+        )}
+        {hours && (
           <span className="muted small">
             {best.online ? 'Most of its followers are online' : 'Its posts did best'}{' '}
-            {hoursText(c.timezone ? hoursThere(best.hours, c.timezone, tz) : best.hours)}
+            {hoursText(hours)}
           </span>
         )}
       </div>
@@ -977,10 +987,13 @@ function SlotRow({
 
 function AddTime({
   name,
+  first,
   btn,
   onAdd,
 }: {
   name: string
+  /** The time it offers. */
+  first?: string
   btn?: React.RefObject<HTMLButtonElement | null>
   onAdd: (time: string) => void
 }) {
@@ -999,25 +1012,35 @@ function AddTime({
         <Icon n="plus" size={14} /> Add time
       </button>
     )
-  return <SlotForm label={`New time for ${name}`} onSave={onAdd} onClose={() => setAdding(false)} />
+  return (
+    <SlotForm
+      first={first}
+      label={`New time for ${name}`}
+      onSave={onAdd}
+      onClose={() => setAdding(false)}
+    />
+  )
 }
 
 /** A time of day, on every day of the week or on some. */
 function SlotForm({
   start,
+  first: offered = '09:00',
   label,
   onSave,
   onClose,
 }: {
   /** The posting time to change. */
   start?: string
+  /** What a new one starts at. */
+  first?: string
   label: string
   onSave: (slot: string) => void
   onClose: () => void
 }) {
   const { state } = useApp()
-  const [time, setTime] = React.useState(slotTime(start ?? '09:00'))
-  const [days, setDays] = React.useState(slotDays(start ?? '09:00'))
+  const [time, setTime] = React.useState(slotTime(start ?? offered))
+  const [days, setDays] = React.useState(slotDays(start ?? offered))
   const [kept, setKept] = React.useState(slotLabel(start ?? ''))
   const known = React.useId()
   // In the order of the calendar's week.

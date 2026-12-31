@@ -398,6 +398,11 @@ export function hoursText(hours: string) {
   const [from, to] = hours.split('–').map((h) => clock(h === '24' ? '00' : h))
   return `from ${from} to ${to}`
 }
+/** When such hours start, as a time field takes it: "18:00". */
+export function startOf(hours: string) {
+  const [h, m = '00'] = hours.split('–')[0].split(':')
+  return `${h.padStart(2, '0')}:${m}`
+}
 /** Such hours on the clock of another place. */
 export function hoursThere(hours: string, there: string, tz: string) {
   const day = zoned(new Date(), tz).date

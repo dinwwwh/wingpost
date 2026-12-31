@@ -13,15 +13,18 @@ import { queuePublish } from './posts'
 import { tz } from './settings'
 import { clockOf, nextSlot } from './slots'
 
+const DAY = 24 * 3600_000
+
 /**
  * A post that goes out as a story too is out: its first photo or video follows as a post of its own,
- * so it is retried, seen and deleted like any other.
+ * at once or some days later, so it is retried, seen and deleted like any other.
  */
 export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
   const p = must(inst, id)
   const t = inst.now()
+  const at = shift(p.publishedAt!, (p.storyAfter ?? 0) * 3600_000)
   // After a restore, one that went out long ago can be found: its day is over.
-  if (!p.storyToo || p.story || p.publishedAt! < shift(t, -24 * 3600_000)) return
+  if (!p.storyToo || p.story || at < shift(t, -DAY)) return
   const on = inst.db
     .select()
     .from(postTargets)
@@ -41,8 +44,8 @@ export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
   if (!to.length) return
   const postId = newId()
   // Out before a restore: its story may be too, so it is looked for first.
-  const sentAt = p.publishedAt!
-  const before = +sentAt <= inst.settings.get('restoredAt', 0)
+  const before = +at <= inst.settings.get('restoredAt', 0)
+  const later = at > t
   inst.db.transaction((tx) => {
     tx.insert(posts)
       .values({
@@ -54,23 +57,24 @@ export function storyFollows(inst: Instance, id: string, atOnce: boolean) {
         tags: p.tags,
         labels: p.labels,
         createdBy: p.createdBy,
-        scheduledAt: before ? sentAt : t,
+        scheduledAt: before || later ? at : t,
         createdAt: t,
         updatedAt: t,
       })
       .run()
     tx.insert(postTargets)
-      .values(to.map((channelId) => ({ postId, channelId, ...(before && { sending: 0, sentAt }) })))
+      .values(
+        to.map((channelId) => ({ postId, channelId, ...(before && { sending: 0, sentAt: at }) })),
+      )
       .run()
     tx.insert(postMedia)
       .values(media.map(({ id: _, ...m }, position) => ({ ...m, postId, position })))
       .run()
-    queuePublish(inst, postId, t, atOnce)
+    queuePublish(inst, postId, later ? at : t, atOnce && !later)
   })
-  auditPost(inst, null, 'post.story', get(inst, postId))
+  auditPost(inst, null, later ? 'post.story.later' : 'post.story', get(inst, postId))
 }
 
-const DAY = 24 * 3600_000
 const NEVER = { repeat: null, repeatUntil: null, repeatTexts: null }
 
 /** When a post that repeats goes out again on these channels: its next time still to come, if any. */

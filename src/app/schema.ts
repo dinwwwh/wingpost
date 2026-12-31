@@ -99,6 +99,8 @@ export const posts = sqliteTable(
     ai: integer({ mode: 'boolean' }),
     /** Once it is out, its first photo or video goes out as a story too, a post of its own. */
     storyToo: integer({ mode: 'boolean' }).notNull().default(false),
+    /** That story follows this many hours later. Null: at once. */
+    storyAfter: integer().$type<Repost>(),
     /** Someone pays for it: it gets the platform's "paid partnership" label. */
     paid: integer({ mode: 'boolean' }).notNull().default(false),
     /** Usernames of the brands that pay for it: Instagram names them in the label. */

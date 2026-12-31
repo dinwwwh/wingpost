@@ -407,6 +407,8 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
       )
     else if (due.some((id) => gets(id).p.story))
       out.push('To go out as a story too, the post needs a photo or video.')
+    if (input.storyAfter && input.removeAfter && input.storyAfter >= input.removeAfter)
+      out.push('Its story would follow once the post is deleted. Let it follow sooner.')
   }
   // Found out now, not at one of its next times, which go to every channel again.
   if (input.repeat && input.repeatTexts) {

@@ -394,10 +394,13 @@ describe('posting a story', () => {
     const changed = await tool('update_post', { id: draft.id, text: 'Behind the oven' })
     expect(changed).toMatchObject({ text: 'Behind the oven', story: true })
     // Or a normal post that a story follows.
-    const both = { story: false, also_story: true }
-    expect(await tool('update_post', { id: draft.id, ...both })).toMatchObject({ also_story: true })
+    const both = { story: false, also_story: true, also_story_after_hours: 24 }
+    expect(await tool('update_post', { id: draft.id, ...both })).toMatchObject({
+      also_story: true,
+      also_story_after_hours: 24,
+    })
     const [kept] = await c.ok<any[]>('posts.list', { status: ['draft'] })
-    expect(kept).toMatchObject({ story: false, storyToo: true })
+    expect(kept).toMatchObject({ story: false, storyToo: true, storyAfter: 24 })
     await c.ok('posts.remove', { id: draft.id })
   })
 
@@ -506,6 +509,32 @@ describe('posting a story', () => {
     }
   })
 
+  test('the story can follow a day later, to remind people', async () => {
+    const c = await ready()
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const cake = await upload(c, photo(1080, 1080), 'offer.png')
+    const p = await c.ok('posts.save', {
+      channels: ['instagram'],
+      text: 'Two for one until Friday',
+      media: [{ id: cake.id }],
+      storyToo: true,
+      storyAfter: 24,
+      action: 'now',
+    })
+    const { publishedAt } = await waitForPost(c, p.id, 'published')
+    // It waits in the queue, where its time can be changed.
+    const [story] = (await c.ok<any[]>('posts.list', { status: ['scheduled'] })).filter(
+      (x) => x.text === 'Two for one until Friday',
+    )
+    expect(story).toMatchObject({ story: true, channels: ['instagram'], storyAfter: null })
+    expect(+story.scheduledAt - +publishedAt).toBe(24 * 3600_000)
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.story.later' })
+    expect(log.summary).toStartWith(
+      'Scheduled “Two for one until Friday” on Instagram as a story for ',
+    )
+    await c.ok('posts.remove', { id: story.id })
+  })
+
   test('what a story cannot show is said before the post that makes one goes out', async () => {
     const c = await ready()
     const long = await upload(c, mp4(75, { width: 1080, height: 1920 }), 'talk.mp4')
@@ -515,6 +544,26 @@ describe('posting a story', () => {
     expect(problems).toEqual([
       'As a story: talk.mp4 is 1:15 long; Instagram takes videos up to 1:00.',
     ])
+  })
+
+  test('a story does not remind people of a post that is deleted by then', async () => {
+    const c = await ready()
+    const cake = await upload(c, photo(1080, 1080), 'gone.png')
+    const post = { channels: ['facebook'], text: 'Today only', media: [{ id: cake.id }] }
+    const said = async (storyAfter: number) =>
+      (
+        await c.ok('posts.check', {
+          ...post,
+          storyToo: true,
+          storyAfter,
+          removeAfter: 24,
+          action: 'now',
+        })
+      ).problems
+    expect(await said(24)).toEqual([
+      'Its story would follow once the post is deleted. Let it follow sooner.',
+    ])
+    expect(await said(8)).toEqual([])
   })
 
   test('the composer offers a story that follows the post, once it has a photo', async () => {
@@ -535,6 +584,7 @@ describe('posting a story', () => {
       .setInputFiles({ name: 'loaf.png', mimeType: 'image/png', buffer: photo(1080, 1080) })
     await also.click()
     await see(dialog.locator('#x-storyToo'), 'as a story for 24 hours on')
+    await dialog.getByLabel('When the story follows').selectOption('72')
     await shot(page, '06i-also-a-story')
     // Without its photo there is nothing to show, and nothing wrong.
     await dialog.getByRole('button', { name: 'Remove loaf.png' }).click()
@@ -549,6 +599,7 @@ describe('posting a story', () => {
     await page.locator('.qrow', { hasText: 'Fresh from the oven' }).click()
     const on = dialog.getByRole('switch', { name: 'Also as a story' })
     expect(await on.getAttribute('aria-checked')).toBe('true')
+    expect(await dialog.getByLabel('When the story follows').inputValue()).toBe('72')
     await page.close()
     expect(errors).toEqual([])
   })

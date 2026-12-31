@@ -125,6 +125,7 @@ Press one to read more.
 - Posting times on every day or on those you pick, for any post or kept for a label, such as Mondays at 9:00 for “Tips”. For readers far away, a channel's posting times can be on their clock: 9:00 in New York stays 9:00 there, also when their clocks change. Next to them, and where a post gets its time, you see at which hours each channel's posts did best, or, while too few are out to tell, when most of your Instagram followers are online. A post for several channels can go out on each at its own next time.
 - A post can go first in the queue, and the others each move to the next time.
 - A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next.
+- The photo or video of a post can follow as a story on Instagram and Facebook, at once or up to a week later, to remind people.
 - A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
 - A large video goes up to three hours early to YouTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.

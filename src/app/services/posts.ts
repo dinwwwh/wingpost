@@ -320,6 +320,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       'labels',
       'note',
       'storyToo',
+      'storyAfter',
     ]
     const sentWith = OPTIONS.filter((k) => !later.includes(k))
     if (

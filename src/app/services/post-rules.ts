@@ -117,6 +117,8 @@ export const saveInput = z.object({
   story: z.boolean().optional(),
   /** Once it is out, its first photo or video goes out as a story too. Left out: as it was. */
   storyToo: z.boolean().optional(),
+  /** That story follows this many hours later. Null: at once. */
+  storyAfter: z.literal(REPOSTS).nullable().optional(),
   /** Several photos go out as one carousel, where the platform has it (LinkedIn). Left out: as it was. */
   carousel: z.boolean().optional(),
   /** Answers to vote on, and for how many days. Null: none. Left out: as it was. */
@@ -281,6 +283,7 @@ export type SaveInput = z.infer<typeof saveInput>
 export const OPTIONS = [
   'noThread',
   'storyToo',
+  'storyAfter',
   'carousel',
   'poll',
   'ai',
