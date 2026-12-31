@@ -892,12 +892,9 @@ const ALL: Tool[] = [
         past: after,
       })
       const items = list.slice(0, limit)
-      // Whose posts are asked for does not matter to a holiday; an app for one group gets none.
       const [first, last] = [from, to].map((d) => d?.slice(0, 10))
       const also =
-        first && last && !group && !after
-          ? otherCalendars.days(inst, { from: first, to: last })
-          : []
+        first && last && !after ? otherCalendars.days(inst, { from: first, to: last }) : []
       return {
         items: items.map(slim),
         ...filled({ also_on: also.slice(0, 200).map((d) => filled(d)) }),

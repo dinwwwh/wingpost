@@ -119,6 +119,21 @@ test('it sees that group, its channels, its posts and its replies, and nothing o
   expect((await ask('delete_post', { id: draft.id })).was.text).toBe('Warm rolls')
 })
 
+test('it hears nothing of your own calendar', async () => {
+  const today = new Date().toISOString().slice(0, 10)
+  up.state.feeds['/me.ics'] =
+    `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:${today.replaceAll('-', '')}\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\nEND:VCALENDAR`
+  await c.ok('otherCalendars.add', { url: 'https://files.example/me.ics' })
+  const mine = await c.ok('tokens.create', { name: 'My Claude', scope: 'read' })
+  for (const more of [{}, { channel: 'x' }]) {
+    const days = { from: today, to: today, ...more }
+    expect((await asking(s.base, mine.token)('list_posts', days)).also_on).toHaveLength(1)
+    const said = await asking(s.base, token.token)('list_posts', days)
+    expect(said.items).toBeArray()
+    expect(said).not.toHaveProperty('also_on')
+  }
+})
+
 test('it never sees more by itself: not after a restore, nor once its group is deleted', async () => {
   const other = await startServer({ upstream: up.url })
   const o = await signIn(other, 'full', 'Laptop')
