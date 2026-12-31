@@ -81,6 +81,8 @@ export function within(inst: Instance, g: groups.Group, tool: Tool, args: any): 
 /** What it is told of the channels and groups there are. */
 export function shownOf(g: groups.Group, tool: Tool, answer: any): any {
   if (tool.id === 'list_groups') return answer.filter((x: groups.Group) => x.id === g.id)
+  // The person's own calendar is no matter of a client.
+  if (tool.id === 'list_posts') return { ...answer, also_on: undefined }
   if (tool.id !== 'list_channels') return answer
   const mine = (xs: any[]) => xs.filter((c) => g.channels.includes(c.id))
   if (Array.isArray(answer)) return mine(answer)

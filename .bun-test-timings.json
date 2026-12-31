@@ -86,6 +86,7 @@
     "tests/plan-an-instagram-grid.test.ts": 4212,
     "tests/choose-who-can-see-a-post.test.ts": 4210,
     "tests/see-posts-in-your-calendar.test.ts": 4190,
+    "tests/see-holidays-in-your-calendar.test.ts": 5000,
     "tests/see-where-visitors-come-from.test.ts": 4077,
     "tests/post-without-a-sound.test.ts": 3779,
     "tests/leave-a-thread-out-on-a-channel.test.ts": 3382,

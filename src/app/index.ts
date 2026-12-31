@@ -18,6 +18,7 @@ import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
 import { askLink, lookWhetherItStays } from './services/once-out'
+import * as otherCalendars from './services/other-calendars'
 import { pin, pinFailed } from './services/pin'
 import { row as postRow } from './services/post-rules'
 import {
@@ -86,6 +87,7 @@ export const wingpostApp: AppModule = {
     })
     inst.jobs.every('feeds', 30 * MINUTE, 2 * MINUTE, () => feeds.check(inst, 'blogs'))
     inst.jobs.every('feeds.own', 10 * MINUTE, 3 * MINUTE, () => feeds.check(inst, 'channels'))
+    inst.jobs.every('calendars', 6 * HOUR, 7 * MINUTE, () => otherCalendars.refresh(inst))
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('posts.ahead', HOUR, 4 * MINUTE, () => lookAhead(inst))
     inst.jobs.every('posts.drafts', HOUR, 5 * MINUTE, () => draftsDue(inst))

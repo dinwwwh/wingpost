@@ -1,0 +1,253 @@
+import type ICAL from 'ical.js'
+import { z } from 'zod'
+
+import type { Actor } from '../../core/auth/provider'
+import { newId } from '../../core/auth/tokens'
+import { errMsg, UserError } from '../../core/errors'
+import type { Instance } from '../../core/instance'
+import { fetchPublic, PrivateAddress } from '../../core/public-fetch'
+import { clean, shown } from '../../core/words'
+import { cut } from '../platforms/count'
+import { addDays, fromZoned, isDate, zoned } from '../time'
+import { tz } from './settings'
+
+// Other calendars, shown on the days of this one: public holidays, a shop's events, one's own
+// (iCalendar, RFC 5545). An address often is the key to a private calendar: it is a secret.
+
+const DAY = 86400_000
+const KEY = 'otherCalendars'
+const MAX = 10
+const MAX_BYTES = 10_000_000
+/** Of one calendar, over 14 months: a dozen a day. */
+const MAX_EVENTS = 5000
+/** Times one event may come again: fifty years of every day. */
+const MAX_AGAIN = 20_000
+
+/** On whole days (both dates included), or from one moment to another. */
+type Event = { title: string } & ({ first: string; last: string } | { from: number; to: number })
+type Calendar = {
+  id: string
+  name: string
+  /** Whose server it is on. The address itself is not shown again. */
+  host: string
+  /** It was on one's own network when it was added: only then may its address lead there. */
+  home?: true
+  events: Event[]
+  error: string | null
+}
+const all = (inst: Instance) => inst.settings.get<Calendar[]>(KEY, [])
+const urlOf = (id: string) => `calendar.${id}`
+
+export const list = (inst: Instance) =>
+  all(inst).map(({ events, ...c }) => ({ ...c, events: events.length }))
+
+export const addInput = z.object({
+  url: z
+    .string()
+    .overwrite(shown)
+    .max(2000)
+    .transform((u) => u.replace(/^webcals?:/i, 'https:'))
+    .refine((u) => /^https?:$/.test(URL.parse(u)?.protocol ?? ''), {
+      error: 'Enter the whole address, starting with https:// or webcal://.',
+    }),
+})
+
+export async function add(inst: Instance, actor: Actor, { url }: z.infer<typeof addInput>) {
+  const no = (e: unknown) => {
+    throw new UserError(errMsg(e))
+  }
+  let home: true | undefined
+  const read = await load(inst, url)
+    .catch((e) => {
+      // Only a Full session gives an address, and a calendar is often on a server at home.
+      if (!(e instanceof PrivateAddress)) throw e
+      home = true
+      return load(inst, url, home)
+    })
+    .catch(no)
+  const now = all(inst)
+  if (now.some((c) => inst.secrets.get(urlOf(c.id)) === url))
+    throw new UserError(`${read.name} is in the list already.`, 'CONFLICT')
+  if (now.length >= MAX) throw new UserError(`You can add ${MAX} at most.`)
+  const id = newId()
+  inst.secrets.set(urlOf(id), url)
+  inst.settings.set(KEY, [...now, { ...read, id, host: new URL(url).host, home, error: null }])
+  inst.audit.add(actor, 'settings.calendar', `Added the calendar “${read.name}”`)
+  return { name: read.name }
+}
+
+export function remove(inst: Instance, actor: Actor, id: string) {
+  const c = all(inst).find((x) => x.id === id)
+  if (!c) return { ok: true }
+  inst.settings.set(
+    KEY,
+    all(inst).filter((x) => x.id !== id),
+  )
+  inst.secrets.delete(urlOf(id))
+  inst.audit.add(actor, 'settings.calendar', `Removed the calendar “${c.name}”`)
+  return { ok: true }
+}
+
+/** Reads them all again. One that cannot be read keeps what it had. */
+export async function refresh(inst: Instance) {
+  for (const { id, home } of all(inst)) {
+    const url = inst.secrets.get<string>(urlOf(id))
+    if (!url) continue
+    const now: Partial<Calendar> = await load(inst, url, home).then(
+      (read) => ({ ...read, error: null }),
+      (e) => ({ error: errMsg(e) }),
+    )
+    // It may have been removed meanwhile.
+    inst.settings.set(
+      KEY,
+      all(inst).map((c) => (c.id === id ? { ...c, ...now } : c)),
+    )
+  }
+}
+
+export const daysInput = z
+  .object({ from: z.string(), to: z.string() })
+  .refine(({ from, to }) => isDate(from) && isDate(to), 'Give both days, like 2026-11-30.')
+
+/** What they have from one date to another, both included: for each day, whole days first. */
+export function days(inst: Instance, { from, to }: { from: string; to: string }) {
+  const zone = tz(inst)
+  // Reading a clock takes longest: only near those days.
+  const [start, end] = [Date.parse(from) - DAY, Date.parse(to) + 2 * DAY]
+  const found = all(inst)
+    .flatMap((c) => c.events)
+    .filter((e) => !('from' in e) || (e.to > start && e.from < end))
+    .flatMap((e) => {
+      const at = 'from' in e ? zoned(new Date(e.from), zone) : null
+      const first = 'from' in e ? at!.date : e.first
+      // One that ends at midnight is not on the next day.
+      const last = 'from' in e ? zoned(new Date(Math.max(e.from, e.to - 1)), zone).date : e.last
+      const out: { date: string; time: string | null; title: string }[] = []
+      for (let d = first < from ? from : first; d <= last && d <= to; d = addDays(d, 1))
+        out.push({ date: d, time: d === first ? (at?.time ?? null) : null, title: e.title })
+      return out
+    })
+  // New Year is in the calendars of two countries: said once.
+  const once = new Map(found.map((d) => [`${d.date} ${d.time ?? ''} ${d.title}`, d]))
+  return [...once].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([, d]) => d)
+}
+
+async function load(inst: Instance, url: string, home?: true) {
+  const file = await fetchPublic(inst, url, MAX_BYTES, false, home && new URL(url).origin)
+  const text = await file.text()
+  const ICAL = (await import('ical.js')).default
+  let calendars: ICAL.Component[]
+  try {
+    if (!/^\s*BEGIN:VCALENDAR/i.test(text)) throw new Error()
+    // One line that makes no sense would cost the whole calendar.
+    const lines = text.trim().match(/^([\w-]+[:;]|[ \t]).*$/gm)!
+    const read = ICAL.parse(lines.join('\r\n'))
+    // A file can hold several.
+    calendars = (Array.isArray(read[0]) ? read : [read]).map((c: any[]) => new ICAL.Component(c))
+  } catch {
+    throw new Error(
+      'There is no calendar at this address. Use the one your calendar app gives for other apps, often ending in .ics.',
+    )
+  }
+  const named = calendars[0].getFirstPropertyValue('x-wr-calname')
+  return {
+    name: cut(clean(String(named ?? '')), 60) || new URL(url).host,
+    events: withoutPrefix(await eventsOf(inst, ICAL, calendars)),
+  }
+}
+
+/** The events from a month ago to a year ahead. */
+async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: ICAL.Component[]) {
+  const now = +inst.now()
+  const [start, end] = [now - 32 * DAY, now + 400 * DAY]
+  const zone = tz(inst)
+  const out: Event[] = []
+  const add = (e: ICAL.Event, from: ICAL.Time, to: ICAL.Time) => {
+    if (e.component.getFirstPropertyValue('status') === 'CANCELLED') return
+    const title = cut(clean(e.summary ?? ''), 100)
+    const ends = to.compare(from) > 0 ? to : from
+    if (!title || +momentOf(e, ends, zone) < start || +momentOf(e, from, zone) > end) return
+    if (from.isDate) {
+      const first = dateOf(from)
+      // Its end is the day after its last.
+      const last = addDays(dateOf(ends), -1)
+      out.push({ title, first, last: last < first ? first : last })
+    } else out.push({ title, from: +momentOf(e, from, zone), to: +momentOf(e, ends, zone) })
+  }
+  const byId = Map.groupBy(
+    calendars.flatMap((c) => c.getAllSubcomponents('vevent')),
+    (e) => String(e.getFirstPropertyValue('uid')),
+  )
+  let steps = 0
+  for (const same of byId.values()) {
+    const [changed, own] = [true, false].map((is) =>
+      same.filter((e) => e.hasProperty('recurrence-id') === is),
+    )
+    const moved = new Set<number>()
+    for (const c of own.length ? changed : [])
+      try {
+        const e = new One(c)
+        add(e, e.startDate, e.endDate)
+        moved.add(e.recurrenceId.toUnixTime())
+      } catch {
+        // As below.
+      }
+    for (const c of own.length ? own : changed)
+      try {
+        const e = new One(c, { exceptions: own.length ? changed : [] })
+        const long = +momentOf(e, e.endDate, zone) - +momentOf(e, e.startDate, zone)
+        if (!e.isRecurring()) {
+          add(e, e.startDate, e.endDate)
+          continue
+        }
+        // Every hour, or more often: that is no event.
+        if (Object.keys(e.getRecurrenceTypes()).some((t) => /^(HOUR|MINUTE|SECOND)LY$/.test(t)))
+          continue
+        const again = e.iterator()
+        for (let i = 0; i < MAX_AGAIN; i++) {
+          const next = again.next()
+          const day = next ? Date.parse(dateOf(next)) : NaN
+          if (!(day <= end)) break
+          if (day + long > start - 2 * DAY) {
+            const one = e.getOccurrenceDetails(next)
+            // One that was moved is added below, wherever it came from.
+            if (!moved.has(next.toUnixTime())) add(one.item, one.startDate, one.endDate)
+          }
+          // A big calendar keeps nothing else waiting.
+          if (++steps % 500 === 0) await Bun.sleep(0)
+        }
+      } catch {
+        // One event that makes no sense is left out.
+      }
+    if (++steps % 500 === 0) await Bun.sleep(0)
+  }
+  return out.toSorted((a, b) => begins(a) - begins(b)).slice(0, MAX_EVENTS)
+}
+
+const begins = (e: Event) => ('from' in e ? e.from : Date.parse(e.first))
+const dateOf = (t: ICAL.Time) => t.toString().slice(0, 10)
+
+/** When it is. With no zone of its own, on the clock here. */
+function momentOf(e: ICAL.Event, t: ICAL.Time, zone: string): Date {
+  const [date, time = '00:00'] = t.toString().split('T')
+  if (t.isDate) return fromZoned(date, '00:00', zone)
+  if (t.zone && t.zone.tzid !== 'floating') return t.toJSDate()
+  const named = String(e.component.getFirstProperty('dtstart')?.getParameter('tzid') ?? '')
+  return fromZoned(date, time.slice(0, 5), isZone(named) ? named : zone)
+}
+
+function isZone(name: string) {
+  try {
+    return !!name && !!zoned(new Date(0), name)
+  } catch {
+    return false
+  }
+}
+
+/** "Vietnam: Independence Day", when every title starts so: there is little room for one. */
+function withoutPrefix(events: Event[]) {
+  const [prefix] = /^[^:]{1,40}: /.exec(events[0]?.title ?? '') ?? []
+  return prefix && events.length > 1 && events.every((e) => e.title.startsWith(prefix))
+    ? events.map((e) => ({ ...e, title: e.title.slice(prefix.length) }))
+    : events
+}

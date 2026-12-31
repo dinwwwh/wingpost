@@ -43,6 +43,7 @@ import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
 import * as mentions from './services/mentions'
 import * as music from './services/music'
+import * as otherCalendars from './services/other-calendars'
 import * as outside from './services/outside'
 import * as people from './services/people'
 import * as postList from './services/post-list'
@@ -519,6 +520,22 @@ const appRouter = {
     get: full.handler(({ context }) => calendarLink.linked(context.inst)),
     make: full.handler(({ context }) => calendarLink.make(context.inst, context.actor)),
     off: full.handler(({ context }) => calendarLink.off(context.inst, context.actor)),
+  },
+
+  /** Holidays and events of other calendars, shown on the days of this one. */
+  otherCalendars: {
+    list: full.handler(({ context }) => otherCalendars.list(context.inst)),
+    add: full
+      .input(otherCalendars.addInput)
+      .handler(({ input, context }) => otherCalendars.add(context.inst, context.actor, input)),
+    remove: full
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) =>
+        otherCalendars.remove(context.inst, context.actor, input.id),
+      ),
+    days: read
+      .input(otherCalendars.daysInput)
+      .handler(({ input, context }) => otherCalendars.days(context.inst, input)),
   },
 
   /** Saved texts: words to use again in posts and replies. */

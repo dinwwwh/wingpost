@@ -4,6 +4,7 @@ import { addDays, fromZoned, WEEKDAYS, zoned } from '../time'
 import { report } from './analytics'
 import { called } from './audit'
 import * as channels from './channels'
+import { days } from './other-calendars'
 import { get, list } from './post-list'
 import { heard, notify } from './push'
 import { general, tz } from './settings'
@@ -35,6 +36,22 @@ function planned(inst: Instance, had: { id: string; name: string }[]) {
   return `Planned for the next 7 days: ${many(all.length, 'post')}${none}.`
 }
 
+const DATE = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+
+/** The holidays and other whole days of the next two weeks, while there is time to make a post. */
+function comingUp(inst: Instance) {
+  const today = zoned(inst.now(), tz(inst)).date
+  const found = days(inst, { from: today, to: addDays(today, 14) })
+  const on = new Set(found.map((d) => `${d.date} ${d.title}`))
+  // Not one that is on already, nor the second day of one.
+  const begin = found.filter(
+    (d) => !d.time && d.date > today && !on.has(`${addDays(d.date, -1)} ${d.title}`),
+  )
+  return [...Map.groupBy(begin, (d) => d.title)]
+    .slice(0, 3)
+    .map(([title, [{ date }]]) => `${title} on ${DATE.format(new Date(date))}`)
+}
+
 /**
  * Tells how the week went, once at its end. Only from what costs nothing to read: X bills each
  * read, so its numbers are those of the last look.
@@ -59,6 +76,7 @@ export async function tellWeek(inst: Instance) {
   ]
   if (!got.length) return
   const before = kpis.previous.engagements
+  const soon = comingUp(inst)
   const paid = byChannel.find((c) => c.posts && channels.paidReads(inst).includes(c.id))
   await notify(inst, {
     title: `Your week: ${many(posts, 'post')}`,
@@ -72,6 +90,7 @@ export async function tellWeek(inst: Instance) {
         inst,
         byChannel.filter((c) => c.posts),
       ),
+      ...(soon.length ? [`Coming up: ${andList(soon)}.`] : []),
       ...(paid ? [`Open it for the newest numbers from ${paid.name}.`] : []),
     ].join(' '),
     url: inst.url('analytics?days=7'),

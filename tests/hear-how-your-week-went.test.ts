@@ -44,12 +44,12 @@ test('at the end of a week, your phone says how your posts did, and opens that w
       .filter((m) => m.tag === 'week')
 
   // 6 PM on the last day of the week, on the person's clock.
-  const day = (d: Date, timeZone: string) =>
+  const ends = (d: Date, timeZone: string) =>
     d.toLocaleString('en-US', { timeZone, weekday: 'long', hour: 'numeric', minute: '2-digit' })
   await c.ok('settings.saveGeneral', { timezone: 'Asia/Tokyo' })
-  expect(day(await look(), 'Asia/Tokyo')).toBe('Sunday 6:00 PM')
+  expect(ends(await look(), 'Asia/Tokyo')).toBe('Sunday 6:00 PM')
   await c.ok('settings.saveGeneral', { timezone: 'America/New_York', weekStart: 'Sunday' })
-  expect(day(await look(), 'America/New_York')).toBe('Saturday 6:00 PM')
+  expect(ends(await look(), 'America/New_York')).toBe('Saturday 6:00 PM')
 
   // Nothing went out: nothing to say.
   over(1)
@@ -96,7 +96,22 @@ test('at the end of a week, your phone says how your posts did, and opens that w
   await look()
   expect(heard()).toHaveLength(1)
 
-  // The next time it says what is planned, and which channel has nothing yet.
+  // The next time it says what is planned, which channel has nothing yet, and which holidays come.
+  const day = (days: number) => new Date(Date.now() + days * 86400_000)
+  const ics = (d: Date) => d.toISOString().slice(0, 10).replaceAll('-', '')
+  up.state.feeds['/holidays.ics'] = [
+    'BEGIN:VCALENDAR',
+    ...[
+      [`DTSTART;VALUE=DATE:${ics(day(9))}`, `DTEND;VALUE=DATE:${ics(day(12))}`, 'SUMMARY:Tet'],
+      [`DTSTART:${ics(day(5))}T170000Z`, `DTEND:${ics(day(7))}T170000Z`, 'SUMMARY:Fair'],
+      [`DTSTART;VALUE=DATE:${ics(day(40))}`, 'SUMMARY:Far away'],
+      // One that is on today comes again.
+      [`DTSTART;VALUE=DATE:${ics(day(0))}`, 'SUMMARY:Market'],
+      [`DTSTART;VALUE=DATE:${ics(day(10))}`, 'SUMMARY:Market'],
+    ].flatMap((e) => ['BEGIN:VEVENT', ...e, 'END:VEVENT']),
+    'END:VCALENDAR',
+  ].join('\r\n')
+  await c.ok('otherCalendars.add', { url: 'https://files.example/holidays.ics' })
   for (const [text, days] of [
     ['Three for two', 3],
     ['Next month', 30],
@@ -108,7 +123,12 @@ test('at the end of a week, your phone says how your posts did, and opens that w
   over(1)
   await look()
   await until(async () => heard().length > 0)
-  expect(heard()[0].body).toContain('Planned for the next 7 days: 1 post, none on Bluesky yet.')
+  const [tet, market] = [9, 10].map((n) =>
+    day(n).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+  )
+  expect(heard()[0].body).toContain(
+    `Planned for the next 7 days: 1 post, none on Bluesky yet. Coming up: Tet on ${tet} and Market on ${market}.`,
+  )
 
   const page = track(await browser.newPage())
   await login(page, 'full', 'Desk')

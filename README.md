@@ -132,6 +132,7 @@ Press one to read more.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all. A new channel can be added to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
 - See your posts in Apple, Google or Outlook Calendar through a link.
+- See public holidays, or any other calendar, on the days you plan posts for. Your AI app reads them too.
 - Print the Queue, save it as a PDF, or download it for a spreadsheet, with all the words of each post.
 
 </details>
