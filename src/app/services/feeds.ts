@@ -64,6 +64,8 @@ type Article = { id: string; title: string; link: string; at: number } & Pick<
     tags?: string
     /** What the person must look at before a copy goes out. */
     note?: string
+    /** The picture of a podcast's episode. */
+    picture?: string
     /** The later posts of its thread. */
     thread?: string[]
     /** Its post, or each post of its thread, when they have photos or a video. */
@@ -286,7 +288,9 @@ async function pictures(inst: Instance, f: Feed, articles: Article[]) {
   const get = (url: string, max: number, cut?: boolean) => fetchPublic(inst, url, max, cut)
   for (const a of needed ? articles : [])
     try {
-      const pic = a.link ? (await loadCard(get, a.link))?.pic : null
+      const pic = a.picture
+        ? await get(a.picture, 10_000_000)
+        : a.link && (await loadCard(get, a.link))?.pic
       if (!pic) continue
       const name = cut(a.title, 100) || f.title
       const { id } = await upload(inst, null, new Response(pic), name, a.title)
@@ -443,8 +447,15 @@ async function read(inst: Instance, address: string) {
   }
 }
 
-const get = async (inst: Instance, url: string) =>
-  pageText(await fetchPublic(inst, url, 10_000_000))
+const MAX_BYTES = 5_000_000
+async function get(inst: Instance, url: string) {
+  const file = await fetchPublic(inst, url, MAX_BYTES, true, undefined, 30_000)
+  const text = await pageText(file)
+  if (file.size < MAX_BYTES) return text
+  // Thousands of podcast episodes: the newest come first, so it is read up to the last whole one.
+  const [whole, last] = /^[^]*<\/(item|entry)>/.exec(text) ?? [text]
+  return whole + (last === 'entry' ? '</feed>' : '</channel></rss>')
+}
 
 const isFeed = (text: string) => /<(?:rss|feed|rdf:RDF)[\s>]/.test(text.slice(0, 5000))
 
@@ -518,12 +529,21 @@ function parse(text: string, url: string) {
   const [root] = Object.values(doc)
   const top = child(root, 'channel') ?? root
   const items = [child(top, 'item'), child(root, 'item'), child(root, 'entry')].flatMap(many)
+  const site = own(child(top, 'link'))
+  const art = (v: El) => own(child(child(v, 'itunes:image'), '@href'))
   const articles = items.map((it): Article => {
     // RSS has the link as words; Atom has several, with their use.
     const links = many(child(it, 'link'))
     const page = links.find((l) => ['', 'alternate'].includes(own(child(l, '@rel'))))
     const id = own(child(it, 'guid') ?? child(it, 'id'))
-    const link = own(page) || own(child(page, '@href')) || (/^https?:/.test(id) ? id : '')
+    const file = own(child(child(it, 'enclosure'), '@type'))
+    const episode = /^(audio|video)\//.test(file)
+    const link =
+      own(page) ||
+      own(child(page, '@href')) ||
+      (/^https?:/.test(id) ? id : '') ||
+      // Many podcasts have no page for each episode: the show's own.
+      (episode ? site : '')
     const at = ['pubDate', 'published', 'updated', 'dc:date'].map((n) => own(child(it, n)))
     const title = plain(child(it, 'title'))
     return {
@@ -534,6 +554,7 @@ function parse(text: string, url: string) {
       tags: hashtags(it),
       link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
       at: Date.parse(at.find(Boolean) ?? '') || 0,
+      picture: (episode && (art(it) || art(top))) || undefined,
     }
   })
   return {

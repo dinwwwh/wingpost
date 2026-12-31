@@ -1450,6 +1450,13 @@ describe('connecting a channel', () => {
     // Analytics asks Facebook for insights; the inbox's own checks may come at any time.
     const fbInsights = () =>
       up.find((x) => x.host.includes('facebook') && x.query.fields?.includes('insights'))
+    /** Opens Analytics with a new post, whose numbers are not there yet. */
+    const numbers = async () => {
+      const post = { channels: ['facebook'], text: 'Count me', action: 'now' }
+      await waitForPost(c, (await c.ok('posts.save', post)).id, 'published')
+      up.clear()
+      await c.ok('analytics.report', { days: 7 })
+    }
     expect(need('pages_manage_posts')).toMatchObject({ need: 'required', granted: true })
     expect(need('read_insights')).toMatchObject({
       need: 'optional',
@@ -1462,6 +1469,8 @@ describe('connecting a channel', () => {
         .get('scope')!
         .split(',')
     expect(await scopes()).toContain('read_insights')
+    await numbers()
+    expect(fbInsights()).not.toHaveLength(0)
     // Analytics off: the sign-in no longer asks for its permission, and analytics leaves Facebook alone.
     fb = await c.ok('channels.setFeature', { id: 'facebook', feature: 'analytics', on: false })
     expect(fb.features.analytics).toBe(false)
@@ -1485,8 +1494,7 @@ describe('connecting a channel', () => {
     expect((await c.ok<any[]>('audit.list')).map((e: any) => e.summary)).toContain(
       'Turned off analytics for Facebook',
     )
-    up.clear()
-    await c.ok('analytics.report', { days: 7 })
+    await numbers()
     expect(fbInsights()).toHaveLength(0)
     await c.ok('channels.setFeature', { id: 'facebook', feature: 'analytics', on: true })
     // The user unticks a permission in Facebook's dialog: it shows as not granted, and that feature stays off.
@@ -1494,8 +1502,7 @@ describe('connecting a channel', () => {
     await signInOn(c, 'facebook')
     fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
     expect(fb.permissions.find((p: any) => p.id === 'read_insights').granted).toBe(false)
-    up.clear()
-    await c.ok('analytics.report', { days: 7 })
+    await numbers()
     expect(fbInsights()).toHaveLength(0)
     // Facebook gives likes and comments only with this one, so Analytics asks for it without the Inbox too.
     await c.ok('channels.setFeature', { id: 'facebook', feature: 'inbox', on: false })

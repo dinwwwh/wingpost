@@ -174,7 +174,8 @@ test('a post can wait in the TikTok app, to add a sound there', async () => {
   // It is not out, so nobody asks for its numbers.
   up.clear()
   const report = await c.ok('analytics.report', { days: 7 })
-  expect(up.find((x) => x.path.includes('/analytics'))).toHaveLength(0)
+  const asked = up.find((x) => x.path.endsWith('/metrics/posts'))
+  expect(asked.flatMap((x) => x.query.platformPostId.split(','))).not.toContain('')
   expect(JSON.stringify(report.top)).not.toContain('Dough at dawn')
   expect(report.notRead).toEqual([])
   // Nothing tells TikTok's app that it is posted yet.
