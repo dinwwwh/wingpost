@@ -2911,10 +2911,12 @@ export function startUpstream() {
           const since = q.get('updatedSince')
           if (!since || Date.parse(since) < Date.now() - 90 * 86400_000)
             return json({ error: { message: 'updatedSince: at most 90 days ago' } }, 400)
-          const all = state.zReviews.filter(
-            (x) =>
-              Date.parse(x.reply?.updatedAt ?? x.updatedAt ?? x.createdAt) >= Date.parse(since),
-          )
+          // By when Zernio saw the change: a review is hours old before it does.
+          const all = state.zReviews.filter((x) => {
+            x.seenAt ??= Date.now()
+            const answered = Date.parse(x.reply?.updatedAt ?? x.updatedAt)
+            return Math.max(x.seenAt, answered) >= Date.parse(since)
+          })
           const at = Number(q.get('cursor') ?? 0)
           const hasMore = at + 1 < all.length
           return json({

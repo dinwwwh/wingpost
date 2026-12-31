@@ -11,6 +11,7 @@ export const google: Rules = {
   threads: false,
   firstComment: false,
   button: true,
+  event: true,
   media: {
     maxImages: 1,
     noVideo: 'takes no videos.',

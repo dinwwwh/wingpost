@@ -128,6 +128,9 @@ const postInput = z.strictObject({
   google_button: f.button.describe(
     'What the button of a Google Business post says. It leads to the first link in the text; "call" dials the business and needs none. null: "Learn more", when there is a link',
   ),
+  google_event: f.event.describe(
+    'Makes a Google Business post an event (a tasting, a live band) or, with offer: true, an offer. It needs a title, a first day (from) and a last day (to) such as "2027-05-15"; start and end are times such as "09:00", both or none. An offer can have a code and terms, and its button leads to the first link in the text. null: an ordinary post',
+  ),
   instagram_music: f.music.describe(
     'A song from find_music that plays with its one video on Instagram; not for a story. only: true leaves out the sound of the video itself. null takes it off',
   ),
@@ -236,6 +239,7 @@ const OPTIONS = {
   youtube_playlist: 'playlist',
   pinterest_board: 'board',
   google_button: 'button',
+  google_event: 'event',
   instagram_music: 'music',
   who_can_reply: 'replyFrom',
   content_warning: 'warning',

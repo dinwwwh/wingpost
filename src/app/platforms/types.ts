@@ -212,6 +212,21 @@ export const BUTTON_NAMES: Record<Button, string> = {
   call: 'Call now',
 }
 
+/**
+ * What a post on Google is about when it is on certain days only: an event, or an offer with a code
+ * and conditions. Days are "2027-05-15" and times "09:00" as the clock there shows; '' is not given.
+ */
+export type PostEvent = {
+  offer: boolean
+  title: string
+  from: string
+  start: string
+  to: string
+  end: string
+  code: string
+  terms: string
+}
+
 /** How many hours after a post is out it can be reposted. */
 export const REPOSTS = [8, 24, 72, 168] as const
 export type Repost = (typeof REPOSTS)[number]
@@ -252,6 +267,8 @@ export type PublishPart = {
   board?: string
   /** What its button says. Only where the platform has `button`. */
   button?: Button
+  /** The event or offer it is about. Only where the platform has `event`. */
+  event?: PostEvent
   /** The song that plays with its video. Only where the platform has `music`. */
   music?: Music
   /** Who can reply, when not everyone. Only on the first part, where the platform has `replyFrom`. */
@@ -740,6 +757,8 @@ export interface Platform {
   board?(ctx: PlatformCtx): Promise<string[]>
   /** The first link of a post is a button, which can say something else than "Learn more". */
   button?: boolean
+  /** A post can be an event or an offer, with a title and dates. */
+  event?: boolean
   /** Songs that can go on a video alone in its post: found by words (with none, what is trending), and a link to hear one. */
   music?: {
     find(ctx: PlatformCtx, words: string): Promise<Song[]>

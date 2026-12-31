@@ -21,8 +21,9 @@ import {
   X_CASHTAG,
 } from '../platforms/count'
 import { needsPublicUrl } from '../platforms/meta'
-import { BUTTON_NAMES, type Platform } from '../platforms/types'
+import { BUTTON_NAMES, type Platform, type PostEvent } from '../platforms/types'
 import { quotedIn } from '../quotes'
+import { isDate, isTime, zoned } from '../time'
 import { snip } from './audit'
 import * as channels from './channels'
 import { copyHelps, fileProblems } from './file-problems'
@@ -42,8 +43,10 @@ import {
   tooLong,
   withRest,
 } from './post-rules'
-import { general } from './settings'
+import { general, tz } from './settings'
 
+/** The longest title of an event on Google. */
+const MAX_TITLE = 58
 const YEAR = 366 * 24 * 3600_000
 
 /** True when the post's files make a reel: one video, and nothing else. */
@@ -107,6 +110,31 @@ const VERBS: Record<string, string> = {
   are: 'are',
 }
 const VERB = /^( |, which )(takes|has|needs|gets|is|are)\b/
+
+/** What is wrong with the event or offer on Google a post is about, which goes out on the day `day`. */
+function eventProblems(
+  { offer, title, from, start, to, end }: PostEvent,
+  { button, repeat, repeatUntil }: SaveInput,
+  day: string,
+): string[] {
+  const it = offer ? 'offer' : 'event'
+  const out: string[] = []
+  if (!title) out.push(`Give the ${it} on Google a title.`)
+  if (title.length > MAX_TITLE)
+    out.push(`${tooLong(`The title of the ${it}`, title.length - MAX_TITLE)} for Google.`)
+  if (offer && button)
+    out.push(`An offer on Google has its own button. Take “${BUTTON_NAMES[button]}” off.`)
+  if (!isDate(from) || !isDate(to))
+    return [...out, `Give the ${it} on Google a first and a last day.`]
+  if (!!start !== !!end || (start && !(isTime(start) && isTime(end))))
+    out.push(`Give the ${it} on Google both times, or none.`)
+  if (from > to || (from === to && start && start >= end))
+    out.push(`The ${it} on Google ends before it starts.`)
+  else if (to < day) out.push(`The ${it} on Google is over before the post goes out.`)
+  else if (repeat && (repeatUntil ?? '9') > to)
+    out.push(`The ${it} on Google ends on ${to}. Let the post repeat until then at most.`)
+  return out
+}
 
 /**
  * Says once what is wrong with several channels alike: "X and Bluesky have no polls." The same of
@@ -225,6 +253,10 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     out.push(
       'A private video on YouTube takes no comments. Take the first comment off, or make the video unlisted.',
     )
+  if (input.event && due.some((id) => gets(id).p.event)) {
+    const at = input.action === 'schedule' && (input.scheduledAt ?? was?.scheduledAt)
+    out.push(...eventProblems(input.event, input, zoned(at || inst.now(), tz(inst)).date))
+  }
   if (/[.&]/.test(input.topic ?? '') && due.some((id) => gets(id).p.topic))
     out.push('A topic on Threads takes no “.” or “&”. Leave them out.')
   // Nothing written for any channel: say it once, not once per channel.

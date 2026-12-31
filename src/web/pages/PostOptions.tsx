@@ -16,6 +16,7 @@ import {
 import { filesPerPart, names, type State } from '../lib'
 import { Icon, Switch } from '../ui'
 import type { M, Options } from '../unsent'
+import { EventFields } from './EventFields'
 import { LabelFields } from './Labels'
 import { ListPicker } from './ListPicker'
 import { MusicPicker } from './MusicPicker'
@@ -48,6 +49,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'playlist',
       'board',
       'button',
+      'event',
       'topic',
       'background',
       'noCard',
@@ -99,6 +101,7 @@ export function optionsOf(
   const lists = channels.filter((c) => c.playlist)
   const boards = channels.filter((c) => c.board)
   const buttons = channels.filter((c) => c.button)
+  const events = channels.filter((c) => c.event)
   const plays = channels.filter((c) => c.music && reel(c))
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
@@ -161,9 +164,17 @@ export function optionsOf(
     {
       id: 'button',
       name: 'Button on Google',
-      can: buttons.length > 0,
+      // An offer has its own.
+      can: !(events.length && o.event?.offer) && buttons.length > 0,
       fresh: 'book',
       see: buttons,
+    },
+    {
+      id: 'event',
+      name: 'Event or offer on Google',
+      can: events.length > 0,
+      fresh: { offer: false, title: '', from: '', start: '', to: '', end: '', code: '', terms: '' },
+      see: events,
     },
     {
       id: 'topic',
@@ -582,6 +593,10 @@ export function PostOptions({
                 : 'It leads to the first link in the text.'}
             </p>
           </>
+        )
+      case 'event':
+        return (
+          <EventFields event={o.event!} readOnly={readOnly} onChange={(event) => set({ event })} />
         )
       case 'music':
         return (

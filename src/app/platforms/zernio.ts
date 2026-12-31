@@ -26,6 +26,7 @@ import {
   type PlatformCtx,
   POLLS_10_MIN,
   pollWait,
+  type PostEvent,
   type PublishPart,
   type PublishResult,
   type RemoteReply,
@@ -316,6 +317,38 @@ const GO: Record<Button, string> = {
   call: 'CALL',
 }
 
+/** The event or offer a post is about, in Google's words. */
+function eventOf({ offer, title, code, terms, ...e }: PostEvent, link?: string) {
+  const day = (s: string) => {
+    const [year, month, date] = s.split('-').map(Number)
+    return { year, month, day: date }
+  }
+  const time = (s: string) => {
+    const [hours, minutes] = s.split(':').map(Number)
+    return { hours, minutes }
+  }
+  // One within a day needs its times: without them it is the whole day.
+  const [start, end] = e.start || e.from !== e.to ? [e.start, e.end] : ['00:00', '23:59']
+  return {
+    topicType: offer ? 'OFFER' : 'EVENT',
+    event: {
+      title,
+      schedule: {
+        startDate: day(e.from),
+        endDate: day(e.to),
+        ...(start && { startTime: time(start), endTime: time(end) }),
+      },
+    },
+    ...(offer && {
+      offer: {
+        ...(code && { couponCode: code }),
+        ...(link && { redeemOnlineUrl: link }),
+        ...(terms && { termsConditions: terms }),
+      },
+    }),
+  }
+}
+
 const reviewPath = (id: string) => `/reviews/${encodeURIComponent(id)}`
 /** What people say of a business on Google: each review is a conversation, with one answer. */
 const reviews: Pick<Platform, 'fetchReplies' | 'reply' | 'removeReply'> = {
@@ -538,7 +571,16 @@ function through(
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
-    const { collaborators = [], tags = [], brands = [], carousel, noCard, board, button } = parts[0]
+    const {
+      collaborators = [],
+      tags = [],
+      brands = [],
+      carousel,
+      noCard,
+      board,
+      button,
+      event,
+    } = parts[0]
     const ai = parts.some((p) => p.ai)
     const whole = [
       accountId,
@@ -564,6 +606,7 @@ function through(
       ...(noCard ? ['noCard'] : []),
       ...(board ? [{ board }] : []),
       ...(button ? [{ button }] : []),
+      ...(event ? [{ event }] : []),
     ]
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
   }
@@ -674,7 +717,7 @@ function through(
     const t = tokenOf(ctx)
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
     const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
-    const { board, button } = parts[0]
+    const { board, button, event } = parts[0]
     const onBoard = board && (await boards(ctx)).find((x) => x.name === board)?.id
     const ai = parts.some((p) => p.ai)
     const sensitive = parts.find((p) => p.sensitive)?.sensitive
@@ -757,7 +800,9 @@ function through(
       ...(pin && pin.title && { title: pin.title }),
       ...(pin && pin.link && { link: pin.link }),
       ...(onBoard && { boardId: onBoard }),
+      ...(shop && event && eventOf(event, shop.link)),
       ...(shop &&
+        !event?.offer &&
         (shop.link || button) && {
           callToAction: { type: button ? GO[button] : 'LEARN_MORE', url: shop.link },
         }),

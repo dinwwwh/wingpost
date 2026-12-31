@@ -5,6 +5,7 @@ import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
+import { clean } from '../../core/words'
 import { BACKGROUND_NAMES } from '../backgrounds'
 import { fromChannel } from '../from-channel'
 import { labelsIn, MAX_LABEL, MAX_LABELS } from '../labels'
@@ -184,6 +185,20 @@ export const saveInput = z.object({
   board: listName,
   /** What its button says, on Google. Null: "Learn more", for a link. Left out: as it was. */
   button: z.enum(BUTTONS).nullable().optional(),
+  /** The event or offer it is about, on Google. Null: none. Left out: as it was. */
+  event: z
+    .object({
+      offer: z.boolean().default(false),
+      title: words.transform(clean).pipe(z.string().max(200)).default(''),
+      from: z.string().max(10).default(''),
+      start: z.string().max(5).default(''),
+      to: z.string().max(10).default(''),
+      end: z.string().max(5).default(''),
+      code: words.transform(clean).pipe(z.string().max(100)).default(''),
+      terms: words.trim().max(2000).default(''),
+    })
+    .nullable()
+    .optional(),
   /** The topic it is listed under, on Threads. Left out: as it was. */
   topic: words
     .transform((s) => s.replace(/^[\s#]+/, '').trim())
@@ -275,6 +290,7 @@ export const OPTIONS = [
   'playlist',
   'board',
   'button',
+  'event',
   'music',
   'replyFrom',
   'warning',

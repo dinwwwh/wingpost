@@ -1,7 +1,7 @@
 // Updates for a business on Google, through a Zernio account, and answers to its reviews.
 import { beforeAll, expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
   connectZernio,
@@ -90,6 +90,72 @@ test('the button can say something else, or call the business', async () => {
   expect(JSON.parse(body.result.content[0].text).google_button).toBe('book')
 })
 
+test('an event has its title and days, an offer its code and terms', async () => {
+  const on = (days: number) => new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10)
+  const day = (iso: string) => {
+    const [year, month, date] = iso.split('-').map(Number)
+    return { year, month, day: date }
+  }
+  const link = 'https://bakery.example/fair'
+  const event = { title: ' Bread fair ', from: on(3), start: '09:00', to: on(4), end: '17:30' }
+  const fair = await send({ text: `Taste them all. ${link}`, event })
+  expect(fair.body.content).toBe('Taste them all.')
+  expect(fair.options).toEqual({
+    topicType: 'EVENT',
+    event: {
+      title: 'Bread fair',
+      schedule: {
+        startDate: day(on(3)),
+        startTime: { hours: 9, minutes: 0 },
+        endDate: day(on(4)),
+        endTime: { hours: 17, minutes: 30 },
+      },
+    },
+    callToAction: { type: 'LEARN_MORE', url: link },
+  })
+  // On one day without times, it is the whole day.
+  const one = await send({ text: 'Come by.', event: { title: 'Open day', from: on(2), to: on(2) } })
+  expect(one.options.event.schedule).toMatchObject({
+    startTime: { hours: 0, minutes: 0 },
+    endTime: { hours: 23, minutes: 59 },
+  })
+  const deal = { title: 'Rye week', from: on(0), to: on(7), offer: true, code: 'RYE20' }
+  const offer = await send({ text: `A fifth off. ${link}`, event: { ...deal, terms: 'One each.' } })
+  expect(offer.options).toEqual({
+    topicType: 'OFFER',
+    event: { title: 'Rye week', schedule: { startDate: day(on(0)), endDate: day(on(7)) } },
+    offer: { couponCode: 'RYE20', redeemOnlineUrl: link, termsConditions: 'One each.' },
+  })
+
+  // What is wrong with one is said before.
+  const why = (changed: object, post = {}) =>
+    c.err('posts.save', {
+      channels,
+      text: `Rye ${link}`,
+      event: { ...deal, ...changed },
+      action: 'now',
+      ...post,
+    })
+  expect(await why({ title: '', offer: false })).toContain('Give the event on Google a title')
+  expect(await why({ title: 'x'.repeat(60) })).toContain('2 characters too long for Google')
+  expect(await why({ to: '' })).toContain('a first and a last day')
+  expect(await why({ start: '09:00' })).toContain('both times, or none')
+  expect(await why({ from: on(9) })).toContain('ends before it starts')
+  expect(await why({ from: on(-9), to: on(-8) })).toContain('is over before the post goes out')
+  expect(await why({}, { button: 'book' })).toContain('has its own button. Take “Book” off')
+  expect(await why({}, { repeat: 'day' })).toContain('Let the post repeat until then at most')
+  // An AI assistant writes one too.
+  const { token } = await c.ok('tokens.create', { name: 'Host', scope: 'draft' })
+  const { body } = await mcpClient(s.base, token)('tools/call', {
+    name: 'create_draft',
+    arguments: { channels, text: 'Taste them all.', google_event: event },
+  })
+  expect(JSON.parse(body.result.content[0].text).google_event).toMatchObject({
+    title: 'Bread fair',
+    offer: false,
+  })
+})
+
 test('what Google does not take is said before the post is due', async () => {
   const { id: small } = await upload(c, photo(300, 200, false, true), 'small.png', 'Small')
   const { id: clip } = await uploadMp4(c)
@@ -119,7 +185,8 @@ test('reviews are in the inbox, each with one answer', async () => {
   thanked.reply = { text: 'Thank you, Tom', updatedAt: ago(2) }
   up.state.zReviews = [old, thanked, review('Ana', 5, 'The best rye in town', 3)]
 
-  expect(await c.ok('inbox.sync')).toEqual({ added: 2, failed: [], off: [] })
+  // It reads them by itself too, a while after it starts.
+  expect(await c.ok('inbox.sync')).toMatchObject({ failed: [], off: [] })
   const page = track(await browser.newPage())
   await login(page, 'write', 'Till')
   await page.goto(`${s.base}inbox`)
@@ -166,9 +233,25 @@ test('the composer shows the update with its button', async () => {
   await page.getByRole('button', { name: 'Button on Google' }).click()
   await page.locator('#x-button select').selectOption('Order online')
   await see(look, 'Order online')
+  await page.getByRole('button', { name: 'Event or offer on Google' }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Bread fair')
+  await page.getByLabel('First day').fill('2099-05-15')
+  await page.getByLabel('From (optional)').fill('09:00')
+  await page.getByLabel('Last day').fill('2099-05-16')
+  await page.getByLabel('Until (optional)').fill('17:30')
+  await see(look, 'May 15, 2099, 9:00 AM to May 16, 2099, 5:30 PM')
   await shot(page, 'google-in-the-composer')
   await page.getByRole('button', { name: 'Save draft' }).click()
   await until(async () => (await c.ok('posts.get', { id })).button === 'order')
+  expect((await c.ok('posts.get', { id })).event).toMatchObject({ title: 'Bread fair' })
+  await gone(look)
+  // An offer has a code.
+  await page.goto(`${s.base}?post=${id}`)
+  await page.getByRole('button', { name: 'Offer', exact: true }).click()
+  await page.getByLabel('Code (optional)').fill('RYE20')
+  await see(look, 'Code: RYE20')
+  await see(look, 'View offer')
+  await shot(page, 'google-offer')
   expect(errors).toEqual([])
   await page.close()
 })
