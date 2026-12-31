@@ -130,8 +130,11 @@ function html(typed: string) {
 }
 
 /** A block as WordPress's editor writes it, so that it can be changed there like any other. */
-const block = (name: string, inner: string, is?: object) =>
-  `<!-- wp:${name}${is ? ` ${JSON.stringify(is)}` : ''} -->\n${inner}\n<!-- /wp:${name} -->`
+function block(name: string, inner: string, is?: object) {
+  // It stands in a comment, which "--" could end.
+  const about = is ? ` ${JSON.stringify(is).replaceAll('--', '\\u002d\\u002d')}` : ''
+  return `<!-- wp:${name}${about} -->\n${inner}\n<!-- /wp:${name} -->`
+}
 const paragraph = (text: string) => block('paragraph', `<p>${html(text)}</p>`)
 
 /** The parts of a text that are more than a paragraph: how each starts, and what it is there. */
@@ -167,9 +170,9 @@ const KINDS: [RegExp, (lines: string, m: RegExpExecArray) => string][] = [
       return block('buttons', `<div class="wp-block-buttons">${button}</div>`)
     },
   ],
-  // A video or a post by its link alone shows as itself, where WordPress knows the place.
+  // By its link alone, WordPress shows a video, song or post of these places.
   [
-    /^https:\/\/\S+$/m,
+    /^https:\/\/(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch|shorts|live|playlist)|youtu\.be\/|vimeo\.com\/|soundcloud\.com\/|tiktok\.com\/@|bsky\.app\/profile\/\S+\/post\/|open\.spotify\.com\/)\S+$/m,
     (url) =>
       block(
         'embed',
@@ -191,18 +194,22 @@ const list = (lines: string, tag: 'ul' | 'ol') =>
 /** The words of a post as blocks. */
 export function blocks(text: string): string[] {
   const out: string[] = []
-  let rest = text.trim()
-  while (rest) {
-    const found = KINDS.flatMap(([re, make]) => {
-      const m = re.exec(rest)
-      return m ? [{ m, make }] : []
-    }).toSorted((a, b) => a.m.index - b.m.index)[0]
-    const before = found ? rest.slice(0, found.m.index) : rest
-    out.push(...before.split(/\n\s*\n/).flatMap((p) => (p.trim() ? paragraph(p.trim()) : [])))
-    if (!found) break
-    out.push(found.make(found.m[0], found.m))
-    rest = rest.slice(found.m.index + found.m[0].length).trim()
+  const words = (part: string) =>
+    out.push(...part.split(/\n\s*\n/).flatMap((p) => (p.trim() ? paragraph(p.trim()) : [])))
+  const all = KINDS.flatMap(([re, make]) =>
+    text
+      .matchAll(new RegExp(re, 'gm'))
+      .map((m) => ({ m, make }))
+      .toArray(),
+  )
+  let end = 0
+  for (const { m, make } of all.toSorted((a, b) => a.m.index - b.m.index)) {
+    if (m.index < end) continue // in the one before, such as a list in code
+    words(text.slice(end, m.index))
+    out.push(make(m[0], m))
+    end = m.index + m[0].length
   }
+  words(text.slice(end))
   return out
 }
 

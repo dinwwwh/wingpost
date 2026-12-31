@@ -78,7 +78,8 @@ describe('your own website', () => {
         '- flour\n- _cold_ water',
         '1. Mix\n2. Bake',
         '> Good bread\n> is slow',
-        'https://www.youtube.com/watch?v=abc',
+        'https://www.youtube.com/watch?v=a--c',
+        'https://b.example/a--b',
         '[[Order now]](https://a.example/order)',
         '```\nif (a < b)\n```',
         '#bread #sourdough',
@@ -97,6 +98,8 @@ describe('your own website', () => {
       { name: 'bánh mì.png', type: 'image/png', alt: 'A "crusty" loaf' },
       { name: 'oven.png' },
     ])
+    // No -- in what WordPress keeps in a comment.
+    expect(there.content.raw).toContain('watch?v=a\\u002d\\u002dc"} -->')
     const html = there.content.raw.replace(/<!-- .*? -->\n?/g, '').replace(/ class="[^"]*"/g, '')
     expect(html.split(/\n+/)).toEqual([
       '<p>It is <strong>slow</strong>, see <a href="https://a.example/?a=1&amp;b=2">our menu</a> or <a href="https://b.example">https://b.example</a> &#91;gallery]<br>Bye</p>',
@@ -110,8 +113,9 @@ describe('your own website', () => {
       '<blockquote><p>Good bread<br>is slow</p>',
       '</blockquote>',
       '<figure><div>',
-      'https://www.youtube.com/watch?v=abc',
+      'https://www.youtube.com/watch?v=a--c',
       '</div></figure>',
+      '<p><a href="https://b.example/a--b">https://b.example/a--b</a></p>',
       '<div><div><a href="https://a.example/order">Order now</a></div>',
       '</div>',
       '<pre><code>if (a &lt; b)</code></pre>',
