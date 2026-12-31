@@ -61,6 +61,7 @@ test('a thread post too long for that channel is no trouble', async () => {
   const post = {
     channels: ['x', 'telegram'],
     text: 'Short',
+    overrides: { telegram: 'a '.repeat(14_000) },
     thread: Array.from({ length: 20 }, () => 'a '.repeat(130)),
     action: 'now',
   }

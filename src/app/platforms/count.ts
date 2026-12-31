@@ -441,6 +441,9 @@ export function toThread(text: string, fits: (part: string) => boolean): string[
   return parts.map((p) => p.trim()).filter(Boolean)
 }
 
+/** What a plain message on Telegram holds: more goes as a rich one, which older apps do not show. */
+export const PLAIN = 4096
+
 /**
  * A long text on Threads, whose posts hold 500 characters: the post has the paragraphs that fit, and
  * the rest opens with a press.

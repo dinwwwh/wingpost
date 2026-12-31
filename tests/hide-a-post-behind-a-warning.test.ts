@@ -265,8 +265,8 @@ describe('a content warning on Telegram and Discord', () => {
     const problems = async (post: object) =>
       (await c.ok('posts.check', { warning: '1234567890', action: 'now', ...post })).problems
     const telegram = { channels: ['telegram'] }
-    expect(await problems({ ...telegram, text: 'a'.repeat(4096 - 12) })).toEqual([])
-    expect(await problems({ ...telegram, text: 'a'.repeat(4096 - 11) })).toEqual([
+    expect(await problems({ ...telegram, text: 'a'.repeat(32_768 - 12) })).toEqual([])
+    expect(await problems({ ...telegram, text: 'a'.repeat(32_768 - 11) })).toEqual([
       'The Telegram version is 1 character too long.',
     ])
     const discord = { channels: ['discord'] }

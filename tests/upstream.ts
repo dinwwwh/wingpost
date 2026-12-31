@@ -2595,6 +2595,22 @@ export function startUpstream() {
         }
         if (m[2] === 'editMessageMedia')
           return ok({ message_id: Number(body.message_id), chat: { id: chat.id } })
+        // What a message holds, a rich one too, whose tags must close in order.
+        const html: string | undefined = body?.rich_message?.html
+        const open: string[] = []
+        for (const [, end, tag] of html?.matchAll(/<(\/?)([\w-]+)[^>]*>/g) ?? [])
+          if (tag !== 'br' && (end ? open.pop() !== tag : open.push(tag) > 16)) open.push('wrong')
+        const blocks = html?.match(/<(p|pre|blockquote)>/g)?.length ?? 0
+        if (
+          open.length ||
+          blocks > 500 ||
+          (html?.length ?? 0) > 40_000 ||
+          body?.text?.length > 4096
+        )
+          return json(
+            { ok: false, error_code: 400, description: 'Bad Request: message is too long' },
+            400,
+          )
         // Words of a message, or those under a photo: each has its own call.
         if (m[2] === 'editMessageText' || m[2] === 'editMessageCaption') {
           const files = m[2] === 'editMessageCaption'
@@ -2607,7 +2623,7 @@ export function startUpstream() {
               },
               400,
             )
-          const text = files ? body.caption : body.text
+          const text = files ? body.caption : (body.text ?? html)
           if (files && text.length > 1024)
             return json(
               { ok: false, error_code: 400, description: 'Bad Request: MEDIA_CAPTION_TOO_LONG' },
@@ -2635,7 +2651,7 @@ export function startUpstream() {
               { ok: false, error_code: 400, description: `Bad Request: no file ${none}` },
               400,
             )
-          if (m[2] !== 'sendMessage') state.tgFiles.add(seq + 1)
+          if (!/^send(Rich)?Message$/.test(m[2])) state.tgFiles.add(seq + 1)
           const msg = () => ({
             message_id: (state.tgLast = ++seq),
             chat: { id: chat.id, username: chat.username },

@@ -33,6 +33,7 @@ import {
   orpc,
   PDF_TYPE,
   PHOTO_TYPES,
+  PLAIN,
   plural,
   type Post,
   postText,
@@ -591,6 +592,13 @@ function Editor({
         const n = counted(c.look, ov[c.id] ?? text)
         return n > c.limit && n <= roomOn(c)
       })
+  const richOn = selC.filter(
+    (c) =>
+      !story &&
+      c.look === 'telegram' &&
+      counted(c.look, textFor(c.threads, newWords?.[c.id] ?? ov[c.id] ?? text, gets(c).thread)[0]) >
+        PLAIN,
+  )
   // Platforms count differently (links, emoji), so the counter shows the one with the least room.
   const limitC = story
     ? undefined
@@ -1595,6 +1603,11 @@ function Editor({
               {longOn.length > 0 && (
                 <span className="muted small">
                   On {names(longOn)}, a press on the post opens the rest of the text.
+                </span>
+              )}
+              {richOn.length > 0 && (
+                <span className="muted small">
+                  On {names(richOn)}, a text this long needs an app from June 2026 or later.
                 </span>
               )}
             </div>
