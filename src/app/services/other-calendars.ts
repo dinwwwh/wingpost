@@ -101,8 +101,11 @@ export const daysInput = z
 /** What they have from one date to another, both included: for each day, whole days first. */
 export function days(inst: Instance, { from, to }: { from: string; to: string }) {
   const zone = tz(inst)
+  // Reading a clock takes longest: only near those days.
+  const [start, end] = [Date.parse(from) - DAY, Date.parse(to) + 2 * DAY]
   return all(inst)
     .flatMap((c) => c.events)
+    .filter((e) => !('from' in e) || (e.to > start && e.from < end))
     .flatMap((e) => {
       const at = 'from' in e ? zoned(new Date(e.from), zone) : null
       const first = 'from' in e ? at!.date : e.first
