@@ -138,6 +138,28 @@ describe('connecting a channel', () => {
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
   })
 
+  test('an account on a Bluesky server of its own is told which one to enter', async () => {
+    const c = await signIn(s)
+    const keys = { handle: 'mai.own.example', appPassword: BSKY_SECRET }
+    const { id } = await c.ok('channels.add', { platform: 'bluesky' })
+    await c.ok('channels.saveKeys', { id, keys })
+    expect((await c.ok('channels.test', { id })).error).toBe(
+      'mai.own.example is not on bsky.social but on https://pds.own.example. Enter that as the server.',
+    )
+    await c.ok('channels.saveKeys', { id, keys: { ...keys, pds: 'pds.own.example' } })
+    const { ok, account } = await c.ok('channels.test', { id })
+    expect([ok, account?.handle]).toEqual([true, '@mai.own.example'])
+    // One of Bluesky's own with a wrong password is not sent elsewhere.
+    await c.ok('channels.saveKeys', {
+      id,
+      keys: { handle: 'cafe.example', appPassword: 'no', pds: '' },
+    })
+    expect((await c.ok('channels.test', { id })).error).toBe(
+      'Bluesky rejected the handle or app password',
+    )
+    await c.ok('channels.remove', { id })
+  })
+
   test('Bluesky keeps using your server when the sign-in names a strange address', async () => {
     const c = await signIn(s)
     await c.ok('channels.saveKeys', {

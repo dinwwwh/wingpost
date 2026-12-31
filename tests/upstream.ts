@@ -638,7 +638,21 @@ export function startUpstream() {
       // Bluesky
       if (expiredAccess.has(req.headers.get('authorization') ?? ''))
         return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)
+      // Where each account is: one on a server of its own, the others on Bluesky's.
+      if (host === 'plc.directory')
+        return json({
+          service: [
+            {
+              type: 'AtprotoPersonalDataServer',
+              serviceEndpoint: p.includes('own.example')
+                ? 'https://pds.own.example'
+                : 'https://oyster.us-east.host.bsky.network',
+            },
+          ],
+        })
       if (p.endsWith('com.atproto.server.createSession')) {
+        if (body?.identifier === 'mai.own.example' && host !== 'pds.own.example')
+          return json({ error: 'AuthenticationRequired', message: 'Invalid identifier' }, 401)
         if (body?.password === 'main-password')
           return json(
             {
@@ -654,7 +668,7 @@ export function startUpstream() {
           )
         return json({
           // A second account (work.bsky.social) is another account.
-          did: body.identifier === 'work.bsky.social' ? 'did:plc:work' : 'did:plc:me',
+          did: `did:plc:${/^(work|mai)\./.exec(body.identifier)?.[1] ?? 'me'}`,
           handle: body.identifier,
           accessJwt: (blueskyAccess = 'acc'),
           refreshJwt: 'ref',
