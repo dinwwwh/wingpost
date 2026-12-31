@@ -9,6 +9,7 @@ Wingpost: a self-hosted social media scheduler. One Bun binary, one data folder.
 - `src/web`: the React UI and PWA.
 - `src/main.ts`: the command line (commander + @clack/prompts).
 - `tests/`: end-to-end tests. `scripts/`: build.
+- `README.md` is the front page and stays short. Details go in `docs/`: `channels.md`, `features.md`, `server.md`.
 
 ## Commands
 

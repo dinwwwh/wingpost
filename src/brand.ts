@@ -16,4 +16,5 @@ export const BRAND = {
   /** Answers with the newest release. */
   latest: `https://api.github.com/repos/${repo}/releases/latest`,
   privacy: `${site}/blob/main/PRIVACY.md`,
+  docs: `${site}/blob/main/docs`,
 } as const

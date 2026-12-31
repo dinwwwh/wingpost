@@ -550,8 +550,8 @@ describe('upgrading', () => {
   })
 })
 
-test('the README and compose.yaml pin the current version', () => {
-  for (const f of ['compose.yaml', 'README.md']) {
+test('the README, the docs and compose.yaml pin the current version', () => {
+  for (const f of ['compose.yaml', 'README.md', 'docs/server.md']) {
     const tags = [...sql(f).matchAll(/ghcr\.io\/dinwwwh\/wingpost:(\d[\w.-]*)/g)].map((m) => m[1])
     expect(tags.length).toBeGreaterThan(0)
     expect(tags.filter((t) => t !== version)).toEqual([])

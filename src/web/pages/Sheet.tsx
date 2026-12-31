@@ -83,7 +83,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     // Shown as copied cells, so a comma in it always means the next cell.
     else change(cells)
     if (cells && isJson && !text.includes('"attachments"'))
-      toast('This list has no pictures. Postiz gives them from version 2.31 on: see the README.')
+      toast('This list has no pictures. Postiz gives them from version 2.31 on.')
   }
   // The key of the person's Buffer account while they type it: used once, and kept nowhere.
   const [bufferKey, setBufferKey] = React.useState<string | null>(null)

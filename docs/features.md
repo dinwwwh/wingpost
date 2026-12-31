@@ -1,0 +1,109 @@
+# What Wingpost does
+
+What works on which channel is in the [README](../README.md#what-works-where), and what is special about each in [Channels in detail](channels.md).
+
+## Writing
+
+- Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
+- Your usual hashtags and links are one click away, for AI assistants too. A bookmark starts a post from any page you read.
+- Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On LinkedIn a company is tagged that way. On Bluesky and Mastodon, people are found as you type.
+- Your logo in a corner of every photo of a post, in one go (once you have added it in Settings › General).
+- Others have the photos? Send staff or a client a link: they add photos and videos from their phone, without a sign-in, and your phone tells you (in Media, "Get files from others").
+- Drag a picture in from another page, or paste a link to it. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
+- Pressed Publish now too soon? You have five seconds to undo it.
+- A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
+- A video can be up to 8 GB, with a cover of your own.
+- For people who cannot see or hear: photos go out with their alt text wherever the platform takes one (not on Telegram, Zalo or a LinkedIn carousel), and the file keeps it for the next post. Videos take subtitles from an .srt or .vtt file to X, Facebook, YouTube, Bluesky and, in English, LinkedIn. Letters drawn like 𝗯𝗼𝗹𝗱, which a screen reader leaves out, become plain ones in one press.
+- A video too large for a channel, or in a format it refuses, gets a copy that fits in one press. You can also cut a video, or split one too long for a story. Your browser does this, so Wingpost has to be open over https.
+- Other files are turned into what the channels take: a PDF into photos or a LinkedIn carousel, HEIC into JPEG, SVG into PNG, MKV and TS into MP4, a GIF into a video where it has to be one, and a voice memo or an MP3 into a video with its picture or sound wave.
+- The place a phone writes into each photo and video is taken out. So are the seconds of video that Android can hide behind a photo.
+- Quote one of your posts, also before it is out: each channel gets the link of the post there. An article on your website or a video on YouTube gives its link to every other channel, at the same minute if you like.
+
+## Planning
+
+- Posting times on every day or on those you pick, for any post or kept for a label, such as Mondays at 9:00 for “Tips”. For readers far away, a channel's posting times can be on their clock: 9:00 in New York stays 9:00 there, also when their clocks change. Next to them, and where a post gets its time, you see at which hours each channel's posts did best, or, while too few are out to tell, when most of your Instagram followers are online. A post for several channels can go out on each at its own next time.
+- A post can go first in the queue, and the others each move to the next time.
+- A post can repeat every day, week or month, or go back into the queue, so your best ones take turns. Give it several wordings, and each time says the next.
+- The photo or video of a post can follow as a story on Instagram and Facebook, at once or up to a week later, to remind people.
+- A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
+- A large video goes up to three hours early to YouTube, PeerTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
+- A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.
+- Each new article on your blog, episode of your podcast, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. What you wrote on your own blog can also be copied whole to dev.to, Ghost or WordPress, or emailed with listmonk or Buttondown. dev.to, Ghost and Buttondown then name your page as the original (you can type its link for any article: “Link of the original”), so search engines send people to you.
+- So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed, PeerTube or Telegram: your other channels can get it too, photos and videos included.
+- A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all. A new channel can be added to the posts already scheduled.
+- See how your Instagram or Pixelfed grid will look, and trade two posts' places.
+- See your posts in Apple, Google or Outlook Calendar through a link.
+- See public holidays, any other calendar and notes of your own (“Photo shoot”, “Winter sale” from Friday to Sunday) on the days you plan posts for. Your AI app reads them too.
+- Print the Queue, save it as a PDF, or download it for a spreadsheet, with all the words of each post.
+
+## Answering
+
+- Answer with words, and with a photo or a GIF where the channel takes one. Replies you write often are one click away.
+- Photos, videos and GIFs people reply with show in your Inbox, and each reply has a link to it. (On X only the link, on Instagram neither.)
+- Like a comment, or delete a reply you sent by mistake: on the platform too.
+- Hide a comment, such as spam: on X, Facebook, Instagram, Threads, YouTube and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
+- Words you muted on Bluesky or filter on Mastodon, what Bluesky hides as spam, and people you blocked or restricted on Threads do not disturb you here either: those replies are under Done.
+- Comments with a phone number, a link or words you pick can be hidden from other people by themselves (Facebook, Instagram, Threads, YouTube, Bluesky, X, and TikTok through Zernio). They still wait for you in the Inbox.
+- Someone tags your Instagram account or Facebook Page in a post of theirs, such as a guest's photo? It is in your Inbox, with a link to answer it there. (Instagram accounts connected through Facebook.)
+- Answered someone in the platform's own app? Your Inbox shows that too. (Not on Telegram, nor on X, where reading costs money.)
+- A post got hundreds of comments? Open its conversations from the post, and mark them all as read at once.
+- A post does well? Add a comment of yours under it, such as a link, on all its channels at once.
+- On Instagram, Facebook and Threads, comments arrive from your last 100 posts. Threads does not say which post has a new one, so on an older post it can take a few hours.
+- On Telegram, comments come from the channel’s discussion group, once the bot is an admin there too. In a group, answers to your posts come by themselves.
+
+## Looking back
+
+- Give posts labels of your own, such as “Tips”, and see which subject people like most.
+- See how long people usually wait for your answer to a comment.
+- See who follows you on Instagram, Threads and TikTok (from 100 followers on): their countries, cities, ages and genders.
+- For a business on Google: how often it was seen in Search and Maps, what people searched for, and how many called, asked for directions or opened the website.
+- Analytics can be printed or saved as a PDF, downloaded for a spreadsheet, and made into a picture of your month or year to post. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
+- Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
+- At the end of each week, a notification says how your posts did, and what is planned for the next.
+- The views, shares and replies of an Instagram story are kept when Instagram drops them after a day.
+
+## AI assistants
+
+- Ready-made asks get you started, such as “Plan my week”, “Plan a launch” or “A week of posts from one article”, or “Connect an account”, which takes you through every step on Instagram or X.
+- Say once how to write for you, and each of them keeps to it. When one rewrites your draft, your own words are a click away.
+- Claude and ChatGPT can show your posts right in the chat, as they will look on each channel.
+- A photo you attach in ChatGPT goes to your library. Claude gives you a page to add yours, with no sign-in.
+- Your own scripts can use it too: one `curl` makes a post (Settings › MCP).
+
+## For several brands or clients
+
+- Put the channels of each in a group. A post goes to all of them in one click, and the Calendar, Queue, Inbox and Analytics show one group at a time.
+- Say how to write for each group, and the AI assistants you connect keep to it: one voice per brand. An assistant can also be for one group only: then it cannot see or post on the accounts of another.
+- Share what is planned for a group with one link. It shows every post to come there, without signing in, and they answer under each: it looks good, or what to change, with their name if they like. One click then schedules the drafts they liked, or it happens by itself, if you turn that on. The Queue says who has not answered yet, and your phone tells you the day before of a draft that is still one. A single post can be shared too.
+- The accounts are theirs? Send them one link for all in the group, or one for a single account: they sign in on their own device, and you never see their password.
+- Share the Analytics of a group, or of every channel (for a sponsor, say), with one link: they see how posts did, for any days they pick, without signing in. Write a few words above them, or let your assistant do it: what went well, and why. The numbers from X are those you last looked at, as X charges for reading them. Or print them, or save them as a PDF.
+- These pages have your name and logo at the top, not Wingpost's (Settings › General).
+- A new post starts with the channels of your last one, not of everyone. One that would go to the channels of two groups says so, and your phone tells you when the queue of one is empty.
+
+## A “link in bio” page
+
+For Instagram and TikTok, where links in the text cannot be pressed: your links, and your posts there, each leading to its own. Turn it on in Settings › General. Analytics says how often it was opened, and which links people pressed.
+
+## When something goes wrong
+
+- A channel that fails holds up no other. Trouble that passes, such as a platform that is down or a rate limit, is tried again by itself.
+- For anything else, the post says why and what to do, and your phone tells you (or an app such as ntfy, Gotify or Discord).
+- The posts of the next day are checked every hour. One that will not go out, because an account was turned off, now takes less, or has no X credits left, says so before it is due, and your phone tells you.
+- A post is out, but not everyone can see it? Your phone tells you when moderators on Bluesky or Mastodon hold your account or a photo back, or when a song in your video closes it to some countries on YouTube, Instagram or Facebook.
+- Nothing goes out twice on a guess. When a platform never answers, Wingpost looks for the post there. Where it cannot tell, it asks you.
+- If the server was off, posts up to a day late go out when it is back. Later ones wait for you, and reposts that late are left out.
+- Still stuck? [Tell us](https://github.com/dinwwwh/wingpost/issues/new?template=problem.yml), with the last lines of `docker logs --tail 50 wingpost`.
+
+## Coming from Buffer
+
+Make an API key in Buffer (Settings › API), then press **Bring in what waits in Buffer** in Queue › Add from a spreadsheet. Its scheduled posts and drafts become drafts here, with their dates, channels, threads, pictures, videos, labels and first comments. The key is used once and not kept. Connect your channels here first, and take the posts out of Buffer before you schedule the drafts, or they go out twice.
+
+## Coming from Postiz
+
+The posts that wait there become drafts here, with their dates, channels, pictures and labels. Get them with your API key (Settings › Developers › Public API in Postiz):
+
+```sh
+curl -o postiz.json -H "Authorization: YOUR_API_KEY" "https://YOUR-POSTIZ/api/public/v1/posts?startDate=2026-01-01&endDate=2030-01-01&includeAttachments=true"
+```
+
+(In PowerShell on Windows, write `curl.exe`.) Then open `postiz.json` in Queue › Add from a spreadsheet. Pictures need Postiz 2.31 or later, on an address the internet can reach; you can also go on without them. Of a thread, Postiz gives only the first post. Connect your channels here first, and stop Postiz before you schedule the drafts, or they go out twice.

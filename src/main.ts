@@ -369,7 +369,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       inst.jobs.start(n('JOB_INTERVAL_MS') ?? 5000)
       inst.log.info(`${BRAND.name} ${BRAND.version} listening on ${server.url} as ${inst.baseUrl}`)
       inst.log.info(`Data folder: ${inst.dataDir}`)
-      // A command to run against this server. In the image (see README), it runs through docker
+      // A command to run against this server. In the image (see docs/server.md), it runs through docker
       // exec. A folder with a space or a quote is quoted, so it stays one argument when pasted.
       const dir = shellArg(cfg.dataDir)
       // From source (bun run dev) there is no `wingpost` to call.
@@ -392,7 +392,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         stopping = true
         inst.log.info('Shutting down')
         // Requests in progress (a reply on its way, Back up now) and jobs finish first, for just
-        // under the 60 seconds Docker is told to wait (README, compose.yaml).
+        // under the 60 seconds Docker is told to wait (docs/server.md, compose.yaml).
         // The server stays open until the jobs are done: Instagram and Threads fetch a post's
         // files from it while the post goes out.
         await Promise.race([inst.jobs.drain(55_000).then(() => server.stop()), Bun.sleep(55_000)])

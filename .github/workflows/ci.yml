@@ -108,7 +108,7 @@ jobs:
         env:
           WINGPOST_BIN: dist/wingpost
           TMPDIR: /dev/shm
-      # The other kind of build, which a Mac makes for its image (see the README).
+      # The other kind of build, which a Mac makes for its image (see docs/server.md).
       - if: matrix.part == 2
         run: |
           bun run build --no-aot
