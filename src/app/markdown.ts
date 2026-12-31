@@ -17,8 +17,9 @@ const [B, B_, I, I_, L, L_, Q, Q_] = '\uFDD0\uFDD1\uFDD2\uFDD3\uFDD4\uFDD5\uFDD6
 /** Stands for a piece of code, in which nothing is a mark. */
 const C = '\uFDD8'
 const MARK = /[\uFDD0-\uFDD8]/g
-/** Lines between ```, or words between `. Not the `90s and `80s. */
-const CODE = /^```(?:[\w+-]*\n)?([^`]+?)\n?```$|(?<![\w`])`((?=\S)[^`\n]*[^\s`])`(?![\w`])/m
+/** Lines between ```, or words between `. Not the `90s and `80s, nor in a link's address. */
+const CODE =
+  /^```(?:[\w+-]*\n)?((?:(?!```)[^])+?)\n?```$|(?<![\w`]|https?:\/\/\S{0,300})`((?=\S)[^`\n]*[^\s`])`(?![\w`])/m
 const CODES = new RegExp(CODE, 'gm')
 
 /** Where a star may stand for a letter ("f**k") or a sum (2**3). Others may put no space around words. */
@@ -214,15 +215,16 @@ export function marked(text: string, looks: Look[], keep = false) {
     else whole.push({ ...x })
   }
   for (const { at, end, bold, italic, code, to } of whole.toReversed()) {
+    const typed = text.slice(at, end)
     if (code) {
-      out = `${out.slice(0, at)}\`${text.slice(at, end)}\`${out.slice(end)}`
+      const as = `${out.slice(0, at)}\`${typed}\`${out.slice(end)}`
+      if (as.matchAll(CODES).some((x) => x.index === at && x[2] === typed)) out = as
       continue
     }
     if (!bold && !italic && !to) continue
     // A mark counts on its own line only, so only that one is read again.
     const line = [out.lastIndexOf('\n', at) + 1, (out + '\n').indexOf('\n', end)]
     const reads = (words: string) => shown(out.slice(line[0], at) + words + out.slice(end, line[1]))
-    const typed = text.slice(at, end)
     const words = keep && to && address(to) === address(typed) ? to : typed
     const link = to && !/^https?:/.test(words) ? `[${words}](${to})` : words
     const slanted = italic ? `_${link}_` : link

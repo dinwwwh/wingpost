@@ -57,7 +57,7 @@ type Feed = {
 }
 type Article = { id: string; title: string; link: string; at: number } & Pick<
   OnAccount,
-  'warning' | 'sensitive' | 'poll' | 'marked' | 'names'
+  'warning' | 'sensitive' | 'poll' | 'marked' | 'quoted' | 'names'
 > & {
     /** How it starts, in plain words, and its categories as hashtags. */
     summary?: string
@@ -319,7 +319,7 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const said = (words: string) =>
       f.from ? forOthers(words, lookOf(inst, f.from), to, general(inst).people, a.names) : words
     const text = f.from
-      ? said((to.some((x) => FORMATS.includes(x)) && a.marked) || a.title)
+      ? said(looking(a, to))
       : (f.text ?? PLAIN)
           .replace(/\{(title|link|summary|tags)\}/g, (_, k: Word) => a[k] ?? '')
           .replace(/\n{3,}/g, '\n\n') // an article may have no summary or categories
@@ -353,6 +353,12 @@ const lookOf = (inst: Instance, id: string) => {
   return on ? (platform(on).look ?? on) : ''
 }
 
+/** The words with their marks. Those of quotes and code would stay as typed on other channels. */
+const looking = (a: Article, to: string[]) =>
+  (to.every((x) => FORMATS.includes(x)) && a.quoted) ||
+  (to.some((x) => FORMATS.includes(x)) && a.marked) ||
+  a.title
+
 /** Two marks of an article: its id (the title may be changed), and its words (the id may be). */
 const marks = (a: Article) =>
   [a.id || a.link || a.title, `${a.title}\n${a.link}`].map((s) => Bun.hash(s).toString(36))
@@ -382,6 +388,7 @@ async function made(inst: Instance, from: string) {
       id: x.id,
       title: words(x),
       marked: x.marked,
+      quoted: x.quoted,
       names: Object.assign({}, ...parts.map((p) => p.names)),
       thread: parts.slice(1).map(words),
       link: x.url,

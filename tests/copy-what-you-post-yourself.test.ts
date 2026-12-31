@@ -663,7 +663,16 @@ describe('what you post on a channel yourself', () => {
       expect(JSON.stringify([got, await c.ok('audit.list')])).not.toContain('tg-secret')
     })
 
-    test('Discord gets it with the same bold words, links, quotes and code', async () => {
+    const quoting = {
+      text: 'She said:\nGood bread\n\nis slow.\nType BREAD here',
+      entities: [
+        { type: 'blockquote', offset: 10, length: 20 },
+        { type: 'bold', offset: 10, length: 4 },
+        { type: 'code', offset: 36, length: 5 },
+      ],
+    }
+
+    test('Discord gets it with the same bold words and links', async () => {
       await connectDiscord(c)
       await start('draft', ['discord', 'bluesky'])
       up.state.tgUpdates.push(
@@ -693,14 +702,8 @@ describe('what you post on a channel yourself', () => {
             { type: 'text_link', offset: 17, length: 8, url: 'https://cafe.example/menu' },
           ],
         }),
-        post(5, {
-          text: 'She said:\nGood bread\n\nis slow.\nType BREAD here',
-          entities: [
-            { type: 'blockquote', offset: 10, length: 20 },
-            { type: 'bold', offset: 10, length: 4 },
-            { type: 'code', offset: 36, length: 5 },
-          ],
-        }),
+        // On Bluesky the signs of a quote and of code would show.
+        post(5, quoting),
       )
       await look()
       const got = await drafts()
@@ -709,7 +712,33 @@ describe('what you post on a channel yourself', () => {
           '**Open** **_late_**\n**today**: see [the menu](https://cafe.example/menu), https://cafe.example/',
           '**Write** to us (tg://user?id=5) (or [here])',
           '**https://cafe.example/** has [the menu](https://cafe.example/menu)',
+          'She said:\n**Good** bread\n\nis slow.\nType BREAD here',
+        ]),
+      )
+    })
+
+    test('Discord gets the quotes and code too', async () => {
+      await start('draft', ['discord'])
+      const pre = { type: 'pre', offset: 4, length: 18, language: 'sh' }
+      up.state.tgUpdates.push(
+        post(2, quoting),
+        post(3, { text: 'Run\ncd bread\n  ls `*.md`\nnow', entities: [{ ...pre, length: 21 }] }),
+        // Code that others could not tell from the words around it stays as words.
+        post(4, {
+          text: 'the fs here, a`b\nand ``` too',
+          entities: [
+            { type: 'code', offset: 4, length: 1 },
+            { type: 'code', offset: 13, length: 3 },
+            { type: 'pre', offset: 17, length: 11 },
+          ],
+        }),
+      )
+      await look()
+      expect(new Set((await drafts()).map((p) => p.text))).toEqual(
+        new Set([
           'She said:\n> **Good** bread\n>\n> is slow.\nType `BREAD` here',
+          'Run\n```\ncd bread\n  ls `*.md`\n```\nnow',
+          'the fs here, a`b\nand ``` too',
         ]),
       )
     })

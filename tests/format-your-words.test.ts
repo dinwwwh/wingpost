@@ -113,17 +113,17 @@ describe('words with formatting', () => {
   })
 
   test('words between ` are code on Telegram and Discord, and nothing in them is a mark', async () => {
-    const lines = '```sh\ndocker pull wing_post\ndocker run **it**\n```'
+    const lines = '```sh\ndocker pull wing_post\ndocker run **it** `x`\n```'
     const text = `**Update** with \`docker _pull_ x\` today\n${lines}\nLike the \`90s and \`80s.`
     await send({ channels: ['telegram', 'discord', 'x'], text })
     const [{ text: words, entities }] = telegram()
     expect(words).toBe(
-      'Update with docker _pull_ x today\ndocker pull wing_post\ndocker run **it**\nLike the `90s and `80s.',
+      'Update with docker _pull_ x today\ndocker pull wing_post\ndocker run **it** `x`\nLike the `90s and `80s.',
     )
     expect(entities).toEqual([
       { type: 'bold', offset: 0, length: 6 },
       { type: 'code', offset: 12, length: 15 },
-      { type: 'pre', offset: 34, length: 39 },
+      { type: 'pre', offset: 34, length: 43 },
     ])
     expect(discord()).toEqual([
       `**Update** with \`docker _pull_ x\` today\n${lines}\nLike the \\\`90s and \\\`80s.`,
@@ -131,6 +131,15 @@ describe('words with formatting', () => {
     expect(up.find((x) => x.path === '/2/tweets').map((x) => x.body.text)).toEqual([
       text.replace('**Update**', 'Update'),
     ])
+    // In a link's address they are part of it.
+    await send({ channels: ['telegram'], text: '[Docs](https://ann.example/`id`) or `echo hi`' })
+    expect(telegram()[0]).toMatchObject({
+      text: 'Docs or echo hi',
+      entities: [
+        { type: 'text_link', url: 'https://ann.example/`id`' },
+        { type: 'code', offset: 8, length: 7 },
+      ],
+    })
   })
 
   test('a link whose address has brackets in it is a link too', async () => {
