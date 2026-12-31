@@ -1959,6 +1959,7 @@ describe('what an agent client is told about its messages', () => {
       'Plan my week',
       'Plan a launch',
       'Turn this into a post',
+      'A week of posts from one article',
       'Answer my inbox',
       'What worked?',
       'Describe my photos',

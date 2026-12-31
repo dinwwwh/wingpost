@@ -45,6 +45,19 @@ export const PROMPTS: Prompt[] = [
     arg: { name: 'source', desc: 'A link or a text', required: true, before: 'Make it from this' },
   },
   {
+    id: 'week_from_article',
+    title: 'A week of posts from one article',
+    desc: 'Several drafts, each on one point of an article, a video or a talk',
+    scope: 'draft',
+    text: `Make about five posts for my channels in ${BRAND.name} from what I give you below. If you cannot read all of it, ask me for its text. Each post makes one point of it, and is worth reading without it: a tip, a number, a story, a mistake to avoid, a question. Use only what it says. Do not start two of them alike, and link to it in one or two of them only. ${TELL} Look at what each channel takes (list_channels) and what is planned already (list_posts, with from and to). Show me the points first. Once I agree, save each as a draft for a day of its own from tomorrow on, at one of my posting times (create_draft), all with the same label, and show me all of them (show_posts).`,
+    arg: {
+      name: 'source',
+      desc: 'A link or the text',
+      required: true,
+      before: 'Make them from this',
+    },
+  },
+  {
     id: 'answer_inbox',
     title: 'Answer my inbox',
     desc: 'A reply to look over for each conversation that needs one',
