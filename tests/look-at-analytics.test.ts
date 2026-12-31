@@ -381,6 +381,7 @@ describe('the Analytics screen', () => {
     await page.getByRole('button', { name: 'Month', exact: true }).click()
     const tops = page.locator('.tops')
     await gone(tops.getByText('This month'))
+    await see(tops, 'Last day')
     expect(await tops.locator('.tpost-text').allInnerTexts()).toEqual(['Last day', 'First day'])
     const lastDay = day(0, 0)
     expect(await page.locator('.bar').count()).toBe(lastDay.getUTCDate())
@@ -404,6 +405,7 @@ describe('the Analytics screen', () => {
     await before.click()
     await see(page.locator('.an-month'), name(day(1, 0)))
     await gone(tops.getByText('Last day'))
+    await see(tops, 'The month before')
     expect(await tops.locator('.tpost-text').allInnerTexts()).toEqual(['The month before'])
     // It is there again after a reload, and forward leads back to last month.
     await page.reload()

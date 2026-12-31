@@ -180,7 +180,7 @@ const postInput = z.strictObject({
     'True: the links in it show no preview (picture and title of the page), on Telegram, Discord, Bluesky, LinkedIn and Facebook',
   ),
   text_above_media: f.textAbove.describe(
-    'True: the text goes above the photos and videos, on Telegram, which puts it below them',
+    'True: the text goes above the photos and videos, on Telegram, which puts it below them. One over 1,024 characters still follows on its own',
   ),
   silent: f.silent.describe(
     "True: arrives without a sound on readers' phones, on Telegram and Discord; YouTube does not tell your subscribers of the video",

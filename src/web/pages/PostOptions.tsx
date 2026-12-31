@@ -780,7 +780,7 @@ export function PostOptions({
         return (
           <p className="muted small">
             On {names(channels.filter((c) => c.textAbove))}, the text goes above the photos and
-            videos, not below them.
+            videos, not below them. One over 1,024 characters still follows as a message of its own.
           </p>
         )
       case 'ai': {

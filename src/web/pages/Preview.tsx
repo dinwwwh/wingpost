@@ -952,7 +952,9 @@ function Telegram({
       </div>
       <div className="pvt-msgs">
         {p.files.length > 0 && (
-          <div className={above ? 'pvt-bubble pvt-media pvt-above' : 'pvt-bubble pvt-media'}>
+          <div
+            className={above && !split ? 'pvt-bubble pvt-media pvt-above' : 'pvt-bubble pvt-media'}
+          >
             {above && caption}
             <div className={warning && 'pv-cover'}>
               <Gallery p={p} />
