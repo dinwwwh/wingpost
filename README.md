@@ -294,6 +294,7 @@ In Settings › Backup, add S3-compatible storage: AWS S3, Cloudflare R2, Backbl
 - With a backup password, backups are encrypted before they leave the server, in the [age](https://age-encryption.org) format (`age -d` opens them too).
 - A failed backup shows in the app, sends a notification (again each week while it keeps failing) and is tried again every hour.
 - The database is checked before each backup. A damaged one is not backed up, so your good backups stay.
+- Once a week the newest backup is fetched and opened, to see that it can be restored: its database is whole, and the photos and videos it needs are there. Settings › Backup says when, and your phone tells you if it is not so.
 - To move to another bucket or folder, change it there: the next backup sends everything again.
 - Leave Region empty to have it worked out. Your own server may want the one in its settings (`garage` on Garage).
 - Add a rule to the bucket that removes incomplete multipart uploads after a day: a backup cut off halfway can leave parts behind.

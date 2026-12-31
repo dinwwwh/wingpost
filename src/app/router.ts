@@ -14,6 +14,7 @@ import { authed, pub } from '../core/rpc'
 import { freeOn } from '../core/running'
 import { allows, SCOPES } from '../core/scopes'
 import { BOOT } from '../core/server'
+import { lastTried } from '../core/tried'
 import { andList, clean, oneLine, shown } from '../core/words'
 import { HEARS } from './hears'
 import { MAX_ALT } from './platforms/count'
@@ -1112,6 +1113,7 @@ const appRouter = {
         ...st,
         schedule: backup.schedule(inst),
         ...backup.status(inst),
+        tried: lastTried(inst),
         nextAt: backup.nextAt(inst),
         ...list,
       }

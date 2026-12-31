@@ -207,6 +207,7 @@ export async function saveStorage(
     before.prefix !== st.prefix
   ) {
     inst.settings.delete('backupsMade')
+    inst.settings.delete('backupTried')
     inst.db.delete(storedFiles).run()
     setStatus(inst, { last: null, error: null })
   }
@@ -240,6 +241,7 @@ export function removeStorage(inst: Instance, actor: Actor | null) {
   const had = !!savedPassword(inst)
   inst.settings.delete('backupStorage')
   inst.settings.delete('backupsMade')
+  inst.settings.delete('backupTried')
   inst.db.delete(storedFiles).run()
   inst.secrets.delete(SECRET)
   inst.secrets.delete(PASSWORD)
