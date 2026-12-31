@@ -80,6 +80,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.pin', (p: ToRepost) => pin(inst, p))
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
     inst.jobs.handle('post.link', (p: ToRepost, job) => askLink(inst, p, job))
+    inst.jobs.handle('inbox.hide', (p: { id: string }) => inbox.hideForMe(inst, p.id))
     inst.jobs.handle('files.got', async () => tellGot(inst))
     inst.jobs.handle('lent.drop', (p: { as: string }) => dropLent(inst, p.as))
     inst.jobs.handle('story.numbers', (p: ToRepost) => lastLook(inst, p))

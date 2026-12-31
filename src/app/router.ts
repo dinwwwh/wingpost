@@ -35,6 +35,7 @@ import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
 import { fromBuffer } from './services/from-buffer'
 import * as groups from './services/groups'
+import * as hideComments from './services/hide-comments'
 import * as inbox from './services/inbox'
 import * as labels from './services/labels'
 import { linksInput, linksState, saveLinks, setBioLink } from './services/links-page'
@@ -1019,6 +1020,11 @@ const appRouter = {
     removeReply: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => inbox.removeReply(context.inst, context.actor, input.id)),
+    /** Which comments are hidden from other people as they come in. */
+    hiding: read.handler(({ context }) => hideComments.rules(context.inst)),
+    setHiding: full
+      .input(hideComments.rulesInput)
+      .handler(({ input, context }) => hideComments.setRules(context.inst, context.actor, input)),
     sync: write.handler(({ context }) => inbox.sync(context.inst)),
   },
 

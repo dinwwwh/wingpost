@@ -14,6 +14,7 @@ import { auditReply, snip } from './audit'
 import { readFailed, rest, resting } from './background'
 import * as channels from './channels'
 import { fileProblems } from './file-problems'
+import { whyHide } from './hide-comments'
 import { downloadable } from './lend'
 import { mediaFiles } from './lost'
 import * as media from './media'
@@ -266,6 +267,8 @@ async function check(
           .returning({ id: inbox.id })
           .get()
         if (r?.id !== newOne) continue
+        if (p.hide && !it.hidden && !it.unwanted && whyHide(inst, it.text))
+          inst.jobs.enqueue('inbox.hide', { id: newOne }, { maxAttempts: 4 })
         // Nobody is told of one they asked not to see.
         if (!it.unwanted) n++
         // A reply to this one, later in the batch, joins its conversation.
@@ -620,6 +623,22 @@ export async function hide(inst: Instance, actor: Actor, id: string, on: boolean
     m.threadKey,
   )
   return thread(inst, m.threadKey)
+}
+
+/** Hides one that has what the person wants no one else to see. It still waits for an answer. */
+export async function hideForMe(inst: Instance, id: string) {
+  const m = inst.db.select().from(inbox).where(eq(inbox.id, id)).get()
+  const why = m && !m.hidden && whyHide(inst, m.text)
+  if (!why) return
+  const p = channels.platformOf(inst, m.channelId)
+  await ask(inst, m, (ctx) => p.hide!(ctx, { id: m.remoteId, ref: m.replyRef! }, true))
+  inst.db.update(inbox).set({ hidden: true }).where(eq(inbox.id, id)).run()
+  inst.audit.add(
+    null,
+    'inbox.hide',
+    `Hid a reply from ${m.authorName} on ${channels.nameOf(inst, m.channelId)}: ${why}`,
+    m.threadKey,
+  )
 }
 
 /** Deletes a reply of your own, on its platform and here. */

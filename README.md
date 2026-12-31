@@ -150,6 +150,7 @@ Press one to read more.
 - Like a comment, or delete a reply you sent by mistake: on the platform too.
 - Hide a comment, such as spam: on X, Facebook, Instagram, Threads, YouTube and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
 - Words you muted on Bluesky or filter on Mastodon, what Bluesky hides as spam, and people you blocked or restricted on Threads do not disturb you here either: those replies are under Done.
+- Comments with a phone number, a link or words you pick can be hidden from other people by themselves (Facebook, Instagram, Threads, YouTube, Bluesky and X). They still wait for you in the Inbox.
 - Answered someone in the platform's own app? Your Inbox shows that too. (Not on Telegram, nor on X, where reading costs money.)
 - A post got hundreds of comments? Open its conversations from the post, and mark them all as read at once.
 - A post does well? Add a comment of yours under it, such as a link, on all its channels at once.
