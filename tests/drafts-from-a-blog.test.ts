@@ -171,6 +171,29 @@ describe('new articles from a blog', () => {
     await page.close()
   })
 
+  test('an article you posted on your own website from here goes only to channels it is not on yet', async () => {
+    up.state.feeds['/feed.xml'] = rss({ n: 0 })
+    await follow(FEED, { become: 'now' })
+    await c.ok('channels.add', { platform: 'wordpress' })
+    const keys = { site: 'blog.example', username: 'ana', appPassword: 'abcdEFGHijklMNOPqrstUVWX' }
+    await c.ok('channels.saveKeys', { id: 'wordpress', keys })
+    await c.ok('channels.test', { id: 'wordpress' })
+    const send = async (text: string, channels: string[]) => {
+      const { id } = await c.ok('posts.save', { channels, text, action: 'now' })
+      const { targets }: any = await waitForPost(c, id, 'published')
+      return targets.find((t: any) => t.channelId === 'wordpress').remoteUrl
+    }
+    const both = await send('Rye\n\nNew', ['wordpress', 'x', 'bluesky'])
+    const one = await send('Oats\n\nNew', ['wordpress', 'x'])
+    up.state.feeds['/feed.xml'] = rss(
+      { n: 2, title: 'Oats', link: one },
+      { n: 1, title: 'Rye', link: both },
+    )
+    await look()
+    const fromFeed = (await posts()).filter((p) => p.text.includes('?p='))
+    expect(fromFeed.map((p) => [p.text, p.channels])).toEqual([[`Oats\n\n${one}`, ['bluesky']]])
+  })
+
   test('a post can have the start of the article and its categories as hashtags', async () => {
     const text = '{title}\n\n{summary}\n\n{tags}\n\n{link}'
     up.state.feeds['/feed.xml'] = rss({ n: 1 })

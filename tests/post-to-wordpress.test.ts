@@ -50,6 +50,11 @@ describe('your own website', () => {
     await see(about, 'shop.example is not a WordPress site')
     // As copied from the browser's address bar.
     await page.getByLabel('Website').fill('http://blog.example/wp-admin/profile.php')
+    const make = page.getByRole('link', { name: 'Create an app password on blog.example' })
+    expect(await make.getAttribute('href')).toBe(
+      'https://blog.example/wp-admin/authorize-application.php?app_name=Wingpost',
+    )
+    await shot(page, 'wordpress-keys')
     await page.getByLabel('App password').fill('wxyz wxyz wxyz wxyz wxyz wxyz')
     await test.click()
     await see(about, 'blog.example does not take this username and app password.')
@@ -180,16 +185,26 @@ describe('your own website', () => {
     const { messages } = await c.ok('inbox.thread', { key: bob.key })
     await c.ok('inbox.removeReply', { id: messages[1].id })
     expect(wp().comments).toHaveLength(2)
+    // Answered in WordPress: the Inbox shows that too.
+    wp().say(id, 'Said there', 'ana', first.id, 'approved')
+    await c.ok('inbox.sync')
+    const after = (await c.ok('inbox.thread', { key: bob.key })).messages
+    expect(after.map((x: any) => [x.mine, x.text]).at(-1)).toEqual([true, 'Said there'])
   })
 
   test('its words can be changed, its photos stay, and it can be pinned and deleted', async () => {
     const files = [await uploadPng(c, 'a.png'), await uploadPng(c, 'b.png')]
     const post = await publish('Crust', { pin: true, media: files.map(({ id }) => ({ id })) })
     await until(async () => wp().posts[0].sticky)
-    await c.ok('posts.reword', { id: post.id, channels: ['wordpress'], text: 'Crumb\n\nSoft' })
+    await c.ok('posts.reword', {
+      id: post.id,
+      channels: ['wordpress'],
+      text: 'Crumb\n\nSoft\n\n#new',
+    })
     const [there] = wp().posts
     expect(there.title.raw).toBe('Crumb')
     expect(there.content.raw).toMatch(/^<!-- wp:paragraph -->\n<p>Soft<\/p>[^]*<img /)
+    expect(there.tags).toEqual([1 + wp().tags.indexOf('new')])
     await c.ok('posts.remove', { id: post.id })
     await until(async () => (await c.call('posts.get', { id: post.id })).status === 404)
     expect(there.status).toBe('trash')
@@ -225,7 +240,7 @@ describe('your own website', () => {
     db.close()
     await c.ok('analytics.report', { days: 7 })
     await until(
-      async () => (await c.ok('analytics.report', { days: 7 })).kpis.current.replies === 2,
+      async () => (await c.ok('analytics.report', { days: 7 })).kpis.current.replies === 3,
     )
   })
 

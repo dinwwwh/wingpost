@@ -1,7 +1,7 @@
 import { decodeHTML } from 'entities/decode'
 
 import { styled } from '../markdown'
-import { articleWords, LINK_RE } from './count'
+import { articleWords, LINK_RE, siteOf } from './count'
 import { plain } from './mastodon'
 import {
   among,
@@ -24,15 +24,10 @@ import {
 /** `api`: where the site says its API is. `moderates`: may see and approve comments that wait. */
 type Token = { api: string; id: number; moderates: boolean }
 
-/**
- * The site as typed: a blog may be in a folder of it. Always with https, without which WordPress
- * takes no app password.
- */
 function site(ctx: PlatformCtx): URL {
-  const typed = (ctx.keys.site ?? '').trim().replace(/^https?:\/\//i, '')
-  const u = URL.parse(`https://${typed}`)
-  if (!u?.hostname.includes('.')) throw new SetupError('The website should look like example.com')
-  return new URL(u.pathname.replace(/\/(wp-(admin|login)\b.*)?$/, '/'), u)
+  const at = siteOf(ctx.keys.site ?? '')
+  if (!at) throw new SetupError('The website should look like example.com')
+  return at
 }
 
 /** Asks the site where its API is: its home page says so in a header, unless a cache drops it. */
@@ -300,9 +295,18 @@ export const wordpress: Platform = {
   short: 'wp',
   limit: 70_000,
   about: 'Publish on your own website, and answer its comments.',
-  hint: 'No plugin needed. Create an app password in your WordPress profile.',
+  hint: 'No plugin needed. Type your website, then open its page for app passwords.',
   fields: [
-    { key: 'site', label: 'Website', placeholder: 'example.com', secret: false },
+    {
+      key: 'site',
+      label: 'Website',
+      placeholder: 'example.com',
+      secret: false,
+      page: {
+        path: 'wp-admin/authorize-application.php?app_name=Wingpost',
+        label: 'Create an app password',
+      },
+    },
     { key: 'username', label: 'Username or email', secret: false },
     {
       key: 'appPassword',
@@ -312,25 +316,14 @@ export const wordpress: Platform = {
     },
   ],
   guest: {
-    they: 'On your website, sign in to WordPress, open Users, then Profile, and add an application password named Wingpost. It can post as you, but nobody can sign in to your website with it.',
+    they: 'Type your website, then open its page for app passwords. One of those can post as you, but nobody can sign in to your website with it.',
     // WordPress takes only app passwords here, but the main one would be sent.
     wrong: ({ appPassword }) =>
       /^([a-z0-9]{4}\s*){6}$/i.test(appPassword)
         ? undefined
         : 'This is not an app password: WordPress makes them with 24 letters and digits. Never paste your own password here.',
   },
-  guide: () => [
-    {
-      title: 'Create an app password',
-      text: 'Sign in to your website as an Author, Editor or Administrator. Open Users, then Profile, and scroll to Application Passwords. Name it:',
-      copy: { label: 'Name', value: 'Wingpost' },
-      perms: true,
-    },
-    {
-      title: 'Copy it once',
-      text: 'WordPress shows it only once. Paste it with your username under Paste your keys. If you do not see Application Passwords, the site has no https, or a security plugin turned them off.',
-    },
-  ],
+  guide: () => [],
   permissions: [
     {
       id: 'app-password',

@@ -494,3 +494,13 @@ export function longWords(text: string) {
   const words = start.trim() || toThread(text, fits)[0]
   return { words, rest: text.trim().slice(words.length).trim() }
 }
+
+/**
+ * A website as typed, or as copied from its dashboard: a blog may be in a folder of it. Always with
+ * https, without which WordPress takes no app password.
+ */
+export function siteOf(typed: string): URL | null {
+  const u = URL.parse(`https://${typed.trim().replace(/^https?:\/\//i, '')}`)
+  if (!u?.hostname.includes('.')) return null
+  return new URL(`${u.pathname.replace(/\/+(wp-(admin|login)\b.*)?$/, '')}/`, u)
+}
