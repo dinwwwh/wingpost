@@ -209,7 +209,8 @@ export const slack: Platform = {
   id: 'slack',
   name: 'Slack',
   short: 'S',
-  limit: 4000,
+  // Slack takes some 12,000 with formatting, where links lead and all (slackapi/bolt-js 2509).
+  limit: 10_000,
   about: 'Post to a Slack channel through your own app.',
   hint: 'Free, and no review needed. Make the app from a link with everything filled in, paste its token, and invite it to your channel.',
   fields: [

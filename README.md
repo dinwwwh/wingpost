@@ -82,7 +82,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 
 **TikTok, Pinterest and Google Business Profile** work through Zernio (more below).
 
-**Slack** channels get your posts through a free app of your own, made from a link with everything filled in: text with its formatting, photos, videos and threads. You can change, pin and delete them from here.
+**Slack** channels get your posts through a free app of your own, made from a link with everything filled in: text of up to 10,000 characters with its formatting, photos, videos and threads. You can change, pin and delete them from here.
 
 **Zalo** groups get your text, photos and videos through a free bot of your own. Zalo lets no bot change or delete a message.
 
