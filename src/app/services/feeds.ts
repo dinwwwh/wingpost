@@ -587,16 +587,25 @@ const mended = (text: string) =>
     return name ? decode(all).replace(/^&/, '&amp;') : '&amp;'
   })
 
+/** XHTML in an Atom feed is read as the HTML it is. */
+function xhtmlAsText(feed: string) {
+  let out = ''
+  let at = 0
+  for (const m of feed.matchAll(/<(content|summary)\b[^<>]*\stype=["']xhtml["'][^<>]*(?<!\/)>/g)) {
+    if (m.index < at) continue
+    const from = m.index + m[0].length
+    const end = feed.indexOf(`</${m[1]}>`, from)
+    if (end < 0) break
+    const html = feed.slice(from, end).replaceAll(']]>', ']]]]><![CDATA[>')
+    out += `${feed.slice(at, from)}<![CDATA[${html}]]>`
+    at = end
+  }
+  return out + feed.slice(at)
+}
+
 /** An RSS or Atom feed's name, and its articles with the newest first. */
 function parse(text: string, url: string) {
-  // XHTML in an Atom feed is read as the HTML it is.
-  const said = text
-    .trim()
-    .replace(
-      /(<(content|summary)\b[^<>]*\stype=["']xhtml["'][^<>]*(?<!\/)>)([^]*?)(<\/\2>)/g,
-      (_, start: string, _name, html: string, end: string) =>
-        `${start}<![CDATA[${html.replaceAll(']]>', ']]]]><![CDATA[>')}]]>${end}`,
-    )
+  const said = xhtmlAsText(text.trim())
   let doc: Record<string, Bun.XML.Value>
   try {
     doc = Bun.XML.parse(said)
