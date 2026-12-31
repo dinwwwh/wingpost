@@ -2711,8 +2711,15 @@ export function startUpstream() {
         switch (p.slice(5)) {
           case 'auth.test':
             return ok({ team_id: 'T1', user: 'wingpost', url: 'https://bakery.slack.com/' })
-          case 'users.conversations':
-            return ok({ channels: state.slChannels, response_metadata: { next_cursor: '' } })
+          case 'users.conversations': {
+            // One on a page.
+            const n = Number(body.cursor ?? 0)
+            const next_cursor = n + 1 < state.slChannels.length ? String(n + 1) : ''
+            return ok({
+              channels: state.slChannels.slice(n, n + 1),
+              response_metadata: { next_cursor },
+            })
+          }
           case 'files.getUploadURLExternal': {
             if (!Number(body.length)) return no('missing_argument')
             const file_id = `F${++seq}`

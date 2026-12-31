@@ -191,12 +191,20 @@ const idOf = (ts: string, files: string[] = []) => [ts, ...files].join('/')
 /** The time of a message with files: asked for, as Slack puts it in the channel a moment later. */
 async function timeOf(ctx: PlatformCtx, chat: string, [file]: string[], tries = 8) {
   for (let n = 0; n < tries; n++) {
-    const { file: f } = await api(ctx, 'files.info', { file })
+    const fine = ['file_not_found', 'file_deleted']
+    const { ok, file: f } = await api(ctx, 'files.info', { file }, { fine })
+    if (!ok) return ''
     const at = (f?.shares?.public ?? f?.shares?.private)?.[chat]?.[0]?.ts
     if (at) return String(at)
     await pollWait(ctx, n)
   }
   return ''
+}
+
+/** The time of a message, asked for again where it was not known, and its files. */
+async function read(ctx: PlatformCtx, chat: string, id: string): Promise<[string, ...string[]]> {
+  const [ts, ...files] = id.split('/')
+  return [ts || (await timeOf(ctx, chat, files)), ...files]
 }
 
 const chatOf = (ctx: PlatformCtx) => {
@@ -306,7 +314,7 @@ export const slack: Platform = {
     let root = ids[0]?.split('/')[0]
     for (const [i, { text, media, noCard }] of parts.entries()) {
       if (ids[i]) continue
-      if (i && !root) root = await timeOf(ctx, chat, ids[0].split('/').slice(1))
+      if (i && !root) [root] = await read(ctx, chat, ids[0])
       if (i && !root)
         throw new ApiError('Slack did not say where the post is. Try again soon.', 503)
       const files: string[] = []
@@ -326,6 +334,7 @@ export const slack: Platform = {
           { what },
         )
         // It is out, whatever keeps Slack from telling the time.
+        progress.created(i, idOf('', files))
         ids[i] = idOf(await timeOf(ctx, chat, files).catch(() => ''), files)
       } else {
         const sent = await api(
@@ -354,13 +363,13 @@ export const slack: Platform = {
 
   async edit(ctx, { ids: [id], text }) {
     const chat = chatOf(ctx)
-    const [ts, ...files] = id.split('/')
+    const [ts, ...files] = await read(ctx, chat, id)
     const r = await api(
       ctx,
       'chat.update',
       {
         channel: chat,
-        ts: ts || (await timeOf(ctx, chat, files)),
+        ts,
         blocks: blocks(text) ?? [],
         text: plain(text),
         file_ids: files.length ? files : undefined,
@@ -373,7 +382,7 @@ export const slack: Platform = {
   async remove(ctx, { id }) {
     const chat = chatOf(ctx)
     const what = 'Slack delete'
-    const [ts, ...files] = id.split('/')
+    const [ts, ...files] = await read(ctx, chat, id)
     // One deleted in Slack already is done. A file stays in the workspace when only its message goes.
     for (const file of files)
       await api(ctx, 'files.delete', { file }, { what, fine: ['file_not_found', 'file_deleted'] })
@@ -382,8 +391,9 @@ export const slack: Platform = {
   },
 
   async pin(ctx, id) {
-    const [ts] = id.split('/')
-    const args = { channel: chatOf(ctx), timestamp: ts }
+    const chat = chatOf(ctx)
+    const [timestamp] = await read(ctx, chat, id)
+    const args = { channel: chat, timestamp }
     const fine = ['already_pinned', 'message_not_found']
     const r = await api(ctx, 'pins.add', args, { what: 'Slack pin', fine })
     if (r.error === 'message_not_found') throw new ApiError('The message is gone', 404)

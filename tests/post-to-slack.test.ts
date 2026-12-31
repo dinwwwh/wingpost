@@ -151,6 +151,19 @@ describe('a Slack channel', () => {
     await until(async () => up.state.slMessages.length === 0)
   })
 
+  test('a photo is not sent again when Slack does not say where it went', async () => {
+    const photo = await uploadPng(c, 'late.png')
+    // Slack is away right after it took the photo.
+    up.fail['slack.com/api/files.info'] = { status: 503, body: 'away', times: 2 }
+    const id = await post('One', { media: [{ id: photo.id }], thread: ['Two'] })
+    await waitForPost(c, id, 'published')
+    const [one, two, ...more] = up.state.slMessages
+    expect(more).toEqual([])
+    expect(two).toMatchObject({ thread_ts: one.ts, text: 'Two' })
+    await c.ok('posts.remove', { id })
+    await until(async () => up.state.slMessages.length === 0)
+  })
+
   test('a second channel is an account of its own, and one the app left asks for it back', async () => {
     up.state.slChannels = [
       { id: 'C1', name: 'bakery' },
