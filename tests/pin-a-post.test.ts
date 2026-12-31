@@ -84,6 +84,16 @@ test('where it may not pin, the post is out all the same, and it says what to do
   await until(async () => (await log('Could not pin “Not up there”')).length === 2)
   expect((await log('Could not pin')).join(' ')).toContain('turn on Edit messages')
   expect((await log('Could not pin')).join(' ')).toContain('Reconnect the channel to allow it')
+  // Mastodon has room for five.
+  delete up.state.mastoScopes
+  up.fail['/pin'] = {
+    status: 422,
+    body: { error: 'Validation failed: You have already pinned the maximum number of posts' },
+    times: 1,
+  }
+  await send({ channels: ['mastodon'], text: 'The sixth', pin: true })
+  await until(async () => (await log('Could not pin “The sixth”')).length === 1)
+  expect((await log('Could not pin “The sixth”'))[0]).toContain('Unpin an older one there')
   expect(p.targets.map((t: any) => t.status)).toEqual(['published', 'published'])
   // Posting works as before.
   const { channels } = await c.ok('state')

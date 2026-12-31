@@ -10,9 +10,11 @@ import { channelGroups, posts } from '../schema'
 import { auditPost, called, snip } from './audit'
 import * as channels from './channels'
 import * as groups from './groups'
+import { asSaved } from './many-posts'
 import { isSignature, publicPath, signature } from './media'
 import * as postList from './post-list'
 import { row } from './post-rules'
+import { store } from './posts'
 import { notify } from './push'
 import { general, tz } from './settings'
 
@@ -43,7 +45,12 @@ export function sharePlan(inst: Instance, actor: Actor, id: string, on: boolean)
   if (!g) throw new UserError('Group not found', 'NOT_FOUND')
   const since = on ? (g.sharedAt ?? inst.now()) : null
   if (on === !g.sharedAt) {
-    inst.db.update(channelGroups).set({ sharedAt: since }).where(eq(channelGroups.id, id)).run()
+    inst.db
+      .update(channelGroups)
+      // Who gets the next link need not be trusted with that too.
+      .set({ sharedAt: since, likedGoOut: false })
+      .where(eq(channelGroups.id, id))
+      .run()
     inst.audit.add(
       actor,
       on ? 'group.share' : 'group.unshare',
@@ -53,6 +60,24 @@ export function sharePlan(inst: Instance, actor: Actor, id: string, on: boolean)
   }
   const what = PLAN + id
   return { link: since && inst.url(`p/${what}.${signature(inst, words(what, since))}`) }
+}
+
+/** Whether a draft goes out at its time once someone with the plan's link says it looks good. */
+export function setLikedGoOut(inst: Instance, actor: Actor, id: string, on: boolean) {
+  const g = groups.list(inst).find((x) => x.id === id)
+  if (!g?.shared) throw new UserError('Share the plan of this group first.', 'NOT_FOUND')
+  if (g.likedGoOut !== on) {
+    inst.db.update(channelGroups).set({ likedGoOut: on }).where(eq(channelGroups.id, id)).run()
+    inst.audit.add(
+      actor,
+      'group.liked',
+      on
+        ? `Set drafts for ${g.name} to be scheduled once someone with the link likes them`
+        : `Set drafts for ${g.name} to stay drafts when someone with the link likes them`,
+      id,
+    )
+  }
+  return { ok: true }
 }
 
 /** The posts a link shows: the one it is for, or what is planned for a group. */
@@ -73,7 +98,7 @@ function behind(inst: Instance, key: string) {
     from: inst.now(),
     limit: NEXT,
   })
-  return { list, on, name: group.name }
+  return { list, on, name: group.name, likedGoOut: group.likedGoOut }
 }
 
 /** More than a few people write under one post, and a link that got around cannot fill the disk. */
@@ -88,7 +113,7 @@ export function remark(
   key: string,
   { id, seen, ok, text: said }: { id: string; seen: string; ok: boolean; text: string },
 ) {
-  const { list, name } = behind(inst, key)
+  const { list, on, name, likedGoOut } = behind(inst, key)
   const p = list.find((x) => x.id === id)
   const text = said.trim()
   if (!ok && !text) throw new UserError('Write what you would change first.')
@@ -108,13 +133,30 @@ export function remark(
   inst.db.update(posts).set({ remarks }).where(eq(posts.id, p.id)).run()
   const words = [ok && 'Looks good', text && `“${snip(text)}”`].filter(Boolean).join(': ')
   auditPost(inst, null, 'post.remark', p, words)
-  const answer = { p, ok, text }
+  // With words, it may be fine but for something.
+  const goes = likedGoOut && ok && !text && p.status === 'draft' ? schedule(inst, p, on) : undefined
+  const answer = { p, ok, text, goes }
   if (name === undefined) tell(inst, [answer])
   else gather(inst, key, name, answer)
   return { ok: true }
 }
 
-type Answer = { p: postList.PostDTO; ok: boolean; text: string }
+/** Liked, so it goes out at its time. Null, or why not: it then stays a draft. */
+function schedule(inst: Instance, p: postList.PostDTO, on: string[]): string | null {
+  if (!p.channels.every((c) => on.includes(c)))
+    return 'it also goes to a channel outside the group.'
+  if (p.remarks.some((r) => r.now && r.text)) return 'someone asked to change something in it.'
+  try {
+    const now = store(inst, { ...asSaved(p), action: 'schedule' }, '')
+    auditPost(inst, null, 'post.schedule', now, 'Someone with the link likes it')
+    return null
+  } catch (e) {
+    return errMsg(e)
+  }
+}
+
+/** `goes`: null when that scheduled it, else why it could not. */
+type Answer = { p: postList.PostDTO; ok: boolean; text: string; goes?: string | null }
 const waiting = new WeakMap<
   Instance,
   Map<string, { all: Map<string, Answer>; timer?: ReturnType<typeof setTimeout> }>
@@ -135,13 +177,17 @@ function gather(inst: Instance, key: string, plan: string, answer: Answer) {
 }
 
 function tell(inst: Instance, all: Answer[], plan?: string) {
-  const [{ p, ok, text }] = all
+  const [{ p, ok, text, goes }] = all
   const good = all.filter((x) => x.ok).length
+  const due = all.filter((x) => x.goes === null).length
+  const stuck = all.filter((x) => x.goes).length
   void notify(inst, {
     ...(all.length === 1
       ? {
           title: ok ? 'Someone says your post looks good' : 'Someone asks you to change a post',
-          body: text ? cut(text, 160) : called(inst, p),
+          body: goes
+            ? `It is still a draft: ${goes}`
+            : (goes === null ? 'Scheduled: ' : '') + (text ? cut(text, 160) : called(inst, p)),
           url: inst.url(`?post=${p.id}`),
           tag: `remark-${p.id}`,
         }
@@ -149,6 +195,8 @@ function tell(inst: Instance, all: Answer[], plan?: string) {
           title: `Someone looked over ${all.length} posts for ${plan}`,
           body: [
             good && `${good} ${good === 1 ? 'looks' : 'look'} good`,
+            due && `${due} scheduled`,
+            stuck && `${stuck} still ${stuck === 1 ? 'a draft' : 'drafts'}`,
             good < all.length && `${all.length - good} to change`,
           ]
             .filter(Boolean)
@@ -191,8 +239,8 @@ export const planOf = (inst: Instance, key: string) => behind(inst, key).name ??
 
 /** What is behind such a link. `plan`: the name of the group it is for. */
 export function shared(inst: Instance, key: string) {
-  const { list, on, name } = behind(inst, key)
-  return seen(inst, list, on, name)
+  const { list, on, name, likedGoOut } = behind(inst, key)
+  return { ...seen(inst, list, on, name), likedGoOut }
 }
 
 function seen(

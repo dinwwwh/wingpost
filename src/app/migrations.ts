@@ -76,6 +76,7 @@ import before from './drizzle/0072_before.sql' with { type: 'text' }
 import repostId from './drizzle/0073_repost_id.sql' with { type: 'text' }
 import textAbove from './drizzle/0074_text_above.sql' with { type: 'text' }
 import pin from './drizzle/0075_pin.sql' with { type: 'text' }
+import likedGoOut from './drizzle/0076_liked_go_out.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -154,4 +155,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0073_repost_id', up: repostId },
   { id: 'app:0074_text_above', up: textAbove },
   { id: 'app:0075_pin', up: pin },
+  { id: 'app:0076_liked_go_out', up: likedGoOut },
 ]

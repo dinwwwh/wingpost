@@ -30,6 +30,8 @@ body {
   }
 }
 body.root {
+  /* Ticks and sliders. */
+  accent-color: var(--ac);
   min-height: 100vh;
   min-height: 100dvh;
 }
@@ -3239,7 +3241,6 @@ textarea.input.sheet-in {
 .cover input {
   width: 100%;
   margin: 0;
-  accent-color: var(--ac);
 }
 .cover .btn {
   margin-top: 8px;
@@ -4209,4 +4210,7 @@ input[type='search'],
 }
 .guest-next {
   align-self: flex-start;
+}
+.plan-auto {
+  margin-top: 12px;
 }

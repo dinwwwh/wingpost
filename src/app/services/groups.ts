@@ -9,7 +9,13 @@ import { andList, byName, clean } from '../../core/words'
 import { channelGroups, channels as channelTable, groupChannels } from '../schema'
 import * as channels from './channels'
 
-export type Group = { id: string; name: string; channels: string[]; shared?: boolean }
+export type Group = {
+  id: string
+  name: string
+  channels: string[]
+  shared?: boolean
+  likedGoOut?: boolean
+}
 
 /** Every group by name, each with its channels in the order Settings › Channels lists them. */
 export function list(inst: Instance): Group[] {
@@ -25,7 +31,7 @@ export function list(inst: Instance): Group[] {
       channels: (members.get(g.id) ?? [])
         .map((m) => m.channelId)
         .toSorted((a, b) => order.get(a)! - order.get(b)!),
-      ...(g.sharedAt && { shared: true }),
+      ...(g.sharedAt && { shared: true, likedGoOut: g.likedGoOut }),
     }))
     .toSorted((a, b) => byName(a.name, b.name))
 }

@@ -377,6 +377,8 @@ export const channelGroups = sqliteTable('channel_groups', {
   createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
   /** Since when anyone with its link may see what is planned for it. Null: nobody. */
   sharedAt: integer({ mode: 'timestamp_ms' }),
+  /** A draft someone with that link says looks good goes out at its time. */
+  likedGoOut: integer({ mode: 'boolean' }).notNull().default(false),
 })
 
 export const groupChannels = sqliteTable(
