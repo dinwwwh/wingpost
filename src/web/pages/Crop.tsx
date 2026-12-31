@@ -13,7 +13,7 @@ const SHAPES: [number, string][] = [
   [9 / 16, 'Story 9:16'],
 ]
 /** An iPhone draws no picture of more pixels. */
-const MOST = 16_000_000
+export const MOST = 16_000_000
 
 type Photo = Pick<MediaItem, 'id' | 'name' | 'alt'> & { path?: string }
 
@@ -39,6 +39,16 @@ async function sendPart(
     on.fillRect(0, 0, c.width, c.height)
   }
   on.drawImage(img, -x * small, -y * small, img.naturalWidth * small, img.naturalHeight * small)
+  return sendCanvas(m, c, made, signal)
+}
+
+/** What was made of a photo, as a new file in the library. */
+export async function sendCanvas(
+  m: Photo,
+  c: HTMLCanvasElement,
+  made: string,
+  signal: AbortSignal,
+) {
   // A JPEG has no see-through parts: only a photo that was one becomes one.
   const ext = m.path!.endsWith('.jpg') ? 'jpg' : 'png'
   const pic = await fileOf(c, ext === 'jpg' ? 'image/jpeg' : 'image/png', 0.92)
@@ -47,11 +57,16 @@ async function sendPart(
   return sendWhole(new File([pic], name), signal, () => {}, { of: m.id, alt: m.alt })
 }
 
-/** The whole photo on a white background. */
-export async function onWhite(m: Photo) {
+export async function pictureOf(m: { path?: string }) {
   const img = new Image()
   img.src = url(m.path!)
   await img.decode()
+  return img
+}
+
+/** The whole photo on a white background. */
+export async function onWhite(m: Photo) {
+  const img = await pictureOf(m)
   const all = [0, 0, img.naturalWidth, img.naturalHeight]
   return sendPart(m, img, all, 'on white', new AbortController().signal, 'white')
 }

@@ -8,6 +8,7 @@ import type { M } from '../unsent'
 import type { Uploaded } from '../uploads'
 import { canCrop, Crop } from './Crop'
 import { canCut, Cut } from './Cut'
+import { LogoOn } from './LogoOn'
 import { FindFiles, Thumb, useWithWords } from './Media'
 
 /**
@@ -143,6 +144,19 @@ export function PostFiles({
             </div>
           ))}
         </div>
+      )}
+      {!readOnly && !only && (
+        <LogoOn
+          files={files}
+          onDone={(made) => {
+            setFiles((all) => all.map((x) => ({ ...(made.get(x.id) ?? x), skip: x.skip })))
+            undo('Your logo is on', () =>
+              setFiles((all) =>
+                all.map((x) => files.find((was) => made.get(was.id)?.id === x.id) ?? x),
+              ),
+            )
+          }}
+        />
       )}
       {cropping &&
         (canCut(cropping) ? (

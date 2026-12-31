@@ -110,6 +110,7 @@ Press one to read more.
 - Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 - Your usual hashtags and links are one click away, for AI assistants too. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On LinkedIn a company is tagged that way. On Bluesky and Mastodon, people are found as you type.
+- Your logo in a corner of every photo of a post, in one go (once you have added it in Settings › General).
 - Others have the photos? Send staff or a client a link: they add photos and videos from their phone, without a sign-in, and your phone tells you (in Media, "Get files from others").
 - Drag a picture in from another page, or paste a link to it. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
 - Pressed Publish now too soon? You have five seconds to undo it.

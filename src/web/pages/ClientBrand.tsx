@@ -25,7 +25,8 @@ export function ClientBrand() {
         <h3>What others see</h3>
         <p>
           The pages behind the links you send, such as a plan for a client, have your workspace name
-          and logo at the top. A wide logo stands there alone.
+          and logo at the top. A wide logo stands there alone. New post can also put the logo on
+          your photos.
         </p>
       </div>
       <div className="card-b">
