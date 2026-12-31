@@ -1,3 +1,4 @@
+import { errMsg } from '../../core/errors'
 import {
   CONFIG_FIELD,
   dataEnds,
@@ -13,8 +14,14 @@ import {
   STUCK,
 } from './facebook'
 import { instagramPosting } from './instagram'
-import { asTester, metaApi, metaDelete, type MetaToken } from './meta'
-import { type Platform, type PlatformCtx, POLLS_10_MIN, SetupError } from './types'
+import { asTester, metaApi, metaDelete, type MetaToken, taggedYou, tagsFrom } from './meta'
+import {
+  type Platform,
+  type PlatformCtx,
+  POLLS_10_MIN,
+  type RemoteReply,
+  SetupError,
+} from './types'
 
 // Instagram on Facebook's Graph API: the same calls as with Instagram login, and Meta lets apps
 // delete posts only this way. A Meta app made since November 2026 signs in with a configuration
@@ -109,8 +116,47 @@ const asAccount = (ig: any) => ({
 
 const tokenOf = (ctx: PlatformCtx) => login.tokenOf(ctx) as Token
 
+/** Posts of others that tag the account, such as a guest's photo. */
+async function tagged(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
+  const from = tagsFrom(since)
+  const { userId, username } = tokenOf(ctx)
+  const posts = await login.newest(
+    ctx,
+    `${userId}/tags`,
+    {
+      fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,username',
+      limit: '25',
+    },
+    from,
+  )
+  return posts
+    .filter((x) => new Date(x.timestamp) >= from && x.username !== username)
+    .map((x) => ({
+      remoteId: x.id,
+      threadKey: `instagram:tag:${x.id}`,
+      authorName: x.username ?? 'Someone',
+      authorHandle: x.username && `@${x.username}`,
+      text: taggedYou(x.caption),
+      createdAt: new Date(x.timestamp),
+      url: x.permalink,
+      files: [
+        x.media_type === 'VIDEO'
+          ? { kind: 'video', picture: x.thumbnail_url }
+          : { kind: 'photo', picture: x.media_url },
+      ],
+    }))
+}
+
+const posting = instagramPosting(login, true)
+
 export const instagramFb: Platform = {
-  ...instagramPosting(login, true),
+  ...posting,
+  async fetchReplies(ctx, since) {
+    const comments = await posting.fetchReplies(ctx, since)
+    // Not every app may read them: the comments arrive all the same.
+    const tags = await tagged(ctx, since).catch((e) => ctx.log('posts that tag you', errMsg(e)))
+    return [...comments, ...(tags ?? [])]
+  },
   async placeOf(ctx) {
     const { userToken, userId } = tokenOf(ctx)
     const pages = await pagesOf(ctx, userToken, 'id,name,location,instagram_business_account{id}')
@@ -194,7 +240,7 @@ export const instagramFb: Platform = {
     {
       id: 'instagram_manage_comments',
       label: 'instagram_manage_comments',
-      why: 'Post the first comment, and read and answer comments for the inbox.',
+      why: 'Post the first comment, read and answer comments, and see who tags you.',
       need: 'required',
     },
     {

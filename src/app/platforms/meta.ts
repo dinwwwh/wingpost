@@ -728,3 +728,10 @@ export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccoun
       x.media_type as string
     ],
   }))
+
+/** From when to look for posts that tag the account: people also tag it a while after posting. */
+export const tagsFrom = (since: Date) => new Date(Math.min(+since, Date.now() - 86400_000))
+
+/** What someone's post that tags the account says in the Inbox. */
+export const taggedYou = (words?: string) =>
+  `Tagged you in a post${words?.trim() ? `: ${words.trim()}` : ''}`

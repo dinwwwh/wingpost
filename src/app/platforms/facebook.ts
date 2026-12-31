@@ -15,6 +15,8 @@ import {
   NoInsights,
   NotThere,
   SHOWS,
+  taggedYou,
+  tagsFrom,
   watching,
 } from './meta'
 import {
@@ -424,6 +426,26 @@ function filesOf(a?: { type?: string; media?: { image?: { src?: string } } }): R
 
 export const FEW_LIKES = 'Facebook counts views only on a Page with 100 likes or more'
 
+/** Posts of others that tag the Page. */
+async function tagged(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
+  const from = tagsFrom(since)
+  const { pageId } = page(ctx)
+  const fields = 'id,from,message,created_time,permalink_url,attachments{type,media}'
+  const { data = [] } = await graph(ctx, `${pageId}/tagged`, { params: { fields, limit: '50' } })
+  return data
+    .filter((x: any) => new Date(x.created_time) >= from && x.from?.id !== pageId)
+    .map((x: any) => ({
+      remoteId: x.id,
+      threadKey: `facebook:tag:${x.id}`,
+      // Facebook often does not say who.
+      authorName: x.from?.name ?? 'Someone',
+      text: taggedYou(x.message),
+      createdAt: new Date(x.created_time),
+      url: x.permalink_url,
+      files: filesOf(x.attachments?.data?.[0]),
+    }))
+}
+
 export const facebook: Platform = {
   id: 'facebook',
   name: 'Facebook',
@@ -827,7 +849,9 @@ export const facebook: Platform = {
     }
     if (all)
       ctx.memo.set({ at: now, counts: Object.fromEntries(older.map((x) => [x.id, count(x)])) })
-    return out
+    // Not every app may read them: the comments arrive all the same.
+    const tags = await tagged(ctx, since).catch((e) => ctx.log('posts that tag you', errMsg(e)))
+    return [...out, ...(tags ?? [])]
   },
 
   replyPhoto: (ctx, m) => uploadPhoto(ctx, page(ctx).pageId, m),

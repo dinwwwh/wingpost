@@ -271,6 +271,9 @@ export function startUpstream() {
     igPosts: [] as { id: string; container: string; at?: number }[], // newest first
     igComments: {} as Record<string, any[]>, // by post id, newest first, each with its replies
     igTokens: new Set(['ig-long']),
+    /** Posts of others that tag account 99, and Page 555. */
+    igTags: [] as Record<string, unknown>[],
+    fbTagged: [] as Record<string, unknown>[],
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
     igFbContainers: [] as any[],
     /** Accounts that take no invites to share a post. */
@@ -1383,6 +1386,9 @@ export function startUpstream() {
             },
           })
         }
+        // Posts of others that tag the account, or the Page.
+        if (p.endsWith('/99/tags')) return json({ data: state.igTags })
+        if (p.endsWith('/555/tagged')) return json({ data: state.fbTagged })
         // Its comments and numbers, as with Instagram login (comments in igComments).
         if (p.endsWith('/99/media'))
           return json({
