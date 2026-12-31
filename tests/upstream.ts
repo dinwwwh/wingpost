@@ -2600,7 +2600,13 @@ export function startUpstream() {
         const open: string[] = []
         for (const [, end, tag] of html?.matchAll(/<(\/?)([\w-]+)[^>]*>/g) ?? [])
           if (tag !== 'br' && (end ? open.pop() !== tag : open.push(tag) > 16)) open.push('wrong')
-        if (open.length || (html?.length ?? 0) > 40_000 || body?.text?.length > 4096)
+        const blocks = html?.match(/<(p|pre|blockquote)>/g)?.length ?? 0
+        if (
+          open.length ||
+          blocks > 500 ||
+          (html?.length ?? 0) > 40_000 ||
+          body?.text?.length > 4096
+        )
           return json(
             { ok: false, error_code: 400, description: 'Bad Request: message is too long' },
             400,

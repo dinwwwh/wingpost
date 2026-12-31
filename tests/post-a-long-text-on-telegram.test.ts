@@ -36,8 +36,13 @@ test('a long text goes out as one message, with its bold words, links, quotes an
   expect(more).toEqual([])
   expect(m.how).toBe('sendRichMessage')
   expect(m.rich_message.html).toBe(
-    `<p><b>Our story</b><br>in <i>two </i><b><i>big</i></b><i> parts</i></p><p>${asHtml}</p><blockquote>Bread is time<br>and salt</blockquote><p>Read <a href="https://bakery.example/?a=1&amp;b=2">the rest</a></p><pre>flour  500\nwater  350</pre><p>Bye</p>`,
+    `<p><b>Our story</b><br>in <i>two </i><b><i>big</i></b><i> parts</i><br><br>${asHtml}</p><blockquote>Bread is time<br>and salt</blockquote><p>Read <a href="https://bakery.example/?a=1&amp;b=2">the rest</a></p><pre>flour  500\nwater  350</pre><p>Bye</p>`,
   )
+})
+
+test('a list of 600 short lines with room between them goes out too', async () => {
+  await send({ text: 'Rye bread\n\n'.repeat(600).trim() })
+  expect(sent()).toHaveLength(1)
 })
 
 test('with a photo, the photo goes first; behind a warning all of it is covered', async () => {
@@ -55,7 +60,7 @@ test('with a photo, the photo goes first; behind a warning all of it is covered'
 
   await send({ text: `${long}\n\nThe end`, warning: 'Plot' })
   expect(sent()[0].rich_message.html).toBe(
-    `<p>Plot</p><p><tg-spoiler>${asHtml}</tg-spoiler></p><p><tg-spoiler>The end</tg-spoiler></p>`,
+    `<p>Plot<br><br><tg-spoiler>${asHtml}<br><br>The end</tg-spoiler></p>`,
   )
 })
 
@@ -70,6 +75,13 @@ test('the composer says that a text this long needs a newer app', async () => {
   await shot(page, 'long-text-on-telegram')
   await page.locator('#cm-text').fill('Short')
   await note.waitFor({ state: 'detached' })
+
+  // Also when the words of a post that is out get longer.
+  const out = await send({ text: 'Rye bread' })
+  await page.goto(`${s.base}?post=${out.id}`)
+  await page.getByRole('button', { name: 'Edit text' }).click()
+  await page.locator('.reword textarea').fill(long)
+  await see(note)
   await page.close()
   expect(errors).toEqual([])
 })

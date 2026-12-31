@@ -366,19 +366,21 @@ function message(words: Words, noCard?: boolean) {
   }
   let html = ''
   let at = 0
-  const paragraphs = (to: number) => {
-    for (const m of text.slice(at, to).matchAll(/\S(?:.|\n(?!\s*\n))*/g))
-      html += `<p>${line(at + m.index, at + m.index + m[0].trimEnd().length)}</p>`
+  // One paragraph up to the next quote or code: a message holds no more than 500.
+  const upTo = (to: number) => {
+    const said = text.slice(at, to)
+    const from = at + said.length - said.trimStart().length
+    if (said.trim()) html += `<p>${line(from, from + said.trim().length)}</p>`
   }
   for (const e of entities.filter((x) => x.type === 'pre' || x.type === 'blockquote')) {
-    paragraphs(e.offset)
+    upTo(e.offset)
     at = e.offset + e.length
     html +=
       e.type === 'pre'
         ? `<pre>${line(e.offset, at, '\n')}</pre>`
         : `<blockquote>${line(e.offset, at)}</blockquote>`
   }
-  paragraphs(text.length)
+  upTo(text.length)
   return { rich_message: { html } }
 }
 

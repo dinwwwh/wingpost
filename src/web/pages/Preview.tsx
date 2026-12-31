@@ -11,6 +11,7 @@ import {
   BSKY_POST,
   BSKY_TAG,
   CASHTAG,
+  countFor,
   cut as cutTo,
   filesPerPart,
   firstLink,
@@ -168,7 +169,7 @@ export function Preview({
     (c.look === 'mastodon' && mastodonPost(first, c.account?.handle?.split('@').at(-1) ?? '')) ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   // A rich message has none.
-  const rich = c.look === 'telegram' && (parts[0] ?? '').length > PLAIN
+  const rich = c.look === 'telegram' && countFor(c.look, words) > PLAIN
   // Nor what a content warning covers.
   const covers = !!warning && (c.threads !== 'replies' || c.look === 'threads')
   const photoFirst = c.look === 'instagram' || c.look === 'pixelfed'
