@@ -325,6 +325,7 @@ const COUNT: Record<string, (text: string) => number> = {
   youtube: codeUnits,
   tiktok: codeUnits,
   google: codeUnits,
+  zalo: codeUnits,
   // As sent: with its marks, and the rest escaped.
   discord: (text) => discordText(text).length,
   pixelfed: (text) => Array.from(pixelfedText(text)).length,

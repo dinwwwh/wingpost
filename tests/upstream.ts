@@ -334,6 +334,9 @@ export function startUpstream() {
     tgLast: 0, // the number of the message sent last
     tgTopics: [] as number[], // the topics of the group
     tgTaken: false, // another app reads what the bot is told
+    zaloHeard: [] as any[], // what a Zalo bot has still to be told
+    zaloGroups: ['g-bakery', 'g-family'], // the groups it is in
+    zaloJoins: true,
     tgUpdates: [] as any[], // what the bot was told in the last day (added to a channel, say)
     tgCannotPin: false, // the bot has no right to
     tgOld: false, // the messages are too old for the bot to delete
@@ -2676,6 +2679,33 @@ export function startUpstream() {
           if (m[2] !== 'sendMediaGroup') return ok(msg())
           return ok(parts.map(msg))
         }
+      }
+
+      // Zalo: an error comes with status 200 too
+      if (host === 'bot-api.zaloplatforms.com') {
+        const m = p.match(/^\/bot([^/]+)\/(\w+)$/)
+        const ok = (result?: object) => json({ ok: true, result })
+        const no = (error_code: number, description: string) =>
+          json({ ok: false, error_code, description })
+        if (m?.[1] !== '77:zalo-secret') return no(401, 'Unauthorized')
+        if (m[2] === 'getMe')
+          return ok({
+            id: '77',
+            account_name: 'bot.VDKyGxQvc',
+            account_type: 'BASIC',
+            can_join_groups: state.zaloJoins,
+          })
+        // One message at a time, each told once.
+        if (m[2] === 'getUpdates')
+          return state.zaloHeard.length ? ok(state.zaloHeard.shift()) : no(408, 'Request timeout')
+        if (!state.zaloGroups.includes(body?.chat_id)) return no(422, 'Not allowed')
+        if (m[2] === 'sendChatAction') return ok()
+        const words = body.text ?? body.caption ?? ''
+        if (m[2] === 'sendMessage' && !words) return no(400, 'text is required')
+        if (words.length > 2000) return no(400, 'text is too long')
+        if (m[2] === 'sendPhoto' && !body.photo) return no(424, 'Invalid photo')
+        if (m[2] === 'sendFile' && !body.file) return no(431, 'Invalid file')
+        return ok({ message_id: `z${++seq}`, date: Date.now() })
       }
 
       // Zernio's storage, where a reserved upload is put

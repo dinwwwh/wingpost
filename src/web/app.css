@@ -812,6 +812,9 @@ select.input:disabled {
 .t-discord {
   --c: #5865f2;
 }
+.t-zalo {
+  --c: #0068ff;
+}
 .t-pixelfed {
   --c: #b3366b;
 }
