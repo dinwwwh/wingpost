@@ -9,7 +9,8 @@ import { FORMATS, hasMarkdown, hasQuote } from '../../app/markdown'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
-import { PickChannels, twoGroups, useApp, useRoute } from '../ctx'
+import { twoGroups } from '../../app/two-groups'
+import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
   addDays,

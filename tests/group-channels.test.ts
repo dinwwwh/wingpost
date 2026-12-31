@@ -339,6 +339,22 @@ describe('a client with a group of channels', () => {
     await page.close()
   })
 
+  test('an assistant hears when its draft goes to the channels of two clients', async () => {
+    const bakery = await c.ok('groups.save', { name: 'Bakery two', channels: ['x', 'facebook'] })
+    const florist = await c.ok('groups.save', { name: 'Florist two', channels: ['bluesky'] })
+    for (const g of (await c.ok('state')).groups)
+      if (![bakery.id, florist.id].includes(g.id)) await c.ok('groups.remove', { id: g.id })
+    const { token } = await c.ok('tokens.create', { name: 'Drafter', scope: 'draft' })
+    const m = mcpClient(s.base, token)
+    const notes = async (channels: string[]) =>
+      (await m('tools/call', { name: 'create_draft', arguments: { channels, text: 'Open late' } }))
+        .body.result.structuredContent.notes ?? []
+    expect(await notes(['x', 'bluesky'])).toContain(
+      'It goes to channels of different groups: Bakery two and Florist two. Take the others off, unless all are meant.',
+    )
+    expect((await notes(['x', 'facebook'])).join()).not.toContain('different groups')
+  })
+
   test('the composer says when a post goes to the channels of two clients', async () => {
     for (const g of (await c.ok('state')).groups) await c.ok('groups.remove', { id: g.id })
     const bakery = await c.ok('groups.save', { name: 'Bakery', channels: ['x', 'facebook'] })

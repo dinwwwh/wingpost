@@ -604,6 +604,9 @@ export async function like(inst: Instance, actor: Actor, id: string, on: boolean
 }
 
 /** Hides one of their messages from other people on its platform, and is done with it; or shows it again. */
+/** The channel of one of their messages. */
+export const channelOf = (inst: Instance, id: string) => theirs(inst, id).m.channelId
+
 export async function hide(inst: Instance, actor: Actor, id: string, on: boolean) {
   const { m, p } = theirs(inst, id)
   if (!p.hide) throw new UserError(`${p.name} does not let Wingpost hide a reply.`)
