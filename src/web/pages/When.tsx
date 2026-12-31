@@ -68,6 +68,10 @@ export function When({
     (c) => (c.look === 'x' || c.look === 'facebook') && !(varied && ov[c.id] === undefined),
   )
   const { data: hours = {} } = useQuery(orpc.analytics.bestHours.queryOptions())
+  const { data: thatDay = [] } = useQuery({
+    ...orpc.otherCalendars.days.queryOptions({ input: { from: date, to: date } }),
+    enabled: !!date,
+  })
   // Over a dozen channels have no hours in common.
   const told = story || tooMany(channels) ? [] : channels
   const best = [...Map.groupBy(told, (c) => hours[c.id])].flatMap(([at, on]) =>
@@ -131,6 +135,9 @@ export function When({
             </label>
           )}
         </div>
+        {thatDay.length > 0 && (
+          <p className="muted small">That day: {thatDay.map((x) => x.title).join(' · ')}.</p>
+        )}
         {best.length > 0 && <p className="muted small">Posts did best on {best.join('; on ')}.</p>}
         {repeat && (
           <p className="muted small">

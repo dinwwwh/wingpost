@@ -16,6 +16,7 @@ import { Groups } from './Groups'
 import { LinksPage } from './LinksPage'
 import { Mcp } from './Mcp'
 import { Notifications, ProblemHook } from './Notifications'
+import { OtherCalendars } from './OtherCalendars'
 import { PublicUrl } from './Setup'
 import { ZoneOptions } from './ZoneOptions'
 
@@ -209,6 +210,7 @@ function General() {
       {canFull && <ProblemHook />}
       {canDraft && <AnyPage />}
       {canFull && <CalendarLink />}
+      {canFull && <OtherCalendars />}
       {canFull && <Feeds />}
     </>
   )

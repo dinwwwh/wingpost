@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import type { WeekStart } from '../../app/time'
@@ -194,6 +194,20 @@ function Dates() {
   )
   // Work out each post's day and time once, not on every render (dragging re-renders a lot).
   const byDay = React.useMemo(() => postsByDay(posts, tz), [posts, tz])
+
+  const others = useQuery(
+    orpc.otherCalendars.days.queryOptions({
+      input: { from: start, to: addDays(start, nDays - 1) },
+      placeholderData: keepPreviousData,
+      staleTime: 10 * 60_000,
+    }),
+  )
+  /** Holidays and events of other calendars on a day, in one line. */
+  const onDay = (d: string) =>
+    (others.data ?? [])
+      .filter((x) => x.date === d)
+      .map((x) => (x.time ? `${clock(x.time)} ${x.title}` : x.title))
+      .join(' · ')
 
   // A day in the month opens in the week view, where every post on it shows.
   // On a phone the week is a long list: it opens at the day tapped.
@@ -391,10 +405,16 @@ function Dates() {
                   <div className="gutter"></div>
                   {days.map((d) => {
                     const p = parts(d)
+                    const other = onDay(d)
                     return (
                       <div key={d} className={d === t ? 'dh dh-today' : 'dh'}>
                         <span className="dh-dow">{p.dow}</span>
                         <span className="dh-num">{p.num}</span>
+                        {other && (
+                          <span className="dh-other" title={other}>
+                            {other}
+                          </span>
+                        )}
                       </div>
                     )
                   })}
@@ -410,6 +430,7 @@ function Dates() {
                   {days.map((d) => {
                     const p = parts(d)
                     const list = byDay.get(d) ?? []
+                    const other = onDay(d)
                     const tops = list.map((x) => topOf(x.at.time, hStart, hEnd))
                     const at = lanes(tops)
                     // Too many at once to read side by side: the rest, by group.
@@ -424,6 +445,7 @@ function Dates() {
                         {/* A screen reader goes from day to day, and hears the posts before the empty hours. */}
                         <h2 className="sr">
                           {p.dow} {p.num}
+                          {other && `, ${other}`}
                         </h2>
                         {d === t && nowH >= hStart && nowH < hEnd && (
                           <div
@@ -586,6 +608,7 @@ function Dates() {
                       </button>
                     )}
                   </div>
+                  {onDay(d) && <p className="ag-other">{onDay(d)}</p>}
                   {list.map((x) => (
                     <button
                       key={x.key}
@@ -629,8 +652,10 @@ function Dates() {
                   const d = addDays(start, w * 7 + i)
                   const p = parts(d)
                   const list = byDay.get(d) ?? []
+                  const other = onDay(d)
                   const cls =
                     'mday' +
+                    (other ? ' mday-has' : '') +
                     (d.startsWith(anchor.slice(0, 7)) ? '' : ' mday-out') +
                     (d === t ? ' mday-today' : '') +
                     (over === d ? ' mday-over' : '')
@@ -638,6 +663,11 @@ function Dates() {
                     <div key={d} className={cls} role="gridcell" tabIndex={-1} {...dropZone(d, d)}>
                       <div className="mday-top">
                         <span className="mday-num">{p.num}</span>
+                        {other && (
+                          <span className="mday-other" title={other}>
+                            {other}
+                          </span>
+                        )}
                         {canDraft && (
                           <button
                             type="button"
@@ -680,7 +710,7 @@ function Dates() {
                       <button
                         type="button"
                         className="mdots"
-                        aria-label={`${p.mon} ${p.num}: ${plural(list.length, 'post')}${failedOf(list)}. Show its week`}
+                        aria-label={`${p.mon} ${p.num}: ${plural(list.length, 'post')}${failedOf(list)}${other && `, ${other}`}. Show its week`}
                         onClick={() => openWeek(d)}
                       >
                         {list.map((x) => (

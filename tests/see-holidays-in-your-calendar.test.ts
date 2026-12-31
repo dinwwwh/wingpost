@@ -1,0 +1,174 @@
+import { expect, test } from 'bun:test'
+
+import { browser, gone, login, openBrowser, s, see, shot, up } from './browser'
+import { connectAll, mcpClient, serverDb, signIn, until } from './harness'
+
+openBrowser()
+
+const DAY = 86400_000
+const date = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10)
+const compact = (iso: string) => iso.replaceAll('-', '')
+const event = (...lines: string[]) => ['BEGIN:VEVENT', ...lines, 'END:VEVENT']
+const calendar = (name: string, ...events: string[][]) =>
+  [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    `X-WR-CALNAME:${name}`,
+    ...events.flat(),
+    'END:VCALENDAR',
+  ].join('\r\n')
+
+test('public holidays and your own events are on the days of the Calendar', async () => {
+  const c = await signIn(s, 'full', 'Desk')
+  await c.ok('settings.finishSetup')
+  await connectAll(c)
+  up.state.feeds['/holidays/vn.ics'] = calendar(
+    'Vietnam Holidays',
+    event(
+      'UID:1',
+      `DTSTART;VALUE=DATE:${compact(date(0))}`,
+      `DTEND;VALUE=DATE:${compact(date(2))}`,
+      'SUMMARY:Vietnam: Tet\\, the first days',
+    ),
+    event('UID:2', `DTSTART;VALUE=DATE:${compact(date(40))}`, 'SUMMARY:Vietnam: Reunification Day'),
+    event('UID:3', 'DTSTART;VALUE=DATE:20190101', 'SUMMARY:Vietnam: Long ago'),
+  )
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await login(page, 'full', 'Browser')
+  await page.goto(`${s.base}settings`)
+  const card = page.locator('.card', { hasText: 'Holidays and events in your Calendar' })
+  const field = card.getByLabel('Address of a calendar')
+  // A page that is not a calendar.
+  up.state.feeds['/shop'] = '<html>Shop</html>'
+  await field.fill('https://files.example/shop')
+  await card.getByRole('button', { name: 'Add', exact: true }).click()
+  await see(page.locator('.toast'), 'There is no calendar at this address.')
+  await field.fill('webcal://files.example/holidays/vn.ics?key=s3cret-address')
+  await card.getByRole('button', { name: 'Add', exact: true }).click()
+  await see(page.locator('.toast'), 'Vietnam Holidays added')
+  await see(card.locator('.sec'), 'files.example · 2 events')
+  await card.scrollIntoViewIfNeeded()
+  await shot(page, 'other-calendars-settings')
+
+  // In the week, today and tomorrow, without the name of the country before each.
+  await page.goto(s.base)
+  const today = page.locator('.dh-today .dh-other')
+  await see(today, 'Tet, the first days')
+  expect(await today.innerText()).toBe('Tet, the first days')
+  await shot(page, 'other-calendars-week')
+  await page.getByRole('button', { name: 'Month' }).click()
+  await see(page.locator('.mday-today .mday-other'), 'Tet')
+  await shot(page, 'other-calendars-month')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await see(page.getByRole('button', { name: /Tet, the first days\. Show its week/ }).first())
+  await shot(page, 'other-calendars-phone-month')
+  await page.getByRole('button', { name: 'Week', exact: true }).click()
+  await see(page.locator('.ag-today .ag-other'), 'Tet, the first days')
+  await shot(page, 'other-calendars-phone')
+
+  // While a post gets its day.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.getByRole('button', { name: 'New post' }).first().click()
+  await page.getByLabel('Date', { exact: true }).fill(date(40))
+  await see(page.locator('.cm-dialog'), 'That day: Reunification Day.')
+
+  // Someone who may only read sees the days, not where they come from.
+  const reader = await signIn(s, 'read', 'Phone')
+  const on = await reader.ok('otherCalendars.days', { from: date(0), to: date(1) })
+  expect(on).toEqual(
+    [date(0), date(1)].map((d) => ({ date: d, time: null, title: 'Tet, the first days' })),
+  )
+  expect((await reader.call('otherCalendars.list')).status).toBe(403)
+  // The address may be the key to a private calendar: nobody gets it again.
+  const said = [
+    await c.ok('otherCalendars.list'),
+    await c.ok('state'),
+    await c.ok('audit.list', {}),
+  ]
+  expect(JSON.stringify(said)).toContain('Vietnam Holidays')
+  expect(JSON.stringify(said)).not.toContain('s3cret-address')
+
+  // An AI app that reads the posts of those days hears of them; one for one group does not.
+  const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
+  const ask = async (args: object) => {
+    const r = await mcpClient(s.base, token)('tools/call', { name: 'list_posts', arguments: args })
+    return JSON.parse(r.body.result.content[0].text)
+  }
+  expect((await ask({ from: date(0), to: date(3) })).also_on).toEqual(
+    [date(0), date(1)].map((d) => ({ date: d, title: 'Tet, the first days' })),
+  )
+  expect(await ask({})).not.toHaveProperty('also_on')
+  expect(await ask({ from: date(0), to: date(3), channel: 'x' })).toHaveProperty('also_on')
+
+  await page.goto(`${s.base}settings`)
+  await card.getByRole('button', { name: 'Remove Vietnam Holidays' }).click()
+  await page.waitForTimeout(700)
+  await card.getByRole('button', { name: 'Click again to remove' }).click()
+  await gone(card.locator('.sec'))
+  expect(await c.ok('otherCalendars.days', { from: date(0), to: date(1) })).toEqual([])
+  expect(
+    serverDb(s).query("select count(*) n from secrets where name like 'calendar.%'").get(),
+  ).toEqual({ n: 0 })
+})
+
+test('a calendar with a weekly class shows each one, moved and left out as in your own app', async () => {
+  const c = await signIn(s, 'full', 'Desk')
+  await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
+  const at = (days: number, time: string) => `;TZID=Asia/Tokyo:${compact(date(days))}T${time}00`
+  const weekly = calendar(
+    'Shop',
+    event(
+      'UID:class',
+      `DTSTART${at(-70, '1000')}`,
+      `DTEND${at(-70, '1200')}`,
+      'RRULE:FREQ=WEEKLY',
+      `EXDATE${at(7, '1000')}`,
+      'SUMMARY:Baking class',
+    ),
+    event(
+      'UID:class',
+      `RECURRENCE-ID${at(14, '1000')}`,
+      `DTSTART${at(15, '1500')}`,
+      `DTEND${at(15, '1600')}`,
+      'SUMMARY:Baking class (moved)',
+    ),
+    event(
+      'UID:off',
+      `DTSTART;VALUE=DATE:${compact(date(2))}`,
+      'STATUS:CANCELLED',
+      'SUMMARY:Called off',
+    ),
+    event(
+      'UID:night',
+      `DTSTART:${compact(date(3))}T150000Z`,
+      `DTEND:${compact(date(3))}T170000Z`,
+      'SUMMARY:Night market',
+    ),
+    event('UID:bad', 'DTSTART:nonsense', 'SUMMARY:Broken'),
+  )
+  up.state.feeds['/shop.ics'] = weekly
+  for (const x of await c.ok('otherCalendars.list'))
+    await c.ok('otherCalendars.remove', { id: x.id })
+  await c.ok('otherCalendars.add', { url: 'https://files.example/shop.ics' })
+  const all = () => c.ok('otherCalendars.days', { from: date(0), to: date(16) })
+  expect(await all()).toEqual([
+    { date: date(0), time: '08:00', title: 'Baking class' },
+    // Until midnight here: not on the next day.
+    { date: date(3), time: '22:00', title: 'Night market' },
+    { date: date(15), time: '13:00', title: 'Baking class (moved)' },
+  ])
+  expect(
+    (await c.call('otherCalendars.add', { url: 'https://files.example/shop.ics' })).status,
+  ).toBe(409)
+
+  // Read again now and then. When it cannot be read, what was there stays.
+  const again = () => serverDb(s).query("update jobs set run_at = 0 where kind = 'calendars'").run()
+  up.state.feeds['/shop.ics'] = weekly.replace('Night market', 'Day market')
+  again()
+  await until(async () => (await all()).some((x: any) => x.title === 'Day market'))
+  up.fail['files.example/shop.ics'] = { status: 503, body: 'down' }
+  again()
+  await until(async () => (await c.ok('otherCalendars.list'))[0].error?.includes('503'))
+  expect(await all()).toHaveLength(3)
+  delete up.fail['files.example/shop.ics']
+})
