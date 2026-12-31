@@ -3380,10 +3380,10 @@ export function startUpstream() {
         if (req.headers.get('authorization') !== `Bearer mx-token-${mx.signedIn}`)
           return no(401, 'M_UNKNOWN_TOKEN')
         if (p.endsWith('/v3/sync')) {
-          const own = (type: string, content: any) => ({
+          const own = (type: string, content: any, by = 'bob') => ({
             type: `m.room.${type}`,
             state_key: '',
-            sender: '@bob:mx.example',
+            sender: `@${by}:mx.example`,
             content,
           })
           const join = mx.rooms.map((r) => [
@@ -3391,7 +3391,11 @@ export function startUpstream() {
             {
               state: {
                 events: [
-                  own('create', r.space ? { type: 'm.space' } : {}),
+                  own(
+                    'create',
+                    { room_version: r.version ?? '12', ...(r.space && { type: 'm.space' }) },
+                    r.by,
+                  ),
                   own('name', { name: r.name }),
                   ...(r.alias ? [own('canonical_alias', { alias: r.alias })] : []),
                   ...(r.encrypted ? [own('encryption', {})] : []),
@@ -3454,15 +3458,24 @@ export function startUpstream() {
           case 'event':
             return at < 0 ? no(404, 'M_NOT_FOUND') : json(seen(mx.events[at]))
           case 'context':
-            return at < 0
-              ? no(404, 'M_NOT_FOUND')
-              : json({ events_after: mx.events.slice(at + 1, at + 26) })
+            return at < 0 ? no(404, 'M_NOT_FOUND') : json({ end: String(at + 1) })
           case 'state':
+            if (id === 'm.room.encryption')
+              return mx.rooms.some((r) => r.id === room && r.encrypted)
+                ? json({ algorithm: 'm.megolm.v1.aes-sha2' })
+                : no(404, 'M_NOT_FOUND')
             if (req.method === 'GET')
               return mx.pinned.length ? json({ pinned: mx.pinned }) : no(404, 'M_NOT_FOUND')
             mx.pinned = body.pinned
             return json({ event_id: `$p${++seq}` })
           case 'messages': {
+            const { senders } = JSON.parse(u.searchParams.get('filter')!)
+            if (u.searchParams.get('dir') === 'f')
+              return json({
+                chunk: mx.events
+                  .slice(Number(u.searchParams.get('from')))
+                  .filter((e) => senders.includes(e.sender)),
+              })
             // A few at a time, the newest first.
             const all = mx.events.filter((e) => e.room_id === room).toReversed()
             const from = Number(u.searchParams.get('from') ?? 0)

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { type Background, BACKGROUNDS } from '../../app/backgrounds'
-import { NO_LINKS } from '../../app/from-channel'
+import { MATRIX_NAME, NO_LINKS } from '../../app/from-channel'
 import { type Button, buttonsOf, FORMATS, type Style, styled } from '../../app/markdown'
 import { byCompany, type Company } from '../../app/platforms/companies'
 import {
@@ -372,7 +372,7 @@ const TAGS: Record<string, string> = {
 const NAMES: Record<string, string> = {
   bluesky: '@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}',
   nostr: '@(?:npub|nprofile)1[0-9a-z]+',
-  matrix: '@[\\w.=/+-]+:[\\w-]+(?:\\.[\\w-]+)+',
+  matrix: MATRIX_NAME,
 }
 const tokens = new Map<string, RegExp>()
 const tokenFor = (id: string) => {

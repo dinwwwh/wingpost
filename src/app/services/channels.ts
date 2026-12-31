@@ -1209,10 +1209,10 @@ export async function test(inst: Instance, id: string) {
     if (outdated(inst, ctx)) return changed()
     await connectedAs(inst, id, acc)
     // Signed in with a password, for its other rooms (Matrix) too.
-    if (p.fields.some((f) => f.once && ctx.keys[f.key]) && sharesSignIn(ctx))
-      await renewOthers(inst, id)
+    const typed = p.fields.some((f) => f.once && ctx.keys[f.key])
+    const also = typed && sharesSignIn(ctx) ? namesOf(inst, await renewOthers(inst, id)) : []
     const { picture: _, ...account } = acc // a file, at times: the channel has its link
-    return { ok: true as const, account, channel: describe(inst, id) }
+    return { ok: true as const, account, also, channel: describe(inst, id) }
   } catch (e) {
     if (outdated(inst, ctx)) return changed()
     const msg = said(e, ctx.log)
@@ -1483,10 +1483,11 @@ const auditConnect = (
   inst.audit.add(
     actor,
     'channel.connect',
-    `Connected ${nameOf(inst, id)} as ${acc.name}${actor ? '' : ', through a link'}` +
-      (also.length ? `. The same sign-in now serves ${andList(also)}` : ''),
+    `Connected ${nameOf(inst, id)} as ${acc.name}${actor ? '' : ', through a link'}` + serves(also),
     id,
   )
+export const serves = (also: string[]) =>
+  also.length ? `. The same sign-in now serves ${andList(also)}` : ''
 
 /**
  * The other channels of the same login (Facebook Pages) that signed out, or will: they get the new

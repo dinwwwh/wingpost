@@ -2,7 +2,17 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
-import { type Client, serverDb, signIn, until, uploadMp4, uploadPng, waitForPost } from './harness'
+import {
+  type Client,
+  connectAll,
+  connectTelegram,
+  serverDb,
+  signIn,
+  until,
+  uploadMp4,
+  uploadPng,
+  waitForPost,
+} from './harness'
 
 openBrowser()
 
@@ -27,7 +37,7 @@ describe('a Matrix room', () => {
     await page.getByRole('button', { name: 'Matrix', exact: true }).click()
     const about = page.locator('.chan-detail')
     const save = page.getByRole('button', { name: /^(Save and test|Test connection)$/ })
-    await page.getByLabel('Matrix name').fill('ana')
+    await page.getByLabel('Matrix name').fill('ana:mx.example')
     await page.getByLabel('Password').fill('wrong')
     await save.click()
     await see(about, 'A Matrix name looks like @ana:matrix.org')
@@ -41,12 +51,15 @@ describe('a Matrix room', () => {
       { id: '!secret', name: 'Secret', encrypted: true },
       { id: '!bob', name: 'Bob', direct: true },
       { id: '!read', name: 'Read only', power: { events_default: 50 } },
+      // Who made an older room has no more say there than it lists.
+      { id: '!old', name: 'Old', by: 'ana', version: '11', power: { events_default: 50 } },
     ]
     await page.getByLabel('Password').fill('mx-secret')
     await save.click()
     await see(about, 'This account is in no room that it can post to.')
     mx().rooms.push(
       { id: '!talk', name: 'Talk' },
+      { id: '!mine', name: 'Mine', by: 'ana', power: { events_default: 50 } },
       {
         id: '!news',
         name: 'Bread news',
@@ -57,9 +70,16 @@ describe('a Matrix room', () => {
     )
     await save.click()
     await see(about, 'Connected')
-    // The one where it has a say comes first.
-    await see(about, 'Bread news')
-    expect((await channel()).choices.map((x: any) => x.name)).toEqual(['Bread news', 'Talk'])
+    // Those where it has a say come first, and another is one pick away.
+    expect((await channel()).choices.map((x: any) => x.name)).toEqual([
+      'Mine',
+      'Bread news',
+      'Talk',
+    ])
+    await page.getByLabel('Post as').selectOption('Bread news')
+    await see(about, '#news:mx.example')
+    mx().rooms = mx().rooms.filter((r: any) => r.id !== '!mine')
+    await c.ok('channels.test', { id: 'matrix' })
     await shot(page, 'matrix-setup')
     // The password was used once: it is not on the disk.
     expect(JSON.stringify(await c.ok('channels.list'))).not.toMatch(/mx-secret|mx-token/)
@@ -173,6 +193,64 @@ describe('a Matrix room', () => {
     expect(late.targets[0].remoteId).toBe(twice[1].event_id)
     mx().forgets = false
     await c.ok('posts.remove', { id: late.id })
+  })
+
+  test('a photo that failed goes out later, and all are deleted however much was said in between', async () => {
+    mx().events = []
+    const three = [
+      await uploadPng(c, 'a.png', 'A'),
+      await uploadPng(c, 'b.png', 'B'),
+      await uploadPng(c, 'c.png', 'C'),
+    ]
+    up.fail['/send/m.room.message/'] = { status: 403, body: '{}', times: 1, after: 2 }
+    const id = await post('Three', { media: three.map((x) => ({ id: x.id })) })
+    await waitForPost(c, id, 'failed')
+    const [first] = mx().events
+    // Someone else's mark does not count.
+    mx().say('bob', {
+      'body': 'C',
+      'app.wingpost.first': first.event_id,
+      'app.wingpost.file': 2,
+    })
+    for (let i = 0; i < 60; i++) mx().say('cleo', { body: `Talk ${i}` })
+    await c.ok('posts.retry', { id })
+    await waitForPost(c, id, 'published')
+    const mine = () => mx().events.filter((e) => e.sender === '@ana:mx.example')
+    expect(mine().map((e) => e.content.body)).toEqual(['Three', 'B', 'C'])
+    await c.ok('posts.remove', { id })
+    await until(async () => mine().every((e) => !e.content.msgtype))
+    expect(mx().events.filter((e) => e.content.msgtype)).toHaveLength(61)
+  })
+
+  test('nothing is sent to a room that was made an encrypted one', async () => {
+    mx().events = []
+    const news = mx().rooms.find((r: any) => r.id === '!news')
+    news.encrypted = true
+    const p = await waitForPost(c, await post('Secret?'), 'failed')
+    expect(p.targets[0].error).toContain('The room is encrypted now. Pick another one.')
+    expect(mx().events).toEqual([])
+    news.encrypted = false
+    await c.ok('channels.test', { id: 'matrix' })
+    await c.ok('posts.remove', { id: p.id })
+  })
+
+  test('someone you name by a short name is told, and whole names stay as they are', async () => {
+    mx().events = []
+    const save = (matrix: string) => ({ name: 'bob', on: { matrix } })
+    for (const wrong of ['bob', '@bob:mx.example:abc'])
+      expect(await c.err('mentions.save', save(wrong))).toContain('enter their whole name')
+    await c.ok('mentions.save', save('@bob/home:mx.example:8448'))
+    const p = await publish('Hi @bob, @bob:homeserver and @bob:other.example.')
+    expect(mx().events[0].content.body).toBe(
+      'Hi @bob/home:mx.example:8448, @bob:homeserver and @bob:other.example.',
+    )
+    expect(mx().events[0].content['m.mentions'].user_ids).toEqual([
+      '@bob/home:mx.example:8448',
+      '@bob:homeserver',
+      '@bob:other.example',
+    ])
+    await c.ok('posts.remove', { id: p.id })
+    await c.ok('mentions.remove', { name: 'bob' })
   })
 
   test('what people answer comes to the inbox, where you like it and answer', async () => {
@@ -356,6 +434,8 @@ describe('a Matrix room', () => {
     await c.ok('channels.saveKeys', { id: 'matrix', keys: { password: 'mx-secret' } })
     expect((await c.ok('channels.test', { id: 'matrix' })).ok).toBe(true)
     // The new sign-in serves both of her rooms, and no one else's.
+    const did = (await c.ok<any[]>('audit.list', {})).map((x) => x.text ?? x.summary)
+    expect(did.join('\n')).toContain('The same sign-in now serves Matrix (#news:mx.example)')
     expect((await c.ok('channels.test', { id: added.id })).ok).toBe(true)
     expect((await c.ok('channels.test', { id: cleo })).ok).toBe(false)
   })
@@ -375,6 +455,17 @@ describe('a Matrix room', () => {
       'the menu',
     ])
     await shot(page, 'matrix-preview')
+    // Where there are no buttons, one is a link. Of many channels only the first are named.
+    await connectAll(c)
+    await connectTelegram(c)
+    await connectMastodon(c)
+    const channels = (await c.ok<any[]>('channels.list')).map((x) => x.id)
+    const text = 'Open **late**\n[[Book]](https://bakery.example/b)'
+    const { id } = await c.ok('posts.save', { channels, text, action: 'draft' })
+    await dialog.locator('#cm-text').fill('')
+    await page.goto(`${s.base}?post=${id}`)
+    const note = dialog.locator('.fhelp', { hasText: 'Bold, italics' })
+    await see(note, 'Buttons show on Telegram. The rest get the words without the marks.')
     await page.close()
   })
 })

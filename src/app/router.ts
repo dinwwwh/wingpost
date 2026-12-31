@@ -320,7 +320,7 @@ const appRouter = {
       context.inst.audit.add(
         context.actor,
         'channel.test',
-        `Tested ${r.channel.name}: ${r.ok ? `connected as ${r.account.name}` : 'failed'}`,
+        `Tested ${r.channel.name}: ${r.ok ? `connected as ${r.account.name}${channels.serves(r.also)}` : 'failed'}`,
         input.id,
       )
       await lookAhead(context.inst)

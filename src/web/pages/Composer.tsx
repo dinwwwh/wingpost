@@ -483,6 +483,7 @@ function Editor({
         }`
   const seen = outAt.some((t) => chans.some((c) => c.id === t.channelId && c.visibility))
   const formatOn = selC.filter((c) => FORMATS.includes(c.look))
+  const buttonsOn = formatOn.filter((c) => !['slack', 'matrix'].includes(c.look))
   const plainOn = selC.filter((c) => !formatOn.includes(c) && c.look !== 'webhook')
   // Files take the place of a link's preview, but on Discord. Comments show what the platform likes.
   const previews = selC.filter((c) => {
@@ -1346,8 +1347,14 @@ function Editor({
               allWords.some((x) => hasMarkdown(x) || hasQuote(x)) && (
                 <p className="fhelp" role="status">
                   {formatOn.length > 0 &&
-                    `Bold, italics, quotes,${formatOn.some((c) => !['slack', 'matrix'].includes(c.look)) ? ' buttons' : ''} and links in words show on ${names(formatOn)}. `}
-                  {names(plainOn)} get{plainOn.length > 1 ? '' : 's'} the words without the marks
+                    `Bold, italics, quotes${buttonsOn.length === formatOn.length ? ', buttons' : ''} and links in words show on ${names(formatOn)}. `}
+                  {buttonsOn.length > 0 &&
+                    buttonsOn.length < formatOn.length &&
+                    `Buttons show on ${names(buttonsOn)}. `}
+                  {formatOn.length && plainOn.length > 3
+                    ? 'The rest get'
+                    : `${names(plainOn)} get${plainOn.length > 1 ? '' : 's'}`}{' '}
+                  the words without the marks
                   {allWords.some(hasQuote) && ', a quote with its >'}.
                 </p>
               )}

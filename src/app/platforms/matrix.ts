@@ -1,5 +1,6 @@
 import { BRAND } from '../../brand'
 import { httpUrl } from '../../core/errors'
+import { MATRIX_NAME } from '../from-channel'
 import { chatHtml, withoutMarkdown } from '../markdown'
 import {
   type Account,
@@ -36,7 +37,7 @@ type Event = {
 
 /** "@ana:example.org", as typed, and the server its name ends with. */
 function nameOf(ctx: PlatformCtx) {
-  const typed = ctx.keys.username?.trim().replace(/^@?/, '@') ?? ''
+  const typed = ctx.keys.username?.trim() ?? ''
   const host = /^@[^:\s]+:([\w.-]+(?::\d+)?)$/.exec(typed)?.[1]
   if (!host) throw new SetupError('A Matrix name looks like @ana:matrix.org')
   return { user: typed, host }
@@ -114,6 +115,11 @@ const roomOf = (ctx: PlatformCtx) => {
   if (!room) throw new SetupError('Test the channel first, so it is found.')
   return room
 }
+/** For what is not there. */
+function orNone(e: unknown): Record<string, any> {
+  if (e instanceof ApiError && e.status === 404) return {}
+  throw e
+}
 /** A call about the room posted to. */
 const inRoom = (ctx: PlatformCtx, what: string, path: string, method?: string, body?: object) =>
   api(ctx, what, `client/v3/rooms/${encodeURIComponent(roomOf(ctx))}/${path}`, method, body)
@@ -147,11 +153,11 @@ async function rooms(ctx: PlatformCtx): Promise<Room[]> {
     const made: Event | undefined = of('create')
     // A space holds rooms. In an encrypted room, posts would be the only ones anyone could read.
     if (direct.has(id) || made?.content.type === 'm.space' || of('encryption')) return []
-    const may = of('power_levels')?.content ?? {}
     const makers = [made?.sender, ...(made?.content.additional_creators ?? [])]
-    // Who made a room can do anything there, and newer rooms do not list them.
-    const power: number =
-      may.users?.[user] ?? (makers.includes(user) ? Infinity : (may.users_default ?? 0))
+    // Who made a room can do anything there: rooms from version 12 on do not list them.
+    const maker = Number(made?.content.room_version) >= 12 && makers.includes(user)
+    const may = of('power_levels')?.content ?? { users: { [makers[0]]: 100 } }
+    const power: number = maker ? Infinity : (may.users?.[user] ?? may.users_default ?? 0)
     if (power < (may.events?.['m.room.message'] ?? may.events_default ?? 0)) return []
     const handle: string | undefined = of('canonical_alias')?.content.alias
     const name: string | undefined = of('name')?.content.name || handle
@@ -179,7 +185,7 @@ async function use(ctx: PlatformCtx, id: string | undefined, found: Room[]): Pro
   }
 }
 
-const PERSON = /(?<![\w/@.])@[\w.=/+-]+:[\w-]+(?:\.[\w-]+)+(?::\d+)?/g
+const PERSON = new RegExp(`(?<![\\w/@.])${MATRIX_NAME}`, 'g')
 /** The words, with bold and links for apps that show them, and the people named in them. */
 function words(text: string) {
   const people = [...new Set(text.match(PERSON))]
@@ -221,10 +227,17 @@ async function upload(ctx: PlatformCtx, m: MediaFile, text = '') {
   }
 }
 
+/** A room can be made an encrypted one later: what is sent from here would be there for all to read. */
+async function stillOpen(ctx: PlatformCtx) {
+  const found = await inRoom(ctx, 'Matrix room', 'state/m.room.encryption').catch(orNone)
+  if (found.algorithm) throw new AuthExpiredError('The room is encrypted now. Pick another one.')
+}
+
 /** On the first message of each part, to find it by should an answer get lost. */
 const KEY = 'app.wingpost.key'
-/** On the other files of a part: its first message. */
+/** On the other files of a part: its first message, and which file it is. */
 const FIRST = 'app.wingpost.first'
+const NTH = 'app.wingpost.file'
 
 const send = async (ctx: PlatformCtx, what: string, type: string, once: string, content: object) =>
   must<string>(
@@ -264,6 +277,18 @@ async function history(ctx: PlatformCtx, enough: (e: Event) => boolean, pages = 
     if (!from || chunk.some(enough)) break
   }
   return { all: out, names }
+}
+
+/** The other files of the part that begins with this message. They were sent right after it. */
+async function othersOf(ctx: PlatformCtx, first: string): Promise<Event[]> {
+  const what = 'Matrix messages'
+  const about = `context/${encodeURIComponent(first)}?limit=0`
+  const { end } = await inRoom(ctx, what, about).catch(orNone)
+  if (!end) return []
+  const filter = JSON.stringify({ types: ['m.room.message'], senders: [tokenOf(ctx).user] })
+  const q = new URLSearchParams({ dir: 'f', limit: '100', filter, from: end })
+  const { chunk } = await inRoom(ctx, what, `messages?${q}`)
+  return chunk.filter((e: Event) => e.content[FIRST] === first)
 }
 
 const relation = (e: Event) => e.content['m.relates_to'] ?? {}
@@ -328,11 +353,12 @@ export const matrix: Platform = {
   async test(ctx) {
     if (!ctx.token) await signIn(ctx)
     const found = await rooms(ctx)
-    if (!found.length)
+    const { room } = tokenOf(ctx)
+    if (!found.length && !room)
       throw new SetupError(
         'This account is in no room that it can post to. Join one in your Matrix app, then test again. Encrypted rooms do not work.',
       )
-    return use(ctx, tokenOf(ctx).room ?? found[0].id, found)
+    return use(ctx, room ?? found[0].id, found)
   },
 
   choices(ctx) {
@@ -345,30 +371,35 @@ export const matrix: Platform = {
   },
 
   async publish(ctx, parts, progress) {
+    await stillOpen(ctx)
     const ids = [...progress.done]
     for (const [i, { text, media }] of parts.entries()) {
-      if (ids[i]) continue
-      const files = []
-      for (const m of pickMedia(media, this.media))
-        files.push(await upload(ctx, m, files.length ? '' : text))
-      const messages = files.length ? files : [{ msgtype: 'm.text', ...words(text) }]
+      const files = pickMedia(media, this.media)
       const key = progress.key(i)
       const at = i ? under(ids[0], ids[i - 1]) : {}
-      progress.sending(i)
-      let first = ''
-      for (const [n, message] of messages.entries()) {
-        const mark = n ? { [FIRST]: first } : { [KEY]: key }
-        const id = await say(ctx, 'Matrix post', `${key}|${n}`, { ...message, ...at, ...mark })
-        first ||= id
+      const again = !!ids[i]
+      // The text goes with the first file. One that failed after it is sent on the next try.
+      if (!again) {
+        const said = files.length
+          ? await upload(ctx, files[0], text)
+          : { msgtype: 'm.text', ...words(text) }
+        progress.sending(i)
+        ids[i] = await say(ctx, 'Matrix post', `${key}|0`, { ...said, ...at, [KEY]: key })
+        progress.created(i, ids[i])
       }
-      ids[i] = first
-      progress.created(i, first)
+      const out = again && files.length > 1 ? await othersOf(ctx, ids[i]) : []
+      for (const [n, m] of files.entries()) {
+        if (!n || out.some((e) => e.content[NTH] === n)) continue
+        const mark = { [FIRST]: ids[i], [NTH]: n }
+        await say(ctx, 'Matrix post', `${key}|${n}`, { ...(await upload(ctx, m)), ...at, ...mark })
+      }
     }
     return { id: ids[0], url: urlOf(ctx, ids[0]) }
   },
 
   async edit(ctx, { ids: [id], text }) {
     const what = 'Matrix edit'
+    await stillOpen(ctx)
     const { content }: Event = await inRoom(ctx, what, `event/${encodeURIComponent(id)}`)
     if (!content.msgtype) throw new ApiError('The message is gone', 404)
     const { msgtype, url, info, filename = content.body } = content
@@ -385,32 +416,19 @@ export const matrix: Platform = {
 
   async remove(ctx, { id }) {
     const what = 'Matrix delete'
-    const about = `context/${encodeURIComponent(id)}?limit=50`
-    const { events_after = [] } = await inRoom(ctx, what, about).catch((e) => {
-      if (e instanceof ApiError && e.status === 404) return {}
-      throw e
-    })
-    const others = events_after.filter((e: Event) => e.content[FIRST] === id)
-    for (const x of [...others.map((e: Event) => e.event_id), id])
+    for (const x of [...(await othersOf(ctx, id)).map((e) => e.event_id), id])
       await inRoom(ctx, what, `redact/${encodeURIComponent(x)}/${crypto.randomUUID()}`, 'PUT', {})
   },
 
-  async find(ctx, { key, since, parts, i }) {
+  async find(ctx, { key, since }) {
     const { user } = tokenOf(ctx)
     const { all } = await history(ctx, (e) => e.origin_server_ts < +since)
-    const first = all.find((e) => e.sender === user && e.content[KEY] === key)
-    if (!first) return null
-    // Not all of its files: those that are there are not sent twice.
-    const others = all.filter((e) => e.content[FIRST] === first.event_id).length
-    return others + 1 < parts[i].media.length ? null : first.event_id
+    return all.find((e) => e.sender === user && e.content[KEY] === key)?.event_id ?? null
   },
 
   async pin(ctx, id) {
     const path = 'state/m.room.pinned_events'
-    const { pinned = [] } = await inRoom(ctx, 'Matrix pin', path).catch((e) => {
-      if (e instanceof ApiError && e.status === 404) return {}
-      throw e
-    })
+    const { pinned = [] } = await inRoom(ctx, 'Matrix pin', path).catch(orNone)
     if (!pinned.includes(id))
       await inRoom(ctx, 'Matrix pin', path, 'PUT', { pinned: [...pinned, id] })
   },
@@ -481,6 +499,7 @@ export const matrix: Platform = {
   replyPhoto: (ctx, photo) => upload(ctx, photo),
   async reply(ctx, replyRef, text, photo) {
     const { id, thread, by } = JSON.parse(replyRef)
+    await stillOpen(ctx)
     const said = words(text)
     const { user_ids = [] } = said['m.mentions']
     const content = {
