@@ -395,6 +395,7 @@ export const nostr: Platform = {
       label: 'Relays (only if not those of your account)',
       placeholder: 'relay.damus.io, nos.lol',
       secret: false,
+      loose: true,
       optional: true,
     },
     {
@@ -402,6 +403,7 @@ export const nostr: Platform = {
       label: 'Media server (Blossom)',
       placeholder: FILES,
       secret: false,
+      loose: true,
       optional: true,
     },
   ],

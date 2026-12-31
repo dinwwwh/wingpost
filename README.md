@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, PeerTube, Telegram, Discord, Slack, Zalo, dev.to and Nostr**, and on **your own WordPress or Ghost website**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, PeerTube, Telegram, Discord, Slack, Zalo, dev.to and Nostr**, and on **your own WordPress or Ghost website** and by **email with your own listmonk server**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free), and TikTok, Pinterest, Google Business Profile and LinkedIn company pages connect only there: connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
@@ -92,6 +92,8 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 
 **Nostr** gets your notes with photos, videos and threads, sent to the relays your account names (or the usual ones). Answers come to the inbox, likes and reposts to Analytics. It takes your private key, which is the account itself: it signs each note here and is never sent anywhere, but it cannot be changed or revoked, so set a backup password. Photos and videos go on a media server (Blossom): your own, or Primal's.
 
+**listmonk**, the newsletter server you run yourself, emails a post to your subscribers: the first line is the subject, and Markdown, photos and buttons look as they should. How many opened it and followed its links shows in Analytics. It takes an API user and its token, and one channel is for one list. An email cannot be taken back, so deleting the post leaves it with your readers. When the list is open to anyone and listmonk keeps an archive, your other channels can link to the page of the email there.
+
 **Slack** channels get your posts through a free app of your own, made from a link with everything filled in: text of up to 10,000 characters with its formatting, photos, videos and threads. You can change, pin and delete them from here.
 
 **Zalo** groups get your text, photos and videos through a free bot of your own. Zalo lets no bot change or delete a message.
@@ -146,7 +148,7 @@ Press one to read more.
 - A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
 - A large video goes up to three hours early to YouTube, PeerTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.
-- Each new article on your blog, episode of your podcast, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. What you wrote on your own blog can also be copied whole to dev.to, Ghost or WordPress. dev.to and Ghost then name your page as the original (you can type its link for any article: “Link of the original”), so search engines send people to you.
+- Each new article on your blog, episode of your podcast, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. What you wrote on your own blog can also be copied whole to dev.to, Ghost or WordPress, or emailed with listmonk. dev.to and Ghost then name your page as the original (you can type its link for any article: “Link of the original”), so search engines send people to you.
 - So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed, PeerTube or Telegram: your other channels can get it too, photos and videos included.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all. A new channel can be added to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
@@ -226,7 +228,7 @@ Press one to read more.
 - Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram: a channel, a group, or one topic of a group, and the text above the photos if you like. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
-- Telegram, Discord, Slack, WordPress, Ghost and dev.to: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost and dev.to: buttons with a link (“Shop now”) under the post.
+- Telegram, Discord, Slack, WordPress, Ghost, dev.to and listmonk: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, dev.to and listmonk: buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
 - Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Slack, Bluesky, LinkedIn and Facebook: links without a preview.

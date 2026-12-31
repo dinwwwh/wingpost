@@ -448,7 +448,7 @@ async function made(inst: Instance, from: string) {
       quoted: x.quoted,
       names: Object.assign({}, ...parts.map((p) => p.names)),
       thread: parts.slice(1).map(words),
-      link: x.url,
+      link: x.url ?? '',
       at: +x.at,
       filesOf: parts.some((p) => p.files) ? parts : undefined,
       warning: parts.find((p) => p.warning)?.warning,

@@ -1133,7 +1133,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
       if (v === undefined || (f.secret && v === '') || (next[f.key] ?? '') === v) continue
       next[f.key] = v
       changes.push(v ? f.label : `${f.label} (cleared)`)
-      if (!f.secret) plainChanged = true
+      if (!f.secret && !f.loose) plainChanged = true
     }
     // Saved secrets belong to the account or server they were saved for (a changed Bluesky
     // server would otherwise get the app password), so changing a plain field drops any

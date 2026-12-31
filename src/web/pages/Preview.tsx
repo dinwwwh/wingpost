@@ -1380,7 +1380,7 @@ function Tube({
   )
 }
 
-/** WordPress, Ghost and dev.to: the title, the first photo, the words, then the other files. */
+/** WordPress, Ghost, dev.to and listmonk: the title, the first photo, the words, then the other files. */
 function Article({ p, text, html }: { p: Look; text: string; html?: string }) {
   const { title, body, tags } = articleWords(text)
   const settled = useSettled(text)

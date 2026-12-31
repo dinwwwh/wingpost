@@ -410,6 +410,12 @@ export function startUpstream() {
       },
     },
     /** dev.to, as its software (Forem) answers. */
+    /** A listmonk server: its lists, and what it was told to send. */
+    lm: {
+      lists: [{ id: 1, name: 'Bread letter', type: 'public', optin: 'double' }] as any[],
+      campaigns: [] as any[], // newest first
+      root: 'https://lists.example',
+    },
     dev: {
       articles: [] as any[], // newest first
       comments: [] as any[],
@@ -2433,6 +2439,56 @@ export function startUpstream() {
           { url: `https://${host}/${sha}.${ext}`, sha256: sha, size: bytes.length, type },
           201,
         )
+      }
+      if (host === 'lists.example') {
+        const { lm } = state
+        const no = (status: number, message: string) => json({ message }, status)
+        const [, , what, id, act] = p.split('/')
+        if (what === 'public') return json({ data: { results: [] } })
+        if (req.headers.get('authorization') !== 'token wingpost:lm-token')
+          return no(403, 'invalid API credentials')
+        if (what === 'config') return json({ data: { root_url: lm.root } })
+        if (what === 'media') {
+          const [, name] = /^<file (.*) \d+>$/.exec(body.file)!
+          return json({ data: { url: `${lm.root}/uploads/${name}` } })
+        }
+        if (what === 'lists') {
+          const all = lm.lists.map((x) => ({
+            ...x,
+            subscriber_statuses: { confirmed: 40, unconfirmed: 5, unsubscribed: 3 },
+          }))
+          if (!id) return json({ data: { results: all } })
+          return json({ data: all.find((x) => String(x.id) === id) })
+        }
+        const one = lm.campaigns.find((x) => String(x.id) === id)
+        if (id && !one) return no(400, 'Campaign not found')
+        if (act === 'status') {
+          if (one.status !== 'draft')
+            return no(400, 'Only paused campaigns and drafts can be started.')
+          one.started_at = new Date().toISOString()
+          return json({ data: Object.assign(one, { status: 'finished', sent: 40, to_send: 40 }) })
+        }
+        if (req.method === 'DELETE') {
+          lm.campaigns = lm.campaigns.filter((x) => x !== one)
+          return json({ data: true })
+        }
+        if (one) return json({ data: one })
+        if (req.method === 'GET') return json({ data: { results: lm.campaigns } })
+        const made = {
+          ...body,
+          id: ++seq,
+          uuid: crypto.randomUUID(),
+          lists: body.lists.map((x: number) => ({ id: x })),
+          status: 'draft',
+          started_at: null,
+          archive_slug: null,
+          views: 0,
+          clicks: 0,
+          sent: 0,
+          to_send: 0,
+        }
+        lm.campaigns.unshift(made)
+        return json({ data: made })
       }
       if (host === 'dev.to') {
         const { dev } = state

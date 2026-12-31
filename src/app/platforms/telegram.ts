@@ -614,6 +614,7 @@ export const telegram: Platform = {
       label: 'Channel or group (if it is not found)',
       placeholder: '@mychannel',
       secret: false,
+      loose: true,
       optional: true,
     },
   ],

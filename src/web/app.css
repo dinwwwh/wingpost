@@ -828,6 +828,9 @@ select.input:disabled {
 .t-devto {
   --c: #0a0a0a;
 }
+.t-listmonk {
+  --c: #0055d4;
+}
 .t-nostr {
   --c: #7a3fc2;
 }
