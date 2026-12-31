@@ -6,7 +6,7 @@ import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { settings } from '../../core/schema'
 import { shift } from '../../core/time'
-import { fromChannel } from '../from-channel'
+import { companiesIn, fromChannel } from '../from-channel'
 import { type Platform, platform, type PlatformCtx } from '../platforms'
 import { askFor, filesPerPart, onChannel, textFor } from '../platforms/count'
 import type { MediaFile, PublishPart } from '../platforms/types'
@@ -106,6 +106,7 @@ export const partsOf = (
     music: (p.music && post.music) || undefined,
     replyFrom: p.replyFrom?.find((x) => x === post.replyFrom),
     topic: (p.topic && post.topic) || undefined,
+    companies: companiesIn(tg.people ?? [], p.companies),
     background: (feed && p.background && post.background) || undefined,
     poll: post.poll
       ? {

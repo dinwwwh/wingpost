@@ -3,6 +3,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { isName, NAMED_ON, type Person, plainName, sameName } from '../../app/from-channel'
+import { companyIn, isNumber } from '../../app/platforms/companies'
 import { useApp } from '../ctx'
 import { api, orpc } from '../lib'
 import { act, ConfirmButton, Icon, Modal } from '../ui'
@@ -54,13 +55,17 @@ export function People({
   const { state } = useApp()
   const [asking, setAsking] = React.useState(false)
   const [c] = channels
-  const alone = channels.every((x) => x.look === c.look)
+  // A company on LinkedIn has no @name to write there.
+  const alone = c.look !== 'linkedin' && channels.every((x) => x.look === c.look)
   const found = useFound(alone ? c : undefined, at.words)
   const typed = plainName(at.words)
   const yours = state.general.people.filter((p) => plainName(p.name).startsWith(typed))
   const known = yours.find((p) => sameName(p.name, at.words))
   const names = [
-    ...yours.map(({ name, on }) => ({ handle: name, name: Object.values(on)[0] })),
+    ...yours.map(({ name, on }) => ({
+      handle: name,
+      name: companyIn(Object.values(on)[0])?.name ?? Object.values(on)[0],
+    })),
     ...found,
   ]
   const named = state.channels.some((x) => x.status !== 'need' && x.look in NAMED_ON)
@@ -151,16 +156,26 @@ function Who({
             Write @{as} in any post, and each channel gets the name entered here. A platform left
             empty, or one with no @names, gets “{as}”.
           </p>
-          {shown.map((look) => (
-            <Handle
-              key={look}
-              label={NAMED_ON[look]}
-              channel={connected.find((c) => c.look === look && c.people)}
-              name={as}
-              value={on[look] ?? ''}
-              onChange={(v) => setOn((now) => ({ ...now, [look]: v }))}
-            />
-          ))}
+          {shown.map((look) =>
+            look === 'linkedin' ? (
+              <OnLinkedIn
+                key={look}
+                name={as}
+                numbered={connected.some((c) => c.companies === 'number')}
+                value={on[look] ?? ''}
+                onChange={(v) => setOn((now) => ({ ...now, [look]: v }))}
+              />
+            ) : (
+              <Handle
+                key={look}
+                label={NAMED_ON[look]}
+                channel={connected.find((c) => c.look === look && c.people)}
+                name={as}
+                value={on[look] ?? ''}
+                onChange={(v) => setOn((now) => ({ ...now, [look]: v }))}
+              />
+            ),
+          )}
         </div>
         <div className="gd-foot">
           {known && (
@@ -178,6 +193,62 @@ function Who({
         </div>
       </form>
     </Modal>
+  )
+}
+
+/** A company, which is tagged by its exact name and its page. */
+function OnLinkedIn({
+  name,
+  numbered,
+  value,
+  onChange,
+}: {
+  name: string
+  /** It takes the number of the page only. */
+  numbered: boolean
+  value: string
+  onChange: (v: string) => void
+}) {
+  const [, was = name, at = ''] = /^(.*?)\s*(https:.*)$/.exec(value) ?? []
+  const [as, setAs] = React.useState(was)
+  const [page, setPage] = React.useState(at)
+  const change = (a: string, p: string) => {
+    setAs(a)
+    setPage(p)
+    onChange(p.trim() && `${a.trim()} ${p.trim()}`)
+  }
+  const company = companyIn(value)
+  return (
+    <>
+      <label className="field">
+        <span className="flabel">Page of a company on LinkedIn</span>
+        <input
+          className="input"
+          type="url"
+          value={page}
+          placeholder="https://www.linkedin.com/company/…"
+          autoComplete="off"
+          onChange={(e) => change(as, e.target.value)}
+        />
+      </label>
+      {page.trim() && (
+        <label className="field">
+          <span className="flabel">Its name, exactly as on that page</span>
+          <input
+            className="input"
+            value={as}
+            autoComplete="off"
+            onChange={(e) => change(e.target.value, page)}
+          />
+        </label>
+      )}
+      {numbered && company && !isNumber(company.page) && (
+        <p className="muted small">
+          LinkedIn needs the number of the page. Press the number of employees on it, and enter the
+          address that opens.
+        </p>
+      )}
+    </>
   )
 }
 

@@ -6,6 +6,7 @@ import * as React from 'react'
 import { type Background, BACKGROUNDS } from '../../app/backgrounds'
 import { NO_LINKS } from '../../app/from-channel'
 import { type Button, buttonsOf, FORMATS, type Style, styled } from '../../app/markdown'
+import { byCompany, type Company } from '../../app/platforms/companies'
 import {
   BARE_LINK,
   BSKY_POST,
@@ -79,6 +80,9 @@ type PvMedia = {
   part?: number
 }
 
+/** The companies tagged in the post shown, but not in its comments. */
+const NOBODY: Company[] = []
+export const Tagged = React.createContext(NOBODY)
 export function Preview({
   c,
   parts,
@@ -368,6 +372,17 @@ const tokenFor = (id: string) => {
   return re
 }
 function Rich({ id, text }: { id: string; text: string }) {
+  const companies = React.useContext(Tagged)
+  if (companies.length)
+    return byCompany(text, companies).map((x, i) =>
+      x.company ? (
+        <span key={i} className="pv-link">
+          {x.text}
+        </span>
+      ) : (
+        <Plain key={i} id={id} text={x.text} />
+      ),
+    )
   if (!FORMATS.includes(id)) return <Plain id={id} text={text} />
   const { text: words, styles } = styled(text)
   const quotes = styles.filter((x) => x.is === 'quote')
@@ -964,7 +979,9 @@ function CardPost({ p, parts: [text, ...comments] }: { p: Look; parts: string[] 
               <div className="grow">
                 <div className="pvk-bubble">
                   <div className="pv-name">{p.name}</div>
-                  <Clamp id={p.id} text={t} lines={fb ? 0 : 3} more="…more" />
+                  <Tagged.Provider value={NOBODY}>
+                    <Clamp id={p.id} text={t} lines={fb ? 0 : 3} more="…more" />
+                  </Tagged.Provider>
                 </div>
                 <div className="muted pvk-meta">
                   {fb ? `${p.stamp} · Like · Reply` : `Like · Reply · ${p.stamp}`}

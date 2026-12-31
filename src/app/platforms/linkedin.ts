@@ -1,5 +1,6 @@
 import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
+import { byCompany, type Company } from './companies'
 import { firstLink, titleOf } from './count'
 import { loadCard } from './link-card'
 import { metricsOf, NotThere } from './meta'
@@ -293,13 +294,19 @@ async function uploadVideo(
 /**
  * Post text in LinkedIn's "little text" format: its special characters escaped (else LinkedIn cuts
  * the post short there), and #tags kept as hashtags. A tag starts a word, so a link's #part or
- * "issue#42" stays text.
+ * "issue#42" stays text. The companies it names are tagged.
  */
-function littleText(text: string): string {
+function littleText(text: string, companies: Company[] = []): string {
   const esc = (s: string) => s.replace(/[\\|{}@[\]()<>#*_~]/g, '\\$&')
+  const tagged = (s: string) =>
+    byCompany(s, companies)
+      .map(({ text: t, company: c }) =>
+        c ? `@[${esc(t)}](urn:li:organization:${c.page})` : esc(t),
+      )
+      .join('')
   return text
     .split(/((?<=^|\s)#[\p{L}\p{M}\p{N}_]+)/u)
-    .map((s, i) => (i % 2 ? `{hashtag|\\#|${esc(s.slice(1))}}` : esc(s)))
+    .map((s, i) => (i % 2 ? `{hashtag|\\#|${esc(s.slice(1))}}` : tagged(s)))
     .join('')
 }
 
@@ -394,6 +401,7 @@ export const linkedin: Platform = {
   commentLimit: 1250,
   covers: true,
   noCard: true,
+  companies: 'number',
   subtitles: 'English',
   firstComment: true,
   visibility: { private: 'your connections.' },
@@ -539,7 +547,7 @@ export const linkedin: Platform = {
           ctx,
           {
             // LinkedIn refuses empty words, though a photo needs none.
-            commentary: littleText(text) || ' ',
+            commentary: littleText(text, parts[0].companies) || ' ',
             visibility: seenBy(parts[0].visibility),
             content,
             reshareContext: parent && { parent },
@@ -597,11 +605,11 @@ export const linkedin: Platform = {
     }),
   tellsNumbers: (ctx) => !(ctx.token as Token | undefined)?.noLikes,
 
-  edit: (ctx, { ids, text }) =>
+  edit: (ctx, { ids, text, companies }) =>
     api(
       ctx,
       `/rest/posts/${encodeURIComponent(ids[0])}`,
-      { patch: { $set: { commentary: littleText(text) || ' ' } } },
+      { patch: { $set: { commentary: littleText(text, companies) || ' ' } } },
       'LinkedIn edit',
       'PARTIAL_UPDATE',
     ),

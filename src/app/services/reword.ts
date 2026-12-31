@@ -5,7 +5,7 @@ import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { namedIn } from '../from-channel'
+import { companiesIn, namedIn } from '../from-channel'
 import { ApiError, AuthExpiredError, platform, said } from '../platforms'
 import { inbox, posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
@@ -95,6 +95,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
             noCard: (p.noCard && post.noCard) || undefined,
             textAbove: (p.textAbove && post.textAbove) || undefined,
             button: (p.button && post.button) || undefined,
+            companies: companiesIn(people(tg, mine), p.companies),
           })
           done.set(ch, mine)
         } catch (e) {

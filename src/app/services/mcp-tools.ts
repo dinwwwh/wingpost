@@ -6,6 +6,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
+import { companyIn } from '../platforms/companies'
 import { MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
 import { reachable } from '../platforms/meta'
 import { asSrt, LANGUAGES } from '../subtitles'
@@ -796,7 +797,7 @@ const ALL: Tool[] = [
           /** Written @Bun in a post, each channel gets the name that person has there. */
           mentions: Object.fromEntries(
             general(inst).people.flatMap(({ name, on }) =>
-              on[c.look] ? [[`@${name}`, `@${on[c.look]}`]] : [],
+              on[c.look] ? [[`@${name}`, companyIn(on[c.look])?.name ?? `@${on[c.look]}`]] : [],
             ),
           ),
         }),

@@ -5,6 +5,7 @@ import { errMsg, isFault } from '../../core/errors'
 import type { PublicFile } from '../../core/public-fetch'
 import { andList } from '../../core/words'
 import type { Background } from '../backgrounds'
+import type { Company } from './companies'
 
 export type KeyField = {
   key: string
@@ -279,6 +280,8 @@ export type PublishPart = {
   background?: Background
   /** Shown in place of this part until it is opened. Only where the platform has `warning`. */
   warning?: string
+  /** Companies its words name. Only on the first part, where the platform has `companies`. */
+  companies?: Company[]
   /** Its files are not for everyone. Only on a part with files, where the platform has `sensitive`. */
   sensitive?: Sensitive
   /** Arrives without a sound. Only where the platform has `silent`. */
@@ -803,6 +806,8 @@ export interface Platform {
    * place for one. 'covers': the words come first, and the text and files are covered until tapped.
    */
   warning?: 'own' | 'covers'
+  /** Tags companies in a post, by the number of their page or by any address of it. */
+  companies?: 'number' | 'any'
   /** Photos and videos can be covered until someone opens them, or marked with what they show. */
   sensitive?: boolean
   /** Characters a content warning may have, where that is few. */
@@ -877,7 +882,7 @@ export interface Platform {
     ctx: PlatformCtx,
     post: { ids: string[]; text: string } & Pick<
       PublishPart,
-      'warning' | 'noCard' | 'textAbove' | 'button'
+      'warning' | 'noCard' | 'textAbove' | 'button' | 'companies'
     >,
   ): Promise<unknown>
   /** Where a change is taken only for a while after the post went out: how long, and its rules. */
