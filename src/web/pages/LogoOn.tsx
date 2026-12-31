@@ -2,8 +2,8 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { plural } from '../lib'
-import { act, Icon, Modal, Seg } from '../ui'
+import { BASE, plural } from '../lib'
+import { act, Icon, Modal, Seg, toastError } from '../ui'
 import type { M } from '../unsent'
 import type { Uploaded } from '../uploads'
 import { canCrop, MOST, pictureOf, sendCanvas } from './Crop'
@@ -23,9 +23,13 @@ const SIZES: [number, string][] = [
 ]
 
 /** As it was put on last time, on this device. */
-const LAST = 'logo-on'
+const LAST = `${BASE}logo-on`
 function last(): { place: Place; size: number } {
-  const [place, size] = (localStorage.getItem(LAST) ?? '').split(',')
+  let kept = ''
+  try {
+    kept = localStorage.getItem(LAST) ?? ''
+  } catch {}
+  const [place, size] = kept.split(',')
   return {
     place: PLACES.find(([p]) => p === place)?.[0] ?? 'bottom right',
     size: SIZES.find(([s]) => String(s) === size)?.[0] ?? SIZES[1][0],
@@ -114,23 +118,26 @@ function Pick({
   // Closed while they are sent: the post stays as it was.
   const stop = React.useRef(new AbortController())
   React.useEffect(() => () => stop.current.abort(), [])
-  const first = photos[0]
+  const [{ name, path }] = photos
   React.useEffect(() => {
     let gone = false
-    void act(Promise.all([pictureOf(first), pictureOf({ path: logo })]), (pics) => {
-      if (!gone) setPics(pics)
-    })
+    void Promise.all([pictureOf({ path }), pictureOf({ path: logo })]).then(
+      (pics) => gone || setPics(pics),
+      toastError,
+    )
     return () => {
       gone = true
     }
-  }, [first, logo])
+  }, [path, logo])
   React.useEffect(() => {
     if (pics) draw(seen.current!, pics[0], pics[1], { ...how, most: 1_000_000 })
   }, [pics, how])
 
   async function save() {
     const { signal } = (stop.current = new AbortController())
-    localStorage.setItem(LAST, `${how.place},${how.size}`)
+    try {
+      localStorage.setItem(LAST, `${how.place},${how.size}`)
+    } catch {}
     const all = async () => {
       const out = new Map<string, Uploaded>()
       for (const m of photos) {
@@ -179,7 +186,7 @@ function Pick({
           ref={seen}
           className="logo-seen"
           role="img"
-          aria-label={`${first.name} with your logo, ${how.place}`}
+          aria-label={`${name} with your logo, ${how.place}`}
         />
         <p className="fhelp">The photos without it stay in your library.</p>
         <div className="fail-acts">
