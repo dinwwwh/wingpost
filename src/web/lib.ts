@@ -451,7 +451,11 @@ const inText = (day: string) => day.replace(/^(Today|Tomorrow|Yesterday)/, (w) =
 export const whenInText = (d: Date, tz: string) => inText(when(d, tz))
 export const dayInText = (iso: string, tz: string) => inText(dayLabel(iso, tz))
 export function shortDate(d: Date, tz: string) {
-  const p = parts(zoned(d, tz).date)
+  return dateText(zoned(d, tz).date, tz)
+}
+/** "Nov 26", or "Nov 26, 2027" in another year. */
+export function dateText(iso: string, tz: string) {
+  const p = parts(iso)
   return `${p.mon} ${p.num}${otherYear(p.year, tz)}`
 }
 export function ago(d: Date | null | undefined) {

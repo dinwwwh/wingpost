@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5fb64155-36c8-4239-91ad-3fb02774cff7",
-  "prevId": "e9ab094e-aaa9-4dc5-ba1b-9abcaef23dba",
+  "id": "42b32a3e-1cff-4ae8-83b6-5a03a4d66159",
+  "prevId": "5fb64155-36c8-4239-91ad-3fb02774cff7",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1230,6 +1230,13 @@
         },
         "button": {
           "name": "button",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "event": {
+          "name": "event",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

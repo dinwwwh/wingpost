@@ -19,6 +19,7 @@ import {
   BUTTONS,
   type Music,
   type Poll,
+  type PostEvent,
   type Remove,
   REPLY_FROM,
   type ReplyFile,
@@ -117,6 +118,8 @@ export const posts = sqliteTable(
     board: text(),
     /** What its button says, where the platform has one (Google). Null: "Learn more", for a link. */
     button: text({ enum: BUTTONS }),
+    /** The event or offer it is about, where the platform has them (Google). */
+    event: text({ mode: 'json' }).$type<PostEvent>(),
     /** Made outside Wingpost, and brought in for its words and numbers. */
     outside: integer({ mode: 'boolean' }).notNull().default(false),
     /** What its files were, once one is deleted here after it went out, or when they never were here. */

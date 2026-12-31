@@ -4,6 +4,7 @@ import type {
   Button,
   Music,
   Poll,
+  PostEvent,
   Remove,
   ReplyFrom,
   Repost,
@@ -52,6 +53,7 @@ export type Options = {
   playlist: string | null
   board: string | null
   button: Button | null
+  event: PostEvent | null
   /** Without an id: no song is picked yet. */
   music: Music | { id?: undefined } | null
   /** Null: everyone. */
@@ -184,6 +186,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   playlist: o.playlist || null,
   board: o.board || null,
   button: o.button ?? null,
+  event: o.event ?? null,
   music: o.music?.id ? o.music : null,
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,

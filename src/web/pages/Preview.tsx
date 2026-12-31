@@ -33,12 +33,14 @@ import {
   type Music,
   pickMedia,
   type Poll,
+  type PostEvent,
   tagSpots,
 } from '../../app/platforms/types'
 import type { SHOWN } from '../../app/services/share'
 import {
   accountName,
   clock,
+  dateText,
   errMsg,
   initial,
   orpc,
@@ -89,6 +91,7 @@ export function Preview({
   background,
   textAbove,
   button,
+  event,
   warning,
   sensitive = false,
   poll,
@@ -124,6 +127,7 @@ export function Preview({
   /** Telegram: the text goes above the files. */
   textAbove?: boolean
   button?: Goes | null
+  event?: PostEvent | null
   /** Shown in place of the post until it is opened. */
   warning?: string
   /** Its photos and videos are covered until they are opened. */
@@ -216,7 +220,7 @@ export function Preview({
           ) : c.look === 'pinterest' ? (
             <Pin p={p} text={all[0]} />
           ) : c.look === 'google' ? (
-            <Google p={p} text={all[0]} button={button} />
+            <Google p={p} text={all[0]} button={button} event={event} />
           ) : c.look === 'youtube' ? (
             <YouTube p={p} parts={all} />
           ) : (
@@ -1147,9 +1151,29 @@ function Pin({ p, text }: { p: Look; text: string }) {
   )
 }
 
+/** "May 15, 9:00 AM to May 16, 5:00 PM", as far as given. */
+function eventDays({ from, start, to, end }: PostEvent) {
+  const at = (date: string, time: string) =>
+    [date && dateText(date, 'UTC'), time && clock(time)].filter(Boolean).join(', ')
+  const last = from === to ? end && clock(end) : at(to, end)
+  return [at(from, start), last].filter(Boolean).join(' to ')
+}
+
 /** An update on a Google Business Profile, as Search and Maps show it: its link is a button. */
-function Google({ p, text, button }: { p: Look; text: string; button?: Goes | null }) {
-  const { words, link } = linkApart(text, button)
+function Google({
+  p,
+  text,
+  button,
+  event,
+}: {
+  p: Look
+  text: string
+  button?: Goes | null
+  event?: PostEvent | null
+}) {
+  // An offer has its own button.
+  const { words, link } = linkApart(text, event?.offer ? null : button)
+  const said = event?.offer ? 'View offer' : button ? BUTTON_NAMES[button] : link && 'Learn more'
   return (
     <div className="pvy">
       {p.files.length > 0 && <Gallery p={p} />}
@@ -1157,17 +1181,31 @@ function Google({ p, text, button }: { p: Look; text: string; button?: Goes | nu
         <Av p={p} size={32} />
         <div className="pv-name">{p.name}</div>
       </div>
+      {event && (
+        <div>
+          <b>{event.title || (event.offer ? 'The offer’s title' : 'The event’s title')}</b>
+          <div className="muted small">{eventDays(event) || 'Its days are shown here'}</div>
+        </div>
+      )}
       {/* A link alone is said too, as nothing else is. */}
       <Clamp id={p.id} text={words || (p.files.length ? '' : text)} lines={4} more="More" />
-      {link || button ? (
+      {event?.offer && (event.code || event.terms) && (
+        <div className="small">
+          {event.code && <div>Code: {event.code}</div>}
+          {event.terms && <div className="muted">{event.terms}</div>}
+        </div>
+      )}
+      {said ? (
         <div>
-          <span className="pvg-go">{button ? BUTTON_NAMES[button] : 'Learn more'}</span>
+          <span className="pvg-go">{said}</span>
           <div className="muted small">
             {link
               ? `Leads to ${link.replace(/^https?:\/\//i, '')}`
-              : button === 'call'
-                ? 'Calls your business'
-                : 'Add a link in the text for it to lead to.'}
+              : event?.offer
+                ? 'Shows its code and terms. A link in the text lets people use it online.'
+                : button === 'call'
+                  ? 'Calls your business'
+                  : 'Add a link in the text for it to lead to.'}
           </div>
         </div>
       ) : (

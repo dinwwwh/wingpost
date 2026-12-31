@@ -516,6 +516,7 @@ const HAS = [
   'playlist',
   'board',
   'button',
+  'event',
   'music',
   'topic',
   'background',

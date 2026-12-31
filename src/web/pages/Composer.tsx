@@ -625,6 +625,7 @@ function Editor({
     playlist: can('playlist') ? o.playlist || null : null,
     board: can('board') ? o.board || null : null,
     button: can('button') ? o.button : null,
+    event: can('event') ? o.event : null,
     music,
     replyFrom: o.replyFrom,
     warning: can('warning') ? o.warning : null,
@@ -1717,6 +1718,7 @@ function Editor({
               background={pvC.background ? o.background : null}
               textAbove={pvC.textAbove && o.textAbove}
               button={pvC.button ? o.button : null}
+              event={pvC.event ? o.event : null}
               warning={pvC.warning ? o.warning?.trim() : undefined}
               sensitive={pvC.sensitive && !!o.sensitive}
               poll={

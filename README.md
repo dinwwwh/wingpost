@@ -96,7 +96,7 @@ TikTok, through Zernio, takes a video or up to 35 photos, whose first line is th
 
 Pinterest, through Zernio, takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
 
-Google Business Profile, through Zernio, takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers. Google may look at a post for a day or two before it shows it.
+Google Business Profile, through Zernio, takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
 
 ## What else it does
 
