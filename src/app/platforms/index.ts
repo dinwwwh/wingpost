@@ -14,6 +14,7 @@ import { telegram } from './telegram'
 import { threads } from './threads'
 import type { Platform } from './types'
 import { webhook } from './webhook'
+import { wordpress } from './wordpress'
 import { x } from './x'
 import { youtube } from './youtube'
 import { zalo } from './zalo'
@@ -39,6 +40,7 @@ export const PLATFORMS: Platform[] = [
   discord,
   slack,
   zalo,
+  wordpress,
   webhook,
   reminder,
   ...ZERNIO_PLATFORMS,

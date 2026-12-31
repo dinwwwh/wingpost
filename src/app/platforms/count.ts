@@ -281,6 +281,27 @@ export function peertubeWords(text: string) {
   const { title, description } = titled(text, 120)
   return { title: title.padEnd(3, '.'), description: description && description.padEnd(3, '.') }
 }
+/**
+ * A post as an article: its first line is the title, but the words stay whole where that line is too
+ * long for one or has a link. Hashtags alone on the last line are its tags.
+ */
+export function articleWords(text: string) {
+  const all = text.trim()
+  const last = all.match(/\n\s*((?:#[\p{L}\p{M}\p{N}_]+[^\S\n]*)+)$/u)
+  const { title, description } = titled(last ? all.slice(0, last.index) : all, 120)
+  const plain = withoutMarkdown(title).replace(/^#+ /, '')
+  const words = plain.replace(LINK_RE, '').replace(/[\s:]+$/, '')
+  return {
+    title: words || plain,
+    body: words === plain ? description : all.slice(0, last?.index),
+    tags: last
+      ? last[1]
+          .trim()
+          .split(/\s+/)
+          .map((t) => t.slice(1))
+      : [],
+  }
+}
 function titled(text: string, max = 100) {
   const all = text.trim()
   const line = all.split('\n')[0].trim()
@@ -333,6 +354,7 @@ const COUNT: Record<string, (text: string) => number> = {
   // The marks of bold words and links are not sent, nor where a link leads.
   telegram: (text) => styled(text).text.length,
   slack: (text) => styled(text).text.length,
+  wordpress: (text) => styled(text).text.length,
   youtube: codeUnits,
   peertube: codeUnits,
   tiktok: codeUnits,
