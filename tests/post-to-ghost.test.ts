@@ -205,6 +205,15 @@ describe('your own Ghost website', () => {
     expect(gh().comments[0].status).toBe('deleted')
   })
 
+  test('all of many comments come, and a website that fails to give them is named', async () => {
+    const zoe = { name: 'Zoe', email: 'zoe@mail.example' }
+    for (let i = 0; i < 101; i++) gh().say(gh().posts[0], zoe, `<p>Zoe ${i}</p>`)
+    up.fail['ghost.example/ghost/api/admin/comments'] = { status: 500, body: {}, times: 9 }
+    expect((await c.ok('inbox.sync')).failed).toHaveLength(1)
+    delete up.fail['ghost.example/ghost/api/admin/comments']
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 101, failed: [] })
+  })
+
   test('an older Ghost that keeps its comments to itself still connects and publishes', async () => {
     gh().old = true
     expect(await c.ok('inbox.sync')).toMatchObject({ failed: [] })

@@ -2428,9 +2428,10 @@ export function startUpstream() {
           }
           const of = /post_id:'(.+)'/.exec(q.get('filter') ?? '')?.[1]
           const all = gh.comments.filter((x) => x.status !== 'deleted' && (!of || x.post.id === of))
+          const end = Number(q.get('page') ?? 1) * Number(q.get('limit'))
           return json({
-            comments: all,
-            meta: { pagination: { total: all.length, next: null } },
+            comments: all.slice(end - Number(q.get('limit')), end),
+            meta: { pagination: { total: all.length, next: end < all.length ? 2 : null } },
           })
         }
         if (what !== 'posts') return no(404, 'Resource not found')
