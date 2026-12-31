@@ -2287,7 +2287,8 @@ a.like:hover {
     order: 1;
     flex-basis: 100%;
   }
-  .kpi:last-child {
+  .kpi:last-child,
+  .kpi:nth-last-child(2):nth-child(odd) {
     border-bottom: 0;
   }
 }

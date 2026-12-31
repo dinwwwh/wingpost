@@ -639,6 +639,50 @@ describe('the Analytics screen', () => {
     await page.close()
   })
 
+  test('it says how long people usually wait for your answer, against the time before', async () => {
+    const c = await signIn(s, 'full', 'Answers')
+    const MIN = 60_000
+    const db = serverDb(s)
+    const add = db.prepare(
+      `INSERT INTO inbox (id, channel_id, remote_id, thread_key, author_name, text, mine, created_at)
+       VALUES (?1, 'x', ?1, ?2, 'Ann', 'Hm', ?3, ?4)`,
+    )
+    let n = 0
+    /** They write twice, and you answer this many minutes after the first. */
+    const talk = (daysAgo: number, wait: number | null) => {
+      const at = Date.now() - daysAgo * 86400_000
+      const thread = `x:wait${n}`
+      add.run(`w${n++}`, thread, 0, at)
+      add.run(`w${n++}`, thread, 0, at + MIN)
+      if (wait) add.run(`w${n++}`, thread, 1, at + wait * MIN)
+      return thread
+    }
+    const answers = async () => (await c.ok('analytics.report', { days: 7 })).answers
+    talk(2, 30)
+    talk(2, null) // not answered: that is not a wait yet
+    const thread = talk(3, 45)
+    expect(await answers()).toBeNull()
+    talk(3, 60 * 24 * 2)
+    expect(await answers()).toEqual({ minutes: 45, before: null })
+    for (const wait of [300, 310, 320]) talk(10, wait)
+    expect(await answers()).toEqual({ minutes: 45, before: 310 })
+    // They write once more, and wait again.
+    add.run('more', thread, 0, Date.now() - 86400_000)
+    add.run('again', thread, 1, Date.now() - 86400_000 + 20 * MIN)
+    expect(await answers()).toEqual({ minutes: 45, before: 310 })
+    const page = await browser.newPage()
+    await login(page, s, 'read', 'Waits')
+    await page.goto(new URL('analytics?days=7', s.base).toString())
+    const tile = page.locator('.kpi', { hasText: 'Time to answer' })
+    await see(tile.locator('.kpi-v'), '45 min')
+    await see(tile.locator('.kpi-up'), 'was 5 h')
+    await shot(page, 'time-to-answer')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot(page, 'time-to-answer-phone')
+    await page.close()
+    db.close()
+  })
+
   test('the page prints as a report: its days, its charts in colour, and nothing to press', async () => {
     const page = await browser.newPage({ colorScheme: 'dark' })
     await page.addInitScript(() => {

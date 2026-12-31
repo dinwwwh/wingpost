@@ -170,6 +170,7 @@ Press one to read more.
 <summary><b>Looking back</b>: labels, where visitors come from, how your week went</summary>
 
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
+- See how long people usually wait for your answer to a comment.
 - See who follows you on Instagram, Threads and TikTok (from 100 followers on): their countries, cities, ages and genders.
 - For a business on Google: how often it was seen in Search and Maps, what people searched for, and how many called, asked for directions or opened the website.
 - Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
