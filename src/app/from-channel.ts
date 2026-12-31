@@ -12,6 +12,7 @@ export const NAMED_ON: Record<string, string> = {
   bluesky: 'Bluesky',
   mastodon: 'Mastodon',
   nostr: 'Nostr',
+  matrix: 'Matrix',
   pixelfed: 'Pixelfed',
   youtube: 'YouTube',
   telegram: 'Telegram',
@@ -22,7 +23,9 @@ export const NAMED_ON: Record<string, string> = {
 export const NO_LINKS = ['instagram', 'tiktok']
 const NAME = String.raw`[\p{L}\p{M}\p{N}_]`
 /** An @name of letters and digits: not part of an address, nor of a longer name such as @bun.sh. */
-const AT = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_@/.])@(${NAME}+)(?!${NAME}|@|[.-]${NAME})`, 'gu')
+const AT = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_@/.])@(${NAME}+)(?!${NAME}|@|[.:-]${NAME})`, 'gu')
+/** A whole name on Matrix: "@bob:mx.example", its server with or without a port. */
+export const MATRIX_NAME = String.raw`@[\w.=/+-]+:\w(?:[\w.-]*\w)?(?::\d+)?`
 export const isName = (name: string) => new RegExp(`^${NAME}{1,50}$`, 'u').test(name)
 /** Its letters in one spelling: any case, and an accent apart from its letter or not. */
 export const plainName = (name: string) => name.normalize('NFC').toLowerCase()

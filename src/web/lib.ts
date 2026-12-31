@@ -479,7 +479,10 @@ export function ago(d: Date | null | undefined) {
 export const accountName = (c: { name: string; account: { name: string } | null }) =>
   c.account?.name ?? c.name
 
-export const names = (cs: { name: string }[]) => andList(cs.map((c) => c.name))
+export function names(cs: { name: string }[]) {
+  const all = cs.map((c) => c.name)
+  return andList(all.length > 6 ? [...all.slice(0, 4), `${all.length - 4} others`] : all)
+}
 
 /**
  * What could not be read, by its reason: the same one often stops several channels. Several places

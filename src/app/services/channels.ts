@@ -739,12 +739,14 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
   }
 }
 
+/** One made with a password may be renewed with a key that works once: then each channel has its own. */
+const sharesSignIn = (ctx: PlatformCtx) => !ctx.token?.refresh
+
 /** Accounts the sign-in of `r` reaches that no channel posts as yet, also on other platforms (Zernio). */
 function others(inst: Instance, r: Row) {
   const p = platform(r.platform)
-  // Each signs in by itself: a sign-in made with a password is renewed with a key that works once.
-  if (p.fields.some((f) => f.once)) return []
   const ctx = ctxOf(inst, r)
+  if (p.fields.some((f) => f.once) && !sharesSignIn(ctx)) return []
   return [
     ...(p.choices?.(ctx) ?? []).map((c) => ({ ...c, platform: p.id })),
     ...(p.also?.(ctx) ?? []),
@@ -1206,8 +1208,11 @@ export async function test(inst: Instance, id: string) {
     const acc = await settle(inst, row(inst, id), p, ctx, await p.test(ctx))
     if (outdated(inst, ctx)) return changed()
     await connectedAs(inst, id, acc)
+    // Signed in with a password, for its other rooms (Matrix) too.
+    const typed = p.fields.some((f) => f.once && ctx.keys[f.key])
+    const also = typed && sharesSignIn(ctx) ? namesOf(inst, await renewOthers(inst, id)) : []
     const { picture: _, ...account } = acc // a file, at times: the channel has its link
-    return { ok: true as const, account, channel: describe(inst, id) }
+    return { ok: true as const, account, also, channel: describe(inst, id) }
   } catch (e) {
     if (outdated(inst, ctx)) return changed()
     const msg = said(e, ctx.log)
@@ -1478,10 +1483,11 @@ const auditConnect = (
   inst.audit.add(
     actor,
     'channel.connect',
-    `Connected ${nameOf(inst, id)} as ${acc.name}${actor ? '' : ', through a link'}` +
-      (also.length ? `. The same sign-in now serves ${andList(also)}` : ''),
+    `Connected ${nameOf(inst, id)} as ${acc.name}${actor ? '' : ', through a link'}` + serves(also),
     id,
   )
+export const serves = (also: string[]) =>
+  also.length ? `. The same sign-in now serves ${andList(also)}` : ''
 
 /**
  * The other channels of the same login (Facebook Pages) that signed out, or will: they get the new
@@ -1496,9 +1502,11 @@ async function renewOthers(inst: Instance, id: string): Promise<string[]> {
   const due = all(inst).filter((r) => {
     if (r.id === id || r.platform !== from.platform || r.appId !== from.appId) return false
     if (!r.accountName || !reach.has(r.accountId ?? '')) return false
+    const old = ctxOf(inst, r)
+    // Someone else's, in the same room.
+    if (p.fields.some((f) => !f.once && old.keys[f.key] !== ctx.keys[f.key])) return false
     if (r.status === 'expired') return true
     // One that still works: not when it may do more than this sign-in, or that is not known.
-    const old = ctxOf(inst, r)
     return !!p.signInEnds?.(old) && !!has && !!p.granted?.(old)?.every((x) => has.includes(x))
   })
   const renewed = await Promise.all(
@@ -1664,7 +1672,12 @@ export async function addOther(inst: Instance, id: string, on: string, accountId
   const { id: made } = add(inst, on, row(inst, id).appId)
   // What was asked for when signing in, so also what was granted.
   inst.settings.set(`features:${made}`, inst.settings.get(`features:${id}`, {}))
-  await connectedAs(inst, made, acc, () => inst.secrets.set(tokenName(made), ctx.token))
+  // Who it signs in as, where that is typed.
+  const own = inst.secrets.get(keysName(id))
+  await connectedAs(inst, made, acc, () => {
+    if (own) inst.secrets.set(keysName(made), own)
+    inst.secrets.set(tokenName(made), ctx.token)
+  })
   return describe(inst, made)
 }
 

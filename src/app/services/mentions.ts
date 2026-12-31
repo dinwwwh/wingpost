@@ -2,7 +2,7 @@ import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { byName, shown } from '../../core/words'
-import { isName, NAMED_ON, type Person, sameName } from '../from-channel'
+import { isName, MATRIX_NAME, NAMED_ON, type Person, sameName } from '../from-channel'
 import { companyIn, companyText } from '../platforms/companies'
 import { general } from './settings'
 
@@ -26,7 +26,11 @@ export function save(inst: Instance, actor: Actor, { name, on }: Person) {
     }
     if (look === 'nostr' && !/^(?:npub|nprofile)1[0-9a-z]{50,}$/.test(handle))
       throw new UserError('For Nostr, enter their public key. It starts with npub1.')
-    if (/[\s/]/.test(handle)) throw new UserError(`Enter the @name alone, not “${typed.trim()}”.`)
+    if (look === 'matrix') {
+      if (!new RegExp(`^${MATRIX_NAME}$`).test(`@${handle}`))
+        throw new UserError('For Matrix, enter their whole name, such as @bob:matrix.org.')
+    } else if (/[\s/]/.test(handle))
+      throw new UserError(`Enter the @name alone, not “${typed.trim()}”.`)
     handles[look] = handle
   }
   if (!Object.keys(handles).length) throw new UserError('Enter the name on one platform or more.')

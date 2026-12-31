@@ -12,6 +12,7 @@ export const FORMATS = [
   'devto',
   'listmonk',
   'buttondown',
+  'matrix',
 ]
 
 export type Style = {
@@ -190,6 +191,33 @@ export function forDiscord(text: string, escape: (text: string) => string) {
     [I_]: () => '*',
   }
   return escape(marked).replace(MARK, (c) => as[c]?.() ?? '**')
+}
+
+/** As HTML of the plainest kind, for a chat message. `more`: what else becomes HTML in the words. */
+export function chatHtml(text: string, more = (html: string) => html) {
+  const { text: marked, links, codes } = read(text, (q) => Q + q.replace(/^> */gm, '') + Q_)
+  const as: Record<string, () => string> = {
+    [B]: () => '<strong>',
+    [B_]: () => '</strong>',
+    [I]: () => '<em>',
+    [I_]: () => '</em>',
+    [L]: () => `<a href="${Bun.escapeHTML(links.shift()!)}">`,
+    [L_]: () => '</a>',
+    [Q]: () => '<blockquote>',
+    [Q_]: () => '</blockquote>',
+    [C]: () => {
+      const [, lines, words] = codes.shift()!.match(CODE)!
+      const code = `<code>${Bun.escapeHTML(lines ?? words)}</code>`
+      return lines ? `<pre>${code}</pre>` : code
+    },
+  }
+  return (
+    more(Bun.escapeHTML(marked))
+      .replaceAll('\n', '<br>')
+      .replace(MARK, (c) => as[c]())
+      // A quote and lines of code are blocks of their own, without line breaks around them.
+      .replace(/(?:<br>)?(<(pre|blockquote)>.*?<\/\2>)(?:<br>)?/gs, '$1')
+  )
 }
 
 /** Words of a text, one after the other, on one line each. */

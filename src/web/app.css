@@ -828,6 +828,9 @@ select.input:disabled {
 .t-devto {
   --c: #0a0a0a;
 }
+.t-matrix {
+  --c: #0b7a5b;
+}
 .t-listmonk {
   --c: #0055d4;
 }
@@ -1494,6 +1497,7 @@ select.input:disabled {
   font-size: 13px;
 }
 .pvc-slack,
+.pvc-matrix,
 .pvc-discord {
   border-left-color: var(--line3);
   max-width: 420px;

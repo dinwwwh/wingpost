@@ -16,7 +16,7 @@ const AT_ONCE = 500
 
 const SHORT: Record<string, string> = { twitter: 'x', ig: 'instagram', fb: 'facebook' }
 const NETWORK =
-  /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|pixelfed|telegram|discord|slack|zalo|wordpress|ghost|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|reddit|snapchat|google ?business)$/
+  /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|pixelfed|telegram|discord|slack|matrix|zalo|wordpress|ghost|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|reddit|snapchat|google ?business)$/
 /** The channels a cell names, by platform, account or group ("X, LinkedIn"), and networks not here. */
 function namedIn(cell: string, chans: State['channels'], groups: State['groups']) {
   const plain = (s?: string | null) => plainName((s ?? '').trim().replace(/^@/, ''))

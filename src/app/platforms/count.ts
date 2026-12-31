@@ -354,6 +354,7 @@ const COUNT: Record<string, (text: string) => number> = {
   // The marks of bold words and links are not sent, nor where a link leads.
   telegram: (text) => styled(text).text.length,
   slack: (text) => styled(text).text.length,
+  matrix: (text) => styled(text).text.length,
   wordpress: (text) => styled(text).text.length,
   ghost: (text) => styled(text).text.length,
   devto: (text) => styled(text).text.length,
