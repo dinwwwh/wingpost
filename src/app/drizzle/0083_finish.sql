@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `finish` integer DEFAULT false NOT NULL;

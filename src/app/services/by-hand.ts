@@ -11,16 +11,20 @@ import { cut } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { called, orFile, snip } from './audit'
 import * as channels from './channels'
+import { linkLater } from './once-out'
 import { notify } from './push'
 import { toDo, waiting } from './to-do'
 
-// A post on a reminder channel counts as out once the person was told of it. Its remote id is ''
-// until they say they posted it.
+// A post on a reminder channel counts as out once the person was told of it, and so does one that
+// waits in the platform's app. Its remote id is '' until they say they posted it.
 export const waits = (t: { remoteId: string | null }) => t.remoteId === ''
 const POSTED = 'by hand'
 
+/** `inApp`: it is in the platform's app already, to be finished there. */
+type Due = { id: string; text: string; inApp: boolean }
+
 /** Tells the person that a post is due where only they can post it. */
-export function remind(inst: Instance, post: { id: string; text: string }, channelId: string) {
+export function remind(inst: Instance, post: Due, channelId: string) {
   const name = channels.nameOf(inst, channelId)
   inst.audit.add(
     null,
@@ -39,15 +43,12 @@ const tellAgain = (inst: Instance, waiting: Waiting, hours: number) =>
     dedupeKey: `by-hand ${waiting.postId} ${waiting.channelId}`,
   })
 
-const tell = (
-  inst: Instance,
-  title: string,
-  { id, text }: { id: string; text: string },
-  channelId: string,
-) =>
+const tell = (inst: Instance, title: string, { id, text, inApp }: Due, channelId: string) =>
   notify(inst, {
     title,
-    body: cut(withoutMarkdown(text), 160) || 'Open it to share its files.',
+    body:
+      (inApp ? 'It waits in the inbox of the app. ' : '') +
+      (cut(withoutMarkdown(text), 160) || (inApp ? '' : 'Open it to share its files.')),
     url: inst.url(`?post=${id}`),
     badge: toDo(inst),
     tag: `by-hand-${id}-${channelId}`,
@@ -88,11 +89,17 @@ export function tomorrow(inst: Instance, actor: Actor, id: string, channelId: st
 export function posted(inst: Instance, actor: Actor, id: string, channelId: string, url?: string) {
   const done = inst.db
     .update(postTargets)
-    .set({ remoteId: POSTED, remoteUrl: url, publishedAt: inst.now() })
+    .set({
+      // One that waited in the app: its link is asked for by this, once the platform tells.
+      remoteId: sql`coalesce(json_extract(${postTargets.remoteParts}, '$[0]'), ${POSTED})`,
+      remoteUrl: url,
+      publishedAt: inst.now(),
+    })
     .where(waitsOn(id, channelId))
-    .returning({ id: postTargets.postId })
+    .returning({ parts: postTargets.remoteParts })
     .get()
   if (!done) throw new UserError(OVER, 'CONFLICT')
+  if (done.parts?.length) linkLater(inst, { postId: id, channelId }, inst.now())
   const post = inst.db.select().from(posts).where(eq(posts.id, id)).get()!
   const name = channels.nameOf(inst, channelId)
   inst.audit.add(actor, 'post.by-hand', `Posted ${called(inst, post)} on ${name} by hand`, id)
@@ -136,11 +143,24 @@ export function skip(inst: Instance, actor: Actor, id: string, channelId: string
     const draft = targets.length === 1
     if (draft) {
       tx.update(postTargets)
-        .set({ status: 'pending', remoteId: null, publishedAt: null, accountId: null })
+        .set({
+          status: 'pending',
+          remoteId: null,
+          remoteParts: null,
+          publishedAt: null,
+          accountId: null,
+        })
         .where(waitsOn(id, channelId))
         .run()
       tx.update(posts)
-        .set({ status: 'draft', scheduledAt: null, publishedAt: null, updatedAt: inst.now() })
+        .set({
+          status: 'draft',
+          scheduledAt: null,
+          publishedAt: null,
+          // A new post to the platform: the one it has is not looked for again.
+          createdAt: inst.now(),
+          updatedAt: inst.now(),
+        })
         .where(eq(posts.id, id))
         .run()
     } else tx.delete(postTargets).where(waitsOn(id, channelId)).run()

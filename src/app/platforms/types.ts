@@ -287,6 +287,8 @@ export type PublishPart = {
   noCard?: boolean
   /** Its text goes above its files. Only where the platform has `textAbove`. */
   textAbove?: boolean
+  /** Waits in the platform's app for the person to finish. Only where the platform has `finish`. */
+  finish?: boolean
   /** Its @everyone and @here notify people. Only where the platform has `ping`. */
   ping?: boolean
   /** The remote id of the post its first link leads to, when Wingpost sent that one. Only on the first part. */
@@ -785,6 +787,8 @@ export interface Platform {
   noCard?: boolean
   /** Puts the text below the files, or above them when the person wants that. */
   textAbove?: boolean
+  /** Takes a post the person finishes and posts in its app: `publish` then gives '' as the id. */
+  finish?: boolean
   /** @everyone and @here in a post can notify the people of a server. */
   ping?: boolean
 

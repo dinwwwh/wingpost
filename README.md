@@ -92,7 +92,7 @@ Or let a flow of your own in n8n, Zapier or Make post it: add a Webhook channel,
 
 Through Zernio, LinkedIn also has the inbox and all its numbers. Not possible there: polls and later reposts on Threads and LinkedIn, and deleting Instagram posts.
 
-TikTok, through Zernio, takes a video or up to 35 photos, whose first line is their title. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. It lets no app delete or change a post.
+TikTok, through Zernio, takes a video or up to 35 photos, whose first line is their title. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. To add a sound yourself, pick “Finish it in the TikTok app”: at its time the post waits in your TikTok inbox, and your phone tells you. It lets no app delete or change a post.
 
 Pinterest, through Zernio, takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
 

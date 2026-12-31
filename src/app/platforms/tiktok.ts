@@ -12,6 +12,7 @@ export const tiktok: Rules = {
   covers: true,
   ai: 'videos',
   paid: true,
+  finish: true,
   replyFrom: ['nobody'],
   media: {
     needed: true,

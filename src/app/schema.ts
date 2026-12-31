@@ -141,6 +141,8 @@ export const posts = sqliteTable(
     noCard: integer({ mode: 'boolean' }).notNull().default(false),
     /** Its text goes above its photos and videos, where the platform puts it below. */
     textAbove: integer({ mode: 'boolean' }).notNull().default(false),
+    /** It waits in the platform's app for the person to finish and post it, where that is possible (TikTok). */
+    finish: integer({ mode: 'boolean' }).notNull().default(false),
     /** Its @everyone and @here notify people, where the platform has them (Discord). */
     ping: integer({ mode: 'boolean' }).notNull().default(false),
     /** The topic it is listed under, where the platform has them (Threads). */

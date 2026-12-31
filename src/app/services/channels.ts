@@ -527,6 +527,7 @@ const HAS = [
   'silent',
   'noCard',
   'textAbove',
+  'finish',
   'ping',
   'people',
   'profile',

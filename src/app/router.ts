@@ -115,7 +115,12 @@ const appRouter = {
       undated: postList.undated(inst),
       publishingSoon: postList.publishingSoon(inst),
       /** Posts that are due where only the person can post them. */
-      waiting: waiting(inst).map((w) => ({ ...w, text: snip(orFile(inst, w.id, w.text)) })),
+      waiting: waiting(inst).map(({ id, channelId, text, name }) => ({
+        id,
+        channelId,
+        text: snip(orFile(inst, id, text)),
+        name,
+      })),
       unread: unreadCount(inst),
       // For Full sessions, who can fix it: backups set up and the last try failed, with when the
       // last good one was (null if none yet).

@@ -65,6 +65,8 @@ export type Options = {
   /** Its links show no preview. */
   noCard: boolean
   textAbove: boolean
+  /** It waits in the TikTok app for the person to post it. */
+  finish: boolean
   /** @everyone and @here notify people, on Discord. */
   ping: boolean
   topic: string | null
@@ -194,6 +196,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   silent: !!o.silent,
   noCard: !!o.noCard,
   textAbove: !!o.textAbove,
+  finish: !!o.finish,
   ping: !!o.ping,
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
   background: o.background ?? null,

@@ -83,6 +83,7 @@ import watchTime from './drizzle/0079_watch_time.sql' with { type: 'text' }
 import board from './drizzle/0080_board.sql' with { type: 'text' }
 import button from './drizzle/0081_button.sql' with { type: 'text' }
 import event from './drizzle/0082_event.sql' with { type: 'text' }
+import finish from './drizzle/0083_finish.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -168,4 +169,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0080_board', up: board },
   { id: 'app:0081_button', up: button },
   { id: 'app:0082_event', up: event },
+  { id: 'app:0083_finish', up: finish },
 ]

@@ -40,12 +40,16 @@ export function onceOut(
       runAt: shift(out, 10 * MINUTE),
       dedupeKey: `stays:${to.postId}:${to.channelId}`,
     })
-  if (p.lateLink)
-    inst.jobs.enqueue('post.link', to, {
-      runAt: shift(out, 5 * MINUTE),
-      dedupeKey: `link:${to.postId}:${to.channelId}`,
-    })
+  if (p.lateLink) linkLater(inst, to, out)
 }
+
+/** Asks for the link of a post that the platform names only some minutes after `out`. */
+export const linkLater = (inst: Instance, to: ToRepost, out: Date) =>
+  inst.jobs.enqueue('post.link', to, {
+    runAt: shift(out, 5 * MINUTE),
+    dedupeKey: `link:${to.postId}:${to.channelId}`,
+    maxAttempts: 8,
+  })
 
 const at = ({ postId, channelId }: ToRepost) =>
   and(eq(postTargets.postId, postId), eq(postTargets.channelId, channelId))
@@ -79,15 +83,24 @@ async function tell(inst: Instance, to: ToRepost, title: string, why: string) {
 /** Asks for the id and link of a post that the platform had not named yet when it took it. */
 export async function askLink(inst: Instance, to: ToRepost, job: JobRow) {
   const r = channels.find(inst, to.channelId)
-  const was = find(inst, to)?.post_targets
-  if (!r?.enabled || !was?.remoteId || was.remoteUrl || channels.fromOther(inst, r, was)) return
+  const found = find(inst, to)
+  const was = found?.post_targets
+  const made = was?.remoteParts?.[0] ?? was?.remoteId
+  if (!r?.enabled || !made || was!.remoteUrl || channels.fromOther(inst, r, was!)) return
   const ctx = channels.ctxOf(inst, r)
-  const got = await platform(r.platform).lateLink!(ctx, was.remoteParts?.[0] ?? was.remoteId)
-  if (got && typeof got !== 'string')
-    inst.db.update(postTargets).set({ remoteId: got.id, remoteUrl: got.url }).where(at(to)).run()
+  const got = await platform(r.platform).lateLink!(ctx, made)
+  /** In the app, until the person posts it: that may take them a day. */
+  const waits = was!.remoteId === ''
+  if (got && typeof got !== 'string') {
+    const set = { remoteId: got.id, remoteUrl: got.url, ...(waits && { publishedAt: inst.now() }) }
+    // Not one the person took back meanwhile.
+    const same = and(at(to), eq(postTargets.remoteId, was!.remoteId!))
+    inst.db.update(postTargets).set(set).where(same).run()
+  }
   // One only its owner or friends see never gets a link.
-  else if (job.attempts < 5) throw new RetryLater('No link yet', job.attempts * 10 * MINUTE)
-  else if (got) await tell(inst, to, 'A post may not be out', got)
+  else if (job.attempts < (waits ? 14 : 5))
+    throw new RetryLater('No link yet', job.attempts * (waits ? 15 : 10) * MINUTE)
+  else if (got && !found!.posts.finish) await tell(inst, to, 'A post may not be out', got)
 }
 
 /** Looks whether the platform kept a post it took, and tells the person when it did not. */

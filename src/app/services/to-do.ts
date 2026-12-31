@@ -28,6 +28,10 @@ export function waiting(inst: Instance) {
       channelId: postTargets.channelId,
       text: sql<string>`coalesce(${postTargets.textOverride}, ${posts.text})`,
       name: channels.accountName,
+      /** It is in the platform's app already, to be finished there. */
+      inApp: sql<boolean>`coalesce(json_array_length(${postTargets.remoteParts}), 0) > 0`.mapWith(
+        Boolean,
+      ),
     })
     .from(postTargets)
     .innerJoin(posts, eq(posts.id, postTargets.postId))
