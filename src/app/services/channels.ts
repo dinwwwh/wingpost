@@ -222,7 +222,7 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
     if (was && was !== acc.id) {
       inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
       // The picture too: the new one may not download, and the old face must not stay.
-      for (const k of ['inbox:last', 'inbox:since', 'inbox:quiet', 'memo', 'picture'])
+      for (const k of ['inbox:last', 'inbox:since', 'inbox:quiet', 'memo', 'picture', 'held'])
         inst.settings.delete(`${k}:${id}`)
       inst.settings.set(`account:since:${id}`, +inst.now())
     }

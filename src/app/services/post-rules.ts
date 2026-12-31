@@ -185,7 +185,7 @@ export const saveInput = z.object({
     .transform((s) => s || null)
     .nullable()
     .optional(),
-  /** Reposted this many hours after it is out, on X, Threads, Bluesky and Mastodon. Null: not. Left out: as it was. */
+  /** Reposted this many hours after it is out, on X, Threads, LinkedIn, Bluesky and Mastodon. Null: not. Left out: as it was. */
   repost: z.literal(REPOSTS).nullable().optional(),
   /** Taken down and deleted this many hours after it is out. Null: it stays. Left out: as it was. */
   removeAfter: z.literal(REMOVES).nullable().optional(),

@@ -129,6 +129,11 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
           set(v)
           Object.assign(tg, v)
         }
+        // A repost that is a post of its own would stay, with nothing in it.
+        if (tg.repostId) {
+          await p.remove(ctx, { id: tg.repostId, i: 0, first: tg.repostId, at, alone: false })
+          set({ repostId: null })
+        }
         // Each part as it is taken down leaves the list, so a restart goes on from where it was.
         const ids = [...(tg.remoteParts ?? (tg.remoteId ? [tg.remoteId] : []))]
         const first = ids[0] ?? tg.remoteId ?? ''
@@ -154,6 +159,10 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
       if (tg.sending != null)
         return byHand(
           `${BRAND.name} cannot tell whether ${itemName(inst, post, tg, tg.sending)} is out. If you see it on ${p.name}, delete it there.`,
+        )
+      if (tg.repostId === '')
+        return byHand(
+          `${BRAND.name} cannot tell whether its repost is out. If you see it on ${p.name}, delete it there.`,
         )
       set({ takedown: 'done', error: replaced ? note : null })
     }),

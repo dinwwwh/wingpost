@@ -36,12 +36,15 @@ function due(inst: Instance, { postId, channelId }: ToRepost) {
   const r = channels.find(inst, channelId)
   // Deleted, its repost taken off, or the channel removed or moved to another account since.
   if (!found?.posts.repost || found.posts.status === 'deleting' || !r?.enabled) return
-  const { remoteId } = found.post_targets
+  const { remoteId, repostId } = found.post_targets
   if (!remoteId || channels.fromOther(inst, r, found.post_targets)) return
-  return { post: found.posts, remoteId, r, out: found.post_targets.publishedAt }
+  return { post: found.posts, remoteId, repostId, r, out: found.post_targets.publishedAt }
 }
 
-/** Reposts it. Asked twice (its answer was lost), it is still one repost: each platform sees to that. */
+/**
+ * Reposts it. Asked twice (its answer was lost), it is still one repost: most platforms see to
+ * that. Where it is a post of its own, it is asked for once.
+ */
 export async function repost(inst: Instance, to: ToRepost) {
   const d = due(inst, to)
   if (!d) return
@@ -53,11 +56,33 @@ export async function repost(inst: Instance, to: ToRepost) {
     return inst.audit.add(null, 'post.repost.late', why, to.postId)
   }
   const ctx = channels.ctxOf(inst, d.r)
+  const p = platform(d.r.platform)
+  const made = (repostId: string | null) =>
+    p.repostIsPost &&
+    inst.db
+      .update(postTargets)
+      .set({ repostId })
+      .where(and(eq(postTargets.postId, to.postId), eq(postTargets.channelId, to.channelId)))
+      .run()
+  if (d.repostId) return
+  const unsure = `${p.name} did not answer, so it may be reposted all the same. Look on ${p.name}.`
+  if (d.repostId === '') throw new PermanentError(unsure)
+  made('')
   try {
-    await platform(d.r.platform).repost!(ctx, d.remoteId)
+    const id = await p.repost!(ctx, d.remoteId, d.post.visibility)
+    if (p.repostIsPost) made(id as string)
   } catch (e) {
+    if (p.repostIsPost && !channels.answered(e)) {
+      said(e, ctx.log)
+      throw new PermanentError(unsure)
+    }
+    made(null)
     // Reposted on an earlier try or by hand, or deleted there: nothing left to do.
-    if (e instanceof ApiError && (e.status === 404 || /already/i.test(e.message))) return
+    if (
+      e instanceof ApiError &&
+      (e.status === 404 || (!p.repostIsPost && /already/i.test(e.message)))
+    )
+      return
     const msg = said(e, ctx.log)
     if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
     if (!isRetryable(e)) throw new PermanentError(msg)

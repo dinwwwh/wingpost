@@ -824,7 +824,12 @@ export interface Platform {
   /** Hides someone's comment on your post from other people, or shows it again (`on` false). */
   hide?(ctx: PlatformCtx, m: { id: string; ref: string }, on: boolean): Promise<unknown>
   /** Reposts a post of the account's own, so more of its followers see it. */
-  repost?(ctx: PlatformCtx, id: string): Promise<unknown>
+  repost?(ctx: PlatformCtx, id: string, to?: Visibility | null): Promise<unknown>
+  /**
+   * A repost there is a post of its own, whose id `repost` answers with: asked twice it is out
+   * twice, and it stays when the post is deleted.
+   */
+  repostIsPost?: true
   /** Who a reply must name to reach them (Mastodon: @name@server; Instagram: who replied under someone else's comment); `withMention` adds it. */
   replyMention?(replyRef: string): string | undefined
   /** A content warning a reply carries over (Mastodon); it counts against the limit too. */
