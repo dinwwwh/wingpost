@@ -99,12 +99,17 @@ test('the links page shows your links, and your Instagram posts with where each 
   await guest.goto(`${s.base}links`)
   await see(guest.getByRole('heading', { level: 1 }), 'Rye & Co')
   await see(guest.locator('header'), 'Bread from <Hanoi>')
-  const leads = () =>
-    guest.locator('a').evaluateAll((all) => all.map((a) => a.getAttribute('href')))
+  // Each goes by Wingpost, which counts it, to where it leads.
+  const goes = async (href: string, headers = {}) =>
+    fetch(href, { redirect: 'manual', headers: { 'user-agent': 'Googlebot/2.1', ...headers } })
+  const leads = async () => {
+    const all = await guest.locator('a').evaluateAll((x) => x.map((a) => (a as any).href as string))
+    return Promise.all(all.map(async (href) => (await goes(href)).headers.get('location')))
+  }
   expect(await leads()).toEqual([
     'https://rye.example/shop?a=1&b=2',
     'https://rye.example/class',
-    'https://rolls.example',
+    'https://rolls.example/',
     'https://rye.example/loaf',
     'https://rye.example/buns',
   ])
@@ -134,19 +139,19 @@ test('the links page shows your links, and your Instagram posts with where each 
   await guest.reload()
   expect((await leads()).slice(1, 3)).toEqual([
     'https://rye.example/class?utm_source=link_in_bio&utm_medium=social',
-    'https://rolls.example',
+    'https://rolls.example/',
   ])
   await c.ok('settings.saveGeneral', { sites: '' })
 
   // A post that is out can get its link later, or another one.
   await page.goto(`${s.base}?post=${plain}`)
   await page.getByRole('button', { name: 'Put it on your links page' }).click()
-  await page.getByLabel('Link on your links page').fill('https://rye.example/plain')
+  await page.getByLabel('Link on your links page').fill('https://rye.example/bánh-mì')
   await page.getByLabel('Link on your links page').press('Enter')
   await see(page.getByRole('button', { name: 'Change where it leads to' }))
   await until(async () => {
     await guest.reload()
-    return (await leads()).includes('https://rye.example/plain')
+    return (await leads()).includes(new URL('https://rye.example/bánh-mì').href)
   })
 
   // One without words is called by where it leads, never by the name of its file.
@@ -155,6 +160,36 @@ test('the links page shows your links, and your Instagram posts with where each 
   await guest.reload()
   await see(guest.getByRole('link', { name: 'silent.example' }))
   expect(await guest.content()).not.toContain('for Ana')
+
+  // Analytics says what people pressed: not what a search engine or the owner opened.
+  const pressed = async () => (await c.ok('analytics.report', { days: 7 })).linksPage
+  const before = await pressed()
+  expect(before.opened).toBeGreaterThan(3)
+  expect(before).toMatchObject({ pressed: 0, top: [] })
+  const [shop, , post] = await guest
+    .locator('a')
+    .evaluateAll((x) => x.map((a) => (a as any).href as string))
+  const phone = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Instagram' }
+  for (const href of [shop, post, shop]) expect((await goes(href, phone)).status).toBe(302)
+  await goes(shop, { ...phone, 'sec-purpose': 'prefetch' })
+  await goes(shop, { ...phone, cookie: c.cookie })
+  await goes(`${s.base}links`, { ...phone, cookie: c.cookie })
+  expect(await pressed()).toEqual({
+    opened: before.opened,
+    pressed: 3,
+    top: [
+      { post: null, name: 'Shop', pressed: 2 },
+      { post: expect.any(String), name: 'IMG_2231 for Ana.png', pressed: 1 },
+    ],
+  })
+  // One no longer there leads back to the page.
+  expect((await goes(`${s.base}links/to/gone`)).headers.get('location')).toEndWith('/links')
+  await page.goto(`${s.base}analytics`)
+  const section = page.locator('.an-sec', { hasText: 'Your links page' })
+  await see(section, '3 links pressed')
+  await see(section.locator('li').first(), 'Shop')
+  await section.scrollIntoViewIfNeeded()
+  await shot(page, 'links-analytics')
 
   // An assistant can say it too.
   const { token } = await c.ok('tokens.create', { name: 'Bot', scope: 'write' })

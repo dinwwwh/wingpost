@@ -75,6 +75,44 @@ function Best({
   )
 }
 
+/** What people did on the page for the link in your bio. */
+function LinksPage({
+  it,
+}: {
+  it: NonNullable<Awaited<ReturnType<typeof api.analytics.report>>['linksPage']>
+}) {
+  const { compose } = useApp()
+  return (
+    <section className="an-sec">
+      <div className="an-h">
+        <h3>Your links page</h3>
+        <span className="muted small">
+          Opened {plural(it.opened, 'time')}, and {plural(it.pressed, 'link')} pressed. Your own
+          visits are not counted.
+        </span>
+      </div>
+      <ul className="kinds">
+        {it.top.map((x, i) => (
+          <li key={i}>
+            {x.post ? (
+              <button type="button" className="tpost-text" onClick={() => compose({ id: x.post! })}>
+                {x.name}
+              </button>
+            ) : (
+              <span>{x.name}</span>
+            )}
+            <span className="muted">{x.post ? 'Post' : 'Link'}</span>
+            <span className="share">
+              <span style={{ width: `${(x.pressed / it.top[0].pressed) * 100}%` }}></span>
+            </span>
+            <span>{fmtN(x.pressed)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 type Day = { date: string; impressions: number; engagements: number }
 /** Days added up by week, the last one ending today. The first takes the day left over. */
 function weeksOf(days: Day[]) {
@@ -698,6 +736,7 @@ export function Analytics({ link }: { link?: string }) {
             </div>
           </section>
         )}
+        {r.linksPage && <LinksPage it={r.linksPage} />}
       </React.Fragment>
       {canWrite &&
         !ch &&

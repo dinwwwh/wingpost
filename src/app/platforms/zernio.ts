@@ -554,15 +554,9 @@ function through(
   }
 
   const sounds = (ctx: PlatformCtx, path: string, query?: Record<string, string>) =>
-    call(
-      ctx,
-      'Zernio Instagram music',
-      'GET',
-      `/accounts/${tokenOf(ctx).accountId}/sounds${path}`,
-      {
-        query,
-      },
-    )
+    call(ctx, `Zernio ${name} music`, 'GET', `/accounts/${tokenOf(ctx).accountId}/sounds${path}`, {
+      query,
+    })
 
   /**
    * Changes with the account and with any part, file, alt text or option this network has: an
@@ -611,6 +605,18 @@ function through(
       ...(event ? [{ event }] : []),
     ]
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
+  }
+
+  /** A song for photos someone pays for, which TikTok gives none itself: the first in its charts. */
+  async function paidSong(ctx: PlatformCtx): Promise<string | undefined> {
+    try {
+      const [song] = (await sounds(ctx, '')).data
+      return song?.clip?.id ?? song?.id
+    } catch (e) {
+      // An account Zernio connected in the other way cannot pick one.
+      if (e instanceof ApiError && e.status === 400) return
+      throw e
+    }
   }
 
   /** The boards of a Pinterest account. */
@@ -755,6 +761,8 @@ function through(
     const shop = onGoogle && linkApart(text, button)
     // On TikTok photos have a title and a text; a video has one text.
     const slides = net === 'tiktok' && parts[0].media[0]?.kind !== 'video' && tiktokWords(text)
+    // TikTok refuses photos without a song. Other photos get theirs from it.
+    const song = slides && paid && !finish && (await paidSong(ctx))
     // Zernio does not say when a comment it sends itself fails, so what goes under the post (a
     // thread, the first comment) is sent once it is out. An old plan without the Inbox cannot:
     // there all of it goes along as one comment.
@@ -814,6 +822,7 @@ function through(
           ? { commercialContentType: 'brand_content' }
           : { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true })),
       ...(slides && slides.description && { description: slides.description }),
+      ...(song && { musicSoundInfo: { musicSoundId: song } }),
       ...(brands.length && { brandedContentSponsors: brands }),
       ...(sensitive && {
         sensitiveMedia: {
@@ -1202,12 +1211,15 @@ function through(
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       const { board } = parts[0]
       let lost = false
+      let song = false
       let post: ZPost | undefined = progress.done[0]
         ? await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${progress.done[0]}`)
         : await byKey(ctx, key)
       if (!post) {
         const body = await bodyOf(ctx, parts, key, progress.early)
-        lost = !!board && !body.platforms[0].platformOptions?.boardId
+        const options = body.platforms[0].platformOptions
+        lost = !!board && !options?.boardId
+        song = !!options?.musicSoundInfo
         progress.sending(0)
         post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', { key, body }).catch((e) =>
           waitADay(ctx, e),
@@ -1234,6 +1246,9 @@ function through(
         ...(left?.length ? [`Instagram did not invite ${left.join(', ')}.`] : []),
         ...(lost
           ? [`It went to the default board: the account has none named “${board}”. Move it there.`]
+          : []),
+        ...(song
+          ? ['TikTok takes no photos without a song, so one from its charts plays with these.']
           : []),
         ...(post.warnings ?? []).map((w) => `Zernio says: ${w.replace(/^platforms\[\S*:? */, '')}`),
       ]

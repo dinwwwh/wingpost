@@ -1342,6 +1342,7 @@ describe('backups', () => {
     const [bread, video] = [await out('Fresh bread', 'bluesky'), await out('A dance', byHand)]
     await c.ok('posts.posted', { id: video, channel: byHand })
     const draft = await save('For the client', 'bluesky', 'draft')
+    await c.ok('settings.saveLinks', { on: true, about: '', links: [] })
     const key = (await c.ok('posts.share', { id: draft.id, on: true })).link.split('/p/')[1]
     await s.stop()
     const file = join(tmp('wp-file'), 'b.tar')
@@ -1365,11 +1366,13 @@ describe('backups', () => {
           on: p.targets.map((t: any) => [t.parts, t.remoteUrl]),
         }))
       const before = await all()
+      await client(s.base).fetch('links', { headers: { 'user-agent': 'iPhone' } })
       await s.stop()
       expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
       s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
       c = client(s.base, { cookie: c.cookie })
       expect(await all()).toEqual(before)
+      expect((await c.ok('analytics.report', { days: 7 })).linksPage.opened).toBe(1)
       expect(before).toContainEqual(expect.objectContaining({ said: ['Lovely'] }))
       expect(before).toContainEqual(
         expect.objectContaining({ on: [[0, url]], leads: 'https://dance.example' }),

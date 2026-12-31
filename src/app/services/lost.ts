@@ -298,13 +298,17 @@ function postsSince(db: Instance['sqlite']) {
   db.run(`
     UPDATE posts
     SET text = o.text, thread = o.thread, no_thread = o.no_thread, first_comment = o.first_comment, repost = o.repost,
-      pin = o.pin, remove_after = o.remove_after, bio_link = o.bio_link,
+      pin = o.pin, remove_after = o.remove_after,
       updated_at = o.updated_at
     FROM old.posts AS o
     WHERE o.id = posts.id AND o.updated_at > posts.updated_at
       AND (o.status = 'published' OR o.id IN (
         SELECT post_id FROM old.post_targets
         WHERE remote_parts IS NOT NULL OR sending IS NOT NULL))`)
+  // Changed once it is out, that alone does not make it another post.
+  db.run(`
+    UPDATE posts SET bio_link = o.bio_link FROM old.posts AS o
+    WHERE o.id = posts.id AND o.status = 'published' AND o.updated_at >= posts.updated_at`)
   db.run(`
     UPDATE post_targets AS t
     SET text_override = o.text_override, as_sent = o.as_sent, sites = o.sites, people = o.people
@@ -355,6 +359,8 @@ function restSince(db: Instance['sqlite']) {
   db.run(`
     INSERT OR IGNORE INTO followers (${fans})
     SELECT ${fans} FROM old.followers WHERE channel_id IN (SELECT id FROM channels)`)
+  const visits = columnsOfBoth(db, 'link_visits', 'old')
+  db.run(`INSERT OR REPLACE INTO link_visits (${visits}) SELECT ${visits} FROM old.link_visits`)
   // One disconnected since comes back as the backup has it.
   const same = `old.channels AS was JOIN channels AS c
     ON c.id = was.id AND c.account_id = was.account_id AND c.app_id IS was.app_id

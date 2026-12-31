@@ -2709,7 +2709,11 @@ export function startUpstream() {
             data: state.zAccounts.filter((a) => q.get('platform')?.split(',').includes(a.platform)),
             pagination: { nextCursor: null, hasMore: false },
           })
-        if (/^\/accounts\/\w+\/sounds$/.test(z))
+        if (/^\/accounts\/\w+\/sounds$/.test(z)) {
+          const by = state.zAccounts.find((a) => a.id === z.split('/')[2])
+          // TikTok's charts: the part of a song to play has an id of its own.
+          if (by?.platform === 'tiktok')
+            return json({ data: [{ platform: 'tiktok', id: 'song1', clip: { id: 'clip1' } }] })
           return json({
             data: SONGS.map((x) => ({
               platform: 'instagram',
@@ -2719,6 +2723,7 @@ export function startUpstream() {
               durationInMs: x.duration_in_ms,
             })),
           })
+        }
         const able = z.match(/^\/accounts\/(\w+)\/capabilities$/)?.[1]
         if (able) {
           const a = state.zAccounts.find((x) => x.id === able)
