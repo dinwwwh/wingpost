@@ -298,7 +298,7 @@ function restorable(name: string): boolean {
  * Checks a backup tar before anything is touched: it must hold a sound Wingpost database that this
  * version can open. Returns the entries a restore puts back.
  */
-function checkBackup(dataDir: string, file: string, known: string[], name: string) {
+export function checkBackup(dataDir: string, file: string, known: string[], name: string) {
   const damaged = () =>
     new UserError(`${name} is not a ${BRAND.name} backup or is damaged. Nothing was changed.`)
   let entries
@@ -508,7 +508,7 @@ function keepAccess(db: Database, from: string | null, keep: string[] = []) {
   try {
     db.transaction(() => {
       if (!db.query("SELECT 1 FROM now.settings WHERE key = 'backupStorage'").get()) return
-      const keys = `'backupStorage', 'backupSchedule', 'backupStatus', 'backupsMade'`
+      const keys = `'backupStorage', 'backupSchedule', 'backupStatus', 'backupsMade', 'backupTried'`
       const names = `'${SECRET}', '${PASSWORD}', '${FILES_KEY}'`
       db.run('DELETE FROM main.stored_files')
       carry('stored_files')

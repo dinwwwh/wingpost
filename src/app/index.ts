@@ -1,6 +1,7 @@
 import * as backup from '../core/backup'
 import { errMsg } from '../core/errors'
 import type { AppModule } from '../core/instance'
+import { tryNewest } from '../core/tried'
 import { andList } from '../core/words'
 import { appMigrations } from './migrations'
 import { cut } from './platforms/count'
@@ -133,6 +134,21 @@ export const wingpostApp: AppModule = {
             .catch(() => {})
         throw e // so the server log has it
       }
+    })
+    inst.jobs.every('backup.try', HOUR, 15 * MINUTE, async () => {
+      const t = await tryNewest(inst)
+      if (!t?.error) return
+      // Storage that is away for a moment is not worth a word: told when it fails the day after too.
+      if (t.fails === 2)
+        await push
+          .notify(inst, {
+            title: 'Your newest backup failed its test',
+            body: cut(t.error, 160),
+            url: inst.url('settings/backup'),
+            tag: 'backup-failed',
+          })
+          .catch(() => {})
+      throw new Error(t.error)
     })
     inst.jobs.onStart = () => {
       putBackPublishing(inst)

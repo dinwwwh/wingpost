@@ -5,6 +5,7 @@
     "tests/inbox-and-analytics.test.ts": 159419,
     "tests/change-settings.test.ts": 159161,
     "tests/tag-a-company-on-linkedin.test.ts": 6000,
+    "tests/test-your-backups.test.ts": 12000,
     "tests/when-a-platform-refuses-a-post.test.ts": 143000,
     "tests/publish-a-post.test.ts": 140000,
     "tests/write-in-the-composer.test.ts": 122959,

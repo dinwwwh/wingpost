@@ -96,7 +96,12 @@ export function Backup() {
       <section className="card">
         <div className="card-h">
           <h3>Backups</h3>
-          <p>{lastText}</p>
+          <p>
+            {lastText}
+            {b.tried &&
+              !b.tried.error &&
+              ` Last tested ${whenInText(b.tried.at, tz)}: it can be restored.`}
+          </p>
         </div>
         <div className="card-b">
           {restoring && (
@@ -113,6 +118,15 @@ export function Backup() {
                 The last backup failed {ago(b.error.at).toLowerCase()}:{' '}
                 {b.error.message.replace(/[^.!?]$/, '$&.')} Check the storage above, then back up
                 now.
+              </span>
+            </div>
+          )}
+          {b.tried?.error && (
+            <div className="fail-bar bk-failbar" role="status">
+              <Icon n="warn" />
+              <span>
+                The newest backup failed its test {ago(b.tried.at).toLowerCase()}: {b.tried.error}{' '}
+                Back up now: it is tested again within a day.
               </span>
             </div>
           )}
