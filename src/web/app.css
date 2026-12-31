@@ -822,6 +822,9 @@ select.input:disabled {
 .t-wordpress {
   --c: #21759b;
 }
+.t-ghost {
+  --c: #15171a;
+}
 .t-peertube {
   --c: #b8520a;
 }
@@ -4200,6 +4203,7 @@ input[type='search'],
   }
   .t-x,
   .t-threads,
+  .t-ghost,
   .t-zernio-tiktok {
     --c: #8a8174;
   }

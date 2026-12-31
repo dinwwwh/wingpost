@@ -108,8 +108,8 @@ export async function followPublic(
   for (let hop = 0; ; hop++) {
     const res = await fetchPublicOnce(inst, u, { ...init, headers }, home)
     const to = res.headers.get('location')
-    if (res.status < 300 || res.status >= 400 || !to || (init.method ?? 'GET') !== 'GET')
-      return { res, u }
+    const follow = (init.method ?? 'GET') === 'GET' && init.redirect !== 'manual'
+    if (res.status < 300 || res.status >= 400 || !to || !follow) return { res, u }
     if (hop >= 4) throw new Error('Too many redirects.')
     const next = new URL(headerText(to), u)
     if (next.origin !== u.origin) headers.delete('authorization')

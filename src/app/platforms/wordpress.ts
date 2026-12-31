@@ -1,7 +1,7 @@
 import { decodeHTML } from 'entities/decode'
 
-import { styled } from '../markdown'
-import { articleWords, LINK_RE, siteOf } from './count'
+import { escape, html, type Piece, pieces } from './article'
+import { articleWords, siteOf } from './count'
 import { plain } from './mastodon'
 import {
   among,
@@ -93,37 +93,6 @@ const gone = (e: unknown) => {
   if (!(e instanceof ApiError) || ![404, 410].includes(e.status)) throw e
 }
 
-/** As text in HTML. A [ would start a shortcode, such as [gallery]. */
-const escape = (text: string) => Bun.escapeHTML(text).replaceAll('[', '&#91;')
-
-/** The words of one paragraph as HTML, their lines and marks kept. */
-function html(typed: string) {
-  const { text, styles } = styled(typed)
-  const links = text.matchAll(LINK_RE).map((m) => ({
-    is: 'link' as const,
-    at: m.index,
-    length: m[0].length,
-    to: m[0],
-  }))
-  const inside = (at: number) =>
-    styles.some((s) => /link|code/.test(s.is) && s.at <= at && at < s.at + s.length)
-  const all = [...styles, ...links.filter((l) => !inside(l.at))]
-  const cuts = [0, text.length, ...all.flatMap((s) => [s.at, s.at + s.length])]
-  const ends = [...new Set(cuts)].toSorted((a, b) => a - b)
-  let out = ''
-  for (const [i, from] of ends.slice(0, -1).entries()) {
-    const on = all.filter((s) => s.at <= from && from < s.at + s.length)
-    const is = (x: string) => on.some((s) => s.is === x)
-    let words = escape(text.slice(from, ends[i + 1])).replace(/\n/g, '<br>')
-    if (is('code')) words = `<code>${words}</code>`
-    if (is('italic')) words = `<em>${words}</em>`
-    if (is('bold')) words = `<strong>${words}</strong>`
-    const to = on.find((s) => s.is === 'link')?.to
-    out += to ? `<a href="${escape(to)}">${words}</a>` : words
-  }
-  return out
-}
-
 /** A block as WordPress's editor writes it, so that it can be changed there like any other. */
 function block(name: string, inner: string, is?: object) {
   // It stands in a comment, which "--" could end.
@@ -132,81 +101,34 @@ function block(name: string, inner: string, is?: object) {
 }
 const paragraph = (text: string) => block('paragraph', `<p>${html(text)}</p>`)
 
-/** The parts of a text that are more than a paragraph: how each starts, and what it is there. */
-const KINDS: [RegExp, (lines: string, m: RegExpExecArray) => string][] = [
-  [
-    /^```(?:[\w+-]*\n)?((?:(?!```)[^])+?)\n?```$/m,
-    (_, [, code]) => block('code', `<pre class="wp-block-code"><code>${escape(code)}</code></pre>`),
-  ],
-  [
-    /^(#{1,6}) +(\S.*)$/m,
-    (_, [, marks, words]) => {
-      // The title of the page is the only one of the first level.
-      const level = Math.max(marks.length, 2)
-      const tag = `<h${level} class="wp-block-heading">${html(words)}</h${level}>`
-      return block('heading', tag, level > 2 ? { level } : undefined)
-    },
-  ],
-  [
-    /^> .*(?:\n>(?: .*)?)*$/m,
-    (lines) =>
-      block(
-        'quote',
-        `<blockquote class="wp-block-quote">${paragraph(lines.replace(/^> ?/gm, ''))}</blockquote>`,
-      ),
-  ],
-  [/^[-*•] +\S.*(?:\n[-*•] +\S.*)+$/m, (lines) => list(lines, 'ul')],
-  [/^1[.)] +\S.*(?:\n\d+[.)] +\S.*)+$/m, (lines) => list(lines, 'ol')],
-  [
-    /^\[\[([^[\]\n]+)\]\]\((https?:\/\/[^\s()]+)\)$/m,
-    (_, [, words, to]) => {
-      const link = `<a class="wp-block-button__link wp-element-button" href="${escape(to)}">${html(words)}</a>`
-      const button = block('button', `<div class="wp-block-button">${link}</div>`)
-      return block('buttons', `<div class="wp-block-buttons">${button}</div>`)
-    },
-  ],
-  // By its link alone, WordPress shows a video, song or post of these places.
-  [
-    /^https:\/\/(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch|shorts|live|playlist)|youtu\.be\/|vimeo\.com\/|soundcloud\.com\/|tiktok\.com\/@|bsky\.app\/profile\/\S+\/post\/|open\.spotify\.com\/)\S+$/m,
-    (url) =>
-      block(
-        'embed',
-        `<figure class="wp-block-embed"><div class="wp-block-embed__wrapper">\n${escape(url)}\n</div></figure>`,
-        { url },
-      ),
-  ],
-]
-const list = (lines: string, tag: 'ul' | 'ol') =>
-  block(
-    'list',
-    `<${tag} class="wp-block-list">${lines
-      .split('\n')
-      .map((x) => block('list-item', `<li>${html(x.replace(/^(?:[-*•]|\d+[.)]) +/, ''))}</li>`))
-      .join('\n')}</${tag}>`,
-    tag === 'ol' ? { ordered: true } : undefined,
-  )
-
-/** The words of a post as blocks. */
-export function blocks(text: string): string[] {
-  const out: string[] = []
-  const words = (part: string) =>
-    out.push(...part.split(/\n\s*\n/).flatMap((p) => (p.trim() ? paragraph(p.trim()) : [])))
-  const all = KINDS.flatMap(([re, make]) =>
-    text
-      .matchAll(new RegExp(re, 'gm'))
-      .map((m) => ({ m, make }))
-      .toArray(),
-  )
-  let end = 0
-  for (const { m, make } of all.toSorted((a, b) => a.m.index - b.m.index)) {
-    if (m.index < end) continue // in the one before, such as a list in code
-    words(text.slice(end, m.index))
-    out.push(make(m[0], m))
-    end = m.index + m[0].length
+function blockOf(p: Piece): string {
+  if (p.is === 'paragraph') return paragraph(p.text)
+  if (p.is === 'code')
+    return block('code', `<pre class="wp-block-code"><code>${escape(p.code)}</code></pre>`)
+  if (p.is === 'quote')
+    return block('quote', `<blockquote class="wp-block-quote">${paragraph(p.text)}</blockquote>`)
+  if (p.is === 'heading') {
+    const tag = `<h${p.level} class="wp-block-heading">${html(p.text)}</h${p.level}>`
+    return block('heading', tag, p.level > 2 ? { level: p.level } : undefined)
   }
-  words(text.slice(end))
-  return out
+  if (p.is === 'list') {
+    const tag = p.ordered ? 'ol' : 'ul'
+    const items = p.items.map((x) => block('list-item', `<li>${html(x)}</li>`)).join('\n')
+    const about = p.ordered ? { ordered: true } : undefined
+    return block('list', `<${tag} class="wp-block-list">${items}</${tag}>`, about)
+  }
+  if (p.is === 'button') {
+    const link = `<a class="wp-block-button__link wp-element-button" href="${escape(p.to)}">${html(p.text)}</a>`
+    const button = block('button', `<div class="wp-block-button">${link}</div>`)
+    return block('buttons', `<div class="wp-block-buttons">${button}</div>`)
+  }
+  return block(
+    'embed',
+    `<figure class="wp-block-embed"><div class="wp-block-embed__wrapper">\n${escape(p.url)}\n</div></figure>`,
+    { url: p.url },
+  )
 }
+const blocks = (text: string) => pieces(text).map(blockOf)
 
 /** Where the files of a post begin, after its words. */
 const FILES = /<!-- wp:(?:image|gallery|video)\b/

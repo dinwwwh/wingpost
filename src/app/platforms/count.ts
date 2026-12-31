@@ -355,6 +355,7 @@ const COUNT: Record<string, (text: string) => number> = {
   telegram: (text) => styled(text).text.length,
   slack: (text) => styled(text).text.length,
   wordpress: (text) => styled(text).text.length,
+  ghost: (text) => styled(text).text.length,
   youtube: codeUnits,
   peertube: codeUnits,
   tiktok: codeUnits,
@@ -502,5 +503,5 @@ export function longWords(text: string) {
 export function siteOf(typed: string): URL | null {
   const u = URL.parse(`https://${typed.trim().replace(/^https?:\/\//i, '')}`)
   if (!u?.hostname.includes('.')) return null
-  return new URL(`${u.pathname.replace(/\/+(wp-(admin|login)\b.*)?$/, '')}/`, u)
+  return new URL(`${u.pathname.replace(/\/+(wp-(admin|login)\b.*|ghost(\/.*)?)?$/, '')}/`, u)
 }

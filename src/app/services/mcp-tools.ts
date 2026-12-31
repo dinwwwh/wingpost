@@ -73,7 +73,7 @@ const postInput = z.strictObject({
       'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
-    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram, Discord, Slack and WordPress; every other channel gets the words without the marks, and the link after them. Lines that start with "> " are a quote on those four and `words` are code; elsewhere they go out as typed. A last line [[words]](link) is a button on Telegram, Discord and WordPress. On YouTube and PeerTube its first line is the title, and the rest the description. WordPress makes an article of it: the first line is the title, "## words" a heading, lines that start with "- " or "1. " a list, and hashtags alone on the last line its tags. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its article on WordPress, or its video on YouTube or PeerTube); it may still be scheduled, for before this one',
+    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram, Discord, Slack, WordPress and Ghost; every other channel gets the words without the marks, and the link after them. Lines that start with "> " are a quote on those five and `words` are code; elsewhere they go out as typed. A last line [[words]](link) is a button on Telegram, Discord, WordPress and Ghost. On YouTube and PeerTube its first line is the title, and the rest the description. WordPress and Ghost make an article of it: the first line is the title, "## words" a heading, lines that start with "- " or "1. " a list, and hashtags alone on the last line its tags. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its article on WordPress or Ghost, or its video on YouTube or PeerTube); it may still be scheduled, for before this one',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())
@@ -122,7 +122,7 @@ const postInput = z.strictObject({
     'True: its one video is only under Reels on Instagram, not on the grid of the profile (not with a trial reel)',
   ),
   visibility: f.visibility.describe(
-    'Who can see it. "unlisted": on YouTube and PeerTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube (no first comment there) and PeerTube only the person, on Mastodon and Pixelfed followers, on LinkedIn connections. null: everyone',
+    'Who can see it. "unlisted": on YouTube and PeerTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube (no first comment there) and PeerTube only the person, on Mastodon and Pixelfed followers, on LinkedIn connections, on Ghost members of the website. null: everyone',
   ),
   playlist: f.playlist.describe(
     'The name of a playlist the channel has on YouTube or PeerTube, for the video to go on. A wrong name is answered with those there are. null: none',

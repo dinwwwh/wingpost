@@ -100,6 +100,8 @@ async function onlyAsked(req: Request, res: Response) {
 /** A time as Meta writes it: whole seconds. */
 const metaTime = (at = 0) => new Date(at).toISOString().replace(/\.\d+Z$/, '+0000')
 
+/** Ghost's Admin API key at ghost.example. */
+export const GHOST_KEY = `${'5a'.repeat(12)}:${'c3'.repeat(32)}`
 const SONGS = [
   {
     audio_id: '1700001',
@@ -378,6 +380,22 @@ export function startUpstream() {
           link: `https://blog.example/?p=${post}#comment`,
           content: { rendered: `<p>${text}</p>\n` },
         }
+        this.comments.unshift(one)
+        return one
+      },
+    },
+    /** Ghost at ghost.example, as Ghost 6.85 answers. */
+    gh: {
+      posts: [] as any[], // newest first
+      comments: [] as any[], // newest first
+      members: [] as any[],
+      files: [] as { to: string; file: string }[],
+      /** An older one: integrations cannot read comments. */
+      old: false,
+      say(post: any, member: any, html: string, parent_id: string | null = null) {
+        const id = `c${this.comments.length + 1}`
+        const created_at = new Date(Date.now() + this.comments.length * 1000).toISOString()
+        const one = { id, post, member, html, parent_id, created_at, status: 'published' }
         this.comments.unshift(one)
         return one
       },
@@ -2355,6 +2373,91 @@ export function startUpstream() {
           one.status = 'trash'
         } else if (req.method === 'POST') Object.assign(one, raw(body))
         return json(one)
+      }
+      if (host === 'www.ghost.example')
+        return Response.redirect(`https://ghost.example${p}${u.search}`, 301)
+      if (host === 'ghost.example') {
+        const { gh } = state
+        const q = u.searchParams
+        const [, , , , what, id] = p.split('/')
+        if (!p.startsWith('/ghost/api/admin/')) return new Response('<h1>Ana bakes</h1>')
+        const no = (status: number, message: string) => json({ errors: [{ message }] }, status)
+        if (what === 'site') return json({ site: { title: 'Ana bakes', icon: null, logo: null } })
+        const [head, said, by] = (req.headers.get('authorization') ?? '').slice(6).split('.')
+        const right = new Bun.CryptoHasher('sha256', Buffer.from(GHOST_KEY.split(':')[1], 'hex'))
+          .update(`${head}.${said}`)
+          .digest('base64url')
+        const about = JSON.parse(Buffer.from(said ?? '', 'base64url').toString() || '{}')
+        if (by !== right || about.aud !== '/admin/' || about.exp * 1000 < Date.now())
+          return no(401, 'Invalid token: invalid signature')
+        if (what === 'users')
+          return json({
+            users: [
+              { name: 'Bo', email: 'bo@ghost.example', roles: [{ name: 'Editor' }] },
+              { name: 'Ana', email: 'ana@ghost.example', roles: [{ name: 'Owner' }] },
+            ],
+          })
+        if (what === 'images' || what === 'media') {
+          gh.files.push({ to: what, file: body.file })
+          return json({ [what]: [{ url: `https://${host}/content/${gh.files.length}` }] }, 201)
+        }
+        if (what === 'oembed')
+          return /youtube/.test(q.get('url')!)
+            ? json({ html: '<iframe src="https://www.youtube.com/embed/loaf"></iframe>' })
+            : no(422, 'Validation error, cannot read oembed.')
+        if (what === 'members') {
+          if (req.method === 'POST')
+            gh.members.push({ ...body.members[0], id: `m${gh.members.length + 1}` })
+          const all = gh.members.filter(
+            (x) => req.method === 'POST' || q.get('filter') === `email:'${x.email}'`,
+          )
+          return json({ members: all.slice(-1) }, req.method === 'POST' ? 201 : 200)
+        }
+        if (what === 'comments') {
+          if (gh.old) return no(403, 'API tokens do not have permission to access this endpoint')
+          if (req.method === 'POST') {
+            const { post_id, member_id, html, parent_id } = body.comments[0]
+            const member = gh.members.find((x) => x.id === member_id)
+            const post = gh.posts.find((x) => x.id === post_id)
+            return json({ comments: [gh.say(post, member, html, parent_id)] }, 201)
+          }
+          if (id) {
+            const one = gh.comments.find((x) => x.id === id)
+            Object.assign(one, body.comments[0])
+            return json({ comments: [one] })
+          }
+          const of = /post_id:'(.+)'/.exec(q.get('filter') ?? '')?.[1]
+          const all = gh.comments.filter((x) => x.status !== 'deleted' && (!of || x.post.id === of))
+          const end = Number(q.get('page') ?? 1) * Number(q.get('limit'))
+          return json({
+            comments: all.slice(end - Number(q.get('limit')), end),
+            meta: { pagination: { total: all.length, next: end < all.length ? 2 : null } },
+          })
+        }
+        if (what !== 'posts') return no(404, 'Resource not found')
+        const one = gh.posts.find((x) => x.id === id)
+        if (id && !one) return no(404, 'Resource not found error, cannot read post.')
+        if (req.method === 'DELETE') {
+          gh.posts.splice(gh.posts.indexOf(one), 1)
+          return new Response(null, { status: 204 })
+        }
+        if (req.method === 'GET') return json({ posts: one ? [one] : gh.posts })
+        const { tags, updated_at, ...x } = body.posts[0]
+        if (one && updated_at !== one.updated_at)
+          return no(409, 'Saving failed! Someone else is editing this post.')
+        const now = new Date(Date.now() + gh.posts.length).toISOString()
+        const kept = { ...x, ...(tags && { tags: tags.map((name: string) => ({ name })) }) }
+        kept.excerpt = x.html.replace(/<[^>]+>/g, '')
+        if (one) return json({ posts: [Object.assign(one, kept, { updated_at: now })] })
+        const n = `p${gh.posts.length + 1}`
+        gh.posts.unshift({
+          id: n,
+          url: `https://${host}/${n}/`,
+          published_at: now,
+          updated_at: now,
+          ...kept,
+        })
+        return json({ posts: [gh.posts[0]] }, 201)
       }
       if (host === 'tube.example') {
         const no = (status: number, detail: string, code?: string) =>

@@ -3,7 +3,7 @@
 // are a quote there and `words` are code; both stay as typed everywhere else.
 
 /** Where words can be bold, italic or a link. */
-export const FORMATS = ['telegram', 'discord', 'slack', 'wordpress']
+export const FORMATS = ['telegram', 'discord', 'slack', 'wordpress', 'ghost']
 
 export type Style = {
   is: 'bold' | 'italic' | 'link' | 'quote' | 'code' | 'pre'

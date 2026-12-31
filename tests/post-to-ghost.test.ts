@@ -1,0 +1,270 @@
+// Ghost: posts also go on the person's own website, and its comments come to the Inbox.
+import { beforeAll, describe, expect, test } from 'bun:test'
+
+import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  photo,
+  sendStill,
+  serverDb,
+  signIn,
+  until,
+  upload,
+  uploadMp4,
+  uploadPng,
+  waitForPost,
+} from './harness'
+import { GHOST_KEY } from './upstream'
+
+openBrowser()
+
+const gh = () => up.state.gh
+let c: Client
+beforeAll(async () => {
+  c = await signIn(s, 'full', 'Laptop')
+  await c.ok('settings.finishSetup')
+})
+const publish = async (text: string, more: object = {}, status = 'published') => {
+  const { id } = await c.ok('posts.save', { channels: ['ghost'], text, action: 'now', ...more })
+  return waitForPost(c, id, status)
+}
+
+describe('your own Ghost website', () => {
+  test('connects with an Admin API key, and says what is wrong until it does', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}settings/channels`)
+    await page.getByRole('button', { name: 'Ghost', exact: true }).click()
+    const about = page.locator('.chan-detail')
+    const test = page.getByRole('button', { name: /^(Save and test|Test connection)$/ })
+    await page.getByLabel('Website').fill('shop.example')
+    await page.getByLabel('Admin API key').fill('346e8135e0747b4c25a1da573d')
+    await test.click()
+    await see(about, 'This is not an Admin API key')
+    await page.getByLabel('Admin API key').fill(GHOST_KEY.replace('c3', 'c4'))
+    await test.click()
+    await see(about, 'shop.example is not a Ghost website.')
+    // As copied from the browser's address bar.
+    await page.getByLabel('Website').fill('https://www.ghost.example/ghost/#/dashboard')
+    const add = page.getByRole('link', { name: 'Add a custom integration on www.ghost.example' })
+    expect(await add.getAttribute('href')).toBe(
+      'https://www.ghost.example/ghost/#/settings/integrations/new',
+    )
+    await page.getByLabel('Admin API key').fill(GHOST_KEY.replace('c3', 'c4'))
+    await test.click()
+    await see(about, 'www.ghost.example does not take this Admin API key.')
+    await page.getByLabel('Admin API key').fill(GHOST_KEY)
+    await test.click()
+    await see(about, 'Connected as Ana bakes')
+    await shot(page, 'ghost-setup')
+    expect(JSON.stringify(await c.ok('channels.list'))).not.toContain('c3c3c3')
+    // It is signed with, never sent.
+    expect(JSON.stringify(up.find((x) => x.host === 'ghost.example'))).not.toContain('c3c3c3')
+    await page.close()
+  })
+
+  test('a post becomes an article: title, headings, lists, links, tags and photos', async () => {
+    const files = [
+      await uploadPng(c, 'bánh mì.png', 'A "crusty" loaf'),
+      await uploadPng(c, 'oven.png', 'The oven'),
+    ]
+    const post = await publish(
+      [
+        '# Rye & <wheat>',
+        'It is **slow**, see [our menu](https://a.example/?a=1&b=2)\nBye <b>',
+        '## You need',
+        '- flour\n- _cold_ water',
+        '1. Mix\n2. Bake',
+        '> Good bread\n>\n> is slow',
+        'https://www.youtube.com/watch?v=abc',
+        'https://vimeo.com/123',
+        '[[Order now]](https://a.example/order)',
+        '```\nif (a < b)\n```',
+        '#bread #sourdough',
+      ].join('\n\n'),
+      { media: files.map(({ id }) => ({ id })) },
+    )
+    const [there] = gh().posts
+    expect(post.targets[0]).toMatchObject({ error: null, remoteUrl: there.url })
+    expect(there).toMatchObject({
+      title: 'Rye & <wheat>',
+      status: 'published',
+      feature_image: 'https://ghost.example/content/1',
+      feature_image_alt: 'A "crusty" loaf',
+      tags: [{ name: 'bread' }, { name: 'sourdough' }],
+    })
+    expect(gh().files).toMatchObject([
+      { to: 'images', file: expect.stringContaining('bánh mì.png') },
+      { to: 'images', file: expect.stringContaining('oven.png') },
+    ])
+    expect(there.html.split('\n')).toEqual([
+      '<p>It is <strong>slow</strong>, see <a href="https://a.example/?a=1&amp;b=2">our menu</a><br>Bye &lt;b&gt;</p>',
+      '<h2>You need</h2>',
+      '<ul><li>flour</li><li><em>cold</em> water</li></ul>',
+      '<ol><li>Mix</li><li>Bake</li></ol>',
+      '<blockquote><p>Good bread</p><p>is slow</p></blockquote>',
+      '<figure class="kg-card kg-embed-card"><iframe src="https://www.youtube.com/embed/loaf"></iframe></figure>',
+      // Ghost has no player for it.
+      '<p><a href="https://vimeo.com/123">https://vimeo.com/123</a></p>',
+      '<div class="kg-card kg-button-card kg-align-left"><a href="https://a.example/order" class="kg-btn kg-btn-accent">Order now</a></div>',
+      '<pre><code>if (a &lt; b)</code></pre>',
+      '<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/2" alt="The oven"></figure>',
+    ])
+  })
+
+  test('changing the text of an article keeps its photos, and deleting the post takes it down', async () => {
+    const files = [await uploadPng(c, 'a.png', 'One'), await uploadPng(c, 'b.png', 'Two')]
+    const { id } = await publish('Oat bread\n\nWith oats.\n\n#oats', { media: files })
+    const [there] = gh().posts
+    await c.ok('posts.reword', { id, channels: ['ghost'], text: 'Oat loaf\n\nWith more oats.' })
+    expect(there).toMatchObject({ title: 'Oat loaf', tags: [{ name: 'oats' }] })
+    expect(there.html).toBe(
+      `<p>With more oats.</p>\n<figure class="kg-card kg-image-card"><img src="https://ghost.example/content/${gh().files.length}" alt="Two"></figure>`,
+    )
+    await c.ok('posts.remove', { id })
+    await until(async () => !gh().posts.includes(there))
+  })
+
+  test('a video goes in the article with its cover', async () => {
+    const { id } = await uploadMp4(c)
+    await sendStill(c, id, photo(640, 360))
+    await publish('Our oven\n\nA film', { media: [{ id }] })
+    const [film, cover] = gh().files.slice(-2)
+    expect([film.to, cover.to]).toEqual(['media', 'images'])
+    const [there] = gh().posts
+    expect(there.feature_image).toBe(`https://ghost.example/content/${gh().files.length}`)
+    expect(there.html).toContain(`data-kg-thumbnail="${there.feature_image}"`)
+    expect(there.html).toMatch(/<video src="[^"]+" width="\d+" height="\d+"><\/video>/)
+  })
+
+  test('an article can be for members of the website only', async () => {
+    await publish('For members', { visibility: 'private' })
+    expect(gh().posts[0]).toMatchObject({ title: 'For members', visibility: 'members' })
+    await publish('For everyone')
+    expect(gh().posts[0].visibility).toBe('public')
+  })
+
+  test('a file larger than the website takes says so', async () => {
+    const page = '<html>413 Request Entity Too Large</html>'
+    up.fail['ghost.example/ghost/api/admin/images'] = { status: 413, body: page, times: 9 }
+    const { id } = await upload(c, photo(600, 400), 'big.png', '')
+    const post = await publish('Big', { media: [{ id }] }, 'failed')
+    delete up.fail['ghost.example/ghost/api/admin/images']
+    expect(post.failReason).toContain('www.ghost.example takes no file as large as big.png.')
+  })
+
+  test('an article whose answer was lost is found on the website, not sent twice', async () => {
+    up.fail['ghost.example/ghost/api/admin/posts'] = {
+      status: 504,
+      body: '<html>Gateway timeout</html>',
+      method: 'POST',
+      done: true,
+    }
+    const { id } = await c.ok('posts.save', {
+      channels: ['ghost'],
+      text: 'Lost & found\n\nWords',
+      action: 'now',
+    })
+    await until(async () => gh().posts.some((x) => x.title === 'Lost & found'))
+    await until(async () => {
+      const db = serverDb(s)
+      db.run("UPDATE jobs SET run_at = 0 WHERE status = 'pending' AND kind LIKE 'post%'")
+      db.close()
+      return (await c.ok('posts.get', { id })).status === 'published'
+    })
+    expect(gh().posts.filter((x) => x.title === 'Lost & found')).toHaveLength(1)
+  })
+
+  test('comments come to the Inbox, where you answer and hide them', async () => {
+    await publish('Seeded bread')
+    const [there] = gh().posts
+    const bob = { name: 'Bob', email: 'bob@mail.example' }
+    const first = gh().say(there, bob, '<p>Is it <b>vegan</b> &amp; fresh?</p><p>Bob</p>')
+    await c.ok('inbox.sync')
+    const [t] = (await c.ok('inbox.threads', {})).threads
+    expect(t).toMatchObject({ author: 'Bob', snippet: 'Is it vegan & fresh?\n\nBob' })
+    await c.ok('inbox.reply', { key: t.key, text: 'Yes <3\nToday' })
+    expect(gh().members).toMatchObject([
+      { name: 'Ana', email: 'ana@ghost.example', newsletters: [] },
+    ])
+    expect(gh().comments[0]).toMatchObject({
+      html: '<p>Yes &lt;3<br>Today</p>',
+      parent_id: first.id,
+    })
+    // Their next one and an answer written on the website join it. The owner is a member by now.
+    gh().say(there, bob, '<p>Thanks</p>', first.id)
+    gh().say(there, gh().members[0], '<p>Welcome</p>', first.id)
+    await c.ok('inbox.sync')
+    await c.ok('inbox.reply', { key: t.key, text: 'Bye' })
+    expect(gh().members).toHaveLength(1)
+    const { messages } = await c.ok('inbox.thread', { key: t.key })
+    expect(messages.map((m: any) => m.text).toSorted()).toEqual(
+      ['Is it vegan & fresh?\n\nBob', 'Yes <3\nToday', 'Thanks', 'Welcome', 'Bye'].toSorted(),
+    )
+    const theirs = messages.find((m: any) => m.text === 'Thanks')
+    const status = () => gh().comments.find((x) => x.html === '<p>Thanks</p>')!.status
+    await c.ok('inbox.hide', { id: theirs.id, on: true })
+    expect(status()).toBe('hidden')
+    await c.ok('inbox.hide', { id: theirs.id, on: false })
+    expect(status()).toBe('published')
+    await c.ok('inbox.removeReply', { id: messages.find((m: any) => m.text === 'Bye').id })
+    expect(gh().comments[0].status).toBe('deleted')
+  })
+
+  test('all of many comments come, and a website that fails to give them is named', async () => {
+    const zoe = { name: 'Zoe', email: 'zoe@mail.example' }
+    for (let i = 0; i < 101; i++) gh().say(gh().posts[0], zoe, `<p>Zoe ${i}</p>`)
+    up.fail['ghost.example/ghost/api/admin/comments'] = { status: 500, body: {}, times: 9 }
+    expect((await c.ok('inbox.sync')).failed).toHaveLength(1)
+    delete up.fail['ghost.example/ghost/api/admin/comments']
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 101, failed: [] })
+  })
+
+  test('an older Ghost that keeps its comments to itself still connects and publishes', async () => {
+    gh().old = true
+    expect(await c.ok('inbox.sync')).toMatchObject({ failed: [] })
+    await publish('Old oven')
+    gh().old = false
+  })
+
+  test('articles written in Ghost can be counted too', async () => {
+    gh().posts.unshift({
+      id: 'by-hand',
+      title: 'By hand',
+      excerpt: 'Made\n\n\nslow',
+      html: '<p>Made</p><p>slow</p>',
+      url: 'https://ghost.example/by-hand/',
+      feature_image: 'https://ghost.example/content/1',
+      published_at: new Date(Date.now() - 3600_000).toISOString(),
+    })
+    expect(await c.ok('posts.bringIn', { channel: 'ghost' })).toMatchObject({ added: 1 })
+    const all = await c.ok('posts.list', { status: ['published'] })
+    const brought = all.find((p: any) => p.text.startsWith('By hand'))
+    expect(brought.text).toBe('By hand\n\nMade\n\nslow')
+  })
+
+  test('the preview shows the article, and other channels get its link', async () => {
+    await connectAll(c)
+    const { id: article } = await publish('Corn bread\n\nWith corn.')
+    const { targets } = await c.ok('posts.get', { id: article })
+    const told = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: `New: ${s.base}?post=${article}`,
+      action: 'now',
+    })
+    const { overrides } = await waitForPost(c, told.id, 'published')
+    expect(overrides).toEqual({ bluesky: `New: ${targets[0].remoteUrl}` })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'write', 'Couch')
+    const { id } = await c.ok('posts.save', {
+      channels: ['ghost'],
+      text: 'Corn bread\n\nWith corn.',
+      action: 'draft',
+    })
+    await page.goto(`${s.base}?post=${id}`)
+    await see(page.locator('.pv-article-title'), 'Corn bread')
+    await shot(page, 'ghost-preview')
+    await page.close()
+  })
+})
