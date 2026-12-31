@@ -4,7 +4,7 @@ import { addDays, fromZoned, WEEKDAYS, zoned } from '../time'
 import { report } from './analytics'
 import { called } from './audit'
 import * as channels from './channels'
-import { get } from './post-list'
+import { get, list } from './post-list'
 import { heard, notify } from './push'
 import { general, tz } from './settings'
 
@@ -22,6 +22,17 @@ function nextEnd(inst: Instance): number {
     const at = fromZoned(addDays(today, i), '18:00', zone)
     if (at > now && zoned(at, zone).weekday === last) return +at
   }
+}
+
+/** What the days to come hold, and which of the channels that had posts this week get none yet. */
+function planned(inst: Instance, had: { id: string; name: string }[]) {
+  const now = +inst.now()
+  const soon = { from: new Date(now), to: new Date(now + 7 * DAY) }
+  const all = list(inst, { ...soon, status: ['scheduled'] })
+  if (!all.length) return 'Nothing is planned for the next 7 days yet.'
+  const without = had.filter((c) => !all.some((p) => p.channels.includes(c.id))).map((c) => c.name)
+  const none = without.length ? `, none on ${andList(without)} yet` : ''
+  return `Planned for the next 7 days: ${many(all.length, 'post')}${none}.`
 }
 
 /**
@@ -57,6 +68,10 @@ export async function tellWeek(inst: Instance) {
       ...(posts > 1 && top[0].engagements
         ? [`The best: ${called(inst, get(inst, top[0].postId))}.`]
         : []),
+      planned(
+        inst,
+        byChannel.filter((c) => c.posts),
+      ),
       ...(paid ? [`Open it for the newest numbers from ${paid.name}.`] : []),
     ].join(' '),
     url: inst.url('analytics?days=7'),

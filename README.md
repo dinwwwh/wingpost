@@ -80,25 +80,22 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 
 ¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes. ⁴ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste. None is reviewed. X charges for each post, and YouTube takes 100 videos a day, which you share with nobody. With a [Zernio](https://zernio.com) key, the first five need no app; it passes on what X charges. ⁵ Likes only.
 
-On YouTube the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted, or private until you finish it in YouTube Studio. It gets the category of your newest video.
+**TikTok, Pinterest and Google Business Profile** work through Zernio (more below).
 
-Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
-
-Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
-
-Anywhere else (or on TikTok, Pinterest and Google without Zernio), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself, now or tomorrow. Tell your AI assistant that you did, and it ticks the post off.
-
-Or let a flow of your own in n8n, Zapier or Make post it: add a Webhook channel, and at the time of a post your flow gets the text and links to the files.
+**Anywhere else** (or on these three without Zernio), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself, now or tomorrow. Tell your AI assistant that you did, and it ticks the post off. Or let a flow of your own in n8n, Zapier or Make post it: add a Webhook channel, and at the time of a post your flow gets the text and links to the files.
 
 A "link in bio" page comes with it, for Instagram and TikTok, where links in the text cannot be pressed: your links, and your posts there, each leading to its own. Turn it on in Settings › General. Analytics says how often it was opened, and which links people pressed.
 
-Through Zernio, LinkedIn also has the inbox and all its numbers. Not possible there: polls and later reposts on Threads and LinkedIn, and deleting Instagram posts.
+<details>
+<summary><b>Good to know</b>: YouTube, TikTok, Pinterest, Google, LinkedIn through Zernio</summary>
 
-TikTok, through Zernio, takes a video or up to 35 photos, whose first line is their title. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. To add a sound yourself, pick “Finish it in the TikTok app”: at its time the post waits in your TikTok inbox, and your phone tells you. It lets no app delete or change a post.
+- YouTube: the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted, or private until you finish it in YouTube Studio. It gets the category of your newest video.
+- TikTok takes a video or up to 35 photos, whose first line is their title. Photos get a song of TikTok's choice. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. To add a sound yourself, pick “Finish it in the TikTok app”: at its time the post waits in your TikTok inbox, and your phone tells you. It lets no app delete or change a post.
+- Pinterest takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
+- Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
+- Through Zernio, LinkedIn also has the inbox and all its numbers. Not possible there: polls and later reposts on Threads and LinkedIn, and deleting Instagram posts.
 
-Pinterest, through Zernio, takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
-
-Google Business Profile, through Zernio, takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
+</details>
 
 ## What else it does
 
@@ -107,6 +104,7 @@ Press one to read more.
 <details>
 <summary><b>Writing</b>: saved texts, mentions, links, videos and PDFs made to fit, quotes</summary>
 
+- Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 - Your usual hashtags and links are one click away, for AI assistants too. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On Bluesky and Mastodon, people are found as you type.
 - Drag a picture in from another page, or paste a link to it. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too.
@@ -158,8 +156,9 @@ Press one to read more.
 <summary><b>Looking back</b>: labels, where visitors come from, how your week went</summary>
 
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
+- Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
-- At the end of each week, a notification says how your posts did.
+- At the end of each week, a notification says how your posts did, and what is planned for the next.
 - The views, shares and replies of an Instagram story are kept when Instagram drops them after a day.
 
 </details>

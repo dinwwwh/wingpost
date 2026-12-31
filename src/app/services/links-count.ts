@@ -10,9 +10,9 @@ import { linksPage, tz } from './settings'
 const OPENED = ''
 const TOP = 10
 
-/** A browser with someone in front of it, as far as it says. */
+/** A browser with someone in front of it, as far as it says. (Cubot makes phones.) */
 const isPerson = ({ headers }: Request) =>
-  !/bot\b|crawl|spider|preview|facebookexternalhit|curl|wget|python|monitor|uptime/i.test(
+  !/(?<!cu)bot\b|crawl|spider|preview|facebookexternalhit|curl|wget|python|monitor|uptime/i.test(
     headers.get('user-agent') || 'bot',
   ) && !/prefetch|preview/i.test(headers.get('sec-purpose') ?? headers.get('purpose') ?? '')
 
