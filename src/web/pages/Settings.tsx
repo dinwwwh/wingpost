@@ -13,6 +13,7 @@ import { ChannelsPanel } from './Channels'
 import { ClientBrand } from './ClientBrand'
 import { Feeds } from './Feeds'
 import { Groups } from './Groups'
+import { HideComments } from './HideComments'
 import { LinksPage } from './LinksPage'
 import { Mcp } from './Mcp'
 import { Notifications, ProblemHook } from './Notifications'
@@ -212,6 +213,7 @@ function General() {
       {canFull && <CalendarLink />}
       {canFull && <OtherCalendars />}
       {canFull && <Feeds />}
+      {canFull && <HideComments />}
     </>
   )
 }
