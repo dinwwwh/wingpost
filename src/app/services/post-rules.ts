@@ -242,6 +242,18 @@ export const saveInput = z.object({
   pin: z.boolean().optional(),
   /** Taken down and deleted this many hours after it is out. Null: it stays. Left out: as it was. */
   removeAfter: z.literal(REMOVES).nullable().optional(),
+  /** A comment that goes under it on each channel once it has this many likes there. Left out: as it was. */
+  likedComment: z
+    .object({
+      text: words.max(10000).refine((t) => t.trim(), 'Write the comment first.'),
+      likes: z
+        .number('Say at how many likes the comment goes under the post.')
+        .int()
+        .min(1, 'The comment needs at least 1 like.')
+        .max(1_000_000, 'The comment waits for at most 1,000,000 likes.'),
+    })
+    .nullable()
+    .optional(),
   /** Goes out again and again, this long apart or back into the queue. Null: once. Left out: as it was. */
   repeat: z.enum(REPEATS).nullable().optional(),
   /** The last day it may. Null: until it is stopped. Left out: as it was. */
@@ -332,10 +344,19 @@ export const OPTIONS = [
   'repost',
   'pin',
   'removeAfter',
+  'likedComment',
   'repeat',
   'repeatUntil',
   'repeatTexts',
 ] as const
+
+/** A comment under a post that is out. */
+export const commentInput = z.object({
+  id: z.string(),
+  channels: saveInput.shape.channels.min(1),
+  text: words.max(10_000).refine((t) => t.trim(), 'Write the comment first.'),
+})
+export type CommentInput = z.infer<typeof commentInput>
 
 /** A channel or file picked twice (an agent may) is still one, and an empty thread post none. */
 export function once(input: SaveInput): SaveInput {

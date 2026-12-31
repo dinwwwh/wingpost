@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4475754f-3314-4ca5-a81f-7fc35eae5e52",
-  "prevId": "386b3940-9ee1-48e1-880d-6bb5499b2176",
+  "id": "9b01a302-f176-4dd5-857b-1593e2c95fb5",
+  "prevId": "4475754f-3314-4ca5-a81f-7fc35eae5e52",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1453,6 +1453,13 @@
         "remove_after": {
           "name": "remove_after",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "liked_comment": {
+          "name": "liked_comment",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

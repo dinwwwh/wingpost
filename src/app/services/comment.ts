@@ -1,34 +1,35 @@
 import { and, eq } from 'drizzle-orm'
-import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { namedIn } from '../from-channel'
-import { ApiError, AuthExpiredError, PartGoneError, platform, said } from '../platforms'
+import {
+  ApiError,
+  AuthExpiredError,
+  isRetryable,
+  PartGoneError,
+  platform,
+  said,
+} from '../platforms'
 import { posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
 import { itemsOf, keyOf, mediaFiles, partsOf, postOn } from './lost'
 import { get, mediaOf } from './post-list'
 import { problems } from './post-problems'
-import { row, saveInput, words } from './post-rules'
+import { type CommentInput, row } from './post-rules'
 import { general } from './settings'
-
-export const commentInput = z.object({
-  id: z.string(),
-  channels: saveInput.shape.channels.min(1),
-  text: words.max(10_000).refine((t) => t.trim(), 'Write the comment first.'),
-})
 
 /** Posts that get their comment right now. */
 const going = new Set<string>()
+export const isCommenting = (id: string) => going.has(id)
 
 /**
  * Puts a first comment under a post that is out without one, such as a link once it does well. It
  * is sent as the first comment always is: as the last part, after all that is out (or by `comment`).
  */
-export async function comment(inst: Instance, actor: Actor, input: z.infer<typeof commentInput>) {
+export async function comment(inst: Instance, actor: Actor | null, input: CommentInput) {
   const { id, text } = input
   const dto = get(inst, id)
   if (dto.status !== 'published' || dto.story)
@@ -54,15 +55,16 @@ export async function comment(inst: Instance, actor: Actor, input: z.infer<typeo
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
   const files = mediaOf(inst, [id])
   const out: string[] = []
-  const failed: { channel: string; name: string; error: string }[] = []
+  /** `again`: it is not there, and may be sent once more later. */
+  const failed: { channel: string; name: string; error: string; again?: boolean }[] = []
   going.add(id)
   try {
     await Promise.all(
       input.channels.map(async (channel) => {
         const r = channels.row(inst, channel)
         const p = platform(r.platform)
-        const fail = (error: string) =>
-          failed.push({ channel, name: channels.nameOf(inst, channel), error })
+        const fail = (error: string, again = false) =>
+          failed.push({ channel, name: channels.nameOf(inst, channel), error, again })
         const tg = targets.find((t) => t.channelId === channel && t.status === 'published')
         if (!tg?.remoteId) return fail('The post is not out there.')
         if (!channels.lateComment(p)) return fail(`${p.name} takes no comment once a post is out.`)
@@ -112,6 +114,7 @@ export async function comment(inst: Instance, actor: Actor, input: z.infer<typeo
               : channels.answered(e)
                 ? msg
                 : `${msg.replace(/\.$/, '')}. It may be there all the same: look before you send it again.`,
+            channels.answered(e) && (e instanceof AuthExpiredError || isRetryable(e)),
           )
         }
       }),

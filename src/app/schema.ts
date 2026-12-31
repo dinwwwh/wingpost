@@ -65,6 +65,9 @@ export const POST_STATUSES = [
   'deleting',
 ] as const
 export type PostStatus = (typeof POST_STATUSES)[number]
+/** `failed`: the channels where it could not be added. */
+export type LikedComment = { text: string; likes: number; failed?: string[] }
+
 /**
  * `ok`: it looks good to them. Else `text` is what they would change. `of`: the version they saw.
  * `by`: who they say they are.
@@ -171,6 +174,8 @@ export const posts = sqliteTable(
     pin: integer({ mode: 'boolean' }).notNull().default(false),
     /** Taken down and deleted this many hours after it is out, such as an offer that ends. */
     removeAfter: integer().$type<Remove>(),
+    /** Goes under it on each channel once it has this many likes there. */
+    likedComment: text({ mode: 'json' }).$type<LikedComment>(),
     /** Since when anyone with its link may see how it will look. Null: nobody. */
     sharedAt: integer({ mode: 'timestamp_ms' }),
     /** What people with that link said of it, the oldest first. */

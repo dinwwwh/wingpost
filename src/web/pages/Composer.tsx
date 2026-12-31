@@ -557,7 +557,11 @@ function Editor({
     (c) =>
       !story &&
       c.linkCost &&
-      [ov[c.id] ?? text, ...gets(c).thread, (c.firstComment && o.fc) || ''].some(linksOnX),
+      [
+        ov[c.id] ?? text,
+        ...gets(c).thread,
+        (c.firstComment && (o.fc ?? o.likedComment?.text)) || '',
+      ].some(linksOnX),
   )
   const same = sameOnX(dueC, text, ov)
   const writeOwn = (c: { id: string }) => {
@@ -675,6 +679,7 @@ function Editor({
     repost: can('repost') ? o.repost : null,
     pin: o.pin && can('pin'),
     removeAfter: can('removeAfter') ? o.removeAfter : null,
+    likedComment: can('likedComment') ? sent.likedComment : null,
     repeat,
     repeatUntil: repeat && repeatUntil,
     repeatTexts: repeat && !story ? sent.repeatTexts : null,
@@ -1695,7 +1700,10 @@ function Editor({
             options={options.filter(
               (x) =>
                 !(out && canWrite && x.id === 'labels') &&
-                !(post?.status === 'published' && ['repost', 'pin', 'removeAfter'].includes(x.id)),
+                !(
+                  post?.status === 'published' &&
+                  ['repost', 'pin', 'removeAfter', 'likedComment'].includes(x.id)
+                ),
             )}
             o={o}
             set={set}

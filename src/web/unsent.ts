@@ -90,6 +90,8 @@ export type Options = {
   /** Pinned as soon as it is out. */
   pin: boolean
   removeAfter: Remove | null
+  /** A comment that follows once the post has this many likes. */
+  likedComment: { text: string; likes: number } | null
   /** Null: as its files say. */
   ai: boolean | null
   paid: boolean
@@ -223,6 +225,9 @@ export const tidy = (
   repost: o.repost ?? null,
   pin: !!o.pin,
   removeAfter: o.removeAfter ?? null,
+  likedComment: o.likedComment?.text.trim()
+    ? { text: o.likedComment.text, likes: o.likedComment.likes }
+    : null,
   ai: o.ai ?? null,
   paid: !!o.paid,
   brands: (o.paid && withAt(usernames(o.brands ?? ''))) || null,

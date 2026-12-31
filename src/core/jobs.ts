@@ -299,7 +299,8 @@ export class Jobs {
       })
       .where(eq(jobs.id, job.id))
       .run()
-    this.log.warn(`${job.kind} failed${final ? '' : ', will retry'}`, msg)
+    if (wait && !final) this.log.info(`${job.kind} waits`, msg)
+    else this.log.warn(`${job.kind} failed${final ? '' : ', will retry'}`, msg)
   }
 
   /** Removes finished jobs older than a week: nothing reads them, and every backup copies them. */

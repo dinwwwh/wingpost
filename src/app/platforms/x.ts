@@ -335,6 +335,7 @@ export const x: Platform = {
   longer:
     'Posts here have up to 280 characters. If you got X Premium since you connected, press Test connection to write longer ones.',
   maxCashtags: 1,
+  likesCost: 'Looking for likes on X costs up to $0.02 of your API credits.',
   linkCost: 'X charges $0.20 in API credits for a post with a link, and $0.015 without one.',
   inboxEvery: 30,
   inboxNote:

@@ -50,7 +50,7 @@ export function Comment({
   // As it was when this opened; then those where it failed.
   const [can, setCan] = React.useState(() => commentable(post, state.channels))
   const [sel, setSel] = React.useState(() => can.map((c) => c.id))
-  const [text, setText] = React.useState(post.firstComment ?? '')
+  const [text, setText] = React.useState(post.firstComment ?? post.likedComment?.text ?? '')
   const [errors, setErrors] = React.useState<string[]>([])
   /** It is out on some: the others get the same words. */
   const [sent, setSent] = React.useState(!!post.firstComment)

@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { LIKES_DAYS } from '../../app/liked'
 import { pageLinkOf } from '../../app/page-link'
 import { useApp, useRoute } from '../ctx'
-import { api, forYou, isOut, names, orpc, ownClock, type Post, whenInText } from '../lib'
+import { api, forYou, isOut, names, orpc, ownClock, plural, type Post, whenInText } from '../lib'
 import { fixWord, Icon, Linked } from '../ui'
 import { AddLink, ByHand } from './ByHand'
+import { commentable } from './Comment'
 import { HowItDid } from './HowItDid'
 import { TakedownBox } from './TakedownBox'
 
@@ -52,6 +54,17 @@ export function PostState({
     post.status === 'published' && post.repost && post.publishedAt
       ? new Date(+post.publishedAt + post.repost * 3600_000)
       : null
+  // Where a comment still waits for its likes.
+  const plan = post.likedComment
+  const waits =
+    plan && (!post.firstComment || post.firstComment === plan.text)
+      ? commentable(post, state.channels).filter(
+          (c) => c.likedComment && !plan.failed?.includes(c.id),
+        )
+      : []
+  const looked = post.targets.some(
+    (t) => t.publishedAt && +t.publishedAt + LIKES_DAYS * 86400_000 > Date.now(),
+  )
   // When it is deleted: counted from the last channel it went out on.
   const lastOut = Math.max(...post.targets.map((t) => +(t.publishedAt ?? 0)))
   const removeAt =
@@ -218,6 +231,23 @@ export function PostState({
                   onClick={() => run(api.posts.cancelRepost(it), 'Repost called off')}
                 >
                   Do not repost
+                </button>
+              )}
+            </div>
+          )}
+          {plan && !!waits.length && (
+            <div>
+              {looked
+                ? `At ${plural(plan.likes, 'like')} it gets this comment on ${names(waits)}: “${plan.text}” `
+                : `It did not get ${plural(plan.likes, 'like')} in its first ${LIKES_DAYS} days on ${names(waits)}, so its comment was not added. `}
+              {canWrite && looked && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => run(api.posts.cancelLikedComment(it), 'Comment called off')}
+                >
+                  Do not add it
                 </button>
               )}
             </div>

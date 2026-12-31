@@ -571,6 +571,10 @@ const HAS = [
 export const lateComment = (p: Platform) =>
   p.firstComment && !p.byHand && (!p.commentsWithPost || !!p.comment)
 
+/** A comment can go under a post there once it has enough likes. */
+export const countsLikes = (inst: Instance, r: Row) =>
+  lateComment(platform(r.platform)) && hasNumbers(inst, r) && featureOn(inst, r, 'analytics')
+
 /** What every screen needs about a channel. */
 function summary(
   inst: Instance,
@@ -608,6 +612,8 @@ function summary(
     threads: p.threads,
     firstComment: p.firstComment,
     lateComment: lateComment(p),
+    likedComment: countsLikes(inst, r),
+    likesCost: p.likesCost ?? null,
     /** Who can reply can be limited to these, or null: it cannot. */
     replyFrom: p.replyFrom ?? null,
     linkCost: p.linkCost ?? null,

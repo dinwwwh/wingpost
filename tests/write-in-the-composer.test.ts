@@ -2166,6 +2166,7 @@ describe('options few posts need', () => {
       // One for a few of the channels picked shows which: Bluesky and Mastodon.
       'Pin itbsM',
       'Repost',
+      'Comment once it is liked',
       'Delete it later',
     ])
     const pin = later.getByRole('button', { name: 'Pin it', exact: true })

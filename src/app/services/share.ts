@@ -350,6 +350,8 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
     draft: p.status === 'draft',
     remarks: p.remarks,
     version: p.version,
+    /** Read by them too, as it goes out by itself. */
+    likedComment: p.likedComment && { text: p.likedComment.text, likes: p.likedComment.likes },
     channels: list
       .filter((c) => p.channels.includes(c.id))
       .map((c) => {
