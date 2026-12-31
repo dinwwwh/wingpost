@@ -334,6 +334,7 @@ export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
               music={c.music ? post.music : null}
               topic={c.topic ? post.topic : null}
               background={c.background ? post.background : null}
+              textAbove={c.textAbove && post.textAbove}
               warning={c.warning ? (post.warning ?? undefined) : undefined}
               sensitive={c.sensitive && !!post.sensitive}
               poll={

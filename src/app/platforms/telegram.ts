@@ -12,6 +12,7 @@ import {
   type Platform,
   type PlatformCtx,
   pollOf,
+  type PublishPart,
   type RemoteReply,
   SetupError,
 } from './types'
@@ -325,7 +326,7 @@ async function sendMedia(
   ctx: PlatformCtx,
   media: MediaFile[],
   covered: boolean,
-  silent?: boolean,
+  { silent, textAbove }: Pick<PublishPart, 'silent' | 'textAbove'>,
   caption?: Words,
   buttons: Button[] = [],
 ): Promise<any[]> {
@@ -345,6 +346,7 @@ async function sendMedia(
     for (const [k, v] of Object.entries(videoShape(m))) if (v) fd.set(k, String(v))
     for (const [k, still] of await stills(m)) fd.set(k, still, `${k}.jpg`)
     if (covered) fd.set('has_spoiler', 'true')
+    if (textAbove) fd.set('show_caption_above_media', 'true')
     if (caption?.text) fd.set('caption', caption.text)
     if (caption?.entities) fd.set('caption_entities', JSON.stringify(caption.entities))
     if (buttons.length) fd.set('reply_markup', JSON.stringify(under(buttons)))
@@ -362,6 +364,7 @@ async function sendMedia(
           caption_entities: caption?.entities,
         }),
         has_spoiler: covered || undefined,
+        show_caption_above_media: textAbove,
         ...videoShape(m),
         ...Object.fromEntries(all[i].map(([k]) => [k, `attach://${k}${i}`])),
       })),
@@ -568,6 +571,7 @@ export const telegram: Platform = {
   sensitive: true,
   silent: true,
   noCard: true,
+  textAbove: true,
   firstComment: false,
   // Bots can upload photos up to 10 MB and other files (a GIF, sent as an animation, too) up to
   // 50 MB; a photo's width and height add up to at most 10000 px, one at most 20 times the other.
@@ -640,7 +644,7 @@ export const telegram: Platform = {
             ctx,
             media,
             !!(warning || sensitive),
-            silent,
+            parts[0],
             apart ? undefined : words,
             apart ? [] : buttons,
           )
@@ -689,7 +693,7 @@ export const telegram: Platform = {
     return { id: ids[0], url: linkOf({ chat: where, message_id: ids[0].split(',')[0] }) }
   },
 
-  async edit(ctx, { ids, text, warning, noCard }) {
+  async edit(ctx, { ids, text, warning, noCard, textAbove }) {
     // A long text went out after the files, as a message of its own.
     const to = { chat_id: chat(ctx), message_id: Number((ids[1] || ids[0]).split(',')[0]) }
     const has = (e: unknown, what: RegExp) => e instanceof ApiError && what.test(e.message)
@@ -706,7 +710,12 @@ export const telegram: Platform = {
       .catch((e) => {
         // The words under a photo or video.
         if (!has(e, /no text in the message/i)) throw e
-        const caption = { caption: words.text, caption_entities: words.entities, reply_markup }
+        const caption = {
+          caption: words.text,
+          caption_entities: words.entities,
+          show_caption_above_media: textAbove,
+          reply_markup,
+        }
         return bot(ctx, 'editMessageCaption', { ...to, ...caption }, 'Telegram edit')
       })
       .catch((e) => {

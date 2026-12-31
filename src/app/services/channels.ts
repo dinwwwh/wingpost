@@ -520,6 +520,7 @@ const HAS = [
   'sensitive',
   'silent',
   'noCard',
+  'textAbove',
   'ping',
   'people',
   'profile',

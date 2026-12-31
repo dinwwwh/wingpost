@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `text_above` integer DEFAULT false NOT NULL;

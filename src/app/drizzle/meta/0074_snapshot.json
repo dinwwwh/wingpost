@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "13786cf1-3ff3-4f4f-856b-b51954b4b73f",
-  "prevId": "6c06a61a-7ea2-4c03-b27c-3940183a4d9d",
+  "id": "0932b27e-9dcd-4bbd-b8a4-620973c21222",
+  "prevId": "13786cf1-3ff3-4f4f-856b-b51954b4b73f",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1237,6 +1237,14 @@
         },
         "no_card": {
           "name": "no_card",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "text_above": {
+          "name": "text_above",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

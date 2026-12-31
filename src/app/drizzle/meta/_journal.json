@@ -519,6 +519,13 @@
       "when": 1798675993939,
       "tag": "0073_repost_id",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1798676555730,
+      "tag": "0074_text_above",
+      "breakpoints": true
     }
   ]
 }

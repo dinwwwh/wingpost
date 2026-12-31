@@ -70,7 +70,7 @@ describe('reposting a post later', () => {
     // Busy for once: it goes out a little later.
     up.fail['/rest/posts'] = { status: 503, body: {}, times: 1 }
     later(p.id)
-    await until(async () => asked('POST').length === 2)
+    await until(async () => asked('POST').length === 2 && waiting(p.id).length === 1)
     later(p.id)
     await until(async () => (await log('Reposted “Read me again” on LinkedIn')).length === 1)
     expect(asked('POST').at(-1)!.body).toMatchObject({

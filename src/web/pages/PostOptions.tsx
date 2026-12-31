@@ -46,6 +46,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'topic',
       'background',
       'noCard',
+      'textAbove',
       'silent',
       'ping',
     ],
@@ -169,6 +170,13 @@ export function optionsOf(
       can: !story && linked.some((c) => c.noCard),
       fresh: true,
       see: linked.filter((c) => c.noCard),
+    },
+    {
+      id: 'textAbove',
+      name: 'Text above the files',
+      can: !story && channels.some((c) => c.textAbove && got(c).length > 0),
+      fresh: true,
+      see: channels.filter((c) => c.textAbove),
     },
     {
       id: 'silent',
@@ -768,6 +776,13 @@ export function PostOptions({
           </p>
         )
       }
+      case 'textAbove':
+        return (
+          <p className="muted small">
+            On {names(channels.filter((c) => c.textAbove))}, the text goes above the photos and
+            videos, not below them. One over 1,024 characters still follows as a message of its own.
+          </p>
+        )
       case 'ai': {
         // Meta said so on December 2, 2026.
         const meta = channels.filter((c) => c.ai && ['instagram', 'facebook'].includes(c.look))

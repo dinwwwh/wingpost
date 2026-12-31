@@ -76,6 +76,7 @@ export function Preview({
   music,
   topic,
   background,
+  textAbove,
   warning,
   sensitive = false,
   poll,
@@ -108,6 +109,8 @@ export function Preview({
   topic: string | null
   /** The colour the words stand on. */
   background: Background | null
+  /** Telegram: the text goes above the files. */
+  textAbove?: boolean
   /** Shown in place of the post until it is opened. */
   warning?: string
   /** Its photos and videos are covered until they are opened. */
@@ -197,7 +200,7 @@ export function Preview({
         ) : c.look === 'youtube' ? (
           <YouTube p={p} parts={all} />
         ) : (
-          c.threads === false && <Telegram p={p} parts={all} warning={warning} />
+          c.threads === false && <Telegram p={p} parts={all} warning={warning} above={textAbove} />
         )}
       </div>
       {files.length === 1 && files[0].kind === 'video' && onVideo && (
@@ -915,7 +918,17 @@ const Buttons = ({ buttons }: { buttons: Button[] }) =>
   ))
 
 /** Telegram: the channel's post as a message; text too long for a caption follows on its own. */
-function Telegram({ p, parts, warning }: { p: Look; parts: string[]; warning?: string }) {
+function Telegram({
+  p,
+  parts,
+  warning,
+  above,
+}: {
+  p: Look
+  parts: string[]
+  warning?: string
+  above?: boolean
+}) {
   const n = p.files.length
   const said = (can: boolean) => buttonsOf(parts[0], can && !warning && !p.poll, !n)
   const long = said(true).text.length + (warning ? warningLength(p.id, warning) : 0)
@@ -923,6 +936,11 @@ function Telegram({ p, parts, warning }: { p: Look; parts: string[]; warning?: s
   // None under an album.
   const { text, buttons } = said(split || n < 2)
   const meta = <span className="pvt-meta">{p.stamp}</span>
+  const caption = !split && (
+    <Behind warning={warning}>
+      <Clamp id={p.id} text={text} />
+    </Behind>
+  )
   return (
     <div className="pvt-chat">
       <div className="pvt-top">
@@ -934,15 +952,14 @@ function Telegram({ p, parts, warning }: { p: Look; parts: string[]; warning?: s
       </div>
       <div className="pvt-msgs">
         {p.files.length > 0 && (
-          <div className="pvt-bubble pvt-media">
+          <div
+            className={above && !split ? 'pvt-bubble pvt-media pvt-above' : 'pvt-bubble pvt-media'}
+          >
+            {above && caption}
             <div className={warning && 'pv-cover'}>
               <Gallery p={p} />
             </div>
-            {!split && (
-              <Behind warning={warning}>
-                <Clamp id={p.id} text={text} />
-              </Behind>
-            )}
+            {!above && caption}
             {meta}
           </div>
         )}

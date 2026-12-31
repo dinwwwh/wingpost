@@ -74,6 +74,7 @@ import remarks from './drizzle/0070_remarks.sql' with { type: 'text' }
 import sharedPlan from './drizzle/0071_shared_plan.sql' with { type: 'text' }
 import before from './drizzle/0072_before.sql' with { type: 'text' }
 import repostId from './drizzle/0073_repost_id.sql' with { type: 'text' }
+import textAbove from './drizzle/0074_text_above.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -150,4 +151,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0071_shared_plan', up: sharedPlan },
   { id: 'app:0072_before', up: before },
   { id: 'app:0073_repost_id', up: repostId },
+  { id: 'app:0074_text_above', up: textAbove },
 ]
