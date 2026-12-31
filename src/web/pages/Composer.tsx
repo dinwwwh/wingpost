@@ -1346,7 +1346,7 @@ function Editor({
               allWords.some((x) => hasMarkdown(x) || hasQuote(x)) && (
                 <p className="fhelp" role="status">
                   {formatOn.length > 0 &&
-                    `Bold, italics, quotes,${formatOn.some((c) => c.look !== 'slack') ? ' buttons' : ''} and links in words show on ${names(formatOn)}. `}
+                    `Bold, italics, quotes,${formatOn.some((c) => !['slack', 'matrix'].includes(c.look)) ? ' buttons' : ''} and links in words show on ${names(formatOn)}. `}
                   {names(plainOn)} get{plainOn.length > 1 ? '' : 's'} the words without the marks
                   {allWords.some(hasQuote) && ', a quote with its >'}.
                 </p>

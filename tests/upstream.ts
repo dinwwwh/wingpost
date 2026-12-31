@@ -413,6 +413,26 @@ export function startUpstream() {
     /** A listmonk server: its lists, and what it was told to send. */
     /** Buttondown: its emails, the newest first. */
     bd: { emails: [] as any[], archive: 'enabled' },
+    // Matrix: @ana:mx.example (password mx-secret), whose server is at matrix.mx.example
+    mx: {
+      rooms: [{ id: '!news', name: 'Bread news', alias: '#news:mx.example', people: 4 }] as any[],
+      events: [] as any[],
+      pinned: [] as string[],
+      signedIn: 0,
+      /** Someone writes in the room, or reacts to a message there. */
+      say(who: string, content: any, at = Date.now(), type = 'm.room.message') {
+        const e = {
+          type,
+          event_id: `$e${++seq}`,
+          room_id: '!news',
+          sender: `@${who}:mx.example`,
+          origin_server_ts: at,
+          content: { ...(type === 'm.room.message' && { msgtype: 'm.text' }), ...content },
+        }
+        state.mx.events.push(e)
+        return e.event_id
+      },
+    },
     lm: {
       lists: [{ id: 1, name: 'Bread letter', type: 'public', optin: 'double' }] as any[],
       campaigns: [] as any[], // newest first
@@ -3340,6 +3360,124 @@ export function startUpstream() {
           if (m[2] !== 'sendMediaGroup') return ok(msg())
           return ok(parts.map(msg))
         }
+      }
+
+      // Matrix: the site of a name says where its server is
+      if (host === 'mx.example')
+        return p === '/.well-known/matrix/client'
+          ? json({ 'm.homeserver': { base_url: 'https://matrix.mx.example/' } })
+          : new Response('<h1>Hello</h1>', { status: 404 })
+      if (host === 'matrix.mx.example') {
+        const { mx } = state
+        const no = (status: number, errcode: string) => json({ errcode, error: errcode }, status)
+        if (p.endsWith('/v3/login'))
+          return /^@(ana|cleo):mx\.example$/.test(body.identifier.user) &&
+            body.password === 'mx-secret'
+            ? json({ access_token: `mx-token-${++mx.signedIn}`, user_id: body.identifier.user })
+            : no(403, 'M_FORBIDDEN')
+        if (req.headers.get('authorization') !== `Bearer mx-token-${mx.signedIn}`)
+          return no(401, 'M_UNKNOWN_TOKEN')
+        if (p.endsWith('/v3/sync')) {
+          const own = (type: string, content: any) => ({
+            type: `m.room.${type}`,
+            state_key: '',
+            sender: '@bob:mx.example',
+            content,
+          })
+          const join = mx.rooms.map((r) => [
+            r.id,
+            {
+              state: {
+                events: [
+                  own('create', r.space ? { type: 'm.space' } : {}),
+                  own('name', { name: r.name }),
+                  ...(r.alias ? [own('canonical_alias', { alias: r.alias })] : []),
+                  ...(r.encrypted ? [own('encryption', {})] : []),
+                ],
+              },
+              // What changed last is not in the state above.
+              timeline: { events: [own('power_levels', r.power ?? {})] },
+              summary: { 'm.joined_member_count': r.people },
+            },
+          ])
+          const direct = mx.rooms.filter((r) => r.direct).map((r) => r.id)
+          return json({
+            account_data: {
+              events: [{ type: 'm.direct', content: { '@bob:mx.example': direct } }],
+            },
+            rooms: { join: Object.fromEntries(join) },
+          })
+        }
+        if (p.endsWith('/media/config')) return json({ 'm.upload.size': 50_000_000 })
+        if (p.endsWith('/v3/upload')) return json({ content_uri: `mxc://mx.example/f${++seq}` })
+        const [room, what, id = '', once] = p.split('/rooms/')[1].split('/').map(decodeURIComponent)
+        if (!mx.rooms.some((r) => r.id === room)) return no(403, 'M_FORBIDDEN')
+        const at = mx.events.findIndex((e) => e.event_id === (what === 'send' ? '' : id))
+        const seen = (e: any) => {
+          const now = mx.events.findLast(
+            (x) =>
+              x.content['m.relates_to']?.rel_type === 'm.replace' &&
+              x.content['m.relates_to'].event_id === e.event_id,
+          )
+          return now ? { ...e, unsigned: { 'm.relations': { 'm.replace': now } } } : e
+        }
+        switch (what) {
+          case 'send': {
+            // The same one again is the one that is there.
+            const had = mx.events.find((e) => e.once === once)
+            if (had) return json({ event_id: had.event_id })
+            const again =
+              id === 'm.reaction' &&
+              mx.events.some(
+                (e) =>
+                  e.type === id &&
+                  e.sender === '@ana:mx.example' &&
+                  Bun.deepEquals(e.content, body),
+              )
+            if (again) return no(400, 'M_DUPLICATE_ANNOTATION')
+            const event_id = mx.say('ana', body, Date.now(), id)
+            Object.assign(mx.events.at(-1), { once, room_id: room })
+            return json({ event_id })
+          }
+          case 'redact':
+            if (at < 0) return no(404, 'M_NOT_FOUND')
+            mx.events[at].content = {}
+            return json({ event_id: `$r${++seq}` })
+          case 'relations':
+            return json({
+              chunk: mx.events.filter(
+                (e) => e.type === 'm.reaction' && e.content['m.relates_to']?.event_id === id,
+              ),
+            })
+          case 'event':
+            return at < 0 ? no(404, 'M_NOT_FOUND') : json(seen(mx.events[at]))
+          case 'context':
+            return at < 0
+              ? no(404, 'M_NOT_FOUND')
+              : json({ events_after: mx.events.slice(at + 1, at + 26) })
+          case 'state':
+            if (req.method === 'GET')
+              return mx.pinned.length ? json({ pinned: mx.pinned }) : no(404, 'M_NOT_FOUND')
+            mx.pinned = body.pinned
+            return json({ event_id: `$p${++seq}` })
+          case 'messages': {
+            // A few at a time, the newest first.
+            const all = mx.events.filter((e) => e.room_id === room).toReversed()
+            const from = Number(u.searchParams.get('from') ?? 0)
+            return json({
+              chunk: all.slice(from, from + 5).map(seen),
+              state: [
+                {
+                  type: 'm.room.member',
+                  state_key: '@bob:mx.example',
+                  content: { displayname: 'Bob B.' },
+                },
+              ],
+              ...(from + 5 < all.length && { end: String(from + 5) }),
+            })
+          }
+        }
+        return no(404, 'M_UNRECOGNIZED')
       }
 
       // Slack: an error comes with status 200 too

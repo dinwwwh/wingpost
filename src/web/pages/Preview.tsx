@@ -350,7 +350,7 @@ function stamp(id: string, at: Date, tz: string) {
   const s = (Date.now() - at.getTime()) / 1000
   const z = zoned(at, tz)
   const time = clock(z.time)
-  if (id === 'telegram' || id === 'slack') return time
+  if (['telegram', 'slack', 'matrix'].includes(id)) return time
   if (id === 'discord') return z.date === today(tz) ? `Today at ${time}` : `${z.date} ${time}`
   if (s < 60) return id === 'facebook' ? 'Just now' : 'now'
   if (s < 3600) return `${Math.floor(s / 60)}m`
@@ -372,6 +372,7 @@ const TAGS: Record<string, string> = {
 const NAMES: Record<string, string> = {
   bluesky: '@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}',
   nostr: '@(?:npub|nprofile)1[0-9a-z]+',
+  matrix: '@[\\w.=/+-]+:[\\w-]+(?:\\.[\\w-]+)+',
 }
 const tokens = new Map<string, RegExp>()
 const tokenFor = (id: string) => {
@@ -446,7 +447,7 @@ function Inline({ id, words, styles }: { id: string; words: string; styles: Styl
 function Plain({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0
-  const tags = !['discord', 'google', 'slack'].includes(id)
+  const tags = !['discord', 'google', 'slack', 'matrix'].includes(id)
   const names = !['discord', 'facebook', 'google', 'linkedin', 'slack'].includes(id)
   const links = !NO_LINKS.includes(id) && !['google', 'pinterest'].includes(id)
   for (const m of text.matchAll(tokenFor(id))) {
@@ -813,7 +814,7 @@ function LinkCard({ id, card }: { id: string; card: Card }) {
         {img && <span className="pvc-from">From {card.host}</span>}
       </div>
     )
-  if (['telegram', 'discord', 'slack'].includes(id))
+  if (['telegram', 'discord', 'slack', 'matrix'].includes(id))
     return (
       <div className={`pvc pvc-bar pvc-${id}`}>
         <span className="pvc-site">{card.host}</span>

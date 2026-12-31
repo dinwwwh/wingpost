@@ -125,6 +125,7 @@ describe('the web app', () => {
       'Telegram',
       'Discord',
       'Slack',
+      'Matrix',
       'Zalo',
       'Nostr',
     ])

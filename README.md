@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, PeerTube, Telegram, Discord, Slack, Zalo, dev.to and Nostr**, and on **your own WordPress or Ghost website** and by **email with your own listmonk server or Buttondown**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, PeerTube, Telegram, Discord, Slack, Matrix, Zalo, dev.to and Nostr**, and on **your own WordPress or Ghost website** and by **email with your own listmonk server or Buttondown**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free), and TikTok, Pinterest, Google Business Profile and LinkedIn company pages connect only there: connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
@@ -97,6 +97,8 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 **Buttondown** does the same for a newsletter there, also on its free plan, and needs no server: copy its API key. Hashtags at the end of the post are left out of the email. Each newsletter is a channel of its own.
 
 **Slack** channels get your posts through a free app of your own, made from a link with everything filled in: text of up to 10,000 characters with its formatting, photos, videos and threads. You can change, pin and delete them from here.
+
+**Matrix** rooms get your text with its formatting, photos, videos and threads, from your own account on any server. What people write back comes to the inbox, and you can like and answer it. It takes your Matrix name and password; the password is used once and not kept. Encrypted rooms do not work.
 
 **Zalo** groups get your text, photos and videos through a free bot of your own. Zalo lets no bot change or delete a message.
 
@@ -230,7 +232,7 @@ Press one to read more.
 - Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram: a channel, a group, or one topic of a group, and the text above the photos if you like. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
-- Telegram, Discord, Slack, WordPress, Ghost, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
+- Telegram, Discord, Slack, Matrix, WordPress, Ghost, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
 - Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Slack, Bluesky, LinkedIn and Facebook: links without a preview.

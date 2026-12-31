@@ -26,6 +26,8 @@ export function save(inst: Instance, actor: Actor, { name, on }: Person) {
     }
     if (look === 'nostr' && !/^(?:npub|nprofile)1[0-9a-z]{50,}$/.test(handle))
       throw new UserError('For Nostr, enter their public key. It starts with npub1.')
+    if (look === 'matrix' && !handle.includes(':'))
+      throw new UserError('For Matrix, enter their whole name, such as @bob:matrix.org.')
     if (/[\s/]/.test(handle)) throw new UserError(`Enter the @name alone, not “${typed.trim()}”.`)
     handles[look] = handle
   }

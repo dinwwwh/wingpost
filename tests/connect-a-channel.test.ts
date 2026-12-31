@@ -3103,6 +3103,7 @@ describe('the keys you save', () => {
         'Instagram: Configuration ID (if your app has one)',
         'LinkedIn: Client ID',
         'Mastodon: Server',
+        'Matrix: Matrix name',
         'Nostr: Media server (Blossom)',
         'Nostr: Relays (only if not those of your account)',
         'PeerTube: Server',
