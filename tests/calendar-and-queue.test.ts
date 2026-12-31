@@ -1338,6 +1338,7 @@ describe('the calendar and the queue', () => {
       await draft('Opening hours', { thread: ['Fresh CÀ PHÊ all day'] }),
       await draft('Tea only, 50% off'),
       await draft('Kawa w Łodzi, smørrebrød i Straße'),
+      await draft('𝗡𝗲𝘄 𝑜𝑝𝑒𝑛𝑖𝑛𝑔 ℎ𝑜𝑢𝑟𝑠'),
       // Named by its photo, so it is found by that too, and by what the photo shows.
       await draft('', { media: [{ id: photo.id }] }),
     ]
@@ -1358,6 +1359,10 @@ describe('the calendar and the queue', () => {
     expect(await rows.count()).toBe(1)
     await box.fill('lodz smorre strasse')
     await see(rows, 'Kawa w Łodzi')
+    // Letters drawn bold or italic are found by plain ones.
+    await box.fill('new hours')
+    await see(rows, '𝗡𝗲𝘄')
+    expect(await rows.count()).toBe(1)
     for (const words of ['my khe', 'boat dawn']) {
       await box.fill(words)
       await see(rows, 'Biển Mỹ Khê.png')
