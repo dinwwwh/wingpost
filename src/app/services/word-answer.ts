@@ -1,6 +1,5 @@
 // "Comment GUIDE and I send you the link": a comment that says the post's word is answered by itself.
-import { and, eq } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/sqlite-core'
+import { and, eq, ne } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
@@ -28,25 +27,31 @@ export function answerTo(inst: Instance, m: Row): string | undefined {
     .get()?.it
   const r = channels.find(inst, m.channelId)
   if (!plan || !r || !channels.answersWords(inst, r) || !says(m.text, plan.word)) return
-  const theirs = alias(inbox, 'theirs')
   const had = inst.db
     .select({ id: inbox.id })
     .from(inbox)
-    .innerJoin(theirs, eq(theirs.threadKey, inbox.threadKey))
     .where(
       and(
-        eq(inbox.mine, true),
-        eq(inbox.text, plan.answer),
+        ne(inbox.id, m.id),
+        inbox.saidWord,
         eq(inbox.postId, m.postId),
         eq(inbox.channelId, m.channelId),
         m.authorHandle
-          ? eq(theirs.authorHandle, m.authorHandle)
-          : eq(theirs.authorName, m.authorName),
+          ? eq(inbox.authorHandle, m.authorHandle)
+          : eq(inbox.authorName, m.authorName),
       ),
     )
     .get()
   return had ? undefined : plan.answer
 }
+
+/** Sends it, as a job. From now on, nothing else that person says gets it. */
+export function answerSoon(inst: Instance, id: string) {
+  said(inst, id, true)
+  inst.jobs.enqueue('inbox.answer', { id }, { maxAttempts: 4 })
+}
+const said = (inst: Instance, id: string, saidWord: boolean) =>
+  inst.db.update(inbox).set({ saidWord }).where(eq(inbox.id, id)).run()
 
 const find = (inst: Instance, id: string) =>
   inst.db.select().from(inbox).where(eq(inbox.id, id)).get()
@@ -62,17 +67,36 @@ export async function answerWord(inst: Instance, id: string) {
     // `cause`: the platform said no, so it is not out. Without one, it may be.
     const { cause } = e as Error
     // They deleted it.
-    if (cause instanceof NotThere || (cause instanceof ApiError && cause.status === 404)) return
+    if (cause instanceof NotThere || (cause instanceof ApiError && cause.status === 404)) {
+      said(inst, id, false)
+      return
+    }
     const again = e instanceof UserError && (e.code === 'CONFLICT' || (cause && isRetryable(cause)))
     // Too many at once, when a post does well: they go out one by one, as the platform allows it.
     if (cause instanceof ApiError && cause.status === 429)
       throw new RetryLater(errMsg(e), Math.max(cause.retryAfterMs ?? 0, 5 * 60_000))
-    throw again ? new Error(errMsg(e)) : new PermanentError(errMsg(e))
+    if (again) throw new Error(errMsg(e), { cause: e })
+    // The word said once more may get it. Not one that may be out.
+    if (cause) said(inst, id, false)
+    throw new PermanentError(errMsg(e))
   }
   const { word } = get(inst, m.postId!).wordAnswer ?? {}
   const letters = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '').length
   const own = m.text.replace(/@[\w.@-]+/g, '')
-  if (word && letters(own) <= letters(word))
+  // What else they said still waits.
+  const more = inst.db
+    .select({ id: inbox.id })
+    .from(inbox)
+    .where(
+      and(
+        eq(inbox.threadKey, m.threadKey),
+        ne(inbox.id, id),
+        eq(inbox.mine, false),
+        eq(inbox.done, false),
+      ),
+    )
+    .get()
+  if (word && letters(own) <= letters(word) && !more)
     inst.db.update(inbox).set({ done: true }).where(eq(inbox.threadKey, m.threadKey)).run()
 }
 

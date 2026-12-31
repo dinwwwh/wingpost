@@ -337,13 +337,14 @@ function postsSince(db: Instance['sqlite']) {
     WHERE channel_id IN (SELECT c.id FROM channels AS c
       JOIN old.channels AS was ON was.id = c.id AND was.account_id = c.account_id)
     ON CONFLICT DO UPDATE SET read = max(read, excluded.read), done = max(done, excluded.done),
-      liked = coalesce(excluded.liked, liked)`)
+      liked = coalesce(excluded.liked, liked), said_word = max(said_word, excluded.said_word)`)
   // Reposting twice is still one repost, or `repost_id` says that it is out. Pinning is once
   // too, and a comment is a part of the post.
+  // An answer to a comment comes along with that.
   db.run(`
     INSERT INTO jobs (kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at)
     SELECT kind, payload, run_at, max_attempts, dedupe_key, created_at, updated_at FROM old.jobs
-    WHERE kind IN ('post.repost', 'post.pin', 'post.link', 'post.liked') AND status = 'pending'
+    WHERE kind IN ('post.repost', 'post.pin', 'post.link', 'post.liked', 'inbox.answer') AND status = 'pending'
     ON CONFLICT DO NOTHING`)
 }
 

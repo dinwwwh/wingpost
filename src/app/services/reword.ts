@@ -49,7 +49,16 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
   const media = text.trim() ? [] : dto.media.map(({ id, part, skip }) => ({ id, part, skip }))
   // The first comment and the story that followed are out: these channels may never have had them.
   const as = { action: 'now' as const, overrides: {}, firstComment: null, storyToo: false }
-  const words = { ...dto, ...input, id: undefined, media, ...as }
+  // Nor what goes to comments there: that stays as it is.
+  const words = {
+    ...dto,
+    ...input,
+    id: undefined,
+    media,
+    ...as,
+    likedComment: null,
+    wordAnswer: null,
+  }
   const wrong = problems(inst, words, true)
   if (wrong.length) throw new UserError(wrong.join(' '))
 

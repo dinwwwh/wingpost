@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1b28412b-d560-41b3-85c2-90098f105a7a",
+  "id": "10484a03-f6cb-4157-9fab-c55ac21009ab",
   "prevId": "9b01a302-f176-4dd5-857b-1593e2c95fb5",
   "tables": {
     "channel_groups": {
@@ -414,6 +414,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "said_word": {
+          "name": "said_word",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "hidden": {
           "name": "hidden",

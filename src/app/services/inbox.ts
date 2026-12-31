@@ -24,7 +24,7 @@ import { smaller } from './profile'
 import { notify } from './push'
 import { general } from './settings'
 import { toDo, unreadCount } from './to-do'
-import { answerTo } from './word-answer'
+import { answerSoon, answerTo } from './word-answer'
 
 const byThread = (key: string) => eq(inbox.threadKey, key)
 type Row = typeof inbox.$inferSelect
@@ -273,10 +273,7 @@ async function check(
         if (r?.id !== newOne) continue
         // Not for one that is hidden in a moment.
         const answer = !it.unwanted && !(p.hide && whyHide(inst, it.text)) && answerTo(inst, r)
-        // Who says it twice at once gets one answer.
-        const once = `answer:${id}:${r.postId}:${r.authorHandle ?? r.authorName}`
-        if (answer)
-          inst.jobs.enqueue('inbox.answer', { id: r.id }, { maxAttempts: 4, dedupeKey: once })
+        if (answer) answerSoon(inst, r.id)
         // Nobody is told of one they asked not to see, or that gets its answer by itself.
         if (!it.unwanted && !answer) n++
         // A reply to this one, later in the batch, joins its conversation.

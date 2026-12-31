@@ -35,10 +35,10 @@ beforeAll(async () => {
 })
 let n = 0
 /** Someone comments on Bluesky: their conversation in the Inbox. */
-async function says(text: string, who = `guest${++n}`, times = 1) {
+async function says(text: string | string[], who = `guest${++n}`) {
   const at = new Date().toISOString()
   const root = post.targets.find((t: any) => t.channelId === 'bluesky').remoteId
-  up.state.bskyNotifications = Array.from({ length: times }, () => ({
+  up.state.bskyNotifications = [text].flat().map((text) => ({
     uri: `at://did:plc:${who}/app.bsky.feed.post/r${++n}`,
     cid: `c${who}`,
     reason: 'reply',
@@ -87,6 +87,11 @@ test('one that says more is answered, and still waits for you', async () => {
   await until(async () => (await thread(t.key)).messages.length === 2)
   await Bun.sleep(200)
   expect((await thread(t.key)).done).toBe(false)
+  // Also when that came as a second comment.
+  const two = await says(['guide', 'Do you open on Sundays?'], 'sunday')
+  await until(async () => (await thread(two.key)).messages.length === 3)
+  await Bun.sleep(200)
+  expect((await thread(two.key)).done).toBe(false)
 })
 
 test('each person gets it once, and other comments get nothing', async () => {
@@ -94,7 +99,7 @@ test('each person gets it once, and other comments get nothing', async () => {
   const first = await says('GUIDE', 'ana')
   await until(async () => (await thread(first.key)).messages.length === 2)
   await says('guide guide', 'ana')
-  await says('guide', 'twice', 2)
+  await says(['guide', 'guide'], 'twice')
   await until(async () => answers().length === before + 2)
   const other = await says('What a guidebook')
   await Bun.sleep(400)
@@ -140,6 +145,10 @@ test('a busy platform is asked again, and an answer that may be out is not sent 
   )
   await until(async () => pushed().some((x) => x.includes('A comment is not answered')))
   expect(answers()).toHaveLength(before + 4)
+  // Said again, it still may be out: nothing more is sent.
+  await says('guide!', 'lost')
+  await Bun.sleep(400)
+  expect(answers()).toHaveLength(before + 4)
 })
 
 test('it can be stopped, also from the post itself', async () => {
@@ -180,8 +189,13 @@ test('the composer offers it where comments can be answered for free', async () 
   const [draft] = await c.ok<any[]>('posts.list', { status: ['draft'] })
   expect(draft.wordAnswer).toEqual({ word: 'BREAD', answer: 'The recipe' })
   const { link } = await c.ok('posts.share', { id: draft.id, on: true })
+  // Another word is another post to agree to.
+  const wordAnswer = { word: 'RYE', answer: 'The recipe' }
+  const now = { id: draft.id, channels: draft.channels, text: draft.text, action: 'draft' }
+  const changed = await c.ok('posts.save', { ...now, wordAnswer })
+  expect(changed.version).not.toBe(draft.version)
   await page.goto(link)
-  await see(page.getByText('Comments that say “BREAD” get this answer: “The recipe”'))
+  await see(page.getByText('Comments that say “RYE” get this answer: “The recipe”'))
   await page.close()
 })
 
@@ -192,6 +206,10 @@ test('it says what cannot be, and an AI agent can set it', async () => {
   expect(await save({ wordAnswer, channels: ['x'] })).toContain('cannot be answered by themselves')
   expect(await save({ wordAnswer: { word: 'guide', answer: 'a'.repeat(301) } })).toContain(
     'The answer to the word is 1 character too long',
+  )
+  // Emoji of many bytes.
+  expect(await save({ wordAnswer: { word: 'guide', answer: '👨‍👩‍👧‍👦'.repeat(200) } })).toContain(
+    'The answer to the word is 5000 bytes',
   )
   expect(await save({ wordAnswer: { word: ' ', answer: 'a' } })).toContain('Which word')
   const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'draft' })

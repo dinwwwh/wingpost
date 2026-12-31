@@ -70,6 +70,8 @@ describe('a comment once a post is liked', () => {
     })
     // Telegram tells no likes.
     expect(looks(p.id)).toEqual([30, 30])
+    // Its words can still change there.
+    await c.ok('posts.reword', { id: p.id, channels: ['telegram'], text: 'Our newest bread' })
     look(p.id)
     // Mastodon counts 5, Bluesky none.
     await until(async () => looks(p.id).filter((m) => m > 25).length === 2)

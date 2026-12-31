@@ -64,7 +64,7 @@ function versionOf(p: PostRow, targets: TargetRow[], media: Shown[]) {
     ...(p.event ? [p.event] : []),
     ...(p.sound ? [p.sound] : []),
     ...(p.likedComment ? [p.likedComment.text] : []),
-    ...(p.wordAnswer ? [p.wordAnswer.answer] : []),
+    ...(p.wordAnswer ? [p.wordAnswer] : []),
     targets.map((t) => JSON.stringify([t.channelId, t.textOverride])).toSorted(),
     media.map((m) => [m.id, m.part, m.skip, m.cover, m.coverPhoto]),
   ]

@@ -394,8 +394,10 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
         )
     }
     if (input.wordAnswer && channels.answersWords(inst, r)) {
-      const over = count(input.wordAnswer.answer) - most.commentLimit
+      const { answer } = input.wordAnswer
+      const over = count(answer) - most.commentLimit
       if (over > 0) out.push(`${tooLong('The answer to the word', over)} for ${name}.`)
+      out.push(...textProblems(name, p, 'The answer to the word', answer, most.commentLimit))
     }
     // Found out now, not when the post is due.
     if (takes.byUrl === 'lasting') {
