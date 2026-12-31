@@ -2163,10 +2163,13 @@ describe('options few posts need', () => {
     // They stand in rows, each named for what it is about.
     const later = a.dialog.getByRole('group', { name: 'Afterwards' })
     expect((await later.getByRole('button').allTextContents()).map((x) => x.trim())).toEqual([
-      'Pin it',
+      // One for a few of the channels picked shows which: Bluesky and Mastodon.
+      'Pin itbsM',
       'Repost',
       'Delete it later',
     ])
+    const pin = later.getByRole('button', { name: 'Pin it', exact: true })
+    expect(await pin.getAttribute('title')).toBe('Only for Bluesky and Mastodon')
     await page.keyboard.press('Escape')
     await gone(a.dialog)
     const b = await open()

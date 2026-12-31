@@ -14,7 +14,7 @@ import {
   type Visibility,
 } from '../../app/platforms/types'
 import { filesPerPart, names, type State } from '../lib'
-import { Icon, Switch } from '../ui'
+import { Icon, Switch, Tile } from '../ui'
 import type { M, Options } from '../unsent'
 import { EventFields } from './EventFields'
 import { LabelFields } from './Labels'
@@ -35,6 +35,8 @@ type Option = {
   only?: Channel[]
   /** Once on, the preview shows one of these channels. */
   see?: Channel[]
+  /** The channels it changes something on, where neither of these says so. */
+  by?: Channel[]
 }
 
 /** The options behind More options, as they are shown: in the order of `optionsOf`. */
@@ -128,6 +130,7 @@ export function optionsOf(
       name: 'First comment',
       can: !story && channels.some((c) => c.firstComment),
       fresh: '',
+      by: channels.filter((c) => c.firstComment),
     },
     {
       id: 'poll',
@@ -237,6 +240,7 @@ export function optionsOf(
       name: 'Send silently',
       can: !story && channels.some((c) => c.silent),
       fresh: true,
+      by: channels.filter((c) => c.silent),
     },
     {
       id: 'ping',
@@ -265,6 +269,7 @@ export function optionsOf(
       name: 'Who can reply',
       can: !story && channels.some((c) => c.replyFrom),
       fresh: channels.some((c) => c.replyFrom?.includes('following')) ? 'following' : 'nobody',
+      by: channels.filter((c) => c.replyFrom),
     },
     {
       id: 'warning',
@@ -285,36 +290,42 @@ export function optionsOf(
       name: 'Made with AI',
       can: media.length > 0 && channels.some((c) => c.ai),
       fresh: true,
+      by: channels.filter((c) => c.ai),
     },
     {
       id: 'paid',
       name: 'Paid partnership',
       can: !story && channels.some((c) => c.paid),
       fresh: true,
+      by: channels.filter((c) => c.paid),
     },
     {
       id: 'storyToo',
       name: 'Also as a story',
       can: !story && stories.some((c) => got(c).length > 0),
       fresh: true,
+      by: stories,
     },
     {
       id: 'pin',
       name: 'Pin it',
       can: !story && channels.some((c) => c.pin),
       fresh: true,
+      by: channels.filter((c) => c.pin),
     },
     {
       id: 'repost',
       name: 'Repost',
       can: !story && channels.some((c) => c.repost),
       fresh: 24,
+      by: channels.filter((c) => c.repost),
     },
     {
       id: 'removeAfter',
       name: 'Delete it later',
       can: !story && channels.some((c) => c.removeAfter),
       fresh: 168,
+      by: channels.filter((c) => c.removeAfter),
     },
     { id: 'labels', name: 'Labels', can: true, fresh: '' },
     { id: 'note', name: 'Note to yourself', can: !story, fresh: '' },
@@ -343,18 +354,34 @@ const SHOWS: Record<Sensitive, string> = {
   graphic: 'Violence or blood',
 }
 
-type Adding = { list: Option[]; onAdd: (x: Option) => void }
+type Adding = { list: Option[]; channels: Channel[]; onAdd: (x: Option) => void }
 
-/** A button for each option that is off. */
-export const AddOptions = ({ list, onAdd }: Adding) =>
-  list.map((x) => (
-    <button key={x.id} id={`add-${x.id}`} type="button" className="btn sm" onClick={() => onAdd(x)}>
-      <Icon n="plus" /> {x.name}
-    </button>
-  ))
+/** A button for each option that is off. One for only a few of the channels shows which. */
+export const AddOptions = ({ list, channels, onAdd }: Adding) =>
+  list.map((x) => {
+    const on = x.by ?? x.only ?? x.see ?? channels
+    const some = on.length > 0 && on.length < channels.length
+    const looks = [...new Map(on.map((c) => [c.look, c])).values()]
+    return (
+      <button
+        key={x.id}
+        id={`add-${x.id}`}
+        type="button"
+        className="btn sm"
+        title={some ? `Only for ${names(on)}` : undefined}
+        onClick={() => onAdd(x)}
+      >
+        <Icon n="plus" /> {x.name}
+        {some &&
+          looks.length <= 3 &&
+          !/ (on|in the) [A-Z]/.test(x.name) &&
+          looks.map((c) => <Tile key={c.id} id={c.platform} short={c.short} size="xs" />)}
+      </button>
+    )
+  })
 
 /** The same for the many, a row for each kind. */
-export const AllOptions = ({ list, onAdd }: Adding) => (
+export const AllOptions = ({ list, channels, onAdd }: Adding) => (
   <div className="opt-groups">
     {GROUPS.map(([name, ids]) => {
       const these = list.filter((x) => ids.includes(x.id))
@@ -362,7 +389,7 @@ export const AllOptions = ({ list, onAdd }: Adding) => (
         these.length > 0 && (
           <div key={name} className="cm-row" role="group" aria-label={name}>
             <span className="muted small">{name}</span>
-            <AddOptions list={these} onAdd={onAdd} />
+            <AddOptions list={these} channels={channels} onAdd={onAdd} />
           </div>
         )
       )
