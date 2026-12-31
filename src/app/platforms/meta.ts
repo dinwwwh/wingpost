@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
 
+import { errMsg } from '../../core/errors'
 import { isPrivateAddress } from '../../core/public-fetch'
 import { andList } from '../../core/words'
 import {
@@ -21,6 +22,7 @@ import {
   type PlatformCtx,
   pollOf,
   pollWait,
+  type RemoteReply,
   REPLY_PAGES,
   SetupError,
   signInRefused,
@@ -730,7 +732,30 @@ export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccoun
   }))
 
 /** From when to look for posts that tag the account: people also tag it a while after posting. */
-export const tagsFrom = (since: Date) => new Date(Math.min(+since, Date.now() - 86400_000))
+export const tagsFrom = (since: Date) => new Date(Math.min(+since, Date.now() - 2 * DAY))
+
+/**
+ * The comments, and posts of others that tag the account. Not every app may read those: one that
+ * was refused asks again a day later, and its comments arrive all the same.
+ */
+export async function andTags(
+  ctx: PlatformCtx,
+  comments: () => Promise<RemoteReply[]>,
+  tags: () => Promise<RemoteReply[]>,
+) {
+  let refused = ctx.memo.get<{ refused?: number }>()?.refused ?? 0
+  const out = await comments()
+  if (Date.now() - refused > DAY)
+    try {
+      out.push(...(await tags()))
+      refused = 0
+    } catch (e) {
+      ctx.log('posts that tag you', errMsg(e))
+      refused = Date.now()
+    }
+  ctx.memo.set({ ...ctx.memo.get<object>(), refused })
+  return out
+}
 
 /** What someone's post that tags the account says in the Inbox. */
 export const taggedYou = (words?: string) =>

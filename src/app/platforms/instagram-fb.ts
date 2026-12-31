@@ -1,4 +1,3 @@
-import { errMsg } from '../../core/errors'
 import {
   CONFIG_FIELD,
   dataEnds,
@@ -14,7 +13,7 @@ import {
   STUCK,
 } from './facebook'
 import { instagramPosting } from './instagram'
-import { asTester, metaApi, metaDelete, type MetaToken, taggedYou, tagsFrom } from './meta'
+import { andTags, asTester, metaApi, metaDelete, type MetaToken, taggedYou, tagsFrom } from './meta'
 import {
   type Platform,
   type PlatformCtx,
@@ -151,12 +150,12 @@ const posting = instagramPosting(login, true)
 
 export const instagramFb: Platform = {
   ...posting,
-  async fetchReplies(ctx, since) {
-    const comments = await posting.fetchReplies(ctx, since)
-    // Not every app may read them: the comments arrive all the same.
-    const tags = await tagged(ctx, since).catch((e) => ctx.log('posts that tag you', errMsg(e)))
-    return [...comments, ...(tags ?? [])]
-  },
+  fetchReplies: (ctx, since) =>
+    andTags(
+      ctx,
+      () => posting.fetchReplies(ctx, since),
+      () => tagged(ctx, since),
+    ),
   async placeOf(ctx) {
     const { userToken, userId } = tokenOf(ctx)
     const pages = await pagesOf(ctx, userToken, 'id,name,location,instagram_business_account{id}')

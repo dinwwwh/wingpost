@@ -77,7 +77,7 @@ test('an AI assistant hears that it cannot answer them', async () => {
 })
 
 test('comments still arrive when the app may not read who tags you', async () => {
-  up.fail['graph.facebook.com/v26.0/99/tags'] = {
+  up.fail['graph.facebook.com/v25.0/99/tags'] = {
     status: 400,
     body: { error: { message: 'Unsupported get request', code: 100 } },
   }
@@ -86,4 +86,9 @@ test('comments still arrive when the app may not read who tags you', async () =>
     { id: 'c1', username: 'bea', text: 'Open today?', timestamp: ago(0) } as any,
   ]
   expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+  // Refused once, it is not asked at every check.
+  up.clear()
+  await c.ok('inbox.sync')
+  expect(up.find((x) => x.path.endsWith('/99/tags'))).toEqual([])
+  expect(up.find((x) => x.path.endsWith('/555/tagged'))).toHaveLength(1)
 })
