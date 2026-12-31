@@ -766,6 +766,8 @@ const ALL: Tool[] = [
         ...filled({
           /** Its posts go out, but the platform or its owner keeps people from seeing them. */
           fewer_people_see_it: c.held,
+          /** Each post says it is at this place; nothing to do for it. */
+          adds_place: c.place,
           /** Its posting times are in this time zone, not the workspace's. */
           posting_times_zone: c.timezone,
           /** Nothing is posted there: the person gets a reminder and posts it. */

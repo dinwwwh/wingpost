@@ -7,6 +7,7 @@ import {
   graph,
   LIKES,
   pagesOf,
+  placeAt,
   type SignedIn,
   signInEnds,
   STUCK,
@@ -110,6 +111,11 @@ const tokenOf = (ctx: PlatformCtx) => login.tokenOf(ctx) as Token
 
 export const instagramFb: Platform = {
   ...instagramPosting(login, true),
+  async placeOf(ctx) {
+    const { userToken, userId } = tokenOf(ctx)
+    const pages = await pagesOf(ctx, userToken, 'id,name,location,instagram_business_account{id}')
+    return placeAt(pages.find((p) => p.instagram_business_account?.id === userId))
+  },
   poll: { options: 4, option: 25, files: true, ownEnd: true },
   paid: true,
   brands: true,

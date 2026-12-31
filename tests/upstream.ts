@@ -280,6 +280,8 @@ export function startUpstream() {
     bskyPostLabels: [] as any[],
     /** The Facebook Page is hidden from everyone who does not manage it. */
     fbUnpublished: false,
+    /** Where Page 555 is, once it has an address. */
+    fbAddress: null as { city: string; latitude: number } | null,
     /** The Mastodon server's moderators limited the account. */
     mastoLimited: false,
     /** Where the Mastodon account moved. */
@@ -1225,6 +1227,7 @@ export function startUpstream() {
               picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
               // Instagram account 99 is linked to this Page.
               instagram_business_account: IG_ON_PAGE,
+              ...(state.fbAddress && { location: state.fbAddress }),
             },
             { id: '777', name: 'Side Page', username: 'sidepage', access_token: 'side-token' },
           ]
@@ -1292,6 +1295,8 @@ export function startUpstream() {
         if (p.endsWith('/99/likes')) return json({ success: true })
         if (/\/9[89]\/media$/.test(p) && req.method === 'POST') {
           const id = `igc${++seq}`
+          if (body.location_id && !state.fbAddress)
+            return json({ error: { message: 'Invalid location', code: 100 } }, 400)
           state.igFbContainers.push(body)
           if (!body.upload_type) return json({ id })
           // Its video comes next, to another server.
@@ -1380,11 +1385,14 @@ export function startUpstream() {
             username: 'mypage',
             picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
             is_published: !state.fbUnpublished,
+            ...(state.fbAddress && { location: state.fbAddress }),
           })
         // Asked to read a page before a post links to it.
         if (p === '/v25.0/' && req.method === 'POST' && body.scrape === 'true')
           return json({ url: body.id, type: 'website', title: 'A page' })
         if (p.endsWith('/555/feed') && req.method === 'POST') {
+          if (body.place && !state.fbAddress)
+            return json({ error: { message: 'Invalid place', code: 100 } }, 400)
           // A colour to stand on is for words alone.
           if (body.text_format_preset_id && (body.link || body['attached_media[0]']))
             return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
@@ -1394,6 +1402,8 @@ export function startUpstream() {
             message: body.message,
             created_time: metaTime(Date.now()),
             from: { id: '555' },
+            place: body.place,
+            link: body.link,
           })
           return json({ id })
         }

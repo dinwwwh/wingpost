@@ -17,6 +17,7 @@ import {
   type KeyField,
   type Media,
   OtherServerError,
+  type Place,
   type Platform,
   platform,
   type PlatformCtx,
@@ -224,7 +225,15 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
     if (was && was !== acc.id) {
       inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
       // The picture too: the new one may not download, and the old face must not stay.
-      for (const k of ['inbox:last', 'inbox:since', 'inbox:quiet', 'memo', 'picture', 'held'])
+      for (const k of [
+        'inbox:last',
+        'inbox:since',
+        'inbox:quiet',
+        'memo',
+        'picture',
+        'held',
+        'place',
+      ])
         inst.settings.delete(`${k}:${id}`)
       inst.settings.set(`account:since:${id}`, +inst.now())
     }
@@ -262,6 +271,9 @@ function writeAccount(inst: Instance, id: string, acc: Account) {
   if (acc.held) inst.settings.set(`held:${id}`, acc.held)
   else if (acc.held === null) inst.settings.delete(`held:${id}`)
 }
+
+/** The place put on every post of this channel. */
+const placeOn = (inst: Instance, id: string) => inst.settings.get<Place | null>(`place:${id}`, null)
 
 /** Why fewer people see what this account posts, as its platform says. */
 export const heldBack = (inst: Instance, id: string) =>
@@ -441,6 +453,7 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
     keys: keysOf(inst, r),
     token: tokenOf(inst, r.id),
     scopes: scopesFor(inst, r),
+    place: placeOn(inst, r.id)?.id,
     saveToken: (t) => {
       ctx.token = t
       if (signIn ? outdated(inst, ctx) : replaced(inst, ctx)) return
@@ -562,6 +575,8 @@ function summary(
     /** Why the last connection test failed, until one works. */
     lastError: r.lastError,
     held: heldBack(inst, r.id),
+    /** The place each post is given, by its name. */
+    place: placeOn(inst, r.id)?.name ?? null,
     /** When its sign-in runs out, if it cannot be renewed (LinkedIn): reconnect it before then. */
     signInEnds: p.signInEnds?.(ctxOf(inst, r)) ?? null,
     ...limitsOf(inst, r),
@@ -691,6 +706,8 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       (c) => c.id === r.accountId || !twinOf(inst, id, c.id),
     ),
     others: others(inst, r),
+    /** Its posts can say where the account's shop is. */
+    hasPlace: !!p.placeOf,
     accountId: r.accountId,
   }
 }
@@ -896,6 +913,7 @@ const PER_CHANNEL = [
   'limit',
   'media',
   'held',
+  'place',
   'inbox:every',
   'inbox:quiet',
   'inbox:last',
@@ -1536,6 +1554,25 @@ export function setPostingTimes(
   return clean
 }
 
+/** Puts the place of its Facebook Page on every post from now on, or no longer. */
+export async function setPlace(inst: Instance, id: string, on: boolean) {
+  const p = platformOf(inst, id)
+  if (!on) inst.settings.delete(`place:${id}`)
+  else {
+    if (!p.placeOf) throw new UserError(`${p.name} takes no place from Wingpost.`)
+    const ctx = ctxFor(inst, id)
+    const place = await told(ctx, p.placeOf(ctx))
+    if (!place)
+      throw new UserError(
+        p.id === 'facebook'
+          ? 'Your Page has no address. Add it on Facebook, in the details of the Page, then turn this on again.'
+          : 'No Facebook Page with an address is linked to this account. Link one, or add the address in the details of the Page on Facebook, then turn this on again.',
+      )
+    if (!replaced(inst, ctx)) inst.settings.set(`place:${id}`, place)
+  }
+  return placeOn(inst, id)?.name ?? null
+}
+
 /** The time zone of a channel's posting times: its own, or the workspace's. */
 export const zoneOf = (inst: Instance, id: string) => row(inst, id).timezone ?? tz(inst)
 
@@ -1592,7 +1629,8 @@ export function disconnect(inst: Instance, id: string) {
     // The account id stays, so connecting another account here later is seen as a change. What the
     // account showed (its picture, limits, last error) goes with it.
     setStatus(inst, id, 'ready', { accountName: null, accountHandle: null, lastError: null })
-    for (const k of ['picture', 'limit', 'media', 'held']) inst.settings.delete(`${k}:${id}`)
+    for (const k of ['picture', 'limit', 'media', 'held', 'place'])
+      inst.settings.delete(`${k}:${id}`)
   })
   return describe(inst, id)
 }

@@ -266,6 +266,7 @@ export const SHOWN = [
   'warning',
   'sensitive',
   'storyText',
+  'place',
 ] as const
 
 /** The name of the group a link shows the plan of; null for a post's. */
