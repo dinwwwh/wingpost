@@ -85,7 +85,7 @@ test('at the end of a week, your phone says how your posts did, and opens that w
   await until(async () => heard().length > 0)
   expect(heard()[0]).toMatchObject({
     title: 'Your week: 2 posts',
-    body: '13 engagements and 50 more followers. 13 engagements the week before. The best: “Our new shop is open”. Open it for the newest numbers from X.',
+    body: '13 engagements and 50 more followers. 13 engagements the week before. The best: “Our new shop is open”. Nothing is planned for the next 7 days yet. Open it for the newest numbers from X.',
     url: `${s.base}analytics?days=7`,
   })
   // X bills each read, so it is only asked when someone looks.
@@ -95,6 +95,20 @@ test('at the end of a week, your phone says how your posts did, and opens that w
   over(30)
   await look()
   expect(heard()).toHaveLength(1)
+
+  // The next time it says what is planned, and which channel has nothing yet.
+  for (const [text, days] of [
+    ['Three for two', 3],
+    ['Next month', 30],
+  ] as const) {
+    const scheduledAt = new Date(Date.now() + days * 86400_000)
+    await c.ok('posts.save', { channels: ['x'], text, scheduledAt, action: 'schedule' })
+  }
+  up.clear()
+  over(1)
+  await look()
+  await until(async () => heard().length > 0)
+  expect(heard()[0].body).toContain('Planned for the next 7 days: 1 post, none on Bluesky yet.')
 
   const page = track(await browser.newPage())
   await login(page, 'full', 'Desk')
