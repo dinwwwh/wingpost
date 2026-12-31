@@ -210,6 +210,9 @@ describe('Nostr', () => {
     const sent = () => notes().filter((e) => e.content.startsWith('Once more nostr:nevent1'))
     await until(async () => sent().length === 1)
     nostr().silent = false
+    // Nonsense from a relay changes nothing.
+    const nonsense = { kind: 1, pubkey: idOf('ana'), id: 'x', on: 'nos.lol' }
+    nostr().events.push({ ...nonsense, created_at: Math.floor(Date.now() / 1000) } as any)
     await until(async () => {
       const db = serverDb(s)
       const sql = "UPDATE jobs SET run_at = ? WHERE status = 'pending' AND kind LIKE 'post%'"

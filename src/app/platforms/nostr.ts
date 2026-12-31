@@ -1,5 +1,11 @@
 import { decode, neventEncode, npubEncode } from 'nostr-tools/nip19'
-import { type Event, finalizeEvent, getPublicKey, verifyEvent } from 'nostr-tools/pure'
+import {
+  type Event,
+  finalizeEvent,
+  getPublicKey,
+  validateEvent,
+  verifyEvent,
+} from 'nostr-tools/pure'
 
 import { errMsg } from '../../core/errors'
 import { firstLink } from './count'
@@ -168,7 +174,8 @@ async function ask(
     return talk(ctx, relay, ['REQ', 'wp', { ...filter, limit }], (m, say) => {
       if (m[0] === 'EVENT') {
         page++
-        got.set(m[2].id, m[2])
+        if (!validateEvent(m[2])) return // not an event at all
+        got.set((m[2] as Event).id, m[2] as Event)
         until = Math.min(until ?? Infinity, m[2].created_at)
       } else if (m[0] === 'CLOSED') throw new Error(`refused the question: ${m[2]}`)
       else if (m[0] === 'EOSE') {
