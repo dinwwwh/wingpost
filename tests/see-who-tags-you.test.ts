@@ -50,7 +50,7 @@ test('their posts wait in the Inbox, each once, with a link to answer them there
   await login(page, 'write', 'Desk')
   await page.goto(`${s.base}inbox`)
   await page.getByText('Best croissants in town').first().click()
-  await see(page.getByText('Instagram lets no app answer a post that tags you.'))
+  await see(page.getByText('Instagram lets no app answer this.'))
   expect(await page.getByRole('link', { name: 'Answer it there' }).getAttribute('href')).toBe(
     'https://www.instagram.com/p/t1/',
   )
@@ -74,7 +74,7 @@ test('an AI assistant hears that it cannot answer them', async () => {
     name: 'reply_to_comment',
     arguments: { thread_key, last_read, text: 'Thank you!' },
   })
-  expect(said.body.result.content[0].text).toContain('lets no app answer a post that tags you')
+  expect(said.body.result.content[0].text).toContain('lets no app answer this')
 })
 
 test('when Meta is away for a moment, they are read at the next check', async () => {

@@ -112,6 +112,7 @@
     "tests/post-to-google.test.ts": 6000,
     "tests/show-your-own-name.test.ts": 5000,
     "tests/post-to-ghost.test.ts": 7000,
+    "tests/post-to-devto.test.ts": 6000,
     "tests/post-to-wordpress.test.ts": 9000,
     "tests/post-to-zalo.test.ts": 5000,
     "tests/post-to-slack.test.ts": 7000,

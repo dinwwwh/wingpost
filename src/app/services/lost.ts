@@ -64,7 +64,7 @@ export const mediaFiles = (inst: Instance, rows: (FileData & { fileKey: string }
       ? { lang: subtitlesIn, srt: media.get(inst, m.id).subtitles! }
       : undefined,
     file: inst.files.file(fileKey),
-    publicUrl: (jpeg) => linkFor(inst, fileKey, jpeg),
+    publicUrl: (jpeg, lasts) => linkFor(inst, fileKey, jpeg, lasts),
     silent: () => isSilent(inst.files.path(fileKey)),
     still: (side) => media.stillAsJpeg(inst, fileKey, side),
   }))

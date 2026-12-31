@@ -38,8 +38,17 @@ export function noDownload(inst: Instance): boolean {
   return true
 }
 
-/** A link a platform can download a file from, without signing in. `jpeg`: its JPEG copy, at most so wide. */
-export async function linkFor(inst: Instance, key: string, jpeg?: number): Promise<string> {
+/**
+ * A link a platform can download a file from, without signing in. `jpeg`: its JPEG copy, at most so
+ * wide. `lasts`: for good, so only from this server.
+ */
+export async function linkFor(
+  inst: Instance,
+  key: string,
+  jpeg?: number,
+  lasts?: boolean,
+): Promise<string> {
+  if (lasts) return media.publicLink(inst, key, jpeg, 100 * 365)
   if ((reachable(inst.baseUrl) && !failedHere(inst)) || !lends(inst))
     return media.publicLink(inst, key, jpeg)
   const row = media.byKey(inst, key)

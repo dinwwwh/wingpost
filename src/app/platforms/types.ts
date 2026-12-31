@@ -77,9 +77,9 @@ export type MediaFile = {
   /**
    * A link the platform can download the file from for some hours, for platforms that take media by URL.
    * `jpeg`: a JPEG copy of a photo, at most this many px wide (Instagram takes no other type), or of
-   * a video's cover.
+   * a video's cover. `lasts`: it works for good, where the platform keeps no copy.
    */
-  publicUrl(jpeg?: number): Promise<string>
+  publicUrl(jpeg?: number, lasts?: boolean): Promise<string>
 }
 
 /** Said on a post whose video went out without its subtitles. */
@@ -278,6 +278,8 @@ export type PublishPart = {
   category?: string
   /** The name of the newsletter it is also emailed as. Only where the platform has `newsletter`. */
   newsletter?: string
+  /** The page of the same article on a website of the person's own. Only where the platform has `canonical`. */
+  canonical?: string
   /** What its button says. Only where the platform has `button`. */
   button?: Button
   /** The event or offer it is about. Only where the platform has `event`. */
@@ -391,7 +393,7 @@ export type TheirReply = {
   createdAt: Date
   /**
    * Whatever the platform needs to reply to this message (uri/cid, comment id...). None where only
-   * its own app can answer: someone's post that tags you.
+   * its own app can answer: someone's post that tags you, or any comment (dev.to).
    */
   replyRef?: string
   /** Where it is on the platform. */
@@ -469,9 +471,10 @@ export type Media = {
   caption?: number
   /**
    * Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first, unless
-   * `jpeg`. 'photos': a video can also be sent itself (Instagram).
+   * `jpeg`. 'photos': a video can also be sent itself (Instagram). 'lasting': it shows them from
+   * here, for as long as the post is there (dev.to).
    */
-  byUrl?: boolean | 'photos'
+  byUrl?: boolean | 'photos' | 'lasting'
   /** Shows a photo's file as sent, EXIF (such as its camera) and all (Bluesky). */
   keepsExif?: boolean
   /** Photos go as JPEG copies, so any size works (Threads, Instagram). */
@@ -811,6 +814,8 @@ export interface Platform {
   category?(ctx: PlatformCtx): Promise<string[]>
   /** A post can also be emailed as one of these newsletters: their names. */
   newsletter?(ctx: PlatformCtx): Promise<string[]>
+  /** An article says where the same one is on a website of the person's own, for search engines. */
+  canonical?: boolean
   /** The first link of a post is a button, which can say something else than "Learn more". */
   button?: boolean
   /** A post can be an event or an offer, with a title and dates. */

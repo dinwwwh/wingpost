@@ -1369,7 +1369,7 @@ function Tube({
   )
 }
 
-/** WordPress and Ghost: the title, the first photo, the words, then the other files. */
+/** WordPress, Ghost and dev.to: the title, the first photo, the words, then the other files. */
 function Article({ p, text }: { p: Look; text: string }) {
   const { title, body: typed, tags } = articleWords(text)
   // Roughly: the website makes pictures and lines of these.

@@ -21,7 +21,7 @@ import {
   warningLength,
   X_CASHTAG,
 } from '../platforms/count'
-import { needsPublicUrl } from '../platforms/meta'
+import { needsPublicUrl, reachable } from '../platforms/meta'
 import { BUTTON_NAMES, type Platform, type PostEvent } from '../platforms/types'
 import { quotedIn } from '../quotes'
 import { isDate, isTime, zoned } from '../time'
@@ -381,7 +381,12 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
         )
     }
     // Found out now, not when the post is due.
-    if (takes.byUrl === 'photos' && !downloadable(inst)) {
+    if (takes.byUrl === 'lasting') {
+      if (files.length && !reachable(inst.baseUrl))
+        out.push(
+          `${name} shows photos from this server, so it needs a public address. Set the public URL in Settings, General.`,
+        )
+    } else if (takes.byUrl === 'photos' && !downloadable(inst)) {
       // A video goes there itself, but not the photo picked as its cover.
       if (files.some((m) => m.kind === 'image')) out.push(needsPublicUrl(name, 'Photos'))
       else if (isReel(files) && files[0].coverPhoto && !input.story)

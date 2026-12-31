@@ -403,6 +403,20 @@ export function startUpstream() {
         return one
       },
     },
+    /** dev.to, as its software (Forem) answers. */
+    dev: {
+      articles: [] as any[], // newest first
+      comments: [] as any[],
+      say(article: any, name: string, body_html: string, under?: any[]) {
+        const created_at = new Date().toISOString()
+        const id_code = `c${++seq}`
+        const user = { name, username: name.toLowerCase() }
+        const one = { id_code, created_at, body_html, user, children: [] as any[], on: article.id }
+        ;(under ?? this.comments).push(one)
+        article.comments_count++
+        return one
+      },
+    },
     ytVideos: [] as any[], // newest first
     ytMade: 0,
     ytUploads: [] as { about: any; size: number; got: number; id?: string }[],
@@ -2376,6 +2390,43 @@ export function startUpstream() {
           one.status = 'trash'
         } else if (req.method === 'POST') Object.assign(one, raw(body))
         return json(one)
+      }
+      if (host === 'dev.to') {
+        const { dev } = state
+        const no = (status: number, error: string) => json({ error, status }, status)
+        if (req.headers.get('api-key') !== 'dev-key') return no(401, 'unauthorized')
+        const [, , what, id] = p.split('/')
+        if (what === 'users')
+          return json({ id: 7, name: 'Ana', username: 'ana', email: 'ana@mail.example' })
+        if (what === 'comments')
+          return json(dev.comments.filter((x) => String(x.on) === u.searchParams.get('a_id')))
+        if (id === 'me')
+          return json(
+            dev.articles
+              .filter((x) => x.published)
+              .slice(0, Number(u.searchParams.get('per_page'))),
+          )
+        const one = dev.articles.find((x) => String(x.id) === id)
+        if (id && !one) return no(404, 'not found')
+        if (req.method === 'GET') return one.published ? json(one) : no(404, 'not found')
+        const { article } = body
+        if (article.tags?.length > 4) return no(422, 'Tag list exceed the maximum of 4 tags')
+        if (article.tags?.some((x: string) => /[^\p{L}\p{M}\p{N}]/u.test(x)))
+          return no(422, 'Tag contains non-alphanumeric or prohibited unicode characters')
+        if (one) return json(Object.assign(one, article))
+        const made = {
+          id: 100 + dev.articles.length,
+          url: `https://dev.to/ana/a${dev.articles.length}`,
+          published_at: new Date(Date.now() + dev.articles.length).toISOString(),
+          page_views_count: 0,
+          public_reactions_count: 0,
+          comments_count: 0,
+          cover_image: article.main_image ?? null,
+          description: article.body_markdown.slice(0, 80),
+          ...article,
+        }
+        dev.articles.unshift(made)
+        return json(made, 201)
       }
       if (host === 'www.ghost.example')
         return Response.redirect(`https://ghost.example${p}${u.search}`, 301)
