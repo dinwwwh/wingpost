@@ -24,6 +24,7 @@ import {
   listFiles,
   mp4,
   phoneKeys,
+  PNG,
   runCli,
   serverDb,
   signIn,
@@ -709,6 +710,17 @@ describe('starting on a disk in trouble', () => {
         /^The server has no room for this file: it is 3000 MB, and the disk has 7\d\d MB left/,
       )
       // A small one still fits.
+      await uploadPng(c)
+      // Not so behind a link others have to send files: many small ones fill a disk too.
+      const { link } = await c.ok('media.setLink', { on: true })
+      const send = () =>
+        fetch(`${s.base}api/media?name=a.png&pass=${link.split('/').pop()}`, {
+          method: 'POST',
+          body: PNG,
+        })
+      expect((await send()).status).toBe(200)
+      await Bun.write(join(dataDir, 'big'), new Uint8Array(250_000_000))
+      expect(await (await send()).text()).toContain('has no room for this file')
       await uploadPng(c)
       await s.stop()
     })

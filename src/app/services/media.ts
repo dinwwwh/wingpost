@@ -184,10 +184,10 @@ const HEIC = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'm
 // Photos in the same box: Canon raw (CR3) and JPEG 2000.
 const NOT_VIDEO = new Set(['crx ', 'jp2 ', 'jpx '])
 
-/** Nothing is published once the disk is full: a large file has to leave some of it free. */
-export function roomFor(inst: Instance, size: number) {
+/** Nothing is published once the disk is full: a large file, or `any`, has to leave some of it free. */
+export function roomFor(inst: Instance, size: number, any = false) {
   const free = freeOn(inst.dataDir)
-  if (free === null || size <= PIECE || free - size > 500_000_000) return
+  if (free === null || (size <= PIECE && !any) || free - size > 500_000_000) return
   const mb = (n: number) => Math.round(n / 1e6)
   throw new UserError(
     `The server has no room for this file: it is ${mb(size)} MB, and the disk has ${mb(free)} MB left, of which ${BRAND.name} keeps 500 MB free.`,

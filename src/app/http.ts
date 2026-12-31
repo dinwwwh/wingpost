@@ -11,7 +11,7 @@ import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
 import { type TarSource, tarStream } from '../core/tar'
 import { PLATFORMS, said } from './platforms'
-import { cut } from './platforms/count'
+import { cut, MAX_UPLOAD } from './platforms/count'
 import { inbox, metrics } from './schema'
 import * as askForFiles from './services/ask-for-files'
 import { calendar } from './services/calendar-link'
@@ -109,6 +109,8 @@ const routes: HttpRoute[] = [
     if (whole && !media.PIECES_ID.test(whole)) return deny(400, 'Bad ?whole=')
     if (from && !/^\d{1,10}$/.test(from)) return deny(400, 'Bad ?from=')
     try {
+      // Behind a link that others have, no file is small enough to fill the disk.
+      if (pass) media.roomFor(inst, Number(req.headers.get('content-length') ?? MAX_UPLOAD), true)
       if (whole && from) {
         if (!Number(from)) media.roomFor(inst, Number(q.get('size') ?? 0))
         await media.addPiece(inst, whole, Number(from), req)
