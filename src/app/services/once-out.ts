@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
-import { RetryLater } from '../../core/jobs'
+import { type JobRow, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import { ApiError, platform, said } from '../platforms'
 import { posts, postTargets } from '../schema'
@@ -40,20 +40,60 @@ export function onceOut(
       runAt: shift(out, 10 * MINUTE),
       dedupeKey: `stays:${to.postId}:${to.channelId}`,
     })
+  if (p.lateLink)
+    inst.jobs.enqueue('post.link', to, {
+      runAt: shift(out, 5 * MINUTE),
+      dedupeKey: `link:${to.postId}:${to.channelId}`,
+    })
+}
+
+const at = ({ postId, channelId }: ToRepost) =>
+  and(eq(postTargets.postId, postId), eq(postTargets.channelId, channelId))
+/** The post, while it is out there. */
+const find = (inst: Instance, to: ToRepost) =>
+  inst.db
+    .select()
+    .from(posts)
+    .innerJoin(postTargets, eq(postTargets.postId, posts.id))
+    .where(and(at(to), eq(postTargets.status, 'published')))
+    .get()
+
+/** Writes under a post that is out what is wrong with it there, and tells the person. */
+async function tell(inst: Instance, to: ToRepost, title: string, why: string) {
+  // Deleted here while it was asked.
+  const now = find(inst, to)
+  if (!now || now.posts.status === 'deleting') return
+  const line = channels.line(channels.nameOf(inst, to.channelId), why)
+  const error = [now.post_targets.error, line].filter(Boolean).join(' ')
+  inst.db.update(postTargets).set({ error }).where(at(to)).run()
+  const post = called(inst, now.posts)
+  inst.audit.add(null, 'post.taken-back', `${line} Post: ${post}`, to.postId)
+  await notify(inst, {
+    title,
+    body: `${post}: ${line}`,
+    url: inst.url(`?post=${to.postId}`),
+    tag: `note-${to.postId}`,
+  })
+}
+
+/** Asks for the id and link of a post that the platform had not named yet when it took it. */
+export async function askLink(inst: Instance, to: ToRepost, job: JobRow) {
+  const r = channels.find(inst, to.channelId)
+  const was = find(inst, to)?.post_targets
+  if (!r?.enabled || !was?.remoteId || was.remoteUrl || channels.fromOther(inst, r, was)) return
+  const ctx = channels.ctxOf(inst, r)
+  const got = await platform(r.platform).lateLink!(ctx, was.remoteParts?.[0] ?? was.remoteId)
+  if (got && typeof got !== 'string')
+    inst.db.update(postTargets).set({ remoteId: got.id, remoteUrl: got.url }).where(at(to)).run()
+  // One only its owner or friends see never gets a link.
+  else if (job.attempts < 5) throw new RetryLater('No link yet', job.attempts * 10 * MINUTE)
+  else if (got) await tell(inst, to, 'A post may not be out', got)
 }
 
 /** Looks whether the platform kept a post it took, and tells the person when it did not. */
-export async function lookWhetherItStays(inst: Instance, { postId, channelId }: ToRepost) {
-  const here = and(eq(postTargets.postId, postId), eq(postTargets.channelId, channelId))
-  const find = () =>
-    inst.db
-      .select()
-      .from(posts)
-      .innerJoin(postTargets, eq(postTargets.postId, posts.id))
-      .where(and(here, eq(postTargets.status, 'published')))
-      .get()
-  const r = channels.find(inst, channelId)
-  const was = find()
+export async function lookWhetherItStays(inst: Instance, to: ToRepost) {
+  const r = channels.find(inst, to.channelId)
+  const was = find(inst, to)
   const id = was?.post_targets.remoteId
   if (!r?.enabled || !id || channels.fromOther(inst, r, was.post_targets)) return
   const ctx = channels.ctxOf(inst, r)
@@ -64,17 +104,5 @@ export async function lookWhetherItStays(inst: Instance, { postId, channelId }: 
     throw new Error(said(e, ctx.log))
   })
   if (why === undefined) throw new RetryLater('Not known yet', 60 * MINUTE)
-  // Deleted here while it was asked.
-  const now = find()
-  if (!why || !now || now.posts.status === 'deleting') return
-  const line = channels.line(channels.nameOf(inst, channelId), why)
-  const error = [now.post_targets.error, line].filter(Boolean).join(' ')
-  inst.db.update(postTargets).set({ error }).where(here).run()
-  inst.audit.add(null, 'post.taken-back', `${line} Post: ${called(inst, now.posts)}`, postId)
-  await notify(inst, {
-    title: 'A post is out, but not as it should be',
-    body: `${called(inst, now.posts)}: ${line}`,
-    url: inst.url(`?post=${postId}`),
-    tag: `note-${postId}`,
-  })
+  if (why) await tell(inst, to, 'A post is out, but not as it should be', why)
 }

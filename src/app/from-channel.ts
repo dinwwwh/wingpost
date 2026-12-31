@@ -13,7 +13,10 @@ export const NAMED_ON: Record<string, string> = {
   pixelfed: 'Pixelfed',
   youtube: 'YouTube',
   telegram: 'Telegram',
+  tiktok: 'TikTok',
 }
+/** Where nobody can press a link in the words of a post. */
+export const NO_LINKS = ['instagram', 'tiktok']
 const NAME = String.raw`[\p{L}\p{M}\p{N}_]`
 /** An @name of letters and digits: not part of an address, nor of a longer name such as @bun.sh. */
 const AT = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_@/.])@(${NAME}+)(?!${NAME}|@|[.-]${NAME})`, 'gu')
@@ -97,8 +100,7 @@ export function fromChannel(text: string, platform: string, { sites, people }: O
  * "?utm_source=x&utm_medium=social". One that has a source already stays as it is.
  */
 function withSource(text: string, platform: string, sites: string[]) {
-  // Nobody can press a link in the words of an Instagram post.
-  if (!sites.length || platform === 'instagram') return text
+  if (!sites.length || NO_LINKS.includes(platform)) return text
   return text.replace(LINK_RE, (link) => {
     const u = URL.parse(link)
     if (!u || u.searchParams.has('utm_source')) return link

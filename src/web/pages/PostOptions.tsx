@@ -14,8 +14,8 @@ import { filesPerPart, names, type State } from '../lib'
 import { Icon, Switch } from '../ui'
 import type { M, Options } from '../unsent'
 import { LabelFields } from './Labels'
+import { ListPicker } from './ListPicker'
 import { MusicPicker } from './MusicPicker'
-import { PlaylistPicker } from './PlaylistPicker'
 import { PollFields } from './PollFields'
 
 type Channel = State['channels'][number]
@@ -43,6 +43,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'trial',
       'reelsOnly',
       'playlist',
+      'board',
       'topic',
       'background',
       'noCard',
@@ -92,6 +93,7 @@ export function optionsOf(
   const offGrid = channels.filter((c) => c.reelsOnly && reel(c))
   const hides = channels.filter((c) => c.visibility)
   const lists = channels.filter((c) => c.playlist)
+  const boards = channels.filter((c) => c.board)
   const plays = channels.filter((c) => c.music && reel(c))
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
@@ -150,6 +152,7 @@ export function optionsOf(
       fresh: '',
       see: lists,
     },
+    { id: 'board', name: 'Board on Pinterest', can: boards.length > 0, fresh: '', see: boards },
     {
       id: 'topic',
       name: 'Topic on Threads',
@@ -527,11 +530,22 @@ export function PostOptions({
       }
       case 'playlist':
         return (
-          <PlaylistPicker
+          <ListPicker
+            of="playlist"
             channels={channels.filter((c) => c.playlist)}
-            playlist={o.playlist!}
+            value={o.playlist!}
             readOnly={readOnly}
             onChange={(playlist) => set({ playlist })}
+          />
+        )
+      case 'board':
+        return (
+          <ListPicker
+            of="board"
+            channels={channels.filter((c) => c.board)}
+            value={o.board!}
+            readOnly={readOnly}
+            onChange={(board) => set({ board })}
           />
         )
       case 'music':

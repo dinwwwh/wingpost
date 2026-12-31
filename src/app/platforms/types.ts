@@ -237,6 +237,8 @@ export type PublishPart = {
   visibility?: Visibility
   /** The name of the playlist it goes on. Only where the platform has `playlist`. */
   playlist?: string
+  /** The name of the board it is pinned to. Only where the platform has `board`. */
+  board?: string
   /** The song that plays with its video. Only where the platform has `music`. */
   music?: Music
   /** Who can reply, when not everyone. Only on the first part, where the platform has `replyFrom`. */
@@ -697,8 +699,8 @@ export interface Platform {
   covers?: boolean
   /** Shows the subtitles of a video: in any language, or in English only. */
   subtitles?: 'any' | 'English'
-  /** Has a label for photos and videos made with AI: on every post, or on all but photo stories. */
-  ai?: 'all' | 'no photo stories'
+  /** Has a label for photos and videos made with AI: on every post, on all but photo stories, or on videos. */
+  ai?: 'all' | 'no photo stories' | 'videos'
   /** Has a "paid partnership" label for posts someone pays for (not on stories). */
   paid?: boolean
   /** The label can name the brands. */
@@ -719,6 +721,8 @@ export interface Platform {
   noPrivateComments?: boolean
   /** A video can go on one of these playlists of the channel: their names. */
   playlist?(ctx: PlatformCtx): Promise<string[]>
+  /** A post is pinned to one of these boards of the account: their names. Else it goes to its usual one. */
+  board?(ctx: PlatformCtx): Promise<string[]>
   /** Songs that can go on a video alone in its post: found by words (with none, what is trending), and a link to hear one. */
   music?: {
     find(ctx: PlatformCtx, words: string): Promise<Song[]>
@@ -864,6 +868,14 @@ export interface Platform {
    */
   votes?(ctx: PlatformCtx, remoteId: string, made: string): Promise<Votes | null>
   /**
+   * Where the platform names a post only some minutes after it took it (TikTok): its id and link by
+   * now. A string: why it may not show there. Undefined: not known yet. `made`: as `votes` has it.
+   */
+  lateLink?(
+    ctx: PlatformCtx,
+    made: string,
+  ): Promise<{ id: string; url: string } | string | undefined>
+  /**
    * Whether everyone can see a post it took a while ago (YouTube works on a video first, a song in
    * one can close it to some countries): why not, or null when they can. Undefined: not known yet.
    * `shown`: others should see it by now.
@@ -917,6 +929,13 @@ export interface Platform {
   /** When a sign-in that cannot be renewed runs out (LinkedIn, Instagram through Facebook), so the owner can reconnect before. */
   signInEnds?(ctx: PlatformCtx): Date | undefined
 }
+
+/** What the posts of a network are like that Wingpost reaches only through a service (TikTok). */
+export type Rules = Pick<
+  Platform,
+  'id' | 'name' | 'short' | 'limit' | 'threads' | 'firstComment' | 'media'
+> &
+  Partial<Platform>
 
 /** A platform API answered with an error. `retryable` and `retryAfterMs` say if and when to try again. */
 export class ApiError extends Error {

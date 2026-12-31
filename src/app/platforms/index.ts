@@ -17,7 +17,7 @@ import { youtube } from './youtube'
 import { ZERNIO_PLATFORMS } from './zernio'
 
 /**
- * Supported platforms, in display order. To add one (Pinterest, TikTok...),
+ * Supported platforms, in display order. To add one,
  * write a module that implements `Platform` and add it here. Nothing else needs to change.
  */
 export const PLATFORMS: Platform[] = [

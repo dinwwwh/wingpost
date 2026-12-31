@@ -112,6 +112,8 @@ export const posts = sqliteTable(
     visibility: text({ enum: VISIBILITY }),
     /** The name of the playlist it goes on, where the platform has them (YouTube). */
     playlist: text(),
+    /** The name of the board it is pinned to, where the platform has them (Pinterest). Null: the usual one. */
+    board: text(),
     /** Made outside Wingpost, and brought in for its words and numbers. */
     outside: integer({ mode: 'boolean' }).notNull().default(false),
     /** What its files were, once one is deleted here after it went out, or when they never were here. */
