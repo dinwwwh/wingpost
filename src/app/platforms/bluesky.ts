@@ -64,11 +64,26 @@ function limitWait(res: Response) {
   return res.status === 429 && reset ? reset * 1000 - Date.now() : 0
 }
 
+/** The server an account is on now: it can be on any, and move. */
+async function serverOf(ctx: PlatformCtx, handle: string) {
+  if (handle.includes('@')) return null
+  const read = async (url: string) => jsonOrThrow(await ctx.fetch(url), 'Bluesky server lookup')
+  const { did } = await read(
+    `https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`,
+  )
+  const pds = homeOf(await read(`https://plc.directory/${encodeURIComponent(did)}`))
+  return pds && new URL(pds).hostname.endsWith('.bsky.network') ? DEFAULT_PDS : pds
+}
+const homeOf = (didDoc: any) =>
+  origin(didDoc?.service?.find((s: any) => s.type === 'AtprotoPersonalDataServer')?.serviceEndpoint)
+
 async function login(ctx: PlatformCtx): Promise<Session> {
   const typed = (ctx.keys.handle ?? '').trim().replace(/^@|^(https:\/\/)?bsky\.app\/profile\//, '')
   const password = (ctx.keys.appPassword ?? '').trim()
   if (!typed || !password) throw new SetupError('Add your Bluesky handle and app password')
-  const pdsHint = origin(ctx.keys.pds?.trim() || DEFAULT_PDS)
+  // Typed as people say it, "eurosky.social", it is fine too.
+  const server = ctx.keys.pds?.trim() || DEFAULT_PDS
+  const pdsHint = origin(/^[\w-]+(\.[\w-]+)+$/.test(server) ? `https://${server}` : server)
   if (!pdsHint) throw new SetupError('The Bluesky server should look like https://bsky.social')
   // As Bluesky's own app: "ann" is ann.bsky.social. An email address will do too.
   const identifier = /[.@]/.test(typed) ? typed : `${typed}.${new URL(pdsHint).hostname}`
@@ -87,13 +102,15 @@ async function login(ctx: PlatformCtx): Promise<Session> {
       throw new SetupError(
         'Bluesky has suspended this account. Contact Bluesky support to get it back.',
       )
+    const home = await serverOf(ctx, identifier).catch(() => null)
+    if (home && home !== pdsHint)
+      throw new AuthExpiredError(
+        `${identifier} is on another server: ${home}. Enter that as the server.`,
+      )
     throw new AuthExpiredError('Bluesky rejected the handle or app password')
   }
   const b = await jsonOrThrow(res, 'Bluesky sign-in', limitWait(res))
-  const pds =
-    origin(
-      b.didDoc?.service?.find((s: any) => s.type === 'AtprotoPersonalDataServer')?.serviceEndpoint,
-    ) ?? pdsHint
+  const pds = homeOf(b.didDoc) ?? pdsHint
   const s: Session = {
     did: b.did,
     handle: b.handle,
