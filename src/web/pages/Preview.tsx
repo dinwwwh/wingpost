@@ -42,6 +42,7 @@ import {
   type PostEvent,
   tagSpots,
 } from '../../app/platforms/types'
+import { pageOn } from '../../app/quotes'
 import type { SHOWN } from '../../app/services/share'
 import {
   accountName,
@@ -175,7 +176,8 @@ export function Preview({
     (c.look === 'mastodon' && mastodonPost(first, c.account?.handle?.split('@').at(-1) ?? '')) ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   // A rich message has none, nor has an article.
-  const rich = isArticle(c.look) || (c.look === 'telegram' && countFor(c.look, words) > PLAIN)
+  const rich =
+    pageOn(c.look) === 'article' || (c.look === 'telegram' && countFor(c.look, words) > PLAIN)
   // Nor what a content warning covers.
   const covers = !!warning && (c.threads !== 'replies' || c.look === 'threads')
   const photoFirst = c.look === 'instagram' || c.look === 'pixelfed'
@@ -244,7 +246,7 @@ export function Preview({
             <Tube name="YouTube" p={p} parts={all} words={youtubeWords} />
           ) : c.look === 'peertube' ? (
             <Tube name="PeerTube" p={p} parts={all} words={peertubeWords} warning={warning} />
-          ) : isArticle(c.look) ? (
+          ) : pageOn(c.look) === 'article' ? (
             <Article p={p} text={all[0]} />
           ) : (
             c.threads === false && (
@@ -1366,8 +1368,6 @@ function Tube({
     </div>
   )
 }
-
-const isArticle = (look: string) => look === 'wordpress' || look === 'ghost'
 
 /** WordPress and Ghost: the title, the first photo, the words, then the other files. */
 function Article({ p, text }: { p: Look; text: string }) {

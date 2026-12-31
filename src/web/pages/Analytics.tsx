@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { withoutMarkdown } from '../../app/markdown'
 import { andList } from '../../core/words'
 import { Chips, PickOne, tooMany, useApp, useRoute } from '../ctx'
 import {
@@ -659,14 +660,14 @@ export function Analytics({ link }: { link?: string }) {
                             className="tpost-text"
                             onClick={() => compose({ id: t.postId, show: t.channels[0] })}
                           >
-                            {t.text}
+                            {withoutMarkdown(t.text)}
                           </button>
                         ) : t.url ? (
                           <a className="tpost-text" href={t.url} target="_blank" rel="noreferrer">
-                            {t.text}
+                            {withoutMarkdown(t.text)}
                           </a>
                         ) : (
-                          <span className="tpost-text">{t.text}</span>
+                          <span className="tpost-text">{withoutMarkdown(t.text)}</span>
                         )}
                         <span className="tpost-meta">
                           <span className="chs">
