@@ -623,7 +623,7 @@ function Side({
       <label className="field">
         <span className="flabel">Alt text</span>
         <textarea
-          className="input med-alt"
+          className="input"
           value={alt}
           maxLength={MAX_ALT}
           disabled={!canDraft}

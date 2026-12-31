@@ -982,7 +982,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
         // The alt text is written in Media, then the file is used in a new post.
         await page.goto(s.base + 'media')
         await page.locator('.mtile', { hasText: 'kept.png' }).click()
-        await page.locator('.med-alt').fill('A green leaf')
+        await page.getByRole('textbox', { name: /^Alt text/ }).fill('A green leaf')
         await page.getByRole('button', { name: 'Use in new post' }).click()
         const alt = page.getByRole('dialog').getByLabel('Alt text for kept.png')
         await see(alt)

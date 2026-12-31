@@ -737,11 +737,6 @@ select.input:disabled {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.med-alt {
-  padding: 8px 11px;
-  resize: vertical;
-}
-
 /* Channels: add an account (platform, then the app on X and Facebook), remove one. */
 .chan-add {
   align-self: flex-start;
@@ -2041,6 +2036,9 @@ textarea {
 textarea.input {
   height: auto;
   min-height: calc(3lh + 18px);
+  padding: 8px 11px;
+  line-height: 1.5;
+  resize: vertical;
 }
 
 /* The Inbox reply is a textarea (replies can have several lines), styled like the canvas input. */
@@ -3103,9 +3101,7 @@ button.mday-more:hover {
 
 /* Posts found in a spreadsheet's rows, before they are added. */
 textarea.input.sheet-in {
-  min-height: calc(6lh + 22px);
-  padding: 10px 11px;
-  resize: vertical;
+  min-height: calc(6lh + 18px);
 }
 .sheet-rows {
   flex: none;
@@ -3348,14 +3344,6 @@ textarea.input.sheet-in {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-.reword-box textarea,
-.grp-edit textarea,
-textarea.own-note {
-  height: auto;
-  padding: 8px 10px;
-  line-height: 1.5;
-  resize: vertical;
 }
 .reword p {
   margin: 0;

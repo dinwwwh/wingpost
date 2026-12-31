@@ -1445,7 +1445,7 @@ describe('the composer', () => {
     await gone(page.getByRole('dialog'))
     await page.goto(s.base + 'media')
     await page.locator('.mtile', { hasText: 'square.png' }).click()
-    await page.locator('.med-alt').fill('A red square')
+    await page.getByRole('textbox', { name: /^Alt text/ }).fill('A red square')
     await page.getByRole('button', { name: 'Use in new post' }).click()
     const dialog = page.getByRole('dialog')
     expect(await dialog.getByLabel('Alt text for square.png').inputValue()).toBe('A red square')

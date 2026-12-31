@@ -184,11 +184,7 @@ export function TextPicture({
         </div>
         <label className="field">
           <span className="flabel">Text on the picture</span>
-          <textarea
-            className="input own-note"
-            value={words}
-            onChange={(e) => setWords(e.target.value)}
-          />
+          <textarea className="input" value={words} onChange={(e) => setWords(e.target.value)} />
           {!fits && (
             <span className="err small">Too long for a picture. Leave some of it out.</span>
           )}
