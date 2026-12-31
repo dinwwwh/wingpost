@@ -2,6 +2,7 @@ import { errMsg } from '../../core/errors'
 import { cut, tagCount, withMention } from './count'
 import {
   asTester,
+  audienceOf,
   claimed,
   CLAIMS,
   filesOnMeta,
@@ -737,6 +738,8 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
         })),
       )
     },
+
+    audience: (ctx) => audienceOf((q) => api(ctx, `${tokenOf(ctx).userId}/insights`, q)),
 
     metrics: (ctx, ids, videos) =>
       metricsOf(ctx, 'instagram', ids, async (id) => {

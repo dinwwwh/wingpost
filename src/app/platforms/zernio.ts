@@ -12,9 +12,11 @@ import { tiktok } from './tiktok'
 import {
   type Account,
   ApiError,
+  type Audience,
   AuthExpiredError,
   type Button,
   fileName,
+  type Found,
   inTurns,
   jsonOrThrow,
   type MediaFile,
@@ -35,6 +37,7 @@ import {
   sentNothing,
   SetupError,
   tagSpots,
+  TRAITS,
   TWICE,
   unclear,
   uploadEach,
@@ -1508,6 +1511,31 @@ function through(
           }
         : undefined,
 
+    audience:
+      net === 'instagram' || net === 'tiktok'
+        ? async (ctx) => {
+            const { data = [] } = await call(ctx, 'Zernio insights', 'GET', '/metrics/insights', {
+              query: {
+                accountId: tokenOf(ctx).accountId,
+                groupBy: 'demographic',
+                breakdown: TRAITS.join(),
+              },
+            })
+            // Counts, or on TikTok shares of one.
+            const of = (m: any) => m?.follower_demographics ?? Object.values(m ?? {})[0] ?? 0
+            return Object.fromEntries(
+              TRAITS.map((k) => [
+                k,
+                data
+                  .filter((x: any) => x.breakdown === k)
+                  .map((x: any) => [x.dimension, of(x.metrics)]),
+              ]),
+            ) as Audience
+          }
+        : undefined,
+
+    found: onGoogle ? found : undefined,
+
     async metrics(ctx, ids) {
       const out: Record<string, Metrics> = {}
       try {
@@ -1559,6 +1587,59 @@ function through(
       followers: undefined,
       metrics: undefined,
     }),
+  }
+}
+
+const COUNTED: Record<keyof Found['counts'], string[]> = {
+  seen: ['DESKTOP_MAPS', 'DESKTOP_SEARCH', 'MOBILE_MAPS', 'MOBILE_SEARCH'].map(
+    (x) => `BUSINESS_IMPRESSIONS_${x}`,
+  ),
+  directions: ['BUSINESS_DIRECTION_REQUESTS'],
+  calls: ['CALL_CLICKS'],
+  website: ['WEBSITE_CLICKS'],
+  bookings: ['BUSINESS_BOOKINGS'],
+  orders: ['BUSINESS_FOOD_ORDERS'],
+  menu: ['BUSINESS_FOOD_MENU_CLICKS'],
+}
+/** How people find a business on Google, which tells it up to three days late. */
+async function found(ctx: PlatformCtx): Promise<Found> {
+  const day = (ago: number) => new Date(Date.now() - ago * 86400_000).toISOString().slice(0, 10)
+  const ask = (query: Record<string, string | undefined>) =>
+    call(ctx, 'Zernio insights', 'GET', '/metrics/insights', {
+      query: { accountId: tokenOf(ctx).accountId, ...query },
+    })
+  const { data = [] } = await ask({
+    metrics: Object.values(COUNTED).flat().join(),
+    granularity: 'day',
+    fromDate: day(62),
+    toDate: day(3),
+  })
+  const sum = (names: string[], now: boolean) =>
+    data
+      .filter((r: any) => r.date >= day(32) === now)
+      .reduce((n: number, r: any) => n + names.reduce((m, k) => m + (r.metrics[k] ?? 0), 0), 0)
+  const searches: Found['searches'] = []
+  // Each page of 100 has an order of its own.
+  let cursor: string | undefined
+  for (let page = 0; page < 10; page++) {
+    const r = await ask({ groupBy: 'keyword', cursor })
+    for (const { dimension, metrics: m } of r.data ?? [])
+      searches.push({
+        words: dimension,
+        count: m.impressions ?? m.impressions_threshold ?? 0,
+        under: m.impressions == null,
+      })
+    cursor = r.pagination?.nextCursor
+    if (!cursor) break
+  }
+  return {
+    until: day(3),
+    counts: Object.fromEntries(
+      Object.entries(COUNTED).map(([k, names]) => [k, [sum(names, true), sum(names, false)]]),
+    ) as Found['counts'],
+    searches: searches
+      .toSorted((a, b) => Number(a.under) - Number(b.under) || b.count - a.count)
+      .slice(0, 10),
   }
 }
 

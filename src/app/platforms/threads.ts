@@ -3,6 +3,7 @@ import { cut, firstLink, longWords, THREADS_POST } from './count'
 import {
   asMetaApp,
   asTester,
+  audienceOf,
   filesOnMeta,
   insights,
   mediaLink,
@@ -488,6 +489,11 @@ export const threads: Platform = {
     const r = await api(ctx, `${userId}/threads_insights`, { metric: 'followers_count' })
     return r.data?.[0]?.total_value?.value
   },
+
+  audience: (ctx) =>
+    audienceOf(({ metric, breakdown }) =>
+      api(ctx, `${tokenOf(ctx).userId}/threads_insights`, { metric, breakdown }),
+    ),
 
   async posts(ctx) {
     const fields =

@@ -114,6 +114,77 @@ function LinksPage({
   )
 }
 
+/** A count beside the one of the time before. */
+const delta = (a: number, b: number) => {
+  if (!b) return { delta: a ? 'New' : '–', cls: 'kpi-d' }
+  const d = Math.round(((a - b) / b) * 100)
+  return {
+    delta: `${d >= 0 ? '+' : '−'}${Math.abs(d)}%`,
+    cls: d >= 0 ? 'kpi-d kpi-up' : 'kpi-d kpi-down',
+  }
+}
+
+type Business = Awaited<ReturnType<typeof api.analytics.report>>['found'][number]
+const FOUND: [key: keyof Business['counts'], label: string][] = [
+  ['seen', 'Seen in Search and Maps'],
+  ['directions', 'Directions'],
+  ['calls', 'Calls'],
+  ['website', 'Website visits'],
+  ['bookings', 'Bookings'],
+  ['orders', 'Food orders'],
+  ['menu', 'Menu opened'],
+]
+/** How people found a business on Google, and what they did then. */
+function OnGoogle({ it }: { it: Business }) {
+  const { mon, num } = parts(it.until)
+  const most = it.searches[0]?.count || 1
+  return (
+    <section className="an-sec">
+      <div className="an-h">
+        <h3>{it.name} on Google</h3>
+        <span className="muted small">
+          The 30 days up to {mon} {num}, against the 30 before.
+        </span>
+      </div>
+      <div className="kpis">
+        {FOUND.map(([key, label], i) => {
+          const [now, before] = it.counts[key]
+          const { delta: change, cls } = delta(now, before)
+          // Not every business takes bookings or orders.
+          return (
+            (i < 4 || now + before > 0) && (
+              <div key={key} className="kpi">
+                <div className="kpi-l">{label}</div>
+                <div className="kpi-v">{fmtN(now)}</div>
+                <div className={cls}>{change}</div>
+              </div>
+            )
+          )
+        })}
+      </div>
+      {it.searches.length > 0 && (
+        <div>
+          <span className="muted small">What people searched for, in the last three months</span>
+          <ul className="kinds searches">
+            {it.searches.map((x) => (
+              <li key={x.words}>
+                <span>{x.words}</span>
+                <span className="share">
+                  <span style={{ width: `${(x.count / most) * 100}%` }}></span>
+                </span>
+                <span>
+                  {x.under && 'under '}
+                  {fmtN(x.count)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  )
+}
+
 type Day = { date: string; impressions: number; engagements: number }
 /** Days added up by week, the last one ending today. The first takes the day left over. */
 function weeksOf(days: Day[]) {
@@ -286,14 +357,6 @@ export function Analytics({ link }: { link?: string }) {
     )
   const k = r.kpis.current
   const p = r.kpis.previous
-  const delta = (a: number, b: number) => {
-    if (!b) return { delta: a ? 'New' : '–', cls: 'kpi-d' }
-    const d = Math.round(((a - b) / b) * 100)
-    return {
-      delta: `${d >= 0 ? '+' : '−'}${Math.abs(d)}%`,
-      cls: d >= 0 ? 'kpi-d kpi-up' : 'kpi-d kpi-down',
-    }
-  }
   // A value shown as "–" has nothing to compare either.
   const kpi = (label: string, key: keyof typeof k, value: string) => ({
     label,
@@ -742,16 +805,59 @@ export function Analytics({ link }: { link?: string }) {
                 </div>
               ))}
             </div>
+            {r.followers.map((x) => x.audience && <Who key={x.id} of={x} who={x.audience} />)}
           </section>
         )}
+        {r.found.map((x) => (
+          <OnGoogle key={x.id} it={x} />
+        ))}
         {r.linksPage && <LinksPage it={r.linksPage} />}
       </React.Fragment>
       {canWrite &&
         !ch &&
-        (!none || state.sharedReports.some((x) => x.id === (group?.id ?? 'all'))) && (
+        (!none ||
+          r.found.length > 0 ||
+          state.sharedReports.some((x) => x.id === (group?.id ?? 'all'))) && (
           <ShareReport key={group?.id} group={group} />
         )}
       {canWrite && brings.length > 0 && <BringIn from={brings} />}
+    </div>
+  )
+}
+
+type Fans = Awaited<ReturnType<typeof api.analytics.report>>['followers'][number]
+const GENDERS: Record<string, string> = { F: 'Women', M: 'Men', U: 'Not known' }
+const countries = new Intl.DisplayNames('en', { type: 'region' })
+/** Who follows an account: the largest groups, each as a bar. */
+function Who({ of, who }: { of: Fans; who: NonNullable<Fans['audience']> }) {
+  const lists: [title: string, rows: typeof who.city, name?: (id: string) => string][] = [
+    ['Countries', who.country, (id) => (/^[A-Z]{2}$/.test(id) ? countries.of(id)! : id)],
+    ['Cities', who.city],
+    ['Ages', who.age, (id) => id.replace('-', '–')],
+    ['Genders', who.gender, (id) => GENDERS[id[0].toUpperCase()] ?? GENDERS.U],
+  ]
+  return (
+    <div className="crowd">
+      <h4>Who follows {of.account ?? of.name}</h4>
+      <div className="crowd-lists">
+        {lists.map(
+          ([title, rows, name = String]) =>
+            rows.length > 0 && (
+              <div key={title}>
+                <span className="muted small">{title}</span>
+                <ul>
+                  {rows.map((x) => (
+                    <li key={x.name}>
+                      <span className="one-line">{name(x.name)}</span>
+                      <span>{x.percent}%</span>
+                      <i style={{ width: `${x.percent}%` }} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ),
+        )}
+      </div>
     </div>
   )
 }

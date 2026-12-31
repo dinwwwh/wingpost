@@ -76,6 +76,20 @@ test('the composer says that a text this long needs a newer app', async () => {
   await page.locator('#cm-text').fill('Short')
   await note.waitFor({ state: 'detached' })
 
+  // Also when a content warning in front makes it too long for a plain message.
+  for (const warning of [null, 'Plot']) {
+    const d = await c.ok('posts.save', {
+      action: 'draft',
+      channels: ['telegram'],
+      text: 'a'.repeat(4096),
+      warning,
+    })
+    await page.goto(`${s.base}?post=${d.id}`)
+    await page.locator('#cm-text').waitFor()
+    if (warning) await see(note)
+    else expect(await note.count()).toBe(0)
+  }
+
   // Also when the words of a post that is out get longer.
   const out = await send({ text: 'Rye bread' })
   await page.goto(`${s.base}?post=${out.id}`)
