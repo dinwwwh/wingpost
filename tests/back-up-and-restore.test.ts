@@ -1352,6 +1352,7 @@ describe('backups', () => {
       await c.ok('posts.comment', { id: bread, channels: ['bluesky'], text: 'Until noon' })
       const url = 'https://www.tiktok.com/@me/video/1'
       await c.ok('posts.setLink', { id: video, channel: byHand, url })
+      await c.ok('posts.setBioLink', { id: video, url: 'https://dance.example' })
       const [seen] = (await client(s.base).ok('posts.shared', { key })).posts
       const said = { key, id: draft.id, seen: seen.version, ok: true, text: 'Lovely' }
       await client(s.base).ok('posts.remark', said)
@@ -1359,6 +1360,7 @@ describe('backups', () => {
         (await c.ok('posts.list', {})).map((p: any) => ({
           text: p.text,
           comment: p.firstComment,
+          leads: p.bioLink,
           said: p.remarks.map((r: any) => r.text),
           on: p.targets.map((t: any) => [t.parts, t.remoteUrl]),
         }))
@@ -1369,7 +1371,9 @@ describe('backups', () => {
       c = client(s.base, { cookie: c.cookie })
       expect(await all()).toEqual(before)
       expect(before).toContainEqual(expect.objectContaining({ said: ['Lovely'] }))
-      expect(before).toContainEqual(expect.objectContaining({ on: [[0, url]] }))
+      expect(before).toContainEqual(
+        expect.objectContaining({ on: [[0, url]], leads: 'https://dance.example' }),
+      )
       expect(before).toContainEqual(
         expect.objectContaining({ comment: 'Until noon', on: [[2, expect.any(String)]] }),
       )

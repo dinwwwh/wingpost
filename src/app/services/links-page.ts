@@ -6,6 +6,7 @@ import { httpUrl, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { clean } from '../../core/words'
 import { withSource } from '../from-channel'
+import { withoutMarkdown } from '../markdown'
 import { pageLinkOf } from '../page-link'
 import { platform } from '../platforms'
 import { posts, postTargets } from '../schema'
@@ -120,7 +121,9 @@ async function html(inst: Instance, { about, links }: LinksPage) {
   const to = (link: string) => Bun.escapeHTML(withSource(link, 'link_in_bio', sites))
   const tiles = await Promise.all(
     onPage(inst).map(async ({ post, link, file }) => {
-      const words = Bun.escapeHTML(file?.alt || snip(orFile(inst, post.id, post.text)))
+      // A file's name is for yourself.
+      const says = file?.alt || snip(withoutMarkdown(post.text).trim() || new URL(link).host)
+      const words = Bun.escapeHTML(says)
       const seen = file?.kind === 'image' || (file && (await media.still(inst, file.path.slice(6))))
       return `<a href="${to(link)}">${
         seen
@@ -178,7 +181,7 @@ section span{display:block;padding:10px;font-size:13px;overflow-wrap:anywhere}`
 export function setBioLink(inst: Instance, actor: Actor, id: string, url: string | null) {
   const post = postList.must(inst, id)
   if (post.status !== 'published') throw new UserError('This post is not out yet.', 'CONFLICT')
-  inst.db.update(posts).set({ bioLink: url }).where(eq(posts.id, id)).run()
+  inst.db.update(posts).set({ bioLink: url, updatedAt: inst.now() }).where(eq(posts.id, id)).run()
   inst.audit.add(
     actor,
     'post.bio-link',

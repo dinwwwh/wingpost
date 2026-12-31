@@ -456,6 +456,8 @@ export async function report(
     .where(
       and(
         eq(postTargets.status, 'published'),
+        // Not one that waits for the person to post it.
+        sql`${postTargets.remoteId} IS NOT ''`,
         eq(posts.story, false),
         isNull(postTargets.takedown),
         gte(postTargets.publishedAt, prevFrom),
