@@ -671,11 +671,18 @@ export const youtube: Platform = {
     if (uploadStatus === 'uploaded') return undefined
     if (uploadStatus === 'failed')
       return 'The video could not be read. Save it again as MP4 (H.264) and post it again.'
-    if (uploadStatus !== 'rejected' && !shown) return null
-    if (uploadStatus !== 'rejected')
-      return to === 'private'
-        ? 'The video is private there, so only you can see it. If you did not choose that, YouTube Studio says why.'
-        : blockedIn(video?.contentDetails?.regionRestriction)
+    if (uploadStatus !== 'rejected') {
+      if (!shown) return null
+      if (to === 'private')
+        return 'The video is private there, so only you can see it. If you did not choose that, YouTube Studio says why.'
+      const { regionRestriction, contentRating } = video?.contentDetails ?? {}
+      return (
+        blockedIn(regionRestriction) ??
+        (contentRating?.ytRating === 'ytAgeRestricted'
+          ? 'Only adults who are signed in can watch the video. If you did not choose that, YouTube Studio says why.'
+          : null)
+      )
+    }
     // termsOfUse: "terms of use".
     const reason = why?.replace(/[A-Z]/g, (c: string) => ` ${c.toLowerCase()}`)
     return (

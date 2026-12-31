@@ -753,9 +753,11 @@ export const bluesky: Platform = {
     return {
       id: s.did,
       partial: !p,
-      held:
-        label &&
-        `Bluesky’s moderators put the label “${label.val.replace('!', '')}” on this account. To read why, or to appeal, open your profile in the Bluesky app.`,
+      held: label
+        ? `Bluesky’s moderators put the label “${label.val.replace('!', '')}” on this account. To read why, or to appeal, open your profile in the Bluesky app.`
+        : p
+          ? null
+          : undefined,
       name: p?.displayName || s.handle,
       handle: '@' + s.handle,
       picture: p?.avatar,
@@ -1161,6 +1163,16 @@ export const bluesky: Platform = {
   async followers(ctx) {
     const { did } = await session(ctx)
     return (await xrpc(ctx, 'app.bsky.actor.getProfile', { query: { actor: did } })).followersCount
+  },
+
+  // Its moderators look at every photo, and hide what they take for nudity or spam from many people.
+  async takenBack(ctx, id) {
+    const r = await xrpc(ctx, 'app.bsky.feed.getPosts', { query: { uris: [id] } })
+    const labels: any[] = (r.posts[0]?.labels ?? []).filter((l: any) => l.uri === id && !l.neg)
+    const own = (l: any) => id.startsWith(`at://${l.src}/`)
+    // One you marked yourself is as you want it.
+    if (!labels.length || labels.some(own)) return null
+    return `Its moderators put the label “${labels[0].val.replace('!', '')}” on the post, so many people do not see it. If that is wrong, open the post in the Bluesky app and appeal.`
   },
 
   async metrics(ctx, ids) {

@@ -20,6 +20,7 @@ import {
 import {
   connectAll,
   connectMastodon,
+  mcpClient,
   phoneKeys,
   serverDb,
   signIn,
@@ -620,7 +621,7 @@ test('your phone hears once what someone with Draft access wrote, and theirs doe
   }
 })
 
-test('you hear it when Bluesky or your Mastodon server shows an account’s posts to fewer people', async () => {
+test('you hear it when Bluesky or your Mastodon server shows an account’s posts to fewer people, or a Facebook Page is not published', async () => {
   const up2 = startUpstream()
   const s2 = await startServer({ upstream: up2.url })
   try {
@@ -630,11 +631,14 @@ test('you hear it when Bluesky or your Mastodon server shows an account’s post
     await connectMastodon(you)
     const phone = phoneKeys()
     await you.ok('push.subscribe', { endpoint: 'https://push.example/held', keys: phone.keys })
-    const lookAgain = () => {
-      const db = serverDb(s2)
-      db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
-      db.close()
-    }
+    const db = serverDb(s2)
+    // Once the look before it is over.
+    const lookAgain = () =>
+      until(
+        async () =>
+          db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
+            .changes,
+      )
     const heard = () => up2.find((x) => x.path === '/held').map((x) => phone.read(x.body))
     const held = async () =>
       (await you.ok<any[]>('channels.list')).filter((c) => c.held).map((c) => c.id)
@@ -648,8 +652,12 @@ test('you hear it when Bluesky or your Mastodon server shows an account’s post
     expect(await held()).toEqual([])
     up2.state.bskyLabels.push(label)
     up2.state.mastoLimited = true
-    lookAgain()
-    await until(async () => heard().length === 2)
+    up2.state.fbUnpublished = true
+    await lookAgain()
+    await until(async () => heard().length === 3)
+    expect(heard().find((m) => m.title.includes('Facebook'))!.body).toStartWith(
+      'The Page is not published, so only people who manage it see its posts.',
+    )
     expect(heard().find((m) => m.title.includes('Bluesky'))).toMatchObject({
       title: 'Fewer people see your posts on Bluesky',
       body: expect.stringContaining('put the label “spam” on this account'),
@@ -658,6 +666,19 @@ test('you hear it when Bluesky or your Mastodon server shows an account’s post
     expect(heard().find((m) => m.title.includes('Mastodon'))!.body).toStartWith(
       'The moderators of social.example limited this account',
     )
+    // An assistant asked why so few people like the posts can tell, too.
+    const { token } = await you.ok('tokens.create', { name: 'Agent', scope: 'read' })
+    const { body } = await mcpClient(s2.base, token)('tools/call', { name: 'list_channels' })
+    expect(JSON.parse(body.result.content[0].text)).toContainEqual(
+      expect.objectContaining({
+        id: 'bluesky',
+        fewer_people_see_it: expect.stringContaining('“spam”'),
+      }),
+    )
+    // Not known for once: nothing changes.
+    up2.fail['/v25.0/555'] = { status: 500, body: {}, after: 1, times: 1 }
+    await you.ok('channels.test', { id: 'facebook' })
+    expect(await held()).toContain('facebook')
     const page = await browser.newPage()
     await page.goto(s2.base)
     await page.getByRole('button', { name: 'Full', exact: true }).click()
@@ -669,9 +690,19 @@ test('you hear it when Bluesky or your Mastodon server shows an account’s post
     await shot(page, '31-held-back')
     // Said once, and gone when the moderators take it back.
     up2.state.bskyLabels = []
-    lookAgain()
+    up2.state.fbUnpublished = false
+    await lookAgain()
     await until(async () => (await held()).join() === 'mastodon')
-    expect(heard()).toHaveLength(2)
+    expect(heard()).toHaveLength(3)
+    // Nor do people see an account that moved to another server.
+    up2.state.mastoLimited = false
+    up2.state.mastoMoved = 'me@new.example'
+    await lookAgain()
+    await until(async () => heard().length === 4)
+    expect(heard().map((m) => m.body)).toContain(
+      'This account moved to @me@new.example, and its followers with it. Connect that one instead.',
+    )
+    db.close()
     await page.close()
   } finally {
     await s2.stop()

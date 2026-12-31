@@ -706,6 +706,8 @@ const ALL: Tool[] = [
         /** When the person posts there: a draft for a day goes best at one of them. */
         posting_times: timesFor(inst, [c.id]).map(slotText),
         ...filled({
+          /** Its posts go out, but the platform or its owner keeps people from seeing them. */
+          fewer_people_see_it: c.held,
           /** Nothing is posted there: the person gets a reminder and posts it. */
           reminder_only: c.byHand,
           threads: c.threads,

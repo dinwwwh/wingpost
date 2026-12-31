@@ -585,10 +585,17 @@ export const facebook: Platform = {
   },
 
   async test(ctx) {
-    const t = page(ctx)
-    return asAccount(
-      await graph(ctx, t.pageId, { params: { fields: 'id,name,username,picture{url}' } }),
-    )
+    const { pageId } = page(ctx)
+    const read = (fields: string) => graph(ctx, pageId, { params: { fields } })
+    const p = await read('id,name,username,picture{url}')
+    const { is_published: seen } = await read('is_published').catch(() => ({}))
+    return {
+      ...asAccount(p),
+      held:
+        seen === false
+          ? 'The Page is not published, so only people who manage it see its posts. Publish it in the settings of the Page on Facebook.'
+          : seen && null,
+    }
   },
 
   async publish(ctx, parts, progress) {

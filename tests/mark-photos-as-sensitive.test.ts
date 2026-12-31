@@ -11,7 +11,9 @@ import {
   connectThreads,
   connectZernio,
   mcpClient,
+  serverDb,
   signIn,
+  until,
   uploadPng,
   waitForPost,
 } from './harness'
@@ -217,4 +219,29 @@ describe('sensitive photos', () => {
     await page.close()
     expect(errors).toEqual([])
   })
+})
+
+test('you hear it when Bluesky hides a photo you did not mark', async () => {
+  const c = await ready()
+  const media = [{ id: (await uploadPng(c, 'statue.png')).id }]
+  const db = serverDb(s)
+  const look = async (...labels: object[]) => {
+    const { id } = await send({ channels: ['bluesky'], text: 'At the museum', media })
+    up.state.bskyPostLabels = labels
+    db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.stays'")
+    await until(
+      async () =>
+        !db.query("SELECT 1 FROM jobs WHERE kind = 'post.stays' AND status != 'done'").get(),
+    )
+    up.state.bskyPostLabels = []
+    return (await c.ok('posts.get', { id })).targets[0].error
+  }
+  const theirs = { src: 'did:plc:moderators', val: 'sexual' }
+  expect(await look()).toBeNull()
+  expect(await look(theirs, { src: 'did:plc:me', val: 'nudity' })).toBeNull()
+  expect(await look({ ...theirs, neg: true })).toBeNull()
+  expect(await look(theirs)).toBe(
+    'Bluesky: Its moderators put the label “sexual” on the post, so many people do not see it. If that is wrong, open the post in the Bluesky app and appeal.',
+  )
+  db.close()
 })
