@@ -75,6 +75,7 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
       publishedAt: postTargets.publishedAt,
       accountId: postTargets.accountId,
       story: posts.story,
+      ...madeOf,
       settled: sql<number>`${settled}`,
       fetchedAt: metrics.fetchedAt,
     })
@@ -183,6 +184,7 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
         const read = await readAll(
           ctx,
           part.map((r) => r.remoteId!),
+          new Set(part.filter((r) => kindOf(r) === 'video').map((r) => r.remoteId!)),
         ).catch((e) => {
           // Stopped partway (a rate limit): the numbers read before it are kept, the rest read next time.
           if (!(e instanceof PartlyRead)) throw e
@@ -282,6 +284,8 @@ export async function ofPost(inst: Instance, id: string) {
       replies: metrics.replies,
       saves: metrics.saves,
       clicks: metrics.clicks,
+      watchedSeconds: metrics.watchedSeconds,
+      skippedPercent: metrics.skippedPercent,
     })
     .from(postTargets)
     .innerJoin(
@@ -292,7 +296,11 @@ export async function ofPost(inst: Instance, id: string) {
     .all()
     .filter((r) => counted.has(r.channelId))
     .filter(ownedNow(inst))
-    .map(({ publishedAt: _, accountId: _a, ...numbers }) => numbers)
+    .map(({ publishedAt: _, accountId: _a, watchedSeconds, skippedPercent, ...numbers }) => ({
+      ...numbers,
+      ...(watchedSeconds !== null && { watchedSeconds }),
+      ...(skippedPercent !== null && { skippedPercent }),
+    }))
 }
 
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -317,6 +325,15 @@ function bestOf(hours: ReturnType<typeof slot>[]) {
     )
     .toSorted((a, b) => b.got - a.got)
   return known.length && known[0].got > known.at(-1)!.got ? known[0].hours : null
+}
+/** What says which kind a post is. */
+const madeOf = {
+  text: channelText,
+  poll: posts.poll,
+  was: posts.filesWere,
+  files: sql<number>`(SELECT count(*) FROM post_media pm WHERE pm.post_id = ${posts.id})`,
+  videos: sql<number>`(SELECT count(*) FROM post_media pm JOIN media ON media.id = pm.media_id
+    WHERE pm.post_id = ${posts.id} AND media.kind = 'video')`,
 }
 /** What a post is made of: people ask which kind to make more of. */
 function kindOf(r: {
@@ -404,19 +421,16 @@ export async function report(
       publishedAt: sql`${postTargets.publishedAt}`.mapWith(postTargets.publishedAt),
       accountId: postTargets.accountId,
       url: postTargets.remoteUrl,
-      text: channelText,
-      poll: posts.poll,
+      ...madeOf,
       labels: posts.labels,
-      was: posts.filesWere,
-      files: sql<number>`(SELECT count(*) FROM post_media pm WHERE pm.post_id = ${posts.id})`,
-      videos: sql<number>`(SELECT count(*) FROM post_media pm JOIN media ON media.id = pm.media_id
-        WHERE pm.post_id = ${posts.id} AND media.kind = 'video')`,
       impressions: n(metrics.impressions),
       likes: n(metrics.likes),
       reposts: n(metrics.reposts),
       replies: n(metrics.replies),
       saves: n(metrics.saves),
       clicks: n(metrics.clicks),
+      watchedSeconds: metrics.watchedSeconds,
+      skippedPercent: metrics.skippedPercent,
       fetchedAt: metrics.fetchedAt,
     })
     .from(postTargets)
@@ -554,6 +568,8 @@ export async function report(
     channelId: r.channelId,
     url: r.url,
     ...counts([r]),
+    watchedSeconds: r.watchedSeconds,
+    skippedPercent: r.skippedPercent,
   }))
   const fetched = cur.flatMap((r) => (r.fetchedAt ? [r.fetchedAt.getTime()] : []))
   // Channels with posts in this period whose numbers are not read.

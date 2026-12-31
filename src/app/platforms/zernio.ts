@@ -1238,6 +1238,10 @@ function through(
               replies: m.comments ?? 0,
               saves: m.saves ?? 0,
               clicks: m.clicks ?? 0,
+              ...(m.averageWatchTime && {
+                watchedSeconds: m.averageWatchTime / 1000,
+                skippedPercent: m.skipRate ?? undefined,
+              }),
             }
           }
           // The numbers it has are old ones.

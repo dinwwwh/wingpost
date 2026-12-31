@@ -357,6 +357,10 @@ export type Metrics = {
   /** People who kept it to look at again: a save on Instagram, a bookmark on X and Bluesky. */
   saves?: number
   clicks?: number
+  /** A video: how long people watch it on average. */
+  watchedSeconds?: number
+  /** A video: how many of 100 people skip it in its first 3 seconds. */
+  skippedPercent?: number
 }
 
 /** What files a channel takes. Sizes are per file, in bytes. */
@@ -869,7 +873,12 @@ export interface Platform {
     remoteId: string,
     shown?: boolean,
   ): Promise<string | null | undefined>
-  metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
+  /** `videos`: those of the posts that are a video. */
+  metrics?(
+    ctx: PlatformCtx,
+    remoteIds: string[],
+    videos: Set<string>,
+  ): Promise<Record<string, Metrics>>
   /** False once the platform would not tell this app its numbers: the channel then has none. */
   tellsNumbers?(ctx: PlatformCtx): boolean
   /** The numbers of a story's files, which are gone with it after a day. Leave out one that is gone. */

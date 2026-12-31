@@ -595,11 +595,11 @@ describe('the Analytics screen', () => {
     const csv = await Bun.file(await file.path()).text()
     const [head, ...rows] = csv.split('\r\n')
     expect(head).toEndWith(
-      'Date,Channel,Account,Post,Link,Labels,Impressions,Engagements,Likes,Reposts,Replies,Saves,Clicks',
+      'Date,Channel,Account,Post,Link,Labels,Impressions,Engagements,Likes,Reposts,Replies,Saves,Clicks,Watched (seconds),Skipped (%)',
     )
     expect(rows).toHaveLength(3)
     expect(rows.find((r) => r.includes('9960'))).toMatch(
-      /,X,Me on X,Numbers,https:.*,9960,1,1,0,0,0,0$/,
+      /,X,Me on X,Numbers,https:.*,9960,1,1,0,0,0,0,,$/,
     )
     // Text that starts with "=" is no formula to a spreadsheet.
     const at = new Date(publishedAt).toISOString().slice(0, 16).replace('T', ' ')

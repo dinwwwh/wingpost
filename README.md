@@ -84,7 +84,7 @@ On YouTube the first line of a post is the title of the video, and the rest its 
 
 Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 
-Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord).
+Analytics can be printed or saved as a PDF, and downloaded for a spreadsheet. It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
 
 Anywhere else (TikTok, Pinterest...), add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself, now or tomorrow. Tell your AI assistant that you did, and it ticks the post off.
 

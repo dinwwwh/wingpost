@@ -11,6 +11,7 @@ import {
   serverDb,
   signIn,
   until,
+  uploadMp4,
   uploadPng,
   waitForPost,
 } from './harness'
@@ -25,6 +26,7 @@ const ready = async () => {
   c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
   await connectTelegram(c)
+  await connectInstagram(c)
   await c.ok('settings.finishSetup')
   return c
 }
@@ -77,7 +79,6 @@ describe('how a post did', () => {
 
   test('people who saved a post to look at again are counted, where the platform tells', async () => {
     const c = await ready()
-    await connectInstagram(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     const media = [{ id: (await uploadPng(c, 'plan.png')).id }]
     up.state.saves = 4
@@ -96,6 +97,52 @@ describe('how a post did', () => {
     expect(on('x')).toMatchObject({ saves: 4, engagements: 17 })
     expect(on('facebook')).toMatchObject({ saves: 0 })
     up.state.saves = 0
+    await page.close()
+  })
+
+  test('a video says how long people watched it, and how many skipped it', async () => {
+    const c = await ready()
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const video = async () => [{ id: (await uploadMp4(c)).id }]
+    const channels = ['instagram', 'facebook']
+    up.state.igWatched = { ig_reels_avg_watch_time: 6240, reels_skip_rate: 34.72 }
+    up.state.fbWatched = 65_300
+    const p = await send({ channels, text: 'Watch this', media: await video() })
+    // A photo is not asked about.
+    const photo = [{ id: (await uploadPng(c, 'still.png')).id }]
+    await send({ channels, text: 'Look at this', media: photo })
+    await c.ok('settings.savePublicUrl', { url: s.base })
+    const { page, did } = await open('Watch this')
+    await see(
+      did.getByText(
+        /^Instagram: .* · watched\sfor\s6\.2\ss\son\saverage · 35%\sskipped\sit\swithin\s3\ss$/,
+      ),
+    )
+    await see(did.getByText(/^Facebook: .* · watched\sfor\s1:05\smin\son\saverage$/))
+    await shot(page, '06v-watched')
+    await page.close()
+    const { page: other, did: still } = await open('Look at this')
+    await see(still.getByText(/^Instagram: 300/))
+    expect(await still.getByText(/watched/).count()).toBe(0)
+    await other.close()
+
+    const { each } = await c.ok('analytics.report', { days: 7, all: true })
+    const on = each.find((x: any) => x.postId === p.id && x.channelId === 'instagram')
+    expect(on).toMatchObject({ watchedSeconds: 6.24, skippedPercent: 34.72 })
+  })
+
+  test('a video keeps its other numbers when Meta does not tell how long it was watched', async () => {
+    const c = await ready()
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    up.state.igWatched = {}
+    up.state.fbWatched = 0
+    const media = [{ id: (await uploadMp4(c)).id }]
+    await send({ channels: ['instagram', 'facebook'], text: 'Not told', media })
+    await c.ok('settings.savePublicUrl', { url: s.base })
+    const { page, did } = await open('Not told')
+    await see(did.getByText(/^Instagram: 300\simpressions · 12\slikes/))
+    await see(did.getByText(/^Facebook: 300\simpressions/))
+    expect(await did.getByText(/watched/).count()).toBe(0)
     await page.close()
   })
 
@@ -152,7 +199,6 @@ describe('how a post did', () => {
 
   test('an Instagram story shows its views, answers and shares, and keeps them once it is gone', async () => {
     const c = await ready()
-    await connectInstagram(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     const media = [
       { id: (await uploadPng(c, 'one.png')).id },
@@ -165,7 +211,7 @@ describe('how a post did', () => {
     const p = await send({ ...story, text: 'Oven on' })
     up.fail['/insights'] = { ...few }
     const { page, did } = await open('Oven on')
-    await see(did.getByText(/^Instagram: fewer\sthan 5 views$/))
+    await see(did.getByText(/^Instagram: fewer\sthan\s5\sviews$/))
     const db = serverDb(s)
     db.run('UPDATE metrics SET fetched_at = 0 WHERE post_id = ?', [p.id])
     await page.goto(`${s.base}queue?filter=published`)

@@ -20,6 +20,7 @@ import {
   NotThere,
   onAccount,
   reachable,
+  watching,
 } from './meta'
 import {
   answersTo,
@@ -702,12 +703,13 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
     followers: async (ctx) =>
       (await api(ctx, tokenOf(ctx).userId, { fields: 'followers_count' })).followers_count,
 
-    metrics: (ctx, ids) =>
+    metrics: (ctx, ids, videos) =>
       metricsOf(ctx, 'instagram', ids, async (id) => {
-        const n = insights(
-          await api(ctx, `${id}/insights`, { metric: 'views,likes,comments,shares,saved' }),
-        )
+        const read = (metric: string) => api(ctx, `${id}/insights`, { metric })
+        const n = insights(await read('views,likes,comments,shares,saved'))
+        const [time, skips] = ['ig_reels_avg_watch_time', 'reels_skip_rate']
         return {
+          ...(videos.has(id) && (await watching(ctx, read(`${time},${skips}`), time, skips))),
           impressions: n('views'),
           likes: n('likes'),
           reposts: n('shares'),

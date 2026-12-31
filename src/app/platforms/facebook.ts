@@ -15,6 +15,7 @@ import {
   NoInsights,
   NotThere,
   SHOWS,
+  watching,
 } from './meta'
 import {
   among,
@@ -884,7 +885,7 @@ export const facebook: Platform = {
     return claimed(await read(a.target.id, CLAIMS), 'Meta Business Suite says more.')
   },
 
-  metrics: (ctx, ids) =>
+  metrics: (ctx, ids, videos) =>
     metricsOf(ctx, 'facebook', ids, async (id) => {
       const count = 'reactions.summary(total_count),comments.summary(total_count),shares'
       const read = (fields: string) => graph(ctx, id, { params: { fields } })
@@ -893,7 +894,10 @@ export const facebook: Platform = {
         throw e
       })
       const n = insights(r.insights)
+      const time = 'post_video_avg_time_watched'
       return {
+        ...(videos.has(id) &&
+          (await watching(ctx, graph(ctx, `${id}/insights`, { params: { metric: time } }), time))),
         likes: r.reactions?.summary?.total_count ?? 0,
         reposts: r.shares?.count ?? 0,
         replies: r.comments?.summary?.total_count ?? 0,
