@@ -245,7 +245,11 @@ describe('YouTube', () => {
   test('a video YouTube refuses or hides minutes later is told, on the post and by a notification', async () => {
     await c.ok('push.saveHook', { url: 'https://ntfy.push.example/video' })
     const told = () =>
-      up.find((x) => x.path === '/video').map((x) => new TextDecoder().decode(x.body))
+      up
+        .find((x) => x.path === '/video')
+        .map((x) => new TextDecoder().decode(x.body))
+        // Of the test before, which comes a second later.
+        .filter((words) => !words.startsWith('A post failed'))
     const db = serverDb(s)
     const looks = () => db.query("SELECT * FROM jobs WHERE kind = 'post.stays'").all() as any[]
     db.run("DELETE FROM jobs WHERE kind = 'post.stays'")
@@ -583,23 +587,24 @@ describe('YouTube', () => {
       video.id,
     ])
     db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [Date.now(), quote.id])
+    /** Once its last try is over, it is due. */
     const go = (id: string) =>
-      db.run("UPDATE jobs SET run_at = ? WHERE status = 'pending' AND payload LIKE ?", [
-        Date.now(),
-        `%${id}%`,
-      ])
-    go(quote.id)
+      until(async () => {
+        const due = "UPDATE jobs SET run_at = ? WHERE status = 'pending' AND payload LIKE ?"
+        return db.run(due, [Date.now(), `%${id}%`]).changes
+      })
+    await go(quote.id)
     await until(
       async () =>
         (await c.ok('posts.get', { id: quote.id })).failReason ===
         'Waiting for the post it quotes, which is going out now.',
     )
-    go(video.id)
+    await go(video.id)
     const link = (await waitForPost(c, video.id, 'published')).targets[0].remoteUrl
     expect(link).toContain('youtube.com/')
     await page.goto(`${s.base}?post=${quote.id}`)
     await until(async () => (await page.locator('.pv').innerText()).includes('youtube.com/'))
-    go(quote.id)
+    await go(quote.id)
     const out = await waitForPost(c, quote.id, 'published')
     const words = `A new video!\n\n${link}`
     expect(out.overrides).toEqual({ x: words, facebook: words, bluesky: words })
@@ -611,14 +616,15 @@ describe('YouTube', () => {
     const ago = Date.now() - 2 * 3600_000
     db.run("UPDATE posts SET status = 'publishing', scheduled_at = ? WHERE id = ?", [ago, stuck.id])
     db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [ago, late.id])
-    go(late.id)
+    await go(late.id)
     await until(async () =>
       (await c.ok('posts.get', { id: late.id })).failReason?.startsWith('Waiting for the post'),
     )
-    db.run("UPDATE jobs SET waits = 10 WHERE status = 'pending' AND payload LIKE ?", [
-      `%${late.id}%`,
-    ])
-    go(late.id)
+    await until(async () => {
+      const often = "UPDATE jobs SET waits = 10 WHERE status = 'pending' AND payload LIKE ?"
+      return db.run(often, [`%${late.id}%`]).changes
+    })
+    await go(late.id)
     expect((await waitForPost(c, late.id, 'failed')).failReason).toContain(
       'The post it quotes is not out on YouTube.',
     )
@@ -707,9 +713,14 @@ describe('YouTube', () => {
       const post = await plan(hours, more)
       await look()
       await until(async () => up.state.ytMade > was)
+      const id = `yt${up.state.ytMade}`
       // What was sent is kept the moment after.
-      await Bun.sleep(50)
-      return { post, id: `yt${up.state.ytMade}` }
+      const db = serverDb(s)
+      await until(async () =>
+        db.query("SELECT 1 FROM settings WHERE key = 'early' AND value LIKE ?").get(`%"${id}"%`),
+      )
+      db.close()
+      return { post, id }
     }
 
     test('the video is there, private, and out at its time without being sent again', async () => {

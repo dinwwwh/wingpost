@@ -847,6 +847,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       action: 'now',
     })
     await waitForPost(api, p.id, 'published')
+    await noneGoing()
     up10.fail['api.x.com/2/tweets/'] = {
       status: 403,
       body: { title: 'Forbidden', detail: 'You are not allowed to delete this Tweet.' },
@@ -881,6 +882,9 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     }
   })
 
+  /** The posts of the tests before are gone: X refuses only what comes now. */
+  const noneGoing = () =>
+    until(async () => !(await api.ok('posts.list', { status: ['deleting'] })).length)
   const waitForGone = (id: string) =>
     until(async () => (await api.call('posts.get', { id })).status === 404)
 
