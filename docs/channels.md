@@ -1,0 +1,91 @@
+# Channels in detail
+
+What each needs, and what works on it, is in the [table of the README](../README.md#what-works-where). Here is what is special about each.
+
+| Also                          | Where                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| Polls                         | X, Threads, LinkedIn, Mastodon, Telegram, Discord, and Instagram when connected through Facebook |
+| Stories                       | Facebook and Instagram                                                                           |
+| Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Pixelfed and Nostr                                      |
+| Pinning a post once it is out | Bluesky, Mastodon, Telegram, Slack, Matrix and WordPress                                         |
+| Follower count                | All but LinkedIn, Discord, Slack, Zalo, WordPress, Ghost, dev.to and Google                      |
+
+## X, Facebook, Instagram, Threads, LinkedIn and YouTube
+
+These need an app of your own, made on the platform's site in a few minutes. Wingpost shows each step and gives you what to paste. None is reviewed. X charges for each post, and YouTube takes 100 videos a day, which you share with nobody.
+
+- YouTube: the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted or private. It gets the category of your newest video.
+
+## Zernio
+
+[Zernio](https://zernio.com) is a paid service with approved apps (2 accounts free). With its API key, X, Facebook, Instagram, Threads and LinkedIn need no app of yours, and TikTok, Pinterest, Google Business Profile and LinkedIn company pages connect only there. It passes on what X charges.
+
+- TikTok takes a video, or up to 35 photos with a text of up to 4,000 characters, whose first line is their title. Pick a song from its charts, or photos get one of TikTok's choice. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. For any other sound, pick “Finish it in the TikTok app”: at its time the post waits in your TikTok inbox, and your phone tells you. It lets no app delete or change a post.
+- Pinterest takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
+- Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers for a single post, only for the business. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
+- LinkedIn has the inbox and all its numbers there.
+- Not possible there: polls on Threads, later reposts on Threads and LinkedIn, and deleting Instagram posts.
+
+## PeerTube
+
+It gets your videos on any server (version 7 or newer), with their cover and subtitles. Its comments come to the inbox, its views and likes to Analytics, and you can change and delete videos from here. You sign in with your password, which is used once and not kept. The first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted or private.
+
+## WordPress
+
+A post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and what you write in Markdown looks as it should: headings, lists, quotes, links, tables and pictures by their address. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
+
+## Ghost
+
+It gets articles the same way as WordPress, with the Admin API key of a custom integration. One can also be emailed to your subscribers as a newsletter. Your answers to comments show under the name of the website's owner, who becomes a member of it for that. Comments need Ghost 6.
+
+## dev.to
+
+It gets articles too, with an API key. When the same post goes on your WordPress or Ghost website, the article on dev.to names that page as the original, so search engines send people to yours. Photos are shown from your server, so it needs a public address and the photos must stay in your library. Comments come to the inbox, but dev.to lets no app answer them. Deleting a post makes a draft of the article there.
+
+## Nostr
+
+It gets your notes with photos, videos and threads, sent to the relays your account names (or the usual ones). Answers come to the inbox, likes and reposts to Analytics. It takes your private key, which is the account itself: it signs each note here and is never sent anywhere, but it cannot be changed or revoked, so set a backup password. Photos and videos go on a media server (Blossom): your own, or Primal's.
+
+## listmonk and Buttondown
+
+listmonk, the newsletter server you run yourself, emails a post to your subscribers: the first line is the subject, and Markdown, photos and buttons look as they should. How many opened it and followed its links shows in Analytics. It takes an API user and its token, and one channel is for one list. An email cannot be taken back, so deleting the post leaves it with your readers. When the list is open to anyone and listmonk keeps an archive, your other channels can link to the page of the email there.
+
+Buttondown does the same for a newsletter there, also on its free plan, and needs no server: copy its API key. Hashtags at the end of the post are left out of the email. Each newsletter is a channel of its own.
+
+## Slack
+
+Slack channels get your posts through a free app of your own, made from a link with everything filled in: text of up to 10,000 characters with its formatting, photos, videos and threads. You can change, pin and delete them from here.
+
+## Matrix
+
+Matrix rooms get your text with its formatting, photos, videos and threads, from your own account on any server. What people write back comes to the inbox, and you can like and answer it. It takes your Matrix name and password; the password is used once and not kept. Encrypted rooms do not work.
+
+## Zalo
+
+Zalo groups get your text, photos and videos through a free bot of your own. Zalo lets no bot change or delete a message. A free bot can be in three groups and send 3,000 messages a month. Each photo or video is a message, and a text has up to 2,000 characters. Write a message in the group that names the bot, and Wingpost finds the group.
+
+## Anywhere else
+
+For a place Wingpost cannot post to, add a Reminder channel: at the time of a post your phone gets a notification, with the text and files ready to share there yourself, now or tomorrow. Tell your AI assistant that you did, and it ticks the post off. Or let a flow of your own in n8n, Zapier or Make post it: add a Webhook channel, and at the time of a post your flow gets the text and links to the files.
+
+## Options of one platform or a few
+
+- Instagram: collaborators, tagged people, trial reels, reels kept off your grid, songs, the text of a story shown on it, and comments turned off.
+- X, Threads and Bluesky: who can reply. What you chose on Bluesky for all your posts, quotes too, counts here as well.
+- Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
+- Facebook and Instagram: where your shop is, on every post, from the address of your Facebook Page (Settings › Channels; an Instagram account connected through Facebook).
+- Threads: a topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
+- Facebook: a short text on a coloured background.
+- Pinterest: the board. YouTube and PeerTube: a playlist. WordPress: the category. Ghost: also email the article as a newsletter. Google: what the button says.
+- YouTube, PeerTube, Mastodon, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.
+- Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
+- X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
+- Telegram: a channel, a group, or one topic of a group, and the text above the photos if you like. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
+- Telegram, Discord, Slack, Matrix, WordPress, Ghost, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
+- Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
+- Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
+- Telegram, Discord, Slack, Bluesky, LinkedIn and Facebook: links without a preview.
+- Bluesky: the fuller card for articles on blogs it knows, such as Leaflet or WordPress with its plugin.
+- Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
+- The “made with AI” and “paid partnership” labels, where there are any.
+- An account on GoToSocial, Akkoma, Sharkey or Iceshrimp connects as a Mastodon one.
