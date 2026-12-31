@@ -54,9 +54,10 @@ export const PROMPTS: Prompt[] = [
   {
     id: 'what_worked',
     title: 'What worked?',
-    desc: 'The last 30 days in plain words, and what to try next',
+    desc: 'The last 30 days, or any others, in plain words, and what to try next',
     scope: 'read',
-    text: `Look at how my posts of the last 30 days did in ${BRAND.name} (get_analytics, list_posts). Tell me in a few plain sentences what did well, what did not, and three things to try next. Say so where there are too few posts to tell.`,
+    text: `Look at how my posts did in ${BRAND.name} (get_analytics, list_posts). Take the last 30 days, unless I name others below. Tell me in a few plain sentences what did well, what did not, and three things to try next. Say so where there are too few posts to tell.`,
+    arg: { name: 'days', desc: 'Such as all of 2026', before: 'The days to look at' },
   },
   {
     id: 'describe_photos',

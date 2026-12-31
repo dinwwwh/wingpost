@@ -124,6 +124,21 @@ const delta = (a: number, b: number) => {
   }
 }
 
+/** 45 min, 5 h, 3 days. */
+const wait = (minutes: number) =>
+  minutes < 60
+    ? `${minutes} min`
+    : minutes < 48 * 60
+      ? `${Math.round(minutes / 60)} h`
+      : plural(Math.round(minutes / 1440), 'day')
+/** Shorter is better, so more of it is no gain. */
+const answerTime = ({ minutes, before }: { minutes: number; before: number | null }) => ({
+  label: 'Time to answer',
+  value: wait(minutes),
+  delta: before ? `was ${wait(before)}` : 'New',
+  cls: `kpi-d ${!before || minutes === before ? '' : minutes < before ? 'kpi-up' : 'kpi-down'}`,
+})
+
 type Business = Awaited<ReturnType<typeof api.analytics.report>>['found'][number]
 const FOUND: [key: keyof Business['counts'], label: string][] = [
   ['seen', 'Seen in Search and Maps'],
@@ -374,6 +389,7 @@ export function Analytics({ link }: { link?: string }) {
     kpi('Engagements', 'engagements', fmtN(k.engagements)),
     kpi('Eng. rate', 'rate', k.impressions ? (k.rate * 100).toFixed(1) + '%' : '–'),
     kpi('Replies', 'replies', fmtN(k.replies)),
+    ...(r.answers ? [answerTime(r.answers)] : []),
   ].filter((x) => !uncounted || !['Impressions', 'Eng. rate'].includes(x.label))
   // Nothing went out in this time or the one before it: one line says more than empty charts.
   const none = !k.posts && !p.posts && !r.top.length && !r.noNumbers.length
