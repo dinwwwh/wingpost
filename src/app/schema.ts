@@ -16,6 +16,7 @@ import { BACKGROUND_NAMES } from './backgrounds'
 import type { Person } from './from-channel'
 import { HEARS } from './hears'
 import {
+  BUTTONS,
   type Music,
   type Poll,
   type Remove,
@@ -114,6 +115,8 @@ export const posts = sqliteTable(
     playlist: text(),
     /** The name of the board it is pinned to, where the platform has them (Pinterest). Null: the usual one. */
     board: text(),
+    /** What its button says, where the platform has one (Google). Null: "Learn more", for a link. */
+    button: text({ enum: BUTTONS }),
     /** Made outside Wingpost, and brought in for its words and numbers. */
     outside: integer({ mode: 'boolean' }).notNull().default(false),
     /** What its files were, once one is deleted here after it went out, or when they never were here. */

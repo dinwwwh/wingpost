@@ -378,6 +378,8 @@ export function startUpstream() {
     /** What a sign-in at X may do. */
     xScopes: 'tweet.read tweet.write users.read media.write offline.access tweet.moderate.write',
     zComments: {} as Record<string, any[]>,
+    /** Zernio: what people say of a business on Google. */
+    zReviews: [] as any[],
     /** Numbers by the network's post id; `pending` when Zernio has not read them yet. */
     zMetrics: {} as Record<string, any>,
     zJobs: {} as Record<string, any>,
@@ -2903,8 +2905,32 @@ export function startUpstream() {
           const { leg: _, content: _c, ...shown } = j
           return json(shown)
         }
-        if (z.startsWith('/comments') && state.zNoInbox)
+        if (/^\/(comments|reviews)/.test(z) && state.zNoInbox)
           return json({ error: { code: 'inbox_required', message: 'Inbox access required' } }, 403)
+        if (z === '/reviews') {
+          const since = q.get('updatedSince')
+          if (!since || Date.parse(since) < Date.now() - 90 * 86400_000)
+            return json({ error: { message: 'updatedSince: at most 90 days ago' } }, 400)
+          const all = state.zReviews.filter(
+            (x) =>
+              Date.parse(x.reply?.updatedAt ?? x.updatedAt ?? x.createdAt) >= Date.parse(since),
+          )
+          const at = Number(q.get('cursor') ?? 0)
+          const hasMore = at + 1 < all.length
+          return json({
+            data: all.slice(at, at + 1),
+            pagination: { nextCursor: hasMore ? String(at + 1) : null, hasMore },
+          })
+        }
+        const review = /^\/reviews\/([^/]+)(\/replies)?$/.exec(z)
+        if (review) {
+          const x = state.zReviews.find((x) => x.id === decodeURIComponent(review[1]))
+          if (!x) return json({ error: { code: 'resource_not_found', message: 'Not found' } }, 404)
+          if (req.method === 'POST')
+            x.reply = { text: body.text, updatedAt: new Date().toISOString() }
+          if (req.method === 'DELETE') x.reply = null
+          return json(x)
+        }
         if (z === '/comments/posts' && state.zOff)
           return json(
             {

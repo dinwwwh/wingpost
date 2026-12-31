@@ -201,6 +201,17 @@ export type Sensitive = (typeof SENSITIVE)[number]
 export const VISIBILITY = ['unlisted', 'private'] as const
 export type Visibility = (typeof VISIBILITY)[number]
 
+/** What the button of a post says, on Google. Without one of these a link is under "Learn more". */
+export const BUTTONS = ['book', 'order', 'shop', 'signup', 'call'] as const
+export type Button = (typeof BUTTONS)[number]
+export const BUTTON_NAMES: Record<Button, string> = {
+  book: 'Book',
+  order: 'Order online',
+  shop: 'Shop',
+  signup: 'Sign up',
+  call: 'Call now',
+}
+
 /** How many hours after a post is out it can be reposted. */
 export const REPOSTS = [8, 24, 72, 168] as const
 export type Repost = (typeof REPOSTS)[number]
@@ -239,6 +250,8 @@ export type PublishPart = {
   playlist?: string
   /** The name of the board it is pinned to. Only where the platform has `board`. */
   board?: string
+  /** What its button says. Only where the platform has `button`. */
+  button?: Button
   /** The song that plays with its video. Only where the platform has `music`. */
   music?: Music
   /** Who can reply, when not everyone. Only on the first part, where the platform has `replyFrom`. */
@@ -380,6 +393,8 @@ export type Media = {
   maxImageBytes?: number
   /** The longest side a photo may have, in pixels; a larger one goes as a smaller JPEG copy. */
   maxSide?: number
+  /** The smallest a photo may be, in pixels: its width and height (Google: 400 x 300). */
+  minPhoto?: [number, number]
   /** The most pixels a photo may have; a larger one goes as a smaller JPEG copy (Mastodon: 7680 x 4320). */
   maxPixels?: number
   /** The most pixels a GIF may have (Mastodon: 1280 x 720). */
@@ -723,6 +738,8 @@ export interface Platform {
   playlist?(ctx: PlatformCtx): Promise<string[]>
   /** A post is pinned to one of these boards of the account: their names. Else it goes to its usual one. */
   board?(ctx: PlatformCtx): Promise<string[]>
+  /** The first link of a post is a button, which can say something else than "Learn more". */
+  button?: boolean
   /** Songs that can go on a video alone in its post: found by words (with none, what is trending), and a link to hear one. */
   music?: {
     find(ctx: PlatformCtx, words: string): Promise<Song[]>
@@ -807,7 +824,10 @@ export interface Platform {
    */
   edit?(
     ctx: PlatformCtx,
-    post: { ids: string[]; text: string } & Pick<PublishPart, 'warning' | 'noCard' | 'textAbove'>,
+    post: { ids: string[]; text: string } & Pick<
+      PublishPart,
+      'warning' | 'noCard' | 'textAbove' | 'button'
+    >,
   ): Promise<unknown>
   /** Where a change is taken only for a while after the post went out: how long, and its rules. */
   editLimit?: { minutes: number; rules: string }

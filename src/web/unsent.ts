@@ -1,6 +1,7 @@
 import type { Background } from '../app/backgrounds'
 import { labelsIn } from '../app/labels'
 import type {
+  Button,
   Music,
   Poll,
   Remove,
@@ -50,6 +51,7 @@ export type Options = {
   /** Its name. Empty: not picked yet. */
   playlist: string | null
   board: string | null
+  button: Button | null
   /** Without an id: no song is picked yet. */
   music: Music | { id?: undefined } | null
   /** Null: everyone. */
@@ -181,6 +183,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   visibility: o.visibility ?? null,
   playlist: o.playlist || null,
   board: o.board || null,
+  button: o.button ?? null,
   music: o.music?.id ? o.music : null,
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,

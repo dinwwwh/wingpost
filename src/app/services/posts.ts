@@ -333,6 +333,8 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       throw refuse(`This post is on ${on} already: change its playlist there.`)
     if (p.board && input.board !== undefined && input.board !== post.board)
       throw refuse(`This post is on ${on} already: change its board there.`)
+    if (p.button && input.button !== undefined && input.button !== post.button)
+      throw refuse(`This post is on ${on} already: its button stays as it is.`)
     // The photos and videos of what is out: changed, the post would show what is not there.
     // Telegram can still send the text alone.
     const now = onChannel(

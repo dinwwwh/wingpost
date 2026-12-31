@@ -20,7 +20,15 @@ import {
   tidyThread,
   toThread,
 } from '../platforms/count'
-import { leaveOut, REMOVES, REPLY_FROM, REPOSTS, SENSITIVE, VISIBILITY } from '../platforms/types'
+import {
+  BUTTONS,
+  leaveOut,
+  REMOVES,
+  REPLY_FROM,
+  REPOSTS,
+  SENSITIVE,
+  VISIBILITY,
+} from '../platforms/types'
 import { sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { isDate, REPEATS } from '../time'
@@ -174,6 +182,8 @@ export const saveInput = z.object({
   playlist: listName,
   /** The name of the board it is pinned to, on Pinterest. Null: the usual one. Left out: as it was. */
   board: listName,
+  /** What its button says, on Google. Null: "Learn more", for a link. Left out: as it was. */
+  button: z.enum(BUTTONS).nullable().optional(),
   /** The topic it is listed under, on Threads. Left out: as it was. */
   topic: words
     .transform((s) => s.replace(/^[\s#]+/, '').trim())
@@ -264,6 +274,7 @@ export const OPTIONS = [
   'visibility',
   'playlist',
   'board',
+  'button',
   'music',
   'replyFrom',
   'warning',

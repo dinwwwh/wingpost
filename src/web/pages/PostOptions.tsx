@@ -2,6 +2,9 @@ import * as React from 'react'
 
 import { BACKGROUND_MAX, BACKGROUND_NAMES, BACKGROUNDS } from '../../app/backgrounds'
 import {
+  type Button,
+  BUTTON_NAMES,
+  BUTTONS,
   type Remove,
   type ReplyFrom,
   type Repost,
@@ -44,6 +47,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'reelsOnly',
       'playlist',
       'board',
+      'button',
       'topic',
       'background',
       'noCard',
@@ -94,6 +98,7 @@ export function optionsOf(
   const hides = channels.filter((c) => c.visibility)
   const lists = channels.filter((c) => c.playlist)
   const boards = channels.filter((c) => c.board)
+  const buttons = channels.filter((c) => c.button)
   const plays = channels.filter((c) => c.music && reel(c))
   const topics = channels.filter((c) => c.topic)
   const colours = channels.filter((c) => c.background && !got(c).length)
@@ -153,6 +158,13 @@ export function optionsOf(
       see: lists,
     },
     { id: 'board', name: 'Board on Pinterest', can: boards.length > 0, fresh: '', see: boards },
+    {
+      id: 'button',
+      name: 'Button on Google',
+      can: buttons.length > 0,
+      fresh: 'book',
+      see: buttons,
+    },
     {
       id: 'topic',
       name: 'Topic on Threads',
@@ -547,6 +559,29 @@ export function PostOptions({
             readOnly={readOnly}
             onChange={(board) => set({ board })}
           />
+        )
+      case 'button':
+        return (
+          <>
+            <select
+              className="input"
+              aria-label="Button on Google"
+              value={o.button!}
+              disabled={readOnly}
+              onChange={(e) => set({ button: e.target.value as Button })}
+            >
+              {BUTTONS.map((b) => (
+                <option key={b} value={b}>
+                  {BUTTON_NAMES[b]}
+                </option>
+              ))}
+            </select>
+            <p className="muted small">
+              {o.button === 'call'
+                ? 'It calls the phone number of your business.'
+                : 'It leads to the first link in the text.'}
+            </p>
+          </>
         )
       case 'music':
         return (
