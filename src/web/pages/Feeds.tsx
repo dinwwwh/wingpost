@@ -34,10 +34,10 @@ export function Feeds() {
           )}
         </div>
         <p>
-          Each new article on your blog, video on your YouTube channel or release of your GitHub
-          project becomes a post (any site that has an RSS or Atom feed). What you post yourself on
-          one channel can go to the others too. Looks at blogs every 30 minutes and at channels
-          every 10.
+          Each new article on your blog, episode of your podcast, video on your YouTube channel or
+          release of your GitHub project becomes a post (any site that has an RSS or Atom feed).
+          What you post yourself on one channel can go to the others too. Looks at blogs every 30
+          minutes and at channels every 10.
         </p>
       </div>
       {(open || !!q.data?.length) && (

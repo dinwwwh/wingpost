@@ -1267,7 +1267,7 @@ describe('the Backups screen', () => {
   test('a Read session is not told about a Download it does not have', async () => {
     const page = await open('read')
     await see(page.getByText('Only a Full session can change backups.'))
-    expect(await page.getByText('Download works without storage.').count()).toBe(0)
+    expect(await page.getByText('Download holds everything in one file').count()).toBe(0)
     await page.close()
   })
 

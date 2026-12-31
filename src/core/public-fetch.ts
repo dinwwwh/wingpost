@@ -158,8 +158,9 @@ export async function fetchPublic(
   maxBytes: number,
   cut = false,
   home?: string,
+  withinMs = cut ? 10_000 : 30_000,
 ): Promise<PublicFile> {
-  const { res, url: at } = await openFinal(inst, url, maxBytes, cut, cut ? 10_000 : 30_000, home)
+  const { res, url: at } = await openFinal(inst, url, maxBytes, cut, withinMs, home)
   // Set by hand: a Blob read from a stream has no type in Bun.
   const blob = new Blob([await res.arrayBuffer()], { type: res.headers.get('content-type') ?? '' })
   return Object.assign(blob, { url: at })

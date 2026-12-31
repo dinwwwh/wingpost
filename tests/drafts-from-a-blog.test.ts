@@ -384,6 +384,45 @@ describe('new articles from a blog', () => {
     await c.ok('settings.savePublicUrl', { url: s.base })
   })
 
+  test('each new episode of a podcast has the link of the show, and its picture on Instagram', async () => {
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    await connectInstagram(c)
+    up.state.heroPicture = new Blob([photo(1080, 1080)], { type: 'image/png' })
+    // Many hosts give an episode no page of its own.
+    const show = (...episodes: string[]) =>
+      `<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+      <title>Crumbs</title><link>https://crumbs.example</link>${episodes
+        .map(
+          (title, i) => `<item><title>${title}</title>
+          <guid isPermaLink="false">e${episodes.length - i}</guid><pubDate>${new Date().toUTCString()}</pubDate>
+          <enclosure url="https://files.example/e.mp3" length="9" type="audio/mpeg"/>
+          <itunes:image href="https://files.example/hero.png"/></item>`,
+        )
+        .join('')}</channel></rss>`
+    up.state.feeds['/feed.xml'] = show('Rye')
+    await follow(FEED, { channels: ['instagram'], become: 'queue' })
+    up.state.feeds['/feed.xml'] = show('Spelt', 'Rye')
+    await look()
+    const [p, ...more] = await posts()
+    expect(more).toEqual([])
+    expect(p).toMatchObject({
+      status: 'scheduled',
+      text: 'Spelt\n\nhttps://crumbs.example/',
+      media: [{ alt: 'Spelt' }],
+    })
+    await c.ok('settings.savePublicUrl', { url: s.base })
+  })
+
+  test('a podcast with thousands of episodes is read up to what fits', async () => {
+    const more = `<description>${'Notes. '.repeat(20_000)}</description>`
+    const old = Array.from({ length: 90 }, (_, i) => ({ n: 90 - i, days: 20 + i, more }))
+    up.state.feeds['/feed.xml'] = rss(...old)
+    await follow()
+    up.state.feeds['/feed.xml'] = rss({ n: 91, title: 'Newest' }, ...old)
+    await look()
+    expect(await texts()).toEqual(['Newest\n\nhttps://blog.example/91'])
+  })
+
   test('a blog that moves and names all its old articles anew does not fill the drafts', async () => {
     up.state.feeds['/feed.xml'] = rss({ n: 1, days: 30 })
     await follow()

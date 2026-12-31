@@ -136,7 +136,7 @@ Press one to read more.
 - A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
 - A large video goes up to three hours early to YouTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.
-- Each new article on your blog, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself.
+- Each new article on your blog, episode of your podcast, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself.
 - So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed or Telegram: your other channels can get it too, photos and videos included.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all. A new channel can be added to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
