@@ -67,12 +67,11 @@ describe('reposting a post later', () => {
       up.seen.filter((r) => r.path.startsWith('/rest/posts') && r.method === method)
     const p = await send({ channels: ['linkedin'], text: 'Read me again', repost: 24 })
     const { remoteId } = p.targets[0]
-    // Busy for once: it goes out a little later.
-    up.fail['/rest/posts'] = { status: 503, body: {}, times: 1 }
-    later(p.id)
-    await until(async () => asked('POST').length === 2 && waiting(p.id).length === 1)
+    // Busy for once: it goes out a little later, by itself.
+    up.fail['/rest/posts'] = { status: 503, body: {}, times: 1, method: 'POST' }
     later(p.id)
     await until(async () => (await log('Reposted “Read me again” on LinkedIn')).length === 1)
+    expect(asked('POST')).toHaveLength(3)
     expect(asked('POST').at(-1)!.body).toMatchObject({
       commentary: ' ',
       visibility: 'PUBLIC',
@@ -85,7 +84,7 @@ describe('reposting a post later', () => {
     // No answer: never asked for again, as it may be out twice then.
     const unsure = await send({ channels: ['linkedin'], text: 'Maybe twice', repost: 24 })
     const before = asked('POST').length
-    up.fail['/rest/posts'] = { status: 502, body: {}, times: 1, done: true }
+    up.fail['/rest/posts'] = { status: 502, body: {}, times: 1, done: true, method: 'POST' }
     later(unsure.id)
     await until(async () => (await log('Could not repost “Maybe twice”')).length === 1)
     expect(await log('“Maybe twice”. LinkedIn did not answer, so it may be reposted')).toHaveLength(
