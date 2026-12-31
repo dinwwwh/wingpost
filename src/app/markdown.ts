@@ -23,7 +23,7 @@ const CODE =
 const CODES = new RegExp(CODE, 'gm')
 
 /** Where a star may stand for a letter ("f**k") or a sum (2**3). Others may put no space around words. */
-const LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{N}*`
+export const LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{N}*`
 const ASIAN = String.raw`\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}\p{sc=Thai}\u3001-\u303F\uFF01-\uFF1F`
 /** Marks around words, not the stars of a link's address. */
 const around = (mark: string, end = LETTER) =>
@@ -46,7 +46,8 @@ const HEADING = /^(\uFDD6?)(?:#{1,6} +)+(?=\S)([^\n\uFDD7]*)/gm
 const QUOTE = /^> +\S.*(?:\n>(?: .*)?(?=\n|$))*/gm
 /** An address, also one with brackets in it, as Wikipedia has: .../Rye_(grain). */
 const TO = String.raw`https?:\/\/(?:[^\s()]|\([^\s()]*\))+`
-const LINK = new RegExp(String.raw`\[([^[\]\n]+)\]\((${TO})\)`, 'g')
+/** Also a picture, ![words](link): only articles show it as one. */
+const LINK = new RegExp(String.raw`(?:(?<![^\s(])!)?\[([^[\]\n]+)\]\((${TO})\)`, 'g')
 /** A link in two brackets: a button where a message can have one, else a link. */
 const TWO = new RegExp(String.raw`\[(\[[^[\]\n]+\])\](?=\(${TO}\))`, 'g')
 const BUTTON = new RegExp(String.raw`^\[\[([^[\]\n]{1,80})\]\]\((${TO})\)[^\S\n]*(?:\n|$)`, 'gm')

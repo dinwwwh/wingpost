@@ -1,3 +1,4 @@
+import { LETTER } from '../markdown'
 import { LINK_RE } from './count'
 
 /** As text in HTML. A [ would start a shortcode on WordPress, such as [gallery]. */
@@ -23,20 +24,46 @@ export type Style = {
 const EMBEDS =
   /^https:\/\/(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch|shorts|live|playlist)|youtu\.be\/|vimeo\.com\/|soundcloud\.com\/|tiktok\.com\/@|bsky\.app\/profile\/\S+\/post\/|open\.spotify\.com\/)\S+$/
 
-/**
- * A link as typed, and what it must not be looked for in: code and links that are written as such.
- * And marks that are not meant as such: a row of tildes ("~~~ Sale ~~~") starts code, and 2*3*4
- * would lean.
- */
+/** What the Markdown reader would get wrong, and where to leave it alone: code and links' addresses. */
 const TYPED = new RegExp(
-  '```[^]*?(?:```|$)|(`+)[^\\n]*?\\1|\\]\\(\\S{0,2000}?\\)|\\\\[^]|~{3,}|(?<=[\\p{L}\\p{N}])\\*(?=[\\p{L}\\p{N}])|' +
+  [
+    '```[^]*?(?:```|$)|(`+)[^\\n]*?\\1|\\]\\(\\S{0,2000}?\\)|\\\\[^]',
+    // Words between stars, also where no space is around them, as in Chinese.
+    `(?<![${LETTER}])(\\*{1,3})(?=[^\\s*|])([^*\\n|]*[^\\s*|])\\2(?!\\*)`,
+    // Stars that stand for letters (f**k) or a sum (2*3*4), and a row of tildes, which starts code.
+    `(?<=[${LETTER}])(?<!\\*)\\*+(?!\\*)(?=[${LETTER}])|~{3,}`,
+    // A link as typed.
     LINK_RE.source,
+  ].join('|'),
   LINK_RE.flags,
 )
 const plainly = (words: string) => words.replace(/[\\`*_[\]~<>&]/g, '\\$&')
+function marked(text: string): string {
+  return text.replace(TYPED, (m, _, stars?: string, words?: string) => {
+    if (stars) {
+      const inside = marked(words!)
+      // Other marks in them may end elsewhere: the reader sorts them out.
+      if (/[[\]_~`]/.test(words!)) return stars + inside + stars
+      return `${stars.length > 1 ? S : ''}${stars.length !== 2 ? E : ''}${inside}${stars.length !== 2 ? E_ : ''}${stars.length > 1 ? S_ : ''}`
+    }
+    if (/^[~*]/.test(m)) return plainly(m)
+    if (!/^https?:/i.test(m)) return m
+    // **https://…** ends before its stars.
+    const [, link, marks] = /^(.*?)([*_~]*)$/s.exec(m)!
+    return `[${plainly(link)}](<${link}>)${marks}`
+  })
+}
 
 /** A new line of the HTML, while a "\n" is one of the words. And where a paragraph starts and ends. */
 const [NL, P, P_] = ['\uFDD0', '\uFDD1', '\uFDD2']
+/** Where words that are bold or italic start and end. */
+const [S, S_, E, E_] = ['\uFDD3', '\uFDD4', '\uFDD5', '\uFDD6']
+const TAGS: Record<string, string> = {
+  [S]: '<strong>',
+  [S_]: '</strong>',
+  [E]: '<em>',
+  [E_]: '</em>',
+}
 
 /** The words of a post, which can be Markdown, as an article. */
 export function article(text: string, style: Style): string {
@@ -56,19 +83,14 @@ export function article(text: string, style: Style): string {
     (name: string) =>
     (words: string, { align }: { align?: string } = {}) =>
       `<${name}${align ? ` style="text-align:${align}"` : ''}>${inline(words)}</${name}>`
-  const typed = text
-    .replace(/[\uFDD0-\uFDD2]/g, '')
-    // Quotes and lists within each other a thousand times take the reader seconds.
-    .replace(/^((?:[ \t]*(?:>|[-*+]|\d+[.)])(?=[ \t>])){8})[ \t>*+\-\d.)]*/gm, '$1 ')
-    // As some apps write a list.
-    .replace(/^( *)• +/gm, '$1- ')
-    .replace(TYPED, (m) => {
-      if (/^[~*]/.test(m)) return plainly(m)
-      if (!/^https?:/i.test(m)) return m
-      // **https://…** ends before its stars.
-      const [, link, marks] = /^(.*?)([*_~]*)$/s.exec(m)!
-      return `[${plainly(link)}](<${link}>)${marks}`
-    })
+  const typed = marked(
+    text
+      .replace(/[\uFDD0-\uFDD6]/g, '')
+      // Quotes and lists within each other a thousand times take the reader seconds.
+      .replace(/^((?:[ \t]*(?:>|[-*+]|\d+[.)])(?=[ \t>])){8})[ \t>*+\-\d.)]*/gm, '$1 ')
+      // As some apps write a list.
+      .replace(/^( *)• +/gm, '$1- '),
+  )
   const parts = {
     text: escape,
     strong: tag('strong'),
@@ -83,7 +105,7 @@ export function article(text: string, style: Style): string {
     },
     image: (alt: string, { src }: { src: string }) =>
       /^https?:/i.test(src)
-        ? `<img src="${escape(src)}" alt="${alt.replace(/<[^>]*>/g, '').replaceAll('\n', ' ')}"/>`
+        ? `<img src="${escape(src)}" alt="${alt.replace(/<[^>]*>|[\uFDD3-\uFDD6]/g, '').replaceAll('\n', ' ')}"/>`
         : alt,
     paragraph: (words: string) => P + inline(words) + P_ + NL,
     // The title of the page is the only one of the first level.
@@ -118,6 +140,7 @@ export function article(text: string, style: Style): string {
       noIndentedCodeBlocks: true,
     })
     .replace(/\uFDD1([^\uFDD2]*)\uFDD2/g, (_, words: string) => paragraph(words))
+    .replace(/[\uFDD3-\uFDD6]/g, (x) => TAGS[x])
     .replaceAll(NL, '\n')
     .trim()
 }

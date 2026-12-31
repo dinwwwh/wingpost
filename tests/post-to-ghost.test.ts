@@ -130,7 +130,7 @@ describe('your own Ghost website', () => {
         '---',
         '3. Rest\n4. Eat',
         '```js\nlet a = `b`\n```',
-        '~~~ Sale ~~~ 2*3*4 **https://a.example/x** <i> [no](javascript:alert)',
+        '~~~ Sale ~~~ 2*3*4 **https://a.example/x** <i> [no](javascript:alert) f**k 他说**好。**吧',
       ].join('\n\n'),
       { media: [await uploadPng(c, 'z.png', 'Z')] },
     )
@@ -152,7 +152,7 @@ describe('your own Ghost website', () => {
       '<li>Eat</li>',
       '</ol>',
       '<pre><code class="language-js">let a = `b`</code></pre>',
-      '<p>~~~ Sale ~~~ 2*3*4 <strong><a href="https://a.example/x">https://a.example/x</a></strong> &lt;i&gt; no</p>',
+      '<p>~~~ Sale ~~~ 2*3*4 <strong><a href="https://a.example/x">https://a.example/x</a></strong> &lt;i&gt; no f**k 他说<strong>好。</strong>吧</p>',
     ]
     expect(there.html.split(/\n+/)).toEqual(words)
     // The picture in the words is not one of the files that stay.
