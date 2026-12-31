@@ -197,6 +197,9 @@ const postInput = z.strictObject({
   text_above_media: f.textAbove.describe(
     'True: the text goes above the photos and videos, on Telegram, which puts it below them. One over 1,024 characters still follows on its own',
   ),
+  finish_in_app: f.finish.describe(
+    'True: on TikTok it is not posted. It waits in the inbox of the TikTok app at its time, and the person adds a sound and the text there and posts it',
+  ),
   silent: f.silent.describe(
     "True: arrives without a sound on readers' phones, on Telegram and Discord; YouTube does not tell your subscribers of the video",
   ),
@@ -247,6 +250,7 @@ const OPTIONS = {
   silent: 'silent',
   no_link_preview: 'noCard',
   text_above_media: 'textAbove',
+  finish_in_app: 'finish',
   discord_notify_everyone: 'ping',
   threads_topic: 'topic',
   facebook_background: 'background',
@@ -271,7 +275,7 @@ export function useless(inst: Instance): string[] {
     ...options.filter((k) => !had.includes(k)),
     ...(had.includes('story') ? [] : ['also_story']),
     ...(had.includes('instagram_music') ? [] : ['find_music']),
-    ...(all.some((c) => c.byHand) ? [] : ['mark_posted']),
+    ...(all.some((c) => c.byHand || c.finish) ? [] : ['mark_posted']),
   ]
 }
 
@@ -1029,11 +1033,11 @@ const ALL: Tool[] = [
   },
   {
     id: 'mark_posted',
-    desc: 'Say that a post which waits for you on a reminder channel is posted there. Only once the person says so, or you posted it there for them',
+    desc: 'Say that a post which waits for the person on a channel is posted there. Only once the person says so, or you posted it there for them',
     scope: 'write',
     input: z.strictObject({
       id: z.string().describe('Post id from list_posts'),
-      channel: z.string().describe('The reminder channel its notes name'),
+      channel: z.string().describe('The channel its notes name'),
       url: byHand.pageLink.optional().describe('The link of the post there, if you know it'),
     }),
     run: (inst, a, actor) => {

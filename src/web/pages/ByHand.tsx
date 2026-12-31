@@ -18,6 +18,7 @@ export function ByHand({
   name,
   canWrite,
   notified,
+  inApp,
 }: {
   post: Post
   target: Post['targets'][number]
@@ -25,6 +26,8 @@ export function ByHand({
   canWrite: boolean
   /** Some device can be told again. */
   notified: boolean
+  /** It is in the platform's app already, to be finished there. */
+  inApp: boolean
 }) {
   const [busy, one] = useOneAtATime()
   // Read on the first press only: a video may be large.
@@ -54,9 +57,11 @@ export function ByHand({
     <section className="nochs by-hand" aria-label={`Post this on ${name}`}>
       <h3>Post this on {name}</h3>
       <p>
-        {'share' in navigator && media.length > 0
-          ? 'Share copies the text and sends the files to the app you pick. Paste the text there.'
-          : 'Copy the text and take it there.'}
+        {inApp
+          ? 'It waits in the inbox of the TikTok app, under System notifications. Tap it there, add a sound, paste the text and post it.'
+          : 'share' in navigator && media.length > 0
+            ? 'Share copies the text and sends the files to the app you pick. Paste the text there.'
+            : 'Copy the text and take it there.'}
       </p>
       {post.note && (
         <p className="your-note">
@@ -69,7 +74,7 @@ export function ByHand({
         </p>
       )}
       <div className="fail-acts">
-        {'share' in navigator && (
+        {'share' in navigator && !inApp && (
           <button
             type="button"
             className="btn primary sm"
@@ -81,7 +86,7 @@ export function ByHand({
         )}
         {text && <CopyButton text={text} className="btn sm" />}
         {comment && <CopyButton text={comment} label="Copy the comment" className="btn sm" />}
-        {media.map((m, i) => (
+        {(inApp ? [] : media).map((m, i) => (
           <a key={m.id} className="btn sm" href={url(m.path)} download={m.name}>
             <Icon n="download" /> Save {m.kind === 'video' ? 'video' : 'photo'}
             {media.length > 1 && ` ${i + 1}`}

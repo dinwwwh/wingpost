@@ -323,7 +323,12 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
           publishedAt: tg.publishedAt ?? from,
           accountId: tg.publishedAt ? tg.accountId : r.accountId,
         })
-        if (p.byHand) remind(inst, { id: postId, text: tg.textOverride ?? post.text }, id)
+        if (res.id === '')
+          remind(
+            inst,
+            { id: postId, text: tg.textOverride ?? post.text, inApp: done.length > 0 },
+            id,
+          )
       })
       if (sent) channels.worked(inst, id)
     } catch (e) {

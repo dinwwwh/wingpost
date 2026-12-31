@@ -128,6 +128,95 @@ test('a deleted post is for you to delete there', async () => {
   expect(up.find((x) => x.path.endsWith('/platform-deletions'))).toHaveLength(0)
 })
 
+test('a post can wait in the TikTok app, to add a sound there', async () => {
+  up.state.zNamed = false
+  await c.ok('push.saveHook', { url: 'https://ntfy.push.example/mine' })
+  const told = () =>
+    up
+      .find((x) => x.path === '/mine')
+      .map((x) => (typeof x.body === 'string' ? x.body : new TextDecoder().decode(x.body)))
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+  await login(page, 'full', 'Desk')
+  const clip = await uploadMp4(c)
+  const { id } = await c.ok('posts.save', {
+    channels,
+    text: 'Dough at dawn',
+    media: [{ id: clip.id }],
+    paid: true,
+    action: 'draft',
+  })
+  await page.goto(`${s.base}?post=${id}`)
+  await page.getByRole('button', { name: 'More options' }).click()
+  await page.getByRole('button', { name: 'Finish it in the TikTok app' }).click()
+  await see(page.locator('#x-finish'), 'it is not posted for you.')
+  await shot(page, 'finish-in-tiktok')
+  up.clear()
+  await page.getByRole('button', { name: 'Publish now' }).click()
+  await see(page.locator('.toast'), 'Post it yourself on TikTok via Zernio')
+  await until(async () => (await target(id)).remoteId === '')
+  const [{ body }] = up.find((x) => x.path === '/v2/posts' && x.method === 'POST')
+  // The rest is set in the app.
+  expect(body.platforms[0].platformOptions).toEqual({ draft: true })
+  await until(async () => told().some((x) => x.includes('It waits in the inbox of the app.')))
+  // It is not out, so nobody asks for its numbers.
+  up.clear()
+  await c.ok('analytics.report', { days: 7 })
+  expect(up.find((x) => x.path.includes('/analytics'))).toHaveLength(0)
+  // Nothing tells TikTok's app that it is posted yet.
+  askAgain()
+  await until(async () => up.find((x) => /^\/v2\/posts\/zpost\d+$/.test(x.path)).length > 0)
+  expect((await target(id)).remoteId).toBe('')
+
+  await page.goto(`${s.base}?post=${id}`)
+  const box = page.locator('.by-hand')
+  await see(box, 'It waits in the inbox of the TikTok app')
+  await see(box.getByRole('button', { name: 'Copy' }))
+  expect(await box.getByRole('link', { name: 'Save video' }).count()).toBe(0)
+  await shot(page, 'waits-in-tiktok')
+  // Skipped, it is a draft again, and going out once more it is sent once more.
+  await box.getByRole('button', { name: 'Skip' }).click()
+  await Bun.sleep(600)
+  await box.getByRole('button', { name: 'Click again' }).click()
+  await until(async () => (await c.ok('posts.get', { id })).status === 'draft')
+  up.clear()
+  await c.ok('posts.save', {
+    id,
+    channels,
+    text: 'Dough at dawn',
+    media: [{ id: clip.id }],
+    action: 'now',
+  })
+  await until(async () => (await target(id)).remoteId === '')
+  expect(up.find((x) => x.path === '/v2/posts' && x.method === 'POST')).toHaveLength(1)
+  // Once it is posted in the app, it has its link by itself.
+  up.state.zNamed = true
+  await until(async () => {
+    askAgain()
+    return !!(await target(id)).remoteUrl
+  })
+  expect((await c.ok('state')).waiting).toEqual([])
+
+  // Or the person says so first.
+  up.state.zNamed = false
+  const again = await c.ok('posts.save', {
+    channels,
+    text: 'Oven on',
+    media: [{ id: (await uploadPng(c, 'oven.png')).id }],
+    finish: true,
+    action: 'now',
+  })
+  await until(async () => (await target(again.id)).remoteId === '')
+  await c.ok('posts.posted', { id: again.id, channel: channels[0] })
+  expect((await target(again.id)).remoteId).toStartWith('zpost')
+  up.state.zNamed = true
+  await until(async () => {
+    askAgain()
+    return !!(await target(again.id)).remoteUrl
+  })
+  expect(errors).toEqual([])
+  await page.close()
+})
+
 test('the composer shows the words over the video, as on a phone', async () => {
   const page = track(await browser.newPage())
   await login(page, 'full', 'Desk')

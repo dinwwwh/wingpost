@@ -580,6 +580,7 @@ function through(
       board,
       button,
       event,
+      finish,
     } = parts[0]
     const ai = parts.some((p) => p.ai)
     const whole = [
@@ -604,6 +605,7 @@ function through(
       ...(replyFrom ? [{ replyFrom }] : []),
       ...(carousel ? ['carousel'] : []),
       ...(noCard ? ['noCard'] : []),
+      ...(finish ? ['finish'] : []),
       ...(board ? [{ board }] : []),
       ...(button ? [{ button }] : []),
       ...(event ? [{ event }] : []),
@@ -717,7 +719,7 @@ function through(
     const t = tokenOf(ctx)
     const { story, paid, topic, background, poll, trial, reelsOnly, music, replyFrom } = parts[0]
     const { collaborators = [], tags = [], brands = [], carousel, noCard, quotes } = parts[0]
-    const { board, button, event } = parts[0]
+    const { board, button, event, finish } = parts[0]
     const onBoard = board && (await boards(ctx)).find((x) => x.name === board)?.id
     const ai = parts.some((p) => p.ai)
     const sensitive = parts.find((p) => p.sensitive)?.sensitive
@@ -791,7 +793,7 @@ function through(
               }),
             ...(thumbnailUrl && { thumbnailUrl }),
           }
-    const options = {
+    const all = {
       ...kind,
       ...(onX && { quoteTweetId: quotes }),
       ...(quotable && net === 'linkedin' && { reshareUrl: quotes }),
@@ -853,6 +855,10 @@ function through(
               },
       }),
     }
+    // The person gives it the rest in the app.
+    const options: Partial<typeof all> & { draft?: true } = finish
+      ? { draft: true, description: all.description }
+      : all
     return {
       content: slides
         ? slides.title || undefined
@@ -1248,6 +1254,8 @@ function through(
           await say(ctx, `Zernio ${name} comment`, '/comments', progress.key(i), body),
         )
       }
+      // In the app's inbox, for the person to post: nothing is out yet.
+      if (parts[0].finish && !l.platformPostUrl) return { id: '' }
       return { id, url: l.platformPostUrl ?? undefined }
     },
 

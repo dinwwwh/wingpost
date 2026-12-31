@@ -4,9 +4,9 @@ import {
   gt,
   gte,
   inArray,
-  isNotNull,
   isNull,
   lt,
+  ne,
   not,
   notInArray,
   or,
@@ -91,7 +91,8 @@ async function refresh(inst: Instance, which: SQL | undefined): Promise<Set<stri
         or(eq(posts.story, false), gte(postTargets.publishedAt, shift(now, -STORY_MS))),
         // Being taken down: gone there, or about to be.
         isNull(postTargets.takedown),
-        isNotNull(postTargets.remoteId),
+        // '': it waits for the person to post it.
+        ne(postTargets.remoteId, ''),
         which,
         or(
           isNull(metrics.fetchedAt),

@@ -633,6 +633,7 @@ function Editor({
     silent: o.silent && can('silent'),
     noCard: o.noCard && can('noCard'),
     textAbove: o.textAbove && can('textAbove'),
+    finish: o.finish && can('finish'),
     ping: o.ping && can('ping'),
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
@@ -684,8 +685,9 @@ function Editor({
   })
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
-  const byHand = dueC.filter((c) => c.byHand)
-  const sentTo = dueC.filter((c) => !c.byHand)
+  const yours = (c: (typeof dueC)[number]) => c.byHand || (c.finish && o.finish)
+  const byHand = dueC.filter(yours)
+  const sentTo = dueC.filter((c) => !yours(c))
   /** Said once it is published now. */
   const going = [
     sentTo.length && `Publishing now on ${names(sentTo)}`,

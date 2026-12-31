@@ -43,6 +43,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
     'The post',
     [
       'carousel',
+      'finish',
       'music',
       'trial',
       'reelsOnly',
@@ -142,6 +143,13 @@ export function optionsOf(
       can: !story && swipes.length > 0,
       fresh: true,
       see: swipes,
+    },
+    {
+      id: 'finish',
+      name: 'Finish it in the TikTok app',
+      can: channels.some((c) => c.finish),
+      fresh: true,
+      see: channels.filter((c) => c.finish),
     },
     { id: 'music', name: 'Music', can: plays.length > 0, fresh: {}, see: plays },
     { id: 'trial', name: 'Trial reel', can: canTry, fresh: true, see: tries },
@@ -859,6 +867,14 @@ export function PostOptions({
           </p>
         )
       }
+      case 'finish':
+        return (
+          <p className="muted small">
+            On {names(channels.filter((c) => c.finish))}, it is not posted for you. At its time it
+            waits in the inbox of the TikTok app and you get a notification: add a sound and the
+            text there, then post it. A cover and labels are set there too.
+          </p>
+        )
       case 'textAbove':
         return (
           <p className="muted small">

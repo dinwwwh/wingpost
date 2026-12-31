@@ -173,6 +173,8 @@ export const saveInput = z.object({
   noCard: z.boolean().optional(),
   /** Its text goes above its photos and videos, on Telegram. Left out: as it was. */
   textAbove: z.boolean().optional(),
+  /** It waits in the TikTok app for the person to finish and post it. Left out: as it was. */
+  finish: z.boolean().optional(),
   /** @everyone and @here in it notify people, on Discord. Left out: as it was. */
   ping: z.boolean().optional(),
   /** Channels that get only the first post of the thread. Left out: as it was. */
@@ -298,6 +300,7 @@ export const OPTIONS = [
   'silent',
   'noCard',
   'textAbove',
+  'finish',
   'ping',
   'topic',
   'background',

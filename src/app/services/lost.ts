@@ -126,6 +126,7 @@ export const partsOf = (
       silent: (p.silent && post.silent) || undefined,
       noCard: (p.noCard && post.noCard) || undefined,
       textAbove: (p.textAbove && post.textAbove) || undefined,
+      finish: (p.finish && post.finish) || undefined,
       ping: (p.ping && post.ping) || undefined,
       visibility: (p.visibility && post.visibility) || undefined,
       ...(!i && first),
