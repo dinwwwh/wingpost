@@ -272,10 +272,14 @@ export function startUpstream() {
     bskyPrefs: [] as any[],
     /** What Bluesky's moderators put on the account. */
     bskyLabels: [] as any[],
+    /** And on each of its posts. */
+    bskyPostLabels: [] as any[],
     /** The Facebook Page is hidden from everyone who does not manage it. */
     fbUnpublished: false,
     /** The Mastodon server's moderators limited the account. */
     mastoLimited: false,
+    /** Where the Mastodon account moved. */
+    mastoMoved: null as string | null,
     igFbPosts: [] as string[],
     /** The Business and Creator accounts it knows, by username: their ids. */
     igBrands: {} as Record<string, string>,
@@ -299,6 +303,8 @@ export function startUpstream() {
     ytStatus: { uploadStatus: 'processed' } as Record<string, string>,
     /** What Instagram and Facebook find in a video that belongs to someone else. */
     metaCopyright: undefined as object | undefined,
+    /** YouTube shows its videos to adults only. */
+    ytAdults: false,
     /** The countries a claim on its music leaves a video, or takes. */
     ytCountries: undefined as { allowed?: string[]; blocked?: string[] } | undefined,
     ytLong: 'allowed', // or 'eligible': no confirmed phone number
@@ -865,7 +871,8 @@ export function startUpstream() {
               bookmarkCount: state.saves,
             }
             const viewer = { embeddingDisabled: uri.endsWith('/noquotes') }
-            return { uri, cid: 'cidofit', ...counts, indexedAt, editedAt, viewer }
+            const labels = state.bskyPostLabels.map((x) => ({ ...x, uri }))
+            return { uri, cid: 'cidofit', ...counts, indexedAt, editedAt, viewer, labels }
           }),
         })
 
@@ -1557,6 +1564,7 @@ export function startUpstream() {
             display_name: 'Me on Mastodon',
             avatar_static: 'https://files.example/avatars/mastodon.png',
             ...(state.mastoLimited && { limited: true }),
+            moved: state.mastoMoved && { id: '900', acct: state.mastoMoved },
             followers_count: state.followers,
           })
         if (p === '/api/v1/accounts/search')
@@ -2189,7 +2197,10 @@ export function startUpstream() {
                 id: x.id,
                 snippet: { categoryId: '22', tags: ['kept'], ...x.snippet },
                 status: { ...x.status, ...state.ytStatus },
-                contentDetails: { duration: 'PT12S', regionRestriction: state.ytCountries },
+                contentDetails: {
+                  regionRestriction: state.ytCountries,
+                  contentRating: state.ytAdults ? { ytRating: 'ytAgeRestricted' } : {},
+                },
                 processingDetails: { processingStatus: working ? 'processing' : 'succeeded' },
                 statistics: { viewCount: '1200', likeCount: '30', commentCount: '2' },
               })),

@@ -594,7 +594,7 @@ export const facebook: Platform = {
       held:
         seen === false
           ? 'The Page is not published, so only people who manage it see its posts. Publish it in the settings of the Page on Facebook.'
-          : undefined,
+          : seen && null,
     }
   },
 

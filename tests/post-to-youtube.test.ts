@@ -317,6 +317,14 @@ describe('YouTube', () => {
       )
     }
     up.state.ytCountries = undefined
+    up.state.ytAdults = true
+    const adults = await publish({ media, text: 'Too wild' })
+    look()
+    await until(async () => looks().every((x) => x.status === 'done'))
+    up.state.ytAdults = false
+    expect((await c.ok('posts.get', { id: adults.id })).targets[0].error).toStartWith(
+      'YouTube: Only adults who are signed in can watch the video.',
+    )
     await c.ok('push.removeHook')
   })
 

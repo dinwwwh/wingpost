@@ -258,7 +258,7 @@ function writeAccount(inst: Instance, id: string, acc: Account) {
     .where(eq(channels.id, id))
     .run()
   if (acc.held) inst.settings.set(`held:${id}`, acc.held)
-  else if (!acc.partial) inst.settings.delete(`held:${id}`)
+  else if (acc.held === null) inst.settings.delete(`held:${id}`)
 }
 
 /** Why fewer people see what this account posts, as its platform says. */
