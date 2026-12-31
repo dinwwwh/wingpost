@@ -269,7 +269,9 @@ test('with a song Instagram or Facebook blocks or mutes somewhere, it says where
   const post = { text: 'Dancing', media: [{ id: clip.id }] }
   const db = serverDb(s)
   const looks = () =>
-    db.query("SELECT * FROM jobs WHERE kind = 'post.stays' AND status != 'done'").all().length
+    db
+      .query("SELECT * FROM jobs WHERE kind = 'post.stays' AND status IN ('pending', 'running')")
+      .all().length
   const look = async (found?: object, on = 'instagram') => {
     const { id } = await send({ ...post, channels: [on] })
     up.state.metaCopyright = found
