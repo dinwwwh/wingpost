@@ -138,6 +138,13 @@ describe('your own Ghost website', () => {
     expect(there.html).toMatch(/<video src="[^"]+" width="\d+" height="\d+"><\/video>/)
   })
 
+  test('an article can be for members of the website only', async () => {
+    await publish('For members', { visibility: 'private' })
+    expect(gh().posts[0]).toMatchObject({ title: 'For members', visibility: 'members' })
+    await publish('For everyone')
+    expect(gh().posts[0].visibility).toBe('public')
+  })
+
   test('a file larger than the website takes says so', async () => {
     const page = '<html>413 Request Entity Too Large</html>'
     up.fail['ghost.example/ghost/api/admin/images'] = { status: 413, body: page, times: 9 }

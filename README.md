@@ -218,7 +218,7 @@ Press one to read more.
 - Threads: a topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
 - Facebook: a short text on a coloured background.
 - Pinterest: the board. YouTube and PeerTube: a playlist. WordPress: the category. Google: what the button says.
-- YouTube, PeerTube, Mastodon, Pixelfed and LinkedIn: who can see it, such as only your followers.
+- YouTube, PeerTube, Mastodon, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.
 - Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram: a channel, a group, or one topic of a group, and the text above the photos if you like. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.

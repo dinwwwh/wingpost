@@ -191,6 +191,7 @@ export const ghost: Platform = {
   threads: false,
   firstComment: false,
   covers: true,
+  visibility: { private: 'members of your website, who can sign up for free.' },
   impressions: false,
   media: {
     maxImages: 20,
@@ -260,6 +261,7 @@ export const ghost: Platform = {
       title,
       html: [await content(ctx, body), ...files].join('\n'),
       status: 'published',
+      visibility: part.visibility === 'private' ? 'members' : 'public',
       tags,
       ...(top && { feature_image: top, feature_image_alt: first.alt.slice(0, 191) || null }),
     }
