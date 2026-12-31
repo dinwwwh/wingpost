@@ -255,6 +255,25 @@ describe('PeerTube', () => {
     expect(pt().comments.map((x) => x.text)).not.toContain('Yes, rye')
   })
 
+  test('comments come from an older server too, only those of your channel', async () => {
+    const [video] = pt().videos
+    const other = { ...video, uuid: 'other', channel: { id: 9 } }
+    pt().videos.push(other)
+    // PeerTube 7 does not say whose video a comment is on.
+    for (const uuid of [video.uuid, other.uuid])
+      delete pt().say(uuid, `Seen on ${uuid}`, 'zoe').video.channel
+    pt().say(other.uuid, 'On one deleted since', 'zoe').video = {
+      uuid: 'gone',
+      channel: undefined,
+    }
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+    pt().videos.pop()
+    const { threads } = await c.ok('inbox.threads', {})
+    expect(threads.filter((t: any) => t.author === 'zoe').map((t: any) => t.snippet)).toEqual([
+      `Seen on ${video.uuid}`,
+    ])
+  })
+
   test('the words of a video can be changed, and its numbers show in Analytics', async () => {
     const post = await publish({ text: 'Crust', warning: 'Loud mixer', media: [await film()] })
     await c.ok('posts.reword', { id: post.id, channels: ['peertube'], text: 'Crumb\n\nSoft' })
