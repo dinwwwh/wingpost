@@ -130,6 +130,16 @@ const next = ({ inst, job, t }: Run, msg: string, ms: number, at = shift(t, ms))
       )
     : msg
 
+/** Where a post is an article on a website of the person's own. */
+const onOwnSite = (inst: Instance, postId: string) =>
+  inst.db
+    .select()
+    .from(postTargets)
+    .where(and(eq(postTargets.postId, postId), eq(postTargets.status, 'published')))
+    .all()
+    .find((t) => t.remoteUrl && ['wordpress', 'ghost'].includes(lookOf(inst, t.channelId) ?? ''))
+    ?.remoteUrl ?? undefined
+
 export const QUOTE_WAIT = 'Waiting for the post it quotes, which is going out now.'
 
 /** The post has a link on a channel: those that wait for one look again. */
@@ -326,6 +336,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       const fitted = await media.fitAll(mediaFiles(inst, own), takes)
       const parts = partsOf(p, mine, tg, fitted, own)
       parts[0].quotes = sentAs(inst, firstLink(parts[0].text), id)
+      if (p.canonical) parts[0].canonical = onOwnSite(inst, postId)
       if (p.early && !done[0])
         progress.early = await sentEarly(inst, job.id, { postId, channelId: id }, parts[0])
       const res = await p.publish(ctx, parts, progress)

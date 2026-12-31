@@ -50,11 +50,14 @@ const EXT: Record<string, string> = {
 
 /** A post that went out this long ago hardly needs its files here. */
 const OLD = 90 * 86400_000
-/** A post still needs the file: it did not go out yet, or not long ago. */
+/** A post still needs the file: it did not go out yet, or not long ago, or dev.to shows it from here. */
 const needed = (inst: Instance) => sql<number>`EXISTS (
   SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
   WHERE pm.media_id = media.id
-  AND (p.status <> 'published' OR p.published_at IS NULL OR p.published_at > ${+inst.now() - OLD}))`
+  AND (p.status <> 'published' OR p.published_at IS NULL OR p.published_at > ${+inst.now() - OLD}
+    OR EXISTS (
+      SELECT 1 FROM post_targets pt JOIN channels c ON c.id = pt.channel_id
+      WHERE pt.post_id = p.id AND c.platform = 'devto')))`
 
 export function list(inst: Instance) {
   // Their words are read only where they are needed.
@@ -115,13 +118,13 @@ export function isSignature(inst: Instance, words: string, given: string) {
 }
 
 /**
- * A link that downloads a file without signing in, for a day. For platforms that fetch media from
- * a URL instead of taking an upload (Threads).
+ * A link that downloads a file without signing in, for a day, or as many as `days`. For platforms
+ * that fetch media from a URL instead of taking an upload (Threads).
  */
-export const publicLink = (inst: Instance, key: string, jpeg?: number) =>
-  inst.url(publicPath(inst, key, jpeg))
-export function publicPath(inst: Instance, key: string, jpeg?: number): string {
-  const exp = inst.now().getTime() + 24 * 3600_000
+export const publicLink = (inst: Instance, key: string, jpeg?: number, days?: number) =>
+  inst.url(publicPath(inst, key, jpeg, days))
+export function publicPath(inst: Instance, key: string, jpeg?: number, days = 1): string {
+  const exp = inst.now().getTime() + days * 24 * 3600_000
   const sig = signature(inst, signed(key, exp, jpeg))
   return `media/${key}?exp=${exp}&sig=${sig}${jpeg ? `&jpeg=${jpeg}` : ''}`
 }

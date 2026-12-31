@@ -825,6 +825,9 @@ select.input:disabled {
 .t-ghost {
   --c: #15171a;
 }
+.t-devto {
+  --c: #0a0a0a;
+}
 .t-peertube {
   --c: #b8520a;
 }
@@ -4211,6 +4214,7 @@ input[type='search'],
   .t-x,
   .t-threads,
   .t-ghost,
+  .t-devto,
   .t-zernio-tiktok {
     --c: #8a8174;
   }

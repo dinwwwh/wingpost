@@ -7,6 +7,7 @@ import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import { andList } from '../../core/words'
+import { platform } from '../platforms'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { auditPost, called, snip, wordsOf } from './audit'
 import { waits as waitsForYou } from './by-hand'
@@ -198,9 +199,17 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const run: Run = { inst, post, job, rows, gone, last, t, waits: new Map(), held: new Set() }
   const { waits, held } = run
   // Each channel goes out at once, so a slow one holds up no other.
-  const errors = (await Promise.all(targets.map((tg, n) => sendTo(run, tg, names[n])))).filter(
-    (e) => e !== undefined,
-  )
+  // Only one that says where the article is on the person's website goes after that.
+  const after = (tg: { channelId: string }) => {
+    const c = channels.find(inst, tg.channelId)
+    return !!c && !!platform(c.platform).canonical
+  }
+  const send = (late: boolean) =>
+    Promise.all(
+      targets.map(async (tg, n) => (after(tg) === late ? sendTo(run, tg, names[n]) : undefined)),
+    )
+  const [first, then] = [await send(false), await send(true)]
+  const errors = targets.map((_, n) => first[n] ?? then[n]).filter((e) => e !== undefined)
   // Paused while it waited its turn: it waits as scheduled (it can be edited), and goes on resume.
   if (held.size) {
     inst.db

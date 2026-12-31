@@ -461,7 +461,7 @@ export function Inbox() {
               </div>
               {th.onlyThere && (
                 <p className="muted small ib-note">
-                  {chan(th.channelId)?.name} lets no app answer a post that tags you.{' '}
+                  {chan(th.channelId)?.name} lets no app answer this.{' '}
                   {th.messages[0].url && (
                     <a className="link" href={th.messages[0].url} target="_blank" rel="noreferrer">
                       Answer it there

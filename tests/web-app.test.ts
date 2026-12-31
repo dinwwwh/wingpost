@@ -128,6 +128,7 @@ describe('the web app', () => {
       'Zalo',
       'WordPress',
       'Ghost',
+      'dev.to',
     ])
     expect(await way('With a developer app of your own')).toContain('LinkedIn')
     expect(await way('Without a developer app')).toContain('LinkedIn via Zernio')

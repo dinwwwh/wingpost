@@ -1,5 +1,6 @@
 import { UserError } from '../../core/errors'
 import { bluesky } from './bluesky'
+import { devto } from './devto'
 import { discord } from './discord'
 import { facebook } from './facebook'
 import { ghost } from './ghost'
@@ -43,6 +44,7 @@ export const PLATFORMS: Platform[] = [
   zalo,
   wordpress,
   ghost,
+  devto,
   webhook,
   reminder,
   ...ZERNIO_PLATFORMS,

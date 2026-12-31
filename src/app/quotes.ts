@@ -75,6 +75,7 @@ export function sentFor<T extends { channelId: string; status: string; takedown:
 const PAGES = [
   ['wordpress', 'article'],
   ['ghost', 'article'],
+  ['devto', 'article'],
   ['youtube', 'video'],
   ['peertube', 'video'],
 ] as const

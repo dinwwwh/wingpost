@@ -375,7 +375,7 @@ function summary(key: string, msgs: Row[]) {
     done: msgs.every((m) => m.done),
     postText: first.postText,
     postId: msgs.find((m) => m.postId)?.postId ?? null,
-    // A post that tags you: an app may not answer there.
+    // A post that tags you, or a comment on dev.to: an app may not answer there.
     onlyThere: !!theirs.length && !theirs.some((m) => m.replyRef),
     // Once answered, or once they wrote again, it no longer fits.
     suggestion: last.mine ? null : last.suggestion,
@@ -554,7 +554,8 @@ export function thread(inst: Instance, key: string) {
   const can = {
     canLike: !!p?.like && !about.onlyThere,
     canHide: !!p?.hide && !about.onlyThere,
-    canDelete: !!(p?.removeReply ?? p?.remove),
+    // Where an app cannot answer, it cannot delete an answer either.
+    canDelete: !!(p?.removeReply ?? (p?.reply && p.remove)),
     canPhoto: !!p?.replyPhoto,
   }
   return { ...about, messages: messages(msgs), ...can, post, mention, warning, isPrivate, latest }
@@ -570,7 +571,7 @@ function theirs(inst: Instance, id: string) {
 }
 
 const onlyThere = (p: Platform) =>
-  new UserError(`${p.name} lets no app answer a post that tags you. Answer it there.`)
+  new UserError(`${p.name} lets no app answer this. Answer it there.`)
 
 /** Someone deleted their message there: told in plain words. */
 const orGone = (e: unknown, m: Row, name: string) =>
@@ -672,7 +673,7 @@ export async function removeReply(inst: Instance, actor: Actor, id: string) {
   const p = channels.platformOf(inst, m.channelId)
   await ask(inst, m, async (ctx) => {
     if (p.removeReply) await p.removeReply(ctx, m.remoteId)
-    else if (p.remove)
+    else if (p.reply && p.remove)
       await p.remove(ctx, { id: m.remoteId, i: 0, first: m.remoteId, at: m.createdAt, alone: true })
     else throw new UserError(`${p.name} does not let Wingpost delete a reply.`)
   })

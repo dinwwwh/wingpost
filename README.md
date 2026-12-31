@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, PeerTube, Telegram, Discord, Slack and Zalo**, and on **your own WordPress or Ghost website**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, PeerTube, Telegram, Discord, Slack, Zalo and dev.to**, and on **your own WordPress or Ghost website**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free), and TikTok, Pinterest, Google Business Profile and LinkedIn company pages connect only there: connect the accounts there and paste one Zernio API key. Each account there is then added with one press.
 
@@ -87,6 +87,8 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 **WordPress**: a post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and what you write in Markdown looks as it should: headings, lists, quotes, links, tables and pictures by their address. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
 
 **Ghost** gets articles the same way, with the Admin API key of a custom integration. One can also be emailed to your subscribers as a newsletter. Your answers to comments show under the name of the website's owner, who becomes a member of it for that. Comments need Ghost 6.
+
+**dev.to** gets articles too, with an API key. When the same post goes on your WordPress or Ghost website, the article on dev.to names that page as the original, so search engines send people to yours. Photos are shown from your server, so it needs a public address and the photos must stay in your library. Comments come to the inbox, but dev.to lets no app answer them. Deleting a post makes a draft of the article there.
 
 **Slack** channels get your posts through a free app of your own, made from a link with everything filled in: text of up to 10,000 characters with its formatting, photos, videos and threads. You can change, pin and delete them from here.
 
@@ -222,7 +224,7 @@ Press one to read more.
 - Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram: a channel, a group, or one topic of a group, and the text above the photos if you like. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
-- Telegram, Discord, Slack, WordPress and Ghost: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress and Ghost: buttons with a link (“Shop now”) under the post.
+- Telegram, Discord, Slack, WordPress, Ghost and dev.to: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost and dev.to: buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
 - Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Slack, Bluesky, LinkedIn and Facebook: links without a preview.

@@ -520,7 +520,7 @@ function Side({
   onDeleted: () => void
   onPick: (id: string) => void
 }) {
-  const { canDraft, canWrite, compose, tz } = useApp()
+  const { canDraft, canWrite, compose, tz, state } = useApp()
   const [alt, setAlt] = React.useState(m.alt)
   // With the alt text as typed, even before its save comes back.
   const use = () => compose({ media: [{ ...m, alt }] })
@@ -657,8 +657,10 @@ function Side({
       </div>
       {canWrite && m.used > 0 && (
         <p className="muted small">
-          Deleting it takes it off drafts, and off sent posts here (it stays where it went out).
-          While a scheduled or failed post uses it, it cannot be deleted: take it off that post
+          Deleting it takes it off drafts, and off sent posts here (it stays where it went out
+          {state.channels.some((x) => x.look === 'devto') &&
+            ', but for dev.to, which shows it from here'}
+          ). While a scheduled or failed post uses it, it cannot be deleted: take it off that post
           first.
         </p>
       )}
