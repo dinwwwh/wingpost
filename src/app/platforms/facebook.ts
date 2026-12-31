@@ -15,6 +15,7 @@ import {
   metricsOf,
   NoInsights,
   NotThere,
+  pagesTo,
   SHOWS,
   taggedYou,
   tagsFrom,
@@ -526,10 +527,12 @@ async function tagged(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
   const from = tagsFrom(since)
   const { pageId } = page(ctx)
   const fields = 'id,from,message,created_time,permalink_url,attachments{type,media}'
-  const { data = [] } = await graph(ctx, `${pageId}/tagged`, { params: { fields, limit: '50' } })
-  return data
-    .filter((x: any) => new Date(x.created_time) >= from && x.from?.id !== pageId)
-    .map((x: any) => ({
+  const posts = await pagesTo(from, 'created_time', (after) =>
+    graph(ctx, `${pageId}/tagged`, { params: { fields, limit: '50', ...(after && { after }) } }),
+  )
+  return posts
+    .filter((x) => new Date(x.created_time) >= from && x.from?.id !== pageId)
+    .map((x) => ({
       remoteId: x.id,
       threadKey: `facebook:tag:${x.id}`,
       // Facebook often does not say who.

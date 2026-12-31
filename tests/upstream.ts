@@ -274,6 +274,7 @@ export function startUpstream() {
     /** Posts of others that tag account 99, and Page 555. */
     igTags: [] as Record<string, unknown>[],
     fbTagged: [] as Record<string, unknown>[],
+    tagsAPage: 50,
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
     igFbContainers: [] as any[],
     /** Accounts that take no invites to share a post. */
@@ -1388,7 +1389,14 @@ export function startUpstream() {
         }
         // Posts of others that tag the account, or the Page.
         if (p.endsWith('/99/tags')) return json({ data: state.igTags })
-        if (p.endsWith('/555/tagged')) return json({ data: state.fbTagged })
+        if (p.endsWith('/555/tagged')) {
+          const from = Number(u.searchParams.get('after') ?? 0)
+          const end = from + state.tagsAPage
+          return json({
+            data: state.fbTagged.slice(from, end),
+            paging: { cursors: { after: `${end}` }, next: state.fbTagged[end] && 'more' },
+          })
+        }
         // Its comments and numbers, as with Instagram login (comments in igComments).
         if (p.endsWith('/99/media'))
           return json({

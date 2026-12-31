@@ -21,7 +21,7 @@ const photo = (id: string, username: string, caption: string, hours: number) => 
   caption,
   timestamp: ago(hours),
   media_type: 'IMAGE',
-  media_url: 'https://cdn.example/tagged.jpg',
+  media_url: 'https://files.example/avatars/photo.png',
   permalink: `https://www.instagram.com/p/${id}/`,
 })
 
@@ -56,6 +56,7 @@ test('their posts wait in the Inbox, each once, with a link to answer them there
   )
   expect(await page.getByRole('textbox', { name: 'Reply' }).count()).toBe(0)
   expect(await page.getByRole('button', { name: 'Hide', exact: true }).count()).toBe(0)
+  await see(page.getByRole('link', { name: 'Photo' }).getByRole('img'))
   await shot(page, 'tagged')
   await page.setViewportSize({ width: 390, height: 800 })
   await shot(page, 'tagged-phone')
@@ -74,6 +75,23 @@ test('an AI assistant hears that it cannot answer them', async () => {
     arguments: { thread_key, last_read, text: 'Thank you!' },
   })
   expect(said.body.result.content[0].text).toContain('lets no app answer a post that tags you')
+})
+
+test('when Meta is away for a moment, they are read at the next check', async () => {
+  up.state.igTags = [photo('t4', 'guest.cy', 'Brunch', 0)]
+  up.fail['graph.facebook.com/v25.0/99/tags'] = { status: 503, body: {} }
+  const first = await c.ok('inbox.sync')
+  expect(first).toMatchObject({ added: 0 })
+  expect(first.failed).toHaveLength(1)
+  expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+})
+
+test('a post on a later page is found too', async () => {
+  const lunch = (n: number) => ({ id: `9_p${n}`, message: `Lunch ${n}`, created_time: ago(n) })
+  up.state.fbTagged = [lunch(1), lunch(2), lunch(3)]
+  up.state.tagsAPage = 2
+  expect(await c.ok('inbox.sync')).toMatchObject({ added: 3, failed: [] })
+  up.state.tagsAPage = 50
 })
 
 test('comments still arrive when the app may not read who tags you', async () => {
