@@ -88,6 +88,7 @@ import { droppedIn, useUploads } from '../uploads'
 import { answering, AutoAnswer } from './AutoAnswer'
 import { Comment, commentable, lacksComment } from './Comment'
 import { Formats } from './Formats'
+import { Hashtags } from './Hashtags'
 import { SentLabels } from './Labels'
 import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
@@ -340,7 +341,7 @@ function Editor({
   const [savedOpen, setSavedOpen] = React.useState(false)
   // The box last typed in (the post, a thread part, the first comment): a saved text goes there.
   const typedIn = React.useRef<HTMLTextAreaElement>(null)
-  /** The @name being typed, and the post of the thread it is in. */
+  /** The @name or #hashtag being typed, and the post of the thread it is in. */
   const [name, setName] = React.useState<(Naming & { part: number }) | null>(null)
   const typed = (box: HTMLTextAreaElement, part: number) => {
     const at = naming(box)
@@ -952,8 +953,13 @@ function Editor({
   const people = (part: number, channels: React.ComponentProps<typeof People>['channels']) =>
     name?.part === part &&
     // Still there: another tab, or a post moved, shows other words in the box.
-    (part ? thread[part - 1] : curText).slice(name.start, name.end) === `@${name.words}` &&
-    !story && <People key={tab} at={name} channels={channels} onDone={() => setName(null)} />
+    (part ? thread[part - 1] : curText).slice(name.start, name.end) === name.sign + name.words &&
+    !story &&
+    (name.sign === '#' ? (
+      <Hashtags at={name} channels={channels} onDone={() => setName(null)} />
+    ) : (
+      <People key={tab} at={name} channels={channels} onDone={() => setName(null)} />
+    ))
   const library = libFor !== null && (
     <Library
       but={media}

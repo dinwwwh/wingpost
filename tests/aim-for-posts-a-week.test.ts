@@ -52,6 +52,11 @@ test('the Calendar says how this week and the next stand against your goal', asy
     'This week: 2 of 2 posts out, goal reached 3 weeks in a row · Next week: 1 of 2 planned',
   )
   await shot(page, 'goal')
+  // For one to send again.
+  await line.getByRole('button', { name: 'Your best posts of the last year' }).click()
+  await see(page.getByRole('button', { name: '1 year', pressed: true }))
+  await see(page.locator('.tpost').first(), 'Fresh bread')
+  await page.goBack()
   await page.setViewportSize({ width: 390, height: 844 })
   await shot(page, 'goal-phone')
 

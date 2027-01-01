@@ -38,6 +38,7 @@ import * as feeds from './services/feeds'
 import { fromBuffer } from './services/from-buffer'
 import { goal } from './services/goal'
 import * as groups from './services/groups'
+import * as hashtags from './services/hashtags'
 import * as hideComments from './services/hide-comments'
 import * as inbox from './services/inbox'
 import * as labels from './services/labels'
@@ -771,6 +772,10 @@ const appRouter = {
     people: draft
       .input(z.object({ channel: z.string(), words: z.string().min(1).max(200) }))
       .handler(({ input, context }) => people.find(context.inst, input.channel, input.words)),
+    /** Those of your posts, to put in again. */
+    hashtags: read
+      .input(z.object({ channels: z.array(z.string()).max(1000) }))
+      .handler(({ input, context }) => hashtags.used(context.inst, input.channels)),
     votes: read
       .input(z.object({ id: z.string(), channel: z.string() }))
       .handler(({ input, context }) => votes(context.inst, input.id, input.channel)),
