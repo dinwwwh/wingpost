@@ -8,7 +8,8 @@ import { fetchPublic } from '../../core/public-fetch'
 import { loadCard } from '../platforms/link-card'
 import { decode, uploadEach } from '../platforms/types'
 import { posts } from '../schema'
-import { all, type Article, type Feed, isBlog, pictures, postOf, read, titleOf } from './feeds'
+import { all, type Feed, isBlog, pictures, postOf, titleOf } from './feeds'
+import { type Article, read } from './read-feed'
 
 /** So many are shown, and so many become posts at a time. */
 const MOST = 10_000
@@ -18,7 +19,8 @@ const PARTS = 10
 /** These have no sitemap of one person's pages. */
 const NO_SITEMAP = /(^|\.)(youtube|github|medium|etsy)\.com$/
 
-const feedOf = (inst: Instance, id: string) => all(inst).find((f) => f.id === id && !f.from)
+const feedOf = (inst: Instance, id: string) =>
+  all(inst).find((f) => f.id === id && !f.from && !f.calendar)
 
 /** The articles of a blog, the newest first, and which of them a post links to already. */
 export async function list(inst: Instance, id: string) {

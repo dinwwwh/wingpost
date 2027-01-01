@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
-import { errMsg, UserError } from '../../core/errors'
+import { errMsg, httpUrl, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic, PrivateAddress } from '../../core/public-fetch'
 import { clean, shown } from '../../core/words'
@@ -25,7 +25,14 @@ const MAX_EVENTS = 5000
 const MAX_AGAIN = 20_000
 
 /** On whole days (both dates included), or from one moment to another. */
-type Event = { title: string } & ({ first: string; last: string } | { from: number; to: number })
+type Event = {
+  title: string
+  /** What tells this time of this event from all others, also when it is moved. None: read before. */
+  id?: string
+  place?: string
+  about?: string
+  link?: string
+} & ({ first: string; last: string } | { from: number; to: number })
 type Calendar = {
   id: string
   name: string
@@ -41,6 +48,8 @@ const urlOf = (id: string) => `calendar.${id}`
 
 export const list = (inst: Instance) =>
   all(inst).map(({ events, ...c }) => ({ ...c, events: events.length }))
+
+export const has = (inst: Instance, id: string) => all(inst).some((c) => c.id === id)
 
 export const addInput = z.object({
   url: z
@@ -89,9 +98,10 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   return { ok: true }
 }
 
-/** Reads them all again. One that cannot be read keeps what it had. */
-export async function refresh(inst: Instance) {
+/** Reads them all again, or one. One that cannot be read keeps what it had. */
+export async function refresh(inst: Instance, only?: string) {
   for (const { id, home } of all(inst)) {
+    if (only && id !== only) continue
     const url = inst.secrets.get<string>(urlOf(id))
     if (!url) continue
     const now: Partial<Calendar> = await load(inst, url, home).then(
@@ -104,6 +114,22 @@ export async function refresh(inst: Instance) {
       all(inst).map((c) => (c.id === id ? { ...c, ...now } : c)),
     )
   }
+}
+
+/** The events of one that are not over, the next first, each with when it begins. */
+export function toCome(inst: Instance, id: string) {
+  const c = all(inst).find((x) => x.id === id)
+  if (!c) return null
+  const zone = tz(inst)
+  const events = c.events
+    .map((e) => ({
+      ...e,
+      date: 'from' in e ? zoned(new Date(e.from), zone).date : e.first,
+      begins: 'from' in e ? new Date(e.from) : fromZoned(e.first, '00:00', zone),
+      whole: !('from' in e),
+    }))
+    .filter((e) => e.date >= zoned(inst.now(), zone).date)
+  return { name: c.name, events }
 }
 
 export const daysInput = z
@@ -164,17 +190,30 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
   const [start, end] = [now - 32 * DAY, now + 400 * DAY]
   const zone = tz(inst)
   const out: Event[] = []
-  const add = (e: ICAL.Event, from: ICAL.Time, to: ICAL.Time) => {
+  const add = (e: ICAL.Event, from: ICAL.Time, to: ICAL.Time, again?: ICAL.Time) => {
     if (e.component.getFirstPropertyValue('status') === 'CANCELLED') return
     const title = cut(clean(e.summary ?? ''), 100)
     const ends = to.compare(from) > 0 ? to : from
     if (!title || +momentOf(e, ends, zone) < start || +momentOf(e, from, zone) > end) return
+    const said = (name: string, max: number) =>
+      cut(
+        clean(String(e.component.getFirstPropertyValue(name) ?? '').replace(/<[^<>]*>/g, ' ')),
+        max,
+      )
+    const [place, about] = [said('location', 200), said('description', 300)]
+    const of = {
+      title,
+      id: `${e.uid} ${again?.toString() ?? ''}`,
+      place: /^https?:/i.test(place) ? undefined : place || undefined,
+      about: about || undefined,
+      link: pageIn([said('url', 1000), said('location', 1000), said('description', 5000)]),
+    }
     if (from.isDate) {
       const first = dateOf(from)
       // Its end is the day after its last.
       const last = addDays(dateOf(ends), -1)
-      out.push({ title, first, last: last < first ? first : last })
-    } else out.push({ title, from: +momentOf(e, from, zone), to: +momentOf(e, ends, zone) })
+      out.push({ ...of, first, last: last < first ? first : last })
+    } else out.push({ ...of, from: +momentOf(e, from, zone), to: +momentOf(e, ends, zone) })
   }
   const byId = Map.groupBy(
     calendars.flatMap((c) => c.getAllSubcomponents('vevent')),
@@ -189,7 +228,7 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
     for (const c of own.length ? changed : [])
       try {
         const e = new One(c)
-        add(e, e.startDate, e.endDate)
+        add(e, e.startDate, e.endDate, e.recurrenceId)
         moved.add(e.recurrenceId.toUnixTime())
       } catch {
         // As below.
@@ -213,7 +252,7 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
           if (day + long > start - 2 * DAY) {
             const one = e.getOccurrenceDetails(next)
             // One that was moved was added above, wherever it came from.
-            if (!moved.has(next.toUnixTime())) add(one.item, one.startDate, one.endDate)
+            if (!moved.has(next.toUnixTime())) add(one.item, one.startDate, one.endDate, next)
           }
           // A big calendar keeps nothing else waiting.
           if (++steps % 500 === 0) await Bun.sleep(0)
@@ -225,6 +264,16 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
   }
   return out.toSorted((a, b) => begins(a) - begins(b)).slice(0, MAX_EVENTS)
 }
+
+/** Links to join a call: not for everyone to see. */
+const CALL =
+  /^https?:\/\/(?:[\w.-]+\.)?(?:zoom\.us|meet\.google\.com|support\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com)\//i
+/** The page of an event: Luma has it as the place, and many write it in the words. */
+const pageIn = (said: string[]) =>
+  said
+    .flatMap((s) => s.match(/https?:\/\/[^\s<>"')\]]+/gi) ?? [])
+    .map((l) => l.replace(/[.,;:!?]+$/, ''))
+    .find((l) => httpUrl(l) && !CALL.test(l))
 
 const begins = (e: Event) => ('from' in e ? e.from : Date.parse(e.first))
 const dateOf = (t: ICAL.Time) => t.toString().slice(0, 10)

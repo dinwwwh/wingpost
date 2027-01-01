@@ -2,26 +2,31 @@ import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
-import { errMsg, httpUrl, UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic, Unchanged, type Version } from '../../core/public-fetch'
-import { andList, oneLine, shown } from '../../core/words'
+import { shift } from '../../core/time'
+import { andList, shown } from '../../core/words'
 import { forOthers } from '../from-channel'
 import { fromHtml } from '../from-html'
+import { known } from '../languages'
 import { FORMATS } from '../markdown'
 import { platform } from '../platforms'
 import { cut } from '../platforms/count'
-import { attr, loadCard, pageText } from '../platforms/link-card'
+import { loadCard, pageText, priceIn } from '../platforms/link-card'
 import { reachable } from '../platforms/meta'
-import { decode, type OnAccount } from '../platforms/types'
+import type { OnAccount } from '../platforms/types'
 import { pageOn } from '../quotes'
+import { addDays, fromZoned, isTime } from '../time'
 import * as channels from './channels'
 import { drafted } from './drafted'
 import { upload } from './media'
+import { has as hasCalendar, refresh, toCome } from './other-calendars'
 import { channelsOf, copyFiles, nameFor, notHere, threadsOf } from './outside'
 import { labels } from './post-rules'
 import * as posts from './posts'
 import { notify } from './push'
+import { type Article, read } from './read-feed'
 import { general } from './settings'
 
 const MAX = 20
@@ -41,6 +46,12 @@ export type Feed = {
   url: string
   /** The channel whose posts, made in its own app, become posts for others. */
   from?: string
+  /** One of the other calendars, whose events become posts: so many days before, at a time. */
+  calendar?: string
+  before?: number
+  time?: string
+  /** The language that says when they are. */
+  lang?: string
   /** Its account then: another one's posts are no news. */
   account?: string | null
   title: string
@@ -64,40 +75,21 @@ export type Feed = {
   /** What it had already becomes drafts first. */
   past?: true
 }
-export type Article = { id: string; title: string; link: string; at: number } & Pick<
-  OnAccount,
-  'warning' | 'sensitive' | 'poll' | 'marked' | 'quoted' | 'names'
-> & {
-    /** How it starts, in plain words, and its categories as hashtags. */
-    summary?: string
-    tags?: string
-    /** All of it, as HTML, where its feed has that. */
-    html?: string
-    /** What the person must look at before a copy goes out. */
-    note?: string
-    /** The picture of a podcast's episode, or of a product. */
-    picture?: string
-    /** The first picture in its words, for when its page shows none to a server (Etsy). */
-    image?: string
-    /** The later posts of its thread. */
-    thread?: string[]
-    /** Its post, or each post of its thread, when they have photos or a video. */
-    filesOf?: OnAccount[]
-  }
 /** The files an article's post gets, and what the person must add themselves. */
 type Files = { media: { id: string; part?: number; skip?: string[] }[]; note?: string }
 
 const newestOf = (all: Article[]) => cut(all[0]?.title ?? '', 80)
 
 const PLAIN = '{title}\n\n{link}'
-/** What a blog's text can have of an article. */
-type Word = 'title' | 'link' | 'summary' | 'tags'
+/** What a blog's text can have of an article, and a calendar's of an event. */
+type Word = 'title' | 'link' | 'summary' | 'tags' | 'price' | 'when' | 'place'
 export const all = (inst: Instance) =>
   inst.settings
     .get<(Feed & { queue?: boolean })[]>('feeds', [])
     // Saved before articles could go out right away.
     .map(({ queue, ...f }): Feed => ({ ...f, become: f.become ?? (queue ? 'queue' : 'draft') }))
     .filter((f) => !f.from || channels.exists(inst, f.from))
+    .filter((f) => !f.calendar || hasCalendar(inst, f.calendar))
 
 export const list = (inst: Instance) =>
   all(inst).map(
@@ -122,7 +114,7 @@ export const list = (inst: Instance) =>
     }),
   )
 
-export const titleOf = (inst: Instance, f: Pick<Feed, 'from' | 'title'>) =>
+export const titleOf = (inst: Instance, f: Pick<Feed, 'from' | 'title' | 'calendar'>) =>
   f.from ? channels.nameOf(inst, f.from) : f.title
 
 const sourceInput = z.object({
@@ -135,6 +127,8 @@ const sourceInput = z.object({
     .optional(),
   /** Or a channel: what you post there yourself. */
   from: z.string().optional(),
+  /** Or one of the other calendars. */
+  calendar: z.string().optional(),
 })
 const feedInput = z.object({
   channels: z.array(z.string()).min(1, 'Pick at least one channel.').max(100),
@@ -148,10 +142,16 @@ const feedInput = z.object({
   labels: labels.optional(),
   whole: z.boolean().optional(),
   onX: z.boolean().optional(),
+  before: z.number().int().min(0).max(60).optional(),
+  time: z.string().refine(isTime, 'Enter a time, such as 10:00.').optional(),
+  lang: z.string().max(50).optional(),
 })
 export const addInput = feedInput
   .extend({ ...sourceInput.shape, past: z.boolean().optional() })
-  .refine((x) => !x.url !== !x.from, 'Enter an address, or pick a channel.')
+  .refine(
+    (x) => [x.url, x.from, x.calendar].filter(Boolean).length === 1,
+    'Enter an address, or pick a channel or a calendar.',
+  )
 export const changeInput = feedInput.extend({ id: z.string() })
 
 /**
@@ -159,16 +159,20 @@ export const changeInput = feedInput.extend({ id: z.string() })
  * `past`, the last ones become drafts.
  */
 export async function add(inst: Instance, actor: Actor, input: z.infer<typeof addInput>) {
-  const { from } = input
+  const { from, calendar } = input
   const to = targets(inst, input.channels, from)
-  const { url, title, articles, version } = await source(inst, { url: input.url!, from }).catch(
-    (e) => {
-      throw new UserError(errMsg(e))
-    },
-  )
+  const { url, title, articles, version, newest } = await source(inst, {
+    ...input,
+    url: input.url ?? '',
+    past: undefined,
+  }).catch((e) => {
+    throw new UserError(errMsg(e))
+  })
   const now = all(inst)
-  if (now.some((f) => f.url === url && f.from === from))
-    throw new UserError(`${title} is in the list already.`, 'CONFLICT')
+  // Events may be posted twice: a week before, and on the day.
+  const same = (f: Feed) =>
+    f.url === url && f.from === from && f.calendar === calendar && f.before === input.before
+  if (now.some(same)) throw new UserError(`${title} is in the list already.`, 'CONFLICT')
   if (now.length >= MAX) throw new UserError(`You can follow ${MAX} at most.`)
   const f: Feed = {
     id: newId(),
@@ -182,10 +186,16 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     labels: input.labels,
     whole: input.whole,
     onX: input.onX,
-    newest: newestOf(articles),
+    calendar,
+    before: input.before,
+    time: input.time,
+    lang: input.lang,
+    newest: newest ?? newestOf(articles),
     version,
     error: null,
-    ...(input.past ? { past: true, seen: [] } : { seen: articles.flatMap(marks) }),
+    ...(input.past ? { past: true } : {}),
+    // Of a calendar, only those whose day has come are read at all.
+    seen: input.past || calendar ? [] : articles.flatMap(marks),
   }
   inst.settings.set('feeds', [...now, f])
   log(inst, actor, f)
@@ -226,7 +236,7 @@ const log = (inst: Instance, actor: Actor, f: Feed) =>
   inst.audit.add(
     actor,
     'settings.feeds',
-    `New ${f.from ? 'posts you make on' : 'articles from'} ${titleOf(inst, f)} ${GO[f.become]} for ${andList(channels.namesOf(inst, f.channels))}`,
+    `${f.calendar ? 'Events in' : f.from ? 'New posts you make on' : 'New articles from'} ${titleOf(inst, f)} ${GO[f.become]} for ${andList(channels.namesOf(inst, f.channels))}`,
   )
 
 export function remove(inst: Instance, actor: Actor, id: string) {
@@ -267,7 +277,7 @@ export async function check(inst: Instance, on: 'blogs' | 'channels', only?: str
         f.error = null
         delete f.badSince
         if (!got) return inst.settings.set('feeds', now)
-        f.newest = newestOf(got.articles)
+        f.newest = got.newest ?? newestOf(got.articles)
         f.version = got.version
         // Another account: what that one has is only remembered.
         if (moved) {
@@ -282,8 +292,11 @@ export async function check(inst: Instance, on: 'blogs' | 'channels', only?: str
 
 const tellBad = (inst: Instance, f: Feed) =>
   void notify(inst, {
-    title: `No new ${f.from ? 'posts' : 'articles'} from ${titleOf(inst, f)} for a day`,
-    body: cut(`${f.from ? 'They' : 'Its feed'} could not be read: ${f.error}`, 160),
+    title: `No new ${f.calendar ? 'events' : f.from ? 'posts' : 'articles'} from ${titleOf(inst, f)} for a day`,
+    body: cut(
+      `${f.calendar ? 'It' : f.from ? 'They' : 'Its feed'} could not be read: ${f.error}`,
+      160,
+    ),
     url: inst.url('settings/planning'),
     tag: `feed-bad-${f.id}`,
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
@@ -303,7 +316,7 @@ function news(inst: Instance, f: Feed, articles: Article[]) {
   const since = +inst.now() - NEWS_MS
   // One without a date may be news.
   const all = fresh.filter((a) => !a.at || a.at > since)
-  return f.from
+  return f.from || f.calendar
     ? { now: all.slice(-AT_ONCE), later: all.slice(0, -AT_ONCE) }
     : { now: all.slice(0, AT_ONCE), later: [] }
 }
@@ -311,6 +324,7 @@ function news(inst: Instance, f: Feed, articles: Article[]) {
 /**
  * Adds each article's own picture to the library when one of the channels takes no post without
  * one (Instagram). The others show it by the link. One without a picture becomes a draft.
+ * And finds what each product costs, if the text says that.
  */
 export async function pictures(inst: Instance, f: Feed, articles: Article[]) {
   const pics = new Map<Article, Files>()
@@ -322,6 +336,14 @@ export async function pictures(inst: Instance, f: Feed, articles: Article[]) {
     (id) => channels.exists(inst, id) && platform(channels.row(inst, id).platform).media.needed,
   )
   const get = (url: string, max: number, cut?: boolean) => fetchPublic(inst, url, max, cut)
+  for (const a of f.text?.includes('{price}') ? articles : [])
+    if (!a.price && a.link)
+      a.price = await get(a.link, 3_000_000, true)
+        .then(async (page) => priceIn(await pageText(page)))
+        .catch((e) => {
+          inst.log.warn(`no price for ${a.link}`, errMsg(e))
+          return undefined
+        })
   for (const a of needed ? articles : [])
     try {
       const card =
@@ -380,7 +402,7 @@ export function postOf(inst: Instance, f: Feed, a: Article, become: Become, file
   const text = f.from
     ? said(looking(a, to))
     : (f.text ?? PLAIN)
-        .replace(/\{(title|link|summary|tags)\}/g, (_, k: Word) => a[k] ?? '')
+        .replace(/\{(title|link|summary|tags|price|when|place)\}/g, (_, k: Word) => a[k] ?? '')
         .replace(/\n{3,}/g, '\n\n') // an article may have no summary or categories
         .trim()
   // Not every channel can show a warning or a poll, or cover a photo: you decide.
@@ -412,6 +434,7 @@ export function postOf(inst: Instance, f: Feed, a: Article, become: Become, file
     thread: a.thread?.map(said),
     poll: a.poll,
     labels: f.labels,
+    at: a.goes,
   }
   // Of an article, the link must stay in the first post.
   return posts.saveFrom(inst, titleOf(inst, f), ask ? 'draft' : become, post, !!f.from)
@@ -446,11 +469,79 @@ const looking = (a: Article, to: string[]) =>
 
 /** Two marks of an article: its id (the title may be changed), and its words (the id may be). */
 const marks = (a: Article) =>
-  [a.id || a.link || a.title, `${a.title}\n${a.link}`].map((s) => Bun.hash(s).toString(36))
+  // Of a weekly event, only the id tells one time from the next.
+  (a.when ? [a.id] : [a.id || a.link || a.title, `${a.title}\n${a.link}`]).map((s) =>
+    Bun.hash(s).toString(36),
+  )
 
 /** What a blog, or a channel you post on yourself, has now. */
-const source = (inst: Instance, f: Pick<Feed, 'url' | 'from' | 'version' | 'past'>) =>
-  f.from ? made(inst, f.from) : read(inst, f.url, f.past ? undefined : f.version)
+const source = (
+  inst: Instance,
+  f: Pick<Feed, 'url' | 'from' | 'version' | 'past' | 'calendar' | 'before' | 'time' | 'lang'> & {
+    seen?: string[]
+  },
+): Promise<{
+  url: string
+  title: string
+  articles: Article[]
+  version?: Version
+  newest?: string
+}> =>
+  f.calendar
+    ? events(inst, f)
+    : f.from
+      ? made(inst, f.from)
+      : read(inst, f.url, f.past ? undefined : f.version)
+
+const HOUR = 3600_000
+/** The events of a calendar whose posts are due before the next look. */
+async function events(
+  inst: Instance,
+  f: Pick<Feed, 'calendar' | 'before' | 'time' | 'lang'> & { seen?: string[] },
+) {
+  const due = () => {
+    const got = toCome(inst, f.calendar!)
+    if (!got) throw new Error('This calendar is no longer in the list.')
+    const zone = general(inst).timezone
+    const now = +inst.now()
+    const goesOut = (e: (typeof got.events)[number]) => {
+      const at = fromZoned(addDays(e.date, -(f.before ?? 0)), f.time ?? '10:00', zone)
+      // On the day itself it may begin sooner.
+      const last = shift(e.begins, -HOUR)
+      return e.whole || at < last ? at : last
+    }
+    const articles = got.events.flatMap((e): Article[] => {
+      const goes = goesOut(e)
+      // Late after a pause, but never once it began.
+      const isDue = +goes < now + HOUR / 2 && +goes > now - 12 * HOUR
+      if (!e.id || !isDue || (!e.whole && +e.begins < now)) return []
+      const when = new Intl.DateTimeFormat(known(f.lang), {
+        ...(e.whole ? { dateStyle: 'full' } : { dateStyle: 'full', timeStyle: 'short' }),
+        timeZone: zone,
+      }).format(e.begins)
+      return [
+        {
+          id: e.id,
+          title: e.title,
+          link: e.link ?? '',
+          summary: e.about,
+          place: e.place,
+          when,
+          goes: +goes > now ? goes : undefined,
+          at: 0,
+        },
+      ]
+    })
+    const next = got.events.find((e) => +goesOut(e) > now)
+    return { url: '', title: got.name, articles, version: undefined, newest: next?.title ?? '' }
+  }
+  const now = due()
+  const seen = new Set(f.seen)
+  if (f.seen && now.articles.every((a) => marks(a).some((m) => seen.has(m)))) return now
+  // It may have been called off, or moved, since it was read.
+  await refresh(inst, f.calendar)
+  return due()
+}
 
 /** The posts on a channel that did not go out from here. */
 async function made(inst: Instance, from: string) {
@@ -486,290 +577,4 @@ async function made(inst: Instance, from: string) {
     }
   })
   return { url: '', title, articles, version: undefined }
-}
-
-/** The feeds a web page names: that of a category or a shop comes after those of the whole site. */
-function namedFeeds(page: string, url: string) {
-  const named = (page.match(/<link\b[^<>]*>/gi) ?? [])
-    .filter((tag) => /^application\/(rss|atom)\+xml/i.test(attr(tag, 'type') ?? ''))
-    .map((tag) => decode(attr(tag, 'href') ?? ''))
-    .flatMap((at) => (at && URL.canParse(at, url) ? new URL(at, url).href : []))
-  const own = named.find((at) => at.startsWith(`${url.replace(/\/?(?:\?.*)?$/, '')}/`))
-  return { first: named.at(0), own: own === named.at(0) ? undefined : own }
-}
-
-/** What an article on WordPress names as its own feed: its comments. */
-const isComments = (feed: string) => /<link>[^<]*#comment-/.test(feed)
-/** With no comments yet, only this tells: a feed of articles names its language. */
-const isNothing = (feed: string) => !/<(?:item|entry|language)[\s>]/.test(feed)
-
-const PRODUCTS = '/products.json'
-/** Where a site has its feed when its page does not say so. */
-function guessed(page: string, url: string) {
-  const { hostname, pathname } = new URL(url)
-  const path = pathname.replace(/\/$/, '')
-  if (hostname === 'medium.com') return `/feed${path}`
-  // A project on GitHub: its releases.
-  if (hostname === 'github.com') return `${path.split('/', 3).join('/')}/releases.atom`
-  if (/(^|\.)etsy\.com$/.test(hostname)) return `${path}/rss`
-  // A shop made with Shopify has a list of its products, and of each collection. Its page names only
-  // the feed of its blog, if any.
-  if (!path.startsWith('/blogs/') && /\/\/cdn\.shopify\.com\/|\/cdn\/shop\//.test(page))
-    return `${/^\/collections\/[^/]+/.exec(path)?.[0] ?? ''}${PRODUCTS}?limit=${PER_PAGE}`
-  return `${path}/feed`
-}
-
-/** Reads a feed, or the feed that a web page names. */
-export async function read(inst: Instance, address: string, since?: Version) {
-  let url = address
-  // Medium's pages turn a server away, but not its feeds: so one refused is looked at further too.
-  let refused: Error | undefined
-  let { text, version } = await get(inst, url, since).catch((e: Error) => {
-    if (e instanceof Unchanged) throw e
-    refused = e
-    return none
-  })
-  if (!isFeed(text)) {
-    const { first, own } = namedFeeds(text, url)
-    const guess = guessed(text, url)
-    const shop = guess.includes(PRODUCTS) && guess
-    const page = url
-    for (const at of [own, shop, first, guess]) {
-      if (!at || !URL.canParse(at, page)) continue
-      url = new URL(at, page).href
-      const got = await get(inst, url).catch((e: Error) => {
-        if (at === first) refused = e
-        return none
-      })
-      if (!isFeed(got.text) || isComments(got.text)) continue
-      if (at === own && isNothing(got.text)) continue
-      ;({ text, version } = got)
-      break
-    }
-    if (!isFeed(text))
-      throw refused ?? new Error('No feed found there. Enter the address of its RSS or Atom feed.')
-  }
-  try {
-    return { url, version, ...(isShopify(text) ? productsIn(text, url) : parse(text, url)) }
-  } catch {
-    throw new Error('Its feed cannot be read: it is not valid RSS or Atom.')
-  }
-}
-
-const MAX_BYTES = 5_000_000
-/** For the products of a shop: read up to a part, they would be no list. */
-const MAX_PRODUCTS = 20_000_000
-const none: { text: string; version?: Version } = { text: '' }
-async function get(inst: Instance, url: string, since?: Version) {
-  const max = url.includes(PRODUCTS) ? MAX_PRODUCTS : MAX_BYTES
-  const file = await fetchPublic(inst, url, max, true, { withinMs: 30_000, since })
-  const text = await pageText(file)
-  const { version } = file
-  if (isShopify(text)) return withMore(inst, url, text, version)
-  if (file.size < max) return { text, version }
-  // Thousands of podcast episodes: the newest come first, so it is read up to the last whole one.
-  const [whole, last] = /^[^]*<\/(item|entry)>/.exec(text) ?? [text]
-  return { text: whole + (last === 'entry' ? '</feed>' : '</channel></rss>'), version }
-}
-
-const isFeed = (text: string) =>
-  /<(?:rss|feed|rdf:RDF)[\s>]/.test(text.slice(0, 5000)) || isShopify(text)
-const isShopify = (text: string) => /^\s*\{\s*"products"\s*:/.test(text)
-
-const PER_PAGE = 250
-/** So many products are read: a shop does not say in which order they come. */
-const MAX_PAGES = 4
-/** The next pages of a shop's products are read along. */
-async function withMore(inst: Instance, url: string, text: string, version: Version) {
-  const list = (t: string): Product[] => {
-    try {
-      return JSON.parse(t).products
-    } catch {
-      throw new Error('The products of this shop cannot be read.')
-    }
-  }
-  const all = list(text)
-  for (let page = 2; page <= MAX_PAGES && all.length === (page - 1) * PER_PAGE; page++) {
-    const next = await fetchPublic(inst, `${url}&page=${page}`, MAX_PRODUCTS, true)
-    all.push(...list(await next.text()))
-  }
-  // The version is that of the first page.
-  return all.length < PER_PAGE ? { text, version } : { text: JSON.stringify({ products: all }) }
-}
-
-/** The products of a shop made with Shopify, the newest first. */
-function productsIn(text: string, url: string) {
-  const { origin, hostname } = new URL(url)
-  const { products } = JSON.parse(text) as { products: Product[] }
-  const articles = products.map((p): Article => {
-    const it = { description: p.body_html ?? '', category: p.product_type ?? '' }
-    return {
-      id: String(p.id),
-      title: cut(oneLine(p.title), 300),
-      summary: summary(it),
-      tags: hashtags(it),
-      link: `${origin}/products/${p.handle}`,
-      at: Date.parse(p.published_at ?? '') || 0,
-      picture: p.images?.[0]?.src,
-    }
-  })
-  return {
-    title: hostname.replace(/^www\./, ''),
-    site: origin,
-    articles: articles.toSorted((a, b) => b.at - a.at),
-  }
-}
-type Product = {
-  id: number
-  title: string
-  handle: string
-  body_html?: string | null
-  product_type?: string
-  published_at?: string | null
-  images?: { src: string }[]
-}
-
-type El = Bun.XML.Value | Bun.XML.Value[] | undefined
-const many = (v: El) => (v === undefined ? [] : Array.isArray(v) ? v : [v])
-const child = (v: El, name: string): El => {
-  const [el] = many(v)
-  return typeof el === 'object' ? el[name] : undefined
-}
-/** An element's own words. */
-const own = (v: El): string => {
-  const [el] = many(v)
-  const text = typeof el === 'object' ? el['#text'] : el
-  return typeof text === 'string' ? text.trim() : ''
-}
-/** A title in plain words: feeds hold HTML in it. */
-const plain = (v: El) =>
-  oneLine(decode(own(v).replace(/<\/?(?:a|b|br|code|em|i|span|strong|sub|sup)\b[^<>]*>/gi, '')))
-
-/** The words of an article with no title: a short note, as Mastodon's and micro.blog's feeds have. */
-const note = (it: El) =>
-  ['description', 'summary', 'content']
-    .map((n) => own(child(it, n)).replace(/<\/?(?:p|br|div|li)\b[^<>]*>/gi, ' '))
-    .map((html) => oneLine(decode(html.replace(/<\/?[a-z][^<>]*>/gi, ''))))
-    .find(Boolean) ?? ''
-
-/** The start of an article, up to a whole word, without the line WordPress puts under it. */
-function summary(it: El) {
-  const all = note(it).replace(
-    /\s*The post .{1,300} (?:appeared first on|first appeared on) .*$/,
-    '',
-  )
-  const start = cut(all, 200)
-  // A blog may have shortened it itself: "[…]".
-  const end = start === all ? /\s*(?:\[(?:…|\.\.\.)\]|…|\.\.\.)$/ : /\s+\S*$/
-  if (start === all && !end.test(all)) return all
-  const words = start.replace(end, '')
-  return words && `${words}…`
-}
-
-/** How a blog ends what it shortened. */
-const SHORTENED =
-  /\[(?:…|\.{3}|&hellip;|&#8230;)\]|(?:…|\.{3}|&hellip;|&#8230;)\s*(?:<[^<>]*>\s*)*$/
-
-/** The whole article, where its feed has it: what is only a description must be long to be that. */
-function html(it: El) {
-  const all = own(child(it, 'content:encoded')) || own(child(it, 'content'))
-  const said = all || own(child(it, 'description')) || own(child(it, 'summary'))
-  return /<\w/.test(said) && (all || (said.length > 1500 && !SHORTENED.test(said)))
-    ? said
-    : undefined
-}
-
-function imageIn(it: El) {
-  const said = own(child(it, 'content:encoded')) || own(child(it, 'description'))
-  const src = attr(/<img\b[^<>]*>/i.exec(said)?.[0] ?? '', 'src')
-  return src && httpUrl(decode(src)) ? decode(src) : undefined
-}
-
-/** The first five categories of an article as hashtags: "Sour dough" is #SourDough. */
-function hashtags(it: El) {
-  const names = [...many(child(it, 'category')), ...many(child(it, 'dc:subject'))].map(
-    (c) => own(child(c, '@label')) || own(child(c, '@term')) || own(c),
-  )
-  const tags = names
-    .filter((n) => n && n !== 'Uncategorized')
-    .map((n) => decode(n).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
-    .map((ws) =>
-      ws.length > 1 ? ws.map((w) => w[0].toUpperCase() + w.slice(1)).join('') : (ws[0] ?? ''),
-    )
-    .filter((t) => /\p{L}/u.test(t))
-  return [...new Map(tags.map((t) => [t.toLowerCase(), `#${t}`])).values()].slice(0, 5).join(' ')
-}
-
-/** A feed with what only HTML has, as browsers and readers take it: a "&bull;" or an "&" alone. */
-const mended = (text: string) =>
-  text.replace(/<!\[CDATA\[[^]*?\]\]>|&(#?\w+;)?/g, (all, name) => {
-    if (all[0] === '<' || /^(?:#|(?:amp|lt|gt|quot|apos);)/.test(name)) return all
-    return name ? decode(all).replace(/^&/, '&amp;') : '&amp;'
-  })
-
-/** XHTML in an Atom feed is read as the HTML it is. */
-function xhtmlAsText(feed: string) {
-  let out = ''
-  let at = 0
-  for (const m of feed.matchAll(/<(content|summary)\b[^<>]*\stype=["']xhtml["'][^<>]*(?<!\/)>/g)) {
-    if (m.index < at) continue
-    const from = m.index + m[0].length
-    const end = feed.indexOf(`</${m[1]}>`, from)
-    if (end < 0) break
-    const html = feed.slice(from, end).replaceAll(']]>', ']]]]><![CDATA[>')
-    out += `${feed.slice(at, from)}<![CDATA[${html}]]>`
-    at = end
-  }
-  return out + feed.slice(at)
-}
-
-/** The page of a feed or an article. RSS has the link as words; Atom has several, with their use. */
-function linkOf(v: El) {
-  const page = many(child(v, 'link')).find((l) => ['', 'alternate'].includes(own(child(l, '@rel'))))
-  return own(page) || own(child(page, '@href'))
-}
-
-/** An RSS or Atom feed's name, and its articles with the newest first. */
-function parse(text: string, url: string) {
-  const said = xhtmlAsText(text.trim())
-  let doc: Record<string, Bun.XML.Value>
-  try {
-    doc = Bun.XML.parse(said)
-  } catch {
-    doc = Bun.XML.parse(mended(said))
-  }
-  const [root] = Object.values(doc)
-  const top = child(root, 'channel') ?? root
-  const items = [child(top, 'item'), child(root, 'item'), child(root, 'entry')].flatMap(many)
-  const site = linkOf(top)
-  const art = (v: El) => own(child(child(v, 'itunes:image'), '@href'))
-  const articles = items.map((it): Article => {
-    const id = own(child(it, 'guid') ?? child(it, 'id'))
-    const file = own(child(child(it, 'enclosure'), '@type'))
-    const episode = /^(audio|video)\//.test(file)
-    const link =
-      linkOf(it) ||
-      (/^https?:/.test(id) ? id : '') ||
-      // Many podcasts have no page for each episode: the show's own.
-      (episode ? site : '')
-    const at = ['pubDate', 'published', 'updated', 'dc:date'].map((n) => own(child(it, n)))
-    const title = plain(child(it, 'title'))
-    return {
-      id,
-      title: cut(title || note(it), 300),
-      // The words of one with no title are its title.
-      summary: title && summary(it),
-      tags: hashtags(it),
-      html: html(it),
-      link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
-      at: Date.parse(at.find(Boolean) ?? '') || 0,
-      picture: (episode && (art(it) || art(top))) || undefined,
-      image: imageIn(it),
-    }
-  })
-  return {
-    title: cut(plain(child(top, 'title')), 80) || new URL(url).host,
-    site: URL.canParse(site, url) ? new URL(site, url).href : url,
-    articles: articles.filter((a) => a.title || a.link).toSorted((a, b) => b.at - a.at),
-  }
 }

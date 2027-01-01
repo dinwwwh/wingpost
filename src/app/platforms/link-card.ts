@@ -1,4 +1,5 @@
 import type { PublicFile } from '../../core/public-fetch'
+import { known } from '../languages'
 import { cut } from './count'
 import { decode } from './types'
 
@@ -121,16 +122,54 @@ export async function pageText(page: Blob) {
 }
 
 /** What a page says about itself for a link card: og: tags, else the <title>. Null when it says nothing. */
-function readCard(page: string, url: string, base = url): LinkCard | null {
+/** What a page says in its <meta> tags, by name. */
+function metaOf(page: string) {
   // A tag ends at the next "<" too: a page of unclosed tags is read in one pass, not one per tag.
   const tags = page.match(/<meta\b[^<>]*>/gi) ?? []
-  const meta = (name: string) => {
+  return (name: string) => {
     for (const tag of tags) {
       const key = (attr(tag, 'property') ?? attr(tag, 'name'))?.toLowerCase()
       if (key === name) return decode(attr(tag, 'content') ?? '').trim()
     }
     return ''
   }
+}
+
+/** What a product costs, where its page says so, as its language writes it: "$29", "29,90 €". */
+export function priceIn(page: string) {
+  const meta = metaOf(page)
+  const amount =
+    meta('product:price:amount') ||
+    meta('og:price:amount') ||
+    page.match(/"price"\s*:\s*"?(\d[\d.,]*)/)?.[1]
+  const currency =
+    meta('product:price:currency') ||
+    meta('og:price:currency') ||
+    page.match(/"priceCurrency"\s*:\s*"(\w{3})"/)?.[1]
+  const lang = attr(page.match(/<html\b[^<>]*>/i)?.[0] ?? '', 'lang')
+  return amount && currency ? money(amount, currency, lang) : undefined
+}
+
+export function money(amount: string, currency: string, lang?: string) {
+  try {
+    const as = new Intl.NumberFormat(known(lang), {
+      style: 'currency',
+      currency,
+      trailingZeroDisplay: 'stripIfInteger',
+    })
+    // "1.299" is over a thousand, except where money has three decimals.
+    const end = amount.match(/[.,](\d+)$/)?.[1] ?? ''
+    const isPart = end.length !== 3 || as.resolvedOptions().maximumFractionDigits === 3
+    const whole = isPart && end ? amount.slice(0, -end.length - 1) : amount
+    const n = Number(`${whole.replace(/\D/g, '')}.${isPart ? end : ''}`)
+    return n > 0 ? as.format(n) : undefined
+  } catch {
+    return undefined // a currency there is not
+  }
+}
+
+function readCard(page: string, url: string, base = url): LinkCard | null {
+  const meta = metaOf(page)
   const title =
     meta('og:title') || decode(page.match(/<title[^<>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
   const description = meta('og:description') || meta('description')
