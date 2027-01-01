@@ -164,7 +164,7 @@ function Make({
               </span>
               <Seg
                 value={seconds}
-                options={[2, 3, 5, 8].map((n) => [n, `${n} seconds`])}
+                options={[2, 3, 5, 8].map((n) => [n, `${n} s`])}
                 onChange={setSeconds}
                 label="How long each photo shows"
               />

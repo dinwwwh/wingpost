@@ -184,7 +184,8 @@ function Drawing({
     return () => {
       old = true
     }
-  }, [words, look, shape, page])
+    // The same words can be on one picture or on several.
+  }, [words, pages.length, look, shape, page])
 
   const file = async (page: number) => {
     const c = document.createElement('canvas')

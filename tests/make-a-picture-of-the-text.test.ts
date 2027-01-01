@@ -160,7 +160,13 @@ test('a thread becomes a carousel on Instagram, one picture for each post of it'
     return Array.from(data.slice(0, 3))
   })
   expect(colour).toEqual([255, 212, 0])
+  const drawn = () =>
+    dialog
+      .getByRole('img', { name: 'The picture' })
+      .evaluate((c) => (c as HTMLCanvasElement).toDataURL())
+  const first = await drawn()
   await dialog.getByRole('button', { name: 'One picture' }).click()
+  await until(async () => (await drawn()) !== first)
   await see(dialog.getByRole('button', { name: 'Add the picture' }))
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await composer.getByRole('button', { name: 'Save draft' }).click()
