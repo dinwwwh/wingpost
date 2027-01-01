@@ -16,7 +16,7 @@ function Fields({ saved, on }: { saved: Rules; on: State['channels'] }) {
   const [now, setNow] = React.useState({ ...saved, words: saved.words.join(', ') })
   const [busy, one] = useOneAtATime()
   const words = now.words.split(/[,\n]/).flatMap((w) => w.trim() || [])
-  const fb = on.some((c) => c.platform === 'facebook')
+  const fb = on.some((c) => c.look === 'facebook')
   const changed =
     now.numbers !== saved.numbers ||
     now.links !== saved.links ||

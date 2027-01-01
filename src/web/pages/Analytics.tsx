@@ -550,7 +550,10 @@ export function Analytics({ link }: { link?: string }) {
               <Icon n="globe" /> {shared ? 'Shared' : 'Share'}
             </button>
           )}
-          {sharing && <ShareReport group={group} onClose={() => setSharing(false)} />}
+          {/* A group deleted on another device meanwhile: the link shown is not that of every channel. */}
+          {sharing && (
+            <ShareReport key={group?.id} group={group} onClose={() => setSharing(false)} />
+          )}
           {drawing && (
             <NumbersPicture
               numbers={{

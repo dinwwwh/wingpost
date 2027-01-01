@@ -56,7 +56,7 @@ test('a comment with a phone number is hidden from others, and still waits for y
   await page.getByRole('link', { name: 'Hide or find by words' }).click()
   const card = page.locator('.card', { hasText: 'Hide comments for me' })
   // Only the channels you have are named.
-  await see(card.getByText(/Works on (X|Facebook|Bluesky)[^.]*\.$/))
+  await see(card, 'Works on X, Facebook, and Bluesky.')
   await shot(page, 'inbox-rules')
   await card.getByRole('switch', { name: 'Hide comments with a phone number' }).click()
   await card.getByLabel('Words to hide').fill('Crypto, win a prize,, giá rẻ')

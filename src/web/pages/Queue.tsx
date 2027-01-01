@@ -339,7 +339,9 @@ export function Queue() {
           </button>
         )}
       </div>
-      {sharing && group && <SharePlan group={group} onClose={() => setSharing(false)} />}
+      {sharing && group && (
+        <SharePlan key={group.id} group={group} onClose={() => setSharing(false)} />
+      )}
       <Bars failed={filter !== 'failed'} review={() => pick('failed')} />
       {sheet && <Sheet onClose={() => setSheet(false)} />}
       {slotsOpen && (
