@@ -919,7 +919,7 @@ describe('sharing what is planned for a group', () => {
     expect(errors).toEqual([])
   })
 
-  test('if you want, a draft goes on the schedule once the client likes it', async () => {
+  test('if you want, a draft goes on the schedule once the client likes it, and off it when they want a change', async () => {
     const c = await ready()
     const group = await c.ok('groups.save', { name: 'Flowers', channels: ['facebook'] })
     // Another client's stays as it is.
@@ -957,7 +957,7 @@ describe('sharing what is planned for a group', () => {
     // Off until you turn it on.
     await like(tulips)
     expect((await now(tulips)).status).toBe('draft')
-    const box = page.getByLabel('Schedule a draft once they say it looks good')
+    const box = page.getByLabel('What they say decides')
     expect(await box.isChecked()).toBe(false)
     await box.click()
     const go = async () =>
@@ -970,7 +970,7 @@ describe('sharing what is planned for a group', () => {
       await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage(),
     )
     await guest.goto(`${s.base}p/${key}`)
-    await see(guest.getByText('A draft that you say looks good goes out at its time.'))
+    await see(guest.getByText('a post you want changed waits'))
     const post = guest.getByRole('article').filter({ hasText: 'Roses are in' })
     await post.getByRole('button', { name: 'Looks good' }).click()
     await see(post.getByRole('list'), 'Looks good')
@@ -990,6 +990,16 @@ describe('sharing what is planned for a group', () => {
     expect(log.summary).toContain('“Roses are in” on Facebook for ')
     expect(log.summary).toEndWith('Someone with the link likes it')
     await until(async () => told().at(-1) === '3 look good, 3 still drafts')
+
+    // To be changed first: one that was to go out waits for you, as it was.
+    await post.getByRole('button', { name: 'Ask for a change' }).click()
+    await post.getByLabel('What do you think?').fill('Say that they are red')
+    await post.getByRole('button', { name: 'Ask for a change' }).click()
+    await until(async () => (await now(roses)).status === 'draft')
+    expect(await now(roses)).toMatchObject({ scheduledAt: at, text: 'Roses are in' })
+    await until(async () => told().at(-1) === 'Back in your drafts: Say that they are red')
+    const [back] = await c.ok<any[]>('audit.list', { action: 'post.draft' })
+    expect(back.summary).toEndWith('Someone with the link wants it changed')
 
     // Another link starts without it.
     await c.ok('groups.share', { id: group.id, on: false })

@@ -241,8 +241,8 @@ export function SharePlan({
             }}
           />
           <span>
-            Schedule a draft once they say it looks good and write nothing with it. It then goes out
-            at its time.
+            What they say decides: a draft they like, with no words to it, goes out at its time. A
+            scheduled post they want changed goes back to your drafts.
           </span>
         </label>
       )}
@@ -744,7 +744,7 @@ export function Shared({ link }: { link: string }) {
             : !many
               ? timeOf(shown.posts[0], shown.tz)
               : shown.posts.length
-                ? `What is planned for ${shown.plan}, the soonest first. Times are in ${shown.tz.replaceAll('_', ' ')}.${shown.likedGoOut && shown.posts.some((p) => p.draft) ? ' A draft that you say looks good goes out at its time.' : ''}`
+                ? `What is planned for ${shown.plan}, the soonest first. Times are in ${shown.tz.replaceAll('_', ' ')}.${shown.likedGoOut ? ' What you say decides: a draft you like goes out at its time, and a post you want changed waits.' : ''}`
                 : `Nothing is planned for ${shown.plan} yet. Look again later.`}
         </p>
         {many && (
