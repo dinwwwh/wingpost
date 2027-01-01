@@ -566,7 +566,9 @@ test('a row in Notion may say where it goes by a page of another database', asyn
     properties: {
       ...title('Goes by a page'),
       Channels: { type: 'relation', relation: [{ id: 'one' }, { id: 'two' }] },
+      // Not shown to the key, and no reason to stop.
       Campaign: { type: 'relation', relation: [{ id: 'hidden' }] },
+      Editor: { type: 'relation', relation: [{ id: 'ann' }] },
     },
   }
   const pages: Record<string, string> = { one: 'Bluesky' }
@@ -584,7 +586,7 @@ test('a row in Notion may say where it goes by a page of another database', asyn
   await c.ok('followedSheets.add', sheet)
   await until(async () => (await of('Goes by a page')).length === 1)
   expect((await of('Goes by a page'))[0].channels.toSorted()).toEqual(['bluesky', 'facebook'])
-  expect(up.find((x) => x.path.endsWith('/pages/hidden'))).toEqual([])
+  expect(up.find((x) => x.path.endsWith('/pages/ann'))).toEqual([])
 })
 
 test('a plan in Airtable is followed too, and its rows say when their posts are out', async () => {
@@ -894,6 +896,17 @@ test('a plan laid out like the templates of others is read: heads each week, day
     'Short words,2031-10-20,a b,The longest of them all is the first comment',
   )
   await until(async () => (await of('Short words\n\n#a #b')).length === 1)
+  // What a plan is about is a label here, in as many columns as it has.
+  await follow(
+    'aboutabout',
+    'Campaign,Caption,Content Pillar,Link to assets',
+    'Spring,About bread,"Tips, Spring",https://files.example/dot.png',
+  )
+  await until(async () => (await of('About bread')).length === 1)
+  expect((await of('About bread'))[0]).toMatchObject({
+    labels: ['Spring', 'Tips'],
+    media: [{ kind: 'image' }],
+  })
   // What looks like one of these, and is not.
   await follow(
     'rolesroles',
@@ -912,4 +925,41 @@ test('a plan laid out like the templates of others is read: heads each week, day
   )
   await until(async () => (await of('Autumn launch')).length === 1)
   expect(await on('Spring launch')).toEqual([[['x'], new Date('2031-10-15T09:00:00Z')]])
+})
+
+test('a row that cannot go out as it is becomes a draft that says why, and your phone hears of it', async () => {
+  const at = 'files.example/plans/not-ready.csv'
+  const long = `Too long ${'for it '.repeat(60)}`.trim()
+  up.state.sheets[at] = [
+    'Date,Channel,Caption,Status',
+    `2031-08-01 10:00,Bluesky,${long},Approved`,
+    '2031-08-02 10:00,Bluesky and X,Fits on both,Approved',
+    '2031-08-03 10:00,The shop,Goes nowhere,Approved',
+    '2031-08-04 10:00,X,Not approved yet,Draft',
+  ].join('\n')
+  const before = pushed().length
+  await c.ok('followedSheets.add', {
+    link: `https://${at}`,
+    channels: [],
+    become: 'now',
+    dayFirst: false,
+  })
+  await until(async () => (await of('Not approved yet')).length === 1)
+  const told = async (text: string) => {
+    const [p] = await of(text)
+    return [p.status, p.channels.toSorted(), p.note]
+  }
+  const [status, , note] = await told(long)
+  expect(status).toBe('draft')
+  expect(note).toContain('It did not go out by itself. ')
+  expect(note).toContain('Bluesky')
+  expect(await told('Fits on both')).toEqual(['scheduled', ['bluesky', 'x'], null])
+  expect(await told('Goes nowhere')).toEqual(['draft', [], 'No channel here is called “The shop”.'])
+  expect(await told('Not approved yet')).toEqual(['draft', ['x'], null])
+  await until(async () => pushed().slice(before).includes('2 drafts'))
+  const page = track(await browser.newPage({ viewport: { width: 390, height: 800 } }))
+  await login(page, 'full', 'Pocket')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await see(page.getByText('No channel here is called “The shop”.'))
+  await shot(page, 'why-a-draft')
 })

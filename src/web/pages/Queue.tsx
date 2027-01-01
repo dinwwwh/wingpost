@@ -4,7 +4,7 @@ import * as React from 'react'
 import { wordings } from '../../app/auto-answer'
 import { labelsIn, MAX_LABEL } from '../../app/labels'
 import { withoutMarkdown } from '../../app/markdown'
-import { tidyThread } from '../../app/platforms/count'
+import { cut, tidyThread } from '../../app/platforms/count'
 import {
   changeSlots,
   daysText,
@@ -574,6 +574,10 @@ export function Queue() {
                                 ? 'They wrote another text'
                                 : 'They ask for a change'}
                           </span>
+                        )}
+                        {/* What is left to do, such as why it did not go out by itself. */}
+                        {p.status === 'draft' && p.note && (
+                          <span className="muted small">{cut(p.note, 160)}</span>
                         )}
                         {/* An AI agent's, or another device's. */}
                         {p.status === 'draft' &&

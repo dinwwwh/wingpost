@@ -203,9 +203,10 @@ async function checkOne(inst: Instance, id: string) {
         if (mark in was) continue
         const p = postOf(inst, f, row, files)
         rows[mark] = p.id
-        if (p.status === 'draft') asDrafts.push(p.id)
+        // While you are adding the sheet, only those that should have gone out.
+        if (p.status === 'draft' && (f.rows || p.note)) asDrafts.push(p.id)
       }
-      if (f.rows && asDrafts.length) drafted(inst, f.title, 'post', asDrafts)
+      if (asDrafts.length) drafted(inst, f.title, 'post', asDrafts)
       f.rows = rows
     }
     if (!f.error) delete f.badSince
@@ -354,7 +355,10 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
     named.channels.length || named.missing.length
       ? named.channels
       : f.channels.filter((id) => channels.exists(inst, id))
-  const input = saveInput.parse({ ...asInput(row), ...files, channels: to })
+  const nowhere =
+    row.where && !to.length ? `No channel here is called “${cut(row.where, 100)}”.` : ''
+  const note = [files.note, nowhere].filter(Boolean).join('\n') || undefined
+  const input = saveInput.parse({ ...asInput(row), media: files.media, note, channels: to })
   const goes = f.become === 'now' && row.approved !== false && !files.note && to.length > 0
   const at = new Date(Math.max(+(row.scheduledAt ?? 0), +inst.now()))
   // One with no time goes in the queue once it is approved. Without a Status it is only an idea.

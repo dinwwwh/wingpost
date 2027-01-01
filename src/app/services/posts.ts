@@ -9,7 +9,7 @@ import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform, platformFor } from '../platforms'
-import { filesPerPart, onChannel, textFor } from '../platforms/count'
+import { cut, filesPerPart, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { type Before, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { agentWrote, auditPost } from './audit'
@@ -241,7 +241,8 @@ function putFirst(inst: Instance, p: PostDTO, line: { id: string; at: Date }[]) 
 }
 
 /**
- * A post the app writes itself, named after what it is `from`. One not ready to go out is a draft;
+ * A post the app writes itself, named after what it is `from`. One not ready to go out is a draft
+ * whose note says why;
  * with `fit`, one too long for a channel is a thread there, and files it has no room for are left out.
  */
 export function saveFrom(
@@ -282,7 +283,8 @@ export function saveFrom(
     return put(become, fit && become !== 'draft' ? toFit(inst, input) : undefined)
   } catch (e) {
     if (become === 'draft' || !(e instanceof UserError)) throw e
-    return put('draft')
+    const why = `It did not go out by itself. ${e.message}`
+    return put('draft', { note: cut([input.note, why].filter(Boolean).join('\n'), 1000) })
   }
 }
 

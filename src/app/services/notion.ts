@@ -257,6 +257,8 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
       async ([id, column]) => {
         const row = await ask(`pages/${id}`).catch((e) => {
           if (!(e instanceof ApiError) || e.status !== 404) throw e
+          // Without its labels it may go out, but not elsewhere than it says.
+          if (LABELS.test(named(column))) return { properties: {} }
           throw new UserError(
             `Notion does not show your key what “${column}” leads to. In Notion, open that database, press ••• › Connections, and add the one you made.`,
           )

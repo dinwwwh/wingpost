@@ -33,7 +33,7 @@ export const WHERE =
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
 // or make name them.
 export const FILES =
-  /^(image|photo|picture|gif|video|media|file|attachment|visual|creative|asset|artwork)s?\b(?!.*(thumb|cover|preview|type|description|idea|brief|owner))/i
+  /^(link to )?(image|photo|picture|gif|video|media|file|attachment|visual|creative|asset|artwork)s?\b(?!.*(thumb|cover|preview|type|description|idea|brief|owner))/i
 export const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 export const ALT = /^alt\b/i
 export const LINK = /^((post )?link|url|website)s?$/i
@@ -42,7 +42,8 @@ const NOTHING = /^(?:n\/?a|none|null|false|0|[-–—]+)$/i
 const COMMENT = /^(first|follow up) comment/i
 const HASHTAGS = /^hash ?tags?$/i
 const PLACE = /^time ?zone$/i
-export const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
+export const LABELS =
+  /^((post |campaign )?(label|tag|categor(y|ie))|(content )?(pillar|theme)|campaign)s?$/i
 export const STATUS = /^((post|publishing) )?(status|state|stage)$/i
 /** What a Status says of one that is out. */
 export const OUT = /^\P{L}*(already )?(posted|published|sent|live)\b/iu
@@ -173,7 +174,8 @@ const NETWORK =
   /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|substack|reddit|snapchat|google ?business)$/
 const plain = (name?: string | null) => plainName((name ?? '').trim().replace(/^@/, ''))
 /** What a cell names: "X, LinkedIn", "Twitter/X". */
-const wordsIn = (cell: string) => cell.split(/[,;/&+|()\n]/).map((w) => w.trim())
+const listed = (cell: string) => cell.split(/[,;/&+|()\n]/).map((w) => w.trim())
+const wordsIn = (cell: string) => listed(cell).flatMap((w) => w.split(/ and /i))
 const network = (word: string) => SHORT[plain(word)] ?? plain(word)
 const isNetwork = (word: string) => NETWORK.test(network(word))
 
@@ -196,8 +198,10 @@ export function namedIn(
 ) {
   const words = wordsIn(cell)
   const said = words.map(network)
+  // A group may be called "Friends and family".
+  const whole = [...said, ...listed(cell).map(plain)]
   const has = (...names: (string | null | undefined)[]) =>
-    names.some((n) => !!n && said.includes(plain(n)))
+    names.some((n) => !!n && whole.includes(plain(n)))
   const ids = groups.filter((g) => has(g.name)).flatMap((g) => g.channels)
   const platform = (c: (typeof chans)[number]) => [c.name, c.look.replace('-fb', '')]
   return {
@@ -318,7 +322,9 @@ export function readSheet(
 
   const heads = textIn(rows)
   // A label can be anything, also a date: that column says nothing else.
-  const tags = rows[0]?.findIndex((c, _, r) => r[1] !== undefined && LABELS.test(named(c))) ?? -1
+  const tags = (rows[0]?.length > 1 ? rows[0] : []).flatMap((c, i) =>
+    i !== heads && LABELS.test(named(c)) ? [i] : [],
+  )
   const place = rows[0]?.findIndex((c) => PLACE.test(named(c))) ?? -1
   const filled = (i: number) => rows.slice(1).flatMap((r) => r[i]?.trim() || [])
   const byName =
@@ -329,7 +335,7 @@ export function readSheet(
       ? rows[0].findIndex((name, i) => {
           const all = filled(i).flatMap((c) => wordsIn(c).filter(Boolean))
           const free =
-            i !== heads && i !== tags && !hasRole(named(name)) && !THREAD.test(named(name))
+            i !== heads && !tags.includes(i) && !hasRole(named(name)) && !THREAD.test(named(name))
           return free && all.every(isNetwork) && filled(i).some((c) => !TICK.test(c))
         })
       : byName
@@ -339,7 +345,7 @@ export function readSheet(
       return n + (whenIn(c) || isLink(c) ? 0 : c.length)
     }, 0)
   const cols = [...Array(Math.max(0, ...rows.map((r) => r.length))).keys()].filter(
-    (i) => i !== where && i !== tags && i !== place,
+    (i) => i !== where && !tags.includes(i) && i !== place,
   )
   const longest = (of: number[]) => of.reduce((a, b) => (size(b) > size(a) ? b : a), of[0] ?? -1)
   let col = heads >= 0 ? heads : longest(cols)
@@ -348,7 +354,7 @@ export function readSheet(
   if (
     heads >= 0 ||
     where >= 0 ||
-    tags >= 0 ||
+    tags.length > 0 ||
     place >= 0 ||
     rows[0]?.some((c, i) => i !== col && c.trim() && !whenIn(c) && whenIn(rows[1]?.[i] ?? ''))
   )
@@ -366,7 +372,9 @@ export function readSheet(
       (rows.every((r) => !r[i]?.trim()) || rows.some((r) => whenIn(r[i] ?? ''))),
   )
   const others = rows.map((r) =>
-    r.filter((_, i) => i !== col && i !== tags && !(days && OTHER_DAY.test(names![i] ?? ''))),
+    r.filter(
+      (_, i) => i !== col && !tags.includes(i) && !(days && OTHER_DAY.test(names![i] ?? '')),
+    ),
   )
   // "Date (MM/DD/YYYY)"
   const order = /\((m|d)\w*\s*[-/.]\s*[md]/i.exec(names?.join(' ') ?? '')?.[1]
@@ -384,7 +392,7 @@ export function readSheet(
       /\p{L}/u.test(said) &&
       words.length > 0 &&
       name !== ROW &&
-      ![col, where, tags, place].includes(i) &&
+      ![col, where, place, ...tags].includes(i) &&
       !hasRole(said) &&
       !words.every((c) => whenIn(c) || TICK.test(c) || WEEKDAY.test(c))
     )
@@ -456,7 +464,7 @@ export function readSheet(
       }
       // A column for each network, ticked in those it goes to.
       const ticked = cells
-        .filter((x) => x.i !== tags && x.i !== col && TICK.test(x.c))
+        .filter((x) => !tags.includes(x.i) && x.i !== col && TICK.test(x.c))
         .map((x) => names?.[x.i])
       return {
         text,
@@ -465,7 +473,7 @@ export function readSheet(
         files,
         thread: Array.from(thread, (t) => t ?? ''),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
-        labels: labelsIn(r[tags] ?? ''),
+        labels: labelsIn(tags.map((i) => r[i]).join()),
         over: cells.some(({ name, c }) => isOver(name, c)),
         // A row may end before that column.
         approved: states.length ? states.every((i) => READY.test(r[i]?.trim() ?? '')) : null,
