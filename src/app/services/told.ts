@@ -24,7 +24,7 @@ export async function keepTold<K extends keyof Told>(
   inst: Instance,
   what: K,
   days: number,
-  ask: (p: Platform, ctx: PlatformCtx) => Promise<Told[K]>,
+  ask: (p: Platform, ctx: PlatformCtx) => Promise<Told[K] | undefined>,
 ) {
   for (const { id } of channels.summaries(inst)) {
     const p = channels.platformOf(inst, id)

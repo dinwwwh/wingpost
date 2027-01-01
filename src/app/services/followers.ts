@@ -2,7 +2,7 @@ import { and, asc, eq } from 'drizzle-orm'
 
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { TRAITS } from '../platforms/types'
+import { type Platform, TRAITS } from '../platforms/types'
 import { followers } from '../schema'
 import { zoned } from '../time'
 import { resting } from './background'
@@ -67,8 +67,8 @@ export async function report(
         days: days
           .slice(days.indexOf(from), days.indexOf(last) + 1)
           .map((x) => ({ day: x.day, count: x.count })),
-        /** Who they are now, where the platform tells (Instagram, Threads and TikTok, from 100 followers on). */
-        audience: audience(inst, c.id),
+        /** Who they are now, where the platform tells. */
+        audience: audience(inst, c.id, p),
       }
     }),
   )
@@ -99,6 +99,7 @@ const lookOnline = (inst: Instance) =>
 const lookWho = (inst: Instance) =>
   keepTold(inst, 'audience', 7, async (p, ctx) => {
     const all = await p.audience!(ctx)
+    if (!all) return
     return TRAITS.some((k) => all[k].length) ? all : null
   })
 
@@ -114,8 +115,8 @@ export function mostOnline(inst: Instance, id: string) {
   return [from, from + 3 * 3600_000].map((t) => zoned(new Date(t), tz(inst)).time).join('–')
 }
 
-/** The largest groups of followers of a channel, each with its share in percent, or null. */
-function audience(inst: Instance, id: string) {
+/** The largest groups of a channel's followers, or viewers, each with its share in percent, or null. */
+function audience(inst: Instance, id: string, p: Platform) {
   const all = told(inst, 'audience', id)
   if (!all) return null
   const sum = (k: (typeof TRAITS)[number]) => all[k].reduce((n, [, count]) => n + count, 0)
@@ -129,6 +130,7 @@ function audience(inst: Instance, id: string) {
       .map(([name, count]) => ({ name, percent: Math.round((count / of) * 100) }))
       .filter((x) => x.percent)
   return {
+    of: p.viewers ? 'viewers' : 'followers',
     // Only the largest cities are told, so they are counted against everyone.
     country: most('country'),
     city: most('city', Math.max(1, sum('country'), sum('city'))),

@@ -923,6 +923,21 @@ export const facebook: Platform = {
   followers: async (ctx) =>
     (await graph(ctx, page(ctx).pageId, { params: { fields: 'followers_count' } })).followers_count,
 
+  async audience(ctx) {
+    const [country, city] = await Promise.all(
+      ['page_follows_country', 'page_follows_city'].map(async (metric) => {
+        const r = await graph(ctx, `${page(ctx).pageId}/insights`, {
+          params: { metric, period: 'day' },
+        })
+        // One count for each day, the newest last.
+        const days: any[] = r.data?.[0]?.values ?? []
+        return Object.entries<number>(days.findLast((x) => x.value)?.value ?? {})
+      }),
+    )
+    // Meta no longer tells ages and genders of a Page.
+    return { country, city, age: [], gender: [] }
+  },
+
   noViews: `${FEW_LIKES}. If others do not see your posts, publish your Meta app: until then only you and others with a role in it see them`,
   async posts(ctx) {
     const { pageId } = page(ctx)

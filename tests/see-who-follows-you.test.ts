@@ -1,4 +1,5 @@
-// Instagram, Threads and TikTok tell who follows an account, from 100 followers on: Analytics shows it.
+// Instagram, Threads and TikTok tell who follows an account, from 100 followers on, Facebook where
+// they are, and YouTube who watches: Analytics shows it.
 import { beforeAll, expect, test } from 'bun:test'
 
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
@@ -8,6 +9,7 @@ import {
   connectInstagram,
   connectInstagramFb,
   connectThreads,
+  connectYouTube,
   connectZernio,
   mcpClient,
   serverDb,
@@ -19,6 +21,7 @@ import {
 openBrowser()
 let c: Client
 const TOLD = ['instagram', 'instagram-fb', 'threads', 'zernio-instagram', 'zernio-tiktok']
+const PAGES = ['facebook', 'zernio-facebook']
 
 beforeAll(async () => {
   c = await signIn(s, 'full', 'Laptop')
@@ -28,7 +31,9 @@ beforeAll(async () => {
   await connectThreads(c)
   up.state.zAccounts.push({ ...up.state.zAccounts[0], id: 'zig', platform: 'instagram' })
   up.state.zAccounts.push({ ...up.state.zAccounts[0], id: 'ztt', platform: 'tiktok' })
+  up.state.zAccounts.push({ ...up.state.zAccounts[0], id: 'zfb', platform: 'facebook' })
   await connectZernio(c, 'zernio-instagram')
+  await connectZernio(c, 'zernio-facebook')
   await connectZernio(c, 'zernio-tiktok')
   await c.ok('settings.finishSetup')
 })
@@ -85,9 +90,16 @@ test('the largest countries, cities, ages and genders show with their share', as
   }
   await look()
   const all = await who()
-  expect(Object.keys(all).toSorted()).toEqual(TOLD)
+  expect(Object.keys(all).toSorted()).toEqual([...TOLD, ...PAGES].toSorted())
+  for (const id of PAGES)
+    expect(all[id]).toEqual({
+      ...all.threads,
+      age: [],
+      gender: [],
+    })
   for (const id of TOLD)
     expect(all[id]).toEqual({
+      of: 'followers',
       country: [
         { name: 'VN', percent: 62 },
         { name: 'US', percent: 9 },
@@ -132,5 +144,53 @@ test('Analytics shows it, also to a sponsor behind a link and to an AI app', asy
   const { token } = await c.ok('tokens.create', { name: 'Agent', scope: 'read' })
   const r = await mcpClient(s.base, token)('tools/call', { name: 'get_analytics', arguments: {} })
   expect(r.body.result.content[0].text).toContain('Hanoi')
+  expect(errors).toEqual([])
+})
+
+test('a YouTube channel shows who watches it, once Google lets Wingpost see it', async () => {
+  up.state.ytViewers = {
+    country: [
+      ['VN', 600],
+      ['ZZ', 250],
+      ['US', 150],
+    ],
+    people: [
+      ['age18-24', 'female', 30.5],
+      ['age18-24', 'male', 10],
+      ['age65-', 'male', 59.5],
+    ],
+  }
+  await connectYouTube(c)
+  await look()
+  expect((await who()).youtube).toBeUndefined()
+  expect(up.find((x) => x.host === 'youtubeanalytics.googleapis.com')).toEqual([])
+
+  up.state.ytScope += ' https://www.googleapis.com/auth/yt-analytics.readonly'
+  await connectYouTube(c)
+  await look()
+  expect((await who()).youtube).toEqual({
+    of: 'viewers',
+    country: [
+      { name: 'VN', percent: 60 },
+      { name: 'US', percent: 15 },
+    ],
+    city: [],
+    age: [
+      { name: '18-24', percent: 41 },
+      { name: '65+', percent: 60 },
+    ],
+    gender: [
+      { name: 'male', percent: 70 },
+      { name: 'female', percent: 31 },
+    ],
+  })
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'read', 'Desk 2')
+  await page.goto(s.base + 'analytics')
+  const box = page.locator('.crowd').filter({ hasText: 'Who watches' })
+  await see(box, 'Women31%')
+  await box.scrollIntoViewIfNeeded()
+  await shot(page, 'who-watches-you')
+  await page.close()
   expect(errors).toEqual([])
 })

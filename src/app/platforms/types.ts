@@ -1083,8 +1083,10 @@ export interface Platform {
   followers?(ctx: PlatformCtx): Promise<number | undefined>
   /** How many of them were online at which hours of the last weeks. None: too few followers to say. */
   online?(ctx: PlatformCtx): Promise<Online[]>
-  /** Who they are. Empty: too few to say. */
-  audience?(ctx: PlatformCtx): Promise<Audience>
+  /** Who they are. Empty: too few to say. None: a permission for it is missing. */
+  audience?(ctx: PlatformCtx): Promise<Audience | undefined>
+  /** `audience` is of everyone who watches, not only of followers. */
+  viewers?: boolean
   /** How people find the business. */
   found?(ctx: PlatformCtx): Promise<Found>
   /** False when the platform does not count impressions, so Analytics says so. */

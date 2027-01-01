@@ -67,7 +67,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - See how long people watch each of your videos on average, on YouTube, PeerTube, Instagram and Facebook.
 - See how long people usually wait for your answer to a comment, and who writes to you most.
 - See how others like you do, beside your own account: followers, posts a week, how many react to a post and see it (Instagram, YouTube and PeerTube), and what worked best for them (on Instagram through Facebook, YouTube, PeerTube, Bluesky, Mastodon, Misskey and Pixelfed).
-- See who follows you on Instagram, Threads and TikTok (from 100 followers on): their countries, cities, ages and genders.
+- See who follows you on Instagram, Threads and TikTok (from 100 followers on): their countries, cities, ages and genders. On Facebook you see countries and cities, and on YouTube the countries, ages and genders of everyone who watches.
 - For a business on Google: how often it was seen in Search and Maps, what people searched for, and how many called, asked for directions or opened the website.
 - Analytics can be printed or saved as a PDF, downloaded for a spreadsheet, and made into a picture of your month or year to post (under Dates, last year is one press). It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.

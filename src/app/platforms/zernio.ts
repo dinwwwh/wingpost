@@ -1524,13 +1524,14 @@ function through(
         : undefined,
 
     audience:
-      net === 'instagram' || net === 'tiktok'
+      net === 'instagram' || net === 'tiktok' || net === 'facebook'
         ? async (ctx) => {
             const { data = [] } = await call(ctx, 'Zernio insights', 'GET', '/metrics/insights', {
               query: {
                 accountId: tokenOf(ctx).accountId,
                 groupBy: 'demographic',
-                breakdown: TRAITS.join(),
+                // Meta no longer tells ages and genders of a Page.
+                breakdown: net === 'facebook' ? 'country,city' : TRAITS.join(),
               },
             })
             // Counts, or on TikTok shares of one.
