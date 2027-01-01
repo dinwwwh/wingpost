@@ -33,7 +33,7 @@ These need an app of your own, made on the platform's site in a few minutes. Win
 
 - TikTok takes a video, or up to 35 photos with a text of up to 4,000 characters, whose first line is their title. Pick a song from its charts, or photos get one of TikTok's choice. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. For any other sound, pick “Finish it in the TikTok app”: at its time the post waits in your TikTok inbox, and your phone tells you. It lets no app delete or change a post.
 - Pinterest takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
-- Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers for a single post, only for the business. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
+- Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers for a single post, only for the business. Google may look at a post for a day or two before it shows it, and may take down one with a phone number, an email address or a link to social media: you hear so while you write.
 - LinkedIn has the inbox and all its numbers there.
 - Not possible there: polls on Threads, later reposts on Threads and LinkedIn, and deleting Instagram posts.
 
@@ -113,7 +113,7 @@ For a place Wingpost cannot post to, add a Reminder channel: at the time of a po
 - Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
 - Facebook and Instagram: where your shop is, on every post, from the address of your Facebook Page (Settings › Channels; an Instagram account connected through Facebook).
 - Threads: a story of the post on the Instagram account linked to your profile, words alone too (turn it on under Permissions in the channel's setup, and connect again). A topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
-- Facebook: a short text on a coloured background.
+- Facebook: a short text on a coloured background. In Facebook's own app a Page has only 2 posts a month with a link to another website, unless it pays for Meta One. As of January 2027, other schedulers report that posts from apps are not held to it.
 - Pinterest: the board. YouTube and PeerTube: a playlist. WordPress, and YouTube through Buffer: the category. Ghost: also email the article as a newsletter. Google: what the button says.
 - YouTube, PeerTube, Mastodon, Misskey, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.
 - Mastodon, Misskey, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.

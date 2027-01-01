@@ -188,6 +188,33 @@ test('what Google does not take is said before the post is due', async () => {
   expect(await why(clip)).toContain('takes no videos')
 })
 
+test('a phone number, an email address or a link to social media may cost you the post', async () => {
+  const text = 'Call (555) 123-4567 or write to hi@bakery.com'
+  const { id } = await c.ok('posts.save', { channels, text, action: 'draft' })
+  const page = track(await browser.newPage())
+  await login(page, 'full', 'Desk')
+  await page.goto(`${s.base}?post=${id}`)
+  const note = page.locator('.link-cost')
+  await see(note, 'may take down a post with a phone number and an email address.')
+  await see(note, 'To show your number, pick “Call now”')
+  await shot(page, 'google-phone-number')
+  const words = page.locator('#cm-text')
+  await words.fill('See us on www.instagram.com/bakery')
+  await see(note, 'may take down a post with a link to social media.')
+  await words.fill('Rye at 10.500.000 on https://netflix.com')
+  await gone(note)
+  expect(errors).toEqual([])
+  await page.close()
+
+  const { token } = await c.ok('tokens.create', { name: 'Helper', scope: 'draft' })
+  const { body } = await mcpClient(s.base, token)('tools/call', {
+    name: 'create_draft',
+    arguments: { channels, text },
+  })
+  const { notes } = JSON.parse(body.result.content[0].text)
+  expect(notes.join(' ')).toContain('may take down a post with a phone number')
+})
+
 test('reviews are in the inbox, each with one answer', async () => {
   const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString()
   const review = (id: string, rating: number, text: string | null, hours: number) => ({
