@@ -397,6 +397,10 @@ export const appRoutes: HttpRoute[] = [
 /** Rows per page of the export: the app answers other requests between pages. */
 const PAGE = 250
 
+/** Leaves out what a post does not use: most of its options are not set. */
+const onlySet = (_: string, v: unknown) =>
+  v === null || v === false || (Array.isArray(v) && !v.length) ? undefined : v
+
 /** Logs an export: from the web app as it starts, from the command line once it is saved. */
 export const exported = (inst: Instance, actor: Actor) =>
   inst.audit.add(actor, 'data.export', 'Exported posts, replies, analytics and media')
@@ -423,11 +427,11 @@ export async function exportAll(inst: Instance) {
   const parts = [enc.encode(JSON.stringify(head, null, 2).slice(0, -2))]
   // Each page starts after the last row of the one before, by a key that edits do not change: a
   // post edited or a reply added meanwhile neither goes missing nor comes twice.
-  const list = async <T>(key: string, page: (last?: T) => T[]) => {
+  const list = async <T>(key: string, page: (last?: T) => T[], keep?: typeof onlySet) => {
     parts.push(enc.encode(`,\n  ${JSON.stringify(key)}: [`))
     for (let last: T | undefined, first = true; ; first = false) {
       const rows = page(last)
-      const lines = rows.map((r) => `\n    ${JSON.stringify(r)}`).join(',')
+      const lines = rows.map((r) => `\n    ${JSON.stringify(r, keep)}`).join(',')
       if (lines) parts.push(enc.encode((first ? '' : ',') + lines))
       if (rows.length < PAGE) break
       last = rows.at(-1)
@@ -435,8 +439,10 @@ export async function exportAll(inst: Instance) {
     }
     parts.push(enc.encode('\n  ]'))
   }
-  await list('posts', (last?: { id: string }) =>
-    postList.list(inst, { limit: PAGE, after: last?.id ?? '' }),
+  await list(
+    'posts',
+    (last?: { id: string }) => postList.list(inst, { limit: PAGE, after: last?.id ?? '' }),
+    onlySet,
   )
   await list('inbox', (last?: { id: string; threadKey: string; createdAt: Date }) =>
     inst.db
