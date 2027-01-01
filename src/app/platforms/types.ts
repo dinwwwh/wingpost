@@ -420,6 +420,9 @@ export type TheirReply = {
 /** Someone wants you as a collaborator on their post: with your yes, it is on your profile too. */
 export type Invite = { id: string; by?: string | null; text?: string | null; file?: string | null }
 
+/** Someone invited to share a post of yours, and whether they said yes. */
+export type Joined = { name: string; yes: boolean }
+
 export type Metrics = {
   impressions?: number
   likes: number
@@ -1019,6 +1022,8 @@ export interface Platform {
    * `made` is the id its first part was reported with (Zernio's own, where `remoteId` is the network's).
    */
   votes?(ctx: PlatformCtx, remoteId: string, made: string): Promise<Votes | null>
+  /** Who was invited to share a post that is out. */
+  joined?(ctx: PlatformCtx, remoteId: string): Promise<Joined[]>
   /**
    * Where the platform names a post only some minutes after it took it (TikTok): its id and link by
    * now. A string: why it may not show there. Undefined: not known yet. `made`: as `votes` has it.

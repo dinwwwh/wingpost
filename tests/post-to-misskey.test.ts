@@ -126,10 +126,16 @@ describe('a post on Misskey', () => {
 
   test('can have a poll, a content warning, photos marked as sensitive, and a smaller audience', async () => {
     const pic = await uploadPng(c, 'art.png', 'A drawing')
-    await publish('Which one?', { poll: { options: ['Rye', 'Oat'], days: 1 } })
+    const asked = await publish('Which one?', { poll: { options: ['Rye', 'Oat'], days: 1 } })
     const { poll } = mk().notes[0]
     expect(poll.choices.map((x: any) => x.text)).toEqual(['Rye', 'Oat'])
     expect(+new Date(poll.expiresAt)).toBeGreaterThan(Date.now() + 86_000_000)
+    poll.choices[0].votes = 3
+    poll.choices[1].votes = 1
+    expect(await c.ok('posts.votes', { id: asked.id, channel: 'misskey' })).toMatchObject({
+      shares: [0.75, 0.25],
+      total: 4,
+    })
     await publish('It was the baker', {
       warning: 'The end of the film',
       sensitive: 'nudity',
@@ -237,6 +243,39 @@ describe('what people write on Misskey', () => {
       text: '@cleo@other.example It is!',
       visibility: 'public',
     })
+  })
+
+  test('photos people send show, and you can answer with one', async () => {
+    const id = (await publish('Show me your loaf')).targets[0].remoteId
+    const file = (type: string, more: object = {}) => ({
+      type,
+      url: 'https://files.example/dot.png',
+      thumbnailUrl: 'https://files.example/dot.png',
+      isSensitive: false,
+      comment: null,
+      ...more,
+    })
+    const files = [
+      file('image/webp', { comment: 'A round loaf' }),
+      file('image/gif'),
+      file('image/png', { isSensitive: true }),
+      file('video/mp4'),
+      file('audio/mpeg'),
+    ]
+    const shown = say('reply', 'Here is mine', { replyId: id, files })
+    await c.ok('inbox.sync')
+    const mine = await comment('Here is mine')
+    // One marked as sensitive does not show by itself, and a sound is no picture.
+    expect(mine.files).toMatchObject([
+      { kind: 'photo', shown: true, alt: 'A round loaf' },
+      { kind: 'gif', shown: true },
+      { kind: 'photo', shown: false },
+      { kind: 'video', shown: true },
+    ])
+    const pic = await uploadPng(c, 'ours.png')
+    await c.ok('inbox.reply', { key: mine.key, text: 'And ours', photo: { id: pic.id } })
+    const answer = await until(async () => mk().notes.find((x) => x.replyId === shown))
+    expect(answer).toMatchObject({ text: 'And ours', files: [{ name: 'ours.png' }] })
   })
 
   test('a private question gets a private answer, behind the same warning', async () => {

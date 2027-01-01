@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { BACKGROUND_MAX, BACKGROUND_NAMES, BACKGROUNDS } from '../../app/backgrounds'
@@ -15,7 +16,8 @@ import {
   VISIBILITY,
   type Visibility,
 } from '../../app/platforms/types'
-import { filesPerPart, names, type State } from '../lib'
+import { andList } from '../../core/words'
+import { filesPerPart, names, orpc, type State } from '../lib'
 import { Icon, Switch, Tile } from '../ui'
 import type { M, Options } from '../unsent'
 import { WordFields } from './AutoAnswer'
@@ -488,6 +490,25 @@ const Usernames = ({
   />
 )
 
+/** Who of those invited to share a post that is out said yes. */
+function Joined({ id }: { id: string }) {
+  const { data = [] } = useQuery(orpc.posts.joined.queryOptions({ input: { id } }))
+  const [yes, open] = [true, false].map((x) =>
+    data.filter((c) => c.yes === x).map((c) => `@${c.name}`),
+  )
+  if (!data.length) return null
+  return (
+    <p className="small">
+      {[
+        yes.length && `${andList(yes)} accepted.`,
+        open.length && `Still to answer: ${andList(open)}.`,
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    </p>
+  )
+}
+
 /** A part of the composer for each option that is on: its switch takes it off. */
 export function PostOptions({
   options,
@@ -496,11 +517,14 @@ export function PostOptions({
   off,
   channels,
   readOnly,
+  id: post,
   out,
   partOut,
   seen,
   silent,
 }: {
+  /** Of a post that is saved. */
+  id?: string
   options: Option[]
   o: Options
   set: (change: Partial<Options>) => void
@@ -618,6 +642,7 @@ export function PostOptions({
               readOnly={readOnly}
               onChange={(collabs) => set({ collabs })}
             />
+            {out && <Joined id={post!} />}
             <p className="muted small">
               Up to 3 public Instagram accounts. Once they accept, the post is on their profile too.
             </p>

@@ -156,6 +156,9 @@ async function tagged(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
     }))
 }
 
+/** Else it still waits. Meta's own example spells it "Accpeted". */
+export const accepted = (status?: string | null) => /^acc/i.test(status ?? '')
+
 const posting = instagramPosting(login, true)
 
 export const instagramFb: Platform = {
@@ -187,6 +190,11 @@ export const instagramFb: Platform = {
         'POST',
         'Instagram invite',
       ),
+  },
+  async joined(ctx, id) {
+    const fields = 'username,invite_status'
+    const { data = [] } = await login.api(ctx, `${id}/collaborators`, { fields })
+    return data.map((x: any) => ({ name: x.username, yes: accepted(x.invite_status) }))
   },
   async placeOf(ctx) {
     const { userToken, userId } = tokenOf(ctx)

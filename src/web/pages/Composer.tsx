@@ -1937,6 +1937,7 @@ function Editor({
             )}
           </div>
           <PostOptions
+            id={post?.id}
             // What PostState or SentLabels shows of a post that is out.
             options={options.filter(
               (x) =>

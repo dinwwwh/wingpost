@@ -10,7 +10,8 @@ export const emailHtml = (text: string, look: string, photos: Photos) => {
     list: (items, ordered, start) =>
       ordered ? `<ol${start === 1 ? '' : ` start="${start}"`}>${items}</ol>` : `<ul>${items}</ul>`,
     item: (words) => `<li>${words}</li>`,
-    table: (rows) => `<table>${rows}</table>`,
+    table: (rows) =>
+      `<table border="1" cellpadding="6" style="border-collapse:collapse">${rows}</table>`,
     rule: '<hr>',
     image: (img) => `<p>${img}</p>`,
     button: (words, to) => `<p><a ${look} href="${to}">${words}</a></p>`,

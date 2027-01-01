@@ -105,6 +105,29 @@ describe('listmonk', () => {
     expect(post.targets[0].remoteUrl).toBe(`https://lists.example/archive/${sent.uuid}`)
   })
 
+  test('headings, quotes, code, numbered lists and tables look right in the email', async () => {
+    await publish(
+      [
+        '# Recipe',
+        '## You need',
+        '> Flour first',
+        '3. water\n4. salt',
+        '| Flour | Grams |\n| --- | --- |\n| Rye | 500 |',
+        '```\nbake < 1h\n  cool\n```',
+        '---',
+        'Enjoy',
+      ].join('\n\n'),
+    )
+    expect(lm().campaigns[0].body.replace(/>\n+(?=<)/g, '>')).toBe(
+      '<h2>You need</h2><blockquote><p>Flour first</p></blockquote>' +
+        '<ol start="3"><li>water</li><li>salt</li></ol>' +
+        '<table border="1" cellpadding="6" style="border-collapse:collapse">' +
+        '<thead><tr><th>Flour</th><th>Grams</th></tr></thead>' +
+        '<tbody><tr><td>Rye</td><td>500</td></tr></tbody></table>' +
+        '<pre style="white-space:pre-wrap"><code>bake &lt; 1h\n  cool</code></pre><hr><p>Enjoy</p>',
+    )
+  })
+
   test('a new post says that it goes to everyone on the list', async () => {
     const { id } = await c.ok('posts.save', {
       channels: ['listmonk'],

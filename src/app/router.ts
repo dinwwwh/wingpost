@@ -42,6 +42,7 @@ import * as groups from './services/groups'
 import * as hashtags from './services/hashtags'
 import * as hideComments from './services/hide-comments'
 import * as inbox from './services/inbox'
+import { joined } from './services/joined'
 import * as labels from './services/labels'
 import { cancelLikedComment } from './services/liked-comment'
 import { linksInput, linksState, saveLinks, setBioLink } from './services/links-page'
@@ -780,6 +781,9 @@ const appRouter = {
     votes: read
       .input(z.object({ id: z.string(), channel: z.string() }))
       .handler(({ input, context }) => votes(context.inst, input.id, input.channel)),
+    joined: read
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => joined(context.inst, input.id)),
     /** A post on a reminder channel, once the person posted it there. */
     posted: write
       .input(z.object({ id: z.string(), channel: z.string() }))

@@ -52,7 +52,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Comments with a phone number, a link or words you pick can be hidden from other people by themselves (Facebook, Instagram, Threads, YouTube, Bluesky, X, and TikTok through Zernio; in Settings › Inbox). They still wait for you in the Inbox.
 - People speak of you without naming your account? Pick up to five words, such as your name or your website, and posts with them come to your Inbox too (on Bluesky, and by hashtag on Mastodon, Misskey, Pixelfed, Tumblr and Nostr; in Settings › Inbox).
 - Someone tags your Instagram account or Facebook Page in a post of theirs, such as a guest's photo? It is in your Inbox, with a link to answer it there. (Instagram accounts connected through Facebook.)
-- Someone on Instagram invites you to be a collaborator on their post? Accept or decline it in your Inbox. (Instagram accounts connected through Facebook.)
+- Someone on Instagram invites you to be a collaborator on their post? Accept or decline it in your Inbox. And a post of yours says who of those you invited accepted. (Instagram accounts connected through Facebook.)
 - Answered someone in the platform's own app? Your Inbox shows that too. (Not on Telegram, nor on X, where reading costs money.)
 - A post got hundreds of comments? Open its conversations from the post, and mark them all as read at once.
 - A post does well? Add a comment of yours under it, such as a link, on all its channels at once.
