@@ -1,6 +1,8 @@
 // You or your team plan in a spreadsheet, such as a Google Sheet, or in Notion: its rows become posts, and change with it.
 import { beforeAll, expect, test } from 'bun:test'
 
+import { parse } from 'papaparse'
+
 import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import { type Client, connectAll, serverDb, signIn, until } from './harness'
 
@@ -474,4 +476,143 @@ test('a plan in Notion is followed like a sheet, with what you wrote in each pag
   expect(after.query("SELECT 1 FROM secrets WHERE name LIKE 'sheet:%'").all()).toEqual([])
   after.close()
   await page.close()
+})
+
+test('a page in Notion keeps its lines, lists, quotes and links', async () => {
+  const link = `https://www.notion.so/${'a'.repeat(32)}?v=${'b'.repeat(32)}`
+  const words = (plain_text: string, annotations = {}) => ({ plain_text, annotations })
+  const block = (type: string, ...rich_text: object[]) => ({ type, [type]: { rich_text } })
+  const text = (x: string) => block('paragraph', words(x))
+  let n = 0
+  up.fail['api.notion.com/v1/databases'] = { status: 429, body: {}, times: 1 }
+  const read = async (properties: object, ...blocks: object[]) => {
+    const row = { object: 'page', id: `page${++n}`, last_edited_time: '', properties }
+    up.state.notion = (path) => {
+      if (path.startsWith('databases/'))
+        return { title: [], data_sources: [{ id: 's', name: 'Plan' }] }
+      return { results: path.startsWith('data_sources/') ? [row] : blocks }
+    }
+    const [tab] = await c.ok<{ csv: string }[]>('posts.fromSheet', { link, key: 'ntn_new' })
+    const [heads, ...rows] = parse<string[]>(tab.csv).data
+    return Object.fromEntries(heads.map((h, i) => [h, rows[0][i]]))
+  }
+  const name = { Name: { type: 'title', title: [words('A title')] } }
+  // With a line left empty, the others are close to each other.
+  const spaced = await read(
+    name,
+    text('One'),
+    text('Two'),
+    block('paragraph'),
+    block('paragraph'),
+    block('paragraph'),
+    block('paragraph', words('Three', { bold: true, italic: true })),
+    block('paragraph'),
+  )
+  // Told to wait, it asked again.
+  expect(up.find((x) => x.path.includes(`databases/${'a'.repeat(32)}`))).toHaveLength(2)
+  expect(spaced.Caption).toBe('One\nTwo\n\n**_Three_**')
+  const all = await read(
+    name,
+    text('One'),
+    block('numbered_list_item', words('first')),
+    block('numbered_list_item', words('second')),
+    block('quote', words('Said\ntwice')),
+    block('code', words('a * b')),
+    block('numbered_list_item', words('again')),
+    block('paragraph', words('run()', { code: true })),
+    { type: 'image', image: { external: { url: 'https://files.example/a' } } },
+    { type: 'video', video: { external: { url: 'https://files.example/a.mp4?x=1' } } },
+    { type: 'divider', divider: {} },
+    { type: 'divider', divider: {} },
+  )
+  expect(all.Caption).toBe(
+    'One\n\n1. first\n2. second\n\n> Said\n> twice\n\n```\na * b\n```\n\n1. again\n\n`run()`',
+  )
+  expect(all['media in it']).toBe('https://files.example/a\nhttps://files.example/a.mp4?x=1')
+  expect(Object.keys(all)).not.toContain('Thread 2')
+  const cells = await read({
+    ...name,
+    'Created': { type: 'formula', formula: { type: 'date', date: { start: '2031-01-01' } } },
+    'Mood': { type: 'formula', formula: { type: 'string', string: 'Happy' } },
+    'Part': { type: 'formula', formula: { type: 'number', number: 0 } },
+    'X': { type: 'checkbox', checkbox: true },
+    'Bluesky': { type: 'checkbox', checkbox: false },
+    'Cover': { type: 'files', files: [{ external: { url: 'https://files.example/c.png' } }] },
+    'Alt text': { type: 'rich_text', rich_text: [words('A cat')] },
+    'Filmed': { type: 'date', date: { start: '2031-02-01' } },
+    'Shoot day': { type: 'date', date: { start: '2031-01-01' } },
+  })
+  expect(cells).toEqual({
+    'Caption': 'A title',
+    'Date': '2031-02-01',
+    'Mood': 'Happy',
+    'Part': '0',
+    'X': 'Yes',
+    'Bluesky': '',
+    'Alt text': 'A cat',
+    'Page in Notion': expect.any(String),
+  })
+})
+
+test('the posts of a tab named after a network go there', async () => {
+  const row = (id: string, title: string) => ({
+    object: 'page',
+    id,
+    last_edited_time: '',
+    properties: { Name: { type: 'title', title: [{ plain_text: title }] } },
+  })
+  up.state.notion = (path) => {
+    if (path.startsWith('databases/'))
+      return {
+        title: [{ plain_text: 'Plan' }],
+        data_sources: ['Facebook posts', 'Ideas'].map((name) => ({ id: name, name })),
+      }
+    if (path.startsWith('data_sources/'))
+      return { results: [row(path, `In ${decodeURI(path.split('/')[1])}`)] }
+    return { results: [] }
+  }
+  const link = `https://www.notion.so/${'c'.repeat(32)}`
+  const sheet = { link, channels: ['x'], become: 'draft', dayFirst: false, key: 'ntn_new' }
+  for (const tab of ['Facebook posts', 'Ideas']) await c.ok('followedSheets.add', { ...sheet, tab })
+  const on = async (text: string) => (await of(text)).map((p) => p.channels)
+  await until(async () => (await on('In Ideas')).length === 1)
+  expect(await on('In Ideas')).toEqual([['x']])
+  await until(async () => (await on('In Facebook posts')).length === 1)
+  expect(await on('In Facebook posts')).toEqual([['facebook']])
+})
+
+test('a plan laid out like the templates of others is read: heads each week, days a photo is due', async () => {
+  const follow = async (id: string, ...rows: string[]) => {
+    const long = id.repeat(4)
+    up.state.sheets[`${long}/export?format=csv&gid=0`] = rows.join('\r\n')
+    const link = `https://docs.google.com/spreadsheets/d/${long}/edit?gid=0`
+    await c.ok('followedSheets.add', { link, channels: [], become: 'draft', dayFirst: false })
+  }
+  const on = async (text: string) => (await of(text)).map((p) => [p.channels, p.scheduledAt])
+  // Semrush: the heads of the second week are not quite those of the first.
+  await follow(
+    'weeksweeks',
+    'Week 1,,,,,,',
+    'Channel,Status,Date,Time (GMT),Copy,Visual Type,Visual (Drive Link)',
+    'Twitter,Draft,2031-09-01,08:00,First week,Photo,https://files.example/dot.png',
+    'Week 2,,,,,,',
+    'Channel,,Date,Time (GMT),Copy,Visual Type,Image/Video',
+    'Facebook,Draft,2031-09-08,08:00,Second week,Photo,',
+  )
+  await until(async () => (await of('Second week')).length === 1)
+  expect(await on('First week')).toEqual([[['x'], new Date('2031-09-01T08:00:00Z')]])
+  expect((await of('First week'))[0].media).toHaveLength(1)
+  expect(await on('Second week')).toEqual([[['facebook'], new Date('2031-09-08T08:00:00Z')]])
+  expect(await of('Copy')).toEqual([])
+  // No column says that it has the words: the longest has them.
+  await follow(
+    'ideasideas',
+    'Ideation,,,Execution,,',
+    'Post Idea,Creative Description,Design Due Date,Platform,Publish Date,Status',
+    'Earth Day,Our best loaf on the longest day of spring,2031-09-10,X,2031-09-15,Review',
+  )
+  const words = 'Our best loaf on the longest day of spring'
+  await until(async () => (await of(words)).length === 1)
+  expect(await on(words)).toEqual([[['x'], new Date('2031-09-15T09:00:00Z')]])
+  expect(await of('Creative Description')).toEqual([])
 })

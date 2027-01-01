@@ -33,7 +33,7 @@ const WHERE =
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
 // or make name them.
 export const FILES =
-  /^(image|photo|picture|gif|video|media|file|attachment)s?\b(?!.*(thumb|cover|preview))/i
+  /^(image|photo|picture|gif|video|media|file|attachment|visual|creative|asset|artwork)s?\b(?!.*(thumb|cover|preview|type|description|idea|brief|owner))/i
 export const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 export const ALT = /^alt\b/i
 export const LINK = /^((post )?link|url|website)s?$/i
@@ -172,6 +172,12 @@ const wordsIn = (cell: string) => cell.split(/[,;/&+|()\n]/).map((w) => w.trim()
 const network = (word: string) => SHORT[plain(word)] ?? plain(word)
 const isNetwork = (word: string) => NETWORK.test(network(word))
 
+/** The network that a tab is for, as its name says: "Instagram", "Facebook posts". */
+function tabOn(name: string) {
+  const on = name.trim().replace(/ (posts?|content|calendar|plan|schedule)$/i, '')
+  return on && wordsIn(on).every((w) => !w || isNetwork(w)) ? on : null
+}
+
 /** The channels a cell names, by platform, account or group ("X, LinkedIn"), and networks not here. */
 export function namedIn(
   cell: string,
@@ -207,13 +213,10 @@ function byNetwork(rows: string[][]) {
   if (top < 0) return rows
   const own = columns(rows[top])
   const under = rows.slice(top + 1)
-  // Ticks, or names again: this was no row of heads for words.
-  if (
-    under.some((r) =>
-      own.some((i) => /^(true|false|yes|no)$/i.test(r[i]) || columns([r[i] ?? ''])[0] === 0),
-    )
-  )
-    return rows
+  // Mostly ticks, or names again: this was no row of heads for words.
+  const filled = under.flatMap((r) => own.flatMap((i) => (r[i]?.trim() ? [r[i].trim()] : [])))
+  const ticks = filled.filter((c) => TICK.test(c) || /^(false|no)$/i.test(c) || isNetwork(c))
+  if (ticks.length * 2 > filled.length) return rows
   const rest = (r: string[]) => r.filter((_, i) => !own.includes(i))
   return [
     [...rest(rows[top]), 'Text', 'Channel'],
@@ -251,18 +254,26 @@ const isDay = (r: string[]) =>
   r.some((c) => whenIn(c)?.d) &&
   r.every((c) => !c.trim() || WEEKDAY.test(c.trim()) || (whenIn(c)?.d && !whenIn(c)?.t))
 
+/** Heads that say where and when, as in a plan of ideas with no words yet. */
+const isPlan = (r: string[]) =>
+  r.some((c) => WHERE.test(named(c))) && r.some((c) => DAY.test(c)) && !r.some((c) => whenIn(c))
+/** A column with the day a post goes out on, and one with another day. */
+const DAY = /\b(date|day|publish|schedul|when)/i
+const OTHER_DAY = /\b(due|deadline|created|edited|shoot|review)\b/i
+
 const two = (n: string | number) => String(n).padStart(2, '0')
 
 /**
  * Posts in rows copied from a spreadsheet, or in a CSV file: one in each row, with the date and
  * time found in it. The text is the column named so, else the one with the most words. `unused`
  * names the columns whose words go nowhere. `usual`: whether 01/02/2027 is a day first, where nothing
- * else tells.
+ * else tells. `tab`: what the tab they are in is called.
  */
 export function readSheet(
   raw: string,
   tz: string,
   usual = usualDayFirst(),
+  tab = '',
 ): { posts: SheetPost[]; unused: string[] } {
   const cut = (delimiter: string) =>
     parse<string[]>(raw, { delimiter, skipEmptyLines: 'greedy' }).data.map((r) =>
@@ -283,16 +294,16 @@ export function readSheet(
   // A title may stand above the heads.
   const top = rows
     .slice(0, 10)
-    .findIndex((r) => r.filter((c) => c.trim()).length > 1 && textIn([r]) >= 0)
+    .findIndex((r) => r.filter((c) => c.trim()).length > 1 && (textIn([r]) >= 0 || isPlan(r)))
   if (top > 0) rows = rows.slice(top)
   // Above each week some write the heads again, and "Week 2 | Sunday | Monday".
-  const again = JSON.stringify(rows[0])
+  const again = (r: string[]) => {
+    const said = r.flatMap((c, i) => (c.trim() ? [c.trim() === rows[0][i]?.trim()] : []))
+    return said.length > 0 && said.filter(Boolean).length * 2 > said.length
+  }
   if (top >= 0)
     rows = rows.filter(
-      (r, i) =>
-        !i ||
-        (JSON.stringify(r) !== again &&
-          !r.every((c) => WEEK.test(c.trim()) || WEEKDAY.test(c.trim()))),
+      (r, i) => !i || (!again(r) && !r.every((c) => WEEK.test(c.trim()) || WEEKDAY.test(c.trim()))),
     )
   rows = top < 0 ? byNetwork(rows) : stacked(rows)
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
@@ -326,7 +337,10 @@ export function readSheet(
     names = rows.shift()!.map((c) => c.trim())
   const titles = names?.map(named)
 
-  const others = rows.map((r) => r.filter((_, i) => i !== col && i !== tags))
+  const days = (names ?? []).some((name) => DAY.test(name) && !OTHER_DAY.test(name))
+  const others = rows.map((r) =>
+    r.filter((_, i) => i !== col && i !== tags && !(days && OTHER_DAY.test(names![i] ?? ''))),
+  )
   // "Date (MM/DD/YYYY)"
   const order = /\((m|d)\w*\s*[-/.]\s*[md]/i.exec(names?.join(' ') ?? '')?.[1]
   const day1 = order ? /d/i.test(order) : dayFirst(others.flat(), usual)
@@ -350,6 +364,7 @@ export function readSheet(
   })
   const states = (titles ?? []).flatMap((name, i) => (STATUS.test(name) ? [i] : []))
   const page = names?.indexOf(ROW) ?? -1
+  const onTab = tabOn(tab)
   const posts = rows
     .map((row, n) => {
       const r = row.map((c) => (NOTHING.test(c.trim()) ? '' : c))
@@ -419,7 +434,7 @@ export function readSheet(
       return {
         text,
         scheduledAt,
-        where: where >= 0 ? on : ticked.join() || null,
+        where: where >= 0 ? on : ticked.join() || onTab,
         files,
         thread: Array.from(thread, (t) => t ?? ''),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
@@ -441,7 +456,7 @@ export const asCells = (csv: string) =>
 
 /** Which tabs of a spreadsheet have posts, and the one with the most that say when or where they go. */
 export function withPosts(tabs: Tab[], tz: string, usual?: boolean) {
-  const read = tabs.map((tab) => ({ tab, ...readSheet(asCells(tab.csv), tz, usual) }))
+  const read = tabs.map((tab) => ({ tab, ...readSheet(asCells(tab.csv), tz, usual, tab.name) }))
   const found = read.filter((t) => t.posts.length)
   const sure = found.map((t) => t.posts.filter((p) => p.scheduledAt || p.where).length)
   return { found: found.map((t) => t.tab), best: sure.indexOf(Math.max(...sure)) }
