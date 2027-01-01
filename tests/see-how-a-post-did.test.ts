@@ -7,6 +7,7 @@ import {
   connectAll,
   connectInstagram,
   connectTelegram,
+  connectYouTube,
   mcpClient,
   mp4,
   serverDb,
@@ -102,14 +103,16 @@ describe('how a post did', () => {
     await page.close()
   })
 
-  test('a video says how long people watched it, and how many skipped it', async () => {
+  test('a video says how long people watched it, when they left, and how many skipped it', async () => {
     const c = await ready()
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     const video = [{ id: (await upload(c, mp4(20), 'clip.mp4')).id }]
+    up.state.ytScope += ' https://www.googleapis.com/auth/yt-analytics.readonly'
+    await connectYouTube(c)
     const channels = ['instagram', 'facebook']
     up.state.igWatched = { ig_reels_avg_watch_time: 6240, reels_skip_rate: 34.72 }
     up.state.fbWatched = 65_300
-    const p = await send({ channels, text: 'Watch this', media: video })
+    const p = await send({ channels: [...channels, 'youtube'], text: 'Watch this', media: video })
     // A photo is not asked about.
     const photo = [{ id: (await uploadPng(c, 'still.png')).id }]
     await send({ channels, text: 'Look at this', media: photo })
@@ -120,7 +123,12 @@ describe('how a post did', () => {
         /^Instagram: .* · watched\sfor\s6\.2\ss\s\(31%\)\son\saverage · 35%\sskipped\sit\swithin\s3\ss$/,
       ),
     )
-    await see(did.getByText(/^Facebook: .* · watched\sfor\s1:05\smin\son\saverage$/))
+    await see(
+      did.getByText(
+        /^Facebook: .* · watched\sfor\s1:05\smin\son\saverage · half\shad\sleft\sby\s12\.6\ss · 24%\ssaw\sthe\send$/,
+      ),
+    )
+    await see(did.getByText(/^YouTube: .* · half\shad\sleft\sby\s14\.2\ss · 24%\ssaw\sthe\send$/))
     await shot(page, '06v-watched')
     await page.close()
     const { page: other, did: still } = await open('Look at this')

@@ -1059,6 +1059,8 @@ export interface Platform {
     remoteIds: string[],
     videos: Set<string>,
   ): Promise<Record<string, Metrics>>
+  /** How many of 100 viewers still watch a video after so much of it (0 to 1), in order. */
+  stayed?(ctx: PlatformCtx, remoteId: string): Promise<[part: number, percent: number][]>
   /** False once the platform would not tell this app its numbers: the channel then has none. */
   tellsNumbers?(ctx: PlatformCtx): boolean
   /** The numbers of a story's files, which are gone with it after a day. Leave out one that is gone. */

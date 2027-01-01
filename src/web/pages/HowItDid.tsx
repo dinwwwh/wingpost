@@ -63,6 +63,9 @@ export function HowItDid({ post }: { post: Post }) {
             // A video.
             r.watchedSeconds &&
               `watched for ${seconds(r.watchedSeconds)}${length && r.watchedSeconds <= length ? ` (${Math.round((r.watchedSeconds / length) * 100)}%)` : ''} on average`,
+            r.halfLeftAtPercent != null &&
+              `half had left ${length ? `by ${seconds((r.halfLeftAtPercent / 100) * length)}` : `after ${r.halfLeftAtPercent}% of it`}`,
+            r.sawEndPercent != null && `${r.sawEndPercent}% saw the end`,
             r.skippedPercent != null && `${Math.round(r.skippedPercent)}% skipped it within 3 s`,
           ]
           const said = [

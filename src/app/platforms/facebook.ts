@@ -1017,4 +1017,15 @@ export const facebook: Platform = {
         ...(r.insights && { impressions: n('post_media_view'), clicks: n('post_clicks') }),
       }
     }),
+
+  async stayed(ctx, id) {
+    const metric = 'post_video_retention_graph'
+    const { data } = await graph(ctx, `${id}/insights`, { params: { metric } })
+    // Of each of 40 parts of the video, by number.
+    const all: Record<string, number> = data?.[0]?.values?.[0]?.value ?? {}
+    const last = Object.keys(all).length - 1 || 1
+    // Meta's examples have 1 for all viewers, its words say percent.
+    const whole = (all[0] ?? 0) > 2 ? 1 : 100
+    return Object.entries(all).map(([part, share]) => [Number(part) / last, share * whole])
+  },
 }
