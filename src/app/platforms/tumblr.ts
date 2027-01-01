@@ -25,6 +25,7 @@ import {
   sentNothing,
   SetupError,
   signInRefused,
+  tagOf,
 } from './types'
 
 const API = 'https://api.tumblr.com/v2'
@@ -531,6 +532,26 @@ export const tumblr: Platform = {
       before = last
     }
     return out
+  },
+
+  async watch(ctx, word, since) {
+    const q = new URLSearchParams({ tag: tagOf(word), limit: '20', npf: 'true' })
+    const posts: any[] = await api(ctx, 'Posts on Tumblr', `tagged?${q}`)
+    const mine = new Set(tokenOf(ctx).blogs?.map((b) => b.name))
+    return posts
+      .filter((p) => p.timestamp * 1000 >= +since && !mine.has(p.blog_name))
+      .map((p) => {
+        const id = p.id_string ?? String(p.id)
+        return {
+          remoteId: id,
+          threadKey: `tumblr:${p.blog_name}:${id}`,
+          authorName: p.blog_name,
+          authorHandle: `@${p.blog_name}`,
+          text: textIn(p.content) || p.summary || '',
+          createdAt: new Date(p.timestamp * 1000),
+          url: p.post_url,
+        }
+      })
   },
 
   async metrics(ctx, ids) {

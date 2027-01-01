@@ -25,6 +25,8 @@ import {
   type ReplyFile,
   SetupError,
   signInRefused,
+  tagOf,
+  type TheirReply,
   votesOf,
 } from './types'
 
@@ -180,6 +182,30 @@ async function quotedIn(ctx: PlatformCtx, text: string): Promise<string | undefi
   const st = await api(ctx, `/api/v1/statuses/${id}`).catch((e) => ctx.log('quote', errMsg(e)))
   return st?.quote_approval?.current_user === 'automatic' ? id : undefined
 }
+
+/** Someone's post as the Inbox keeps it. */
+const theirs = (st: any, by: any, where: string, me?: string): Omit<TheirReply, 'threadKey'> => ({
+  remoteId: st.id,
+  authorName: by.display_name || by.username,
+  authorHandle: '@' + by.acct,
+  // A content warning is shown first, as Mastodon shows it over the post.
+  text: (st.spoiler_text ? `CW: ${st.spoiler_text}\n\n` : '') + plain(st.content ?? ''),
+  createdAt: new Date(st.created_at),
+  replyRef: JSON.stringify({
+    id: st.id,
+    acct: by.acct,
+    // Everyone else it names (a group message): an answer reaches them all, as in Mastodon.
+    others: (st.mentions ?? [])
+      .filter((m: any) => m.id !== me && m.id !== by.id)
+      .map((m: any) => m.acct),
+    visibility: st.visibility,
+    cw: st.spoiler_text || undefined,
+  }),
+  url: st.url ?? undefined,
+  files: filesOf(st),
+  // The person's own filters: the server only says that one applies.
+  unwanted: st.filtered?.some((f: any) => f.filter.context.includes(where)),
+})
 
 export const mastodon: Platform = {
   id: 'mastodon',
@@ -505,28 +531,10 @@ export const mastodon: Platform = {
         // What it answers, or quotes.
         const about = st.in_reply_to_id ?? st.quote?.quoted_status?.id ?? undefined
         out.push({
-          remoteId: st.id,
+          ...theirs(st, n.account, 'notifications', me),
           threadKey: `mastodon:${n.account.id}:${about ?? st.id}`,
           postRemoteId: about,
-          authorName: n.account.display_name || n.account.username,
-          authorHandle: '@' + n.account.acct,
-          // A content warning is shown first, as Mastodon shows it over the post.
-          text: (st.spoiler_text ? `CW: ${st.spoiler_text}\n\n` : '') + plain(st.content ?? ''),
           createdAt: new Date(n.created_at),
-          replyRef: JSON.stringify({
-            id: st.id,
-            acct: n.account.acct,
-            // Everyone else it names (a group message): an answer reaches them all, as in Mastodon.
-            others: (st.mentions ?? [])
-              .filter((m: any) => m.id !== me && m.id !== n.account.id)
-              .map((m: any) => m.acct),
-            visibility: st.visibility,
-            cw: st.spoiler_text || undefined,
-          }),
-          url: st.url ?? undefined,
-          files: filesOf(st),
-          // The person's own filters: the server only says that one applies.
-          unwanted: st.filtered?.some((f: any) => f.filter.context.includes('notifications')),
         })
       }
       const last = list.at(-1)?.id
@@ -551,6 +559,20 @@ export const mastodon: Platform = {
           files: filesOf(st),
         })
     return out
+  },
+
+  // A server finds posts by a word only if it was set up to, and only of those who allow it. By a
+  // hashtag every one does.
+  async watch(ctx, word, since) {
+    const me = tokenOf(ctx)?.id
+    const path = `/api/v1/timelines/tag/${encodeURIComponent(tagOf(word))}?limit=40`
+    const list: any[] = await api(ctx, path, { what: 'posts to watch' })
+    return list
+      .filter((st) => !st.reblog && new Date(st.created_at) >= since)
+      .map((st) => ({
+        ...theirs(st, st.account, 'public', me),
+        threadKey: `mastodon:${st.account.id}:${st.in_reply_to_id ?? st.id}`,
+      }))
   },
 
   replyMention(replyRef) {

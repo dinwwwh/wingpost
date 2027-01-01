@@ -24,6 +24,8 @@ import {
   type RemoteReply,
   type ReplyFile,
   SetupError,
+  tagOf,
+  type TheirReply,
   unclear,
   uploadEach,
 } from './types'
@@ -381,6 +383,41 @@ async function newNote(ctx: PlatformCtx, part: PublishPart, files: Tags) {
   }
 }
 
+/** Notes of others as the Inbox keeps them. */
+async function theirReplies(ctx: PlatformCtx, found: Event[]): Promise<TheirReply[]> {
+  const id = me(ctx)
+  const muted = await ask(ctx, { kinds: [MUTED], authors: [id] }, { most: 5 }).catch(() => [])
+  const away = new Set(
+    newestOf(muted, MUTED)
+      ?.tags.filter((t) => t[0] === 'p')
+      .map((t) => t[1]),
+  )
+  // Anyone can claim to be anyone: only the signature tells.
+  const notes = found.filter((e) => e.pubkey !== id && verifyEvent(e))
+  const named = notes.flatMap((e) =>
+    [...e.content.matchAll(WHO)].map((m) => keyIn(m[1])).filter((k) => k !== undefined),
+  )
+  const people = await whoAre(ctx, [...new Set([...notes.map((e) => e.pubkey), ...named])])
+  return notes.map((e) => {
+    const { root, to } = answered(e)
+    const quoted = e.tags.find((t) => t[0] === 'q')?.[1]
+    const { name, handle } = people.get(e.pubkey)!
+    return {
+      remoteId: e.id,
+      threadKey: `nostr:${e.pubkey}:${root ?? e.id}`,
+      postRemoteId: to ?? quoted,
+      authorName: name,
+      authorHandle: handle,
+      ...read(e, people),
+      // Its author sets the time.
+      createdAt: new Date(Math.min(e.created_at * 1000, Date.now())),
+      replyRef: JSON.stringify({ id: e.id, root: root ?? e.id, by: e.pubkey }),
+      url: urlOf(ctx, e.id, e.pubkey),
+      unwanted: away.has(e.pubkey),
+    }
+  })
+}
+
 export const nostr: Platform = {
   id: 'nostr',
   name: 'Nostr',
@@ -499,40 +536,11 @@ export const nostr: Platform = {
   async fetchReplies(ctx, since) {
     const id = me(ctx)
     const from = seconds(since)
-    const [theirs, own, muted] = await Promise.all([
+    const [theirs, own] = await Promise.all([
       ask(ctx, { 'kinds': [NOTE], '#p': [id], 'since': from }, { relays: wide(ctx) }),
       ask(ctx, { kinds: [NOTE], authors: [id], since: from }),
-      ask(ctx, { kinds: [MUTED], authors: [id] }, { most: 5 }).catch(() => []),
     ])
-    const away = new Set(
-      newestOf(muted, MUTED)
-        ?.tags.filter((t) => t[0] === 'p')
-        .map((t) => t[1]),
-    )
-    // Anyone can claim to be anyone: only the signature tells.
-    const notes = theirs.filter((e) => e.pubkey !== id && verifyEvent(e))
-    const named = notes.flatMap((e) =>
-      [...e.content.matchAll(WHO)].map((m) => keyIn(m[1])).filter((k) => k !== undefined),
-    )
-    const people = await whoAre(ctx, [...new Set([...notes.map((e) => e.pubkey), ...named])])
-    const out: RemoteReply[] = notes.map((e) => {
-      const { root, to } = answered(e)
-      const quoted = e.tags.find((t) => t[0] === 'q')?.[1]
-      const { name, handle } = people.get(e.pubkey)!
-      return {
-        remoteId: e.id,
-        threadKey: `nostr:${e.pubkey}:${root ?? e.id}`,
-        postRemoteId: to ?? quoted,
-        authorName: name,
-        authorHandle: handle,
-        ...read(e, people),
-        // Its author sets the time.
-        createdAt: new Date(Math.min(e.created_at * 1000, Date.now())),
-        replyRef: JSON.stringify({ id: e.id, root: root ?? e.id, by: e.pubkey }),
-        url: urlOf(ctx, e.id, e.pubkey),
-        unwanted: away.has(e.pubkey),
-      }
-    })
+    const out: RemoteReply[] = await theirReplies(ctx, theirs)
     for (const e of own.filter((e) => e.pubkey === id && verifyEvent(e))) {
       const { to } = answered(e)
       if (to)
@@ -546,6 +554,12 @@ export const nostr: Platform = {
         })
     }
     return out
+  },
+
+  async watch(ctx, word, since) {
+    const tag = tagOf(word).toLowerCase()
+    const filter = { 'kinds': [NOTE], '#t': [tag], 'since': seconds(since) }
+    return theirReplies(ctx, await ask(ctx, filter, { most: 40, relays: wide(ctx) }))
   },
 
   replyPhoto: upload,

@@ -1,5 +1,5 @@
 // How long people wait for your answer to what they wrote, for Analytics.
-import { and, asc, eq, gte, inArray, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
 import { channels, inbox } from '../schema'
@@ -28,6 +28,8 @@ export function usualWait(
         gte(inbox.createdAt, before),
         // Not those sent by themselves to who says a post's word: nobody waited for you.
         or(eq(inbox.mine, false), eq(inbox.saidWord, false)),
+        // Nor posts of others that only have a word you watch for.
+        isNull(inbox.foundBy),
         inArray(inbox.channelId, only ?? inst.db.select({ id: channels.id }).from(channels)),
       ),
     )

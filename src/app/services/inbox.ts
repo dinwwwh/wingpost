@@ -1,4 +1,4 @@
-import { and, asc, between, desc, eq, inArray, lte, type SQL, sql } from 'drizzle-orm'
+import { and, asc, between, desc, eq, inArray, lte, ne, type SQL, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
@@ -24,6 +24,7 @@ import { smaller } from './profile'
 import { notify } from './push'
 import { general } from './settings'
 import { toDo, unreadCount } from './to-do'
+import { watched } from './watch-words'
 import { answerSoon, answerTo } from './word-answer'
 
 const byThread = (key: string) => eq(inbox.threadKey, key)
@@ -74,12 +75,19 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
     .where(and(eq(inbox.channelId, channelId), eq(inbox.remoteId, remoteId)))
     .get()
 
+const seen = (inst: Instance, channelId: string, url: string) =>
+  !!inst.db
+    .select({ id: inbox.id })
+    .from(inbox)
+    .where(and(eq(inbox.url, url), ne(inbox.channelId, channelId)))
+    .get()
+
 /**
  * Pulls new replies from every connected channel that supports it. The background check passes
  * `due` so each channel is only asked as often as its setting says; "Check now" asks them all.
- * A channel whose checks are off is never asked.
+ * A channel whose checks are off is never asked. `words`: only those that can look for words.
  */
-export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
+export async function sync(inst: Instance, opts: { due?: boolean; words?: boolean } = {}) {
   let added = 0,
     found = 0
   // Channels whose check failed, or is off when asked for now: named, so "no new replies" is not
@@ -88,7 +96,8 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
   const off = new Set<string>()
   const one = async (r: typeof channelTable.$inferSelect) => {
     const id = r.id
-    if (!platform(r.platform).fetchReplies) return
+    const p = platform(r.platform)
+    if (!p.fetchReplies || (opts.words && !p.watch)) return
     const wait = channels.inboxWait(inst, r)
     if (!wait) {
       if (!opts.due && !channels.cannot(inst, id, 'inbox')) off.add(id)
@@ -209,6 +218,10 @@ async function check(
       partly = e as PartlyRead
       return partly.read
     })
+    const answers = new Set(items.map((x) => x.remoteId))
+    for (const it of await watched(inst, r, p, ctx))
+      // One that answers or names you as well came as that.
+      if (!answers.has(it.remoteId)) items.push(it)
     // Many replies answer the same thing: look each one up once. An answer to a message
     // already here joins its conversation; else it belongs to our post, if it is one.
     const found = new Map<string, Parent | null>()
@@ -232,12 +245,16 @@ async function check(
           }
           continue
         }
+        // Another account of yours, or another server, found it before.
+        if (it.foundBy && it.url && seen(inst, id, it.url)) continue
         const post = it.postRemoteId ? parent(it.postRemoteId) : null
         // Per channel: one message reaching two of your accounts is two conversations. Someone
         // answering another person's message starts a conversation of their own.
         const joins = post?.threadKey && post.who === (it.authorHandle ?? it.authorName)
         const threadKey = joins ? post.threadKey! : `${id}:${it.threadKey}`
         const newOne = newId()
+        // Only what stands under a post of yours.
+        const hides = p.hide && !it.foundBy
         const r = inst.db
           .insert(inbox)
           .values({
@@ -256,6 +273,7 @@ async function check(
             url: it.url ?? null,
             files: it.files?.length ? it.files : null,
             hidden: it.hidden,
+            foundBy: it.foundBy,
             read: it.unwanted,
             done: it.unwanted,
           })
@@ -268,11 +286,11 @@ async function check(
           .returning()
           .get()
         // New, or with other words than before.
-        if (r && p.hide && it.replyRef && !it.hidden && !it.unwanted && whyHide(inst, it.text))
+        if (r && hides && it.replyRef && !it.hidden && !it.unwanted && whyHide(inst, it.text))
           inst.jobs.enqueue('inbox.hide', { id: r.id }, { maxAttempts: 4 })
         if (r?.id !== newOne) continue
         // Not for one that is hidden in a moment.
-        const answer = !it.unwanted && !(p.hide && whyHide(inst, it.text)) && answerTo(inst, r)
+        const answer = !it.unwanted && !(hides && whyHide(inst, it.text)) && answerTo(inst, r)
         if (answer) answerSoon(inst, r.id)
         // Nobody is told of one they asked not to see, or that gets its answer by itself.
         if (!it.unwanted && !answer) n++
@@ -383,6 +401,8 @@ function summary(key: string, msgs: Row[]) {
     onlyThere: !!theirs.length && !theirs.some((m) => m.replyRef),
     // Once answered, or once they wrote again, it no longer fits.
     suggestion: last.mine ? null : last.suggestion,
+    /** They did not write to you: it has this word you watch for. */
+    foundBy: theirs.every((m) => m.foundBy) ? first.foundBy : null,
   }
 }
 /** What a reply without words says in lists and notifications. */
@@ -557,7 +577,7 @@ export function thread(inst: Instance, key: string) {
   const post = postIn(inst, about.channelId, about.postId)
   const can = {
     canLike: !!p?.like && !about.onlyThere,
-    canHide: !!p?.hide && !about.onlyThere,
+    canHide: !!p?.hide && !about.onlyThere && !about.foundBy,
     // Where an app cannot answer, it cannot delete an answer either.
     canDelete: !!(p?.removeReply ?? (p?.reply && p.remove)),
     canPhoto: !!p?.replyPhoto,

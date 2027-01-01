@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { BRAND } from '../brand'
 import { sessionCookie, sessionToken } from '../core/auth/provider'
 import * as backup from '../core/backup'
-import { UserError } from '../core/errors'
+import { errMsg, UserError } from '../core/errors'
 import { dirSize } from '../core/files'
 import { longWork } from '../core/long'
 import { stageRestore } from '../core/restore'
@@ -74,6 +74,7 @@ import * as texts from './services/texts'
 import { unreadCount, waiting } from './services/to-do'
 import * as updates from './services/updates'
 import { votes } from './services/votes'
+import * as watchWords from './services/watch-words'
 import { setWordAnswer } from './services/word-answer'
 import { LANGUAGES } from './subtitles'
 import { isDate, slotText, WEEK_STARTS, zoneName } from './time'
@@ -1033,6 +1034,17 @@ const appRouter = {
     setHiding: full
       .input(hideComments.rulesInput)
       .handler(({ input, context }) => hideComments.setRules(context.inst, context.actor, input)),
+    /** Words that bring posts of others to the Inbox. */
+    watching: read.handler(({ context }) => watchWords.words(context.inst)),
+    setWatching: full
+      .input(watchWords.wordsInput)
+      .handler(({ input, context: { inst, actor } }) => {
+        const now = watchWords.setWords(inst, actor, input)
+        // What was written in the last week is there in a moment.
+        if (now.length)
+          void inbox.sync(inst, { words: true }).catch((e) => inst.log.warn('watch', errMsg(e)))
+        return now
+      }),
     sync: write.handler(({ context }) => inbox.sync(context.inst)),
   },
 

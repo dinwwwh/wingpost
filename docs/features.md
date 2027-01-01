@@ -46,6 +46,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Hide a comment, such as spam: on X, Facebook, Instagram, Threads, YouTube and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
 - Words you muted on Bluesky or filter on Mastodon, what Bluesky hides as spam, and people you blocked or restricted on Threads do not disturb you here either: those replies are under Done.
 - Comments with a phone number, a link or words you pick can be hidden from other people by themselves (Facebook, Instagram, Threads, YouTube, Bluesky, X, and TikTok through Zernio). They still wait for you in the Inbox.
+- People speak of you without naming your account? Pick up to five words, such as your name or your website, and posts with them come to your Inbox too (on Bluesky, and by hashtag on Mastodon, Pixelfed, Tumblr and Nostr; in Settings › Channels).
 - Someone tags your Instagram account or Facebook Page in a post of theirs, such as a guest's photo? It is in your Inbox, with a link to answer it there. (Instagram accounts connected through Facebook.)
 - Answered someone in the platform's own app? Your Inbox shows that too. (Not on Telegram, nor on X, where reading costs money.)
 - A post got hundreds of comments? Open its conversations from the post, and mark them all as read at once.

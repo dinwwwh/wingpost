@@ -328,6 +328,7 @@ export function Inbox() {
                 {x.mine && 'You: '}
                 <bdi>{x.snippet}</bdi>
               </span>
+              {x.foundBy && <span className="muted small one-line">Has “{x.foundBy}”</span>}
               {x.suggestion && (
                 <span className="muted small one-line">{x.suggestion.by} wrote a reply</span>
               )}
@@ -411,6 +412,11 @@ export function Inbox() {
               </div>
               {/* A new message is read out; another conversation is a new log, not read out whole. */}
               <div className="ib-thread" ref={list} role="log" key={th.key}>
+                {th.foundBy && (
+                  <p className="muted small">
+                    Found by your word “{th.foundBy}”. They did not write to you.
+                  </p>
+                )}
                 {(th.postText || th.post) && (
                   <div className="ctx ctx-post">
                     {th.post?.file && (

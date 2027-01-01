@@ -382,6 +382,9 @@ export function answersTo(
   return named.toSorted((a, b) => +a.at - +b.at).at(-1)?.id ?? first
 }
 
+/** A word you watch for, as the hashtag it is: "Rye & Salt" is #RyeSalt. */
+export const tagOf = (word: string) => word.replace(/[^\p{L}\p{M}\p{N}_]/gu, '')
+
 export type TheirReply = {
   mine?: undefined
   remoteId: string
@@ -401,6 +404,8 @@ export type TheirReply = {
   /** Where it is on the platform. */
   url?: string
   files?: ReplyFile[]
+  /** The word you watch for that it was found by. */
+  foundBy?: string
   /** Nobody else sees it until you show it (YouTube holds it for review). */
   hidden?: boolean
   /** Its words, or who wrote it, are kept from the person there (muted words, spam): it comes in as done. */
@@ -937,6 +942,11 @@ export interface Platform {
   /** `find` looks in a list that may miss a new post: not there may mean not yet. */
   findLags?: boolean
   fetchReplies?(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]>
+  /**
+   * Posts of others with this word since then, newest first (up to 40): someone speaks of you
+   * without naming your account. Not where a read costs money (X).
+   */
+  watch?(ctx: PlatformCtx, word: string, since: Date): Promise<TheirReply[]>
   /** How often to look for replies by default, in minutes (5 if not set). */
   inboxEvery?: number
   /** Shown beside that setting, e.g. what each check costs. */
