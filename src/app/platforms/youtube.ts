@@ -742,6 +742,16 @@ export const youtube: Platform = {
     return out
   },
 
+  async stayed(ctx, id) {
+    const rows = await report(ctx, 'YouTube viewers who stayed', {
+      startDate: '2005-02-14',
+      dimensions: 'elapsedVideoTimeRatio',
+      metrics: 'audienceWatchRatio',
+      filters: `video==${id}`,
+    })
+    return rows.map(([part, share]) => [part, share * 100])
+  },
+
   async followers(ctx) {
     const { statistics: n } = await me(ctx, 'statistics')
     return n.hiddenSubscriberCount ? undefined : Number(n.subscriberCount)

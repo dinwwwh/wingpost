@@ -2286,6 +2286,10 @@ export function startUpstream() {
           const values = [{ value: Object.fromEntries(all ?? []) }, {}]
           return json({ data: all ? [{ name, period: 'day', values }] : [] })
         }
+        if (u.searchParams.get('metric') === 'post_video_retention_graph') {
+          const value = Object.fromEntries(Array.from({ length: 41 }, (_, i) => [i, 1 - i / 50]))
+          return json({ data: [{ name: 'post_video_retention_graph', values: [{ value }] }] })
+        }
         if (/\/555_\d+\/insights$/.test(p))
           return json({
             data: [{ name: 'post_video_avg_time_watched', values: [{ value: state.fbWatched }] }],
@@ -3571,6 +3575,13 @@ export function startUpstream() {
         }
         if (what === 'comment-threads' && req.method === 'GET')
           return newest(pt.comments.filter((x) => x.video.uuid === uuid && !x.inReplyToCommentId))
+        if (what === 'stats' && more === 'retention')
+          return json({
+            data: [100, 80, 45, 30, 25].map((retentionPercent, second) => ({
+              second,
+              retentionPercent,
+            })),
+          })
         if (what === 'stats')
           return json({ averageWatchTime: 34, totalWatchTime: 408, totalViewers: 12 })
         if (what?.startsWith('comment')) {
@@ -3600,6 +3611,11 @@ export function startUpstream() {
         if (u.searchParams.get('dimensions') === 'country') return of(country)
         if (u.searchParams.get('dimensions') === 'ageGroup,gender') return of(people)
         const ids = u.searchParams.get('filters')!.replace('video==', '').split(',')
+        // Of one video only. Some watch its start twice.
+        if (u.searchParams.get('dimensions') === 'elapsedVideoTimeRatio')
+          return ids.length > 1
+            ? json({ error: { code: 400, message: 'The query is not supported.' } }, 400)
+            : of(Array.from({ length: 100 }, (_, i) => [(i + 1) / 100, 1.2 - i / 100]))
         // Newer videos are not in it yet.
         const known = ids.slice(-2)
         return json({

@@ -16,7 +16,7 @@ import {
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
-import { UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
@@ -285,6 +285,22 @@ export async function numbersOf(inst: Instance, { postId, channelId }: ToRepost)
     .get()
 }
 
+/** When half of a video's viewers had left (percent of its length), and how many saw its end. */
+async function stayed(inst: Instance, channel: string, remoteId: string) {
+  const ctx = channels.ctxFor(inst, channel)
+  const all = await platform(channels.row(inst, channel).platform)
+    .stayed?.(ctx, remoteId)
+    .catch((e) => ctx.log('viewers who stayed', errMsg(e)))
+  if (!all?.some(([, percent]) => percent)) return // not known yet
+  const half = all.find(([, percent]) => percent <= 50)
+  // The last moment is after the end for most players.
+  const end = all.findLast(([part]) => part <= 0.97)
+  return {
+    ...(half && { halfLeftAtPercent: Math.round(half[0] * 100) }),
+    ...(end && { sawEndPercent: Math.min(100, Math.round(end[1])) }),
+  }
+}
+
 /** How one post does on each channel it is out on, where there are numbers. */
 export async function ofPost(inst: Instance, id: string) {
   get(inst, id) // an unknown one says so
@@ -296,6 +312,7 @@ export async function ofPost(inst: Instance, id: string) {
       channelId: postTargets.channelId,
       publishedAt: postTargets.publishedAt,
       accountId: postTargets.accountId,
+      remoteId: postTargets.remoteId,
       impressions: metrics.impressions,
       likes: metrics.likes,
       reposts: metrics.reposts,
@@ -314,14 +331,20 @@ export async function ofPost(inst: Instance, id: string) {
     .all()
     .filter((r) => counted.has(r.channelId))
     .filter(ownedNow(inst))
-    .map(({ publishedAt: _, accountId: _a, watchedSeconds, skippedPercent, ...numbers }) => ({
-      ...numbers,
-      ...(watchedSeconds !== null && { watchedSeconds }),
-      ...(skippedPercent !== null && { skippedPercent }),
-    }))
+  const told = await Promise.all(
+    rows.map(async ({ publishedAt: _, accountId: _a, remoteId, ...r }) => {
+      const { watchedSeconds, skippedPercent, ...numbers } = r
+      return {
+        ...numbers,
+        ...(watchedSeconds !== null && { watchedSeconds }),
+        ...(skippedPercent !== null && { skippedPercent }),
+        ...(watchedSeconds && remoteId && (await stayed(inst, r.channelId, remoteId))),
+      }
+    }),
+  )
   // On links to the person's websites: also where a channel tells no numbers.
   const clicked = clicksOf(inst, id)
-  const some = rows.map((r) => ({ ...r, linkClicks: clicked.get(r.channelId) }))
+  const some = told.map((r) => ({ ...r, linkClicks: clicked.get(r.channelId) }))
   const more = [...clicked].filter(([channelId]) => !rows.some((r) => r.channelId === channelId))
   return [...some, ...more.map(([channelId, linkClicks]) => ({ channelId, linkClicks }))]
 }

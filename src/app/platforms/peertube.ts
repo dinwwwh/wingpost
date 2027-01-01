@@ -561,6 +561,15 @@ export const peertube: Platform = {
     return out
   },
 
+  async stayed(ctx, id) {
+    const what = 'PeerTube viewers who stayed'
+    const { data } = (await api(ctx, what, `videos/${id}/stats/retention`)) as {
+      data: { second: number; retentionPercent: number }[]
+    }
+    const last = data.at(-1)?.second || 1
+    return data.map((x) => [x.second / last, x.retentionPercent])
+  },
+
   async followers(ctx) {
     const { name } = must(channelOf(ctx.token as Token), 'PeerTube channel')
     return (await api(ctx, 'PeerTube channel', `video-channels/${name}`)).followersCount

@@ -471,7 +471,12 @@ describe('YouTube', () => {
     expect(up.find((x) => x.host === 'youtubeanalytics.googleapis.com')).toEqual([])
     up.state.ytScope += ' https://www.googleapis.com/auth/yt-analytics.readonly'
     await connectYouTube(c)
-    expect(await did()).toMatchObject({ impressions: 1200, watchedSeconds: 95 })
+    expect(await did()).toMatchObject({
+      impressions: 1200,
+      watchedSeconds: 95,
+      halfLeftAtPercent: 71,
+      sawEndPercent: 24,
+    })
     // That API is not turned on in the Google app: the other numbers show all the same.
     up.fail['youtubeanalytics.googleapis.com'] = {
       status: 403,
