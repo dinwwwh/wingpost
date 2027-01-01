@@ -2173,6 +2173,9 @@ textarea.input {
 .ib-note {
   margin: 0 20px 20px;
 }
+.ib-note .cm-row {
+  margin-top: 10px;
+}
 @media (max-width: 640px) {
   .ib-note {
     margin: 0 0 16px;

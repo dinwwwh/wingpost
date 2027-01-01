@@ -252,7 +252,7 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
       inst.settings.set(`account:since:${id}`, +inst.now())
     }
     // Signed in again: an old failure, or a wait it asked for (X credits used up), no longer holds.
-    for (const k of ['inbox:error', 'inbox:bad', 'analytics:error', 'rest'])
+    for (const k of ['inbox:error', 'inbox:bad', 'inbox:invites', 'analytics:error', 'rest'])
       inst.settings.delete(`${k}:${id}`)
     // X credits belong to the app: the other accounts on it may read again too.
     const app = row(inst, id).appId
@@ -1012,6 +1012,7 @@ const PER_CHANNEL = [
   'inbox:since',
   'inbox:error',
   'inbox:bad',
+  'inbox:invites',
   'analytics:error',
   'online',
   'audience',

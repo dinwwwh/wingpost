@@ -166,6 +166,28 @@ export const instagramFb: Platform = {
       () => posting.fetchReplies(ctx, since),
       () => tagged(ctx, since),
     ),
+  invites: {
+    async open(ctx) {
+      const path = `${tokenOf(ctx).userId}/collaboration_invites`
+      const what = 'Instagram invites'
+      const { data = [], paging } = await login.api(ctx, path, { limit: '50' }, 'GET', what)
+      const list = data.map((x: any) => ({
+        id: x.media_id,
+        by: x.media_owner_username,
+        text: x.caption,
+        file: x.media_url,
+      }))
+      return { list, all: !paging?.next }
+    },
+    answer: (ctx, id, yes) =>
+      login.api(
+        ctx,
+        `${tokenOf(ctx).userId}/collaboration_invites`,
+        { media_id: id, accept: String(yes) },
+        'POST',
+        'Instagram invite',
+      ),
+  },
   async placeOf(ctx) {
     const { userToken, userId } = tokenOf(ctx)
     const pages = await pagesOf(ctx, userToken, 'id,name,location,instagram_business_account{id}')

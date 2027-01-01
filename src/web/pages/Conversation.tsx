@@ -174,6 +174,48 @@ function useUnsent<T>(name: string) {
   return [React.useSyncExternalStore(show, read), change] as const
 }
 
+/** Yes or no to an invite to be a collaborator on someone's post. */
+export function InviteBox({ th }: { th: Conversation }) {
+  const { canWrite } = useApp()
+  const [busy, one] = useOneAtATime()
+  const say = (yes: boolean) =>
+    void one(() =>
+      act(
+        api.inbox.answerInvite({ key: th.key, yes }),
+        yes ? 'Accepted: the post is on your profile too' : 'Invite declined',
+      ),
+    )
+  return (
+    <div className="ib-note">
+      <p className="muted small">
+        {
+          {
+            open: 'With your yes, the post is on your profile too, and names you both.',
+            yes: 'You accepted. The post is on your profile too.',
+            no: 'You declined.',
+            gone: 'This invite is not open any more.',
+          }[th.invite!]
+        }
+      </p>
+      {canWrite && th.invite === 'open' && (
+        <div className="cm-row">
+          <button
+            type="button"
+            className="btn primary sm"
+            aria-disabled={busy}
+            onClick={() => say(true)}
+          >
+            <Icon n="check" /> Accept
+          </button>
+          <button type="button" className="btn sm" aria-disabled={busy} onClick={() => say(false)}>
+            Decline
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** The reply someone wrote for you to send, if any, and the box to write one in. */
 export function ReplyBox({
   th,

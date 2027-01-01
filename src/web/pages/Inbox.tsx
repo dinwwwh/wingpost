@@ -29,7 +29,7 @@ import {
   useOneAtATime,
   useSettled,
 } from '../ui'
-import { Msg, ReplyBox } from './Conversation'
+import { InviteBox, Msg, ReplyBox } from './Conversation'
 import { Thumb } from './Media'
 
 const FILTERS = [
@@ -143,7 +143,7 @@ export function Inbox() {
   // here too (a late one can be dated before the last, so its count says it came).
   React.useEffect(() => {
     if (th?.key === cur) void t.refetch()
-  }, [listed?.at.getTime(), listed?.count, listed?.suggestion?.text])
+  }, [listed?.at.getTime(), listed?.count, listed?.suggestion?.text, listed?.invite])
   // Reading one marks it read (Draft and up): update the badge and the list, not the thread just loaded.
   React.useEffect(() => {
     if (!t.data || !canDraft) return
@@ -472,7 +472,8 @@ export function Inbox() {
                   <Msg key={m.id} m={m} th={th} channel={chName(th.channelId)} />
                 ))}
               </div>
-              {th.onlyThere && (
+              {th.invite && <InviteBox th={th} />}
+              {th.onlyThere && !th.invite && (
                 <p className="muted small ib-note">
                   {chan(th.channelId)?.name} lets no app answer this.{' '}
                   {th.messages[0].url && (

@@ -410,11 +410,15 @@ export type TheirReply = {
   files?: ReplyFile[]
   /** The word you watch for that it was found by. */
   foundBy?: string
+  invite?: 'open'
   /** Nobody else sees it until you show it (YouTube holds it for review). */
   hidden?: boolean
   /** Its words, or who wrote it, are kept from the person there (muted words, spam): it comes in as done. */
   unwanted?: boolean
 }
+
+/** Someone wants you as a collaborator on their post: with your yes, it is on your profile too. */
+export type Invite = { id: string; by?: string | null; text?: string | null; file?: string | null }
 
 export type Metrics = {
   impressions?: number
@@ -962,6 +966,11 @@ export interface Platform {
    * without naming your account. Not where a read costs money (X).
    */
   watch?(ctx: PlatformCtx, word: string, since: Date): Promise<TheirReply[]>
+  /** The invites that wait for an answer (`all`: not only the first of them), and a way to give it. */
+  invites?: {
+    open(ctx: PlatformCtx): Promise<{ list: Invite[]; all: boolean }>
+    answer(ctx: PlatformCtx, id: string, yes: boolean): Promise<unknown>
+  }
   /** How often to look for replies by default, in minutes (5 if not set). */
   inboxEvery?: number
   /** Shown beside that setting, e.g. what each check costs. */

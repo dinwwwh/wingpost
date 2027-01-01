@@ -172,6 +172,8 @@ const OFF = ['reconnect_required', 'account_reconnect_required', 'account_discon
 const unsure = new Set<string>()
 const fresh = (key: string): string => (unsure.has(key) ? fresh(`+${key}`) : key)
 
+const invitesOf = (ctx: PlatformCtx) => `/accounts/${tokenOf(ctx).accountId}/collaboration-invites`
+
 async function call(
   ctx: PlatformCtx,
   what: string,
@@ -1539,6 +1541,28 @@ function through(
                     count: metrics.online_followers,
                   },
             )
+          }
+        : undefined,
+
+    invites:
+      net === 'instagram'
+        ? {
+            async open(ctx) {
+              const r = await call(ctx, 'Zernio invites', 'GET', invitesOf(ctx), {
+                query: { limit: '50' },
+              })
+              const list = r.data.map((x: any) => ({
+                id: x.mediaId,
+                by: x.mediaOwnerUsername,
+                text: x.caption,
+                file: x.mediaUrl,
+              }))
+              return { list, all: !r.pagination.hasMore }
+            },
+            answer: (ctx, id, yes) =>
+              call(ctx, 'Zernio invite', 'POST', `${invitesOf(ctx)}/${id}/responses`, {
+                body: { action: yes ? 'accept' : 'decline' },
+              }),
           }
         : undefined,
 

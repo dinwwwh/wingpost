@@ -384,6 +384,14 @@ export function startUpstream() {
     igTokens: new Set(['ig-long']),
     /** Posts of others that tag account 99, and Page 555. */
     igTags: [] as Record<string, unknown>[],
+    igInvitesMore: false,
+    /** Posts of others that wait for a yes as their collaborator. */
+    igInvites: [] as {
+      media_id: string
+      media_owner_username: string
+      caption?: string
+      media_url?: string
+    }[],
     fbTagged: [] as Record<string, unknown>[],
     tagsAPage: 50,
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
@@ -1830,6 +1838,18 @@ export function startUpstream() {
         }
         // Posts of others that tag the account, or the Page.
         if (p.endsWith('/99/tags')) return json({ data: state.igTags })
+        if (p.endsWith('/99/collaboration_invites')) {
+          if (req.method === 'GET')
+            return json({
+              data: state.igInvites,
+              paging: { ...(state.igInvitesMore && { next: 'https://graph.facebook.com/next' }) },
+            })
+          const at = state.igInvites.findIndex((x) => x.media_id === body.media_id)
+          if (at < 0)
+            return json({ error: { message: 'Unsupported post request', code: 100 } }, 404)
+          state.igInvites.splice(at, 1)
+          return json({ success: true })
+        }
         if (p.endsWith('/555/tagged')) {
           const from = Number(u.searchParams.get('after') ?? 0)
           const end = from + state.tagsAPage
@@ -4872,6 +4892,22 @@ export function startUpstream() {
             data: all.slice(at, at + 1),
             pagination: { nextCursor: hasMore ? String(at + 1) : null, hasMore },
           })
+        }
+        const invite = /^\/accounts\/[^/]+\/collaboration-invites(?:\/(\d+)\/responses)?$/.exec(z)
+        if (invite) {
+          const nextCursor = null
+          if (!invite[1])
+            return json({
+              data: state.igInvites.map((x) => ({
+                mediaId: x.media_id,
+                mediaOwnerUsername: x.media_owner_username,
+                caption: x.caption ?? null,
+                mediaUrl: x.media_url ?? null,
+              })),
+              pagination: { nextCursor, hasMore: false },
+            })
+          state.igInvites = state.igInvites.filter((x) => x.media_id !== invite[1])
+          return json({ mediaId: invite[1], action: body.action })
         }
         const review = /^\/reviews\/([^/]+)(\/replies)?$/.exec(z)
         if (review) {

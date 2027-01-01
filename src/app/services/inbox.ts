@@ -1,4 +1,16 @@
-import { and, asc, between, desc, eq, inArray, lte, ne, type SQL, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  between,
+  desc,
+  eq,
+  inArray,
+  lte,
+  ne,
+  notInArray,
+  type SQL,
+  sql,
+} from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
@@ -8,7 +20,15 @@ import { andList } from '../../core/words'
 import { PartlyRead, type Platform, platform, type PlatformCtx } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
 import { needsPublicUrl, NotThere } from '../platforms/meta'
-import { ApiError, must, type OwnReply, type ReplyFile, sentNothing } from '../platforms/types'
+import {
+  ApiError,
+  isRetryable,
+  must,
+  type OwnReply,
+  type ReplyFile,
+  sentNothing,
+  type TheirReply,
+} from '../platforms/types'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply, snip } from './audit'
 import { readFailed, rest, resting } from './background'
@@ -189,6 +209,56 @@ const tellBad = (inst: Instance, id: string) =>
 type Checked = { n: number; ok: boolean }
 const checking = new WeakMap<Instance, Map<string, Promise<Checked>>>()
 
+/** Meta allows 300 looks at the invites a day. */
+const INVITES_EVERY = 10 * 60_000
+/** Before the id of the post, in what an invite goes by here. */
+const INVITE = 'invite:'
+const nextInvites = (id: string) => `inbox:invites:${id}`
+
+/**
+ * Invites to be a collaborator on someone's post; nothing when they were looked for a moment ago.
+ * `closed`: those here that did not wait any more as this began.
+ */
+async function invited(
+  inst: Instance,
+  id: string,
+  p: Platform,
+  ctx: PlatformCtx,
+): Promise<{ list: TheirReply[]; all: boolean; closed: string[] } | undefined> {
+  const next = nextInvites(id)
+  const now = +inst.now()
+  const wait = inst.settings.get(next, 0) - now
+  if (!p.invites || (wait > 0 && wait <= DAY)) return
+  try {
+    const closed = inst.db
+      .select({ id: inbox.remoteId })
+      .from(inbox)
+      .where(and(eq(inbox.channelId, id), ne(inbox.invite, 'open')))
+      .all()
+      .map((x) => x.id)
+    const { list: got, all } = await p.invites.open(ctx)
+    inst.settings.set(next, now + INVITES_EVERY)
+    const list = got.map(({ id, by, text, file }): TheirReply => ({
+      remoteId: INVITE + id,
+      threadKey: INVITE + id,
+      authorName: by || 'Someone',
+      authorHandle: by ? `@${by}` : undefined,
+      text: `Invites you to be a collaborator on a post${text?.trim() ? `: ${text.trim()}` : ''}`,
+      // When it was sent is not told.
+      createdAt: inst.now(),
+      url: by ? `https://www.instagram.com/${by}/` : undefined,
+      files: file
+        ? [/\.mp4\b/.test(file) ? { kind: 'video' } : { kind: 'photo', picture: file }]
+        : undefined,
+      invite: 'open',
+    }))
+    return { list, all, closed }
+  } catch (e) {
+    ctx.log('invites', errMsg(e))
+    inst.settings.set(next, now + (isRetryable(e) ? INVITES_EVERY : DAY))
+  }
+}
+
 /**
  * Asks one channel for replies since its last check and stores the new ones. Why a check failed is
  * kept, to show in the Inbox, until one works.
@@ -222,6 +292,8 @@ async function check(
     for (const it of await watched(inst, r, p, ctx))
       // One that answers or names you as well came as that.
       if (!answers.has(it.remoteId)) items.push(it)
+    const invites = await invited(inst, id, p, ctx)
+    if (invites) items.push(...invites.list)
     // Many replies answer the same thing: look each one up once. An answer to a message
     // already here joins its conversation; else it belongs to our post, if it is one.
     const found = new Map<string, Parent | null>()
@@ -274,6 +346,7 @@ async function check(
             files: it.files?.length ? it.files : null,
             hidden: it.hidden,
             foundBy: it.foundBy,
+            invite: it.invite,
             read: it.unwanted,
             done: it.unwanted,
           })
@@ -301,6 +374,29 @@ async function check(
           postId: post?.postId ?? null,
           text: post?.text ?? null,
         })
+      }
+      if (invites) {
+        const waiting = invites.list.map((x) => x.remoteId)
+        const change = (set: Partial<Row>, ...which: SQL[]) =>
+          inst.db
+            .update(inbox)
+            .set(set)
+            .where(and(eq(inbox.channelId, id), ...which))
+            .returning({ id: inbox.id })
+            .all().length
+        // Answered in the platform's own app, or taken back.
+        if (invites.all)
+          change(
+            { invite: 'gone', read: true, done: true },
+            eq(inbox.invite, 'open'),
+            notInArray(inbox.remoteId, waiting),
+          )
+        // Sent again.
+        const again = invites.closed.filter((x) => waiting.includes(x))
+        n += change(
+          { invite: 'open', read: false, done: false, createdAt: inst.now() },
+          inArray(inbox.remoteId, again),
+        )
       }
       return false
     })
@@ -403,6 +499,7 @@ function summary(key: string, msgs: Row[]) {
     suggestion: last.mine ? null : last.suggestion,
     /** They did not write to you: it has this word you watch for. */
     foundBy: theirs.every((m) => m.foundBy) ? first.foundBy : null,
+    invite: first.invite,
   }
 }
 /** What a reply without words says in lists and notifications. */
@@ -604,7 +701,9 @@ const onlyThere = (p: Platform) =>
 const orGone = (e: unknown, m: Row, name: string) =>
   e instanceof NotThere || (e instanceof ApiError && e.status === 404)
     ? new UserError(
-        `${m.authorName}'s message is no longer on ${name}. It was probably deleted.`,
+        m.invite
+          ? 'This invite is not open any more.'
+          : `${m.authorName}'s message is no longer on ${name}. It was probably deleted.`,
         undefined,
         undefined,
         e,
@@ -645,6 +744,32 @@ export async function like(inst: Instance, actor: Actor, id: string, on: boolean
     m.threadKey,
   )
   return thread(inst, m.threadKey)
+}
+
+/** Accepts an invite to be a collaborator on someone's post, or declines it. */
+export async function answerInvite(inst: Instance, actor: Actor, key: string, yes: boolean) {
+  const m = inst.db
+    .select()
+    .from(inbox)
+    .where(and(byThread(key), eq(inbox.invite, 'open')))
+    .get()
+  const invites = m && channels.platformOf(inst, m.channelId).invites
+  if (!invites) throw new UserError('This invite is not open any more.', 'CONFLICT')
+  await ask(inst, m, (ctx) => invites.answer(ctx, m.remoteId.slice(INVITE.length), yes))
+  // A list read at once may still have it.
+  inst.settings.set(nextInvites(m.channelId), +inst.now() + INVITES_EVERY)
+  inst.db
+    .update(inbox)
+    .set({ invite: yes ? 'yes' : 'no', read: true, done: true })
+    .where(eq(inbox.id, m.id))
+    .run()
+  inst.audit.add(
+    actor,
+    'inbox.invite',
+    `${yes ? 'Accepted' : 'Declined'} the invite of ${m.authorName} to be a collaborator with ${channels.nameOf(inst, m.channelId)}`,
+    key,
+  )
+  return thread(inst, key)
 }
 
 /** The channel of one of their messages. */

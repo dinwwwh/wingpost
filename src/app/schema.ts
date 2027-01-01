@@ -358,6 +358,8 @@ export const inbox = sqliteTable(
     url: text(),
     /** A post of someone else, found by this word you watch for. */
     foundBy: text(),
+    /** It invites you to be a collaborator on a post: what you said, or `gone` when it was not answered here. */
+    invite: text({ enum: ['open', 'yes', 'no', 'gone'] }),
     /** The photos and videos in it. */
     files: text({ mode: 'json' }).$type<ReplyFile[]>(),
   },
