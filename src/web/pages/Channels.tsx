@@ -200,12 +200,12 @@ const ALSO: Record<string, string> = {
   'dev.to': 'blog',
   'listmonk': 'newsletter',
 }
-/** Without "via Zernio", which its heading says already. */
+/** Without "via Buffer", which its heading says already. */
 const bare = (name: string) => name.replace(/ via \w+$/, '')
 
 /**
  * Pick a platform, and on X or Facebook the app: one already set up (its accounts share the
- * keys) or a new one with its own keys. Every network through Zernio shares one API key the same way.
+ * keys) or a new one with its own keys. Every network through Buffer or Zernio shares one API key the same way.
  */
 function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?: boolean }) {
   const { canFull } = useApp()
@@ -232,10 +232,14 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   const ways = (
     [
       ['Quick to connect', quick.filter((x) => !isPage(x))],
+      [
+        'Through Buffer, with its API key: free for 3 channels, but no inbox',
+        found.filter((x) => x.appOf === 'Buffer'),
+      ],
       ['With a developer app of your own (each has a guide)', found.filter((x) => x.ownApp)],
       [
-        'Without a developer app: through Zernio, a paid service, with one API key',
-        found.filter((x) => x.appOf),
+        'Through Zernio, with its API key: a paid service, 2 accounts free',
+        found.filter((x) => x.appOf === 'Zernio'),
       ],
       ['Articles and email', quick.filter(isPage)],
       ['Anywhere else', found.filter((x) => x.named)],
@@ -854,7 +858,7 @@ function Remove({ c }: { c: Channel }) {
   )
 }
 
-/** Which of the login's accounts (Facebook Pages, Zernio accounts) posts go to. */
+/** Which of the login's accounts (Facebook Pages, accounts at Buffer) posts go to. */
 function PostAs({ c }: { c: Channel }) {
   const { canFull } = useApp()
   const [busy, setBusy] = React.useState(false)
@@ -876,7 +880,7 @@ function PostAs({ c }: { c: Channel }) {
           disabled={!canFull || busy}
           onChange={(e) => set(e.target.value)}
         >
-          {/* The account it posted as is gone (removed from Zernio): one of these takes its place. */}
+          {/* The account it posted as is gone (removed from Buffer, say): one of these takes its place. */}
           {!c.choices.some((a) => a.id === c.accountId) && (
             <option value={c.accountId ?? ''} disabled>
               Pick an account

@@ -133,17 +133,18 @@ function dayFirst(cells: string[]) {
 
 /** Other names of a network, as `plain` writes them. */
 const SHORT: Record<string, string> = {
-  twitter: 'x',
-  tw: 'x',
-  ig: 'instagram',
-  fb: 'facebook',
-  yt: 'youtube',
-  tt: 'tiktok',
-  li: 'linkedin',
-  in: 'linkedin',
+  'twitter': 'x',
+  'tw': 'x',
+  'ig': 'instagram',
+  'fb': 'facebook',
+  'yt': 'youtube',
+  'tt': 'tiktok',
+  'li': 'linkedin',
+  'in': 'linkedin',
+  'substack notes': 'substack',
 }
 const NETWORK =
-  /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|reddit|snapchat|google ?business)$/
+  /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|substack|reddit|snapchat|google ?business)$/
 export const plain = (name?: string | null) => plainName((name ?? '').trim().replace(/^@/, ''))
 /** What a cell names: "X, LinkedIn", "Twitter/X". */
 export const wordsIn = (cell: string) => cell.split(/[,;/&+|()\n]/).map((w) => w.trim())

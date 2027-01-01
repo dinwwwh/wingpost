@@ -248,8 +248,10 @@ export function Tile({
   size?: 'sm' | 'xs'
   title?: string
 }) {
+  // A network through Zernio or Buffer is that network.
+  const on = id.replace(/^(?:zernio|buffer)-/, '')
   return (
-    <span className={['tile', size, `t-${id}`].filter(Boolean).join(' ')} title={title}>
+    <span className={['tile', size, `t-${on}`].filter(Boolean).join(' ')} title={title}>
       {/* A screen reader says the name, not the two letters. */}
       <span aria-hidden="true">{short}</span>
       {title && <span className="sr">{title}</span>}

@@ -236,7 +236,7 @@ describe('your own website', () => {
     })
     await page.goto(`${s.base}?post=${id}`)
     await page.getByRole('button', { name: 'More options' }).click()
-    await page.getByRole('button', { name: 'Category on WordPress' }).click()
+    await page.getByRole('button', { name: 'Category' }).click()
     await page.locator('#x-category select').selectOption('Bread & Butter')
     await shot(page, 'wordpress-category')
     await page.getByRole('button', { name: 'Save draft' }).click()

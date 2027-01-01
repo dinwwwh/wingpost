@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import {
   type Client,
   connectAll,
+  connectBuffer,
   connectInstagram,
   connectLinkedIn,
   connectThreads,
@@ -245,6 +246,22 @@ describe('a video that waits for its time', () => {
       expect([content, mediaItems.length, mediaItems[0].type]).toEqual(['Rye at ten', 1, 'video'])
       expect(mediaItems[0].url).toBeTruthy()
     }
+  })
+
+  test('goes to Buffer ahead, and only its words when it is due', async () => {
+    await connectBuffer(c, 'buffer-x')
+    const post = await plan({ channels: ['buffer-x'], text: 'Rye' })
+    await look()
+    await kept(post.id)
+    expect(up.state.bufUploads.map((x) => x.name)).toEqual(['rye.mp4'])
+    expect(up.state.bufPosts).toEqual([])
+    await now({ ...post, text: 'Rye at ten' })
+    const [{ id }] = up.state.bufUploads
+    expect(up.state.bufUploads).toHaveLength(1)
+    expect(up.state.bufPosts[0].input).toMatchObject({
+      text: 'Rye at ten',
+      assets: [{ video: { id } }],
+    })
   })
 
   test('stays here as a story, in a draft, for tomorrow, while the queue is paused or its channel is off', async () => {

@@ -134,9 +134,9 @@ test('the platform you want is found by its name, also an older one, and others 
     await find.fill(words)
     await until(async () => (await shown()).join() === names.join())
   }
-  // With an app of your own, and through Zernio.
-  await finds('twitter', ['XX', 'XX'])
-  await finds('x', ['XX', 'XX'])
+  // With an app of your own, and through Buffer or Zernio.
+  await finds('twitter', ['XX', 'XX', 'XX'])
+  await finds('x', ['XX', 'XX', 'XX'])
   // It can be a reminder too: you post it yourself.
   await find.fill('tiktok')
   await see(box.locator('.add-way').last(), 'Anywhere else')

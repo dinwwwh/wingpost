@@ -1,6 +1,7 @@
 import { UserError } from '../../core/errors'
 import { blogger } from './blogger'
 import { bluesky } from './bluesky'
+import { BUFFER_PLATFORMS } from './buffer'
 import { buttondown } from './buttondown'
 import { devto } from './devto'
 import { discord } from './discord'
@@ -69,6 +70,7 @@ export const PLATFORMS: Platform[] = [
   buttondown,
   webhook,
   reminder,
+  ...BUFFER_PLATFORMS,
   ...ZERNIO_PLATFORMS,
 ]
 
