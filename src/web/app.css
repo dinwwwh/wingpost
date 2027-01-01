@@ -339,6 +339,7 @@ html:has(.cm-backdrop) {
 }
 .perm-acts {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding-top: 8px;
