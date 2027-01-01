@@ -1485,7 +1485,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'get_analytics',
-    desc: 'Read how posts did. Impressions and engagement: totals against the period before, by channel with its best hours (followersOnline: when most of its followers are online), by kind of post, by label, by time of week, the top posts, how long people usually wait for an answer to what they write (answers), how many followers each channel has and who they are (audience: shares in percent, on Instagram, Threads and TikTok), how people found a business on Google (found: [last 30 days, the 30 before], and what they searched for), and what people pressed on the links page. others: the person’s own accounts beside others like theirs, which they picked in Analytics: followers and their change in 30 days, posts a week and the usual engagement of a post in the last four weeks, and the post that did best. times: how a typical post did against what its channel usually gets (2: twice as much). With post_id, how that post did on each channel, for a Reel or Facebook video also how long people watched it on average and how many skipped it in its first 3 seconds',
+    desc: 'Read how posts did. Impressions and engagement: totals against the period before, by channel with its best hours (followersOnline: when most of its followers are online), by kind of post, by label, by time of week, the top posts, how long people usually wait for an answer to what they write (answers), who wrote most (regulars, with the thread_key of their last conversation), how many followers each channel has and who they are (audience: shares in percent, on Instagram, Threads and TikTok), how people found a business on Google (found: [last 30 days, the 30 before], and what they searched for), and what people pressed on the links page. others: the person’s own accounts beside others like theirs, which they picked in Analytics: followers and their change in 30 days, posts a week and the usual engagement of a post in the last four weeks, and the post that did best. times: how a typical post did against what its channel usually gets (2: twice as much). With post_id, how that post did on each channel, for a Reel or Facebook video also how long people watched it on average and how many skipped it in its first 3 seconds',
     scope: 'read',
     input: z.strictObject({
       ...analytics.PERIOD,
@@ -1512,6 +1512,11 @@ const ALL: Tool[] = [
         // A day without a post is a row of zeros: only a chart needs it.
         days: r.days.filter((d) => d.impressions || d.engagements),
         followers: r.followers.map(({ days: _, ...f }) => f),
+        regulars: r.regulars.map(({ key, channelId, ...x }) => ({
+          ...x,
+          channel: channelId,
+          thread_key: key,
+        })),
         others: compare.report(inst, onlyOn(inst, a)),
       }
     },

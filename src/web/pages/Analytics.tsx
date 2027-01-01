@@ -871,6 +871,33 @@ export function Analytics({ link }: { link?: string }) {
             {r.followers.map((x) => x.audience && <Who key={x.id} of={x} who={x.audience} />)}
           </section>
         )}
+        {r.regulars.length > 0 && (
+          <section className="an-sec" aria-label="Who writes to you most">
+            <div className="an-h">
+              <h3>Who writes to you most</h3>
+              <span className="muted small">Comments, replies and mentions in this time.</span>
+            </div>
+            <div className="fans">
+              {r.regulars.map((x) => {
+                const c = state.channels.find((c) => c.id === x.channelId)
+                return (
+                  <button
+                    key={`${x.channelId} ${x.handle ?? x.name}`}
+                    type="button"
+                    className="fan fan-go"
+                    onClick={() => go(`inbox?c=${encodeURIComponent(x.key)}`)}
+                  >
+                    <span className="chn" title={x.handle ?? undefined}>
+                      {c && <Tile id={c.platform} short={c.short} size="sm" title={c.name} />}
+                      <span className="one-line">{x.name}</span>
+                    </span>
+                    <strong>{x.messages}</strong>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        )}
         {link === undefined && (
           <Compare from={chans.filter((c) => c.compare && (!only || only.includes(c.id)))} />
         )}

@@ -57,7 +57,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 ## Looking back
 
 - Give posts labels of your own, such as “Tips”, and see which subject people like most.
-- See how long people usually wait for your answer to a comment.
+- See how long people usually wait for your answer to a comment, and who writes to you most.
 - See how others like you do, beside your own account: followers, posts a week, how many react to a post, and what worked best for them (on Instagram through Facebook, YouTube, PeerTube, Bluesky, Mastodon and Pixelfed).
 - See who follows you on Instagram, Threads and TikTok (from 100 followers on): their countries, cities, ages and genders.
 - For a business on Google: how often it was seen in Search and Maps, what people searched for, and how many called, asked for directions or opened the website.

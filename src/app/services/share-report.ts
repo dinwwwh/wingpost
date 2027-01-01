@@ -106,6 +106,7 @@ export async function sharedReport(
     noViews: [],
     failed: [],
     linksPage: null,
+    regulars: [],
     top: r.top.map(({ labels: _, ...t }) => {
       const file = firstFile(inst, t.postId, t.channels)
       const path = file && publicPath(inst, file.path.slice('media/'.length))
