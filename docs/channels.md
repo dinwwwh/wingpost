@@ -2,14 +2,14 @@
 
 What each needs, and what works on it, is in the [table of the README](../README.md#what-works-where). Here is what is special about each.
 
-| Also                          | Where                                                                                                     |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Polls                         | X, Threads, LinkedIn, Mastodon, Misskey, Telegram, Discord, and Instagram when connected through Facebook |
-| Stories                       | Facebook and Instagram                                                                                    |
-| Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr and Nostr                              |
-| Pinning a post once it is out | Bluesky, Mastodon, Misskey, Telegram, Slack, Matrix and WordPress                                         |
-| Follower count                | All but LinkedIn, Discord, Slack, Zalo, WordPress, Ghost, Blogger, Micropub, dev.to and Google            |
-| Accounts like yours           | Instagram when connected through Facebook, YouTube, PeerTube, Bluesky, Mastodon, Misskey and Pixelfed     |
+| Also                          | Where                                                                                                           |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Polls                         | X, Threads, LinkedIn, Mastodon, Misskey, Telegram, Discord, and Instagram when connected through Facebook       |
+| Stories                       | Facebook and Instagram                                                                                          |
+| Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr and Nostr                                    |
+| Pinning a post once it is out | Bluesky, Mastodon, Misskey, Telegram, Slack, Matrix and WordPress                                               |
+| Follower count                | All but LinkedIn, Discord, Slack, Zalo, your own WordPress website, Ghost, Blogger, Micropub, dev.to and Google |
+| Accounts like yours           | Instagram when connected through Facebook, YouTube, PeerTube, Bluesky, Mastodon, Misskey and Pixelfed           |
 
 ## X, Facebook, Instagram, Threads, LinkedIn and YouTube
 
@@ -42,6 +42,8 @@ It gets your videos on any server (version 7 or newer), with their cover and sub
 ## WordPress
 
 A post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and what you write in Markdown looks as it should: headings, lists, quotes, links, tables and pictures by their address. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
+
+A blog hosted at WordPress.com is a channel of its own (WordPress.com), as it takes no app passwords: you sign in there through a free app of your own, made in 2 minutes. It does all of the above, and shows views, likes and followers too.
 
 ## Ghost
 

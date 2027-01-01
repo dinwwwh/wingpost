@@ -26,6 +26,7 @@ import { tumblr } from './tumblr'
 import type { Platform } from './types'
 import { webhook } from './webhook'
 import { wordpress } from './wordpress'
+import { wordpressCom } from './wordpress-com'
 import { x } from './x'
 import { youtube } from './youtube'
 import { zalo } from './zalo'
@@ -56,6 +57,7 @@ export const PLATFORMS: Platform[] = [
   line,
   zalo,
   wordpress,
+  wordpressCom,
   ghost,
   blogger,
   micropub,
