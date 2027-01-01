@@ -1006,6 +1006,22 @@ select.input:disabled {
 .pvtabs {
   flex-wrap: wrap;
 }
+.pvt-all {
+  align-items: center;
+  padding: 2px 6px;
+  color: inherit;
+  /* Words as faint as the signs beside them would be hard to read. */
+  opacity: 1;
+  font: inherit;
+  font-size: 12px;
+}
+.pv-on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
 /* More channels than fit on a calendar card: "+3". */
 .ch-more {
   font-size: 10px;
