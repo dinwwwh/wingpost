@@ -435,7 +435,7 @@ describe('new articles from a blog', () => {
     Object.assign(up.state.feeds, {
       '/collections/rings': '<script src="https://cdn.shopify.com/a.js"></script>',
       '/collections/rings/products.json': JSON.stringify({ products: [ring(1, 'Moon')] }),
-      '/shop/AnasRings/rss': sold({ n: 11, title: 'Star' }),
+      '/shop/AnasRings/rss': sold({ n: 4_700_000_001, title: 'Star' }),
       '/shop/': feed('/feed/') + feed('/comments/feed/') + feed('/shop/feed/'),
       '/feed/': rss({ n: 20, title: 'How we work' }),
       '/shop/feed/': rss({ n: 21, title: 'Sun' }),
@@ -483,8 +483,8 @@ describe('new articles from a blog', () => {
     })
     // On Etsy each sale puts an old product first again: that one is not new.
     up.state.feeds['/shop/AnasRings/rss'] = sold(
-      { n: 7, title: 'Long sold' },
-      { n: 12, title: 'Orbit' },
+      { n: 4_690_000_000, title: 'Long sold' },
+      { n: 4_700_000_002, title: 'Orbit' },
     )
     await look()
     const made = (await posts()).toSorted((a, b) => a.text.localeCompare(b.text))
@@ -495,7 +495,7 @@ describe('new articles from a blog', () => {
         1,
       ],
       ['Dusk: Made by hand.\n299.000\u00a0₫\nhttps://files.example/products/dusk', 'scheduled', 1],
-      ['Orbit: Silver\n$1,290.50\nhttps://www.etsy.com/listing/12/ring', 'scheduled', 1],
+      ['Orbit: Silver\n$1,290.50\nhttps://www.etsy.com/listing/4700000002/ring', 'scheduled', 1],
     ])
     await c.ok('settings.savePublicUrl', { url: s.base })
   })

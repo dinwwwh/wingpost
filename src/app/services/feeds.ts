@@ -304,8 +304,12 @@ const tellBad = (inst: Instance, f: Feed) =>
     tag: `feed-bad-${f.id}`,
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
 
-const highest = (articles: Article[], before = 0) =>
-  Math.max(before, ...articles.map((a) => a.number ?? 0)) || undefined
+/** Etsy was past this number in January 2027: so what a shop has is mostly known to be old at once. */
+const ON_ETSY = 4_600_000_000
+const highest = (articles: Article[], before = ON_ETSY) =>
+  articles.some((a) => a.number)
+    ? Math.max(before, ...articles.map((a) => a.number ?? 0))
+    : undefined
 
 /**
  * The articles not seen before, the newest first: those to write now, and those for a later check.
@@ -393,7 +397,7 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
   // All that the feed has now, and what it had last: an article may drop out and come back.
   const seen = new Set(articles.filter((a) => !later.includes(a)).flatMap(marks))
   f.seen = [...seen, ...f.seen.filter((m) => !seen.has(m)).slice(0, 500)]
-  f.highest = highest(articles, f.highest)
+  f.highest = highest(articles, f.highest) ?? f.highest
   delete f.past
 }
 
