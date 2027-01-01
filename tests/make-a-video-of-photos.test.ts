@@ -123,6 +123,57 @@ test('with your voice under them, for every channel, and the photos come back wi
   await page.close()
 }, 60_000)
 
+test('with your voice, recorded while you turn the photos', async () => {
+  const { id, page, dialog } = await draft(['x', 'facebook'])
+  const voice = await Bun.file(join(import.meta.dir, 'voice.m4a')).bytes()
+  // This Chromium has no microphone and makes no AAC: what it records is this voice of 3 seconds.
+  await page.evaluate((base64) => {
+    const sound = Uint8Array.from(atob(base64), (x) => x.charCodeAt(0))
+    let stopped = 0
+    const track = { stop: () => stopped++ }
+    class Recorder extends EventTarget {
+      static isTypeSupported = () => true
+      mimeType = 'audio/mp4'
+      state = 'inactive'
+      start() {
+        this.state = 'recording'
+      }
+      stop() {
+        this.state = 'inactive'
+        const data = new Blob([sound])
+        this.dispatchEvent(Object.assign(new Event('dataavailable'), { data }))
+        this.dispatchEvent(new Event('stop'))
+      }
+    }
+    const getUserMedia = async () => ({ getTracks: () => [track] })
+    Object.assign(window, { MediaRecorder: Recorder, released: () => stopped })
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia } })
+  }, voice.toBase64())
+  await page.getByRole('button', { name: 'Make a video of them' }).click()
+  await dialog.getByRole('button', { name: 'Record your voice' }).click()
+  await see(dialog.getByText('Go to the next photo when you want it to show.'))
+  await shot(page, 'photo-video-recording')
+  expect(await dialog.getByRole('button', { name: 'Make the video' }).isDisabled()).toBe(true)
+  await see(dialog.getByText(/^0:01/))
+  await dialog.getByRole('button', { name: 'Next picture' }).click()
+  await dialog.getByRole('button', { name: 'Stop recording' }).click()
+  await see(dialog.getByText('The photos change when you changed them.'))
+  // The microphone is free again.
+  expect(await page.evaluate('released()')).toBe(1)
+  await shot(page, 'photo-video-recorded')
+  await dialog.getByRole('button', { name: 'Make the video' }).click()
+  await gone(dialog)
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await gone(page.locator('#cm-text'))
+  const [film] = await mediaOf(id)
+  expect(await inLibrary(film.id)).toMatchObject({
+    kind: 'video',
+    seconds: expect.closeTo(3.2, 0),
+  })
+  expect(errors).toEqual([])
+  await page.close()
+}, 60_000)
+
 test('a browser that cannot make one says so', async () => {
   const { page, dialog } = await draft(['x', 'facebook'])
   // Firefox on some systems has no H.264.

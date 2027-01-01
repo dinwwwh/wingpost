@@ -41,6 +41,7 @@ test('the clicks on links to your website are counted for each channel and post'
   await count.click()
   // Nobody else can open localhost.
   await see(page.getByText('it needs an address they can open').first())
+  await until(async () => !(await count.isChecked()))
   await c.ok('settings.savePublicUrl', { url: HOME })
   await count.click()
   await see(page.getByText('Clicks are counted from your next post on').first())

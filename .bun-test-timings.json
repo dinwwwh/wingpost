@@ -108,7 +108,7 @@
     "tests/see-photos-in-replies.test.ts": 3213,
     "tests/see-your-followers.test.ts": 2479,
     "tests/answer-an-invite.test.ts": 4000,
-    "tests/make-a-video-of-photos.test.ts": 9000,
+    "tests/make-a-video-of-photos.test.ts": 15000,
     "tests/see-who-tags-you.test.ts": 4000,
     "tests/group-channels.test.ts": 9000,
     "tests/let-an-app-see-one-group.test.ts": 5000,

@@ -196,6 +196,7 @@ test('it can be turned on for a post that is out, also for the comments that wai
   await dialog.getByRole('button', { name: 'Change', exact: true }).click()
   await dialog.getByLabel('Answer to the word').fill(`${ANSWER}-2`)
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await gone(dialog.getByRole('button', { name: 'Save', exact: true }))
   await see(dialog.getByText(`${ANSWER}-2`))
   await says('guide', 'later')
   await until(async () => answers().at(-1)?.body.record.text.endsWith('-2'))

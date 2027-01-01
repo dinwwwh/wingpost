@@ -4281,7 +4281,12 @@ input[type='search'],
 }
 @media (max-width: 760px) {
   .an-from {
+    justify-content: start;
+    gap: 8px;
     margin-left: 0;
+  }
+  .an-from > span {
+    width: 100%;
   }
 }
 /* On paper, or as a PDF: what a page says, with its bars, and nothing to press. */
@@ -4871,6 +4876,18 @@ input[type='search'],
 }
 
 /* Which of several pictures of a text shows. */
+.voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.gd-body audio {
+  width: 100%;
+  height: 40px;
+  margin-bottom: 6px;
+}
+
 .pages {
   display: flex;
   align-items: center;
