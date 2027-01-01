@@ -3,12 +3,13 @@ import * as React from 'react'
 
 import { withoutMarkdown } from '../../app/markdown'
 import { andList } from '../../core/words'
-import { PickOne, tooMany, useApp, useRoute } from '../ctx'
+import { PageLink, PickOne, tooMany, useApp, useRoute } from '../ctx'
 import {
   accountName,
   ago,
   api,
   byReason,
+  hasInboxRules,
   initial,
   isPhone,
   orpc,
@@ -273,6 +274,12 @@ export function Inbox() {
             <Icon n="undo" />
             <span>{checking ? 'Checking…' : 'Check for replies'}</span>
           </button>
+        )}
+        {canFull && hasInboxRules(state.channels) && (
+          <PageLink to="settings/inbox" on={false} className="fi">
+            <Icon n="gear" />
+            <span>Hide or find by words</span>
+          </PageLink>
         )}
       </div>
       <div className="ib-list">

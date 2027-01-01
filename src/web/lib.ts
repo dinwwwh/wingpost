@@ -475,6 +475,10 @@ export function ago(d: Date | null | undefined) {
   if (min < 1440) return `${plural(Math.floor(min / 60), 'hour')} ago`
   return `${plural(Math.floor(min / 1440), 'day')} ago`
 }
+/** Comments can be hidden, or posts found, by words on one of these. */
+export const hasInboxRules = (cs: { hide?: boolean; watch?: boolean }[]) =>
+  cs.some((c) => c.hide || c.watch)
+
 /** Next to a platform tile, which already says the platform: the account's own name once connected. */
 export const accountName = (c: { name: string; account: { name: string } | null }) =>
   c.account?.name ?? c.name

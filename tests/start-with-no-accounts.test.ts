@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { browser, gone, login, nextLook, openBrowser, s, see, shot, track, up } from './browser'
-import { connectAll, connectMastodon, connectTelegram, signIn, waitForPost } from './harness'
+import { connectAll, connectMastodon, connectTelegram, signIn, until, waitForPost } from './harness'
 
 openBrowser()
 
@@ -16,6 +16,7 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   const groups = page.getByRole('heading', { name: 'Groups' })
   const check = page.getByRole('button', { name: 'Check for replies' })
   const hiding = page.getByRole('heading', { name: 'Hide comments for me' })
+  const rules = page.getByLabel('Settings').getByRole('link', { name: 'Inbox' })
 
   // What to do first, in one press.
   const first = page.getByText('No account is on yet, so posts have nowhere to go.')
@@ -36,7 +37,7 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   await page.goto(s.base + 'settings/channels')
   await see(main, 'Add your first account')
   expect(await groups.count()).toBe(0)
-  expect(await hiding.count()).toBe(0)
+  expect(await rules.count()).toBe(0)
 
   // Added, then left before it was connected: one press goes on with it.
   const { id } = await c.ok('channels.add', { platform: 'x' })
@@ -75,6 +76,8 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   await page.goto(s.base + 'settings/channels')
   await see(groups)
   // Neither Mastodon nor Telegram lets an app hide a comment.
+  await rules.click()
+  await see(page.getByRole('heading', { name: 'Find posts about you' }))
   expect(await hiding.count()).toBe(0)
   await page.goto(s.base + 'queue')
   await see(picker)
@@ -115,5 +118,37 @@ test('the setup of an account that works is folded away, and opens when somethin
   await test.click()
   await see(page.locator('.tnote-ok'), 'Connected as')
   expect(await test.isVisible()).toBe(true)
+  await page.close()
+})
+
+test('the platform you want is found by its name, also an older one, and others can be reached too', async () => {
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'full', 'Newcomer')
+  await page.goto(s.base + 'settings/channels')
+  await page.getByRole('button', { name: 'Add account' }).click()
+  const box = page.getByRole('dialog')
+  const find = box.getByLabel('Find platforms')
+  const shown = () => box.locator('.add-plats button').allTextContents()
+  await until(async () => (await shown()).length > 20)
+  const finds = async (words: string, names: string[]) => {
+    await find.fill(words)
+    await until(async () => (await shown()).join() === names.join())
+  }
+  // With an app of your own, and through Zernio.
+  await finds('twitter', ['XX', 'XX'])
+  await finds('x', ['XX', 'XX'])
+  // It can be a reminder too: you post it yourself.
+  await find.fill('tiktok')
+  await see(box.locator('.add-way').last(), 'Anywhere else')
+  await shot(page, 'find-a-platform')
+  await find.fill('reddit')
+  await see(
+    box.getByRole('status'),
+    'Nothing here is called “reddit”. These reach any other place:',
+  )
+  expect(await box.locator('.add-way').count()).toBe(1)
+  await find.fill('newsletter')
+  await box.getByRole('button', { name: 'Buttondown' }).click()
+  await see(page.locator('.cd-title'), 'Buttondown')
   await page.close()
 })

@@ -59,7 +59,7 @@ describe('posts about you', () => {
     ]
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'full', 'Desk')
-    await page.goto(`${s.base}settings/channels`)
+    await page.goto(`${s.base}settings/inbox`)
     await page.getByLabel('Words to watch for').fill('Rye & Salt')
     await page.getByLabel('Words to watch for').scrollIntoViewIfNeeded()
     await shot(page, 'words-to-watch')

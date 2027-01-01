@@ -1,21 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { api, orpc } from '../lib'
+import { api, names, orpc, type State } from '../lib'
 import { act, Switch, useOneAtATime } from '../ui'
 
 type Rules = Awaited<ReturnType<typeof api.inbox.hiding>>
 
 /** Which comments are hidden from other people as they come in. */
-export function HideComments() {
+export function HideComments({ on }: { on: State['channels'] }) {
   const { data } = useQuery(orpc.inbox.hiding.queryOptions())
-  return data ? <Fields key={JSON.stringify(data)} saved={data} /> : null
+  return data ? <Fields key={JSON.stringify(data)} saved={data} on={on} /> : null
 }
 
-function Fields({ saved }: { saved: Rules }) {
+function Fields({ saved, on }: { saved: Rules; on: State['channels'] }) {
   const [now, setNow] = React.useState({ ...saved, words: saved.words.join(', ') })
   const [busy, one] = useOneAtATime()
   const words = now.words.split(/[,\n]/).flatMap((w) => w.trim() || [])
+  const fb = on.some((c) => c.platform === 'facebook')
   const changed =
     now.numbers !== saved.numbers ||
     now.links !== saved.links ||
@@ -32,9 +33,8 @@ function Fields({ saved }: { saved: Rules }) {
           <h3>Hide comments for me</h3>
           <p>
             Other people no longer see a comment that has one of these, a few minutes after it is
-            written (on Facebook, friends of whoever wrote it still do). It still comes to your
-            Inbox, where you can answer it or show it again. Works on Facebook, Instagram, Threads,
-            YouTube, Bluesky, X, WordPress and Ghost, and on TikTok through Zernio.
+            written{fb && ' (on Facebook, friends of whoever wrote it still do)'}. It still comes to
+            your Inbox, where you can answer it or show it again. Works on {names(on)}.
           </p>
         </div>
         <div className="card-b">

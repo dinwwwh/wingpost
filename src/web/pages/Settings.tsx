@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { WEEK_STARTS, type WeekStart } from '../../app/time'
 import { PageLink, useApp, useRoute } from '../ctx'
-import { api, NEW_POST, orpc } from '../lib'
+import { api, hasInboxRules, NEW_POST, orpc } from '../lib'
 import { act, CopyButton, toast } from '../ui'
 import { Access } from './Access'
 import { Activity } from './Activity'
@@ -26,6 +26,7 @@ const TABS = [
   ['general', 'General', General],
   ['channels', 'Channels', Channels],
   ['planning', 'Planning', Planning],
+  ['inbox', 'Inbox', InboxRules],
   ['notifications', 'Notifications', Notify],
   ['mcp', 'MCP', Mcp],
   ['access', 'Access', Access],
@@ -34,10 +35,12 @@ const TABS = [
 ] as const
 
 export function Settings() {
-  const { state, canDraft } = useApp()
+  const { state, canDraft, canFull } = useApp()
   const { path } = useRoute()
-  // Nothing there for someone who only reads.
-  const tabs = TABS.filter(([id]) => id !== 'planning' || canDraft)
+  // Not those with nothing in them, for who you are and the channels you have.
+  const tabs = TABS.filter(([id]) =>
+    id === 'planning' ? canDraft : id !== 'inbox' || (canFull && hasInboxRules(state.channels)),
+  )
   // An unknown tab, such as one from an old link, opens General.
   const [tab, , Body] = tabs.find(([id]) => id === path.split('/')[1]) ?? tabs[0]
   // On a phone the tabs scroll sideways: the open one is brought into view, only sideways (the
@@ -286,7 +289,7 @@ function AnyPage() {
 }
 
 function Channels() {
-  const { state, canFull } = useApp()
+  const { state } = useApp()
   const list = useQuery(orpc.channels.list.queryOptions())
   const on = state.channels.filter((c) => c.enabled)
   return (
@@ -302,8 +305,19 @@ function Channels() {
       <ChannelsPanel />
       {/* With the accounts above it, not before: they would push it away. One needs no group. */}
       {list.data && (state.channels.length > 1 || state.groups.length > 0) && <Groups />}
-      {list.data && canFull && state.channels.some((c) => c.hide) && <HideComments />}
-      {list.data && canFull && state.channels.some((c) => c.watch) && <WatchWords />}
+    </>
+  )
+}
+
+/** What is kept from others, and what is looked for, as comments and posts come in. */
+function InboxRules() {
+  const { state } = useApp()
+  const hide = state.channels.filter((c) => c.hide)
+  const watch = state.channels.filter((c) => c.watch)
+  return (
+    <>
+      {hide.length > 0 && <HideComments on={hide} />}
+      {watch.length > 0 && <WatchWords on={watch} />}
     </>
   )
 }

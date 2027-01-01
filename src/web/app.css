@@ -3120,6 +3120,10 @@ button.mday-more:hover {
   }
 }
 
+a.fi {
+  text-decoration: none;
+}
+
 /* The Inbox's filters are one line to swipe: what is pressed most comes before the channels. */
 @media (max-width: 640px) {
   .ib-filters > :nth-child(-n + 3),
