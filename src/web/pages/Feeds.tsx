@@ -33,6 +33,7 @@ const nameOf = (f: Feed) =>
 
 export function Feeds() {
   const q = useQuery(orpc.feeds.list.queryOptions())
+  const [looking, one] = useOneAtATime()
   const sheets = useQuery(orpc.followedSheets.list.queryOptions()).data ?? []
   /** The id of the blog being changed, or 'new'. */
   const [open, setOpen] = React.useState<string | null>(() =>
@@ -117,6 +118,16 @@ export function Feeds() {
                 <span className="grp-tiles">
                   <Chips ids={f.channels} />
                 </span>
+                <button
+                  type="button"
+                  className="ghost"
+                  disabled={looking}
+                  onClick={() =>
+                    void one(() => act(api.followedSheets.look({ id: f.id }), 'Up to date.'))
+                  }
+                >
+                  Look now
+                </button>
                 <ConfirmButton
                   className="ghost"
                   again="Click again to stop"

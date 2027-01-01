@@ -104,8 +104,10 @@ test('the rows of a followed sheet go out at their times, and follow what it say
   await shot(page, 'sheet-followed')
   // A row taken out or cancelled takes its post with it.
   fill(heads, tea.replace('In review', 'Cancelled'), ',,An idea,Approved,')
-  await look()
+  await page.getByRole('button', { name: 'Look now' }).click()
+  await see(page.locator('.toast').first(), 'Up to date.')
   expect(await posts()).toEqual([])
+  await gone(page.getByText('There are no posts in this sheet.'))
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await page.getByRole('button', { name: 'Click again to stop' }).click({ delay: 500 })
   await see(page.locator('.toast').first(), 'Followed no more.')

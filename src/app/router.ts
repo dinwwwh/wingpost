@@ -556,6 +556,9 @@ const appRouter = {
       .handler(({ input, context }) =>
         followedSheets.remove(context.inst, context.actor, input.id),
       ),
+    look: full
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => followedSheets.look(context.inst, input.id)),
   },
 
   /** Blogs whose new articles become posts. */

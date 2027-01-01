@@ -3306,6 +3306,10 @@ a.fi {
   }
 }
 
+/* On a narrow phone the second button goes below. */
+.row.gd-link {
+  flex-wrap: wrap;
+}
 /* Posts found in a spreadsheet's rows, before they are added. */
 textarea.input.sheet-in {
   min-height: calc(6lh + 18px);

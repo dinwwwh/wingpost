@@ -158,6 +158,14 @@ export async function check(inst: Instance, only?: string) {
   }
 }
 
+/** Now, and not at the next of its looks: says what is wrong, if it is. */
+export async function look(inst: Instance, id: string) {
+  await check(inst, id)
+  const error = all(inst).find((f) => f.id === id)?.error
+  if (error) throw new UserError(error)
+  return { ok: true }
+}
+
 type Files = { media: { id: string; alt: string | null; part: number }[]; note?: string }
 
 /** The marks of all its rows, and the new ones that are still to come, with their files. */
@@ -188,7 +196,7 @@ async function rowsOf(inst: Instance, f: Followed) {
   for (const [mark, row] of good.slice(0, AT_ONCE))
     fresh.push({ mark, row, files: await filesOf(inst, row) })
   const wrong = bad[0]
-    ? `“${cut(bad[0][1].text, 40)}” did not become a post. ${wrongWith(bad[0][1])}`
+    ? `“${cut(bad[0][1].text, 40).trim()}” did not become a post. ${wrongWith(bad[0][1])}`
     : null
   const later = new Set([...bad, ...good.slice(AT_ONCE)].map(([mark]) => mark))
   return { marks: new Set(marks.keys()), fresh, later, wrong }
