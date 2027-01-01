@@ -72,7 +72,7 @@ describe('a blog that takes Micropub', () => {
     const [there] = mp().posts
     // Sent at the same time, so either may have come first.
     const [a, b] = there.content[0].match(/https:[^)]+/g)!
-    expect([a, b].toSorted()).toEqual(mp().files.toSorted())
+    expect(new Set([a, b])).toEqual(new Set(mp().files))
     expect(there.content).toEqual([`![A  big  loaf](${a})\n\nIs hot\n\n![](${b})`])
     const was = there.url[0]
     await c.ok('posts.reword', {
