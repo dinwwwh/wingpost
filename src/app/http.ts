@@ -28,6 +28,7 @@ import { listen } from './services/music'
 import * as postList from './services/post-list'
 import * as profile from './services/profile'
 import { general } from './services/settings'
+import { asTable } from './services/share-report'
 import * as signInLink from './services/sign-in-link'
 import { asVtt } from './subtitles'
 
@@ -352,6 +353,26 @@ const routes: HttpRoute[] = [
         'cache-control': 'private, no-store',
       },
     })
+  },
+
+  // Nor can a spreadsheet, such as Google's with =IMPORTDATA("...").
+  async ({ inst, path, req }) => {
+    const key = path.match(/^p\/(report-[\w.-]+)\.csv$/)?.[1]
+    if (!key) return
+    try {
+      const asked = Object.fromEntries(new URL(req.url).searchParams)
+      return new Response(await asTable(inst, key, asked), {
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          'cache-control': 'private, no-store',
+        },
+      })
+    } catch (e) {
+      return deny(
+        e instanceof UserError && e.code === 'NOT_FOUND' ? 404 : 400,
+        said(e, (m, x) => inst.log.warn(`table: ${m}`, x)),
+      )
+    }
   },
 
   ({ inst, path }) => {

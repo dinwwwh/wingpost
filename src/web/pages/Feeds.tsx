@@ -58,12 +58,10 @@ export function Feeds() {
           )}
         </div>
         <p>
-          What is new becomes a post: an article on your blog, an episode of your podcast, a video
-          on your YouTube channel, a product in your shop, a release of your GitHub project (any
-          site with an RSS or Atom feed). So does an event in one of the calendars below, some days
-          before it, and what you post yourself on a channel. Looks at channels every 10 minutes, at
-          the rest every 30. To follow a plan in Google Sheets, Notion, Airtable or a file, paste
-          its link in Queue › Drafts › Add from a spreadsheet.
+          What is new there becomes a post: an article on your blog, an episode, a video, a product
+          in your shop, an event in one of the calendars below, or what you post yourself on a
+          channel. For a plan in Google Sheets, Notion, Airtable or a file, paste its link in Queue
+          › Drafts › Add from a spreadsheet.
         </p>
       </div>
       {(open || !!q.data?.length || sheets.length > 0) && (

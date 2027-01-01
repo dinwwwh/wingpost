@@ -715,6 +715,17 @@ test('a plan in Airtable is followed too, and its rows say when their posts are 
   await c.ok('followedSheets.look', { id: its.id })
   expect(asked()).toHaveLength(before + 1)
   expect((await of('Kept in a table')).map((p) => p.id)).toEqual([first.id])
+  // A column it asks for got another name, which Airtable says with an error.
+  const date = fields.find((f) => f.name === 'Publish date')!
+  date.name = 'Goes out on'
+  up.fail[`/v0/${base}/${plan}`] = {
+    status: 422,
+    body: { error: { type: 'INVALID_FILTER_BY_FORMULA', message: 'Unknown field names' } },
+    times: 1,
+  }
+  await c.ok('followedSheets.look', { id: its.id })
+  expect(asked().at(-1)!.query.filterByFormula).toContain('{Goes out on}')
+  date.name = 'Publish date'
   // Another file in the row, and a column that is new.
   const was = rows
   rows = () => [

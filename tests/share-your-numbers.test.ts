@@ -69,6 +69,30 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   await shot(page, 'numbers-share')
   const link = await box.inputValue()
 
+  // The same in a spreadsheet, which reads it again by itself.
+  await sheet.getByText('Use them in Google Sheets or Excel').click()
+  const cell = sheet.locator('.in-sheets code')
+  await see(cell, `=IMPORTDATA("${link}.csv")`)
+  await shot(page, 'numbers-in-sheets')
+  const table = async (query = '') => {
+    const res = await fetch(`${link}.csv${query}`)
+    return { status: res.status, lines: (await res.text()).trim().split('\r\n') }
+  }
+  const { lines } = await table()
+  expect(lines[0]).toBe(
+    'Date,Channel,Account,Post,Link,Impressions,Engagements,Likes,Reposts,Replies,Saves,Clicks,Watched (seconds),Skipped (%)',
+  )
+  const posts = lines.slice(1).map((l) => l.split(','))
+  expect(posts.map((p) => p[3])).toEqual(['Fresh bread', 'Fresh bread'])
+  expect(new Set(posts.map((p) => p[1]))).toEqual(new Set(['Bluesky', 'Facebook']))
+  expect((await table('?month=2026-01')).lines).toEqual([lines[0]])
+  await sheet.getByRole('button', { name: 'Followers by day' }).click()
+  await see(cell, `=IMPORTDATA("${link}.csv?of=followers")`)
+  const fans = (await table('?of=followers')).lines
+  expect(fans[0]).toBe('Date,Channel,Account,Followers')
+  expect(fans.slice(1).join()).toMatch(/^\d{4}-\d\d-\d\d,(Facebook|Bluesky),.*,\d+$/)
+  expect((await table('?days=5')).status).toBe(400)
+
   const guest = track(
     await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(),
   )
@@ -160,6 +184,7 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   await guest.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
   await see(guest.getByText('This link does not work any more.'))
   expect(await anyone().err('analytics.shared', { key: keyOf(link) })).toContain('any more')
+  expect((await table()).status).toBe(404)
   const log = (await c.ok<any[]>('audit.list', { action: 'report.*' })).map((x) => x.summary)
   expect(log).toContain('Shared the numbers of Bakery')
   expect(log).toContain('Stopped sharing the numbers of Bakery')
@@ -182,6 +207,7 @@ test('a link to the numbers of every channel is no key to a plan, and costs you 
   const before = reads()
   const seen = await anyone().ok('analytics.shared', { key: all, days: 7 })
   expect(seen).toMatchObject({ name: null, kpis: { current: { posts: 2 } } })
+  expect(await (await fetch(`${s.base}p/${all}.csv`)).text()).toContain('For someone else')
   expect(reads()).toBe(before)
   // It says that they are missing, not that nobody liked them.
   expect(seen.notRead).toEqual(['X'])
@@ -191,8 +217,10 @@ test('a link to the numbers of every channel is no key to a plan, and costs you 
     shoes.replace(group.id, 'all'),
     all.replace('report-', ''),
     `${all}0`,
-  ])
+  ]) {
     expect(await anyone().err('analytics.shared', { key })).toContain('any more')
+    expect((await fetch(`${s.base}p/${key}.csv`)).ok).toBe(false)
+  }
   expect(await anyone().err('posts.shared', { key: shoes })).toContain('any more')
   expect(await anyone().err('posts.shared', { key: shoes.replace('report-', 'plan-') })).toContain(
     'any more',
