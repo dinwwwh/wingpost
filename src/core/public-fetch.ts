@@ -177,7 +177,7 @@ async function openFinal(
 }
 
 /** A downloaded file, and the URL it came from after redirects. */
-export type PublicFile = Blob & { url: string; version: Version }
+export type PublicFile = Blob & { url: string; version: Version; disposition: string }
 
 /** Downloads a small public file (a link preview page, an image for a card) into memory. */
 export async function fetchPublic(
@@ -197,6 +197,7 @@ export async function fetchPublic(
   return Object.assign(blob, {
     url: at,
     version: { etag: said('etag'), modified: said('last-modified') },
+    disposition: said('content-disposition') ?? '',
   })
 }
 

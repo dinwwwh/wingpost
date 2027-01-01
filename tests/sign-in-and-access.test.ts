@@ -126,7 +126,7 @@ describe('signing in with a code from the server', () => {
     const needFull = `inbox.setHiding inbox.setWatching settings.saveGeneral settings.setLogo settings.saveLinks settings.savePublicUrl settings.finishSetup settings.checkUpdates
       settings.setQueuePaused channels.add channels.remove channels.setEnabled channels.saveKeys
       channels.test channels.connect channels.setFeature channels.choose channels.addOther channels.disconnect
-      channels.setInboxEvery channels.setPostingTimes channels.setTimezone channels.setPlace channels.link channels.setLink groups.save groups.remove groups.link groups.setLink feeds.list feeds.add feeds.change feeds.remove feeds.older feeds.shareOlder calendarLink.get calendarLink.make calendarLink.off otherCalendars.list otherCalendars.add otherCalendars.remove push.hook push.saveHook push.changeHook push.removeHook mcp.setEnabled mcp.setNotes
+      channels.setInboxEvery channels.setPostingTimes channels.setTimezone channels.setPlace channels.link channels.setLink groups.save groups.remove groups.link groups.setLink feeds.list feeds.add feeds.change feeds.remove feeds.older feeds.shareOlder followedSheets.list followedSheets.add followedSheets.remove followedSheets.look calendarLink.get calendarLink.make calendarLink.off otherCalendars.list otherCalendars.add otherCalendars.remove push.hook push.saveHook push.changeHook push.removeHook mcp.setEnabled mcp.setNotes
       backup.saveStorage backup.test backup.removePassword backup.removeStorage
       backup.saveSchedule backup.now backup.restore access.newCode access.revoke access.revokeOthers`
     await refused(reader, `${needDraft} ${needWrite} ${needFull}`)

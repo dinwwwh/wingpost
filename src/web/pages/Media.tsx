@@ -3,6 +3,7 @@ import * as React from 'react'
 import { flushSync } from 'react-dom'
 
 import { fileWords } from '../../app/labels'
+import { isLink } from '../../app/sheet'
 import { hasWords } from '../../core/words'
 import { useApp } from '../ctx'
 import {
@@ -26,7 +27,6 @@ import {
   url,
   VIDEO_TYPES,
 } from '../lib'
-import { isLink } from '../sheet'
 import {
   act,
   BackToList,

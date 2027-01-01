@@ -934,6 +934,9 @@ export function startUpstream() {
 
       // Files shared from Google Drive and Dropbox
       // A sheet that is shared, its second tab, and one that is not.
+      // A spreadsheet that is a file, on a site or in someone's Nextcloud.
+      const sheet = state.sheets[host + p]
+      if (sheet !== undefined) return new Response(sheet, { headers: { 'content-type': '' } })
       if (host === 'docs.google.com') {
         const text = state.sheets[`${p.split('/d/')[1]}${u.search}`]
         if (text === undefined)
@@ -944,7 +947,10 @@ export function startUpstream() {
           typeof text === 'string'
             ? 'text/csv; charset=utf-8'
             : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        return new Response(text, { headers: { 'content-type': type } })
+        const called = `attachment; filename="Plan2027.csv"; filename*=UTF-8''Plan%202027.csv`
+        return new Response(text, {
+          headers: { 'content-type': type, 'content-disposition': called },
+        })
       }
       if (host === 'drive.usercontent.google.com') {
         // Names as UTF-8, which a header shows one byte a letter.

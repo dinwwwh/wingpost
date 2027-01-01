@@ -12,6 +12,7 @@ import { remindAgain, type Waiting } from './services/by-hand'
 import { draftsDue } from './services/drafts-due'
 import { sendEarly } from './services/early'
 import * as feeds from './services/feeds'
+import * as followedSheets from './services/followed-sheets'
 import { countDaily } from './services/followers'
 import * as inbox from './services/inbox'
 import { dropLent } from './services/lend'
@@ -108,6 +109,7 @@ export const wingpostApp: AppModule = {
     )
     inst.jobs.every('feeds', 30 * MINUTE, 2 * MINUTE, () => feeds.check(inst, 'blogs'))
     inst.jobs.every('feeds.own', 10 * MINUTE, 3 * MINUTE, () => feeds.check(inst, 'channels'))
+    inst.jobs.every('sheets', 10 * MINUTE, 4 * MINUTE, () => followedSheets.check(inst))
     inst.jobs.every('calendars', 6 * HOUR, 7 * MINUTE, () => otherCalendars.refresh(inst))
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('posts.ahead', HOUR, 4 * MINUTE, () => lookAhead(inst))

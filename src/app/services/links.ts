@@ -16,9 +16,9 @@ const isHeic = (res: Response) => /^image\/hei[cf]/i.test(typeOf(res))
  * Nextcloud and Immich open a page: this asks for its file. Of any other page, the picture it shows
  * of itself.
  */
-export async function openLink(inst: Instance, url: string) {
+export async function openLink(inst: Instance, url: string, most = MAX_UPLOAD) {
   const u = new URL(url)
-  const res = await fileOf(inst, u)
+  const res = await fileOf(inst, u, most)
   if (isPage(res))
     throw new Error(
       ONLY_PAGES.test(u.hostname)
@@ -28,8 +28,8 @@ export async function openLink(inst: Instance, url: string) {
   return res
 }
 
-async function fileOf(inst: Instance, u: URL): Promise<Response> {
-  const open = (url: string) => openPublic(inst, url, MAX_UPLOAD)
+async function fileOf(inst: Instance, u: URL, most: number): Promise<Response> {
+  const open = (url: string) => openPublic(inst, url, most)
   const { hostname, pathname, searchParams } = u
   if (hostname === 'drive.google.com') {
     const id = /^\/file\/d\/([^/]+)/.exec(pathname)?.[1] ?? searchParams.get('id')

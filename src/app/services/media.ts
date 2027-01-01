@@ -225,7 +225,7 @@ export function sentPieces(inst: Instance, id: string) {
 }
 
 /** "My%20photo.jpg" as people write it. */
-function plain(name: string) {
+export function plain(name: string) {
   try {
     return decodeURIComponent(name)
   } catch {
@@ -234,7 +234,7 @@ function plain(name: string) {
 }
 
 /** The name a server gives the file it sends. */
-function nameIn(disposition: string) {
+export function nameIn(disposition: string) {
   const said: Record<string, string> = {}
   for (const [, key, quoted, bare] of disposition.matchAll(
     /(?:^|;)\s*([\w*]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g,
@@ -245,7 +245,7 @@ function nameIn(disposition: string) {
 }
 
 /** Adds the file a link leads to. */
-export async function fromLink(inst: Instance, actor: Actor, url: string) {
+export async function fromLink(inst: Instance, actor: Actor | null, url: string) {
   try {
     const res = await openLink(inst, url)
     const said = nameIn(res.headers.get('content-disposition') ?? '')

@@ -1,24 +1,58 @@
-import { UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { type Tab, tabsIn } from '../excel'
-import { googleSheet } from '../google-sheet'
+import { googleSheet, isSheetLink } from '../sheet-link'
+import { wordsOf } from '../words-of'
+import { openLink } from './links'
+import { nameIn, plain } from './media'
 
 const MAX = 20_000_000
+const withoutEnd = (name: string) => name.replace(/\.(xlsx|csv|tsv)$/i, '')
+const nameOf = (disposition: string) => withoutEnd(nameIn(disposition))
 
-/** The cells of a Google Sheet that anyone with its link can open. */
-export async function fromSheet(inst: Instance, link: string): Promise<Tab[]> {
-  const at = googleSheet(link)
-  if (!at) throw new UserError('This is not the link of a Google Sheet.')
+/** The name and the cells of a spreadsheet that anyone with its link can open. */
+export async function fromSheet(
+  inst: Instance,
+  link: string,
+): Promise<{ name: string; tabs: Tab[] }> {
+  if (!isSheetLink(link)) throw new UserError('This is not the link of a spreadsheet.')
+  const google = googleSheet(link)
+  return google ? fromGoogle(inst, google) : fromFile(inst, link.trim())
+}
+
+async function fromGoogle(inst: Instance, at: string) {
   const get = (url: string) => fetchPublic(inst, url, MAX).catch(() => null)
   // An Excel file says which day a date is, where CSV has "2/1/2027".
   const excel = await get(at)
-  if (excel?.type.includes('spreadsheetml')) return tabsIn(excel)
+  if (excel?.type.includes('spreadsheetml'))
+    return { name: nameOf(excel.disposition), tabs: await tabsIn(excel) }
   // With many pictures in it, that is too large.
   const csv = await get(at.replace('=xlsx', '=csv'))
-  if (csv?.type.startsWith('text/csv')) return [{ name: '', csv: await csv.text() }]
+  if (csv?.type.startsWith('text/csv'))
+    return { name: nameOf(csv.disposition), tabs: [{ name: '', csv: await csv.text() }] }
   // Of one that is not shared, it shows the page to sign in, or none.
   throw new UserError(
     'Google does not give this sheet. In Google Sheets, press Share, pick “Anyone with the link”, and paste its link again.',
+  )
+}
+
+async function fromFile(inst: Instance, link: string) {
+  const res = await openLink(inst, link, MAX).catch((e) => {
+    throw new UserError(`Could not open ${link}. ${errMsg(e)}`, 'BAD_REQUEST', undefined, e)
+  })
+  const file = new Blob([await res.arrayBuffer()])
+  const last = new URL(link).pathname.split('/').at(-1)!
+  const name = nameOf(res.headers.get('content-disposition') ?? '') || withoutEnd(plain(last))
+  // An Excel file is a ZIP.
+  if ((await file.slice(0, 2).text()) === 'PK') {
+    const tabs = await tabsIn(file).catch(() => null)
+    if (tabs) return { name, tabs }
+  } else {
+    const csv = await wordsOf(file)
+    if (!/[\uFFFD\0]/.test(csv)) return { name, tabs: [{ name: '', csv }] }
+  }
+  throw new UserError(
+    'Wingpost cannot read this file. Save it as an Excel file (.xlsx) without a password, or as “CSV UTF-8”.',
   )
 }
