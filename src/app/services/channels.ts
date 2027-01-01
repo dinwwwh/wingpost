@@ -672,6 +672,8 @@ function summary(
     likedComment: countsLikes(inst, r),
     likesCost: p.likesCost ?? null,
     wordAnswer: answersWords(inst, r),
+    /** How often its comments are looked for, in minutes; 0 is never. */
+    looksEvery: p.fetchReplies ? inboxEvery(inst, r) : 0,
     /** A post can be deleted there by itself some time after it is out. */
     removeAfter: !!p.remove,
     companies: p.companies ?? null,

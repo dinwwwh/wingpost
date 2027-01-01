@@ -463,7 +463,7 @@ function comments({ inbox, native, handles }: Net): Partial<Platform> {
         }) {
           pageInfo { hasNextPage endCursor }
           edges { node { ... on Comment {
-            id text publishedAt createdAt parentId postId publicUrl isOwnEngagement isHidden isDeleted
+            id text publishedAt createdAt parentId postId publicUrl isOwnEngagement isHidden isDeleted publishingStatus { status }
             author { name username }
             assets { type thumbnail }
             metadata { ... on GoogleBusinessCommentMetadata { userRating } }
@@ -489,9 +489,13 @@ function comments({ inbox, native, handles }: Net): Partial<Platform> {
       } catch (e) {
         failed = e
       }
-      // Of your own, only answers.
       const shown = all.filter(
-        (c) => !c.isDeleted && !c.isHidden && (!c.isOwnEngagement || c.parentId),
+        (c) =>
+          !c.isDeleted &&
+          !c.isHidden &&
+          // Of your own, only answers, and not one that failed on its way from Buffer.
+          (!c.isOwnEngagement ||
+            (c.parentId && (c.publishingStatus?.status ?? 'published') === 'published')),
       )
       const here = new Set(shown.map((c) => c.id))
       for (const c of shown) {

@@ -312,6 +312,7 @@ export function startUpstream() {
     mastoTagged: {} as Record<string, any[]>,
     mastoMedia: {} as Record<string, any>,
     mastoStatuses: new Map<string, any>(), // by idempotency key
+    bufferIdeas: [] as any[] | 'not allowed', // what is only thought of there
     bufferPosts: [] as any[], // what waits in Buffer (key buffer-key), 2 a page
     /** The channels there, each in the organization o1, and what was made on them through its API. */
     bufChannels: [
@@ -1047,12 +1048,16 @@ export function startUpstream() {
               },
             },
           })
-        const all = body.variables.org === 'o1' ? state.bufferPosts : []
+        const ideas = query.includes('ideas(')
+        if (ideas && state.bufferIdeas === 'not allowed')
+          return json({ errors: [{ message: 'No', extensions: { code: 'FORBIDDEN' } }] })
+        const mine = ideas ? (state.bufferIdeas as any[]) : state.bufferPosts
+        const all = body.variables.org === 'o1' ? mine : []
         const from = Number(body.variables.after ?? 0)
         const more = from + 2 < all.length
         return json({
           data: {
-            posts: {
+            [ideas ? 'ideas' : 'posts']: {
               pageInfo: { hasNextPage: more, endCursor: more ? String(from + 2) : null },
               edges: all.slice(from, from + 2).map((node) => ({ node })),
             },
