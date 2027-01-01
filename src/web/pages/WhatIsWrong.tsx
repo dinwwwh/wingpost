@@ -1,9 +1,11 @@
 import * as React from 'react'
 
+import { firstLink } from '../../app/platforms/count'
 import { leaveOut, SEE_THROUGH } from '../../app/platforms/types'
 import { filesPerPart, names, type State } from '../lib'
 import { act, useOneAtATime } from '../ui'
 import type { M } from '../unsent'
+import { addLink } from '../uploads'
 import { canMakeVideos } from '../video'
 import { onWhite } from './Crop'
 import { SmallerCopy } from './SmallerCopy'
@@ -56,6 +58,7 @@ export function WhatIsWrong({
   }, [err])
   const [drawing, setDrawing] = React.useState(false)
   const [whitening, whiten] = useOneAtATime()
+  const [getting, get] = useOneAtATime()
 
   const stopped = due.filter((c) => cannot.includes(c.id))
   const seeThrough = media.filter((m) =>
@@ -68,6 +71,13 @@ export function WhatIsWrong({
       c.media.maxImages > 0 &&
       !media.some((m) => !m.part && !m.skip?.includes(c.id)),
   )
+  const page = bare[0] && URL.parse(firstLink(textOn(bare[0].id), true) ?? '')
+  const to = story ? '' : ` for ${names(bare)}`
+  // The rest have the words themselves, or the link.
+  const addFor = (made: M[]) => {
+    const skip = story ? [] : without(bare)
+    setMedia((all) => [...all, ...made.map((m) => ({ ...m, skip }))])
+  }
   // More photos than a channel takes, or a photo beside a video where it takes no mix: one press
   // keeps the rest off it.
   const roomy =
@@ -134,19 +144,20 @@ export function WhatIsWrong({
               </p>
             )
         })}
-        {bare.length > 0 &&
-          fix(`Make a picture of the text${story ? '' : ` for ${names(bare)}`}`, () =>
-            setDrawing(true),
+        {page &&
+          fix(
+            getting
+              ? 'Getting the picture…'
+              : `Use the picture of ${page.hostname.replace('www.', '')}${to}`,
+            () => void get(() => act(addLink(page.href), addFor)),
+            getting,
           )}
+        {bare.length > 0 && fix(`Make a picture of the text${to}`, () => setDrawing(true))}
         {drawing && (
           <TextPicture
             text={textOn(bare[0]?.id)}
             story={story}
-            onDone={(made) => {
-              // The rest have the words themselves.
-              const skip = story ? [] : without(bare)
-              setMedia((all) => [...all, { ...made, skip }])
-            }}
+            onDone={(made) => addFor([made])}
             onClose={() => setDrawing(false)}
           />
         )}

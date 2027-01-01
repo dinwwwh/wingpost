@@ -59,9 +59,17 @@ async function askSite(get: Get, url: string): Promise<LinkCard | null> {
   return cardOf(url, said.title, said.author_name ?? '', said.thumbnail_url ?? '')
 }
 
-async function readPage(get: Get, url: string) {
+/** The picture a page shows of itself: of a product, an article, a photo. Of a video, none. */
+export async function pagePicture(get: Get, url: string) {
   const page = await get(url, 3_000_000, true)
   const text = await pageText(page)
+  const isVideo = /<meta\b[^<>]*["']video\.\w+["']/i.test(text)
+  return isVideo ? null : (await readPage(get, url, page, text))?.image
+}
+
+async function readPage(get: Get, url: string, page?: PublicFile, text?: string) {
+  page ??= await get(url, 3_000_000, true)
+  text ??= await pageText(page)
   // A picture's link is read from the page it is on, after any redirect.
   const card = readCard(text, url, page.url)
   if (!card || card.image) return card

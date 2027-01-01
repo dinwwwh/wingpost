@@ -868,6 +868,9 @@ export function startUpstream() {
           : new Response('<html>Nextcloud</html>', { headers: { 'content-type': 'text/html' } })
       }
 
+      if (p === '/photos/302899/pexels-photo-302899.jpeg' && host === 'images.pexels.com')
+        return png()
+
       if (host === 'i.giphy.com' && p === '/JIX9t2j0ZTN9S.gif')
         return new Response(Bun.file(`${import.meta.dir}/wave.gif`))
 
@@ -4654,6 +4657,11 @@ export function startUpstream() {
         if (p === '/article')
           return new Response(
             `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
+            { headers: { 'content-type': 'text/html' } },
+          )
+        if (p === '/watch')
+          return new Response(
+            '<title>A film</title><meta property="og:type" content="video.other"><meta property="og:image" content="/dot.png">',
             { headers: { 'content-type': 'text/html' } },
           )
         // An article on a plain WordPress, and what that says of it.

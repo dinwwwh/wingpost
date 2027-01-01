@@ -1438,7 +1438,7 @@ const ALL: Tool[] = [
         .url()
         .optional()
         .describe(
-          'A public link to the file, or a share link from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud or Immich',
+          'A public link to the file, or a share link from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud or Immich. Of a page, such as a product or an article, its picture is taken',
         ),
       alt: z
         .string()

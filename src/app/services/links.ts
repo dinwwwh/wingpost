@@ -1,22 +1,27 @@
 import type { Instance } from '../../core/instance'
 import { fetchPublic, openPublic } from '../../core/public-fetch'
 import { MAX_UPLOAD } from '../platforms/count'
+import { pagePicture } from '../platforms/link-card'
 
 const SEVERAL = 'It holds several files. Open the one you want there, and use its address.'
 const typeOf = (res: Response) => res.headers.get('content-type') ?? ''
 const isPage = (res: Response) => /^text\/html/i.test(typeOf(res))
+const ONLY_PAGES = /(^|\.)(1drv\.ms|onedrive\.live\.com|sharepoint\.com|icloud\.com)$/
+/** Where the page of a file that is not shared has only the site's own logo. */
+const NOT_SHARED = /(^|\.)(google|dropbox|giphy)\.com$/
 const isHeic = (res: Response) => /^image\/hei[cf]/i.test(typeOf(res))
 
 /**
  * A file someone gave the link of. The share links of Google Drive, Google Photos, Dropbox, Giphy,
- * Nextcloud and Immich open a page: this asks for its file.
+ * Nextcloud and Immich open a page: this asks for its file. Of any other page, the picture it shows
+ * of itself.
  */
 export async function openLink(inst: Instance, url: string) {
   const u = new URL(url)
   const res = await fileOf(inst, u)
   if (isPage(res))
     throw new Error(
-      /(^|\.)(1drv\.ms|onedrive\.live\.com|sharepoint\.com|icloud\.com)$/.test(u.hostname)
+      ONLY_PAGES.test(u.hostname)
         ? 'OneDrive and iCloud links open only a page. Download the file there, then add it here.'
         : 'It opens a page, not a file. Is it shared with anyone who has the link?',
     )
@@ -58,8 +63,21 @@ async function fileOf(inst: Instance, u: URL): Promise<Response> {
     return open(`${at}/thumbnail?size=fullsize&${who}`)
   }
   if (photo) return immich(photo)
+  // A free photo: Pexels shows a server no page.
+  const pexels =
+    /(^|\.)pexels\.com$/.test(hostname) && /\/photo\/(?:[^/]*-)?(\d+)\/?$/.exec(pathname)?.[1]
+  if (pexels) return open(`https://images.pexels.com/photos/${pexels}/pexels-photo-${pexels}.jpeg`)
   const res = await open(u.href)
-  if (!isPage(res) || !key) return res
+  if (!isPage(res)) return res
+  if (!key) {
+    if (ONLY_PAGES.test(hostname) || NOT_SHARED.test(hostname)) return res
+    const get = (url: string, most: number, cut?: boolean) => fetchPublic(inst, url, most, cut)
+    const picture = await pagePicture(get, u.href)
+    await res.body?.cancel()
+    if (!picture)
+      throw new Error('It opens a page, not a file, and the page names no picture of its own.')
+    return open(picture)
+  }
   const shared: { assets?: { id: string }[] } | null = await openPublic(
     inst,
     `${u.origin}/api/shared-links/me?${who}`,
