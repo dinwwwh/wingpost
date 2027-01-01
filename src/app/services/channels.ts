@@ -27,6 +27,7 @@ import {
   SetupError,
 } from '../platforms'
 import { streamForm } from '../platforms/stream-form'
+import { profileOf } from '../profile-link'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
 import { changeSlots, isSlot, zoneName } from '../time'
 import { leadsTo } from './counted-links'
@@ -664,6 +665,8 @@ function summary(
     companies: p.companies ?? null,
     /** Its posts are on the links page, while that is on. */
     bioLink: !!p.bioLink && linksPage(inst).on,
+    /** Its account can be shown there. */
+    hasProfile: !!profile(r),
     /** The words of a post can be changed once it is out. */
     edits: !!p.edit,
     editLimit: p.editLimit ?? null,
@@ -685,6 +688,12 @@ function summary(
     postingTimes: r.postingTimes,
     timezone: r.timezone,
   }
+}
+
+/** The account's own page, where anyone can look at it. */
+export function profile(r: Pick<Row, 'platform' | 'accountHandle' | 'accountId'>) {
+  const p = platform(r.platform)
+  return profileOf(p.look ?? p.id, r.accountHandle, r.accountId)
 }
 
 export type Described = ReturnType<typeof describe>

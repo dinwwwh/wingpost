@@ -2,7 +2,8 @@ import * as React from 'react'
 
 import { useApp } from '../ctx'
 import { api } from '../lib'
-import { act, CopyButton, Icon, Switch, useOneAtATime } from '../ui'
+import { act, CopyButton, Icon, Switch, Tile, useOneAtATime } from '../ui'
+import { PrintCode } from './PrintCode'
 
 /** The page for the one link of a profile on Instagram or TikTok ("link in bio"). */
 export function LinksPage() {
@@ -11,11 +12,13 @@ export function LinksPage() {
   /** What is typed and not saved yet. */
   const [edit, setEdit] = React.useState<typeof saved | null>(null)
   const [busy, one] = useOneAtATime()
-  const { about, links } = edit ?? saved
+  const { about, links, accounts } = edit ?? saved
+  const withPage = state.channels.filter((c) => c.hasProfile)
   const rows = canFull ? [...links, { name: '', url: '' }] : links
   const set = (i: number, x: Partial<(typeof links)[number]>) =>
     setEdit({
       about,
+      accounts,
       links: rows
         .map((l, n) => (n === i ? { ...l, ...x } : l))
         // The last row is for one more.
@@ -23,7 +26,12 @@ export function LinksPage() {
     })
   const save = (to: boolean, done: string) =>
     act(
-      api.settings.saveLinks({ on: to, about, links: links.filter((l) => l.name || l.url) }),
+      api.settings.saveLinks({
+        on: to,
+        about,
+        links: links.filter((l) => l.name || l.url),
+        accounts,
+      }),
       done,
     ).then((ok) => ok && setEdit((now) => (now === edit ? null : now)))
   return (
@@ -64,6 +72,7 @@ export function LinksPage() {
             {!state.isPublic && '. Others can open it only once this server has a public address'}
             {'. Links in the text of a post cannot be pressed there, so say “link in bio”.'}
           </p>
+          {state.isPublic && <PrintCode link={url} name="our-links.png" />}
           <label className="field">
             <span className="flabel">About you</span>
             <input
@@ -71,7 +80,7 @@ export function LinksPage() {
               maxLength={200}
               readOnly={!canFull}
               value={about}
-              onChange={(e) => setEdit({ about: e.target.value, links })}
+              onChange={(e) => setEdit({ about: e.target.value, links, accounts })}
             />
           </label>
           {rows.length > 0 && <span className="flabel">Links</span>}
@@ -104,6 +113,7 @@ export function LinksPage() {
                   onClick={() =>
                     setEdit({
                       about,
+                      accounts,
                       links: links.with(i, links[i - 1]).with(i - 1, links[i]),
                     })
                   }
@@ -117,13 +127,48 @@ export function LinksPage() {
                   className="ghost x"
                   title="Remove"
                   aria-label={`Remove link ${i + 1}`}
-                  onClick={() => setEdit({ about, links: links.filter((_, n) => n !== i) })}
+                  onClick={() =>
+                    setEdit({ about, accounts, links: links.filter((_, n) => n !== i) })
+                  }
                 >
                   <Icon n="x" />
                 </button>
               )}
             </div>
           ))}
+          {withPage.length > 0 && (
+            <div className="field">
+              <span className="flabel" id="links-accounts">
+                Your accounts, below the links
+              </span>
+              <div className="an-chs" role="group" aria-labelledby="links-accounts">
+                {withPage.map((c) => {
+                  const shown = accounts.includes(c.id)
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={shown ? 'anch anch-on' : 'anch'}
+                      aria-pressed={shown}
+                      disabled={!canFull}
+                      onClick={() =>
+                        setEdit({
+                          about,
+                          links,
+                          accounts: shown
+                            ? accounts.filter((id) => id !== c.id)
+                            : [...accounts, c.id],
+                        })
+                      }
+                    >
+                      <Tile id={c.platform} short={c.short} size="sm" />
+                      {c.name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           {canFull && (
             <div>
               <button type="submit" className="btn sm" disabled={busy || !edit}>

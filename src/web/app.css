@@ -3536,6 +3536,15 @@ textarea.input.sheet-in {
   width: 100%;
   height: 100%;
 }
+/* One to print, with what it is for. */
+.print-code {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.print-code-get {
+  margin-top: 8px;
+}
 .e-or {
   margin: 10px 0 0;
 }

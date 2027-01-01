@@ -1,7 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
-import { renderSVG } from 'uqr'
 
 import { hasWords } from '../../core/words'
 import { useApp } from '../ctx'
@@ -54,6 +53,7 @@ import {
 } from '../uploads'
 import { canCrop, Crop } from './Crop'
 import { canCut, Cut } from './Cut'
+import { PrintCode } from './PrintCode'
 import { LinkToSend, ShareBox } from './Shared'
 import { Subtitles, SubtitleTrack } from './Subtitles'
 
@@ -269,12 +269,7 @@ function AskForFiles() {
             }}
           />
           {data.link && !onlyHere(data.link) && (
-            <div
-              className="qr"
-              role="img"
-              aria-label="QR code of this link, to print and put up"
-              dangerouslySetInnerHTML={{ __html: renderSVG(data.link, { border: 2 }) }}
-            />
+            <PrintCode link={data.link} name="send-us-your-photos.png" />
           )}
         </ShareBox>
       )}
