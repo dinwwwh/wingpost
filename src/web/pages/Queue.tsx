@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { labelsIn, MAX_LABEL, MAX_LABELS, sameLabel } from '../../app/labels'
+import { labelsIn, MAX_LABEL } from '../../app/labels'
 import { withoutMarkdown } from '../../app/markdown'
 import { tidyThread } from '../../app/platforms/count'
 import {
@@ -64,6 +64,7 @@ import {
   useOneAtATime,
   useSettled,
 } from '../ui'
+import { LabelThese } from './Labels'
 import { Thumb } from './Media'
 import { Photos } from './Photos'
 import { PlansOut, SharePlan } from './Shared'
@@ -507,7 +508,7 @@ export function Queue() {
             <Found find={find} ids={q.data.map((p) => p.id)} draft={filter === 'draft'} />
           )}
           {planned.length > 0 && <MoveThese ids={planned} />}
-          {find && <LabelThese key={listKey} posts={q.data} />}
+          {find && <LabelThese key={listKey} items={q.data} what="post" put={api.posts.label} />}
         </details>
       )}
       {days.map(([date, list]) => (
@@ -797,49 +798,6 @@ function MoveThese({ ids }: { ids: string[] }) {
       </select>
       <button type="submit" className="btn sm" aria-disabled={busy}>
         Move {these}
-      </button>
-    </form>
-  )
-}
-
-/** Puts a label on the posts found, or takes it off once all of them have it. */
-function LabelThese({ posts }: { posts: Post[] }) {
-  const [typed, setTyped] = React.useState('')
-  const labels = labelsIn(typed)
-  const has = (p: Post) => labels.every((l) => p.labels.some((x) => sameLabel(x, l)))
-  const off = labels.length > 0 && posts.every(has)
-  const these = posts.length === 1 ? 'this post' : `these ${posts.length}`
-  return (
-    <form
-      className="qmore qretry"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!labels.length) return
-        void act(
-          api.posts.label({
-            ids: posts.map((p) => p.id),
-            [off ? 'remove' : 'add']: labels,
-          }),
-          ({ done, full }) =>
-            [
-              `${off ? 'Took it off' : 'Labelled'} ${plural(done, 'post')}.`,
-              full && `${plural(full, 'post')} already had ${MAX_LABELS} labels.`,
-            ]
-              .filter(Boolean)
-              .join(' '),
-        )
-      }}
-    >
-      <input
-        className="input qby"
-        value={typed}
-        onChange={(e) => setTyped(e.target.value)}
-        maxLength={500}
-        placeholder="Label, such as Tips"
-        aria-label="Label for the posts found"
-      />
-      <button type="submit" className="btn sm">
-        {off ? `Take it off ${these}` : `Label ${these}`}
       </button>
     </form>
   )

@@ -12,5 +12,13 @@ export function labelsIn(typed: string): string[] {
   return [...all.values()]
 }
 
+/** What one has after labels are put on and taken off. */
+export const relabelled = (had: string[], put: string[], off: string[]) =>
+  labelsIn([...had.filter((l) => !off.some((x) => sameLabel(x, l))), ...put].join())
+
+/** What a file in the library is found by. */
+export const fileWords = (m: { name: string; alt: string; labels: string[] }) =>
+  [m.name, m.alt, ...m.labels].join(' ')
+
 const plain = (s: string) => s.normalize('NFC').toLowerCase()
 export const sameLabel = (a: string, b: string) => plain(a) === plain(b)

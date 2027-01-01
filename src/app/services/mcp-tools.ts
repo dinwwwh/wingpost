@@ -6,6 +6,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
+import { fileWords } from '../labels'
 import { companyIn } from '../platforms/companies'
 import { MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
 import { reachable } from '../platforms/meta'
@@ -1358,7 +1359,7 @@ const ALL: Tool[] = [
     input: z.strictObject({
       limit: z.number().int().min(1).max(200).optional(),
       after: z.string().optional().describe('next from the last answer: the files after those'),
-      q: wordsInput('files whose name, alt text or posts have'),
+      q: wordsInput('files whose name, alt text, labels or posts have'),
     }),
     run: (inst, a) => {
       const limit = a.limit ?? 50
@@ -1368,16 +1369,17 @@ const ALL: Tool[] = [
       const inPosts = q ? postList.filesSaying(inst, q) : []
       const found = media
         .list(inst)
-        .filter((m) => !q || hasWords(`${m.name} ${m.alt}`, q) || inPosts.includes(m.id))
+        .filter((m) => !q || hasWords(fileWords(m), q) || inPosts.includes(m.id))
         .filter((m) => !a.after || at(m) < a.after)
       const items = found.slice(0, limit)
       return {
-        items: items.map(({ id, name, kind, size, alt, used }) => ({
+        items: items.map(({ id, name, kind, size, alt, labels: has, used }) => ({
           id,
           name,
           kind,
           size,
           alt,
+          ...(has.length && { labels: has }),
           used,
         })),
         // Only when there are more files past these.
@@ -1415,6 +1417,19 @@ const ALL: Tool[] = [
       const { id, name, alt } = media.setAlt(inst, actor, a.media_id, a.alt)
       return { id, name, alt }
     },
+  },
+  {
+    id: 'label_media',
+    desc: 'Put labels on files in the library, or take them off, such as “Summer” or “Team”. Only to find them by: nothing of it is sent. Those of posts are others',
+    scope: 'draft',
+    hints: { idempotent: true },
+    input: z.strictObject({
+      media_ids: mediaId.array().min(1).max(200).describe('File ids from list_media'),
+      add: rules.labels.optional(),
+      remove: rules.labels.optional(),
+    }),
+    run: (inst, { media_ids: ids, add = [], remove = [] }, actor) =>
+      labels.changeFiles(inst, actor, { ids, add, remove }),
   },
   {
     id: 'upload_media',

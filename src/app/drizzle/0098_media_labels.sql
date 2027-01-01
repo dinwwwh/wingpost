@@ -1,0 +1,1 @@
+ALTER TABLE `media` ADD `labels` text DEFAULT '[]' NOT NULL;

@@ -11,6 +11,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On LinkedIn a company is tagged that way. On Bluesky, Mastodon and Misskey, people are found as you type.
 - Your logo in a corner of every photo of a post, in one go (once you have added it in Settings › General).
 - Others have the photos? Send staff or a client a link: they add photos and videos from their phone, without a sign-in, and your phone tells you (in Media, "Get files from others").
+- Labels such as “Summer” or “Team” keep a large library in order. Select many files at once to label them, put them in a new post or delete them.
 - Drag a picture in from another page, or paste a link to it. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too. So does the page of a product in your shop, an article, or a free photo on Pexels or Wikimedia Commons: its picture comes. A post with only a link gets it in one press, where a channel such as Instagram needs a photo.
 - Pressed Publish now too soon? You have five seconds to undo it.
 - A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.

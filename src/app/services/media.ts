@@ -88,6 +88,7 @@ function dto(m: Omit<MediaRow, 'subtitles'> & { used?: number; needed?: number }
     ai: m.ai,
     seeThrough: m.seeThrough,
     alt: m.alt,
+    labels: m.labels,
     createdAt: m.createdAt,
     used: m.used ?? 0,
     /** Only on posts that went out over three months ago. */

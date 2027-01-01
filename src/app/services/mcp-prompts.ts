@@ -80,6 +80,13 @@ export const PROMPTS: Prompt[] = [
     text: `Find the photos and videos in my ${BRAND.name} library that have no alt text (list_media). Look at each (view_media) and describe what it shows in a sentence or two, for people who cannot see it (set_alt_text). Then tell me how many you did.`,
   },
   {
+    id: 'sort_photos',
+    title: 'Sort my photos',
+    desc: 'Labels for photos and videos, to find them by',
+    scope: 'draft',
+    text: `Sort the photos and videos in my ${BRAND.name} library that have no label yet (list_media). Look at them (view_media) and suggest a few labels that would help me find them, such as a place, a product or a season. Use those I have where they fit. Show me which files would get which. Once I agree, put them on (label_media).`,
+  },
+  {
     id: 'connect_account',
     title: 'Connect an account',
     desc: 'Every step on Instagram, X or another platform, one at a time',

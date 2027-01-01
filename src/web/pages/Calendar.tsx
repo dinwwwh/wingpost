@@ -795,12 +795,12 @@ function Goal() {
       This week: {g.out} of {plural(g.posts, 'post')} out
       {g.planned > 0 && `, ${g.planned} planned`}
       {now && `, goal reached${g.inARow ? ` ${g.inARow + 1} weeks in a row` : ''}`}
-      {' · '}Next week: {g.next} of {g.posts} planned
-      {!now && g.inARow > 1 && ` · Reached ${g.inARow} weeks in a row so far`}
+      {'. '}Next week: {g.next} of {g.posts} planned.
+      {!now && g.inARow > 1 && ` Reached ${g.inARow} weeks in a row so far.`}
       {/* One of them can go out again, or give an idea. */}
       {canDraft && g.next < g.posts && (
         <>
-          {' · '}
+          {' '}
           <button type="button" className="link" onClick={() => go('analytics?days=365')}>
             Your best posts of the last year
           </button>

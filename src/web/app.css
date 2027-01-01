@@ -4811,3 +4811,31 @@ input[type='search'],
     flex: 1 0 100%;
   }
 }
+
+/* Labels of files, and many at once. */
+.by-label {
+  width: auto;
+  max-width: 100%;
+}
+.med-many {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+}
+.med-many > .qretry {
+  flex: 1 1 320px;
+  padding: 0;
+}
+.mtile-tick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  padding: 3px;
+  color: #fff;
+  background: var(--ac);
+  border-radius: 50%;
+}

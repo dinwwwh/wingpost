@@ -98,6 +98,7 @@ import inboxPost from './drizzle/0094_inbox_post.sql' with { type: 'text' }
 import foundBy from './drizzle/0095_found_by.sql' with { type: 'text' }
 import countedLinks from './drizzle/0096_counted_links.sql' with { type: 'text' }
 import summary from './drizzle/0097_summary.sql' with { type: 'text' }
+import mediaLabels from './drizzle/0098_media_labels.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -198,4 +199,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0095_found_by', up: foundBy },
   { id: 'app:0096_counted_links', up: countedLinks },
   { id: 'app:0097_summary', up: summary },
+  { id: 'app:0098_media_labels', up: mediaLabels },
 ]

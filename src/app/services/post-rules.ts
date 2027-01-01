@@ -97,7 +97,7 @@ const listName = words
 export const labels = z
   .array(words)
   .transform((all) => labelsIn(all.join()))
-  .refine((all) => all.length <= MAX_LABELS, `A post takes at most ${MAX_LABELS} labels.`)
+  .refine((all) => all.length <= MAX_LABELS, `At most ${MAX_LABELS} labels.`)
   .refine(
     (all) => all.every((l) => l.length <= MAX_LABEL),
     `A label takes at most ${MAX_LABEL} characters.`,
