@@ -125,6 +125,8 @@ export const posts = sqliteTable(
     storyText: integer({ mode: 'boolean' }).notNull().default(false),
     /** Its one video is only under Reels there, not on the profile's grid (Instagram). */
     reelsOnly: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Its text asks people to answer in the comments, and the platform says so too (Instagram). */
+    commentPrompt: integer({ mode: 'boolean' }).notNull().default(false),
     /** Who can see it, where the platform can say so (YouTube). Null: everyone. */
     visibility: text({ enum: VISIBILITY }),
     /** The name of the playlist it goes on, where the platform has them (YouTube, PeerTube). */

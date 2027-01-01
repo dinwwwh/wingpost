@@ -274,6 +274,11 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     if (input.trial)
       out.push('A trial reel is not on your grid either. Turn off “Reels tab only” or the trial.')
   }
+  const prompted = input.commentPrompt && due.some((id) => gets(id).p.commentPrompt)
+  if (prompted && (input.story || poll))
+    out.push(
+      `A ${input.story ? 'story' : 'post with a poll'} takes no comment prompt. Turn it off.`,
+    )
   if (input.music && due.map(gets).some((x) => x.p.music && (input.story || !isReel(x.files))))
     out.push('Music needs one video and no other file, and is not for a story.')
   if (input.sound && input.finish && due.map(gets).some((x) => x.p.sound))
@@ -399,6 +404,11 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     if (bare && files.length < 2 && !wordsOnly)
       out.push(`An article on ${name} needs more than its title. Write on below the first line.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
+    if (prompted && p.commentPrompt && !input.story) {
+      if (!t.trim()) out.push(`The comment prompt on ${name} needs a text that people can answer.`)
+      if (input.replyFrom === 'nobody')
+        out.push(`A comment prompt on ${name} needs comments. Let people reply, or turn it off.`)
+    }
     if (p.background && !input.story && input.background) {
       if (files.length)
         out.push(

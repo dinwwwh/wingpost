@@ -58,6 +58,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'sound',
       'trial',
       'reelsOnly',
+      'commentPrompt',
       'playlist',
       'board',
       'category',
@@ -123,6 +124,7 @@ export function optionsOf(
   const tags = channels.filter((c) => c.tags)
   const tries = channels.filter((c) => c.trial && reel(c))
   const offGrid = channels.filter((c) => c.reelsOnly && reel(c))
+  const prompts = channels.filter((c) => c.commentPrompt)
   const hides = channels.filter((c) => c.visibility)
   const lists = channels.filter((c) => c.playlist)
   const boards = channels.filter((c) => c.board)
@@ -203,6 +205,14 @@ export function optionsOf(
       can: !(canTry && o.trial) && offGrid.length > 0,
       fresh: true,
       see: offGrid,
+    },
+    {
+      id: 'commentPrompt',
+      name: 'Comment prompt',
+      // Instagram puts one thing under a caption: this or a poll.
+      can: !story && !o.poll && prompts.length > 0,
+      fresh: true,
+      see: prompts,
     },
     {
       id: 'playlist',
@@ -673,6 +683,12 @@ export function PostOptions({
         return (
           <p className="muted small">
             On Instagram, the video is under Reels but not on the grid of your profile.
+          </p>
+        )
+      case 'commentPrompt':
+        return (
+          <p className="muted small">
+            Instagram asks people to answer your text in the comments. A question works best.
           </p>
         )
       case 'visibility': {

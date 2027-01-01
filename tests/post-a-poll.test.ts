@@ -270,6 +270,69 @@ describe('a post with a poll', () => {
     await shot(page, '06m-poll-instagram')
     await page.close()
     expect(errors).toEqual([])
+  })
+
+  test('on Instagram people can be asked to answer in the comments instead', async () => {
+    const c = await ready()
+    const file = await uploadPng(c, 'bun.png')
+    const post = {
+      channels: ['instagram-fb'],
+      text: 'What should we bake next?',
+      media: [{ id: file.id }],
+      commentPrompt: true,
+      action: 'now',
+    }
+    const { id } = await c.ok('posts.save', post)
+    await waitForPost(c, id, 'published')
+    expect(up.state.igFbContainers.at(-1)).toMatchObject({
+      caption: 'What should we bake next?',
+      is_comment_prompt_used: 'true',
+    })
+    // Instagram can put the post out without it: that is said.
+    up.state.igNoPoll = true
+    const bare = await c.ok('posts.save', { ...post, text: 'And after that?' })
+    const done = await waitForPost(c, bare.id, 'published')
+    up.state.igNoPoll = false
+    expect(done.targets[0].error).toBe(
+      'Instagram: The comment prompt was left off, and cannot be added later. To have it, delete the post and post it again.',
+    )
+    const problems = async (more: object) =>
+      (await c.ok('posts.check', { ...post, ...more })).problems
+    expect(await problems({ text: '' })).toEqual([
+      'The comment prompt on Instagram needs a text that people can answer.',
+    ])
+    expect(await problems({ poll: { options: ['Lemon', 'Plum'], days: 3 } })).toEqual([
+      'A post with a poll takes no comment prompt. Turn it off.',
+    ])
+    expect(await problems({ text: '', story: true })).toEqual([
+      'A story takes no comment prompt. Turn it off.',
+    ])
+    expect(await problems({ replyFrom: 'nobody' })).toEqual([
+      'A comment prompt on Instagram needs comments. Let people reply, or turn it off.',
+    ])
+
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Tablet')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('What should we bake next?')
+    await dialog.getByRole('button', { name: 'More options' }).click()
+    const prompt = dialog.getByRole('button', { name: 'Comment prompt', exact: true })
+    await prompt.click()
+    await see(dialog, 'Instagram asks people to answer your text in the comments.')
+    await shot(page, '06m-comment-prompt')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    const [draft] = await c.ok<any[]>('posts.list', { status: ['draft'], q: 'bake next' })
+    expect(draft.commentPrompt).toBe(true)
+    // Instagram takes one or the other, so a poll replaces it.
+    await page.goto(`${s.base}?post=${draft.id}`)
+    const says = dialog.getByText('Instagram asks people to answer your text in the comments.')
+    await see(says)
+    await dialog.getByRole('button', { name: 'Poll', exact: true }).click()
+    await gone(says)
+    await page.close()
+    expect(errors).toEqual([])
     await c.ok('channels.remove', { id: 'instagram-fb' })
   })
 

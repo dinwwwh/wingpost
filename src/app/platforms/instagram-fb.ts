@@ -202,6 +202,7 @@ export const instagramFb: Platform = {
     return placeAt(pages.find((p) => p.instagram_business_account?.id === userId))
   },
   poll: { options: 4, option: 25, files: true, ownEnd: true },
+  commentPrompt: true,
   paid: true,
   brands: true,
   // Only songs Meta has cleared for other apps, so fewer than in the Instagram app.

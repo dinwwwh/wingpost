@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4850d906-6a12-41b9-9ac6-c4b37b7f1c69",
-  "prevId": "efb1b132-d3fc-4666-a98b-7bcc13c159fe",
+  "id": "a18b8a77-b175-4703-a9fd-301b59cd6712",
+  "prevId": "4850d906-6a12-41b9-9ac6-c4b37b7f1c69",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1337,6 +1337,14 @@
         },
         "reels_only": {
           "name": "reels_only",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "comment_prompt": {
+          "name": "comment_prompt",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

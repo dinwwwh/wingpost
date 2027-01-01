@@ -48,6 +48,7 @@ export type Options = {
   tags: string | null
   trial: boolean
   reelsOnly: boolean
+  commentPrompt: boolean
   storyText: boolean
   /** Null: everyone. */
   visibility: Visibility | null
@@ -203,6 +204,7 @@ export const tidy = (
   tags: withAt(usernames(o.tags ?? '')) || null,
   trial: !!o.trial,
   reelsOnly: !!o.reelsOnly,
+  commentPrompt: !!o.commentPrompt,
   storyText: !!o.storyText,
   visibility: o.visibility ?? null,
   playlist: o.playlist || null,
