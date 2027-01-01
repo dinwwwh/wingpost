@@ -19,6 +19,7 @@ export const FORMATS = [
   'misskey',
   'x-article',
   'nostr-article',
+  'bluesky-article',
 ]
 
 export type Style = {

@@ -28,6 +28,7 @@ const there: Record<string, () => unknown> = {
   'micropub': () => up.state.mp.posts[0].summary?.[0],
   'devto': () => up.state.dev.articles[0].description,
   'nostr': () => note().tags.find((t) => t[0] === 'summary')?.[1],
+  'bluesky': () => [...up.state.bskyArticles.values()].at(-1)!.value.description,
   'buttondown': () => up.state.bd.emails[0].description,
 }
 
@@ -56,7 +57,7 @@ describe('the summary of an article', () => {
 
   test('goes along to every blog, and only there', async () => {
     const { id } = await c.ok('posts.save', {
-      channels: [...Object.keys(there), 'bluesky'],
+      channels: [...Object.keys(there), 'facebook'],
       text,
       summary: ` ${summary.replace(' & ', ' &\n')} `,
       asArticle: true,
@@ -65,7 +66,7 @@ describe('the summary of an article', () => {
     await waitForPost(c, id, 'published')
     for (const [name, said] of Object.entries(there))
       expect([name, said()]).toEqual([name, summary])
-    const sent = up.find((x) => x.path.endsWith('createRecord')).at(-1)!
+    const sent = up.find((x) => x.path.endsWith('/feed') && x.method === 'POST').at(-1)!
     expect(JSON.stringify(sent.body)).not.toContain('two minutes')
     // It stays when the words change.
     await c.ok('posts.reword', { id, channels: ['nostr'], text: `${text} At least.` })

@@ -85,6 +85,7 @@ const PAGES = [
   ['listmonk', 'article'],
   ['x-article', 'article'],
   ['nostr-article', 'article'],
+  ['bluesky-article', 'article'],
 ] as const
 export const pageOn = (look: string | undefined) => PAGES.find((x) => x[0] === look)?.[1]
 

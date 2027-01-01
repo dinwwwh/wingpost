@@ -403,6 +403,7 @@ const COUNT: Record<string, (text: string) => number> = {
   'micropub': (text) => styled(text).text.length,
   'x-article': (text) => styled(text).text.length,
   'nostr-article': (text) => styled(text).text.length,
+  'bluesky-article': (text) => styled(text).text.length,
   'listmonk': (text) => styled(text).text.length,
   'buttondown': (text) => styled(text).text.length,
   'youtube': codeUnits,

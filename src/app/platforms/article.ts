@@ -237,8 +237,8 @@ export function article(text: string, style: Style, photos?: Photos): string {
   )
 }
 
-/** Plain: what comes next makes Markdown of it again. */
-const PLAIN: Style = {
+/** Plain: what comes next makes Markdown of it again, or looks for pictures in it. */
+export const PLAIN: Style = {
   paragraph: (words) => `<p>${words}</p>`,
   heading: (words, level) => `<h${level}>${words}</h${level}>`,
   quote: (paragraphs) => `<blockquote>${paragraphs}</blockquote>`,
