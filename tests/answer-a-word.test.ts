@@ -192,7 +192,7 @@ test('it can be turned on for a post that is out, also for the comments that wai
   await see(page.locator('.toast', { hasText: 'On: 3 comments answered now' }))
   await until(async () => (await thread(waits.key)).messages.length === 2)
   await until(async () => answers().length === before + 3)
-  // Its words can change: only for those who come later.
+  // Its words can change. Who had the one before gets no other.
   await dialog.getByRole('button', { name: 'Change', exact: true }).click()
   await dialog.getByLabel('Answer to the word').fill(`${ANSWER}-2`)
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
@@ -200,6 +200,8 @@ test('it can be turned on for a post that is out, also for the comments that wai
   await says('guide', 'later')
   await until(async () => answers().at(-1)?.body.record.text.endsWith('-2'))
   expect(answers()).toHaveLength(before + 4)
+  // None of them, old or new, counts as how long people wait for you.
+  expect((await c.ok('analytics.report', { days: 7 })).answers).toBeNull()
   const [last] = await c.ok('audit.list', { action: 'post.answer.on' })
   expect(last.summary).toStartWith('Comments that say “guide” under “Comment GUIDE')
   const draft = await c.ok('posts.save', { channels: ['bluesky'], text: 'Later', action: 'draft' })

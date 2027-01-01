@@ -337,7 +337,7 @@ export const inbox = sqliteTable(
     suggestion: text({ mode: 'json' }).$type<{ text: string; by: string }>(),
     /** Liked from here: what the platform calls the like, or '1' where it needs no name. */
     liked: text(),
-    /** It said the word of its post: that answer is on its way to its author, who gets no other. */
+    /** It said the word of its post: that answer is on its way to its author, who gets no other. On one of yours: it is that answer. */
     saidWord: integer({ mode: 'boolean' }).notNull().default(false),
     /** Hidden from others on its platform, from here. */
     hidden: integer({ mode: 'boolean' }).notNull().default(false),

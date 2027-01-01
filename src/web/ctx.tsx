@@ -115,20 +115,24 @@ function Bar({ text, button, to }: { text: string; button: string; to: string | 
 export function OfflineBar() {
   const cache = queryClient.getQueryCache()
   const was = React.useRef(false)
-  const off = React.useSyncExternalStore(
-    // Not at once: a component that asks for something while it renders would change this one.
-    (f) => cache.subscribe(notifyManager.batchCalls(f)),
-    () =>
-      (was.current = cache.getAll().some(
-        (q) =>
-          q.getObserversCount() > 0 &&
-          // Paused: the browser knows it is offline, so it waits to ask.
-          (q.state.fetchStatus === 'paused' ||
-            (q.state.status === 'error' && unreachable(q.state.error)) ||
-            // Kept while it asks again: a query with no data has no error during a retry.
-            (was.current && q.state.status === 'pending' && q.state.errorUpdateCount > 0)),
-      )),
-  )
+  const look = () =>
+    (was.current = cache.getAll().some(
+      (q) =>
+        q.getObserversCount() > 0 &&
+        // Paused: the browser knows it is offline, so it waits to ask.
+        (q.state.fetchStatus === 'paused' ||
+          (q.state.status === 'error' && unreachable(q.state.error)) ||
+          // Kept while it asks again: a query with no data has no error during a retry.
+          (was.current && q.state.status === 'pending' && q.state.errorUpdateCount > 0)),
+    ))
+  const off = React.useSyncExternalStore((changed) => {
+    // Told a little later: a component that asks for something while it renders would change this one.
+    const tell = notifyManager.batchCalls(changed)
+    return cache.subscribe(() => {
+      look()
+      tell()
+    })
+  }, look)
   // A sign-in page in front of the server (Cloudflare Access, Authelia) sends every request to
   // itself once its own session ends. Only a page load can show it.
   const [signIn, setSignIn] = React.useState(false)

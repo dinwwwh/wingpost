@@ -1,8 +1,8 @@
 // How long people wait for your answer to what they wrote, for Analytics.
-import { and, asc, gte, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, or, sql } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
-import { channels, inbox, posts } from '../schema'
+import { channels, inbox } from '../schema'
 
 /** Fewer do not show how it usually goes. */
 const ENOUGH = 3
@@ -27,7 +27,7 @@ export function usualWait(
       and(
         gte(inbox.createdAt, before),
         // Not those sent by themselves to who says a post's word: nobody waited for you.
-        sql`not (${inbox.mine} and exists (select 1 from ${posts} where ${posts.id} = ${inbox.postId} and ${posts.wordAnswer} ->> 'answer' = ${inbox.text}))`,
+        or(eq(inbox.mine, false), eq(inbox.saidWord, false)),
         inArray(inbox.channelId, only ?? inst.db.select({ id: channels.id }).from(channels)),
       ),
     )

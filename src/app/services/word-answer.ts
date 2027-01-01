@@ -1,5 +1,5 @@
 // "Comment GUIDE and I send you the link": a comment that says the post's word is answered by itself.
-import { and, asc, eq, gt, ne, notExists } from 'drizzle-orm'
+import { and, asc, eq, gte, ne, notExists } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 
 import type { Actor } from '../../core/auth/provider'
@@ -144,49 +144,56 @@ export function setWordAnswer(
     const wrong = rows.flatMap((r) => answerProblems(inst, r, now.answer))
     if (wrong.length) throw new UserError(wrong.join(' '))
   }
-  inst.db
-    .update(posts)
-    .set({ wordAnswer: now, updatedAt: inst.now() })
-    .where(eq(posts.id, id))
-    .run()
-  const under = called(inst, post)
-  inst.audit.add(
-    actor,
-    now ? 'post.answer.on' : 'post.answer.off',
-    now
-      ? `Comments that say “${now.word}” under ${under} are answered: “${snip(now.answer)}”`
-      : `Stopped answering comments that say “${was!.word}” under ${under}`,
-    id,
-  )
-  if (!now) return { now: 0 }
-  const own = alias(inbox, 'own')
-  const waiting = inst.db
-    .select()
-    .from(inbox)
-    .where(
-      and(
-        eq(inbox.postId, id),
-        eq(inbox.mine, false),
-        eq(inbox.done, false),
-        eq(inbox.saidWord, false),
-        // You answered them yourself.
-        notExists(
-          inst.db
-            .select()
-            .from(own)
-            .where(
-              and(eq(own.threadKey, inbox.threadKey), own.mine, gt(own.createdAt, inbox.createdAt)),
-            ),
-        ),
-      ),
+  // All of it or nothing: a comment marked as answered has its job.
+  return inst.db.transaction(() => {
+    inst.db
+      .update(posts)
+      .set({ wordAnswer: now, updatedAt: inst.now() })
+      .where(eq(posts.id, id))
+      .run()
+    const under = called(inst, post)
+    inst.audit.add(
+      actor,
+      now ? 'post.answer.on' : 'post.answer.off',
+      now
+        ? `Comments that say “${now.word}” under ${under} are answered: “${snip(now.answer)}”`
+        : `Stopped answering comments that say “${was!.word}” under ${under}`,
+      id,
     )
-    .orderBy(asc(inbox.createdAt))
-    .all()
-  let answered = 0
-  for (const m of waiting) {
-    if (!answerTo(inst, m)) continue
-    answerSoon(inst, m.id)
-    answered++
-  }
-  return { now: answered }
+    if (!now) return { now: 0 }
+    const own = alias(inbox, 'own')
+    const waiting = inst.db
+      .select()
+      .from(inbox)
+      .where(
+        and(
+          eq(inbox.postId, id),
+          eq(inbox.mine, false),
+          eq(inbox.done, false),
+          eq(inbox.saidWord, false),
+          // You answered them yourself.
+          notExists(
+            inst.db
+              .select()
+              .from(own)
+              .where(
+                and(
+                  eq(own.threadKey, inbox.threadKey),
+                  own.mine,
+                  gte(own.createdAt, inbox.createdAt),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(asc(inbox.createdAt))
+      .all()
+    let answered = 0
+    for (const m of waiting) {
+      if (!answerTo(inst, m)) continue
+      answerSoon(inst, m.id)
+      answered++
+    }
+    return { now: answered }
+  })
 }
