@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
+  client,
   connectAll,
   connectTelegram,
   mcpClient,
@@ -125,6 +126,10 @@ test('the clicks on links to your website are counted for each channel and post'
     ],
   })
   expect((await clicks({ channels: ['telegram'] })).clicks).toBe(2)
+  // Whoever has a link to the numbers sees them for each channel, and no words of the posts.
+  const { link } = await c.ok('analytics.share', { id: 'all', on: true })
+  const shared = await client(s.base).ok('analytics.shared', { key: link.split('/p/')[1], days: 7 })
+  expect(shared.clicks).toMatchObject({ clicks: 6, top: [] })
   const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
   const ask = mcpClient(s.base, token)
   const answer = await ask('tools/call', { name: 'get_analytics', arguments: { post_id: id } })

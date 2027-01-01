@@ -287,6 +287,7 @@ describe('PeerTube', () => {
       const { kpis } = await c.ok('analytics.report', { days: 7 })
       return kpis.current.impressions === 120 && kpis.current.engagements >= 9
     })
+    expect((await c.ok('analytics.post', { id: post.id }))[0]).toMatchObject({ watchedSeconds: 34 })
   })
 
   test('a video goes up ahead of its time, and nobody sees it until then', async () => {

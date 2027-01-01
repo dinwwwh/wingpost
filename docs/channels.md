@@ -15,7 +15,7 @@ What each needs, and what works on it, is in the [table of the README](../README
 
 These need an app of your own, made on the platform's site in a few minutes. Wingpost shows each step and gives you what to paste. None is reviewed. X charges for each post, and YouTube takes 100 videos a day, which you share with nobody.
 
-- YouTube: the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted or private. It gets the category of your newest video.
+- YouTube: the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted or private. It gets the category of your newest video. To see how long people watch your videos, turn on the YouTube Analytics API in your Google app and tick its permission: a channel connected before asks for it with Reconnect.
 
 ## Zernio
 

@@ -173,6 +173,32 @@ async function me(ctx: PlatformCtx, part: string) {
   return r.items[0]
 }
 
+/** How long people watch these videos on average: from YouTube Analytics, which is allowed apart. */
+async function watched(ctx: PlatformCtx, ids: string): Promise<[id: string, seconds: number][]> {
+  if (!tokenOf(ctx).scopes.includes('yt-analytics.readonly')) return []
+  const asked = query({
+    ids: 'channel==MINE',
+    // From YouTube's first day on.
+    startDate: '2005-02-14',
+    endDate: new Date().toISOString().slice(0, 10),
+    dimensions: 'video',
+    metrics: 'views,averageViewDuration',
+    filters: `video==${ids}`,
+    sort: '-views',
+    maxResults: '200',
+  })
+  const what = 'YouTube watch time'
+  try {
+    const res = await send(ctx, what, `https://youtubeanalytics.googleapis.com/v2/reports?${asked}`)
+    const { rows = [] } = await jsonOrThrow(res, what)
+    return rows.map(([id, , seconds]: [string, number, number]) => [id, seconds])
+  } catch (e) {
+    // Such as an app without that API turned on: the other numbers show all the same.
+    ctx.log(what, errMsg(e))
+    return []
+  }
+}
+
 /** Sends the video in pieces and returns its id. */
 async function upload(
   ctx: PlatformCtx,
@@ -434,6 +460,18 @@ export const youtube: Platform = {
       why: 'Post videos with their subtitles, answer comments, and read the numbers. Google has no narrower one for all of it.',
       need: 'required',
     },
+    {
+      id: 'yt-analytics.readonly',
+      label: 'View YouTube Analytics reports for your YouTube content',
+      why: 'How long people watch each video.',
+      need: 'optional',
+    },
+    {
+      id: 'youtube.readonly',
+      label: 'View your YouTube account',
+      why: 'Google wants it along with the one above.',
+      need: 'optional',
+    },
   ],
   guide: ({ callbackUrl }) => [
     {
@@ -442,6 +480,14 @@ export const youtube: Platform = {
       link: {
         href: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
         label: 'Open Google Cloud',
+      },
+    },
+    {
+      title: 'Turn on YouTube Analytics, if you like',
+      text: 'With it you see how long people watch each video. Press Enable in the same project.',
+      link: {
+        href: 'https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com',
+        label: 'Open YouTube Analytics API',
       },
     },
     {
@@ -467,7 +513,7 @@ export const youtube: Platform = {
     },
     {
       title: 'Connect',
-      text: 'Pick the account or channel to post to. Only its owner can connect it, not someone who manages it in YouTube Studio. Google says it has not verified the app: it is your own, so press Advanced, then Go to Wingpost. Tick the permission and continue.',
+      text: 'Pick the account or channel to post to. Only its owner can connect it, not someone who manages it in YouTube Studio. Google says it has not verified the app: it is your own, so press Advanced, then Go to Wingpost. Tick the permissions and continue.',
       perms: true,
     },
     {
@@ -560,7 +606,7 @@ export const youtube: Platform = {
     })
     if (!t.scopes.includes('youtube.force-ssl'))
       throw new SetupError(
-        'Google did not let Wingpost use your YouTube channel. Connect again and tick the permission.',
+        'Google did not let Wingpost use your YouTube channel. Connect again and tick the permissions.',
       )
     ctx.saveToken((ctx.token = { ...t, refresh: must(t.refresh, 'Google sign-in') }))
     return this.test(ctx)
@@ -820,6 +866,8 @@ export const youtube: Platform = {
           reposts: 0,
           replies: Number(n.commentCount ?? 0),
         }
+      for (const [id, seconds] of await watched(ctx, some))
+        if (out[id] && seconds) out[id].watchedSeconds = seconds
     }
     return out
   },

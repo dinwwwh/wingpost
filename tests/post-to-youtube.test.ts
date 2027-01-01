@@ -34,7 +34,7 @@ const pieces = () =>
   up.find((x) => x.path === '/upload/youtube/v3/videos' && x.method === 'PUT' && !!x.query)
 
 describe('YouTube', () => {
-  test('you sign in at Google with an app of your own, and tick its one permission', async () => {
+  test('you sign in at Google with an app of your own, and tick its permissions', async () => {
     c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     up.state.ytScope = ''
@@ -47,7 +47,9 @@ describe('YouTube', () => {
     // Google gives a sign-in that lasts only when asked this way.
     expect(Object.fromEntries(new URL(url).searchParams)).toMatchObject({
       client_id: 'g-app',
-      scope: up.state.ytScope,
+      scope: ['youtube.force-ssl', 'yt-analytics.readonly', 'youtube.readonly']
+        .map((x) => `https://www.googleapis.com/auth/${x}`)
+        .join(' '),
       access_type: 'offline',
       prompt: 'select_account consent',
     })
@@ -457,6 +459,27 @@ describe('YouTube', () => {
     expect(r.kpis.current.posts).toBeGreaterThan(5)
     expect(r.kpis.current.impressions).toBe(1200 * r.kpis.current.posts)
     expect(r.followers).toMatchObject([{ id: 'youtube', count: 1200 }])
+  })
+
+  test('how long people watch a video shows once Google lets Wingpost see it', async () => {
+    const post = await publish({ text: 'Long loaf', media: [{ id: await film() }] })
+    const did = async () => {
+      serverDb(s).run('UPDATE metrics SET fetched_at = 0')
+      return (await c.ok('analytics.post', { id: post.id }))[0]
+    }
+    expect(await did()).toMatchObject({ impressions: 1200 })
+    expect(up.find((x) => x.host === 'youtubeanalytics.googleapis.com')).toEqual([])
+    up.state.ytScope += ' https://www.googleapis.com/auth/yt-analytics.readonly'
+    await connectYouTube(c)
+    expect(await did()).toMatchObject({ impressions: 1200, watchedSeconds: 95 })
+    // That API is not turned on in the Google app: the other numbers show all the same.
+    up.fail['youtubeanalytics.googleapis.com'] = {
+      status: 403,
+      body: { error: { message: 'YouTube Analytics API has not been used in project 1' } },
+      times: 1,
+    }
+    expect(await did()).toMatchObject({ impressions: 1200, likes: 30 })
+    expect(up.fail['youtubeanalytics.googleapis.com'].times).toBe(0)
   })
 
   test('the title and description of a published video can be changed, and deleting the post deletes it', async () => {
