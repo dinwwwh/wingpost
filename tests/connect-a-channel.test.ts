@@ -3096,6 +3096,7 @@ describe('the keys you save', () => {
         for (const f of own.fields) if (!f.secret) readable.push(`${p.name}: ${f.label}`)
       }
       expect(readable.toSorted()).toEqual([
+        'Blogger: Client ID',
         'Bluesky: Handle',
         'Bluesky: Server (only if not on bsky.social)',
         'Facebook: App ID',

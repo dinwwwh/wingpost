@@ -318,6 +318,16 @@ export function startUpstream() {
     pixelMedia: {} as Record<string, any>,
     pixelPosts: [] as any[], // newest first, its account's and others'
     pixelNotifications: [] as any[], // newest first
+    // Blogger (sign-in code blog-code; ana is `bl-ana`)
+    bl: {
+      /** Each token ends when the next is made. */
+      tokens: 0,
+      /** `author`: she may write there, but not see what waits. */
+      blogs: [] as { id: string; name: string; url: string; author?: boolean }[],
+      posts: [] as any[], // newest first
+      trash: [] as any[],
+      comments: [] as any[],
+    },
     // Misskey (server misskey.example; the account is ana, `mk-ana`)
     mk: {
       /** What the person says when asked to let Wingpost in. */
@@ -3278,6 +3288,13 @@ export function startUpstream() {
         if (body.client_secret !== 'g-secret')
           return json({ error: 'invalid_client', error_description: 'Unauthorized' }, 401)
         const first = body.grant_type === 'authorization_code'
+        if (body.code === 'blog-code' || body.refresh_token === 'bl-refresh')
+          return json({
+            access_token: `bl-token-${++state.bl.tokens}`,
+            expires_in: 3599,
+            scope: 'https://www.googleapis.com/auth/blogger',
+            ...(first && { refresh_token: 'bl-refresh' }),
+          })
         if (first ? body.code !== 'good-code' : body.refresh_token !== 'yt-refresh')
           return json({ error: 'invalid_grant', error_description: 'Bad Request' }, 400)
         return json({
@@ -3286,6 +3303,70 @@ export function startUpstream() {
           scope: state.ytScope,
           ...(first && { refresh_token: 'yt-refresh' }),
         })
+      }
+      // Blogger, as its description at blogger.googleapis.com/$discovery/rest?version=v3 has it.
+      if (host === 'blogger.googleapis.com') {
+        const { bl } = state
+        const no = (status: number, reason: string, message: string) =>
+          json({ error: { code: status, message, errors: [{ reason, message }] } }, status)
+        if (req.headers.get('authorization') !== `Bearer bl-token-${bl.tokens}`)
+          return no(401, 'authError', 'Invalid Credentials')
+        const q = u.searchParams
+        if (p === '/v3/users/self') return json({ id: 'bl-ana', displayName: 'Ana' })
+        if (p === '/v3/users/self/blogs')
+          return json({
+            items: bl.blogs.map(({ id, name, url }) => ({ id, name, url })),
+            blogUserInfos: bl.blogs.map((x) => ({
+              blog_user_info: { blogId: x.id, hasAdminAccess: !x.author },
+            })),
+          })
+        const [, blog, , id, , comment, act] = p.slice('/v3/'.length).split('/')
+        if (!bl.blogs.some((x) => x.id === blog)) return no(404, 'notFound', 'Not Found')
+        if (p.endsWith(`${blog}/comments`)) {
+          const from = Number(q.get('pageToken') ?? 0)
+          const all = bl.comments
+            .filter((x) =>
+              (q.getAll('status').length ? q.getAll('status') : ['LIVE']).includes(x.status),
+            )
+            .filter((x) => x.published >= q.get('startDate')!)
+          // Two to a page, and what they say only when asked for.
+          return json({
+            items: all
+              .slice(from, from + 2)
+              .map((x) => (q.get('fetchBodies') === 'true' ? x : { ...x, content: undefined })),
+            ...(from + 2 < all.length && { nextPageToken: String(from + 2) }),
+          })
+        }
+        if (comment) {
+          const it = bl.comments.find((x) => x.id === comment && x.post.id === id)!
+          it.status = act === 'approve' ? 'LIVE' : 'SPAM'
+          return json(it)
+        }
+        const post = bl.posts.find((x) => x.id === id)
+        if (!id) {
+          if (req.method === 'GET')
+            return json({
+              items: bl.posts
+                .filter((x) => x.published >= q.get('startDate')!)
+                .map((x) => (q.get('fetchBodies') === 'true' ? x : { ...x, content: undefined })),
+            })
+          const one = {
+            ...body,
+            id: `bp${++seq}`,
+            published: new Date().toISOString(),
+            url: `http://rye.blogspot.com/2027/01/${seq}.html`,
+            replies: { totalItems: '0' },
+          }
+          bl.posts.unshift(one)
+          return json(one)
+        }
+        if (!post) return no(404, 'notFound', 'Not Found')
+        if (req.method === 'DELETE') {
+          bl.posts = bl.posts.filter((x) => x !== post)
+          if (q.get('useTrash') === 'true') bl.trash.push(post)
+          return new Response(null, { status: 204 })
+        }
+        return json(Object.assign(post, req.method === 'PATCH' && body))
       }
       if (host === 'www.googleapis.com' && p.includes('/youtube/v3/')) {
         const no = (status: number, reason: string, message: string) =>

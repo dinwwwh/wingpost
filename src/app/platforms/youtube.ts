@@ -1,15 +1,24 @@
-import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import { languageName } from '../subtitles'
 import { addDays, fromZoned, zoned } from '../time'
 import { withMention, youtubeText, youtubeWords } from './count'
 import {
+  asGoogle,
+  freshGoogle,
+  GOOGLE_GUEST,
+  GOOGLE_KEYS,
+  GOOGLE_STUCK,
+  googleApp,
+  googleSignedIn,
+  googleSignIn,
+  type GoogleToken,
+  googleToken,
+} from './google-sign-in'
+import {
   among,
   ApiError,
-  AuthExpiredError,
   countries,
   jsonOrThrow,
-  lookAtSignIn,
   type MediaFile,
   type Metrics,
   must,
@@ -21,12 +30,9 @@ import {
   type PlatformCtx,
   pollWait,
   putInPieces,
-  refuseWrongApp,
   type RemoteReply,
   REPLY_PAGES,
-  sentNothing,
   SetupError,
-  signInRefused,
 } from './types'
 
 // YouTube lets people who only manage a channel work in YouTube Studio, not through an app.
@@ -39,79 +45,9 @@ const PIECE = 16 * 1024 * 1024
 /** Videos up to this long that are not wider than tall are Shorts. */
 const SHORT_SECONDS = 180
 
-type Token = {
-  token: string
-  refresh: string
-  /** When `token` runs out: an hour after it was made. */
-  exp: number
-  /** The app it belongs to. */
-  clientId: string
-  scopes: string[]
-  /** The channel. */
-  id?: string
-}
-
-const appOf = ({ keys }: PlatformCtx) => {
-  if (!keys.clientId || !keys.clientSecret)
-    throw new SetupError('Add the Google Client ID and Client secret')
-  return { id: keys.clientId.trim(), secret: keys.clientSecret.trim() }
-}
-const tokenOf = (ctx: PlatformCtx): Token => {
-  const t = ctx.token as Token | undefined
-  if (!t?.token) throw new SetupError('Connect your YouTube channel first')
-  if (t.clientId !== appOf(ctx).id)
-    throw new AuthExpiredError('This sign-in belongs to another Google app. Reconnect YouTube.')
-  return t
-}
-
-const KEYS = 'Client ID or Client secret. Copy both again.'
-
-const askToken = (ctx: PlatformCtx, form: Record<string, string>) => {
-  const { id, secret } = appOf(ctx)
-  return ctx.fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    body: new URLSearchParams({ ...form, client_id: id, client_secret: secret }),
-  })
-}
-
-/** Asks Google for tokens, with a code from its sign-in page or the refresh token. */
-async function getToken(ctx: PlatformCtx, what: string, form: Record<string, string>) {
-  const { id } = appOf(ctx)
-  const res = await askToken(ctx, form)
-  if ([400, 401].includes(res.status)) {
-    const { error } = await peekJson(res)
-    if (/client/.test(error ?? ''))
-      throw new AuthExpiredError(`${what} failed: Google refused the ${KEYS}`)
-    if (error === 'invalid_grant' && form.refresh_token)
-      throw new AuthExpiredError(
-        'Google signed Wingpost out. Reconnect YouTube. If this comes back every week, your Google app is still in testing: open Audience there and press Publish app.',
-      )
-  }
-  const r = await jsonOrThrow(res, what)
-  return {
-    token: must<string>(r.access_token, what),
-    // It comes with the first one only.
-    refresh: r.refresh_token as string | undefined,
-    exp: Date.now() + Number(r.expires_in ?? 3600) * 1000,
-    clientId: id,
-    scopes: (r.scope ?? '').split(' ').map((s: string) => s.replace(SCOPE, '')),
-  }
-}
-const SCOPE = 'https://www.googleapis.com/auth/'
-
-async function renew(ctx: PlatformCtx) {
-  const old = tokenOf(ctx)
-  const { refresh, ...next } = await getToken(ctx, 'YouTube sign-in renewal', {
-    grant_type: 'refresh_token',
-    refresh_token: old.refresh,
-  })
-  const t: Token = { ...old, ...next, refresh: refresh ?? old.refresh }
-  ctx.saveToken(t)
-  return (ctx.token = t)
-}
-/** The account's token, renewed when it has less than five minutes left. */
-const fresh = async (ctx: PlatformCtx) =>
-  tokenOf(ctx).exp - Date.now() < 300_000 ? renew(ctx) : tokenOf(ctx)
+/** `id`: the channel. */
+type Token = GoogleToken & { id?: string }
+const tokenOf = (ctx: PlatformCtx) => googleToken(ctx) as Token
 
 /** Until Google counts from 0 again: midnight in California. */
 function toMidnight() {
@@ -122,17 +58,7 @@ function toMidnight() {
 
 /** Any call as the account. The answer as it is: some say where to go on, in a header. */
 async function send(ctx: PlatformCtx, what: string, url: string, init: RequestInit = {}) {
-  const go = (t: Token) => {
-    const headers = new Headers(init.headers)
-    headers.set('authorization', `Bearer ${t.token}`)
-    return ctx.fetch(url, { ...init, headers })
-  }
-  // Nothing goes out while the token is renewed, so a failure there is safe to try again.
-  const no = (e: unknown) => {
-    throw sentNothing(e)
-  }
-  let res = await go(await fresh(ctx).catch(no))
-  if (res.status === 401) res = await go(await renew(ctx).catch(no))
+  const res = await asGoogle(ctx, url, init)
   // 308: go on with the upload.
   if (res.ok || res.status === 308) return res
   const reason = (await peekJson(res)).error?.errors?.[0]?.reason as string | undefined
@@ -436,22 +362,10 @@ export const youtube: Platform = {
   // Of the description. The first line is the title.
   limit: 5000,
   about: 'Post videos and Shorts to your YouTube channel, and answer comments.',
-  guest: {
-    they: 'Google says it has not verified the app, as it is made only for this. Press Advanced, then Go to Wingpost, and tick the permission. If you opened this page inside another app, such as a chat, open it in your browser first: Google asks for that.',
-  },
+  guest: GOOGLE_GUEST,
   hint: 'Uses your own free app at Google, made in about 10 minutes. It can send 100 videos a day.',
-  stuck:
-    '“Access blocked” with error 403: the app is still in testing. In Google Cloud open Audience and press Publish app.',
-  fields: [
-    {
-      key: 'clientId',
-      label: 'Client ID',
-      placeholder: '1234-abc.apps.googleusercontent.com',
-      secret: false,
-      app: true,
-    },
-    { key: 'clientSecret', label: 'Client secret', secret: true, app: true },
-  ],
+  stuck: GOOGLE_STUCK,
+  fields: GOOGLE_KEYS,
   permissions: [
     {
       id: 'youtube.force-ssl',
@@ -490,27 +404,7 @@ export const youtube: Platform = {
         label: 'Open YouTube Analytics API',
       },
     },
-    {
-      title: 'Set up the sign-in page',
-      text: 'Press Get started. Name the app Wingpost, give your email, and pick External. Then open Audience and press Publish app: while the app is in testing, Google signs you out every 7 days. It needs no review, as only you use it.',
-      link: {
-        href: 'https://console.cloud.google.com/auth/overview',
-        label: 'Open Google Auth Platform',
-      },
-    },
-    {
-      title: 'Create the client',
-      text: 'Pick Web application, and paste this under Authorized redirect URIs.',
-      link: {
-        href: 'https://console.cloud.google.com/auth/clients/create',
-        label: 'Create a client',
-      },
-      copy: { label: 'Authorized redirect URI', value: callbackUrl },
-    },
-    {
-      title: 'Copy the Client ID and secret',
-      text: 'Google shows the secret only now. Paste both here and save.',
-    },
+    ...googleApp(callbackUrl),
     {
       title: 'Connect',
       text: 'Pick the account or channel to post to. Only its owner can connect it, not someone who manages it in YouTube Studio. Google says it has not verified the app: it is your own, so press Advanced, then Go to Wingpost. Tick the permissions and continue.',
@@ -569,50 +463,20 @@ export const youtube: Platform = {
     }
   },
 
-  async authorize(ctx, redirectUri, state) {
-    // With the right keys Google refuses this code, else the keys.
-    const asked = askToken(ctx, {
-      grant_type: 'authorization_code',
-      code: '-',
-      redirect_uri: redirectUri,
-    })
-    await refuseWrongApp(asked, 'Google', KEYS)
-    const page = `https://accounts.google.com/o/oauth2/v2/auth?${query({
-      client_id: appOf(ctx).id,
-      redirect_uri: redirectUri,
-      response_type: 'code',
-      scope: ctx.scopes.map((s) => SCOPE + s).join(' '),
-      state,
-      // For a token that can be renewed, each time.
-      access_type: 'offline',
-      prompt: 'select_account consent',
-    })}`
-    // Google leads to a page that says what is wrong, named in base64 in its address.
-    const { to = '' } = (await lookAtSignIn(ctx, page)) ?? {}
-    const error = URL.parse(to)?.searchParams.get('authError') ?? ''
-    if (Buffer.from(error, 'base64').includes('redirect_uri_mismatch'))
-      throw new SetupError(
-        `The Google app does not know ${BRAND.name}'s address yet. Open its client in Google's console and add ${redirectUri} under Authorized redirect URIs. It may take a few minutes to work.`,
-      )
-    return page
-  },
+  authorize: googleSignIn,
 
   async callback(ctx, params, redirectUri) {
-    signInRefused(params, 'Google')
-    const t = await getToken(ctx, 'Google sign-in', {
-      grant_type: 'authorization_code',
-      code: must(params.get('code'), 'Google sign-in'),
-      redirect_uri: redirectUri,
-    })
-    if (!t.scopes.includes('youtube.force-ssl'))
-      throw new SetupError(
-        'Google did not let Wingpost use your YouTube channel. Connect again and tick the permissions.',
-      )
-    ctx.saveToken((ctx.token = { ...t, refresh: must(t.refresh, 'Google sign-in') }))
+    await googleSignedIn(
+      ctx,
+      params,
+      redirectUri,
+      'youtube.force-ssl',
+      'Google did not let Wingpost use your YouTube channel. Connect again and tick the permissions.',
+    )
     return this.test(ctx)
   },
 
-  renew: fresh,
+  renew: freshGoogle,
 
   async publish(ctx, [post, ...more], progress) {
     const { text, media, ai, paid, visibility, playlist, silent } = post

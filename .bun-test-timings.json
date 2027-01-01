@@ -115,6 +115,7 @@
     "tests/post-to-google.test.ts": 6000,
     "tests/show-your-own-name.test.ts": 5000,
     "tests/post-to-ghost.test.ts": 7000,
+    "tests/post-to-blogger.test.ts": 7000,
     "tests/post-to-devto.test.ts": 6000,
     "tests/post-to-buttondown.test.ts": 6000,
     "tests/post-to-line.test.ts": 6000,

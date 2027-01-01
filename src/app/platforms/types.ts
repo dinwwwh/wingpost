@@ -398,7 +398,7 @@ export type TheirReply = {
   createdAt: Date
   /**
    * Whatever the platform needs to reply to this message (uri/cid, comment id...). None where only
-   * its own app can answer: someone's post that tags you, or any comment (dev.to).
+   * its own app can answer: someone's post that tags you, or any comment (dev.to, Blogger).
    */
   replyRef?: string
   /** Where it is on the platform. */
@@ -481,7 +481,7 @@ export type Media = {
   /**
    * Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first, unless
    * `jpeg`. 'photos': a video can also be sent itself (Instagram). 'lasting': it shows them from
-   * here, for as long as the post is there (dev.to, LINE).
+   * here, for as long as the post is there (dev.to, Blogger, LINE).
    */
   byUrl?: boolean | 'photos' | 'lasting'
   /** Shows a photo's file as sent, EXIF (such as its camera) and all (Bluesky). */

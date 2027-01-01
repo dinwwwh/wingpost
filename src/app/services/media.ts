@@ -57,7 +57,7 @@ const needed = (inst: Instance) => sql<number>`EXISTS (
   AND (p.status <> 'published' OR p.published_at IS NULL OR p.published_at > ${+inst.now() - OLD}
     OR EXISTS (
       SELECT 1 FROM post_targets pt JOIN channels c ON c.id = pt.channel_id
-      WHERE pt.post_id = p.id AND c.platform IN ('devto', 'line'))))`
+      WHERE pt.post_id = p.id AND c.platform IN ('devto', 'blogger', 'line'))))`
 
 export function list(inst: Instance) {
   // Their words are read only where they are needed.

@@ -474,6 +474,14 @@ export async function connectYouTube(c: Client) {
   return signInOn(c, 'youtube')
 }
 
+/** Connects the mock blog at Blogger: its app's keys, then signing in with Google. */
+export async function connectBlogger(c: Client) {
+  await have(c, 'blogger')
+  const keys = { clientId: 'g-app', clientSecret: 'g-secret' }
+  await c.ok('channels.saveKeys', { id: 'blogger', keys })
+  return signInOn(c, 'blogger', 'blogger', 'blog-code')
+}
+
 /** Connects the mock Tumblr blog: its app's keys, then signing in at Tumblr. */
 export async function connectTumblr(c: Client) {
   await have(c, 'tumblr')

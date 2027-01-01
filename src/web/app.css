@@ -834,6 +834,9 @@ select.input:disabled {
 .t-ghost {
   --c: #15171a;
 }
+.t-blogger {
+  --c: #b8480a;
+}
 .t-devto {
   --c: #0a0a0a;
 }

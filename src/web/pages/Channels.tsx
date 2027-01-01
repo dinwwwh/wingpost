@@ -194,6 +194,7 @@ const ALSO: Record<string, string> = {
   'Matrix': 'Element',
   'WordPress': 'blog',
   'Ghost': 'blog newsletter',
+  'Blogger': 'blogspot google',
   'dev.to': 'blog',
   'listmonk': 'newsletter',
 }

@@ -286,7 +286,7 @@ async function check(
           .returning()
           .get()
         // New, or with other words than before.
-        if (r && hides && it.replyRef && !it.hidden && !it.unwanted && whyHide(inst, it.text))
+        if (r && hides && reachable(p, it) && !it.hidden && !it.unwanted && whyHide(inst, it.text))
           inst.jobs.enqueue('inbox.hide', { id: r.id }, { maxAttempts: 4 })
         if (r?.id !== newOne) continue
         // Not for one that is hidden in a moment.
@@ -577,7 +577,7 @@ export function thread(inst: Instance, key: string) {
   const post = postIn(inst, about.channelId, about.postId)
   const can = {
     canLike: !!p?.like && !about.onlyThere,
-    canHide: !!p?.hide && !about.onlyThere && !about.foundBy,
+    canHide: !!p?.hide && (!about.onlyThere || !p.reply) && !about.foundBy,
     // Where an app cannot answer, it cannot delete an answer either.
     canDelete: !!(p?.removeReply ?? (p?.reply && p.remove)),
     canPhoto: !!p?.replyPhoto,
@@ -590,9 +590,12 @@ function theirs(inst: Instance, id: string) {
   const m = inst.db.select().from(inbox).where(eq(inbox.id, id)).get()
   if (!m || m.mine) throw new UserError('Message not found', 'NOT_FOUND')
   const p = channels.platformOf(inst, m.channelId)
-  if (!m.replyRef) throw onlyThere(p)
+  if (!reachable(p, m)) throw onlyThere(p)
   return { m, p }
 }
+
+/** An app may do something with it: where it may answer others but not this, it may do nothing. */
+const reachable = (p: Platform, m: { replyRef?: string | null }) => !!m.replyRef || !p.reply
 
 const onlyThere = (p: Platform) =>
   new UserError(`${p.name} lets no app answer this. Answer it there.`)

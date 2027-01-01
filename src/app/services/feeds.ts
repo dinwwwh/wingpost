@@ -382,7 +382,7 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
         : { text, overrides: Object.fromEntries(copies.map((id) => [id, whole])) }),
       original: copies.length ? a.link : undefined,
       asArticle: onX.length > 0,
-      // dev.to shows photos from here, where it may not reach them: the words have their own.
+      // dev.to and Blogger show photos from here, where they may not reach them: the words have their own.
       media: media?.map((m) => ({
         ...m,
         skip: reachable(inst.baseUrl) ? [] : copies.filter((id) => shows(inst, id)),
