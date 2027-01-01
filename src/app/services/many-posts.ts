@@ -61,6 +61,18 @@ export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof d
   return { added }
 }
 
+/** Which of these texts a post here has already, out or not. */
+export const here = (inst: Instance, texts: string[]) =>
+  Array.from({ length: Math.ceil(texts.length / 500) }, (_, i) =>
+    inst.db
+      .selectDistinct({ text: posts.text })
+      .from(posts)
+      .where(inArray(posts.text, texts.slice(i * 500, (i + 1) * 500)))
+      .all(),
+  )
+    .flat()
+    .map((p) => p.text)
+
 /** Those of these posts that are drafts, the one written first at the front. */
 const drafts = (inst: Instance, ids: string[]) =>
   load(

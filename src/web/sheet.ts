@@ -19,7 +19,7 @@ type SheetPost = {
 }
 
 const TEXT =
-  /^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content)?$/i
+  /^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft)?$/i
 const WHERE =
   /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
@@ -30,10 +30,13 @@ const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 const ALT = /^alt\b/i
 const LINK = /^((post )?link|url|website)s?$/i
 const COMMENT = /^(first|follow up) comment/i
+const HASHTAGS = /^hash ?tags?$/i
 const PLACE = /^time ?zone$/i
 const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
+/** The line under the heads of a table in Markdown: "| --- | :---: |". */
+const UNDER_HEADS = /^[^\S\n]*\|?(?:[^\S\n]*:?-+:?[^\S\n]*\|)+(?:[^\S\n]*:?-+:?)?[^\S\n]*$/m
 /** A column's name in plain words: "imageUrls", "image_url" and "Image URL(s)" are alike. */
 const named = (name: string) =>
   name
@@ -108,15 +111,21 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
   const textIn = (rows: string[][]) => rows[0]?.findIndex((c) => TEXT.test(named(c))) ?? -1
   // Copied cells have tabs between them. Commas only count in what is clearly a CSV: elsewhere
   // they belong to the text, and each line is a post.
-  let rows = cut(raw.includes('\t') ? '\t' : '')
+  // A table as an AI writes it has its own sign for a new line.
+  const isTable = UNDER_HEADS.test(raw)
+  let rows = isTable
+    ? cut('|')
+        .filter((r) => !UNDER_HEADS.test(r.join('|')))
+        .map((r) => r.map((c) => c.trim().replace(/<br ?\/?>/gi, '\n')))
+    : cut(raw.includes('\t') ? '\t' : '')
+  // A title may stand above the heads.
+  const top = rows
+    .slice(0, 10)
+    .findIndex((r) => r.filter((c) => c.trim()).length > 1 && textIn([r]) >= 0)
+  if (top > 0) rows = rows.slice(top)
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
-  // A table as an AI writes it: a line under its heads, and its own sign for a new line.
-  const under = rows.findIndex((r) => r[1] && r.every((c) => /^\s*(:?-+:?\s*)?$/.test(c)))
-  if (under === 1)
-    rows = rows
-      .filter((_, i) => i !== under)
-      .map((r) => r.map((c) => c.trim().replace(/<br ?\/?>/gi, '\n')))
-  if (!raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue))) rows = cut('\t')
+  if (!isTable && !raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue)))
+    rows = cut('\t')
 
   const heads = textIn(rows)
   const where =
@@ -189,6 +198,13 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
             files.push({ url, part, alt: null })
           else if (!text.includes(url)) text = `${text}\n\n${url}`.trim()
       }
+      // Each with its sign, also where the cell says "bread, rye".
+      const hashtags = (cells.find((x) => HASHTAGS.test(x.name))?.c ?? '')
+        .split(/[\s,;]+/)
+        .filter((t) => /[\p{L}\p{N}]/u.test(t))
+        .map((t) => `#${t.replace(/^#+/, '')}`)
+        .filter((t) => !text.includes(t))
+      if (text && hashtags.length) text += `\n\n${hashtags.join(' ')}`
       for (const part of new Set(files.map((f) => f.part))) {
         const alts = cells.filter((x) => x.part === part && ALT.test(x.name))
         const each = alts.flatMap((x) => x.c.split('||'))

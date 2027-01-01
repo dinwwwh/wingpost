@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
@@ -5,9 +6,9 @@ import { plainName } from '../../app/from-channel'
 import { googleSheet } from '../../app/google-sheet'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
-import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
+import { api, canPost, newKey, orpc, plural, type State, tzLabel, whenInText } from '../lib'
 import { asCells, fromPostiz, readSheet, waitingCells, withAddresses } from '../sheet'
-import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime } from '../ui'
+import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime, useSettled } from '../ui'
 import { addLink } from '../uploads'
 
 /** Rows shown before they are added. */
@@ -45,7 +46,21 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const [raw, setRaw] = React.useState('')
   // The link of a Google Sheet is no post: what is in it comes instead.
   const isLink = !!googleSheet(raw)
-  const rows = React.useMemo(() => (isLink ? [] : readSheet(raw, tz)), [raw, tz, isLink])
+  const all = React.useMemo(() => (isLink ? [] : readSheet(raw, tz)), [raw, tz, isLink])
+  // A sheet used every week has rows that were added before.
+  const settled = useSettled(raw)
+  const hasRows = all.length > 0
+  const here = useQuery({
+    ...orpc.posts.here.queryOptions({ input: { texts: all.map((p) => p.text) } }),
+    enabled: hasRows && settled === raw,
+    staleTime: 0,
+  })
+  const looking = hasRows && (settled !== raw || here.isLoading)
+  const had = new Set(here.data)
+  const fresh = all.filter((p) => !p.text || !had.has(p.text.normalize('NFC')))
+  const [again, setAgain] = React.useState(false)
+  const old = all.length - fresh.length
+  const rows = again ? all : fresh
   // A row that names its channels goes there, the others to the ones picked. One for a network that
   // is not here goes to neither: those words are not for other places.
   const own = rows.map((r) => namedIn(r.where ?? '', chans.filter(canPost), state.groups))
@@ -59,10 +74,12 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   // Sent again after a lost answer, the same rows are added once. Changed rows are new ones.
   const [key, setKey] = React.useState(newKey)
   const change = (rows: string, channels = sel) => {
-    setRaw(rows)
+    // As the field has them: else leaving it, to press a button, counts as another change.
+    setRaw(rows.replace(/\r\n?/g, '\n'))
     setSel(channels)
     setKey(newKey())
     setFailed(false)
+    setAgain(false)
   }
   const [busy, one] = useOneAtATime()
   const typed = (now: string) => {
@@ -248,6 +265,23 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             become drafts without a channel.
           </p>
         )}
+        {old > 0 && (
+          <p className="muted small">
+            {again
+              ? `${plural(old, 'post')} of these ${old === 1 ? 'is' : 'are'} here already.`
+              : `${plural(old, 'post')} with the same words ${old === 1 ? 'is' : 'are'} here already, and left out.`}{' '}
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                setAgain(!again)
+                setKey(newKey())
+              }}
+            >
+              {again ? 'Leave out' : 'Add again'}
+            </button>
+          </p>
+        )}
         {posts.length > 0 && (
           <ol className="sheet-rows" aria-label="Posts found">
             {posts.slice(0, SHOWN).map((p, i) => (
@@ -287,7 +321,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           className="btn primary"
-          disabled={!posts.length || busy}
+          disabled={!posts.length || busy || looking}
           onClick={() => void add()}
         >
           {adding || (posts.length ? `Add ${plural(posts.length, 'draft')}` : 'Add drafts')}

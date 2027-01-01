@@ -695,6 +695,10 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => fromBuffer(context.inst, input.key)),
+    /** Of a sheet used every week, the rows that were added before. */
+    here: draft
+      .input(z.object({ texts: z.array(rules.words.max(70_000)).max(5000) }))
+      .handler(({ input, context }) => many.here(context.inst, input.texts)),
     /** The cells of a Google Sheet, for the same. */
     fromSheet: draft
       .input(z.object({ link: z.string().max(2000) }))

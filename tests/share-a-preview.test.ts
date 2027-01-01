@@ -464,6 +464,8 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
   await page.locator('input[type=file][accept*=csv]').setInputFiles(plan)
   const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
   await see(found.nth(2), 'thread of 2')
+  // They are all here already, as this is the same Wingpost.
+  await page.getByRole('button', { name: 'Add again' }).click()
   await page.getByRole('button', { name: 'Add 3 drafts' }).click()
   await see(page.locator('.toast'), 'Added 3 drafts')
   const back = await c.ok<any[]>('posts.list', { status: ['draft'], q: 'Sheets' })
