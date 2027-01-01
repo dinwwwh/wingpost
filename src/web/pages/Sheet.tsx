@@ -6,7 +6,7 @@ import { type Tab, tabsIn } from '../../app/excel'
 import { cut } from '../../app/platforms/count'
 import { asCells, asStory, namedIn, readSheet, usualDayFirst, withPosts } from '../../app/sheet'
 import { isSheetLink, keyFor } from '../../app/sheet-link'
-import { wordsOf } from '../../app/words-of'
+import { isNoText, wordsOf } from '../../app/words-of'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, orpc, plural, tzLabel, whenInText } from '../lib'
@@ -141,7 +141,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
       return
     }
     setTabs([])
-    const text = await wordsOf(f).catch(toastError)
+    const text = await wordsOf(f, navigator.language).catch(toastError)
     if (typeof text !== 'string' || turn !== last.current) return
     const isJson = /\.json$/i.test(f.name)
     const list = isJson ? (fromPostiz(text) ?? fromTrello(text)) : null
@@ -151,7 +151,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         new Error(`${f.name} is not a list of posts from Postiz, nor a board from Trello.`),
       )
     else if (isJson && !cells) toastError(new Error(`No posts wait in ${f.name}.`))
-    else if (/[\uFFFD\0]/.test(text))
+    else if (isNoText(text))
       toastError(new Error(`Wingpost cannot read ${f.name}. Save it as “CSV UTF-8” and try again.`))
     // Shown as copied cells, so a comma in it always means the next cell.
     else change(cells)
@@ -450,6 +450,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                 {p.thread.length > 0 && (
                   <span className="muted small">thread of {p.thread.length + 1}</span>
                 )}
+                {p.left && <span className="muted small">still has “{cut(p.left, 20)}”</span>}
                 {p.noFile && <span className="muted small">no file: “{cut(p.noFile, 20)}”</span>}
                 {p.files.length > 0 && (
                   <span className="muted small">{plural(p.files.length, 'file')}</span>

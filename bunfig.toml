@@ -84,6 +84,6 @@ rules = { "no-console" = "off" }
 files = ["tests/**"]
 rules = { "no-unused-vars" = "off", "no-control-regex" = "off" }
 
-# Stops any server a failed test left running.
+# Stops any server a failed test left running, and makes a matcher compare dates.
 [test]
-preload = ["./tests/preload.ts"]
+preload = ["./tests/preload.ts", "./tests/matchers.ts"]

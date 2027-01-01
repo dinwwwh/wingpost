@@ -3,7 +3,7 @@ import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { type Tab, tabsIn } from '../excel'
 import { googleSheet, inAirtable, isSheetLink, keyFor, notionId } from '../sheet-link'
-import { wordsOf } from '../words-of'
+import { isNoText, wordsOf } from '../words-of'
 import { fromAirtable } from './airtable'
 import { openLink } from './links'
 import { nameIn, plain } from './media'
@@ -63,7 +63,7 @@ async function fromFile(inst: Instance, link: string) {
     if (tabs) return { name, tabs }
   } else {
     const csv = await wordsOf(file)
-    if (!/[\uFFFD\0]/.test(csv)) return { name, tabs: [{ name: '', csv }] }
+    if (!isNoText(csv)) return { name, tabs: [{ name: '', csv }] }
   }
   throw new UserError(
     'Wingpost cannot read this file. Save it as an Excel file (.xlsx) without a password, or as “CSV UTF-8”.',

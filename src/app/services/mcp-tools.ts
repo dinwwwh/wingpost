@@ -9,8 +9,9 @@ import { andList, hasWords } from '../../core/words'
 import { wordings } from '../auto-answer'
 import { contactsIn } from '../contact'
 import { fileWords } from '../labels'
+import { leftIn } from '../leftover'
 import { companyIn } from '../platforms/companies'
-import { MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
+import { cut, MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
 import { reachable } from '../platforms/meta'
 import { asSrt, LANGUAGES } from '../subtitles'
 import { addDays, fromZoned, isDate, isoIn, isTime, slotText, zoned } from '../time'
@@ -656,6 +657,8 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
     ...(p.wordAnswer ? wordings(p.wordAnswer) : []),
     ...Object.values(p.overrides),
   ]
+  const left = leftIn(words)
+  if (left) notes.push(`“${cut(left, 100)}” is still in it. Replace it or take it out.`)
   // Assistants make links up.
   const dead = await deadLink(inst, words)
   if (dead)

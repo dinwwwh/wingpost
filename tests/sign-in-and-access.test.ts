@@ -119,7 +119,7 @@ describe('signing in with a code from the server', () => {
         if ((await who.call(name, {})).status !== 403) done.push(name)
       expect(done).toEqual([])
     }
-    const needDraft = `dayNotes.add dayNotes.remove posts.save posts.saveDrafts posts.fromBuffer posts.fromSheet posts.fromDoc posts.here media.fromLink posts.remove posts.removeDrafts posts.move
+    const needDraft = `dayNotes.add dayNotes.remove posts.save posts.saveDrafts posts.fromBuffer posts.fromSheet posts.fromDoc posts.here media.fromLink posts.remove posts.removeDrafts posts.move posts.copyDays
       posts.linkCard posts.fromHtml posts.music posts.people posts.lists texts.save texts.remove media.setAlt media.label inbox.setDone inbox.markAllRead mcp.setTool mcp.limit mcp.allow tokens.create tokens.revoke`
     const needWrite =
       'media.link media.setLink groups.share groups.setLikedGoOut analytics.share analytics.note analytics.compare analytics.uncompare posts.swap posts.retry posts.share posts.retryAll posts.markPublished posts.posted posts.setBioLink posts.cancelRepost posts.cancelLikedComment posts.answerWord posts.reword posts.scheduleAll posts.addChannel posts.leaveOldTimes posts.replaceWords posts.label posts.bringIn posts.toDrafts media.remove media.removeUnneeded inbox.reply inbox.like inbox.hide inbox.answerInvite inbox.removeReply inbox.sync'

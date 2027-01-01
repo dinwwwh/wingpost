@@ -611,12 +611,17 @@ describe('the calendar and the queue', () => {
     // A file: its first row says which column is what, and a date may have its day first.
     const file = page.locator('.gd input[type=file]')
     const csv = (name: string, buffer: Buffer) => ({ name, mimeType: 'text/csv', buffer })
-    await file.setInputFiles(csv('old.csv', Buffer.from([0x54, 0xe9, 0x74, 0xe9])))
+    await file.setInputFiles(csv('plan.xls', Buffer.from('d0cf11e0a1b11ae10000', 'hex')))
     await see(
       page.locator('.toast'),
-      'Wingpost cannot read old.csv. Save it as “CSV UTF-8” and try again.',
+      'Wingpost cannot read plan.xls. Save it as “CSV UTF-8” and try again.',
     )
-    // What Excel calls “Unicode Text”.
+    // What Excel calls “CSV”, without “UTF-8”.
+    await file.setInputFiles(
+      csv('old.csv', Buffer.from('Text,Date\r\nCafé crème,2031-01-02\r\n', 'latin1')),
+    )
+    await see(found.first(), 'Café crème')
+    // And “Unicode Text”.
     await file.setInputFiles(
       csv('unicode.txt', Buffer.from('\uFEFFText\tDate\r\nBánh mì\t2031-01-02\r\n', 'utf16le')),
     )
@@ -1387,11 +1392,15 @@ describe('the calendar and the queue', () => {
           'Date\tCaption\tHashtags\tFirst comment\tThread 2\tLabels',
           '2034-09-04\tRye without extras\tN/A\tfalse\t-\tnone',
           '2034-09-05\tn/a\t\t\t\t',
+          '2034-09-06\tRye at [shop name]\trye bread, oats\t\t\t',
         ].join('\n'),
       )
-    await box.getByRole('button', { name: 'Add 1 draft' }).click()
+    await see(box, 'still has “[shop name]”')
+    await box.getByRole('button', { name: 'Add 2 drafts' }).click()
     await box.waitFor({ state: 'hidden' })
     const api = await signIn(s, 'full', 'API')
+    const [tagged] = await api.ok('posts.list', { status: ['draft'], q: 'shop name' })
+    expect(tagged.text).toBe('Rye at [shop name]\n\n#ryebread #oats')
     const [post] = await api.ok('posts.list', { status: ['draft'], q: 'without extras' })
     expect(post).toMatchObject({
       text: 'Rye without extras',

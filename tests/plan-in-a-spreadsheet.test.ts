@@ -1215,3 +1215,35 @@ test('a picture may be a word with its link behind it; one that is only named ke
     '“IMG_2024.jpg” is no link to a photo or video.',
   ])
 })
+
+test('an approved row that still has something to replace waits as a draft', async () => {
+  const starting = async (text: string) => (await posts()).filter((p) => p.text.startsWith(text))
+  up.state.sheets['files.example/left.csv'] = [
+    'Date,Caption,Tags,CTA link,First comment,Status',
+    '2031-11-01 10:00,Rye is back at [insert shop],#rye,,,Approved',
+    '2031-11-02 10:00,Tags to come,TBD,,,Approved',
+    '2031-11-03 10:00,Link to come,#rye,TBC,,Approved',
+    '2031-11-04 10:00,Comment to come,,,to be added,Approved',
+    '2031-11-05 10:00,All is there,#rye #oats,,Come by,Approved',
+  ].join('\n')
+  await c.ok('followedSheets.add', {
+    link: 'https://files.example/left.csv',
+    channels: ['x'],
+    become: 'now',
+    dayFirst: false,
+  })
+  await until(async () => (await starting('All is there')).length === 1)
+  const made = async (q: string) => {
+    const [p] = await starting(q)
+    return [p.status, p.text, p.note]
+  }
+  expect(await made('Rye is back')).toEqual([
+    'draft',
+    'Rye is back at [insert shop]\n\n#rye',
+    '“[insert shop]” is still in it.',
+  ])
+  expect(await made('Tags to come')).toEqual(['draft', 'Tags to come', '“TBD” is still in it.'])
+  expect((await made('Link to come'))[2]).toBe('“TBC” is still in it.')
+  expect((await made('Comment to come'))[2]).toBe('“to be added” is still in it.')
+  expect(await made('All is there')).toEqual(['scheduled', 'All is there\n\n#rye #oats', null])
+})

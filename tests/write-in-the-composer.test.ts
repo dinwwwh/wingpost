@@ -2184,4 +2184,37 @@ describe('options few posts need', () => {
     await page.close()
     expect(errors).toEqual([])
   })
+
+  test('what was to be replaced, or what an assistant said to you, is noticed before it goes out', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'write', 'Leftovers')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const words = page.locator('#cm-text')
+    const note = dialog.getByText('is still in it.')
+    for (const [text, left] of [
+      [
+        'Sure! Here’s a caption for Instagram:\n\nFresh rye',
+        'Sure! Here’s a caption for Instagram:',
+      ],
+      ['{{name}}, your rye is ready', '{{name}}'],
+      ['Order at [link]', '[link]'],
+      ['{Hi|Hello} {first_name}!', '{first_name}'],
+      ['{Hi|Hello} there', '{Hi|Hello}'],
+      ['Save XX% today', 'XX%'],
+      ['Salt &amp; rye', '&amp;'],
+      ['It’s a cafÃ©', 'Ã©'],
+      ['Fresh rye.\\nEvery day', '\\n'],
+      ['TBD', 'TBD'],
+    ]) {
+      await words.fill(text)
+      await see(note, `“${left}” is still in it.`)
+    }
+    await shot(page, 'still-stands-in-it')
+    await words.fill('Order at [our shop](https://files.example/article). [Link in bio]')
+    await gone(note)
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await page.close()
+    expect(errors).toEqual([])
+  })
 })

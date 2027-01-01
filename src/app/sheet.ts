@@ -3,6 +3,7 @@ import { parse, unparse } from 'papaparse'
 import type { Tab } from './excel'
 import { plainName } from './from-channel'
 import { labelsIn } from './labels'
+import { leftIn } from './leftover'
 import { plainDay, saidTime } from './said-time'
 import { addDays, fromZoned, isDate, zoned, zoneName } from './time'
 
@@ -27,6 +28,8 @@ export type SheetPost = {
   story?: true
   /** What it has for a picture or video, when that is no link: "IMG_2024.jpg". */
   noFile?: string
+  /** What still stands in it that was to be replaced: "[link]", or "TBD" for its hashtags. */
+  left?: string
   /** Its id, in a plan kept in Notion or Airtable. */
   row: string | null
   /** What it has for a time that nobody can tell: "TBD". */
@@ -47,11 +50,12 @@ export const FILES =
   /^(link to )?(image|photo|picture|gif|video|media|file|attachment|visual|creative|asset|artwork)s?\b(?!.*(thumb|cover|preview|type|description|idea|brief|owner|status|format|length|duration|size|ratio|credit|prompt|alt|notes?|text|date))/i
 export const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 export const ALT = /^alt\b/i
-export const LINK = /^((post )?link|url|website)s?$/i
+export const LINK =
+  /^((post|cta|destination|landing page|article|blog|external) )?(link|url)s?$|^(website|landing page)s?$/i
 /** What people write in a cell that stays empty. */
 const NOTHING = /^(?:n\/?a|none|null|false|0|[-–—]+)$/i
 const COMMENT = /^(first|follow up) comment/i
-const HASHTAGS = /^hash ?tags?$/i
+const HASHTAGS = /^((post|suggested|target) )?hash ?tags?( to use)?$/i
 const PLACE = /^time ?zone$/i
 /** A column with the time of day alone. */
 const CLOCK =
@@ -433,6 +437,15 @@ export function readSheet(
   if (!isTable && !raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue)))
     rows = cut('\t')
 
+  // "Tags" are often hashtags: they say so themselves.
+  rows[0]?.forEach((c, i) => {
+    const said = rows
+      .slice(1)
+      .flatMap((r) => r[i]?.trim() || [])
+      .filter((x) => !NOTHING.test(x) && !leftIn([x]))
+    if (/^(post )?tags?$/i.test(named(c)) && said.length && said.every((x) => x.startsWith('#')))
+      rows[0][i] = 'Hashtags'
+  })
   const heads = textIn(rows)
   // A label can be anything, also a date: that column says nothing else.
   const tags = (rows[0]?.length > 1 ? rows[0] : []).flatMap((c, i) =>
@@ -612,9 +625,19 @@ export function readSheet(
       const noFile = files.length
         ? undefined
         : cells.find((x) => x.i !== col && FILES.test(x.name) && x.c && !NO_FILE.test(x.c))?.c
-      // Each with its sign, also where the cell says "bread, rye".
-      const hashtags = (cells.find((x) => HASHTAGS.test(x.name))?.c ?? '')
-        .split(/[\s,;]+/)
+      // Each with its sign, also where the cell says "rye bread, oats": then #ryebread is one.
+      const tagCell = cells.find((x) => HASHTAGS.test(x.name))?.c ?? ''
+      const firstComment = cells.find((x) => COMMENT.test(x.name))?.c || null
+      const left = leftIn([
+        text,
+        ...thread,
+        firstComment,
+        tagCell,
+        ...cells.filter((x) => x.i !== col && LINK.test(x.name)).map((x) => x.c),
+      ])
+      const hashtags = (leftIn([tagCell]) ? '' : tagCell)
+        .split(!tagCell.includes('#') && /[,;\n]/.test(tagCell) ? /[,;\n]+/ : /[\s,;]+/)
+        .map((t) => t.replace(/\s/g, ''))
         .filter((t) => /[\p{L}\p{N}]/u.test(t))
         .map((t) => `#${t.replace(/^#+/, '')}`)
         .filter((t) => !text.includes(t))
@@ -634,11 +657,12 @@ export function readSheet(
         scheduledAt,
         ...(unread && { unread }),
         ...(noFile && { noFile }),
+        ...(left && { left }),
         where: where >= 0 ? on : ticked.join() || onTab,
         ...(where < 0 && ticked.length > 0 && { ticks: true as const }),
         files,
         thread: Array.from(thread, (t) => t ?? ''),
-        firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
+        firstComment,
         // ClickUp writes "[Spring, Food]".
         labels: labelsIn(tags.map((i) => r[i]?.replace(/^\[(.*)\]$/s, '$1')).join()),
         over: cells.some(({ name, c }) => isOver(name, c)),

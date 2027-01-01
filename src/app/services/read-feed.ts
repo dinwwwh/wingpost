@@ -157,7 +157,7 @@ function productsIn(text: string, url: string) {
     return {
       id: String(p.id),
       title: cut(oneLine(p.title), 300),
-      summary: summary(it),
+      summary: summary(it, p.title, new Set()),
       tags: hashtags(it),
       link: `${origin}/products/${p.handle}`,
       at: Date.parse(p.published_at ?? '') || 0,
@@ -196,25 +196,52 @@ const own = (v: El): string => {
 const plain = (v: El) =>
   oneLine(decode(own(v).replace(/<\/?(?:a|b|br|code|em|i|span|strong|sub|sup)\b[^<>]*>/gi, '')))
 
+const words = (html: string) =>
+  oneLine(
+    decode(
+      html.replace(/<\/?(?:p|br|div|li|h\d)\b[^<>]*>/gi, ' ').replace(/<\/?[a-z][^<>]*>/gi, ''),
+    ),
+  )
+
 /** The words of an article with no title: a short note, as Mastodon's and micro.blog's feeds have. */
 const note = (it: El) =>
-  ['description', 'summary', 'content']
-    .map((n) => own(child(it, n)).replace(/<\/?(?:p|br|div|li)\b[^<>]*>/gi, ' '))
-    .map((html) => oneLine(decode(html.replace(/<\/?[a-z][^<>]*>/gi, ''))))
-    .find(Boolean) ?? ''
+  ['description', 'summary', 'content'].map((n) => words(own(child(it, n)))).find(Boolean) ?? ''
 
-/** The start of an article, up to a whole word, without the line WordPress puts under it. */
-function summary(it: El) {
-  const all = note(it).replace(
-    /\s*The post .{1,300} (?:appeared first on|first appeared on) .*$/,
-    '',
-  )
+/** The words of the article itself, where a feed says nothing else of it, as Medium's, or of a video on YouTube. */
+const inside = (it: El) =>
+  words(
+    own(child(it, 'content:encoded'))
+      // The start is enough.
+      .slice(0, 20_000)
+      .replace(/<(figure|h\d|iframe|script|style|table)\b[^]*?<\/\1>/gi, ' '),
+  ) || words(own(child(child(it, 'media:group'), 'media:description')))
+
+const sentences = (text: string) => text.split(/(?<=[.!?…])\s+/)
+
+/** The link to the rest at the end, which a post has of its own. */
+const MORE =
+  /(?<=[.!?…\])])\s*(?:read (?:more|on|the (?:full|rest)\b.{0,80})|(?:continue|keep) reading\b.{0,200}|weiterlesen|mehr lesen|lire la suite|en savoir plus|leer más|seguir leyendo|ler mais|leggi tutto|continua a leggere|lees (?:meer|verder)|czytaj (?:więcej|dalej)|baca selengkapnya|đọc (?:thêm|tiếp)|xem thêm|devamını oku)\s*[»›→>.…]*$/i
+
+/**
+ * The start of an article, up to a whole word, without its title, the line WordPress puts under it,
+ * and what its site says in each.
+ */
+function summary(it: El, title: string, same: Set<string>) {
+  const said = (note(it) || inside(it))
+    .replace(/\s*The (?:post|article) .{1,300} (?:appeared first on|first appeared on) .*$/, '')
+    .replace(MORE, '')
+  const own = sentences(said).filter((s) => !same.has(s.replaceAll(title, '')))
+  // Products of a shop may all have the same words, and no others.
+  let all = own.length ? own.join(' ') : said
+  const rest = all.slice(title.length)
+  if (all.toLowerCase().startsWith(title.toLowerCase()) && /^[:.!?]? [\p{Lu}\p{N}]/u.test(rest))
+    all = rest.replace(/^[:.!?]? /, '')
   const start = cut(all, 200)
   // A blog may have shortened it itself: "[…]".
   const end = start === all ? /\s*(?:\[(?:…|\.\.\.)\]|…|\.\.\.)$/ : /\s+\S*$/
   if (start === all && !end.test(all)) return all
-  const words = start.replace(end, '')
-  return words && `${words}…`
+  const some = start.replace(end, '')
+  return some && `${some}…`
 }
 
 /** How a blog ends what it shortened. */
@@ -232,7 +259,9 @@ function html(it: El) {
 
 function imageIn(it: El) {
   const said = own(child(it, 'content:encoded')) || own(child(it, 'description'))
-  const src = attr(/<img\b[^<>]*>/i.exec(said)?.[0] ?? '', 'src')
+  // One a pixel wide only counts who reads it.
+  const img = said.match(/<img\b[^<>]*>/gi)?.find((x) => !/\s(?:width|height)="?[01]\b/i.test(x))
+  const src = attr(img ?? '', 'src')
   return src && httpUrl(decode(src)) ? decode(src) : undefined
 }
 
@@ -309,9 +338,18 @@ function parse(text: string, url: string) {
   })
   const site = linkOf(top)
   const art = (v: El) => own(child(child(v, 'itunes:image'), '@href'))
+  // What most of them say: "Become a member today".
+  const often = new Map<string, number>()
+  for (const s of items.flatMap((it) => {
+    const title = plain(child(it, 'title'))
+    return [...new Set(title ? sentences(note(it)).map((x) => x.replaceAll(title, '')) : [])]
+  }))
+    often.set(s, (often.get(s) ?? 0) + 1)
+  const same = new Set([...often].flatMap(([s, n]) => (n > 2 && n * 2 > items.length ? [s] : [])))
   const articles = items.map((it): Article => {
     const id = (group(it) && `product ${group(it)}`) || own(child(it, 'guid') ?? child(it, 'id'))
-    const file = own(child(child(it, 'enclosure'), '@type'))
+    const enclosed = child(it, 'enclosure')
+    const file = own(child(enclosed, '@type'))
     const episode = /^(audio|video)\//.test(file)
     const link =
       linkOf(it).replace(/\?ref=rss$/, '') ||
@@ -325,21 +363,24 @@ function parse(text: string, url: string) {
     const [, amount = '', currency = ''] = cost.match(/^([\d.,]+) ([A-Z]{3})$/) ?? []
     const named = plain(child(it, 'title'))
     const title = etsy ? named.replace(/ by \w+$/, '') : named
-    const words = title && summary(it)
+    const about = title && summary(it, title, same)
     const number = Number(/^https:\/\/www\.etsy\.com\/listing\/(\d+)/.exec(link)?.[1])
     return {
       id,
       number: number || undefined,
       title: cut(title || note(it), 300),
       // The words of one with no title are its title.
-      summary: etsy ? words.replace(etsy, '').trim() : words,
+      summary: etsy ? about.replace(etsy, '').trim() : about,
       price: amount ? money(amount, currency, own(child(top, 'language')) || undefined) : undefined,
       tags: hashtags(it),
       html: html(it),
       link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
       at: Date.parse(at.find(Boolean) ?? '') || 0,
       picture: (episode && (art(it) || art(top))) || undefined,
-      image: own(child(it, 'image_link')) || imageIn(it),
+      image:
+        own(child(it, 'image_link')) ||
+        (file.startsWith('image/') && own(child(enclosed, '@url'))) ||
+        imageIn(it),
     }
   })
   return {

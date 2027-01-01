@@ -150,7 +150,9 @@ describe('dev.to', () => {
   test('a new article on your blog is copied there whole', async () => {
     const html = `<p>Rye has <strong>little</strong> gluten.</p><h2>You need</h2><ul><li>flour<ul><li>fine</li></ul></li></ul>
       <table><tr><th>Rye</th></tr><tr><td>slow<br>good</td></tr></table><p><img src="/loaf.png" alt="Loaf"></p>
-      <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?feature=oembed"></iframe><script>no()</script>`
+      <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?feature=oembed"></iframe><script>no()</script>
+      <div class="twitter-embed" data-attrs="{&quot;url&quot;:&quot;https://x.com/ana/status/12&quot;,&quot;full_text&quot;:&quot;Rye!&quot;}"></div>
+      <a href="https://x.com/intent/tweet?text=rye"><svg></svg></a><img src="https://ana.example/count.gif" width="1" height="1"/>`
     const blog = (...items: string[]) =>
       (up.state.feeds['/blog/feed'] =
         `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Ana</title>${items.join('')}</channel></rss>`)
@@ -183,7 +185,7 @@ describe('dev.to', () => {
       description: 'How Ana bakes it.',
     })
     expect(there.body_markdown).toBe(
-      'Rye has **little** gluten.\n\n## You need\n\n- flour\n  - fine\n\n| Rye |\n| --- |\n| slow good |\n\n![Loaf](https://ana.example/loaf.png)\n\n{% embed https://www.youtube.com/watch?v=dQw4w9WgXcQ %}',
+      'Rye has **little** gluten.\n\n## You need\n\n- flour\n  - fine\n\n| Rye |\n| --- |\n| slow good |\n\n![Loaf](https://ana.example/loaf.png)\n\n{% embed https://www.youtube.com/watch?v=dQw4w9WgXcQ %}\n\nhttps://x.com/ana/status/12',
     )
     await page.close()
     // An Atom feed with XHTML, and what is hard to read in it.

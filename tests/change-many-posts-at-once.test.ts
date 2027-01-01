@@ -254,6 +254,91 @@ test('what changes many posts at once changes only those you picked, and never o
   await c.ok('settings.saveGeneral', { timezone: 'UTC' })
 })
 
+test('the posts of a campaign, also last year’s, are copied to other days as drafts', async () => {
+  const c = await signIn(s, 'full', 'Shop')
+  await c.ok('settings.saveGeneral', { timezone: 'Europe/Berlin' })
+  const add = async (post: object) =>
+    (await c.ok('posts.save', { channels: ['x', 'bluesky'], labels: ['Advent'], ...post })).id
+  const file = await uploadPng(c, 'candle.png')
+  const first = await add({
+    text: 'The first candle',
+    overrides: { bluesky: 'One candle' },
+    thread: ['And a song'],
+    media: [{ id: file.id, alt: 'A candle' }],
+    action: 'now',
+  })
+  await waitForPost(c, first, 'published')
+  // It went out last year, at 9 in the morning there.
+  const db = serverDb(s)
+  const year = new Date().getFullYear()
+  db.run('UPDATE posts SET published_at = ?, scheduled_at = NULL WHERE id = ?', [
+    Date.UTC(year - 1, 10, 30, 8),
+    first,
+  ])
+  db.close()
+  const scheduledAt = new Date(Date.UTC(year + 2, 11, 1, 8))
+  await add({ text: 'The second candle', action: 'schedule', scheduledAt })
+  await add({ text: 'Open each week', action: 'schedule', scheduledAt, repeat: 'week' })
+
+  const p = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(p, 'write', 'Counter')
+  await p.goto(`${s.base}queue?filter=published`)
+  const find = p.getByRole('searchbox', { name: 'Find posts' })
+  await find.fill('Advent')
+  await p.getByText('Change this post', { exact: true }).click()
+  await p.getByLabel('Days').fill('728')
+  await shot(p, 'copy-days-out')
+  await p.getByRole('button', { name: 'Copy this post as a draft' }).click()
+  await see(p.locator('.toast'), 'Made a draft of 1 post.')
+  await p.goto(`${s.base}queue`)
+  await find.fill('Advent')
+  await p.getByText('Change these 2', { exact: true }).click()
+  await p.getByLabel('Days').fill('7')
+  await shot(p, 'copy-days')
+  await p.getByRole('button', { name: 'Copy these 2 as drafts' }).click()
+  await see(
+    p.locator('.toast'),
+    'Made a draft of 1 post. 1 post left as before. It repeats by itself.',
+  )
+  const made = await c.ok<any[]>('posts.list', { status: ['draft'], q: 'Advent' })
+  const of = (text: string) => made.find((x) => x.text === text)
+  expect(made).toHaveLength(2)
+  expect(of('The first candle')).toMatchObject({
+    channels: ['x', 'bluesky'],
+    overrides: { bluesky: 'One candle' },
+    thread: ['And a song'],
+    labels: ['Advent'],
+    media: [{ id: file.id, alt: 'A candle' }],
+  })
+  // The same day of the week, and still at 9.
+  expect(of('The first candle').scheduledAt).toEqual(new Date(Date.UTC(year - 1, 10, 30 + 728, 8)))
+  expect(of('The second candle').scheduledAt).toEqual(new Date(Date.UTC(year + 2, 11, 8, 8)))
+  expect((await c.ok('posts.get', { id: first })).status).toBe('published')
+  const log = await c.ok<any[]>('audit.list', { action: 'post.drafts' })
+  expect(log.slice(0, 2).map((x) => x.summary)).toEqual([
+    'Copied a post 7 days later',
+    'Copied a post 728 days later',
+  ])
+  // Sent again after a lost answer, it is copied once.
+  const input = { ids: [first], days: 735, key: 'the-same-key-as-before' }
+  for (const _ of [1, 2]) await c.ok('posts.copyDays', input)
+  expect(await c.ok('posts.list', { status: ['draft'], q: 'Advent' })).toHaveLength(3)
+  expect((await c.ok('posts.copyDays', { ...input, days: 7 })).why).toEqual([
+    'That time is in the past.',
+  ])
+  // One whose photo is not here says so, or the copy would go out without.
+  const gone = await c.ok('posts.save', { channels: ['x'], text: 'Lost candle', action: 'now' })
+  await waitForPost(c, gone.id, 'published')
+  const again = serverDb(s)
+  again.run("UPDATE posts SET files_were = 'photo' WHERE id = ?", [gone.id])
+  again.close()
+  await c.ok('posts.copyDays', { ids: [gone.id], days: 9, key: 'another-key-for-this' })
+  const [lost] = await c.ok('posts.list', { status: ['draft'], q: 'Lost candle' })
+  expect(lost.note).toBe('Its photo is only on the channel it was on. Add it here.')
+  await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+  await p.close()
+})
+
 test('words are found and replaced however their accents were typed', async () => {
   const c = await signIn(s, 'full', 'Quán')
   const post = { channels: ['bluesky'], text: 'Cà phê sữa đá', action: 'draft' }

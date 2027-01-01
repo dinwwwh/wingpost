@@ -235,6 +235,8 @@ export function toDrafts(inst: Instance, actor: Actor, ids: string[]) {
   return r
 }
 
+const far = (days: number) => `${some(Math.abs(days), 'day')} ${days < 0 ? 'earlier' : 'later'}`
+
 /** Moves drafts and scheduled posts by some days, back with a minus: each keeps its time on the clock. */
 export function moveDays(
   inst: Instance,
@@ -250,12 +252,56 @@ export function moveDays(
     putAt(inst, actor, p.id, at)
   })
   if (r.done) {
-    const far = `${some(Math.abs(days), 'day')} ${days < 0 ? 'earlier' : 'later'}`
-    inst.audit.add(actor, 'post.move', `Moved ${some(r.done, 'post')} ${far}`)
+    inst.audit.add(actor, 'post.move', `Moved ${some(r.done, 'post')} ${far(days)}`)
   }
   const other = ids.length - all.length
   if (!other) return r
   return { ...r, left: r.left + other, why: [...r.why, 'A channel has it already.'] }
+}
+
+/**
+ * Copies posts to some days later, as drafts at the same time on the clock: for a campaign that comes
+ * again. One sent again with the same key after a lost answer is not copied twice.
+ */
+export function copyDays(
+  inst: Instance,
+  actor: Actor,
+  { ids, days, key }: { ids: string[]; days: number; key: string },
+) {
+  const zone = tz(inst)
+  const all = load(inst, inst.db.select().from(posts).where(inArray(posts.id, ids)).all())
+  const made: string[] = []
+  const r = saveEach(inst, all, (p) => {
+    const was = p.publishedAt ?? p.scheduledAt
+    if (!was) throw new UserError('It has no time.')
+    if (p.repeat) throw new UserError('It repeats by itself.')
+    const { date, time } = zoned(was, zone)
+    const at = fromZoned(addDays(date, days), time, zone)
+    if (at < inst.now()) throw new UserError('That time is in the past.')
+    const its = `${key}-${p.id}`
+    if (byKey(inst, its)) return
+    const asSent = new Set(p.targets.flatMap((t) => (t.asSent ? t.channelId : [])))
+    const copy = {
+      ...asSaved(p),
+      id: undefined,
+      updatedAt: undefined,
+      channels: p.channels.filter((id) => channels.exists(inst, id)),
+      overrides: Object.fromEntries(Object.entries(p.overrides).filter(([id]) => !asSent.has(id))),
+      scheduledAt: at,
+      ...(p.filesWere &&
+        !p.media.length && {
+          note: `Its ${p.filesWere} ${p.filesWere === 'photos' ? 'are' : 'is'} only on the channel it was on. Add ${p.filesWere === 'photos' ? 'them' : 'it'} here.`,
+        }),
+      action: 'draft' as const,
+      key: its,
+    }
+    made.push(store(inst, copy, actor.name).id)
+  })
+  if (made.length) {
+    inst.audit.add(actor, 'post.drafts', `Copied ${some(made.length, 'post')} ${far(days)}`)
+    draftedBy(inst, actor, 'post', made)
+  }
+  return r
 }
 
 /** Posts from before the first one that goes to the channel: later ones leave it out on purpose. */

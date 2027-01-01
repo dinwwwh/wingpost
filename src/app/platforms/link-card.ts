@@ -121,7 +121,6 @@ export async function pageText(page: Blob) {
   }
 }
 
-/** What a page says about itself for a link card: og: tags, else the <title>. Null when it says nothing. */
 /** What a page says in its <meta> tags, by name. */
 function metaOf(page: string) {
   // A tag ends at the next "<" too: a page of unclosed tags is read in one pass, not one per tag.
@@ -168,17 +167,26 @@ export function money(amount: string, currency: string, lang?: string) {
   }
 }
 
+/** What a site says to a server in the place of its page: a robot check, a sign-in, "X". No card is better. */
+const WALL =
+  /^(?:x|(?:just a moment|attention required|access denied|access to this page has been denied|(?:40[13]|429|503)(?: (?:forbidden|unauthorized|too many requests|service (?:temporarily )?unavailable))?|forbidden|are you (?:a )?(?:robot|human)|robot check|(?:vercel )?security (?:check|checkpoint|verification)|checking your browser|verify(?:ing)? (?:that )?you are (?:a )?human|pardon our interruption|please wait|one more step|human verification|too many requests|log ?in|sign ?in|log in(?:to| to) (?:facebook|instagram)|facebook|instagram)[\s.!?…]*(?:[|•·–-].*)?)$/i
+
+/** What a page says about itself for a link card: og: tags, else the <title>. Null when it says nothing. */
 function readCard(page: string, url: string, base = url): LinkCard | null {
   const meta = metaOf(page)
   const title =
     meta('og:title') || decode(page.match(/<title[^<>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
   const description = meta('og:description') || meta('description')
-  if (!title && !description) return null
+  if ((!title && !description) || WALL.test(title)) return null
   const records = (page.match(/<link\b[^<>]*>/gi) ?? [])
     .filter((tag) => /^site\.standard\.(document|publication)$/.test(attr(tag, 'rel') ?? ''))
     .flatMap((tag) => attr(tag, 'href')?.match(/^at:\/\/\S+$/) ?? [])
   return { ...cardOf(url, title, description, meta('og:image'), base), records }
 }
+
+/** Some pages write their signs twice over: "&amp;nbsp;". */
+const clean = (words: string) =>
+  /&(?:nbsp|amp|quot|apos|lt|gt|#\d+);/.test(words) ? decode(words) : words
 
 function cardOf(url: string, title: string, about = '', img = '', base = url): LinkCard {
   const image = img && URL.canParse(img, base) ? new URL(img, base).href : null
@@ -186,8 +194,8 @@ function cardOf(url: string, title: string, about = '', img = '', base = url): L
     url,
     host: new URL(url).host.replace(/^www\./, ''),
     // Whole characters: an emoji is not cut in half.
-    title: cut(title, 300),
-    description: cut(about, 1000),
+    title: cut(clean(title), 300),
+    description: cut(clean(about), 1000),
     image: image?.match(/^https?:/) ? image : null,
   }
 }
