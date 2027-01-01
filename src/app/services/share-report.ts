@@ -1,9 +1,11 @@
+import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { followersCsv, postsCsv } from '../numbers'
+import { posts } from '../schema'
 import * as analytics from './analytics'
 import { orFile } from './audit'
 import * as channels from './channels'
@@ -110,8 +112,17 @@ export async function asTable(inst: Instance, key: string, asked: Record<string,
     all: true,
   })
   if (of === 'followers') return followersCsv(r)
+  // Asked once for all: there may be thousands.
+  const wordless = new Set(
+    inst.db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(sql`trim(${posts.text}, char(9, 10, 13, 32)) = ''`)
+      .all()
+      .map((p) => p.id),
+  )
   const each = r.each
-    ?.map((t) => ({ ...t, text: textOf(inst, t) }))
+    ?.map((t) => ({ ...t, text: wordless.has(t.postId) ? NO_TEXT : t.text }))
     .toSorted((a, b) => +b.at - +a.at)
   return postsCsv({ ...r, each }, channels.summaries(inst), tz(inst), false)
 }
@@ -122,8 +133,7 @@ const TABLE = z.object({
 })
 
 /** A post without words is named by its file: that name is for yourself. */
-const textOf = (inst: Instance, t: { postId: string; text: string }) =>
-  t.text === orFile(inst, t.postId, '').trim() ? '(no text)' : t.text
+const NO_TEXT = '(no text)'
 
 /** What is behind such a link: the report, without what only its owner can do something about. */
 export async function sharedReport(inst: Instance, key: string, period: Period) {
@@ -145,7 +155,7 @@ export async function sharedReport(inst: Instance, key: string, period: Period) 
       const path = file && publicPath(inst, file.path.slice('media/'.length))
       return {
         ...t,
-        text: textOf(inst, t),
+        text: t.text === orFile(inst, t.postId, '').trim() ? NO_TEXT : t.text,
         file: file && { ...file, name: '', path: path! },
       }
     }),

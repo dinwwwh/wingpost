@@ -4,12 +4,13 @@ import { unparse } from 'papaparse'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import type { Tab } from '../excel'
-import { fewAtATime, jsonOrThrow } from '../platforms/types'
+import { ApiError, fewAtATime, jsonOrThrow } from '../platforms/types'
 import {
   ALT,
   FILE,
   FILES,
   isOver,
+  LABELS,
   LINK_TO_IT,
   named,
   OUT,
@@ -17,6 +18,7 @@ import {
   STATUS,
   TEXT,
   TICKED,
+  WHERE,
 } from '../sheet'
 
 const API = 'https://api.notion.com/v1'
@@ -39,9 +41,16 @@ type Value = {
   checkbox?: boolean
   url?: string | null
   number?: number | null
+  relation?: { id: string }[]
   formula?: { type: string; string?: string | null; number?: number | null; boolean?: boolean }
 }
 type Row = { id: string; last_edited_time: string; properties: Record<string, Value> }
+
+/** The names of rows in other databases, such as one with your channels. */
+const names = new Map<string, { at: number; name: string }>()
+
+const titleOf = (row: Pick<Row, 'properties'>) =>
+  plain(Object.values(row.properties).find((v) => v.type === 'title')?.title)
 
 const plain = (words?: Words) => (words ?? []).map((w) => w.plain_text).join('')
 
@@ -53,6 +62,8 @@ function said(v: Value): string | null {
   if (v.type === 'checkbox') return v.checkbox ? 'Yes' : ''
   if (v.type === 'url') return v.url ?? ''
   if (v.type === 'number') return `${v.number ?? ''}`
+  if (v.type === 'relation')
+    return (v.relation ?? []).flatMap(({ id }) => names.get(id)?.name || []).join(', ')
   if (v.type === 'files')
     return (v.files ?? []).flatMap((f) => f.file?.url ?? f.external?.url ?? []).join('\n')
   const f = v.type === 'formula' ? v.formula : undefined
@@ -233,6 +244,29 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
     return rows
   }
 
+  /** Learns the names behind a relation that says where a row goes, or its labels. */
+  const learn = async (rows: Row[]) => {
+    const old = Date.now() - 24 * 60 * MINUTE
+    const news = new Map<string, string>()
+    for (const r of rows)
+      for (const [name, { relation = [] }] of Object.entries(r.properties))
+        if (WHERE.test(named(name)) || LABELS.test(named(name)))
+          for (const { id } of relation) if ((names.get(id)?.at ?? 0) < old) news.set(id, name)
+    await fewAtATime(
+      [...news].slice(0, 200),
+      async ([id, column]) => {
+        const row = await ask(`pages/${id}`).catch((e) => {
+          if (!(e instanceof ApiError) || e.status !== 404) throw e
+          throw new UserError(
+            `Notion does not show your key what “${column}” leads to. In Notion, open that database, press ••• › Connections, and add the one you made.`,
+          )
+        })
+        names.set(id, { at: Date.now(), name: titleOf(row) })
+      },
+      3,
+    )
+  }
+
   const inPage = async (row: Row) => {
     const had = read.get(row.id)
     if (had?.edited === row.last_edited_time && Date.now() - had.at < 30 * MINUTE) return had.blocks
@@ -243,7 +277,7 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
   }
 
   const cellsOf = async (row: Row) => {
-    const title = plain(Object.values(row.properties).find((v) => v.type === 'title')?.title)
+    const title = titleOf(row)
     const others = saidIn(row)
     const written = others.find(
       (x) => x.type === 'rich_text' && TEXT.test(named(x.name)) && x.words,
@@ -291,6 +325,7 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
         throw new UserError(
           `“${source.name}” has more than ${MOST_PAGES} rows that are not out yet. Give those that are a status such as Published.`,
         )
+      await learn(rows)
       const all = await fewAtATime(rows, cellsOf, 3)
       const heads = [...new Set(all.flatMap((r) => [...r.keys()]))]
       const lines = all.map((r) => heads.map((h) => r.get(h) ?? ''))

@@ -267,7 +267,7 @@ async function finish(ctx: PlatformCtx, video: MediaFile, id: string, playlist?:
       ctx.log('YouTube subtitles', errMsg(e))
       left.push(NO_SUBTITLES)
     }
-  const cover = await video.still(1280)
+  const cover = await video.still(1920)
   if (cover)
     try {
       // A Short takes one only once YouTube has worked on it.
