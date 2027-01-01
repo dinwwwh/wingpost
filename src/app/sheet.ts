@@ -25,6 +25,8 @@ export type SheetPost = {
   approved: boolean | null
   /** It is to be a story, where a story can be posted. */
   story?: true
+  /** What it has for a picture or video, when that is no link: "IMG_2024.jpg". */
+  noFile?: string
   /** Its id, in a plan kept in Notion or Airtable. */
   row: string | null
   /** What it has for a time that nobody can tell: "TBD". */
@@ -34,13 +36,15 @@ export type SheetPost = {
 }
 
 export const TEXT =
-  /^(card description|task content)$|^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
+  /^(card description|task content)$|^((post|social|final|ad|main|full|approved) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
+/** One that is, where no other says so. */
+const ALSO_TEXT = /^(post )?description$/i
 export const WHERE =
   /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
 // or make name them.
 export const FILES =
-  /^(link to )?(image|photo|picture|gif|video|media|file|attachment|visual|creative|asset|artwork)s?\b(?!.*(thumb|cover|preview|type|description|idea|brief|owner))/i
+  /^(link to )?(image|photo|picture|gif|video|media|file|attachment|visual|creative|asset|artwork)s?\b(?!.*(thumb|cover|preview|type|description|idea|brief|owner|status|format|length|duration|size|ratio|credit|prompt|alt|notes?|text|date))/i
 export const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 export const ALT = /^alt\b/i
 export const LINK = /^((post )?link|url|website)s?$/i
@@ -89,6 +93,15 @@ export const named = (name: string) =>
     .replace(/([a-z])(?=[A-Z])/g, '$1 ')
     .replaceAll('_', ' ')
     .trim()
+/** Of a column for files: there is none, and there should be none. */
+const NO_FILE =
+  /^(no(t needed|ne)?|no (image|photo|picture|visual|video|media|file)s?|text( |-)?only|only text)$/i
+/** "www.bakery.com/menu.jpg" as the link it is, in a column for links. */
+const asLinks = (cell: string) =>
+  cell.replace(
+    /(^|[\s,;|(])(?=(?:www\.)?[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}\/\S|www\.)/gi,
+    '$1https://',
+  )
 export const isLink = (c: string) => /^https?:\/\/\S+$/i.test(c) && URL.canParse(c)
 /** 2027-01-05, 5/1/2027, 5.1.27, or 1/5 with no year. */
 const DATE =
@@ -212,7 +225,7 @@ const NETWORK =
   /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|substack|reddit|snapchat|google ?business)$/
 /** What goes there, or which part of it: "Instagram Reel", "LinkedIn company page", "Facebook (personal)". */
 const KIND =
-  /(^| )((company|business|fan|brand) )?(page|profile|account|channel|feed|posts?|reels?|stor(y|ies)|shorts?|carousels?|personal|social)$/
+  /(^| )((company|business|fan|brand) )?(page|profile|account|channel|feed|posts?|reels?|stor(y|ies)|shorts?|carousels?|personal|social|caption|copy|text)$/
 /** Every channel there is, or those picked. */
 const ALL =
   /^(all|both|any|everywhere|social( media)?|socials|(all|every|any) (the )?(social )?(platform|channel|network|account|social|media)s?)$/i
@@ -307,7 +320,12 @@ export const asStory = (
 function byNetwork(rows: string[][]) {
   const columns = (r: string[]) =>
     r.flatMap((c, i) => (c.trim() && wordsIn(c).every((w) => !w || isNetwork(w)) ? [i] : []))
-  const top = rows.slice(0, 10).findIndex((r) => columns(r).length > 1)
+  // One alone is enough when it says what it holds: "Instagram caption".
+  const top = rows.slice(0, 10).findIndex((r) => {
+    const [first, more] = columns(r)
+    const words = first !== undefined && / (caption|copy|text)$/i.test(r[first].trim())
+    return more !== undefined || (words && !r.some((c) => TEXT.test(named(c))))
+  })
   if (top < 0) return rows
   const own = columns(rows[top])
   const under = rows.slice(top + 1)
@@ -382,7 +400,10 @@ export function readSheet(
       // One that a second one closes is a quotation: '@bun' is.
       r.map((c) => c.replace(/^'(?=[=+\-@])(?!.+'(\W|$))/s, '')),
     )
-  const textIn = (rows: string[][]) => rows[0]?.findIndex((c) => TEXT.test(named(c))) ?? -1
+  const textIn = (rows: string[][]) => {
+    const has = (is: RegExp) => rows[0]?.findIndex((c) => is.test(named(c))) ?? -1
+    return has(TEXT) < 0 ? has(ALSO_TEXT) : has(TEXT)
+  }
   // Copied cells have tabs between them. Commas only count in what is clearly a CSV: elsewhere
   // they belong to the text, and each line is a post.
   // A table as an AI writes it has its own sign for a new line.
@@ -476,7 +497,12 @@ export function readSheet(
       : [],
   )
   const dated = (titles ?? []).flatMap((t, i) =>
-    days.includes(i) || (THE_DAY.test(t) && !isWork(i)) ? [i] : [],
+    days.includes(i) ||
+    (THE_DAY.test(t) && !isWork(i)) ||
+    // Also "Due date", where no other has the day.
+    (!days.length && !isWork(i) && !hasRole(t) && rows.some((r) => whenIn(r[i] ?? '')?.d))
+      ? [i]
+      : [],
   )
   const others = rows.map((r) =>
     r.map((c, i) =>
@@ -574,12 +600,18 @@ export function readSheet(
       for (const { c, i, part, name } of cells) {
         if (i === col || !(names ? FILES.test(name) || LINK.test(name) : isLink(c))) continue
         // Airtable puts each link behind the file's name: "menu.jpg (https://...)".
-        const links = c.replace(/\((https?:\S+?)\)(?=\s*(?:,|$))/gi, '\n$1\n')
+        const links = (names ? asLinks(c) : c).replace(
+          /\((https?:\S+?)\)(?=\s*(?:,|$))/gi,
+          '\n$1\n',
+        )
         for (const url of links.split(/\n|[\s,;|]+(?=https?:)/i).filter(isLink))
           if (names ? FILES.test(name) : FILE.test(new URL(url).pathname))
             files.push({ url, part, alt: null })
           else if (!text.includes(url)) text = `${text}\n\n${url}`.trim()
       }
+      const noFile = files.length
+        ? undefined
+        : cells.find((x) => x.i !== col && FILES.test(x.name) && x.c && !NO_FILE.test(x.c))?.c
       // Each with its sign, also where the cell says "bread, rye".
       const hashtags = (cells.find((x) => HASHTAGS.test(x.name))?.c ?? '')
         .split(/[\s,;]+/)
@@ -601,6 +633,7 @@ export function readSheet(
         text,
         scheduledAt,
         ...(unread && { unread }),
+        ...(noFile && { noFile }),
         where: where >= 0 ? on : ticked.join() || onTab,
         ...(where < 0 && ticked.length > 0 && { ticks: true as const }),
         files,
