@@ -4845,3 +4845,13 @@ input[type='search'],
   background: var(--ac);
   border-radius: 50%;
 }
+
+/* Which of several pictures of a text shows. */
+.pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}

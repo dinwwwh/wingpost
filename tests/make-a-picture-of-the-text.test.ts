@@ -112,6 +112,58 @@ test('a post of only words goes to Instagram as a picture, and everywhere else a
   await page.close()
 }, 60_000)
 
+test('a thread becomes a carousel on Instagram, one picture for each post of it', async () => {
+  const c = await signIn(s, 'full', 'API')
+  const [insta] = (await c.ok('channels.list')).filter((x: any) => x.look === 'instagram')
+  const { id } = await c.ok('posts.save', {
+    channels: ['x', insta.id],
+    text: 'Three rules for good bread #bread',
+    thread: ['Time does more than your hands. '.repeat(6), 'Steam for ten minutes.'],
+    action: 'draft',
+  })
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'write', 'Baker')
+  await page.goto(`${s.base}?post=${id}`)
+  await page.getByRole('button', { name: 'Make a picture of the text for Instagram' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Picture of the text' })
+  await see(dialog.getByText('1 of 3'))
+  await shot(page, 'carousel-first')
+  await dialog.getByRole('button', { name: 'Next picture' }).click()
+  await see(dialog.getByText('2 of 3'))
+  await dialog.getByRole('button', { name: 'Sunset', exact: true }).click()
+  await shot(page, 'carousel-second')
+  // Each empty line starts another. Instagram takes twenty.
+  const words = dialog.getByLabel('Text on the pictures')
+  const before = await words.inputValue()
+  await words.fill('Word\n\n'.repeat(21))
+  await see(dialog.getByText('At most 20 pictures fit in the post.'))
+  expect(await dialog.getByRole('button', { name: 'Add 21 pictures' }).isDisabled()).toBe(true)
+  await words.fill(before)
+  await dialog.getByRole('button', { name: 'Add 3 pictures' }).click()
+  await gone(dialog)
+  await until(
+    async () => (await page.getByText('Only on Instagram', { exact: true }).count()) === 3,
+  )
+  // The words of one post of it, from the Library.
+  const composer = page.getByRole('dialog').first()
+  await composer.getByRole('button', { name: 'Library' }).first().click()
+  await shot(page, 'carousel-library')
+  await composer.getByRole('button', { name: 'Picture of text' }).click()
+  await dialog.getByRole('button', { name: 'One picture' }).click()
+  await see(dialog.getByRole('button', { name: 'Add the picture' }))
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await composer.getByRole('button', { name: 'Save draft' }).click()
+  await gone(composer)
+  const { media } = await c.ok('posts.get', { id })
+  expect(media).toMatchObject([
+    { alt: 'Three rules for good bread', height: 1350, skip: ['x'] },
+    { alt: expect.stringContaining('Time does more'), skip: ['x'] },
+    { alt: 'Steam for ten minutes.', name: 'Steam for ten minutes.jpg', skip: ['x'] },
+  ])
+  expect(errors).toEqual([])
+  await page.close()
+}, 60_000)
+
 test('a post of only words goes everywhere but Instagram with one press', async () => {
   const c = await signIn(s, 'full', 'API')
   const page = track(await browser.newPage(devices['iPhone 13']))
@@ -183,7 +235,7 @@ test('on a phone, the words of a story become a picture as tall as the screen', 
   await composer.getByRole('button', { name: 'Save draft' }).click()
   await gone(composer)
   const c = await signIn(s, 'full', 'Look')
-  const [draft] = await c.ok('posts.list', { status: ['draft'] })
+  const [draft] = await c.ok('posts.list', { status: ['draft'], q: 'Open on Sunday' })
   const { media } = await c.ok('posts.get', { id: draft.id })
   expect(media).toMatchObject([{ width: 1080, height: 1920 }])
   expect(errors).toEqual([])

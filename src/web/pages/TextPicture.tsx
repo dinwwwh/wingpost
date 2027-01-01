@@ -65,39 +65,59 @@ function begin(c: HTMLCanvasElement, look: Look, shape: number) {
 }
 const letters = (size: number) => `600 ${size}px "Inter Variable", system-ui, sans-serif`
 
-/** Draws the text as large as fits. False when it has no room even in the smallest letters. */
-function drawText(c: HTMLCanvasElement, text: string, look: Look, shape: number) {
+/**
+ * Draws one of the texts as large as fits. The pictures after the first all have letters of one size.
+ * False when one of them has no room even in the smallest letters.
+ */
+function drawText(
+  c: HTMLCanvasElement,
+  texts: string[],
+  page: number,
+  look: Look,
+  shape: number,
+): boolean {
   const { on, room } = begin(c, look, shape)
   const high = c.height - 2 * room
-  // Far too long: not worth measuring.
-  if (text.length > 3000) return false
-  for (let size = 110; size >= SMALLEST; size -= 4) {
+  const wide = WIDE - 2 * PAD
+  const wrap = (text: string, size: number) => {
     on.font = letters(size)
-    const lines = linesOf(on, text, WIDE - 2 * PAD)
-    const step = size * 1.3
-    const wide = (l: string) => on.measureText(l).width > WIDE - 2 * PAD
-    if (lines.length * step > high || lines.some(wide)) continue
-    // A few words stand in the middle; more read better from one side, its script's own.
-    const middle = lines.length < 6
-    const rtl = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text)
-    on.direction = rtl ? 'rtl' : 'ltr'
-    on.textAlign = middle ? 'center' : 'start'
-    on.textBaseline = 'middle'
-    const x = middle ? WIDE / 2 : rtl ? WIDE - PAD : PAD
-    const top = (c.height - lines.length * step) / 2
-    for (const [i, line] of lines.entries()) on.fillText(line, x, top + (i + 0.5) * step)
-    return true
+    return linesOf(on, text, wide)
   }
-  return false
+  const sizes = texts.map((text) => {
+    // Far too long: not worth measuring.
+    if (text.length > 3000) return 0
+    for (let size = 110; size >= SMALLEST; size -= 4) {
+      const lines = wrap(text, size)
+      if (lines.length * size * 1.3 <= high && lines.every((l) => on.measureText(l).width <= wide))
+        return size
+    }
+    return 0
+  })
+  if (sizes.includes(0)) return false
+  const alike = page ? texts.slice(1) : texts.slice(0, 1)
+  const size = page ? Math.min(...sizes.slice(1)) : sizes[0]
+  // A few words stand in the middle; more read better from one side, its script's own.
+  const middle = alike.every((text) => wrap(text, size).length < 6)
+  const text = texts[page]
+  const lines = wrap(text, size)
+  const step = size * 1.3
+  const rtl = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text)
+  on.direction = rtl ? 'rtl' : 'ltr'
+  on.textAlign = middle ? 'center' : 'start'
+  on.textBaseline = 'middle'
+  const x = middle ? WIDE / 2 : rtl ? WIDE - PAD : PAD
+  const top = (c.height - lines.length * step) / 2
+  for (const [i, line] of lines.entries()) on.fillText(line, x, top + (i + 0.5) * step)
+  return true
 }
 
-/** A dialog that draws a picture: its shape, its background, and what `children` ask for. */
+/** A dialog that draws pictures: their shape, their background, and what `children` ask for. */
 function Drawing({
   title,
   shapes = SHAPES,
   start = 4 / 5,
   draw,
-  words,
+  pages,
   name,
   button,
   ready,
@@ -110,14 +130,15 @@ function Drawing({
   shapes?: typeof SHAPES
   start?: number
   /** False when it does not fit. */
-  draw: (c: HTMLCanvasElement, look: Look, shape: number) => boolean
-  /** All it says, also its alt text: drawn again when they change. */
-  words: string
-  name: string
+  draw: (c: HTMLCanvasElement, look: Look, shape: number, page: number) => boolean
+  /** All that each picture says, also its alt text: drawn again when they change. */
+  pages: string[]
+  /** Else each is named after its first words. */
+  name?: string
   button: string
   ready: boolean
-  /** The picture is in the library. */
-  onDone: (made: Uploaded) => void
+  /** The pictures are in the library. */
+  onDone: (made: Uploaded[]) => void
   onClose: () => void
   children: (fits: boolean) => React.ReactNode
   /** The picture can also be kept on this device. */
@@ -129,38 +150,50 @@ function Drawing({
   const [shape, setShape] = React.useState(start)
   const [fits, setFits] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
+  const [turned, turnTo] = React.useState(0)
+  // Some of the words may be gone again.
+  const page = Math.min(turned, pages.length - 1)
+  const words = pages.join('\n\n')
   // Closed while it uploads: it stops, and changes nothing.
   const stop = React.useRef(new AbortController())
   React.useEffect(() => () => stop.current.abort(), [])
   const latest = React.useEffectEvent(draw)
   React.useEffect(() => {
     let old = false
-    const paint = () => !old && canvas.current && setFits(latest(canvas.current, look, shape))
+    const paint = () => !old && canvas.current && setFits(latest(canvas.current, look, shape, page))
     paint()
     // Again with its letters, once the browser has them.
     void document.fonts.load('600 40px "Inter Variable"', words).then(paint, () => {})
     return () => {
       old = true
     }
-  }, [words, look, shape])
+  }, [words, look, shape, page])
 
-  const file = async () => {
+  const file = async (page: number) => {
+    const c = document.createElement('canvas')
+    draw(c, look, shape, page)
     // Instagram takes only a JPEG.
-    const pic = await fileOf(canvas.current!, 'image/jpeg', 0.95)
+    const pic = await fileOf(c, 'image/jpeg', 0.95)
     if (!pic) throw new Error('This picture cannot be made here. Try on another device.')
-    return new File([pic], `${name}.jpg`)
+    const called = (name ?? pages[page]).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+    return new File([pic], `${cut(called, 40).trim() || 'Text'}.jpg`)
   }
   async function add() {
     setBusy(true)
     const { signal } = (stop.current = new AbortController())
-    const send = async () => sendWhole(await file(), signal, () => {}, { alt: cut(words, MAX_ALT) })
+    const send = async () => {
+      const made: Uploaded[] = []
+      for (const [i, words] of pages.entries())
+        made.push(await sendWhole(await file(i), signal, () => {}, { alt: cut(words, MAX_ALT) }))
+      return made
+    }
     const made = send().catch((e) => {
       if (!signal.aborted) throw e
     })
     const ok = await act(made, (made) => {
       if (!made || signal.aborted) return
       onDone(made)
-      return 'Picture added'
+      return made.length > 1 ? `${made.length} pictures added` : 'Picture added'
     })
     setBusy(false)
     if (ok && !signal.aborted) onClose()
@@ -187,6 +220,31 @@ function Drawing({
             style={{ '--shape': shape } as React.CSSProperties}
           />
         </div>
+        {pages.length > 1 && (
+          <div className="pages">
+            <button
+              type="button"
+              className="ghost icon"
+              aria-label="Picture before"
+              aria-disabled={!page}
+              onClick={() => page && turnTo(page - 1)}
+            >
+              <Icon n="back" />
+            </button>
+            <span aria-live="polite">
+              {page + 1} of {pages.length}
+            </span>
+            <button
+              type="button"
+              className="ghost icon"
+              aria-label="Next picture"
+              aria-disabled={page === pages.length - 1}
+              onClick={() => page < pages.length - 1 && turnTo(page + 1)}
+            >
+              <Icon n="next" />
+            </button>
+          </div>
+        )}
         <div className="swatches" role="group" aria-label="Background">
           {(Object.keys(LOOKS) as Look[]).map((l) => (
             <button
@@ -213,7 +271,7 @@ function Drawing({
               className="btn"
               disabled={off}
               onClick={() =>
-                void file()
+                void file(page)
                   .then((f) => saveFile(f.name, f))
                   .catch(toastError)
               }
@@ -230,47 +288,80 @@ function Drawing({
   )
 }
 
-/** Makes a picture of a post's words, for where a post cannot go without one. */
+/** Nobody can press a link in a picture, and hashtags at the end work only beside it. */
+const wordsOf = (text: string) =>
+  withoutMarkdown(text)
+    .replace(/https?:\S+/g, '')
+    .replace(/(?:\s*#[\p{L}\p{M}\p{N}_]+)+\s*$/u, '')
+    .trim()
+
+/** Makes a picture of a post's words, or one of each paragraph to swipe through. */
 export function TextPicture({
-  text,
+  texts,
+  most,
   story,
   onDone,
   onClose,
 }: {
-  text: string
+  /** The posts of a thread, or the one there is. */
+  texts: string[]
+  /** So many pictures have room. */
+  most: number
   story: boolean
-  onDone: (made: Uploaded) => void
+  onDone: (made: Uploaded[]) => void
   onClose: () => void
 }) {
-  // Nobody can press a link in a picture, and hashtags at the end work only beside it.
-  const [words, setWords] = React.useState(() =>
-    withoutMarkdown(text)
-      .replace(/https?:\S+/g, '')
-      .replace(/(?:\s*#[\p{L}\p{M}\p{N}_]+)+\s*$/u, '')
-      .trim(),
-  )
+  const [words, setWords] = React.useState(() => texts.map(wordsOf).filter(Boolean).join('\n\n'))
+  const paragraphs = words
+    .split(/\n\s*\n/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+  const can = !story && most > 1 && paragraphs.length > 1
+  const [each, setEach] = React.useState(texts.length > 1)
+  const pages = can && each ? paragraphs : [words]
+  const over = pages.length > most
   return (
     <Drawing
       title="Picture of the text"
       // Instagram takes the tallest one only as a story.
       shapes={SHAPES.filter(([x]) => story || x > 0.6)}
       start={story ? 9 / 16 : undefined}
-      draw={(c, look, shape) => drawText(c, words, look, shape)}
-      words={words}
-      name={cut(words.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim(), 40).trim() || 'Text'}
-      button="Add the picture"
-      ready={!!words.trim()}
+      draw={(c, look, shape, page) => drawText(c, pages, page, look, shape)}
+      pages={pages}
+      button={pages.length > 1 ? `Add ${pages.length} pictures` : 'Add the picture'}
+      ready={!!words.trim() && !over}
       onDone={onDone}
       onClose={onClose}
     >
       {(fits) => (
-        <label className="field">
-          <span className="flabel">Text on the picture</span>
-          <textarea className="input" value={words} onChange={(e) => setWords(e.target.value)} />
-          {!fits && (
-            <span className="err small">Too long for a picture. Leave some of it out.</span>
+        <>
+          {can && (
+            <Seg
+              value={each ? 'each' : 'one'}
+              options={[
+                ['one', 'One picture'],
+                ['each', 'One for each paragraph'],
+              ]}
+              onChange={(x) => setEach(x === 'each')}
+              label="Pictures"
+            />
           )}
-        </label>
+          <label className="field">
+            <span className="flabel">
+              {pages.length > 1 ? 'Text on the pictures' : 'Text on the picture'}
+            </span>
+            <textarea className="input" value={words} onChange={(e) => setWords(e.target.value)} />
+            {(over || !fits) && (
+              <span className="err small">
+                {over
+                  ? `At most ${most} pictures fit in the post. Leave some paragraphs out, or join two.`
+                  : pages.length > 1
+                    ? 'A paragraph is too long for a picture. Put an empty line in it to make two.'
+                    : 'Too long for a picture. Leave some of it out.'}
+              </span>
+            )}
+          </label>
+        </>
       )}
     </Drawing>
   )
@@ -353,7 +444,7 @@ export function NumbersPicture({
   onClose,
 }: {
   numbers: Numbers
-  onDone: (made: Uploaded) => void
+  onDone: (made: Uploaded[]) => void
   onClose: () => void
 }) {
   const [title, setTitle] = React.useState(numbers.title)
@@ -365,8 +456,8 @@ export function NumbersPicture({
     <Drawing
       title="Picture of these numbers"
       draw={(c, look, shape) => drawNumbers(c, { ...numbers, title, who, rows }, look, shape)}
-      words={`${said}: ${rows.map((r) => `${r.label} ${r.value}`).join(', ')}`}
-      name={title.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim() || 'Numbers'}
+      pages={[`${said}: ${rows.map((r) => `${r.label} ${r.value}`).join(', ')}`]}
+      name={title}
       button="Post it"
       ready={rows.length > 0}
       save

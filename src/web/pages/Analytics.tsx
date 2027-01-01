@@ -643,7 +643,7 @@ export function Analytics({ link }: { link?: string }) {
               onDone={(made) => {
                 // Closed first, so that Back closes only the composer.
                 setDrawing(false)
-                compose({ media: [made] })
+                compose({ media: made })
               }}
               onClose={() => setDrawing(false)}
             />

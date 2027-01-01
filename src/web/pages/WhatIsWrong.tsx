@@ -21,6 +21,7 @@ export function WhatIsWrong({
   story,
   carousel,
   textOn,
+  thread,
   media,
   setMedia,
   sel,
@@ -46,6 +47,7 @@ export function WhatIsWrong({
   story: boolean
   carousel: boolean
   textOn: (id: string) => string
+  thread: string[]
   media: M[]
   setMedia: React.Dispatch<React.SetStateAction<M[]>>
   sel: string[]
@@ -155,9 +157,10 @@ export function WhatIsWrong({
         {bare.length > 0 && fix(`Make a picture of the text${to}`, () => setDrawing(true))}
         {drawing && (
           <TextPicture
-            text={textOn(bare[0]?.id)}
+            texts={story ? [textOn(bare[0]?.id)] : [textOn(bare[0]?.id), ...thread]}
+            most={Math.min(...bare.map((c) => c.media.maxImages))}
             story={story}
-            onDone={(made) => addFor([made])}
+            onDone={addFor}
             onClose={() => setDrawing(false)}
           />
         )}

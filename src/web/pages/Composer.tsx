@@ -99,6 +99,7 @@ import { NoPage, Preview, Tagged } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
 import { SharePreview } from './Shared'
+import { TextPicture } from './TextPicture'
 import { WhatIsWrong } from './WhatIsWrong'
 import { When } from './When'
 
@@ -390,6 +391,8 @@ function Editor({
   const [pv, setPv] = React.useState<string | null>(lookAt ?? null)
   /** The post of the thread the library is open for. */
   const [libFor, setLibFor] = React.useState<number | null>(null)
+  /** The post of the thread that gets a picture of its words. */
+  const [drawing, setDrawing] = React.useState<number | null>(null)
   const [savedOpen, setSavedOpen] = React.useState(false)
   // The box last typed in (the post, a thread part, the first comment): a saved text goes there.
   const typedIn = React.useRef<HTMLTextAreaElement>(null)
@@ -1052,12 +1055,19 @@ function Editor({
     ) : (
       <People key={tab} at={name} channels={channels} onDone={() => setName(null)} />
     ))
+  /** So many pictures the post has room for, on the channel that takes the most. */
+  const roomFor = (part: number) => {
+    const most = (tabC ? [tabC] : selC).map((c) => c.media.maxImages)
+    const has = shown.filter((m) => (m.part ?? 0) === part && !(tabC && m.skip?.includes(tabC.id)))
+    return Math.max(1, Math.min(20, Math.max(0, ...most)) - has.length)
+  }
   const library = libFor !== null && (
     <Library
       but={media}
       onPick={(m) => add([m], libFor)}
       onLink={(link) => fromLink(link, (r) => add(r, libFor))}
       busy={fetching}
+      onDraw={(libFor ? thread[libFor - 1] : curText).trim() ? () => setDrawing(libFor) : undefined}
     />
   )
   /** The words as they were before an AI agent changed them. */
@@ -2006,6 +2016,15 @@ function Editor({
               )}
             </When>
           )}
+          {drawing !== null && (
+            <TextPicture
+              texts={drawing ? [thread[drawing - 1]] : [curText, ...sentThread]}
+              most={roomFor(drawing)}
+              story={story}
+              onDone={(made) => add(made, drawing)}
+              onClose={() => setDrawing(null)}
+            />
+          )}
           <WhatIsWrong
             err={err}
             problems={readOnly ? [] : problems}
@@ -2015,6 +2034,7 @@ function Editor({
             story={story}
             carousel={o.carousel}
             textOn={(id) => ov[id] || text}
+            thread={sentThread}
             media={shown}
             setMedia={setMedia}
             sel={sel}
