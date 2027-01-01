@@ -126,6 +126,14 @@ describe('a topic on Threads', () => {
     expect(await field.inputValue()).toBe('Book Threads')
     await dialog.getByRole('switch', { name: 'Topic on Threads' }).click()
     await see(dialog.getByRole('button', { name: 'Topic on Threads' }))
+
+    // The next post offers it again.
+    await page.goto(s.base + 'queue')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Topic on Threads' }).click()
+    await dialog.getByRole('group', { name: 'Topics you used' }).getByText('Book Threads').click()
+    expect(await field.inputValue()).toBe('Book Threads')
+    await shot(page, '06o-topics-used')
     await page.close()
     expect(errors).toEqual([])
   })

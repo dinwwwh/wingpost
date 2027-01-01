@@ -22,7 +22,7 @@ import { Icon, Switch, Tile } from '../ui'
 import type { M, Options } from '../unsent'
 import { howSoon, WordFields } from './AutoAnswer'
 import { EventFields } from './EventFields'
-import { Hashtags } from './Hashtags'
+import { Hashtags, Topics } from './Hashtags'
 import { LabelFields } from './Labels'
 import { ListPicker } from './ListPicker'
 import { MusicPicker } from './MusicPicker'
@@ -923,6 +923,13 @@ export function PostOptions({
               readOnly={readOnly}
               onChange={(e) => set({ topic: e.target.value })}
             />
+            {!readOnly && (
+              <Topics
+                channels={channels.filter((c) => c.topic).map((c) => c.id)}
+                now={o.topic!}
+                onPick={(topic) => set({ topic })}
+              />
+            )}
             <p className="muted small">
               Shows beside your name, and helps people who follow the topic find the post. Without
               one, the first hashtag in the text is the topic.

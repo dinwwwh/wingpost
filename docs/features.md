@@ -72,6 +72,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Analytics can be printed or saved as a PDF, downloaded for a spreadsheet, and made into a picture of your month or year to post (under Dates, last year is one press). It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.
 - Links to your website say which channel they are on (`utm_source`), so your visitor numbers can show where people come from.
 - Or let Wingpost count the clicks on them, by channel and post (Settings › General, once it has an address others can open). The links then go through your own Wingpost, not through a link shortener.
+- A post does far better than usual in its first day? Your phone tells you, so you can answer while people look. (Not on X, where looking costs money, nor through Buffer, which has new numbers once a day.)
 - At the end of each week, a notification says how your posts did, and what is planned for the next.
 - The views, shares and replies of an Instagram story are kept when Instagram drops them after a day.
 

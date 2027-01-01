@@ -788,6 +788,9 @@ const appRouter = {
     hashtags: read
       .input(z.object({ channels: z.array(z.string()).max(1000) }))
       .handler(({ input, context }) => hashtags.used(context.inst, input.channels)),
+    topics: read
+      .input(z.object({ channels: z.array(z.string()).max(1000) }))
+      .handler(({ input, context }) => hashtags.topics(context.inst, input.channels)),
     votes: read
       .input(z.object({ id: z.string(), channel: z.string() }))
       .handler(({ input, context }) => votes(context.inst, input.id, input.channel)),

@@ -11,6 +11,7 @@ import * as channels from './channels'
 import { commentOnceLiked } from './liked-comment'
 import { notify } from './push'
 import { repostLater, type ToRepost } from './repost'
+import { watchIt } from './takes-off'
 
 const MINUTE = 60_000
 
@@ -37,6 +38,7 @@ export function onceOut(
       runAt: shift(out, STORY_MS - 30 * MINUTE),
       dedupeKey: `story.numbers:${to.postId}:${to.channelId}`,
     })
+  if (!post.story) watchIt(inst, to, out)
   if (p.takenBack)
     inst.jobs.enqueue('post.stays', to, {
       runAt: shift(out, 10 * MINUTE),
