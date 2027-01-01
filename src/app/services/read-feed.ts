@@ -280,6 +280,12 @@ function linkOf(v: El) {
   return own(page) || own(child(page, '@href'))
 }
 
+/** Whether the lower price of a product counts today: it can be for some days only ("from/to"). */
+function onSale(it: El) {
+  const [from, to] = own(child(it, 'sale_price_effective_date')).split('/').map(Date.parse)
+  return !(from > Date.now() || to < Date.now())
+}
+
 /** An RSS or Atom feed's name, and its articles with the newest first. */
 function parse(text: string, url: string) {
   const said = xhtmlAsText(text.trim())
@@ -304,7 +310,7 @@ function parse(text: string, url: string) {
   const site = linkOf(top)
   const art = (v: El) => own(child(child(v, 'itunes:image'), '@href'))
   const articles = items.map((it): Article => {
-    const id = group(it) || own(child(it, 'guid') ?? child(it, 'id'))
+    const id = (group(it) && `product ${group(it)}`) || own(child(it, 'guid') ?? child(it, 'id'))
     const file = own(child(child(it, 'enclosure'), '@type'))
     const episode = /^(audio|video)\//.test(file)
     const link =
@@ -315,7 +321,7 @@ function parse(text: string, url: string) {
     const at = ['pubDate', 'published', 'updated', 'dc:date'].map((n) => own(child(it, n)))
     // Etsy puts the price before the words, and the shop behind the title.
     const etsy = own(child(it, 'description')).match(/<p class="price">([^<>]{1,30})<\/p>/)?.[1]
-    const cost = etsy ?? (own(child(it, 'sale_price')) || own(child(it, 'price')))
+    const cost = etsy ?? ((onSale(it) && own(child(it, 'sale_price'))) || own(child(it, 'price')))
     const [, amount = '', currency = ''] = cost.match(/^([\d.,]+) ([A-Z]{3})$/) ?? []
     const named = plain(child(it, 'title'))
     const title = etsy ? named.replace(/ by \w+$/, '') : named

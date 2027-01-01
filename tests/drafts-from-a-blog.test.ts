@@ -501,27 +501,34 @@ describe('new articles from a blog', () => {
   })
 
   test('each new product in your Fourthwall shop becomes one post, whatever its sizes', async () => {
-    const product = (title: string, ...sizes: string[]) =>
+    const product = (title: string, sizes: string[], sale = '') =>
       sizes
         .map(
           (size) => `<item><g:id>${title}-${size}</g:id><g:item_group_id>${title}</g:item_group_id>
           <g:title><![CDATA[${title}]]></g:title><g:description><![CDATA[Soft &amp; warm]]></g:description>
           <g:link>https://merch.example/products/${title.toLowerCase()}</g:link>
-          <g:price>35.00 USD</g:price><g:sale_price>30.00 USD</g:sale_price><g:size>${size}</g:size></item>`,
+          <g:price>35.00 USD</g:price><g:sale_price>30.00 USD</g:sale_price>${sale}<g:size>${size}</g:size></item>`,
         )
         .join('')
     const shop = (...products: string[]) =>
       `<?xml version='1.0'?><rss xmlns:g="http://base.google.com/ns/1.0" version="2.0"><channel><g:title>Ana&#8217;s Merch</g:title><g:link>https://merch.example</g:link>${products.join('')}</channel></rss>`
     const at = '/.well-known/merchant-center/rss.xml'
     up.state.feeds['/merch'] = '<link href="https://themes.fourthwall.dev/a.css">'
-    up.state.feeds[at] = shop(product('Cap', 'S', 'M'))
+    up.state.feeds[at] = shop(product('Cap', ['S', 'M']))
     await follow('files.example/merch', { text: '{title} for {price}: {summary}\n{link}' })
     const [f] = await c.ok('feeds.list')
     expect([f.title, f.newest]).toEqual(['Ana’s Merch', 'Cap'])
-    up.state.feeds[at] = shop(product('Cap', 'S', 'M', 'L'), product('Hoodie', 'S', 'M'))
+    const over =
+      '<g:sale_price_effective_date>2026-11-27T00:00-0500/2026-11-30T23:59-0500</g:sale_price_effective_date>'
+    up.state.feeds[at] = shop(
+      product('Cap', ['S', 'M', 'L']),
+      product('Hoodie', ['S', 'M']),
+      product('Mug', ['one'], over),
+    )
     await look()
-    expect((await posts()).map((p) => p.text)).toEqual([
+    expect(await texts()).toEqual([
       'Hoodie for $30: Soft & warm\nhttps://merch.example/products/hoodie',
+      'Mug for $35: Soft & warm\nhttps://merch.example/products/mug',
     ])
   })
 
