@@ -104,7 +104,7 @@ test('at the end of a week, your phone says how your posts did, and opens that w
   expect(heard()).toHaveLength(1)
 
   // The days below are those of UTC: in New York it may still be the day before.
-  await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+  await c.ok('settings.saveGeneral', { timezone: 'UTC', weeklyGoal: 2 })
   // The next time it says what is planned, which channel has nothing yet, and which holidays come.
   const day = (days: number) => new Date(Date.now() + days * 86400_000)
   const ics = (d: Date) => d.toISOString().slice(0, 10).replaceAll('-', '')
@@ -136,7 +136,7 @@ test('at the end of a week, your phone says how your posts did, and opens that w
     day(n).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
   )
   expect(heard()[0].body).toContain(
-    `Planned for the next 7 days: 1 post, none on Bluesky yet. Coming up: Tet on ${tet} and Market on ${market}.`,
+    `You reached your goal. Planned for the next 7 days: 1 post, none on Bluesky yet. Your goal is 2. Coming up: Tet on ${tet} and Market on ${market}.`,
   )
 
   const page = track(await browser.newPage())

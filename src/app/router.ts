@@ -36,6 +36,7 @@ import * as dayNotes from './services/day-notes'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
 import { fromBuffer } from './services/from-buffer'
+import { goal } from './services/goal'
 import * as groups from './services/groups'
 import * as hideComments from './services/hide-comments'
 import * as inbox from './services/inbox'
@@ -163,6 +164,8 @@ const appRouter = {
           timezone: z.string().optional(),
           defaultTime: z.string().optional(),
           weekStart: z.enum(WEEK_STARTS).optional(),
+          /** 0: no goal. */
+          weeklyGoal: z.number().int().min(0).max(100).optional(),
           /** Your websites, as typed: links to them say which channel they are on. */
           sites: z.string().max(1000).optional(),
           /** Links to them come by here first, and who presses them is counted. */
@@ -186,6 +189,8 @@ const appRouter = {
           r.timezone !== before.timezone && `the time zone to ${r.timezone}`,
           r.defaultTime !== before.defaultTime && `the default posting time to ${r.defaultTime}`,
           r.weekStart !== before.weekStart && `the first day of the week to ${r.weekStart}`,
+          r.weeklyGoal !== before.weeklyGoal &&
+            `the goal to ${r.weeklyGoal ? `${r.weeklyGoal} a week` : 'none'}`,
           String(r.sites) !== String(before.sites) &&
             (r.sites.length ? `your website to ${andList(r.sites)}` : 'your website to none'),
         ].filter((x) => x !== false)
@@ -638,6 +643,8 @@ const appRouter = {
         ...postList.list(context.inst, input).map((p) => ({ ...p, again: false })),
         ...postList.repeats(context.inst, input).map((p) => ({ ...p, again: true })),
       ]),
+    /** How this week and the next stand against the posts a week the person aims for. */
+    goal: read.handler(({ context }) => goal(context.inst)),
     /** Posts by status to any of these channels, with these words (`state` has the counts for all). */
     counts: read
       .input(

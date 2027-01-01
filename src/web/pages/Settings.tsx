@@ -173,6 +173,24 @@ function General() {
                 ))}
               </select>
             </label>
+            <label className="field">
+              <span className="flabel">Posts a week you aim for</span>
+              <select
+                className="input"
+                value={g.weeklyGoal}
+                disabled={!canFull}
+                onChange={(e) => setG({ ...g, weeklyGoal: +e.target.value })}
+              >
+                <option value={0}>No goal</option>
+                {[...new Set([1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 28, 35, g.weeklyGoal])]
+                  .filter((n) => n > 0)
+                  .toSorted((a, b) => a - b)
+                  .map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+              </select>
+              <span className="fhelp">The Calendar shows how this week and the next stand.</span>
+            </label>
             <div className="field">
               <label className="flabel" htmlFor="sites">
                 Your website

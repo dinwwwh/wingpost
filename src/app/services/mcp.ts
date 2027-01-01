@@ -15,7 +15,7 @@ import * as inChat from './in-chat'
 import { groupOf, limits, shownOf, within } from './mcp-group'
 import { asked, PROMPTS } from './mcp-prompts'
 import { POST_FIELDS, type Tool, TOOLS, useless, WithImage, WithView } from './mcp-tools'
-import { notesFor, tz } from './settings'
+import { general, notesFor, tz } from './settings'
 
 export const mcpEnabled = (inst: Instance) => inst.settings.get('mcpEnabled', true)
 const disabledTools = (inst: Instance) =>
@@ -202,8 +202,12 @@ const about = (inst: Instance) => ({
   icons: [{ src: inst.url('icon-192.png'), mimeType: 'image/png', sizes: ['192x192'] }],
 })
 
+const goalText = (inst: Instance, actor: Actor) => {
+  const { weeklyGoal: n } = general(inst)
+  return n && !limits(inst)[actor.id] ? ` The person aims for ${n} posts a week.` : ''
+}
 const instructions = (inst: Instance, actor: Actor) =>
-  `${BRAND.name} schedules social posts.${limits(inst)[actor.id] ? ' You see the channels of one group only (list_groups), and what is on them.' : ''} Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}${notesFor(inst) && `\n\nWhat the person wants you to keep to when you write:\n${notesFor(inst)}`}${groups.list(inst).some((g) => g.notes) ? '\n\nHow to write differs by channel group: read it in list_channels (how_to_write_by_group) before you write a post or a reply.' : ''}`
+  `${BRAND.name} schedules social posts.${limits(inst)[actor.id] ? ' You see the channels of one group only (list_groups), and what is on them.' : ''} Times are ISO 8601. You read them in the workspace's time zone, ${tz(inst)}; one you give without Z or an offset is in it too. This token has ${actor.scope} access.${goalText(inst, actor)}${actor.scope === 'read' ? '' : ' Before you write a post, read some published ones (list_posts), to sound like the person.'}${notesFor(inst) && `\n\nWhat the person wants you to keep to when you write:\n${notesFor(inst)}`}${groups.list(inst).some((g) => g.notes) ? '\n\nHow to write differs by channel group: read it in list_channels (how_to_write_by_group) before you write a post or a reply.' : ''}`
 
 /** Streamable HTTP MCP endpoint (JSON responses, no server-initiated streams or sessions). */
 export async function handleMcp(

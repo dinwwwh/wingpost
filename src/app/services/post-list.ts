@@ -32,7 +32,7 @@ export type PostRow = typeof posts.$inferSelect
 type TargetRow = typeof postTargets.$inferSelect
 
 /** When a post sits on the calendar: published, else scheduled, else last edited (epoch ms). */
-const when = sql<number>`COALESCE(${posts.publishedAt}, ${posts.scheduledAt}, ${posts.updatedAt})`
+export const when = sql<number>`COALESCE(${posts.publishedAt}, ${posts.scheduledAt}, ${posts.updatedAt})`
 
 export type PostDTO = ReturnType<typeof toDTO>
 
