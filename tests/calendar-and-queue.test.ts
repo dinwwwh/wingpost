@@ -682,6 +682,7 @@ describe('the calendar and the queue', () => {
 
     await load(
       'airtable.csv',
+      'OUR PLAN,,,',
       'Post copy,Scheduled,Platform,Attachments',
       'Soup today,18.4.2031 10:00,Facebook,"dot.png (https://files.example/dot.png),b (1).png (https://www.dropbox.com/s/abc/two.png?dl=0)"',
     )
@@ -701,13 +702,13 @@ describe('the calendar and the queue', () => {
     await page
       .getByLabel('Rows')
       .fill(
-        '| Date | Platform | Caption |\n|---|:---:|---|\n| 2031-04-20 | Bluesky | Fresh rolls<br>at seven |\n| April 21, 2031 → April 22, 2031 | Bluesky | Fresh buns |',
+        'Here is your plan:\n\n| Date | Platform | Caption | Hashtags |\n|---|:---:|---|---|\n| 2031-04-20 | Bluesky | Fresh rolls<br>at seven | #rolls, bread |\n| April 21, 2031 → April 22, 2031 | Bluesky | Fresh buns | |\n\nShall I add more?',
       )
     await until(async () => (await found.count()) === 2)
     await see(found.nth(1), /Apr 21/)
     await add('2 drafts')
     expect(await post('Fresh rolls')).toMatchObject({
-      text: 'Fresh rolls\nat seven',
+      text: 'Fresh rolls\nat seven\n\n#rolls #bread',
       channels: ['bluesky'],
     })
 
@@ -1003,6 +1004,20 @@ describe('the calendar and the queue', () => {
     await see(page.locator('.toast').first(), 'Added 2 drafts')
     const [made] = await api.ok('posts.list', { q: 'From the sheet' })
     expect(made).toMatchObject({ text: 'From the sheet,\nwith a comma', channels: ['x'] })
+    // Next week, with a row more: those of before are left out, unless you want them again.
+    up.state.sheets[`${sheet}/export?format=csv&gid=7`] += '2031-05-11 10:00,X,A week later\r\n'
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await rows.fill(at(`${sheet}/edit?gid=7#gid=7`))
+    await see(page.getByText('2 posts with the same words are here already, and left out.'))
+    await see(found.first(), 'A week later')
+    await shot(page, 'sheet-again')
+    await page.getByRole('button', { name: 'Add again' }).click()
+    await see(page.getByRole('button', { name: 'Add 3 drafts' }))
+    await page.getByRole('button', { name: 'Leave out' }).click()
+    await page.getByRole('button', { name: 'Add 1 draft' }).click()
+    const of = (q: string) => api.ok<any[]>('posts.list', { q })
+    await until(async () => (await of('A week later')).length === 1)
+    expect(await of('From the sheet')).toHaveLength(1)
     await page.close()
     for (const p of await api.ok('posts.list', { status: ['draft'] }))
       await api.ok('posts.remove', { id: p.id })
