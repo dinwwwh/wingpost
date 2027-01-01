@@ -1,6 +1,7 @@
 import { and, between, eq, inArray, sql, sum } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
+import { httpUrl } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { countedLinks, linkVisits, posts } from '../schema'
 import { orFile, snip } from './audit'
@@ -42,7 +43,8 @@ export function countedRoute(
   if (!actor) count(inst, req, path)
   return new Response(null, {
     status: 302,
-    headers: { 'location': link.url, 'cache-control': 'no-store' },
+    // A header takes no “bánh-mì” as it was typed.
+    headers: { 'location': httpUrl(link.url)!.href, 'cache-control': 'no-store' },
   })
 }
 

@@ -103,13 +103,15 @@ test('the clicks on links to your website are counted for each channel and post'
   up.clear()
   const another = {
     channels: ['telegram'],
-    text: 'New: https://files.example.com/b',
+    text: 'New: https://files.example.com/bánh-mì',
     action: 'now',
   }
   const { id: other } = await c.ok('posts.save', another)
   await waitForPost(c, other, 'published')
   const [o] = counted(JSON.stringify(up.find((r) => r.path.endsWith('/sendMessage')))) as [string]
-  await press(o)
+  expect((await press(o)).headers.get('location')).toBe(
+    'https://files.example.com/b%C3%A1nh-m%C3%AC?utm_source=telegram&utm_medium=social',
+  )
   expect(await clicks()).toEqual({
     clicks: 6,
     channels: [
