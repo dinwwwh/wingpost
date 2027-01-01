@@ -1,6 +1,6 @@
 import type { Rules } from './types'
 
-/** TikTok lets only apps it has looked at post for everyone to see: Wingpost goes through Zernio's. */
+/** TikTok lets only apps it has looked at post for everyone to see: Wingpost goes through Buffer's or Zernio's. */
 export const tiktok: Rules = {
   id: 'tiktok',
   name: 'TikTok',

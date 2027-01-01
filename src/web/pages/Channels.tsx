@@ -233,7 +233,7 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
     [
       ['Quick to connect', quick.filter((x) => !isPage(x))],
       [
-        'Through Buffer, with its API key: free for 3 channels, but no inbox',
+        'Through Buffer, with its API key: free for 3 channels',
         found.filter((x) => x.appOf === 'Buffer'),
       ],
       ['With a developer app of your own (each has a guide)', found.filter((x) => x.ownApp)],

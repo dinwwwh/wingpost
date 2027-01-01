@@ -21,10 +21,12 @@ import {
   type MediaFile,
   type Metrics,
   must,
+  PartlyRead,
   type Platform,
   type PlatformCtx,
   type PublishPart,
   type PublishResult,
+  type RemoteReply,
   type Rules,
   sentNothing,
   SetupError,
@@ -38,7 +40,7 @@ import { youtube } from './youtube'
 // Buffer (buffer.com) posts through its own approved apps, and its free plan has 3 channels with an
 // API key: no developer app, and no card for X. Each network is a platform of its own here, whose
 // posts follow that network's rules. Its numbers are read once a day there, and its requests are
-// few (1,000 per channel in 30 days on the free plan), so comments are left out.
+// few (1,000 per channel in 30 days on the free plan), so comments are looked for every 3 hours.
 
 const BUFFER = 'https://api.buffer.com'
 const UPLOADS = 'https://uploads.buffer.com/uploads'
@@ -105,6 +107,8 @@ type Net = {
   cards?: boolean
   /** Shows the moment of a video picked as its cover. */
   covers?: boolean
+  /** Its comments come to the inbox; with `like` they can be liked from here. */
+  inbox?: 'like' | 'answer'
   media?: Partial<Media>
   rules?: Partial<Platform>
   say(ctx: PlatformCtx, part: PublishPart, more: PublishPart[]): Said | Promise<Said>
@@ -119,6 +123,7 @@ const NETS: Net[] = [
     meta: 'twitter',
     native: x,
     handles: true,
+    inbox: 'like',
     media: { maxImages: 4, mixed: false },
     rules: { ai: 'all' },
     say: (_, { ai }) => ({ ...(ai && { isAiGenerated: true }) }),
@@ -128,6 +133,7 @@ const NETS: Net[] = [
     meta: 'facebook',
     native: facebook,
     cards: true,
+    inbox: 'like',
     media: { maxImages: 10 },
     rules: { limit: 5000, commentLimit: 5000, threads: false, story: facebook.story },
     say: (_, { story }, more) => ({ type: story ? 'story' : 'post', ...first(more) }),
@@ -138,6 +144,7 @@ const NETS: Net[] = [
     native: instagram,
     handles: true,
     covers: true,
+    inbox: 'answer',
     media: { imageTypes: ['image/jpeg'], maxImageBytes: 8_000_000, maxImages: 10 },
     rules: {
       threads: false,
@@ -165,6 +172,7 @@ const NETS: Net[] = [
     native: threads,
     handles: true,
     cards: true,
+    inbox: 'answer',
     media: { imageTypes: ['image/jpeg', 'image/png'], maxImages: 10 },
     rules: { topic: true },
     say: (_, { topic }) => ({ ...(topic && { topic }) }),
@@ -174,6 +182,7 @@ const NETS: Net[] = [
     meta: 'linkedin',
     native: linkedin,
     cards: true,
+    inbox: 'like',
     media: { maxImageBytes: 8_000_000, maxImages: 9 },
     rules: { threads: false, commentLimit: 1250, carousel: linkedin.carousel, noCard: true },
     say: (_, __, more) => first(more),
@@ -184,6 +193,7 @@ const NETS: Net[] = [
     native: tiktok,
     handles: true,
     covers: true,
+    inbox: 'like',
     // TikTok itself takes no PNG.
     media: { imageTypes: ['image/jpeg', 'image/webp'] },
     rules: { ai: 'all', paid: true },
@@ -227,6 +237,7 @@ const NETS: Net[] = [
     service: 'googlebusiness',
     meta: 'google',
     native: google,
+    inbox: 'answer',
     rules: { button: true },
     say(_, { text, button, media }) {
       const { words, link } = linkApart(text, button)
@@ -242,6 +253,7 @@ const NETS: Net[] = [
     service: 'youtube',
     meta: 'youtube',
     native: youtube,
+    inbox: 'answer',
     rules: {
       ai: 'all',
       silent: true,
@@ -419,6 +431,120 @@ async function settled(ctx: PlatformCtx, post: BPost, name: string): Promise<BPo
     post = (await ask(ctx, 'Buffer post', query, { id: post.id })).post
   }
   return post
+}
+
+/** What people wrote under the posts of an account, and the answers to it. */
+function comments({ inbox, native, handles }: Net): Partial<Platform> {
+  const { name } = native
+  const onGoogle = native.id === 'google'
+  const act = async (ctx: PlatformCtx, what: string, mutation: string, input: Meta) => {
+    const query = `mutation ($input: ${mutation[0].toUpperCase()}${mutation.slice(1)}Input!) {
+      ${mutation}(input: $input) { __typename ... on MutationError { message } }
+    }`
+    const got = (await ask(ctx, what, query, { input: { ...input, engagementType: 'comment' } }))[
+      mutation
+    ]
+    if (got.message) throw new ApiError(`${what} failed: ${got.message}`, 400)
+  }
+  return {
+    inboxEvery: 180,
+    inboxNote: `Each check is one request, and Buffer's free plan allows 1,000 for each channel in 30 days, posts included.`,
+
+    async fetchReplies(ctx, since) {
+      const out: RemoteReply[] = []
+      const { accountId, organization } = tokenOf(ctx)
+      const query = `query ($org: OrganizationId!, $channel: ChannelId!, $since: DateTime!, $after: String) {
+        engagementInboxByChannelIds(first: 100, after: $after, input: {
+          organizationId: $org
+          channelIds: [$channel]
+          engagementType: comment
+          filters: { publishedAt: { from: $since } }
+          sort: [{ field: publishedAt, direction: desc }]
+        }) {
+          pageInfo { hasNextPage endCursor }
+          edges { node { ... on Comment {
+            id text publishedAt createdAt parentId postId publicUrl isOwnEngagement isHidden isDeleted
+            author { name username }
+            assets { type thumbnail }
+            metadata { ... on GoogleBusinessCommentMetadata { userRating } }
+          } } }
+        }
+      }`
+      // Buffer itself reads some networks only every 6 hours, so one new to it can be older.
+      const from = new Date(+since - 24 * 3600_000).toISOString()
+      const all: any[] = []
+      let failed: unknown
+      try {
+        for (let after: string | null = null, page = 0; page < 10; page++) {
+          const { engagementInboxByChannelIds: got }: any = await ask(
+            ctx,
+            'Buffer comments',
+            query,
+            { org: organization, channel: accountId, since: from, after },
+          )
+          all.push(...got.edges.map((e: any) => e.node))
+          if (!got.pageInfo.hasNextPage) break
+          after = got.pageInfo.endCursor
+        }
+      } catch (e) {
+        failed = e
+      }
+      // Of your own, only answers.
+      const shown = all.filter(
+        (c) => !c.isDeleted && !c.isHidden && (!c.isOwnEngagement || c.parentId),
+      )
+      const here = new Set(shown.map((c) => c.id))
+      for (const c of shown) {
+        const rating = c.metadata?.userRating
+        const stars = rating ? `${'★'.repeat(rating).padEnd(5, '☆')} ` : ''
+        const files = (c.assets ?? [])
+          .filter((a: any) => a.type !== 'document')
+          .map((a: any) => ({
+            kind: a.type === 'video' ? 'video' : 'photo',
+            picture: a.thumbnail || undefined,
+          }))
+        const reply = {
+          remoteId: c.id,
+          text: `${stars}${c.text ?? ''}`.trim(),
+          createdAt: new Date(c.publishedAt ?? c.createdAt),
+          url: c.publicUrl || undefined,
+          files,
+        }
+        if (c.isOwnEngagement) {
+          out.push({ ...reply, mine: true, postRemoteId: c.parentId })
+          continue
+        }
+        const { username, name: who } = c.author
+        out.push({
+          ...reply,
+          threadKey: `buffer:${onGoogle ? c.id : `${username || who || c.id}:${c.postId}`}`,
+          // What it answers, if that was read now too: an answer sent from here has another id.
+          postRemoteId: here.has(c.parentId) ? c.parentId : c.postId,
+          authorName: who || username || 'Someone',
+          authorHandle: handles && username ? `@${username}` : undefined,
+          replyRef: c.id,
+        })
+      }
+      if (failed) throw new PartlyRead(out, failed)
+      return out
+    },
+
+    async reply(ctx, id, text) {
+      await act(ctx, `Buffer ${name} reply`, 'replyToEngagement', { engagementId: id, text })
+      // Buffer does not tell the id of the answer.
+      return { id: `${id}#${crypto.randomUUID()}` }
+    },
+
+    like:
+      inbox === 'like'
+        ? (ctx, { id }, on) =>
+            act(ctx, `Buffer ${name} like`, 'reactToEngagement', {
+              engagementId: id,
+              reactionType: 'like',
+              action: on ? 'add' : 'remove',
+            })
+        : undefined,
+  }
 }
 
 /** A network Buffer posts to, built on the rules of Wingpost's own platform for it. */
@@ -660,6 +786,17 @@ function through(net: Net): Platform {
         need: 'optional',
         feature: 'analytics',
       },
+      ...(net.inbox
+        ? [
+            {
+              id: 'engagements:read, engagements:write',
+              label: 'Engagements',
+              why: `Read ${service === 'googlebusiness' ? 'reviews' : 'comments'} for the inbox, and answer them.`,
+              need: 'optional' as const,
+              feature: 'inbox' as const,
+            },
+          ]
+        : []),
     ],
     guide: () => [
       {
@@ -687,11 +824,13 @@ function through(net: Net): Platform {
     oauth: false,
     noRemove: `Buffer cannot delete a post that is out. Delete it on ${name}.`,
     covers: net.covers,
+    commentLimit: native.commentLimit,
     ...net.rules,
     media,
     story: net.rules?.story && { ...net.rules.story, ...sent, ...net.media },
 
     ...accountsThere('Buffer', name, { list, use, tokenFor }),
+    ...(net.inbox && comments(net)),
 
     // Buffer keeps a file no post uses for seven days.
     early: {

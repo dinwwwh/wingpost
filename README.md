@@ -62,42 +62,42 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 
 ## What works where
 
-|                         | You need         | Threads | Inbox     | Analytics | Change it once it is out | Delete it there |
-| ----------------------- | ---------------- | ------- | --------- | --------- | ------------------------ | --------------- |
-| X                       | an app ¹         | ✓       | ✓         | ✓         |                          | ✓               |
-| Facebook                | an app ¹         | ✓ ²     | ✓         | ✓         | ✓                        | ✓               |
-| Instagram               | an app ¹         |         | ✓         | ✓         |                          | ✓ ³             |
-| Threads                 | an app ¹         | ✓       | ✓         | ✓         |                          | ✓               |
-| LinkedIn                | an app ¹         | ✓ ²     | ✓ ⁴       | ✓ ¹⁰      | ✓                        | ✓               |
-| YouTube                 | an app ¹         |         | ✓         | ✓         | ✓                        | ✓               |
-| TikTok                  | Buffer or Zernio |         | ✓ ⁴       | ✓         |                          |                 |
-| Pinterest               | Buffer or Zernio |         |           | ✓         |                          | ✓ ⁴             |
-| Google Business Profile | Buffer or Zernio |         | reviews ⁴ | ✓ ⁵       | ✓ ⁴                      | ✓ ⁴             |
-| Substack Notes          | Buffer           |         |           | ✓         |                          |                 |
-| Bluesky                 | an app password  | ✓       | ✓         | ✓         | ✓ ⁶                      | ✓               |
-| Mastodon                | to sign in       | ✓       | ✓         | ✓         | ✓                        | ✓               |
-| Misskey                 | to sign in       | ✓       | ✓         | ✓         |                          | ✓               |
-| Pixelfed                | to sign in       |         | ✓         | ✓         | ✓                        | ✓               |
-| Tumblr                  | an app           |         | ✓ ⁸       | ✓         | ✓                        | ✓               |
-| PeerTube                | your password    |         | ✓         | ✓         | ✓                        | ✓               |
-| Nostr                   | your private key | ✓       | ✓         | ✓         |                          | ✓               |
-| Telegram                | a bot            |         | ✓         |           | ✓                        | ✓               |
-| Discord                 | a webhook link   | ✓       |           |           | ✓                        | ✓               |
-| Slack                   | an app           | ✓       |           |           | ✓                        | ✓               |
-| Matrix                  | your password    | ✓       | ✓         | ✓         | ✓                        | ✓               |
-| LINE                    | its channel keys |         |           | ✓         |                          |                 |
-| Zalo                    | a bot            |         |           |           |                          |                 |
-| Viber                   | a token          |         |           |           |                          |                 |
-| WordPress               | an app password  |         | ✓         | ✓         | ✓                        | ✓               |
-| WordPress.com           | an app           |         | ✓         | ✓         | ✓                        | ✓               |
-| Ghost                   | an API key       |         | ✓         | ✓         | ✓                        | ✓               |
-| Blogger                 | an app           |         | ✓ ⁸       | ✓         | ✓                        | ✓               |
-| Micropub ⁹              | a token          |         |           |           | ✓                        | ✓               |
-| dev.to                  | an API key       |         | ✓ ⁸       | ✓         | ✓                        | ✓ ⁷             |
-| listmonk                | an API user      |         |           | ✓         |                          |                 |
-| Buttondown              | an API key       |         |           | ✓         |                          |                 |
+|                         | You need         | Threads | Inbox   | Analytics | Change it once it is out | Delete it there |
+| ----------------------- | ---------------- | ------- | ------- | --------- | ------------------------ | --------------- |
+| X                       | an app ¹         | ✓       | ✓       | ✓         |                          | ✓               |
+| Facebook                | an app ¹         | ✓ ²     | ✓       | ✓         | ✓                        | ✓               |
+| Instagram               | an app ¹         |         | ✓       | ✓         |                          | ✓ ³             |
+| Threads                 | an app ¹         | ✓       | ✓       | ✓         |                          | ✓               |
+| LinkedIn                | an app ¹         | ✓ ²     | ✓ ¹¹    | ✓ ¹⁰      | ✓                        | ✓               |
+| YouTube                 | an app ¹         |         | ✓       | ✓         | ✓                        | ✓               |
+| TikTok                  | Buffer or Zernio |         | ✓       | ✓         |                          |                 |
+| Pinterest               | Buffer or Zernio |         |         | ✓         |                          | ✓ ⁴             |
+| Google Business Profile | Buffer or Zernio |         | reviews | ✓ ⁵       | ✓ ⁴                      | ✓ ⁴             |
+| Substack Notes          | Buffer           |         |         | ✓         |                          |                 |
+| Bluesky                 | an app password  | ✓       | ✓       | ✓         | ✓ ⁶                      | ✓               |
+| Mastodon                | to sign in       | ✓       | ✓       | ✓         | ✓                        | ✓               |
+| Misskey                 | to sign in       | ✓       | ✓       | ✓         |                          | ✓               |
+| Pixelfed                | to sign in       |         | ✓       | ✓         | ✓                        | ✓               |
+| Tumblr                  | an app           |         | ✓ ⁸     | ✓         | ✓                        | ✓               |
+| PeerTube                | your password    |         | ✓       | ✓         | ✓                        | ✓               |
+| Nostr                   | your private key | ✓       | ✓       | ✓         |                          | ✓               |
+| Telegram                | a bot            |         | ✓       |           | ✓                        | ✓               |
+| Discord                 | a webhook link   | ✓       |         |           | ✓                        | ✓               |
+| Slack                   | an app           | ✓       |         |           | ✓                        | ✓               |
+| Matrix                  | your password    | ✓       | ✓       | ✓         | ✓                        | ✓               |
+| LINE                    | its channel keys |         |         | ✓         |                          |                 |
+| Zalo                    | a bot            |         |         |           |                          |                 |
+| Viber                   | a token          |         |         |           |                          |                 |
+| WordPress               | an app password  |         | ✓       | ✓         | ✓                        | ✓               |
+| WordPress.com           | an app           |         | ✓       | ✓         | ✓                        | ✓               |
+| Ghost                   | an API key       |         | ✓       | ✓         | ✓                        | ✓               |
+| Blogger                 | an app           |         | ✓ ⁸     | ✓         | ✓                        | ✓               |
+| Micropub ⁹              | a token          |         |         |           | ✓                        | ✓               |
+| dev.to                  | an API key       |         | ✓ ⁸     | ✓         | ✓                        | ✓ ⁷             |
+| listmonk                | an API user      |         |         | ✓         |                          |                 |
+| Buttondown              | an API key       |         |         | ✓         |                          |                 |
 
-¹ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste, and nobody reviews it. Or a key of a service with approved apps: [Buffer](https://buffer.com) (3 channels free, no inbox) or [Zernio](https://zernio.com) (paid, 2 accounts free, with the inbox). Connect your accounts there, paste its one API key, and add each with one press. TikTok, Pinterest, Google, Substack and LinkedIn company pages work only that way. ² The later parts are comments. ³ When connected through Facebook. ⁴ Through Zernio. ⁵ Through Zernio of the business, through Buffer of each post. ⁶ In its first 5 minutes. ⁷ It becomes a draft. ⁸ To read: you answer on the platform. ⁹ Your blog at Micro.blog or Pika, or any website that takes Micropub, such as one with Indiekit. ¹⁰ Likes only, unless it is connected through Buffer or Zernio.
+¹ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste, and nobody reviews it. Or a key of a service with approved apps: [Buffer](https://buffer.com) (3 channels free) or [Zernio](https://zernio.com) (paid, 2 accounts free). Connect your accounts there, paste its one API key, and add each with one press. TikTok, Pinterest, Google, Substack and LinkedIn company pages work only that way. ² The later parts are comments. ³ When connected through Facebook. ⁴ Through Zernio. ⁵ Through Zernio of the business, through Buffer of each post. ⁶ In its first 5 minutes. ⁷ It becomes a draft. ⁸ To read: you answer on the platform. ⁹ Your blog at Micro.blog or Pika, or any website that takes Micropub, such as one with Indiekit. ¹⁰ Likes only, unless it is connected through Buffer or Zernio. ¹¹ Through Buffer or Zernio.
 
 **Anywhere else**: a Reminder channel sends your phone a notification at the time of a post, with the text and files ready to share there yourself. A Webhook channel hands the post to a flow of your own in n8n, Zapier or Make.
 
