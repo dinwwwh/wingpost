@@ -25,7 +25,7 @@ These need an app of your own, made on the platform's site in a few minutes. Win
 - You do not get: deleting or changing a post once it is out. Do that on the network.
 - Instagram has to be a business or creator account. A cover for a video is a moment of it, not a photo.
 - Videos on YouTube go out as not made for kids, and you pick their category (People & Blogs when you pick none).
-- The free plan takes 1,000 requests for each channel in 30 days. Wingpost needs about 5 for a post, and 8 a day to look for comments every 3 hours. You can change how often it looks.
+- The free plan takes 1,000 requests for each channel in 30 days. Wingpost needs about 5 for a post, and about 8 a day to look for comments every 3 hours. You can change how often it looks.
 
 ## Zernio
 

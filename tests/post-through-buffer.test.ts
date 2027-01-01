@@ -394,12 +394,12 @@ describe('posting through Buffer', () => {
       const t = await talk('At what time?')
       expect(t).toMatchObject({ author: 'Kim Lee', postId: p.id })
 
-      await c.ok('inbox.reply', { key: t.key, text: 'At nine' })
+      await c.ok('inbox.reply', { key: t.key, text: '@kim At nine' })
       const [said] = up.find((x) => JSON.stringify(x.body).includes('replyToEngagement('))
       expect(said.body.variables.input).toEqual({
         engagementId: 'e1',
         engagementType: 'comment',
-        text: 'At nine',
+        text: '@kim At nine',
       })
       // Buffer lists that answer too: it is not shown twice. What they write back joins in.
       up.state.bufComments.unshift(
@@ -407,7 +407,7 @@ describe('posting through Buffer', () => {
         comment('e6', 'bli', {
           postId: on,
           parentId: 'e1',
-          text: 'At nine',
+          text: '@kim At nine',
           isOwnEngagement: true,
           publishedAt: new Date().toISOString(),
         }),
@@ -415,7 +415,7 @@ describe('posting through Buffer', () => {
       expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
       const now = await c.ok('inbox.thread', { key: t.key })
       expect(now.messages.map((m: any) => m.text).toSorted()).toEqual([
-        'At nine',
+        '@kim At nine',
         'At what time?',
         'See you then',
       ])

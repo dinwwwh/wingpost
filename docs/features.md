@@ -109,7 +109,7 @@ For Instagram and TikTok, where links in the text cannot be pressed: your links,
 
 ## Coming from Buffer
 
-Make an API key in Buffer (Settings › API), then press **Bring in what waits in Buffer** in Queue › Add from a spreadsheet. Its scheduled posts and drafts become drafts here, with their dates, channels, threads, pictures, videos, labels and first comments. The key is used once and not kept. Connect your channels here first, and take the posts out of Buffer before you schedule the drafts, or they go out twice.
+Make an API key in Buffer (Settings › API), then press **Bring in what waits in Buffer** in Queue › Add from a spreadsheet. Its scheduled posts and drafts become drafts here, with their dates, channels, threads, pictures, videos, labels and first comments. The key is used once and not kept. With a channel connected through Buffer here, its key is used and you paste none. Connect your channels here first, and take the posts out of Buffer before you schedule the drafts, or they go out twice.
 
 ## Coming from Postiz
 

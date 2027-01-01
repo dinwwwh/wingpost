@@ -24,6 +24,7 @@ import {
 import {
   type Client,
   connectAll,
+  connectBuffer,
   connectLinkedIn,
   nextClockChange,
   type Server,
@@ -926,6 +927,15 @@ describe('the calendar and the queue', () => {
     for (const f of files)
       expect(await Bun.file(`${s.dataDir}/${f}`).text()).not.toContain('buffer-key')
     for (const p of made) await api.ok('posts.remove', { id: p.id })
+
+    // With a channel through Buffer here, no key is asked for.
+    await connectBuffer(api)
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in what waits in Buffer' }).click()
+    await see(found.nth(1), 'thread of 3')
+    await gone(key)
+    await api.ok('channels.remove', { id: 'buffer-x' })
     await page.close()
   })
 

@@ -448,7 +448,7 @@ function comments({ inbox, native, handles }: Net): Partial<Platform> {
   }
   return {
     inboxEvery: 180,
-    inboxNote: `Each check is one request, and Buffer's free plan allows 1,000 for each channel in 30 days, posts included.`,
+    inboxNote: `Each check is a request for every 100 comments, and Buffer's free plan allows 1,000 for each channel in 30 days, posts included.`,
 
     async fetchReplies(ctx, since) {
       const out: RemoteReply[] = []
@@ -475,7 +475,7 @@ function comments({ inbox, native, handles }: Net): Partial<Platform> {
       const all: any[] = []
       let failed: unknown
       try {
-        for (let after: string | null = null, page = 0; page < 10; page++) {
+        for (let after: string | null = null; ;) {
           const { engagementInboxByChannelIds: got }: any = await ask(
             ctx,
             'Buffer comments',

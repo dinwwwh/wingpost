@@ -691,7 +691,8 @@ const appRouter = {
             .string()
             .overwrite(shown)
             .max(1000)
-            .regex(/^[!-~]+$/, 'This is not a key of Buffer.'),
+            .regex(/^[!-~]+$/, 'This is not a key of Buffer.')
+            .optional(),
         }),
       )
       .handler(({ input, context }) => fromBuffer(context.inst, input.key)),

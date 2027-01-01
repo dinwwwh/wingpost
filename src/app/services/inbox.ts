@@ -436,9 +436,13 @@ function keepOwn(
 ) {
   const thread = inst.db.select().from(inbox).where(byThread(key)).all()
   // Without the names it begins with, as those sent from here.
-  const text = it.text.replace(/^(@[\w.@-]+\s+)+/, '').trim() || onlyFiles(it.files)
+  const plain = (words: string) => words.replace(/^(@[\w.@-]+\s+)+/, '').trim()
+  const text = plain(it.text) || onlyFiles(it.files)
   const sent = thread.some(
-    (m) => m.mine && m.text === text && Math.abs(+m.createdAt - +it.createdAt) < SAME_REPLY_MS,
+    (m) =>
+      m.mine &&
+      (plain(m.text) || m.text) === text &&
+      Math.abs(+m.createdAt - +it.createdAt) < SAME_REPLY_MS,
   )
   if (sent || replying.get(inst)?.has(key)) return
   const kept = inst.db
