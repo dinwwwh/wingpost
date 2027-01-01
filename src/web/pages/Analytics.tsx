@@ -272,6 +272,10 @@ function PickDates({ value, onChange }: { value: Dates; onChange: (d: Dates) => 
   const [typed, setTyped] = React.useState(value)
   const now = today(tz)
   const wrong = typed.from && typed.to && wrongDates(typed.from, typed.to, now)
+  const pick = (next: Dates) => {
+    setTyped(next)
+    if (!wrongDates(next.from, next.to, now)) onChange(next)
+  }
   const day = (key: keyof Dates, name: string) => (
     <input
       className="input"
@@ -279,16 +283,28 @@ function PickDates({ value, onChange }: { value: Dates; onChange: (d: Dates) => 
       aria-label={name}
       max={now}
       value={typed[key]}
-      onChange={(e) => {
-        const next = { ...typed, [key]: e.target.value }
-        setTyped(next)
-        if (!wrongDates(next.from, next.to, now)) onChange(next)
-      }}
+      onChange={(e) => pick({ ...typed, [key]: e.target.value })}
     />
   )
+  const year = Number(now.slice(0, 4))
   return (
     <div className="row an-dates">
       {day('from', 'First day')} to {day('to', 'Last day')}
+      {[year - 1, year].map((y) => {
+        const all = { from: `${y}-01-01`, to: y === year ? now : `${y}-12-31` }
+        const on = value.from === all.from && value.to === all.to
+        return (
+          <button
+            key={y}
+            type="button"
+            className={on ? 'anch anch-on' : 'anch'}
+            aria-pressed={on}
+            onClick={() => pick(all)}
+          >
+            {y}
+          </button>
+        )
+      })}
       {wrong && (
         <span className="muted small" role="status">
           {wrong}
@@ -485,7 +501,9 @@ export function Analytics({ link }: { link?: string }) {
           : `The last ${days} days`
         : from.endsWith('-01-01') && to === `${from.slice(0, 4)}-12-31`
           ? from.slice(0, 4)
-          : `${shown(r.days[0])} to ${shown(r.days.at(-1)!)}`
+          : from.endsWith('-01-01') && to === today(tz)
+            ? `${from.slice(0, 4)} so far`
+            : `${shown(r.days[0])} to ${shown(r.days.at(-1)!)}`
   const heatMax = Math.max(...r.heat.cells.flat()) || 1
   const best = r.heat.best
   const online = link === undefined ? r.byChannel.filter((c) => c.followersOnline) : []

@@ -664,6 +664,8 @@ test('someone with the link can write the text as they would have it, and one pr
 
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(page, 'write', 'Editor')
+  await page.goto(`${s.base}queue`)
+  await see(page.getByText('They wrote another text'))
   await page.goto(`${s.base}?post=${p.id}`)
   const use = page.getByRole('button', { name: 'Use this text' })
   await use.scrollIntoViewIfNeeded()
