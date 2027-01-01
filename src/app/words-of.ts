@@ -19,9 +19,9 @@ export const isNoText = (words: string) => /[\uFFFD\0]/.test(words)
 /**
  * The words in a text file. Windows also keeps them as UTF-16 ("Unicode"), and says so at the
  * start. Excel's plain "CSV" and many subtitles are in an older set of letters, which the language
- * of the person's computer tells.
+ * of the person's computer tells: without it nothing is guessed, and some letters stay unread.
  */
-export async function wordsOf(file: Blob, language = '') {
+export async function wordsOf(file: Blob, language?: string) {
   const bytes = await file.arrayBuffer()
   const [a, b] = new Uint8Array(bytes)
   const as = a === 0xff && b === 0xfe ? 'utf-16le' : a === 0xfe && b === 0xff ? 'utf-16be' : 'utf-8'
@@ -29,7 +29,8 @@ export async function wordsOf(file: Blob, language = '') {
   const count = (x: RegExp) => words.match(x)?.length ?? 0
   const unread = count(/\uFFFD/g)
   // One bad letter among good ones is only that.
-  if (as !== 'utf-8' || !unread || count(/[^\p{ASCII}\uFFFD]/gu) > unread) return words
+  if (!language || as !== 'utf-8' || !unread || count(/[^\p{ASCII}\uFFFD]/gu) > unread) return words
+  // Vietnamese has each tone as a sign of its own there: they become one letter.
   const old = OLD.find(([is]) => is.test(language.toLowerCase()))?.[1] ?? 'windows-1252'
-  return new TextDecoder(old).decode(bytes)
+  return new TextDecoder(old).decode(bytes).normalize('NFC')
 }

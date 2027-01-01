@@ -260,7 +260,7 @@ function html(it: El) {
 function imageIn(it: El) {
   const said = own(child(it, 'content:encoded')) || own(child(it, 'description'))
   // One a pixel wide only counts who reads it.
-  const img = said.match(/<img\b[^<>]*>/gi)?.find((x) => !/\s(?:width|height)="?[01]\b/i.test(x))
+  const img = said.match(/<img\b[^<>]*>/gi)?.find((x) => !/\s(?:width|height)=["']?[01]\b/i.test(x))
   const src = attr(img ?? '', 'src')
   return src && httpUrl(decode(src)) ? decode(src) : undefined
 }

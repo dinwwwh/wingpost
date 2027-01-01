@@ -260,6 +260,11 @@ test('a spreadsheet can be a file too, in your Nextcloud or on any site', async 
   up.state.sheets['files.example/plan.xlsx'] = 'PK, but no Excel file'
   const wrong = (link: string) => c.err('posts.fromSheet', { link })
   expect(await wrong('https://files.example/plan.xlsx')).toContain('cannot read this file')
+  // In letters that only a person's own computer can tell.
+  up.state.sheets['files.example/old.csv'] = new Blob([
+    Buffer.from('Date;Caption\r\n2031-07-06;Café', 'latin1'),
+  ])
+  expect(await wrong('https://files.example/old.csv')).toContain('“CSV UTF-8”')
   expect(await wrong('https://cloud.example/s/NotSharedAtAll1')).toContain('It opens a page')
 })
 
