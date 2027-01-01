@@ -929,14 +929,18 @@ test('a plan laid out like the templates of others is read: heads each week, day
 
 test('a row that cannot go out as it is becomes a draft that says why, and your phone hears of it', async () => {
   const at = 'files.example/plans/not-ready.csv'
+  const HEADS = 'Date,Channel,Caption,Status'
   const long = `Too long ${'for it '.repeat(60)}`.trim()
   up.state.sheets[at] = [
-    'Date,Channel,Caption,Status',
+    HEADS,
     `2031-08-01 10:00,Bluesky,${long},Approved`,
     '2031-08-02 10:00,Bluesky and X,Fits on both,Approved',
     '2031-08-03 10:00,The shop,Goes nowhere,Approved',
+    '2031-08-03 11:00,Bluesky and TikTok,Partly here,Approved',
+    '2031-08-03 12:00,Friends and X,To a group,Approved',
     '2031-08-04 10:00,X,Not approved yet,Draft',
   ].join('\n')
+  await c.ok('groups.save', { name: 'Friends and X', channels: ['bluesky'] })
   const before = pushed().length
   await c.ok('followedSheets.add', {
     link: `https://${at}`,
@@ -955,6 +959,12 @@ test('a row that cannot go out as it is becomes a draft that says why, and your 
   expect(note).toContain('Bluesky')
   expect(await told('Fits on both')).toEqual(['scheduled', ['bluesky', 'x'], null])
   expect(await told('Goes nowhere')).toEqual(['draft', [], 'No channel here is called “The shop”.'])
+  expect(await told('Partly here')).toEqual([
+    'scheduled',
+    ['bluesky'],
+    'No channel here is called “TikTok”.',
+  ])
+  expect(await told('To a group')).toEqual(['scheduled', ['bluesky'], null])
   expect(await told('Not approved yet')).toEqual(['draft', ['x'], null])
   await until(async () => pushed().slice(before).includes('2 drafts'))
   const page = track(await browser.newPage({ viewport: { width: 390, height: 800 } }))
@@ -962,4 +972,19 @@ test('a row that cannot go out as it is becomes a draft that says why, and your 
   await page.goto(`${s.base}/queue?filter=draft`)
   await see(page.getByText('No channel here is called “The shop”.'))
   await shot(page, 'why-a-draft')
+  await page.close()
+  // One added just before its time, read just after it, still goes out. Not to a channel turned off.
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  await c.ok('channels.setEnabled', { id: 'x', enabled: false })
+  up.state.sheets[at] = [
+    HEADS,
+    `${ago(5)},Bluesky,Just in time,Approved`,
+    `${ago(90)},Bluesky,Far too late,Approved`,
+    '2031-08-05 10:00,X,To one that is off,Approved',
+  ].join('\n')
+  await look()
+  await until(async () => (await of('Just in time'))[0]?.status === 'published')
+  expect(await of('Far too late')).toEqual([])
+  expect(await told('To one that is off')).toEqual(['draft', [], 'No channel here is called “X”.'])
+  await c.ok('channels.setEnabled', { id: 'x', enabled: true })
 })

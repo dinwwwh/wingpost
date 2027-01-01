@@ -256,7 +256,9 @@ function gather(inst: Instance, key: string, plan: string, answer: Answer) {
   waiting.set(inst, plans)
   const w = plans.get(key) ?? { all: new Map() }
   plans.set(key, w)
-  w.all.set(answer.p.id, answer)
+  const before = w.all.get(answer.p.id)?.held
+  // Said again, it still is, unless they like it by now.
+  w.all.set(answer.p.id, { ...answer, held: answer.held || (before && answer.goes !== null) })
   clearTimeout(w.timer)
   w.timer = setTimeout(() => {
     plans.delete(key)

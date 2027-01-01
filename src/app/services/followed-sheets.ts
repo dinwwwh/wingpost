@@ -355,9 +355,9 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
     named.channels.length || named.missing.length
       ? named.channels
       : f.channels.filter((id) => channels.exists(inst, id))
-  const nowhere =
-    row.where && !to.length ? `No channel here is called “${cut(row.where, 100)}”.` : ''
-  const note = [files.note, nowhere].filter(Boolean).join('\n') || undefined
+  const unknown = named.missing.length ? named.missing.join(', ') : to.length ? '' : row.where
+  const nowhere = unknown && `No channel here is called “${cut(unknown, 100)}”.`
+  const note = cut([nowhere, files.note].filter(Boolean).join('\n'), 1000) || undefined
   const input = saveInput.parse({ ...asInput(row), media: files.media, note, channels: to })
   const goes = f.become === 'now' && row.approved !== false && !files.note && to.length > 0
   const at = new Date(Math.max(+(row.scheduledAt ?? 0), +inst.now()))

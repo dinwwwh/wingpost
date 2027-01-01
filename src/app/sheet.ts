@@ -196,14 +196,19 @@ export function namedIn(
   }[],
   groups: { name: string; channels: string[] }[],
 ) {
-  const words = wordsIn(cell)
-  const said = words.map(network)
-  // A group may be called "Friends and family".
-  const whole = [...said, ...listed(cell).map(plain)]
-  const has = (...names: (string | null | undefined)[]) =>
-    names.some((n) => !!n && whole.includes(plain(n)))
-  const ids = groups.filter((g) => has(g.name)).flatMap((g) => g.channels)
   const platform = (c: (typeof chans)[number]) => [c.name, c.look.replace('-fb', '')]
+  // A group may be called "Friends and family".
+  const whole = new Set(
+    [
+      ...groups.map((g) => g.name),
+      ...chans.flatMap((c) => [...platform(c), c.account?.name, c.account?.handle]),
+    ].map(plain),
+  )
+  const words = listed(cell).flatMap((w) => (whole.has(plain(w)) ? [w] : wordsIn(w)))
+  const said = words.map(network)
+  const has = (...names: (string | null | undefined)[]) =>
+    names.some((n) => !!n && said.includes(plain(n)))
+  const ids = groups.filter((g) => has(g.name)).flatMap((g) => g.channels)
   return {
     channels: chans
       .filter((c) => ids.includes(c.id) || has(...platform(c), c.account?.name, c.account?.handle))

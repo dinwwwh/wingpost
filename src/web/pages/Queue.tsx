@@ -576,7 +576,7 @@ export function Queue() {
                           </span>
                         )}
                         {/* What is left to do, such as why it did not go out by itself. */}
-                        {p.status === 'draft' && p.note && (
+                        {p.status !== 'published' && p.note && (
                           <span className="muted small">{cut(p.note, 160)}</span>
                         )}
                         {/* An AI agent's, or another device's. */}

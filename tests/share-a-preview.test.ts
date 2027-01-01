@@ -1003,6 +1003,16 @@ describe('sharing what is planned for a group', () => {
     const [back] = await c.ok<any[]>('audit.list', { action: 'post.draft' })
     expect(back.summary).toEndWith('Someone with the link wants it changed')
 
+    // Two who ask at once: that it is a draft again is still said.
+    const ferns = await draft('Ferns are in')
+    await like(ferns)
+    await until(async () => told().at(-1) === 'Scheduled: “Ferns are in”')
+    const { version: seen } = await now(ferns)
+    const ask = (text: string) =>
+      anyone().ok('posts.remark', { key, id: ferns.id, seen, ok: false, text })
+    await Promise.all([ask('Say which'), ask('Say where')])
+    await until(async () => told().at(-1)!.startsWith('Back in your drafts: Say wh'))
+
     // Another link starts without it.
     await c.ok('groups.share', { id: group.id, on: false })
     await c.ok('groups.share', { id: group.id, on: true })
