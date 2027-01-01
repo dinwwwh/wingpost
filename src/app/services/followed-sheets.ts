@@ -1,5 +1,5 @@
-// A Google Sheet someone plans in: its rows become posts, and change with it, until they are out.
-import { and, eq, gt, isNull, or } from 'drizzle-orm'
+// A spreadsheet someone plans in, in Google Sheets or as a file on a server: its rows become posts, and change with it, until they are out.
+import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
@@ -7,19 +7,20 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
-import { googleSheet } from '../google-sheet'
 import { cut } from '../platforms/count'
 import { posts } from '../schema'
 import { asCells, namedIn, readSheet, type SheetPost, withPosts } from '../sheet'
+import { googleSheet } from '../sheet-link'
+import { auditPost } from './audit'
 import * as channels from './channels'
 import { drafted } from './drafted'
 import { fromSheet } from './from-sheet'
 import * as groups from './groups'
-import { here, nothingOut } from './many-posts'
+import { asSaved, here, nothingOut } from './many-posts'
 import { fromLink } from './media'
 import { get } from './post-list'
 import { saveInput } from './post-rules'
-import { saveFrom, takeAway } from './posts'
+import { saveFrom, store, takeAway } from './posts'
 import { notify } from './push'
 import { general } from './settings'
 
@@ -43,7 +44,7 @@ type Followed = {
   /** The rows it has now, each with its post, if it got one. Left out until they were read once. */
   rows?: Record<string, string>
   error: string | null
-  /** When it could no longer be read. 0: phones heard of it, once, after a day. */
+  /** Since when something is wrong with it. 0: phones heard of it, once, after a day. */
   badSince?: number
 }
 
@@ -70,19 +71,21 @@ export const addInput = z.object({
 export async function add(inst: Instance, actor: Actor, input: z.infer<typeof addInput>) {
   const unknown = input.channels.find((id) => !channels.exists(inst, id))
   if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
-  const { name } = await read(inst, input)
-  const title = [name || 'Google Sheet', input.tab].filter(Boolean).join(', ')
+  const { name, several } = await read(inst, input)
+  // A link of one tab stays with it, whatever it is called.
+  const tab = googleSheet(input.link)?.includes('&gid=') ? undefined : input.tab
+  const title = [name || 'Spreadsheet', several && tab].filter(Boolean).join(', ')
   const now = all(inst)
-  const same = (f: Followed) =>
-    googleSheet(f.link) === googleSheet(input.link) && f.tab === input.tab
+  const at = (link: string) => googleSheet(link) ?? link.trim()
+  const same = (f: Followed) => at(f.link) === at(input.link) && f.tab === tab
   if (now.some(same)) throw new UserError('This sheet is followed already.', 'CONFLICT')
   if (now.length >= MAX) throw new UserError(`You can follow ${MAX} sheets at most.`)
-  const f: Followed = { ...input, id: newId(), title, error: null }
+  const f: Followed = { ...input, tab, id: newId(), title, error: null }
   inst.settings.set('sheets', [...now, f])
   inst.audit.add(
     actor,
     'settings.feeds',
-    `Follows the Google Sheet ${title}: its rows ${f.become === 'draft' ? 'become drafts' : 'go out at their times'}`,
+    `Follows the spreadsheet ${title}: its rows ${f.become === 'draft' ? 'become drafts' : 'go out at their times'}`,
   )
   // Not waited for: pictures may come along. Should it stop halfway, the next look does it.
   void check(inst, f.id).catch((e) => inst.log.warn('rows of a sheet', errMsg(e)))
@@ -96,7 +99,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
     'sheets',
     all(inst).filter((x) => x.id !== id),
   )
-  inst.audit.add(actor, 'settings.feeds', `Stopped following the Google Sheet ${f.title}`)
+  inst.audit.add(actor, 'settings.feeds', `Stopped following the spreadsheet ${f.title}`)
   return { ok: true }
 }
 
@@ -110,7 +113,7 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
   const rows = tab ? readSheet(asCells(tab.csv), tz, f.dayFirst).posts : []
   // One emptied by mistake must not take every planned post with it.
   if (!rows.length) throw new UserError('There are no posts in this sheet.')
-  return { name, rows: rows.filter((p) => !p.over) }
+  return { name, several: tabs.length > 1, rows: rows.filter((p) => !p.over) }
 }
 
 /** What a row says: changed, it is another one. */
@@ -120,42 +123,54 @@ const markOf = ({ become }: Followed, { scheduledAt: _, waits, ...p }: SheetPost
 /** Makes each sheet and its posts alike again: those not out yet. */
 export async function check(inst: Instance, only?: string) {
   for (const { id } of all(inst).filter((f) => !only || f.id === only)) {
-    const f = all(inst).find((x) => x.id === id)
-    if (!f) continue
-    const got = await rowsOf(inst, f).catch(errMsg)
-    inst.db.transaction(() => {
-      // As it is now: it may have been stopped, or looked at, while it was read.
-      const now = all(inst)
-      const f = now.find((x) => x.id === id)
-      if (!f) return
-      if (typeof got === 'string') {
-        f.error = got
-        f.badSince ??= +inst.now()
-        if (f.badSince && +inst.now() - f.badSince >= DAY) {
-          f.badSince = 0
-          tellBad(inst, f)
-        }
-      } else {
-        f.error = got.wrong
-        delete f.badSince
-        const was = f.rows ?? {}
-        for (const [mark, post] of Object.entries(was))
-          if (!got.marks.has(mark)) drop(inst, f, post)
-        const rows: Followed['rows'] = {}
-        for (const mark of got.marks) if (!got.later.has(mark)) rows[mark] = was[mark] ?? ''
-        const asDrafts: string[] = []
-        for (const { row, files, mark } of got.fresh) {
-          if (mark in was) continue
-          const p = postOf(inst, f, row, files)
-          rows[mark] = p.id
-          if (p.status === 'draft') asDrafts.push(p.id)
-        }
-        if (f.rows && asDrafts.length) drafted(inst, f.title, 'post', asDrafts)
-        f.rows = rows
-      }
-      inst.settings.set('sheets', now)
-    })
+    // One at a time: what an earlier look read must not undo a later one.
+    const before = looking.get(id)
+    const now = (async () => {
+      await before?.catch(() => {})
+      await checkOne(inst, id)
+    })()
+    looking.set(id, now)
+    await now.finally(() => looking.get(id) === now && looking.delete(id))
   }
+}
+const looking = new Map<string, Promise<void>>()
+
+async function checkOne(inst: Instance, id: string) {
+  const f = all(inst).find((x) => x.id === id)
+  if (!f) return
+  const got = await rowsOf(inst, f).catch(errMsg)
+  inst.db.transaction(() => {
+    // As it is now: it may have been stopped, or looked at, while it was read.
+    const now = all(inst)
+    const f = now.find((x) => x.id === id)
+    if (!f) return
+    if (typeof got === 'string') {
+      f.error = got
+    } else {
+      f.error = got.wrong
+      const was = f.rows ?? {}
+      for (const [mark, post] of Object.entries(was))
+        if (!got.marks.has(mark)) drop(inst, f, post, got.fresh)
+      const rows: Followed['rows'] = {}
+      for (const mark of got.marks) if (!got.later.has(mark)) rows[mark] = was[mark] ?? ''
+      const asDrafts: string[] = []
+      for (const { row, files, mark } of got.fresh) {
+        if (mark in was) continue
+        const p = postOf(inst, f, row, files)
+        rows[mark] = p.id
+        if (p.status === 'draft') asDrafts.push(p.id)
+      }
+      if (f.rows && asDrafts.length) drafted(inst, f.title, 'post', asDrafts)
+      f.rows = rows
+    }
+    if (!f.error) delete f.badSince
+    else f.badSince ??= +inst.now()
+    if (f.badSince && +inst.now() - f.badSince >= DAY) {
+      f.badSince = 0
+      tellBad(inst, f)
+    }
+    inst.settings.set('sheets', now)
+  })
 }
 
 /** Now, and not at the next of its looks: says what is wrong, if it is. */
@@ -181,13 +196,21 @@ async function rowsOf(inst: Instance, f: Followed) {
           rows.map((r) => r.text),
         ),
   )
+  // The queue is paused, and the post of a row waits past its time: changed, it still does.
+  const gone = Object.entries(f.rows ?? {}).flatMap(([mark, id]) => (marks.has(mark) ? [] : [id]))
+  const held = new Set(
+    gone.flatMap((id) => {
+      const p = id ? inst.db.select().from(posts).where(eq(posts.id, id)).get() : undefined
+      return p?.status === 'scheduled' && p.scheduledAt ? [+p.scheduledAt] : []
+    }),
+  )
   // A row added shortly before its time may be read a little after it.
   const since = +inst.now() - (f.rows ? HOUR : 0)
   const news = [...marks].filter(
     ([mark, r]) =>
       !(f.rows && mark in f.rows) &&
       !(r.text && had.has(r.text.normalize('NFC'))) &&
-      (!r.scheduledAt || +r.scheduledAt > since),
+      (!r.scheduledAt || +r.scheduledAt > since || held.has(+r.scheduledAt)),
   )
   // Said at every look, until the row is put right.
   const bad = news.filter(([, row]) => wrongWith(row))
@@ -230,20 +253,24 @@ async function filesOf(inst: Instance, row: SheetPost): Promise<Files> {
 }
 
 /** Takes away the post of a row that was changed, taken out or cancelled, unless some of it is out. */
-function drop(inst: Instance, f: Followed, id: string) {
-  // One that waits past its time has no other post to take its place: you decide.
-  const draft = and(
-    eq(posts.status, 'draft'),
-    or(isNull(posts.scheduledAt), gt(posts.scheduledAt, shift(inst.now(), -HOUR))),
-  )
+function drop(inst: Instance, f: Followed, id: string, fresh: { row: SheetPost }[]) {
   // A draft you scheduled is yours.
-  const may = f.become === 'now' ? or(draft, eq(posts.status, 'scheduled')) : draft
+  const may =
+    f.become === 'now'
+      ? ['draft' as const, 'scheduled' as const, 'failed' as const]
+      : ['draft' as const]
   const waits = inst.db
     .select({ id: posts.id })
     .from(posts)
-    .where(and(eq(posts.id, id), may, nothingOut(inst)))
+    .where(and(eq(posts.id, id), inArray(posts.status, may), nothingOut(inst)))
     .get()
-  if (waits) takeAway(inst, null, get(inst, id))
+  if (!waits) return
+  const p = get(inst, id)
+  const again = fresh.some(({ row }) => +(row.scheduledAt ?? 0) === +(p.scheduledAt ?? 0))
+  if (!p.scheduledAt || p.scheduledAt > shift(inst.now(), -HOUR) || again) takeAway(inst, null, p)
+  // Past its time, as the queue was paused or nobody approved it, the row makes no other: you decide.
+  else if (p.status === 'scheduled')
+    auditPost(inst, null, 'post.draft', store(inst, { ...asSaved(p), action: 'draft' }, f.title))
 }
 
 /** Makes the post of a row. */
@@ -265,8 +292,8 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
 
 const tellBad = (inst: Instance, f: Followed) =>
   void notify(inst, {
-    title: `${f.title} could not be read for a day`,
-    body: cut(`Its new rows are no posts yet. ${f.error}`, 160),
+    title: `${f.title} needs a look`,
+    body: cut(f.error!, 160),
     url: inst.url('settings/planning'),
     tag: `sheet-bad-${f.id}`,
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))

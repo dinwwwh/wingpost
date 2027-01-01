@@ -1028,7 +1028,7 @@ describe('the calendar and the queue', () => {
     await see(page.locator('.toast'), 'Google does not give this sheet.')
     expect(await found.count()).toBe(0)
     await rows.fill(at(`${sheet}/edit?usp=sharing`))
-    await see(page.locator('.toast').first(), 'This Google Sheet is empty.')
+    await see(page.locator('.toast').first(), 'This spreadsheet is empty.')
     await rows.fill(at('e/2PACX-1vQabcdefghijk/pubhtml?gid=0&single=true'))
     await see(found.first(), 'Published to the web')
     await rows.fill(at(`${sheet}/edit?gid=7#gid=7`))

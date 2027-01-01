@@ -62,8 +62,8 @@ export function Feeds() {
           on your YouTube channel, a product in your shop, a release of your GitHub project (any
           site with an RSS or Atom feed). So does an event in one of the calendars below, some days
           before it, and what you post yourself on a channel. Looks at channels every 10 minutes, at
-          the rest every 30. To follow a Google Sheet, paste its link in Queue › Drafts › Add from a
-          spreadsheet.
+          the rest every 30. To follow a spreadsheet, such as a Google Sheet, paste its link in
+          Queue › Drafts › Add from a spreadsheet.
         </p>
       </div>
       {(open || !!q.data?.length || sheets.length > 0) && (
@@ -110,7 +110,7 @@ export function Feeds() {
                     </a>
                   </strong>
                   <div className="muted small">
-                    Google Sheet. Its rows{' '}
+                    Spreadsheet. Its rows{' '}
                     {f.become === 'draft' ? 'become drafts' : 'go out at their times'}.
                   </div>
                   {f.error && <div className="err small">{f.error}</div>}

@@ -225,7 +225,7 @@ export function sentPieces(inst: Instance, id: string) {
 }
 
 /** "My%20photo.jpg" as people write it. */
-function plain(name: string) {
+export function plain(name: string) {
   try {
     return decodeURIComponent(name)
   } catch {

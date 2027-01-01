@@ -1,3 +1,5 @@
+import { isLink } from './sheet'
+
 /**
  * Where a Google Sheet can be had as an Excel file, from the link of it that people copy, or from one
  * published to the web: the tab it names, else every one. Null for any other words.
@@ -11,4 +13,18 @@ export function googleSheet(link: string): string | null {
   const [, tab] = /[?#&]gid=(\d+)/.exec(link) ?? []
   const as = id.startsWith('e/') ? 'pub?output=xlsx' : 'export?format=xlsx'
   return `https://docs.google.com/spreadsheets/d/${id}/${as}${tab ? `&gid=${tab}` : ''}`
+}
+
+/** Whether words are nothing but the link of a spreadsheet: in Google Sheets, or as a file anywhere. */
+export function isSheetLink(words: string) {
+  const link = words.trim()
+  if (googleSheet(link)) return true
+  if (!isLink(link)) return false
+  const { hostname, pathname } = new URL(link)
+  return (
+    /\.(xlsx|csv|tsv)$/i.test(pathname) ||
+    (hostname === 'drive.google.com' && pathname.startsWith('/file/d/')) ||
+    // Nextcloud, on anyone's server.
+    /\/s\/\w{15}(\/download)?\/?$/.test(pathname)
+  )
 }

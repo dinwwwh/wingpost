@@ -1,9 +1,9 @@
 import * as React from 'react'
 
 import { languageIn, languageName, LANGUAGES } from '../../app/subtitles'
+import { wordsOf } from '../../app/words-of'
 import { api } from '../lib'
 import { act, Icon, useOneAtATime } from '../ui'
-import { wordsOf } from '../words-of'
 
 type Now = { subtitlesIn: string | null }
 

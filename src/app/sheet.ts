@@ -415,7 +415,8 @@ export function readSheet(
           ({ name, c }) =>
             (STATUS.test(name) && OVER.test(c)) || (TICKED.test(name) && TICK.test(c)),
         ),
-        waits: cells.some(({ name, c }) => STATUS.test(name) && !READY.test(c)),
+        // A row may end before that column.
+        waits: !!titles?.some((name, i) => STATUS.test(name) && !READY.test(r[i]?.trim() ?? '')),
         at: said,
       }
     })

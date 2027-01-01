@@ -1,4 +1,4 @@
-// You or your team plan in a Google Sheet: its rows become posts, and change with it.
+// You or your team plan in a spreadsheet, such as a Google Sheet: its rows become posts, and change with it.
 import { beforeAll, expect, test } from 'bun:test'
 
 import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
@@ -113,8 +113,8 @@ test('the rows of a followed sheet go out at their times, and follow what it say
   await see(page.locator('.toast').first(), 'Followed no more.')
   expect(await c.ok('followedSheets.list')).toEqual([])
   const log = (await c.ok<any[]>('audit.list', {})).map((x) => x.summary)
-  expect(log).toContain('Follows the Google Sheet Plan 2027: its rows go out at their times')
-  expect(log).toContain('Stopped following the Google Sheet Plan 2027')
+  expect(log).toContain('Follows the spreadsheet Plan 2027: its rows go out at their times')
+  expect(log).toContain('Stopped following the spreadsheet Plan 2027')
   await page.close()
 })
 
@@ -152,16 +152,53 @@ test('as drafts, one you scheduled stays as it is when its row changes', async (
   await look()
   expect((await c.ok('followedSheets.list'))[0].error).toContain('Google does not give this sheet')
   expect(await posts()).toHaveLength(4)
-  expect(pushed()).not.toContain('could not be read')
+  expect(pushed()).not.toContain('needs a look')
   const later = serverDb(s)
   later.run(
     `UPDATE settings SET value = json_set(value, '$[0].badSince', 1000) WHERE key = 'sheets'`,
   )
   later.close()
   for (const _ of [1, 2]) await look()
-  await until(async () => pushed().split('Plan 2027 could not be read for a day').length === 2)
+  await until(async () => pushed().split('Plan 2027 needs a look').length === 2)
   const other = { ...sheet, link: 'https://files.example/plan' }
-  expect(await c.err('followedSheets.add', other)).toContain('not the link of a Google Sheet')
+  expect(await c.err('followedSheets.add', other)).toContain('not the link of a spreadsheet')
+})
+
+test('a post that waits past its time, or failed, still does what its row says', async () => {
+  const link = 'https://docs.google.com/spreadsheets/d/1PausedPausedPausedPausedPaused/edit?gid=0'
+  const write = (...rows: string[]) => {
+    up.state.sheets['1PausedPausedPausedPausedPaused/export?format=csv&gid=0'] = [
+      'Date,Channel,Caption,Status',
+      ...rows,
+    ].join('\r\n')
+  }
+  const mine = async () => (await said()).filter((x) => x.includes('Soup'))
+  const soon = new Date(Date.now() + 3600_000).toISOString()
+  const cold = '2031-07-04 10:00,X,Soup cold,Approved'
+  // The last row ends before its Status.
+  write(`${soon},X,Soup hot,Approved`, cold, '2031-07-05 10:00,X,Soup of whom')
+  await c.ok('settings.setQueuePaused', { paused: true })
+  const sheet = { link, channels: [], become: 'now', dayFirst: false }
+  await c.ok('followedSheets.add', sheet)
+  const first = ['draft: Soup of whom', 'scheduled: Soup cold', 'scheduled: Soup hot']
+  await until(async () => (await mine()).join() === first.join())
+  // Two hours later.
+  const past = new Date(Math.floor(Date.now() / 60_000 - 120) * 60_000)
+  const db = serverDb(s)
+  const [hot] = await of('Soup hot')
+  db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [+past, hot.id])
+  const [failed] = await of('Soup cold')
+  db.run("UPDATE posts SET status = 'failed' WHERE id = ?", [failed.id])
+  db.run("UPDATE post_targets SET status = 'failed' WHERE post_id = ?", [failed.id])
+  db.close()
+  write(`${past.toISOString()},X,Soup warm,Approved`, '2031-07-05 10:00,X,Soup of whom')
+  await look()
+  expect(await mine()).toEqual(['draft: Soup of whom', 'scheduled: Soup warm'])
+  const { id } = (await c.ok('followedSheets.list')).at(-1)
+  await c.ok('followedSheets.remove', { id })
+  for (const p of await posts())
+    if (p.text.includes('Soup')) await c.ok('posts.remove', { id: p.id })
+  await c.ok('settings.setQueuePaused', { paused: false })
 })
 
 test('of a sheet with several tabs, the one you picked is followed', async () => {
@@ -189,4 +226,36 @@ test('of a sheet with several tabs, the one you picked is followed', async () =>
   expect((await last()).error).toBe('This sheet has no tab called June any more.')
   expect(await of('Excel in June')).toHaveLength(1)
   await page.close()
+})
+
+test('a spreadsheet can be a file too, in your Nextcloud or on any site', async () => {
+  const plan = Bun.file(`${import.meta.dir}/plan.xlsx`)
+  const cloud = 'cloud.example/s/PlanPlanPlanPla'
+  up.state.sheets[`${cloud}/download`] = plan
+  up.state.sheets['files.example/plans/Week%201.csv'] =
+    'Date;Caption\r\n2031-07-04 10:00;From a file'
+  const from = async (link: string) =>
+    (await c.ok<any[]>('posts.fromSheet', { link })).map((t) => t.name)
+  expect(await from(`https://${cloud}`)).toEqual(['Read me', 'May', 'June', 'Empty'])
+  const link = 'https://files.example/plans/Week%201.csv'
+  await c.ok('followedSheets.add', { link, channels: ['x'], become: 'now', dayFirst: false })
+  await until(async () => (await of('From a file')).length === 1)
+  expect((await of('From a file'))[0].status).toBe('scheduled')
+  const { title } = (await c.ok('followedSheets.list')).at(-1)
+  expect(title).toBe('Week 1')
+  // Held back past its time, and cancelled then: it does not go out, and is not lost either.
+  const db = serverDb(s)
+  db.run("UPDATE posts SET scheduled_at = ? WHERE text = 'From a file'", [
+    Date.now() - 2 * 3600_000,
+  ])
+  db.close()
+  up.state.sheets['files.example/plans/Week%201.csv'] = 'Date;Caption\r\n2031-07-05 10:00;Next'
+  await look()
+  expect((await of('From a file'))[0].status).toBe('draft')
+  expect((await of('Next'))[0].status).toBe('scheduled')
+  // Not one, and not there.
+  up.state.sheets['files.example/plan.xlsx'] = 'PK, but no Excel file'
+  const wrong = (link: string) => c.err('posts.fromSheet', { link })
+  expect(await wrong('https://files.example/plan.xlsx')).toContain('cannot read this file')
+  expect(await wrong('https://cloud.example/s/NotSharedAtAll1')).toContain('It opens a page')
 })

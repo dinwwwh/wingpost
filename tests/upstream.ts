@@ -934,6 +934,9 @@ export function startUpstream() {
 
       // Files shared from Google Drive and Dropbox
       // A sheet that is shared, its second tab, and one that is not.
+      // A spreadsheet that is a file, on a site or in someone's Nextcloud.
+      const sheet = state.sheets[host + p]
+      if (sheet !== undefined) return new Response(sheet, { headers: { 'content-type': '' } })
       if (host === 'docs.google.com') {
         const text = state.sheets[`${p.split('/d/')[1]}${u.search}`]
         if (text === undefined)
