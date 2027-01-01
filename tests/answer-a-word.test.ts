@@ -18,6 +18,8 @@ openBrowser()
 const ANSWER = 'Here it is: https://cafe.com/guide'
 let c: Client
 let post: any
+/** One that answers no word. */
+let other: any
 beforeAll(async () => {
   c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
@@ -25,6 +27,8 @@ beforeAll(async () => {
   await c.ok('settings.finishSetup')
   await c.ok('push.saveHook', { url: 'https://ntfy.push.example/word' })
   await c.ok('push.changeHook', { hears: 'news' })
+  other = await c.ok('posts.save', { channels: ['bluesky'], text: 'Open today', action: 'now' })
+  other = await waitForPost(c, other.id, 'published')
   const { id } = await c.ok('posts.save', {
     channels: ['bluesky', 'x'],
     text: 'Comment GUIDE and I send you the link',
@@ -174,6 +178,10 @@ test('it can be turned on for a post that is out, also for the comments that wai
   // Whom you answered yourself needs no other.
   const mine = await says('Guide please', 'served')
   await c.ok('inbox.reply', { key: mine.key, text: 'I sent it by mail' })
+  // Nor who is hidden.
+  const rude = await says('Guide, you fools', 'rude')
+  const [{ id }] = (await thread(rude.key)).messages
+  await c.ok('inbox.hide', { id, on: true })
   const before = answers().length
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(page, 'write', 'Tablet')
@@ -203,6 +211,7 @@ test('it can be turned on for a post that is out, also for the comments that wai
   expect(answers()).toHaveLength(before + 4)
   // None of them, old or new, counts as how long people wait for you.
   expect((await c.ok('analytics.report', { days: 7 })).answers).toBeNull()
+  expect((await c.ok('posts.get', { id: other.id })).wordAnswer).toBeNull()
   const [last] = await c.ok('audit.list', { action: 'post.answer.on' })
   expect(last.summary).toStartWith('Comments that say “guide” under “Comment GUIDE')
   const draft = await c.ok('posts.save', { channels: ['bluesky'], text: 'Later', action: 'draft' })

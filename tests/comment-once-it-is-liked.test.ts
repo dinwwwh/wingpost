@@ -107,6 +107,7 @@ describe('a comment once a post is liked', () => {
     const own = await send({ channels: ['bluesky'], text: 'My own words', likedComment })
     const gone = await send({ channels: ['bluesky'], text: 'Soon gone', likedComment })
     expect((await c.ok('posts.cancelLikedComment', { id: off.id })).likedComment).toBeNull()
+    expect((await c.ok('posts.get', { id: own.id })).likedComment).toMatchObject(likedComment)
     expect(await log('Called off the comment that “Called off” was to get')).toHaveLength(1)
     await c.ok('posts.comment', { id: own.id, channels: ['bluesky'], text: 'Something else' })
     await c.ok('posts.remove', { id: gone.id })
@@ -119,6 +120,7 @@ describe('a comment once a post is liked', () => {
   test('is tried again when the platform is busy, and says so when it is refused', async () => {
     const likedComment = { text: 'Read more', likes: 5 }
     const p = await send({ channels: ['bluesky'], text: 'A long read', likedComment })
+    const plain = await send({ channels: ['bluesky'], text: 'A short read' })
     up.state.bskyLikes = 9
     const make = 'com.atproto.repo.createRecord'
     up.fail[make] = { status: 429, body: { message: 'Slow down' }, times: 1 }
@@ -130,6 +132,7 @@ describe('a comment once a post is liked', () => {
     await until(async () => (await log('Could not add the comment to “A long read”')).length === 1)
     expect(looks(p.id)).toEqual([])
     expect((await c.ok('posts.get', { id: p.id })).likedComment.failed).toEqual(['bluesky'])
+    expect((await c.ok('posts.get', { id: plain.id })).likedComment).toBeNull()
     expect(under('Read more').length).toBe(2)
   })
 

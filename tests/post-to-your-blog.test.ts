@@ -93,6 +93,20 @@ describe('a blog that takes Micropub', () => {
     await until(async () => !mp().posts.includes(there))
   })
 
+  test('words that change keep the pictures you linked, and can get a title', async () => {
+    const soup = '![soup](https://pics.example/soup.png)'
+    const { id } = await publish(`Soup today.\n\n${soup}`)
+    const [there] = mp().posts
+    expect(there.name).toBeUndefined()
+    const reword = (text: string) => c.ok('posts.reword', { id, channels: ['micropub'], text })
+    await reword(`Menu\n\nStew today.\n\n${soup}`)
+    expect(there).toMatchObject({ name: ['Menu'], content: [`Stew today.\n\n${soup}`] })
+    // Deleted on the blog already: nothing is left to do there.
+    mp().posts.splice(mp().posts.indexOf(there), 1)
+    await c.ok('posts.remove', { id })
+    await until(async () => !(await c.ok<any[]>('posts.list', { q: 'Stew' })).length)
+  })
+
   test('a post whose answer was lost is found there, not published twice', async () => {
     const lose = () =>
       (up.fail['micro.example/micropub'] = { method: 'POST', status: 502, body: '', done: true })
@@ -100,6 +114,25 @@ describe('a blog that takes Micropub', () => {
     const note = await publish('Only once.')
     expect(mp().posts.filter((x) => x.content[0] === 'Only once.')).toHaveLength(1)
     expect(note.targets[0].remoteUrl).toBe(mp().posts[0].url[0])
+    lose()
+    const rolls = await publish('Our rolls\n\nAre warm', { media: [await uploadPng(c)] })
+    expect(mp().posts.filter((x) => x.name?.[0] === 'Our rolls')).toHaveLength(1)
+    expect(rolls.targets[0].remoteUrl).toBe(mp().posts[0].url[0])
+    // Last year's with the same title is not taken for one that never came.
+    const lastYear = [new Date(Date.now() - 365 * 86_400_000).toISOString()]
+    for (const x of mp().posts) x.published = lastYear
+    mp().posts.push({
+      name: ['Christmas hours'],
+      content: ['Closed.'],
+      url: ['https://micro.example/last-year'],
+      published: lastYear,
+    })
+    lose()
+    Object.assign(up.fail['micro.example/micropub'], { done: false })
+    const hours = await publish('Christmas hours\n\nOpen until noon')
+    expect(hours.targets[0].remoteUrl).toBe(mp().posts[0].url[0])
+    expect(mp().posts[0].content).toEqual(['Open until noon'])
+    mp().posts.pop()
     // A blog that does not tell what is there: you are asked to look.
     mp().lists = false
     lose()
