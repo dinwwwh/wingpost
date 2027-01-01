@@ -6,6 +6,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { andList, hasWords } from '../../core/words'
+import { wordings } from '../auto-answer'
 import { contactsIn } from '../contact'
 import { fileWords } from '../labels'
 import { companyIn } from '../platforms/companies'
@@ -195,7 +196,7 @@ const postInput = z.strictObject({
     'A comment that is put under the post by itself, on each channel once the post has this many likes there: looked for during the first 3 days. Good for a link or an offer that would hold the post back at first. Not together with first_comment. Looking costs up to $0.02 on X. null takes it off',
   ),
   answer_word: f.wordAnswer.describe(
-    'Comments under the post that say this word are answered so by themselves, once for each person: {word: "guide", answer: "Here it is: https://…"}. Tell readers in the text to comment the word. Not on X, where answers cost money. null takes it off',
+    'Comments under the post that say this word are answered so by themselves, once for each person: {word: "guide", answer: "Here it is: https://…"}. With others: ["…"], more wordings of the answer take turns: good where many will ask, as a platform may hold an account back that gives everyone the same words. Tell readers in the text to comment the word. Not on X, where answers cost money. null takes it off',
   ),
   delete_after_hours: f.removeAfter.describe(
     'Takes the post down and deletes it by itself this many hours after it is out (24, 72, 168 or 720), such as an offer that ends. null: it stays',
@@ -652,7 +653,7 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
     ...p.thread,
     p.firstComment,
     p.likedComment?.text ?? null,
-    p.wordAnswer?.answer ?? null,
+    ...(p.wordAnswer ? wordings(p.wordAnswer) : []),
     ...Object.values(p.overrides),
   ]
   // Assistants make links up.
@@ -1285,7 +1286,7 @@ const ALL: Tool[] = [
     input: z.strictObject({
       id: z.string().describe('Post id from list_posts'),
       answer_word: rules.wordAnswerInput.shape.wordAnswer.describe(
-        'Such as {word: "guide", answer: "Here it is: https://…"}. null turns it off',
+        'Such as {word: "guide", answer: "Here it is: https://…", others: ["Yours: https://…"]}, where others are more wordings that take turns. null turns it off',
       ),
     }),
     run: (inst, a, actor) => {

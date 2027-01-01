@@ -2,6 +2,7 @@
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { andList } from '../../core/words'
+import { type WordAnswer, wordings } from '../auto-answer'
 import { BACKGROUND_MAX } from '../backgrounds'
 import { fromChannel } from '../from-channel'
 import { unfinishedLink } from '../markdown'
@@ -82,16 +83,22 @@ function textProblems(name: string, p: Platform, what: string, text: string, lim
 }
 
 /** What is wrong with the answer to the word of a post, on a channel. */
-export function answerProblems(inst: Instance, r: ReturnType<typeof channels.row>, answer: string) {
+export function answerProblems(
+  inst: Instance,
+  r: ReturnType<typeof channels.row>,
+  plan: WordAnswer,
+) {
   const p = platform(r.platform)
   const name = channels.nameOf(inst, r.id)
   const { commentLimit } = channels.limitsOf(inst, r)
   const what = 'The answer to the word'
-  const over = countFor(p.look ?? p.id, answer) - commentLimit
-  return [
-    ...(over > 0 ? [`${tooLong(what, over)} for ${name}.`] : []),
-    ...textProblems(name, p, what, answer, commentLimit),
-  ]
+  return wordings(plan).flatMap((answer) => {
+    const over = countFor(p.look ?? p.id, answer) - commentLimit
+    return [
+      ...(over > 0 ? [`${tooLong(what, over)} for ${name}.`] : []),
+      ...textProblems(name, p, what, answer, commentLimit),
+    ]
+  })
 }
 
 /** What is wrong with a poll on a channel: its answers, its question and the text beside that. */
@@ -440,7 +447,7 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
         )
     }
     if (input.wordAnswer && channels.answersWords(inst, r))
-      out.push(...answerProblems(inst, r, input.wordAnswer.answer))
+      out.push(...answerProblems(inst, r, input.wordAnswer))
     // Found out now, not when the post is due.
     if (takes.byUrl === 'lasting') {
       if (files.length && !(reachable(inst.baseUrl) && inst.baseUrl.protocol === 'https:'))

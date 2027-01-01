@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { wordings } from '../../app/auto-answer'
 import { LIKES_DAYS } from '../../app/liked'
 import { pageLinkOf } from '../../app/page-link'
 import { useApp, useRoute } from '../ctx'
@@ -260,7 +261,7 @@ export function PostState({
           {post.wordAnswer && !!answers.length && (
             <div>
               Comments that say “{post.wordAnswer.word}” on {names(answers)} get this answer: “
-              {post.wordAnswer.answer}”{' '}
+              {wordings(post.wordAnswer).join('” or “')}”{' '}
               {canWrite && (
                 <>
                   <button type="button" className="link" disabled={busy} onClick={onAnswer}>

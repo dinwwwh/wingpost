@@ -2,7 +2,7 @@ import * as React from 'react'
 
 import { useApp } from '../ctx'
 import { api, errMsg, names, plural, type Post, refresh, type State } from '../lib'
-import { toast } from '../ui'
+import { Icon, toast } from '../ui'
 
 type Plan = NonNullable<Post['wordAnswer']>
 
@@ -43,6 +43,7 @@ export function WordFields({
   readOnly?: boolean
   autoFocus?: boolean
 }) {
+  const others = plan.others ?? []
   return (
     <>
       <input
@@ -66,6 +67,34 @@ export function WordFields({
           placeholder="Here is the guide: https://…"
         />
       </div>
+      {others.map((t, i) => (
+        <div key={i} className="fc-box">
+          <textarea
+            className="ed-text"
+            aria-label={`Other wording ${i + 1}`}
+            value={t}
+            readOnly={readOnly}
+            onChange={(e) => set({ ...plan, others: others.with(i, e.target.value) })}
+            placeholder="Yours to keep: https://…"
+          />
+        </div>
+      ))}
+      {!readOnly && others.length < 20 && (
+        <div className="cm-row">
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => set({ ...plan, others: [...others, plan.answer] })}
+          >
+            <Icon n="plus" /> Another wording
+          </button>
+          <span className="muted small">
+            {others.length
+              ? 'They take turns. An empty one is left out.'
+              : 'Good where many will ask: a platform may hold you back if all get the same words.'}
+          </span>
+        </div>
+      )}
     </>
   )
 }

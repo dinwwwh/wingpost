@@ -221,6 +221,26 @@ test('it can be turned on for a post that is out, also for the comments that wai
   await page.close()
 })
 
+test('the wordings of an answer take turns, so that not everyone gets the same words', async () => {
+  const all = ['Here it is', 'Here it is, enjoy', 'Here it is for you']
+  const [answer, ...others] = all
+  const before = answers().length
+  await c.ok('posts.answerWord', {
+    id: post.id,
+    wordAnswer: { word: 'guide', answer, others: [...others, ' '] },
+  })
+  for (const who of ['one', 'two', 'three']) {
+    const t = await says('guide', who)
+    await until(async () => (await thread(t.key)).messages.length === 2)
+  }
+  const sent = answers().slice(before)
+  expect(new Set(sent.map((x) => x.body.record.text))).toEqual(new Set(all))
+  const long = { word: 'guide', answer, others: ['a'.repeat(301)] }
+  expect(await c.err('posts.answerWord', { id: post.id, wordAnswer: long })).toContain(
+    '1 character too long',
+  )
+})
+
 test('the composer offers it where comments can be answered for free', async () => {
   const looks = (id: string, minutes: number) => c.ok('channels.setInboxEvery', { id, minutes })
   await looks('facebook', 180)
@@ -239,20 +259,28 @@ test('the composer offers it where comments can be answered for free', async () 
   await dialog.getByRole('button', { name: 'Save draft' }).click()
   await see(page.getByText('Write the answer first.').first())
   await dialog.getByLabel('Answer to the word').fill('The recipe')
+  await dialog.getByRole('button', { name: 'Another wording' }).click()
+  await dialog.getByLabel('Other wording 1').fill('Here you go')
   await shot(page, '06t-answer-a-word')
   await dialog.getByRole('button', { name: 'Save draft' }).click()
   await gone(dialog)
   const drafts = await c.ok<any[]>('posts.list', { status: ['draft'] })
   const draft = drafts.find((p) => p.text === 'Say BREAD')
-  expect(draft.wordAnswer).toEqual({ word: 'BREAD', answer: 'The recipe' })
+  expect(draft.wordAnswer).toEqual({
+    word: 'BREAD',
+    answer: 'The recipe',
+    others: ['Here you go'],
+  })
   const { link } = await c.ok('posts.share', { id: draft.id, on: true })
   // Another word is another post to agree to.
-  const wordAnswer = { word: 'RYE', answer: 'The recipe' }
+  const wordAnswer = { word: 'RYE', answer: 'The recipe', others: ['Here you go'] }
   const now = { id: draft.id, channels: draft.channels, text: draft.text, action: 'draft' }
   const changed = await c.ok('posts.save', { ...now, wordAnswer })
   expect(changed.version).not.toBe(draft.version)
   await page.goto(link)
-  await see(page.getByText('Comments that say “RYE” get this answer: “The recipe”'))
+  await see(
+    page.getByText('Comments that say “RYE” get this answer: “The recipe” or “Here you go”'),
+  )
   for (const id of ['facebook', 'bluesky']) await looks(id, 5)
   await page.close()
 })

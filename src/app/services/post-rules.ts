@@ -275,6 +275,12 @@ export const saveInput = z.object({
             .max(100, 'The word takes at most 100 characters.'),
         ),
       answer: words.trim().min(1, 'Write the answer first.').max(10000),
+      others: z
+        .array(words.trim().max(10000))
+        .max(20, 'The answer takes at most 20 other wordings.')
+        .transform((all) => all.filter(Boolean))
+        .transform((all) => (all.length ? all : undefined))
+        .optional(),
     })
     .nullable()
     .optional(),
