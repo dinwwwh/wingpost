@@ -6,7 +6,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 
 - Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 - See the post as each channel will show it, one at a time or all below each other.
-- An article for your blog, your newsletter, X, Bluesky or Nostr can be written in Google Docs or Word: paste it, and its headings, lists, tables and links stay. Photos from Google Docs or a web page come along too, each where it stood.
+- An article for your blog, your newsletter, X, Bluesky or Nostr can be written in Google Docs or Word: paste it, and its headings, lists, tables and links stay. Photos from Google Docs or a web page come along too, each where it stood. The link of a Google Doc that anyone with it can open does the same with one press, on a phone too.
 - Your usual hashtags and links are one click away, for AI assistants too. As you type a #, those of your other posts are offered. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On LinkedIn a company is tagged that way. On Bluesky, Mastodon and Misskey, people are found as you type.
 - Words only? Make a picture of them, or one for each paragraph or post of a thread: a carousel to swipe through on Instagram or LinkedIn, on a colour of your own if you like. It is in the Library below what you write, and offered where a channel needs a photo.
@@ -117,6 +117,10 @@ For Instagram and TikTok, where links in the text cannot be pressed: your links,
 ## Coming from Buffer
 
 Make an API key in Buffer (Settings › API), then press **Bring in what waits in Buffer** in Queue › Add from a spreadsheet. Its scheduled posts, drafts and ideas become drafts here, with their dates, channels, threads, pictures, videos, labels and first comments. The key is used once and not kept. With a channel connected through Buffer here, its key is used and you paste none. Connect your channels here first, and take the posts out of Buffer before you schedule the drafts, or they go out twice.
+
+## Coming from Trello, Asana or ClickUp
+
+Plan your posts on a Trello board? Export it (Menu › Print, export, and share › Export as JSON, also on the free plan), and open the file in Queue › Add from a spreadsheet. Each card becomes a draft: its description is the text, its due date the time, and a label, a dropdown or a list named “Instagram” says where it goes. Cards that are done, archived or in a list called Published stay out. Trello gives the files of a private board only to its members, so add those by hand. The CSV files of Asana and ClickUp can be opened there too.
 
 ## Coming from Postiz
 

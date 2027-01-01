@@ -988,3 +988,109 @@ test('a row that cannot go out as it is becomes a draft that says why, and your 
   expect(await told('To one that is off')).toEqual(['draft', [], 'No channel here is called “X”.'])
   await c.ok('channels.setEnabled', { id: 'x', enabled: true })
 })
+
+test('the cards of a Trello board become drafts, less those that are done', async () => {
+  const label = (name: string) => ({ id: name, name, color: 'green' })
+  const card = (name: string, more = {}) => ({
+    name,
+    desc: '',
+    due: null,
+    dueComplete: false,
+    closed: false,
+    isTemplate: false,
+    idList: 'next',
+    labels: [] as object[],
+    attachments: [] as object[],
+    ...more,
+  })
+  const board = {
+    name: 'Content',
+    customFields: [{ options: [{ id: 'b', value: { text: 'Facebook' } }] }, { type: 'checkbox' }],
+    lists: [
+      { id: 'next', name: 'Next week', closed: false },
+      { id: 'bs', name: 'Bluesky posts', closed: false },
+      { id: 'out', name: 'Published', closed: false },
+      { id: 'old', name: 'Last year', closed: true },
+    ],
+    cards: [
+      card('Rye teaser', {
+        desc: 'Rye \\[new\\] from a **board**\n\nCome by [https://bakery.com/rye](https://bakery.com/rye "smartCard-inline")',
+        due: '2031-10-02T07:30:00.000Z',
+        labels: [label('Instagram'), label('Bluesky'), label('Spring'), label('')],
+        attachments: [
+          { url: 'https://files.example/dot.png', name: 'dot.png' },
+          { url: 'https://docs.google.com/document/d/1', name: 'Brief' },
+        ],
+      }),
+      card('An idea from a board'),
+      card('Picked on a board', { customFieldItems: [{ idValue: 'b' }, { idValue: null }] }),
+      card('In a list of a board', { idList: 'bs' }),
+      card('Done on a board', { dueComplete: true }),
+      card('Put away on a board', { closed: true }),
+      card('Sample on a board', { isTemplate: true }),
+      card('Out, from a board', { idList: 'out' }),
+      card('Old, from a board', { idList: 'old' }),
+    ],
+  }
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'draft', 'From Trello')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  const buffer = Buffer.from(JSON.stringify(board))
+  await page
+    .locator('.gd input[type=file]')
+    .setInputFiles({ name: 'board.json', mimeType: 'application/json', buffer })
+  await page.getByRole('button', { name: 'Add 4 drafts' }).click()
+  await gone(page.getByRole('dialog'))
+  const made = (await posts()).filter((p) => p.text.includes('board'))
+  expect(made).toHaveLength(4)
+  const on = (text: string) => made.find((p) => p.text === text).channels
+  expect(on('Picked on a board')).toEqual(['facebook'])
+  expect(on('In a list of a board')).toEqual(['bluesky'])
+  expect(made.find((p) => p.text.startsWith('Rye'))).toMatchObject({
+    text: 'Rye [new] from a **board**\n\nCome by https://bakery.com/rye',
+    scheduledAt: new Date('2031-10-02T07:30:00.000Z'),
+    channels: ['bluesky'],
+    labels: ['Spring'],
+    media: [{ name: 'dot.png' }],
+  })
+  await page.close()
+})
+
+test('a plan from Asana or ClickUp goes by the day a task is due, not the day it was worked on', async () => {
+  const at = (id: string, rows: string[]) => {
+    up.state.sheets[`files.example/plans/${id}.csv`] = rows.join('\n')
+    return {
+      link: `https://files.example/plans/${id}.csv`,
+      channels: [],
+      become: 'draft',
+      dayFirst: false,
+    }
+  }
+  await c.ok(
+    'followedSheets.add',
+    at('asana', [
+      'Task ID,Created At,Completed At,Last Modified,Name,Assignee,Start Date,Due Date,Tags,Notes,Channel',
+      '12,2030-12-20,,2030-12-30,Teaser,Ana,2031-02-20,2031-11-02,"food,rye",Our menu of this spring is here,X',
+    ]),
+  )
+  await c.ok(
+    'followedSheets.add',
+    at('clickup', [
+      'Task ID,Task Name,Task Content,Status,Date Created,Date Created Text,Due Date,Due Date Text,Tags,Platform (drop down)',
+      '86a,Teaser,Said in a task,scheduled,1766000000000,"12/20/2026, 9:00:00 AM GMT+1",1930294800000,"11/3/2031, 9:00:00 AM GMT+1","[rye, food]",Bluesky',
+    ]),
+  )
+  await until(async () => (await of('Said in a task')).length === 1)
+  expect(await of('Said in a task')).toMatchObject([
+    {
+      scheduledAt: new Date('2031-11-03T08:00:00Z'),
+      channels: ['bluesky'],
+      labels: ['rye', 'food'],
+    },
+  ])
+  await until(async () => (await of('Our menu of this spring is here')).length === 1)
+  expect(await of('Our menu of this spring is here')).toMatchObject([
+    { scheduledAt: new Date('2031-11-02T09:00:00Z'), channels: ['x'], labels: ['food', 'rye'] },
+  ])
+})

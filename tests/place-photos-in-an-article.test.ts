@@ -12,6 +12,7 @@ import {
   connectMicropub,
   connectWordPressCom,
   photo,
+  PNG,
   signIn,
   until,
   upload,
@@ -321,6 +322,67 @@ describe('a document pasted into an article', () => {
     await until(async () => (await page.locator('.pv-html img').count()) === 2)
     await shot(page, 'pasted-document')
     await page.close()
+  })
+
+  test('the link of a Google Doc becomes its words and photos with one press', async () => {
+    const id = '1ryebreadryebreadryebread'
+    const link = `https://docs.google.com/document/d/${id}/edit?tab=t.0#heading=h.1`
+    const { page, box } = await open('ghost')
+    const button = page.getByRole('button', { name: 'Bring in the words of this Google Doc' })
+    await box.fill(`Our recipe: ${link}`)
+    expect(await button.count()).toBe(0)
+    await box.fill(link)
+    await shot(page, 'google-doc-link')
+    // Not shared yet: the link stays.
+    await button.click()
+    await see(page.locator('.toast').first(), 'press Share, pick “Anyone with the link”')
+    expect(await box.inputValue()).toBe(link)
+    const png = PNG.toString('base64')
+    // As Google writes it.
+    up.state.sheets[`${id}/export?format=md&tab=t.0`] = [
+      '# Rye bread',
+      'Flour and **water only** \\> [our menu](https://a.example/x), [see below](#steps).  \nSlow.',
+      '![A loaf][image1]',
+      '* Flour  \n  * Rye  \n* Salt ![][image2]',
+      '![][image3]',
+      '![][image4]',
+      `[image1]: <data:image/png;base64,${png}>`,
+      `[image2]: <data:image/png;base64,${png}>`,
+      `[image3]: <data:image/png;base64,bm90IGEgcGljdHVyZQ==>`,
+      `[image4]: <data:image/png;base64,${png}>`,
+    ].join('\n\n')
+    await button.click()
+    await until(async () => (await box.inputValue()).startsWith('# Rye'))
+    expect(await box.inputValue()).toBe(
+      [
+        '# Rye bread',
+        'Flour and **water only** > [our menu](https://a.example/x), see below.\nSlow.',
+        '[photo 1]',
+        '- Flour\n  - Rye\n- Salt',
+        '[photo 3]',
+      ].join('\n\n'),
+    )
+    await see(page.locator('.toast').first(), '1 photo could not come along')
+    await until(async () => (await page.locator('.pv-html img').count()) === 2)
+    expect(await button.count()).toBe(0)
+    await shot(page, 'google-doc')
+    await page.close()
+    // In a post, signs stand as written there. In an article, Markdown would read them.
+    for (const [on, text] of [
+      ['ghost', 'Rye \\[new\\] 5 \\* 2'],
+      ['bluesky', 'Rye [new] 5 * 2'],
+    ]) {
+      up.state.sheets[`${id}/export?format=md&tab=t.0`] = 'Rye \\[new\\] 5 \\* 2'
+      const next = await open(on)
+      await next.box.fill(link)
+      await next.page.getByRole('button', { name: 'Bring in the words' }).click()
+      await until(async () => (await next.box.inputValue()).startsWith('Rye'))
+      expect(await next.box.inputValue()).toBe(text)
+      await next.page.close()
+    }
+    expect(await c.err('posts.fromDoc', { link: 'https://docs.google.com/forms/d/x' })).toContain(
+      'not the link of a Google Doc',
+    )
   })
 
   test('from Word keeps its lists', async () => {

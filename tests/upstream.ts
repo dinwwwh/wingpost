@@ -942,6 +942,10 @@ export function startUpstream() {
       if (sheet !== undefined) return new Response(sheet, { headers: { 'content-type': '' } })
       if (host === 'docs.google.com') {
         const text = state.sheets[`${p.split('/d/')[1]}${u.search}`]
+        if (typeof text === 'string' && p.startsWith('/document/'))
+          return new Response(text, {
+            headers: { 'content-type': 'text/x-markdown; charset=utf-8' },
+          })
         if (text === undefined)
           return new Response('<title>Sign in</title>', {
             headers: { 'content-type': 'text/html; charset=utf-8' },
