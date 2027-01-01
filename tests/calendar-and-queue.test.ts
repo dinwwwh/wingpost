@@ -1086,6 +1086,16 @@ describe('the calendar and the queue', () => {
       ['Week one', 'facebook', '2034-05-01 09:00'],
       ['Week two', 'x', '2034-05-22 09:00'],
     )
+    // A column to tick for each network, by hand.
+    await added(
+      [
+        ['Date', 'Text', 'Facebook', 'X', 'Approved'],
+        ['2034-05-30', 'Ticked once', 'x', '', 'yes'],
+        ['2034-05-31', 'Ticked again', '', '✔️', ''],
+      ],
+      ['Ticked once', 'facebook', '2034-05-30 09:00'],
+      ['Ticked again', 'x', '2034-05-31 09:00'],
+    )
     // A column of words for each network.
     await added(
       [

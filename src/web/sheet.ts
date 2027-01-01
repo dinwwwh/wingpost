@@ -38,7 +38,9 @@ const PLACE = /^time ?zone$/i
 const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
 const STATUS = /^((post|publishing) )?(status|state|stage)$/i
 const OVER = /^\P{L}*(already )?(posted|published|sent|live|cancell?ed|rejected)\b/iu
-/** A box to tick: "Posted". */
+/** A box that is ticked, by the sheet or by hand. */
+const TICK = /^(true|yes|x|[✓✔✅☑]\uFE0F?)$/iu
+/** A column of them: "Posted". */
 const TICKED = /^(already )?(posted|published|sent)\??$/i
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
@@ -335,9 +337,9 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
         for (const [k, f] of files.filter((f) => f.part === part).entries())
           f.alt = each[k]?.trim() || null
       }
-      // A column for each network, with TRUE in those it goes to.
+      // A column for each network, ticked in those it goes to.
       const ticked = cells
-        .filter((x) => x.i !== tags && /^true$/i.test(x.c))
+        .filter((x) => x.i !== tags && x.i !== col && TICK.test(x.c))
         .map((x) => names?.[x.i])
       return {
         text,
@@ -349,8 +351,7 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
         labels: labelsIn(r[tags] ?? ''),
         over: cells.some(
           ({ name, c }) =>
-            (STATUS.test(name) && OVER.test(c)) ||
-            (TICKED.test(name) && /^(true|yes|x|[✓✔✅☑].*)$/iu.test(c)),
+            (STATUS.test(name) && OVER.test(c)) || (TICKED.test(name) && TICK.test(c)),
         ),
       }
     })
