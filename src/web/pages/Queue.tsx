@@ -314,12 +314,6 @@ export function Queue() {
         >
           <Icon n="clock" /> Posting times
         </button>
-        {canWrite && group && (filter === 'scheduled' || filter === 'draft') && (
-          <button type="button" className="btn sm" onClick={() => setSharing(true)}>
-            <Icon n="globe" /> {group.shared ? 'Plan shared' : 'Share plan'}
-          </button>
-        )}
-        {sharing && group && <SharePlan group={group} onClose={() => setSharing(false)} />}
         <Seg<'week' | 'list'>
           label="View"
           value="list"
@@ -337,7 +331,15 @@ export function Queue() {
           }}
         />
       </div>
-      <Find value={words} onChange={setWords} what="posts" max={500} />
+      <div className="qfind">
+        <Find value={words} onChange={setWords} what="posts" max={500} />
+        {canWrite && group && (filter === 'scheduled' || filter === 'draft') && (
+          <button type="button" className="btn sm" onClick={() => setSharing(true)}>
+            <Icon n="globe" /> {group.shared ? 'Plan shared' : 'Share plan'}
+          </button>
+        )}
+      </div>
+      {sharing && group && <SharePlan group={group} onClose={() => setSharing(false)} />}
       <Bars failed={filter !== 'failed'} review={() => pick('failed')} />
       {sheet && <Sheet onClose={() => setSheet(false)} />}
       {slotsOpen && (

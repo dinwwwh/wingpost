@@ -1971,8 +1971,15 @@ select.input:disabled {
 }
 
 /* Find by words */
-.qtool + .find {
+.qfind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: -8px 0 20px;
+}
+.qfind .find {
+  flex: 1;
+  min-width: 0;
 }
 .ib-list > .find {
   flex: none;
