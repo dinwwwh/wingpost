@@ -135,7 +135,7 @@ function GroupRow({
           {!fresh && <SignInLinks group={g.id} />}
           <div className="row">
             {fresh ? (
-              <button type="button" className="lnk danger" onClick={onClose}>
+              <button type="button" className="btn sm" onClick={onClose}>
                 Cancel
               </button>
             ) : (

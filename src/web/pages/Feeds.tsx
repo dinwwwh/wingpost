@@ -248,7 +248,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
             Remove
           </ConfirmButton>
         ) : (
-          <button type="button" className="lnk danger" onClick={onClose}>
+          <button type="button" className="btn sm" onClick={onClose}>
             Cancel
           </button>
         )}

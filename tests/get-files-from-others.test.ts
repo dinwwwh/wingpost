@@ -40,8 +40,9 @@ test('you make the link in Media, and staff send photos and videos without signi
   await login(page, 'full', 'Desk')
   await page.goto(new URL('media', s.base).href)
   await page.getByRole('button', { name: 'Get files from others' }).click()
+  await page.getByRole('button', { name: 'Make a link' }).click()
   link = await page.getByLabel('Link to share').inputValue()
-  await see(page.locator('.med-ask'), 'The link works until you stop it.')
+  await see(page.getByRole('dialog'), 'The link works until you stop it.')
   await shot(page, 'files-link')
   // Later the files come first, and the link is one press away.
   await page.reload()
@@ -184,7 +185,7 @@ test('to put up in the kitchen, the link has a QR code, once others can open its
   const open = async () => {
     await page.goto(new URL('media', s.base).href)
     await page.getByRole('button', { name: 'Get files from others' }).click()
-    await see(page.locator('.med-ask'), 'The link works until you stop it.')
+    await see(page.getByRole('dialog'), 'The link works until you stop it.')
   }
   const code = page.getByRole('img', { name: 'QR code of this link' })
   await open()

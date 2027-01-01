@@ -128,7 +128,7 @@ export function PlansOut({ onPick }: { onPick: (group: string) => void }) {
 }
 
 /** A window for a link to something: what whoever has it sees, the link, and what goes with it. */
-function ShareBox({
+export function ShareBox({
   title,
   about,
   onClose,
