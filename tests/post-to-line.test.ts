@@ -181,6 +181,23 @@ describe('LINE', () => {
     expect(sent().at(-1)!.messages[0].text).toBe('One too many')
   })
 
+  test('says why LINE does not take a post', async () => {
+    const at = 'api.line.me/v2/bot/message/broadcast'
+    for (const [body, why] of [
+      [
+        { message: 'The request body has 1 error(s)', details: [{ message: 'May not be empty' }] },
+        'LINE post failed (400): May not be empty',
+      ],
+      [{ message: 'The property is unknown' }, 'The property is unknown'],
+    ] as const) {
+      up.fail[at] = { status: 400, body, times: 1 }
+      const p = await publish(`Refused: ${why}`, {}, 'failed')
+      expect(p.targets[0].error).toContain(why)
+      // Nothing is out, so Retry is safe.
+      expect(p.targets[0].error).not.toContain('Not sure')
+    }
+  })
+
   test('Analytics shows your friends, and how many opened a message and its links', async () => {
     const p = await publish('Counted')
     line().seen[p.targets[0].remoteId] = { uniqueImpression: 24, uniqueClick: 21 }

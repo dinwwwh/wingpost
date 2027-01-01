@@ -449,6 +449,14 @@ describe('the Analytics screen', () => {
     await page.reload()
     await see(tops, 'The month before')
     expect(await page.getByLabel('First day').inputValue()).toBe(span.from)
+    // All of last year, in one press.
+    const year = page.locator('.an-dates button').first()
+    const which = await year.innerText()
+    await year.click()
+    expect(await page.getByLabel('First day').inputValue()).toBe(`${which}-01-01`)
+    expect(await page.getByLabel('Last day').inputValue()).toBe(`${which}-12-31`)
+    await until(async () => (await page.locator('.bar').count()) > 50)
+    await shot(page, '09h-last-year')
     await page.close()
 
     const ask = async (period: object) => {

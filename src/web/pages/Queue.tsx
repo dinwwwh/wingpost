@@ -566,7 +566,11 @@ export function Queue() {
                         )}
                         {p.status !== 'published' && news(p) && (
                           <span>
-                            {news(p)!.ok ? 'Looks good to them' : 'They ask for a change'}
+                            {news(p)!.ok
+                              ? 'Looks good to them'
+                              : news(p)!.words
+                                ? 'They wrote another text'
+                                : 'They ask for a change'}
                           </span>
                         )}
                         {/* An AI agent's, or another device's. */}
