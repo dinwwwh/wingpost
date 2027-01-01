@@ -35,14 +35,12 @@ const event = (uid: string, title: string, date: string, ...more: string[]) => [
   ...more,
 ]
 
-/** The 30 minutes until the next look are over; waits until it is done. */
-async function look() {
+/** The time until the next look is over; waits until it is done. */
+async function look(kind = 'feeds') {
   const db = serverDb(s)
-  db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'")
-  const next = db.query(
-    "SELECT 1 FROM jobs WHERE kind = 'feeds' AND status = 'pending' AND run_at > ?",
-  )
-  await until(async () => !!next.get(Date.now()))
+  db.run("UPDATE jobs SET run_at = 0 WHERE kind = ? AND status = 'pending'", [kind])
+  const next = db.query("SELECT 1 FROM jobs WHERE kind = ? AND status = 'pending' AND run_at > ?")
+  await until(async () => !!next.get(kind, Date.now()))
   db.close()
 }
 
@@ -105,7 +103,9 @@ test('each event in a calendar becomes a post three days before, with its day, p
   expect(made[1].text).toBe(`Open stage\n\n${date} at 7:00 PM`)
   // The link to join a call is not for everyone.
   expect(made[2].text).toBe(`Zoom talk\n\n${date} at 7:00 PM\n\nhttps://files.example/hero`)
-  // It goes out once.
+  // It goes out once, also from a calendar that gives its events a new id each time.
+  up.state.feeds['/gigs.ics'] = up.state.feeds['/gigs.ics'].replaceAll('UID:', 'UID:new-')
+  await look('calendars')
   await look()
   expect(await posts()).toHaveLength(3)
 

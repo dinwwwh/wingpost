@@ -481,10 +481,11 @@ const looking = (a: Article, to: string[]) =>
 
 /** Two marks of an article: its id (the title may be changed), and its words (the id may be). */
 const marks = (a: Article) =>
-  // Of a weekly event, only the id tells one time from the next.
-  (a.when ? [a.id] : [a.id || a.link || a.title, `${a.title}\n${a.link}`]).map((s) =>
-    Bun.hash(s).toString(36),
-  )
+  [
+    a.id || a.link || a.title,
+    // Each time of a weekly event has the same page.
+    a.when ? `${a.title}\n${a.when}\n${a.place}` : `${a.title}\n${a.link}`,
+  ].map((s) => Bun.hash(s).toString(36))
 
 /** What a blog, or a channel you post on yourself, has now. */
 const source = (
