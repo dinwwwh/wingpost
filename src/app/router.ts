@@ -31,6 +31,7 @@ import * as calendarLink from './services/calendar-link'
 import * as channels from './services/channels'
 import { from, setLogo } from './services/client-brand'
 import { comment } from './services/comment'
+import * as compare from './services/compare'
 import * as dayNotes from './services/day-notes'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
@@ -1052,6 +1053,20 @@ const appRouter = {
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => analytics.ofPost(context.inst, input.id)),
     bestHours: read.handler(({ context }) => analytics.bestHours(context.inst)),
+    /** Your accounts beside others like them. */
+    compared: read.handler(({ context }) => compare.report(context.inst)),
+    compare: write
+      .input(
+        z.object({ channel: z.string(), account: z.string().overwrite(shown).min(1).max(300) }),
+      )
+      .handler(({ input, context }) =>
+        compare.add(context.inst, context.actor, input.channel, input.account),
+      ),
+    uncompare: write
+      .input(z.object({ channel: z.string(), id: z.string() }))
+      .handler(({ input, context }) =>
+        compare.remove(context.inst, context.actor, input.channel, input.id),
+      ),
     share: write
       .input(z.object({ id: z.string(), on: z.boolean() }))
       .handler(({ input, context }) =>

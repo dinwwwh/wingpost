@@ -556,6 +556,26 @@ export const peertube: Platform = {
     return (await api(ctx, 'PeerTube channel', `video-channels/${name}`)).followersCount
   },
 
+  async compare(ctx, handle) {
+    const c = await api(ctx, 'PeerTube channel', `video-channels/${encodeURIComponent(handle)}`)
+    const path = `video-channels/${encodeURIComponent(handle)}/videos?sort=-publishedAt&count=30`
+    const { data, total } = await api(ctx, 'PeerTube videos', path)
+    return {
+      id: idOf(ctx, c),
+      name: c.displayName,
+      handle: `${c.name}@${c.host}`,
+      url: c.url,
+      followers: c.followersCount,
+      back: total > data.length ? new Date(data.at(-1).publishedAt) : undefined,
+      posts: data.map((v: any) => ({
+        at: new Date(v.publishedAt),
+        url: v.url,
+        text: v.name,
+        engagements: (v.likes ?? 0) + (v.comments ?? 0),
+      })),
+    }
+  },
+
   async posts(ctx, since) {
     const { list } = await videos(ctx)
     const out = list

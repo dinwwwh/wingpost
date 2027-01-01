@@ -7,6 +7,7 @@ import { followers } from '../schema'
 import { zoned } from '../time'
 import { resting } from './background'
 import * as channels from './channels'
+import * as compare from './compare'
 import { lookFound } from './found'
 import { tz } from './settings'
 import { keepTold, told } from './told'
@@ -81,6 +82,7 @@ export async function countDaily(inst: Instance) {
   await lookOnline(inst)
   await lookWho(inst)
   await lookFound(inst)
+  await compare.lookDaily(inst)
 }
 
 const lookOnline = (inst: Instance) =>

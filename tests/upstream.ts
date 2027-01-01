@@ -358,6 +358,11 @@ export function startUpstream() {
     igFbPosts: [] as string[],
     /** The Business and Creator accounts it knows, by username: their ids. */
     igBrands: {} as Record<string, string>,
+    /** Accounts of others to compare with, by their name, on every platform: [posts: days ago, its text, its likes]. */
+    others: {} as Record<
+      string,
+      { id: string; followers: number; posts: [number, string, number][] }
+    >,
     /** Posts on the Instagram profile that Wingpost did not make, by id (`older1`...). */
     igOlder: {} as Record<string, Record<string, unknown>>,
     // A Meta configuration: signing in with one gives this token's facts, and these accounts.
@@ -770,6 +775,15 @@ export function startUpstream() {
       const p = u.pathname
       /** As many as were asked for. */
       const page = <T>(list: T[]) => list.slice(0, Number(u.searchParams.get('limit') ?? 25))
+      /** What one of `state.others` posted, newest first. */
+      const postsOf = (id: string) =>
+        (Object.values(state.others).find((x) => x.id === id)?.posts ?? []).map(
+          ([ago, text, likes]) => ({
+            at: new Date(Date.now() - ago * 86_400_000).toISOString(),
+            text,
+            likes,
+          }),
+        )
       const listed = req.method === 'GET' && state.listed[p]
       // A file, as it is.
       if (listed instanceof Uint8Array) return new Response(Buffer.from(listed))
@@ -1002,7 +1016,19 @@ export function startUpstream() {
           refreshJwt: `ref${next}`,
         })
       }
-      if (p.endsWith('app.bsky.actor.getProfile'))
+      if (p.endsWith('app.bsky.actor.getProfile')) {
+        const who = u.searchParams.get('actor')!
+        const [name, it] =
+          Object.entries(state.others).find(([n, x]) => n === who || x.id === who) ?? []
+        if (!it && !/^(did:plc:(me|work|mai)$|me\.|work\.|mai\.|odd\.)/.test(who))
+          return json({ error: 'InvalidRequest', message: 'Profile not found' }, 400)
+        if (it)
+          return json({
+            did: it.id,
+            handle: name,
+            displayName: `The ${name}`,
+            followersCount: it.followers,
+          })
         return json({
           did: 'did:plc:me',
           handle: 'me.bsky.social',
@@ -1011,6 +1037,31 @@ export function startUpstream() {
           followersCount: state.followers,
           labels: state.bskyLabels,
         })
+      }
+      if (p.endsWith('app.bsky.feed.getAuthorFeed')) {
+        const who = u.searchParams.get('actor')!
+        const feed = postsOf(who).map(({ at, text, likes: likeCount }, i) => ({
+          post: {
+            uri: `at://${who}/app.bsky.feed.post/p${i}`,
+            indexedAt: at,
+            record: { text },
+            likeCount,
+            repostCount: 1,
+            quoteCount: 0,
+            replyCount: 1,
+          },
+        }))
+        // One it only passed on.
+        return json({
+          cursor: feed.length < 40 ? undefined : 'more',
+          feed: [
+            ...feed,
+            ...feed
+              .slice(0, 1)
+              .map((x) => ({ ...x, reason: { indexedAt: feed.at(-1)!.post.indexedAt } })),
+          ],
+        })
+      }
       if (p.endsWith('app.bsky.actor.getPreferences')) return json({ preferences: state.bskyPrefs })
       if (p.endsWith('app.bsky.actor.searchActorsTypeahead'))
         return json({
@@ -1572,7 +1623,26 @@ export function startUpstream() {
         // Instagram through Facebook: account 99, linked to Page 555, with its Page's token.
         const brand = u.searchParams
           .get('fields')
-          ?.match(/^business_discovery\.username\((.+)\)\{id\}$/)
+          ?.match(/^business_discovery\.username\((.+?)\)\{id([},])/)
+        const other = brand && state.others[brand[1]]
+        if (other && p.endsWith('/99'))
+          return json({
+            business_discovery: {
+              id: other.id,
+              username: brand[1],
+              name: `The ${brand[1]}`,
+              followers_count: other.followers,
+              media: {
+                data: postsOf(other.id).map((x, i) => ({
+                  timestamp: x.at,
+                  permalink: `https://www.instagram.com/p/o${i}/`,
+                  caption: x.text,
+                  like_count: x.likes,
+                  comments_count: 2,
+                })),
+              },
+            },
+          })
         if (brand && p.endsWith('/99'))
           return state.igBrands[brand[1]]
             ? json({ business_discovery: { id: state.igBrands[brand[1]] }, id: '99' })
@@ -2006,8 +2076,34 @@ export function startUpstream() {
           const from = max ? all.findIndex((x) => x.id === max) + 1 : 0
           return json(all.slice(from, from + n))
         }
+        if (p === '/api/v1/accounts/lookup') {
+          const acct = u.searchParams.get('acct')!
+          const it = state.others[acct]
+          if (!it) return json({ error: 'Record not found' }, 404)
+          return json({
+            id: it.id,
+            username: acct.split('@')[0],
+            acct,
+            display_name: `The ${acct}`,
+            url: `https://social.example/@${acct}`,
+            followers_count: it.followers,
+          })
+        }
         if (/^\/api\/v1\/accounts\/\w+\/statuses$/.test(p)) {
           if (!has('read:statuses')) return outside
+          const posts = postsOf(p.split('/')[4])
+          if (posts.length)
+            return json(
+              posts.map((x, i) => ({
+                id: `o${i}`,
+                url: `https://social.example/o/${i}`,
+                created_at: x.at,
+                content: `<p>${x.text}</p>`,
+                favourites_count: x.likes,
+                reblogs_count: 1,
+                replies_count: 1,
+              })),
+            )
           // Newest first; the words only as HTML.
           return json(
             [...state.mastoStatuses.values()]
@@ -2964,7 +3060,31 @@ export function startUpstream() {
             })),
           )
         if (api === 'users/me/videos/comments') return newest(pt.comments)
-        if (api.startsWith('video-channels/')) return json({ followersCount: 41 })
+        const of = api.match(/^video-channels\/([^/]+)(\/videos)?$/)
+        const other = of && state.others[decodeURIComponent(of[1])]
+        if (other && of[2])
+          return newest(
+            postsOf(other.id).map((x, i) => ({
+              url: `https://tube.example/w/o${i}`,
+              publishedAt: x.at,
+              name: x.text,
+              likes: x.likes,
+              comments: 2,
+            })),
+          )
+        if (other) {
+          const [name, at = 'tube.example'] = decodeURIComponent(of[1]).split('@')
+          return json({
+            id: other.id,
+            name,
+            host: at,
+            displayName: `The ${name}`,
+            url: `https://${at}/c/${name}`,
+            followersCount: other.followers,
+          })
+        }
+        if (of && of[1].startsWith('nobody')) return no(404, 'Video channel not found')
+        if (of) return json({ followersCount: 41 })
         if (api === 'accounts/ana/video-playlists') return newest(pt.playlists)
         const list = pt.playlists.find((x) => api === `video-playlists/${x.id}/videos`)
         if (list) {
@@ -3075,7 +3195,8 @@ export function startUpstream() {
         const q = u.searchParams
         const what = p.split('/youtube/v3/')[1]
         const video = (id: string | null) => state.ytVideos.find((v) => v.id === id)
-        if (['channels', 'playlists'].includes(what) && q.get('mine') !== 'true')
+        const filters = q.has('mine') ? q.get('mine') === 'true' : q.has('forHandle')
+        if (['channels', 'playlists'].includes(what) && !filters)
           return no(400, 'missingRequiredParameter', 'No filter selected.')
         if (p.startsWith('/upload/')) {
           if (what === 'videos' && req.method === 'POST') {
@@ -3121,6 +3242,33 @@ export function startUpstream() {
             return json({ id: 'track1' })
           }
         }
+        const handle = q.get('forHandle')
+        if (what === 'channels' && handle && handle !== '@me-tube') {
+          const it = state.others[handle]
+          return json({
+            items: it && [
+              {
+                id: it.id,
+                snippet: { title: `The ${handle}`, customUrl: handle },
+                contentDetails: { relatedPlaylists: { uploads: it.id } },
+                statistics: { subscriberCount: String(it.followers) },
+              },
+            ],
+          })
+        }
+        const theirs = postsOf(q.get('playlistId') ?? '').map((x, i) => ({
+          snippet: { title: x.text },
+          status: { privacyStatus: 'public' },
+          contentDetails: { videoId: `o${i}`, videoPublishedAt: x.at },
+        }))
+        if (theirs.length) return json({ items: theirs })
+        if (what === 'videos' && q.get('id')?.startsWith('o0'))
+          return json({
+            items: Object.values(state.others)[0].posts.map(([, , likes], i) => ({
+              id: `o${i}`,
+              statistics: { likeCount: String(likes), commentCount: '2' },
+            })),
+          })
         if (what === 'channels')
           return json({
             items: [

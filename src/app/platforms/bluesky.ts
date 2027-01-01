@@ -1203,6 +1203,38 @@ export const bluesky: Platform = {
     return (await xrpc(ctx, 'app.bsky.actor.getProfile', { query: { actor: did } })).followersCount
   },
 
+  async compare(ctx, handle) {
+    const query = { actor: handle }
+    const a = await xrpc(ctx, 'app.bsky.actor.getProfile', { query }).catch((e) => {
+      // "Profile not found", "Error: actor must be a valid did or a handle"
+      if (e instanceof ApiError && e.status === 400) throw new ApiError('No such account', 404)
+      throw e
+    })
+    const { feed, cursor } = await xrpc(ctx, 'app.bsky.feed.getAuthorFeed', {
+      query: { actor: a.did, filter: 'posts_no_replies', limit: '40' },
+    })
+    const last = feed.at(-1)
+    return {
+      id: a.did,
+      name: a.displayName || a.handle,
+      handle: a.handle,
+      url: `https://bsky.app/profile/${a.handle}`,
+      followers: a.followersCount,
+      back: cursor && last ? new Date((last.reason ?? last.post).indexedAt) : undefined,
+      posts: feed
+        .filter((x: any) => !x.reason)
+        .map(({ post: p }: any) => ({
+          at: new Date(p.indexedAt),
+          url: postUrl(a.handle, p.uri),
+          text: fullText(p.record),
+          engagements: [p.likeCount, p.repostCount, p.quoteCount, p.replyCount].reduce(
+            (n, x) => n + (x ?? 0),
+            0,
+          ),
+        })),
+    }
+  },
+
   // Its moderators look at every photo, and hide what they take for nudity or spam from many people.
   async takenBack(ctx, id) {
     const r = await xrpc(ctx, 'app.bsky.feed.getPosts', { query: { uris: [id] } })

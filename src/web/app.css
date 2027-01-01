@@ -4619,3 +4619,81 @@ input[type='search'],
 .liked-at .input {
   width: 96px;
 }
+
+/* Accounts like yours. */
+.peers + .peers {
+  margin-top: 22px;
+}
+.peer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 100px 150px 84px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  break-inside: avoid;
+}
+.peer-h {
+  padding-top: 0;
+  border-top: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.peer-h .chn {
+  color: var(--text);
+  font-size: 13px;
+}
+.peer-who {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.peer-who a {
+  color: inherit;
+  text-decoration: none;
+}
+.peer-who a:hover {
+  text-decoration: underline;
+}
+.peer-who a.muted {
+  color: var(--muted);
+}
+.peer-off {
+  text-align: right;
+}
+.peer-add {
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.peer-add .input {
+  min-width: 0;
+  max-width: 260px;
+}
+@media (max-width: 640px) {
+  .peer {
+    grid-template-columns: repeat(3, minmax(0, auto)) 1fr;
+    gap: 8px 16px;
+  }
+  .peer-h {
+    display: block;
+  }
+  .peer-h > :not(.chn) {
+    display: none;
+  }
+  .peer-who {
+    grid-column: 1 / -1;
+  }
+  .peer > [data-of]::before {
+    content: attr(data-of);
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .peer-add .input {
+    flex: 1;
+  }
+}

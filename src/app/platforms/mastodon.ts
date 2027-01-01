@@ -601,6 +601,31 @@ export const mastodon: Platform = {
       name: a.display_name,
     })),
 
+  async compare(ctx, handle) {
+    const { host } = server(ctx)
+    const acct = handle.replace(new RegExp(`@${host}$`, 'i'), '')
+    const what = 'account'
+    const a = await api(ctx, `/api/v1/accounts/lookup?${new URLSearchParams({ acct })}`, { what })
+    const q = 'exclude_reblogs=true&exclude_replies=true&limit=40'
+    const list: any[] = await api(ctx, `/api/v1/accounts/${a.id}/statuses?${q}`, { what: 'posts' })
+    return {
+      id: `${a.id}@${host}`,
+      name: a.display_name || a.username,
+      handle: a.acct.includes('@') ? a.acct : `${a.acct}@${host}`,
+      url: a.url,
+      followers: a.followers_count,
+      back: list.length < 40 ? undefined : new Date(list.at(-1).created_at),
+      posts: list
+        .filter((s) => s.visibility !== 'direct' && !s.reblog)
+        .map((s) => ({
+          at: new Date(s.created_at),
+          url: s.url,
+          text: plain(s.content ?? ''),
+          engagements: (s.favourites_count ?? 0) + (s.reblogs_count ?? 0) + (s.replies_count ?? 0),
+        })),
+    }
+  },
+
   followers: async (ctx) =>
     (await api(ctx, '/api/v1/accounts/verify_credentials', { what: 'followers' })).followers_count,
 

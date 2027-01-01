@@ -1041,6 +1041,11 @@ export interface Platform {
   impressions?: boolean
   /** When it counts none though it can, said in Analytics while they are all 0. */
   noViews?: string
+  /**
+   * An account as everyone sees it, yours or someone else's, to compare them. Throws an ApiError 404
+   * when there is none by that name. Not where a read costs money (X).
+   */
+  compare?(ctx: PlatformCtx, handle: string): Promise<AnAccount>
   /** Accounts this login can post as (a Facebook user's Pages), when there is a choice. */
   choices?(ctx: PlatformCtx): { id: string; name: string }[]
   /** Switches to one of `choices`; must call ctx.saveToken. */
@@ -1062,6 +1067,18 @@ export type Rules = Pick<
   'id' | 'name' | 'short' | 'limit' | 'threads' | 'firstComment' | 'media'
 > &
   Partial<Platform>
+
+/** What anyone can see of an account, and its newest posts (30 or so). */
+export type AnAccount = {
+  id: string
+  name: string
+  handle: string
+  url: string
+  followers?: number
+  posts: { at: Date; url: string; text: string; engagements: number }[]
+  /** How far back it was read, when there may be older ones. */
+  back?: Date
+}
 
 /** A platform API answered with an error. `retryable` and `retryAfterMs` say if and when to try again. */
 export class ApiError extends Error {
