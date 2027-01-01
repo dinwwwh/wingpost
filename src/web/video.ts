@@ -432,7 +432,13 @@ export function drawWhole(
 /** How long one photo turns into the next, in seconds. */
 const FADE = 0.4
 
-/** Photos one after another as MP4: each for some `seconds`, or as long as the `sound` under them lasts. */
+/** From this second on, this photo shows. */
+export type Turn = { photo: number; at: number }
+
+/**
+ * Photos one after another as MP4: each for some `seconds`, or as long as the `sound` under them
+ * lasts. With `turns`, they change as those say.
+ */
 export async function photosAsVideo(
   photos: { load: () => Promise<HTMLImageElement> }[],
   {
@@ -440,14 +446,17 @@ export async function photosAsVideo(
     height,
     seconds,
     sound,
-  }: { width: number; height: number; seconds: number; sound?: File },
+    turns,
+  }: { width: number; height: number; seconds: number; sound?: File; turns?: Turn[] },
   signal: AbortSignal,
   done: (part: number) => void,
 ): Promise<Blob> {
   const mb = await mediabunny()
   const its = sound && (await soundOf(mb, sound))
   try {
-    const each = its ? its.sound.duration / photos.length : seconds
+    const total = its ? its.sound.duration : seconds * photos.length
+    const shows =
+      turns ?? photos.map((_, photo) => ({ photo, at: (photo * total) / photos.length }))
     const canvas = new OffscreenCanvas(width, height)
     const on = canvas.getContext('2d')!
     const slides = [0, 1].map(() => ({ of: -1, canvas: new OffscreenCanvas(width, height) }))
@@ -455,21 +464,21 @@ export async function photosAsVideo(
     const slide = async (i: number) => {
       const s = slides[i % 2]
       if (s.of !== i) {
-        drawWhole(s.canvas.getContext('2d')!, await photos[i].load())
+        drawWhole(s.canvas.getContext('2d')!, await photos[shows[i].photo].load())
         s.of = i
       }
       return s.canvas
     }
     const draw = async (at: number) => {
-      const i = Math.min(photos.length - 1, Math.floor(at / each))
+      const i = shows.findLastIndex((x) => x.at <= at)
       on.drawImage(await slide(i), 0, 0)
-      const over = (at - (i + 1) * each + FADE) / FADE
-      if (over <= 0 || i === photos.length - 1) return
+      const over = i + 1 < shows.length ? (at - shows[i + 1].at + FADE) / FADE : 0
+      if (over <= 0) return
       on.globalAlpha = over
       on.drawImage(await slide(i + 1), 0, 0)
       on.globalAlpha = 1
     }
-    return await filmOf(mb, canvas, each * photos.length, draw, signal, done, { sound: its })
+    return await filmOf(mb, canvas, total, draw, signal, done, { sound: its })
   } finally {
     its?.input.dispose()
   }
