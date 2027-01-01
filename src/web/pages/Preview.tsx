@@ -1080,19 +1080,20 @@ function Telegram({
           <div className="muted small">{p.handle || (p.id === 'telegram' ? 'channel' : '')}</div>
         </div>
       </div>
-      <div className={above && apart ? 'pvt-msgs pvt-turned' : 'pvt-msgs'}>
-        {p.files.length > 0 && (
+      <div className={above && apart && text ? 'pvt-msgs pvt-turned' : 'pvt-msgs'}>
+        {(apart ? p.files.map((f) => [f]) : n ? [p.files] : []).map((files, i) => (
           <div
+            key={i}
             className={above && !split ? 'pvt-bubble pvt-media pvt-above' : 'pvt-bubble pvt-media'}
           >
             {above && caption}
             <div className={warning && 'pv-cover'}>
-              <Gallery p={p} />
+              <Gallery p={{ ...p, files }} />
             </div>
             {!above && caption}
             {meta}
           </div>
-        )}
+        ))}
         {(!p.files.length || (split && (!apart || text))) && (
           <div className="pvt-bubble">
             <Behind warning={warning}>

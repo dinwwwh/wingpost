@@ -92,13 +92,13 @@ describe('LINE', () => {
     const { id } = await c.ok('posts.save', {
       channels: ['line'],
       text: 'Rye is out #rye',
-      media: [await uploadPng(c, 'rye.png')],
+      media: [await uploadPng(c, 'rye.png'), await uploadPng(c, 'loaf.png')],
       action: 'draft',
     })
     await page.goto(`${s.base}?post=${id}`)
     const bubbles = page.locator('.pvt-bubble')
-    await until(async () => (await bubbles.count()) === 2)
-    await see(bubbles.nth(1), 'Rye is out #rye')
+    await until(async () => (await bubbles.count()) === 3)
+    await see(bubbles.nth(2), 'Rye is out #rye')
     expect(await bubbles.first().innerText()).not.toContain('Rye')
     await shot(page, 'line-preview')
     await page.close()
@@ -123,6 +123,48 @@ describe('LINE', () => {
       expect(sent().length).toBe(before + 1)
       expect(sent().at(-1)!.messages[0].text).toBe(`Lost ${done}`)
     }
+  })
+
+  test('a post whose answer stays lost is not sent once more the day after', async () => {
+    const at = 'api.line.me/v2/bot/message/broadcast'
+    const before = sent().length
+    up.fail[at] = { status: 500, body: '', times: 99, done: true }
+    const { id } = await c.ok('posts.save', { channels: ['line'], text: 'Twice', action: 'now' })
+    const db = serverDb(s)
+    const sentAt = () =>
+      db
+        .query<{ at: number }, [string]>('SELECT sent_at at FROM post_targets WHERE post_id = ?')
+        .get(id)!.at
+    /** The first try was so many hours ago, and the next one is now. */
+    const ago = (hours: number) =>
+      until(async () =>
+        db.transaction(() => {
+          const wait =
+            "UPDATE jobs SET run_at = ? WHERE status = 'pending' AND kind = 'post.publish'"
+          if (!db.run(wait, [Date.now()]).changes) return false
+          const then = Date.now() - hours * 3600_000
+          db.run('UPDATE post_targets SET sent_at = ?, retry_at = NULL WHERE post_id = ?', [
+            then,
+            id,
+          ])
+          return then
+        })(),
+      )
+    const left = () => up.fail[at].times!
+    await until(async () => left() < 99)
+    const then = await ago(15)
+    const tries = left()
+    // LINE still knows the post, so it is asked again. That does not count as a new first try.
+    await until(async () => left() < tries)
+    expect(sentAt()).toBe(then)
+    await ago(25)
+    const asked = left()
+    const post = await waitForPost(c, id, 'failed')
+    expect(left()).toBe(asked)
+    expect(post.targets[0].error).toContain('Not sure LINE got the post.')
+    delete up.fail[at]
+    db.close()
+    expect(sent().length).toBe(before + 1)
   })
 
   test('says when the plan has too few messages left for all friends', async () => {

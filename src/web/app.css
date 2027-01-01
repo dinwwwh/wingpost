@@ -1631,8 +1631,8 @@ select.input:disabled {
   padding: 14px 12px;
 }
 /* The text before the photos, each a message of its own. */
-.pvt-turned {
-  flex-direction: column-reverse;
+.pvt-turned > :last-child {
+  order: -1;
 }
 .pvt-bubble {
   position: relative;

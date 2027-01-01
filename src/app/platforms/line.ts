@@ -156,6 +156,7 @@ export const line: Platform = {
   },
 
   // It knows a key for 24 hours.
+  keyed: true,
   find: async (_, { again, since }) =>
     again && Date.now() - +since < 20 * HOUR ? null : undefined,
 

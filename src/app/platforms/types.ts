@@ -943,6 +943,8 @@ export interface Platform {
    * cannot tell.
    */
   find?(ctx: PlatformCtx, item: LostItem): Promise<string | null | undefined>
+  /** An item sent again with its key goes out once, for a while from the first try on: `since` is that one's time. */
+  keyed?: true
   /** `find` looks in a list that may miss a new post: not there may mean not yet. */
   findLags?: boolean
   fetchReplies?(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]>

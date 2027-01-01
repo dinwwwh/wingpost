@@ -855,17 +855,20 @@ export async function stillAsJpeg(inst: Instance, key: string, side = 1080) {
 
 /**
  * A JPEG copy of a photo, at most `wide` px wide, or less where it would be over the 8 MB that Threads
- * and Instagram take. Made each time it is asked for; null if unreadable.
+ * and Instagram take, or a small one over the 1 MB of LINE's previews. Made each time it is asked for; null if unreadable.
  */
 const asJpeg = (inst: Instance, key: string, wide: number) =>
   oneAtATime(async () => {
-    for (const w of [wide, 2048, 1440]) {
+    for (const by of [1, 0.7, 0.5]) {
       const copy = await new Bun.Image(inst.files.path(key), LIMIT)
-        .resize(Math.min(w, wide), 4096, { fit: 'inside', withoutEnlargement: true })
+        .resize(Math.round(wide * by), Math.round(4096 * by), {
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
         .jpeg({ quality: 90 })
         .blob()
         .catch(() => null)
-      if (!copy || copy.size <= 8_000_000 || w === 1440) return copy
+      if (!copy || copy.size <= (wide > 640 ? 8_000_000 : 1_000_000) || by === 0.5) return copy
     }
     return null
   })

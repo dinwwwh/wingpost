@@ -610,7 +610,7 @@ describe('publishing a post', () => {
               return (await new Bun.Image(bytes).metadata()).width
             }),
         )
-      expect(await copies('/v1.0/77/threads')).toEqual([4096, 2048])
+      expect(await copies('/v1.0/77/threads')).toEqual([4096, 2867])
       expect(await copies('/v26.0/88/media')).toEqual([1440, 1440])
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
