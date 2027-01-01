@@ -1,6 +1,4 @@
 import { article, escape } from './article'
-import { articleWords } from './count'
-import type { PublishPart } from './types'
 
 /** The words of an article as HTML for an email. `look`: how the place styles a button. */
 export const emailHtml = (text: string, look: string) =>
@@ -25,7 +23,3 @@ export const around = ([top, ...rest]: { url: string; alt: string }[], words: st
     `<p><img src="${escape(x.url)}" alt="${escape(x.alt)}"></p>`
   return [top && photo(top), words, ...rest.map(photo)].filter(Boolean).join('\n')
 }
-
-/** The subject, the words below it and the hashtags at the end. */
-export const letterOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
-  articleWords(text || media[0].alt || media[0].name.replace(/\.\w+$/, ''))

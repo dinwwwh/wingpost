@@ -1,4 +1,5 @@
-import { around, emailHtml, letterOf } from './email'
+import { articleOf } from './article'
+import { around, emailHtml } from './email'
 import {
   ApiError,
   AuthExpiredError,
@@ -119,7 +120,7 @@ export const buttondown: Platform = {
       const x = await api(ctx, 'Buttondown email check', `emails/${progress.done[0]}`)
       return { id: progress.done[0], url: pageOf(about, x) }
     }
-    const { title, body } = letterOf(part)
+    const { title, body } = articleOf(part)
     const photos: { url: string; alt: string }[] = []
     for (const m of part.media) {
       const what = `Buttondown upload of ${m.name}`

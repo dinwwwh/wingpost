@@ -71,6 +71,11 @@ const reader = new Turndown({
     replacement: (words) =>
       /^\s*(`{3,})\n[\d\s]+\1\s*$/.test(words) ? '' : `\n\n${words.trim()}\n\n`,
   })
+  // An address that leads to itself needs no marks.
+  .addRule('bare', {
+    filter: (el) => el.nodeName === 'A' && el.textContent === el.getAttribute('href'),
+    replacement: (_, el) => el.textContent,
+  })
   // A player is the link of its video, alone on its line.
   .addRule('player', {
     filter: 'iframe',
@@ -85,8 +90,11 @@ const reader = new Turndown({
     },
   })
 
-/** `page`: where the article is, for the links and pictures that name no website. */
-export function fromHtml(html: string, page: string): string {
+/**
+ * `page`: where the article is, for the links and pictures that name no website. `spaces`: two at the
+ * end of a line keep the next one apart, as most readers of Markdown want.
+ */
+export function fromHtml(html: string, page: string, spaces = false): string {
   const full = (name: string) => ({
     element(el: HTMLRewriterTypes.Element) {
       const to = el.getAttribute(name)
@@ -101,7 +109,7 @@ export function fromHtml(html: string, page: string): string {
     .transform(html)
   return aroundCode(reader.turndown(whole), (words) =>
     words
-      .replace(/ {2}\n/g, '\n')
+      .replace(/ {2}\n/g, spaces ? '$&' : '\n')
       // A line of a table is one line.
       .replace(/^\|.*<br>.*$/gm, (row) => row.replace(/ *<br> */g, ' '))
       .replace(/\n{3,}/g, '\n\n'),

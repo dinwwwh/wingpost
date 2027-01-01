@@ -1428,7 +1428,7 @@ function Tube({
   )
 }
 
-/** A website, dev.to, X or an email: the title, the first photo, the words, then the other files. */
+/** A website, dev.to, X, Nostr or an email: the title, the first photo, the words, then the other files. */
 function Article({
   p,
   parts: [text, ...comments],
@@ -1470,7 +1470,9 @@ function Article({
       {rest.length > 0 && <Gallery p={{ ...p, files: rest }} />}
       {tags.length > 0 && p.id !== 'buttondown' && (
         <div className="muted small">
-          {p.id === 'x-article' ? tags.map((t) => `#${t}`).join(' ') : `Tags: ${tags.join(', ')}`}
+          {p.id.endsWith('-article')
+            ? tags.map((t) => `#${t}`).join(' ')
+            : `Tags: ${tags.join(', ')}`}
         </div>
       )}
       {comments.map((t, i) => (

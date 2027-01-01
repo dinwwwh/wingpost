@@ -162,8 +162,8 @@ const postInput = z.strictObject({
   original_link: f.original.describe(
     "The link of the same article where it was first, such as on the person's own website. dev.to and Ghost name it as the original (canonical), so search engines send people there. On dev.to the article of the same post on WordPress or Ghost is named without it. null: it was nowhere else",
   ),
-  x_article: f.asArticle.describe(
-    'True: on X it is an article instead of a post: the first line of the text is its title, and the rest its words, in Markdown (headings, lists, quotes, tables, code). Up to 70,000 characters. The first photo is its cover, the others follow the words. No thread, poll or video. An X post or article that stands alone on a line shows as that post',
+  as_article: f.asArticle.describe(
+    'True: on X and Nostr it is an article instead of a post: the first line of the text is its title, and the rest its words, in Markdown (headings, lists, quotes, tables, code). Up to 70,000 characters. The first photo is its cover, the others follow the words. No thread, poll or video. On X, the link of a post there that stands alone on a line shows as that post',
   ),
   threads_topic: f.topic.describe(
     'The topic the post is listed under on Threads, such as "Book Threads": up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',
@@ -288,7 +288,7 @@ const OPTIONS = {
   link_in_bio: 'bioLink',
   discord_notify_everyone: 'ping',
   original_link: 'original',
-  x_article: 'asArticle',
+  as_article: 'asArticle',
   threads_topic: 'topic',
   facebook_background: 'background',
   repost_after_hours: 'repost',
@@ -832,7 +832,7 @@ const ALL: Tool[] = [
             with_files: !!c.poll.files,
           },
           /** The text of a post can be changed once it is out. */
-          can_edit_published: c.edits,
+          can_edit_published: c.edits || (c.asArticle?.edits ? 'articles' : false),
           can_comment_later: c.lateComment,
           edit_limit: c.editLimit?.rules,
           // An override without the link saves the person money.
@@ -1226,7 +1226,7 @@ const ALL: Tool[] = [
     input: z.strictObject({
       id: z.string().describe('Post id from list_posts'),
       channels: rewordInput.shape.channels.describe(
-        'The channels to change it on: those the post is out on whose can_edit_published is true in list_channels, and those where it waits for the person to post it',
+        'The channels to change it on: those the post is out on whose can_edit_published is true in list_channels (or "articles", if it went out as an article), and those where it waits for the person to post it',
       ),
       text: f.text.describe('The whole new text'),
     }),

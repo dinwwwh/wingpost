@@ -34,6 +34,7 @@ const KEPT = [
   'blogger',
   'devto',
   'x-article',
+  'nostr-article',
   'listmonk',
   'buttondown',
   'webhook',
@@ -129,7 +130,7 @@ export function fromChannel(
   { sites, people, linksVia }: Own,
   codeOf = (_link: string) => 'a1b2c3d4',
 ) {
-  const platform = look === 'x-article' ? 'x' : look
+  const platform = look.replace(/-article$/, '')
   if (people.length)
     text = changeNames(text, (name) => {
       const who = people.find((p) => sameName(p.name, name))

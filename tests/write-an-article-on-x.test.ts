@@ -126,7 +126,7 @@ describe('An article on X', () => {
     await page.getByLabel('Address of the blog').fill('files.example/blog')
     await page.getByRole('checkbox', { name: 'X', exact: true }).check()
     await page.getByRole('checkbox', { name: 'Bluesky' }).check()
-    await page.getByRole('switch', { name: 'Make it an article on X' }).click()
+    await page.getByRole('switch', { name: 'Make it an article' }).click()
     await page.getByRole('button', { name: 'Posts right away' }).click()
     await shot(page, 'x-article-feed')
     await page.getByRole('button', { name: 'Add', exact: true }).click()

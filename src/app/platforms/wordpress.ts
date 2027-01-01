@@ -1,6 +1,6 @@
 import { decodeHTML } from 'entities/decode'
 
-import { article, escape, type Style } from './article'
+import { article, articleOf, escape, type Style } from './article'
 import { articleWords, siteOf } from './count'
 import { plain } from './mastodon'
 import {
@@ -14,7 +14,6 @@ import {
   must,
   type Platform,
   type PlatformCtx,
-  type PublishPart,
   type RemoteReply,
   REPLY_PAGES,
   sentNothing,
@@ -211,9 +210,6 @@ async function categories(ctx: PlatformCtx) {
   return out
 }
 
-const wordsOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
-  articleWords(text || media[0].alt || media[0].name.replace(/\.\w+$/, ''))
-
 const post = (ctx: PlatformCtx, id: string) =>
   api(ctx, 'WordPress post check', `posts/${id}`, { query: { context: 'edit' } })
 
@@ -333,7 +329,7 @@ export const wordpress: Platform = {
     // Out already, though its answer was lost.
     if (progress.done[0])
       return { id: progress.done[0], url: (await post(ctx, progress.done[0])).link }
-    const { title, body, tags } = wordsOf(part)
+    const { title, body, tags } = articleOf(part)
     const [first] = part.media
     const files: Uploaded[] = []
     for (const m of part.media) files.push(await upload(ctx, m, m.file, fileName(m)))
@@ -389,7 +385,7 @@ export const wordpress: Platform = {
   },
 
   async find(ctx, { parts, since, done }) {
-    const { title } = wordsOf(parts[0])
+    const { title } = articleOf(parts[0])
     const all = (await newest(ctx, since)).map((x) => ({
       id: String(x.id),
       title: decodeHTML(x.title.raw),

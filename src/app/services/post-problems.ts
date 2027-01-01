@@ -363,7 +363,7 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     if (poll && !input.story) {
       if (!p.poll) {
         out.push(
-          p.look === 'x-article'
+          p.look?.endsWith('-article')
             ? `An article on ${name} takes no poll. Turn one of them off.`
             : `${name} has no polls. Take it off, or turn off the poll.`,
         )
@@ -387,7 +387,9 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
       out.push(`${name} needs a ${takes.maxImages ? 'photo or video' : 'video'}.`)
     else if (!blank && !input.story && !t.trim() && !each[0].length)
       out.push(`The ${name} version is empty.`)
-    if (p.look === 'x-article' && t.trim() && !articleWords(t).body && files.length < 2)
+    const bare = p.look?.endsWith('-article') && t.trim() && !articleWords(t).body
+    // One that is out keeps its photos, which are not known here.
+    if (bare && files.length < 2 && !wordsOnly)
       out.push(`An article on ${name} needs more than its title. Write on below the first line.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
     if (p.background && !input.story && input.background) {

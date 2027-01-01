@@ -6,7 +6,7 @@ import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { companiesIn, namedIn } from '../from-channel'
-import { ApiError, AuthExpiredError, platform, said } from '../platforms'
+import { ApiError, AuthExpiredError, platformFor, said } from '../platforms'
 import { inbox, posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
 import { waits } from './by-hand'
@@ -75,7 +75,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
     await Promise.all(
       input.channels.map(async (ch) => {
         const r = channels.row(inst, ch)
-        const p = platform(r.platform)
+        const p = platformFor(r.platform, post)
         const { name } = p
         const fail = (error: string) => failed.push({ name: channels.nameOf(inst, ch), error })
         const tg = targets.find((t) => t.channelId === ch && t.status === 'published')

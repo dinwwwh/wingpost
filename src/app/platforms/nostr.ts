@@ -1,4 +1,4 @@
-import { decode, neventEncode, npubEncode } from 'nostr-tools/nip19'
+import { decode, naddrEncode, neventEncode, npubEncode } from 'nostr-tools/nip19'
 import {
   type Event,
   finalizeEvent,
@@ -8,7 +8,9 @@ import {
 } from 'nostr-tools/pure'
 
 import { errMsg } from '../../core/errors'
-import { firstLink } from './count'
+import { fromHtml } from '../from-html'
+import { article, articleOf, escape, type Style } from './article'
+import { articleWords, firstLink } from './count'
 import {
   among,
   ApiError,
@@ -34,6 +36,8 @@ import {
 // keep and pass on what they are sent. Each thing the account does is an "event" of some kind.
 const [PROFILE, NOTE, FOLLOWS, DELETE, REPOST, LIKE] = [0, 1, 3, 5, 6, 7]
 const [MUTED, RELAYS, SERVERS, SIGN_IN, UPLOAD] = [10_000, 10_002, 10_063, 22_242, 24_242]
+// What people say to an article is no note, and passing one on is no repost.
+const [PASSED_ON, COMMENT, ARTICLE] = [16, 1111, 30_023]
 
 /** Where most people are. */
 const USUAL = ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol']
@@ -345,21 +349,53 @@ function read(e: Event, names?: Map<string, Profile>) {
   return { text, files }
 }
 
-/** What a note answers, and the one its conversation began with. */
+/** An article keeps its address when it changes: "30023:<who>:<its name>". A note has only an id. */
+const isArticle = (id: string | undefined): id is string => !!id?.startsWith(`${ARTICLE}:`)
+const addressOf = (e: Event) =>
+  e.kind === ARTICLE
+    ? `${ARTICLE}:${e.pubkey}:${e.tags.find((t) => t[0] === 'd')?.[1] ?? ''}`
+    : e.id
+/** What finds a note or an article. */
+function one(id: string): Filter {
+  if (!isArticle(id)) return { kinds: [NOTE, COMMENT], ids: [id] }
+  const [, author, ...name] = id.split(':')
+  return { 'kinds': [ARTICLE], 'authors': [author], '#d': [name.join(':')] }
+}
+/** The tag that leads to it. */
+const to = (id: string, ...more: string[]) => [isArticle(id) ? 'a' : 'e', id, ...more]
+
+/** What a note or a comment answers, and the one its conversation began with. */
 function answered(e: Event) {
-  const all = e.tags.filter((t) => t[0] === 'e' && t[3] !== 'mention')
+  const tag = (name: string) => e.tags.find((t) => t[0] === name)?.[1]
+  if (e.kind === COMMENT) {
+    const root = tag('A') ?? tag('E')
+    return { root, to: tag('k') === String(COMMENT) ? tag('e') : (tag('a') ?? tag('e') ?? root) }
+  }
+  const all = e.tags.filter((t) => /^[ea]$/.test(t[0]) && t[3] !== 'mention')
   const root = all.find((t) => t[3] === 'root') ?? all[0]
-  const to = all.find((t) => t[3] === 'reply') ?? (root?.[3] === 'root' ? root : all.at(-1))
-  return { root: root?.[1], to: to?.[1] }
+  const near = all.find((t) => t[3] === 'reply') ?? (root?.[3] === 'root' ? root : all.at(-1))
+  return { root: root?.[1], to: near?.[1] }
 }
 
-const urlOf = (ctx: PlatformCtx, id: string, author: string) =>
-  `https://njump.me/${neventEncode({ id, author, relays: relaysOf(ctx).slice(0, 1) })}`
+/** How a note or an article is named in a link, or in the words of another. */
+function codeOf(ctx: PlatformCtx, id: string, author = me(ctx)) {
+  const relays = relaysOf(ctx).slice(0, 1)
+  if (!isArticle(id)) return neventEncode({ id, author, relays })
+  const [, pubkey, ...name] = id.split(':')
+  return naddrEncode({ kind: ARTICLE, pubkey, identifier: name.join(':'), relays })
+}
+const urlOf = (ctx: PlatformCtx, id: string, author?: string) =>
+  `https://njump.me/${codeOf(ctx, id, author)}`
 
-/** The tags of an answer to `to`, in the conversation that began with `root`. */
-const under = (relay: string, root: string, to: string): Tags => [
-  ['e', root, relay, 'root'],
-  ...(to === root ? [] : [['e', to, relay, 'reply']]),
+/** The tags of an answer to `near`, in the conversation that began with `root`. */
+const under = (relay: string, root: string, near: string): Tags => [
+  to(root, relay, 'root'),
+  ...(near === root ? [] : [to(near, relay, 'reply')]),
+]
+/** The same of a comment: `root` has the tags for what all of them are under. */
+const comment = (root: Tags, parent: Tags): Tags => [
+  ...root.map(([name, ...rest]) => [name.toUpperCase(), ...rest]),
+  ...parent,
 ]
 
 async function newNote(ctx: PlatformCtx, part: PublishPart, files: Tags) {
@@ -367,12 +403,8 @@ async function newNote(ctx: PlatformCtx, part: PublishPart, files: Tags) {
   const tags: Tags = []
   const link = part.quotes && firstLink(text)
   if (link) {
-    const relays = relaysOf(ctx).slice(0, 1)
-    text = text.replace(
-      link,
-      `nostr:${neventEncode({ id: part.quotes!, relays, author: me(ctx) })}`,
-    )
-    tags.push(['q', part.quotes!, relays[0], me(ctx)])
+    text = text.replace(link, `nostr:${codeOf(ctx, part.quotes!)}`)
+    tags.push(['q', part.quotes!, relaysOf(ctx)[0], me(ctx)])
   }
   const words = wordsOf(text)
   if (part.warning || part.sensitive)
@@ -382,6 +414,8 @@ async function newNote(ctx: PlatformCtx, part: PublishPart, files: Tags) {
     tags: [...tags, ...words.tags, ...files],
   }
 }
+
+type Ref = { id: string; root: string; by: string; top?: Tags }
 
 /** Notes of others as the Inbox keeps them. */
 async function theirReplies(ctx: PlatformCtx, found: Event[]): Promise<TheirReply[]> {
@@ -411,7 +445,13 @@ async function theirReplies(ctx: PlatformCtx, found: Event[]): Promise<TheirRepl
       ...read(e, people),
       // Its author sets the time.
       createdAt: new Date(Math.min(e.created_at * 1000, Date.now())),
-      replyRef: JSON.stringify({ id: e.id, root: root ?? e.id, by: e.pubkey }),
+      replyRef: JSON.stringify({
+        id: e.id,
+        root: root ?? e.id,
+        by: e.pubkey,
+        // An answer to a comment says what all of them are under.
+        ...(e.kind === COMMENT && { top: e.tags.filter((t) => /^[A-Z]$/.test(t[0])) }),
+      } satisfies Ref),
       url: urlOf(ctx, e.id, e.pubkey),
       unwanted: away.has(e.pubkey),
     }
@@ -513,10 +553,10 @@ export const nostr: Platform = {
   },
 
   async remove(ctx, { id }) {
-    const tags = [
-      ['e', id],
-      ['k', String(NOTE)],
-    ]
+    const there = await ask(ctx, one(id))
+    const tags = [to(id), ['k', String(isArticle(id) ? ARTICLE : (there[0]?.kind ?? NOTE))]]
+    // Some relays only delete what is named by its own id.
+    if (isArticle(id)) tags.unshift(...there.map((e) => to(e.id)))
     await tell(ctx, 'Taking the post off Nostr', sign(ctx, DELETE, '', tags))
   },
 
@@ -526,7 +566,7 @@ export const nostr: Platform = {
     return among(all, done, (e: Event) =>
       // The link of a quoted post became its name there.
       e.tags.some((t) => t[0] === 'q')
-        ? content.startsWith(e.content.split('nostr:nevent1')[0])
+        ? content.startsWith(e.content.split(/nostr:(?:nevent|naddr)1/)[0])
         : content
           ? e.content.startsWith(content)
           : e.tags.some((t) => t[0] === 'imeta'),
@@ -536,18 +576,21 @@ export const nostr: Platform = {
   async fetchReplies(ctx, since) {
     const id = me(ctx)
     const from = seconds(since)
-    const [theirs, own] = await Promise.all([
-      ask(ctx, { 'kinds': [NOTE], '#p': [id], 'since': from }, { relays: wide(ctx) }),
-      ask(ctx, { kinds: [NOTE], authors: [id], since: from }),
+    const [theirs, deeper, own] = await Promise.all([
+      ask(ctx, { 'kinds': [NOTE, COMMENT], '#p': [id], 'since': from }, { relays: wide(ctx) }),
+      // Comments that answer others, under an article.
+      ask(ctx, { 'kinds': [COMMENT], '#P': [id], 'since': from }, { relays: wide(ctx) }),
+      ask(ctx, { kinds: [NOTE, COMMENT], authors: [id], since: from }),
     ])
-    const out: RemoteReply[] = await theirReplies(ctx, theirs)
+    const all = new Map([...theirs, ...deeper].map((e) => [e.id, e]))
+    const out: RemoteReply[] = await theirReplies(ctx, [...all.values()])
     for (const e of own.filter((e) => e.pubkey === id && verifyEvent(e))) {
-      const { to } = answered(e)
-      if (to)
+      const { to: post } = answered(e)
+      if (post)
         out.push({
           mine: true,
           remoteId: e.id,
-          postRemoteId: to,
+          postRemoteId: post,
           ...read(e),
           createdAt: new Date(e.created_at * 1000),
           url: urlOf(ctx, e.id, id),
@@ -564,12 +607,19 @@ export const nostr: Platform = {
 
   replyPhoto: upload,
   async reply(ctx, replyRef, text, photo) {
-    const ref = JSON.parse(replyRef)
+    const { id, root, by, top } = JSON.parse(replyRef) as Ref
     const { content, tags } = wordsOf(text)
     const files: Tags = photo ? [photo] : []
-    const note = sign(ctx, NOTE, [content, ...files.map(linkOf)].filter(Boolean).join('\n\n'), [
-      ...under(relaysOf(ctx)[0], ref.root, ref.id),
-      ['p', ref.by],
+    const [relay] = relaysOf(ctx)
+    const words = [content, ...files.map(linkOf)].filter(Boolean).join('\n\n')
+    const note = sign(ctx, top ? COMMENT : NOTE, words, [
+      ...(top
+        ? comment(top, [
+            ['e', id, relay, by],
+            ['k', String(COMMENT)],
+          ])
+        : under(relay, root, id)),
+      ['p', by],
       ...tags,
       ...files,
     ])
@@ -577,6 +627,7 @@ export const nostr: Platform = {
   },
 
   async like(ctx, { id, ref, liked }, on) {
+    const { by, top } = JSON.parse(ref) as Ref
     const its = (what: string, kind: number) => [
       ['e', what],
       ['k', String(kind)],
@@ -585,19 +636,22 @@ export const nostr: Platform = {
       ctx,
       'Nostr like',
       on
-        ? sign(ctx, LIKE, '+', [...its(id, NOTE), ['p', JSON.parse(ref).by]])
+        ? sign(ctx, LIKE, '+', [...its(id, top ? COMMENT : NOTE), ['p', by]])
         : sign(ctx, DELETE, '', its(liked!, LIKE)),
     )
   },
 
   async repost(ctx, id) {
-    const [note] = await ask(ctx, { kinds: [NOTE], ids: [id] }, { most: 1 })
+    const [note] = await ask(ctx, one(id), { most: 1 })
     if (!note) throw new ApiError('The post is no longer on your relays.', 404)
+    const [relay] = relaysOf(ctx)
     const tags = [
-      ['e', id, relaysOf(ctx)[0]],
+      ['e', note.id, relay],
       ['p', note.pubkey],
+      ...(isArticle(id) ? [to(id, relay), ['k', String(ARTICLE)]] : []),
     ]
-    await tell(ctx, 'Nostr repost', sign(ctx, REPOST, JSON.stringify(note), tags))
+    const kind = isArticle(id) ? PASSED_ON : REPOST
+    await tell(ctx, 'Nostr repost', sign(ctx, kind, JSON.stringify(note), tags))
   },
 
   async posts(ctx, since) {
@@ -660,17 +714,152 @@ export const nostr: Platform = {
     }
     for (let i = 0; i < ids.length; i += 50) {
       const some = ids.slice(i, i + 50)
-      const [about, quotes] = await Promise.all([
-        ask(ctx, { 'kinds': [NOTE, REPOST, LIKE], '#e': some }, { relays: wide(ctx) }),
-        ask(ctx, { 'kinds': [NOTE], '#q': some }, { relays: wide(ctx) }),
+      const [notes, articles] = [some.filter((x) => !isArticle(x)), some.filter(isArticle)]
+      const relays = wide(ctx)
+      const kinds = [NOTE, COMMENT, REPOST, PASSED_ON, LIKE]
+      const [about, more, quotes] = await Promise.all([
+        notes.length ? ask(ctx, { kinds, '#e': notes }, { relays }) : [],
+        articles.length ? ask(ctx, { kinds, '#a': articles }, { relays }) : [],
+        ask(ctx, { 'kinds': [NOTE], '#q': some }, { relays }),
       ])
-      for (const e of about) {
-        if (e.kind === NOTE) count(answered(e).to, 'replies', e)
-        else if (e.content !== '-')
-          count(e.tags.findLast((t) => t[0] === 'e')?.[1], e.kind === LIKE ? 'likes' : 'reposts', e)
+      for (const e of [...about, ...more]) {
+        if (e.kind === NOTE || e.kind === COMMENT) count(answered(e).to, 'replies', e)
+        else if (e.content !== '-') {
+          const post = e.tags.findLast((t) => t[0] === 'a') ?? e.tags.findLast((t) => t[0] === 'e')
+          count(post?.[1], e.kind === LIKE ? 'likes' : 'reposts', e)
+        }
       }
       for (const e of quotes) count(e.tags.find((t) => t[0] === 'q')?.[1], 'reposts', e)
     }
     return out
+  },
+}
+
+/** Plain, as what comes next makes Markdown of it again: the apps there know no HTML. */
+const STYLE: Style = {
+  paragraph: (words) => `<p>${words}</p>`,
+  heading: (words, level) => `<h${level}>${words}</h${level}>`,
+  quote: (paragraphs) => `<blockquote>${paragraphs}</blockquote>`,
+  code: (words, language) =>
+    `<pre><code class="language-${escape(language ?? '')}">${words}</code></pre>`,
+  list: (items, ordered, start) =>
+    ordered ? `<ol start="${start}">${items}</ol>` : `<ul>${items}</ul>`,
+  item: (words) => `<li>${words}</li>`,
+  table: (rows) => `<table>${rows}</table>`,
+  rule: '<hr>',
+  image: (img) => `<p>${img}</p>`,
+  button: (words, url) => `<p><a href="${url}">${words}</a></p>`,
+  // Alone on its line, and as it is: the apps show what it leads to.
+  embed: (url) => `<p><a href="${escape(url)}">${escape(url)}</a></p>`,
+}
+/** A picture that the article starts with is its cover. */
+const OPENS = /^!\[[^\]\n]*\]\((https?:(?:\\.|\([^\s()]*\)|[^\s()\\])+)\)\s*/
+
+/** `files`: what was uploaded for it, the first as its cover. `tags`: what stays when it changes. */
+function articleEvent(
+  ctx: PlatformCtx,
+  { title, body, tags: topics }: ReturnType<typeof articleOf>,
+  files: Tags,
+  tags: Tags,
+  at = now(),
+) {
+  const words = wordsOf(body)
+  let content = fromHtml(article(words.content, STYLE), 'https://njump.me/', true)
+  let [cover] = files.map(linkOf)
+  if (!cover)
+    content = content.replace(OPENS, (_, url: string) => {
+      cover = url.replace(/\\(.)/g, '$1')
+      return ''
+    })
+  const rest = files.slice(1).map((f) => {
+    const alt = f.find((x) => x.startsWith('alt '))?.slice(4) ?? ''
+    return `![${alt.replace(/[[\]]+/g, ' ')}](${linkOf(f)})`
+  })
+  const found = [...words.tags, ...topics.map((t) => ['t', t.toLowerCase()])]
+  return sign(
+    ctx,
+    ARTICLE,
+    [content, ...rest].join('\n\n'),
+    [
+      ...tags,
+      ['title', title],
+      ...(cover ? [['image', cover]] : []),
+      ...new Map(found.map((t) => [t.join(), t])).values(),
+      ...files,
+    ],
+    at,
+  )
+}
+
+/** An article: a title, and words with headings, lists, links and pictures between them. */
+nostr.asArticle = {
+  ...nostr,
+  look: 'nostr-article',
+  limit: 70_000,
+  threads: false,
+  media: {
+    maxImages: 20,
+    keepsExif: true,
+    noVideo: 'takes no videos in an article. Put a link to it on a line of its own.',
+  },
+
+  async publish(ctx, [part, ...comments], progress) {
+    if (!ctx.token) await nostr.test(ctx)
+    const [relay] = relaysOf(ctx)
+    const [id = ''] = progress.done
+    let at = id
+    if (!at) {
+      const files = await uploadEach(part.media, (m) => upload(ctx, m))
+      const warning = part.warning || part.sensitive
+      const made = articleEvent(ctx, articleOf(part), files, [
+        ['d', crypto.randomUUID().slice(0, 18)],
+        ['published_at', String(now())],
+        ...(warning ? [['content-warning', warning]] : []),
+      ])
+      progress.sending(0)
+      await tell(ctx, 'Nostr article', made)
+      at = addressOf(made)
+      progress.created(0, at)
+    }
+    for (const [i, c] of comments.entries()) {
+      if (progress.done[i + 1]) continue
+      const files = await uploadEach(c.media, (m) => upload(ctx, m))
+      const { content, tags } = await newNote(ctx, c, files)
+      const [it] = await ask(ctx, one(at), { most: 1 }).catch(() => [])
+      const top = [to(at, relay, me(ctx)), ['k', String(ARTICLE)], ['p', me(ctx)]]
+      const said = sign(ctx, COMMENT, content, [
+        ...comment(top, [...top, ...(it ? [['e', it.id, relay, it.pubkey]] : [])]),
+        ...tags,
+      ])
+      progress.sending(i + 1)
+      progress.created(i + 1, await tell(ctx, 'Nostr comment', said))
+    }
+    return { id: at, url: urlOf(ctx, at) }
+  },
+
+  // The newest one with its name takes the place of those before it.
+  async edit(ctx, { ids: [id], text }) {
+    const [old] = await ask(ctx, one(id))
+    if (!old) throw new ApiError('The article is no longer on your relays.', 404)
+    const which = (...names: string[]) => old.tags.filter((t) => names.includes(t[0]))
+    const kept = which('d', 'published_at', 'content-warning')
+    const at = Math.max(now(), old.created_at + 1)
+    const made = articleEvent(ctx, articleWords(text), which('imeta'), kept, at)
+    await tell(ctx, 'Changing the article on Nostr', made)
+  },
+
+  async find(ctx, item) {
+    const filter = { authors: [me(ctx)], since: seconds(item.since) - 60 }
+    if (item.i) {
+      const { content } = wordsOf(item.text)
+      const all = await ask(ctx, { ...filter, kinds: [COMMENT] })
+      return among(all, item.done, (e: Event) => e.content.startsWith(content))
+    }
+    const { title } = articleOf(item.parts[0])
+    const all = (await ask(ctx, { ...filter, kinds: [ARTICLE] })).map((e) => ({
+      id: addressOf(e),
+      title: e.tags.find((t) => t[0] === 'title')?.[1],
+    }))
+    return among(all, item.done, (x) => x.title === title)
   },
 }

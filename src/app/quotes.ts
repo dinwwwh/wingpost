@@ -83,6 +83,7 @@ const PAGES = [
   // Last: only a list that anyone can join has pages to link to.
   ['listmonk', 'article'],
   ['x-article', 'article'],
+  ['nostr-article', 'article'],
 ] as const
 export const pageOn = (look: string | undefined) => PAGES.find((x) => x[0] === look)?.[1]
 

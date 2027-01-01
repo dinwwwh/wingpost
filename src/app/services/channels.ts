@@ -618,6 +618,9 @@ function takes(inst: Instance, r: Row, post: { asArticle?: boolean } = {}) {
     /** Who can reply can be limited to these, or null: it cannot. */
     replyFrom: p.replyFrom ?? null,
     linkCost: p.linkCost ?? null,
+    /** The words of a post can be changed once it is out. */
+    edits: !!p.edit,
+    editLimit: p.editLimit ?? null,
     /** What a poll may hold there, or null: it has none. */
     poll: p.poll ? { ...p.poll, votes: !!p.votes } : null,
     ...(Object.fromEntries(HAS.map((k) => [k, !!p[k]])) as Record<(typeof HAS)[number], boolean>),
@@ -667,9 +670,6 @@ function summary(
     bioLink: !!p.bioLink && linksPage(inst).on,
     /** Its account can be shown there. */
     hasProfile: !!profile(r),
-    /** The words of a post can be changed once it is out. */
-    edits: !!p.edit,
-    editLimit: p.editLimit ?? null,
     /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */
     metrics: hasNumbers(inst, r) && featureOn(inst, r, 'analytics'),
     visibility: p.visibility ?? null,

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 
-import { article, escape } from './article'
+import { article, articleOf, escape } from './article'
 import { articleWords, siteOf } from './count'
 import { plain } from './mastodon'
 import {
@@ -14,7 +14,6 @@ import {
   must,
   type Platform,
   type PlatformCtx,
-  type PublishPart,
   type RemoteReply,
   REPLY_PAGES,
   sentNothing,
@@ -142,9 +141,6 @@ async function upload(
   }
 }
 
-const wordsOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
-  articleWords(text || media[0].alt || media[0].name.replace(/\.\w+$/, ''))
-
 const post = async (ctx: PlatformCtx, id: string) =>
   (await api(ctx, 'Ghost post check', `posts/${id}`, { query: { formats: 'html' } })).posts[0]
 
@@ -261,7 +257,7 @@ export const ghost: Platform = {
     // Out already, though its answer was lost.
     if (progress.done[0])
       return { id: progress.done[0], url: (await post(ctx, progress.done[0])).url }
-    const { title, body, tags } = wordsOf(part)
+    const { title, body, tags } = articleOf(part)
     const [first] = part.media
     const files: string[] = []
     let top: string | undefined
@@ -368,7 +364,7 @@ export const ghost: Platform = {
   },
 
   async find(ctx, { parts, since, done }) {
-    const { title } = wordsOf(parts[0])
+    const { title } = articleOf(parts[0])
     return among(await newest(ctx, since), done, (x) => x.title === title)
   },
 
