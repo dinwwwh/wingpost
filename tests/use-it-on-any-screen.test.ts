@@ -961,7 +961,7 @@ describe('the app on any screen', () => {
       await c.ok('settings.finishSetup')
       const page = await phone('Many channels')
       await page.goto(s.base + 'inbox')
-      const check = page.getByRole('button', { name: 'Check for replies' })
+      const check = page.getByRole('button', { name: 'Check now' })
       await see(check)
       const mastodon = (await page.getByRole('button', { name: /Mastodon/ }).boundingBox())!
       const { x } = (await check.boundingBox())!

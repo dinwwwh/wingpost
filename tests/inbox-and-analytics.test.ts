@@ -730,7 +730,7 @@ describe('checking for replies', () => {
     await c.ok('channels.setInboxEvery', { id: 'x', minutes: 30 })
   })
 
-  test('Check for replies says X was not checked while X asks to slow down, and the next check is never shown in the past', async () => {
+  test('Check now says X was not checked while X asks to slow down, and the next check is never shown in the past', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
     try {
@@ -1788,7 +1788,7 @@ describe('X API credits', () => {
       times: 1,
     }
     await c.ok('inbox.sync')
-    // Check for replies says X was not checked, rather than "No new replies".
+    // Check now says X was not checked, rather than "No new replies".
     expect((await c.ok('inbox.sync')).failed).toEqual(['X'])
     await c.ok('analytics.report', { days: 7 })
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions'))).toHaveLength(1)
@@ -3554,7 +3554,7 @@ describe('analytics numbers stay right', () => {
       // X was not asked (it rests), so its post shows 0 impressions...
       expect(up.find((x) => x.path === '/2/tweets' && x.method === 'GET')).toHaveLength(0)
       expect(r.byChannel.find((x: any) => x.id === 'x').impressions).toBe(0)
-      // ...and the page should say why, like Check for replies does.
+      // ...and the page should say why, like Check now does.
       expect(r.failed.map((f: any) => f.name)).toEqual(['X'])
     } finally {
       await s.stop()

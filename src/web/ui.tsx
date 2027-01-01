@@ -99,10 +99,10 @@ const P: Record<string, React.ReactNode> = {
     </>
   ),
   grid: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />,
-  undo: (
+  refresh: (
     <>
-      <path d="M3 7v6h6" />
-      <path d="M21 17a9 9 0 0 0-15-6.7L3 13" />
+      <path d="M20 11a8 8 0 0 0-14.3-4L3.5 9.5M4 13a8 8 0 0 0 14.3 4l2.2-2.5" />
+      <path d="M3.5 4.5v5h5M20.5 19.5v-5h-5" />
     </>
   ),
   upload: <path d="M12 16V4M6 10l6-6 6 6M4 20h16" />,

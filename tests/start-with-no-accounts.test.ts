@@ -14,7 +14,7 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   const main = page.locator('main')
   const picker = page.getByLabel('Show posts for')
   const groups = page.getByRole('heading', { name: 'Groups' })
-  const check = page.getByRole('button', { name: 'Check for replies' })
+  const check = page.getByRole('button', { name: 'Check now' })
   const hiding = page.getByRole('heading', { name: 'Hide comments for me' })
   const rules = page.getByLabel('Settings').getByRole('link', { name: 'Inbox' })
 

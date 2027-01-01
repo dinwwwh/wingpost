@@ -503,13 +503,15 @@ html:has(.cm-backdrop) {
   direction: rtl;
 }
 @media (max-width: 640px) {
-  .an-tool .seg {
+  .an-tool .seg,
+  .qtool > .seg {
     display: flex;
     width: 100%;
     gap: 0;
   }
-  .an-tool .seg-btn {
-    /* All six fit on the smallest phone. */
+  .an-tool .seg-btn,
+  .qtool > .seg .seg-btn {
+    /* All of them fit on the smallest phone. */
     flex: 1 0 auto;
     padding: 0 2px;
     justify-content: center;
