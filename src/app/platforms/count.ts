@@ -412,6 +412,7 @@ const COUNT: Record<string, (text: string) => number> = {
   'google': codeUnits,
   'line': codeUnits,
   'zalo': codeUnits,
+  'viber': codeUnits,
   // As sent: with its marks, and the rest escaped.
   'discord': (text) => discordText(text).length,
   'misskey': (text) => Array.from(misskeyText(text)).length,

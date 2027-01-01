@@ -819,6 +819,9 @@ select.input:disabled {
 .t-zalo {
   --c: #0068ff;
 }
+.t-viber {
+  --c: #7360f2;
+}
 .t-misskey {
   --c: #4d7000;
 }

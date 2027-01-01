@@ -649,6 +649,11 @@ export function startUpstream() {
       /** How many opened a message and its links, by its id. */
       seen: {} as Record<string, { uniqueImpression: number; uniqueClick: number | null }>,
     },
+    viber: {
+      webhook: undefined as string | undefined,
+      admin: 'sa1=' as string | undefined,
+      posts: [] as any[],
+    },
     zaloHeard: [] as any[], // what a Zalo bot has still to be told
     zaloGroups: ['g-bakery', 'g-family'], // the groups it is in
     zaloJoins: true,
@@ -4469,6 +4474,43 @@ export function startUpstream() {
             line.sent.set(key, { id, ...body })
             return say({})
           }
+        }
+      }
+
+      // Viber: so does an error
+      if (host === 'chatapi.viber.com') {
+        const { viber } = state
+        const ok = (more = {}) => json({ status: 0, status_message: 'ok', ...more })
+        const no = (status: number, status_message: string) => json({ status, status_message })
+        if (body?.auth_token !== 'viber-secret') return no(2, 'invalidAuthToken')
+        if (p === '/pa/get_account_info')
+          return ok({
+            id: 'pa:7534',
+            chat_hostname: 'Rye Bakery',
+            members: [
+              { id: 'a1=', name: 'Bob', role: 'admin' },
+              ...(viber.admin ? [{ id: viber.admin, name: 'Ana', role: 'superadmin' }] : []),
+            ],
+          })
+        if (p === '/pa/set_webhook') {
+          if (!body.url?.startsWith('https://')) return no(1, 'invalidUrl')
+          viber.webhook = body.url
+          return ok({ event_types: ['delivered'] })
+        }
+        if (p === '/pa/post') {
+          if (!viber.webhook) return no(10, 'webhookNotSet')
+          const { type, from, text, media, size } = body
+          if (from !== viber.admin) return no(3, 'badData')
+          const max = { text: 7000, picture: 768 }[type as string] ?? 0
+          if (
+            (type === 'text' ? !text : !media?.startsWith('https://')) ||
+            (type === 'picture' && (text === undefined || !/\.jpe?g\?/.test(media))) ||
+            (type === 'video' && !size) ||
+            (text?.length ?? 0) > max
+          )
+            return no(4, 'missingData')
+          viber.posts.push(body)
+          return ok({ message_token: 5741311803571721000 + ++seq })
         }
       }
 

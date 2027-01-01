@@ -26,6 +26,7 @@ import {
   said,
   SetupError,
 } from '../platforms'
+import { reachable } from '../platforms/meta'
 import { streamForm } from '../platforms/stream-form'
 import { profileOf } from '../profile-link'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
@@ -494,6 +495,10 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
     fetchPublic: (url, max, cut) => fetchPublic(inst, leadsTo(inst, url), max, cut),
     log: (m, e) => inst.log.warn(`[${r.id}] ${m}`, e),
     wait: Bun.sleep,
+    address:
+      inst.baseUrl.protocol === 'https:' && reachable(inst.baseUrl)
+        ? inst.url('healthz')
+        : undefined,
     memo: {
       get: <T>() => inst.settings.get<T | undefined>(`memo:${r.id}`, undefined),
       // Notes on the account it started with are not another account's.

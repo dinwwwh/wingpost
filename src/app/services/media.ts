@@ -57,7 +57,7 @@ const needed = (inst: Instance) => sql<number>`EXISTS (
   AND (p.status <> 'published' OR p.published_at IS NULL OR p.published_at > ${+inst.now() - OLD}
     OR EXISTS (
       SELECT 1 FROM post_targets pt JOIN channels c ON c.id = pt.channel_id
-      WHERE pt.post_id = p.id AND c.platform IN ('devto', 'blogger', 'line'))))`
+      WHERE pt.post_id = p.id AND c.platform IN ('devto', 'blogger', 'line', 'viber'))))`
 
 export function list(inst: Instance) {
   // Their words are read only where they are needed.
@@ -127,7 +127,9 @@ export const publicLink = (inst: Instance, key: string, jpeg?: number, days?: nu
 export function publicPath(inst: Instance, key: string, jpeg?: number, days = 1): string {
   const exp = inst.now().getTime() + days * 24 * 3600_000
   const sig = signature(inst, signed(key, exp, jpeg))
-  return `media/${key}?exp=${exp}&sig=${sig}${jpeg ? `&jpeg=${jpeg}` : ''}`
+  // Viber looks at the end of the name.
+  const end = jpeg && !key.endsWith('.jpg') ? '.jpg' : ''
+  return `media/${key}${end}?exp=${exp}&sig=${sig}${jpeg ? `&jpeg=${jpeg}` : ''}`
 }
 
 /** Whether a link from publicLink() is genuine and not out of date. */
@@ -857,7 +859,7 @@ export async function stillAsJpeg(inst: Instance, key: string, side = 1080) {
 
 /**
  * A JPEG copy of a photo, at most `wide` px wide, or less where it would be over the 8 MB that Threads
- * and Instagram take, or a small one over the 1 MB of LINE's previews. Made each time it is asked for; null if unreadable.
+ * and Instagram take, or a smaller one over the 1 MB of Viber and LINE's previews. Made each time it is asked for; null if unreadable.
  */
 const asJpeg = (inst: Instance, key: string, wide: number) =>
   oneAtATime(async () => {
@@ -870,7 +872,7 @@ const asJpeg = (inst: Instance, key: string, wide: number) =>
         .jpeg({ quality: 90 })
         .blob()
         .catch(() => null)
-      if (!copy || copy.size <= (wide > 640 ? 8_000_000 : 1_000_000) || by === 0.5) return copy
+      if (!copy || copy.size <= (wide > 1280 ? 8_000_000 : 1_000_000) || by === 0.5) return copy
     }
     return null
   })

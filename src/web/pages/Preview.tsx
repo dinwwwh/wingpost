@@ -363,7 +363,7 @@ function stamp(id: string, at: Date, tz: string) {
   const s = (Date.now() - at.getTime()) / 1000
   const z = zoned(at, tz)
   const time = clock(z.time)
-  if (['telegram', 'slack', 'matrix', 'line'].includes(id)) return time
+  if (['telegram', 'slack', 'matrix', 'line', 'viber'].includes(id)) return time
   if (id === 'discord') return z.date === today(tz) ? `Today at ${time}` : `${z.date} ${time}`
   if (s < 60) return id === 'facebook' ? 'Just now' : 'now'
   if (s < 3600) return `${Math.floor(s / 60)}m`
@@ -460,8 +460,10 @@ function Inline({ id, words, styles }: { id: string; words: string; styles: Styl
 function Plain({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0
-  const tags = !['discord', 'google', 'slack', 'matrix', 'line'].includes(id)
-  const names = !['discord', 'facebook', 'google', 'linkedin', 'slack', 'line'].includes(id)
+  const tags = !['discord', 'google', 'slack', 'matrix', 'line', 'viber'].includes(id)
+  const names = !['discord', 'facebook', 'google', 'linkedin', 'slack', 'line', 'viber'].includes(
+    id,
+  )
   const links = !NO_LINKS.includes(id) && !['google', 'pinterest'].includes(id)
   for (const m of text.matchAll(tokenFor(id))) {
     const [all, lnk, bare, tag, at] = m
@@ -1070,9 +1072,10 @@ function Telegram({
   const n = p.files.length
   const said = (can: boolean) => buttonsOf(parts[0], can && !warning && !p.poll, !n)
   const long = said(true).text.length + (warning ? warningLength(p.id, warning) : 0)
-  // Each file is a message of its own on LINE, and so is the text.
-  const apart = p.id === 'line'
-  const split = n > 0 && (apart || long > (p.caption ?? Infinity))
+  // Each file is a message of its own on LINE, and so is the text. On Viber it goes with a photo.
+  const apart = p.id === 'line' || p.id === 'viber'
+  const withPhoto = p.id !== 'line' && (p.id !== 'viber' || p.files[0]?.kind === 'image')
+  const split = n > 0 && (!withPhoto || long > (p.caption ?? Infinity))
   // None under an album.
   const { text, buttons } = said(split || n < 2)
   const meta = <span className="pvt-meta">{p.stamp}</span>
@@ -1100,7 +1103,7 @@ function Telegram({
             <div className={warning && 'pv-cover'}>
               <Gallery p={{ ...p, files }} />
             </div>
-            {!above && caption}
+            {!above && !i && caption}
             {meta}
           </div>
         ))}

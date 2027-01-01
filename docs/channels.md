@@ -2,14 +2,14 @@
 
 What each needs, and what works on it, is in the [table of the README](../README.md#what-works-where). Here is what is special about each.
 
-| Also                          | Where                                                                                                           |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Polls                         | X, Threads, LinkedIn, Mastodon, Misskey, Telegram, Discord, and Instagram when connected through Facebook       |
-| Stories                       | Facebook and Instagram                                                                                          |
-| Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr and Nostr                                    |
-| Pinning a post once it is out | Bluesky, Mastodon, Misskey, Telegram, Slack, Matrix and WordPress                                               |
-| Follower count                | All but LinkedIn, Discord, Slack, Zalo, your own WordPress website, Ghost, Blogger, Micropub, dev.to and Google |
-| Accounts like yours           | Instagram when connected through Facebook, YouTube, PeerTube, Bluesky, Mastodon, Misskey and Pixelfed           |
+| Also                          | Where                                                                                                                  |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Polls                         | X, Threads, LinkedIn, Mastodon, Misskey, Telegram, Discord, and Instagram when connected through Facebook              |
+| Stories                       | Facebook and Instagram                                                                                                 |
+| Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr and Nostr                                           |
+| Pinning a post once it is out | Bluesky, Mastodon, Misskey, Telegram, Slack, Matrix and WordPress                                                      |
+| Follower count                | All but LinkedIn, Discord, Slack, Zalo, Viber, your own WordPress website, Ghost, Blogger, Micropub, dev.to and Google |
+| Accounts like yours           | Instagram when connected through Facebook, YouTube, PeerTube, Bluesky, Mastodon, Misskey and Pixelfed                  |
 
 ## X, Facebook, Instagram, Threads, LinkedIn and YouTube
 
@@ -86,6 +86,10 @@ A post goes to everyone who has your LINE Official Account as a friend: a text o
 ## Zalo
 
 Zalo groups get your text, photos and videos through a free bot of your own. Zalo lets no bot change or delete a message. A free bot can be in three groups and send 3,000 messages a month. Each photo or video is a message, and a text has up to 2,000 characters. Write a message in the group that names the bot, and Wingpost finds the group.
+
+## Viber
+
+Your own Viber channel gets your text (up to 7,000 characters), photos, and videos of up to 3 minutes and 50 MB. It takes the token that Viber shows the superadmin of a channel under Developer Tools. The words go with the first photo when they have up to 768 characters, and every other file is a message of its own. Photos and videos are shown from your server, so the files must stay in your library. Viber takes posts only from a server with a public https address. It lets no app change or delete a message, or read what people answer.
 
 ## Anywhere else
 

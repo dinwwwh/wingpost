@@ -24,6 +24,7 @@ import { telegram } from './telegram'
 import { threads } from './threads'
 import { tumblr } from './tumblr'
 import type { Platform } from './types'
+import { viber } from './viber'
 import { webhook } from './webhook'
 import { wordpress } from './wordpress'
 import { wordpressCom } from './wordpress-com'
@@ -56,6 +57,7 @@ export const PLATFORMS: Platform[] = [
   matrix,
   line,
   zalo,
+  viber,
   wordpress,
   wordpressCom,
   ghost,
