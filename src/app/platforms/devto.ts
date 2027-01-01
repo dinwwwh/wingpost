@@ -1,4 +1,5 @@
-import { articleOf } from './article'
+import { atPlaces, placed } from '../photo-places'
+import { articleOf, asImage, type Photos, photosIn } from './article'
 import { articleWords } from './count'
 import { plain } from './mastodon'
 import {
@@ -59,8 +60,8 @@ const TYPED = new RegExp(
 )
 
 /** The words as the Markdown of dev.to, which has a few signs of its own. */
-const content = (text: string) =>
-  text
+const content = (text: string, photos: Photos) =>
+  atPlaces(text, (n) => (photos.has(n) ? `\n${asImage(photos.get(n)!, n)}\n` : ''))
     .replace(TYPED, (m, button, to, youtube, vimeo, own, starts, item) => {
       if (button) return `{% cta ${to} %} ${button} {% endcta %}`
       if (youtube) return `{% embed ${youtube} %}`
@@ -73,7 +74,7 @@ const content = (text: string) =>
     .replace(/^---/, '\n---')
 
 /** The photos after the words, which are shown from here. */
-const PHOTOS = /(?:\n\n!\[[^\]\n]*\]\(\S+\/media\/\S+[?&]sig=\w+\S*\))+$/
+const PHOTOS = /(?:\n\n!\[[^\]\n]*\]\(\S+\/media\/\S+[?&]sig=\w+(?:(?!photo=)\S)*\))+$/
 
 /** It takes four, of letters and digits only. */
 const tagsOf = (tags: string[]) =>
@@ -138,14 +139,15 @@ export const devto: Platform = {
       return { id: progress.done[0], url: one?.url }
     }
     const { title, body, tags } = articleOf(part)
-    const [top, ...rest] = await Promise.all(part.media.map((m) => m.publicUrl(2000, true)))
-    const photos = rest.map(
-      (url, i) => `\n\n![${part.media[i + 1].alt.replace(/[[\]\n]+/g, ' ')}](${url})`,
-    )
+    const { between, others } = placed(body, part.media)
+    const photos: Photos = new Map()
+    for (const m of between) photos.set(m.n!, { url: await m.publicUrl(2000, true), alt: m.alt })
+    const [top, ...rest] = await Promise.all(others.map((m) => m.publicUrl(2000, true)))
+    const after = rest.map((url, i) => `\n\n${asImage({ url, alt: others[i + 1].alt })}`)
     progress.sending(0)
     const r = await api(ctx, 'dev.to article', 'articles', {
       title,
-      body_markdown: content(body) + photos.join(''),
+      body_markdown: content(body, photos) + after.join(''),
       published: true,
       tags: tagsOf(tags),
       ...(top && { main_image: top }),
@@ -168,7 +170,8 @@ export const devto: Platform = {
     const { title, body, tags } = articleWords(text)
     return change(ctx, 'Changing the article on dev.to', id, {
       title,
-      body_markdown: content(body) + (PHOTOS.exec(now.body_markdown)?.[0] ?? ''),
+      body_markdown:
+        content(body, photosIn(now.body_markdown)) + (PHOTOS.exec(now.body_markdown)?.[0] ?? ''),
       ...(tags.length && { tags: tagsOf(tags) }),
     })
   },

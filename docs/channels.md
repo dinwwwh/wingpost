@@ -41,7 +41,7 @@ It gets your videos on any server (version 7 or newer), with their cover and sub
 
 ## WordPress
 
-A post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and what you write in Markdown looks as it should: headings, lists, quotes, links, tables and pictures by their address. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
+A post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and what you write in Markdown looks as it should: headings, lists, quotes, links, tables and pictures by their address. A photo of the post can also stand between the words: press the button on it, and the text says `[photo 2]` there. This works for every blog, article and email below. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
 
 A blog hosted at WordPress.com is a channel of its own (WordPress.com), as it takes no app passwords: you sign in there through a free app of your own, made in 2 minutes. It does all of the above, and shows views, likes and followers too.
 

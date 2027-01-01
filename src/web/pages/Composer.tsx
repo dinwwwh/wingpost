@@ -7,6 +7,7 @@ import { asSent } from '../../app/as-sent'
 import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
 import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
+import { movePlaces, placesIn } from '../../app/photo-places'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
@@ -301,14 +302,47 @@ function Editor({
   const [date, setDate] = React.useState(first[0])
   const [time, setTime] = React.useState(first[1])
   /** Changes the files of one post of the thread (0: the first); all stay in the order of the posts. */
+  const changed = (all: M[], part: number, change: (files: M[]) => M[]) => {
+    const mine = (m: M) => (m.part ?? 0) === part
+    return [
+      ...all.filter((m) => !mine(m)),
+      ...change(all.filter(mine)).map((m) => ({ ...m, part })),
+    ].toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0))
+  }
   const setFilesOn = (part: number, change: (files: M[]) => M[]) =>
-    setMedia((all) => {
-      const mine = (m: M) => (m.part ?? 0) === part
-      return [
-        ...all.filter((m) => !mine(m)),
-        ...change(all.filter(mine)).map((m) => ({ ...m, part })),
-      ].toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0))
-    })
+    setMedia((all) => changed(all, part, change))
+  const latest = React.useRef(media)
+  React.useEffect(() => {
+    latest.current = media
+  }, [media])
+  const changeWords = (to: (words: string) => string) => {
+    setText(to)
+    setThread((all) => all.map(to))
+    setOv((all) => Object.fromEntries(Object.entries(all).map(([id, words]) => [id, to(words)])))
+    setO((o) => (o.repeatTexts ? { ...o, repeatTexts: o.repeatTexts.map(to) } : o))
+  }
+  /** Words that place a photo by its number go on placing that one. */
+  const follow = (was: M[], now: M[]) =>
+    changeWords((words) =>
+      movePlaces(words, (n) => {
+        const at = was[n - 1] ? now.findIndex((m) => m.id === was[n - 1].id) : n - 1
+        // Cropped, or with a logo on: another file in its place.
+        if (at < 0) return now.length === was.length ? n : undefined
+        return at + 1
+      }),
+    )
+  /** The same by hand. It returns what puts a photo taken out back to its place in the words. */
+  const arrange = (part: number, change: (files: M[]) => M[]) => {
+    const was = latest.current
+    const now = changed(was, part, change)
+    setFilesOn(part, change)
+    follow(was, now)
+    const before = [text, ...thread, ...Object.values(ov), ...(o.repeatTexts ?? [])]
+    const isThere = (m?: M) => !m || now.some((x) => x.id === m.id)
+    const without = (words: string) =>
+      movePlaces(words, (n) => (isThere(was[n - 1]) ? n : undefined))
+    return () => changeWords((words) => before.find((x) => without(x) === words) ?? words)
+  }
   const { percent, upload, cancel, fetching, fromLink } = useUploads()
   // As asSaved() has them. An option switched off is not kept, so it never comes back on.
   const words = { text, thread, ov, media: files(media), ...sent }
@@ -355,7 +389,7 @@ function Editor({
   const add = (ms: M[], part = 0) => {
     // Added on the tab of one channel: for that one alone.
     const skip = part ? undefined : only?.others
-    setFilesOn(part, (files) => [...files, ...ms.map((m) => ({ ...m, skip }))])
+    arrange(part, (files) => [...files, ...ms.map((m) => ({ ...m, skip }))])
     setAdded(ms)
     altNext.current = ms[0]?.id ?? null
   }
@@ -1000,6 +1034,23 @@ function Editor({
     setMedia(media.map((m) => ({ ...m, part: Math.min(m.part ?? 0, w.thread.length) })))
   }
   const setCur = (v: string) => (tab === 'all' ? setText(v) : setOv({ ...ov, [tab]: v }))
+  const placed = placesIn(curText)
+  /** Where a photo can stand between the words. */
+  const places = !story &&
+    (tabC ? [tabC] : selC).some((c) => pageOn(c.look) === 'article') && {
+      has: placed,
+      put: (n: number) => {
+        if (placed.has(n)) return setCur(movePlaces(curText, (x) => (x === n ? undefined : x)))
+        const box = document.querySelector<HTMLTextAreaElement>('#cm-text')!
+        // After the line with the cursor. A box never clicked has it at the start: at the end then.
+        const at = box.selectionEnd || curText.length
+        const end = (curText + '\n').indexOf('\n', at)
+        box.focus()
+        box.setSelectionRange(end, end)
+        // As if typed, so the browser's own undo takes it back.
+        document.execCommand('insertText', false, `${curText.trim() ? '\n\n' : ''}[photo ${n}]`)
+      },
+    }
 
   const title = !post
     ? 'New post'
@@ -1305,7 +1356,8 @@ function Editor({
               {people(0, tabC ? [tabC] : mainC)}
               <PostFiles
                 files={shown.filter((m) => !m.part)}
-                setFiles={(change) => setFilesOn(0, change)}
+                setFiles={(change) => arrange(0, change)}
+                places={places || undefined}
                 channels={selC}
                 only={only}
                 story={story}
@@ -1655,11 +1707,11 @@ function Editor({
                               // Moved first: the focus brings its new place into view.
                               flushSync(() => {
                                 setThread(thread.with(i, thread[i - 1]).with(i - 1, t))
-                                setMedia(
-                                  media
-                                    .map((m) => ({ ...m, part: to[m.part ?? 0] ?? m.part }))
-                                    .toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0)),
-                                )
+                                const now = media
+                                  .map((m) => ({ ...m, part: to[m.part ?? 0] ?? m.part }))
+                                  .toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0))
+                                setMedia(now)
+                                follow(media, now)
                                 setLibFor(null)
                               })
                               document.getElementById(`up-${i - 1}`)?.focus()
@@ -1679,22 +1731,25 @@ function Editor({
                               setThread(thread.filter((_, j) => j !== i))
                               setLibFor(null)
                               // Its files go too; those of later posts move up with them.
-                              setMedia(
-                                media
-                                  .filter((m) => m.part !== part)
-                                  .map((m) => (m.part! > part ? { ...m, part: m.part! - 1 } : m)),
-                              )
+                              const now = media
+                                .filter((m) => m.part !== part)
+                                .map((m) => (m.part! > part ? { ...m, part: m.part! - 1 } : m))
+                              setMedia(now)
+                              follow(media, now)
                               if (empty) return
                               const files = media.filter((m) => m.part === part)
                               undo(`Post ${n} removed`, () => {
-                                setThread((all) => all.toSpliced(i, 0, t))
-                                setMedia((all) => [
-                                  ...all.filter((m) => (m.part ?? 0) < part),
+                                const was = latest.current
+                                const now = [
+                                  ...was.filter((m) => (m.part ?? 0) < part),
                                   ...files,
-                                  ...all
+                                  ...was
                                     .filter((m) => (m.part ?? 0) >= part)
                                     .map((m) => ({ ...m, part: m.part! + 1 })),
-                                ])
+                                ]
+                                setMedia(now)
+                                follow(was, now)
+                                setThread((all) => all.toSpliced(i, 0, t))
                               })
                             }}
                           >
@@ -1718,7 +1773,7 @@ function Editor({
                       {people(part, dueC)}
                       <PostFiles
                         files={shown.filter((m) => m.part === part)}
-                        setFiles={(change) => setFilesOn(part, change)}
+                        setFiles={(change) => arrange(part, change)}
                         channels={selC}
                         story={false}
                         readOnly={readOnly}

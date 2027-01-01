@@ -1,4 +1,5 @@
-import { article, articleOf, escape, type Style } from './article'
+import { placed } from '../photo-places'
+import { article, articleOf, escape, type Photos, photosIn, type Style } from './article'
 import { articleWords, cut } from './count'
 import {
   asGoogle,
@@ -114,15 +115,15 @@ const shown = (img: string) =>
   `<div class="separator" style="clear: both; text-align: center;">${img}</div>`
 
 /** The words as HTML. A blog can be set to show each new line, so there are none but in code. */
-const content = (text: string) =>
-  article(text, STYLE)
+const content = (text: string, photos: Photos) =>
+  article(text, STYLE, photos)
     .split(/(<pre>[^]*?<\/pre>)/)
     .map((x, i) => (i % 2 ? x : x.replaceAll('\n', '')))
     .join('')
 
 /** The photos of the post, which are shown from here: the first on top, the others after the words. */
 const PHOTO =
-  '<div class="separator"[^>]*>\\s*<img [^>]*src="[^"]+/media/[^"]+[?;]sig=[^"]*"[^>]*>\\s*</div>'
+  '<div class="separator"[^>]*>\\s*<img [^>]*src="[^"]+/media/[^"]+[?;]sig=(?:(?!photo=)[^"])*"[^>]*>\\s*</div>'
 const TOP = new RegExp(`^\\s*${PHOTO}`)
 const REST = new RegExp(`(?:\\s*${PHOTO})+\\s*$`)
 
@@ -234,13 +235,16 @@ export const blogger: Platform = {
       return { id: one.id, url: linkOf(one.url) }
     }
     const { title, body, tags } = articleOf(part)
-    const [top = '', ...rest] = (
-      await Promise.all(part.media.map((m) => m.publicUrl(2000, true)))
-    ).map((url, i) => shown(`<img src="${escape(url)}" alt="${escape(part.media[i].alt)}">`))
+    const { between, others } = placed(body, part.media)
+    const photos: Photos = new Map()
+    for (const m of between) photos.set(m.n!, { url: await m.publicUrl(2000, true), alt: m.alt })
+    const [top = '', ...rest] = (await Promise.all(others.map((m) => m.publicUrl(2000, true)))).map(
+      (url, i) => shown(`<img src="${escape(url)}" alt="${escape(others[i].alt)}">`),
+    )
     progress.sending(0)
     const r = await on(ctx, 'Blogger article', 'posts', {
       query: { fetchBody: 'false' },
-      json: { title, content: top + content(body) + rest.join(''), labels: labelsOf(tags) },
+      json: { title, content: top + content(body, photos) + rest.join(''), labels: labelsOf(tags) },
     })
     const id: string = must(r.id, 'Blogger article')
     progress.created(0, id)
@@ -262,7 +266,7 @@ export const blogger: Platform = {
       query: { fetchBody: 'false' },
       json: {
         title,
-        content: top + content(body) + rest,
+        content: top + content(body, photosIn(now.content)) + rest,
         ...(tags.length && { labels: labelsOf(tags) }),
       },
     })

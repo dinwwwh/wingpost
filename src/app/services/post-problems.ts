@@ -5,6 +5,7 @@ import { andList } from '../../core/words'
 import { BACKGROUND_MAX } from '../backgrounds'
 import { fromChannel } from '../from-channel'
 import { unfinishedLink } from '../markdown'
+import { placesIn } from '../photo-places'
 import { platform, platformFor } from '../platforms'
 import {
   articleWords,
@@ -305,6 +306,12 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     const open = t && unfinishedLink(t)
     if (open && !out.includes(open)) out.push(open)
   }
+  // One that is out keeps its photos, which are not known here.
+  const noPhoto = texts
+    .flatMap((t) => [...placesIn(t ?? '')])
+    .find((n) => media[n - 1]?.kind !== 'image')
+  if (noPhoto !== undefined && !wordsOnly)
+    out.push(`The text says [photo ${noPhoto}], but the post has no such photo.`)
   // These are the same words on every channel, so they cannot hold a link of each.
   if ([...(input.thread ?? []), input.firstComment ?? ''].some((t) => quotedIn(t).length))
     out.push('A link to a post of yours here works in the first post only. Move it there.')

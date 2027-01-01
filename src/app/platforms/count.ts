@@ -2,6 +2,7 @@
 import TLDS from 'tlds'
 
 import { remarked, styled, withoutMarkdown } from '../markdown'
+import { withoutPlaces } from '../photo-places'
 import type { Button } from './types'
 
 const seg = new Intl.Segmenter()
@@ -300,7 +301,8 @@ export function peertubeWords(text: string) {
  * long for one or has a link. Hashtags alone on the last line are its tags.
  */
 export function articleWords(text: string) {
-  const all = text.trim()
+  // Photos placed above the title come right under it.
+  const all = text.trim().replace(/^((?:\[photo \d+\]\s*\n\s*)+)(.+)/i, '$2\n\n$1')
   const last = all.match(/\n\s*((?:#[\p{L}\p{M}\p{N}_]+[^\S\n]*)+)$/u)
   const { title, description } = titled(last ? all.slice(0, last.index) : all, 120)
   const plain = withoutMarkdown(title).replace(/^#+ /, '')
@@ -324,8 +326,9 @@ export function articleWords(text: string) {
  */
 export function blogWords(text: string) {
   const words = articleWords(text)
-  const line = text.trim().split('\n')[0].trim()
-  const isTitle = words.body && !words.title.endsWith('…') && !/[.,;:…]$|https?:/i.test(line)
+  const line = words.whole.split('\n')[0].trim()
+  const isTitle =
+    withoutPlaces(words.body) && !words.title.endsWith('…') && !/[.,;:…]$|https?:/i.test(line)
   return isTitle ? words : { ...words, title: '', body: words.whole }
 }
 /** What an article says where a channel looks like `look`. */
@@ -460,9 +463,13 @@ export function onChannel<T extends { part?: number; skip?: string[] }>(
   files: T[],
 ) {
   const alone = !!post.noThread?.includes(id)
+  const inOrder = files.toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0))
   return tidyThread(
     alone ? [] : (post.thread ?? []),
-    files.filter((m) => !m.skip?.includes(id) && !(alone && m.part)),
+    // The number that the words place a photo by is the same on every channel.
+    inOrder
+      .map((m, i) => ({ ...m, n: i + 1 }))
+      .filter((m) => !m.skip?.includes(id) && !(alone && m.part)),
   )
 }
 
