@@ -426,7 +426,9 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
         r.id,
         r.config_issue === 'CAPTION_NOT_ATTACHED'
           ? 'Instagram left the text off the story. To have it, delete the story and post it again.'
-          : undefined,
+          : r.config_issue === 'USER_TAGGING_FAILURE'
+            ? 'Instagram tagged nobody on the story. To have them tagged, delete the story and post it again.'
+            : undefined,
       )
     }
     return linkTo(ctx, done[0])
@@ -520,11 +522,13 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
         const bare =
           r.config_issue === 'CAPTION_NOT_ATTACHED'
             ? 'The caption was left off. Add it in the Instagram app.'
-            : r.caption_add_on_attachment_status
-              ? 'The poll was left off, and cannot be added later. To have it, delete the post and post it again.'
-              : place && !ctx.place
-                ? 'Instagram left your place off. Add it in the Instagram app.'
-                : undefined
+            : r.config_issue === 'USER_TAGGING_FAILURE'
+              ? 'The people you tagged were left off. Tag them in the Instagram app.'
+              : r.caption_add_on_attachment_status
+                ? 'The poll was left off, and cannot be added later. To have it, delete the post and post it again.'
+                : place && !ctx.place
+                  ? 'Instagram left your place off. Add it in the Instagram app.'
+                  : undefined
         progress.created(0, ids[0], bare)
         const missing = sendsVideos ? await notInvited(ctx, ids[0], post.collaborators ?? []) : []
         if (missing.length)

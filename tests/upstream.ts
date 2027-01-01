@@ -376,7 +376,7 @@ export function startUpstream() {
     igContainers: {} as Record<string, any>,
     igStatus: {} as { status_code?: string; status?: string }, // what Instagram says of each
     igNoPoll: false, // the next Instagram posts (through Facebook) go out without their poll
-    igNoCaption: false, // the next Instagram posts go out without their caption
+    igIssue: undefined as string | undefined, // what the next Instagram posts go out without
     /** Uploads still say FINISHED once they are out, as many live ones do. */
     igStale: false,
     igPosts: [] as { id: string; container: string; at?: number }[], // newest first
@@ -653,6 +653,7 @@ export function startUpstream() {
       webhook: undefined as string | undefined,
       admin: 'sa1=' as string | undefined,
       posts: [] as any[],
+      opens: true, // the address it is given
     },
     zaloHeard: [] as any[], // what a Zalo bot has still to be told
     zaloGroups: ['g-bakery', 'g-family'], // the groups it is in
@@ -2633,7 +2634,7 @@ export function startUpstream() {
         if (p === '/v26.0/88/media_publish') {
           const id = `ig${++seq}`
           state.igPosts.unshift({ id, container: body.creation_id, at: Date.now() })
-          return json({ id, ...(state.igNoCaption && { config_issue: 'CAPTION_NOT_ATTACHED' }) })
+          return json({ id, config_issue: state.igIssue })
         }
         if (/\/igc\d+$/.test(p) && req.method === 'DELETE') return json({ success: true })
         const comments = p.match(/^\/v26\.0\/(\w+)\/(comments|replies)$/)
@@ -4493,7 +4494,7 @@ export function startUpstream() {
             ],
           })
         if (p === '/pa/set_webhook') {
-          if (!body.url?.startsWith('https://')) return no(1, 'invalidUrl')
+          if (!viber.opens || !body.url?.startsWith('https://')) return no(1, 'invalidUrl')
           viber.webhook = body.url
           return ok({ event_types: ['delivered'] })
         }

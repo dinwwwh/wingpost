@@ -104,7 +104,7 @@ describe('posting a story', () => {
     // Facebook has no such text.
     expect(JSON.stringify(Object.values(up.state.fbStories).at(-1))).not.toContain('Saturday')
     // Should Instagram leave it off, you are told.
-    up.state.igNoCaption = true
+    up.state.igIssue = 'CAPTION_NOT_ATTACHED'
     const bare = await c.ok('posts.save', {
       channels: ['instagram'],
       text: 'Closed on Monday',
@@ -115,7 +115,7 @@ describe('posting a story', () => {
     })
     const { targets } = await waitForPost(c, bare.id, 'published')
     expect(targets[0].error).toContain('Instagram left the text off the story.')
-    up.state.igNoCaption = false
+    up.state.igIssue = undefined
     // It is held to Instagram's limits now, and only then.
     const check = async (storyText: boolean) =>
       (
