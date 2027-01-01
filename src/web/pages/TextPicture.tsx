@@ -309,6 +309,7 @@ export function TextPicture({
   texts,
   most,
   story,
+  film,
   onDone,
   onClose,
 }: {
@@ -317,6 +318,8 @@ export function TextPicture({
   /** So many pictures have room. */
   most: number
   story: boolean
+  /** A video is made of them next. */
+  film?: boolean
   onDone: (made: Uploaded[]) => void
   onClose: () => void
 }) {
@@ -333,11 +336,17 @@ export function TextPicture({
     <Drawing
       title="Picture of the text"
       // Instagram takes the tallest one only as a story.
-      shapes={SHAPES.filter(([x]) => story || x > 0.6)}
-      start={story ? 9 / 16 : undefined}
+      shapes={SHAPES.filter(([x]) => story || film || x > 0.6)}
+      start={story || film ? 9 / 16 : undefined}
       draw={(c, look, shape, page) => drawText(c, pages, page, look, shape)}
       pages={pages}
-      button={pages.length > 1 ? `Add ${pages.length} pictures` : 'Add the picture'}
+      button={
+        film
+          ? 'Go on to the video'
+          : pages.length > 1
+            ? `Add ${pages.length} pictures`
+            : 'Add the picture'
+      }
       ready={!!words.trim() && !over}
       onDone={onDone}
       onClose={onClose}

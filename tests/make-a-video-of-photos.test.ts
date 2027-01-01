@@ -62,6 +62,36 @@ test('for YouTube, which takes no photos, while the others keep them', async () 
   await page.close()
 }, 60_000)
 
+test('only words become a video for YouTube too', async () => {
+  const { id } = await c.ok('posts.save', {
+    channels: ['x', 'youtube'],
+    text: 'Two rules for good bread\n\nGive it time.',
+    action: 'draft',
+  })
+  const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+  await login(page, 'write', 'Phone')
+  await page.goto(`${s.base}?post=${id}`)
+  await page.getByRole('button', { name: 'Make a video of the text for YouTube' }).click()
+  const words = page.getByRole('dialog', { name: 'Picture of the text' })
+  await words.getByRole('button', { name: 'One for each paragraph' }).click()
+  await words.getByRole('button', { name: 'Go on to the video' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Video of the photos' })
+  await see(dialog.getByText('1 of 2'))
+  await shot(page, 'text-video')
+  await dialog.getByRole('button', { name: '2 s', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Make a video of 4 seconds' }).click()
+  await gone(dialog)
+  await see(page.getByText('Only on YouTube', { exact: true }))
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await gone(page.locator('#cm-text'))
+  // The pictures were only for the video.
+  expect(await mediaOf(id)).toMatchObject([
+    { kind: 'video', alt: 'Two rules for good bread\nGive it time.', skip: ['x'] },
+  ])
+  expect(errors).toEqual([])
+  await page.close()
+}, 60_000)
+
 test('with your voice under them, for every channel, and the photos come back with Undo', async () => {
   const { id, page, dialog } = await draft(['x', 'facebook'])
   await page.getByRole('button', { name: 'Make a video of them' }).click()
@@ -92,3 +122,17 @@ test('with your voice under them, for every channel, and the photos come back wi
   expect(errors).toEqual([])
   await page.close()
 }, 60_000)
+
+test('a browser that cannot make one says so', async () => {
+  const { page, dialog } = await draft(['x', 'facebook'])
+  // Firefox on some systems has no H.264.
+  await page.evaluate(() => {
+    const no = async (config: VideoEncoderConfig) => ({ supported: false, config })
+    Object.assign(VideoEncoder, { isConfigSupported: no })
+  })
+  await page.getByRole('button', { name: 'Make a video of them' }).click()
+  await dialog.getByRole('button', { name: 'Make a video of 6 seconds' }).click()
+  await see(page.getByText('This browser cannot make a video. Open Wingpost in Safari or Chrome.'))
+  await see(dialog)
+  await page.close()
+})
