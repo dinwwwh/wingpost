@@ -262,13 +262,16 @@ export function saveFrom(
     | 'warning'
     | 'poll'
     | 'labels'
-  >,
+  > & {
+    /** With `now`: a little later. */
+    at?: Date
+  },
   fit = false,
 ) {
   const put = (what: typeof become, own?: Partial<SaveInput>) => {
     const action = what === 'now' ? 'schedule' : what
     // Scheduled for now, not published now: a paused queue holds it.
-    const at = what === 'now' ? { scheduledAt: inst.now() } : {}
+    const at = what === 'now' ? { scheduledAt: input.at ?? inst.now() } : {}
     const p = store(inst, { ...input, ...own, ...at, action }, from)
     auditPost(inst, null, `post.${action}`, p)
     return p

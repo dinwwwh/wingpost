@@ -5,6 +5,7 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, httpUrl, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic, Unchanged, type Version } from '../../core/public-fetch'
+import { shift } from '../../core/time'
 import { andList, oneLine, shown } from '../../core/words'
 import { forOthers } from '../from-channel'
 import { fromHtml } from '../from-html'
@@ -15,9 +16,11 @@ import { attr, loadCard, pageText } from '../platforms/link-card'
 import { reachable } from '../platforms/meta'
 import { decode, type OnAccount } from '../platforms/types'
 import { pageOn } from '../quotes'
+import { addDays, fromZoned, isTime } from '../time'
 import * as channels from './channels'
 import { drafted } from './drafted'
 import { upload } from './media'
+import { has as hasCalendar, refresh, toCome } from './other-calendars'
 import { channelsOf, copyFiles, nameFor, notHere, threadsOf } from './outside'
 import { labels } from './post-rules'
 import * as posts from './posts'
@@ -41,6 +44,12 @@ export type Feed = {
   url: string
   /** The channel whose posts, made in its own app, become posts for others. */
   from?: string
+  /** One of the other calendars, whose events become posts: so many days before, at a time. */
+  calendar?: string
+  before?: number
+  time?: string
+  /** The language that says when they are. */
+  lang?: string
   /** Its account then: another one's posts are no news. */
   account?: string | null
   title: string
@@ -71,6 +80,10 @@ export type Article = { id: string; title: string; link: string; at: number } & 
     /** How it starts, in plain words, and its categories as hashtags. */
     summary?: string
     tags?: string
+    /** Of an event: when and where it is, and when its post goes out. */
+    when?: string
+    place?: string
+    goes?: Date
     /** All of it, as HTML, where its feed has that. */
     html?: string
     /** What the person must look at before a copy goes out. */
@@ -90,14 +103,15 @@ type Files = { media: { id: string; part?: number; skip?: string[] }[]; note?: s
 const newestOf = (all: Article[]) => cut(all[0]?.title ?? '', 80)
 
 const PLAIN = '{title}\n\n{link}'
-/** What a blog's text can have of an article. */
-type Word = 'title' | 'link' | 'summary' | 'tags'
+/** What a blog's text can have of an article, and a calendar's of an event. */
+type Word = 'title' | 'link' | 'summary' | 'tags' | 'when' | 'place'
 export const all = (inst: Instance) =>
   inst.settings
     .get<(Feed & { queue?: boolean })[]>('feeds', [])
     // Saved before articles could go out right away.
     .map(({ queue, ...f }): Feed => ({ ...f, become: f.become ?? (queue ? 'queue' : 'draft') }))
     .filter((f) => !f.from || channels.exists(inst, f.from))
+    .filter((f) => !f.calendar || hasCalendar(inst, f.calendar))
 
 export const list = (inst: Instance) =>
   all(inst).map(
@@ -122,7 +136,7 @@ export const list = (inst: Instance) =>
     }),
   )
 
-export const titleOf = (inst: Instance, f: Pick<Feed, 'from' | 'title'>) =>
+export const titleOf = (inst: Instance, f: Pick<Feed, 'from' | 'title' | 'calendar'>) =>
   f.from ? channels.nameOf(inst, f.from) : f.title
 
 const sourceInput = z.object({
@@ -135,6 +149,8 @@ const sourceInput = z.object({
     .optional(),
   /** Or a channel: what you post there yourself. */
   from: z.string().optional(),
+  /** Or one of the other calendars. */
+  calendar: z.string().optional(),
 })
 const feedInput = z.object({
   channels: z.array(z.string()).min(1, 'Pick at least one channel.').max(100),
@@ -148,10 +164,19 @@ const feedInput = z.object({
   labels: labels.optional(),
   whole: z.boolean().optional(),
   onX: z.boolean().optional(),
+  before: z.number().int().min(0).max(60).optional(),
+  time: z.string().refine(isTime, 'Enter a time, such as 10:00.').optional(),
+  lang: z
+    .string()
+    .regex(/^[a-z]{2,3}(-([a-z]{2}|[a-z]{4}|\d{3}))?$/i, 'Give a language such as en or en-GB.')
+    .optional(),
 })
 export const addInput = feedInput
   .extend({ ...sourceInput.shape, past: z.boolean().optional() })
-  .refine((x) => !x.url !== !x.from, 'Enter an address, or pick a channel.')
+  .refine(
+    (x) => [x.url, x.from, x.calendar].filter(Boolean).length === 1,
+    'Enter an address, or pick a channel or a calendar.',
+  )
 export const changeInput = feedInput.extend({ id: z.string() })
 
 /**
@@ -159,15 +184,17 @@ export const changeInput = feedInput.extend({ id: z.string() })
  * `past`, the last ones become drafts.
  */
 export async function add(inst: Instance, actor: Actor, input: z.infer<typeof addInput>) {
-  const { from } = input
+  const { from, calendar } = input
   const to = targets(inst, input.channels, from)
-  const { url, title, articles, version } = await source(inst, { url: input.url!, from }).catch(
-    (e) => {
-      throw new UserError(errMsg(e))
-    },
-  )
+  const { url, title, articles, version, newest } = await source(inst, {
+    ...input,
+    url: input.url ?? '',
+    past: undefined,
+  }).catch((e) => {
+    throw new UserError(errMsg(e))
+  })
   const now = all(inst)
-  if (now.some((f) => f.url === url && f.from === from))
+  if (now.some((f) => f.url === url && f.from === from && f.calendar === calendar))
     throw new UserError(`${title} is in the list already.`, 'CONFLICT')
   if (now.length >= MAX) throw new UserError(`You can follow ${MAX} at most.`)
   const f: Feed = {
@@ -182,10 +209,16 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     labels: input.labels,
     whole: input.whole,
     onX: input.onX,
-    newest: newestOf(articles),
+    calendar,
+    before: input.before,
+    time: input.time,
+    lang: input.lang,
+    newest: newest ?? newestOf(articles),
     version,
     error: null,
-    ...(input.past ? { past: true, seen: [] } : { seen: articles.flatMap(marks) }),
+    ...(input.past ? { past: true } : {}),
+    // Of a calendar, only those whose day has come are read at all.
+    seen: input.past || calendar ? [] : articles.flatMap(marks),
   }
   inst.settings.set('feeds', [...now, f])
   log(inst, actor, f)
@@ -226,7 +259,7 @@ const log = (inst: Instance, actor: Actor, f: Feed) =>
   inst.audit.add(
     actor,
     'settings.feeds',
-    `New ${f.from ? 'posts you make on' : 'articles from'} ${titleOf(inst, f)} ${GO[f.become]} for ${andList(channels.namesOf(inst, f.channels))}`,
+    `${f.calendar ? 'Events in' : f.from ? 'New posts you make on' : 'New articles from'} ${titleOf(inst, f)} ${GO[f.become]} for ${andList(channels.namesOf(inst, f.channels))}`,
   )
 
 export function remove(inst: Instance, actor: Actor, id: string) {
@@ -267,7 +300,7 @@ export async function check(inst: Instance, on: 'blogs' | 'channels', only?: str
         f.error = null
         delete f.badSince
         if (!got) return inst.settings.set('feeds', now)
-        f.newest = newestOf(got.articles)
+        f.newest = got.newest ?? newestOf(got.articles)
         f.version = got.version
         // Another account: what that one has is only remembered.
         if (moved) {
@@ -282,8 +315,11 @@ export async function check(inst: Instance, on: 'blogs' | 'channels', only?: str
 
 const tellBad = (inst: Instance, f: Feed) =>
   void notify(inst, {
-    title: `No new ${f.from ? 'posts' : 'articles'} from ${titleOf(inst, f)} for a day`,
-    body: cut(`${f.from ? 'They' : 'Its feed'} could not be read: ${f.error}`, 160),
+    title: `No new ${f.calendar ? 'events' : f.from ? 'posts' : 'articles'} from ${titleOf(inst, f)} for a day`,
+    body: cut(
+      `${f.calendar ? 'It' : f.from ? 'They' : 'Its feed'} could not be read: ${f.error}`,
+      160,
+    ),
     url: inst.url('settings/planning'),
     tag: `feed-bad-${f.id}`,
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
@@ -303,7 +339,7 @@ function news(inst: Instance, f: Feed, articles: Article[]) {
   const since = +inst.now() - NEWS_MS
   // One without a date may be news.
   const all = fresh.filter((a) => !a.at || a.at > since)
-  return f.from
+  return f.from || f.calendar
     ? { now: all.slice(-AT_ONCE), later: all.slice(0, -AT_ONCE) }
     : { now: all.slice(0, AT_ONCE), later: [] }
 }
@@ -380,7 +416,7 @@ export function postOf(inst: Instance, f: Feed, a: Article, become: Become, file
   const text = f.from
     ? said(looking(a, to))
     : (f.text ?? PLAIN)
-        .replace(/\{(title|link|summary|tags)\}/g, (_, k: Word) => a[k] ?? '')
+        .replace(/\{(title|link|summary|tags|when|place)\}/g, (_, k: Word) => a[k] ?? '')
         .replace(/\n{3,}/g, '\n\n') // an article may have no summary or categories
         .trim()
   // Not every channel can show a warning or a poll, or cover a photo: you decide.
@@ -412,6 +448,7 @@ export function postOf(inst: Instance, f: Feed, a: Article, become: Become, file
     thread: a.thread?.map(said),
     poll: a.poll,
     labels: f.labels,
+    at: a.goes,
   }
   // Of an article, the link must stay in the first post.
   return posts.saveFrom(inst, titleOf(inst, f), ask ? 'draft' : become, post, !!f.from)
@@ -446,11 +483,79 @@ const looking = (a: Article, to: string[]) =>
 
 /** Two marks of an article: its id (the title may be changed), and its words (the id may be). */
 const marks = (a: Article) =>
-  [a.id || a.link || a.title, `${a.title}\n${a.link}`].map((s) => Bun.hash(s).toString(36))
+  // Of a weekly event, only the id tells one time from the next.
+  (a.when ? [a.id] : [a.id || a.link || a.title, `${a.title}\n${a.link}`]).map((s) =>
+    Bun.hash(s).toString(36),
+  )
 
 /** What a blog, or a channel you post on yourself, has now. */
-const source = (inst: Instance, f: Pick<Feed, 'url' | 'from' | 'version' | 'past'>) =>
-  f.from ? made(inst, f.from) : read(inst, f.url, f.past ? undefined : f.version)
+const source = (
+  inst: Instance,
+  f: Pick<Feed, 'url' | 'from' | 'version' | 'past' | 'calendar' | 'before' | 'time' | 'lang'> & {
+    seen?: string[]
+  },
+): Promise<{
+  url: string
+  title: string
+  articles: Article[]
+  version?: Version
+  newest?: string
+}> =>
+  f.calendar
+    ? events(inst, f)
+    : f.from
+      ? made(inst, f.from)
+      : read(inst, f.url, f.past ? undefined : f.version)
+
+const HOUR = 3600_000
+/** The events of a calendar whose posts are due before the next look. */
+async function events(
+  inst: Instance,
+  f: Pick<Feed, 'calendar' | 'before' | 'time' | 'lang'> & { seen?: string[] },
+) {
+  const due = () => {
+    const got = toCome(inst, f.calendar!)
+    if (!got) throw new Error('This calendar is no longer in the list.')
+    const zone = general(inst).timezone
+    const now = +inst.now()
+    const goesOut = (e: (typeof got.events)[number]) => {
+      const at = fromZoned(addDays(e.date, -(f.before ?? 0)), f.time ?? '10:00', zone)
+      // On the day itself it may begin sooner.
+      const last = shift(e.begins, -HOUR)
+      return e.whole || at < last ? at : last
+    }
+    const articles = got.events.flatMap((e): Article[] => {
+      const goes = goesOut(e)
+      // Late after a pause, but never once it began.
+      const isDue = +goes < now + HOUR / 2 && +goes > now - 12 * HOUR
+      if (!e.id || !isDue || (!e.whole && +e.begins < now)) return []
+      const when = new Intl.DateTimeFormat(f.lang, {
+        ...(e.whole ? { dateStyle: 'full' } : { dateStyle: 'full', timeStyle: 'short' }),
+        timeZone: zone,
+      }).format(e.begins)
+      return [
+        {
+          id: e.id,
+          title: e.title,
+          link: e.link ?? '',
+          summary: e.about,
+          place: e.place,
+          when,
+          goes: +goes > now ? goes : undefined,
+          at: 0,
+        },
+      ]
+    })
+    const next = got.events.find((e) => +goesOut(e) > now)
+    return { url: '', title: got.name, articles, version: undefined, newest: next?.title ?? '' }
+  }
+  const now = due()
+  const seen = new Set(f.seen)
+  if (f.seen && now.articles.every((a) => marks(a).some((m) => seen.has(m)))) return now
+  // It may have been called off, or moved, since it was read.
+  await refresh(inst, f.calendar)
+  return due()
+}
 
 /** The posts on a channel that did not go out from here. */
 async function made(inst: Instance, from: string) {

@@ -5,7 +5,7 @@ import { labelsIn } from '../../app/labels'
 import { pageOn } from '../../app/quotes'
 import { andList } from '../../core/words'
 import { Chips, TickChannels, useApp } from '../ctx'
-import { api, orpc } from '../lib'
+import { api, clock, orpc, plural } from '../lib'
 import { act, ConfirmButton, Seg, Switch, useOneAtATime } from '../ui'
 import { LabelFields } from './Labels'
 import { OlderArticles } from './OlderArticles'
@@ -13,6 +13,23 @@ import { OlderArticles } from './OlderArticles'
 /** Blogs, and channels you post on yourself, whose news become drafts, posts in the queue, or posts right away. */
 type Feed = Awaited<ReturnType<typeof api.feeds.list>>[number]
 const GOES = { draft: 'As drafts', queue: 'To the queue', now: 'Right away' }
+const BECOMES: Record<'news' | 'event', [Feed['become'], string][]> = {
+  news: [
+    ['draft', 'Drafts'],
+    ['queue', 'Posts in the queue'],
+    ['now', 'Posts right away'],
+  ],
+  event: [
+    ['draft', 'Drafts'],
+    ['now', 'Posts'],
+  ],
+}
+const TEXT = '{title}\n\n{link}'
+const EVENT = '{title}\n\n{when}\n{place}\n\n{link}'
+const DAYS = [0, 1, 2, 3, 5, 7, 14, 30]
+const daysBefore = (n: number) => (n ? `${plural(n, 'day')} before` : 'on the day')
+const nameOf = (f: Feed) =>
+  f.calendar ? `Events in ${f.title}` : f.from ? `What you post on ${f.title}` : f.title
 
 export function Feeds() {
   const q = useQuery(orpc.feeds.list.queryOptions())
@@ -39,10 +56,11 @@ export function Feeds() {
           )}
         </div>
         <p>
-          Each new article on your blog, episode of your podcast, video on your YouTube channel,
-          product in your shop or release of your GitHub project becomes a post (any site that has
-          an RSS or Atom feed). What you post yourself on one channel can go to the others too.
-          Looks at blogs every 30 minutes and at channels every 10.
+          What is new becomes a post: an article on your blog, an episode of your podcast, a video
+          on your YouTube channel, a product in your shop, a release of your GitHub project (any
+          site with an RSS or Atom feed). So does an event in one of the calendars below, some days
+          before it, and what you post yourself on a channel. Looks at channels every 10 minutes, at
+          the rest every 30.
         </p>
       </div>
       {(open || !!q.data?.length) && (
@@ -51,12 +69,14 @@ export function Feeds() {
             {q.data?.map((f) => (
               <div key={f.id} className="drow">
                 <div className="grow feed">
-                  <strong>{f.from ? `What you post on ${f.title}` : f.title}</strong>
+                  <strong>{nameOf(f)}</strong>
                   <div className="muted small">
-                    {GOES[f.become]}
-                    {f.newest && `. Newest now: ${f.newest}`}
+                    {f.calendar
+                      ? `${f.become === 'draft' ? 'As drafts' : 'Out'} ${daysBefore(f.before ?? 0)} at ${clock(f.time ?? '10:00')}`
+                      : GOES[f.become]}
+                    {f.newest && `. ${f.calendar ? 'Next' : 'Newest now'}: ${f.newest}`}
                   </div>
-                  {!f.from && (
+                  {!f.from && !f.calendar && (
                     <button type="button" className="lnk small" onClick={() => setOlder(f)}>
                       Share older ones
                     </button>
@@ -95,56 +115,86 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [url, setUrl] = React.useState('')
   const { channels } = useApp().state
   const own = channels.filter((c) => (c.filesOn || c.newPosts) && c.enabled)
-  /** The channel whose posts go to others, or '' for a blog. */
-  const [from, setFrom] = React.useState(feed?.from ?? '')
+  const calendars = useQuery(orpc.otherCalendars.list.queryOptions()).data ?? []
+  /** The channel whose posts go to others, the calendar whose events do, or '' for a blog. */
+  const [picked, setPicked] = React.useState(feed?.from ?? feed?.calendar ?? '')
+  const calendar = feed ? !!feed.calendar : calendars.some((c) => c.id === picked)
+  const from = calendar ? '' : picked
+  const [before, setBefore] = React.useState(feed?.before ?? 3)
+  const [time, setTime] = React.useState(feed?.time ?? '10:00')
   const [sel, setSel] = React.useState(feed?.channels ?? [])
   const [become, setBecome] = React.useState<Feed['become']>(feed?.become ?? 'draft')
-  const [text, setText] = React.useState(feed?.text ?? '{title}\n\n{link}')
+  const [text, setText] = React.useState(feed?.text ?? TEXT)
   const [labels, setLabels] = React.useState(feed?.labels.join(', ') ?? '')
   const [whole, setWhole] = React.useState(feed?.whole ?? false)
   const [onX, setOnX] = React.useState(feed?.onX ?? false)
   const [past, setPast] = React.useState(false)
   const [saving, one] = useOneAtATime()
   const to = sel.filter((id) => id !== from)
-  const what = from ? 'posts' : 'articles'
-  const articles = from
-    ? []
-    : channels.filter((c) => to.includes(c.id) && pageOn(c.look) === 'article')
-  const onXToo = from ? [] : channels.filter((c) => to.includes(c.id) && c.asArticle)
+  const what = calendar ? 'events' : from ? 'posts' : 'articles'
+  const articles =
+    from || calendar
+      ? []
+      : channels.filter((c) => to.includes(c.id) && pageOn(c.look) === 'article')
+  const onXToo = from || calendar ? [] : channels.filter((c) => to.includes(c.id) && c.asArticle)
   const needy = !from && channels.find((c) => sel.includes(c.id) && c.media.needed)
+  const pick = (id: string) => {
+    setPicked(id)
+    // The usual words for what it is, unless they wrote their own.
+    const usual = calendars.some((c) => c.id === id) ? EVENT : TEXT
+    setText((t) => (t === EVENT || t === TEXT ? usual : t))
+  }
   return (
     <form
       className="grp-edit"
       onSubmit={(e) => {
         e.preventDefault()
         void one(async () => {
-          const input = { channels: to, become, text, labels: labelsIn(labels), whole, onX }
+          const input = {
+            channels: to,
+            become: calendar && become === 'queue' ? 'now' : become,
+            text,
+            labels: labelsIn(labels),
+            whole,
+            onX,
+            ...(calendar && { before, time, lang: navigator.language.split('-', 2).join('-') }),
+          }
           const saved = feed
             ? act(api.feeds.change({ ...input, id: feed.id }), `Saved for the ${what} to come`)
             : act(
-                api.feeds.add({ ...input, past, ...(from ? { from } : { url }) }),
-                past
-                  ? `Added. Its last ${what} will be under Drafts in a moment.`
-                  : `Added. The next new ${from ? 'post there goes to the others too' : 'article becomes a post'}.`,
+                api.feeds.add({
+                  ...input,
+                  ...(calendar ? { calendar: picked } : from ? { from, past } : { url, past }),
+                }),
+                calendar
+                  ? `Added. Each event becomes a post ${daysBefore(before)}.`
+                  : past
+                    ? `Added. Its last ${what} will be under Drafts in a moment.`
+                    : `Added. The next new ${from ? 'post there goes to the others too' : 'article becomes a post'}.`,
               )
           if (await saved) onClose()
         })
       }}
     >
-      {!feed && own.length > 0 && (
+      {!feed && own.length + calendars.length > 0 && (
         <label className="field">
           <span className="flabel">From</span>
-          <select className="input" value={from} onChange={(e) => setFrom(e.target.value)}>
+          <select className="input" value={picked} onChange={(e) => pick(e.target.value)}>
             <option value="">A blog, a shop, YouTube or GitHub</option>
             {own.map((c) => (
               <option key={c.id} value={c.id}>
                 What I post on {c.name} myself
               </option>
             ))}
+            {calendars.map((c) => (
+              <option key={c.id} value={c.id}>
+                The events in {c.name}
+              </option>
+            ))}
           </select>
         </label>
       )}
-      {!feed && !from && (
+      {!feed && !picked && (
         <label className="field">
           <span className="flabel">Address of the blog, shop, channel, project or feed</span>
           <input
@@ -173,7 +223,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
         {needy && (
           <span className="fhelp">
             {needy.media.maxImages
-              ? `${needy.name} needs a photo, so each post gets the picture of its article.`
+              ? `${needy.name} needs a photo, so each post gets the picture of its ${calendar ? 'event’s page' : 'article'}.`
               : `${needy.name} needs a video, and articles have none.`}
           </span>
         )}
@@ -189,9 +239,9 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
             onChange={(e) => setText(e.target.value)}
           />
           <span className="fhelp">
-            {
-              '{title} and {link} become those of the article, {summary} how it starts, and {tags} its categories as hashtags. Add your own words.'
-            }
+            {calendar
+              ? '{title}, {when} and {place} become those of the event, {link} its page, and {summary} what it says about it. Add your own words.'
+              : '{title} and {link} become those of the article, {summary} how it starts, and {tags} its categories as hashtags. Add your own words.'}
           </span>
         </label>
       )}
@@ -221,26 +271,49 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
           </span>
         </div>
       )}
+      {calendar && (
+        <div className="field">
+          <span className="flabel">When each goes out</span>
+          <div className="row">
+            <select
+              className="input"
+              aria-label="Days before the event"
+              value={before}
+              onChange={(e) => setBefore(Number(e.target.value))}
+            >
+              {DAYS.map((n) => (
+                <option key={n} value={n}>
+                  {n ? `${plural(n, 'day')} before` : 'On the day'}
+                </option>
+              ))}
+            </select>
+            <input
+              className="input"
+              type="time"
+              aria-label="Time"
+              required
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+            />
+          </div>
+        </div>
+      )}
       <div className="field">
         <span className="flabel">Labels</span>
         <LabelFields value={labels} onChange={setLabels} />
       </div>
       <div className="field">
-        <span className="flabel">New {what} become</span>
+        <span className="flabel">{calendar ? 'Events become' : `New ${what} become`}</span>
         <div>
           <Seg
-            label={`New ${what} become`}
+            label={calendar ? 'Events become' : `New ${what} become`}
             value={become}
             onChange={setBecome}
-            options={[
-              ['draft', 'Drafts'],
-              ['queue', 'Posts in the queue'],
-              ['now', 'Posts right away'],
-            ]}
+            options={calendar ? BECOMES.event : BECOMES.news}
           />
         </div>
       </div>
-      {!feed && (
+      {!feed && !calendar && (
         <div className="row">
           <span className="grow">Also make drafts of the last 10 {what}</span>
           <Switch on={past} label={`Also make drafts of the last 10 ${what}`} onChange={setPast} />
