@@ -1,6 +1,7 @@
 import { httpUrl } from '../../core/errors'
 import { withoutMarkdown } from '../markdown'
-import { around, emailHtml, letterOf } from './email'
+import { articleOf } from './article'
+import { around, emailHtml } from './email'
 import {
   ApiError,
   AuthExpiredError,
@@ -178,7 +179,7 @@ export const listmonk: Platform = {
       const x = await campaign(ctx, progress.done[0])
       return { id: progress.done[0], url: pageOf(about, x) }
     }
-    const { title, body, tags } = letterOf(part)
+    const { title, body, tags } = articleOf(part)
     const photos: { url: string; alt: string }[] = []
     for (const m of part.media) {
       const what = `listmonk upload of ${m.name}`

@@ -239,7 +239,7 @@ export function optionsOf(
     },
     {
       id: 'asArticle',
-      name: 'Article on X',
+      name: 'Long article',
       can: !story && articles.length > 0,
       fresh: true,
       see: articles,

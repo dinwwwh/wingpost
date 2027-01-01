@@ -204,7 +204,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
         <div className="field">
           <div className="row">
             <span className="grow">Make it an article on {andList(onXToo.map((c) => c.name))}</span>
-            <Switch on={onX} label="Make it an article on X" onChange={setOnX} />
+            <Switch on={onX} label="Make it an article" onChange={setOnX} />
           </div>
           <span className="fhelp">
             The whole article with its pictures, in place of the words above. Only for what you

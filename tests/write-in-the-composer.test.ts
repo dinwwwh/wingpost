@@ -2158,7 +2158,7 @@ describe('options few posts need', () => {
     expect(await a.more.count()).toBe(0)
     // The keyboard goes on with the first of them.
     expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe(
-      'Article on X',
+      'Long article',
     )
     // They stand in rows, each named for what it is about.
     const later = a.dialog.getByRole('group', { name: 'Afterwards' })

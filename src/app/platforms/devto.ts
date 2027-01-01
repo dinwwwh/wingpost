@@ -1,3 +1,4 @@
+import { articleOf } from './article'
 import { articleWords } from './count'
 import { plain } from './mastodon'
 import {
@@ -9,7 +10,6 @@ import {
   must,
   type Platform,
   type PlatformCtx,
-  type PublishPart,
   type RemoteReply,
 } from './types'
 
@@ -75,9 +75,6 @@ const content = (text: string) =>
 /** The photos after the words, which are shown from here. */
 const PHOTOS = /(?:\n\n!\[[^\]\n]*\]\(\S+\/media\/\S+[?&]sig=\w+\S*\))+$/
 
-const wordsOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
-  articleWords(text || media[0].alt || media[0].name.replace(/\.\w+$/, ''))
-
 /** It takes four, of letters and digits only. */
 const tagsOf = (tags: string[]) =>
   tags
@@ -140,7 +137,7 @@ export const devto: Platform = {
       const one = (await newest(ctx)).find((x) => String(x.id) === progress.done[0])
       return { id: progress.done[0], url: one?.url }
     }
-    const { title, body, tags } = wordsOf(part)
+    const { title, body, tags } = articleOf(part)
     const [top, ...rest] = await Promise.all(part.media.map((m) => m.publicUrl(2000, true)))
     const photos = rest.map(
       (url, i) => `\n\n![${part.media[i + 1].alt.replace(/[[\]\n]+/g, ' ')}](${url})`,
@@ -177,7 +174,7 @@ export const devto: Platform = {
   },
 
   async find(ctx, { parts, since, done }) {
-    const { title } = wordsOf(parts[0])
+    const { title } = articleOf(parts[0])
     const all = (await newest(ctx, since)).map((x) => ({ ...x, id: String(x.id) }))
     return among(all, done, (x) => x.title === title)
   },

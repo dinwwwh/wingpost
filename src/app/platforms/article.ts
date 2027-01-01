@@ -1,5 +1,10 @@
 import { LETTER } from '../markdown'
 import { articleWords, LINK_RE } from './count'
+import type { PublishPart } from './types'
+
+/** The title, words and tags of a post as an article: of photos alone, what the first one shows. */
+export const articleOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
+  articleWords(text || media[0].alt || media[0].name.replace(/\.\w+$/, ''))
 
 /** As text in HTML. A [ would start a shortcode on WordPress, such as [gallery]. */
 export const escape = (text: string) => Bun.escapeHTML(text).replaceAll('[', '&#91;')

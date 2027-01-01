@@ -1,4 +1,4 @@
-import { article, escape, type Style } from './article'
+import { article, articleOf, escape, type Style } from './article'
 import { articleWords, cut } from './count'
 import {
   asGoogle,
@@ -24,7 +24,6 @@ import {
   peekJson,
   type Platform,
   type PlatformCtx,
-  type PublishPart,
   type RemoteReply,
   REPLY_PAGES,
   SetupError,
@@ -126,9 +125,6 @@ const PHOTO =
   '<div class="separator"[^>]*>\\s*<img [^>]*src="[^"]+/media/[^"]+[?;]sig=[^"]*"[^>]*>\\s*</div>'
 const TOP = new RegExp(`^\\s*${PHOTO}`)
 const REST = new RegExp(`(?:\\s*${PHOTO})+\\s*$`)
-
-const wordsOf = ({ text, media }: Pick<PublishPart, 'text' | 'media'>) =>
-  articleWords(text || media[0].alt || media[0].name.replace(/\.\w+$/, ''))
 
 /** Its labels: up to 20, with 200 characters in all. */
 function labelsOf(tags: string[]) {
@@ -237,7 +233,7 @@ export const blogger: Platform = {
       })
       return { id: one.id, url: linkOf(one.url) }
     }
-    const { title, body, tags } = wordsOf(part)
+    const { title, body, tags } = articleOf(part)
     const [top = '', ...rest] = (
       await Promise.all(part.media.map((m) => m.publicUrl(2000, true)))
     ).map((url, i) => shown(`<img src="${escape(url)}" alt="${escape(part.media[i].alt)}">`))
@@ -252,7 +248,7 @@ export const blogger: Platform = {
   },
 
   async find(ctx, { parts, since, done }) {
-    const { title } = wordsOf(parts[0])
+    const { title } = articleOf(parts[0])
     return among(await newest(ctx, since), done, (x) => x.title === title)
   },
 

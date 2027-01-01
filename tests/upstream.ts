@@ -5048,8 +5048,13 @@ export function startUpstream() {
           if (events.some((e) => e.id === about.id && e.on === host))
             return say('OK', about.id, true, 'duplicate: have it')
           if (about.kind === 5) {
-            const gone = about.tags.filter((t: string[]) => t[0] === 'e').map((t: string[]) => t[1])
-            const stay = (e: Event) => e.pubkey !== about.pubkey || !gone.includes(e.id)
+            const gone = about.tags
+              .filter((t: string[]) => /^[ea]$/.test(t[0]))
+              .map((t: string[]) => t[1])
+            const named = (e: Event) =>
+              `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === 'd')?.[1]}`
+            const stay = (e: Event) =>
+              e.pubkey !== about.pubkey || !(gone.includes(e.id) || gone.includes(named(e)))
             state.nostr.events = events.filter(stay)
           }
           state.nostr.events.push({ ...about, on: host })

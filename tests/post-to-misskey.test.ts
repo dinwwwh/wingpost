@@ -230,9 +230,9 @@ describe('what people write on Misskey', () => {
     await c.ok('inbox.like', { id: vegan.id, on: false })
     expect(mk().reactions).toEqual({})
     await c.ok('inbox.reply', { key: vegan.key, text: 'It is!' })
-    await until(async () => mk().notes[0].replyId === asked)
+    const answer = await until(async () => mk().notes.find((x) => x.replyId === asked))
     // Everyone they named hears of it too.
-    expect(mk().notes[0]).toMatchObject({
+    expect(answer).toMatchObject({
       text: '@cleo@other.example It is!',
       visibility: 'public',
     })
@@ -247,8 +247,8 @@ describe('what people write on Misskey', () => {
     await c.ok('inbox.sync')
     const { key } = await comment('What is in it?')
     await c.ok('inbox.reply', { key, text: 'Nuts.' })
-    await until(async () => mk().notes[0].replyId === id)
-    expect(mk().notes[0]).toMatchObject({
+    const answer = await until(async () => mk().notes.find((x) => x.replyId === id))
+    expect(answer).toMatchObject({
       visibility: 'specified',
       visibleUserIds: ['mk-bob'],
       cw: 'Allergies',
@@ -306,6 +306,25 @@ describe('what is on your Misskey account', () => {
     expect(await c.err('analytics.compare', { channel: 'misskey', account: '@none' })).toContain(
       'There is no account “none” on Misskey. Check the name.',
     )
+  })
+
+  test('after a busy night, every answer comes', async () => {
+    const post = await publish('Free bread tonight')
+    for (let i = 0; i < 230; i++)
+      say('reply', `Me, number ${i}`, { replyId: post.targets[0].remoteId })
+    // A page of it may be shorter: people you muted are left out.
+    mk().notifications.splice(
+      mk().notifications.findIndex((x) => x.note.text === 'Me, number 200'),
+      1,
+      { id: 'muted', type: 'follow', createdAt: ago(0) },
+    )
+    await c.ok('inbox.sync')
+    await until(async () => {
+      const db = serverDb(s)
+      const { n } = db.query("SELECT count(*) n FROM inbox WHERE text LIKE 'Me, %'").get() as any
+      db.close()
+      return n === 229
+    })
   })
 
   test('people there are found by name as you write', async () => {
