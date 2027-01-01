@@ -51,7 +51,7 @@ import {
   whenInText,
   zoned,
 } from '../lib'
-import { withMarks } from '../paste'
+import { articleIn, withMarks } from '../paste'
 import { isPdf } from '../pdf'
 import {
   act,
@@ -85,7 +85,7 @@ import {
   usernames,
   writeUnsent,
 } from '../unsent'
-import { droppedIn, useUploads } from '../uploads'
+import { droppedIn, type Uploaded, useUploads } from '../uploads'
 import { answering, AutoAnswer } from './AutoAnswer'
 import { Comment, commentable, lacksComment } from './Comment'
 import { Formats } from './Formats'
@@ -188,6 +188,8 @@ const focusIn = (el: HTMLElement | null) =>
 /** Channels' own times named in full. */
 const OWN = 3
 
+/** As many photos as most places take in one article. */
+const MOST_PHOTOS = 20
 /** The options a new composer offers at once; the others are behind More options. */
 const COMMON = ['fc', 'poll', 'story', 'storyText']
 const sameWords = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b)
@@ -985,11 +987,43 @@ function Editor({
   }
   /** Whether the text shows bold, italics and links on any channel it goes to. */
   const formatted = story ? [] : (tabC ? [tabC] : selC).filter((c) => FORMATS.includes(c.look))
+  /** A whole document: its headings, lists and tables as Markdown, and its photos where they stood. */
+  const pasteArticle = async (html: string, otherwise: string) => {
+    const box = document.querySelector<HTMLTextAreaElement>('#cm-text')!
+    const words = await api.posts.fromHtml({ html }).catch(() => otherwise)
+    box.focus()
+    const before = box.value.slice(0, box.selectionStart)
+    const gap = !before.trim() || before.endsWith('\n\n') ? '' : '\n\n'
+    document.execCommand('insertText', false, gap + words)
+    const got = new Map<string, Uploaded>()
+    for (const [line, alt, link] of words.matchAll(/^!\[(.*)\]\((https?:\/\/\S+)\)$/gm))
+      if (!got.has(line) && got.size < MOST_PHOTOS)
+        await fromLink(
+          link,
+          ([m]) => void got.set(line, { ...m, alt: alt.replace(/\\(.)/g, '$1') || m.alt }),
+        )
+    if (!got.size) return
+    const first = latest.current.filter((m) => !m.part).length + 1
+    const lines = [...got.keys()]
+    add([...got.values()])
+    const placed = (v: string) =>
+      v.replace(/^!\[.*$/gm, (x) => (got.has(x) ? `[photo ${first + lines.indexOf(x)}]` : x))
+    if (tab === 'all') setText(placed)
+    else setOv((all) => ({ ...all, [tab]: placed(all[tab] ?? '') }))
+  }
   const pasted = (e: React.ClipboardEvent, part: number) => {
     // Words copied from a spreadsheet or Word bring a picture of them too: words win.
     const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
     if (text) {
-      const marked = formatted.length ? withMarks(text, e.clipboardData.getData('text/html')) : text
+      const html = e.clipboardData.getData('text/html')
+      const marked = formatted.length ? withMarks(text, html) : text
+      const isArticle = (tabC ? [tabC] : selC).every((c) => pageOn(c.look) === 'article')
+      const article = formatted.length && isArticle && !part && !readOnly && articleIn(html)
+      if (article) {
+        e.preventDefault()
+        void pasteArticle(article, marked)
+        return
+      }
       if (marked === text || readOnly) return
       e.preventDefault()
       // As if typed, so the browser's own undo takes it back.

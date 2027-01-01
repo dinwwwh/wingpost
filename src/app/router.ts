@@ -16,6 +16,7 @@ import { allows, SCOPES } from '../core/scopes'
 import { BOOT } from '../core/server'
 import { lastTried } from '../core/tried'
 import { andList, clean, oneLine, shown } from '../core/words'
+import { fromHtml } from './from-html'
 import { HEARS } from './hears'
 import { preview } from './platforms/article'
 import { MAX_ALT } from './platforms/count'
@@ -871,6 +872,10 @@ const appRouter = {
     article: read
       .input(z.object({ text: z.string().max(70_000), look: z.string().max(50).optional() }))
       .handler(({ input }) => preview(input.text, input.look)),
+    /** A document someone pastes, as the Markdown of an article. */
+    fromHtml: draft
+      .input(z.object({ html: z.string().max(5_000_000) }))
+      .handler(({ input }) => fromHtml(input.html, 'about:blank')),
     linkCard: draft
       .input(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }))
       .handler(({ input, context }) => posts.linkCard(context.inst, input.url)),

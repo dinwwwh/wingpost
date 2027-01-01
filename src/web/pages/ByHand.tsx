@@ -1,5 +1,6 @@
 import * as React from 'react'
 
+import { withoutPlaces } from '../../app/photo-places'
 import { onChannel, textFor } from '../../app/platforms/count'
 import { api, type Post, url } from '../lib'
 import { act, ConfirmButton, copy, CopyButton, Icon, toast, toastError, useOneAtATime } from '../ui'
@@ -33,7 +34,7 @@ export function ByHand({
   // Read on the first press only: a video may be large.
   const files = React.useRef<File[]>(null)
   const { thread, files: media } = onChannel(target.channelId, post, post.media)
-  const [text = ''] = textFor(false, target.textOverride ?? post.text, thread)
+  const text = withoutPlaces(textFor(false, target.textOverride ?? post.text, thread)[0] ?? '')
   const comment = !post.story && post.firstComment
 
   async function share() {
