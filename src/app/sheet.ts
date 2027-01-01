@@ -11,6 +11,8 @@ export type SheetPost = {
   scheduledAt: Date | null
   /** What its cell in a Channel column says, or null without such a column. */
   where: string | null
+  /** That is the names of the columns ticked for it, whatever they are: "Instagram", "Evergreen". */
+  ticks?: true
   /** Links of its pictures and videos, and the post of its thread each is on. */
   files: { url: string; alt: string | null; part: number }[]
   /** The later posts of its thread. */
@@ -21,6 +23,8 @@ export type SheetPost = {
   over: boolean
   /** Whether its Status says that it may go out. Null without one. */
   approved: boolean | null
+  /** It is to be a story, where a story can be posted. */
+  story?: true
   /** Its id, in a plan kept in Notion or Airtable. */
   row: string | null
   /** What it has for a time that nobody can tell: "TBD". */
@@ -48,20 +52,27 @@ const PLACE = /^time ?zone$/i
 /** A column with the time of day alone. */
 const CLOCK =
   /^((best|post(ing)?|publish(ing)?|schedul(ed?|ing)|go(ing)?[- ]live|live|local) )*(time|hour)( (of|to) (post(ing)?|publish(ing)?|day))?( ?\(.*\))?$/i
+/** One that says by its name when a post goes out. */
+const THE_DAY =
+  /^((post(ing)?|publish(ing)?|publication|schedul(ed?|ing)|go(ing)?[- ]live|live|launch|release) )*(date|when)( ?(&|and|\/) ?time)?( ?\(.*\))?$/i
 export const LABELS =
   /^((post |campaign )?(label|tag|categor(y|ie))|(content )?(pillar|theme)|campaign)s?$/i
 export const STATUS = /^((post|publishing) )?(status|state|stage)$/i
 /** What a Status says of one that is out. */
-export const OUT = /^\P{L}*(already )?(posted|published|sent|live)\b/iu
+export const OUT = /^\P{L}*(already )?(posted|published|sent(?! (for|to|back))|live)\b/iu
 export const NEVER = /^\P{L}*(cancell?ed|rejected)\b/iu
 /** What a Status says of one that may go out. */
-const READY = /^\P{L}*(approved|ready|scheduled?|final|ok(ay)?|go)\b/iu
+const READY = /^\P{L}*(approved|ready|scheduled?|final|ok(ay)?|good to go|go)\b/iu
+/** What makes that a no for now: "Ready for review", "Approved?", "OK, but change the photo". */
+const DOUBT =
+  /\?|\bready for (?!post|publish|schedul|launch|release|upload)|\b(review|approval|edit\w*|feedback|chang\w*|pending|wait\w*|not|but|except|unless|until|after|once|draft|design|check|tentative\w*|needs?|hold)\b|n['’]t\b/i
+const isReady = (c: string) => READY.test(c) && !DOUBT.test(c)
 /** The column with the id of each row, when it comes from Notion or Airtable. */
 export const ROW = 'Its row there'
 /** Where the link of a post goes once it is out. */
 export const LINK_TO_IT = /^((live|post|published) )?(link|url)$/i
 /** A box that is ticked, by the sheet or by hand. */
-const TICK = /^(true|yes|x|[✓✔✅☑]\uFE0F?)$/iu
+const TICK = /^(true|yes|y|x|1|[✓✔✅☑●•]\uFE0F?)$/iu
 /** A column of them: "Posted". */
 export const TICKED = /^(already )?(posted|published|sent)\??$/i
 /** A column that says something else of a post than its words, day or place. */
@@ -181,14 +192,56 @@ const SHORT: Record<string, string> = {
   'li': 'linkedin',
   'in': 'linkedin',
   'substack notes': 'substack',
+  'insta': 'instagram',
+  'tweet': 'x',
+  'you tube': 'youtube',
+  'youtube video': 'youtube',
+  'tik tok': 'tiktok',
+  'linked in': 'linkedin',
+  'linked-in': 'linkedin',
+  'pin': 'pinterest',
+  'bsky': 'bluesky',
+  'blue sky': 'bluesky',
+  'tg': 'telegram',
+  'gmb': 'google business',
+  'gbp': 'google business',
+  'google my business': 'google business',
+  'google business profile': 'google business',
 }
 const NETWORK =
   /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|substack|reddit|snapchat|google ?business)$/
-const plain = (name?: string | null) => plainName((name ?? '').trim().replace(/^@/, ''))
-/** What a cell names: "X, LinkedIn", "Twitter/X". */
-const listed = (cell: string) => cell.split(/[,;/&+|()\n]/).map((w) => w.trim())
-const wordsIn = (cell: string) => listed(cell).flatMap((w) => w.split(/ and /i))
-const network = (word: string) => SHORT[plain(word)] ?? plain(word)
+/** What goes there, or which part of it: "Instagram Reel", "LinkedIn company page", "Facebook (personal)". */
+const KIND =
+  /(^| )((company|business|fan|brand) )?(page|profile|account|channel|feed|posts?|reels?|stor(y|ies)|shorts?|carousels?|personal|social)$/
+/** Every channel there is, or those picked. */
+const ALL =
+  /^(all|both|any|everywhere|social( media)?|socials|(all|every|any) (the )?(social )?(platform|channel|network|account|social|media)s?)$/i
+const STORY = /(^| )stor(y|ies)$/i
+const FORMAT = /^((post|content|media|visual|creative) )?(format|type)s?$/i
+/** Without the signs people put before a name: "📸 Instagram". */
+const noSigns = (words: string) => words.replace(/\p{Extended_Pictographic}|\uFE0F/gu, '')
+const plain = (name?: string | null) =>
+  plainName(
+    noSigns(name ?? '')
+      .trim()
+      .replace(/^@/, ''),
+  )
+/** What a cell names: "X, LinkedIn", "Twitter/X", "IG FB". */
+const wordsIn = (cell: string) =>
+  noSigns(cell)
+    .split(/[,;/&+|()\n•·→]| (?:and|[-–—]) /i)
+    .map((w) => w.trim())
+    .flatMap((w) => (!isNetwork(w) && w.split(' ').every(isNetwork) ? w.split(' ') : [w]))
+/** "Instagram Story, Facebook Story", or "Story" */
+const isStory = (cell: string) => {
+  const words = wordsIn(cell).filter(Boolean)
+  return words.length > 0 && words.every((w) => STORY.test(plain(w)))
+}
+function network(word: string) {
+  const name = plain(word)
+  const bare = name.replace(KIND, '')
+  return SHORT[name] ?? SHORT[bare] ?? (NETWORK.test(bare) ? bare : name)
+}
 export const isNetwork = (word: string) => NETWORK.test(network(word))
 
 /** The network that a tab is for, as its name says: "Instagram", "Facebook posts". */
@@ -197,7 +250,10 @@ export function tabOn(name: string) {
   return on && wordsIn(on).every((w) => !w || isNetwork(w)) ? on : null
 }
 
-/** The channels a cell names, by platform, account or group ("X, LinkedIn"), and networks not here. */
+/**
+ * The channels a cell names, by platform, account or group ("X, LinkedIn"), and networks not here.
+ * `lost`: it names a place that is none of these ("Our blog").
+ */
 export function namedIn(
   cell: string,
   chans: {
@@ -207,6 +263,7 @@ export function namedIn(
     account: { name?: string | null; handle?: string | null } | null
   }[],
   groups: { name: string; channels: string[] }[],
+  ticks = false,
 ) {
   const platform = (c: (typeof chans)[number]) => [c.name, c.look.replace('-fb', '')]
   // A group may be called "Friends and family".
@@ -216,20 +273,35 @@ export function namedIn(
       ...chans.flatMap((c) => [...platform(c), c.account?.name, c.account?.handle]),
     ].map(plain),
   )
-  const words = listed(cell).flatMap((w) => (whole.has(plain(w)) ? [w] : wordsIn(w)))
+  const isWhole = (w: string) => whole.has(plain(w))
+  const words = isWhole(cell)
+    ? [cell]
+    : cell.split(/[,;\n]/).flatMap((w) => (isWhole(w) ? [w] : wordsIn(w)))
   const said = words.map(network)
   const has = (...names: (string | null | undefined)[]) =>
     names.some((n) => !!n && said.includes(plain(n)))
   const ids = groups.filter((g) => has(g.name)).flatMap((g) => g.channels)
-  return {
-    channels: chans
-      .filter((c) => ids.includes(c.id) || has(...platform(c), c.account?.name, c.account?.handle))
-      .map((c) => c.id),
-    missing: words.filter(
-      (w, i) => isNetwork(w) && !chans.flatMap(platform).map(plain).includes(said[i]),
-    ),
-  }
+  const channels = chans
+    .filter((c) => ids.includes(c.id) || has(...platform(c), c.account?.name, c.account?.handle))
+    .map((c) => c.id)
+  const here = chans.flatMap(platform).map(plain)
+  const missing = words.filter((w, i) => isNetwork(w) && !here.includes(said[i]))
+  const lost =
+    !ticks && !!cell.trim() && !ALL.test(plain(cell)) && !channels.length && !missing.length
+  // Beside one that is here, also a name nobody knows: "Facebok, X".
+  const isKnown = (w: string) =>
+    isNetwork(w) || isWhole(w) || ALL.test(plain(w)) || KIND.test(plain(w))
+  if (!lost && !ticks)
+    missing.push(...words.filter((w) => w && !ALL.test(plain(cell)) && !isKnown(w)))
+  return { channels, missing, lost }
 }
+
+/** Whether the post of a row is a story on these channels: a "Story" for others is a tale to tell. */
+export const asStory = (
+  row: { story?: true },
+  chans: { id: string; story: unknown }[],
+  on: string[],
+) => !!row.story && on.length > 0 && on.every((id) => chans.find((c) => c.id === id)?.story)
 
 /** With a column of words for each network ("Date, Facebook, Instagram"): a row for each of those words. */
 function byNetwork(rows: string[][]) {
@@ -390,7 +462,10 @@ export function readSheet(
     const t = titles?.[i] ?? ''
     return WORKED_ON.test(t) || (!!hasDue && /^start (date|time)/i.test(t))
   }
-  const isClock = (i: number) => CLOCK.test(titles?.[i] ?? '')
+  const clocks = (titles ?? []).flatMap((t, i) => (CLOCK.test(t) ? [i] : []))
+  // "Time of day" says it less exactly than "Time" beside it.
+  clocks.sort((a, b) => +/of day/i.test(titles![a]) - +/of day/i.test(titles![b]))
+  const isClock = (i: number) => clocks.includes(i)
   const days = (names ?? []).flatMap((name, i) =>
     DAY.test(name) &&
     !OTHER_DAY.test(name) &&
@@ -399,6 +474,9 @@ export function readSheet(
     (rows.every((r) => !r[i]?.trim()) || rows.some((r) => whenIn(r[i] ?? '')))
       ? [i]
       : [],
+  )
+  const dated = (titles ?? []).flatMap((t, i) =>
+    days.includes(i) || (THE_DAY.test(t) && !isWork(i)) ? [i] : [],
   )
   const others = rows.map((r) =>
     r.map((c, i) =>
@@ -415,6 +493,8 @@ export function readSheet(
   const byDay =
     rows.some(isDay) && !rows.some((r, n) => r[col]?.trim() && others[n].some((c) => whenIn(c)?.d))
   let day: When['d']
+  let dayCell = ''
+  let noDay = false
   let on = ''
   const unused = (names ?? []).filter((name, i) => {
     const words = rows.map((r) => r[i]?.trim() ?? '').filter((c) => /\p{L}/u.test(c))
@@ -437,21 +517,30 @@ export function readSheet(
       const r = row.map((c) => (NOTHING.test(c.trim()) ? '' : c))
       const found = others[n].map((c, i) => whenIn(c, isClock(i)))
       const timed = (w: When | null) => !!w?.t
-      const { t, zone, area } =
-        found.find((w, i) => timed(w) && isClock(i)) ?? found.find(timed) ?? {}
-      const own = found.find((w) => w?.d)?.d
+      const { t, zone, area } = clocks.map((i) => found[i]).find(timed) ?? found.find(timed) ?? {}
+      const own = found.findIndex((w) => w?.d)
       // "TBD" for a time, or for its day.
-      const isLost = (c: string, i: number) =>
-        !!c.trim() &&
-        !found[i] &&
-        ((isClock(i) && !t) || (days.includes(i) && !own)) &&
-        !WEEKDAY.test(c.trim())
-      const lost = r.find(isLost)?.trim()
-      day = own ?? day
-      const d = t || byDay ? day : own
+      const isLost = (i: number) => !!r[i]?.trim() && !found[i] && !WEEKDAY.test(r[i].trim())
+      const badDay = own < 0 ? dated.find(isLost) : undefined
+      if (own >= 0 || badDay !== undefined) {
+        // The rows below a day that nobody can tell have none either.
+        noDay = own < 0
+        day = found[own]?.d
+        dayCell = r[noDay ? badDay! : own].trim()
+      }
+      const inherits = !!t || byDay
+      const badTime = clocks.slice(0, 1).find(isLost)
+      const lost =
+        badTime === undefined
+          ? noDay && (inherits || badDay !== undefined)
+            ? dayCell
+            : undefined
+          : r[badTime].trim()
+      const d = inherits || own >= 0 ? day : undefined
       on = isDay(r) ? '' : r[where]?.trim() || (byDay ? on : '')
       let scheduledAt: Date | null = null
       let said = ''
+      let unread = lost
       if (d && lost === undefined) {
         const md = d.day
           ? `-${two(d.month)}-${two(d.day)}`
@@ -472,7 +561,7 @@ export function readSheet(
         if (isDate(date) && !Number.isNaN(at)) {
           scheduledAt = new Date(at)
           said = `${d.year || ''}${md} ${time} ${here} ${zone ?? ''}`
-        }
+        } else unread = isDate(date) ? its : dayCell
       }
       let text = (r[col] ?? '').trim()
       const cells = r.map((c, i) => {
@@ -508,21 +597,23 @@ export function readSheet(
       const ticked = cells
         .filter((x) => !tags.includes(x.i) && x.i !== col && TICK.test(x.c))
         .map((x) => names?.[x.i])
-      // Words no clock or calendar knows, or a zone.
-      const unread = lost ?? (d && !scheduledAt ? r[place]?.trim() : undefined)
       return {
         text,
         scheduledAt,
         ...(unread && { unread }),
         where: where >= 0 ? on : ticked.join() || onTab,
+        ...(where < 0 && ticked.length > 0 && { ticks: true as const }),
         files,
         thread: Array.from(thread, (t) => t ?? ''),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
         // ClickUp writes "[Spring, Food]".
         labels: labelsIn(tags.map((i) => r[i]?.replace(/^\[(.*)\]$/s, '$1')).join()),
         over: cells.some(({ name, c }) => isOver(name, c)),
+        ...((isStory(on) || cells.some((x) => FORMAT.test(x.name) && isStory(x.c))) && {
+          story: true as const,
+        }),
         // A row may end before that column.
-        approved: states.length ? states.every((i) => READY.test(r[i]?.trim() ?? '')) : null,
+        approved: states.length ? states.every((i) => isReady(r[i]?.trim() ?? '')) : null,
         row: r[page] || null,
         at: said,
       }

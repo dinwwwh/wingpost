@@ -1,7 +1,8 @@
 // Days and times as people write them in a plan: "Thu 3/4", "4. März", "2.30pm", "14 Uhr", "noon".
 
 /** What stands for a time zone behind one. */
-const ZONE = '(?:utc|gmt)(?:[+-]\\d\\d?)?|[ecmp][sd]?t|ces?t|bst|ist|ae[sd]t'
+const ZONE = '(?:utc|gmt)(?:[+-]\\d\\d?(?::?\\d\\d)?)?|[ecmp][sd]?t|ces?t|bst|ist|ae[sd]t'
+const AREA = new RegExp(`(?<!\\p{L})(${ZONE})(?![\\p{L}\\d])`, 'u')
 const ONE = `(\\d{1,2})(:\\d\\d)?(?::\\d\\d)?\\s*([ap]m)?(?:\\s*\\(?(${ZONE})\\b\\)?)?`
 /** One time, or from one to another. */
 const TIMES = new RegExp(
@@ -57,7 +58,10 @@ export function saidTime(words: string, sure: boolean): string | null {
     if (!half && +h < 12 && /chiều|tối|afternoon|evening|下午|晚上|午後|오후/.test(s)) half = 'pm'
     return `${h}${m ?? (half ? '' : ':00')}${half} ${zone ?? zone2 ?? ''}`.trim()
   }
-  return /\d/.test(s) ? null : (PARTS.find(([part]) => part.test(s))?.[1] ?? null)
+  const part = /\d/.test(s.replace(AREA, ''))
+    ? undefined
+    : PARTS.find(([name]) => name.test(s))?.[1]
+  return part ? `${part} ${AREA.exec(s)?.[1] ?? ''}`.trim() : null
 }
 
 const MONTHS =
@@ -97,10 +101,10 @@ const WEEKDAY = '(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)
 const isWeekday = (word: string) =>
   new RegExp(`^${WEEKDAY}$`, 'i').test(word) || named().weekdays.has(plain(word))
 const BEFORE = /^(\p{L}{2,13}(?:-feira)?)[.,]?\s+(?:den\s+)?(?=[\p{L}\d])/u
-/** Behind a day: "Thu", or a word in brackets. */
+/** Behind a day: "Thu", "(Thu)", "(T5)" or "(木)". */
 const BEHIND =
   /^(\d+-\d+-\d+|\d+[/.]\d+(?:[/.]\d+)?)[,\s]*(?:\(([\p{L}\d]{1,12})\)|(\p{L}{3,13})(?!\p{L})\.?)/u
-const isZone = (word: string) => new RegExp(`^(?:${ZONE})$`, 'i').test(word)
+const isShortDay = (word: string) => /^(t[2-7]|cn|[日月火水木金土一二三四五六])$/i.test(word)
 /** "Jan 5, 2027", "5th of January" or "5-Jan-27", at the start of a cell. */
 const WORDS =
   /^(?:(\d{1,2})(?:st|nd|rd|th|\.)?(?:\s+(?:of|de)\s+|[-\s]+)(\p{L}{3,12})\.?|(\p{L}{3,12})[.,]?[-\s]+(\d{1,2})(?:st|nd|rd|th)?)(?![\p{L}\d])(?:[-,\s]+(?:de\s+)?(\d{4})(?!\d)|-(\d\d)(?!\d))?(?![-/.:\d])/iu
@@ -123,6 +127,6 @@ export const plainDay = (cell: string) =>
       /^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日(?:\s*(?:\p{L}曜日|星期\p{L}|周\p{L}))?/u,
       (_, y = '0000', m, d) => `${y}-${m}-${d}`,
     )
-    .replace(BEHIND, (all, day: string, aside?: string, word = '') =>
-      (aside ? !isZone(aside) : isWeekday(word)) ? day : all,
+    .replace(BEHIND, (all, day: string, aside = '', word = '') =>
+      isWeekday(aside || word) || isShortDay(aside) ? day : all,
     )
