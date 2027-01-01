@@ -1020,7 +1020,10 @@ export function startUpstream() {
           return json({
             data: {
               [act]: state.bufRefused
-                ? { __typename: 'LimitReachedError', message: state.bufRefused }
+                ? {
+                    message: state.bufRefused,
+                    usageLimit: { resetsAt: new Date(Date.now() + 5 * 3600_000).toISOString() },
+                  }
                 : { __typename: `${act[0].toUpperCase()}${act.slice(1)}Success` },
             },
           })

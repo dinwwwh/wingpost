@@ -318,13 +318,16 @@ async function ask(
   const got = await jsonOrThrow(res, what)
   const e = got.errors?.[0]
   const code = e?.extensions?.code
-  if (code === 'UNAUTHORIZED') throw wrongKey()
+  if (code?.startsWith('UNAUTH')) throw wrongKey()
   if (code === 'FORBIDDEN') throw mayNot()
   if (e) {
     const said = `${what} failed: ${e.message}`
     // Trouble at Buffer does not say whether the post was made.
     if (!code || /^(UNEXPECTED|INTERNAL_SERVER_ERROR)$/.test(code)) throw new Error(said)
-    throw new ApiError(said, { NOT_FOUND: 404, RATE_LIMIT_EXCEEDED: 429 }[code as string] ?? 400)
+    throw Object.assign(
+      new ApiError(said, { NOT_FOUND: 404, RATE_LIMIT_EXCEEDED: 429 }[code as string] ?? 400),
+      { retryAfterMs: (e.extensions.retryAfterSeconds ?? 0) * 1000 || undefined },
+    )
   }
   return must(got.data, what)
 }
@@ -439,12 +442,23 @@ function comments({ inbox, native, handles }: Net): Partial<Platform> {
   const onGoogle = native.id === 'google'
   const act = async (ctx: PlatformCtx, what: string, mutation: string, input: Meta) => {
     const query = `mutation ($input: ${mutation[0].toUpperCase()}${mutation.slice(1)}Input!) {
-      ${mutation}(input: $input) { __typename ... on MutationError { message } }
+      ${mutation}(input: $input) {
+        ... on MutationError { message }
+        ... on LimitReachedError { usageLimit { resetsAt } }
+      }
     }`
     const got = (await ask(ctx, what, query, { input: { ...input, engagementType: 'comment' } }))[
       mutation
     ]
-    if (got.message) throw new ApiError(`${what} failed: ${got.message}`, 400)
+    if (!got.message) return
+    const said = `${what} failed: ${got.message}`
+    const { resetsAt } = got.usageLimit ?? {}
+    if (!resetsAt) throw new ApiError(said, 400)
+    // The answers or likes of a day: the next ones can go out after midnight (UTC).
+    throw Object.assign(new ApiError(said, 429), {
+      retryAfterMs: Math.max(0, Date.parse(resetsAt) - Date.now()),
+      onlyThis: true,
+    })
   }
   return {
     inboxEvery: 180,

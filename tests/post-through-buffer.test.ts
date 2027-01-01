@@ -8,6 +8,7 @@ import {
   photo,
   sendStill,
   type Server,
+  serverDb,
   signIn,
   startServer,
   until,
@@ -464,6 +465,35 @@ describe('posting through Buffer', () => {
       )
       up.state.bufRefused = ''
       expect((await talk('Hello Threads')).messages).toHaveLength(1)
+    })
+
+    test('once the answers of a day are used up, an auto-answer waits for the next day', async () => {
+      const p = await send({
+        channels: ['buffer-threads'],
+        text: 'Say TEA',
+        wordAnswer: { word: 'TEA', answer: 'Here it is' },
+      })
+      const on = up.state.bufPosts.find((x) => x.text === 'Say TEA').id
+      up.state.bufRefused = 'Daily reply limit reached.'
+      up.state.bufComments = [comment('t2', 'bth', { postId: on, text: 'Tea' })]
+      await c.ok('inbox.sync')
+      const db = serverDb(s)
+      const job = () =>
+        db
+          .query<{ run_at: number; waits: number }, []>(
+            "SELECT run_at, waits FROM jobs WHERE kind = 'inbox.answer'",
+          )
+          .get()
+      await until(async () => job()?.waits === 1)
+      expect(job()!.run_at).toBeGreaterThan(Date.now() + 4 * 3600_000)
+      // Comments are still looked for meanwhile.
+      const rest = "SELECT * FROM settings WHERE key = 'rest:buffer-threads'"
+      expect(db.query(rest).all()).toEqual([])
+      up.state.bufRefused = ''
+      db.run("UPDATE jobs SET run_at = ? WHERE kind = 'inbox.answer'", [Date.now()])
+      db.close()
+      const done = async () => (await c.ok('inbox.threads', { filter: 'done' })).threads
+      await until(async () => (await done()).some((t: any) => t.postId === p.id && t.mine))
     })
 
     test('a key made without permission for comments says so', async () => {
