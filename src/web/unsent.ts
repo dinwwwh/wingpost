@@ -11,6 +11,7 @@ import type {
   Sensitive,
   Visibility,
 } from '../app/platforms/types'
+import { nameFrom } from '../app/profile-link'
 import type { Repeat } from '../app/time'
 import { BASE, type Post, wordsStore } from './lib'
 import { pollSent } from './pages/PollFields'
@@ -178,14 +179,13 @@ export const files = (ms: M[]) =>
     }),
   )
 
-/** Usernames as typed ("@anna, ben") and as sent, each once. */
+/** Usernames as typed ("@anna, ben", or links of profiles) and as sent, each once. */
 const withAt = (names: string[]) => names.map((name) => `@${name}`).join(' ')
 export const usernames = (typed: string) => [
   ...new Set(
     typed
-      .toLowerCase()
       .split(/[\s,]+/)
-      .map((name) => name.replace(/^@/, ''))
+      .map((name) => nameFrom(name, 'instagram').toLowerCase())
       .filter(Boolean),
   ),
 ]

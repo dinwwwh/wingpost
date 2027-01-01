@@ -34,3 +34,24 @@ export function profileOf(look: string, handle: string | null, id: string | null
   const url = on && (name || look === 'facebook') && id && URL.parse(on.at(name, id))?.href
   return url ? { on: on.on, name: name || null, url } : null
 }
+
+/** Those with servers of their own have names with the server in it. */
+const ON_SERVERS = ['mastodon', 'misskey', 'pixelfed', 'peertube']
+/** The name in what was typed: "@ana", or the link of the account, as "Share profile" gives it. */
+export function nameFrom(typed: string, look: string) {
+  const words = typed.trim()
+  const url = URL.parse(words)
+  if (!url?.protocol.startsWith('http')) return words.replace(/^@/, '')
+  // "njump.me/npub1...", "matrix.to/#/@bob:matrix.org"
+  const own = { nostr: /(?:npub|nprofile)1[0-9a-z]+/, matrix: /(?<=@)[^/?]+/ }[look]?.exec(url.href)
+  if (own) return own[0]
+  // ".../@ana/videos", ".../profile/ana.example", ".../ana/reels"
+  const found =
+    /\/@([^/]+)/.exec(url.pathname) ??
+    /\/(?:profile|channel|c|video-channels|user|stories)\/([^/]+)/.exec(url.pathname) ??
+    (look === 'tumblr' ? /^(?!www\.)([\w-]+)\.tumblr\.com$/.exec(url.hostname) : null) ??
+    // Not the link of a post: instagram.com/p/...
+    /^\/(?!(?:p|reels?|tv|explore)\/)([^/]+)/.exec(url.pathname)
+  const name = new URLSearchParams(`name=${found?.[1] ?? ''}`).get('name')!
+  return name && ON_SERVERS.includes(look) && !name.includes('@') ? `${name}@${url.host}` : name
+}

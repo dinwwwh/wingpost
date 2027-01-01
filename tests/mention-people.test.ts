@@ -77,10 +77,10 @@ test('a short @name becomes the one the person has on each platform', async () =
   const who = page.getByRole('dialog', { name: 'Who is @Ana?' })
   // Facebook links no @name an app sends.
   expect(await who.getByRole('textbox').count()).toBe(3)
-  await who.getByLabel('X', { exact: true }).fill('https://x.com/ana')
+  await who.getByLabel('X', { exact: true }).fill('Ana of the café')
   await who.getByRole('button', { name: 'Save' }).click()
   await see(page.locator('body'), 'Enter the @name alone')
-  await who.getByLabel('X', { exact: true }).fill(' @ana_x ')
+  await who.getByLabel('X', { exact: true }).fill(' https://x.com/ana_x?s=21 ')
   await who
     .getByRole('group', { name: 'People on Bluesky' })
     .getByRole('button', { name: '@ana.bsky.social' })

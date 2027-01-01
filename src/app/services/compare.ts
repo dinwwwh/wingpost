@@ -8,6 +8,7 @@ import { oneLine } from '../../core/words'
 import { ApiError } from '../platforms'
 import { cut } from '../platforms/count'
 import type { AnAccount } from '../platforms/types'
+import { nameFrom } from '../profile-link'
 import { followers } from '../schema'
 import { addDays, zoned } from '../time'
 import { resting } from './background'
@@ -73,19 +74,6 @@ async function look(inst: Instance, id: string, handle: string) {
 const ownName = (r: ReturnType<typeof channels.row>) =>
   r.accountHandle?.replace(/^@/, '') ?? r.accountId!
 
-/** The name in what was typed: "@ana", or the address of the account. */
-function nameIn(typed: string, home: boolean) {
-  const url = URL.parse(typed)
-  if (!url?.protocol.startsWith('http')) return typed.replace(/^@/, '')
-  // ".../@ana/videos", ".../profile/ana.example", ".../ana/reels"
-  const found =
-    /\/@([^/]+)/.exec(url.pathname) ??
-    /\/(?:profile|channel|c|video-channels|user)\/([^/]+)/.exec(url.pathname) ??
-    /^\/([^/]+)/.exec(url.pathname)
-  const name = new URLSearchParams(`name=${found?.[1] ?? ''}`).get('name')!
-  return home && !name.includes('@') ? `${name}@${url.host}` : name
-}
-
 /** Puts an account beside one of yours from now on. */
 export async function add(inst: Instance, actor: Actor, id: string, typed: string) {
   const r = channels.row(inst, id)
@@ -95,8 +83,7 @@ export async function add(inst: Instance, actor: Actor, id: string, typed: strin
   if (why) throw new UserError(why)
   if (keptOf(inst, id).others.length >= MAX)
     throw new UserError(`You compare ${MAX} accounts here. Take one off first.`)
-  // Those with servers of their own have names with the server in it.
-  const name = nameIn(typed.trim(), ['mastodon', 'misskey', 'pixelfed', 'peertube'].includes(p.id))
+  const name = nameFrom(typed, p.id)
   const missing = (e: unknown) => {
     if (!(e instanceof ApiError) || e.status !== 404) throw e
     const more =

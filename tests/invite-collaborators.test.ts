@@ -45,7 +45,7 @@ describe('collaborators on Instagram', () => {
     const clip = await uploadMp4(c)
     for (const [media, collaborators, sent] of [
       [[png], ['@Anna.Bakes', 'ben_99', 'anna.bakes'], ['anna.bakes', 'ben_99']],
-      [[clip], ['anna.bakes'], ['anna.bakes']],
+      [[clip], ['https://www.instagram.com/Anna.Bakes?igsh=MWx'], ['anna.bakes']],
       [[png, other], ['anna.bakes'], ['anna.bakes']],
     ] as const) {
       const out = await send({
