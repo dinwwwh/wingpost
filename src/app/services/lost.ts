@@ -108,6 +108,7 @@ export const partsOf = (
     tags: p.tags ? post.tags : [],
     trial: p.trial && post.trial,
     reelsOnly: p.reelsOnly && post.reelsOnly,
+    igStory: feed && p.igStory && post.igStory,
     commentPrompt: feed && p.commentPrompt && post.commentPrompt,
     playlist: (p.playlist && post.playlist) || undefined,
     board: (p.board && post.board) || undefined,

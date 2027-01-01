@@ -95,7 +95,7 @@ async function quoting<T>(
 async function container(
   ctx: PlatformCtx,
   user: string,
-  { text: words, warning, sensitive, ai, poll, replyFrom, topic, quotes }: PublishPart,
+  { text: words, warning, sensitive, ai, poll, replyFrom, topic, quotes, igStory }: PublishPart,
   media: MediaFile[],
   replyTo?: string,
 ): Promise<string> {
@@ -108,6 +108,7 @@ async function container(
     is_made_with_ai: ai ? 'true' : undefined,
     // Without one, the first hashtag in the text is the topic.
     topic_tag: topic,
+    crossreshare_to_ig: igStory ? 'true' : undefined,
     // Threads has no "nobody": people the post mentions still can.
     reply_control:
       replyFrom &&
@@ -189,16 +190,10 @@ function filesOf(c: any): ReplyFile[] {
 }
 
 /** Publishes a container: a post, or a reply. */
-const send = async (ctx: PlatformCtx, user: string, id: string, reply = true): Promise<string> =>
-  (
-    await publish(
-      ctx,
-      `${user}/threads_publish`,
-      id,
-      reply ? 'me/replies' : 'me/threads',
-      'Threads post',
-    )
-  ).id
+const send = (ctx: PlatformCtx, user: string, id: string, reply = true) =>
+  publish(ctx, `${user}/threads_publish`, id, reply ? 'me/replies' : 'me/threads', 'Threads post')
+
+const SHARE = 'threads_share_to_instagram'
 
 export const threads: Platform = {
   id: 'threads',
@@ -259,6 +254,14 @@ export const threads: Platform = {
       feature: 'analytics',
     },
     {
+      id: SHARE,
+      label: SHARE,
+      why: 'Make a story of a post on the Instagram account linked to your Threads profile.',
+      need: 'optional',
+      feature: 'story',
+      offAtFirst: true,
+    },
+    {
       id: 'other',
       label: 'threads_keyword_search, threads_manage_mentions and the rest',
       why: 'Wingpost does not use them. Leave them off.',
@@ -297,6 +300,7 @@ export const threads: Platform = {
   poll: { options: 4, option: 25, ownEnd: true },
   ai: 'all',
   topic: true,
+  igStory: true,
   warning: 'covers',
   sensitive: true,
   firstComment: true,
@@ -367,12 +371,30 @@ export const threads: Platform = {
           )
         throw e
       }
+      let igStory = !!part.igStory
+      const make = () => container(ctx, userId, { ...part, igStory }, media, ids[i - 1])
       const c =
         (!i && progress.early) ||
-        (await container(ctx, userId, part, media, ids[i - 1]).catch(gone))
+        (await make()
+          .catch((e) => {
+            // No Instagram account is linked, say: the post goes out without its story.
+            if (!igStory || !(e instanceof ApiError) || e.status !== 400 || e.retryable) throw e
+            ctx.log('story on Instagram', errMsg(e))
+            igStory = false
+            return make()
+          })
+          .catch(gone))
       progress.sending(i)
-      ids[i] = await send(ctx, userId, c, i > 0).catch(gone)
-      progress.created(i, ids[i])
+      const r = await send(ctx, userId, c, i > 0).catch(gone)
+      ids[i] = r.id
+      const lacks = part.igStory && (!igStory || r.crossreshare_to_ig_status === 'FAILED')
+      progress.created(
+        i,
+        ids[i],
+        lacks
+          ? 'Instagram made no story of it. See that an Instagram account is linked to your Threads profile, and share the post in the Threads app.'
+          : undefined,
+      )
     }
     const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)
     return { id: ids[0], url: link?.permalink }
@@ -464,7 +486,7 @@ export const threads: Platform = {
     const c = await container(ctx, userId, { text, media: [] }, files, replyRef).catch((e) => {
       throw sentNothing(e)
     })
-    return { id: await send(ctx, userId, c) }
+    return { id: (await send(ctx, userId, c)).id }
   },
 
   hide: (ctx, { id }, on) =>

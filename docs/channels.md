@@ -102,7 +102,7 @@ For a place Wingpost cannot post to, add a Reminder channel: at the time of a po
 - X, Threads and Bluesky: who can reply. What you chose on Bluesky for all your posts, quotes too, counts here as well.
 - Instagram and Pixelfed: a post of only words, as a picture on a background you pick.
 - Facebook and Instagram: where your shop is, on every post, from the address of your Facebook Page (Settings › Channels; an Instagram account connected through Facebook).
-- Threads: a topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
+- Threads: a story of the post on the Instagram account linked to your profile, words alone too (turn it on under Permissions in the channel's setup, and connect again). A topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
 - Facebook: a short text on a coloured background.
 - Pinterest: the board. YouTube and PeerTube: a playlist. WordPress: the category. Ghost: also email the article as a newsletter. Google: what the button says.
 - YouTube, PeerTube, Mastodon, Misskey, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.

@@ -279,6 +279,11 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     out.push(
       `A ${input.story ? 'story' : 'post with a poll'} takes no comment prompt. Turn it off.`,
     )
+  if (input.igStory && !input.story)
+    for (const id of due) {
+      const off = gets(id).p.igStory && channels.cannot(inst, id, 'story')
+      if (off) out.push(off)
+    }
   if (input.music && due.map(gets).some((x) => x.p.music && (input.story || !isReel(x.files))))
     out.push('Music needs one video and no other file, and is not for a story.')
   if (input.sound && input.finish && due.map(gets).some((x) => x.p.sound))

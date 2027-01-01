@@ -725,6 +725,7 @@ function Editor({
     trial: o.trial && can('trial'),
     reelsOnly: o.reelsOnly && can('reelsOnly'),
     commentPrompt: o.commentPrompt && can('commentPrompt'),
+    igStory: o.igStory && can('igStory'),
     visibility: can('visibility') ? o.visibility : null,
     playlist: can('playlist') ? o.playlist || null : null,
     board: can('board') ? o.board || null : null,

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a18b8a77-b175-4703-a9fd-301b59cd6712",
-  "prevId": "4850d906-6a12-41b9-9ac6-c4b37b7f1c69",
+  "id": "b264151a-5624-4d14-8e2d-4a98b3fa82bd",
+  "prevId": "a18b8a77-b175-4703-a9fd-301b59cd6712",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -1274,6 +1274,14 @@
         },
         "story_too": {
           "name": "story_too",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "ig_story": {
+          "name": "ig_story",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

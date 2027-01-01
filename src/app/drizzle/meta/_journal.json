@@ -708,6 +708,13 @@
       "when": 1798798478711,
       "tag": "0100_comment_prompt",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "6",
+      "when": 1798801060822,
+      "tag": "0101_ig_story",
+      "breakpoints": true
     }
   ]
 }

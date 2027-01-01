@@ -35,11 +35,12 @@ export type GuideStep = {
 export type GuideEnv = { baseUrl: string; callbackUrl: string; scopes: string[] }
 
 /** Features a user can leave off when they need extra permissions. */
-export type Feature = 'inbox' | 'analytics'
+export type Feature = 'inbox' | 'analytics' | 'story'
 /** How each feature is named: `label` in setup, `name` in a sentence ("Turned off the inbox"). */
 export const FEATURES: Record<Feature, { label: string; name: string }> = {
   inbox: { label: 'Inbox: read and reply to comments', name: 'the inbox' },
   analytics: { label: 'Analytics: reach and clicks', name: 'analytics' },
+  story: { label: 'Story: your post on Instagram too', name: 'the story on Instagram' },
 }
 
 /**
@@ -52,6 +53,8 @@ export type Permission = {
   why: string
   need: 'required' | 'optional' | 'no'
   feature?: Feature
+  /** Its feature is off until the person turns it on, as an app made before does not have the permission. */
+  offAtFirst?: boolean
 }
 
 export type MediaFile = {
@@ -272,6 +275,8 @@ export type PublishPart = {
   trial?: boolean
   /** The video stays off the profile's grid. Only where the platform has `reelsOnly`. */
   reelsOnly?: boolean
+  /** It is a story on Instagram too. Only where the platform has `igStory`. */
+  igStory?: boolean
   /** People are asked to answer the text in the comments. Only where the platform has `commentPrompt`. */
   commentPrompt?: boolean
   /** Who can see it, when not everyone. Only where the platform has `visibility`. */
@@ -833,6 +838,8 @@ export interface Platform {
   storyText?: boolean
   /** A video can be under Reels only, and not on the profile's grid. */
   reelsOnly?: boolean
+  /** A post can be a story on Instagram too, without that account here. */
+  igStory?: boolean
   /** A post can ask people to answer its text in the comments. */
   commentPrompt?: boolean
   /** A post can be for fewer people than everyone: whom each choice it has means here. */

@@ -124,6 +124,9 @@ const postInput = z.strictObject({
   instagram_reels_tab_only: f.reelsOnly.describe(
     'True: its one video is only under Reels on Instagram, not on the grid of the profile (not with a trial reel)',
   ),
+  threads_to_instagram_story: f.igStory.describe(
+    'True: the post on Threads is also a story on the Instagram account linked to it, for a day, as Instagram shows it (words alone too). Stories must be on for Threads in Settings › Channels',
+  ),
   instagram_comment_prompt: f.commentPrompt.describe(
     'True: Instagram asks people to answer the text in the comments, so make the text a question (not with a poll, not for a story)',
   ),
@@ -276,6 +279,7 @@ const OPTIONS = {
   instagram_trial_reel: 'trial',
   instagram_reels_tab_only: 'reelsOnly',
   instagram_comment_prompt: 'commentPrompt',
+  threads_to_instagram_story: 'igStory',
   instagram_story_text: 'storyText',
   visibility: 'visibility',
   playlist: 'playlist',

@@ -78,7 +78,10 @@ const GROUPS: [name: string, Option['id'][]][] = [
   ],
   ['People', ['collabs', 'tags', 'visibility', 'replyFrom']],
   ['To declare', ['warning', 'sensitive', 'ai', 'paid']],
-  ['Afterwards', ['storyToo', 'pin', 'repost', 'likedComment', 'wordAnswer', 'removeAfter']],
+  [
+    'Afterwards',
+    ['storyToo', 'igStory', 'pin', 'repost', 'likedComment', 'wordAnswer', 'removeAfter'],
+  ],
   ['Only for you', ['labels', 'note']],
 ]
 
@@ -366,6 +369,13 @@ export function optionsOf(
       by: stories,
     },
     {
+      id: 'igStory',
+      name: 'Story from Threads',
+      can: !story && channels.some((c) => c.igStory),
+      fresh: true,
+      by: channels.filter((c) => c.igStory),
+    },
+    {
       id: 'pin',
       name: 'Pin it',
       can: !story && channels.some((c) => c.pin),
@@ -635,6 +645,13 @@ export function PostOptions({
               follows later reminds people of an offer.
             </p>
           </>
+        )
+      case 'igStory':
+        return (
+          <p className="muted small">
+            Instagram shows the post from Threads as a story for 24 hours, words alone too, on the
+            account linked to your Threads profile.
+          </p>
         )
       case 'carousel':
         return (
