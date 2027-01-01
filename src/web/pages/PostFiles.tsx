@@ -28,7 +28,8 @@ export function PostFiles({
   /** The channels the post goes to. */
   channels: { id: string; name: string }[]
   only?: { id: string; name: string; others: string[] }
-  setFiles: (change: (files: M[]) => M[]) => void
+  /** What it returns puts a photo taken out back to its place in the words. */
+  setFiles: (change: (files: M[]) => M[]) => () => void
   /** For an article: which photos stand between its words, and what puts one there or takes it out again. */
   places?: { has: Set<number>; put: (n: number) => void }
   story: boolean
@@ -121,15 +122,16 @@ export function PostFiles({
                           : `Remove ${m.name}`
                     }
                     onClick={() => {
-                      change(m, (x) =>
+                      const back = change(m, (x) =>
                         isOff(x)
                           ? [{ ...x, skip: x.skip!.filter((id) => id !== only!.id) }]
                           : without(x),
                       )
                       if (!isOff(m) && !without(m).length)
-                        undo(`${m.name} removed`, () =>
-                          setFiles((all) => all.filter((x) => x.id !== m.id).toSpliced(i, 0, m)),
-                        )
+                        undo(`${m.name} removed`, () => {
+                          setFiles((all) => all.filter((x) => x.id !== m.id).toSpliced(i, 0, m))
+                          back()
+                        })
                     }}
                   >
                     <Icon n={isOff(m) ? 'plus' : 'x'} />

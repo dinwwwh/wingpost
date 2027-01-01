@@ -755,8 +755,12 @@ function articleEvent(
   const words = wordsOf(body)
   let content = asMarkdown(words.content, photos)
   // Those its words place are among them too.
-  const between = new Set(Array.from(photos.values(), (x) => x.url))
-  const others = files.filter((f) => !between.has(linkOf(f)!))
+  const between = Array.from(photos.values(), (x) => x.url)
+  const others = files.filter((f) => {
+    const i = between.indexOf(linkOf(f)!)
+    if (i >= 0) between.splice(i, 1)
+    return i < 0
+  })
   let [cover] = others.map(linkOf)
   if (!cover)
     content = content.replace(OPENS, (_, url: string) => {
@@ -839,12 +843,16 @@ nostr.asArticle = {
     const which = (...names: string[]) => old.tags.filter((t) => names.includes(t[0]))
     const kept = which('d', 'published_at', 'content-warning')
     const at = Math.max(now(), old.created_at + 1)
+    // One that its words placed on top is its cover.
+    const cover = which('image')[0]?.[1] ?? ''
+    const file = which('imeta').find((f) => cover.startsWith(linkOf(f)!))
+    const top = asImage({ url: cover, alt: altOf(file ?? []) })
     const made = articleEvent(
       ctx,
       articleWords(text),
       which('imeta'),
       kept,
-      photosIn(old.content),
+      photosIn(`${top}\n\n${old.content}`),
       at,
     )
     await tell(ctx, 'Changing the article on Nostr', made)

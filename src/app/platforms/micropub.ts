@@ -255,14 +255,19 @@ export const micropub: Platform = {
   async find(ctx, { text, since, done }) {
     const { title, body } = blogWords(text)
     // Photos may stand between them.
-    const words = asMarkdown(body).split(/\n{2,}/)
+    const wordsIn = (text: string) =>
+      text
+        .split(/\n{2,}/)
+        .filter((x) => x.replace(PICTURES, ''))
+        .join('\n\n')
+    const words = wordsIn(asMarkdown(body))
     // Some blogs (Pika) tell of a post by its address only.
     const all = await newest(ctx, since, 20).catch((e) => {
       if (!(e instanceof ApiError) || e.status >= 500) throw e
     })
     if (!all) return undefined
     return among(all, done, (x) =>
-      title ? x.name?.[0] === title : !!words[0] && words.every((w) => said(x).includes(w)),
+      title ? x.name?.[0] === title : !!words && wordsIn(said(x)).includes(words),
     )
   },
 

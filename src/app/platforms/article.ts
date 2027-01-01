@@ -1,6 +1,6 @@
 import { fromHtml } from '../from-html'
 import { LETTER } from '../markdown'
-import { placesIn } from '../photo-places'
+import { CODE, PLACE, placesIn } from '../photo-places'
 import { articleWords, LINK_RE, wordsOn } from './count'
 import type { PublishPart } from './types'
 
@@ -40,12 +40,11 @@ export function photosIn(content: string): Photos {
   )
 }
 
-const SIGNS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"' }
-/** HTML of our own as the words it shows. */
+const SIGNS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+/** HTML as the words it shows. A name that is not known stays as it is. */
 export const read = (html: string) =>
-  html.replace(
-    /&(?:#x(\w+)|#(\d+)|(\w+));/g,
-    (_, hex, ten, name) => SIGNS[name] ?? String.fromCodePoint(hex ? parseInt(hex, 16) : +ten),
+  html.replace(/&(?:#x([\da-f]{1,5})|#(\d{1,6})|(\w+));/gi, (all, hex, ten, name) =>
+    name ? (SIGNS[name] ?? all) : String.fromCodePoint(hex ? parseInt(hex, 16) : +ten),
   )
 export const attribute = (tag: string, name: string) =>
   read(new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1] ?? '')
@@ -70,7 +69,6 @@ export type Style = {
 const EMBEDS =
   /^https:\/\/(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch|shorts|live|playlist)|youtu\.be\/|vimeo\.com\/|soundcloud\.com\/|tiktok\.com\/@|bsky\.app\/profile\/\S+\/post\/|open\.spotify\.com\/)\S+$/
 
-const CODE = '```[^]*?(?:```|(?![^]))'
 /** After an address: what a mouse shows of it. */
 const SAID = `(?:[ \\t]+(?:"[^"\\n]*"|'[^'\\n]*'))?[ \\t]*`
 /** What the Markdown reader would get wrong, and where to leave it alone: code and whole links. */
@@ -125,7 +123,7 @@ function marked(text: string): string {
 /** Where a quote or an item of a list starts. */
 const STARTS = '[ \\t]*(?:>|[-*+]|\\d+[.)])(?=[ \\t>])'
 const LINES = new RegExp(
-  `${CODE}|^((?:${STARTS}){8}[ \\t]*\\d*)(?=[>*+.)-][ \\t>])|^( *)• +|^\\[photo (\\d{1,3})\\][ \\t]*$`,
+  `${CODE}|^((?:${STARTS}){8}[ \\t]*\\d*)(?=[>*+.)-][ \\t>])|^( *)• +|${PLACE}`,
   'gim',
 )
 

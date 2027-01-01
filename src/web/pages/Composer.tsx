@@ -315,21 +315,33 @@ function Editor({
   React.useEffect(() => {
     latest.current = media
   }, [media])
-  /** The same by hand: an article that places a photo by its number goes on placing that one. */
-  const arrange = (part: number, change: (files: M[]) => M[]) => {
-    const was = latest.current
-    const now = changed(was, part, change)
-    const moved = (words: string) =>
+  const changeWords = (to: (words: string) => string) => {
+    setText(to)
+    setThread((all) => all.map(to))
+    setOv((all) => Object.fromEntries(Object.entries(all).map(([id, words]) => [id, to(words)])))
+    setO((o) => (o.repeatTexts ? { ...o, repeatTexts: o.repeatTexts.map(to) } : o))
+  }
+  /** Words that place a photo by its number go on placing that one. */
+  const follow = (was: M[], now: M[]) =>
+    changeWords((words) =>
       movePlaces(words, (n) => {
         const at = was[n - 1] ? now.findIndex((m) => m.id === was[n - 1].id) : n - 1
         // Cropped, or with a logo on: another file in its place.
         if (at < 0) return now.length === was.length ? n : undefined
         return at + 1
-      })
+      }),
+    )
+  /** The same by hand. It returns what puts a photo taken out back to its place in the words. */
+  const arrange = (part: number, change: (files: M[]) => M[]) => {
+    const was = latest.current
+    const now = changed(was, part, change)
     setFilesOn(part, change)
-    setText(moved)
-    setThread((all) => all.map(moved))
-    setOv((all) => Object.fromEntries(Object.entries(all).map(([id, words]) => [id, moved(words)])))
+    follow(was, now)
+    const before = [text, ...thread, ...Object.values(ov), ...(o.repeatTexts ?? [])]
+    const isThere = (m?: M) => !m || now.some((x) => x.id === m.id)
+    const without = (words: string) =>
+      movePlaces(words, (n) => (isThere(was[n - 1]) ? n : undefined))
+    return () => changeWords((words) => before.find((x) => without(x) === words) ?? words)
   }
   const { percent, upload, cancel, fetching, fromLink } = useUploads()
   // As asSaved() has them. An option switched off is not kept, so it never comes back on.
@@ -377,7 +389,7 @@ function Editor({
   const add = (ms: M[], part = 0) => {
     // Added on the tab of one channel: for that one alone.
     const skip = part ? undefined : only?.others
-    setFilesOn(part, (files) => [...files, ...ms.map((m) => ({ ...m, skip }))])
+    arrange(part, (files) => [...files, ...ms.map((m) => ({ ...m, skip }))])
     setAdded(ms)
     altNext.current = ms[0]?.id ?? null
   }
@@ -1695,11 +1707,11 @@ function Editor({
                               // Moved first: the focus brings its new place into view.
                               flushSync(() => {
                                 setThread(thread.with(i, thread[i - 1]).with(i - 1, t))
-                                setMedia(
-                                  media
-                                    .map((m) => ({ ...m, part: to[m.part ?? 0] ?? m.part }))
-                                    .toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0)),
-                                )
+                                const now = media
+                                  .map((m) => ({ ...m, part: to[m.part ?? 0] ?? m.part }))
+                                  .toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0))
+                                setMedia(now)
+                                follow(media, now)
                                 setLibFor(null)
                               })
                               document.getElementById(`up-${i - 1}`)?.focus()
@@ -1719,22 +1731,25 @@ function Editor({
                               setThread(thread.filter((_, j) => j !== i))
                               setLibFor(null)
                               // Its files go too; those of later posts move up with them.
-                              setMedia(
-                                media
-                                  .filter((m) => m.part !== part)
-                                  .map((m) => (m.part! > part ? { ...m, part: m.part! - 1 } : m)),
-                              )
+                              const now = media
+                                .filter((m) => m.part !== part)
+                                .map((m) => (m.part! > part ? { ...m, part: m.part! - 1 } : m))
+                              setMedia(now)
+                              follow(media, now)
                               if (empty) return
                               const files = media.filter((m) => m.part === part)
                               undo(`Post ${n} removed`, () => {
-                                setThread((all) => all.toSpliced(i, 0, t))
-                                setMedia((all) => [
-                                  ...all.filter((m) => (m.part ?? 0) < part),
+                                const was = latest.current
+                                const now = [
+                                  ...was.filter((m) => (m.part ?? 0) < part),
                                   ...files,
-                                  ...all
+                                  ...was
                                     .filter((m) => (m.part ?? 0) >= part)
                                     .map((m) => ({ ...m, part: m.part! + 1 })),
-                                ])
+                                ]
+                                setMedia(now)
+                                follow(was, now)
+                                setThread((all) => all.toSpliced(i, 0, t))
                               })
                             }}
                           >

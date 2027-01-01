@@ -307,7 +307,9 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
     if (open && !out.includes(open)) out.push(open)
   }
   // One that is out keeps its photos, which are not known here.
-  const noPhoto = [...placesIn(texts.join('\n'))].find((n) => media[n - 1]?.kind !== 'image')
+  const noPhoto = texts
+    .flatMap((t) => [...placesIn(t ?? '')])
+    .find((n) => media[n - 1]?.kind !== 'image')
   if (noPhoto !== undefined && !wordsOnly)
     out.push(`The text says [photo ${noPhoto}], but the post has no such photo.`)
   // These are the same words on every channel, so they cannot hold a link of each.

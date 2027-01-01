@@ -153,7 +153,8 @@ export function contentOf(
     else if (tag === 'code') say('`')
     else if (tag === 'img') {
       const url = attribute(all, 'src')
-      const id = between.get(Number(/#photo(\d+)$/.exec(url)?.[1])) ?? sent.get(url)
+      const id =
+        between.get(Number(/^https:\/\/x\.com\/\w+#photo(\d+)$/.exec(url)?.[1])) ?? sent.get(url)
       if (id) {
         end()
         if (url !== cover) photo(id)

@@ -98,7 +98,12 @@ describe('a photo between the words of an article', () => {
         name,
         ['Is hot', 'And small', 'Oven', 'Shelf'],
       ])
-    await c.ok('posts.reword', { id, channels: blogs, text: text.replace('small', 'big') })
+    // Signs that the website wrote in its own way stop nothing.
+    up.state.wp.posts.at(-1).content.raw += '<img src="/a.png" alt="Tom&apos;s&nbsp;cat">'
+    const big = text.replace('small', 'big')
+    expect(await c.ok('posts.reword', { id, channels: blogs, text: big })).toMatchObject({
+      failed: [],
+    })
     for (const name of blogs)
       expect([name, order(articles[name]()).filter((x) => x !== 'Door')]).toEqual([
         name,
@@ -131,11 +136,55 @@ describe('a photo between the words of an article', () => {
     expect(order(there.html)).toEqual(['Shelf', 'Is hot', 'Oven'])
   })
 
+  test('on top of an article on Nostr it is the cover, until it is placed elsewhere', async () => {
+    const { id } = await save('Our oven\n\n[photo 1]\n\nIs hot', ['nostr'], {
+      media: photos.slice(0, 1),
+    })
+    await waitForPost(c, id, 'published')
+    const newest = () => up.state.nostr.events.findLast((e) => e.kind === 30023)!
+    expect(order(newest().content)).toEqual(['Is hot'])
+    expect(newest().tags.some((t) => t[0] === 'image')).toBe(true)
+    const text = 'Our oven\n\nIs hot\n\n[photo 1]'
+    await c.ok('posts.reword', { id, channels: ['nostr'], text })
+    expect(order(newest().content)).toEqual(['Is hot', 'Door'])
+  })
+
+  test('a blog post whose answer was lost is found with its photo between', async () => {
+    up.fail['micro.example/micropub'] = { method: 'POST', status: 502, body: '', done: true }
+    const { id } = await save('Mix it.\n\n[photo 2]\n\nBake it.', ['micropub'])
+    const { targets } = await waitForPost(c, id, 'published')
+    const there = up.state.mp.posts.filter((x: any) => x.content[0].includes('Bake it.'))
+    expect(there).toHaveLength(1)
+    expect(targets[0].remoteUrl).toBe(there[0].url[0])
+  })
+
+  test('in code it is only words', async () => {
+    const code = '````\n```\n[photo 2]\n```\n````'
+    const { id } = await save(`Our code\n\n${code}\n\nIs hot\n[photo 3]\u00a0\nAnd big`, [
+      'ghost',
+      'bluesky',
+    ])
+    await waitForPost(c, id, 'published')
+    const { html } = up.state.gh.posts.find((x: any) => x.title === 'Our code')
+    expect(order(html)).toEqual(['photo 2]', 'Is hot', 'Shelf', 'And big', 'Oven'])
+    const sent = up.find((x) => x.path.endsWith('createRecord')).at(-1)!
+    expect(sent.body.record.text).toBe(`Our code\n\n${code}\n\nIs hot\nAnd big`)
+  })
+
   test('a photo that is not there is said before it goes out', async () => {
     expect(
       await c.err('posts.save', {
         channels: ['ghost'],
         text: 'Our oven\n\n[photo 4]',
+        media: photos,
+        action: 'now',
+      }),
+    ).toContain('The text says [photo 4], but the post has no such photo.')
+    expect(
+      await c.err('posts.save', {
+        channels: ['ghost'],
+        text: 'Our code\n\n```\nmix()',
+        overrides: { ghost: 'Our oven\n\n[photo 4]' },
         media: photos,
         action: 'now',
       }),
@@ -168,8 +217,47 @@ describe('a photo between the words of an article', () => {
     expect(await box.inputValue()).toBe('Our oven\n\nIs hot\n\n[photo 1]\n\nAnd big')
     await page.getByRole('button', { name: 'Remove door.png' }).click()
     expect(await box.inputValue()).toContain('[photo 1]')
+    // Undo brings a photo back to where it stood.
+    await page.getByRole('button', { name: 'Remove oven.png' }).click()
+    expect(await box.inputValue()).toBe('Our oven\n\nIs hot\n\nAnd big')
+    await page.getByRole('button', { name: 'Undo' }).first().click()
+    expect(await box.inputValue()).toBe('Our oven\n\nIs hot\n\n[photo 1]\n\nAnd big')
     await page.getByRole('button', { name: 'Show oven.png between the words' }).click()
     expect(await box.inputValue()).toBe('Our oven\n\nIs hot\n\nAnd big')
+    await page.close()
+  })
+
+  test('goes on showing its photo as others are added, or the posts of a thread move', async () => {
+    const [door, oven, shelf] = photos
+    const { id } = await c.ok('posts.save', {
+      channels: ['ghost', 'x'],
+      text: 'Our oven\n\n[photo 2]',
+      thread: ['More', 'And more'],
+      media: [door, { ...oven, part: 1 }, { ...shelf, part: 2 }],
+      repeat: 'week',
+      repeatTexts: ['Oven, again\n\n[photo 2]'],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(`${s.base}?post=${id}`)
+    const box = page.locator('#cm-text')
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'extra.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(photo(20, 20)),
+      })
+    await until(async () => (await box.inputValue()) === 'Our oven\n\n[photo 3]')
+    await page.getByRole('button', { name: 'Move post 3 up' }).click()
+    expect(await box.inputValue()).toBe('Our oven\n\n[photo 4]')
+    await page.getByRole('button', { name: 'Remove post 2' }).click()
+    expect(await box.inputValue()).toBe('Our oven\n\n[photo 3]')
+    await page.getByRole('button', { name: 'Undo' }).first().click()
+    expect(await box.inputValue()).toBe('Our oven\n\n[photo 4]')
+    expect(await page.getByText('Oven, again').inputValue()).toBe('Oven, again\n\n[photo 4]')
     await page.close()
   })
 })
