@@ -6,6 +6,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 
 - Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 - See the post as each channel will show it, one at a time or all below each other.
+- An article for your blog, your newsletter, X or Nostr can be written in Google Docs or Word: paste it, and its headings, lists, tables and links stay. Photos from Google Docs or a web page come along too, each where it stood.
 - Your usual hashtags and links are one click away, for AI assistants too. As you type a #, those of your other posts are offered. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On LinkedIn a company is tagged that way. On Bluesky, Mastodon and Misskey, people are found as you type.
 - Your logo in a corner of every photo of a post, in one go (once you have added it in Settings › General).

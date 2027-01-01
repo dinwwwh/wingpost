@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { nsecEncode } from 'nostr-tools/nip19'
+import type { Page } from 'playwright'
 
 import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
@@ -259,6 +260,79 @@ describe('a photo between the words of an article', () => {
     await page.getByRole('button', { name: 'Undo' }).first().click()
     expect(await box.inputValue()).toBe('Our oven\n\n[photo 4]')
     expect(await page.getByText('Oven, again').inputValue()).toBe('Oven, again\n\n[photo 4]')
+    await page.close()
+  })
+})
+
+describe('a document pasted into an article', () => {
+  const paste = (page: Page, html: string, text: string) =>
+    page.locator('#cm-text').evaluate(
+      (el, [html, text]) => {
+        const clipboardData = new DataTransfer()
+        clipboardData.setData('text/html', html)
+        clipboardData.setData('text/plain', text)
+        const event = { clipboardData, bubbles: true, cancelable: true }
+        el.dispatchEvent(new ClipboardEvent('paste', event))
+      },
+      [html, text],
+    )
+  const open = async (...channels: string[]) => {
+    const { id } = await c.ok('posts.save', { channels, text: '', note: 'Empty', action: 'draft' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(`${s.base}?post=${id}`)
+    return { page, box: page.locator('#cm-text') }
+  }
+
+  test('from Google Docs keeps its headings, lists, tables and photos', async () => {
+    const span = (words: string, style = '') =>
+      `<span style="font-weight:400;${style}">${words}</span>`
+    const item = (words: string) => `<li dir="ltr"><p role="presentation">${span(words)}</p></li>`
+    const photo = (at: string) =>
+      `<p>${span(`<span style="display:inline-block"><img src="https://files.example/${at}" width="6" /></span>`)}</p>`
+    const html = `<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1"><h1>${span('Rye bread')}</h1>
+      <p>${span('Flour and ')}<span style="font-weight:700">water</span><span style="font-weight:700"> only</span>${span(', ')}<span style="font-weight:700;font-style:italic">slow</span>${span(' and ')}<a href="https://a.example/x" title="Menu">${span('our menu')}</a>${span(' ')}<a href="#top">${span('here')}</a>${span(', not ')}${span('fast', 'text-decoration:line-through')}</p>
+      <h2><span style="font-weight:700">You need</span></h2>
+      <ul>${item('Flour')}<ul>${item('Rye')}</ul>${item('Salt')}</ul><ol>${item('Mix')}${item('Bake')}</ol>
+      ${photo('dot.png')}
+      <table><colgroup><col><col></colgroup><tbody><tr><td><p><span style="font-weight:700">Flour</span></p></td><td><p>${span('Time')}</p></td></tr><tr><td><p>${span('Rye')}</p></td><td><p>${span('2 d')}</p></td></tr></tbody></table>
+      ${photo('avatars/b.png')}</b>`
+    const { page, box } = await open('ghost')
+    await paste(page, html, 'Rye bread\nFlour and water only')
+    await until(async () => (await box.inputValue()).includes('[photo 2]'))
+    expect(await box.inputValue()).toBe(
+      [
+        '# Rye bread',
+        'Flour and **water only**, **_slow_** and [our menu](https://a.example/x) here, not ~~fast~~',
+        '## You need',
+        '- Flour\n  - Rye\n- Salt',
+        '1. Mix\n2. Bake',
+        '[photo 1]',
+        '| Flour | Time |\n| --- | --- |\n| Rye | 2 d |',
+        '[photo 2]',
+      ].join('\n\n'),
+    )
+    await see(page.locator('.pv-article-title'), 'Rye bread')
+    await until(async () => (await page.locator('.pv-html img').count()) === 2)
+    await shot(page, 'pasted-document')
+    await page.close()
+  })
+
+  test('from Word keeps its lists', async () => {
+    const item = (level: number, sign: string, words: string) =>
+      `<p class=MsoListParagraph style='text-indent:-.25in;mso-list:l0 level${level} lfo1'><!--[if !supportLists]--><span style='font-family:Symbol'><span style='mso-list:Ignore'>${sign}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->${words}<o:p></o:p></p>`
+    const html = `<html><body lang=EN-US><!--StartFragment--><p class=MsoTitle>Rye bread<o:p></o:p></p><p class=MsoNormal>You <b>need</b>\ntime:<o:p></o:p></p>
+      ${item(1, '·', 'Flour')}${item(2, 'o', 'Rye')}${item(1, '·', 'Salt')}<p class=MsoNormal>Then<o:p></o:p></p>${item(1, '1.', 'Mix')}${item(1, '2.', 'Bake')}<!--EndFragment--></body></html>`
+    const { page, box } = await open('wordpress-com')
+    await paste(page, html, 'Rye bread')
+    await until(async () => (await box.inputValue()) !== '')
+    expect(await box.inputValue()).toBe(
+      'Rye bread\n\nYou **need** time:\n\n- Flour\n  - Rye\n- Salt\n\nThen\n\n1. Mix\n2. Bake',
+    )
+    // After words that are there, it starts on a line of its own.
+    await box.fill('Ours:')
+    await paste(page, '<ul><li>Rye</li></ul>', 'Rye')
+    await until(async () => (await box.inputValue()) === 'Ours:\n\n- Rye')
     await page.close()
   })
 })
