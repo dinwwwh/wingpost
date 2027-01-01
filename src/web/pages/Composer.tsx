@@ -190,12 +190,27 @@ const OWN = 3
 
 /** As many photos as most places take in one article. */
 const MOST_PHOTOS = 20
-/** The options a new composer offers at once; the others are behind More options. */
+/** The options a composer offers at once, with those used last; the others are behind More options. */
 const COMMON = ['fc', 'poll', 'story', 'storyText']
+/** So many of those used last. */
+const USED_LAST = 4
+function usedLast() {
+  try {
+    return JSON.parse(localStorage.getItem(USED) ?? '[]') as string[]
+  } catch {
+    return []
+  }
+}
+function keepUsed(id: string) {
+  try {
+    const ids = [id, ...usedLast().filter((x) => x !== id)].slice(0, USED_LAST)
+    localStorage.setItem(USED, JSON.stringify(ids))
+  } catch {}
+}
 const sameWords = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b)
 /** How long Undo shows after Publish now. */
 const UNDO_MS = 5000
-const MORE = 'composer:more'
+const USED = 'composer:options'
 const EVERY = 'composer:every-preview'
 
 function Editor({
@@ -579,23 +594,14 @@ function Editor({
   React.useEffect(() => {
     if (turned) focusIn(document.getElementById(turned))
   }, [turned])
-  // Three that suit most posts, then those for one platform or another. Asked for once, all of
-  // them show from then on.
-  const [more, setMore] = React.useState(() => {
-    try {
-      return !!localStorage.getItem(MORE)
-    } catch {
-      return false
-    }
-  })
+  // Those that suit most posts and those this person uses, then the many for one platform or another.
+  const [more, setMore] = React.useState(false)
+  const [near] = React.useState(() => [...COMMON, ...usedLast()])
   const offered = options.filter((x) => x.can && !x.on)
-  const rare = offered.filter((x) => !COMMON.includes(x.id))
+  const rare = offered.filter((x) => !near.includes(x.id))
   function showMore() {
     setMore(true)
     setTurned(`add-${rare[0].id}`)
-    try {
-      localStorage.setItem(MORE, '1')
-    } catch {}
   }
   // What was typed in an option comes back when it is switched off and on again.
   const was = React.useRef<Partial<Options>>({})
@@ -604,11 +610,12 @@ function Editor({
       set({ [x.id]: was.current[x.id] ?? x.fresh })
       if (x.only) setSel(x.only.map((c) => c.id))
       if (x.see && !x.see.some((c) => c.id === pvId)) setPv(x.see[0].id)
+      if (!COMMON.includes(x.id)) keepUsed(x.id)
     } else {
       was.current = { ...was.current, [x.id]: o[x.id] }
       set({ [x.id]: typeof x.fresh === 'boolean' ? false : null })
       // Its button is there to turn it on again.
-      setMore(true)
+      if (!near.includes(x.id)) setMore(true)
     }
     setTurned(`${on ? 'x' : 'add'}-${x.id}`)
   }
@@ -1885,7 +1892,7 @@ function Editor({
               )}
               {!readOnly && (
                 <AddOptions
-                  list={offered.filter((x) => COMMON.includes(x.id))}
+                  list={offered.filter((x) => near.includes(x.id))}
                   channels={selC}
                   onAdd={(x) => turn(x, true)}
                 />

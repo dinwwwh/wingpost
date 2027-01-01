@@ -130,12 +130,12 @@ test('the composer offers it where a channel can', async () => {
   const dialog = page.getByRole('dialog')
   const pinIt = dialog.getByRole('button', { name: 'Pin it' })
   await draft(['x'])
-  // It stays open after this.
   await dialog.getByRole('button', { name: 'More options' }).click()
   await see(dialog.getByRole('button', { name: 'Repost' }))
   expect(await pinIt.count()).toBe(0)
 
   const id = await draft(['telegram', 'bluesky', 'x'])
+  await dialog.getByRole('button', { name: 'More options' }).click()
   await pinIt.click()
   await see(dialog, 'On Bluesky and Telegram, at the top as soon as it is out.')
   await see(dialog, 'it takes the place of the one pinned now')

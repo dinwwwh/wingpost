@@ -193,6 +193,7 @@ describe('sensitive photos', () => {
       action: 'draft',
     })
     await page.goto(s.base + `?post=${id}`)
+    await dialog.getByRole('button', { name: 'More options' }).click()
     await offer.click()
     await dialog.getByLabel('What they show').selectOption({ label: 'Violence or blood' })
     await dialog

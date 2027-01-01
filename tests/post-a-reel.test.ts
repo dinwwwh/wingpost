@@ -158,6 +158,7 @@ describe('trial reels on Instagram', () => {
     await see(on)
     await on.click()
     await see(offer)
+    await dialog.getByRole('button', { name: 'More options' }).click()
     await see(dialog.getByRole('button', { name: 'Collaborators' }))
     await page.close()
     expect(errors).toEqual([])
