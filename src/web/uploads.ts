@@ -59,6 +59,19 @@ async function moves(f: File) {
   return String.fromCharCode(...head.slice(12, 16)) === 'VP8X' && !!(head[20] & 2)
 }
 
+/** Whether a JPEG is made for print: in four inks (CMYK), which some channels refuse or show in wrong colours. */
+async function forPrint(f: File) {
+  if (f.type !== 'image/jpeg') return false
+  // Its colour profile, of half a megabyte, can stand before the part that says so.
+  const b = new DataView(await f.slice(0, 2_000_000).arrayBuffer())
+  for (let i = 2; i + 9 < b.byteLength && b.getUint8(i) === 0xff; i += 2 + b.getUint16(i + 2)) {
+    const part = b.getUint8(i + 1)
+    if (part >= 0xc0 && part <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(part))
+      return b.getUint8(i + 9) === 4
+  }
+  return false
+}
+
 /**
  * A drawing (SVG), such as a logo, as a PNG, which keeps its see-through parts. Drawn large: the size
  * it gives itself is often that of an icon.
@@ -88,7 +101,7 @@ async function drawn(f: File) {
 
 /**
  * A file no channel takes as one they do: an iPhone photo (HEIC) or an AVIF saved from a web page as
- * a JPEG, a drawing (SVG) as a PNG, a WebP that moves, a recording (MKV, TS) or a sound as an MP4.
+ * a JPEG, a JPEG made for print in the colours of a screen, a drawing (SVG) as a PNG, a WebP that moves, a recording (MKV, TS) or a sound as an MP4.
  * A photo that cannot be read goes as it is, and the server says what to do.
  */
 export async function readable(
@@ -102,7 +115,7 @@ export async function readable(
   if ('ImageDecoder' in window && canMakeVideos() && (await moves(f)))
     return named(await movingAsVideo(f, signal, done), '.mp4')
   const other = f.type.startsWith('image/') && !IMAGE_TYPES.split(',').includes(f.type)
-  if (!other && !isHeic(f)) return f
+  if (!other && !isHeic(f) && !(await forPrint(f))) return f
   try {
     if (f.type === 'image/svg+xml') return named((await drawn(f))!, '.png')
     const img = await createImageBitmap(f).catch((e) => {

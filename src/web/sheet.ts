@@ -33,6 +33,8 @@ const FILES =
 const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 const ALT = /^alt\b/i
 const LINK = /^((post )?link|url|website)s?$/i
+/** What people write in a cell that stays empty. */
+const NOTHING = /^(?:n\/?a|none|null|false|0|[-–—]+)$/i
 const COMMENT = /^(first|follow up) comment/i
 const HASHTAGS = /^hash ?tags?$/i
 const PLACE = /^time ?zone$/i
@@ -295,7 +297,8 @@ export function readSheet(raw: string, tz: string): { posts: SheetPost[]; unused
     )
   })
   const posts = rows
-    .map((r, n) => {
+    .map((row, n) => {
+      const r = row.map((c) => (NOTHING.test(c.trim()) ? '' : c))
       const found = others[n].map(whenIn)
       const { t, zone, area } = found.find((w) => w?.t) ?? {}
       const own = found.find((w) => w?.d)?.d

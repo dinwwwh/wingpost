@@ -44,6 +44,11 @@ import { startUpstream } from './upstream'
 
 openBrowser()
 
+/** A 64 x 48 JPEG in the four inks of print (CMYK). */
+const FOR_PRINT = Buffer.from(
+  '/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwANCQoLCggNCwoLDg4NDxMgFRMSEhMnHB4XIC4pMTAuKS0sMzpKPjM2RjcsLUBXQUZMTlJTUjI+WmFaUGBKUVJP/8AAFAgAMABABEMRAE0RAFkRAEsRAP/EABcAAQEBAQAAAAAAAAAAAAAAAAAGBQf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADgRDAE0AWQBLAAA/AOnMBIK8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/2Q==',
+  'base64',
+)
 /** A 16 x 12 AVIF, its left half see-through and its right half red. */
 const AVIF = Buffer.from(
   'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAGGbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHEAAAAKQACAAAAAQAAAa4AAAAWAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAGmlyZWYAAAAAAAAADmF1eGwAAgABAAEAAADDaXBycAAAAJ1pcGNvAAAAFGlzcGUAAAAAAAAAEAAAAAwAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAOGF1eEMAAAAAdXJuOm1wZWc6bXBlZ0I6Y2ljcDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAeaXBtYQAAAAAAAAACAAEEAQKDBAACBAEFhgcAAABHbWRhdBIACgUYDP7YVDILRgAKKFA2i99WgVwSAAoJGAz+2iAhoNCAMhpGUeHhiGHnnnmgACCiTELgDiyKL9QbQpP2AQ==',
@@ -660,6 +665,20 @@ describe('the Media page', () => {
     }, logo.path)
     expect(corner.slice(0, 2)).toEqual([16, 12])
     expect(corner[2]).toBeGreaterThan(240)
+    // A photo made for print has four inks: it gets the colours of a screen.
+    await file.setInputFiles({ name: 'flyer.jpg', mimeType: 'image/jpeg', buffer: FOR_PRINT })
+    await see(page.locator('.toast'), 'Uploaded flyer.jpg')
+    const flyer = (await api.ok('media.list')).items.find((m: any) => m.name === 'flyer.jpg')
+    expect(flyer).toMatchObject({ width: 64, height: 48, mime: 'image/jpeg' })
+    const bytes = Buffer.from(
+      await page.evaluate(
+        async (path) => [...new Uint8Array(await (await fetch(path)).arrayBuffer())],
+        flyer.path,
+      ),
+    )
+    // "Start of frame", its length, 8 bits, the height and width, then the number of colours.
+    const at = bytes.indexOf(Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08, 0, 48, 0, 64]))
+    expect(bytes[at + 9]).toBe(3)
     // A drawing, such as a logo, is a PNG: large, though it says it is an icon, and still see-through.
     const drawing =
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><circle cx="12" cy="6" r="5" fill="#c2410c"/></svg>'

@@ -116,6 +116,12 @@ export async function graphJson(
       'Facebook has just had a post with these words. To post them again, change them a little.',
       TWICE,
     )
+  // Said as a missing permission, which it is not.
+  if (sub === 1609008 || sub === 1611248)
+    throw new ApiError(
+      'Facebook takes some links to its own posts, videos and events only from its app. Take the link out, or copy it from the address bar of your browser.',
+      400,
+    )
   // "Invalid user id".
   if (err.code === 110)
     throw new NoSuchUser(
