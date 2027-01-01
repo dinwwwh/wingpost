@@ -286,7 +286,10 @@ test('a plan in Notion is followed like a sheet, with what you wrote in each pag
     `https://files.example/dot.png?X-Amz-Date=${++signed}&X-Amz-Signature=${signed}`
   const caption = { Caption: { type: 'rich_text', rich_text: words('Said in the column') } }
   const creative = {
-    Creative: { type: 'files', files: [{ file: { url: file() } }, { external: { url: file() } }] },
+    'Creative brief': {
+      type: 'files',
+      files: [{ file: { url: file() } }, { external: { url: file() } }],
+    },
   }
   let rows = [
     row(1, 'Loaf post', 'Ready', '2031-08-04T10:00:00.000+02:00'),
@@ -624,4 +627,22 @@ test('a plan laid out like the templates of others is read: heads each week, day
   await until(async () => (await of(words)).length === 1)
   expect(await on(words)).toEqual([[['x'], new Date('2031-09-15T09:00:00Z')]])
   expect(await of('Creative Description')).toEqual([])
+  // What looks like one of these, and is not.
+  await follow(
+    'rolesroles',
+    'Caption,Labels,Due Date,Publishing Status',
+    'A label,Facebook,2031-09-25,Draft',
+    'Caption,,,',
+  )
+  await until(async () => (await of('A label')).length === 1)
+  expect(await on('A label')).toEqual([[[], new Date('2031-09-25T09:00:00Z')]])
+  expect(await of('Caption')).toHaveLength(1)
+  await follow(
+    'ticksticks',
+    'Date,Topic,X,Facebook',
+    '2031-10-15,Spring launch,yes,n/a',
+    '2031-10-16,Autumn launch,yes,n/a',
+  )
+  await until(async () => (await of('Autumn launch')).length === 1)
+  expect(await on('Spring launch')).toEqual([[['x'], new Date('2031-10-15T09:00:00Z')]])
 })

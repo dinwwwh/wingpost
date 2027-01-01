@@ -55,6 +55,9 @@ export const ROW = 'Page in Notion'
 const TICK = /^(true|yes|x|[✓✔✅☑]\uFE0F?)$/iu
 /** A column of them: "Posted". */
 export const TICKED = /^(already )?(posted|published|sent)\??$/i
+/** A column that says something else of a post than its words, day or place. */
+const hasRole = (name: string) =>
+  [FILES, LINK, ALT, COMMENT, HASHTAGS, STATUS, TICKED].some((x) => x.test(name))
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
 /** The line under the heads of a table in Markdown: "| --- | :---: |". */
@@ -214,9 +217,9 @@ function byNetwork(rows: string[][]) {
   const own = columns(rows[top])
   const under = rows.slice(top + 1)
   // Mostly ticks, or names again: this was no row of heads for words.
-  const filled = under.flatMap((r) => own.flatMap((i) => (r[i]?.trim() ? [r[i].trim()] : [])))
-  const ticks = filled.filter((c) => TICK.test(c) || /^(false|no)$/i.test(c) || isNetwork(c))
-  if (ticks.length * 2 > filled.length) return rows
+  const said = under.flatMap((r) => own.flatMap((i) => (r[i]?.trim() ? [r[i].trim()] : [])))
+  const ticks = said.filter((c) => [TICK, NOTHING, /^no$/i].some((x) => x.test(c)) || isNetwork(c))
+  if (ticks.length * 2 > said.length) return rows
   const rest = (r: string[]) => r.filter((_, i) => !own.includes(i))
   return [
     [...rest(rows[top]), 'Text', 'Channel'],
@@ -299,7 +302,8 @@ export function readSheet(
   // Above each week some write the heads again, and "Week 2 | Sunday | Monday".
   const again = (r: string[]) => {
     const said = r.flatMap((c, i) => (c.trim() ? [c.trim() === rows[0][i]?.trim()] : []))
-    return said.length > 0 && said.filter(Boolean).length * 2 > said.length
+    const same = said.filter(Boolean).length
+    return same * 2 > said.length && (same > 1 || rows[0].length === 1)
   }
   if (top >= 0)
     rows = rows.filter(
@@ -311,20 +315,22 @@ export function readSheet(
     rows = cut('\t')
 
   const heads = textIn(rows)
+  // A label can be anything, also a date: that column says nothing else.
+  const tags = rows[0]?.findIndex((c, _, r) => r[1] !== undefined && LABELS.test(named(c))) ?? -1
+  const place = rows[0]?.findIndex((c) => PLACE.test(named(c))) ?? -1
+  const filled = (i: number) => rows.slice(1).flatMap((r) => r[i]?.trim() || [])
   const byName =
     rows[0]?.findIndex((c, i, r) => r[1] !== undefined && i !== heads && WHERE.test(named(c))) ?? -1
   // Else one that says only networks, whatever it is called. An "x" alone may be a tick.
   const where =
     byName < 0 && heads >= 0
-      ? rows[0].findIndex((_, i) => {
-          const cells = rows.slice(1).flatMap((r) => r[i]?.trim() || [])
-          const all = cells.flatMap((c) => wordsIn(c).filter(Boolean))
-          return all.length > 0 && all.every(isNetwork) && !cells.every((c) => TICK.test(c))
+      ? rows[0].findIndex((name, i) => {
+          const all = filled(i).flatMap((c) => wordsIn(c).filter(Boolean))
+          const free =
+            i !== heads && i !== tags && !hasRole(named(name)) && !THREAD.test(named(name))
+          return free && all.every(isNetwork) && filled(i).some((c) => !TICK.test(c))
         })
       : byName
-  // A label can be anything, also a date: that column says nothing else.
-  const tags = rows[0]?.findIndex((c, _, r) => r[1] !== undefined && LABELS.test(named(c))) ?? -1
-  const place = rows[0]?.findIndex((c) => PLACE.test(named(c))) ?? -1
   const size = (i: number) =>
     rows.reduce((n, r) => {
       const c = r[i]?.trim() ?? ''
@@ -346,7 +352,13 @@ export function readSheet(
     names = rows.shift()!.map((c) => c.trim())
   const titles = names?.map(named)
 
-  const days = (names ?? []).some((name) => DAY.test(name) && !OTHER_DAY.test(name))
+  const days = (names ?? []).some(
+    (name, i) =>
+      DAY.test(name) &&
+      !OTHER_DAY.test(name) &&
+      !hasRole(titles![i]) &&
+      rows.every((r) => !r[i]?.trim() || whenIn(r[i])),
+  )
   const others = rows.map((r) =>
     r.filter((_, i) => i !== col && i !== tags && !(days && OTHER_DAY.test(names![i] ?? ''))),
   )
@@ -367,7 +379,7 @@ export function readSheet(
       words.length > 0 &&
       name !== ROW &&
       ![col, where, tags, place].includes(i) &&
-      ![FILES, LINK, ALT, COMMENT, HASHTAGS, STATUS, TICKED].some((known) => known.test(said)) &&
+      !hasRole(said) &&
       !words.every((c) => whenIn(c) || TICK.test(c) || WEEKDAY.test(c))
     )
   })
