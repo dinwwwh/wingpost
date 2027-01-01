@@ -686,7 +686,8 @@ describe('publishing a post', () => {
       }
       const p = await c.ok('posts.save', post)
       const done = await waitForPost(c, p.id, 'published')
-      const note = 'Instagram: The caption was left off. Add it in the Instagram app.'
+      const note =
+        'Instagram: The caption was left off, most often for a word or hashtag Instagram does not allow. Add it without that in the Instagram app.'
       expect(done.targets[0].error).toBe(note)
       // So does one without the people you tagged.
       up.state.igIssue = 'USER_TAGGING_FAILURE'

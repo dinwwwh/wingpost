@@ -44,6 +44,7 @@ type Shown = {
   path: string
   width: number | null
   height: number | null
+  seconds: number | null
   cover: number | null
   coverPhoto: Date | null
   subtitlesIn: string | null
@@ -165,6 +166,7 @@ export function load(inst: Instance, rows: PostRow[]): PostDTO[] {
           alt,
           width,
           height,
+          seconds,
           cover,
           coverPhoto,
           subtitlesIn,
@@ -179,6 +181,7 @@ export function load(inst: Instance, rows: PostRow[]): PostDTO[] {
           path: `media/${fileKey}`,
           width,
           height,
+          seconds,
           cover,
           coverPhoto,
           subtitlesIn,

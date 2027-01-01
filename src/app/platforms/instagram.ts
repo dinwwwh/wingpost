@@ -522,7 +522,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
         // It can go out without a part of it, and says so only here.
         const bare =
           r.config_issue === 'CAPTION_NOT_ATTACHED'
-            ? 'The caption was left off. Add it in the Instagram app.'
+            ? 'The caption was left off, most often for a word or hashtag Instagram does not allow. Add it without that in the Instagram app.'
             : r.config_issue === 'USER_TAGGING_FAILURE'
               ? 'The people you tagged were left off. Tag them in the Instagram app.'
               : r.caption_add_on_attachment_status
