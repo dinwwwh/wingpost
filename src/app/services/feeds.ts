@@ -70,6 +70,8 @@ export type Feed = {
   /** When the failures in a row began, until phones heard of them: once, after a day. */
   badSince?: number
   seen: string[]
+  /** On Etsy each sale puts an old product first again: only one with a higher number is new. */
+  highest?: number
   /** The version of its feed read last: the same one is not sent again. */
   version?: Version
   /** What it had already becomes drafts first. */
@@ -196,6 +198,7 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     ...(input.past ? { past: true } : {}),
     // Of a calendar, only those whose day has come are read at all.
     seen: input.past || calendar ? [] : articles.flatMap(marks),
+    highest: highest(articles),
   }
   inst.settings.set('feeds', [...now, f])
   log(inst, actor, f)
@@ -301,6 +304,13 @@ const tellBad = (inst: Instance, f: Feed) =>
     tag: `feed-bad-${f.id}`,
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
 
+/** Etsy was past this number in January 2027: so what a shop has is mostly known to be old at once. */
+const ON_ETSY = 4_600_000_000
+const highest = (articles: Article[], before = ON_ETSY) =>
+  articles.some((a) => a.number)
+    ? Math.max(before, ...articles.map((a) => a.number ?? 0))
+    : undefined
+
 /**
  * The articles not seen before, the newest first: those to write now, and those for a later check.
  * Of a blog's only the newest count; what you posted on a channel all goes on, in order.
@@ -309,6 +319,7 @@ function news(inst: Instance, f: Feed, articles: Article[]) {
   if (f.past) return { now: articles.slice(0, PAST), later: [] }
   const seen = new Set(f.seen)
   const fresh = articles.filter((a) => {
+    if (a.number && a.number <= (f.highest ?? 0)) return false
     const isNew = !marks(a).some((m) => seen.has(m))
     for (const m of marks(a)) seen.add(m)
     return isNew
@@ -386,6 +397,7 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
   // All that the feed has now, and what it had last: an article may drop out and come back.
   const seen = new Set(articles.filter((a) => !later.includes(a)).flatMap(marks))
   f.seen = [...seen, ...f.seen.filter((m) => !seen.has(m)).slice(0, 500)]
+  f.highest = highest(articles, f.highest) ?? f.highest
   delete f.past
 }
 
@@ -469,10 +481,11 @@ const looking = (a: Article, to: string[]) =>
 
 /** Two marks of an article: its id (the title may be changed), and its words (the id may be). */
 const marks = (a: Article) =>
-  // Of a weekly event, only the id tells one time from the next.
-  (a.when ? [a.id] : [a.id || a.link || a.title, `${a.title}\n${a.link}`]).map((s) =>
-    Bun.hash(s).toString(36),
-  )
+  [
+    a.id || a.link || a.title,
+    // Each time of a weekly event has the same page.
+    a.when ? `${a.title}\n${a.when}\n${a.place}` : `${a.title}\n${a.link}`,
+  ].map((s) => Bun.hash(s).toString(36))
 
 /** What a blog, or a channel you post on yourself, has now. */
 const source = (
