@@ -1008,16 +1008,147 @@ describe('the calendar and the queue', () => {
     up.state.sheets[`${sheet}/export?format=csv&gid=7`] += '2031-05-11 10:00,X,A week later\r\n'
     await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
     await rows.fill(at(`${sheet}/edit?gid=7#gid=7`))
-    await see(page.getByText('2 posts with the same words are here already, and left out.'))
+    await see(page.getByText('2 posts are here already, and left out.'))
     await see(found.first(), 'A week later')
     await shot(page, 'sheet-again')
-    await page.getByRole('button', { name: 'Add again' }).click()
+    await page.getByRole('button', { name: 'Add too' }).click()
     await see(page.getByRole('button', { name: 'Add 3 drafts' }))
     await page.getByRole('button', { name: 'Leave out' }).click()
     await page.getByRole('button', { name: 'Add 1 draft' }).click()
     const of = (q: string) => api.ok<any[]>('posts.list', { q })
     await until(async () => (await of('A week later')).length === 1)
     expect(await of('From the sheet')).toHaveLength(1)
+    // What the sheet says is out already, or never will be, in words or with a tick.
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await rows.fill(
+      'Caption\tStatus\tPosted?\nOut by hand\t✅ Published\tFALSE\nTicked off\t\tTRUE\nNo more\tCancelled\tFALSE\n' +
+        'Still to go\tNot published\tFALSE\nA week later\tReady\tFALSE',
+    )
+    await see(
+      page.getByText('4 posts are here already or marked as published or cancelled, and left out.'),
+    )
+    expect(await found.allTextContents()).toEqual(['No timeStill to go'])
+    await shot(page, 'sheet-status')
+    await page.keyboard.press('Escape')
+    await page.close()
+    for (const p of await api.ok('posts.list', { status: ['draft'] }))
+      await api.ok('posts.remove', { id: p.id })
+  })
+
+  test('a calendar made from a template is read as it is laid out', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Templates')
+    await page.goto(s.base + 'queue?filter=draft')
+    const zone = (await api.ok('state')).timezone
+    const added = async (rows: string[][], ...made: [string, string, string | null][]) => {
+      await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+      await page.getByLabel('Rows').fill(rows.map((r) => r.join('\t')).join('\n'))
+      await shot(page, `sheet-${made[0][0]}`)
+      await page.getByRole('button', { name: `Add ${made.length} drafts` }).click()
+      await gone(page.getByRole('dialog'))
+      for (const [q, channel, at] of made) {
+        const [post] = await api.ok<any[]>('posts.list', { status: ['draft'], q })
+        expect(post.channels).toEqual([channel])
+        const [date, time] = at?.split(' ') ?? []
+        expect(post.scheduledAt).toEqual(at && fromZoned(date, time, zone))
+      }
+    }
+    // As Hootsuite's: a day above its posts, a network beside several, and how dates are written.
+    await added(
+      [
+        ['SOCIAL NETWORK', 'DATE (DAY/MONTH/YEAR)', 'TIME', 'COPY / HASHTAGS'],
+        ['Wednesday', '01/02/2034', '', ''],
+        ['FACEBOOK', '', '', ''],
+        ['', '', '8:00 AM', 'Hoot one'],
+        ['BLUESKY', '', '12:00 PM', 'Hoot two'],
+        ['', '', '', 'Hoot three'],
+        ['Thursday', '02/02/2034', '', ''],
+        ['TWITTER', '', '5:00 PM', 'Hoot four'],
+      ],
+      ['Hoot one', 'facebook', '2034-02-01 08:00'],
+      ['Hoot two', 'bluesky', '2034-02-01 12:00'],
+      ['Hoot three', 'bluesky', '2034-02-01 09:00'],
+      ['Hoot four', 'x', '2034-02-02 17:00'],
+    )
+    // As Buffer's: a month with its weeks beside each other.
+    const heads = ['Time', 'Platform', 'Text', 'Status']
+    await added(
+      [
+        ['May', '2034'],
+        [...heads, ...heads],
+        ['Monday', '', '', '1/5/2034', 'Monday', '', '', '22/5/2034'],
+        ['9:00', 'Facebook', 'Week one', 'Idea', '', 'Twitter/X', 'Week two', 'Idea'],
+        ['', 'Bluesky', '', 'Idea', '', 'Bluesky', '', 'Idea'],
+      ],
+      ['Week one', 'facebook', '2034-05-01 09:00'],
+      ['Week two', 'x', '2034-05-22 09:00'],
+    )
+    // A column to tick for each network, by hand.
+    await added(
+      [
+        ['Date', 'Text', 'Facebook', 'X', 'Approved'],
+        ['2034-05-30', 'Ticked once', 'x', '', 'yes'],
+        ['2034-05-31', 'Ticked again', '', '✔️', ''],
+      ],
+      ['Ticked once', 'facebook', '2034-05-30 09:00'],
+      ['Ticked again', 'x', '2034-05-31 09:00'],
+    )
+    // A column of words for each network.
+    await added(
+      [
+        ['Date', 'Notes', 'FB', 'Twitter/X', 'Bluesky'],
+        ['2034-06-01', 'Launch', 'Own words', 'Short ones', ''],
+        ['2034-06-02', '', '', '', 'Sky only'],
+      ],
+      ['Own words', 'facebook', '2034-06-01 09:00'],
+      ['Short ones', 'x', '2034-06-01 09:00'],
+      ['Sky only', 'bluesky', '2034-06-02 09:00'],
+    )
+    // A week with its days beside each other, and the heads again above the next one.
+    const week = ['Channel', 'Content', 'URL', 'Time', 'Content', 'URL', 'Time']
+    await added(
+      [
+        ['', 'January'],
+        week,
+        ['FB', 'Sunday words', '', '', 'Monday words', '', ''],
+        ['Week 2', 'Sunday', '', '', 'Monday', '', ''],
+        week,
+        ['TW', 'A week on', '', '', '', '', ''],
+      ],
+      ['Sunday words', 'facebook', null],
+      ['Monday words', 'facebook', null],
+      ['A week on', 'x', null],
+    )
+    // Times of one day, which the sheet writes once. Ideas at the end have no day.
+    await added(
+      [
+        ['Date', 'Time', 'Text'],
+        ['2034-07-01', '8:00', 'Morning bake'],
+        ['', '18:00', 'Evening bake'],
+        ['2034-07-02', '', ''],
+        ['', '', 'Bake some day'],
+      ].map((r) => (r[2] && r[2] !== 'Text' ? [...r, 'X'] : [...r, r[2] && 'Channel'])),
+      ['Morning bake', 'x', '2034-07-01 08:00'],
+      ['Evening bake', 'x', '2034-07-01 18:00'],
+      ['Bake some day', 'x', null],
+    )
+    // Times with the letters of their place, all the year round.
+    const ny = (date: string, time: string) => {
+      const { date: d, time: t } = zoned(fromZoned(date, time, 'America/New_York'), zone)
+      return `${d} ${t}`
+    }
+    await added(
+      [
+        ['Publish date', 'Publishing time', 'Social network', 'Post copy'],
+        ['2034-08-01', '10:00 AM EST', 'X', 'In New York'],
+        ['2034-08-02', '12:00 (GMT)', 'X', 'In Greenwich'],
+      ],
+      ['In New York', 'x', ny('2034-08-01', '10:00')],
+      ['In Greenwich', 'x', ny('2034-08-02', '08:00')],
+    )
     await page.close()
     for (const p of await api.ok('posts.list', { status: ['draft'] }))
       await api.ok('posts.remove', { id: p.id })

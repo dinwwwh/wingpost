@@ -4,6 +4,7 @@ import type { Instance } from '../../core/instance'
 import { byName, shown } from '../../core/words'
 import { isName, MATRIX_NAME, NAMED_ON, type Person, sameName } from '../from-channel'
 import { companyIn, companyText } from '../platforms/companies'
+import { nameFrom } from '../profile-link'
 import { general } from './settings'
 
 const MAX = 500
@@ -13,7 +14,8 @@ export function save(inst: Instance, actor: Actor, { name, on }: Person) {
   if (!isName(name)) throw new UserError('Use one word of letters and digits for the name.')
   const handles: Record<string, string> = {}
   for (const [look, typed] of Object.entries(on)) {
-    const handle = shown(typed).replace(/^@/, '')
+    const words = shown(typed)
+    const handle = look === 'linkedin' ? words.replace(/^@/, '') : nameFrom(words, look)
     if (!handle || !(look in NAMED_ON)) continue
     if (look === 'linkedin') {
       const company = companyIn(handle)
@@ -29,7 +31,8 @@ export function save(inst: Instance, actor: Actor, { name, on }: Person) {
     if (look === 'matrix') {
       if (!new RegExp(`^${MATRIX_NAME}$`).test(`@${handle}`))
         throw new UserError('For Matrix, enter their whole name, such as @bob:matrix.org.')
-    } else if (/[\s/]/.test(handle))
+      // A link with a number of the account instead of its name.
+    } else if (/[\s/]|^did:|^UC[\w-]{22}$/.test(handle))
       throw new UserError(`Enter the @name alone, not “${typed.trim()}”.`)
     handles[look] = handle
   }

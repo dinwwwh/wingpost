@@ -31,6 +31,7 @@ import {
   SENSITIVE,
   VISIBILITY,
 } from '../platforms/types'
+import { nameFrom } from '../profile-link'
 import { sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { isDate, REPEATS } from '../time'
@@ -65,19 +66,13 @@ export const words = z
 export const tooLong = (what: string, over: number) =>
   `${what} is ${over} character${over > 1 ? 's' : ''} too long`
 
-/** Instagram usernames, each once, with or without the @. */
+/** Instagram usernames, each once, with or without the @, or the links of their profiles. */
 const usernames = (max: number, what: string) =>
   z
     .array(
       z
         .string()
-        .transform((name) =>
-          name
-            .replace(/\p{Cf}/gu, '')
-            .trim()
-            .toLowerCase()
-            .replace(/^@/, ''),
-        )
+        .transform((name) => nameFrom(name.replace(/\p{Cf}/gu, ''), 'instagram').toLowerCase())
         .refine((name) => /^[a-z0-9._]{1,30}$/.test(name), {
           error: (x) => `“${String(x.input)}” is not an Instagram username.`,
         }),

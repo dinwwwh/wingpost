@@ -2,12 +2,21 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
-import { plainName } from '../../app/from-channel'
 import { googleSheet } from '../../app/google-sheet'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, orpc, plural, type State, tzLabel, whenInText } from '../lib'
-import { asCells, fromPostiz, readSheet, waitingCells, withAddresses } from '../sheet'
+import {
+  asCells,
+  fromPostiz,
+  isNetwork,
+  network,
+  plain,
+  readSheet,
+  waitingCells,
+  withAddresses,
+  wordsIn,
+} from '../sheet'
 import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime, useSettled } from '../ui'
 import { addLink } from '../uploads'
 
@@ -16,14 +25,10 @@ const SHOWN = 50
 /** Drafts the server takes in one call. */
 const AT_ONCE = 500
 
-const SHORT: Record<string, string> = { twitter: 'x', ig: 'instagram', fb: 'facebook' }
-const NETWORK =
-  /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|reddit|snapchat|google ?business)$/
 /** The channels a cell names, by platform, account or group ("X, LinkedIn"), and networks not here. */
 function namedIn(cell: string, chans: State['channels'], groups: State['groups']) {
-  const plain = (s?: string | null) => plainName((s ?? '').trim().replace(/^@/, ''))
-  const words = cell.split(/[,;/&+|()\n]/).map((w) => w.trim())
-  const said = words.map((w) => SHORT[plain(w)] ?? plain(w))
+  const words = wordsIn(cell)
+  const said = words.map(network)
   const has = (...names: (string | null | undefined)[]) =>
     names.some((n) => !!n && said.includes(plain(n)))
   const ids = groups.filter((g) => has(g.name)).flatMap((g) => g.channels)
@@ -33,7 +38,7 @@ function namedIn(cell: string, chans: State['channels'], groups: State['groups']
       .filter((c) => ids.includes(c.id) || has(...platform(c), c.account?.name, c.account?.handle))
       .map((c) => c.id),
     missing: words.filter(
-      (_, i) => NETWORK.test(said[i]) && !chans.flatMap(platform).map(plain).includes(said[i]),
+      (w, i) => isNetwork(w) && !chans.flatMap(platform).map(plain).includes(said[i]),
     ),
   }
 }
@@ -57,7 +62,14 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   })
   const looking = hasRows && (settled !== raw || here.isLoading)
   const had = new Set(here.data)
-  const fresh = all.filter((p) => !p.text || !had.has(p.text.normalize('NFC')))
+  const isHere = (text: string) => !!text && had.has(text.normalize('NFC'))
+  const fresh = all.filter((p) => !p.over && !isHere(p.text))
+  const why = [
+    all.some((p) => isHere(p.text)) && 'here already',
+    all.some((p) => p.over) && 'marked as published or cancelled',
+  ]
+    .filter(Boolean)
+    .join(' or ')
   const [again, setAgain] = React.useState(false)
   const old = all.length - fresh.length
   const rows = again ? all : fresh
@@ -65,7 +77,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   // is not here goes to neither: those words are not for other places.
   const own = rows.map((r) => namedIn(r.where ?? '', chans.filter(canPost), state.groups))
   const picked = sel.filter((id) => chans.some((c) => c.id === id))
-  const posts = rows.map(({ where: _, ...p }, i) => ({
+  const posts = rows.map(({ where: _, over: _o, ...p }, i) => ({
     ...p,
     channels: own[i].channels.length || own[i].missing.length ? own[i].channels : picked,
   }))
@@ -191,10 +203,11 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           />
           <span className="muted small">
             Copy the cells and paste them here, or the link of a Google Sheet that anyone with the
-            link can open: one post in each row, with its date and time if it has one. A column
-            named “Channel” says where each goes, one named “Image” has links to its pictures or
-            videos, and one named “Labels” has your labels. Times are in {tzLabel(tz)}, unless a
-            column named “Time zone” says otherwise (Europe/Paris).
+            link can open (copy it with the tab of your posts open): one post in each row, with its
+            date and time if it has one. A column named “Channel” says where each goes, one named
+            “Image” has links to its pictures or videos, and one named “Labels” has your labels.
+            Times are in {tzLabel(tz)}, unless a column named “Time zone” says otherwise
+            (Europe/Paris).
           </span>
         </label>
         <input
@@ -267,9 +280,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         )}
         {old > 0 && (
           <p className="muted small">
-            {again
-              ? `${plural(old, 'post')} of these ${old === 1 ? 'is' : 'are'} here already.`
-              : `${plural(old, 'post')} with the same words ${old === 1 ? 'is' : 'are'} here already, and left out.`}{' '}
+            {plural(old, 'post')}
+            {again && ' of these'} {old === 1 ? 'is' : 'are'} {why}
+            {again ? '.' : ', and left out.'}{' '}
             <button
               type="button"
               className="ghost"
@@ -278,7 +291,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                 setKey(newKey())
               }}
             >
-              {again ? 'Leave out' : 'Add again'}
+              {again ? 'Leave out' : 'Add too'}
             </button>
           </p>
         )}

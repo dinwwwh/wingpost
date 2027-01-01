@@ -1,5 +1,6 @@
 import { parse, unparse } from 'papaparse'
 
+import { plainName } from '../app/from-channel'
 import { labelsIn } from '../app/labels'
 import { addDays, fromZoned, isDate, zoned, zoneName } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
@@ -16,10 +17,12 @@ type SheetPost = {
   thread: string[]
   firstComment: string | null
   labels: string[]
+  /** Its Status says it is published, or never will be. */
+  over: boolean
 }
 
 const TEXT =
-  /^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft)?$/i
+  /^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
 const WHERE =
   /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
@@ -33,6 +36,12 @@ const COMMENT = /^(first|follow up) comment/i
 const HASHTAGS = /^hash ?tags?$/i
 const PLACE = /^time ?zone$/i
 const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
+const STATUS = /^((post|publishing) )?(status|state|stage)$/i
+const OVER = /^\P{L}*(already )?(posted|published|sent|live|cancell?ed|rejected)\b/iu
+/** A box that is ticked, by the sheet or by hand. */
+const TICK = /^(true|yes|x|[✓✔✅☑]\uFE0F?)$/iu
+/** A column of them: "Posted". */
+const TICKED = /^(already )?(posted|published|sent)\??$/i
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
 /** The line under the heads of a table in Markdown: "| --- | :---: |". */
@@ -51,6 +60,22 @@ const DATE =
 const TIME = /^(\d{1,2})(?::(\d{2}))?(?::\d{2}(?:\.\d+)?)?\s*([ap])?\.?(?:m\.?)?$/i
 /** What a program writes behind a time, as in 2027-01-05T09:00:00Z: "UTC", "GMT+2" or "-05:00". */
 const ZONE = /\s*\(?(Z|UTC|GMT|(?=[+-]))([+-]\d\d?)?(?::?(\d\d))?\)?$/i
+/** What people write behind a time: "10:00 AM EST". Most say so in summer too, so it is the place. */
+const PLACES: Record<string, string> = {
+  E: 'America/New_York',
+  C: 'America/Chicago',
+  M: 'America/Denver',
+  P: 'America/Los_Angeles',
+  CET: 'Europe/Paris',
+  CEST: 'Europe/Paris',
+  BST: 'Europe/London',
+  IST: 'Asia/Kolkata',
+  AEST: 'Australia/Sydney',
+  AEDT: 'Australia/Sydney',
+}
+const placeOf = (word: string) =>
+  PLACES[word.toUpperCase().replace(/^([ECMP])[SD]?T$/, '$1')] ?? zoneName(word)
+const AREA = /\s*\(?(?<![A-Z])([ECMP][SD]?T|CES?T|BST|IST|AE[SD]T)\)?$/i
 /** Without such a time, "9:00-10:00" is from one to the other. */
 const BY_PROGRAM = /^\d{4}-\d\d-\d\d(?:T| \d\d:\d\d:\d\d)/
 
@@ -60,7 +85,10 @@ const MONTHS =
 const WORDS =
   /^(?:[a-z]{3,9},?\s+)?(?:(\d{1,2})[-\s]+([a-z]{3,9})|([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?)\b(?:[-,\s]+(\d{4})|-(\d\d))?(?![-/.:\d])/i
 
-/** A cell that is a date, a time or both, and nothing else. `zone`: minutes ahead of UTC, if it says so. */
+/**
+ * A cell that is a date, a time or both, and nothing else. `zone`: minutes ahead of UTC, or `area`: where
+ * that time is, if it says so.
+ */
 function whenIn(cell: string) {
   // Of the days Notion writes as "January 5, 2027 → January 7, 2027", the first.
   const first = cell.replace(/→.*/, '').trim()
@@ -72,16 +100,23 @@ function whenIn(cell: string) {
   })
   const d = DATE.exec(c)
   let rest = c.slice(d?.[0].length ?? 0).replace(/^[T,\s]+/, '')
-  const z = d && ZONE.exec(rest)
+  const area = AREA.exec(rest)?.[1]
+  if (area) rest = rest.replace(AREA, '')
+  const z = ZONE.exec(rest)
   const has = z && (z[1] || BY_PROGRAM.test(c))
   if (has) rest = rest.slice(0, z.index)
   const zone = has ? +(z[2] ?? 0) * 60 + +`${z[2]?.[0] ?? '+'}${z[3] ?? 0}` : undefined
   const t = TIME.exec(rest)
   // A lone number is not a time ("9"); "9 AM" and "9:00" are.
   if (rest ? !t || !(t[2] || t[3]) : !d) return null
-  if (!d) return { t, zone }
+  if (!d) return { t, zone, area }
   const [, year, month, day, a = d[7], b = d[8], y = '0000'] = d
-  return { t, zone, d: { year: +(year ?? (y.length === 2 ? `20${y}` : y)), month, day, a, b } }
+  return {
+    t,
+    zone,
+    area,
+    d: { year: +(year ?? (y.length === 2 ? `20${y}` : y)), month, day, a, b },
+  }
 }
 
 /** Whether 01/02/2027 is a day first: as the other dates here show, else as this browser writes them. */
@@ -94,6 +129,77 @@ function dayFirst(cells: string[]) {
   const order = new Intl.DateTimeFormat().formatToParts(new Date()).map((p) => p.type)
   return order.indexOf('day') < order.indexOf('month')
 }
+
+/** Other names of a network, as `plain` writes them. */
+const SHORT: Record<string, string> = {
+  twitter: 'x',
+  tw: 'x',
+  ig: 'instagram',
+  fb: 'facebook',
+  yt: 'youtube',
+  tt: 'tiktok',
+  li: 'linkedin',
+  in: 'linkedin',
+}
+const NETWORK =
+  /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|reddit|snapchat|google ?business)$/
+export const plain = (name?: string | null) => plainName((name ?? '').trim().replace(/^@/, ''))
+/** What a cell names: "X, LinkedIn", "Twitter/X". */
+export const wordsIn = (cell: string) => cell.split(/[,;/&+|()\n]/).map((w) => w.trim())
+export const network = (word: string) => SHORT[plain(word)] ?? plain(word)
+export const isNetwork = (word: string) => NETWORK.test(network(word))
+
+/** With a column of words for each network ("Date, Facebook, Instagram"): a row for each of those words. */
+function byNetwork(rows: string[][]) {
+  const columns = (r: string[]) =>
+    r.flatMap((c, i) => (c.trim() && wordsIn(c).every((w) => !w || isNetwork(w)) ? [i] : []))
+  const top = rows.slice(0, 10).findIndex((r) => columns(r).length > 1)
+  if (top < 0) return rows
+  const own = columns(rows[top])
+  const under = rows.slice(top + 1)
+  // Ticks, or names again: this was no row of heads for words.
+  if (
+    under.some((r) =>
+      own.some((i) => /^(true|false|yes|no)$/i.test(r[i]) || columns([r[i] ?? ''])[0] === 0),
+    )
+  )
+    return rows
+  const rest = (r: string[]) => r.filter((_, i) => !own.includes(i))
+  return [
+    [...rest(rows[top]), 'Text', 'Channel'],
+    ...under.flatMap((r) => {
+      const said = own.filter((i) => r[i]?.trim())
+      return [...new Set(said.map((i) => r[i].trim()))].map((words) => {
+        const on = said.filter((i) => r[i].trim() === words).map((i) => rows[top][i])
+        return [...rest(r), words, on.join()]
+      })
+    }),
+  ]
+}
+
+/** Weeks or days beside each other, each with the same heads, as if they were below each other. */
+function stacked(rows: string[][]) {
+  const heads = rows[0].map((c) => c.trim())
+  while (heads.at(-1) === '') heads.pop()
+  const text = heads.findIndex((c) => TEXT.test(named(c)))
+  const wide = heads.indexOf(heads[text], text + 1) - text
+  if (wide < 2) return rows
+  // What stands before them, such as the channel, is for each.
+  const first = heads.findLastIndex((c, i) => i >= wide && c !== heads[i - wide]) + 1 - wide
+  const from = Math.max(0, first)
+  if (from > text) return rows
+  const starts = heads.flatMap((_, i) => (i < from || (i - from) % wide ? [] : [i]))
+  return starts.flatMap((i, n) =>
+    rows.slice(n ? 1 : 0).map((r) => [...r.slice(0, from), ...r.slice(i, i + wide)]),
+  )
+}
+
+const WEEKDAY = /^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?$/i
+const WEEK = /^((week|wk) ?\d+)?$/i
+/** A row that only says which day the ones below it are on. */
+const isDay = (r: string[]) =>
+  r.some((c) => whenIn(c)?.d) &&
+  r.every((c) => !c.trim() || WEEKDAY.test(c.trim()) || (whenIn(c)?.d && !whenIn(c)?.t))
 
 const two = (n: string | number) => String(n).padStart(2, '0')
 
@@ -123,6 +229,16 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
     .slice(0, 10)
     .findIndex((r) => r.filter((c) => c.trim()).length > 1 && textIn([r]) >= 0)
   if (top > 0) rows = rows.slice(top)
+  // Above each week some write the heads again, and "Week 2 | Sunday | Monday".
+  const again = JSON.stringify(rows[0])
+  if (top >= 0)
+    rows = rows.filter(
+      (r, i) =>
+        !i ||
+        (JSON.stringify(r) !== again &&
+          !r.every((c) => WEEK.test(c.trim()) || WEEKDAY.test(c.trim()))),
+    )
+  rows = top < 0 ? byNetwork(rows) : stacked(rows)
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
   if (!isTable && !raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue)))
     rows = cut('\t')
@@ -155,13 +271,23 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
   const titles = names?.map(named)
 
   const others = rows.map((r) => r.filter((_, i) => i !== col && i !== tags))
-  const day1 = dayFirst(others.flat())
+  // "Date (MM/DD/YYYY)"
+  const order = /\((m|d)\w*\s*[-/.]\s*[md]/i.exec(names?.join(' ') ?? '')?.[1]
+  const day1 = order ? /d/i.test(order) : dayFirst(others.flat())
   const now = zoned(new Date(), tz).date
+  // Cells that are one cell in the sheet, as a day over its posts, come filled in the first row only.
+  const byDay =
+    rows.some(isDay) && !rows.some((r, n) => r[col]?.trim() && others[n].some((c) => whenIn(c)?.d))
+  let day: NonNullable<ReturnType<typeof whenIn>>['d']
+  let on = ''
   return rows
     .map((r, n) => {
       const found = others[n].map(whenIn)
-      const d = found.find((w) => w?.d)?.d
-      const { t, zone } = found.find((w) => w?.t) ?? {}
+      const { t, zone, area } = found.find((w) => w?.t) ?? {}
+      const own = found.find((w) => w?.d)?.d
+      day = own ?? day
+      const d = t || byDay ? day : own
+      on = isDay(r) ? '' : r[where]?.trim() || (byDay ? on : '')
       let scheduledAt: Date | null = null
       if (d) {
         const md = d.day
@@ -175,8 +301,8 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
         // A day with no time: 9 in the morning.
         const h = t ? (t[3] ? (+t[1] % 12) + (/p/i.test(t[3]) ? 12 : 0) : +t[1]) : 9
         // Of a place nobody knows, a wrong time would be worse than none.
-        const own = r[place]?.trim()
-        const here = zone === undefined ? (own ? zoneName(own) : tz) : 'UTC'
+        const its = area ?? r[place]?.trim()
+        const here = zone === undefined ? (its ? placeOf(its) : tz) : 'UTC'
         const time = `${two(h)}:${t?.[2] ?? '00'}`
         const at = here ? +fromZoned(date, time, here) - (zone ?? 0) * 60_000 : NaN
         if (isDate(date) && !Number.isNaN(at)) scheduledAt = new Date(at)
@@ -211,18 +337,22 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
         for (const [k, f] of files.filter((f) => f.part === part).entries())
           f.alt = each[k]?.trim() || null
       }
-      // A column for each network, with TRUE in those it goes to.
+      // A column for each network, ticked in those it goes to.
       const ticked = cells
-        .filter((x) => x.i !== tags && /^true$/i.test(x.c))
+        .filter((x) => x.i !== tags && x.i !== col && TICK.test(x.c))
         .map((x) => names?.[x.i])
       return {
         text,
         scheduledAt,
-        where: where >= 0 ? (r[where] ?? '') : ticked.join() || null,
+        where: where >= 0 ? on : ticked.join() || null,
         files,
         thread: Array.from(thread, (t) => t ?? ''),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
         labels: labelsIn(r[tags] ?? ''),
+        over: cells.some(
+          ({ name, c }) =>
+            (STATUS.test(name) && OVER.test(c)) || (TICKED.test(name) && TICK.test(c)),
+        ),
       }
     })
     .filter((p) => p.text || p.files.length)

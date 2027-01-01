@@ -167,7 +167,7 @@ describe('tagging people on Instagram', () => {
     await dialog.getByLabel('Post text').fill('A cake for two')
     await dialog.getByRole('button', { name: 'More options' }).click()
     await dialog.getByRole('button', { name: 'Tag people' }).click()
-    await page.keyboard.type('@Anna.Bakes, ben_99, @anna.bakes')
+    await page.keyboard.type('@Anna.Bakes, https://www.instagram.com/ben_99/?igsh=MWx @anna.bakes')
     await see(shown.nth(1), 'ben_99')
     expect(await shown.allTextContents()).toEqual(['anna.bakes', 'ben_99'])
     await names.scrollIntoViewIfNeeded()
