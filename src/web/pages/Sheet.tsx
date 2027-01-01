@@ -450,6 +450,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                 {p.thread.length > 0 && (
                   <span className="muted small">thread of {p.thread.length + 1}</span>
                 )}
+                {p.noFile && <span className="muted small">no file: “{cut(p.noFile, 20)}”</span>}
                 {p.files.length > 0 && (
                   <span className="muted small">{plural(p.files.length, 'file')}</span>
                 )}

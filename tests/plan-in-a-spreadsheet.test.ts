@@ -1187,3 +1187,31 @@ test('a plan may name its networks as people do, and say that a post is a story'
   expect(await made('On the ticked one')).toEqual(['scheduled', ['facebook'], false, null])
   expect(await made('Ticked for no place')).toEqual(['scheduled', ['bluesky', 'x'], false, null])
 })
+
+test('a picture may be a word with its link behind it; one that is only named keeps its row back', async () => {
+  up.state.sheets['files.example/linked.xlsx'] = Bun.file(`${import.meta.dir}/linked.xlsx`)
+  await c.ok('followedSheets.add', {
+    link: 'https://files.example/linked.xlsx',
+    channels: ['x'],
+    become: 'now',
+    dayFirst: false,
+  })
+  await until(async () => (await of('Needs none')).length === 1)
+  const made = async (text: string) => {
+    const [p] = await of(text)
+    return [p.status, p.media.length, p.note]
+  }
+  expect(await made('Linked picture')).toEqual(['scheduled', 1, null])
+  expect(await made('Picture by formula\n\nhttps://files.example/article')).toEqual([
+    'scheduled',
+    1,
+    null,
+  ])
+  expect(await made('Without the start')).toEqual(['scheduled', 1, null])
+  expect(await made('Needs none')).toEqual(['scheduled', 0, null])
+  expect(await made('Only a name')).toEqual([
+    'draft',
+    0,
+    '“IMG_2024.jpg” is no link to a photo or video.',
+  ])
+})

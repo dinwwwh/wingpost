@@ -593,6 +593,15 @@ describe('the calendar and the queue', () => {
       ['2031-03-06\t10:00', /Mar 6.*10:00 AM/],
       ['\t11:00', /Mar 6.*11:00 AM/],
     )
+    // The words may be under other names, and not in the longest column.
+    for (const head of ['Final copy', 'Description', 'Instagram caption']) {
+      await rows.fill(
+        `Due date\tTopic\t${head}\n2031-03-04\tThe launch of our new menu, in detail\tCome and eat\nTBD\tAnother topic that is a long one\tStay a while`,
+      )
+      await until(async () => (await found.count()) === 2)
+      await see(found.nth(0), /Mar 4.*Come and eat/s)
+      await see(found.nth(1), /No time: “TBD”\?.*Stay a while/s)
+    }
     // Lines of text alone are a post each, commas and all.
     await rows.fill('Hello, you\nBye, you')
     await until(async () => (await found.count()) === 2)

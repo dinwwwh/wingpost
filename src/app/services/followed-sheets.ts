@@ -362,7 +362,9 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
       : ''
   const nowhere = unknown && `No channel here is called “${cut(unknown, 100)}”.`
   const when = row.unread && `Nobody can tell its time from “${cut(row.unread, 100)}”.`
-  const note = cut([when, nowhere, files.note].filter(Boolean).join('\n'), 1000) || undefined
+  const noFile = row.noFile && `“${cut(row.noFile, 100)}” is no link to a photo or video.`
+  const note =
+    cut([when, nowhere, noFile, files.note].filter(Boolean).join('\n'), 1000) || undefined
   const input = saveInput.parse({
     ...asInput(row),
     media: files.media,
@@ -374,6 +376,7 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
     f.become === 'now' &&
     row.approved !== false &&
     !row.unread &&
+    !row.noFile &&
     !named.lost &&
     !files.note &&
     to.length > 0
