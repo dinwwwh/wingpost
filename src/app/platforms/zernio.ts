@@ -19,7 +19,6 @@ import {
   fileName,
   type Found,
   inTurns,
-  INVITES,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
@@ -1549,15 +1548,16 @@ function through(
       net === 'instagram'
         ? {
             async open(ctx) {
-              const { data } = await call(ctx, 'Zernio invites', 'GET', invitesOf(ctx), {
-                query: { limit: String(INVITES) },
+              const r = await call(ctx, 'Zernio invites', 'GET', invitesOf(ctx), {
+                query: { limit: '50' },
               })
-              return data.map((x: any) => ({
+              const list = r.data.map((x: any) => ({
                 id: x.mediaId,
                 by: x.mediaOwnerUsername,
                 text: x.caption,
                 file: x.mediaUrl,
               }))
+              return { list, all: !r.pagination.hasMore }
             },
             answer: (ctx, id, yes) =>
               call(ctx, 'Zernio invite', 'POST', `${invitesOf(ctx)}/${id}/responses`, {

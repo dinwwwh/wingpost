@@ -434,9 +434,6 @@ export type Metrics = {
   skippedPercent?: number
 }
 
-/** So many invites are asked for. */
-export const INVITES = 50
-
 /** What files a channel takes. Sizes are per file, in bytes. */
 export type Media = {
   /** The most files in one post: images, or photos and videos together when `mixed`. */
@@ -969,9 +966,9 @@ export interface Platform {
    * without naming your account. Not where a read costs money (X).
    */
   watch?(ctx: PlatformCtx, word: string, since: Date): Promise<TheirReply[]>
-  /** The invites that wait for an answer (up to `INVITES`), and a way to give it. */
+  /** The invites that wait for an answer (`all`: not only the first of them), and a way to give it. */
   invites?: {
-    open(ctx: PlatformCtx): Promise<Invite[]>
+    open(ctx: PlatformCtx): Promise<{ list: Invite[]; all: boolean }>
     answer(ctx: PlatformCtx, id: string, yes: boolean): Promise<unknown>
   }
   /** How often to look for replies by default, in minutes (5 if not set). */

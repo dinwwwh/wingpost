@@ -25,7 +25,6 @@ import {
 } from './meta'
 import {
   ApiError,
-  INVITES,
   type Platform,
   type PlatformCtx,
   POLLS_10_MIN,
@@ -171,13 +170,14 @@ export const instagramFb: Platform = {
     async open(ctx) {
       const path = `${tokenOf(ctx).userId}/collaboration_invites`
       const what = 'Instagram invites'
-      const { data = [] } = await login.api(ctx, path, { limit: String(INVITES) }, 'GET', what)
-      return data.map((x: any) => ({
+      const { data = [], paging } = await login.api(ctx, path, { limit: '50' }, 'GET', what)
+      const list = data.map((x: any) => ({
         id: x.media_id,
         by: x.media_owner_username,
         text: x.caption,
         file: x.media_url,
       }))
+      return { list, all: !paging?.next }
     },
     answer: (ctx, id, yes) =>
       login.api(

@@ -384,6 +384,7 @@ export function startUpstream() {
     igTokens: new Set(['ig-long']),
     /** Posts of others that tag account 99, and Page 555. */
     igTags: [] as Record<string, unknown>[],
+    igInvitesMore: false,
     /** Posts of others that wait for a yes as their collaborator. */
     igInvites: [] as {
       media_id: string
@@ -1838,7 +1839,11 @@ export function startUpstream() {
         // Posts of others that tag the account, or the Page.
         if (p.endsWith('/99/tags')) return json({ data: state.igTags })
         if (p.endsWith('/99/collaboration_invites')) {
-          if (req.method === 'GET') return json({ data: state.igInvites })
+          if (req.method === 'GET')
+            return json({
+              data: state.igInvites,
+              paging: { ...(state.igInvitesMore && { next: 'https://graph.facebook.com/next' }) },
+            })
           const at = state.igInvites.findIndex((x) => x.media_id === body.media_id)
           if (at < 0)
             return json({ error: { message: 'Unsupported post request', code: 100 } }, 404)

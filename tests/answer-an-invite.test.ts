@@ -83,6 +83,24 @@ test('one answered in the Instagram app, or taken back, no longer waits', async 
   expect((await list()).filter((t: any) => t.invite === 'open')).toHaveLength(1)
 })
 
+test('one sent again waits again', async () => {
+  const again = invite('72', 'spam.bob')
+  up.state.igInvites.push(again)
+  expect(await check()).toMatchObject({ added: 1 })
+  expect(await from('spam.bob')).toMatchObject({ invite: 'open', done: false, unread: true })
+  await c.ok('inbox.answerInvite', { key: (await from('spam.bob')).key, yes: false })
+})
+
+test('with more than one list of them, those on the next one keep waiting', async () => {
+  up.state.igInvitesMore = true
+  const was = up.state.igInvites
+  up.state.igInvites = []
+  await check()
+  expect(await from('cafe.lena')).toMatchObject({ done: false })
+  up.state.igInvitesMore = false
+  up.state.igInvites = was
+})
+
 test('comments still arrive when Instagram does not tell of invites', async () => {
   up.fail['/99/collaboration_invites'] = {
     status: 400,
@@ -95,6 +113,14 @@ test('comments still arrive when Instagram does not tell of invites', async () =
   expect(await check()).toMatchObject({ added: 1, failed: [] })
   // Those here keep waiting.
   expect((await list()).filter((t: any) => t.invite === 'open')).toHaveLength(1)
+  // Refused once, they are not asked for at every check, until the account is connected again.
+  up.clear()
+  const asked = () => up.find((x) => x.path.endsWith('/99/collaboration_invites')).length
+  await c.ok('inbox.sync')
+  expect(asked()).toBe(0)
+  await connectInstagramFb(c)
+  await c.ok('inbox.sync')
+  expect(asked()).toBe(1)
 })
 
 test('an AI assistant sees it, and that the person answers it', async () => {

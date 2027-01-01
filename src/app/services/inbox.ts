@@ -22,7 +22,6 @@ import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/co
 import { needsPublicUrl, NotThere } from '../platforms/meta'
 import {
   ApiError,
-  INVITES,
   isRetryable,
   must,
   type OwnReply,
@@ -214,22 +213,32 @@ const checking = new WeakMap<Instance, Map<string, Promise<Checked>>>()
 const INVITES_EVERY = 10 * 60_000
 /** Before the id of the post, in what an invite goes by here. */
 const INVITE = 'invite:'
+const nextInvites = (id: string) => `inbox:invites:${id}`
 
-/** Invites to be a collaborator on someone's post; nothing when they were looked for a moment ago. */
+/**
+ * Invites to be a collaborator on someone's post; nothing when they were looked for a moment ago.
+ * `closed`: those here that did not wait any more as this began.
+ */
 async function invited(
   inst: Instance,
   id: string,
   p: Platform,
   ctx: PlatformCtx,
-): Promise<TheirReply[] | undefined> {
-  const next = `inbox:invites:${id}`
+): Promise<{ list: TheirReply[]; all: boolean; closed: string[] } | undefined> {
+  const next = nextInvites(id)
   const now = +inst.now()
   const wait = inst.settings.get(next, 0) - now
   if (!p.invites || (wait > 0 && wait <= DAY)) return
   try {
-    const list = await p.invites.open(ctx)
+    const closed = inst.db
+      .select({ id: inbox.remoteId })
+      .from(inbox)
+      .where(and(eq(inbox.channelId, id), ne(inbox.invite, 'open')))
+      .all()
+      .map((x) => x.id)
+    const { list: got, all } = await p.invites.open(ctx)
     inst.settings.set(next, now + INVITES_EVERY)
-    return list.map(({ id, by, text, file }) => ({
+    const list = got.map(({ id, by, text, file }): TheirReply => ({
       remoteId: INVITE + id,
       threadKey: INVITE + id,
       authorName: by || 'Someone',
@@ -243,6 +252,7 @@ async function invited(
         : undefined,
       invite: 'open',
     }))
+    return { list, all, closed }
   } catch (e) {
     ctx.log('invites', errMsg(e))
     inst.settings.set(next, now + (isRetryable(e) ? INVITES_EVERY : DAY))
@@ -283,7 +293,7 @@ async function check(
       // One that answers or names you as well came as that.
       if (!answers.has(it.remoteId)) items.push(it)
     const invites = await invited(inst, id, p, ctx)
-    if (invites) items.push(...invites)
+    if (invites) items.push(...invites.list)
     // Many replies answer the same thing: look each one up once. An answer to a message
     // already here joins its conversation; else it belongs to our post, if it is one.
     const found = new Map<string, Parent | null>()
@@ -365,22 +375,29 @@ async function check(
           text: post?.text ?? null,
         })
       }
-      // Answered in the platform's own app, or taken back.
-      if (invites && invites.length < INVITES)
-        inst.db
-          .update(inbox)
-          .set({ invite: 'gone', read: true, done: true })
-          .where(
-            and(
-              eq(inbox.channelId, id),
-              eq(inbox.invite, 'open'),
-              notInArray(
-                inbox.remoteId,
-                invites.map((x) => x.remoteId),
-              ),
-            ),
+      if (invites) {
+        const waiting = invites.list.map((x) => x.remoteId)
+        const change = (set: Partial<Row>, ...which: SQL[]) =>
+          inst.db
+            .update(inbox)
+            .set(set)
+            .where(and(eq(inbox.channelId, id), ...which))
+            .returning({ id: inbox.id })
+            .all().length
+        // Answered in the platform's own app, or taken back.
+        if (invites.all)
+          change(
+            { invite: 'gone', read: true, done: true },
+            eq(inbox.invite, 'open'),
+            notInArray(inbox.remoteId, waiting),
           )
-          .run()
+        // Sent again.
+        const again = invites.closed.filter((x) => waiting.includes(x))
+        n += change(
+          { invite: 'open', read: false, done: false, createdAt: inst.now() },
+          inArray(inbox.remoteId, again),
+        )
+      }
       return false
     })
     if (gone) return { n: 0, ok: true }
@@ -739,6 +756,8 @@ export async function answerInvite(inst: Instance, actor: Actor, key: string, ye
   const invites = m && channels.platformOf(inst, m.channelId).invites
   if (!invites) throw new UserError('This invite is not open any more.', 'CONFLICT')
   await ask(inst, m, (ctx) => invites.answer(ctx, m.remoteId.slice(INVITE.length), yes))
+  // A list read at once may still have it.
+  inst.settings.set(nextInvites(m.channelId), +inst.now() + INVITES_EVERY)
   inst.db
     .update(inbox)
     .set({ invite: yes ? 'yes' : 'no', read: true, done: true })

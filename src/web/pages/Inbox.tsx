@@ -143,7 +143,7 @@ export function Inbox() {
   // here too (a late one can be dated before the last, so its count says it came).
   React.useEffect(() => {
     if (th?.key === cur) void t.refetch()
-  }, [listed?.at.getTime(), listed?.count, listed?.suggestion?.text])
+  }, [listed?.at.getTime(), listed?.count, listed?.suggestion?.text, listed?.invite])
   // Reading one marks it read (Draft and up): update the badge and the list, not the thread just loaded.
   React.useEffect(() => {
     if (!t.data || !canDraft) return
