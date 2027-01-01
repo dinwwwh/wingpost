@@ -622,10 +622,12 @@ test('a plan laid out like the templates of others is read: heads each week, day
     'Ideation,,,Execution,,',
     'Post Idea,Creative Description,Design Due Date,Platform,Publish Date,Status',
     'Earth Day,Our best loaf on the longest day of spring,2031-09-10,X,2031-09-15,Review',
+    'Bread day,A loaf without a day yet,2031-09-11,X,TBD,Review',
   )
   const words = 'Our best loaf on the longest day of spring'
   await until(async () => (await of(words)).length === 1)
   expect(await on(words)).toEqual([[['x'], new Date('2031-09-15T09:00:00Z')]])
+  expect((await on('A loaf without a day yet'))[0][1]).toBeNull()
   expect(await of('Creative Description')).toEqual([])
   // What looks like one of these, and is not.
   await follow(

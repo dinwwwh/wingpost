@@ -357,7 +357,7 @@ export function readSheet(
       DAY.test(name) &&
       !OTHER_DAY.test(name) &&
       !hasRole(titles![i]) &&
-      rows.every((r) => !r[i]?.trim() || whenIn(r[i])),
+      (rows.every((r) => !r[i]?.trim()) || rows.some((r) => whenIn(r[i] ?? ''))),
   )
   const others = rows.map((r) =>
     r.filter((_, i) => i !== col && i !== tags && !(days && OTHER_DAY.test(names![i] ?? ''))),
