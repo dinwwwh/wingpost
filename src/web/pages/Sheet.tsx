@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { type Tab, tabsIn } from '../../app/excel'
 import { cut } from '../../app/platforms/count'
-import { asCells, namedIn, readSheet, usualDayFirst, withPosts } from '../../app/sheet'
+import { asCells, asStory, namedIn, readSheet, usualDayFirst, withPosts } from '../../app/sheet'
 import { isSheetLink, keyFor } from '../../app/sheet-link'
 import { wordsOf } from '../../app/words-of'
 import { andList } from '../../core/words'
@@ -72,12 +72,12 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const rows = again ? all : fresh
   // A row that names its channels goes there, the others to the ones picked. One for a network that
   // is not here goes to neither: those words are not for other places.
-  const own = rows.map((r) => namedIn(r.where ?? '', chans.filter(canPost), state.groups))
+  const own = rows.map((r) => namedIn(r.where ?? '', chans.filter(canPost), state.groups, r.ticks))
   const picked = sel.filter((id) => chans.some((c) => c.id === id))
-  const posts = rows.map(({ where: _, over: _o, ...p }, i) => ({
-    ...p,
-    channels: own[i].channels.length || own[i].missing.length ? own[i].channels : picked,
-  }))
+  const posts = rows.map(({ where: _, over: _o, ticks: _t, ...p }, i) => {
+    const channels = own[i].channels.length || own[i].missing.length ? own[i].channels : picked
+    return { ...p, channels, story: asStory(p, chans, channels) }
+  })
   const named = own.filter((o) => o.channels.length || o.missing.length).length
   const missing = [...new Set(own.flatMap((o) => o.missing))]
   // Sent again after a lost answer, the same rows are added once. Changed rows are new ones.
@@ -436,12 +436,17 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             {posts.slice(0, SHOWN).map((p, i) => (
               <li key={i}>
                 <span className="muted small">
-                  {p.scheduledAt ? whenInText(p.scheduledAt, tz) : 'No time'}
+                  {p.scheduledAt
+                    ? whenInText(p.scheduledAt, tz)
+                    : p.unread
+                      ? `No time: “${cut(p.unread, 20)}”?`
+                      : 'No time'}
                   {p.scheduledAt && +p.scheduledAt < Date.now() && (
                     <span className="sheet-past">In the past</span>
                   )}
                 </span>
                 <span className="sheet-text grow">{p.text}</span>
+                {p.story && <span className="muted small">story</span>}
                 {p.thread.length > 0 && (
                   <span className="muted small">thread of {p.thread.length + 1}</span>
                 )}

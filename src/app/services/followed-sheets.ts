@@ -11,7 +11,7 @@ import { shown } from '../../core/words'
 import { cut } from '../platforms/count'
 import { isRetryable } from '../platforms/types'
 import { posts } from '../schema'
-import { asCells, namedIn, readSheet, type SheetPost, withPosts } from '../sheet'
+import { asCells, asStory, namedIn, readSheet, type SheetPost, withPosts } from '../sheet'
 import { googleSheet, inAirtable, notionId } from '../sheet-link'
 import { markInAirtable } from './airtable'
 import { auditPost } from './audit'
@@ -349,17 +349,34 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
   const on = channels
     .summaries(inst)
     .filter((c) => c.enabled && ['ok', 'ready', 'expired'].includes(c.status))
-  const named = namedIn(row.where ?? '', on, groups.list(inst))
+  const named = namedIn(row.where ?? '', on, groups.list(inst), row.ticks)
   // For a network that is not here, it goes nowhere: those words are not for other places.
   const to =
     named.channels.length || named.missing.length
       ? named.channels
       : f.channels.filter((id) => channels.exists(inst, id))
-  const unknown = named.missing.length ? named.missing.join(', ') : to.length ? '' : row.where
+  const unknown = named.missing.length
+    ? named.missing.join(', ')
+    : named.lost || !to.length
+      ? row.where
+      : ''
   const nowhere = unknown && `No channel here is called “${cut(unknown, 100)}”.`
-  const note = cut([nowhere, files.note].filter(Boolean).join('\n'), 1000) || undefined
-  const input = saveInput.parse({ ...asInput(row), media: files.media, note, channels: to })
-  const goes = f.become === 'now' && row.approved !== false && !files.note && to.length > 0
+  const when = row.unread && `Nobody can tell its time from “${cut(row.unread, 100)}”.`
+  const note = cut([when, nowhere, files.note].filter(Boolean).join('\n'), 1000) || undefined
+  const input = saveInput.parse({
+    ...asInput(row),
+    media: files.media,
+    note,
+    channels: to,
+    story: asStory(row, on, to),
+  })
+  const goes =
+    f.become === 'now' &&
+    row.approved !== false &&
+    !row.unread &&
+    !named.lost &&
+    !files.note &&
+    to.length > 0
   const at = new Date(Math.max(+(row.scheduledAt ?? 0), +inst.now()))
   // One with no time goes in the queue once it is approved. Without a Status it is only an idea.
   const as = row.scheduledAt ? 'now' : row.approved ? 'queue' : 'draft'

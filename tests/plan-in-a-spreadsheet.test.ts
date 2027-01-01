@@ -987,6 +987,41 @@ test('a row that cannot go out as it is becomes a draft that says why, and your 
   expect(await of('Far too late')).toEqual([])
   expect(await told('To one that is off')).toEqual(['draft', [], 'No channel here is called “X”.'])
   await c.ok('channels.setEnabled', { id: 'x', enabled: true })
+  // A time or day nobody can tell holds even an approved one back.
+  up.state.sheets[at] = [
+    'Date,Time,Channel,Caption,Status',
+    '6. August 2031,2.30pm,Bluesky,In the afternoon,Approved',
+    'mercredi 6 août 2031,,Bluesky,In French,Approved',
+    '2031-08-06,TBD,Bluesky,Nobody knows when,Approved',
+    'After the fair,10:00,Bluesky,Nobody knows the day,Approved',
+    '2031-08-07,,Bluesky,Good to go,Good to go',
+    ...['Ready for review', 'Approved?', 'Approved - do not post yet', 'Sent to client'].map(
+      (status) => `2031-08-07,,Bluesky,${status},${status}`,
+    ),
+  ].join('\n')
+  await look()
+  await until(async () => (await of('Sent to client')).length === 1)
+  expect((await of('In the afternoon'))[0]).toMatchObject({
+    status: 'scheduled',
+    scheduledAt: new Date('2031-08-06T14:30:00Z'),
+  })
+  expect((await of('In French'))[0].scheduledAt).toEqual(new Date('2031-08-06T09:00:00Z'))
+  // Said with a doubt, it is not approved.
+  expect((await told('Good to go'))[0]).toBe('scheduled')
+  for (const status of [
+    'Ready for review',
+    'Approved?',
+    'Approved - do not post yet',
+    'Sent to client',
+  ])
+    expect(await told(status)).toEqual(['draft', ['bluesky'], null])
+  const untold = (what: string) => `Nobody can tell its time from “${what}”.`
+  expect(await told('Nobody knows when')).toEqual(['draft', ['bluesky'], untold('TBD')])
+  expect(await told('Nobody knows the day')).toEqual([
+    'draft',
+    ['bluesky'],
+    untold('After the fair'),
+  ])
 })
 
 test('the cards of a Trello board become drafts, less those that are done', async () => {
@@ -1093,4 +1128,62 @@ test('a plan from Asana or ClickUp goes by the day a task is due, not the day it
   expect(await of('Our menu of this spring is here')).toMatchObject([
     { scheduledAt: new Date('2031-11-02T09:00:00Z'), channels: ['x'], labels: ['food', 'rye'] },
   ])
+})
+
+test('a plan may name its networks as people do, and say that a post is a story', async () => {
+  const at = 'files.example/plans/names.csv'
+  const photo = 'https://files.example/dot.png'
+  up.state.sheets[at] = [
+    'Date,Channel,Caption,Format,Image,Status',
+    '2031-09-01,X post,On the one,,,Approved',
+    '2031-09-02,FB Page • Blue Sky,On two,,' + photo + ',Approved',
+    '2031-09-03,📘 FB Tweet,On two more,Carousel,' + photo + ',Approved',
+    '2031-09-03,Facebok and X (feed),On one of two,,,Approved',
+    '2031-09-04,All channels,On those picked,,,Approved',
+    '2031-09-05,Our blog,On none of them,,,Approved',
+    '2031-09-06,Facebook Story,Seen for a day,,' + photo + ',Approved',
+    '2031-09-07,FB,Seen for a day too,Story,' + photo + ',Approved',
+    '2031-09-08,X,A tale to tell,Story,,Approved',
+  ].join('\n')
+  await c.ok('followedSheets.add', {
+    link: `https://${at}`,
+    channels: ['x', 'bluesky'],
+    become: 'now',
+    dayFirst: false,
+  })
+  await until(async () => (await of('A tale to tell')).length === 1)
+  const made = async (text: string) => {
+    const [p] = await of(text)
+    return [p.status, p.channels.toSorted(), p.story, p.note]
+  }
+  expect(await made('On the one')).toEqual(['scheduled', ['x'], false, null])
+  expect(await made('On two')).toEqual(['scheduled', ['bluesky', 'facebook'], false, null])
+  expect(await made('On two more')).toEqual(['scheduled', ['facebook', 'x'], false, null])
+  expect(await made('On one of two')).toEqual([
+    'scheduled',
+    ['x'],
+    false,
+    'No channel here is called “Facebok”.',
+  ])
+  expect(await made('On those picked')).toEqual(['scheduled', ['bluesky', 'x'], false, null])
+  // Not on every channel because nobody knows the one it names.
+  expect(await made('On none of them')).toEqual([
+    'draft',
+    ['bluesky', 'x'],
+    false,
+    'No channel here is called “Our blog”.',
+  ])
+  expect(await made('Seen for a day')).toEqual(['scheduled', ['facebook'], true, null])
+  expect(await made('Seen for a day too')).toEqual(['scheduled', ['facebook'], true, null])
+  expect(await made('A tale to tell')).toEqual(['scheduled', ['x'], false, null])
+  // Columns to tick: some are networks, others are no place at all.
+  up.state.sheets[at] = [
+    'Date,Caption,Facebook,X,Evergreen,Status',
+    '2031-09-10,On the ticked one,y,,x,Approved',
+    '2031-09-11,Ticked for no place,,,x,Approved',
+  ].join('\n')
+  await look()
+  await until(async () => (await of('Ticked for no place')).length === 1)
+  expect(await made('On the ticked one')).toEqual(['scheduled', ['facebook'], false, null])
+  expect(await made('Ticked for no place')).toEqual(['scheduled', ['bluesky', 'x'], false, null])
 })

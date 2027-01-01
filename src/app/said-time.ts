@@ -1,0 +1,136 @@
+// Days and times as people write them in a plan: "Thu 3/4", "4. März", "2.30pm", "14 Uhr", "noon".
+
+/** What stands for a time zone behind one. */
+const ZONE = '(?:utc|gmt)(?:[+-]\\d\\d?(?::?\\d\\d)?)?|[ecmp][sd]?t|ces?t|bst|ist|ae[sd]t'
+const AREA = new RegExp(`(?<!\\p{L})(${ZONE})(?![\\p{L}\\d])`, 'u')
+const ONE = `(\\d{1,2})(:\\d\\d)?(?::\\d\\d)?\\s*([ap]m)?(?:\\s*\\(?(${ZONE})\\b\\)?)?`
+/** One time, or from one to another. */
+const TIMES = new RegExp(
+  `(?<!\\d)${ONE}(?:\\s*(?:[-–—/&]|to|until|bis|or|and)\\s*${ONE})?(?!\\d)`,
+  'g',
+)
+const PARTS: [RegExp, string][] = [
+  [/afternoon|chiều/, '15:00'],
+  [/midnight/, '0:00'],
+  [/noon|midday|lunch|trưa/, '12:00'],
+  [/morning|sáng/, '9:00'],
+  [/evening|tối/, '19:00'],
+  [/night/, '21:00'],
+]
+/** What makes it another time than the one named, or none yet: "not before 5pm", "8 PM TBC". */
+const DOUBT =
+  /\?|\b(tb[acd]|not?|before|after|past|quarter|half|later|earlier|maybe|if|unless|min(ute)?s?|pending|confirm\w*)\b/
+/** Words that only tell a time. */
+const ONLY = new RegExp(
+  `^(?:[ap]m|at|um|kl|from|to|until|bis|or|and|sharp|noon|midday|midnight|morning|afternoon|evening|night|sáng|trưa|chiều|tối|上午|午前|오전|下午|晚上|午後|오후|utc|gmt|${ZONE})$`,
+)
+
+/**
+ * The time `words` begin with, as "14:30" or "9am est". `sure`: they are in a column for times, so there
+ * may be more words around it, and "9" or "1430" is one too.
+ */
+export function saidTime(words: string, sure: boolean): string | null {
+  if (words.length > 100) return null
+  let s = words
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/分|분/g, ' ')
+    .replace(/\bmes?z\b/, 'cet')
+    .replace(/\b([ap])\s?\.?\s?m\b\.?|(?<=\d)\s?([ap])\s?\.?\s?m\b\.?/g, (_, a, b) => `${a ?? b}m`)
+  if (sure)
+    s = s
+      .replace(/(?<![\d:.])([01]\d|2[0-3])([0-5]\d)(?![\d:.])/, '$1:$2')
+      .replace(/^\s*(\d{1,2})\s*$/, '$1:00')
+  s = s
+    .replace(
+      /(\d)\s*(?:uhr|hrs?|giờ|h|時|时|点|點|시)(?!\p{L})(?:\s*(\d\d)(?!\d))?/gu,
+      (_, h: string, m = '00') => `${h}:${m}`,
+    )
+    .replace(/(\d)\s*[:.]\s*(\d\d)(?!\d)/g, '$1:$2')
+    .replace(/12(:00)?\s*midnight/, '0:00')
+    .replace(/(\d)(?:\s*(?:noon|midday))/, '$1:00')
+  if (DOUBT.test(s)) return null
+  if (!sure && (/^\s*[-–—]/.test(s) || !(s.match(/\p{L}+/gu) ?? []).every((w) => ONLY.test(w))))
+    return null
+  for (const [, h, m, a, zone, h2, m2, a2, zone2] of s.matchAll(TIMES)) {
+    if (!(m || a || (h2 && (m2 || a2)))) continue
+    let half = a ?? ''
+    // "9-10 AM" is from 9 AM, and "11-1 PM" from 11 AM.
+    if (!half && a2 && +h <= 12) half = +h % 12 > +h2 % 12 ? (a2 === 'pm' ? 'am' : 'pm') : a2
+    // "3:00 chiều" is in the afternoon.
+    if (!half && +h < 12 && /chiều|tối|afternoon|evening|下午|晚上|午後|오후/.test(s)) half = 'pm'
+    return `${h}${m ?? (half ? '' : ':00')}${half} ${zone ?? zone2 ?? ''}`.trim()
+  }
+  const part = /\d/.test(s.replace(AREA, ''))
+    ? undefined
+    : PARTS.find(([name]) => name.test(s))?.[1]
+  return part ? `${part} ${AREA.exec(s)?.[1] ?? ''}`.trim() : null
+}
+
+const MONTHS =
+  'january february march april may june july august september october november december'.split(' ')
+/** The months and weekdays by their names, in the languages that most plans are in. */
+let names: { months: Map<string, number>; weekdays: Set<string> } | undefined
+function named() {
+  if (names) return names
+  names = { months: new Map(), weekdays: new Set() }
+  // All of these are in LANGUAGES, or the program would end.
+  for (const lang of ['en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'id', 'pl', 'sv', 'da', 'tr'])
+    for (const as of ['long', 'short'] as const) {
+      const form = new Intl.DateTimeFormat(lang, {
+        weekday: as,
+        day: 'numeric',
+        month: as,
+        timeZone: 'UTC',
+      })
+      // The first days of these months fall on every day of the week.
+      for (let m = 0; m < 12; m++)
+        for (const { type, value } of form.formatToParts(Date.UTC(2027, m, 1))) {
+          const name = value.toLowerCase().replace('.', '')
+          if (type === 'month') names.months.set(name, m + 1)
+          if (type === 'weekday') names.weekdays.add(name)
+        }
+    }
+  return names
+}
+const plain = (word: string) => word.normalize('NFC').toLowerCase()
+/** The number of a month, or 0. */
+function monthOf(word: string) {
+  const name = plain(word).replace(/^sept$/, 'sep')
+  return MONTHS.findIndex((m) => m.startsWith(name)) + 1 || (named().months.get(name) ?? 0)
+}
+
+const WEEKDAY = '(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?'
+const isWeekday = (word: string) =>
+  new RegExp(`^${WEEKDAY}$`, 'i').test(word) || named().weekdays.has(plain(word))
+const BEFORE = /^(\p{L}{2,13}(?:-feira)?)[.,]?\s+(?:den\s+)?(?=[\p{L}\d])/u
+/** Behind a day: "Thu", "(Thu)", "(T5)" or "(木)". */
+const BEHIND =
+  /^(\d+-\d+-\d+|\d+[/.]\d+(?:[/.]\d+)?)[,\s]*(?:\(([\p{L}\d]{1,12})\)|(\p{L}{3,13})(?!\p{L})\.?)/u
+const isShortDay = (word: string) => /^(t[2-7]|cn|[日月火水木金土一二三四五六])$/i.test(word)
+/** "Jan 5, 2027", "5th of January" or "5-Jan-27", at the start of a cell. */
+const WORDS =
+  /^(?:(\d{1,2})(?:st|nd|rd|th|\.)?(?:\s+(?:of|de)\s+|[-\s]+)(\p{L}{3,12})\.?|(\p{L}{3,12})[.,]?[-\s]+(\d{1,2})(?:st|nd|rd|th)?)(?![\p{L}\d])(?:[-,\s]+(?:de\s+)?(\d{4})(?!\d)|-(\d\d)(?!\d))?(?![-/.:\d])/iu
+
+/** A cell with the day it begins with as 2027-1-5, or 0000-1-5 when it does not say the year. */
+export const plainDay = (cell: string) =>
+  cell
+    .replace(/^(?:(?:thứ \p{L}+|chủ nhật),?\s+)?(?:ngày\s+)?(?=\d)/iu, '')
+    .replace(BEFORE, (all, word: string) => (!monthOf(word) && isWeekday(word) ? '' : all))
+    .replace(WORDS, (all, d1, m1, m2, d2, year, yy) => {
+      const month = monthOf(m1 ?? m2)
+      return month ? `${year ?? (yy ? `20${yy}` : '0000')}-${month}-${d1 ?? d2}` : all
+    })
+    // "4 tháng 3, 2027", "3月4日"
+    .replace(
+      /^(\d{1,2}) (?:tháng|thg) (\d{1,2})(?:,? (?:năm )?(\d{4}))?/i,
+      (_, d, m, y = '0000') => `${y}-${m}-${d}`,
+    )
+    .replace(
+      /^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日(?:\s*(?:\p{L}曜日|星期\p{L}|周\p{L}))?/u,
+      (_, y = '0000', m, d) => `${y}-${m}-${d}`,
+    )
+    .replace(BEHIND, (all, day: string, aside = '', word = '') =>
+      isWeekday(aside || word) || isShortDay(aside) ? day : all,
+    )

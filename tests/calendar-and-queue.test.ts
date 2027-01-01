@@ -510,6 +510,89 @@ describe('the calendar and the queue', () => {
     await see(found.nth(5), '2:30 PM')
     await see(found.nth(6), '2:30 PM')
     await see(found.nth(7), /Mar 5.*12:00 AM/)
+    // Times as people write them.
+    const said = [
+      ['2.30pm', /Mar 4.*2:30 PM/],
+      ['14h30', /Mar 4.*2:30 PM/],
+      ['14 Uhr', /Mar 4.*2:00 PM/],
+      ['1430', /Mar 4.*2:30 PM/],
+      ['9-10 AM', /Mar 4.*9:00 AM/],
+      ['11-1 PM', /Mar 4.*11:00 AM/],
+      ['Evening, 7pm sharp', /Mar 4.*7:00 PM/],
+      ['3:00 chiều', /Mar 4.*3:00 PM/],
+      ['5 p. m.', /Mar 4.*5:00 PM/],
+      ['10', /Mar 4.*10:00 AM/],
+      ['９：３０', /Mar 4.*9:30 AM/],
+      ['15時30分', /Mar 4.*3:30 PM/],
+      ['5 – 7:30 pm', /Mar 4.*5:00 PM/],
+      ['Noon', /Mar 4.*12:00 PM/],
+      ['12 noon', /Mar 4.*12:00 PM/],
+      ['12 midnight', /Mar 4.*12:00 AM/],
+      ['3 posts', 'No time: “3 posts”?'],
+      ['', /Mar 4.*9:00 AM/],
+      ['TBD', 'No time: “TBD”?'],
+      ['8 PM TBC', 'No time: “8 PM TBC”?'],
+      ['Not before 5pm', 'No time: “Not before 5pm”?'],
+      ['Quarter to 3pm', 'No time: “Quarter to 3pm”?'],
+    ] as const
+    await rows.fill(
+      ['Text\tDate\tTime', ...said.map(([time]) => `A post\t2031-03-04\t${time}`)].join('\n'),
+    )
+    await until(async () => (await found.count()) === said.length)
+    for (const [i, [, shown]] of said.entries()) await see(found.nth(i), shown)
+    await rows.fill(
+      'Text\tWhen\nA post\t2031-03-04 14h30\nAnother\t2031-03-04 at noon\nThird\t2031-03-04 after 5pm news\nFourth\t2031-03-04 14:30 Uhr MEZ',
+    )
+    await until(async () => (await found.count()) === 4)
+    await see(found.nth(2), 'No time')
+    await see(found.nth(3), clock('2031-03-04T13:30:00Z'))
+    await see(found.nth(0), /Mar 4.*2:30 PM/)
+    await see(found.nth(1), /Mar 4.*12:00 PM/)
+    // And days.
+    const days = [
+      'Tue, Mar 4th, 2031',
+      '4th of March 2031',
+      'Mar 4, 2031 (Tue)',
+      'Tue 2031/3/4',
+      '2031-03-04 (T3)',
+      '4. März 2031',
+      '4 de março de 2031',
+      '4 tháng 3, 2031',
+      '2031年3月4日',
+    ]
+    await rows.fill(['Text\tDate', ...days.map((day) => `A post\t${day}`)].join('\n'))
+    await until(async () => (await found.count()) === days.length)
+    for (const i of days.keys()) await see(found.nth(i), /Mar 4, 2031.*9:00 AM/)
+    // Each row with what is shown of it: a day or time that nobody can tell gives none.
+    const table = async (heads: string, ...shown: [string, string | RegExp][]) => {
+      await rows.fill([`Text\t${heads}`, ...shown.map(([cells]) => `A post\t${cells}`)].join('\n'))
+      await until(async () => (await found.count()) === shown.length)
+      for (const [i, [, what]] of shown.entries()) await see(found.nth(i), what)
+    }
+    await table(
+      'When',
+      ['2031-03-04 (2pm)', /Mar 4.*2:00 PM/],
+      ['2031-03-04 (moved)', 'No time: “2031-03-04 (moved)”?'],
+      ['2031-02-31', 'No time: “2031-02-31”?'],
+      ['2031-03-04 noon GMT+2', clock('2031-03-04T10:00:00Z')],
+      ['2031-03-04 2.30pm GMT+05:30', clock('2031-03-04T09:00:00Z')],
+    )
+    await table('Date', ['TBD', 'No time: “TBD”?'], ['Next week', 'No time: “Next week”?'])
+    await table(
+      'Date\tTime of day\tTime',
+      ['2031-03-04\tMorning\t14:30', /2:30 PM/],
+      ['2031-03-04\tEvening\t', /7:00 PM/],
+      ['2031-03-04 09:00\t\tTBD', 'No time: “TBD”?'],
+    )
+    await table(
+      'Date\tTime',
+      ['2031-03-04\t10:00', /Mar 4.*10:00 AM/],
+      ['\t11:00', /Mar 4.*11:00 AM/],
+      ['After the fair\t10:00', 'No time: “After the fair”?'],
+      ['\t11:00', 'No time: “After the fair”?'],
+      ['2031-03-06\t10:00', /Mar 6.*10:00 AM/],
+      ['\t11:00', /Mar 6.*11:00 AM/],
+    )
     // Lines of text alone are a post each, commas and all.
     await rows.fill('Hello, you\nBye, you')
     await until(async () => (await found.count()) === 2)
@@ -2238,7 +2321,11 @@ describe('the calendar and queue over time', () => {
       'Wed, Jan 5, 2028, 9:00 AM',
       'Wed, Nov 3, 2027, 2:00 PM',
     ])
-    expect(await read(['Mark 5', 'Part 2', '31 February'])).toEqual(Array(3).fill('No time'))
+    expect(await read(['Mark 5', 'Part 2', '31 February'])).toEqual([
+      'No time',
+      'No time',
+      'No time: “31 February”?',
+    ])
     // Numbered posts, one a line: no dates.
     await page.getByLabel('Rows').fill('Tips for writers, 1/2\nMore tips, 2/2')
     await until(async () => (await found.count()) === 2)
