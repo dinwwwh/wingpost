@@ -1,5 +1,6 @@
 // Articles on Nostr: a title and formatted words, which other apps show than those for notes.
 import { beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
 import { decode, nsecEncode } from 'nostr-tools/nip19'
 import { getPublicKey } from 'nostr-tools/pure'
@@ -102,6 +103,9 @@ describe('An article on Nostr', () => {
     expect(now.tags.filter((t) => t[0] === 't')).toEqual([['t', 'rye']])
     expect(tag(now, 'title')).toBe('Slower rye')
     await page.close()
+    // Its photos stay, so a title alone is enough.
+    await c.ok('posts.reword', { id, channels: ['nostr'], text: 'Slowest rye' })
+    expect(tag(made(30023)[0], 'title')).toBe('Slowest rye')
   })
 
   test('has the picture it starts with as its cover', async () => {
@@ -109,6 +113,10 @@ describe('An article on Nostr', () => {
     const [article] = made(30023)
     expect(tag(article, 'image')).toBe('https://files.example/oven.jpg')
     expect(article.content).toBe('It is hot.')
+    await publish('Oven again\n\n![Hot](https://files.example/oven(2).jpg)\n\nStill hot.')
+    const [again] = made(30023)
+    expect(tag(again, 'image')).toBe('https://files.example/oven(2).jpg')
+    expect(again.content).toBe('Still hot.')
   })
 
   test('brings its comments to the Inbox, where you can answer and like them', async () => {
@@ -150,6 +158,10 @@ describe('An article on Nostr', () => {
       ['k', '1111'],
       ['p', bob],
     ])
+    const { messages } = await c.ok('inbox.thread', { key: his.key })
+    await c.ok('inbox.removeReply', { id: messages.at(-1).id })
+    await until(async () => !made(1111).includes(answer))
+    expect(tag(made(5)[0], 'k')).toBe('1111')
   })
 
   test('has its likes, reposts and comments counted, and can be reposted', async () => {
@@ -200,6 +212,28 @@ describe('An article on Nostr', () => {
     up.state.nostr.silent = false
     await waitForPost(c, id, 'published')
     expect(made(30023).filter((e) => tag(e, 'title') === 'Only once')).toHaveLength(1)
+
+    // Nor a note that quotes one.
+    const { targets } = await c.ok('posts.get', { id })
+    up.state.nostr.silent = true
+    const quoting = { channels: ['nostr'], text: `See ${targets[0].remoteUrl}`, action: 'now' }
+    const post = await c.ok('posts.save', quoting)
+    const sent = () => made(1).filter((e) => e.content.startsWith('See nostr:naddr1'))
+    const log = Bun.file(join(s.dataDir, 'logs', 'wingpost.log'))
+    await until(async () => (await log.text()).includes(`publish ${post.id} to nostr failed`))
+    expect(sent()).toHaveLength(1)
+    const told = () => up.state.nostr.told.filter((x) => x.startsWith('See')).length
+    const before = told()
+    up.state.nostr.silent = false
+    await until(async () => {
+      const db = serverDb(s)
+      db.run("UPDATE jobs SET run_at = ? WHERE status = 'pending' AND kind LIKE 'post%'", [
+        Date.now(),
+      ])
+      db.close()
+      return (await c.ok('posts.get', { id: post.id })).status === 'published'
+    })
+    expect(told()).toBe(before)
   })
 
   test('shows before it goes out, and says what does not go with it', async () => {

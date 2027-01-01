@@ -553,9 +553,10 @@ export const nostr: Platform = {
   },
 
   async remove(ctx, { id }) {
-    const tags = [to(id), ['k', String(isArticle(id) ? ARTICLE : NOTE)]]
+    const there = await ask(ctx, one(id))
+    const tags = [to(id), ['k', String(isArticle(id) ? ARTICLE : (there[0]?.kind ?? NOTE))]]
     // Some relays only delete what is named by its own id.
-    if (isArticle(id)) tags.unshift(...(await ask(ctx, one(id))).map((e) => to(e.id)))
+    if (isArticle(id)) tags.unshift(...there.map((e) => to(e.id)))
     await tell(ctx, 'Taking the post off Nostr', sign(ctx, DELETE, '', tags))
   },
 
@@ -565,7 +566,7 @@ export const nostr: Platform = {
     return among(all, done, (e: Event) =>
       // The link of a quoted post became its name there.
       e.tags.some((t) => t[0] === 'q')
-        ? content.startsWith(e.content.split('nostr:nevent1')[0])
+        ? content.startsWith(e.content.split(/nostr:(?:nevent|naddr)1/)[0])
         : content
           ? e.content.startsWith(content)
           : e.tags.some((t) => t[0] === 'imeta'),
@@ -752,7 +753,7 @@ const STYLE: Style = {
   embed: (url) => `<p><a href="${escape(url)}">${escape(url)}</a></p>`,
 }
 /** A picture that the article starts with is its cover. */
-const OPENS = /^!\[[^\]\n]*\]\((https?:[^\s()]+)\)\s*/
+const OPENS = /^!\[[^\]\n]*\]\((https?:(?:\\.|\([^\s()]*\)|[^\s()\\])+)\)\s*/
 
 /** `files`: what was uploaded for it, the first as its cover. `tags`: what stays when it changes. */
 function articleEvent(
@@ -767,7 +768,7 @@ function articleEvent(
   let [cover] = files.map(linkOf)
   if (!cover)
     content = content.replace(OPENS, (_, url: string) => {
-      cover = url
+      cover = url.replace(/\\(.)/g, '$1')
       return ''
     })
   const rest = files.slice(1).map((f) => {
