@@ -70,7 +70,9 @@ describe('a blog that takes Micropub', () => {
     const media = [await uploadPng(c, 'a.png', 'A [big] loaf'), await uploadPng(c, 'b.png', '')]
     const { id } = await publish('Our oven\n\nIs hot', { media })
     const [there] = mp().posts
-    const [a, b] = mp().files
+    // Sent at the same time, so either may have come first.
+    const [a, b] = there.content[0].match(/https:[^)]+/g)!
+    expect([a, b].toSorted()).toEqual(mp().files.toSorted())
     expect(there.content).toEqual([`![A  big  loaf](${a})\n\nIs hot\n\n![](${b})`])
     const was = there.url[0]
     await c.ok('posts.reword', {
