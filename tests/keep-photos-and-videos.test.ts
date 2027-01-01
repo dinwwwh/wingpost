@@ -794,6 +794,11 @@ describe('the Media page', () => {
     await until(async () => (await inPost.count()) === 0)
     await preview('Facebook')
     await see(inPost)
+    // With every preview shown, they tell the same.
+    await dialog.getByRole('button', { name: 'All previews' }).click()
+    await until(async () => (await inPost.count()) === 2)
+    await inPost.first().fill('1.5')
+    await until(async () => (await inPost.last().inputValue()) === '1.5')
     // It is the file's, not a change to the post still to save.
     await page.keyboard.press('Escape')
     await gone(dialog)
@@ -807,7 +812,7 @@ describe('the Media page', () => {
       await c.ok('posts.save', { ...p, media: [{ id: film.id }], action: 'now' })
       await waitForPost(c, p.id, 'published')
       const sent = up.state.igContainers[up.state.igPosts[0].container]
-      expect(sent).toMatchObject({ media_type: 'REELS', thumb_offset: '2500' })
+      expect(sent).toMatchObject({ media_type: 'REELS', thumb_offset: '1500' })
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }

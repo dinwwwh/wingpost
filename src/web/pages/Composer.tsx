@@ -193,6 +193,7 @@ const sameWords = (a: object, b: object) => JSON.stringify(a) === JSON.stringify
 /** How long Undo shows after Publish now. */
 const UNDO_MS = 5000
 const MORE = 'composer:more'
+const EVERY = 'composer:every-preview'
 
 function Editor({
   init,
@@ -438,7 +439,22 @@ function Editor({
   if (!tabs && tabPick !== 'all') setTab('all')
   const pvId = pv && sel.includes(pv) ? pv : (selC[0]?.id ?? null)
   const pvOn = chans.find((c) => c.id === pvId)
-  const pvC = pvOn && asSent(pvOn, o)
+  /** One preview below the other, as this device last showed them. */
+  const [stacked, setStacked] = React.useState(() => {
+    try {
+      return !!localStorage.getItem(EVERY)
+    } catch {
+      return false
+    }
+  })
+  const every = stacked && selC.length > 1
+  const showEvery = (on: boolean) => {
+    setStacked(on)
+    try {
+      if (on) localStorage.setItem(EVERY, '1')
+      else localStorage.removeItem(EVERY)
+    } catch {}
+  }
   const threadC = selC.filter((c) => c.threads && !alone(c))
   // Channels the post is out on already keep what they got, so new words do not count there.
   const outOn = new Set(
@@ -1000,8 +1016,6 @@ function Editor({
             : post.status === 'failed'
               ? 'Failed post'
               : 'Edit post'
-  // What the previewed channel is sent: the post, then its thread posts (or all in one).
-  const pvGets = gets(pvC ?? { id: '' })
   // A post of yours that this one links to: each channel gets its link there.
   const quotes = story ? undefined : [text, ...Object.values(ov)].flatMap(quotedIn)[0]
   const quoted = useQuery({
@@ -1022,22 +1036,103 @@ function Editor({
     quoted && quoteOn(c.id, words, quoted, looks)
   const unlinked = selC.filter((c) => quoting(c, '')?.link === null)
   const toPage = selC.filter((c) => quoting(c, '')?.page)
-  const pvWords = pvC ? (newWords?.[pvC.id] ?? ov[pvC.id] ?? text) : ''
-  const pvQuote = pvC && quoting(pvC, pvWords)
-  const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
-  const shownAs = (look: string, words: string) => {
-    // A link that is counted shows the page it leads to: its code comes when it is sent.
-    if (!pvOut) return fromChannel(words, look, { ...state.general, linksVia: null })
-    const own = whenSent(pvOut)
-    // New words may name someone else.
-    if (newWords) own.people = namedIn([words], state.general.people, own.people)
-    return fromChannel(words, look, own)
+  const wordsOn = (id: string) => newWords?.[id] ?? ov[id] ?? text
+  const looked = every ? selC : pvOn ? [pvOn] : []
+  /** What a channel's followers get: its own words, and only the options it takes. */
+  const previewOn = (chan: (typeof chans)[number]) => {
+    const c = asSent(chan, o)
+    const words = wordsOn(c.id)
+    const got = gets(c)
+    const quote = quoting(c, words)
+    const sentThere = post?.targets.find((t) => t.channelId === c.id && t.status === 'published')
+    const shownAs = (look: string, words: string) => {
+      // A link that is counted shows the page it leads to: its code comes when it is sent.
+      if (!sentThere) return fromChannel(words, look, { ...state.general, linksVia: null })
+      const own = whenSent(sentThere)
+      // New words may name someone else.
+      if (newWords) own.people = namedIn([words], state.general.people, own.people)
+      return fromChannel(words, look, own)
+    }
+    return (
+      <Tagged.Provider value={companiesIn(namedIn([words], state.general.people), c.companies)}>
+        <Preview
+          c={c}
+          tz={tz}
+          cards={canDraft && !(c.noCard && o.noCard)}
+          parts={textFor(c.threads, quote?.words ?? words, got.thread).map((x) =>
+            shownAs(c.look, x),
+          )}
+          firstComment={
+            c.firstComment && o.fc && !(post && lacksComment(post, c))
+              ? shownAs(chan.look, o.fc)
+              : null
+          }
+          story={story}
+          storyText={c.storyText && o.storyText}
+          carousel={o.carousel}
+          collaborators={c.collaborators ? invited : []}
+          tags={c.tags ? tagged : []}
+          music={c.music ? music : c.sound ? sound : null}
+          topic={c.topic ? o.topic : null}
+          background={c.background ? o.background : null}
+          textAbove={c.textAbove && o.textAbove}
+          button={c.button ? o.button : null}
+          event={c.event ? o.event : null}
+          warning={c.warning ? o.warning?.trim() : undefined}
+          sensitive={c.sensitive && !!o.sensitive}
+          poll={
+            sent.poll && c.poll
+              ? {
+                  ...sent.poll,
+                  ...(c.poll.question &&
+                    askFor(
+                      c.threads,
+                      shownAs(c.look, words),
+                      got.thread.map((t) => shownAs(c.look, t)),
+                    )),
+                  out: sentThere && {
+                    id: post!.id,
+                    channel: c.id,
+                    since: new Date(sentThere.publishedAt ?? post!.publishedAt ?? 0),
+                    votes: c.poll.votes,
+                  },
+                }
+              : null
+          }
+          quoted={
+            quoted && quote?.shows
+              ? {
+                  text: quoted.overrides[c.id] ?? quoted.text,
+                  image: quoted.media[0] && url(thumbOf(quoted.media[0])),
+                }
+              : null
+          }
+          media={got.files}
+          onVideo={
+            readOnly
+              ? undefined
+              : (id, now) => {
+                  setVideos((c) => ({ ...c, [id]: { ...c[id], ...now } }))
+                  void refresh()
+                }
+          }
+          at={post?.publishedAt ?? when ?? new Date()}
+        />
+      </Tagged.Provider>
+    )
   }
-  const pvParts = pvC
-    ? textFor(pvC.threads, pvQuote?.words ?? pvWords, pvGets.thread).map((words) =>
-        shownAs(pvC.look, words),
-      )
-    : []
+  // Many of them take a slow phone a while: each letter shows first.
+  const stack = React.useDeferredValue(
+    every &&
+      selC.map((c) => (
+        <div key={c.id}>
+          <div className="pv-on">
+            <Tile id={c.platform} short={c.short} size="sm" title={c.name} /> {c.name}
+          </div>
+          {previewOn(c)}
+        </div>
+      )),
+  )
   return (
     // A new post starts in its text; closing gives focus back to what opened it.
     <Modal onClose={close} className="cm cm-dialog" initialFocus={post ? undefined : '#cm-text'}>
@@ -1367,7 +1462,9 @@ function Editor({
             {!readOnly &&
               [
                 ...new Set(
-                  [pvWords, ...pvGets.thread, o.fc].flatMap((t) => firstLink(t ?? '') ?? []),
+                  [...looked.flatMap((c) => [wordsOn(c.id), ...gets(c).thread]), o.fc].flatMap(
+                    (t) => firstLink(t ?? '') ?? [],
+                  ),
                 ),
               ].map((l) => <NoPage key={l} link={l} />)}
             {!readOnly && !story && !o.ping && loud.length > 0 && (
@@ -1829,86 +1926,38 @@ function Editor({
           <div className="cm-label">
             <span>Preview</span>
             <div className="pvtabs">
+              {selC.length > 1 && (
+                <button
+                  type="button"
+                  className={every ? 'pvt pvt-all pvt-on' : 'pvt pvt-all'}
+                  aria-pressed={every}
+                  aria-label="All previews"
+                  onClick={() => showEvery(!every)}
+                >
+                  All
+                </button>
+              )}
               {selC.map((c) => (
                 <button
                   key={c.id}
                   type="button"
-                  className={pvId === c.id ? 'pvt pvt-on' : 'pvt'}
-                  aria-pressed={pvId === c.id}
+                  className={!every && pvId === c.id ? 'pvt pvt-on' : 'pvt'}
+                  aria-pressed={!every && pvId === c.id}
                   aria-label={`Preview on ${c.name}`}
-                  onClick={() => setPv(c.id)}
+                  onClick={() => {
+                    setPv(c.id)
+                    showEvery(false)
+                  }}
                 >
                   <Tile id={c.platform} short={c.short} size="xs" />
                 </button>
               ))}
             </div>
           </div>
-          {pvC ? (
-            <Tagged.Provider
-              value={companiesIn(namedIn([pvWords], state.general.people), pvC.companies)}
-            >
-              <Preview
-                c={pvC}
-                tz={tz}
-                cards={canDraft && !(pvC.noCard && o.noCard)}
-                parts={pvParts}
-                firstComment={
-                  pvC.firstComment && o.fc && !(post && lacksComment(post, pvC))
-                    ? shownAs(pvOn.look, o.fc)
-                    : null
-                }
-                story={story}
-                storyText={pvC.storyText && o.storyText}
-                carousel={o.carousel}
-                collaborators={pvC.collaborators ? invited : []}
-                tags={pvC.tags ? tagged : []}
-                music={pvC.music ? music : pvC.sound ? sound : null}
-                topic={pvC.topic ? o.topic : null}
-                background={pvC.background ? o.background : null}
-                textAbove={pvC.textAbove && o.textAbove}
-                button={pvC.button ? o.button : null}
-                event={pvC.event ? o.event : null}
-                warning={pvC.warning ? o.warning?.trim() : undefined}
-                sensitive={pvC.sensitive && !!o.sensitive}
-                poll={
-                  sent.poll && pvC.poll
-                    ? {
-                        ...sent.poll,
-                        ...(pvC.poll.question &&
-                          askFor(
-                            pvC.threads,
-                            shownAs(pvC.look, pvWords),
-                            pvGets.thread.map((t) => shownAs(pvC.look, t)),
-                          )),
-                        out: pvOut && {
-                          id: post!.id,
-                          channel: pvC.id,
-                          since: new Date(pvOut.publishedAt ?? post!.publishedAt ?? 0),
-                          votes: pvC.poll.votes,
-                        },
-                      }
-                    : null
-                }
-                quoted={
-                  quoted && pvQuote?.shows
-                    ? {
-                        text: quoted.overrides[pvC.id] ?? quoted.text,
-                        image: quoted.media[0] && url(thumbOf(quoted.media[0])),
-                      }
-                    : null
-                }
-                media={pvGets.files}
-                onVideo={
-                  readOnly
-                    ? undefined
-                    : (id, now) => {
-                        setVideos((c) => ({ ...c, [id]: { ...c[id], ...now } }))
-                        void refresh()
-                      }
-                }
-                at={post?.publishedAt ?? when ?? new Date()}
-              />
-            </Tagged.Provider>
+          {every ? (
+            stack
+          ) : pvOn ? (
+            previewOn(pvOn)
           ) : (
             <div className="pv-empty">
               {wasOut ? 'Its channel was removed.' : 'Pick a channel to see a preview.'}

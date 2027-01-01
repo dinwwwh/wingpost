@@ -91,6 +91,37 @@ describe('preview a post', () => {
     await close()
   })
 
+  test('“All” shows the post on every channel, one below the other, also the next time', async () => {
+    const own = { linkedin: 'In one longer post' }
+    const post = { channels: ['x', 'linkedin', 'discord'], text: 'Hello', overrides: own }
+    const pv = await preview(post, 'LinkedIn')
+    await see(pv, 'In one longer post')
+    expect(await pv.count()).toBe(1)
+    const all = page.getByRole('dialog').getByRole('button', { name: 'All previews' })
+    await all.click()
+    await until(async () => (await pv.count()) === 3)
+    expect(await page.locator('.pv-on').allInnerTexts()).toEqual([
+      expect.stringContaining('X'),
+      expect.stringContaining('LinkedIn'),
+      expect.stringContaining('Discord'),
+    ])
+    expect(await pv.locator('.pv-text').allInnerTexts()).toEqual([
+      'Hello',
+      'In one longer post',
+      'Hello',
+    ])
+    await shot(page, 'preview-on-all')
+    await close()
+    const [draft] = await c.ok('posts.list', { q: 'In one longer post' })
+    await page.goto(`${s.base}?post=${draft.id}`)
+    await until(async () => (await pv.count()) === 3)
+    // One of them alone again.
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview on X' }).click()
+    await until(async () => (await pv.count()) === 1)
+    expect(await all.getAttribute('aria-pressed')).toBe('false')
+    await close()
+  })
+
   test('an address typed without https:// shows as a link where the platform links it', async () => {
     const post = {
       channels: ['bluesky', 'discord'],
@@ -414,7 +445,7 @@ describe('preview a post', () => {
     await small.getByRole('button', { name: 'Unlock workspace' }).click()
     await see(small.getByRole('heading', { name: 'Calendar' }))
     await small.goto(`${s.base}?post=${p.id}`)
-    const tabs = small.getByRole('dialog').locator('.pvt')
+    const tabs = small.getByRole('dialog').getByRole('button', { name: /^Preview on/ })
     await see(tabs)
     expect(await tabs.count()).toBe(all.length)
     for (const tab of await tabs.all()) {
