@@ -18,13 +18,15 @@ export type SheetPost = {
   labels: string[]
   /** Its Status says it is published, or never will be. */
   over: boolean
-  /** Its Status does not say yet that it may go out. */
-  waits: boolean
+  /** Whether its Status says that it may go out. Null without one. */
+  approved: boolean | null
+  /** Its page, in a plan kept in Notion. */
+  row: string | null
   /** Its time as the sheet has it: a day without a year stays as it is when the years go by. */
   at: string
 }
 
-const TEXT =
+export const TEXT =
   /^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
 const WHERE =
   /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
@@ -33,7 +35,7 @@ const WHERE =
 export const FILES =
   /^(image|photo|picture|gif|video|media|file|attachment)s?\b(?!.*(thumb|cover|preview))/i
 export const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
-const ALT = /^alt\b/i
+export const ALT = /^alt\b/i
 export const LINK = /^((post )?link|url|website)s?$/i
 /** What people write in a cell that stays empty. */
 const NOTHING = /^(?:n\/?a|none|null|false|0|[-–—]+)$/i
@@ -41,14 +43,18 @@ const COMMENT = /^(first|follow up) comment/i
 const HASHTAGS = /^hash ?tags?$/i
 const PLACE = /^time ?zone$/i
 const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
-const STATUS = /^((post|publishing) )?(status|state|stage)$/i
-const OVER = /^\P{L}*(already )?(posted|published|sent|live|cancell?ed|rejected)\b/iu
+export const STATUS = /^((post|publishing) )?(status|state|stage)$/i
+/** What a Status says of one that is out. */
+export const OUT = /^\P{L}*(already )?(posted|published|sent|live)\b/iu
+const NEVER = /^\P{L}*(cancell?ed|rejected)\b/iu
 /** What a Status says of one that may go out. */
 const READY = /^\P{L}*(approved|ready|scheduled?|final|ok(ay)?|go)\b/iu
+/** The column with the page of each row, when it comes from Notion. */
+export const ROW = 'Page in Notion'
 /** A box that is ticked, by the sheet or by hand. */
 const TICK = /^(true|yes|x|[✓✔✅☑]\uFE0F?)$/iu
 /** A column of them: "Posted". */
-const TICKED = /^(already )?(posted|published|sent)\??$/i
+export const TICKED = /^(already )?(posted|published|sent)\??$/i
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
 /** The line under the heads of a table in Markdown: "| --- | :---: |". */
@@ -125,6 +131,10 @@ function whenIn(cell: string) {
     d: { year: +(year ?? (y.length === 2 ? `20${y}` : y)), month, day, a, b },
   }
 }
+
+/** Whether a cell says that its post is out, or never will be. */
+export const isOver = (name: string, c: string) =>
+  (STATUS.test(name) && (OUT.test(c) || NEVER.test(c))) || (TICKED.test(name) && TICK.test(c))
 
 /** Whether this browser writes the day of a date first. */
 export function usualDayFirst() {
@@ -332,11 +342,14 @@ export function readSheet(
     return (
       /\p{L}/u.test(said) &&
       words.length > 0 &&
+      name !== ROW &&
       ![col, where, tags, place].includes(i) &&
       ![FILES, LINK, ALT, COMMENT, HASHTAGS, STATUS, TICKED].some((known) => known.test(said)) &&
       !words.every((c) => whenIn(c) || TICK.test(c) || WEEKDAY.test(c))
     )
   })
+  const states = (titles ?? []).flatMap((name, i) => (STATUS.test(name) ? [i] : []))
+  const page = names?.indexOf(ROW) ?? -1
   const posts = rows
     .map((row, n) => {
       const r = row.map((c) => (NOTHING.test(c.trim()) ? '' : c))
@@ -411,12 +424,10 @@ export function readSheet(
         thread: Array.from(thread, (t) => t ?? ''),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
         labels: labelsIn(r[tags] ?? ''),
-        over: cells.some(
-          ({ name, c }) =>
-            (STATUS.test(name) && OVER.test(c)) || (TICKED.test(name) && TICK.test(c)),
-        ),
+        over: cells.some(({ name, c }) => isOver(name, c)),
         // A row may end before that column.
-        waits: !!titles?.some((name, i) => STATUS.test(name) && !READY.test(r[i]?.trim() ?? '')),
+        approved: states.length ? states.every((i) => READY.test(r[i]?.trim() ?? '')) : null,
+        row: r[page] || null,
         at: said,
       }
     })

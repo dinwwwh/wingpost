@@ -62,7 +62,7 @@ export function Feeds() {
           on your YouTube channel, a product in your shop, a release of your GitHub project (any
           site with an RSS or Atom feed). So does an event in one of the calendars below, some days
           before it, and what you post yourself on a channel. Looks at channels every 10 minutes, at
-          the rest every 30. To follow a spreadsheet, such as a Google Sheet, paste its link in
+          the rest every 30. To follow a plan in Google Sheets, Notion or a file, paste its link in
           Queue › Drafts › Add from a spreadsheet.
         </p>
       </div>
