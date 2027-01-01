@@ -2132,7 +2132,7 @@ describe('previews as each platform links, and an unchanged save', () => {
 })
 
 describe('options few posts need', () => {
-  test('wait behind More options in named rows, and stay in sight on a device that asked once', async () => {
+  test('wait behind More options in named rows, and those used last stay in sight', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)
     await connectMastodon(c)
@@ -2172,15 +2172,15 @@ describe('options few posts need', () => {
     ])
     const pin = later.getByRole('button', { name: 'Pin it', exact: true })
     expect(await pin.getAttribute('title')).toBe('Only for Bluesky and Mastodon')
-    await page.keyboard.press('Escape')
+    await a.rare.click()
+    await see(a.dialog.getByRole('switch', { name: 'Content warning' }))
+    await a.dialog.getByRole('button', { name: 'Close' }).click()
     await gone(a.dialog)
+    // The one used is at hand in the next post, the others are where they were.
     const b = await open()
     await see(b.rare)
-    expect(await b.more.count()).toBe(0)
-    await b.dialog.getByRole('button', { name: 'Close' }).click()
-    await page.evaluate(() => localStorage.removeItem('composer:more'))
-    const d = await open()
-    await see(d.more)
+    await see(b.more)
+    expect(await b.dialog.getByRole('button', { name: 'Repost' }).count()).toBe(0)
     await page.close()
     expect(errors).toEqual([])
   })

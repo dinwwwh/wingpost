@@ -89,6 +89,7 @@ test('the links page shows your links, and your Instagram posts with where each 
 
   // One post says it under More options, one has a link in the text of another channel.
   await page.goto(`${s.base}?post=${draft.id}`)
+  await page.getByRole('button', { name: 'More options' }).click()
   await page.getByRole('button', { name: 'Link on your links page' }).click()
   await page.locator('#x-bioLink input[type=url]').fill('https://rye.example/loaf')
   await shot(page, 'links-option')
