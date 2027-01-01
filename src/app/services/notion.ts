@@ -251,17 +251,21 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
     for (const r of rows)
       for (const [name, { relation = [] }] of Object.entries(r.properties))
         if (WHERE.test(named(name)) || LABELS.test(named(name)))
-          for (const { id } of relation) if ((names.get(id)?.at ?? 0) < old) news.set(id, name)
+          for (const { id } of relation)
+            if ((names.get(id)?.at ?? 0) < old && !WHERE.test(named(news.get(id) ?? '')))
+              news.set(id, name)
     await fewAtATime(
       [...news].slice(0, 200),
       async ([id, column]) => {
         const row = await ask(`pages/${id}`).catch((e) => {
           if (!(e instanceof ApiError) || e.status !== 404) throw e
+          // Without its labels it may go out, but not elsewhere than it says.
+          if (LABELS.test(named(column))) return null
           throw new UserError(
             `Notion does not show your key what “${column}” leads to. In Notion, open that database, press ••• › Connections, and add the one you made.`,
           )
         })
-        names.set(id, { at: Date.now(), name: titleOf(row) })
+        if (row) names.set(id, { at: Date.now(), name: titleOf(row) })
       },
       3,
     )

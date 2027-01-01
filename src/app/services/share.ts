@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
@@ -14,7 +14,7 @@ import { auditPost, called, snip } from './audit'
 import * as channels from './channels'
 import { from } from './client-brand'
 import * as groups from './groups'
-import { asSaved } from './many-posts'
+import { asSaved, nothingOut } from './many-posts'
 import { isSignature, publicPath, signature } from './media'
 import * as postList from './post-list'
 import { row } from './post-rules'
@@ -66,7 +66,10 @@ export function sharePlan(inst: Instance, actor: Actor, id: string, on: boolean)
   return { link: since && inst.url(`p/${what}.${signature(inst, words(what, since))}`) }
 }
 
-/** Whether a draft goes out at its time once someone with the plan's link says it looks good. */
+/**
+ * Whether what someone with the plan's link says decides: a draft they like goes out at its time, and
+ * a scheduled post they want changed is a draft again.
+ */
 export function setLikedGoOut(inst: Instance, actor: Actor, id: string, on: boolean) {
   const g = groups.list(inst).find((x) => x.id === id)
   if (!g?.shared) throw new UserError('Share the plan of this group first.', 'NOT_FOUND')
@@ -76,8 +79,8 @@ export function setLikedGoOut(inst: Instance, actor: Actor, id: string, on: bool
       actor,
       'group.liked',
       on
-        ? `Set drafts for ${g.name} to be scheduled once someone with the link likes them`
-        : `Set drafts for ${g.name} to stay drafts when someone with the link likes them`,
+        ? `What people with the link say of posts for ${g.name} decides whether they go out`
+        : `What people with the link say of posts for ${g.name} no longer decides whether they go out`,
       id,
     )
   }
@@ -164,6 +167,8 @@ export function remark(
     last.by === (by || undefined)
   )
     return { ok: true }
+  // Before it is written down: what they ask is of the post as it is now.
+  const held = likedGoOut && !ok && p.status === 'scheduled' && hold(inst, p)
   const remarks = [
     ...row(inst, id)!.remarks,
     { at: +inst.now(), ok, text, ...(words && { words }), of: seen, ...(by && { by }) },
@@ -180,7 +185,7 @@ export function remark(
   auditPost(inst, null, 'post.remark', p, by ? `${by}: ${what}` : what)
   // With words, it may be fine but for something.
   const goes = likedGoOut && ok && !text && p.status === 'draft' ? schedule(inst, p, on) : undefined
-  const answer = { p, ok, text: words || text, by, goes, words: !!words }
+  const answer = { p, ok, text: words || text, by, goes, held, words: !!words }
   if (name === undefined) tell(inst, [answer])
   else gather(inst, key, name, answer)
   return { ok: true }
@@ -215,6 +220,19 @@ function schedule(inst: Instance, p: postList.PostDTO, on: string[]): string | n
   }
 }
 
+/** To be changed first: it waits as a draft. False once some of it is on its way or out. */
+function hold(inst: Instance, p: postList.PostDTO) {
+  const waits = inst.db
+    .select({ id: posts.id })
+    .from(posts)
+    .where(and(eq(posts.id, p.id), nothingOut(inst)))
+    .get()
+  if (!waits) return false
+  const now = store(inst, { ...asSaved(p), action: 'draft' }, '')
+  auditPost(inst, null, 'post.draft', now, 'Someone with the link wants it changed')
+  return true
+}
+
 /** `goes`: null when that scheduled it, else why it could not. */
 type Answer = {
   p: postList.PostDTO
@@ -224,6 +242,8 @@ type Answer = {
   words: boolean
   by?: string
   goes?: string | null
+  /** It was scheduled, and is a draft again. */
+  held?: boolean
 }
 const waiting = new WeakMap<
   Instance,
@@ -236,7 +256,9 @@ function gather(inst: Instance, key: string, plan: string, answer: Answer) {
   waiting.set(inst, plans)
   const w = plans.get(key) ?? { all: new Map() }
   plans.set(key, w)
-  w.all.set(answer.p.id, answer)
+  const before = w.all.get(answer.p.id)?.held
+  // Said again, it still is, unless they like it by now.
+  w.all.set(answer.p.id, { ...answer, held: answer.held || (before && answer.goes !== null) })
   clearTimeout(w.timer)
   w.timer = setTimeout(() => {
     plans.delete(key)
@@ -245,10 +267,11 @@ function gather(inst: Instance, key: string, plan: string, answer: Answer) {
 }
 
 function tell(inst: Instance, all: Answer[], plan?: string) {
-  const [{ p, ok, text, goes, words }] = all
+  const [{ p, ok, text, goes, held, words }] = all
   const good = all.filter((x) => x.ok).length
   const due = all.filter((x) => x.goes === null).length
   const stuck = all.filter((x) => x.goes).length
+  const back = all.filter((x) => x.held).length
   const who = andList([...new Set(all.map((x) => x.by || 'Someone'))])
   void notify(inst, {
     ...(all.length === 1
@@ -256,7 +279,8 @@ function tell(inst: Instance, all: Answer[], plan?: string) {
           title: `${who} ${ok ? 'says your post looks good' : words ? 'wrote another text for a post' : 'asks you to change a post'}`,
           body: goes
             ? `It is still a draft: ${goes}`
-            : (goes === null ? 'Scheduled: ' : '') + (text ? cut(text, 160) : called(inst, p)),
+            : (goes === null ? 'Scheduled: ' : held ? 'Back in your drafts: ' : '') +
+              (text ? cut(text, 160) : called(inst, p)),
           url: inst.url(`?post=${p.id}`),
           tag: `remark-${p.id}`,
         }
@@ -267,6 +291,7 @@ function tell(inst: Instance, all: Answer[], plan?: string) {
             due && `${due} scheduled`,
             stuck && `${stuck} still ${stuck === 1 ? 'a draft' : 'drafts'}`,
             good < all.length && `${all.length - good} to change`,
+            back && `${back} back in your drafts`,
           ]
             .filter(Boolean)
             .join(', '),
