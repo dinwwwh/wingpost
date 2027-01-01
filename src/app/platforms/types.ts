@@ -485,7 +485,7 @@ export type Media = {
   /**
    * Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first, unless
    * `jpeg`. 'photos': a video can also be sent itself (Instagram). 'lasting': it shows them from
-   * here, for as long as the post is there (dev.to, Blogger, LINE).
+   * here, for as long as the post is there (dev.to, Blogger, LINE, Viber).
    */
   byUrl?: boolean | 'photos' | 'lasting'
   /** Shows a photo's file as sent, EXIF (such as its camera) and all (Bluesky). */
@@ -559,6 +559,8 @@ export type PlatformCtx = {
   log: (msg: string, extra?: unknown) => void
   /** Waits for the platform to work on something. Publishing lets other posts go on meanwhile. */
   wait(ms: number): Promise<void>
+  /** An address of this server that answers anyone, when it has one on https (Viber wants it). */
+  address?: string
   /** The platform's own notes on this channel, kept between checks (Instagram: comments per post). */
   memo: { get<T>(): T | undefined; set(v: unknown): void }
 }
@@ -727,7 +729,7 @@ export interface Platform {
   likesCost?: string
   /** @mentions one post may hold (Instagram: 20). */
   maxMentions?: number
-  /** Each file is a message of its own, and the text goes with the first (Zalo). */
+  /** Each file is a message of its own, and the text goes with the first (Zalo, Viber). */
   fileByFile?: boolean
   /** Nothing is sent: at its time the person is told, and posts it there. */
   byHand?: boolean

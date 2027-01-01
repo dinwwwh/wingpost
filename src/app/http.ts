@@ -202,7 +202,9 @@ const routes: HttpRoute[] = [
 
   async ({ inst, path, req, actor }) => {
     if (!path.startsWith('media/')) return
-    const key = path.slice('media/'.length)
+    const asked = path.slice('media/'.length)
+    // A link for a JPEG copy ends so.
+    const key = media.byKey(inst, asked) ? asked : asked.replace(/\.jpg$/, '')
     const q = new URL(req.url).searchParams
     // A signed link lets a platform download a file it is about to post (Threads).
     if (!actor && !media.linkValid(inst, key, q)) return deny(401, 'Sign in first')

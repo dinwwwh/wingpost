@@ -129,6 +129,7 @@ describe('the web app', () => {
       'Matrix',
       'LINE',
       'Zalo',
+      'Viber',
       'Nostr',
     ])
     expect(await way('Articles and email')).toEqual([
