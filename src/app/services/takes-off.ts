@@ -1,5 +1,5 @@
 // A post that does far better than usual is worth knowing of while people still look at it.
-import { and, desc, eq, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
 import { RetryLater } from '../../core/jobs'
@@ -52,6 +52,7 @@ function usual(inst: Instance, r: NonNullable<ReturnType<typeof channels.find>>)
     .where(
       and(
         eq(postTargets.channelId, r.id),
+        or(isNull(postTargets.accountId), eq(postTargets.accountId, r.accountId ?? '')),
         eq(postTargets.status, 'published'),
         eq(posts.story, false),
         lt(postTargets.publishedAt, shift(inst.now(), -48 * HOUR)),
@@ -70,11 +71,14 @@ function usual(inst: Instance, r: NonNullable<ReturnType<typeof channels.find>>)
 export async function lookHowItDoes(inst: Instance, to: ToRepost) {
   const d = outOn(inst, to)
   if (!d?.out || !looks(inst, to.channelId) || !heard(inst)) return
+  const hours = (+inst.now() - +d.out) / HOUR
+  // The server was off for long: no news any more.
+  if (hours > LOOKS.at(-1)! + 2) return
   const often = usual(inst, d.r)
   if (often === null) return
   const now = await numbersOf(inst, to)
+  if (!outOn(inst, to)) return
   const got = now ? engagementsOf(now) : 0
-  const hours = (+inst.now() - +d.out) / HOUR
   if (got < Math.max(LEAST, TIMES * often)) {
     const next = LOOKS.find((h) => h > hours)
     if (next) throw new RetryLater('Nothing special yet', (next - hours) * HOUR)

@@ -108,6 +108,11 @@ test('a post with far more likes than usual is told of once, with how many times
   const quiet = await out('Closed on Monday')
   await after(quiet, 24)
   expect(job(quiet)).toBeNull()
+  // Nor is it news any more when the server was off for days.
+  const old = await out('Open on Sunday')
+  up.state.bskyLikes = 90
+  await after(old, 72)
+  expect(job(old)).toBeNull()
   expect(heard()).toHaveLength(1)
 })
 
