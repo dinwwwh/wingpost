@@ -72,7 +72,9 @@ export function PickCover({
   video: React.RefObject<HTMLVideoElement | null>
   onSaved: (now: Cover) => void
 }) {
-  const [at, setAt] = React.useState(m.cover ?? 0)
+  // Where the slider was put, until another cover is saved, here or under another channel's preview.
+  const [moved, setMoved] = React.useState<{ from: Cover['cover'] | undefined; to: number }>()
+  const at = moved && moved.from === m.cover ? moved.to : (m.cover ?? 0)
   const [length, setLength] = React.useState(0)
   const photo = React.useRef<HTMLInputElement>(null)
   React.useEffect(() => {
@@ -84,9 +86,9 @@ export function PickCover({
     return () => v.removeEventListener('durationchange', read)
   }, [])
   // The newest moment asked for: an older one still on its way is not saved.
-  const newest = React.useRef(at)
+  const newest = React.useRef(-1)
   const pick = async (to: number) => {
-    setAt(to)
+    setMoved({ from: m.cover, to })
     newest.current = to
     const v = video.current!
     try {
@@ -109,7 +111,7 @@ export function PickCover({
       const jpeg = img && (await jpegOf(img, img.width, img.height, 1920))
       if (!jpeg) throw new Error('This photo cannot be read. Pick a JPEG or PNG.')
       await sendCover(m.id, jpeg)
-      setAt(0)
+      setMoved(undefined)
       onSaved({ cover: null, coverPhoto: new Date() })
       // Back from the moment it stood at to its cover.
       video.current?.load()
