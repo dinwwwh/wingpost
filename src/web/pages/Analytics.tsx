@@ -27,6 +27,7 @@ import {
 } from '../lib'
 import { saveSheet } from '../sheet'
 import { ConfirmButton, Icon, Seg, Tile, toast, toastError, useKept, useOneAtATime } from '../ui'
+import { Compare } from './Compare'
 import { Thumb } from './Media'
 import { ShareReport } from './Shared'
 import { NumbersPicture } from './TextPicture'
@@ -869,6 +870,9 @@ export function Analytics({ link }: { link?: string }) {
             </div>
             {r.followers.map((x) => x.audience && <Who key={x.id} of={x} who={x.audience} />)}
           </section>
+        )}
+        {link === undefined && (
+          <Compare from={chans.filter((c) => c.compare && (!only || only.includes(c.id)))} />
         )}
         {r.found.map((x) => (
           <OnGoogle key={x.id} it={x} />

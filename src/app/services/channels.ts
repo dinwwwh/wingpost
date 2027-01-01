@@ -578,6 +578,7 @@ const HAS = [
   'filesOn',
   'hide',
   'newPosts',
+  'compare',
 ] as const
 
 /** A comment can still go under a post that is out without one. */
@@ -995,6 +996,7 @@ const PER_CHANNEL = [
   'online',
   'audience',
   'found',
+  'compared',
   'rest',
   'renew:warned',
   'picture',

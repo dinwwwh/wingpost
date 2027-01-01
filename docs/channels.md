@@ -9,6 +9,7 @@ What each needs, and what works on it, is in the [table of the README](../README
 | Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Pixelfed, Tumblr and Nostr                              |
 | Pinning a post once it is out | Bluesky, Mastodon, Telegram, Slack, Matrix and WordPress                                         |
 | Follower count                | All but LinkedIn, Discord, Slack, Zalo, WordPress, Ghost, dev.to and Google                      |
+| Accounts like yours           | Instagram when connected through Facebook, YouTube, PeerTube, Bluesky, Mastodon and Pixelfed     |
 
 ## X, Facebook, Instagram, Threads, LinkedIn and YouTube
 

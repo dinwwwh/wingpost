@@ -344,7 +344,9 @@ const watch = (id: string) => `https://www.youtube.com/watch?v=${id}`
 /** The newest videos of the channel, `pages` of 50, a new one within a minute or so. */
 async function uploads(ctx: PlatformCtx, pages: number) {
   const { contentDetails } = await me(ctx, 'contentDetails')
-  const list = contentDetails.relatedPlaylists.uploads as string
+  return videosIn(ctx, contentDetails.relatedPlaylists.uploads, pages)
+}
+async function videosIn(ctx: PlatformCtx, list: string, pages: number) {
   const out: { id: string; at: Date; title: string; description: string; to: string }[] = []
   let pageToken: string | undefined
   for (let n = 0; n < pages && (!n || pageToken); n++) {
@@ -825,6 +827,35 @@ export const youtube: Platform = {
   async followers(ctx) {
     const { statistics: n } = await me(ctx, 'statistics')
     return n.hiddenSubscriberCount ? undefined : Number(n.subscriberCount)
+  },
+
+  async compare(ctx, handle) {
+    const who = /^UC[\w-]{22}$/.test(handle) ? { id: handle } : { forHandle: `@${handle}` }
+    const part = 'snippet,statistics,contentDetails'
+    const r = await api(ctx, 'YouTube channel', `channels?${query({ part, ...who })}`)
+    const c = r.items?.[0]
+    if (!c) throw new ApiError('No such channel', 404)
+    const newest = await videosIn(ctx, c.contentDetails.relatedPlaylists.uploads, 1)
+    const ids = newest.map((v) => v.id).join()
+    const numbers = ids
+      ? await api(ctx, 'YouTube numbers', `videos?${query({ part: 'statistics', id: ids })}`)
+      : { items: [] }
+    const of = new Map<string, any>(numbers.items.map((v: any) => [v.id, v.statistics]))
+    return {
+      id: c.id,
+      name: c.snippet.title,
+      handle: c.snippet.customUrl?.replace(/^@/, '') ?? c.id,
+      url: `https://www.youtube.com/channel/${c.id}`,
+      followers: c.statistics.hiddenSubscriberCount
+        ? undefined
+        : Number(c.statistics.subscriberCount),
+      back: newest.length < 50 ? undefined : newest.at(-1)!.at,
+      posts: newest.flatMap((v) => {
+        const n = of.get(v.id)
+        const engagements = Number(n?.likeCount ?? 0) + Number(n?.commentCount ?? 0)
+        return n ? { at: v.at, url: watch(v.id), text: v.title, engagements } : []
+      }),
+    }
   },
 
   posts: async (ctx) =>

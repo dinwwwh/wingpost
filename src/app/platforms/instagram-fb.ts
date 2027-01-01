@@ -13,8 +13,18 @@ import {
   STUCK,
 } from './facebook'
 import { instagramPosting } from './instagram'
-import { andTags, asTester, metaApi, metaDelete, type MetaToken, taggedYou, tagsFrom } from './meta'
 import {
+  andTags,
+  asTester,
+  metaApi,
+  metaDelete,
+  type MetaToken,
+  NoSuchUser,
+  taggedYou,
+  tagsFrom,
+} from './meta'
+import {
+  ApiError,
   type Platform,
   type PlatformCtx,
   POLLS_10_MIN,
@@ -188,6 +198,34 @@ export const instagramFb: Platform = {
     link: async (ctx, id) =>
       (await login.api(ctx, id, { user_id: tokenOf(ctx).userId }, 'GET', 'Instagram music'))
         .download_url ?? null,
+  },
+  /** Meta tells this of Business and Creator accounts only. */
+  async compare(ctx, handle) {
+    const no = new ApiError('No such Business or Creator account', 404)
+    if (!/^[\w.]+$/.test(handle)) throw no
+    const media = 'media.limit(30){timestamp,permalink,caption,like_count,comments_count}'
+    const fields = `business_discovery.username(${handle}){id,username,name,followers_count,${media}}`
+    const { business_discovery: a } = await login
+      .api(ctx, tokenOf(ctx).userId, { fields }, 'GET', 'Instagram account')
+      .catch((e) => {
+        throw e instanceof NoSuchUser ? no : e
+      })
+    const list: any[] = a.media?.data ?? []
+    return {
+      id: a.id,
+      name: a.name || a.username,
+      handle: a.username,
+      url: `https://www.instagram.com/${a.username}/`,
+      followers: a.followers_count,
+      back: list.length < 30 ? undefined : new Date(list.at(-1).timestamp),
+      posts: list.map((m) => ({
+        at: new Date(m.timestamp),
+        url: m.permalink,
+        text: m.caption ?? '',
+        // Its owner may hide the likes.
+        engagements: (m.like_count ?? 0) + (m.comments_count ?? 0),
+      })),
+    }
   },
   async votes(ctx, id) {
     const { poll_attachment: poll } = await login.api(
