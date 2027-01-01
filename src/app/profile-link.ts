@@ -1,0 +1,33 @@
+/** Where anyone can look at an account, by how its platform looks. `name` is its handle there. */
+const PROFILES: Record<string, { on: string; at: (name: string, id: string) => string }> = {
+  instagram: { on: 'Instagram', at: (name) => `https://www.instagram.com/${name}/` },
+  tiktok: { on: 'TikTok', at: (name) => `https://www.tiktok.com/@${name}` },
+  youtube: { on: 'YouTube', at: (name) => `https://www.youtube.com/@${name}` },
+  facebook: { on: 'Facebook', at: (name, id) => `https://www.facebook.com/${name || id}` },
+  x: { on: 'X', at: (name) => `https://x.com/${name}` },
+  threads: { on: 'Threads', at: (name) => `https://www.threads.com/@${name}` },
+  bluesky: { on: 'Bluesky', at: (name) => `https://bsky.app/profile/${name}` },
+  mastodon: { on: 'Mastodon', at: onServer((name) => `@${name}`) },
+  pixelfed: { on: 'Pixelfed', at: onServer((name) => name) },
+  peertube: { on: 'PeerTube', at: onServer((name) => `c/${name}`) },
+  pinterest: { on: 'Pinterest', at: (name) => `https://www.pinterest.com/${name}/` },
+  tumblr: { on: 'Tumblr', at: (name) => `https://${name}.tumblr.com/` },
+  telegram: { on: 'Telegram', at: (name) => `https://t.me/${name}` },
+  line: { on: 'LINE', at: (name) => `https://line.me/R/ti/p/@${name}` },
+  devto: { on: 'dev.to', at: (name) => `https://dev.to/${name}` },
+}
+/** "ana@server.example", where each account is on a server of its own. */
+function onServer(path: (name: string) => string) {
+  return (handle: string) => {
+    const [name, host] = handle.split('@')
+    return host ? `https://${host}/${path(name)}` : ''
+  }
+}
+
+/** The page of an account and the name of its platform; null where there is none to show. */
+export function profileOf(look: string, handle: string | null, id: string | null) {
+  const on = Object.hasOwn(PROFILES, look) && PROFILES[look]
+  const name = handle?.replace(/^@/, '') ?? ''
+  const url = on && (name || look === 'facebook') && id && URL.parse(on.at(name, id))?.href
+  return url ? { on: on.on, name: name || null, url } : null
+}

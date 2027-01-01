@@ -37,10 +37,12 @@ export const linksInput = z.object({
       }),
     )
     .max(30, 'The page takes at most 30 links.'),
+  accounts: z.array(z.string()).max(100).default([]),
 })
 export function saveLinks(inst: Instance, actor: Actor, page: LinksPage) {
   const was = linksPage(inst)
-  inst.settings.set('linksPage', page)
+  const accounts = channels.all(inst).flatMap((c) => (page.accounts.includes(c.id) ? c.id : []))
+  inst.settings.set('linksPage', { ...page, accounts })
   const what = was.on === page.on ? 'Changed' : page.on ? 'Turned on' : 'Turned off'
   inst.audit.add(actor, 'settings.links', `${what} the links page`)
   return { ok: true }
@@ -141,7 +143,21 @@ export async function linksRoute(
 const pictureOf = (inst: Instance, key: string) =>
   media.byKey(inst, key)?.kind === 'video' ? media.still(inst, key) : media.thumb(inst, key)
 
-async function html(inst: Instance, { about, links }: LinksPage) {
+/**
+ * The accounts to show. Straight to each: Mastodon ticks a page off as the person's own where it
+ * links back (rel="me").
+ */
+function profiles(inst: Instance, accounts: string[]) {
+  const list = channels
+    .all(inst)
+    .flatMap((c) => (accounts.includes(c.id) && channels.profile(c)) || [])
+  return list.map(({ on, name, url }) => {
+    const two = list.some((x) => x.on === on && x.url !== url)
+    return `<a rel="me" href="${Bun.escapeHTML(url)}">${Bun.escapeHTML(two && name ? `${on}: ${name}` : on)}</a>`
+  })
+}
+
+async function html(inst: Instance, { about, links, accounts }: LinksPage) {
   const { name, logo } = from(inst)
   const title = Bun.escapeHTML(name ?? 'Links')
   // No <base>: the service worker would take this page for the app.
@@ -160,6 +176,7 @@ async function html(inst: Instance, { about, links }: LinksPage) {
       }</a>`
     }),
   )
+  const own = profiles(inst, accounts)
   const mark = logo && `<img src="${at(logo.src)}" alt="${logo.wide ? title : ''}">`
   const page = `<!doctype html>
 <html><head><meta charset="utf-8">
@@ -173,6 +190,7 @@ ${logo ? `<meta property="og:image" content="${Bun.escapeHTML(inst.url(logo.src)
 <style>${CSS}</style></head>
 <body><main><header>${mark ?? ''}${logo?.wide ? '' : `<h1>${title}</h1>`}${says && `<p>${says}</p>`}</header>
 ${links.length ? `<nav>${links.map((l) => `<a href="${at(TO)}${short(l.url)}">${Bun.escapeHTML(l.name)}</a>`).join('')}</nav>` : ''}
+${own.length ? `<p class="on" role="group" aria-label="Accounts">${own.join('')}</p>` : ''}
 ${tiles.length ? `<section aria-label="Posts">${tiles.join('')}</section>` : ''}
 </main></body></html>`
   return new Response(page, {
@@ -200,6 +218,9 @@ a{color:inherit;text-decoration:none}
 a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 nav a{display:block;padding:14px 16px;margin-bottom:10px;border:1px solid var(--line);border-radius:2px;text-align:center;font-weight:500;overflow-wrap:anywhere}
 nav a:hover{border-color:var(--ink)}
+.on{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;max-width:none;margin-top:18px}
+.on a{padding:6px 0}
+.on a:hover{text-decoration:underline}
 section{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:28px}
 section a{aspect-ratio:4/5;background:var(--tile);overflow:hidden}
 section img{width:100%;height:100%;object-fit:cover;display:block}

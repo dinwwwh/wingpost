@@ -136,6 +136,17 @@ export function setPublicUrl(inst: Instance, actor: Actor | null, raw: string): 
 export const notesFor = (inst: Instance) => inst.settings.get('mcpNotes', '')
 
 /** The page for the one link of a profile on Instagram or TikTok (links-page.ts). */
-export type LinksPage = { on: boolean; about: string; links: { name: string; url: string }[] }
-export const linksPage = (inst: Instance) =>
-  inst.settings.get<LinksPage>('linksPage', { on: false, about: '', links: [] })
+export type LinksPage = {
+  on: boolean
+  about: string
+  links: { name: string; url: string }[]
+  /** Channels whose accounts stand below them. */
+  accounts: string[]
+}
+export const linksPage = (inst: Instance): LinksPage => ({
+  on: false,
+  about: '',
+  links: [],
+  accounts: [],
+  ...inst.settings.get<Partial<LinksPage>>('linksPage', {}),
+})

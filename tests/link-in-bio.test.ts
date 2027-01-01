@@ -4,8 +4,11 @@ import { expect, test } from 'bun:test'
 import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
 import {
   client,
+  connectAll,
   connectInstagram,
+  connectMastodon,
   connectTelegram,
+  connectYouTube,
   mcpClient,
   photo,
   sendStill,
@@ -71,6 +74,18 @@ test('the links page shows your links, and your Instagram posts with where each 
   await card.getByRole('button', { name: 'Save' }).click()
   await see(page.locator('.toast'), 'Links page saved')
   await until(async () => (await c.ok('state')).linksPage.links.length === 2)
+  // For a card or a shop window.
+  await see(card.getByRole('img', { name: 'QR code of this link' }))
+  const [code] = await Promise.all([
+    page.waitForEvent('download'),
+    card.getByRole('button', { name: 'Download the code' }).click(),
+  ])
+  expect(code.suggestedFilename()).toBe('our-links.png')
+  const png = await Bun.file(await code.path()).bytes()
+  const [width, height] = [16, 20].map((at) => new DataView(png.buffer).getUint32(at))
+  expect(width).toBe(height)
+  expect(width).toBeGreaterThanOrEqual(1200)
+  if (process.env.SHOTS) await code.saveAs(`${process.env.SHOTS}/our-links.png`)
 
   // One post says it under More options, one has a link in the text of another channel.
   await page.goto(`${s.base}?post=${draft.id}`)
@@ -235,4 +250,42 @@ test('the links page shows your links, and your Instagram posts with where each 
   ])
   expect(errors).toEqual([])
   await guest.close()
+})
+
+test('your accounts elsewhere stand below the links, those you pick', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await connectMastodon(c)
+  await connectYouTube(c)
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'full', 'Desk')
+  await page.goto(`${s.base}settings`)
+  const card = page.locator('.card', { hasText: 'Your links page' })
+  if (!(await c.ok('state')).linksPage.on) await card.getByRole('switch').click()
+  const accounts = card.getByRole('group', { name: 'Your accounts, below the links' })
+  for (const name of ['X', 'Mastodon', 'YouTube'])
+    await accounts.getByRole('button', { name, exact: false }).first().click()
+  await shot(page, 'links-accounts')
+  await card.getByRole('button', { name: 'Save' }).click()
+  await see(page.locator('.toast'), 'Links page saved')
+  await page.close()
+
+  const guest = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+  await guest.goto(`${s.base}links`)
+  const shown = guest.getByRole('group', { name: 'Accounts' }).getByRole('link')
+  expect(
+    await shown.evaluateAll((all) =>
+      all.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('rel')]),
+    ),
+  ).toEqual([
+    ['X', 'https://x.com/me_x', 'me'],
+    ['YouTube', 'https://www.youtube.com/@me-tube', 'me'],
+    ['Mastodon', 'https://social.example/@me', 'me'],
+  ])
+  await shot(guest, 'links-page-accounts')
+  await guest.close()
+  // One that is removed here leaves the page too.
+  await c.ok('channels.remove', { id: 'youtube' })
+  expect(await (await client(s.base).fetch('links')).text()).not.toContain('youtube.com')
+  expect(errors).toEqual([])
 })

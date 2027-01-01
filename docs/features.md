@@ -89,7 +89,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 
 ## A “link in bio” page
 
-For Instagram and TikTok, where links in the text cannot be pressed: your links, and your posts there, each leading to its own. Turn it on in Settings › General. Analytics says how often it was opened, and which links people pressed.
+For Instagram and TikTok, where links in the text cannot be pressed: your links, and your posts there, each leading to its own. Your accounts elsewhere can stand below the links, and Mastodon then ticks the page off as yours when its address is in your profile there. Turn it on in Settings › General. Its QR code, to download there, brings people from a card, a menu or a shop window. Analytics says how often it was opened, and which links people pressed.
 
 ## When something goes wrong
 
