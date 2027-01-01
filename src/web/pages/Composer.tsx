@@ -1180,6 +1180,7 @@ function Editor({
           topic={c.topic ? o.topic : null}
           background={c.background ? o.background : null}
           textAbove={c.textAbove && o.textAbove}
+          commentPrompt={c.commentPrompt && o.commentPrompt}
           button={c.button ? o.button : null}
           event={c.event ? o.event : null}
           summary={c.summary ? o.summary : null}

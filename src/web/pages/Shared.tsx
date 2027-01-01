@@ -633,6 +633,7 @@ export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
               topic={c.topic ? post.topic : null}
               background={c.background ? post.background : null}
               textAbove={c.textAbove && post.textAbove}
+              commentPrompt={c.commentPrompt && post.commentPrompt}
               button={c.button ? post.button : null}
               event={c.event ? post.event : null}
               summary={c.summary ? post.summary : null}

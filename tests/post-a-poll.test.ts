@@ -325,6 +325,15 @@ describe('a post with a poll', () => {
     await gone(dialog)
     const [draft] = await c.ok<any[]>('posts.list', { status: ['draft'], q: 'bake next' })
     expect(draft.commentPrompt).toBe(true)
+    // Who looks it over sees that too, and what they said was of the post as it was.
+    const { link } = await c.ok('posts.share', { id: draft.id, on: true })
+    const view = track(await browser.newPage())
+    await view.goto(s.base + new URL(link).pathname.slice(1))
+    await see(view.getByText('Instagram asks people to answer in the comments.'))
+    await view.close()
+    const plain = await c.ok('posts.save', { ...draft, commentPrompt: false, action: 'draft' })
+    expect(plain.version).not.toBe(draft.version)
+    await c.ok('posts.save', { ...draft, version: plain.version, action: 'draft' })
     // Instagram takes one or the other, so a poll replaces it.
     await page.goto(`${s.base}?post=${draft.id}`)
     const says = dialog.getByText('Instagram asks people to answer your text in the comments.')
