@@ -332,7 +332,8 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
     warning,
     sensitive,
   } = p
-  const own = general(inst)
+  // A link that is counted has its code once it is sent.
+  const own = { ...general(inst), linksVia: null }
   const open = ({ path, ...m }: (typeof p.media)[number]) => ({
     ...m,
     // Not shown, and it may say more than you meant to.

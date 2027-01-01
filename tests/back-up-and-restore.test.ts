@@ -1329,6 +1329,8 @@ describe('backups', () => {
     let s = await startServer({ upstream: up.url })
     let c = await signIn(s, 'full', 'Owner')
     await connectAll(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://wingpost.example.com/' })
+    await c.ok('settings.saveGeneral', { sites: 'shop.example', countClicks: true })
     const { id: byHand } = await c.ok('channels.add', { platform: 'reminder' })
     await c.ok('channels.saveKeys', { id: byHand, keys: { name: 'TikTok' } })
     await c.ok('channels.test', { id: byHand })
@@ -1349,8 +1351,11 @@ describe('backups', () => {
     expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
     s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
     c = client(s.base, { cookie: c.cookie })
+    const noon = 'Until noon: https://shop.example/bread'
     try {
-      await c.ok('posts.comment', { id: bread, channels: ['bluesky'], text: 'Until noon' })
+      await c.ok('posts.comment', { id: bread, channels: ['bluesky'], text: noon })
+      const sent = JSON.stringify(up.find((x) => x.path.endsWith('createRecord')).at(-1)?.body)
+      const link = sent.match(/go\/\w{8}/)![0]
       const url = 'https://www.tiktok.com/@me/video/1'
       await c.ok('posts.setLink', { id: video, channel: byHand, url })
       await c.ok('posts.setBioLink', { id: video, url: 'https://dance.example' })
@@ -1366,19 +1371,22 @@ describe('backups', () => {
           on: p.targets.map((t: any) => [t.parts, t.remoteUrl]),
         }))
       const before = await all()
-      await client(s.base).fetch('links', { headers: { 'user-agent': 'iPhone' } })
+      await client(s.base).fetch('links', { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } })
       await s.stop()
       expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
       s = await startServer({ upstream: up.url, dataDir: s.dataDir, port: s.port })
       c = client(s.base, { cookie: c.cookie })
       expect(await all()).toEqual(before)
       expect((await c.ok('analytics.report', { days: 7 })).linksPage.opened).toBe(1)
+      // A counted link goes on to its page, as it is out there.
+      const to = await client(s.base).fetch(link, { redirect: 'manual' })
+      expect(to.headers.get('location')).toStartWith('https://shop.example/bread?')
       expect(before).toContainEqual(expect.objectContaining({ said: ['Lovely'] }))
       expect(before).toContainEqual(
         expect.objectContaining({ on: [[0, url]], leads: 'https://dance.example' }),
       )
       expect(before).toContainEqual(
-        expect.objectContaining({ comment: 'Until noon', on: [[2, expect.any(String)]] }),
+        expect.objectContaining({ comment: noon, on: [[2, expect.any(String)]] }),
       )
     } finally {
       await s.stop()

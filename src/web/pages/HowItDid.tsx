@@ -22,9 +22,9 @@ export function HowItDid({ post }: { post: Post }) {
   )
   const { data, isPending } = useQuery({
     ...orpc.analytics.post.queryOptions({ input: { id: post.id } }),
-    enabled: has,
+    enabled: has || state.general.countClicks,
   })
-  if (!has) return null
+  if (!has && !data?.length) return null
   return (
     <div className="cm-sec" role="group" aria-label="How it did">
       <div className="cm-label">
@@ -47,7 +47,7 @@ export function HowItDid({ post }: { post: Post }) {
           // An article may have comments, and on a website of your own nobody can like it.
           const article = pageOn(c.look) === 'article'
           // A number stays on one line with its word.
-          const said = [
+          const counted = 'likes' in r && [
             // Not every platform counts them.
             r.impressions && count(r.impressions, 'impression'),
             // Nor a story's likes, nor views under 5.
@@ -62,6 +62,10 @@ export function HowItDid({ post }: { post: Post }) {
             // A video.
             r.watchedSeconds && `watched for ${seconds(r.watchedSeconds)} on average`,
             r.skippedPercent != null && `${Math.round(r.skippedPercent)}% skipped it within 3 s`,
+          ]
+          const said = [
+            ...(counted || []),
+            r.linkClicks && count(r.linkClicks, 'link click'),
           ].flatMap((x) => (x ? x.replaceAll(' ', '\u00a0') : []))
           return (
             <li key={c.id}>

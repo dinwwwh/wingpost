@@ -1020,7 +1020,8 @@ function Editor({
   const pvQuote = pvC && quoting(pvC, pvWords)
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
   const shownAs = (look: string, words: string) => {
-    if (!pvOut) return linked(look, words)
+    // A link that is counted shows the page it leads to: its code comes when it is sent.
+    if (!pvOut) return fromChannel(words, look, { ...state.general, linksVia: null })
     const own = whenSent(pvOut)
     // New words may name someone else.
     if (newWords) own.people = namedIn([words], state.general.people, own.people)

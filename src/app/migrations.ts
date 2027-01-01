@@ -96,6 +96,7 @@ import wordAnswer from './drizzle/0092_word_answer.sql' with { type: 'text' }
 import xArticle from './drizzle/0093_x_article.sql' with { type: 'text' }
 import inboxPost from './drizzle/0094_inbox_post.sql' with { type: 'text' }
 import foundBy from './drizzle/0095_found_by.sql' with { type: 'text' }
+import countedLinks from './drizzle/0096_counted_links.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -194,4 +195,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0093_x_article', up: xArticle },
   { id: 'app:0094_inbox_post', up: inboxPost },
   { id: 'app:0095_found_by', up: foundBy },
+  { id: 'app:0096_counted_links', up: countedLinks },
 ]

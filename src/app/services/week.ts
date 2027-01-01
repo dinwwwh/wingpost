@@ -61,7 +61,7 @@ export async function tellWeek(inst: Instance) {
   // Not yet, the first run, or the server was off for a day since.
   const ago = +inst.now() - end
   if (ago < 0 || ago > DAY || !heard(inst)) return
-  const { kpis, followers, top, byChannel } = await report(inst, { days: 7, free: true })
+  const { kpis, followers, top, byChannel, clicks } = await report(inst, { days: 7, free: true })
   const { posts, engagements, impressions } = kpis.current
   if (!posts) return
   // Not where the count before is from longer ago.
@@ -70,6 +70,7 @@ export async function tellWeek(inst: Instance) {
   const got = [
     ...(impressions ? [many(impressions, 'impression')] : []),
     ...(engagements ? [many(engagements, 'engagement')] : []),
+    ...(clicks ? [`${many(clicks.clicks, 'click')} to your website`] : []),
     ...(came ? [many(Math.abs(came), `${came > 0 ? 'more' : 'fewer'} follower`)] : []),
   ]
   if (!got.length) return

@@ -4,7 +4,7 @@ import * as React from 'react'
 import { WEEK_STARTS, type WeekStart } from '../../app/time'
 import { PageLink, useApp, useRoute } from '../ctx'
 import { api, hasInboxRules, NEW_POST, orpc } from '../lib'
-import { act, CopyButton, toast } from '../ui'
+import { act, CopyButton, Switch, toast } from '../ui'
 import { Access } from './Access'
 import { Activity } from './Activity'
 import { Backup } from './Backup'
@@ -195,6 +195,32 @@ function General() {
                 visitor numbers can show where people come from.
               </span>
             </div>
+            {state.general.sites.length > 0 && (
+              <div className="field">
+                <span className="flabel">Count clicks on those links</span>
+                <div className="row">
+                  <Switch
+                    on={state.general.countClicks}
+                    label="Count clicks on those links"
+                    disabled={!canFull}
+                    onChange={(on) =>
+                      act(
+                        api.settings.saveGeneral({ countClicks: on }),
+                        on ? 'Clicks are counted from your next post on' : 'Turned off',
+                      )
+                    }
+                  />
+                  <span className="fhelp">
+                    In new posts they look like{' '}
+                    <span className="mono">
+                      {state.baseUrl.replace(/^https?:\/\//, '')}go/a1b2c3d4
+                    </span>{' '}
+                    and lead on to the page. They work only while Wingpost is on, at this address.
+                    Analytics shows the clicks of each channel and post. Nothing is kept of who.
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
         {canFull && (

@@ -117,6 +117,55 @@ function LinksPage({
   )
 }
 
+/** Clicks on links to the person's own website, by channel and by post. */
+function Clicks({
+  it,
+}: {
+  it: NonNullable<Awaited<ReturnType<typeof api.analytics.report>>['clicks']>
+}) {
+  const { state, compose } = useApp()
+  return (
+    <section className="an-sec">
+      <div className="an-h">
+        <h3>Clicks on your links</h3>
+        <span className="muted small">
+          {plural(it.clicks, 'click')} to your website from your posts. Your own are not counted.
+        </span>
+      </div>
+      <ul className="kinds">
+        {it.channels.map((x) => (
+          <li key={x.id}>
+            <span>{state.channels.find((c) => c.id === x.id)?.name ?? 'A removed channel'}</span>
+            <span className="muted">Channel</span>
+            <span className="share">
+              <span style={{ width: `${(x.clicks / it.channels[0].clicks) * 100}%` }}></span>
+            </span>
+            <span>{fmtN(x.clicks)}</span>
+          </li>
+        ))}
+      </ul>
+      <ul className="kinds">
+        {it.top.map((x, i) => (
+          <li key={i}>
+            {x.post ? (
+              <button type="button" className="tpost-text" onClick={() => compose({ id: x.post! })}>
+                {x.name}
+              </button>
+            ) : (
+              <span>{x.name}</span>
+            )}
+            <span className="muted">Post</span>
+            <span className="share">
+              <span style={{ width: `${(x.clicks / it.top[0].clicks) * 100}%` }}></span>
+            </span>
+            <span>{fmtN(x.clicks)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** A count beside the one of the time before. */
 const delta = (a: number, b: number) => {
   if (!b) return { delta: a ? 'New' : '–', cls: 'kpi-d' }
@@ -915,6 +964,7 @@ export function Analytics({ link }: { link?: string }) {
         {r.found.map((x) => (
           <OnGoogle key={x.id} it={x} />
         ))}
+        {r.clicks && <Clicks it={r.clicks} />}
         {r.linksPage && <LinksPage it={r.linksPage} />}
       </React.Fragment>
       {canWrite && brings.length > 0 && <BringIn from={brings} />}

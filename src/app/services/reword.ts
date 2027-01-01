@@ -92,6 +92,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
         const ctx = channels.ctxOf(inst, r)
         try {
           const [words] = itemsOf(
+            inst,
             p,
             post,
             { ...tg, textOverride: mine, people: people(tg, mine) },

@@ -95,10 +95,10 @@ function waiting(inst: Instance, to: To) {
   const { post, rows } = postOn(row.posts, mediaOf(inst, [to.postId]), to.channelId)
   const p = platformFor(r.platform, post)
   // Its words as they will go out, with people's names on this channel (see `sendTo`).
-  const { sites, people } = general(inst)
-  const words = itemsOf(p, post, { ...row.post_targets, sites: [], people: [] }, rows.length)
-  const named = { ...row.post_targets, sites, people: namedIn(words, people) }
-  const [part] = partsOf(p, post, named, mediaFiles(inst, rows), rows)
+  const { sites, people, linksVia } = general(inst)
+  const words = itemsOf(inst, p, post, { ...row.post_targets, sites: [], people: [] }, rows.length)
+  const named = { ...row.post_targets, sites, linksVia, people: namedIn(words, people) }
+  const [part] = partsOf(inst, p, post, named, mediaFiles(inst, rows), rows)
   const { media: takes } = channels.limitsOf(inst, r, shownAs(post, rows), post)
   return { post: row.posts, part, takes, file: sentOf(p, part), due: row.posts.scheduledAt! }
 }

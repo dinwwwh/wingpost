@@ -69,6 +69,13 @@ test('at the end of a week, your phone says how your posts did, and opens that w
     8 * 86400_000,
     before,
   ])
+  // Someone pressed a link to the website.
+  db.run("INSERT INTO counted_links VALUES ('a1b2c3d4', 'https://shop.com', ?, 'bluesky')", [
+    before,
+  ])
+  db.run("INSERT INTO link_visits VALUES ('go/a1b2c3d4', ?, 4)", [
+    new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }),
+  ])
   // My Page's was counted too long ago to say what came this week.
   for (const [channel, ago, count] of [
     ['bluesky', 7, 1150],
@@ -85,7 +92,7 @@ test('at the end of a week, your phone says how your posts did, and opens that w
   await until(async () => heard().length > 0)
   expect(heard()[0]).toMatchObject({
     title: 'Your week: 2 posts',
-    body: '13 engagements and 50 more followers. 13 engagements the week before. The best: “Our new shop is open”. Nothing is planned for the next 7 days yet. Open it for the newest numbers from X.',
+    body: '13 engagements, 4 clicks to your website, and 50 more followers. 13 engagements the week before. The best: “Our new shop is open”. Nothing is planned for the next 7 days yet. Open it for the newest numbers from X.',
     url: `${s.base}analytics?days=7`,
   })
   // X bills each read, so it is only asked when someone looks.

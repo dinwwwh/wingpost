@@ -29,6 +29,7 @@ import {
 import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
 import { changeSlots, isSlot, zoneName } from '../time'
+import { leadsTo } from './counted-links'
 import { asker, linksPage, tz } from './settings'
 import * as takedown from './takedown'
 
@@ -488,7 +489,8 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
     },
     fetch: quiet(inst.fetch),
     socket: inst.socket,
-    fetchPublic: (url, max, cut) => fetchPublic(inst, url, max, cut),
+    // A counted link is read where it leads to, and so not counted.
+    fetchPublic: (url, max, cut) => fetchPublic(inst, leadsTo(inst, url), max, cut),
     log: (m, e) => inst.log.warn(`[${r.id}] ${m}`, e),
     wait: Bun.sleep,
     memo: {
