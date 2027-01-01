@@ -604,6 +604,15 @@ test('a plan laid out like the templates of others is read: heads each week, day
   expect((await of('First week'))[0].media).toHaveLength(1)
   expect(await on('Second week')).toEqual([[['facebook'], new Date('2031-09-08T08:00:00Z')]])
   expect(await of('Copy')).toEqual([])
+  // The column with the networks has a name of its own.
+  await follow(
+    'ownnames12',
+    'Goes live on,Date,Caption',
+    '"X, Facebook",2031-09-20,Own names',
+    ',,No place',
+  )
+  await until(async () => (await of('Own names')).length === 1)
+  expect((await of('Own names'))[0].channels.toSorted()).toEqual(['facebook', 'x'])
   // No column says that it has the words: the longest has them.
   await follow(
     'ideasideas',

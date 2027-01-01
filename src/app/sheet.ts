@@ -311,8 +311,17 @@ export function readSheet(
     rows = cut('\t')
 
   const heads = textIn(rows)
-  const where =
+  const byName =
     rows[0]?.findIndex((c, i, r) => r[1] !== undefined && i !== heads && WHERE.test(named(c))) ?? -1
+  // Else one that says only networks, whatever it is called. An "x" alone may be a tick.
+  const where =
+    byName < 0 && heads >= 0
+      ? rows[0].findIndex((_, i) => {
+          const cells = rows.slice(1).flatMap((r) => r[i]?.trim() || [])
+          const all = cells.flatMap((c) => wordsIn(c).filter(Boolean))
+          return all.length > 0 && all.every(isNetwork) && !cells.every((c) => TICK.test(c))
+        })
+      : byName
   // A label can be anything, also a date: that column says nothing else.
   const tags = rows[0]?.findIndex((c, _, r) => r[1] !== undefined && LABELS.test(named(c))) ?? -1
   const place = rows[0]?.findIndex((c) => PLACE.test(named(c))) ?? -1
