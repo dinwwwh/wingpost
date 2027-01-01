@@ -1,4 +1,4 @@
-// You or your team plan in a spreadsheet, such as a Google Sheet, or in Notion: its rows become posts, and change with it.
+// You or your team plan in a spreadsheet, such as a Google Sheet, or in Notion or Airtable: its rows become posts, and change with it.
 import { beforeAll, expect, test } from 'bun:test'
 
 import { parse } from 'papaparse'
@@ -553,8 +553,226 @@ test('a page in Notion keeps its lines, lists, quotes and links', async () => {
     'X': 'Yes',
     'Bluesky': '',
     'Alt text': 'A cat',
-    'Page in Notion': expect.any(String),
+    'Its row there': expect.any(String),
   })
+})
+
+test('a plan in Airtable is followed too, and its rows say when their posts are out', async () => {
+  const id = (kind: string, name: string) => kind + name.padEnd(14, '0')
+  const base = id('app', 'Base')
+  const plan = id('tbl', 'Plan')
+  const places = id('tbl', 'Places')
+  const field = (name: string, type: string, options = {}) => ({ id: name, name, type, options })
+  const status = { choices: ['Idea', 'Approved', 'Posted "live"'].map((name) => ({ name })) }
+  const fields = [
+    field('Topic', 'singleLineText'),
+    field('Words', 'multilineText'),
+    field('Channel', 'multipleRecordLinks', { linkedTableId: places }),
+    field('Publish date', 'dateTime'),
+    field('Status', 'singleSelect', status),
+    field('Designs', 'multipleAttachments'),
+    field('Cover', 'multipleAttachments'),
+    field('Made', 'createdTime'),
+    field('Owner', 'singleCollaborator'),
+    field('Live link', 'url'),
+    field('Our page', 'url'),
+    field('Posted', 'checkbox'),
+    field('Checked', 'checkbox'),
+    field('Newsletter', 'singleSelect', { choices: [{ name: 'Sent' }] }),
+    field('Mood by AI', 'aiText'),
+    field('Budget', 'currency'),
+  ]
+  const tables = [
+    { id: plan, name: 'Our posts', primaryFieldId: 'Topic', fields },
+    { id: places, name: 'Places', primaryFieldId: 'Name', fields: [field('Name', 'formula')] },
+  ]
+  let signed = 0
+  // Its links work for two hours, and are others each time.
+  const file = (id: string) => ({
+    id,
+    filename: 'loaf.png',
+    url: `https://v5.airtableusercontent.com/v3/u/${++signed}/loaf`,
+  })
+  const row = (n: string, words: string, state: string, more = {}) => ({
+    id: id('rec', n),
+    createdTime: '2026-01-01T00:00:00.000Z',
+    fields: {
+      'Topic': `Topic ${n}`,
+      'Words': words,
+      'Status': state,
+      'Publish date': '2031-11-03T08:00:00.000Z',
+      'Made': '2026-01-01T00:00:00.000Z',
+      'Owner': { id: 'usr1', email: 'ann@bakery.com', name: 'Ann' },
+      ...more,
+    },
+  })
+  const on = { Channel: [id('rec', 'X'), id('rec', 'Blue')] }
+  let rows = () => [
+    row('1', 'Kept in a table', 'Approved', {
+      ...on,
+      Designs: [file('att1'), file('att9')],
+      Cover: [file('c')],
+    }),
+    row('2', 'Still only an idea', 'Idea', on),
+  ]
+  const set: object[] = []
+  up.state.airtable = (path, fields) => {
+    if (path === `meta/bases/${base}/tables`) return { tables }
+    if (fields) set.push({ path, fields })
+    if (path.startsWith(`${base}/${plan}/`)) return rows()[0]
+    if (path === `${base}/${places}`)
+      return {
+        records: [
+          { id: id('rec', 'X'), fields: { Name: 'X' } },
+          { id: id('rec', 'Blue'), fields: { Name: 'Bluesky' } },
+        ],
+      }
+    return path === `${base}/${plan}` ? { records: rows() } : undefined
+  }
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'full', 'Tablet')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  const dialog = page.getByRole('dialog')
+  // What others were sent is not the table itself.
+  await dialog.getByLabel('Rows').fill(`https://airtable.com/${base}/shrSharedByAnn001`)
+  await see(page.locator('.toast').first(), 'Open the table itself in Airtable')
+  const view = id('viw', 'Mine')
+  const link = `https://airtable.com/${base}/${plan}/${view}?blocks=hide`
+  await dialog.getByLabel('Rows').fill(link)
+  await shot(page, 'airtable-token')
+  await dialog.getByLabel('Your Airtable token').fill('wrong')
+  await dialog.getByRole('button', { name: 'Get the posts' }).click()
+  await see(page.getByText('Airtable does not know this token.'))
+  await dialog.getByLabel('Your Airtable token').fill('pat_key')
+  await dialog.getByRole('button', { name: 'Get the posts' }).click()
+  await see(dialog.getByText('Kept in a table'))
+  await dialog.getByRole('switch', { name: 'Follow this plan' }).click()
+  await dialog.getByRole('button', { name: 'Posts at their times' }).click()
+  await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
+  await gone(dialog)
+  await until(async () => (await of('Kept in a table')).length === 1)
+  const [first] = await of('Kept in a table')
+  expect(first).toMatchObject({
+    status: 'scheduled',
+    scheduledAt: new Date('2031-11-03T08:00:00Z'),
+  })
+  expect(first.channels.toSorted()).toEqual(['bluesky', 'x'])
+  expect(first.media).toHaveLength(2)
+  expect((await of('Still only an idea'))[0].status).toBe('draft')
+
+  const key = 'pat_key'
+  // What its cells say, over several pages of rows and after being told to wait.
+  const whole = up.state.airtable
+  up.state.airtable = (path, fields) => {
+    const more = path === `${base}/${plan}` && !up.find((x) => x.query.offset === 'next').length
+    return { ...whole(path, fields), ...(more && { offset: 'next' }) }
+  }
+  const mood = { state: 'generated', value: 'Happy', isStale: false }
+  const all = rows
+  rows = () => [row('3', 'Cells', 'Idea', { 'Mood by AI': mood, 'Budget': 12.5, 'Checked': true })]
+  up.fail[`api.airtable.com/v0/${base}/${plan}`] = {
+    status: 429,
+    headers: { 'retry-after': '1' },
+    body: { error: { type: 'RATE_LIMIT_REACHED' } },
+    times: 1,
+  }
+  const [tab] = await c.ok<{ csv: string }[]>('posts.fromSheet', { link, key })
+  const [heads, ...lines] = parse<string[]>(tab.csv).data
+  expect(lines).toHaveLength(2)
+  expect(Object.fromEntries(heads.map((h, i) => [h, lines[1][i]]))).toEqual({
+    'Topic': 'Topic 3',
+    'Words': 'Cells',
+    'Channel': '',
+    'Publish date': '2031-11-03T08:00:00.000Z',
+    'Status': 'Idea',
+    'Media (Designs)': '',
+    'Live link': '',
+    'Our page': '',
+    'Posted': '',
+    'Checked': 'Yes',
+    'Newsletter': '',
+    'Mood by AI': 'Happy',
+    'Budget': '12.5',
+    'Its row there': id('rec', '3'),
+  })
+  rows = all
+  up.state.airtable = whole
+
+  // It asks for the rows of that view that may still go out, as each hundred is a request.
+  const asked = () => up.find((x) => x.path === `/v0/${base}/${plan}`)
+  expect(asked().at(-1)!.query).toMatchObject({
+    view,
+    filterByFormula:
+      'AND({Status}!="Posted \\"live\\"",NOT({Posted}),NOT(AND(IF({Publish date},IS_BEFORE({Publish date},DATEADD(TODAY(),-30,"days")),0))))',
+  })
+  // The free plan of Airtable allows few requests: it looks once an hour, or when you ask it to.
+  const before = asked().length
+  await look()
+  expect(asked()).toHaveLength(before)
+  const its = (await c.ok('followedSheets.list')).at(-1)
+  expect(its.title).toBe('Our posts')
+  await c.ok('followedSheets.look', { id: its.id })
+  expect(asked()).toHaveLength(before + 1)
+  expect((await of('Kept in a table')).map((p) => p.id)).toEqual([first.id])
+  // Another file in the row, and a column that is new.
+  const was = rows
+  rows = () => [
+    row('1', 'Kept in a table', 'Approved', {
+      ...on,
+      'Designs': [file('att2')],
+      'First comment': 'Said below',
+    }),
+    was()[1],
+  ]
+  fields.push(field('First comment', 'singleLineText'))
+  await c.ok('followedSheets.look', { id: its.id })
+  const [second] = await of('Kept in a table')
+  expect(second.id).not.toBe(first.id)
+  expect(second.firstComment).toBe('Said below')
+
+  const db = serverDb(s)
+  db.run("UPDATE posts SET status = 'published' WHERE id = ?", [second.id])
+  db.run(
+    "UPDATE post_targets SET status = 'published', remote_url = 'https://x.com/a/2' WHERE post_id = ?",
+    [second.id],
+  )
+  db.close()
+  for (const _ of [1, 2]) await c.ok('followedSheets.look', { id: its.id })
+  expect(set).toEqual([
+    {
+      path: `${base}/${plan}/${id('rec', '1')}`,
+      fields: { 'Status': 'Posted "live"', 'Live link': 'https://x.com/a/2', 'Posted': true },
+    },
+  ])
+
+  // All of them out is not an empty table.
+  const some = up.state.airtable
+  let asks = 0
+  up.state.airtable = (path, fields) =>
+    path === `${base}/${plan}`
+      ? { records: ++asks % 2 ? [] : [row('1', 'Kept in a table', 'Posted "live"')] }
+      : some(path, fields)
+  await c.ok('followedSheets.look', { id: its.id })
+  expect(await of('Still only an idea')).toEqual([])
+
+  up.fail[`api.airtable.com/v0/${base}`] = {
+    status: 429,
+    body: { errors: [{ error: 'PUBLIC_API_BILLING_LIMIT_EXCEEDED' }] },
+  }
+  expect(await c.err('followedSheets.look', { id: its.id })).toContain(
+    'no more requests this month',
+  )
+  up.clear()
+  up.state.airtable = () => undefined
+  const other = link.replace(base, id('app', 'Other'))
+  expect(await c.err('posts.fromSheet', { link: other, key: 'pat_key' })).toContain(
+    'add this base under Access',
+  )
+  expect(await c.err('posts.fromSheet', { link })).toContain('Paste your Airtable token.')
+  const shown = [await c.ok('followedSheets.list'), await c.ok('audit.list', {})]
+  expect(JSON.stringify(shown)).not.toContain('pat_')
+  await c.ok('followedSheets.remove', { id: its.id })
 })
 
 test('the posts of a tab named after a network go there', async () => {
@@ -629,6 +847,12 @@ test('a plan laid out like the templates of others is read: heads each week, day
   expect(await on(words)).toEqual([[['x'], new Date('2031-09-15T09:00:00Z')]])
   expect((await on('A loaf without a day yet'))[0][1]).toBeNull()
   expect(await of('Creative Description')).toEqual([])
+  await follow(
+    'longerlong',
+    'Idea,Day,Hashtags,First comment',
+    'Short words,2031-10-20,a b,The longest of them all is the first comment',
+  )
+  await until(async () => (await of('Short words\n\n#a #b')).length === 1)
   // What looks like one of these, and is not.
   await follow(
     'rolesroles',

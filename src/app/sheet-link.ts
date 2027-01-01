@@ -24,7 +24,21 @@ export function notionId(link: string): string | null {
   return id?.toLowerCase() ?? null
 }
 
-/** Whether words are nothing but the link of a plan: in Google Sheets or Notion, or as a file anywhere. */
+export type InAirtable = { base: string; table: string; view?: string }
+/** A table in Airtable, and the view of it, from its link. Null for any other words. */
+export function inAirtable(link: string): InAirtable | null {
+  const [, base, table, view] =
+    /^https:\/\/(?:www\.)?airtable\.com\/(app\w{14})\/(tbl\w{14})(?:\/(viw\w{14}))?(?:[/?#]\S*)?$/.exec(
+      link.trim(),
+    ) ?? []
+  return base ? { base, table, view } : null
+}
+
+/** What this plan can be read with only. */
+export const keyFor = (link: string) =>
+  notionId(link) ? 'Notion key' : inAirtable(link) ? 'Airtable token' : null
+
+/** Whether words are nothing but the link of a plan: in Google Sheets, Notion or Airtable, or as a file anywhere. */
 export function isSheetLink(words: string) {
   const link = words.trim()
   if (googleSheet(link) || notionId(link)) return true
@@ -32,6 +46,7 @@ export function isSheetLink(words: string) {
   const { hostname, pathname } = new URL(link)
   return (
     /\.(xlsx|csv|tsv)$/i.test(pathname) ||
+    /^(www\.)?airtable\.com$/.test(hostname) ||
     (hostname === 'drive.google.com' && pathname.startsWith('/file/d/')) ||
     // Nextcloud, on anyone's server.
     /\/s\/\w{15}(\/download)?\/?$/.test(pathname)

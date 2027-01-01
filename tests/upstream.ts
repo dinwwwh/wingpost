@@ -481,6 +481,7 @@ export function startUpstream() {
     sheets: {} as Record<string, string | Blob>,
     notion: (() => undefined) as (path: string, body: any) => object | undefined, // for notionKey
     notionKey: 'ntn_key',
+    airtable: (() => undefined) as (path: string, fields?: object) => object | undefined, // for pat_key
     others: {} as Record<
       string,
       { id: string; followers: number; posts: [number, string, number][] }
@@ -972,7 +973,13 @@ export function startUpstream() {
             })
           : new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } })
       }
-      // Buffer, by its published schema: a key of its account, which is in two organizations.
+      if (host === 'api.airtable.com') {
+        if (req.headers.get('authorization') !== 'Bearer pat_key')
+          return json({ error: { type: 'AUTHENTICATION_REQUIRED', message: 'Who?' } }, 401)
+        const answer = state.airtable(p.replace('/v0/', ''), body?.fields)
+        const type = 'INVALID_PERMISSIONS_OR_MODEL_NOT_FOUND'
+        return answer ? json(answer) : json({ error: { type, message: 'Invalid' } }, 403)
+      }
       if (host === 'api.notion.com') {
         const error = (status: number, code: string) =>
           json({ object: 'error', status, code, message: `Notion says ${code}` }, status)
@@ -982,6 +989,7 @@ export function startUpstream() {
         const answer = state.notion(p.replace('/v1/', ''), body)
         return answer ? json(answer) : error(404, 'object_not_found')
       }
+      // Buffer, by its published schema: a key of its account, which is in two organizations.
       if (host === 'api.buffer.com') {
         if (req.headers.get('authorization') !== 'Bearer buffer-key')
           return json({ errors: [{ message: 'Access token is not valid' }] }, 401)
@@ -5376,6 +5384,7 @@ export function startUpstream() {
 
       // A public file host (also as files.example.com, a name typed without https://), with
       // redirects that point inside the network
+      if (host === 'v5.airtableusercontent.com') return png()
       if (host === 'files.example' || host === 'files.example.com' || host === '192.168.1.9:5232') {
         // A picture, and the accounts' profile pictures.
         if (p.startsWith('/avatars/') && state.avatar) return new Response(state.avatar)

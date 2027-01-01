@@ -2,8 +2,9 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { type Tab, tabsIn } from '../excel'
-import { googleSheet, isSheetLink, notionId } from '../sheet-link'
+import { googleSheet, inAirtable, isSheetLink, keyFor, notionId } from '../sheet-link'
 import { wordsOf } from '../words-of'
+import { fromAirtable } from './airtable'
 import { openLink } from './links'
 import { nameIn, plain } from './media'
 import { fromNotion } from './notion'
@@ -12,16 +13,23 @@ const MAX = 20_000_000
 const withoutEnd = (name: string) => name.replace(/\.(xlsx|csv|tsv)$/i, '')
 const nameOf = (disposition: string) => withoutEnd(nameIn(disposition))
 
-/** The name and the cells of a spreadsheet that anyone with its link can open, or one in Notion, for a key. */
+/** The name and the cells of a spreadsheet that anyone with its link can open, or one in Notion or Airtable, for a key. */
 export async function fromSheet(
   inst: Instance,
   link: string,
   key?: string,
 ): Promise<{ name: string; tabs: Tab[] }> {
   if (!isSheetLink(link)) throw new UserError('This is not the link of a spreadsheet.')
+  const needs = keyFor(link)
+  if (needs && !key) throw new UserError(`Paste your ${needs}.`)
   const notion = notionId(link)
-  if (notion && !key) throw new UserError('Paste your Notion key.')
   if (notion) return fromNotion(inst, notion, key!)
+  const airtable = inAirtable(link)
+  if (airtable) return fromAirtable(inst, airtable, key!)
+  if (/^https?:\/\/(www\.)?airtable\.com\//.test(link.trim()))
+    throw new UserError(
+      'This is the link of something you share or of an interface. Open the table itself in Airtable, and copy the address of that page.',
+    )
   const google = googleSheet(link)
   return google ? fromGoogle(inst, google) : fromFile(inst, link.trim())
 }

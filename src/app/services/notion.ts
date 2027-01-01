@@ -5,7 +5,19 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import type { Tab } from '../excel'
 import { fewAtATime, jsonOrThrow } from '../platforms/types'
-import { ALT, FILE, FILES, isOver, named, OUT, ROW, STATUS, TEXT, TICKED } from '../sheet'
+import {
+  ALT,
+  FILE,
+  FILES,
+  isOver,
+  LINK_TO_IT,
+  named,
+  OUT,
+  ROW,
+  STATUS,
+  TEXT,
+  TICKED,
+} from '../sheet'
 
 const API = 'https://api.notion.com/v1'
 const MINUTE = 60_000
@@ -289,8 +301,6 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
     throw e instanceof UserError ? e : new UserError(errMsg(e), 'BAD_REQUEST', undefined, e)
   }
 }
-
-const LINK_TO_IT = /^((live|post|published) )?(link|url)$/i
 
 /** Says on a row that its post is out, where it has a status or a box for that, and a place for the link. */
 export async function markOut(inst: Instance, key: string, row: string, link: string | null) {
