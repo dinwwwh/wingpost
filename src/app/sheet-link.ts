@@ -15,15 +15,15 @@ export function googleSheet(link: string): string | null {
   return `https://docs.google.com/spreadsheets/d/${id}/${as}${tab ? `&gid=${tab}` : ''}`
 }
 
-/** Where the words of a Google Doc can be had as Markdown, from its link: of the tab it names. Null for any other words. */
-export function googleDoc(link: string): string | null {
+/** Where the words of a Google Doc can be had as Markdown, or `as` HTML, from its link: of the tab it names. Null for any other words. */
+export function googleDoc(link: string, as = 'md'): string | null {
   const [, id] =
     /^https:\/\/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/([\w-]{20,})(?:[/?#]\S*)?$/.exec(
       link.trim(),
     ) ?? []
   const [, tab] = /[?#&]tab=(t\.\w+)/.exec(link) ?? []
   return id
-    ? `https://docs.google.com/document/d/${id}/export?format=md${tab ? `&tab=${tab}` : ''}`
+    ? `https://docs.google.com/document/d/${id}/export?format=${as}${tab ? `&tab=${tab}` : ''}`
     : null
 }
 
@@ -50,10 +50,10 @@ export function inAirtable(link: string): InAirtable | null {
 export const keyFor = (link: string) =>
   notionId(link) ? 'Notion key' : inAirtable(link) ? 'Airtable token' : null
 
-/** Whether words are nothing but the link of a plan: in Google Sheets, Notion or Airtable, or as a file anywhere. */
+/** Whether words are nothing but the link of a plan: in Google Sheets, Google Docs, Notion or Airtable, or as a file anywhere. */
 export function isSheetLink(words: string) {
   const link = words.trim()
-  if (googleSheet(link) || notionId(link)) return true
+  if (googleSheet(link) || googleDoc(link) || notionId(link)) return true
   if (!isLink(link)) return false
   const { hostname, pathname } = new URL(link)
   return (

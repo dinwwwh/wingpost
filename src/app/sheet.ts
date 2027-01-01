@@ -4,8 +4,10 @@ import type { Tab } from './excel'
 import { plainName } from './from-channel'
 import { labelsIn } from './labels'
 import { leftIn } from './leftover'
-import { plainDay, saidTime } from './said-time'
+import { dayAlone, isDayName, monthIn, plainDay, saidTime } from './said-time'
+import { inEnglish, IS_ALL, IS_NONE, IS_OFF, IS_OUT, IS_READY, IS_YES } from './sheet-words'
 import { addDays, fromZoned, isDate, zoned, zoneName } from './time'
+import { fromWall } from './wall-calendar'
 
 export type SheetPost = {
   text: string
@@ -40,10 +42,17 @@ export type SheetPost = {
 
 export const TEXT =
   /^(card description|task content)$|^((post|social|final|ad|main|full|approved) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
+/** What a team says among itself, which must not become the words of a post. */
+const AMONG_US =
+  /\b(notes?|comments?|remarks?|feedback|goals?|objectives?|kpis?|audience|persona|authors?|owner|manager|person|responsible|assign\w*|designer|writer|creator|reviewer|type|format|priority|budget|brief|metadata|measurements?|references?|weekday|frequency|count|clicks?|reach|impressions?|engagements?|followers?|call to action|cta|location)\b|%/i
+/** But "Caption notes" has the words. */
+const isOurs = (name: string) => AMONG_US.test(name) && !/\b(caption|copy|text)\b/i.test(name)
+/** What a post is about, where a plan has no words for it yet. */
+const TOPIC = /\b(subject|title|topic|idea|headline|summary|theme)s?\b/i
 /** One that is, where no other says so. */
 const ALSO_TEXT = /^(post )?description$/i
 export const WHERE =
-  /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
+  /^((social (media )?|selected )?(channel|platform|network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
 // or make name them.
 export const FILES =
@@ -53,7 +62,7 @@ export const ALT = /^alt\b/i
 export const LINK =
   /^((post|cta|destination|landing page|article|blog|external) )?(link|url)s?$|^(website|landing page)s?$/i
 /** What people write in a cell that stays empty. */
-const NOTHING = /^(?:n\/?a|none|null|false|0|[-–—]+)$/i
+const NOTHING = new RegExp(`^(?:n/?a|none|null|false|0|[-–—]+|${IS_NONE})$`, 'i')
 const COMMENT = /^(first|follow up) comment/i
 const HASHTAGS = /^((post|suggested|target) )?hash ?tags?( to use)?$/i
 const PLACE = /^time ?zone$/i
@@ -62,41 +71,48 @@ const CLOCK =
   /^((best|post(ing)?|publish(ing)?|schedul(ed?|ing)|go(ing)?[- ]live|live|local) )*(time|hour)( (of|to) (post(ing)?|publish(ing)?|day))?( ?\(.*\))?$/i
 /** One that says by its name when a post goes out. */
 const THE_DAY =
-  /^((post(ing)?|publish(ing)?|publication|schedul(ed?|ing)|go(ing)?[- ]live|live|launch|release) )*(date|when)( ?(&|and|\/) ?time)?( ?\(.*\))?$/i
+  /^((post(ing)?|publish(ing)?|publication|schedul(ed?|ing)|go(ing)?[- ]live|live|launch|release) )*(date|when)( of (post(ing)?|publishing|publication|release))?( ?(&|and|\/) ?time)?( ?\(.*\))?$/i
 export const LABELS =
   /^((post |campaign )?(label|tag|categor(y|ie))|(content )?(pillar|theme)|campaign)s?$/i
 export const STATUS = /^((post|publishing) )?(status|state|stage)$/i
 /** What a Status says of one that is out. */
-export const OUT = /^\P{L}*(already )?(posted|published|sent(?! (for|to|back))|live)\b/iu
-export const NEVER = /^\P{L}*(cancell?ed|rejected)\b/iu
+export const OUT = new RegExp(
+  `^\\P{L}*(?:(?:already )?(?:posted|published|sent(?! (?:for|to|back))|live)|${IS_OUT})(?![\\p{L}\\d_])`,
+  'iu',
+)
+export const NEVER = new RegExp(`^\\P{L}*(?:cancell?ed|rejected|${IS_OFF})(?![\\p{L}\\d_])`, 'iu')
 /** What a Status says of one that may go out. */
 const READY = /^\P{L}*(approved|ready|scheduled?|final|ok(ay)?|good to go|go)\b/iu
 /** What makes that a no for now: "Ready for review", "Approved?", "OK, but change the photo". */
 const DOUBT =
   /\?|\bready for (?!post|publish|schedul|launch|release|upload)|\b(review|approval|edit\w*|feedback|chang\w*|pending|wait\w*|not|but|except|unless|until|after|once|draft|design|check|tentative\w*|needs?|hold)\b|n['’]t\b/i
-const isReady = (c: string) => READY.test(c) && !DOUBT.test(c)
+/** In another language with no word more: "Listo para revisar" is none. */
+const READY_THERE = new RegExp(`^\\P{L}*(?:${IS_READY})[^\\p{L}?]*$`, 'iu')
+const isReady = (c: string) => (READY.test(c) && !DOUBT.test(c)) || READY_THERE.test(c)
 /** The column with the id of each row, when it comes from Notion or Airtable. */
 export const ROW = 'Its row there'
 /** Where the link of a post goes once it is out. */
 export const LINK_TO_IT = /^((live|post|published) )?(link|url)$/i
 /** A box that is ticked, by the sheet or by hand. */
-const TICK = /^(true|yes|y|x|1|[✓✔✅☑●•]\uFE0F?)$/iu
+const TICK = new RegExp(`^(?:true|yes|y|x|1|[✓✔✅☑●•]\\uFE0F?|${IS_YES})$`, 'iu')
 /** A column of them: "Posted". */
 export const TICKED = /^(already )?(posted|published|sent)\??$/i
 /** A column that says something else of a post than its words, day or place. */
-const hasRole = (name: string) =>
+export const hasRole = (name: string) =>
   [FILES, LINK, ALT, COMMENT, HASHTAGS, STATUS, TICKED].some((x) => x.test(name))
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
 /** The line under the heads of a table in Markdown: "| --- | :---: |". */
 const UNDER_HEADS = /^[^\S\n]*\|?(?:[^\S\n]*:?-+:?[^\S\n]*\|)+(?:[^\S\n]*:?-+:?)?[^\S\n]*$/m
-/** A column's name in plain words: "imageUrls", "image_url" and "Image URL(s)" are alike. */
-export const named = (name: string) =>
-  name
+/** A column's name in plain words, in English: "imageUrls", "image_url" and "Image URL(s)" are alike. */
+export const named = (name: string) => {
+  const words = name
     .replace(/\s*\(.*\)$/, '')
     .replace(/([a-z])(?=[A-Z])/g, '$1 ')
     .replaceAll('_', ' ')
     .trim()
+  return inEnglish(words) ?? words
+}
 /** Of a column for files: there is none, and there should be none. */
 const NO_FILE =
   /^(no(t needed|ne)?|no (image|photo|picture|visual|video|media|file)s?|text( |-)?only|only text)$/i
@@ -136,7 +152,7 @@ const BY_PROGRAM = /^\d{4}-\d\d-\d\d(?:T| \d\d:\d\d:\d\d)/
  * A cell that is a date, a time or both, and nothing else. `zone`: minutes ahead of UTC, or `area`: where
  * that time is, if it says so. `clock`: in a column for times.
  */
-function whenIn(cell: string, clock = false) {
+export function whenIn(cell: string, clock = false) {
   // Of the days Notion writes as "January 5, 2027 → January 7, 2027", the first.
   const first = cell.replace(/→.*/, '').trim()
   const c = plainDay(first)
@@ -224,6 +240,13 @@ const SHORT: Record<string, string> = {
   'gbp': 'google business',
   'google my business': 'google business',
   'google business profile': 'google business',
+  'fanpage': 'facebook',
+  'fanpage facebook': 'facebook',
+  'trang facebook': 'facebook',
+  'página de facebook': 'facebook',
+  'page facebook': 'facebook',
+  'pagina facebook': 'facebook',
+  'facebook-seite': 'facebook',
 }
 const NETWORK =
   /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|substack|reddit|snapchat|google ?business)$/
@@ -231,8 +254,10 @@ const NETWORK =
 const KIND =
   /(^| )((company|business|fan|brand) )?(page|profile|account|channel|feed|posts?|reels?|stor(y|ies)|shorts?|carousels?|personal|social|caption|copy|text)$/
 /** Every channel there is, or those picked. */
-const ALL =
-  /^(all|both|any|everywhere|social( media)?|socials|(all|every|any) (the )?(social )?(platform|channel|network|account|social|media)s?)$/i
+const ALL = new RegExp(
+  `^(?:all|both|any|everywhere|social( media)?|socials|(all|every|any) (the )?(social )?(platform|channel|network|account|social|media)s?|${IS_ALL})$`,
+  'i',
+)
 const STORY = /(^| )stor(y|ies)$/i
 const FORMAT = /^((post|content|media|visual|creative) )?(format|type)s?$/i
 /** Without the signs people put before a name: "📸 Instagram". */
@@ -243,10 +268,10 @@ const plain = (name?: string | null) =>
       .trim()
       .replace(/^@/, ''),
   )
-/** What a cell names: "X, LinkedIn", "Twitter/X", "IG FB". */
+/** What a cell names: "X, LinkedIn", "Twitter/X", "IG FB", "Facebook và Instagram". */
 const wordsIn = (cell: string) =>
   noSigns(cell)
-    .split(/[,;/&+|()\n•·→]| (?:and|[-–—]) /i)
+    .split(/[,;/&+|()\n•·→]| (?:and|và|und|et|y|e|en|dan|ve|и|[-–—]) /i)
     .map((w) => w.trim())
     .flatMap((w) => (!isNetwork(w) && w.split(' ').every(isNetwork) ? w.split(' ') : [w]))
 /** "Instagram Story, Facebook Story", or "Story" */
@@ -350,6 +375,47 @@ function byNetwork(rows: string[][]) {
   ]
 }
 
+/**
+ * A plan for a month has only the number of the day in each row: the month is the name of its tab, in
+ * the title above, or in a column of its own.
+ */
+function inMonth(rows: string[][], said: string[]) {
+  // "February 2027" alone in a row, above its days.
+  const titleIn = (r: string[]) => {
+    const [cell, ...more] = r.flatMap((c) => c.trim() || [])
+    return !more.length && cell && !/\S\s+\S+\s+\S/.test(cell) && !whenIn(cell) && monthIn(cell)
+      ? cell
+      : null
+  }
+  const heads = rows[0]?.map(named) ?? []
+  const own = heads.findIndex((c) => /^month$/i.test(c))
+  const months = said.map(monthIn)
+  const at = heads.findIndex((c, i) => {
+    const cells = rows.slice(1).flatMap((r) => (titleIn(r) ? [] : r[i]?.trim() || []))
+    // "31?" is of another month in a wall calendar.
+    const days = cells.filter((x) => dayAlone(x.replace('?', '')) || whenIn(x)?.d)
+    return (
+      (THE_DAY.test(c) || /^day$/i.test(c)) &&
+      // A note may stand below them.
+      days.length * 5 > cells.length * 4 &&
+      cells.some(dayAlone)
+    )
+  })
+  if (at < 0) return rows
+  let month = months.find(Boolean)
+  return rows.flatMap((r, n) => {
+    const cell = n && (titleIn(r) ?? (own >= 0 && r[own]?.trim()))
+    if (cell) month = monthIn(/^\d+$/.test(cell) ? `${cell}月` : cell)
+    const day = n ? dayAlone(r[at] ?? '') : 0
+    const date = `${month}-${day}`
+    return month && day && isDate(date.replace(/^0000/, '2028').replace(/-(?=\d(?!\d))/g, '-0'))
+      ? [r.with(at, date)]
+      : n && titleIn(r)
+        ? []
+        : [r]
+  })
+}
+
 /** Weeks or days beside each other, each with the same heads, as if they were below each other. */
 function stacked(rows: string[][]) {
   const heads = rows[0].map((c) => c.trim())
@@ -367,16 +433,27 @@ function stacked(rows: string[][]) {
   )
 }
 
-const WEEKDAY = /^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?$/i
 const WEEK = /^((week|wk) ?\d+)?$/i
 /** A row that only says which day the ones below it are on. */
 const isDay = (r: string[]) =>
   r.some((c) => whenIn(c)?.d) &&
-  r.every((c) => !c.trim() || WEEKDAY.test(c.trim()) || (whenIn(c)?.d && !whenIn(c)?.t))
+  r.every((c) => !c.trim() || isDayName(c.trim()) || (whenIn(c)?.d && !whenIn(c)?.t))
 
-/** Heads that say where and when, as in a plan of ideas with no words yet. */
-const isPlan = (r: string[]) =>
-  r.some((c) => WHERE.test(named(c))) && r.some((c) => DAY.test(c)) && !r.some((c) => whenIn(c))
+/** Heads that say when, and where or some more, as in a plan of ideas with no words yet. */
+function isPlan(r: string[]) {
+  const names = r.map(named)
+  const isKnown = (c: string) => TOPIC.test(c) || isOurs(c) || hasRole(c)
+  return (
+    names.some((c) => DAY.test(c)) &&
+    (names.some((c) => WHERE.test(c)) || names.filter(isKnown).length > 1) &&
+    !r.some((c) => whenIn(c))
+  )
+}
+/** Heads over the days of a month, "Date" above 1, 2, 3 and so on. */
+const isMonth = ([heads, ...rows]: string[][]) =>
+  heads.some(
+    (c, i) => THE_DAY.test(named(c)) && rows.length > 2 && rows.every((r) => dayAlone(r[i] ?? '')),
+  )
 /** A column with the day a post goes out on, and one with another day. */
 const DAY = /\b(date|day|publish|schedul|when)/i
 const OTHER_DAY = /\b(due|deadline|created|edited|shoot|review)\b/i
@@ -402,7 +479,7 @@ export function readSheet(
     parse<string[]>(raw, { delimiter, skipEmptyLines: 'greedy' }).data.map((r) =>
       // The mark that keeps "=1" a text in a file (`saveSheet`) is no part of the words.
       // One that a second one closes is a quotation: '@bun' is.
-      r.map((c) => c.replace(/^'(?=[=+\-@])(?!.+'(\W|$))/s, '')),
+      r.map((c) => c.normalize('NFC').replace(/^'(?=[=+\-@])(?!.+'(\W|$))/s, '')),
     )
   const textIn = (rows: string[][]) => {
     const has = (is: RegExp) => rows[0]?.findIndex((c) => is.test(named(c))) ?? -1
@@ -417,10 +494,17 @@ export function readSheet(
         .filter((r) => !UNDER_HEADS.test(r.join('|')))
         .map((r) => r.map((c) => c.trim().replace(/<br ?\/?>/gi, '\n')))
     : cut(raw.includes('\t') ? '\t' : '')
+  const wall = fromWall(rows)
+  if (wall) rows = wall.rows
   // A title may stand above the heads.
   const top = rows
     .slice(0, 10)
-    .findIndex((r) => r.filter((c) => c.trim()).length > 1 && (textIn([r]) >= 0 || isPlan(r)))
+    .findIndex(
+      (r, i) =>
+        r.filter((c) => c.trim()).length > 1 &&
+        (textIn([r]) >= 0 || isPlan(r) || isMonth(rows.slice(i, i + 5))),
+    )
+  const above = [(top > 0 && rows[top - 1]) || [], wall?.above ?? rows.slice(0, Math.max(top, 0))]
   if (top > 0) rows = rows.slice(top)
   // Above each week some write the heads again, and "Week 2 | Sunday | Monday".
   const again = (r: string[]) => {
@@ -430,9 +514,11 @@ export function readSheet(
   }
   if (top >= 0)
     rows = rows.filter(
-      (r, i) => !i || (!again(r) && !r.every((c) => WEEK.test(c.trim()) || WEEKDAY.test(c.trim()))),
+      (r, i) => !i || (!again(r) && !r.every((c) => WEEK.test(c.trim()) || isDayName(c.trim()))),
     )
-  rows = top < 0 ? byNetwork(rows) : stacked(rows)
+  const hasWords = top >= 0 && (textIn(rows) >= 0 || rows[0].some((c) => WHERE.test(named(c))))
+  rows = hasWords ? stacked(rows) : byNetwork(rows)
+  rows = inMonth(rows, [tab, ...above.map((x) => x.flat().join(' '))])
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
   if (!isTable && !raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue)))
     rows = cut('\t')
@@ -453,22 +539,28 @@ export function readSheet(
   )
   const place = rows[0]?.findIndex((c) => PLACE.test(named(c))) ?? -1
   const filled = (i: number) => rows.slice(1).flatMap((r) => r[i]?.trim() || [])
-  const byName =
+  const areNetworks = (i: number) =>
+    filled(i)
+      .flatMap((c) => wordsIn(c).filter(Boolean))
+      .every(isNetwork)
+  const head =
     rows[0]?.findIndex((c, i, r) => r[1] !== undefined && i !== heads && WHERE.test(named(c))) ?? -1
+  // A head may be as wide as two columns, with the names of the weeks in the first.
+  const isWide = head >= 0 && !rows[0][head + 1]?.trim() && filled(head + 1).length > 0
+  const byName = isWide && areNetworks(head + 1) ? head + 1 : head
   // Else one that says only networks, whatever it is called. An "x" alone may be a tick.
   const where =
     byName < 0 && heads >= 0
       ? rows[0].findIndex((name, i) => {
-          const all = filled(i).flatMap((c) => wordsIn(c).filter(Boolean))
           const free =
             i !== heads && !tags.includes(i) && !hasRole(named(name)) && !THREAD.test(named(name))
-          return free && all.every(isNetwork) && filled(i).some((c) => !TICK.test(c))
+          return free && areNetworks(i) && filled(i).some((c) => !TICK.test(c))
         })
       : byName
   const size = (i: number) =>
     rows.reduce((n, r) => {
       const c = r[i]?.trim() ?? ''
-      return n + (whenIn(c) || isLink(c) ? 0 : c.length)
+      return n + (whenIn(c) || isLink(c) || isDayName(c) ? 0 : c.length)
     }, 0)
   const cols = [...Array(Math.max(0, ...rows.map((r) => r.length))).keys()].filter(
     (i) => i !== where && !tags.includes(i) && i !== place,
@@ -478,6 +570,7 @@ export function readSheet(
   let names: string[] | null = null
   // The first row names the columns when it has a word where the next one has a time.
   if (
+    top >= 0 ||
     heads >= 0 ||
     where >= 0 ||
     tags.length > 0 ||
@@ -487,8 +580,14 @@ export function readSheet(
     names = rows.shift()!.map((c) => c.trim())
   const titles = names?.map(named)
   // Hashtags or a first comment may be longer than the words.
-  if (names && heads < 0)
-    col = longest(cols.filter((i) => names[i] !== ROW && !hasRole(titles![i] ?? '')))
+  if (names && heads < 0) {
+    const free = cols.filter((i) => names[i] !== ROW && !hasRole(titles![i] ?? ''))
+    // In Asana's file, the notes of a task are its description.
+    const isAsana = titles!.includes('Task ID')
+    const isWords = (t = '') => !isOurs(t) || (isAsana && t === 'Notes')
+    const words = free.filter((i) => isWords(titles![i]) && size(i))
+    col = longest(words.length ? words : free)
+  }
 
   // Beside the day it is due, work on it starts on the other.
   const hasDue = titles?.some((t) => /^due\b/i.test(t))
@@ -500,11 +599,11 @@ export function readSheet(
   // "Time of day" says it less exactly than "Time" beside it.
   clocks.sort((a, b) => +/of day/i.test(titles![a]) - +/of day/i.test(titles![b]))
   const isClock = (i: number) => clocks.includes(i)
-  const days = (names ?? []).flatMap((name, i) =>
+  const days = (titles ?? []).flatMap((name, i) =>
     DAY.test(name) &&
     !OTHER_DAY.test(name) &&
     !isWork(i) &&
-    !hasRole(titles![i]) &&
+    !hasRole(name) &&
     (rows.every((r) => !r[i]?.trim()) || rows.some((r) => whenIn(r[i] ?? '')))
       ? [i]
       : [],
@@ -519,14 +618,19 @@ export function readSheet(
   )
   const others = rows.map((r) =>
     r.map((c, i) =>
-      i === col || tags.includes(i) || isWork(i) || (days.length && OTHER_DAY.test(names![i] ?? ''))
+      i === col ||
+      tags.includes(i) ||
+      isWork(i) ||
+      (days.length && OTHER_DAY.test(titles![i] ?? ''))
         ? ''
         : c,
     ),
   )
   // "Date (MM/DD/YYYY)"
   const order = /\((m|d)\w*\s*[-/.]\s*[md]/i.exec(names?.join(' ') ?? '')?.[1]
-  const day1 = order ? /d/i.test(order) : dayFirst(others.flat(), usual)
+  // Only in English does the month come first.
+  const abroad = !!names?.some(inEnglish)
+  const day1 = order ? /d/i.test(order) : dayFirst(others.flat(), usual || abroad)
   const now = zoned(new Date(), tz).date
   // Cells that are one cell in the sheet, as a day over its posts, come filled in the first row only.
   const byDay =
@@ -545,7 +649,9 @@ export function readSheet(
       ![col, where, place, ...tags].includes(i) &&
       !hasRole(said) &&
       !((isClock(i) || days.includes(i)) && rows.some((r) => whenIn(r[i] ?? '', isClock(i)))) &&
-      !words.every((c) => whenIn(c) || TICK.test(c) || WEEKDAY.test(c))
+      !words.every(
+        (c) => whenIn(c) || TICK.test(c) || isDayName(c) || (/^month$/i.test(said) && monthIn(c)),
+      )
     )
   })
   const states = (titles ?? []).flatMap((name, i) => (STATUS.test(name) ? [i] : []))
@@ -559,7 +665,7 @@ export function readSheet(
       const { t, zone, area } = clocks.map((i) => found[i]).find(timed) ?? found.find(timed) ?? {}
       const own = found.findIndex((w) => w?.d)
       // "TBD" for a time, or for its day.
-      const isLost = (i: number) => !!r[i]?.trim() && !found[i] && !WEEKDAY.test(r[i].trim())
+      const isLost = (i: number) => !!r[i]?.trim() && !found[i] && !isDayName(r[i].trim())
       const badDay = own < 0 ? dated.find(isLost) : undefined
       if (own >= 0 || badDay !== undefined) {
         // The rows below a day that nobody can tell have none either.
@@ -588,7 +694,9 @@ export function readSheet(
             : `-${two(d.a)}-${two(d.b)}`
         // Without a year it is this year's, or next year's when that passed over a month ago.
         const year = +now.slice(0, 4)
-        const date = `${d.year || (year + md < addDays(now, -31) ? year + 1 : year)}${md}`
+        // (In January, "12/28" is last week.)
+        const near = [year - 1, year].find((y) => y + md >= addDays(now, -31)) ?? year + 1
+        const date = `${d.year || near}${md}`
         // A day with no time: 9 in the morning.
         // "14:00 PM" is 14:00.
         const h = t ? (t[3] && +t[1] <= 12 ? (+t[1] % 12) + (/p/i.test(t[3]) ? 12 : 0) : +t[1]) : 9
@@ -675,7 +783,8 @@ export function readSheet(
         at: said,
       }
     })
-    .filter((p) => p.text || p.files.length)
+    // A day alone, with no column named as the text, is a row that nobody filled in yet.
+    .filter((p) => (p.text && (heads >= 0 || !whenIn(p.text)?.d)) || p.files.length)
   return { posts, unused }
 }
 
@@ -683,10 +792,26 @@ export function readSheet(
 export const asCells = (csv: string) =>
   unparse(parse<string[]>(csv, { skipEmptyLines: 'greedy' }).data, { delimiter: '\t' })
 
-/** Which tabs of a spreadsheet have posts, and the one with the most that say when or where they go. */
+/** The tab with this name. Of a plan with one for each month, those of the months after it too. */
+export function followedTabs(tabs: Tab[], name: string) {
+  const count = (tab: string) => {
+    const [year, month] = monthIn(tab)?.split('-') ?? []
+    return month ? +year * 12 + +month : 0
+  }
+  const from = count(name)
+  return tabs.filter((t) => t.name === name || (from && count(t.name) > from))
+}
+
+/** Which tabs of a spreadsheet have posts, and the one of this month, or with the most that say when or where they go. */
 export function withPosts(tabs: Tab[], tz: string, usual?: boolean) {
   const read = tabs.map((tab) => ({ tab, ...readSheet(asCells(tab.csv), tz, usual, tab.name) }))
   const found = read.filter((t) => t.posts.length)
   const sure = found.map((t) => t.posts.filter((p) => p.scheduledAt || p.where).length)
-  return { found: found.map((t) => t.tab), best: sure.indexOf(Math.max(...sure)) }
+  const [year, month] = zoned(new Date(), tz).date.split('-')
+  const now = found.findIndex(
+    (t, i) =>
+      sure[i] && [`${year}-${+month}`, `0000-${+month}`].includes(monthIn(t.tab.name) ?? ''),
+  )
+  const most = sure.indexOf(Math.max(...sure))
+  return { found: found.map((t) => t.tab), best: now < 0 ? most : now }
 }

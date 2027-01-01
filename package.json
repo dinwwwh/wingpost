@@ -33,7 +33,7 @@
     "commander": "15.1.0",
     "diff": "10.0.1",
     "drizzle-orm": "0.45.4",
-    "entities": "9.0.0",
+    "entities": "9.0.1",
     "fflate": "0.8.4",
     "ical.js": "2.2.1",
     "libheif-js": "1.23.7",

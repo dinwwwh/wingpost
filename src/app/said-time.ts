@@ -71,10 +71,10 @@ export function saidTime(words: string, sure: boolean): string | null {
 const MONTHS =
   'january february march april may june july august september october november december'.split(' ')
 /** The months and weekdays by their names, in the languages that most plans are in. */
-let names: { months: Map<string, number>; weekdays: Set<string> } | undefined
+let names: { months: Map<string, number>; weekdays: Map<string, number> } | undefined
 function named() {
   if (names) return names
-  names = { months: new Map(), weekdays: new Set() }
+  names = { months: new Map(), weekdays: new Map() }
   // All of these are in LANGUAGES, or the program would end.
   for (const lang of ['en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'id', 'pl', 'sv', 'da', 'tr'])
     for (const as of ['long', 'short'] as const) {
@@ -89,7 +89,8 @@ function named() {
         for (const { type, value } of form.formatToParts(Date.UTC(2027, m, 1))) {
           const name = value.toLowerCase().replace('.', '')
           if (type === 'month') names.months.set(name, m + 1)
-          if (type === 'weekday') names.weekdays.add(name)
+          if (type === 'weekday')
+            names.weekdays.set(name, new Date(Date.UTC(2027, m, 1)).getUTCDay())
         }
     }
   return names
@@ -108,6 +109,21 @@ const BEFORE = /^(\p{L}{2,13}(?:-feira)?)[.,]?\s+(?:den\s+)?(?=[\p{L}\d])/u
 /** Behind a day: "Thu", "(Thu)", "(T5)" or "(木)". */
 const BEHIND =
   /^(\d+-\d+-\d+|\d+[/.]\d+(?:[/.]\d+)?)[,\s]*(?:\(([\p{L}\d]{1,12})\)|(\p{L}{3,13})(?!\p{L})\.?)/u
+/** A cell that is a day of the week and no more: "Mon", "Thứ 2", "lunes". */
+export const isDayName = (cell: string) =>
+  /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?$/i.test(cell) ||
+  isWeekday(cell.replace(/\.$/, '')) ||
+  isShortDay(cell) ||
+  /^(?:thứ \S+|chủ nhật)$/iu.test(cell)
+/** Which day of the week a cell names, Sunday being 0: "Mon", "Thứ 2" or "lunes". */
+export function dayOfWeek(cell: string) {
+  const c = plain(cell.trim().replace(/\.$/, ''))
+  const [, n] = /^(?:t|thứ )([2-7])$/.exec(c) ?? []
+  const at = Math.max('日月火水木金土'.indexOf(c), '日一二三四五六'.indexOf(c))
+  const short = /^(cn|chủ nhật)$/.test(c) ? 0 : at < 0 || !c ? undefined : at
+  const english = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(c.slice(0, 3))
+  return n ? +n - 1 : (named().weekdays.get(c) ?? (isWeekday(c) && english >= 0 ? english : short))
+}
 const isShortDay = (word: string) => /^(t[2-7]|cn|[日月火水木金土一二三四五六])$/i.test(word)
 /** "Jan 5, 2027", "5th of January" or "5-Jan-27", at the start of a cell. */
 const WORDS =
@@ -116,7 +132,10 @@ const WORDS =
 /** A cell with the day it begins with as 2027-1-5, or 0000-1-5 when it does not say the year. */
 export const plainDay = (cell: string) =>
   cell
-    .replace(/^(?:(?:thứ \p{L}+|chủ nhật),?\s+)?(?:ngày\s+)?(?=\d)/iu, '')
+    .replace(
+      /^(?:(?:thứ (?:\p{L}+|[2-7])|t[2-7]|chủ nhật|cn)(?:,\s*|\s+))?(?:ngày\s+)?(?=\d)/iu,
+      '',
+    )
     .replace(BEFORE, (all, word: string) => (!monthOf(word) && isWeekday(word) ? '' : all))
     .replace(WORDS, (all, d1, m1, m2, d2, year, yy) => {
       const month = monthOf(m1 ?? m2)
@@ -134,3 +153,36 @@ export const plainDay = (cell: string) =>
     .replace(BEHIND, (all, day: string, aside = '', word = '') =>
       isWeekday(aside || word) || isShortDay(aside) ? day : all,
     )
+
+/** The one month that words name, as "0000-1" or "2027-1": "January 2027", "Kế hoạch tháng 1/2027", "01/2027". */
+export function monthIn(words: string) {
+  const s = words.normalize('NFC').slice(0, 300)
+  const by = [
+    ...Array.from(s.matchAll(/(?<!\p{L})\p{L}{3,12}(?!\p{L})/gu), ({ 0: w, index }) => {
+      // "Out" is October in Portuguese, and "may" a word: short ones need a year, or to be alone.
+      const isSure =
+        w.length > 3 ||
+        /^\P{L}{1,3}20\d\d/u.test(s.slice(index + 3)) ||
+        !/\p{L}/u.test(s.replace(w, '')) ||
+        (w !== w.toLowerCase() && MONTHS.some((m) => m.startsWith(w.toLowerCase())))
+      return isSure ? monthOf(w) : 0
+    }),
+    ...Array.from(
+      s.matchAll(
+        /(?<!\p{L})(?:tháng|thg|t) ?(\d{1,2})(?!\d)|(?<![\d/.-])(\d{1,2})[/.-]20\d\d(?!\d)|(?<!\d)20\d\d-(\d{1,2})(?![\d-])|(\d{1,2})[月월]/giu,
+      ),
+      ([, a, b, c, d]) => +(a ?? b ?? c ?? d),
+    ),
+  ]
+  const [month, more] = new Set(by.filter((m) => m > 0 && m < 13))
+  return month && !more ? `${/(?<!\d)20\d\d(?!\d)/.exec(s)?.[0] ?? '0000'}-${month}` : null
+}
+/** "5", "5th", "Mon 5" or "T2, 5": the day of a month that is said elsewhere. 0 when it is none. */
+export function dayAlone(cell: string) {
+  const c = cell.trim()
+  const [, name, day] =
+    /^(?:(\D{1,12}?)[,.]?\s*|(?:thứ [2-7]|t[2-7])[,.]?\s+)?(\d{1,2})(?:st|nd|rd|th|\.)?$/iu.exec(
+      c,
+    ) ?? []
+  return (!name || isDayName(name.trim())) && +day < 32 ? +day : 0
+}

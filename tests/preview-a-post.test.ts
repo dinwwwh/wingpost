@@ -370,10 +370,14 @@ describe('preview a post', () => {
       'Just a moment...',
       'Log into Facebook',
       'Attention Required! | Cloudflare',
+      'Client Challenge',
     ]) {
       up.state.feeds['/walled'] = `<title>${wall}</title><meta name="description" content="Wait">`
       expect(await card('/walled')).toBeNull()
     }
+    up.state.feeds['/walled'] =
+      '<title>CAPTCHA - Wikipedia</title><meta name="description" content="A test">'
+    expect(await card('/walled')).toMatchObject({ title: 'CAPTCHA - Wikipedia' })
     up.state.feeds['/walled'] =
       '<title>Just a moment in time</title><meta name="description" content="Rye,&amp;nbsp;oats">'
     expect(await card('/walled')).toMatchObject({

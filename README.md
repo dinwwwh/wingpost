@@ -37,7 +37,7 @@ Self-hosted social media scheduler. One Docker image, one data folder. Write a p
 </td>
 <td width="50%" valign="top">
 <h3>Tiny and self-hosted</h3>
-<p>One Docker image (about 40 MB) using about 55 MB of memory. Backups go to your S3 and restore in one click.</p>
+<p>One Docker image (about 45 MB) using about 55 MB of memory. Backups go to your S3 and restore in one click.</p>
 <img src="docs/images/backup.png" alt="Stored backups with a one-click restore">
 </td>
 </tr>
@@ -116,7 +116,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 
 ## Light by design
 
-One file, one data folder, no database server, no Redis: about 55 MB of memory, 90 MB on disk, and up in 50 milliseconds ([measured](docs/server.md#how-light-it-is)). A server with 256 MB of memory and half a CPU is enough.
+One file, one data folder, no database server, no Redis: about 55 MB of memory, 100 MB on disk, and up in 50 milliseconds ([measured](docs/server.md#how-light-it-is)). A server with 256 MB of memory and half a CPU is enough.
 
 ## Develop
 

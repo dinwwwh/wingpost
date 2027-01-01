@@ -944,7 +944,12 @@ export function startUpstream() {
         const text = state.sheets[`${p.split('/d/')[1]}${u.search}`]
         if (typeof text === 'string' && p.startsWith('/document/'))
           return new Response(text, {
-            headers: { 'content-type': 'text/x-markdown; charset=utf-8' },
+            headers: u.search.includes('format=html')
+              ? {
+                  'content-type': 'text/html; charset=utf-8',
+                  'content-disposition': 'attachment; filename="PlanMay.html"',
+                }
+              : { 'content-type': 'text/x-markdown; charset=utf-8' },
           })
         if (text === undefined)
           return new Response('<title>Sign in</title>', {

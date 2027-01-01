@@ -2206,12 +2206,24 @@ describe('options few posts need', () => {
       ['It’s a cafÃ©', 'Ã©'],
       ['Fresh rye.\\nEvery day', '\\n'],
       ['TBD', 'TBD'],
+      ['Mua tại [chèn link]', '[chèn link]'],
+      ['Meet [PRODUCT NAME]', '[PRODUCT NAME]'],
+      [
+        '¡Claro! Aquí tienes un texto para Instagram:\n\nPan nuevo',
+        '¡Claro! Aquí tienes un texto para Instagram:',
+      ],
     ]) {
       await words.fill(text)
       await see(note, `“${left}” is still in it.`)
     }
     await shot(page, 'still-stands-in-it')
-    await words.fill('Order at [our shop](https://files.example/article). [Link in bio]')
+    await words.fill(
+      '[SAVE THE DATE] Order at [our shop](https://files.example/article). [Link in bio]',
+    )
+    await gone(note)
+    await words.fill('TBD')
+    await see(note, 'still in it')
+    await words.fill('¡Claro! Aquí tienes 5 consejos para ahorrar:\n\n1. Pan')
     await gone(note)
     await dialog.getByRole('button', { name: 'Close' }).click()
     await page.close()

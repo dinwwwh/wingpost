@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
-import { andList, clean } from '../../core/words'
+import { andList, clean, unaccented } from '../../core/words'
 import { hasPhone, plain } from '../contact'
 import { firstLink } from '../platforms/count'
 
@@ -53,8 +53,17 @@ const has = (text: string, word: string) =>
     'iu',
   ).test(text)
 
-/** Whether a comment has this word. */
-export const says = (said: string, word: string) => has(plain(said), plain(word))
+/**
+ * Whether a comment has this word. Who writes without accents says "gia" for "giá"; for who writes
+ * "gia đình", it is another word.
+ */
+export function says(said: string, word: string) {
+  const text = plain(said)
+  return (
+    has(text, plain(word)) ||
+    (!/\p{M}|[đłøıßæœ]/iu.test(text.normalize('NFD')) && has(text, unaccented(plain(word))))
+  )
+}
 
 /** Why a comment is to be hidden, or undefined. */
 export function whyHide(inst: Instance, said: string) {
