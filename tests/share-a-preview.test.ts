@@ -997,6 +997,8 @@ describe('sharing what is planned for a group', () => {
     await post.getByRole('button', { name: 'Ask for a change' }).click()
     await until(async () => (await now(roses)).status === 'draft')
     expect(await now(roses)).toMatchObject({ scheduledAt: at, text: 'Roses are in' })
+    await until(async () => (await now(roses)).remarks.at(-1).now)
+    expect((await now(roses)).remarks.at(-1)).toMatchObject({ ok: false, now: true })
     await until(async () => told().at(-1) === 'Back in your drafts: Say that they are red')
     const [back] = await c.ok<any[]>('audit.list', { action: 'post.draft' })
     expect(back.summary).toEndWith('Someone with the link wants it changed')

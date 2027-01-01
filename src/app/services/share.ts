@@ -167,6 +167,8 @@ export function remark(
     last.by === (by || undefined)
   )
     return { ok: true }
+  // Before it is written down: what they ask is of the post as it is now.
+  const held = likedGoOut && !ok && p.status === 'scheduled' && hold(inst, p)
   const remarks = [
     ...row(inst, id)!.remarks,
     { at: +inst.now(), ok, text, ...(words && { words }), of: seen, ...(by && { by }) },
@@ -183,7 +185,6 @@ export function remark(
   auditPost(inst, null, 'post.remark', p, by ? `${by}: ${what}` : what)
   // With words, it may be fine but for something.
   const goes = likedGoOut && ok && !text && p.status === 'draft' ? schedule(inst, p, on) : undefined
-  const held = likedGoOut && !ok && p.status === 'scheduled' && hold(inst, p)
   const answer = { p, ok, text: words || text, by, goes, held, words: !!words }
   if (name === undefined) tell(inst, [answer])
   else gather(inst, key, name, answer)
