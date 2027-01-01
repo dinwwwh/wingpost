@@ -371,6 +371,8 @@ export function startUpstream() {
     thReplies: {} as Record<string, any[]>,
     /** What the Threads account is called now. */
     thName: 'me.threads',
+    thNoInstagram: false, // no Instagram account is linked to the Threads profile
+    thStory: 'SUCCESS', // what becomes of the story Instagram makes of a post
     thTokens: new Set(['th-long']),
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
     igContainers: {} as Record<string, any>,
@@ -2490,6 +2492,8 @@ export function startUpstream() {
             return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
           if (body.link_attachment?.endsWith('/noquotes') || body.quote_post_id === 'noquotes')
             return json({ error: { message: 'You cannot quote this post', code: 100 } }, 400)
+          if (body.crossreshare_to_ig && state.thNoInstagram)
+            return json({ error: { message: 'No linked Instagram account', code: 100 } }, 400)
           const id = `tc${++seq}`
           state.thContainers[id] = { ...body, checks: 0 }
           return json({ id })
@@ -2507,7 +2511,7 @@ export function startUpstream() {
         if (p === '/v1.0/77/threads_publish') {
           const id = `th${++seq}`
           state.thPosts.unshift({ id, container: body.creation_id, at: Date.now() })
-          return json({ id })
+          return json({ id, crossreshare_to_ig_status: state.thStory })
         }
         if (p === '/v1.0/me/threads' || p === '/v1.0/me/replies') {
           const replies = p.endsWith('/replies')

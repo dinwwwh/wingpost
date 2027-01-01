@@ -8,6 +8,7 @@ import {
   connectAll,
   connectInstagram,
   connectInstagramFb,
+  connectThreads,
   connectZernio,
   mcpClient,
   mp4,
@@ -649,5 +650,55 @@ describe('posting a story', () => {
     await see(page.locator('.qrow'), 'Story: Open until nine')
     await page.close()
     expect(errors).toEqual([])
+  })
+
+  test('a post on Threads is a story on Instagram too, words alone as well', async () => {
+    const c = await ready()
+    await connectThreads(c)
+    const post = { channels: ['threads'], text: 'We open at 8', igStory: true }
+    // Asked for only once it is turned on, as it takes one more permission.
+    expect((await c.ok('posts.check', { ...post, action: 'now' })).problems).toEqual([
+      'The story on Instagram is off for Threads, or Threads did not grant it. Turn it on in Settings › Channels and reconnect.',
+    ])
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}settings/channels?ch=threads`)
+    await page.locator('.cd-setup > summary').click()
+    await page.getByRole('switch', { name: 'Use Story: your post on Instagram too' }).click()
+    await see(page.getByText('Turned on the story on Instagram for Threads').first())
+    await shot(page, 'threads-story-on')
+    await connectThreads(c)
+
+    const draft = await c.ok('posts.save', { ...post, igStory: false, action: 'draft' })
+    await page.goto(`${s.base}?post=${draft.id}`)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'More options' }).click()
+    await dialog.getByRole('button', { name: 'Story from Threads', exact: true }).click()
+    await see(dialog.getByText('Instagram shows the post from Threads as a story for 24 hours'))
+    await shot(page, 'threads-story-option')
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await gone(dialog)
+    const sent = () => up.state.thContainers[up.state.thPosts[0].container]
+    expect((await waitForPost(c, draft.id, 'published')).targets[0].error).toBeNull()
+    expect(sent()).toMatchObject({ text: 'We open at 8', crossreshare_to_ig: 'true' })
+
+    // The post is out without its story: that is said.
+    const note =
+      'Threads: Instagram made no story of it. See that an Instagram account is linked to your Threads profile, and share the post in the Threads app.'
+    const out = async (text: string) => {
+      const { id } = await c.ok('posts.save', { ...post, text, action: 'now' })
+      return (await waitForPost(c, id, 'published')).targets[0].error
+    }
+    up.state.thStory = 'FAILED'
+    expect(await out('We open at 9')).toBe(note)
+    up.state.thNoInstagram = true
+    expect(await out('We open at 10')).toBe(note)
+    expect(sent()).toMatchObject({ text: 'We open at 10' })
+    expect(sent().crossreshare_to_ig).toBeUndefined()
+    up.state.thNoInstagram = false
+    up.state.thStory = 'SUCCESS'
+    await page.close()
+    expect(errors).toEqual([])
+    await c.ok('channels.remove', { id: 'threads' })
   })
 })

@@ -352,12 +352,12 @@ export function limitsOf(
   }
 }
 
-/** Features of a channel that need optional permissions, and whether the user wants them (default yes). */
+/** Features of a channel that need optional permissions, and whether the user wants them. */
 function features(inst: Instance, r: Row): Partial<Record<Feature, boolean>> {
   const saved = inst.settings.get<Partial<Record<Feature, boolean>>>(`features:${r.id}`, {})
   const out: Partial<Record<Feature, boolean>> = {}
   for (const x of platform(r.platform).permissions)
-    if (x.need === 'optional' && x.feature) out[x.feature] = saved[x.feature] ?? true
+    if (x.need === 'optional' && x.feature) out[x.feature] = saved[x.feature] ?? !x.offAtFirst
   return out
 }
 
@@ -560,6 +560,7 @@ const HAS = [
   'trial',
   'reelsOnly',
   'commentPrompt',
+  'igStory',
   'storyText',
   'playlist',
   'board',
@@ -682,6 +683,7 @@ function summary(
     metrics: hasNumbers(inst, r) && featureOn(inst, r, 'analytics'),
     visibility: p.visibility ?? null,
     storyMetrics: !!p.storyMetrics && featureOn(inst, r, 'analytics'),
+    igStory: !!p.igStory && featureOn(inst, r, 'story'),
     /** Posts made elsewhere can be brought in, and what reading them costs. */
     brings: p.posts ? { cost: p.postsCost ?? null } : null,
     /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */

@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `ig_story` integer DEFAULT false NOT NULL;

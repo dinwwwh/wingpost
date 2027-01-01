@@ -101,6 +101,7 @@ import summary from './drizzle/0097_summary.sql' with { type: 'text' }
 import mediaLabels from './drizzle/0098_media_labels.sql' with { type: 'text' }
 import invite from './drizzle/0099_invite.sql' with { type: 'text' }
 import commentPrompt from './drizzle/0100_comment_prompt.sql' with { type: 'text' }
+import igStory from './drizzle/0101_ig_story.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -204,4 +205,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0098_media_labels', up: mediaLabels },
   { id: 'app:0099_invite', up: invite },
   { id: 'app:0100_comment_prompt', up: commentPrompt },
+  { id: 'app:0101_ig_story', up: igStory },
 ]

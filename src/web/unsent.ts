@@ -49,6 +49,7 @@ export type Options = {
   trial: boolean
   reelsOnly: boolean
   commentPrompt: boolean
+  igStory: boolean
   storyText: boolean
   /** Null: everyone. */
   visibility: Visibility | null
@@ -205,6 +206,7 @@ export const tidy = (
   trial: !!o.trial,
   reelsOnly: !!o.reelsOnly,
   commentPrompt: !!o.commentPrompt,
+  igStory: !!o.igStory,
   storyText: !!o.storyText,
   visibility: o.visibility ?? null,
   playlist: o.playlist || null,

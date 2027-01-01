@@ -111,6 +111,8 @@ export const posts = sqliteTable(
     storyToo: integer({ mode: 'boolean' }).notNull().default(false),
     /** That story follows this many hours later. Null: at once. */
     storyAfter: integer().$type<Repost>(),
+    /** Instagram makes a story of it, for a day, from the post on Threads. */
+    igStory: integer({ mode: 'boolean' }).notNull().default(false),
     /** Someone pays for it: it gets the platform's "paid partnership" label. */
     paid: integer({ mode: 'boolean' }).notNull().default(false),
     /** Usernames of the brands that pay for it: Instagram names them in the label. */
