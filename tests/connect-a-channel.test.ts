@@ -540,6 +540,7 @@ describe('connecting a channel', () => {
     expect(platforms.filter((p) => p.name.startsWith('Instagram')).map((p) => p.name)).toEqual([
       'Instagram',
       'Instagram (older Meta app)',
+      'Instagram via Buffer',
       'Instagram via Zernio',
     ])
     expect(platforms.find((p) => p.id === 'instagram').about).toContain(

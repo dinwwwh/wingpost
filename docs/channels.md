@@ -17,9 +17,19 @@ These need an app of your own, made on the platform's site in a few minutes. Win
 
 - YouTube: the first line of a post is the title of the video, and the rest its description. A video can go on a playlist, and be unlisted or private. It gets the category of your newest video. To see how long people watch your videos, turn on the YouTube Analytics API in your Google app and tick its permission: a channel connected before asks for it with Reconnect.
 
+## Buffer
+
+[Buffer](https://buffer.com) has approved apps, and its free plan includes 3 channels with an API key. So X, Facebook, Instagram, Threads, LinkedIn (company pages too), TikTok, Pinterest, Google Business Profile, YouTube and Substack Notes need no app of yours, and X costs nothing. Connect your accounts there, paste the key once, and add each with one press.
+
+- You get: posts at their time, threads on X and Threads, the first comment on Facebook, Instagram and LinkedIn, stories on Facebook and Instagram, and the numbers Buffer reads once a day.
+- You do not get: the inbox, and deleting or changing a post once it is out. Do that on the network.
+- Instagram has to be a business or creator account. A cover for a video is a moment of it, not a photo.
+- Videos on YouTube go out as not made for kids, and you pick their category (People & Blogs when you pick none).
+- The free plan takes 1,000 requests for each channel in 30 days. Wingpost needs about 5 for a post.
+
 ## Zernio
 
-[Zernio](https://zernio.com) is a paid service with approved apps (2 accounts free). With its API key, X, Facebook, Instagram, Threads and LinkedIn need no app of yours, and TikTok, Pinterest, Google Business Profile and LinkedIn company pages connect only there. It passes on what X charges.
+[Zernio](https://zernio.com) is a paid service with approved apps (2 accounts free). With its API key, X, Facebook, Instagram, Threads, LinkedIn (company pages too), TikTok, Pinterest and Google Business Profile need no app of yours. It passes on what X charges.
 
 - TikTok takes a video, or up to 35 photos with a text of up to 4,000 characters, whose first line is their title. Pick a song from its charts, or photos get one of TikTok's choice. It has the inbox and analytics, and its labels for paid posts and for videos made with AI. Comments can be turned off. For any other sound, pick “Finish it in the TikTok app”: at its time the post waits in your TikTok inbox, and your phone tells you. It lets no app delete or change a post.
 - Pinterest takes one photo or video. The first line is the title of the pin, a click on it leads to the first link in the text, and you pick the board. It has analytics, but no inbox.
@@ -104,7 +114,7 @@ For a place Wingpost cannot post to, add a Reminder channel: at the time of a po
 - Facebook and Instagram: where your shop is, on every post, from the address of your Facebook Page (Settings › Channels; an Instagram account connected through Facebook).
 - Threads: a story of the post on the Instagram account linked to your profile, words alone too (turn it on under Permissions in the channel's setup, and connect again). A topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
 - Facebook: a short text on a coloured background.
-- Pinterest: the board. YouTube and PeerTube: a playlist. WordPress: the category. Ghost: also email the article as a newsletter. Google: what the button says.
+- Pinterest: the board. YouTube and PeerTube: a playlist. WordPress, and YouTube through Buffer: the category. Ghost: also email the article as a newsletter. Google: what the button says.
 - YouTube, PeerTube, Mastodon, Misskey, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.
 - Mastodon, Misskey, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Misskey, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.

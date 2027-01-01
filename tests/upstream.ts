@@ -313,6 +313,42 @@ export function startUpstream() {
     mastoMedia: {} as Record<string, any>,
     mastoStatuses: new Map<string, any>(), // by idempotency key
     bufferPosts: [] as any[], // what waits in Buffer (key buffer-key), 2 a page
+    /** The channels there, each in the organization o1, and what was made on them through its API. */
+    bufChannels: [
+      ['bx', 'twitter', 'profile', 'me_x', 'Me on X', { subscriptionType: 'None' }],
+      ['bx2', 'twitter', 'profile', 'second_x', 'Second', { subscriptionType: 'Premium' }],
+      ['bfb', 'facebook', 'page', 'My Cafe', null],
+      ['big', 'instagram', 'business', 'my.cafe', 'My Cafe'],
+      ['bth', 'threads', 'profile', 'my.cafe', 'My Cafe'],
+      ['bli', 'linkedin', 'page', 'my-cafe', 'My Cafe'],
+      ['btt', 'tiktok', 'business', 'mycafe', 'My Cafe'],
+      ['bpi', 'pinterest', 'business', 'mycafe', 'My Cafe'],
+      ['bgo', 'googlebusiness', 'business', 'My Cafe', null],
+      ['byt', 'youtube', 'channel', 'My Cafe', null],
+      ['bsu', 'substack', 'profile', 'My Cafe', null],
+      ['bms', 'mastodon', 'profile', 'me', null],
+    ].map(([id, service, type, name, displayName, metadata = null]) => ({
+      id,
+      service,
+      type,
+      name,
+      displayName,
+      metadata,
+      avatar: 'https://files.example/avatars/zernio.jpg',
+      isDisconnected: false,
+      isLocked: false,
+      organizationId: 'o1',
+    })) as any[],
+    bufBoards: [
+      { serviceId: '71', name: 'Coffee' },
+      { serviceId: '72', name: 'Cakes' },
+    ],
+    bufPosts: [] as any[],
+    bufUploads: [] as { id: string; name: string; type: string; size: number }[],
+    /** How many times Buffer still says it sends a post. */
+    bufBusy: 0,
+    /** Why the network takes none. */
+    bufRefused: undefined as string | undefined,
     // Pixelfed (server pixels.example, sign-in code good-code)
     pixelApp: null as any,
     pixelMedia: {} as Record<string, any>,
@@ -920,6 +956,60 @@ export function startUpstream() {
       if (host === 'api.buffer.com') {
         if (req.headers.get('authorization') !== 'Bearer buffer-key')
           return json({ errors: [{ message: 'Access token is not valid' }] }, 401)
+        const { query, variables: v } = body
+        const now = (post: any) => {
+          if (post.status === 'sending' && !post.busy--)
+            Object.assign(
+              post,
+              state.bufRefused
+                ? { status: 'error', error: { message: state.bufRefused } }
+                : { status: 'sent', externalLink: `https://social.example/${post.id}` },
+            )
+          return post
+        }
+        if (query.includes('createPost(')) {
+          const input = v.input
+          const wrong =
+            input.metadata?.pinterest && !input.text
+              ? 'Text is required'
+              : input.assets.some((a: any) =>
+                    Object.values<any>(a).some(
+                      ({ id }) => !state.bufUploads.some((u) => u.id === id),
+                    ),
+                  )
+                ? 'Asset not found.'
+                : undefined
+          if (wrong)
+            return json({
+              data: { createPost: { __typename: 'InvalidInputError', message: wrong } },
+            })
+          const post = {
+            id: `bp${++seq}`,
+            status: 'sending',
+            busy: state.bufBusy,
+            text: input.text,
+            externalLink: null,
+            error: null,
+            createdAt: new Date().toISOString(),
+            metrics: null,
+            input,
+          }
+          state.bufPosts.unshift(post)
+          return json({ data: { createPost: { __typename: 'PostActionSuccess', post } } })
+        }
+        if (query.includes('post(input'))
+          return json({ data: { post: now(state.bufPosts.find((x) => x.id === v.id)) } })
+        if (query.includes('channel(input'))
+          return json({ data: { channel: { metadata: { boards: state.bufBoards } } } })
+        if (query.includes('channels('))
+          return json({ data: { channels: v.org === 'o1' ? state.bufChannels : [] } })
+        if (v.channel) {
+          const list = state.bufPosts
+            .filter((x) => x.input.channelId === v.channel && (!v.since || x.createdAt >= v.since))
+            .filter((x) => !query.includes('status: [sent]') || x.status === 'sent')
+          const pageInfo = { hasNextPage: false, endCursor: null }
+          return json({ data: { posts: { pageInfo, edges: list.map((node) => ({ node })) } } })
+        }
         if (!body.variables.org)
           return json({ data: { account: { organizations: [{ id: 'o1' }, { id: 'o2' }] } } })
         const all = body.variables.org === 'o1' ? state.bufferPosts : []
@@ -933,6 +1023,33 @@ export function startUpstream() {
             },
           },
         })
+      }
+      if (host === 'uploads.buffer.com') {
+        if (req.headers.get('authorization') !== 'Bearer buffer-key')
+          return json({ error: 'insufficient_scope' }, 403)
+        const size = Number(req.headers.get('upload-length'))
+        const put =
+          req.method === 'PATCH' ? (await req.arrayBuffer()).byteLength : parseInt(body.slice(1))
+        const at = p.split('/')[2]
+        const file = at
+          ? state.bufUploads.find((x) => x.id === at)!
+          : {
+              id: `ba${++seq}`,
+              name: atob(/filename (\S+?),/.exec(req.headers.get('upload-metadata')!)![1]),
+              type: ct,
+              size: 0,
+              of: size,
+            }
+        if (!at) state.bufUploads.push(file)
+        else if (Number(req.headers.get('upload-offset')) !== file.size)
+          return json({ error: 'wrong offset' }, 409)
+        file.size += put
+        return file.size === (file as any).of
+          ? json({ id: file.id, status: 'ready' }, at ? 200 : 201)
+          : new Response(null, {
+              status: at ? 204 : 201,
+              headers: { location: `/uploads/${file.id}` },
+            })
       }
       if (host === 'www.dropbox.com')
         return u.searchParams.get('raw') === '1' && !u.searchParams.has('dl')

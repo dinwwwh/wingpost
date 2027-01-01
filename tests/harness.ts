@@ -523,6 +523,14 @@ export async function connectZernio(c: Client, platform = 'zernio-x') {
   return c.ok('channels.test', { id: platform })
 }
 
+/** Connects a mock Buffer channel (buffer-x, buffer-linkedin...) with the Buffer API key. */
+export async function connectBuffer(c: Client, platform = 'buffer-x') {
+  const here = (await c.ok<any[]>('channels.list')).some((x) => x.appOf === 'Buffer')
+  const { id } = await c.ok('channels.add', { platform, ...(here && { app: 'buffer' }) })
+  if (!here) await c.ok('channels.saveKeys', { id, keys: { apiKey: 'buffer-key' } })
+  return c.ok('channels.test', { id })
+}
+
 export const DISCORD_HOOK = 'https://discord.com/api/webhooks/111/dc-secret'
 
 /** Connects the mock Discord webhook. */

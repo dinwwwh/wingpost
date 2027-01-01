@@ -14,9 +14,9 @@ const LISTS = {
     none: 'Your account has no boards yet. Make one on Pinterest.',
   },
   category: {
-    on: 'Category on WordPress',
+    on: 'Category',
     pick: 'The usual category',
-    none: 'Your website has no categories yet. Make one in WordPress.',
+    none: 'Your website has no categories yet. Make one there first.',
   },
   newsletter: {
     on: 'Newsletter on Ghost',

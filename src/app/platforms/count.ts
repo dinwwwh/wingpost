@@ -410,6 +410,7 @@ const COUNT: Record<string, (text: string) => number> = {
   'peertube': codeUnits,
   'tiktok': codeUnits,
   'google': codeUnits,
+  'substack': codeUnits,
   'line': codeUnits,
   'zalo': codeUnits,
   'viber': codeUnits,

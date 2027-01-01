@@ -225,7 +225,7 @@ export function optionsOf(
       see: lists,
     },
     { id: 'board', name: 'Board on Pinterest', can: boards.length > 0, fresh: '', see: boards },
-    { id: 'category', name: 'Category on WordPress', can: filed.length > 0, fresh: '', see: filed },
+    { id: 'category', name: 'Category', can: filed.length > 0, fresh: '', see: filed },
     {
       id: 'newsletter',
       name: 'Newsletter on Ghost',

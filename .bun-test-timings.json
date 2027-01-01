@@ -131,6 +131,7 @@
     "tests/place-photos-in-an-article.test.ts": 5000,
     "tests/post-to-wordpress.test.ts": 9000,
     "tests/post-to-viber.test.ts": 5000,
+    "tests/post-through-buffer.test.ts": 15000,
     "tests/post-to-zalo.test.ts": 5000,
     "tests/post-to-slack.test.ts": 7000,
     "tests/hide-comments-by-themselves.test.ts": 6000,

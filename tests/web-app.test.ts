@@ -141,7 +141,8 @@ describe('the web app', () => {
       'Buttondown',
     ])
     expect(await way('With a developer app of your own')).toContain('LinkedIn')
-    expect(await way('Without a developer app')).toContain('LinkedIn')
+    expect(await way('Through Buffer')).toContain('Substack Notes')
+    expect(await way('Through Zernio')).toContain('LinkedIn')
     await page.locator('.add-plats').getByRole('button', { name: 'Bluesky' }).click()
     await see(page.locator('.stp-t').first(), 'Create an app password')
     // Setup says what to allow and what to leave off.

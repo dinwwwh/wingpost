@@ -143,7 +143,7 @@ const SHORT: Record<string, string> = {
   in: 'linkedin',
 }
 const NETWORK =
-  /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|reddit|snapchat|google ?business)$/
+  /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|substack|reddit|snapchat|google ?business)$/
 export const plain = (name?: string | null) => plainName((name ?? '').trim().replace(/^@/, ''))
 /** What a cell names: "X, LinkedIn", "Twitter/X". */
 export const wordsIn = (cell: string) => cell.split(/[,;/&+|()\n]/).map((w) => w.trim())

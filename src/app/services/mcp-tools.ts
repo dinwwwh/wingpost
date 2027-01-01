@@ -139,8 +139,8 @@ const postInput = z.strictObject({
   pinterest_board: f.board.describe(
     'The name of the board on Pinterest it is pinned to. A wrong name is answered with those there are. null: its default board',
   ),
-  wordpress_category: f.category.describe(
-    'The name of the category on WordPress it is filed under. A wrong name is answered with those there are. null: the usual one of the website',
+  category: f.category.describe(
+    'The name of the category it is filed under, on WordPress and on YouTube through Buffer. A wrong name is answered with those there are. null: the usual one',
   ),
   ghost_newsletter: f.newsletter.describe(
     'The name of a newsletter of the Ghost website: the article is also emailed to everyone who gets it, which cannot be taken back. Only when the person asks for it. A wrong name is answered with those there are. null: no email',
@@ -284,7 +284,7 @@ const OPTIONS = {
   visibility: 'visibility',
   playlist: 'playlist',
   pinterest_board: 'board',
-  wordpress_category: 'category',
+  category: 'category',
   ghost_newsletter: 'newsletter',
   google_button: 'button',
   google_event: 'event',
@@ -897,7 +897,7 @@ const ALL: Tool[] = [
             needs: ownApp
               ? 'a developer app of their own'
               : appOf
-                ? 'an account on Zernio, a paid service'
+                ? `an account on ${appOf}`
                 : undefined,
           })),
         }

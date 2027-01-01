@@ -865,14 +865,17 @@ select.input:disabled {
 .t-peertube {
   --c: #b8520a;
 }
-.t-zernio-pinterest {
+.t-pinterest {
   --c: #b3202c;
 }
-.t-zernio-google {
+.t-google {
   --c: #1a66c2;
 }
-.t-zernio-tiktok {
+.t-tiktok {
   --c: #17130f;
+}
+.t-substack {
+  --c: #b8420a;
 }
 .t-webhook {
   --c: #0f766e;
@@ -1869,20 +1872,9 @@ select.input:disabled {
   color: var(--text);
 }
 
-/* Instagram through Facebook is still Instagram; a network through Zernio is that network. */
-.t-instagram-fb,
-.t-zernio-instagram {
+/* Instagram through Facebook is still Instagram. */
+.t-instagram-fb {
   --c: #c72462;
-}
-.t-zernio-x,
-.t-zernio-threads {
-  --c: #3f3a33;
-}
-.t-zernio-facebook {
-  --c: #1467d6;
-}
-.t-zernio-linkedin {
-  --c: #0a66c2;
 }
 
 /* Data folder sizes: a fixed column, so the descriptions line up. */
@@ -4413,7 +4405,7 @@ input[type='search'],
   .t-threads,
   .t-ghost,
   .t-devto,
-  .t-zernio-tiktok {
+  .t-tiktok {
     --c: #8a8174;
   }
   .ev-failed,

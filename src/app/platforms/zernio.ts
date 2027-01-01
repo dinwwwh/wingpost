@@ -1,5 +1,6 @@
 import { BACKGROUNDS } from '../backgrounds'
 import { fromZoned } from '../time'
+import { accountsThere, type TokenThere } from './accounts-there'
 import { byCompany, type Company, isNumber } from './companies'
 import { firstLink, linkApart, pinWords, tiktokWords, withMention } from './count'
 import { facebook, FEW_LIKES } from './facebook'
@@ -50,14 +51,6 @@ import { x } from './x'
 // of its own here, as its posts follow that network's rules (length, files, threads, preview).
 
 const ZERNIO = 'https://api.zernio.com/v2'
-
-/** The account this channel posts as, and the others of its network to choose from. */
-type Token = {
-  accountId: string
-  accounts: { id: string; name: string }[]
-  /** The workspace's accounts on other networks. Not there in a token saved by an older version. */
-  others?: { platform: string; id: string; name: string }[]
-}
 
 /**
  * The networks Wingpost reaches through Zernio, where an app of one's own needs review, by Zernio's
@@ -257,8 +250,8 @@ async function broke(ctx: PlatformCtx) {
   return !!topUp && (!topUp.enabled || topUp.awaitsFirstPayment)
 }
 
-const tokenOf = (ctx: PlatformCtx): Token => {
-  const t = ctx.token as Token | undefined
+const tokenOf = (ctx: PlatformCtx): TokenThere => {
+  const t = ctx.token as TokenThere | undefined
   if (!t?.accountId) throw new SetupError('Test the channel first, to pick the Zernio account.')
   return t
 }
@@ -470,7 +463,7 @@ function through(
   const tokenFor = (
     accountId: string,
     { mine, others }: Awaited<ReturnType<typeof accounts>>,
-  ): Token => ({
+  ): TokenThere => ({
     accountId,
     accounts: mine.map((a) => ({ id: a.id, name: labelOf(a) })),
     others: others.map((a) => ({
@@ -1179,52 +1172,7 @@ function through(
       ...opts.media,
     },
 
-    async test(ctx) {
-      const list = await accounts(ctx)
-      const { mine } = list
-      if (!mine.length)
-        throw new SetupError(
-          `Your Zernio workspace has no ${name} account. Connect one in Zernio, then test again.`,
-        )
-      // Keep the account chosen before: never post as another one unasked.
-      const was = (ctx.token as Token | undefined)?.accountId
-      if (!was) {
-        // The first one that can be posted to, else why the first cannot.
-        let why: unknown
-        for (const a of mine)
-          try {
-            return await use(ctx, a, list)
-          } catch (e) {
-            if (!(e instanceof SetupError)) throw e
-            why ??= e
-          }
-        throw why
-      }
-      const a = mine.find((x) => x.id === was)
-      if (!a) {
-        // Still listed under Post as, so another account can be picked there.
-        ctx.saveToken(tokenFor(was, list))
-        throw new SetupError(
-          `The ${name} account this channel posted as is no longer in Zernio. Connect it there again and test, or pick another account under Post as.`,
-        )
-      }
-      return use(ctx, a, list)
-    },
-
-    choices(ctx) {
-      const t = ctx.token as Token | undefined
-      const gone = !!t && !t.accounts.some((x) => x.id === t.accountId)
-      return t?.accounts && (t.accounts.length > 1 || gone) ? t.accounts : []
-    },
-
-    also: (ctx) => (ctx.token as Token | undefined)?.others ?? [],
-
-    async choose(ctx, id) {
-      const list = await accounts(ctx)
-      const a = list.mine.find((x) => x.id === id)
-      if (!a) throw new SetupError(`This ${name} account is no longer in Zernio.`)
-      return use(ctx, a, list)
-    },
+    ...accountsThere('Zernio', name, { list: accounts, use, tokenFor }),
 
     async publish(ctx, parts, progress) {
       if (parts[0].story && parts.length > 1) {
