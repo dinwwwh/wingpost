@@ -108,6 +108,7 @@ export function fromTrello(json: string): WaitingThere[] | null {
       const words = c.desc
         .replace(/ "smartCard-\w+"\)/g, ')')
         .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, '$1')
+        .replace(/\\([^\w\s])/g, '$1')
       return {
         text: words.trim() || c.name,
         at: c.due ? new Date(c.due) : null,

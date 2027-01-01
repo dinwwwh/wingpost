@@ -367,6 +367,19 @@ describe('a document pasted into an article', () => {
     expect(await button.count()).toBe(0)
     await shot(page, 'google-doc')
     await page.close()
+    // In a post, signs stand as written there. In an article, Markdown would read them.
+    for (const [on, text] of [
+      ['ghost', 'Rye \\[new\\] 5 \\* 2'],
+      ['bluesky', 'Rye [new] 5 * 2'],
+    ]) {
+      up.state.sheets[`${id}/export?format=md&tab=t.0`] = 'Rye \\[new\\] 5 \\* 2'
+      const next = await open(on)
+      await next.box.fill(link)
+      await next.page.getByRole('button', { name: 'Bring in the words' }).click()
+      await until(async () => (await next.box.inputValue()).startsWith('Rye'))
+      expect(await next.box.inputValue()).toBe(text)
+      await next.page.close()
+    }
     expect(await c.err('posts.fromDoc', { link: 'https://docs.google.com/forms/d/x' })).toContain(
       'not the link of a Google Doc',
     )

@@ -1012,7 +1012,7 @@ test('the cards of a Trello board become drafts, less those that are done', asyn
     ],
     cards: [
       card('Rye teaser', {
-        desc: 'Rye from a **board**\n\nCome by [https://bakery.com/rye](https://bakery.com/rye "smartCard-inline")',
+        desc: 'Rye \\[new\\] from a **board**\n\nCome by [https://bakery.com/rye](https://bakery.com/rye "smartCard-inline")',
         due: '2031-10-02T07:30:00.000Z',
         labels: [label('Instagram'), label('Bluesky'), label('Spring'), label('')],
         attachments: [
@@ -1041,7 +1041,7 @@ test('the cards of a Trello board become drafts, less those that are done', asyn
   const made = (await posts()).filter((p) => p.text.includes('board'))
   expect(made).toHaveLength(2)
   expect(made.find((p) => p.text.startsWith('Rye'))).toMatchObject({
-    text: 'Rye from a **board**\n\nCome by https://bakery.com/rye',
+    text: 'Rye [new] from a **board**\n\nCome by https://bakery.com/rye',
     scheduledAt: new Date('2031-10-02T07:30:00.000Z'),
     channels: ['bluesky'],
     labels: ['Spring'],

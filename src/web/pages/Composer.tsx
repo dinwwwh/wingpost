@@ -1028,12 +1028,16 @@ function Editor({
     if (tab === 'all') setText(placed)
     else setOv((all) => ({ ...all, [tab]: placed(all[tab] ?? '') }))
   }
+  /** Whether the text in the box is read as Markdown wherever it goes. */
+  const isArticle = () => (tabC ? [tabC] : selC).every((c) => pageOn(c.look) === 'article')
   /** The words of a Google Doc instead of its link. */
   const bringDoc = () =>
     act(api.posts.fromDoc({ link: curText }), (doc) => {
       const there = latest.current.filter((m) => !m.part).length
       add(doc.media)
-      const words = movePlaces(doc.text, (n) => n + there)
+      const placed = movePlaces(doc.text, (n) => n + there)
+      // In a post, "\[" would show as it is.
+      const words = isArticle() ? placed : placed.replace(/\\([^\w\s])/g, '$1')
       // Typed on meanwhile, that stays.
       const put = (now: string) => (now === curText ? words : now)
       if (tab === 'all') setText(put)
@@ -1046,8 +1050,7 @@ function Editor({
     if (text) {
       const html = e.clipboardData.getData('text/html')
       const marked = formatted.length ? withMarks(text, html) : text
-      const isArticle = (tabC ? [tabC] : selC).every((c) => pageOn(c.look) === 'article')
-      const article = formatted.length && isArticle && !part && !readOnly && articleIn(html)
+      const article = formatted.length && isArticle() && !part && !readOnly && articleIn(html)
       if (article) {
         e.preventDefault()
         void pasteArticle(article, marked)
