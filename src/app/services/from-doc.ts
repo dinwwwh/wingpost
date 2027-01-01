@@ -34,6 +34,8 @@ export async function fromDoc(inst: Instance, actor: Actor, link: string) {
     )
     // To a place in the document itself.
     .replace(/(?<!!)\[((?:\\.|[^[\]\\\n])*)\]\(#[^)\s]*\)/g, '$1')
+  // Three times what an article may have.
+  if (words.length > 210_000) throw new UserError('This document is too long for a post.')
   const media: Awaited<ReturnType<typeof upload>>[] = []
   let left = 0
   const numbers = new Map<string, number>()

@@ -120,7 +120,7 @@ Make an API key in Buffer (Settings › API), then press **Bring in what waits i
 
 ## Coming from Trello, Asana or ClickUp
 
-Plan your posts on a Trello board? Export it (Menu › Print, export, and share › Export as JSON, also on the free plan), and open the file in Queue › Add from a spreadsheet. Each card becomes a draft: its description is the text, its due date the time, and a label such as “Instagram” says where it goes. Cards that are done, archived or in a list called Published stay out. Trello gives the files of a private board only to its members, so add those by hand. The CSV files of Asana and ClickUp can be opened there too.
+Plan your posts on a Trello board? Export it (Menu › Print, export, and share › Export as JSON, also on the free plan), and open the file in Queue › Add from a spreadsheet. Each card becomes a draft: its description is the text, its due date the time, and a label, a dropdown or a list named “Instagram” says where it goes. Cards that are done, archived or in a list called Published stay out. Trello gives the files of a private board only to its members, so add those by hand. The CSV files of Asana and ClickUp can be opened there too.
 
 ## Coming from Postiz
 
