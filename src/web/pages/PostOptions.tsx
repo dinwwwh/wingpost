@@ -19,9 +19,11 @@ import { Icon, Switch, Tile } from '../ui'
 import type { M, Options } from '../unsent'
 import { WordFields } from './AutoAnswer'
 import { EventFields } from './EventFields'
+import { Hashtags } from './Hashtags'
 import { LabelFields } from './Labels'
 import { ListPicker } from './ListPicker'
 import { MusicPicker } from './MusicPicker'
+import { type Naming, naming } from './People'
 import { PollFields } from './PollFields'
 
 type Channel = State['channels'][number]
@@ -511,13 +513,11 @@ export function PostOptions({
               First comment text
             </label>
             <div className="fc-box">
-              <textarea
-                id="cm-fc"
-                className="ed-text"
+              <FirstComment
+                channels={channels}
                 value={o.fc!}
                 readOnly={readOnly}
-                onChange={(e) => set({ fc: e.target.value })}
-                placeholder="A link, a source or a call to action"
+                onChange={(fc) => set({ fc })}
               />
             </div>
             <p className="muted small">
@@ -1172,4 +1172,36 @@ export function PostOptions({
       )
     )
   })
+}
+
+function FirstComment({
+  channels,
+  value,
+  readOnly,
+  onChange,
+}: {
+  channels: { id: string }[]
+  value: string
+  readOnly: boolean
+  onChange: (value: string) => void
+}) {
+  const [at, setAt] = React.useState<Naming | null>(null)
+  return (
+    <>
+      <textarea
+        id="cm-fc"
+        className="ed-text"
+        value={value}
+        readOnly={readOnly}
+        onChange={(e) => {
+          onChange(e.target.value)
+          setAt(naming(e.target))
+        }}
+        placeholder="A link, a source or a call to action"
+      />
+      {at?.sign === '#' && value.slice(at.start, at.end) === `#${at.words}` && (
+        <Hashtags at={at} channels={channels} onDone={() => setAt(null)} />
+      )}
+    </>
+  )
 }

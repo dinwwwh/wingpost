@@ -365,10 +365,11 @@ function BringIn({ from }: { from: State['channels'] }) {
 export function Analytics({ link }: { link?: string }) {
   const { state, tz, compose, canWrite } = useApp()
   const { go } = useRoute()
-  // The weekly summary opens the week it tells of.
+  // The weekly summary opens the week it tells of, the Calendar the best posts of a year.
+  const asked = Number(new URLSearchParams(location.search).get('days'))
   const [days, setDays] = useKept<7 | 30 | 'month' | 90 | 365 | 'dates'>(
     'days',
-    new URLSearchParams(location.search).get('days') === '7' ? 7 : 30,
+    asked === 7 || asked === 365 ? asked : 30,
   )
   // With 'month': how many months back.
   const [back, setBack] = useKept('back', 1)

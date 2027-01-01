@@ -8,14 +8,29 @@ import { useApp } from '../ctx'
 import { api, orpc } from '../lib'
 import { act, ConfirmButton, Icon, Modal } from '../ui'
 
-/** An @name being typed: its words, and where in the text of `box` it starts and ends. */
-export type Naming = { box: HTMLTextAreaElement; words: string; start: number; end: number }
+/** An @name or #hashtag being typed: its words, and where in the text of `box` it starts and ends. */
+export type Naming = {
+  box: HTMLTextAreaElement
+  sign: '@' | '#'
+  words: string
+  start: number
+  end: number
+}
 
-/** The @name the cursor is at the end of, once it has two letters. */
+/** The @name the cursor is at the end of, once it has two letters, or the #hashtag. */
 export function naming(box: HTMLTextAreaElement): Naming | null {
   const end = box.selectionStart
-  const words = /(?:^|[\s(])@([^\s@()]{2,}(?:@\S*)?)$/.exec(box.value.slice(0, end))?.[1]
-  return words ? { box, words, start: end - words.length - 1, end } : null
+  const before = box.value.slice(0, end)
+  const name = /(?:^|[\s(])@([^\s@()]{2,}(?:@\S*)?)$/.exec(before)?.[1]
+  const words = name ?? /(?:^|[\s(])#([\p{L}\p{M}\p{N}_]*)$/u.exec(before)?.[1]
+  if (words === undefined) return null
+  return { box, sign: name ? '@' : '#', words, start: end - words.length - 1, end }
+}
+/** Puts the whole word where it was being typed: as if typed, so the browser's own undo takes it back. */
+export function putIn({ box, start, end }: Naming, word: string) {
+  box.focus()
+  box.setSelectionRange(start, end)
+  document.execCommand('insertText', false, `${word} `)
 }
 
 type Channels = { id: string; look: string; people: boolean }[]
@@ -84,10 +99,7 @@ export function People({
           className="btn sm"
           title={name}
           onClick={() => {
-            at.box.focus()
-            at.box.setSelectionRange(at.start, at.end)
-            // As if typed, so the browser's own undo takes it back.
-            document.execCommand('insertText', false, `@${handle} `)
+            putIn(at, `@${handle}`)
             onDone()
           }}
         >

@@ -199,7 +199,7 @@ export function must(inst: Instance, id: string) {
 export const get = (inst: Instance, id: string): PostDTO => load(inst, [must(inst, id)])[0]
 
 /** Posts that go to any of these channels. */
-const onChannels = (inst: Instance, ids: string[]) =>
+export const onChannels = (inst: Instance, ids: string[]) =>
   inArray(
     posts.id,
     inst.db

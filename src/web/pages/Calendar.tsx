@@ -782,7 +782,8 @@ const Hint = ({ to }: { to: 'time' | 'day' }) => (
 
 /** How this week and the next stand against the posts a week the person aims for. */
 function Goal() {
-  const { state } = useApp()
+  const { state, canDraft } = useApp()
+  const { go } = useRoute()
   const { data: g } = useQuery({
     ...orpc.posts.goal.queryOptions(),
     refetchInterval: pollPosts(state),
@@ -796,6 +797,15 @@ function Goal() {
       {now && `, goal reached${g.inARow ? ` ${g.inARow + 1} weeks in a row` : ''}`}
       {' · '}Next week: {g.next} of {g.posts} planned
       {!now && g.inARow > 1 && ` · Reached ${g.inARow} weeks in a row so far`}
+      {/* One of them can go out again, or give an idea. */}
+      {canDraft && g.next < g.posts && (
+        <>
+          {' · '}
+          <button type="button" className="link" onClick={() => go('analytics?days=365')}>
+            Your best posts of the last year
+          </button>
+        </>
+      )}
     </p>
   )
 }

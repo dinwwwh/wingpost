@@ -8,6 +8,51 @@ import { connectAll, mcpClient, serverDb, signIn, until } from './harness'
 
 openBrowser()
 
+test('a hashtag of your other posts is offered as you type it, those used most first', async () => {
+  const c = await signIn(s, 'full', 'API')
+  await connectAll(c)
+  await c.ok('settings.finishSetup')
+  const save = (text: string, more = {}) =>
+    c.ok('posts.save', { channels: ['bluesky'], text, action: 'draft', ...more })
+  await save('One #Sourdough')
+  await save('Two #Saigon #sourdough')
+  await save('Three', { firstComment: '#Sourdough', overrides: { bluesky: 'Three #sổtay' } })
+  // Of another client, on a channel this post does not go to.
+  await save('Four #Salon', { channels: ['x'] })
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'draft', 'Hashtags')
+  await page.getByRole('button', { name: 'New post', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  for (const name of ['X', 'Facebook'])
+    await dialog.getByRole('button', { name, exact: true }).click()
+  const words = dialog.getByLabel('Post text')
+  const offered = dialog.getByRole('group', { name: 'Your hashtags' })
+  await words.pressSequentially('Fresh bread #')
+  await see(offered.getByRole('button').nth(2))
+  expect(await offered.getByRole('button').first().innerText()).toBe('#Sourdough')
+  await page.keyboard.type('s')
+  await shot(page, 'hashtags-offered')
+  await page.keyboard.type('a')
+  expect(await offered.getByRole('button').allInnerTexts()).toEqual(['#Saigon'])
+  await offered.getByRole('button').click()
+  await gone(offered)
+  // Typing goes on after it, and it is not offered twice.
+  await page.keyboard.type('#')
+  expect(await words.inputValue()).toBe('Fresh bread #Saigon #')
+  await see(offered.getByRole('button').nth(1))
+  expect(await offered.innerText()).not.toContain('#Saigon')
+  await page.keyboard.type('1 in town')
+  await gone(offered)
+
+  // The first comment too.
+  await dialog.getByRole('button', { name: 'First comment' }).click()
+  const comment = dialog.getByLabel('First comment text')
+  await comment.pressSequentially('#SOU')
+  await offered.getByRole('button', { name: '#Sourdough' }).click()
+  expect(await comment.inputValue()).toBe('#Sourdough ')
+  await page.close()
+})
+
 describe('saved texts', () => {
   test('saved hashtags go into a post where the cursor was, and into its first comment', async () => {
     const api = await signIn(s, 'full', 'API')
