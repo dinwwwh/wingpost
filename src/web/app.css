@@ -3941,6 +3941,18 @@ textarea.input.sheet-in {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Someone's own version of a text */
+.remarks del {
+  color: var(--muted);
+}
+.remarks ins {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  text-decoration: none;
+}
+.remarks .btn {
+  justify-self: start;
+  margin-top: 6px;
+}
 .shared .remarks,
 .shared-say {
   margin-top: 32px;

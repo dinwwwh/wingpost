@@ -718,6 +718,7 @@ const appRouter = {
           seen: z.string(),
           ok: z.boolean(),
           text: z.string().max(2000),
+          words: rules.words.max(10_000).optional(),
           by: z.string().max(60).transform(clean).optional(),
         }),
       )

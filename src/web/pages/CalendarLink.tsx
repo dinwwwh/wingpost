@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { BRAND } from '../../brand'
 import { useApp } from '../ctx'
-import { api, orpc, shortDate } from '../lib'
+import { api, asCalendar, orpc, shortDate } from '../lib'
 import { act, ConfirmButton, CopyButton, useOneAtATime } from '../ui'
 
 /** A link that shows the posts in Apple Calendar, Google Calendar or Outlook. */
@@ -32,8 +32,11 @@ export function CalendarLink() {
             </div>
             <p className="fhelp">
               Copy it now, it is not shown again. Anyone who has it can read your posts.{' '}
-              <a href={link.replace(/^https?/, 'webcal')}>Open it in this device's calendar</a>, or
-              paste it where your calendar app asks for a URL. {BRAND.name} must be within its
+              <a href={asCalendar(link).device}>Open it in this device's calendar</a>,{' '}
+              <a href={asCalendar(link).google} target="_blank" rel="noreferrer">
+                add it to Google Calendar
+              </a>
+              , or paste it where your calendar app asks for a URL. {BRAND.name} must be within its
               reach: Google and Outlook need a public address.
             </p>
           </>

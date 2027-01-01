@@ -1913,7 +1913,20 @@ function Editor({
             canWrite &&
             post.status !== 'deleting' &&
             (!!post.sharedAt || post.status !== 'published') && (
-              <SharePreview post={post} tz={tz} />
+              <SharePreview
+                post={post}
+                tz={tz}
+                written={text}
+                onUse={
+                  readOnly
+                    ? undefined
+                    : (words) => {
+                        setTab('all')
+                        setText(words)
+                        toast('Their text is in the post. Save it to keep it.')
+                      }
+                }
+              />
             )}
         </div>
       </div>

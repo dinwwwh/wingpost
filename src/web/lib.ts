@@ -67,6 +67,14 @@ export function wordsFrom(hash: string) {
 export const signInLink = (base: string, code: string) => `${base}#code=${code}`
 export const codeFrom = (hash: string) => (hash.startsWith('#code=') ? hash.slice(6) : '')
 export const url = (p: string) => new URL(p, home).toString()
+/** Opens a calendar by its link: in the app of this device, or in Google Calendar. */
+export function asCalendar(link: string) {
+  const device = link.replace(/^https?/, 'webcal')
+  return {
+    device,
+    google: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(device)}`,
+  }
+}
 
 /** An address that opens nothing on another device. */
 export const onlyHere = (address: string) =>

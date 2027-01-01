@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
+import { diffWordsWithSpace } from 'diff'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 
@@ -9,6 +10,7 @@ import { inside, useApp, useLeads } from '../ctx'
 import {
   accountName,
   api,
+  asCalendar,
   errMsg,
   onlyHere,
   orpc,
@@ -44,8 +46,39 @@ const showLink = (el: HTMLElement | null) => {
   el?.scrollIntoView({ block: 'nearest' })
 }
 
-/** What people sent the link said of the post. */
-function Remarks({ all, tz }: { all: Post['remarks']; tz: string }) {
+/** Someone's own version of a text: what they took out, and what they put in. */
+function Changed({ from, to }: { from: string; to: string }) {
+  const parts = React.useMemo(
+    () =>
+      diffWordsWithSpace(from, to, { maxEditLength: 500 }) ?? [
+        { value: to, added: false, removed: false },
+      ],
+    [from, to],
+  )
+  return (
+    <p>
+      {parts.map((x, i) =>
+        x.removed ? <del key={i}>{x.value}</del> : x.added ? <ins key={i}>{x.value}</ins> : x.value,
+      )}
+    </p>
+  )
+}
+
+/** What people sent the link said of the post, whose text is `text`. `onUse`: takes theirs instead. */
+function Remarks({
+  all,
+  tz,
+  text,
+  written,
+  onUse,
+}: {
+  all: Post['remarks']
+  tz: string
+  text: string
+  /** What it says in the composer. */
+  written?: string
+  onUse?: (words: string) => void
+}) {
   if (!all.length) return null
   return (
     <ul className="remarks" aria-label="What they said">
@@ -57,11 +90,17 @@ function Remarks({ all, tz }: { all: Post['remarks']; tz: string }) {
             </strong>
           )}
           {r.text && <p>{r.text}</p>}
+          {r.words && <Changed from={r.now ? text : r.words} to={r.words} />}
           <span className="muted small">
             {r.by && `${r.by}, `}
             {when(new Date(r.at), tz)}
             {!r.now && ', before the last change'}
           </span>
+          {r.words && r.now && onUse && r.words !== written && (
+            <button type="button" className="btn sm" onClick={() => onUse(r.words!)}>
+              Use this text
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -72,9 +111,14 @@ function Remarks({ all, tz }: { all: Post['remarks']; tz: string }) {
 export function SharePreview({
   post,
   tz,
+  written,
+  onUse,
 }: {
-  post: Pick<Post, 'id' | 'sharedAt' | 'remarks'>
+  post: Pick<Post, 'id' | 'sharedAt' | 'remarks' | 'text'>
   tz: string
+  written: string
+  /** Puts a text someone wrote for it in the composer. */
+  onUse?: (words: string) => void
 }) {
   return (
     <>
@@ -83,9 +127,9 @@ export function SharePreview({
         label="Share this preview"
         shared={!!post.sharedAt}
         put={(on) => api.posts.share({ id: post.id, on })}
-        about="Anyone with this link sees the post as last saved, without signing in, and can say what to change."
+        about="Anyone with this link sees the post as last saved, without signing in, and can say what to change or write another text."
       />
-      <Remarks all={post.remarks} tz={tz} />
+      <Remarks all={post.remarks} tz={tz} text={post.text} written={written} onUse={onUse} />
     </>
   )
 }
@@ -169,7 +213,7 @@ export function SharePlan({
   return (
     <ShareBox
       title={`Share what is planned for ${group.name}`}
-      about="Anyone with this link sees the next 50 posts for this group, drafts with a day too, as they are at that time, without signing in. They can say what to change."
+      about="Anyone with this link sees the next 50 posts for this group, drafts with a day too, as they are at that time, without signing in. They can say what to change, or write another text."
       onClose={onClose}
     >
       <ShareLink
@@ -390,7 +434,7 @@ export function LinkToSend({
 /** Where the person who looks says what they think. Of many posts, each has only the buttons first. */
 function Answer({
   link,
-  post: { id, version },
+  post: { id, version, text: now },
   many,
   by,
   onSent,
@@ -404,11 +448,19 @@ function Answer({
   // A phone may end the page while they look something up elsewhere: their words stay.
   const [text, setText] = useKept(`say-${id}`, '')
   const [open, setOpen] = React.useState(!many || !!text)
+  /** The text of the post as they would have it, while they write it. */
+  const [own, setOwn] = useKept<string | null>(`own-${id}`, null)
   const [busy, setBusy] = React.useState(false)
   const [said, setSaid] = React.useState('')
   const box = React.useRef<HTMLTextAreaElement>(null)
+  const ownBox = React.useRef<HTMLTextAreaElement>(null)
+  const edit = () => {
+    flushSync(() => setOwn(now))
+    ownBox.current?.focus()
+  }
   const send = async (ok: boolean) => {
-    if (!ok && !text.trim()) {
+    if (own !== null && own.trim() === now?.trim()) return setSaid('Change the text first.')
+    if (!ok && own === null && !text.trim()) {
       if (open) setSaid('Write what you would change first.')
       flushSync(() => setOpen(true))
       box.current?.focus()
@@ -416,8 +468,17 @@ function Answer({
     }
     setBusy(true)
     try {
-      await api.posts.remark({ key: link, id, seen: version, ok, text, by })
+      await api.posts.remark({
+        key: link,
+        id,
+        seen: version,
+        ok,
+        text,
+        words: own ?? undefined,
+        by,
+      })
       setText('')
+      setOwn(null)
       setOpen(!many)
       setSaid(many ? 'Sent.' : 'Sent. You can close this page.')
     } catch (e) {
@@ -430,7 +491,26 @@ function Answer({
   }
   return (
     <div className="shared-say no-print">
-      {open && (
+      {own !== null && (
+        <>
+          <label className="flabel" htmlFor={`own-${id}`}>
+            The text as you would have it
+          </label>
+          <textarea
+            id={`own-${id}`}
+            ref={ownBox}
+            className="input"
+            rows={Math.min(own.split('\n').length + 4, 16)}
+            maxLength={10_000}
+            value={own}
+            onChange={(e) => {
+              setOwn(e.target.value)
+              setSaid('')
+            }}
+          />
+        </>
+      )}
+      {open && own === null && (
         <>
           <label className="flabel" htmlFor={`say-${id}`}>
             What do you think?
@@ -448,17 +528,40 @@ function Answer({
         </>
       )}
       <div className="share-acts">
-        <button
-          type="button"
-          className={many ? 'btn' : 'btn primary'}
-          disabled={busy}
-          onClick={() => send(true)}
-        >
-          <Icon n="check" /> Looks good
-        </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => send(false)}>
-          Ask for a change
-        </button>
+        {own !== null ? (
+          <>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={() => send(false)}
+            >
+              Send this text
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setOwn(null)}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={many ? 'btn' : 'btn primary'}
+              disabled={busy}
+              onClick={() => send(true)}
+            >
+              <Icon n="check" /> Looks good
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => send(false)}>
+              Ask for a change
+            </button>
+            {now !== null && (
+              <button type="button" className="btn" disabled={busy} onClick={edit}>
+                Edit the text
+              </button>
+            )}
+          </>
+        )}
       </div>
       <p className="muted small" role="status">
         {said}
@@ -586,6 +689,7 @@ export function Shared({ link }: { link: string }) {
   if (q.isLoading) return <Waiting />
   const shown = gone ? undefined : s
   const many = !!shown?.plan
+  const calendar = asCalendar(url(`calendar/${link}.ics`))
   // Nobody said anything about them, or not since they changed.
   const open = (shown?.posts ?? []).filter((p) => !p.remarks.at(-1)?.now)
   return (
@@ -604,6 +708,15 @@ export function Shared({ link }: { link: string }) {
                 ? `What is planned for ${shown.plan}, the soonest first. Times are in ${shown.tz.replaceAll('_', ' ')}.${shown.likedGoOut && shown.posts.some((p) => p.draft) ? ' A draft that you say looks good goes out at its time.' : ''}`
                 : `Nothing is planned for ${shown.plan} yet. Look again later.`}
         </p>
+        {many && (
+          <p className="muted small no-print">
+            See it in your own calendar: <a href={calendar.device}>Apple or Outlook</a>,{' '}
+            <a href={calendar.google} target="_blank" rel="noreferrer">
+              Google
+            </a>
+            . It stays up to date there.
+          </p>
+        )}
         {shown?.posts.some((p) => !p.out) && (
           <label className="field shared-by no-print">
             <span className="flabel">Your name (optional)</span>
@@ -635,7 +748,7 @@ export function Shared({ link }: { link: string }) {
                 <h2 className="serif">{when(p.at!, shown.tz) + (p.draft ? ' (a draft)' : '')}</h2>
               )}
               <Looks p={p} s={shown} />
-              <Remarks all={p.remarks} tz={shown.tz} />
+              <Remarks all={p.remarks} tz={shown.tz} text={p.text ?? ''} />
               {!p.out && (
                 <Answer link={link} post={p} many={many} by={by} onSent={() => q.refetch()} />
               )}
