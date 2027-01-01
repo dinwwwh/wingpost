@@ -31,6 +31,7 @@ import {
   CopyButton,
   Icon,
   Modal,
+  Seg,
   Tile,
   toast,
   toastError,
@@ -278,9 +279,40 @@ export function ShareReport({
           void refresh(orpc.state.key())
           return made
         }}
+        below={InSheets}
       />
       {shared && <ReportNote key={id} id={id} saved={shared.note} />}
     </ShareBox>
+  )
+}
+
+/** The same numbers in a spreadsheet of your own. */
+function InSheets({ link }: { link: string }) {
+  const [of, setOf] = React.useState<'posts' | 'followers'>('posts')
+  const table = `${link}.csv${of === 'followers' ? '?of=followers' : ''}`
+  const cell = `=IMPORTDATA("${table}")`
+  return (
+    <details className="cd-setup in-sheets">
+      <summary>Use them in Google Sheets or Excel</summary>
+      <Seg
+        label="What the table has"
+        value={of}
+        onChange={setOf}
+        options={[
+          ['posts', 'Each post'],
+          ['followers', 'Followers by day'],
+        ]}
+      />
+      <div className="cb-row">
+        <code>{cell}</code>
+        <CopyButton text={cell} />
+      </div>
+      <p className="small muted">
+        Paste this in a cell of a Google Sheet: it gets the numbers of the last 365 days, and reads
+        them again every hour while it is open. In Excel, use Data › From Web with the address
+        between the quotes. Charts and reports you make of them stay up to date.
+      </p>
+    </details>
   )
 }
 
@@ -317,6 +349,7 @@ function ShareLink({
   id,
   shared,
   put,
+  below: Below,
   ...more
 }: {
   id: string
@@ -325,6 +358,8 @@ function ShareLink({
   put: (on: boolean) => Promise<{ link: string | null }>
   label: string
   about?: string
+  /** What else can be done with the link, below it. */
+  below?: React.ComponentType<{ link: string }>
 }) {
   const [now, setNow] = React.useState<{ link: string | null }>()
   // Shared before: its link shows again.
@@ -335,12 +370,12 @@ function ShareLink({
     staleTime: Infinity,
     gcTime: 0,
   })
+  const link = (now ?? kept.data)?.link
   return (
-    <LinkToSend
-      {...more}
-      link={(now ?? kept.data)?.link}
-      put={async (on) => setNow(await put(on))}
-    />
+    <>
+      <LinkToSend {...more} link={link} put={async (on) => setNow(await put(on))} />
+      {link && Below && <Below link={link} />}
+    </>
   )
 }
 

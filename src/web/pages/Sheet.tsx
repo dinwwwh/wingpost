@@ -250,12 +250,10 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             }}
           />
           <span className="muted small">
-            Copy the cells and paste them here, one post in each row, with its date and time if it
-            has one. Or paste a link: of a Google Sheet, or an Excel or CSV file on Nextcloud,
-            Dropbox or any site, that anyone with the link can open, or of a table in Notion or
-            Airtable. A column named “Channel” says where each goes, one named “Image” has links to
-            its pictures or videos, and one named “Labels” has your labels. Times are in{' '}
-            {tzLabel(tz)}, unless a column named “Time zone” says otherwise (Europe/Paris).
+            Copy the cells and paste them here, one post in each row. Or paste a link: of a table in
+            Google Sheets, Notion or Airtable, or of an Excel or CSV file. Columns named Date,
+            Channel, Image, Labels and Time zone are used too. Without a time zone, times are in{' '}
+            {tzLabel(tz)}.
           </span>
         </label>
         <input

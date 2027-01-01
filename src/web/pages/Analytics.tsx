@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { withoutMarkdown } from '../../app/markdown'
+import { postsCsv } from '../../app/numbers'
 import { andList } from '../../core/words'
 import { Chips, PickOne, tooMany, useApp, useRoute } from '../ctx'
 import {
@@ -23,9 +24,8 @@ import {
   today,
   whenInText,
   wrongDates,
-  zoned,
 } from '../lib'
-import { saveSheet } from '../sheet'
+import { saveCsv } from '../sheet'
 import { ConfirmButton, Icon, Seg, Tile, toast, toastError, useKept, useOneAtATime } from '../ui'
 import { Compare } from './Compare'
 import { Thumb } from './Media'
@@ -406,34 +406,8 @@ export function Analytics({ link }: { link?: string }) {
   const shared = canWrite && state.sharedReports.some((x) => x.id === (group?.id ?? 'all'))
   const save = () =>
     one(async () => {
-      const { each = [], noImpressions } = await api.analytics.report({
-        ...period,
-        channels: only,
-        all: true,
-      })
-      const rows = each.map((t) => {
-        const c = state.channels.find((x) => x.id === t.channelId)
-        const at = zoned(t.at, tz)
-        return {
-          'Date': `${at.date} ${at.time}`,
-          'Channel': c?.name,
-          'Account': c && accountName(c),
-          'Post': t.text,
-          'Link': t.url,
-          'Labels': t.labels.join(', '),
-          // Empty, not 0, for a platform that does not count them.
-          'Impressions': c && noImpressions.includes(c.name) ? null : t.impressions,
-          'Engagements': t.engagements,
-          'Likes': t.likes,
-          'Reposts': t.reposts,
-          'Replies': t.replies,
-          'Saves': t.saves,
-          'Clicks': t.clicks,
-          'Watched (seconds)': t.watchedSeconds,
-          'Skipped (%)': t.skippedPercent,
-        }
-      })
-      saveSheet(`posts-${today(tz)}.csv`, rows)
+      const all = await api.analytics.report({ ...period, channels: only, all: true })
+      saveCsv(`posts-${today(tz)}.csv`, postsCsv(all, state.channels, tz, true))
     }).catch(toastError)
   const r = q.data
   if (!r)

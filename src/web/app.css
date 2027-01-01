@@ -3746,6 +3746,13 @@ textarea.input.sheet-in {
 .cd-setup > .steps {
   margin-top: 18px;
 }
+/* Numbers for a spreadsheet, below the link to them. */
+.in-sheets {
+  margin-top: 16px;
+}
+.in-sheets > .seg {
+  margin: 12px 0 8px;
+}
 /* What to do when the platform's page says no, folded. */
 .cd-stuck > summary {
   color: var(--muted);

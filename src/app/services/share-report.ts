@@ -1,6 +1,9 @@
+import { z } from 'zod'
+
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { followersCsv, postsCsv } from '../numbers'
 import * as analytics from './analytics'
 import { orFile } from './audit'
 import * as channels from './channels'
@@ -90,12 +93,40 @@ export function reportOf(inst: Instance, key: string) {
   return group
 }
 
+type Period = Pick<Parameters<typeof analytics.report>[1], 'days' | 'month' | 'from' | 'to'>
+
+/**
+ * The same numbers as a table, for a spreadsheet that reads them by itself: each post, or the
+ * followers of each day.
+ */
+export async function asTable(inst: Instance, key: string, asked: Record<string, string>) {
+  const group = reportOf(inst, key)
+  const { of, ...period } = TABLE.parse(asked)
+  const some = Object.keys(period).length ? period : { days: 365 }
+  const r = await analytics.report(inst, {
+    ...some,
+    channels: group?.channels,
+    free: true,
+    all: true,
+  })
+  if (of === 'followers') return followersCsv(r)
+  const each = r.each
+    ?.map((t) => ({ ...t, text: textOf(inst, t) }))
+    .toSorted((a, b) => +b.at - +a.at)
+  return postsCsv({ ...r, each }, channels.summaries(inst), tz(inst), false)
+}
+const TABLE = z.object({
+  ...analytics.PERIOD,
+  days: z.coerce.number().pipe(analytics.PERIOD.days.unwrap()).optional(),
+  of: z.enum(['posts', 'followers']).optional(),
+})
+
+/** A post without words is named by its file: that name is for yourself. */
+const textOf = (inst: Instance, t: { postId: string; text: string }) =>
+  t.text === orFile(inst, t.postId, '').trim() ? '(no text)' : t.text
+
 /** What is behind such a link: the report, without what only its owner can do something about. */
-export async function sharedReport(
-  inst: Instance,
-  key: string,
-  period: Pick<Parameters<typeof analytics.report>[1], 'days' | 'month' | 'from' | 'to'>,
-) {
+export async function sharedReport(inst: Instance, key: string, period: Period) {
   const group = reportOf(inst, key)
   const { note, at } = all(inst)[group?.id ?? ALL]
   const r = await analytics.report(inst, { ...period, channels: group?.channels, free: true })
@@ -114,8 +145,7 @@ export async function sharedReport(
       const path = file && publicPath(inst, file.path.slice('media/'.length))
       return {
         ...t,
-        // A post without words is named by its file: that name is for yourself too.
-        text: t.text === orFile(inst, t.postId, '').trim() ? '(no text)' : t.text,
+        text: textOf(inst, t),
         file: file && { ...file, name: '', path: path! },
       }
     }),

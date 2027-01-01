@@ -132,7 +132,15 @@ export async function fromAirtable(inst: Instance, { base, table, view }: InAirt
     if (!at.its) at = await lookAt(ask, base, table, true)
     if (!at.its) throw new UserError('Airtable has no such table any more.')
     const path = `${base}/${table}`
-    let rows = await rowsOf(ask, path, { view, filterByFormula: notOut(at.its.fields) })
+    const planned = (fields: Field[]) =>
+      rowsOf(ask, path, { view, filterByFormula: notOut(fields) })
+    let rows = await planned(at.its.fields).catch(async (e) => {
+      // A column it asks for may have another name now.
+      if (e instanceof UserError) throw e
+      at = await lookAt(ask, base, table, true)
+      if (!at.its) throw e
+      return planned(at.its.fields)
+    })
     // All are out: that is not the same as an empty table.
     if (!rows.length) rows = await rowsOf(ask, path, { view, maxRecords: '100' })
     // A column is new, or has another name now.

@@ -1,5 +1,6 @@
 import { parse, unparse } from 'papaparse'
 
+import { asCsv } from '../app/numbers'
 import { FILE, FILES, isLink, LINK, named } from '../app/sheet'
 import { zoned } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
@@ -146,11 +147,17 @@ export function planRows(
 
 /** Saves rows as a CSV file, one that Excel opens with its accents right. */
 export function saveSheet(name: string, rows: Record<string, unknown>[]) {
-  // A post that starts with "=" stays text in a spreadsheet. (Papa Parse's own check, `true`,
-  // misses one of several lines.)
-  const csv = `\uFEFF${unparse(rows, { escapeFormulae: /^[=+\-@\t\r]/ })}`
-  saveFile(name, new Blob([csv], { type: 'text/csv' }))
+  const heads = Object.keys(rows[0] ?? {})
+  saveCsv(
+    name,
+    asCsv(
+      heads,
+      rows.map((r) => heads.map((h) => r[h])),
+    ),
+  )
 }
+export const saveCsv = (name: string, csv: string) =>
+  saveFile(name, new Blob([`\uFEFF${csv}`], { type: 'text/csv' }))
 
 /** Puts a file made here in the downloads of this device. */
 export function saveFile(name: string, file: Blob) {
