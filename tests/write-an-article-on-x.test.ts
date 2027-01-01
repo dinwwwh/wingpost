@@ -148,6 +148,13 @@ describe('An article on X', () => {
     // Also on Bluesky, while a place without articles gets its title and link.
     const { record } = up.find((x) => x.path.endsWith('createRecord')).at(-1)!.body
     expect(record.embed.external.uri).toStartWith('https://leaflet.pub/p/')
+    const { value } = [...up.state.bskyArticles.values()].at(-1)!
+    expect(value.title).toBe('Slow rye')
+    expect(value.content.pages[0].blocks.map((b: any) => b.block.plaintext)).toEqual([
+      long,
+      'You need',
+      'Flour',
+    ])
     const [said] = up.find((x) => x.path.endsWith('/feed') && x.method === 'POST')
     expect(said.body.message).toStartWith('Slow rye')
     expect(said.body.link ?? said.body.message).toContain('ana.example/rye')

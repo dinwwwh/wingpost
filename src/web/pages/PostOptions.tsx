@@ -828,7 +828,7 @@ export function PostOptions({
           <p className="muted small">
             On {names(channels.filter((c) => c.asArticle))}, it is an article of up to 70,000
             characters: the first line is the title, and headings, lists and quotes show. The first
-            photo is its cover. A video cannot go with it.
+            photo that you do not place in the text is its cover. A video cannot go with it.
             {channels.some((c) => c.asArticle?.look === 'bluesky-article') &&
               ' On Bluesky, your post has a card that opens it on leaflet.pub.'}
           </p>

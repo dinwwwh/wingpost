@@ -166,7 +166,7 @@ const postInput = z.strictObject({
     'What an article is about, in a line or two (up to 300 characters): shown under its title in lists of articles, and to search engines. Only on channels that take articles: WordPress, Ghost, dev.to, Bluesky and Nostr (with as_article), blogs through Micropub, and Buttondown. null: they show the first words',
   ),
   as_article: f.asArticle.describe(
-    'True: on X, Bluesky and Nostr it is an article instead of a post: the first line of the text is its title, and the rest its words, in Markdown (headings, lists, quotes, tables, code). Up to 70,000 characters. The first photo is its cover, the others follow the words, but one that a line such as [photo 2] places stands there. No thread, poll or video. On X, the link of a post there that stands alone on a line shows as that post. On Bluesky, a post with a card leads to the article on leaflet.pub',
+    'True: on X, Bluesky and Nostr it is an article instead of a post: the first line of the text is its title, and the rest its words, in Markdown (headings, lists, quotes, tables, code). Up to 70,000 characters. A photo that a line such as [photo 2] places stands there. Of the others, the first is its cover, and the rest follow the words. No thread, poll or video. On X, the link of a post there that stands alone on a line shows as that post. On Bluesky, a post with a card leads to the article on leaflet.pub',
   ),
   threads_topic: f.topic.describe(
     'The topic the post is listed under on Threads, such as "Book Threads": up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',

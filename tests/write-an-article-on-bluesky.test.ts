@@ -202,6 +202,31 @@ describe('An article on Bluesky', () => {
     expect(articles()).toHaveLength(before + 1)
   })
 
+  test('is not left behind either when it cannot be taken away at once', async () => {
+    const before = articles().length
+    const refused = { status: 400, body: { error: 'InvalidRequest', message: 'No' } }
+    up.fail['createRecord'] = { ...refused, times: 2 }
+    up.fail['deleteRecord'] = { status: 503, body: 'Busy' }
+    await publish('Refused twice\n\nSorry', {}, 'failed')
+    expect(articles()).toHaveLength(before)
+  })
+
+  test('keeps what a list and a table hold in its order', async () => {
+    const dot = 'https://files.example/dot.png'
+    const text = [
+      'In order',
+      '- Before\n  - Child\n\n  After',
+      `| Photo |\n|---|\n| ![Loaf](${dot}) |`,
+    ].join('\n\n')
+    await publish(text)
+    const [list, table] = blocks()
+    const [item] = list.children
+    expect(item.content.plaintext).toBe('Before')
+    expect(item.children.map((x: any) => x.content.plaintext)).toEqual(['Child', 'After'])
+    // A cell holds no photo: its words lead to it.
+    expect(marks(table.rows[1].cells[0])).toEqual([['Loaf', dot]])
+  })
+
   test('goes out once when the answer of Bluesky gets lost', async () => {
     const before = [articles().length, posts().length]
     up.fail['createRecord'] = { status: 502, body: 'Bad gateway', done: true }
@@ -229,7 +254,7 @@ describe('An article on Bluesky', () => {
   })
 
   test('can be as long as you like, and be changed then too', async () => {
-    const long = (n: number) => `Long\n\n${'**日本**語 '.repeat(n)}`
+    const long = (n: number) => `Long\n\n[photo 1]\n\n${'**日本**語 '.repeat(n)}\n\n[photo 1]`
     const media = [await uploadPng(c, 'loaf.png', 'A loaf')]
     const { id } = await publish(long(6000), { media })
     // Its server takes no more in one go: the words go as a file, which names its photos.
@@ -237,6 +262,7 @@ describe('An article on Bluesky', () => {
     const [photo, words] = pages()[0].blocks.map((x: any) => x.block)
     expect(photo.alt).toBe('A loaf')
     expect(words.facets).toHaveLength(6000)
+    // Shown twice, it is one file.
     expect(articles().at(-1)!.value.content).toMatchObject({ pages: [], blobs: [photo.image] })
     await c.ok('posts.reword', { id, channels: ['bluesky'], text: long(5000) })
     expect(pages()[0].blocks[1].block.facets).toHaveLength(5000)

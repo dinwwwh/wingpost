@@ -1255,7 +1255,7 @@ export function startUpstream() {
       if (p.endsWith('com.atproto.repo.putRecord')) {
         // An article, which its post has the key of.
         if (body.collection === 'site.standard.document') {
-          if (JSON.stringify(body).length > 150 * 1024)
+          if (Buffer.byteLength(JSON.stringify(body)) > 150 * 1024)
             return json({ error: 'PayloadTooLarge', message: 'request entity too large' }, 413)
           const was = state.bskyArticles.get(body.rkey)
           if (body.swapRecord && body.swapRecord !== was?.cid)

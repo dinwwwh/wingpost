@@ -54,6 +54,7 @@ import {
   type ReplyFile,
   type ReplyFrom,
   SENSITIVE,
+  sentNothing,
   SetupError,
   type TheirReply,
   uploadEach,
@@ -1500,7 +1501,10 @@ bluesky.asArticle = {
       await sendArticle(ctx, parts[0], progress, at).catch(async (e) => {
         // Nothing leads to it, where the post was refused. An earlier try may have left it too.
         if (e instanceof ApiError && e.status < 500 && !isRetryable(e))
-          await deleteRecord(ctx, at).catch((x) => ctx.log('article without a post', errMsg(x)))
+          await deleteRecord(ctx, at).catch((x) => {
+            // The next try posts nothing either, and takes it away.
+            if (isRetryable(x)) throw sentNothing(x)
+          })
         throw e
       })
     }

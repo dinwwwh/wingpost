@@ -9,7 +9,8 @@ export type Picture = {
   aspectRatio?: { width: number; height: number }
 }
 type Node = string | { tag: string; raw: string; kids: Node[] }
-type Run = { text: string; features: Block[] } | { picture: Picture & { n?: number } }
+type Words = { text: string; features: Block[] }
+type Run = Words | { picture: Picture & { n?: number }; words: Words }
 
 const block = (name: string, more: object = {}): Block => ({
   $type: `pub.leaflet.blocks.${name}`,
@@ -98,9 +99,9 @@ export function blocksOf(body: string, between: Map<number, Picture>, sent: Map<
         const n = url.startsWith(`${HOME}#photo`) ? Number(url.slice(HOME.length + 6)) : undefined
         const alt = attribute(x.raw, 'alt')
         const picture = n ? between.get(n) : sent.has(url) && { ...sent.get(url)!, alt }
-        // One that could not be sent: its words lead to it.
-        if (!picture) return [{ text: alt || url, features: [mark('link', { uri: url })] }]
-        return [{ picture: { ...picture, n } }]
+        // Of one that could not be sent, or has no room: they lead to it.
+        const words = { text: alt || url, features: [mark('link', { uri: url })] }
+        return [picture ? { picture: { ...picture, n }, words } : words]
       }
       const more =
         x.tag === 'a'
@@ -130,18 +131,29 @@ export function blocksOf(body: string, between: Map<number, Picture>, sent: Map<
     return out
   }
 
-  const isList = (x: Node) => typeof x !== 'string' && /^[uo]l$/.test(x.tag)
+  const isList = (x: Node): x is Exclude<Node, string> =>
+    typeof x !== 'string' && /^[uo]l$/.test(x.tag)
   const listOf = (x: Exclude<Node, string>) => {
     const ordered = x.tag === 'ol'
     const start = Number(attribute(x.raw, 'start')) || 1
     const children: object[] = x.kids.flatMap((li) => {
       if (typeof li === 'string') return []
-      const [content = block('text', { plaintext: '' }), ...more] = wordsIn(
-        li.kids.filter((k) => !isList(k)),
-      )
-      const lists = li.kids.filter(isList) as Exclude<Node, string>[]
-      const inner = lists.flatMap((l) => listOf(l).children as object[])
-      const own = [...more.map((m) => ({ content: m })), ...inner]
+      const lists = li.kids.filter(isList)
+      // What comes after its first words goes below it, in order: it has room for one list.
+      const all: { content: Block }[] = []
+      let words: Node[] = []
+      for (const k of [...li.kids, undefined]) {
+        if (k !== undefined && !isList(k)) {
+          words.push(k)
+          continue
+        }
+        all.push(...wordsIn(words).map((content) => ({ content })))
+        words = []
+        if (!k) break
+        if (!all.length) all.push({ content: block('text', { plaintext: '' }) })
+        all.push(...(listOf(k).children as typeof all))
+      }
+      const [{ content } = { content: block('text', { plaintext: '' }) }, ...own] = all
       if (!own.length) return [{ content }]
       const other = lists[0] && lists[0].tag !== x.tag && listOf(lists[0])
       return [
@@ -180,7 +192,9 @@ export function blocksOf(body: string, between: Map<number, Picture>, sent: Map<
       ),
       rows: rows.map((cells) => ({
         // A cell holds no picture.
-        cells: cells.map((cell) => wordsOf(runsOf(cell.kids))),
+        cells: cells.map((cell) =>
+          wordsOf(runsOf(cell.kids).map((r) => ('picture' in r ? r.words : r))),
+        ),
       })),
     })
   }
@@ -236,8 +250,9 @@ export const textIn = (blocks: unknown) =>
 export const photosOf = (content: unknown) =>
   new Map<number, Picture>(every(content, (x) => x[NUMBER] && ([x[NUMBER], x] as const)))
 /** Every file in it, which the account's server keeps only while the article itself names it. */
-export const filesIn = (blocks: unknown) =>
-  every(blocks, (x) => (x.$type === 'blob' ? (x as object) : undefined))
+export const filesIn = (blocks: unknown) => [
+  ...new Map(every(blocks, (x) => (x.$type === 'blob' ? [x.ref.$link, x] : undefined))).values(),
+]
 /** Its first picture, for a cover. */
 export const firstPicture = (blocks: unknown) =>
   every(blocks, (x) => (x.$type === 'pub.leaflet.blocks.image' ? (x as Picture) : undefined))[0]
