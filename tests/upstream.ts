@@ -5047,12 +5047,15 @@ export function startUpstream() {
           if (!verifyEvent(about)) return say('OK', about.id, false, 'invalid: bad signature')
           if (events.some((e) => e.id === about.id && e.on === host))
             return say('OK', about.id, true, 'duplicate: have it')
+          const named = (e: Event) =>
+            `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === 'd')?.[1]}`
+          // The newest article with a name takes the place of the one before.
+          if (about.kind === 30023)
+            state.nostr.events = events.filter((e) => e.on !== host || named(e) !== named(about))
           if (about.kind === 5) {
             const gone = about.tags
               .filter((t: string[]) => /^[ea]$/.test(t[0]))
               .map((t: string[]) => t[1])
-            const named = (e: Event) =>
-              `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === 'd')?.[1]}`
             const stay = (e: Event) =>
               e.pubkey !== about.pubkey || !(gone.includes(e.id) || gone.includes(named(e)))
             state.nostr.events = events.filter(stay)

@@ -832,7 +832,7 @@ const ALL: Tool[] = [
             with_files: !!c.poll.files,
           },
           /** The text of a post can be changed once it is out. */
-          can_edit_published: c.edits,
+          can_edit_published: c.edits || (c.asArticle?.edits ? 'articles' : false),
           can_comment_later: c.lateComment,
           edit_limit: c.editLimit?.rules,
           // An override without the link saves the person money.

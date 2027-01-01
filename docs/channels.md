@@ -57,7 +57,7 @@ It gets articles too, with an API key. When the same post goes on your WordPress
 
 ## Nostr
 
-It gets your notes with photos, videos and threads, sent to the relays your account names (or the usual ones). Answers come to the inbox, likes and reposts to Analytics. It takes your private key, which is the account itself: it signs each note here and is never sent anywhere, but it cannot be changed or revoked, so set a backup password. Photos and videos go on a media server (Blossom): your own, or Primal's. A text can also go out as an article, with a title, headings, lists and pictures, for apps such as Habla and YakiHonne: turn on “Long article” under More options.
+It gets your notes with photos, videos and threads, sent to the relays your account names (or the usual ones). Answers come to the inbox, likes and reposts to Analytics. It takes your private key, which is the account itself: it signs each note here and is never sent anywhere, but it cannot be changed or revoked, so set a backup password. Photos and videos go on a media server (Blossom): your own, or Primal's. A text can also go out as an article, with a title, headings, lists and pictures, for apps such as Habla and YakiHonne: turn on “Long article” under More options. Its text can be changed once it is out.
 
 ## listmonk and Buttondown
 

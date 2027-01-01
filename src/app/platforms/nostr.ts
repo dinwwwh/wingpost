@@ -10,7 +10,7 @@ import {
 import { errMsg } from '../../core/errors'
 import { fromHtml } from '../from-html'
 import { article, articleOf, escape, type Style } from './article'
-import { firstLink } from './count'
+import { articleWords, firstLink } from './count'
 import {
   among,
   ApiError,
@@ -754,6 +754,42 @@ const STYLE: Style = {
 /** A picture that the article starts with is its cover. */
 const OPENS = /^!\[[^\]\n]*\]\((https?:[^\s()]+)\)\s*/
 
+/** `files`: what was uploaded for it, the first as its cover. `tags`: what stays when it changes. */
+function articleEvent(
+  ctx: PlatformCtx,
+  { title, body, tags: topics }: ReturnType<typeof articleOf>,
+  files: Tags,
+  tags: Tags,
+  at = now(),
+) {
+  const words = wordsOf(body)
+  let content = fromHtml(article(words.content, STYLE), 'https://njump.me/', true)
+  let [cover] = files.map(linkOf)
+  if (!cover)
+    content = content.replace(OPENS, (_, url: string) => {
+      cover = url
+      return ''
+    })
+  const rest = files.slice(1).map((f) => {
+    const alt = f.find((x) => x.startsWith('alt '))?.slice(4) ?? ''
+    return `![${alt.replace(/[[\]]+/g, ' ')}](${linkOf(f)})`
+  })
+  const found = [...words.tags, ...topics.map((t) => ['t', t.toLowerCase()])]
+  return sign(
+    ctx,
+    ARTICLE,
+    [content, ...rest].join('\n\n'),
+    [
+      ...tags,
+      ['title', title],
+      ...(cover ? [['image', cover]] : []),
+      ...new Map(found.map((t) => [t.join(), t])).values(),
+      ...files,
+    ],
+    at,
+  )
+}
+
 /** An article: a title, and words with headings, lists, links and pictures between them. */
 nostr.asArticle = {
   ...nostr,
@@ -772,31 +808,12 @@ nostr.asArticle = {
     const [id = ''] = progress.done
     let at = id
     if (!at) {
-      const { title, body, tags } = articleOf(part)
       const files = await uploadEach(part.media, (m) => upload(ctx, m))
-      const words = wordsOf(body)
-      let content = fromHtml(article(words.content, STYLE), 'https://njump.me/', true)
-      let cover = files.length ? linkOf(files[0]) : undefined
-      if (!cover)
-        content = content.replace(OPENS, (_, url: string) => {
-          cover = url
-          return ''
-        })
-      const rest = files
-        .slice(1)
-        .map((f, i) => `![${part.media[i + 1].alt.replace(/[[\]\n]+/g, ' ')}](${linkOf(f)})`)
-      const name = crypto.randomUUID().slice(0, 18)
-      const made = sign(ctx, ARTICLE, [content, ...rest].join('\n\n'), [
-        ['d', name],
-        ['title', title],
+      const warning = part.warning || part.sensitive
+      const made = articleEvent(ctx, articleOf(part), files, [
+        ['d', crypto.randomUUID().slice(0, 18)],
         ['published_at', String(now())],
-        ...(cover ? [['image', cover]] : []),
-        ...(part.warning || part.sensitive
-          ? [['content-warning', part.warning || part.sensitive!]]
-          : []),
-        ...new Map(
-          [...words.tags, ...tags.map((t) => ['t', t.toLowerCase()])].map((t) => [t.join(), t]),
-        ).values(),
+        ...(warning ? [['content-warning', warning]] : []),
       ])
       progress.sending(0)
       await tell(ctx, 'Nostr article', made)
@@ -817,6 +834,17 @@ nostr.asArticle = {
       progress.created(i + 1, await tell(ctx, 'Nostr comment', said))
     }
     return { id: at, url: urlOf(ctx, at) }
+  },
+
+  // The newest one with its name takes the place of those before it.
+  async edit(ctx, { ids: [id], text }) {
+    const [old] = await ask(ctx, one(id))
+    if (!old) throw new ApiError('The article is no longer on your relays.', 404)
+    const which = (...names: string[]) => old.tags.filter((t) => names.includes(t[0]))
+    const kept = which('d', 'published_at', 'content-warning')
+    const at = Math.max(now(), old.created_at + 1)
+    const made = articleEvent(ctx, articleWords(text), which('imeta'), kept, at)
+    await tell(ctx, 'Changing the article on Nostr', made)
   },
 
   async find(ctx, item) {

@@ -81,6 +81,29 @@ describe('An article on Nostr', () => {
     expect(tag(comment, 'K')).toBe('30023')
   })
 
+  test('can be changed once it is out, while its photos stay', async () => {
+    const [was] = made(30023)
+    const { id } = (await c.ok('posts.list', {})).find((p: any) => p.text.startsWith('Slow'))
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'write', 'Sofa')
+    await page.goto(`${s.base}?post=${id}`)
+    await page.getByRole('button', { name: 'Edit text' }).click()
+    const box = page.getByRole('group', { name: 'Edit text' })
+    await box.getByRole('textbox').fill('Slower rye\n\nFlour, and **more** time.\n\n#Rye')
+    await box.getByRole('button', { name: 'Change' }).click()
+    await until(async () => made(30023)[0].id !== was.id)
+    expect(made(30023)).toHaveLength(1)
+    const [now] = made(30023)
+    expect(now.content).toBe(
+      `Flour, and **more** time.\n\n![Oven]${was.content.split('![Oven]')[1]}`,
+    )
+    const both = ['d', 'published_at', 'image']
+    expect(both.map((x) => tag(now, x))).toEqual(both.map((x) => tag(was, x)))
+    expect(now.tags.filter((t) => t[0] === 't')).toEqual([['t', 'rye']])
+    expect(tag(now, 'title')).toBe('Slower rye')
+    await page.close()
+  })
+
   test('has the picture it starts with as its cover', async () => {
     await publish('Oven\n\n![Hot](https://files.example/oven.jpg)\n\nIt is hot.')
     const [article] = made(30023)
