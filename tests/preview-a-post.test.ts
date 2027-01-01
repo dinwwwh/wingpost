@@ -365,6 +365,23 @@ describe('preview a post', () => {
     expect(up.find((x) => x.path === '/big')[0].headers['user-agent']).toBe('Wingpost')
     expect((await card('/latin')).title).toBe('Café crème brûlée')
     expect((await card('/unquoted')).title).toBe('Unquoted')
+    // What a site says to a server in the place of its page is no card: a robot check, a sign-in.
+    for (const wall of [
+      'Just a moment...',
+      'Log into Facebook',
+      'Attention Required! | Cloudflare',
+    ]) {
+      up.state.feeds['/walled'] = `<title>${wall}</title><meta name="description" content="Wait">`
+      expect(await card('/walled')).toBeNull()
+    }
+    up.state.feeds['/walled'] =
+      '<title>Just a moment in time</title><meta name="description" content="Rye,&amp;nbsp;oats">'
+    expect(await card('/walled')).toMatchObject({
+      title: 'Just a moment in time',
+      description: 'Rye,\u00A0oats',
+    })
+    up.state.feeds['/walled'] = '<title>Instagram - Encyclopedia</title>'
+    expect((await card('/walled')).title).toBe('Instagram - Encyclopedia')
     // A page of tags that never close is read quickly, so the server never stalls on it.
     up.fail['files.example/hostile'] = { status: 200, body: '<meta '.repeat(50_000) }
     const t = performance.now()

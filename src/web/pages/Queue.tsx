@@ -195,10 +195,12 @@ export function Queue() {
   const on = state.channels.filter(
     (c) => c.enabled && (!showChannels || showChannels.includes(c.id)),
   )
-  // Those found by a word or a label that have a time yet to come can move together.
+  // Those found by a word or a label that have a time can move together, or be copied once they are out.
   const waiting = filter === 'scheduled' || filter === 'draft'
   const planned =
-    waiting && (find || showLabel) ? (q.data ?? []).flatMap((p) => (p.scheduledAt ? p.id : [])) : []
+    filter !== 'failed' && (find || showLabel)
+      ? (q.data ?? []).flatMap((p) => (p.publishedAt || p.scheduledAt ? p.id : []))
+      : []
   const pick = (f: F) => {
     setFilter(f)
     history.replaceState(
@@ -508,7 +510,7 @@ export function Queue() {
           {find && waiting && (
             <Found find={find} ids={q.data.map((p) => p.id)} draft={filter === 'draft'} />
           )}
-          {planned.length > 0 && <MoveThese ids={planned} />}
+          {planned.length > 0 && <MoveThese ids={planned} out={!waiting} />}
           {find && <LabelThese key={listKey} items={q.data} what="post" put={api.posts.label} />}
         </details>
       )}
@@ -761,20 +763,34 @@ function Found({ find, ids, draft }: { find: string; ids: string[]; draft: boole
   )
 }
 
-/** A launch or an event is on another day: its posts move along, each at its own time of day. */
-function MoveThese({ ids }: { ids: string[] }) {
+/**
+ * A launch or an event is on another day: its posts move along, each at its own time of day. Or it
+ * comes again: then they are copied, also those that are `out`.
+ */
+function MoveThese({ ids, out }: { ids: string[]; out: boolean }) {
   const [days, setDays] = React.useState('')
   const [back, setBack] = React.useState(false)
   // Pressed twice, they would move twice as far.
   const [busy, one] = useOneAtATime()
-  const n = Math.min(Math.round(Number(days)) || 0, 365)
+  const n = Math.min(Math.round(Number(days)) || 0, out ? 999 : 365)
   const these = ids.length === 1 ? 'this post' : `these ${ids.length}`
+  // The same again after a lost answer is still that one copy.
+  const key = React.useRef('')
+  const copy = () =>
+    void one(() => {
+      key.current ||= newKey()
+      return act(api.posts.copyDays({ ids, days: n, key: `${key.current}-${n}` }), (r) => {
+        key.current = ''
+        return whatChanged('Made a draft of', r)
+      })
+    })
   return (
     <form
       className="qmore qretry"
       onSubmit={(e) => {
         e.preventDefault()
         if (n < 1) return
+        if (out) return copy()
         void one(() =>
           act(api.posts.moveDays({ ids, days: back ? -n : n }), (r) => whatChanged('Moved', r)),
         )
@@ -785,25 +801,39 @@ function MoveThese({ ids }: { ids: string[] }) {
         type="number"
         inputMode="numeric"
         min={1}
-        max={365}
+        max={out ? 999 : 365}
         required
         value={days}
-        placeholder="7"
+        placeholder={out ? '364' : '7'}
         onChange={(e) => setDays(e.target.value)}
         aria-label="Days"
       />
-      <select
-        className="input qback"
-        aria-label="Later or earlier"
-        value={back ? 'earlier' : 'later'}
-        onChange={(e) => setBack(e.target.value === 'earlier')}
-      >
-        <option value="later">{n === 1 ? 'day later' : 'days later'}</option>
-        <option value="earlier">{n === 1 ? 'day earlier' : 'days earlier'}</option>
-      </select>
+      {out ? (
+        <span>{n === 1 ? 'day later' : 'days later'}</span>
+      ) : (
+        <select
+          className="input qback"
+          aria-label="Later or earlier"
+          value={back ? 'earlier' : 'later'}
+          onChange={(e) => setBack(e.target.value === 'earlier')}
+        >
+          <option value="later">{n === 1 ? 'day later' : 'days later'}</option>
+          <option value="earlier">{n === 1 ? 'day earlier' : 'days earlier'}</option>
+        </select>
+      )}
       <button type="submit" className="btn sm" aria-disabled={busy}>
-        Move {these}
+        {out ? `Copy ${these} as ${ids.length === 1 ? 'a draft' : 'drafts'}` : `Move ${these}`}
       </button>
+      {!out && !back && (
+        <button
+          type="button"
+          className="ghost"
+          aria-disabled={busy}
+          onClick={(e) => e.currentTarget.form?.reportValidity() && n > 0 && copy()}
+        >
+          Copy {these} as {ids.length === 1 ? 'a draft' : 'drafts'}
+        </button>
+      )}
     </form>
   )
 }

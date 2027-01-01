@@ -232,6 +232,44 @@ describe('new articles from a blog', () => {
     expect(link).toBe('https://blog.example/4')
     expect(await of('Spelt')).toEqual(['Spelt', 'All about spelt…', 'https://blog.example/3'])
     expect(await of('Oats')).toEqual(['Oats', 'https://blog.example/2'])
+    // What the site says under each is no start of it, nor the title again, nor the link to the rest.
+    const plug = 'Like this? Become a member.'
+    up.state.feeds['/feed.xml'] = rss(
+      // These only look like it.
+      {
+        n: 14,
+        title: 'New York',
+        more: `<description>New York City eats rye. ${plug} New York was written in Hue. Keep reading for ten minutes every day.</description>`,
+      },
+      {
+        n: 13,
+        title: 'Barley',
+        more: `<description>Barley: Our oldest grain. ${plug} Barley was written in Hue.</description>`,
+      },
+      {
+        n: 12,
+        title: 'Emmer',
+        more: `<description>Nutty and dark.… Read more</description>`,
+      },
+      {
+        n: 10,
+        title: 'Khorasan',
+        more: `<description>Big and gold. ${plug} Khorasan was written in Hue.</description>`,
+      },
+      {
+        n: 9,
+        title: 'Sorghum',
+        more: `<content:encoded><![CDATA[<h3>Sorghum</h3><figure><img src="/a.jpg"><figcaption>By Ana</figcaption></figure><p>It needs no gluten.</p><style>${'.a { color: red }'.repeat(2000)}</style>]]></content:encoded>`,
+      },
+    )
+    await look()
+    expect((await of('New York'))[1]).toBe(
+      'New York City eats rye. Keep reading for ten minutes every day.',
+    )
+    expect((await of('Barley'))[1]).toBe('Our oldest grain.')
+    expect((await of('Emmer'))[1]).toBe('Nutty and dark.…')
+    expect((await of('Khorasan'))[1]).toBe('Big and gold.')
+    expect((await of('Sorghum'))[1]).toBe('It needs no gluten.')
     // A feed with signs that only HTML knows, or an "&" alone, is read as browsers do.
     up.state.feeds['/feed.xml'] = rss({
       n: 5,
@@ -391,19 +429,35 @@ describe('new articles from a blog', () => {
     up.state.feeds['/feed.xml'] = rss(
       { n: 1, title: 'Hills', link: `${link}/hero` },
       { n: 2, title: 'Words', link: `${link}/described` },
+      // A page that cannot be had: then the picture that the blog's own list has.
+      {
+        n: 3,
+        title: 'Rivers',
+        link: `${link}/gone-1`,
+        more: `<enclosure url="${link}/dot.png" length="0" type="image/png"/>`,
+      },
+      {
+        n: 4,
+        title: 'Seas',
+        link: `${link}/gone-2`,
+        more: `<description><![CDATA[<img src="${link}/counts-you.gif" width="1" height="1"> The sea. <img src="${link}/dot.png">]]></description>`,
+      },
     )
     await look()
     const all = await posts()
     const by = (word: string) => all.find((p) => p.text.startsWith(word))
     expect(by('Hills')).toMatchObject({ status: 'scheduled', media: [{ alt: 'Hills' }] })
     expect(by('Words')).toMatchObject({ status: 'draft', media: [] })
+    expect(by('Rivers')).toMatchObject({ media: [{ alt: 'Rivers' }] })
+    expect(by('Seas')).toMatchObject({ media: [{ alt: 'Seas' }] })
+    const { length } = (await c.ok('media.list', {})).items
     // A blog for channels that show the link's own picture adds nothing to the library.
     const [f] = await c.ok('feeds.list')
     await c.ok('feeds.change', { id: f.id, channels: ['x'], become: 'draft', text: f.text })
-    up.state.feeds['/feed.xml'] = rss({ n: 3, title: 'Lakes', link: `${link}/hero` })
+    up.state.feeds['/feed.xml'] = rss({ n: 5, title: 'Lakes', link: `${link}/hero` })
     await look()
     expect((await posts()).find((p) => p.text.startsWith('Lakes')).media).toEqual([])
-    expect((await c.ok('media.list', {})).items).toHaveLength(1)
+    expect((await c.ok('media.list', {})).items).toHaveLength(length)
     await c.ok('settings.savePublicUrl', { url: s.base })
   })
 

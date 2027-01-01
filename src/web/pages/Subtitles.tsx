@@ -25,7 +25,7 @@ export function Subtitles({
         onSaved?.({ subtitlesIn: to && to.lang })
     })
   const add = async (f: File) => {
-    const text = await wordsOf(f)
+    const text = await wordsOf(f, navigator.language)
     // Not told by the file: most likely the language of the person's own browser.
     const own = navigator.language.slice(0, 2)
     const lang = languageIn(f.name, text) ?? (LANGUAGES.includes(own) ? own : 'en')

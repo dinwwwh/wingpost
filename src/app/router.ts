@@ -889,6 +889,11 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => many.moveDays(context.inst, context.actor, input)),
+    copyDays: draft
+      .input(
+        z.object({ ids: postIds, days: z.int().min(1).max(999), key: z.string().min(16).max(60) }),
+      )
+      .handler(({ input, context }) => many.copyDays(context.inst, context.actor, input)),
     /** Puts labels on posts, or takes them off: sent ones too. */
     label: write
       .input(

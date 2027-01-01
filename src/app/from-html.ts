@@ -2,6 +2,8 @@
 import { gfm } from '@joplin/turndown-plugin-gfm'
 import Turndown from 'turndown'
 
+import { decode } from './platforms/types'
+
 const LISTS = new Set(['UL', 'OL'])
 
 /** Runs `f` on all but the blocks of code. */
@@ -76,6 +78,12 @@ const reader = new Turndown({
     filter: (el) => el.nodeName === 'A' && el.textContent === el.getAttribute('href'),
     replacement: (_, el) => el.textContent,
   })
+  // A link with no words, such as the button of a network, leads nobody anywhere.
+  .addRule('wordless', {
+    filter: (el) =>
+      el.nodeName === 'A' && !el.textContent.trim() && !el.querySelector('img, iframe'),
+    replacement: () => '',
+  })
   // A player is the link of its video, alone on its line.
   .addRule('player', {
     filter: 'iframe',
@@ -105,6 +113,23 @@ export function fromHtml(html: string, page: string, spaces = false): string {
   const whole = new HTMLRewriter()
     .on('a[href]', full('href'))
     .on('img[src]', full('src'))
+    // One a pixel wide only counts who reads it.
+    .on('img', {
+      element(el) {
+        if (
+          [el.getAttribute('width'), el.getAttribute('height')].some((x) => /^[01]$/.test(x ?? ''))
+        )
+          el.remove()
+      },
+    })
+    // Substack has a post from X only in an attribute: its link, alone on its line.
+    .on('div.twitter-embed[data-attrs]', {
+      element(el) {
+        const [, to] =
+          /"url":"(https:[^"\\\s<>]+)"/.exec(decode(el.getAttribute('data-attrs')!)) ?? []
+        if (to) el.replace(`<p>${Bun.escapeHTML(to)}</p>`, { html: true })
+      },
+    })
     .on('pre br', { element: (el) => void el.replace('\n') })
     .transform(html)
   return aroundCode(reader.turndown(whole), (words) =>

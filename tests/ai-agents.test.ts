@@ -1014,6 +1014,19 @@ test('an agent is told when a link it wrote leads nowhere, and the post is kept'
   expect(await draft('Read https://files.example/article')).toBeUndefined()
 })
 
+test('an agent is told when words that were to be replaced still stand in its post', async () => {
+  const writer = await agent('draft', 'In a hurry')
+  const { id, notes } = (
+    await call(writer, 'create_draft', {
+      channels: ['bluesky'],
+      text: 'Fresh rye, every day',
+      thread: ['Order at [insert link here]'],
+    })
+  ).structuredContent
+  expect(notes).toEqual(['“[insert link here]” is still in it. Replace it or take it out.'])
+  await c.ok('posts.remove', { id })
+})
+
 test('an agent that makes the same post twice is told', async () => {
   const writer = await agent('draft', 'Forgetful')
   const args = { channels: ['bluesky'], text: 'Our winter menu is here' }
