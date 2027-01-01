@@ -380,6 +380,8 @@ describe('preview a post', () => {
       title: 'Just a moment in time',
       description: 'Rye,\u00A0oats',
     })
+    up.state.feeds['/walled'] = '<title>Instagram - Encyclopedia</title>'
+    expect((await card('/walled')).title).toBe('Instagram - Encyclopedia')
     // A page of tags that never close is read quickly, so the server never stalls on it.
     up.fail['files.example/hostile'] = { status: 200, body: '<meta '.repeat(50_000) }
     const t = performance.now()

@@ -259,6 +259,14 @@ export function moveDays(
   return { ...r, left: r.left + other, why: [...r.why, 'A channel has it already.'] }
 }
 
+/** What a copy of a sent post lacks: files that are no longer here. */
+function gone({ filesWere, media }: PostDTO) {
+  if (!filesWere) return null
+  const many = media.length > 0 || filesWere === 'photos'
+  const files = media.length ? 'Some of its files' : `Its ${filesWere}`
+  return `${files} ${many ? 'are' : 'is'} only on the channel it was on. Add ${many ? 'them' : 'it'} here.`
+}
+
 /**
  * Copies posts to some days later, as drafts at the same time on the clock: for a campaign that comes
  * again. One sent again with the same key after a lost answer is not copied twice.
@@ -288,10 +296,7 @@ export function copyDays(
       channels: p.channels.filter((id) => channels.exists(inst, id)),
       overrides: Object.fromEntries(Object.entries(p.overrides).filter(([id]) => !asSent.has(id))),
       scheduledAt: at,
-      ...(p.filesWere &&
-        !p.media.length && {
-          note: `Its ${p.filesWere} ${p.filesWere === 'photos' ? 'are' : 'is'} only on the channel it was on. Add ${p.filesWere === 'photos' ? 'them' : 'it'} here.`,
-        }),
+      note: cut([p.note, gone(p)].filter(Boolean).join('\n'), 1000) || null,
       action: 'draft' as const,
       key: its,
     }

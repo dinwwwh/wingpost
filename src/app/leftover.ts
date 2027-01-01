@@ -10,7 +10,7 @@ const LEFT = [
   // As in posts from a blog, or of another app; and "{Hi|Hello}", of which some apps take one.
   /\{(?:(?:first|last|company)?[ _]?name|title|link|url|summary|tags|price|date|time|when|place|city|company)\}/i,
   /\{[^{}|:;\n]{1,60}(?:\|[^{}|:;\n]{0,60}){1,20}\}/,
-  /\bx{2,}\s?%|[$€£]x{1,4}\b/i,
+  /\bx{2,}\s?%(?![\da-f]{2})|[$€£]x{1,4}\b/i,
   /\blorem ipsum\b/i,
   // What a program left of a new line, a sign or a letter: "\n", "&amp;", "â€™", "Ã©".
   /\\n\\n|(?<=[\p{L}\d.!?:)]{2})\\n(?=[\p{Lu}\d#•@-])/u,
@@ -31,14 +31,14 @@ const LEFT = [
 ]
 /** A text or comment that is nothing else. */
 const ONLY =
-  /^\W*(?:tb[acd]|to be (?:added|confirmed|decided|done|written)|to ?do|pending|x{2,})\W*$/i
+  /^[^\p{L}\p{N}]*(?:tb[acd]|to be (?:added|confirmed|decided|done|written)|to ?do|pending|x{2,})[^\p{L}\p{N}]*$/iu
 
 /** The first such words in these texts. Code between backticks is left out: it may be about them. */
 export const leftIn = (texts: (string | null | undefined)[]) => {
   for (const raw of texts) {
     if (!raw) continue
-    if (ONLY.test(raw)) return raw.trim()
     const text = raw.replace(/`[^`]*`/g, '')
+    if (ONLY.test(text)) return text.trim()
     for (const x of LEFT) {
       const found = x.exec(text)?.[0].trim()
       if (found) return found

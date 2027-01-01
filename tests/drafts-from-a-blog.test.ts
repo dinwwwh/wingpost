@@ -235,20 +235,21 @@ describe('new articles from a blog', () => {
     // What the site says under each is no start of it, nor the title again, nor the link to the rest.
     const plug = 'Like this? Become a member.'
     up.state.feeds['/feed.xml'] = rss(
+      // These only look like it.
+      {
+        n: 14,
+        title: 'New York',
+        more: `<description>New York City eats rye. ${plug} New York was written in Hue. Keep reading for ten minutes every day.</description>`,
+      },
       {
         n: 13,
         title: 'Barley',
-        more: `<description>Barley Our oldest grain. ${plug} Barley was written in Hue.</description>`,
+        more: `<description>Barley: Our oldest grain. ${plug} Barley was written in Hue.</description>`,
       },
       {
         n: 12,
         title: 'Emmer',
         more: `<description>Nutty and dark.… Read more</description>`,
-      },
-      {
-        n: 11,
-        title: 'Einkorn',
-        more: `<description>Small and sweet. ${plug} Einkorn was written in Hue.</description>`,
       },
       {
         n: 10,
@@ -258,10 +259,13 @@ describe('new articles from a blog', () => {
       {
         n: 9,
         title: 'Sorghum',
-        more: '<content:encoded><![CDATA[<h3>Sorghum</h3><figure><img src="/a.jpg"><figcaption>By Ana</figcaption></figure><p>It needs no gluten.</p>]]></content:encoded>',
+        more: `<content:encoded><![CDATA[<h3>Sorghum</h3><figure><img src="/a.jpg"><figcaption>By Ana</figcaption></figure><p>It needs no gluten.</p><style>${'.a { color: red }'.repeat(2000)}</style>]]></content:encoded>`,
       },
     )
     await look()
+    expect((await of('New York'))[1]).toBe(
+      'New York City eats rye. Keep reading for ten minutes every day.',
+    )
     expect((await of('Barley'))[1]).toBe('Our oldest grain.')
     expect((await of('Emmer'))[1]).toBe('Nutty and dark.…')
     expect((await of('Khorasan'))[1]).toBe('Big and gold.')

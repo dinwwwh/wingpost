@@ -327,14 +327,19 @@ test('the posts of a campaign, also last year’s, are copied to other days as d
     'That time is in the past.',
   ])
   // One whose photo is not here says so, or the copy would go out without.
-  const gone = await c.ok('posts.save', { channels: ['x'], text: 'Lost candle', action: 'now' })
+  const gone = await c.ok('posts.save', {
+    channels: ['x'],
+    text: 'Lost candle',
+    note: 'With the carol',
+    action: 'now',
+  })
   await waitForPost(c, gone.id, 'published')
   const again = serverDb(s)
   again.run("UPDATE posts SET files_were = 'photo' WHERE id = ?", [gone.id])
   again.close()
   await c.ok('posts.copyDays', { ids: [gone.id], days: 9, key: 'another-key-for-this' })
   const [lost] = await c.ok('posts.list', { status: ['draft'], q: 'Lost candle' })
-  expect(lost.note).toBe('Its photo is only on the channel it was on. Add it here.')
+  expect(lost.note).toBe('With the carol\nIts photo is only on the channel it was on. Add it here.')
   await c.ok('settings.saveGeneral', { timezone: 'UTC' })
   await p.close()
 })

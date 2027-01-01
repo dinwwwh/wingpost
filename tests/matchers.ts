@@ -16,6 +16,9 @@ const containing = (x: unknown): unknown => {
 }
 
 matchers.toMatchObject = function (want: object) {
-  matchObject.call(this, want)
-  if (hasDate(want)) this.toEqual(containing(want))
+  const done = matchObject.call(this, want)
+  if (!hasDate(want)) return done
+  const dates = () => this.toEqual(containing(want))
+  // After .resolves it is a promise.
+  return done instanceof Promise ? done.then(dates) : dates()
 }

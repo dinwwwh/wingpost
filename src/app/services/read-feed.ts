@@ -213,14 +213,14 @@ const inside = (it: El) =>
     own(child(it, 'content:encoded'))
       // The start is enough.
       .slice(0, 20_000)
-      .replace(/<(figure|h\d|iframe|script|style|table)\b[^]*?<\/\1>/gi, ' '),
+      .replace(/<(figure|h\d|iframe|script|style|table)\b(?:[^]*?<\/\1>|[^]*$)/gi, ' '),
   ) || words(own(child(child(it, 'media:group'), 'media:description')))
 
 const sentences = (text: string) => text.split(/(?<=[.!?…])\s+/)
 
 /** The link to the rest at the end, which a post has of its own. */
 const MORE =
-  /(?<=[.!?…\])])\s*(?:read (?:more|on|the (?:full|rest)\b.{0,80})|(?:continue|keep) reading\b.{0,200}|weiterlesen|mehr lesen|lire la suite|en savoir plus|leer más|seguir leyendo|ler mais|leggi tutto|continua a leggere|lees (?:meer|verder)|czytaj (?:więcej|dalej)|baca selengkapnya|đọc (?:thêm|tiếp)|xem thêm|devamını oku)\s*[»›→>.…]*$/i
+  /(?<=[.!?…\])])\s*(?:read (?:more|on|the (?:full|rest)\b.{0,80})|(?:continue|keep) reading(?: (?:here|more|on medium|the (?:full|rest|main|whole|article|story|post)\b.{0,80})| ?["“‘«].{0,200}| .{0,200}[→»›])?|weiterlesen|mehr lesen|lire la suite|en savoir plus|leer más|seguir leyendo|ler mais|leggi tutto|continua a leggere|lees (?:meer|verder)|czytaj (?:więcej|dalej)|baca selengkapnya|đọc (?:thêm|tiếp)|xem thêm|devamını oku)\s*[»›→>.…]*$/i
 
 /**
  * The start of an article, up to a whole word, without its title, the line WordPress puts under it,
@@ -234,7 +234,13 @@ function summary(it: El, title: string, same: Set<string>) {
   // Products of a shop may all have the same words, and no others.
   let all = own.length ? own.join(' ') : said
   const rest = all.slice(title.length)
-  if (all.toLowerCase().startsWith(title.toLowerCase()) && /^[:.!?]? [\p{Lu}\p{N}]/u.test(rest))
+  // "New York" may also begin "New York City opened a park."
+  const sure = /^[:.!?]/.test(rest) || /[.!?]$/.test(title) || title.split(' ').length > 3
+  if (
+    sure &&
+    all.toLowerCase().startsWith(title.toLowerCase()) &&
+    /^[:.!?]? [\p{Lu}\p{N}]/u.test(rest)
+  )
     all = rest.replace(/^[:.!?]? /, '')
   const start = cut(all, 200)
   // A blog may have shortened it itself: "[…]".

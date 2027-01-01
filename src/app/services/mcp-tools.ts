@@ -656,6 +656,7 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
     p.likedComment?.text ?? null,
     ...(p.wordAnswer ? wordings(p.wordAnswer) : []),
     ...Object.values(p.overrides),
+    ...(p.repeatTexts ?? []),
   ]
   const left = leftIn(words)
   if (left) notes.push(`“${cut(left, 100)}” is still in it. Replace it or take it out.`)

@@ -1230,6 +1230,8 @@ test('an approved row that still has something to replace waits as a draft', asy
     '2031-11-03 10:00,Link to come,#rye,TBC,,Approved',
     '2031-11-04 10:00,Comment to come,,,to be added,Approved',
     '2031-11-05 10:00,All is there,#rye #oats,,Come by,Approved',
+    // These only look like it.
+    '2031-11-06 10:00,我的TODO清单,,https://bakery.com/xx%20rye,`TBD`,Approved',
   ].join('\n')
   await c.ok('followedSheets.add', {
     link: 'https://files.example/left.csv',
@@ -1237,7 +1239,7 @@ test('an approved row that still has something to replace waits as a draft', asy
     become: 'now',
     dayFirst: false,
   })
-  await until(async () => (await starting('All is there')).length === 1)
+  await until(async () => (await starting('我的')).length === 1)
   const made = async (q: string) => {
     const [p] = await starting(q)
     return [p.status, p.text, p.note]
@@ -1251,4 +1253,5 @@ test('an approved row that still has something to replace waits as a draft', asy
   expect((await made('Link to come'))[2]).toBe('“TBC” is still in it.')
   expect((await made('Comment to come'))[2]).toBe('“to be added” is still in it.')
   expect(await made('All is there')).toEqual(['scheduled', 'All is there\n\n#rye #oats', null])
+  expect((await made('我的'))[0]).toBe('scheduled')
 })

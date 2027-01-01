@@ -1367,15 +1367,15 @@ describe('the calendar and the queue', () => {
             'Date',
             'Caption',
             'Call to action',
-            'Bild',
+            'Kunde',
             'Thread 2',
             'Posted',
             'Owner',
           ),
-          row('1', 'Mon', '2034-08-07', 'Rye', 'Come by', 'rye.png', 'And oats', 'no', ''),
+          row('1', 'Mon', '2034-08-07', 'Rye', 'Come by', 'Ana', 'And oats', 'no', ''),
         ].join('\n'),
       )
-    await see(box, 'Not used: Call to action and Bild.')
+    await see(box, 'Not used: Call to action and Kunde.')
     await page.close()
   })
 

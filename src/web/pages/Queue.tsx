@@ -774,12 +774,16 @@ function MoveThese({ ids, out }: { ids: string[]; out: boolean }) {
   const [busy, one] = useOneAtATime()
   const n = Math.min(Math.round(Number(days)) || 0, out ? 999 : 365)
   const these = ids.length === 1 ? 'this post' : `these ${ids.length}`
+  // The same again after a lost answer is still that one copy.
+  const key = React.useRef('')
   const copy = () =>
-    void one(() =>
-      act(api.posts.copyDays({ ids, days: n, key: newKey() }), (r) =>
-        whatChanged('Made a draft of', r),
-      ),
-    )
+    void one(() => {
+      key.current ||= newKey()
+      return act(api.posts.copyDays({ ids, days: n, key: `${key.current}-${n}` }), (r) => {
+        key.current = ''
+        return whatChanged('Made a draft of', r)
+      })
+    })
   return (
     <form
       className="qmore qretry"

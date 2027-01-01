@@ -647,6 +647,7 @@ function Editor({
     o.fc,
     o.likedComment?.text,
     ...(o.wordAnswer ? wordings(o.wordAnswer) : []),
+    ...((repeat && o.repeatTexts) || []),
   ])
   const writeOwn = (c: { id: string }) => {
     setTab(c.id)
