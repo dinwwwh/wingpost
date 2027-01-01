@@ -11,6 +11,7 @@ export const NAMED_ON: Record<string, string> = {
   threads: 'Threads',
   bluesky: 'Bluesky',
   mastodon: 'Mastodon',
+  misskey: 'Misskey',
   nostr: 'Nostr',
   tumblr: 'Tumblr',
   matrix: 'Matrix',
@@ -69,7 +70,11 @@ function changeNames(text: string, as: (name: string) => string | undefined) {
 const HANDLE =
   /(?<![\p{L}\p{M}\p{N}_@/.])@([\p{L}\p{N}_](?:[\p{L}\p{M}\p{N}_.@-]*[\p{L}\p{N}_])?)/gu
 /** Where a name is the same person: a Threads account has its Instagram name. */
-const SAME: Record<string, string> = { threads: 'instagram', pixelfed: 'mastodon' }
+const SAME: Record<string, string> = {
+  threads: 'instagram',
+  pixelfed: 'mastodon',
+  misskey: 'mastodon',
+}
 
 /**
  * The words of a post made on the platform `from`, for posts on the platforms `to`, where the same

@@ -120,6 +120,7 @@ describe('the web app', () => {
     expect(await way('Quick to connect')).toEqual([
       'Bluesky',
       'Mastodon',
+      'Misskey',
       'Pixelfed',
       'PeerTube',
       'Telegram',

@@ -96,7 +96,7 @@ export async function add(inst: Instance, actor: Actor, id: string, typed: strin
   if (keptOf(inst, id).others.length >= MAX)
     throw new UserError(`You compare ${MAX} accounts here. Take one off first.`)
   // Those with servers of their own have names with the server in it.
-  const name = nameIn(typed.trim(), ['mastodon', 'pixelfed', 'peertube'].includes(p.id))
+  const name = nameIn(typed.trim(), ['mastodon', 'misskey', 'pixelfed', 'peertube'].includes(p.id))
   const missing = (e: unknown) => {
     if (!(e instanceof ApiError) || e.status !== 404) throw e
     const more =

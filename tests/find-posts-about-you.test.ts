@@ -200,11 +200,15 @@ describe('posts about you', () => {
     const many = ['a1', 'b1', 'c1', 'd1', 'e1', 'f1']
     expect(await c.err('inbox.setWatching', many)).toContain('Up to 5 words.')
     expect(await c.err('inbox.setWatching', ['&!'])).toContain('needs a letter or a number')
+    const asked = () => up.find((x) => x.path.endsWith('searchPosts')).length
+    const first = asked()
     expect(await c.ok('inbox.setWatching', [' Rye ', 'Rye', ''])).toEqual(['Rye'])
+    // It looks at once, on its own.
+    await until(async () => asked() > first)
     expect(await c.ok('inbox.setWatching', [])).toEqual([])
-    const before = up.find((x) => x.path.endsWith('searchPosts')).length
+    const before = asked()
     await c.ok('inbox.sync')
-    expect(up.find((x) => x.path.endsWith('searchPosts')).length).toBe(before)
+    expect(asked()).toBe(before)
     const [last] = await c.ok('audit.list', { action: 'settings.inbox' })
     expect(JSON.stringify(last)).toContain('Stopped watching for words')
   })

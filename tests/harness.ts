@@ -411,6 +411,22 @@ export async function connectPixelfed(c: Client) {
     throw new Error(`Pixelfed sign-in refused: ${back.headers.get('location')}`)
 }
 
+/** Connects the mock Misskey account: its server, then letting Wingpost in there. */
+export async function connectMisskey(c: Client) {
+  await have(c, 'misskey')
+  await c.ok('channels.saveKeys', { id: 'misskey', keys: { server: 'misskey.example' } })
+  const back = await backFromMisskey(c)
+  if (!back.headers.get('location')?.includes('connected=1'))
+    throw new Error(`Misskey sign-in refused: ${back.headers.get('location')}`)
+}
+/** Starts a sign-in on Misskey and comes back from its page, as the browser does. */
+export async function backFromMisskey(c: Client, id = 'misskey') {
+  const { url } = await c.ok('channels.connect', { id })
+  const back = new URL(new URL(url).searchParams.get('callback')!)
+  back.searchParams.set('session', new URL(url).pathname.split('/').at(-1)!)
+  return c.fetch(`oauth/misskey/callback${back.search}`, { redirect: 'manual' })
+}
+
 /** Connects the mock Threads account: its app's keys, then signing in on Threads. */
 export async function connectThreads(c: Client) {
   await have(c, 'threads')

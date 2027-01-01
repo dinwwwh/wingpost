@@ -81,6 +81,8 @@ describe('in the composer', () => {
     await cut.getByLabel(/^Start/).fill('3.3')
     await see(cut, 'Keeps 1:00 of 1:04.')
     await cut.getByRole('button', { name: 'Cut', exact: true }).click()
+    // Says why, should it fail.
+    expect(await page.locator('.toast').first().innerText()).toBe('Video cut')
     await gone(cut)
     await dialog.getByRole('button', { name: 'Save draft' }).click()
     await see(page.locator('.toast'), 'Draft saved')

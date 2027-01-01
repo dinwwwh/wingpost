@@ -318,6 +318,25 @@ export function startUpstream() {
     pixelMedia: {} as Record<string, any>,
     pixelPosts: [] as any[], // newest first, its account's and others'
     pixelNotifications: [] as any[], // newest first
+    // Misskey (server misskey.example; the account is ana, `mk-ana`)
+    mk: {
+      /** What the person says when asked to let Wingpost in. */
+      yes: true,
+      /** What was asked for on the sign-in page. */
+      asked: [] as string[],
+      token: 'mk-token',
+      maxText: 3000,
+      silenced: false,
+      movedTo: null as string | null,
+      /** Everyone's notes, newest first. */
+      notes: [] as any[],
+      files: {} as Record<string, any>,
+      /** Newest first. */
+      notifications: [] as any[],
+      /** What ana reacted to, and with what. */
+      reactions: {} as Record<string, string>,
+      pinned: [] as string[],
+    },
     mastoOld: false, // a server before 4.3: no batch lookup of posts
     mastoMaxChars: 500, // characters per post the server allows
     mastoMaxFiles: 4, // and files
@@ -3996,6 +4015,155 @@ export function startUpstream() {
             state.slMessages[at].pinned = true
             return ok()
         }
+      }
+
+      // Misskey: every call is a POST, and a fault is a 400 with a code (from a real 2026.12.1).
+      if (host === 'misskey.example') {
+        const { mk } = state
+        const no = (code: string, status = 400, info?: object) =>
+          json({ error: { message: `${code} (said by Misskey)`, code, info } }, status)
+        const call = p.replace('/api/', '')
+        if (req.method !== 'POST') return json({}, 404)
+        if (call === 'meta') return json({ version: '2026.12.1', maxNoteTextLength: mk.maxText })
+        if (/^miauth\/[\w-]{36}\/check$/.test(call))
+          return json(
+            mk.yes ? { ok: true, token: mk.token, user: { id: 'mk-ana' } } : { ok: false },
+          )
+        if (req.headers.get('authorization') !== `Bearer ${mk.token}`)
+          return no('AUTHENTICATION_FAILED', 401)
+        const ana = {
+          id: 'mk-ana',
+          username: 'ana',
+          host: null,
+          name: 'Ana of Misskey',
+          avatarUrl: 'https://files.example/avatars/misskey.png',
+          followersCount: 41,
+          isSilenced: mk.silenced,
+          movedTo: mk.movedTo,
+          policies: { maxFileSizeMb: 20 },
+        }
+        const note = mk.notes.find((x) => x.id === body?.noteId)
+        switch (call) {
+          case 'i':
+            return json(ana)
+          case 'drive/files/create': {
+            const id = `mf${++seq}`
+            const type = String(body.name).endsWith('.mp4') ? 'video/mp4' : 'image/png'
+            mk.files[id] = {
+              id,
+              type,
+              name: body.name,
+              comment: body.comment ?? null,
+              isSensitive: body.isSensitive === 'true',
+              url: `https://files.example/mk/${id}`,
+              thumbnailUrl: `https://files.example/mk/${id}-small`,
+            }
+            return json(mk.files[id])
+          }
+          case 'notes/create': {
+            if (body.replyId && !mk.notes.some((x) => x.id === body.replyId))
+              return no('NO_SUCH_REPLY_TARGET')
+            if (!body.text && !body.fileIds && !body.renoteId && !body.poll)
+              return no('INVALID_PARAM')
+            const n = {
+              id: `n${++seq}`,
+              createdAt: new Date().toISOString(),
+              userId: ana.id,
+              user: ana,
+              text: body.text,
+              cw: body.cw ?? null,
+              visibility: body.visibility ?? 'public',
+              visibleUserIds: body.visibleUserIds,
+              replyId: body.replyId ?? null,
+              renoteId: body.renoteId ?? null,
+              files: (body.fileIds ?? []).map((x: string) => mk.files[x]),
+              poll: body.poll && {
+                choices: body.poll.choices.map((text: string) => ({ text, votes: 0 })),
+                expiresAt: new Date(Date.now() + body.poll.expiredAfter).toISOString(),
+              },
+              reactionCount: 0,
+              renoteCount: 0,
+              repliesCount: 0,
+            }
+            mk.notes.unshift(n)
+            return json({ createdNote: n })
+          }
+          case 'notes/show':
+            return note ? json(note) : no('NO_SUCH_NOTE')
+          case 'notes/delete':
+            if (!note) return no('NO_SUCH_NOTE')
+            mk.notes = mk.notes.filter((x) => x !== note)
+            return new Response(null, { status: 204 })
+          case 'notes/reactions/create':
+            if (mk.reactions[body.noteId]) return no('ALREADY_REACTED')
+            mk.reactions[body.noteId] = body.reaction
+            return new Response(null, { status: 204 })
+          case 'notes/reactions/delete':
+            if (!mk.reactions[body.noteId]) return no('NOT_REACTED')
+            delete mk.reactions[body.noteId]
+            return new Response(null, { status: 204 })
+          case 'notes/search-by-tag':
+            return json(
+              mk.notes.filter((x) => x.text?.toLowerCase().includes(`#${body.tag.toLowerCase()}`)),
+            )
+          case 'i/pin':
+            if (mk.pinned.length >= 5) return no('PIN_LIMIT_EXCEEDED')
+            mk.pinned.unshift(body.noteId)
+            return json(ana)
+          case 'i/notifications': {
+            const at = mk.notifications.findIndex((x) => x.id === body.untilId) + 1
+            return json(
+              mk.notifications
+                .slice(at, at + body.limit)
+                .filter((x) => body.includeTypes.includes(x.type)),
+            )
+          }
+          case 'users/notes': {
+            const posts = postsOf(body.userId)
+            return json(
+              posts.length
+                ? posts.map((x, i) => ({
+                    id: `o${i}`,
+                    createdAt: x.at,
+                    text: x.text,
+                    reactionCount: x.likes,
+                    renoteCount: 1,
+                    repliesCount: 1,
+                  }))
+                : mk.notes
+                    .filter(
+                      (x) =>
+                        x.userId === body.userId &&
+                        (body.withReplies || !x.replyId) &&
+                        // A quote is none.
+                        (body.withRenotes !== false || !x.renoteId || x.text) &&
+                        +new Date(x.createdAt) > (body.sinceDate ?? 0),
+                    )
+                    .slice(0, body.limit),
+            )
+          }
+          case 'users/show': {
+            const name = body.host ? `${body.username}@${body.host}` : body.username
+            const it = state.others[name]
+            return body.username === 'ana'
+              ? json(ana)
+              : it
+                ? json({
+                    id: it.id,
+                    username: body.username,
+                    host: body.host,
+                    name: `The ${body.username}`,
+                    followersCount: it.followers,
+                  })
+                : no('NO_SUCH_USER', 404)
+          }
+          case 'users/search-by-username-and-host':
+            return json([
+              { id: 'mk-bob', username: 'bob', host: null, name: 'Bob' },
+              { id: 'mk-bo', username: 'boris', host: 'other.example', name: null },
+            ])
+        }
+        return no('NO_SUCH_ENDPOINT', 404)
       }
 
       if (host === 'api.line.me') {
