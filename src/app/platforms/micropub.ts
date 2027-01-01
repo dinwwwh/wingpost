@@ -1,4 +1,5 @@
-import { asMarkdown } from './article'
+import { placed } from '../photo-places'
+import { asImage, asMarkdown, photosIn } from './article'
 import { blogWords, siteOf } from './count'
 import {
   type Account,
@@ -98,8 +99,7 @@ async function upload(ctx: PlatformCtx, m: MediaFile) {
   if (!media) throw new ApiError(`${site(ctx).host} takes no photos from apps.`, 400)
   const body = new FormData()
   body.append('file', named(m))
-  const url = must(await send(ctx, what, media, { body }), what)
-  return `![${m.alt.replace(/[[\]\n]+/g, ' ')}](${url})`
+  return { url: must(await send(ctx, what, media, { body }), what), alt: m.alt, n: m.n }
 }
 
 /** What a post says, as the one who wrote it typed it, where the blog knows that. */
@@ -192,7 +192,10 @@ export const micropub: Platform = {
     if (progress.done[0]) return { id: progress.done[0], url: progress.done[0] }
     const { endpoint, to } = await signedIn(ctx)
     const { title, body, tags } = blogWords(part.text)
-    const [top, ...rest] = await uploadEach(part.media, (m) => upload(ctx, m))
+    const { between, others } = placed(body, part.media)
+    const photos = new Map((await uploadEach(between, (m) => upload(ctx, m))).map((m) => [m.n!, m]))
+    const files = await uploadEach(others, (m) => upload(ctx, m))
+    const [top, ...rest] = files.map((m) => asImage(m))
     const more = to ? { 'mp-destination': to } : {}
     progress.sending(0)
     const what = 'Blog post'
@@ -201,7 +204,7 @@ export const micropub: Platform = {
         type: ['h-entry'],
         properties: {
           ...(title && { name: [title] }),
-          content: [[top, asMarkdown(body), ...rest].filter(Boolean).join('\n\n')],
+          content: [[top, asMarkdown(body, photos), ...rest].filter(Boolean).join('\n\n')],
           ...(tags.length && { category: tags }),
         },
         ...more,
@@ -228,10 +231,10 @@ export const micropub: Platform = {
     // One that the words themselves name is theirs, not of the post.
     const own = old
       .flatMap((x) => x.match(/!\[[^\]\n]*\]\(\S+\)/g)!)
-      .filter((x) => !text.includes(/\((\S+)\)$/.exec(x)![1]))
+      .filter((x) => !text.includes(/\((\S+)\)$/.exec(x)![1]) && !photosIn(x).size)
     const first = own.length > 0 && said(now.properties).startsWith(own[0])
     const { title, body, tags } = blogWords(text)
-    const words = asMarkdown(body)
+    const words = asMarkdown(body, photosIn(said(now.properties ?? {})))
     const movedTo = await send(ctx, 'Changing the post on your blog', endpoint, {
       json: {
         action: 'update',
@@ -251,14 +254,15 @@ export const micropub: Platform = {
 
   async find(ctx, { text, since, done }) {
     const { title, body } = blogWords(text)
-    const words = asMarkdown(body)
+    // Photos may stand between them.
+    const words = asMarkdown(body).split(/\n{2,}/)
     // Some blogs (Pika) tell of a post by its address only.
     const all = await newest(ctx, since, 20).catch((e) => {
       if (!(e instanceof ApiError) || e.status >= 500) throw e
     })
     if (!all) return undefined
     return among(all, done, (x) =>
-      title ? x.name?.[0] === title : !!words && said(x).includes(words),
+      title ? x.name?.[0] === title : !!words[0] && words.every((w) => said(x).includes(w)),
     )
   },
 

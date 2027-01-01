@@ -7,6 +7,7 @@ import { asSent } from '../../app/as-sent'
 import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
 import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
+import { movePlaces, placesIn } from '../../app/photo-places'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
@@ -301,14 +302,35 @@ function Editor({
   const [date, setDate] = React.useState(first[0])
   const [time, setTime] = React.useState(first[1])
   /** Changes the files of one post of the thread (0: the first); all stay in the order of the posts. */
+  const changed = (all: M[], part: number, change: (files: M[]) => M[]) => {
+    const mine = (m: M) => (m.part ?? 0) === part
+    return [
+      ...all.filter((m) => !mine(m)),
+      ...change(all.filter(mine)).map((m) => ({ ...m, part })),
+    ].toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0))
+  }
   const setFilesOn = (part: number, change: (files: M[]) => M[]) =>
-    setMedia((all) => {
-      const mine = (m: M) => (m.part ?? 0) === part
-      return [
-        ...all.filter((m) => !mine(m)),
-        ...change(all.filter(mine)).map((m) => ({ ...m, part })),
-      ].toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0))
-    })
+    setMedia((all) => changed(all, part, change))
+  const latest = React.useRef(media)
+  React.useEffect(() => {
+    latest.current = media
+  }, [media])
+  /** The same by hand: an article that places a photo by its number goes on placing that one. */
+  const arrange = (part: number, change: (files: M[]) => M[]) => {
+    const was = latest.current
+    const now = changed(was, part, change)
+    const moved = (words: string) =>
+      movePlaces(words, (n) => {
+        const at = was[n - 1] ? now.findIndex((m) => m.id === was[n - 1].id) : n - 1
+        // Cropped, or with a logo on: another file in its place.
+        if (at < 0) return now.length === was.length ? n : undefined
+        return at + 1
+      })
+    setFilesOn(part, change)
+    setText(moved)
+    setThread((all) => all.map(moved))
+    setOv((all) => Object.fromEntries(Object.entries(all).map(([id, words]) => [id, moved(words)])))
+  }
   const { percent, upload, cancel, fetching, fromLink } = useUploads()
   // As asSaved() has them. An option switched off is not kept, so it never comes back on.
   const words = { text, thread, ov, media: files(media), ...sent }
@@ -1000,6 +1022,23 @@ function Editor({
     setMedia(media.map((m) => ({ ...m, part: Math.min(m.part ?? 0, w.thread.length) })))
   }
   const setCur = (v: string) => (tab === 'all' ? setText(v) : setOv({ ...ov, [tab]: v }))
+  const placed = placesIn(curText)
+  /** Where a photo can stand between the words. */
+  const places = !story &&
+    (tabC ? [tabC] : selC).some((c) => pageOn(c.look) === 'article') && {
+      has: placed,
+      put: (n: number) => {
+        if (placed.has(n)) return setCur(movePlaces(curText, (x) => (x === n ? undefined : x)))
+        const box = document.querySelector<HTMLTextAreaElement>('#cm-text')!
+        // After the line with the cursor. A box never clicked has it at the start: at the end then.
+        const at = box.selectionEnd || curText.length
+        const end = (curText + '\n').indexOf('\n', at)
+        box.focus()
+        box.setSelectionRange(end, end)
+        // As if typed, so the browser's own undo takes it back.
+        document.execCommand('insertText', false, `${curText.trim() ? '\n\n' : ''}[photo ${n}]`)
+      },
+    }
 
   const title = !post
     ? 'New post'
@@ -1305,7 +1344,8 @@ function Editor({
               {people(0, tabC ? [tabC] : mainC)}
               <PostFiles
                 files={shown.filter((m) => !m.part)}
-                setFiles={(change) => setFilesOn(0, change)}
+                setFiles={(change) => arrange(0, change)}
+                places={places || undefined}
                 channels={selC}
                 only={only}
                 story={story}
@@ -1718,7 +1758,7 @@ function Editor({
                       {people(part, dueC)}
                       <PostFiles
                         files={shown.filter((m) => m.part === part)}
-                        setFiles={(change) => setFilesOn(part, change)}
+                        setFiles={(change) => arrange(part, change)}
                         channels={selC}
                         story={false}
                         readOnly={readOnly}

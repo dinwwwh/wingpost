@@ -1,6 +1,7 @@
 import { decodeHTML } from 'entities/decode'
 
-import { article, articleOf, escape, type Style } from './article'
+import { placed } from '../photo-places'
+import { article, articleOf, escape, type Photos, photosIn, type Style } from './article'
 import { articleWords, siteOf } from './count'
 import { plain } from './mastodon'
 import {
@@ -351,9 +352,12 @@ export const wordpress: Platform = {
     if (progress.done[0])
       return { id: progress.done[0], url: (await post(ctx, progress.done[0])).link }
     const { title, body, tags } = articleOf(part)
-    const [first] = part.media
+    const { between, others } = placed(body, part.media)
+    const photos: Photos = new Map()
+    for (const m of between) photos.set(m.n!, await upload(ctx, m, m.file, fileName(m)))
+    const [first] = others
     const files: Uploaded[] = []
-    for (const m of part.media) files.push(await upload(ctx, m, m.file, fileName(m)))
+    for (const m of others) files.push(await upload(ctx, m, m.file, fileName(m)))
     // The theme shows it at the top, and in the list of posts: the first photo, or a video's cover.
     const still = first?.kind === 'video' ? await first.still(1920) : null
     const top = still
@@ -363,9 +367,10 @@ export const wordpress: Platform = {
     const under = part.category && (await categories(ctx)).find((x) => x.name === part.category)
     const json = {
       title: escape(title),
-      content: [article(body, STYLE), ...files.filter((f) => f.id !== featured).map(shown)].join(
-        '\n\n',
-      ),
+      content: [
+        article(body, STYLE, photos),
+        ...files.filter((f) => f.id !== featured).map(shown),
+      ].join('\n\n'),
       status: 'publish',
       featured_media: featured,
       tags: await tagIds(ctx, tags),
@@ -395,7 +400,7 @@ export const wordpress: Platform = {
     return api(ctx, 'Changing the post on WordPress', `posts/${id}`, {
       json: {
         title: escape(title),
-        content: [article(body, STYLE), ...kept].join('\n\n'),
+        content: [article(body, STYLE, photosIn(now.content.raw)), ...kept].join('\n\n'),
         ...(tags.length && { tags: await tagIds(ctx, tags) }),
       },
     })

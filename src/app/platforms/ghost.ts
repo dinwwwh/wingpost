@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 
-import { article, articleOf, escape } from './article'
+import { placed } from '../photo-places'
+import { article, articleOf, escape, type Photos, photosIn, type Style } from './article'
 import { articleWords, siteOf } from './count'
 import { plain } from './mastodon'
 import {
@@ -80,9 +81,9 @@ const card = (name: string, inner: string, more = '') =>
   `<figure class="kg-card kg-${name}-card"${more}>${inner}</figure>`
 
 /** The words as HTML that Ghost turns into what its editor has. */
-async function content(ctx: PlatformCtx, text: string) {
+async function content(ctx: PlatformCtx, text: string, photos: Photos) {
   const embeds: string[] = []
-  const all = article(text, {
+  const style: Style = {
     paragraph: (words) => `<p>${words}</p>`,
     heading: (words, level) => `<h${level}>${words}</h${level}>`,
     quote: (words) => `<blockquote>${words}</blockquote>`,
@@ -97,7 +98,8 @@ async function content(ctx: PlatformCtx, text: string) {
     button: (words, to) =>
       `<div class="kg-card kg-button-card kg-align-left"><a href="${to}" class="kg-btn kg-btn-accent">${words}</a></div>`,
     embed: (url) => `<!--embed ${embeds.push(url) - 1}-->`,
-  })
+  }
+  const all = article(text, style, photos)
   // Its editor asks for the player of a link too. Without one it stays a link.
   const players = await Promise.all(
     embeds.map(async (url) => {
@@ -258,10 +260,14 @@ export const ghost: Platform = {
     if (progress.done[0])
       return { id: progress.done[0], url: (await post(ctx, progress.done[0])).url }
     const { title, body, tags } = articleOf(part)
-    const [first] = part.media
+    const { between, others } = placed(body, part.media)
+    const photos: Photos = new Map()
+    for (const m of between)
+      photos.set(m.n!, { url: await upload(ctx, m, m.file, fileName(m), 'images'), alt: m.alt })
+    const [first] = others
     const files: string[] = []
     let top: string | undefined
-    for (const m of part.media) {
+    for (const m of others) {
       const video = m.kind === 'video'
       const url = await upload(ctx, m, m.file, fileName(m), video ? 'media' : 'images')
       const still = video ? await m.still(1920) : null
@@ -281,7 +287,7 @@ export const ghost: Platform = {
     }
     const json = {
       title,
-      html: [await content(ctx, body), ...files].join('\n'),
+      html: [await content(ctx, body, photos), ...files].join('\n'),
       status: 'published',
       visibility: part.visibility === 'private' ? 'members' : 'public',
       tags,
@@ -351,7 +357,10 @@ export const ghost: Platform = {
     const files = FILES.exec(now.html ?? '')
     const json = {
       title,
-      html: [await content(ctx, body), ...(files ? [now.html.slice(files.index)] : [])].join('\n'),
+      html: [
+        await content(ctx, body, photosIn(now.html ?? '')),
+        ...(files ? [now.html.slice(files.index)] : []),
+      ].join('\n'),
       ...(tags.length && { tags }),
       // It takes no change to what someone else changed meanwhile.
       updated_at: now.updated_at,

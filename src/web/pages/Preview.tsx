@@ -6,6 +6,7 @@ import * as React from 'react'
 import { type Background, BACKGROUNDS } from '../../app/backgrounds'
 import { MATRIX_NAME, NO_LINKS } from '../../app/from-channel'
 import { type Button, buttonsOf, FORMATS, NO_BUTTONS, type Style, styled } from '../../app/markdown'
+import { placed } from '../../app/photo-places'
 import { byCompany, type Company } from '../../app/platforms/companies'
 import {
   BARE_LINK,
@@ -73,6 +74,8 @@ const LINKS_BARE = ['x', 'bluesky', 'threads', 'facebook', 'telegram']
 type Chan = Pick<State['channels'][number], (typeof SHOWN)[number]>
 type PvMedia = {
   id: string
+  /** Its number among the files of the post, from 1. */
+  n?: number
   kind: string
   alt: string
   /** Not told to a client. */
@@ -1428,6 +1431,9 @@ function Tube({
   )
 }
 
+const SIGNS: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => SIGNS[c])
+
 /** A website, dev.to, X, Nostr or an email: the title, the first photo, the words, then the other files. */
 function Article({
   p,
@@ -1449,9 +1455,16 @@ function Article({
     enabled: html === undefined && !!body,
     placeholderData: (was) => was,
   })
-  const shown = html ?? read.data
-  const top = p.files.filter((m, i) => !i && m.kind === 'image')
-  const rest = p.files.slice(top.length)
+  const { between, others } = placed(body, p.files)
+  // Its photos where the words place them, which the server only says by their number.
+  const shown = (html ?? read.data)?.replace(/<p><img src="#photo(\d+)"[^>]*><\/p>/g, (_, n) => {
+    const photo = between.find((m) => m.n === Number(n))
+    return photo?.path
+      ? `<p><img src="${escapeHtml(url(photo.path))}" alt="${escapeHtml(photo.alt)}"></p>`
+      : ''
+  })
+  const top = others.filter((m, i) => !i && m.kind === 'image')
+  const rest = others.slice(top.length)
   return (
     <div className="pv-article">
       <div className="muted small">{p.handle}</div>

@@ -1,4 +1,4 @@
-import { article, type Style } from './article'
+import { article, attribute, type Photos, read, type Style } from './article'
 import { articleWords } from './count'
 
 type Entity = { type: string; mutability: 'immutable' | 'mutable'; data: object }
@@ -25,15 +25,6 @@ const STYLE: Style = {
   button: (words, to) => `<p><a href="${to}">${words}</a></p>`,
   embed: (url) => `<p><a href="${Bun.escapeHTML(url)}">${Bun.escapeHTML(url)}</a></p>`,
 }
-
-const SIGNS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"' }
-const read = (html: string) =>
-  html.replace(
-    /&(?:#x(\w+)|#(\d+)|(\w+));/g,
-    (_, hex, ten, name) => SIGNS[name] ?? String.fromCodePoint(hex ? parseInt(hex, 16) : +ten),
-  )
-const attribute = (tag: string, name: string) =>
-  read(new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1] ?? '')
 
 const TYPES: Record<string, string> = {
   p: 'unstyled',
@@ -79,15 +70,17 @@ export function picturesIn(text: string) {
 
 /**
  * The words of an article, and its photos after them, as X takes both. `sent`: the pictures in the
- * words that X has now, by their address. `cover`: the one that opens it, which stands on top.
+ * words that X has now, by their address. `between`: its photos that the words place, by number.
+ * `cover`: the one that opens it, which stands on top.
  */
 export function contentOf(
   text: string,
   {
     photos = [],
+    between = new Map(),
     sent = new Map(),
     cover,
-  }: Partial<{ photos: string[]; cover: string }> & {
+  }: Partial<{ photos: string[]; between: Map<number, string>; cover: string }> & {
     sent?: Map<string, string>
   } = {},
 ) {
@@ -144,7 +137,10 @@ export function contentOf(
     }
     now!.text += now!.text ? words : words.trimStart()
   }
-  const html = article(body, STYLE)
+  const places: Photos = new Map(
+    Array.from(between, ([n, id]) => [n, { url: `https://x.com/${id}`, alt: '' }]),
+  )
+  const html = article(body, STYLE, places)
   for (const [all, raw, shut, tag] of html.matchAll(
     /<pre>([^]*?)<\/pre>|<table>[^]*?<\/table>|<(\/?)(\w+)[^>]*>|[^<]+/g,
   )) {
@@ -157,7 +153,7 @@ export function contentOf(
     else if (tag === 'code') say('`')
     else if (tag === 'img') {
       const url = attribute(all, 'src')
-      const id = sent.get(url)
+      const id = between.get(Number(/#photo(\d+)$/.exec(url)?.[1])) ?? sent.get(url)
       if (id) {
         end()
         if (url !== cover) photo(id)

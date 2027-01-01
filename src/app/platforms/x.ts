@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto'
 
 import { errMsg } from '../../core/errors'
+import { placed } from '../photo-places'
 import { languageName } from '../subtitles'
 import { articleWords, cut } from './count'
 import { smaller } from './link-card'
@@ -841,14 +842,20 @@ x.asArticle = {
   async publish(ctx, [part, ...comments], progress) {
     if (!progress.done[0]) {
       const words = wordsOf(part)
-      const [own, ...photos] = await uploadEach(part.media, (m) =>
+      const { body } = articleWords(words)
+      const { others } = placed(body, part.media)
+      const ids = await uploadEach(part.media, (m) =>
         uploadMedia(ctx, m, 'tweet_image', part.sensitive),
+      )
+      const [own, ...photos] = others.map((m) => ids[part.media.indexOf(m)])
+      const between = new Map(
+        part.media.flatMap((m, i) => (others.includes(m) ? [] : [[m.n!, ids[i]] as const])),
       )
       const { sent, cover: opens } = await sendPictures(ctx, part, words)
       const cover = own ?? (opens && sent.get(opens))
       const draft = await call(ctx, 'X article', 'POST', `${API}/articles/draft`, {
         title: articleWords(words).title,
-        content_state: contentOf(words, { photos, sent, cover: opens }),
+        content_state: contentOf(words, { photos, between, sent, cover: opens }),
         cover_media: cover && { media_category: 'tweet_image', media_id: cover },
       }).catch((e) => {
         // Only a draft, which nobody else sees.

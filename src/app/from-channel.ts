@@ -1,6 +1,8 @@
 import { FORMATS, withoutMarkdown } from './markdown'
+import { withoutPlaces } from './photo-places'
 import { companyIn, isNumber } from './platforms/companies'
 import { LINK_RE } from './platforms/count'
+import { pageOn } from './quotes'
 
 /** Someone you name in posts: written `@name`, and the name they have on each platform. */
 export type Person = { name: string; on: Record<string, string> }
@@ -123,7 +125,7 @@ export const whenSent = (t: { people: Person[] | null }): Own => ({
 /**
  * The words as one platform gets them: your people by the name they have there (without the @ where
  * they have none), links that say where they are, and no marks such as **bold** where it cannot show
- * them. A flow of your own gets those as typed. `codeOf`: names a link that is counted.
+ * them. `[photo 2]` stays for an article. A flow of your own gets those as typed. `codeOf`: names a link that is counted.
  */
 export function fromChannel(
   text: string,
@@ -132,6 +134,8 @@ export function fromChannel(
   codeOf = (_link: string) => 'a1b2c3d4',
 ) {
   const platform = look.replace(/-article$/, '')
+  // Elsewhere the photos stand apart from the words.
+  if (pageOn(look) !== 'article') text = withoutPlaces(text)
   if (people.length)
     text = changeNames(text, (name) => {
       const who = people.find((p) => sameName(p.name, name))

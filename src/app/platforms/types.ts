@@ -56,6 +56,8 @@ export type Permission = {
 
 export type MediaFile = {
   id: string
+  /** Its number among the files of the post, from 1. */
+  n?: number
   name: string
   kind: 'image' | 'video'
   mime: string

@@ -1918,9 +1918,18 @@ select.input:disabled {
   right: auto;
   left: 5px;
 }
-.mx-crop {
+.mx-crop,
+.mx-put {
   top: auto;
   bottom: 5px;
+}
+.mx-put {
+  right: auto;
+  left: 5px;
+}
+.mx-put[aria-pressed='true'] {
+  background: var(--ac);
+  color: #fff;
 }
 .crop {
   display: flex;
@@ -2572,6 +2581,11 @@ button.mday-more:hover {
   background: var(--line);
   font-size: 13px;
   white-space: pre;
+}
+.pv-html img {
+  display: block;
+  max-width: 100%;
+  border-radius: 12px;
 }
 .pv-html hr {
   border: 0;

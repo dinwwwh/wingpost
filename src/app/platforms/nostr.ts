@@ -8,7 +8,8 @@ import {
 } from 'nostr-tools/pure'
 
 import { errMsg } from '../../core/errors'
-import { articleOf, asMarkdown } from './article'
+import { placed } from '../photo-places'
+import { articleOf, asImage, asMarkdown, type Photos, photosIn } from './article'
 import { articleWords, firstLink } from './count'
 import {
   among,
@@ -737,26 +738,32 @@ export const nostr: Platform = {
 /** A picture that the article starts with is its cover. */
 const OPENS = /^!\[[^\]\n]*\]\((https?:(?:\\.|\([^\s()]*\)|[^\s()\\])+)\)\s*/
 
-/** `files`: what was uploaded for it, the first as its cover. `tags`: what stays when it changes. */
+const altOf = (file: string[]) => file.find((x) => x.startsWith('alt '))?.slice(4) ?? ''
+
+/**
+ * `files`: what was uploaded for it, the first as its cover but for the `photos` that its words
+ * place. `tags`: what stays when it changes.
+ */
 function articleEvent(
   ctx: PlatformCtx,
   { title, body, tags: topics }: ReturnType<typeof articleOf>,
   files: Tags,
   tags: Tags,
+  photos: Photos,
   at = now(),
 ) {
   const words = wordsOf(body)
-  let content = asMarkdown(words.content)
-  let [cover] = files.map(linkOf)
+  let content = asMarkdown(words.content, photos)
+  // Those its words place are among them too.
+  const between = new Set(Array.from(photos.values(), (x) => x.url))
+  const others = files.filter((f) => !between.has(linkOf(f)!))
+  let [cover] = others.map(linkOf)
   if (!cover)
     content = content.replace(OPENS, (_, url: string) => {
       cover = url.replace(/\\(.)/g, '$1')
       return ''
     })
-  const rest = files.slice(1).map((f) => {
-    const alt = f.find((x) => x.startsWith('alt '))?.slice(4) ?? ''
-    return `![${alt.replace(/[[\]]+/g, ' ')}](${linkOf(f)})`
-  })
+  const rest = others.slice(1).map((f) => asImage({ url: linkOf(f)!, alt: altOf(f) }))
   const found = [...words.tags, ...topics.map((t) => ['t', t.toLowerCase()])]
   return sign(
     ctx,
@@ -793,11 +800,17 @@ nostr.asArticle = {
     if (!at) {
       const files = await uploadEach(part.media, (m) => upload(ctx, m))
       const warning = part.warning || part.sensitive
-      const made = articleEvent(ctx, articleOf(part), files, [
+      const words = articleOf(part)
+      const { between } = placed(words.body, part.media)
+      const photos = new Map(
+        between.map((m) => [m.n!, { url: linkOf(files[part.media.indexOf(m)])!, alt: m.alt }]),
+      )
+      const about = [
         ['d', crypto.randomUUID().slice(0, 18)],
         ['published_at', String(now())],
         ...(warning ? [['content-warning', warning]] : []),
-      ])
+      ]
+      const made = articleEvent(ctx, words, files, about, photos)
       progress.sending(0)
       await tell(ctx, 'Nostr article', made)
       at = addressOf(made)
@@ -826,7 +839,14 @@ nostr.asArticle = {
     const which = (...names: string[]) => old.tags.filter((t) => names.includes(t[0]))
     const kept = which('d', 'published_at', 'content-warning')
     const at = Math.max(now(), old.created_at + 1)
-    const made = articleEvent(ctx, articleWords(text), which('imeta'), kept, at)
+    const made = articleEvent(
+      ctx,
+      articleWords(text),
+      which('imeta'),
+      kept,
+      photosIn(old.content),
+      at,
+    )
     await tell(ctx, 'Changing the article on Nostr', made)
   },
 

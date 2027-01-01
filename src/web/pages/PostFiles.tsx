@@ -20,6 +20,7 @@ export function PostFiles({
   setFiles,
   channels,
   only,
+  places,
   story,
   readOnly,
 }: {
@@ -28,6 +29,8 @@ export function PostFiles({
   channels: { id: string; name: string }[]
   only?: { id: string; name: string; others: string[] }
   setFiles: (change: (files: M[]) => M[]) => void
+  /** For an article: which photos stand between its words, and what puts one there or takes it out again. */
+  places?: { has: Set<number>; put: (n: number) => void }
   story: boolean
   readOnly: boolean
 }) {
@@ -80,6 +83,18 @@ export function PostFiles({
                     }
                   >
                     <Icon n="back" />
+                  </button>
+                )}
+                {places && !readOnly && !isOff(m) && m.kind === 'image' && (
+                  <button
+                    type="button"
+                    className="mx mx-put"
+                    title={`Show between the words, as [photo ${i + 1}]`}
+                    aria-label={`Show ${m.name} between the words`}
+                    aria-pressed={places.has.has(i + 1)}
+                    onClick={() => places.put(i + 1)}
+                  >
+                    <Icon n="list" />
                   </button>
                 )}
                 {!readOnly && !isOff(m) && (canCrop(m) || canCut(m)) && (

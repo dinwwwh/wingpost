@@ -52,6 +52,24 @@ describe('a blog at WordPress.com', () => {
     expect(new URL(url).searchParams.get('blog')).toBe('77')
   })
 
+  test('says why the sign-in did not work out', async () => {
+    const id = 'wordpress-com'
+    const back = async (answer: string) => {
+      const { url } = await c.ok('channels.connect', { id })
+      const state = new URL(url).searchParams.get('state')
+      const res = await c.fetch(`oauth/${id}/callback?${answer}&state=${state}`, {
+        redirect: 'manual',
+      })
+      return new URL(res.headers.get('location')!, s.base).searchParams.get('error')
+    }
+    expect(await back('error=access_denied')).toContain('sign-in was cancelled')
+    expect(await back('code=old')).toContain('did not go through. Connect once more.')
+    wp().can.upload_files = false
+    expect(await back('code=good-code')).toContain('Ask its owner for the role Author or Editor')
+    wp().can.upload_files = true
+    expect(await back('code=good-code')).toBe(null)
+  })
+
   test('gets an article with its photo and tags, which can be changed and deleted', async () => {
     const pic = await uploadPng(c, 'loaf.png', 'A loaf')
     const post = await publish('Slow rye\n\nFlour and **time**.\n\n#bread #rye', {

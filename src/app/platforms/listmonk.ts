@@ -1,12 +1,14 @@
 import { httpUrl } from '../../core/errors'
 import { withoutMarkdown } from '../markdown'
-import { articleOf } from './article'
+import { placed, withoutPlaces } from '../photo-places'
+import { articleOf, type Photos } from './article'
 import { around, emailHtml } from './email'
 import {
   ApiError,
   AuthExpiredError,
   fileName,
   jsonOrThrow,
+  type MediaFile,
   type Metrics,
   must,
   type Platform,
@@ -61,8 +63,8 @@ const tracked = (to: string) =>
   /^https?:\/\/[\p{L}\p{N}_\-.~!#$&'()*+,/:;=?@]+$/u.test(to) ? `${to}@TrackLink` : to
 
 /** The words as HTML for an email, with its links counted. */
-const content = (text: string) =>
-  emailHtml(text, 'class="button"').replace(
+const content = (text: string, photos: Photos) =>
+  emailHtml(text, 'class="button"', photos).replace(
     /(<a [^>]*?href=")([^"]*)/g,
     (_, start, to) => start + tracked(to),
   )
@@ -180,7 +182,8 @@ export const listmonk: Platform = {
       return { id: progress.done[0], url: pageOf(about, x) }
     }
     const { title, body, tags } = articleOf(part)
-    const photos: { url: string; alt: string }[] = []
+    const { between, others } = placed(body, part.media)
+    const photos = new Map<MediaFile, { url: string; alt: string }>()
     for (const m of part.media) {
       const what = `listmonk upload of ${m.name}`
       const form = new FormData()
@@ -188,7 +191,7 @@ export const listmonk: Platform = {
       const { url } = await api(ctx, what, 'media', { body: form }).catch((e) => {
         throw sentNothing(e)
       })
-      photos.push({ url: must(url, what), alt: m.alt })
+      photos.set(m, { url: must(url, what), alt: m.alt })
     }
     const made = await api(ctx, 'listmonk campaign', 'campaigns', {
       json: {
@@ -196,8 +199,13 @@ export const listmonk: Platform = {
         subject: still(title),
         lists: [about.list],
         content_type: 'html',
-        body: still(around(photos, content(body))),
-        altbody: still(withoutMarkdown(body)),
+        body: still(
+          around(
+            others.map((m) => photos.get(m)!),
+            content(body, new Map(between.map((m) => [m.n!, photos.get(m)!]))),
+          ),
+        ),
+        altbody: still(withoutMarkdown(withoutPlaces(body))),
         tags,
         archive: about.archive,
         // To find it by, should the answer get lost. The name is no help: another may have the same.

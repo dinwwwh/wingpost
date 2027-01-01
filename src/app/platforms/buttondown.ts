@@ -1,3 +1,4 @@
+import { placed } from '../photo-places'
 import { articleOf } from './article'
 import { around, emailHtml } from './email'
 import {
@@ -5,6 +6,7 @@ import {
   AuthExpiredError,
   fileName,
   jsonOrThrow,
+  type MediaFile,
   type Metrics,
   must,
   type Platform,
@@ -121,7 +123,8 @@ export const buttondown: Platform = {
       return { id: progress.done[0], url: pageOf(about, x) }
     }
     const { title, body } = articleOf(part)
-    const photos: { url: string; alt: string }[] = []
+    const { between, others } = placed(body, part.media)
+    const photos = new Map<MediaFile, { url: string; alt: string }>()
     for (const m of part.media) {
       const what = `Buttondown upload of ${m.name}`
       const form = new FormData()
@@ -129,15 +132,21 @@ export const buttondown: Platform = {
       const { image } = await api(ctx, what, 'images', { body: form }).catch((e) => {
         throw sentNothing(e)
       })
-      photos.push({ url: must(image, what), alt: m.alt })
+      photos.set(m, { url: must(image, what), alt: m.alt })
     }
+    const words = emailHtml(body, BUTTON, new Map(between.map((m) => [m.n!, photos.get(m)!])))
+    const html = around(
+      others.map((m) => photos.get(m)!),
+      words,
+    )
+    const cover = photos.get(others[0] ?? between[0])
     const made = await api(ctx, 'Buttondown email', 'emails', {
       json: {
         status: 'draft',
         subject: still(title),
         // Said out loud: it would guess from the words else.
-        body: `<!-- buttondown-editor-mode: fancy -->${still(around(photos, emailHtml(body, BUTTON)))}`,
-        ...(photos.length && { image: photos[0].url }),
+        body: `<!-- buttondown-editor-mode: fancy -->${still(html)}`,
+        ...(cover && { image: cover.url }),
         ...(part.original && { canonical_url: part.original }),
         // To find it by, should the answer get lost.
         metadata: { wingpost: progress.key(0) },
