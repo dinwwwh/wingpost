@@ -254,6 +254,7 @@ export function saveFrom(
     | 'text'
     | 'overrides'
     | 'original'
+    | 'summary'
     | 'asArticle'
     | 'thread'
     | 'media'

@@ -788,6 +788,7 @@ function articleEvent(
 nostr.asArticle = {
   ...nostr,
   look: 'nostr-article',
+  summary: true,
   limit: 70_000,
   threads: false,
   media: {
@@ -813,6 +814,7 @@ nostr.asArticle = {
         ['d', crypto.randomUUID().slice(0, 18)],
         ['published_at', String(now())],
         ...(warning ? [['content-warning', warning]] : []),
+        ...(part.summary ? [['summary', part.summary]] : []),
       ]
       const made = articleEvent(ctx, words, files, about, photos)
       progress.sending(0)
@@ -841,7 +843,7 @@ nostr.asArticle = {
     const [old] = await ask(ctx, one(id))
     if (!old) throw new ApiError('The article is no longer on your relays.', 404)
     const which = (...names: string[]) => old.tags.filter((t) => names.includes(t[0]))
-    const kept = which('d', 'published_at', 'content-warning')
+    const kept = which('d', 'published_at', 'content-warning', 'summary')
     const at = Math.max(now(), old.created_at + 1)
     // One that its words placed on top is its cover.
     const cover = which('image')[0]?.[1] ?? ''

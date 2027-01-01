@@ -2,6 +2,7 @@ import * as React from 'react'
 
 import { BACKGROUND_MAX, BACKGROUND_NAMES, BACKGROUNDS } from '../../app/backgrounds'
 import { LIKES_DAYS } from '../../app/liked'
+import { MAX_SUMMARY } from '../../app/platforms/count'
 import {
   type Button,
   BUTTON_NAMES,
@@ -63,6 +64,7 @@ const GROUPS: [name: string, Option['id'][]][] = [
       'event',
       'original',
       'asArticle',
+      'summary',
       'topic',
       'background',
       'noCard',
@@ -129,6 +131,7 @@ export function optionsOf(
   const plays = channels.filter((c) => c.music && reel(c))
   const sounds = channels.filter((c) => c.sound)
   const copies = channels.filter((c) => c.original)
+  const summed = channels.filter((c) => c.summary)
   const liked = channels.filter((c) => c.likedComment)
   const answers = channels.filter((c) => c.wordAnswer)
   const articles = channels.filter((c) => c.asArticle)
@@ -245,6 +248,13 @@ export function optionsOf(
       see: articles,
     },
     {
+      id: 'summary',
+      name: 'Summary',
+      can: !story && summed.length > 0,
+      fresh: '',
+      see: summed,
+    },
+    {
       id: 'topic',
       name: 'Topic on Threads',
       can: !story && topics.length > 0,
@@ -325,9 +335,9 @@ export function optionsOf(
     {
       id: 'ai',
       name: 'Made with AI',
-      can: media.length > 0 && channels.some((c) => c.ai),
+      can: channels.some(saysAi(media)),
       fresh: true,
-      by: channels.filter((c) => c.ai),
+      by: channels.filter(saysAi(media)),
     },
     {
       id: 'paid',
@@ -388,6 +398,9 @@ export function optionsOf(
 }
 
 /** Which of these channels show a label, and which have none. */
+/** Where the post is labelled as made with AI: one of words alone only where those are too (dev.to). */
+const saysAi = (media: M[]) => (c: Channel) => c.ai === 'words' || (!!c.ai && media.length > 0)
+
 const labelled = (channels: Channel[], has: (c: Channel) => boolean) => {
   const none = channels.filter((c) => !has(c))
   return `Labelled on ${names(channels.filter(has))}${
@@ -818,6 +831,25 @@ export function PostOptions({
             photo is its cover. A video cannot go with it.
           </p>
         )
+      case 'summary':
+        return (
+          <>
+            <textarea
+              className="input"
+              rows={3}
+              aria-label="Summary"
+              placeholder="Three days of work, two minutes of reading."
+              maxLength={MAX_SUMMARY}
+              value={o.summary!}
+              readOnly={readOnly}
+              onChange={(e) => set({ summary: e.target.value })}
+            />
+            <p className="muted small">
+              Shows under the title in lists of articles and in search results, on{' '}
+              {names(channels.filter((c) => c.summary))}. Without one, the first words show there.
+            </p>
+          </>
+        )
       case 'topic':
         return (
           <>
@@ -1111,16 +1143,19 @@ export function PostOptions({
           </p>
         )
       case 'ai': {
+        const by = options.find((x) => x.id === 'ai')!.by!
         // Meta said so on December 2, 2026.
-        const meta = channels.filter((c) => c.ai && ['instagram', 'facebook'].includes(c.look))
+        const meta = by.filter((c) => ['instagram', 'facebook'].includes(c.look))
         return (
           <p className="muted small">
             {o.ai === null
               ? 'The file says it was made with AI. '
-              : 'For a photo or video that looks real but was made with AI. '}
+              : channels.some((c) => c.ai === 'words')
+                ? 'For an article written with AI, or a photo or video that looks real but was made with it. '
+                : 'For a photo or video that looks real but was made with AI. '}
             {meta.length > 0 &&
               `Without the label, it is not recommended to new people on ${names(meta)}. `}
-            {labelled(channels, (c) => c.ai)}
+            {labelled(channels, (c) => by.includes(c))}
           </p>
         )
       }

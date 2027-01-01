@@ -118,6 +118,7 @@ export const partsOf = (
     sound: (p.sound && post.sound) || undefined,
     replyFrom: p.replyFrom?.find((x) => x === post.replyFrom),
     original: (p.original && post.original) || undefined,
+    summary: (p.summary && post.summary) || undefined,
     topic: (p.topic && post.topic) || undefined,
     companies: companiesIn(tg.people ?? [], p.companies),
     background: (feed && p.background && post.background) || undefined,
@@ -134,7 +135,9 @@ export const partsOf = (
       text,
       media: own.map((n) => files[n]),
       story: post.story,
-      ai: !!p.ai && !!own.length && madeWithAi(post, post.story ? rows : own.map((n) => rows[n])),
+      ai:
+        (p.ai === 'words' || (!!p.ai && !!own.length)) &&
+        madeWithAi(post, post.story ? rows : own.map((n) => rows[n])),
       warning: (p.warning && post.warning) || undefined,
       sensitive: (p.sensitive && own.length && post.sensitive) || undefined,
       silent: (p.silent && post.silent) || undefined,

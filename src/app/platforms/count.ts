@@ -431,6 +431,8 @@ const joinThread = (main: string, thread: string[]) =>
 /** Posts a thread may add after the first. */
 export const MAX_THREAD = 25
 /** Characters of alt text a file may have (Mastodon's limit; others cut it to theirs). */
+/** What an article may say about itself: what Ghost takes. */
+export const MAX_SUMMARY = 300
 export const MAX_ALT = 1500
 /** The largest file the media library takes: a tar file, as a backup is, holds none over 8.5 GB. */
 export const MAX_UPLOAD = 8_000_000_000

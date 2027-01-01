@@ -157,6 +157,7 @@ export const micropub: Platform = {
   oauth: false,
   threads: false,
   firstComment: false,
+  summary: true,
   impressions: false,
   media: {
     maxImages: 20,
@@ -206,6 +207,7 @@ export const micropub: Platform = {
           ...(title && { name: [title] }),
           content: [[top, asMarkdown(body, photos), ...rest].filter(Boolean).join('\n\n')],
           ...(tags.length && { category: tags }),
+          ...(part.summary && { summary: [part.summary] }),
         },
         ...more,
       },

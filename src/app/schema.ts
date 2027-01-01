@@ -165,6 +165,8 @@ export const posts = sqliteTable(
     bioLink: text(),
     /** Where an article was first, for search engines, where the platform can say so (dev.to, Ghost). */
     original: text(),
+    /** What an article is about, for lists and search engines, where the platform has that. */
+    summary: text(),
     /** It goes out as an article where the platform has those besides posts (X). */
     asArticle: integer({ mode: 'boolean' }).notNull().default(false),
     /** Its @everyone and @here notify people, where the platform has them (Discord). */

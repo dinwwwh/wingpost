@@ -381,6 +381,11 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
         ? { text: whole }
         : { text, overrides: Object.fromEntries(copies.map((id) => [id, whole])) }),
       original: copies.length ? a.link : undefined,
+      // Only one that the blog wrote: not how the article starts.
+      summary:
+        copies.length && a.summary && !a.summary.endsWith('…') && !whole.includes(a.summary)
+          ? a.summary
+          : undefined,
       asArticle: onX.length > 0,
       // dev.to and Blogger show photos from here, where they may not reach them: the words have their own.
       media: media?.map((m) => ({

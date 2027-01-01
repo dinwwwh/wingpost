@@ -110,6 +110,7 @@ export function Preview({
   textAbove,
   button,
   event,
+  summary,
   warning,
   sensitive = false,
   poll,
@@ -148,6 +149,8 @@ export function Preview({
   textAbove?: boolean
   button?: Goes | null
   event?: PostEvent | null
+  /** What an article says it is about. */
+  summary?: string | null
   /** Shown in place of the post until it is opened. */
   warning?: string
   /** Its photos and videos are covered until they are opened. */
@@ -262,7 +265,7 @@ export function Preview({
           ) : c.look === 'tumblr' ? (
             <Tumblr p={p} text={all[0]} above={textAbove} />
           ) : pageOn(c.look) === 'article' ? (
-            <Article p={p} parts={all} html={article} />
+            <Article p={p} parts={all} html={article} summary={summary} />
           ) : (
             c.threads === false && (
               <Telegram p={p} parts={all} warning={warning} above={textAbove} />
@@ -1439,10 +1442,12 @@ function Article({
   p,
   parts: [text, ...comments],
   html,
+  summary,
 }: {
   p: Look
   parts: string[]
   html?: string
+  summary?: string | null
 }) {
   const [first] = p.files
   const { title, body, tags } = wordsOn(
@@ -1473,6 +1478,7 @@ function Article({
           {title || 'The first line is the title.'}
         </div>
       )}
+      {summary && <div className="muted">{summary}</div>}
       <div className="muted small">
         {p.name} · {p.stamp}
       </div>

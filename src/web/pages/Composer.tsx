@@ -735,6 +735,7 @@ function Editor({
     // A channel that names it may be added later.
     original: can('original') ? o.original?.trim() || null : (post?.original ?? null),
     asArticle: o.asArticle && can('asArticle'),
+    summary: can('summary') ? o.summary : null,
     topic: can('topic') ? o.topic : null,
     background: can('background') ? o.background : null,
     labels: labelsIn(o.labels ?? ''),
@@ -1163,6 +1164,7 @@ function Editor({
           textAbove={c.textAbove && o.textAbove}
           button={c.button ? o.button : null}
           event={c.event ? o.event : null}
+          summary={c.summary ? o.summary : null}
           warning={c.warning ? o.warning?.trim() : undefined}
           sensitive={c.sensitive && !!o.sensitive}
           poll={

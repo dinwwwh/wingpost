@@ -256,7 +256,7 @@ export type PublishPart = {
   media: MediaFile[]
   /** Goes out as a story: its one photo or video, with no text (each part is one). Only where the platform has `story`. */
   story?: boolean
-  /** Made with AI: goes out with the platform's label for it. Only with files, where it has `ai`. */
+  /** Made with AI: goes out with the platform's label for it, where it has `ai`. */
   ai?: boolean
   /** Goes out with the platform's "paid partnership" label. Only on the first part, where the platform has `paid`. */
   paid?: boolean
@@ -284,6 +284,8 @@ export type PublishPart = {
   newsletter?: string
   /** Where the same article was first. Only where the platform has `original`. */
   original?: string
+  /** What the article is about, in a line or two. Only where the platform has `summary`. */
+  summary?: string
   /** What its button says. Only where the platform has `button`. */
   button?: Button
   /** The event or offer it is about. Only where the platform has `event`. */
@@ -804,8 +806,8 @@ export interface Platform {
   covers?: boolean
   /** Shows the subtitles of a video: in any language, or in English only. */
   subtitles?: 'any' | 'English'
-  /** Has a label for photos and videos made with AI: on every post, on all but photo stories, or on videos. */
-  ai?: 'all' | 'no photo stories' | 'videos'
+  /** Has a label for photos and videos made with AI: on every post, on all but photo stories, on videos, or for words too. */
+  ai?: 'all' | 'no photo stories' | 'videos' | 'words'
   /** Has a "paid partnership" label for posts someone pays for (not on stories). */
   paid?: boolean
   /** The label can name the brands. */
@@ -834,6 +836,8 @@ export interface Platform {
   newsletter?(ctx: PlatformCtx): Promise<string[]>
   /** An article can say where it was first, for search engines. */
   original?: boolean
+  /** An article can say what it is about, for lists and search engines. */
+  summary?: boolean
   /** The first link of a post is a button, which can say something else than "Learn more". */
   button?: boolean
   /** A post can be an event or an offer, with a title and dates. */

@@ -96,6 +96,7 @@ export const buttondown: Platform = {
   threads: false,
   firstComment: false,
   original: true,
+  summary: true,
   noRemove: 'An email cannot be taken back.',
   media: {
     maxImages: 20,
@@ -148,6 +149,7 @@ export const buttondown: Platform = {
         body: `<!-- buttondown-editor-mode: fancy -->${still(html)}`,
         ...(cover && { image: cover.url }),
         ...(part.original && { canonical_url: part.original }),
+        ...(part.summary && { description: part.summary }),
         // To find it by, should the answer get lost.
         metadata: { wingpost: progress.key(0) },
       },

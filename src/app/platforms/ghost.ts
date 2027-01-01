@@ -293,6 +293,7 @@ export const ghost: Platform = {
       tags,
       ...(top && { feature_image: top, feature_image_alt: first.alt.slice(0, 191) || null }),
       ...(part.original && { canonical_url: part.original }),
+      ...(part.summary && { custom_excerpt: part.summary }),
     }
     let slug: string | undefined
     let lost: string | undefined
@@ -336,6 +337,7 @@ export const ghost: Platform = {
   },
 
   original: true,
+  summary: true,
   newsletter: async (ctx) => (await newsletters(ctx)).map((x) => x.name),
   async takenBack(ctx, id) {
     const { posts } = await api(ctx, 'Ghost post check', `posts/${id}`, {

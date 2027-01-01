@@ -162,6 +162,9 @@ const postInput = z.strictObject({
   original_link: f.original.describe(
     "The link of the same article where it was first, such as on the person's own website. dev.to and Ghost name it as the original (canonical), so search engines send people there. On dev.to the article of the same post on WordPress or Ghost is named without it. null: it was nowhere else",
   ),
+  article_summary: f.summary.describe(
+    'What an article is about, in a line or two (up to 300 characters): shown under its title in lists of articles, and to search engines. Only on channels that take articles: WordPress, Ghost, dev.to, Nostr (with as_article), blogs through Micropub, and Buttondown. null: they show the first words',
+  ),
   as_article: f.asArticle.describe(
     'True: on X and Nostr it is an article instead of a post: the first line of the text is its title, and the rest its words, in Markdown (headings, lists, quotes, tables, code). Up to 70,000 characters. The first photo is its cover, the others follow the words, but one that a line such as [photo 2] places stands there. No thread, poll or video. On X, the link of a post there that stands alone on a line shows as that post',
   ),
@@ -208,7 +211,7 @@ const postInput = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "True: its photos or video were made with AI and look real, so they get the platform's AI label. Meta shows unlabelled ones to fewer people. TikTok takes it only for a video. Not for words written with AI. Left out: labelled when a file itself says it was made with AI",
+      "True: its photos or video were made with AI and look real, so they get the platform's AI label. Meta shows unlabelled ones to fewer people. TikTok takes it only for a video. Not for words written with AI, except in an article on dev.to, which asks every writer to say so. Left out: labelled when a file itself says it was made with AI",
     ),
   paid_partnership: f.paid.describe(
     'True: someone pays for this post, so it gets the platform\'s "paid partnership" label; not on a story. On channels without one, say so in the text',
@@ -288,6 +291,7 @@ const OPTIONS = {
   link_in_bio: 'bioLink',
   discord_notify_everyone: 'ping',
   original_link: 'original',
+  article_summary: 'summary',
   as_article: 'asArticle',
   threads_topic: 'topic',
   facebook_background: 'background',

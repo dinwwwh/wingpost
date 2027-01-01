@@ -5,7 +5,7 @@ import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
-import { clean } from '../../core/words'
+import { clean, oneLine } from '../../core/words'
 import { BACKGROUND_NAMES } from '../backgrounds'
 import { fromChannel } from '../from-channel'
 import { labelsIn, MAX_LABEL, MAX_LABELS } from '../labels'
@@ -16,6 +16,7 @@ import {
   countFor,
   filesPerPart,
   MAX_ALT,
+  MAX_SUMMARY,
   MAX_THREAD,
   onChannel,
   tidyThread,
@@ -218,6 +219,13 @@ export const saveInput = z.object({
     .optional(),
   /** Where the article was first, for search engines, on dev.to and Ghost. Null: nowhere else. Left out: as it was. */
   original: pageLink.nullable().optional(),
+  /** What an article is about, for lists and search engines. Null: none. Left out: as it was. */
+  summary: words
+    .transform(oneLine)
+    .refine((s) => s.length <= MAX_SUMMARY, `A summary takes at most ${MAX_SUMMARY} characters.`)
+    .transform((s) => s || null)
+    .nullable()
+    .optional(),
   /** It goes out as an article where the platform has those (X). Left out: as it was. */
   asArticle: z.boolean().optional(),
   /** The topic it is listed under, on Threads. Left out: as it was. */
@@ -353,6 +361,7 @@ export const OPTIONS = [
   'finish',
   'bioLink',
   'original',
+  'summary',
   'asArticle',
   'ping',
   'topic',
@@ -434,9 +443,9 @@ export const missingFile = (inst: Instance, m: { name: string; fileKey: string }
 export const NOT_IN_LIBRARY =
   'A file in this post is not in the media library: it was deleted, or its id is wrong. Take it off the post.'
 
-/** True when the post's photos or video go out labelled as made with AI. */
+/** True when the post goes out labelled as made with AI. */
 export const madeWithAi = (p: { ai?: boolean | null }, files: { ai: boolean }[]) =>
-  !!files.length && (p.ai ?? files.some((m) => m.ai))
+  p.ai ?? files.some((m) => m.ai)
 
 /** How the post's files are sent: null as usual, or as a carousel (several photos, no video). */
 export const shownAs = (p: { story: boolean; carousel: boolean }, files: { kind: string }[]) =>
