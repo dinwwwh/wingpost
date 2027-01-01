@@ -213,8 +213,7 @@ function said(it: El, name: string, whole = false) {
   const at = html.lastIndexOf('<p')
   const last = html.slice(at)
   const to = /^<p\b[^<>]*>[^<>]{0,60}<a\b([^<>]*)>/i.exec(last)?.[0]
-  // Without what counts the clicks; "?p=12" is an article.
-  const bare = (link: string) => link.replace(/(?:\?(?!p=)|#).*$/s, '')
+  const bare = (link: string) => noSource(link).replace(/#.*$/s, '')
   const link = bare(linkOf(it))
   const isLine =
     at > 0 &&
@@ -390,6 +389,7 @@ function parse(text: string, url: string) {
       (/^https?:/.test(id) ? id : '') ||
       // Many podcasts have no page for each episode: the show's own.
       (episode ? site : '')
+    const whole = link && URL.canParse(link, url) ? new URL(link, url).href : ''
     const at = ['pubDate', 'published', 'updated', 'dc:date'].map((n) => own(child(it, n)))
     // Etsy puts the price before the words, and the shop behind the title.
     const etsy = own(child(it, 'description')).match(/<p class="price">([^<>]{1,30})<\/p>/)?.[1]
@@ -401,7 +401,7 @@ function parse(text: string, url: string) {
     const number = Number(/^https:\/\/www\.etsy\.com\/listing\/(\d+)/.exec(link)?.[1])
     return {
       // By its link as the feed has it, or all would be new.
-      id: id || link,
+      id: id || whole,
       number: number || undefined,
       title: cut(title || note(it), 300),
       // The words of one with no title are its title.
@@ -409,7 +409,7 @@ function parse(text: string, url: string) {
       price: amount ? money(amount, currency, own(child(top, 'language')) || undefined) : undefined,
       tags: hashtags(it),
       html: html(it),
-      link: link && URL.canParse(link, url) ? noSource(new URL(link, url).href) : '',
+      link: noSource(whole),
       at: Date.parse(at.find(Boolean) ?? '') || 0,
       picture: (episode && (art(it) || art(top))) || undefined,
       image:

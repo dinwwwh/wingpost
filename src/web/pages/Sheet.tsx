@@ -255,9 +255,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           />
           <span className="muted small">
             Copy the cells and paste them here, one post in each row. Or paste a link: of a table in
-            Google Sheets, Notion or Airtable, or of an Excel or CSV file. Columns named Date,
-            Channel, Image, Labels and Time zone are used too. Without a time zone, times are in{' '}
-            {tzLabel(tz)}.
+            Google Sheets, Google Docs, Notion or Airtable, or of an Excel or CSV file. Columns
+            named Date, Channel, Image, Labels and Time zone are used too. Without a time zone,
+            times are in {tzLabel(tz)}.
           </span>
         </label>
         <input

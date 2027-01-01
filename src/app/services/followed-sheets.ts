@@ -1,4 +1,4 @@
-// A plan someone keeps in Google Sheets, Notion, Airtable or as a file on a server: its rows become posts, and change with it, until they are out.
+// A plan someone keeps in Google Sheets, Google Docs, Notion, Airtable or as a file on a server: its rows become posts, and change with it, until they are out.
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 
@@ -20,7 +20,7 @@ import {
   type SheetPost,
   withPosts,
 } from '../sheet'
-import { googleSheet, inAirtable, notionId } from '../sheet-link'
+import { googleDoc, googleSheet, inAirtable, notionId } from '../sheet-link'
 import { markInAirtable } from './airtable'
 import { auditPost } from './audit'
 import * as channels from './channels'
@@ -104,6 +104,7 @@ export async function add(
   const now = all(inst)
   const at = (link: string) =>
     googleSheet(link) ??
+    googleDoc(link) ??
     notionId(link) ??
     (Object.values(inAirtable(link) ?? {}).join('/') || link.trim())
   const same = (f: Followed) => at(f.link) === at(input.link) && f.tab === tab
@@ -148,7 +149,9 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
   const tz = general(inst).timezone
   const { found, best } = withPosts(tabs, tz, f.dayFirst)
   const on = f.tab ? followedTabs(tabs, f.tab) : found.slice(best, best + 1)
-  if (f.tab && !on.length) throw new UserError(`This sheet has no tab called ${f.tab} any more.`)
+  // Without it, its rows are not taken out: someone may have given it another name.
+  if (f.tab && !on.some((t) => t.name === f.tab))
+    throw new UserError(`This sheet has no tab called ${f.tab} any more.`)
   const rows = on.flatMap((t) => readSheet(asCells(t.csv), tz, f.dayFirst, t.name).posts)
   // One emptied by mistake must not take every planned post with it.
   if (!rows.length) throw new UserError('There are no posts in this sheet.')

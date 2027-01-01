@@ -140,5 +140,7 @@ export function fromHtml(html: string, page: string, spaces = false): string {
       .replace(/\n{3,}/g, '\n\n'),
   ).trim()
   // A line with nothing under it, as where the footer of Medium stood.
-  return text.replace(/(?:\n+---)+$/, '')
+  const lines = text.split('\n')
+  while (/^(---)?$/.test(lines.at(-1) ?? 'none')) lines.pop()
+  return lines.join('\n')
 }

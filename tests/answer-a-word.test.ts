@@ -244,7 +244,7 @@ test('the wordings of an answer take turns, so that not everyone gets the same w
 test('a word with accents is also found in comments of people who leave them all out', async () => {
   const wordAnswer = { word: 'giá', answer: 'Here it is: 20k' }
   await c.ok('posts.answerWord', { id: post.id, wordAnswer })
-  for (const text of ['gia bao nhieu shop oi', 'GIÁ?', 'cho hỏi gia\u0301 với']) {
+  for (const text of ['“gia” bao nhieu shop oi', 'GIÁ?', 'cho hỏi gia\u0301 với']) {
     const t = await says(text)
     await until(async () => (await thread(t.key)).messages.length === 2)
   }

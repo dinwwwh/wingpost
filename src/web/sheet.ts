@@ -2,15 +2,26 @@ import { parse, unparse } from 'papaparse'
 
 import { asCsv } from '../app/numbers'
 import { FILE, FILES, isLink, isNetwork, LINK, named, NEVER, OUT, tabOn } from '../app/sheet'
+import { type Cell, cellIn, tableRows } from '../app/table'
 import { zoned } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
 import type { Channel, Post } from './lib'
 
 /** What a cell of a table says, each paragraph on a line of its own. */
-function wordsOf(cell: Element) {
-  const own = cell.cloneNode(true) as Element
+function cellOf(el: HTMLTableCellElement): Cell {
+  const own = el.cloneNode(true) as Element
   for (const x of own.querySelectorAll('br, p, div, li, h1, h2, h3, h4, h5, h6')) x.after('\n')
-  return own.textContent.replace(/\u00A0/g, ' ').trim()
+  const parts: Parameters<typeof cellIn>[0] = []
+  const nodes = document.createTreeWalker(own, NodeFilter.SHOW_TEXT)
+  while (nodes.nextNode()) {
+    const words = nodes.currentNode.nodeValue!
+    const to = nodes.currentNode.parentElement!.closest('a')?.href
+    const link = to && isLink(to) ? to : undefined
+    const last = parts.at(-1)
+    if (link && last?.link === link) last.words += words
+    else parts.push({ words, link })
+  }
+  return { ...cellIn(parts), wide: el.colSpan, high: el.rowSpan }
 }
 
 /**
@@ -20,10 +31,14 @@ function wordsOf(cell: Element) {
 function tablesIn(page: Document) {
   const all = [...page.querySelectorAll('table')].filter((t) => !t.parentElement!.closest('table'))
   return all.flatMap((t) => {
-    const before = (t.previousElementSibling ?? t.parentElement!.previousElementSibling) as Element
-    const title = before?.querySelector('table') ? '' : (before?.textContent.trim() ?? '')
-    const rows = [...t.rows].map((r) => [...r.cells])
-    return title && title.length < 100 ? [[before], ...rows] : rows
+    const before = t.previousElementSibling ?? t.parentElement!.previousElementSibling
+    const title = before?.matches(':is(table, :has(table))')
+      ? ''
+      : (before?.textContent.trim() ?? '')
+    return tableRows(
+      title,
+      [...t.rows].map((r) => [...r.cells].map(cellOf)),
+    )
   })
 }
 
@@ -34,15 +49,12 @@ function tablesIn(page: Document) {
 export function withAddresses(raw: string, html: string) {
   const page = new DOMParser().parseFromString(html, 'text/html')
   const table = page.querySelector('table')
-  let rows = parse<string[]>(raw.trimEnd(), { delimiter: '\t' }).data
-  let cells: Element[][] = [...(table?.rows ?? [])].map((r) => [...r.cells])
+  const rows = parse<string[]>(raw.trimEnd(), { delimiter: '\t' }).data
+  const cells = [...(table?.rows ?? [])].map((r) => [...r.cells])
   const isSheet = /google-sheets-html-origin|office:excel/.test(html)
-  const isTorn = !isSheet && cells[0]?.length > 1 && cells.length !== rows.length
-  if (isTorn) {
-    cells = tablesIn(page)
-    rows = cells.map((r) => r.map(wordsOf))
-  }
-  let found = isTorn
+  if (!isSheet && cells[0]?.length > 1 && cells.length !== rows.length)
+    return unparse(tablesIn(page), { delimiter: '\t' })
+  let found = false
   for (const [y, row] of rows.entries())
     for (const [x, words] of row.entries()) {
       const cell = cells[y]?.[x]

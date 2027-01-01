@@ -2,9 +2,10 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { type Tab, tabsIn } from '../excel'
-import { googleSheet, inAirtable, isSheetLink, keyFor, notionId } from '../sheet-link'
+import { googleDoc, googleSheet, inAirtable, isSheetLink, keyFor, notionId } from '../sheet-link'
 import { isNoText, wordsOf } from '../words-of'
 import { fromAirtable } from './airtable'
+import { tablesOfDoc } from './from-doc'
 import { openLink } from './links'
 import { nameIn, plain } from './media'
 import { fromNotion } from './notion'
@@ -30,6 +31,7 @@ export async function fromSheet(
     throw new UserError(
       'This is the link of something you share or of an interface. Open the table itself in Airtable, and copy the address of that page.',
     )
+  if (googleDoc(link)) return tablesOfDoc(inst, link)
   const google = googleSheet(link)
   return google ? fromGoogle(inst, google) : fromFile(inst, link.trim())
 }

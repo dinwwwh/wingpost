@@ -119,7 +119,7 @@ export const isDayName = (cell: string) =>
 export function dayOfWeek(cell: string) {
   const c = plain(cell.trim().replace(/\.$/, ''))
   const [, n] = /^(?:t|thứ )([2-7])$/.exec(c) ?? []
-  const at = '日月火水木金土'.indexOf(c)
+  const at = Math.max('日月火水木金土'.indexOf(c), '日一二三四五六'.indexOf(c))
   const short = /^(cn|chủ nhật)$/.test(c) ? 0 : at < 0 || !c ? undefined : at
   const english = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(c.slice(0, 3))
   return n ? +n - 1 : (named().weekdays.get(c) ?? (isWeekday(c) && english >= 0 ? english : short))
@@ -158,7 +158,15 @@ export const plainDay = (cell: string) =>
 export function monthIn(words: string) {
   const s = words.normalize('NFC').slice(0, 300)
   const by = [
-    ...Array.from(s.matchAll(/\p{L}{3,12}/gu), ([w]) => monthOf(w)),
+    ...Array.from(s.matchAll(/(?<!\p{L})\p{L}{3,12}(?!\p{L})/gu), ({ 0: w, index }) => {
+      // "Out" is October in Portuguese, and "may" a word: short ones need a year, or to be alone.
+      const isSure =
+        w.length > 3 ||
+        /^\P{L}{1,3}20\d\d/u.test(s.slice(index + 3)) ||
+        !/\p{L}/u.test(s.replace(w, '')) ||
+        (w !== w.toLowerCase() && MONTHS.some((m) => m.startsWith(w.toLowerCase())))
+      return isSure ? monthOf(w) : 0
+    }),
     ...Array.from(
       s.matchAll(
         /(?<!\p{L})(?:tháng|thg|t) ?(\d{1,2})(?!\d)|(?<![\d/.-])(\d{1,2})[/.-]20\d\d(?!\d)|(?<!\d)20\d\d-(\d{1,2})(?![\d-])|(\d{1,2})[月월]/giu,

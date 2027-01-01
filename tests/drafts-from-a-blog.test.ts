@@ -279,6 +279,14 @@ describe('new articles from a blog', () => {
     })
     await look()
     expect(await of('Millet')).toEqual(['Millet • Teff & more', 'https://blog.example/?a=1&b=2'])
+    // The next page of an article is not the line under it.
+    up.state.feeds['/feed.xml'] = rss({
+      n: 6,
+      title: 'Fonio',
+      more: '<description><![CDATA[<p>Tiny grain.</p><p>Read <a href="https://blog.example/6?page=2">how to cook it</a>.</p>]]></description>',
+    })
+    await look()
+    expect((await of('Fonio'))[1]).toContain('how to cook it')
     // Atom has the category as an attribute.
     up.state.feeds['/feed.xml'] =
       `<feed xmlns="http://www.w3.org/2005/Atom"><title>N</title><entry><id>a9</id><title>Corn</title><link href="https://blog.example/9"/><updated>${new Date().toISOString()}</updated><category term="corn-bread" label="Corn bread"/><category term="maize"/><summary>Yellow.</summary></entry></feed>`

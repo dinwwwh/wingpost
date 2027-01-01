@@ -42,10 +42,17 @@ export type SheetPost = {
 
 export const TEXT =
   /^(card description|task content)$|^((post|social|final|ad|main|full|approved) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
+/** What a team says among itself, which must not become the words of a post. */
+const AMONG_US =
+  /\b(notes?|comments?|remarks?|feedback|goals?|objectives?|kpis?|audience|persona|authors?|owner|manager|person|responsible|assign\w*|designer|writer|creator|reviewer|type|format|priority|budget|brief|metadata|measurements?|references?|weekday|frequency|count|clicks?|reach|impressions?|engagements?|followers?|call to action|cta|location)\b|%/i
+/** But "Caption notes" has the words. */
+const isOurs = (name: string) => AMONG_US.test(name) && !/\b(caption|copy|text)\b/i.test(name)
+/** What a post is about, where a plan has no words for it yet. */
+const TOPIC = /\b(subject|title|topic|idea|headline|summary|theme)s?\b/i
 /** One that is, where no other says so. */
 const ALSO_TEXT = /^(post )?description$/i
 export const WHERE =
-  /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
+  /^((social (media )?|selected )?(channel|platform|network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
 // or make name them.
 export const FILES =
@@ -64,7 +71,7 @@ const CLOCK =
   /^((best|post(ing)?|publish(ing)?|schedul(ed?|ing)|go(ing)?[- ]live|live|local) )*(time|hour)( (of|to) (post(ing)?|publish(ing)?|day))?( ?\(.*\))?$/i
 /** One that says by its name when a post goes out. */
 const THE_DAY =
-  /^((post(ing)?|publish(ing)?|publication|schedul(ed?|ing)|go(ing)?[- ]live|live|launch|release) )*(date|when)( ?(&|and|\/) ?time)?( ?\(.*\))?$/i
+  /^((post(ing)?|publish(ing)?|publication|schedul(ed?|ing)|go(ing)?[- ]live|live|launch|release) )*(date|when)( of (post(ing)?|publishing|publication|release))?( ?(&|and|\/) ?time)?( ?\(.*\))?$/i
 export const LABELS =
   /^((post |campaign )?(label|tag|categor(y|ie))|(content )?(pillar|theme)|campaign)s?$/i
 export const STATUS = /^((post|publishing) )?(status|state|stage)$/i
@@ -432,11 +439,16 @@ const isDay = (r: string[]) =>
   r.some((c) => whenIn(c)?.d) &&
   r.every((c) => !c.trim() || isDayName(c.trim()) || (whenIn(c)?.d && !whenIn(c)?.t))
 
-/** Heads that say where and when, as in a plan of ideas with no words yet. */
-const isPlan = (r: string[]) =>
-  r.some((c) => WHERE.test(named(c))) &&
-  r.some((c) => DAY.test(named(c))) &&
-  !r.some((c) => whenIn(c))
+/** Heads that say when, and where or some more, as in a plan of ideas with no words yet. */
+function isPlan(r: string[]) {
+  const names = r.map(named)
+  const isKnown = (c: string) => TOPIC.test(c) || isOurs(c) || hasRole(c)
+  return (
+    names.some((c) => DAY.test(c)) &&
+    (names.some((c) => WHERE.test(c)) || names.filter(isKnown).length > 1) &&
+    !r.some((c) => whenIn(c))
+  )
+}
 /** Heads over the days of a month, "Date" above 1, 2, 3 and so on. */
 const isMonth = ([heads, ...rows]: string[][]) =>
   heads.some(
@@ -504,7 +516,8 @@ export function readSheet(
     rows = rows.filter(
       (r, i) => !i || (!again(r) && !r.every((c) => WEEK.test(c.trim()) || isDayName(c.trim()))),
     )
-  rows = top < 0 ? byNetwork(rows) : stacked(rows)
+  const hasWords = top >= 0 && (textIn(rows) >= 0 || rows[0].some((c) => WHERE.test(named(c))))
+  rows = hasWords ? stacked(rows) : byNetwork(rows)
   rows = inMonth(rows, [tab, ...above.map((x) => x.flat().join(' '))])
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
   if (!isTable && !raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue)))
@@ -526,16 +539,22 @@ export function readSheet(
   )
   const place = rows[0]?.findIndex((c) => PLACE.test(named(c))) ?? -1
   const filled = (i: number) => rows.slice(1).flatMap((r) => r[i]?.trim() || [])
-  const byName =
+  const areNetworks = (i: number) =>
+    filled(i)
+      .flatMap((c) => wordsIn(c).filter(Boolean))
+      .every(isNetwork)
+  const head =
     rows[0]?.findIndex((c, i, r) => r[1] !== undefined && i !== heads && WHERE.test(named(c))) ?? -1
+  // A head may be as wide as two columns, with the names of the weeks in the first.
+  const isWide = head >= 0 && !rows[0][head + 1]?.trim() && filled(head + 1).length > 0
+  const byName = isWide && areNetworks(head + 1) ? head + 1 : head
   // Else one that says only networks, whatever it is called. An "x" alone may be a tick.
   const where =
     byName < 0 && heads >= 0
       ? rows[0].findIndex((name, i) => {
-          const all = filled(i).flatMap((c) => wordsIn(c).filter(Boolean))
           const free =
             i !== heads && !tags.includes(i) && !hasRole(named(name)) && !THREAD.test(named(name))
-          return free && all.every(isNetwork) && filled(i).some((c) => !TICK.test(c))
+          return free && areNetworks(i) && filled(i).some((c) => !TICK.test(c))
         })
       : byName
   const size = (i: number) =>
@@ -551,6 +570,7 @@ export function readSheet(
   let names: string[] | null = null
   // The first row names the columns when it has a word where the next one has a time.
   if (
+    top >= 0 ||
     heads >= 0 ||
     where >= 0 ||
     tags.length > 0 ||
@@ -560,8 +580,14 @@ export function readSheet(
     names = rows.shift()!.map((c) => c.trim())
   const titles = names?.map(named)
   // Hashtags or a first comment may be longer than the words.
-  if (names && heads < 0)
-    col = longest(cols.filter((i) => names[i] !== ROW && !hasRole(titles![i] ?? '')))
+  if (names && heads < 0) {
+    const free = cols.filter((i) => names[i] !== ROW && !hasRole(titles![i] ?? ''))
+    // In Asana's file, the notes of a task are its description.
+    const isAsana = titles!.includes('Task ID')
+    const isWords = (t = '') => !isOurs(t) || (isAsana && t === 'Notes')
+    const words = free.filter((i) => isWords(titles![i]) && size(i))
+    col = longest(words.length ? words : free)
+  }
 
   // Beside the day it is due, work on it starts on the other.
   const hasDue = titles?.some((t) => /^due\b/i.test(t))
@@ -757,8 +783,8 @@ export function readSheet(
         at: said,
       }
     })
-    // A day alone is a row that nobody filled in yet.
-    .filter((p) => (p.text && !whenIn(p.text)?.d) || p.files.length)
+    // A day alone, with no column named as the text, is a row that nobody filled in yet.
+    .filter((p) => (p.text && (heads >= 0 || !whenIn(p.text)?.d)) || p.files.length)
   return { posts, unused }
 }
 

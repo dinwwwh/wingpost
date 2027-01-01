@@ -56,6 +56,7 @@ export function asSrt(text: string) {
       // Some have an empty line between the words. A note goes up to one.
       .replace(/\n\n(NOTE|STYLE|REGION)(?=\s)(.|\n(?!\n))*/g, '')
       .replace(/<(?!\/?[biu]>)(?:[\d:.]{5,}|\/?[a-z][^<>\n]*)>|\{\\[^}]*\}/gi, '')
+      .replace(/<\/?[BIU]>/g, (tag) => tag.toLowerCase())
       .replace(/&(amp|lt|gt|nbsp|quot|#39);/g, (_, sign: string) => SIGNS[sign])
       .split('\n')
       .map((l) => l.trim())

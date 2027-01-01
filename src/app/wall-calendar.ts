@@ -27,7 +27,8 @@ function postsIn(cell: string, label: string) {
 
 type Row = Record<string, string>
 /** "Monday" or "Mon 5 Jan", and the days of a week as dates. */
-const isHead = (c: string) => isDayName(c.trim().split(/[\s,]/)[0]) || ISO.test(c.trim())
+const isHead = (c: string) =>
+  isDayName(c.trim()) || isDayName(c.trim().split(/[\s,]/)[0]) || ISO.test(c.trim())
 const DAY = 86_400_000
 const ISO = /^\d{4}-\d\d-\d\d$/
 function isTop(r: string[]) {
@@ -91,14 +92,23 @@ function weekOf(title: string, heads: string[]) {
     const all = (year ? [year] : [now, now + 1, now - 1]).map((y) => Date.UTC(y, +month - 1, +day))
     return (
       all
-        .filter((t) => +month < 13 && new Date(t).getUTCDay() === dayOfWeek(heads[0]))
+        .filter((t) => {
+          const d = new Date(t)
+          // There is no February 30.
+          const isReal = d.getUTCMonth() === +month - 1 && d.getUTCDate() === +day
+          return isReal && d.getUTCDay() === dayOfWeek(heads[0])
+        })
         .toSorted((a, b) => Math.abs(a - Date.now()) - Math.abs(b - Date.now()))[0] ?? []
     )
   })
   const [first, other] = new Set(own)
   return first === undefined || other !== undefined
     ? null
-    : heads.map((_, n) => new Date(first + n * DAY).toISOString().slice(0, 10))
+    : heads.map((name) => {
+        const from = dayOfWeek(name) ?? NaN
+        const n = (from - dayOfWeek(heads[0])! + 7) % 7
+        return n >= 0 ? new Date(first + n * DAY).toISOString().slice(0, 10) : `${name}?`
+      })
 }
 
 /** The posts of one month or week, whose first row has its days. Null when nothing says which days. */
@@ -115,9 +125,8 @@ function postsOf(rows: string[][], title = '') {
   const isPlan = rows.slice(1).some(([c]) => isNetwork(c.trim()) || TEXT.test(named(c)))
   const week = hasDays ? null : weekOf(title, names)
   // Which Monday may be said nowhere: then its posts have no day.
-  const unsure = isPlan && !hasDays && names.map((c) => `${c}?`)
-  const days = week ?? unsure
-  if (days) weeks.push({ days, rows: [] })
+  const unsure = isPlan || hasDays ? names.map((c) => `${c}?`) : null
+  let isOpen = true
   // "Platform" below each day says what the next row has.
   let next = ''
   for (const r of rows) {
@@ -126,21 +135,30 @@ function postsOf(rows: string[][], title = '') {
     const label = r.slice(0, starts[0]).join(' ').trim() || next
     next = said.length > 4 && new Set(said).size === 1 && isPart(said[0]) ? said[0] : ''
     if (next) continue
-    if (isNetwork(label)) weeks.at(-1)?.rows.push([label, ...cells])
-    else if (said.length && said.every(isDate)) weeks.push({ days: cells, rows: [] })
+    const isWords = isNetwork(label) || !said.length
     // "5" over the words in the same cell
-    else if (
+    const tops = cells.map((c) => c.split('\n')[0])
+    if (!isWords && said.every(isDate)) {
+      weeks.push({ days: cells, rows: [] })
+      isOpen = false
+    } else if (
+      !isWords &&
       said.some((c) => /^\d{1,2}\n/.test(c)) &&
-      said.every((c) => dayAlone(c.split('\n')[0]))
-    )
-      weeks.push({
-        days: cells.map((c) => c.split('\n')[0]),
-        rows: [[label, ...cells.map((c) => c.replace(/^.*\n?/, ''))]],
-      })
-    else if (said.length && said.every(isDayName)) {
-      // The next week, and nothing says which.
-      if (unsure && weeks.at(-1)?.rows.length) weeks.push({ days: unsure, rows: [] })
-    } else weeks.at(-1)?.rows.push([label, ...cells])
+      tops.every((c) => !c || dayAlone(c))
+    ) {
+      weeks.push({ days: tops, rows: [[label, ...cells.map((c) => c.replace(/^.*\n?/, ''))]] })
+      isOpen = false
+    } else if (!isWords && said.every(isDayName)) {
+      // The next week begins, unless its days stand above their names.
+      if (weeks.at(-1)?.rows.length) isOpen = true
+    } else {
+      const days = weeks.length ? unsure : (week ?? unsure)
+      if (isOpen && said.length && days) {
+        weeks.push({ days, rows: [] })
+        isOpen = false
+      }
+      weeks.at(-1)?.rows.push([label, ...cells])
+    }
   }
   if (!weeks.length) return null
 

@@ -1330,6 +1330,17 @@ test('a plan for each month may give only the number of the day, and next month 
   expect(await day('Oats all week')).toBe('2031-01-06')
   expect(await day('Corn bread day')).toBe('2031-02-01')
   expect(await day('Last loaf of the year')).toBeUndefined()
+  // Given another name, its rows are not taken for deleted.
+  const followed = (await c.ok('followedSheets.list')).at(-1).id
+  const db = serverDb(s)
+  db.run(
+    `UPDATE settings SET value = replace(value, '"tab":"January 2031"', '"tab":"January 2030"')`,
+  )
+  db.close()
+  expect(await c.err('followedSheets.look', { id: followed })).toContain(
+    'no tab called January 2030',
+  )
+  expect(await day('Rye is back')).toBe('2031-01-05')
   // Or it is said above, or in a column, at its first row only.
   up.state.sheets['files.example/month.csv'] = [
     'KẾ HOẠCH THÁNG 3/2031,,',
@@ -1425,14 +1436,31 @@ test('a plan laid out like a calendar on the wall is read: days across, posts be
     'Week 3,,,,,',
     ',Mon,Tue,Wed,Thu,Fri',
     'Facebook,,,September corn,,',
+    'Week of September 22 2031,,,,,',
+    ',Thứ 2,Thứ 3,Thứ 5,Thứ 7,Chủ nhật',
+    'X,,,September spelt,,September emmer',
   ])
-  await follow('no-week', [',Mon,Tue,Wed,Thu,Fri', 'X,Some Monday,,,,'])
+  await follow('no-week', [
+    'Week of February 30 2031,,,,,',
+    ',Sun,Mon,Tue,Wed,Thu',
+    'X,Some Sunday,,,,',
+    ',Mon,Tue,Wed,Thu,Fri',
+    ',2031-10-06,2031-10-07,2031-10-08,2031-10-09,2031-10-10',
+    'X,First Monday,,,,',
+    ',Mon,Tue,Wed,Thu,Fri',
+    'X,Some Monday,,,,',
+  ])
   await until(async () => !!(await on('Some Monday')))
   expect(await on('September rye')).toEqual(['2031-09-02T09:00', ['x'], 0])
   expect(await on('September buns')).toEqual(['2031-09-03T09:00', ['x'], 0])
+  // Not every day of the week has a column.
+  expect(await on('September spelt')).toEqual(['2031-09-25T09:00', ['x'], 0])
+  expect(await on('September emmer')).toEqual(['2031-09-28T09:00', ['x'], 0])
   expect(await on('September oats')).toEqual(['2031-09-10T09:00', ['facebook'], 0])
   expect((await of('September corn'))[0]).toMatchObject({ status: 'draft', scheduledAt: null })
-  expect((await of('Some Monday'))[0]).toMatchObject({ status: 'draft', scheduledAt: null })
+  expect(await on('First Monday')).toEqual(['2031-10-06T09:00', ['x'], 0])
+  for (const day of ['Some Sunday', 'Some Monday'])
+    expect((await of(day))[0]).toMatchObject({ status: 'draft', scheduledAt: null })
   for (const last of ['Buns at ten', 'Week of oats']) await until(async () => !!(await on(last)))
   expect(await on('July rye')).toEqual(['2031-07-01T09:00', ['facebook'], 0])
   expect(await on('July oats')).toEqual(['2031-07-01T09:00', ['x'], 0])
@@ -1443,4 +1471,121 @@ test('a plan laid out like a calendar on the wall is read: days across, posts be
   expect(await on('Early on Thursday')).toEqual(['2031-08-07T09:00', ['bluesky'], 0])
   expect(await on('Later on Thursday')).toEqual(['2031-08-07T09:00', ['x'], 0])
   expect(await on('Week of oats')).toEqual(['2031-08-05T19:00', ['facebook'], 0])
+})
+
+test('what a team writes to each other in a plan is never posted', async () => {
+  for (const { id } of (await c.ok('followedSheets.list')).slice(-3))
+    await c.ok('followedSheets.remove', { id })
+  const follow = async (name: string, rows: string[]) => {
+    up.state.sheets[`files.example/${name}.csv`] = rows.join('\n')
+    const link = `https://files.example/${name}.csv`
+    await c.ok('followedSheets.add', {
+      link,
+      channels: ['bluesky'],
+      become: 'now',
+      dayFirst: false,
+    })
+  }
+  // No column says that it has the words of the post, and the longest is none.
+  await follow('team', [
+    'MONTH,March 2031,,,,,',
+    'WEEK 1,,,,,,',
+    'SOCIAL PLATFORM,DATE OF POSTING,SUBJECT,CONTENT TYPE,PERSON RESPONSIBLE,STATUS,COMMENTS',
+    'Facebook,2031-03-04,Rye for the team,Photo,Ana Lopez,Approved,"Boss said no to the first one, so please post this"',
+  ])
+  // "Fill out" is no month, though October is "out" in Portuguese.
+  await follow('goals', [
+    'MONTH,March 2031,,,',
+    'CAMPAIGN 1,,,Fill out the goal,',
+    'DATE,PLATFORM,SUMMARY,GOALS,NOTES',
+    '5,X,Oats for the team,Sell twice as many oats as last spring,Ana writes it and Bob reads it',
+    '6,,,,',
+    '7,,,,',
+    '8,,,,',
+  ])
+  // The names of the weeks are in a column of their own, below the same head.
+  await follow('weeks-beside', [
+    'SOCIAL NETWORK,,DATE,TIME (EST),TOPIC,SOCIAL COPY,NOTES',
+    'WEEK 1: 7-13th March,,,,,,',
+    ',FACEBOOK,2031-03-09,11:00,Team,Corn for the team,',
+  ])
+  const on = async (text: string) => {
+    const [p] = await of(text)
+    return p && [p.scheduledAt?.toISOString().slice(0, 10), p.channels]
+  }
+  for (const last of ['Rye for the team', 'Oats for the team', 'Corn for the team'])
+    await until(async () => !!(await on(last)))
+  expect(await on('Corn for the team')).toEqual(['2031-03-09', ['facebook']])
+  expect(await on('Rye for the team')).toEqual(['2031-03-04', ['facebook']])
+  expect(await on('Oats for the team')).toEqual(['2031-03-05', ['x']])
+  expect((await said()).filter((p) => /Boss said|Sell twice|Ana writes/.test(p))).toEqual([])
+})
+
+test('a plan can be a table in a Google Doc, and is followed like a sheet', async () => {
+  for (const { id } of (await c.ok('followedSheets.list')).slice(-2))
+    await c.ok('followedSheets.remove', { id })
+  const id = '1DocWithATableDocWithATableDocWith'
+  const p = (...words: string[]) => words.map((w) => `<p class="c1"><span>${w}</span></p>`).join('')
+  const row = (...cells: string[]) =>
+    `<tr class="c2">${cells.map((x) => `<td class="c3" colspan="1" rowspan="1">${x}</td>`).join('')}</tr>`
+  const a = (to: string, words: string) =>
+    `<a class="c4" href="https://www.google.com/url?q=${encodeURIComponent(to)}&amp;sa=D">${words}</a>`
+  const heads = row(...['DATE', 'PLATFORM', 'COPY', 'PICTURE', 'STATUS'].map((x) => p(x)))
+  const week = (title: string, ...rows: string[]) =>
+    `<h2 class="c5"><span>${title}</span></h2><table class="c6">${heads}${rows.join('')}</table>`
+  const doc = (...weeks: string[]) => {
+    up.state.sheets[`${id}/export?format=html`] =
+      `<html><body class="c7"><p>Hello team</p>${weeks.join('')}<table>${row(p('Ana &amp; Bob'), p('Our names'))}</table></body></html>`
+  }
+  const one = row(
+    p('Oct 6, 2031'),
+    p('X'),
+    p('Rye &amp; oats', 'Come by: ') +
+      `<ul><li>${a('https://bread.example/?a=1', 'our shop')}</li></ul>`,
+    p(a('https://files.example/dot.png', 'dot.png')),
+    p('Approved'),
+  )
+  // A picture that is in the document alone cannot come along.
+  const two = row(
+    p('Oct 13, 2031'),
+    p('Facebook'),
+    p('Corn bread'),
+    p('<img src="data:image/png;base64,AAAA">'),
+    p('Approved'),
+  )
+  doc(week('Week 1', one), week('Week 2', two))
+  const link = `https://docs.google.com/document/d/${id}/edit?usp=sharing`
+  const [tab, other] = await c.ok('posts.fromSheet', { link })
+  expect([tab.name, other.name]).toEqual(['Week 1', 'Table 2'])
+  await c.ok('followedSheets.add', {
+    link,
+    tab: 'Week 1',
+    channels: [],
+    become: 'now',
+    dayFirst: false,
+  })
+  const text = 'Rye & oats\nCome by:\n[our shop](https://bread.example/?a=1)'
+  await until(async () => (await of('Corn bread')).length === 1)
+  expect(await of(text)).toMatchObject([
+    {
+      status: 'scheduled',
+      scheduledAt: new Date('2031-10-06T09:00:00Z'),
+      channels: ['x'],
+      media: [{ name: 'dot.png' }],
+    },
+  ])
+  expect(await of('Corn bread')).toMatchObject([{ status: 'draft', channels: ['facebook'] }])
+  expect((await c.ok('followedSheets.list')).at(-1)).toMatchObject({
+    title: 'PlanMay, Week 1',
+    error: null,
+  })
+  // A row that was taken out takes its post along.
+  doc(week('Week 1'), week('Week 2', two))
+  await look()
+  expect(await of(text)).toEqual([])
+  expect(
+    await c.err('posts.fromSheet', {
+      link: 'https://docs.google.com/document/d/1NotSharedNotSharedNotShared/edit',
+    }),
+  ).toContain('press Share')
 })

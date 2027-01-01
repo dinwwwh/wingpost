@@ -61,7 +61,7 @@ export function says(said: string, word: string) {
   const text = plain(said)
   return (
     has(text, plain(word)) ||
-    (unaccented(text) === text.toLowerCase() && has(text, unaccented(plain(word))))
+    (!/\p{M}|[đłøıßæœ]/iu.test(text.normalize('NFD')) && has(text, unaccented(plain(word))))
   )
 }
 

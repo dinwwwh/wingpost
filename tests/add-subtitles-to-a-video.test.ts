@@ -25,8 +25,10 @@ Good morning!
 
 2
 00:00:02,000 --> 00:00:03,000
-Bread is <i>ready</i>.
+Bread is <I>ready</I>.
 `
+/** As it goes out: some programs write their marks large. */
+const SAME = SRT.replaceAll('I>', 'i>')
 const VTT = `WEBVTT - made by hand
 
 NOTE not for viewers
@@ -176,10 +178,10 @@ describe('subtitles', () => {
     expect(bluesky.record.embed.captions).toEqual([{ lang: 'en', file: expect.anything() }])
     const [{ body: facebook }] = onFacebook()
     expect(facebook.default_locale).toBe('en_US')
-    expect(await facebook.captions_file.text()).toBe(SRT)
+    expect(await facebook.captions_file.text()).toBe(SAME)
     const linkedin = up.find((x) => x.path === '/dms-uploads/captions')
     expect(linkedin[0].method).toBe('POST')
-    expect(await linkedin[0].body.file.text()).toBe(SRT)
+    expect(await linkedin[0].body.file.text()).toBe(SAME)
   })
 
   test('in another language they go where that is taken, and LinkedIn gets the video alone', async () => {
