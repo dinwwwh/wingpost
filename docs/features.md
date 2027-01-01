@@ -9,6 +9,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - An article for your blog, your newsletter, X, Bluesky or Nostr can be written in Google Docs or Word: paste it, and its headings, lists, tables and links stay. Photos from Google Docs or a web page come along too, each where it stood.
 - Your usual hashtags and links are one click away, for AI assistants too. As you type a #, those of your other posts are offered. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On LinkedIn a company is tagged that way. On Bluesky, Mastodon and Misskey, people are found as you type.
+- Words only? Make a picture of them, or one for each paragraph or post of a thread: a carousel to swipe through on Instagram or LinkedIn. It is in the Library below what you write, and offered where a channel needs a photo.
 - Your logo in a corner of every photo of a post, in one go (once you have added it in Settings › General).
 - Others have the photos? Send staff or a client a link: they add photos and videos from their phone, without a sign-in, and your phone tells you (in Media, "Get files from others").
 - Labels such as “Summer” or “Team” keep a large library in order. Select many files at once to label them, put them in a new post or delete them.

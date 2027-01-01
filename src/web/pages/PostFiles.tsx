@@ -194,11 +194,14 @@ export function Library({
   but,
   onPick,
   onLink,
+  onDraw,
   busy,
 }: {
   but: M[]
   onPick: (m: M) => void
   onLink: (link: string) => Promise<boolean>
+  /** Makes a picture of the text, when there is any. */
+  onDraw?: () => void
   busy: boolean
 }) {
   const [words, setWords] = React.useState('')
@@ -212,6 +215,19 @@ export function Library({
     <div className="lib" role="group" aria-label="Media library">
       <FindFiles value={words} onChange={setWords} busy={busy} onLink={onLink} />
       <PickLabel files={data?.items ?? []} value={label} onChange={setLabel} />
+      {onDraw && !words && !label && (
+        <button
+          type="button"
+          className="lib-item"
+          title="Make a picture of the text, or one of each paragraph"
+          onClick={onDraw}
+        >
+          <span className="lib-th">
+            <Icon n="quote" size={20} />
+          </span>
+          <span>Picture of text</span>
+        </button>
+      )}
       {found.slice(0, MOST).map((l) => (
         <button
           key={l.id}
