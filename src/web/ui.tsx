@@ -433,6 +433,39 @@ export function useKept<T>(name: string, first: T) {
   return [value, set] as const
 }
 
+/** Which of several pictures shows, and the way to the others. */
+export function Pages({
+  page,
+  of,
+  onTurn,
+}: {
+  page: number
+  of: number
+  onTurn: (page: number) => void
+}) {
+  if (of < 2) return null
+  const turn = (to: number, label: string, icon: 'back' | 'next') => (
+    <button
+      type="button"
+      className="ghost icon"
+      aria-label={label}
+      aria-disabled={to < 0 || to === of}
+      onClick={() => to >= 0 && to < of && onTurn(to)}
+    >
+      <Icon n={icon} />
+    </button>
+  )
+  return (
+    <div className="pages">
+      {turn(page - 1, 'Picture before', 'back')}
+      <span aria-live="polite">
+        {page + 1} of {of}
+      </span>
+      {turn(page + 1, 'Next picture', 'next')}
+    </div>
+  )
+}
+
 /** A step that cannot be undone asks once: the first click arms it ("Click again to delete"), a second click does it. */
 export function ConfirmButton({
   className,

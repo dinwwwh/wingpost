@@ -4189,9 +4189,33 @@ input[type='search'],
   border-radius: 2px;
   cursor: pointer;
 }
-.swatches button[aria-pressed='true'] {
+.swatches button[aria-pressed='true'],
+.sw-on input {
   outline: 2px solid var(--ac);
   outline-offset: 2px;
+}
+.sw-own {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sw-own input {
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+}
+.sw-own input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.sw-own input::-webkit-color-swatch {
+  border: 0;
 }
 /* On a phone the composer's buttons stay on top of the preview, also of a story's head. */
 .cm-prev {

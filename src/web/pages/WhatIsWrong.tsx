@@ -8,6 +8,7 @@ import type { M } from '../unsent'
 import { addLink } from '../uploads'
 import { canMakeVideos } from '../video'
 import { onWhite } from './Crop'
+import { PhotoVideo } from './PhotoVideo'
 import { SmallerCopy } from './SmallerCopy'
 import { TextPicture } from './TextPicture'
 
@@ -72,6 +73,14 @@ export function WhatIsWrong({
       (story || c.media.needed) &&
       c.media.maxImages > 0 &&
       !media.some((m) => !m.part && !m.skip?.includes(c.id)),
+  )
+  // Channels that take only a video, and get none.
+  const unfilmed = due.filter(
+    (c) =>
+      !story &&
+      c.media.needed &&
+      !c.media.maxImages &&
+      !media.some((m) => m.kind === 'video' && !m.skip?.includes(c.id)),
   )
   const page = bare[0] && URL.parse(firstLink(textOn(bare[0].id), true) ?? '')
   const to = story ? '' : ` for ${names(bare)}`
@@ -162,6 +171,23 @@ export function WhatIsWrong({
             story={story}
             onDone={addFor}
             onClose={() => setDrawing(false)}
+          />
+        )}
+        {unfilmed.length > 0 && (
+          <PhotoVideo
+            files={media.filter((m) => !m.part)}
+            label={`Make a video of the photos for ${names(unfilmed)}`}
+            className="btn sm"
+            onDone={(made) => {
+              const ids = unfilmed.map((c) => c.id)
+              const skip = without(unfilmed)
+              const keep = (m: M) => ({ ...m, skip: [...new Set([...(m.skip ?? []), ...ids])] })
+              setMedia((all) => [
+                // With no other channel, the photos are only in the video.
+                ...all.flatMap((m) => (m.kind !== 'image' ? [m] : skip.length ? [keep(m)] : [])),
+                { ...made, skip },
+              ])
+            }}
           />
         )}
         {crowded.length > 0 &&

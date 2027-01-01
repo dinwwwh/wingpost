@@ -265,17 +265,11 @@ export const isSound = (f: File) =>
 /** The side of its picture, the bars its sound wave has, and the pictures each second has. */
 const [SIDE, BARS, FPS] = [1080, 60, 25]
 
-/**
- * A voice memo or a song as MP4, as most platforms take no sound alone: with the picture it carries, as
- * podcasts do, or else its sound wave. What has played turns orange.
- */
-export async function soundAsVideo(
-  f: File,
-  signal: AbortSignal,
-  done: (part: number) => void,
-): Promise<Blob> {
+type Lib = typeof Mediabunny
+
+/** The sound of a voice memo or a song, to go into an MP4. */
+async function soundOf(mb: Lib, f: File) {
   if (f.size > MOST) throw new Error(`${f.name} is too large to turn into a video here.`)
-  const mb = await mediabunny()
   const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(f) })
   try {
     const track =
@@ -299,6 +293,77 @@ export async function soundAsVideo(
       .catch(() => {
         throw unread
       })
+    return {
+      input,
+      sound,
+      /** Adds its track, and returns what fills it once the output has started. */
+      track(output: Mediabunny.Output) {
+        if (asIs) {
+          const audio = new mb.EncodedAudioPacketSource('aac')
+          output.addAudioTrack(audio)
+          return async () => {
+            const meta = { decoderConfig: (await track.getDecoderConfig())! }
+            for await (const packet of new mb.EncodedPacketSink(track).packets())
+              await audio.add(packet, meta)
+          }
+        }
+        const audio = new mb.AudioBufferSource({ codec: 'aac', bitrate: 128_000 })
+        output.addAudioTrack(audio)
+        return async () => {
+          if (whole) await audio.add(sound)
+          else
+            for await (const { buffer } of new mb.AudioBufferSink(track).buffers())
+              await audio.add(buffer)
+        }
+      },
+    }
+  } catch (e) {
+    input.dispose()
+    throw e
+  }
+}
+
+/** An MP4 (H.264) of what is drawn at each moment, with the sound under it. */
+async function filmOf(
+  mb: Lib,
+  canvas: OffscreenCanvas,
+  seconds: number,
+  draw: (at: number) => unknown,
+  signal: AbortSignal,
+  done: (part: number) => void,
+  { bitrate = GOOD, sound }: { bitrate?: number; sound?: Awaited<ReturnType<typeof soundOf>> } = {},
+) {
+  const target = new mb.BufferTarget()
+  const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target })
+  const film = new mb.CanvasSource(canvas, { codec: 'avc', quality: new mb.Quality({ bitrate }) })
+  output.addVideoTrack(film, { frameRate: FPS })
+  const fill = sound?.track(output)
+  await output.start()
+  await fill?.()
+  const frames = Math.max(1, Math.floor(seconds * FPS))
+  for (let i = 0; i < frames; i++) {
+    signal.throwIfAborted()
+    await draw(i / FPS)
+    await film.add(i / FPS, 1 / FPS)
+    done(i / frames)
+  }
+  await output.finalize()
+  return new Blob([target.buffer!])
+}
+
+/**
+ * A voice memo or a song as MP4, as most platforms take no sound alone: with the picture it carries, as
+ * podcasts do, or else its sound wave. What has played turns orange.
+ */
+export async function soundAsVideo(
+  f: File,
+  signal: AbortSignal,
+  done: (part: number) => void,
+): Promise<Blob> {
+  const mb = await mediabunny()
+  const its = await soundOf(mb, f)
+  const { input, sound } = its
+  try {
     const cover = (await input.getMetadataTags()).images?.[0]
     const picture =
       cover && (await createImageBitmap(new Blob([cover.data as BlobPart])).catch(() => null))
@@ -310,7 +375,8 @@ export async function soundAsVideo(
       wave.subarray(i * each, (i + 1) * each).reduce((most, x) => Math.max(most, Math.abs(x)), 0),
     )
     const loudest = Math.max(...bars) || 1
-    const draw = (played: number) => {
+    const draw = (at: number) => {
+      const played = at / sound.duration
       on.fillStyle = '#1c1a17'
       on.fillRect(0, 0, SIDE, SIDE)
       if (picture) {
@@ -328,39 +394,82 @@ export async function soundAsVideo(
         on.fillRect(SIDE * 0.1 + i * step, (SIDE - h) / 2, step * 0.6, h)
       }
     }
-    const target = new mb.BufferTarget()
-    const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target })
-    const film = new mb.CanvasSource(canvas, {
-      codec: 'avc',
-      quality: new mb.Quality({ bitrate: 1_000_000 }),
-    })
-    output.addVideoTrack(film, { frameRate: FPS })
-    if (asIs) {
-      const audio = new mb.EncodedAudioPacketSource('aac')
-      output.addAudioTrack(audio)
-      await output.start()
-      const meta = { decoderConfig: (await track.getDecoderConfig())! }
-      for await (const packet of new mb.EncodedPacketSink(track).packets())
-        await audio.add(packet, meta)
-    } else {
-      const audio = new mb.AudioBufferSource({ codec: 'aac', bitrate: 128_000 })
-      output.addAudioTrack(audio)
-      await output.start()
-      if (whole) await audio.add(sound)
-      else
-        for await (const { buffer } of new mb.AudioBufferSink(track).buffers())
-          await audio.add(buffer)
-    }
-    const frames = Math.max(1, Math.floor(sound.duration * FPS))
-    for (let i = 0; i < frames; i++) {
-      signal.throwIfAborted()
-      draw(i / frames)
-      await film.add(i / FPS, 1 / FPS)
-      done(i / frames)
-    }
-    await output.finalize()
-    return new Blob([target.buffer!])
+    const how = { bitrate: 1_000_000, sound: its }
+    return await filmOf(mb, canvas, sound.duration, draw, signal, done, how)
   } finally {
     input.dispose()
+  }
+}
+
+/** Draws a whole photo, on a blurred one of it where it leaves room. */
+export function drawWhole(
+  on: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  photo: HTMLImageElement,
+) {
+  const { width: w, height: h } = on.canvas
+  const { naturalWidth: pw, naturalHeight: ph } = photo
+  const put = (to: typeof on, by: number) => {
+    const { width, height } = to.canvas
+    to.drawImage(photo, (width - pw * by) / 2, (height - ph * by) / 2, pw * by, ph * by)
+  }
+  const fit = Math.min(w / pw, h / ph)
+  // Drawn very small, then large again: Safari has no blur of its own here.
+  const small = new OffscreenCanvas(Math.ceil(w / 60), Math.ceil(h / 60))
+  put(small.getContext('2d')!, Math.max(small.width / pw, small.height / ph))
+  on.imageSmoothingQuality = 'high'
+  on.fillStyle = '#fff'
+  on.fillRect(0, 0, w, h)
+  on.drawImage(small, 0, 0, w, h)
+  on.fillStyle = 'rgb(0 0 0 / 25%)'
+  on.fillRect(0, 0, w, h)
+  // A photo with see-through parts stands on white.
+  on.fillStyle = '#fff'
+  on.fillRect((w - pw * fit) / 2, (h - ph * fit) / 2, pw * fit, ph * fit)
+  put(on, fit)
+}
+
+/** How long one photo turns into the next, in seconds. */
+const FADE = 0.4
+
+/** Photos one after another as MP4: each for some `seconds`, or as long as the `sound` under them lasts. */
+export async function photosAsVideo(
+  photos: { load: () => Promise<HTMLImageElement> }[],
+  {
+    width,
+    height,
+    seconds,
+    sound,
+  }: { width: number; height: number; seconds: number; sound?: File },
+  signal: AbortSignal,
+  done: (part: number) => void,
+): Promise<Blob> {
+  const mb = await mediabunny()
+  const its = sound && (await soundOf(mb, sound))
+  try {
+    const each = its ? its.sound.duration / photos.length : seconds
+    const canvas = new OffscreenCanvas(width, height)
+    const on = canvas.getContext('2d')!
+    const slides = [0, 1].map(() => ({ of: -1, canvas: new OffscreenCanvas(width, height) }))
+    // Only two are in memory: the one that shows, and the next.
+    const slide = async (i: number) => {
+      const s = slides[i % 2]
+      if (s.of !== i) {
+        drawWhole(s.canvas.getContext('2d')!, await photos[i].load())
+        s.of = i
+      }
+      return s.canvas
+    }
+    const draw = async (at: number) => {
+      const i = Math.min(photos.length - 1, Math.floor(at / each))
+      on.drawImage(await slide(i), 0, 0)
+      const over = (at - (i + 1) * each + FADE) / FADE
+      if (over <= 0 || i === photos.length - 1) return
+      on.globalAlpha = over
+      on.drawImage(await slide(i + 1), 0, 0)
+      on.globalAlpha = 1
+    }
+    return await filmOf(mb, canvas, each * photos.length, draw, signal, done, { sound: its })
+  } finally {
+    its?.input.dispose()
   }
 }
