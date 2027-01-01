@@ -11,6 +11,7 @@ import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
 import { movePlaces, placesIn } from '../../app/photo-places'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
+import { googleDoc } from '../../app/sheet-link'
 import { slotLabel } from '../../app/time'
 import { twoGroups } from '../../app/two-groups'
 import { andList, hasDrawn, undrawn } from '../../core/words'
@@ -1027,6 +1028,18 @@ function Editor({
     if (tab === 'all') setText(placed)
     else setOv((all) => ({ ...all, [tab]: placed(all[tab] ?? '') }))
   }
+  /** The words of a Google Doc instead of its link. */
+  const bringDoc = () =>
+    act(api.posts.fromDoc({ link: curText }), (doc) => {
+      const there = latest.current.filter((m) => !m.part).length
+      add(doc.media)
+      const words = movePlaces(doc.text, (n) => n + there)
+      // Typed on meanwhile, that stays.
+      const put = (now: string) => (now === curText ? words : now)
+      if (tab === 'all') setText(put)
+      else setOv((all) => ({ ...all, [tab]: put(all[tab] ?? text) }))
+      return doc.left ? `${plural(doc.left, 'photo')} could not come along` : undefined
+    })
   const pasted = (e: React.ClipboardEvent, part: number) => {
     // Words copied from a spreadsheet or Word bring a picture of them too: words win.
     const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
@@ -1413,6 +1426,16 @@ function Editor({
                 }
               />
               {people(0, tabC ? [tabC] : mainC)}
+              {!readOnly && !story && googleDoc(curText) && (
+                <button
+                  type="button"
+                  className="btn sm from-doc"
+                  disabled={bringing}
+                  onClick={() => bring(bringDoc)}
+                >
+                  Bring in the words of this Google Doc
+                </button>
+              )}
               <PostFiles
                 files={shown.filter((m) => !m.part)}
                 setFiles={(change) => arrange(0, change)}

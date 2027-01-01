@@ -4929,3 +4929,8 @@ input[type='search'],
 .old .small {
   display: block;
 }
+/* Under the text, while that is only the link of a Google Doc. */
+.from-doc {
+  align-self: flex-start;
+  margin: 0 16px 12px;
+}

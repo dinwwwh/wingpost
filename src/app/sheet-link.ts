@@ -15,6 +15,18 @@ export function googleSheet(link: string): string | null {
   return `https://docs.google.com/spreadsheets/d/${id}/${as}${tab ? `&gid=${tab}` : ''}`
 }
 
+/** Where the words of a Google Doc can be had as Markdown, from its link: of the tab it names. Null for any other words. */
+export function googleDoc(link: string): string | null {
+  const [, id] =
+    /^https:\/\/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/([\w-]{20,})(?:[/?#]\S*)?$/.exec(
+      link.trim(),
+    ) ?? []
+  const [, tab] = /[?#&]tab=(t\.\w+)/.exec(link) ?? []
+  return id
+    ? `https://docs.google.com/document/d/${id}/export?format=md${tab ? `&tab=${tab}` : ''}`
+    : null
+}
+
 /** The id of a database in Notion, or of the page it is on, from its link. Null for any other words. */
 export function notionId(link: string): string | null {
   const [, id] =

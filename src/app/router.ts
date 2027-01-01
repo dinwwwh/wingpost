@@ -38,6 +38,7 @@ import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
 import * as followedSheets from './services/followed-sheets'
 import { fromBuffer } from './services/from-buffer'
+import { fromDoc } from './services/from-doc'
 import { fromSheet } from './services/from-sheet'
 import { goal } from './services/goal'
 import * as groups from './services/groups'
@@ -917,6 +918,10 @@ const appRouter = {
       .input(z.object({ text: z.string().max(70_000), look: z.string().max(50).optional() }))
       .handler(({ input }) => preview(input.text, input.look)),
     /** A document someone pastes, as the Markdown of an article. */
+    /** The words and photos of a Google Doc. */
+    fromDoc: draft
+      .input(z.object({ link: z.string().max(2000) }))
+      .handler(({ input, context }) => fromDoc(context.inst, context.actor, input.link)),
     fromHtml: draft
       .input(z.object({ html: z.string().max(5_000_000) }))
       .handler(({ input }) => fromHtml(input.html, 'about:blank')),
