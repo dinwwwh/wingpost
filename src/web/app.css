@@ -4674,6 +4674,9 @@ input[type='search'],
   font-variant-numeric: tabular-nums;
   break-inside: avoid;
 }
+.peers-views .peer {
+  grid-template-columns: minmax(0, 1fr) 130px 100px 100px 150px 84px;
+}
 .peer-h {
   padding-top: 0;
   border-top: 0;
@@ -4717,6 +4720,12 @@ input[type='search'],
   .peer {
     grid-template-columns: repeat(3, minmax(0, auto)) 1fr;
     gap: 8px 16px;
+    /* The numbers in one line, also where a name above them takes two. */
+    align-items: end;
+  }
+  .peers-views .peer {
+    grid-template-columns: repeat(4, minmax(0, auto)) 1fr;
+    column-gap: 12px;
   }
   .peer-h {
     display: block;

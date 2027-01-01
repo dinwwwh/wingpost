@@ -856,6 +856,7 @@ export function Analytics({ link }: { link?: string }) {
                   one={!!ch}
                 />
                 <Best name="Your labels" rows={r.labels} one={!!ch} />
+                <Best name="Your hashtags" rows={r.hashtags} one={!!ch} />
               </div>
               <section className="an-sec">
                 <div className="an-h">

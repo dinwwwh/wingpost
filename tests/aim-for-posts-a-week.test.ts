@@ -56,9 +56,25 @@ test('the Calendar says how this week and the next stand against your goal', asy
   await shot(page, 'goal-phone')
 
   // One that goes out every week is planned for the next one too.
-  const weekly = { ...later, scheduledAt: new Date(Date.now() + 60_000), repeat: 'week' }
+  const weekly = { ...later, scheduledAt: new Date(Date.now() + 3600_000), repeat: 'week' }
   await c.ok('posts.save', { ...weekly, action: 'schedule' })
   expect((await c.ok('posts.goal')).next).toBe(2)
+
+  // The week begins on the day picked: what went out two days ago may be of the one before.
+  const before = await c.ok('posts.save', { ...now, channels: ['bluesky'] })
+  await waitForPost(c, before.id, 'published')
+  const db = serverDb(s)
+  db.run('UPDATE posts SET published_at = ? WHERE id = ?', [Date.now() - 2 * DAY, before.id])
+  db.close()
+  for (const [weekStart, first] of [
+    ['Monday', 1],
+    ['Sunday', 0],
+    ['Saturday', 6],
+  ] as const) {
+    await c.ok('settings.saveGeneral', { weekStart })
+    const into = (new Date().getUTCDay() - first + 7) % 7
+    expect((await c.ok('posts.goal')).out).toBe(into >= 2 ? 3 : 2)
+  }
 
   const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
   const start = await mcpClient(s.base, token)('initialize', {

@@ -1673,6 +1673,7 @@ export function startUpstream() {
                   caption: x.text,
                   like_count: x.likes,
                   comments_count: 2,
+                  view_count: x.likes * 100,
                 })),
               },
             },
@@ -3135,6 +3136,7 @@ export function startUpstream() {
               name: x.text,
               likes: x.likes,
               comments: 2,
+              views: x.likes * 100,
             })),
           )
         if (other) {
@@ -3342,7 +3344,11 @@ export function startUpstream() {
           return json({
             items: Object.values(state.others)[0].posts.map(([, , likes], i) => ({
               id: `o${i}`,
-              statistics: { likeCount: String(likes), commentCount: '2' },
+              statistics: {
+                likeCount: String(likes),
+                commentCount: '2',
+                viewCount: String(likes * 100),
+              },
             })),
           })
         if (what === 'channels')

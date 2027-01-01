@@ -21,7 +21,7 @@ import type { Instance } from '../../core/instance'
 import { RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import { PartlyRead, platform } from '../platforms'
-import { firstLink } from '../platforms/count'
+import { firstLink, tagsIn } from '../platforms/count'
 import type { Metrics, Platform, PlatformCtx } from '../platforms/types'
 import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, wrongDates, zoned } from '../time'
@@ -49,6 +49,8 @@ const SETTLED_MS = 30 * 86400_000
 const SETTLED_FRESH_MS = 7 * 86400_000
 /** Posts over a month old whose numbers are fetched in one look, by channel: they take turns. */
 const SETTLED_POSTS = 100
+/** Hashtags shown, those on most posts. */
+const MAX_TAGS = 10
 /** How long a story shows, and has numbers. */
 export const STORY_MS = 86400_000
 
@@ -456,6 +458,7 @@ export async function report(
       url: postTargets.remoteUrl,
       ...madeOf,
       labels: posts.labels,
+      comment: posts.firstComment,
       impressions: n(metrics.impressions),
       likes: n(metrics.likes),
       reposts: n(metrics.reposts),
@@ -560,6 +563,17 @@ export async function report(
       .filter((k) => k.posts >= 3)
       .toSorted((a, b) => b.times - a.times)
   const kinds = compared((r) => [kindOf(r)])
+  // #Bread and #bread are one, and so is one in the first comment.
+  const spelled = new Map<string, string>()
+  const tagsOf = (r: Row) => [
+    ...new Set(
+      tagsIn(`${r.text}\n${r.comment ?? ''}`).map((tag) => {
+        const key = tag.toLowerCase()
+        if (!spelled.has(key)) spelled.set(key, tag)
+        return key
+      }),
+    ),
+  ]
   const byChannel = summaries
     // Some channels picked: only those, not the others at zero.
     .filter(
@@ -641,6 +655,12 @@ export async function report(
     kinds: kinds.length > 1 ? kinds : [],
     /** The same for the person's own labels, those on enough posts. */
     labels: compared((r) => r.labels),
+    /** And for the hashtags used most. */
+    hashtags: compared(tagsOf)
+      .toSorted((a, b) => b.posts - a.posts)
+      .slice(0, MAX_TAGS)
+      .toSorted((a, b) => b.times - a.times)
+      .map((x) => ({ ...x, kind: spelled.get(x.kind)! })),
     byChannel,
     followers,
     /** How people found the businesses on Google, in 30 days. */

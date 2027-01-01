@@ -901,7 +901,9 @@ export const youtube: Platform = {
       posts: newest.flatMap((v) => {
         const n = of.get(v.id)
         const engagements = Number(n?.likeCount ?? 0) + Number(n?.commentCount ?? 0)
-        return n ? { at: v.at, url: watch(v.id), text: v.title, engagements } : []
+        // Its owner may hide them.
+        const views = n?.viewCount === undefined ? undefined : Number(n.viewCount)
+        return n ? { at: v.at, url: watch(v.id), text: v.title, engagements, views } : []
       }),
     }
   },
