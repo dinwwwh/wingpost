@@ -268,7 +268,7 @@ describe('posting through Buffer', () => {
 
   test('with no requests left for today, the post says so and does not go out later by itself', async () => {
     const headers = { 'retry-after': '7200' }
-    up.fail['api.buffer.com'] = { status: 429, body: {}, headers }
+    up.fail['api.buffer.com'] = { status: 429, body: {}, headers, asks: 'createPost' }
     const p = await send({ channels: ['buffer-x'], text: 'One too many' }, 'failed')
     expect(p.targets[0].error).toContain('Your Buffer plan allows no more requests for now.')
   })
@@ -295,7 +295,8 @@ describe('posting through Buffer', () => {
   })
 
   test('a post whose answer was lost is found in Buffer, not posted twice', async () => {
-    up.fail['api.buffer.com'] = { status: 200, body: {}, lost: true, hangMs: 2000 }
+    const lost = { status: 200, body: {}, lost: true, hangMs: 2000 }
+    up.fail['api.buffer.com'] = { ...lost, asks: 'createPost' }
     const text = 'Was it taken?'
     const p = await c.ok('posts.save', { channels: ['buffer-x'], text, action: 'now' })
     const [t] = (await waitForPost(c, p.id, 'published')).targets
@@ -307,7 +308,7 @@ describe('posting through Buffer', () => {
     const { id } = await uploadMp4(c)
     const film = { channels: ['buffer-youtube'], media: [{ id }] }
     await send({ ...film, text: 'The first film' })
-    up.fail['api.buffer.com'] = { status: 502, body: {} }
+    up.fail['api.buffer.com'] = { status: 502, body: {}, asks: 'createPost' }
     const p = await c.ok('posts.save', { ...film, text: 'The second film', action: 'now' })
     const { error } = (await waitForPost(c, p.id, 'failed')).targets[0]
     expect(error).toContain('Not sure')

@@ -8,6 +8,7 @@ import { Chips, TickChannels, useApp } from '../ctx'
 import { api, orpc } from '../lib'
 import { act, ConfirmButton, Seg, Switch, useOneAtATime } from '../ui'
 import { LabelFields } from './Labels'
+import { OlderArticles } from './OlderArticles'
 
 /** Blogs, and channels you post on yourself, whose news become drafts, posts in the queue, or posts right away. */
 type Feed = Awaited<ReturnType<typeof api.feeds.list>>[number]
@@ -19,6 +20,8 @@ export function Feeds() {
   const [open, setOpen] = React.useState<string | null>(() =>
     new URLSearchParams(location.search).has('source') ? 'new' : null,
   )
+  /** The blog whose older articles are looked through. */
+  const [older, setOlder] = React.useState<Feed>()
   // Asked for in the link, once: a reload must not open it again.
   React.useEffect(() => {
     if (open) history.replaceState(history.state, '', location.pathname)
@@ -53,6 +56,11 @@ export function Feeds() {
                     {GOES[f.become]}
                     {f.newest && `. Newest now: ${f.newest}`}
                   </div>
+                  {!f.from && (
+                    <button type="button" className="lnk small" onClick={() => setOlder(f)}>
+                      Share older ones
+                    </button>
+                  )}
                   {f.error && <div className="err small">{f.error}</div>}
                 </div>
                 <span className="grp-tiles">
@@ -78,6 +86,7 @@ export function Feeds() {
           </div>
         </div>
       )}
+      {older && <OlderArticles feed={older} onClose={() => setOlder(undefined)} />}
     </section>
   )
 }

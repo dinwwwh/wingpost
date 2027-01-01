@@ -33,9 +33,9 @@ const AT_ONCE = 5
 /** How many of those it has already become drafts, when asked. */
 const PAST = 10
 
-type Become = 'draft' | 'queue' | 'now'
+export type Become = 'draft' | 'queue' | 'now'
 /** A blog whose new articles become posts. `seen` has what was read already. */
-type Feed = {
+export type Feed = {
   id: string
   /** Empty for a channel's own posts. */
   url: string
@@ -64,7 +64,7 @@ type Feed = {
   /** What it had already becomes drafts first. */
   past?: true
 }
-type Article = { id: string; title: string; link: string; at: number } & Pick<
+export type Article = { id: string; title: string; link: string; at: number } & Pick<
   OnAccount,
   'warning' | 'sensitive' | 'poll' | 'marked' | 'quoted' | 'names'
 > & {
@@ -90,7 +90,7 @@ const newestOf = (all: Article[]) => cut(all[0]?.title ?? '', 80)
 const PLAIN = '{title}\n\n{link}'
 /** What a blog's text can have of an article. */
 type Word = 'title' | 'link' | 'summary' | 'tags'
-const all = (inst: Instance) =>
+export const all = (inst: Instance) =>
   inst.settings
     .get<(Feed & { queue?: boolean })[]>('feeds', [])
     // Saved before articles could go out right away.
@@ -120,7 +120,7 @@ export const list = (inst: Instance) =>
     }),
   )
 
-const titleOf = (inst: Instance, f: Pick<Feed, 'from' | 'title'>) =>
+export const titleOf = (inst: Instance, f: Pick<Feed, 'from' | 'title'>) =>
   f.from ? channels.nameOf(inst, f.from) : f.title
 
 const sourceInput = z.object({
@@ -310,7 +310,7 @@ function news(inst: Instance, f: Feed, articles: Article[]) {
  * Adds each article's own picture to the library when one of the channels takes no post without
  * one (Instagram). The others show it by the link. One without a picture becomes a draft.
  */
-async function pictures(inst: Instance, f: Feed, articles: Article[]) {
+export async function pictures(inst: Instance, f: Feed, articles: Article[]) {
   const pics = new Map<Article, Files>()
   if (f.from) {
     for (const a of articles) if (a.filesOf) pics.set(a, await copies(inst, f.from, a, a.filesOf))
@@ -348,66 +348,69 @@ async function copies(inst: Instance, from: string, a: Article, of: OnAccount[])
 function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, Files> | null) {
   const { now, later } = news(inst, f, articles)
   for (const a of now.toReversed()) {
-    const { media, note: files } = pics?.get(a) ?? {}
-    const note = [a.note, files].filter(Boolean).join('\n') || undefined
     // One from before a restore may have gone out since the backup was made: you decide.
     const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
-    // Your own website: the post that made this article may have gone to them too.
-    const went = a.link ? channelsOf(inst, a.link) : []
-    const ids = f.channels.filter((id) => channels.exists(inst, id) && !went.includes(id))
-    if (went.length && !ids.length) continue
-    const to = ids.map((id) => lookOf(inst, id))
-    const said = (words: string) =>
-      f.from ? forOthers(words, lookOf(inst, f.from), to, general(inst).people, a.names) : words
-    const text = f.from
-      ? said(looking(a, to))
-      : (f.text ?? PLAIN)
-          .replace(/\{(title|link|summary|tags)\}/g, (_, k: Word) => a[k] ?? '')
-          .replace(/\n{3,}/g, '\n\n') // an article may have no summary or categories
-          .trim()
-    const title = titleOf(inst, f)
-    // Not every channel can show a warning or a poll, or cover a photo: you decide.
-    const become = f.past || old || note || a.warning || a.sensitive || a.poll ? 'draft' : f.become
-    const whole = (f.whole || f.onX) && a.link && a.html ? wholeOf(a) : ''
-    const onX =
-      whole && f.onX ? ids.filter((id) => platform(channels.row(inst, id).platform).asArticle) : []
-    const copies = [
-      ...onX,
-      ...(whole && f.whole ? ids.filter((id) => pageOn(lookOf(inst, id)) === 'article') : []),
-    ]
-    const post = {
-      channels: ids,
-      ...(copies.length && copies.length === ids.length
-        ? { text: whole }
-        : { text, overrides: Object.fromEntries(copies.map((id) => [id, whole])) }),
-      original: copies.length ? a.link : undefined,
-      // Only one that the blog wrote: not how the article starts.
-      summary:
-        copies.length && a.summary && !a.summary.endsWith('…') && !whole.includes(a.summary)
-          ? a.summary
-          : undefined,
-      asArticle: onX.length > 0,
-      // dev.to and Blogger show photos from here, where they may not reach them: the words have their own.
-      media: media?.map((m) => ({
-        ...m,
-        skip: reachable(inst.baseUrl) ? [] : copies.filter((id) => shows(inst, id)),
-      })),
-      note,
-      warning: a.warning,
-      sensitive: a.sensitive,
-      thread: a.thread?.map(said),
-      poll: a.poll,
-      labels: f.labels,
-    }
-    // Of an article, the link must stay in the first post.
-    const p = posts.saveFrom(inst, title, become, post, !!f.from)
-    if (p.status === 'draft' && !f.past) drafted(inst, title, 'post', [p.id])
+    const p = postOf(inst, f, a, f.past || old ? 'draft' : f.become, pics?.get(a))
+    if (p?.status === 'draft' && !f.past) drafted(inst, titleOf(inst, f), 'post', [p.id])
   }
   // All that the feed has now, and what it had last: an article may drop out and come back.
   const seen = new Set(articles.filter((a) => !later.includes(a)).flatMap(marks))
   f.seen = [...seen, ...f.seen.filter((m) => !seen.has(m)).slice(0, 500)]
   delete f.past
 }
+
+/** Makes the post of an article, unless it is on all its channels already. */
+export function postOf(inst: Instance, f: Feed, a: Article, become: Become, files?: Files) {
+  const note = [a.note, files?.note].filter(Boolean).join('\n') || undefined
+  // Your own website: the post that made this article may have gone to them too.
+  const went = a.link ? channelsOf(inst, a.link) : []
+  const ids = f.channels.filter((id) => channels.exists(inst, id) && !went.includes(id))
+  if (went.length && !ids.length) return
+  const to = ids.map((id) => lookOf(inst, id))
+  const said = (words: string) =>
+    f.from ? forOthers(words, lookOf(inst, f.from), to, general(inst).people, a.names) : words
+  const text = f.from
+    ? said(looking(a, to))
+    : (f.text ?? PLAIN)
+        .replace(/\{(title|link|summary|tags)\}/g, (_, k: Word) => a[k] ?? '')
+        .replace(/\n{3,}/g, '\n\n') // an article may have no summary or categories
+        .trim()
+  // Not every channel can show a warning or a poll, or cover a photo: you decide.
+  const ask = note || a.warning || a.sensitive || a.poll
+  const whole = (f.whole || f.onX) && a.link && a.html ? wholeOf(a) : ''
+  const onX =
+    whole && f.onX ? ids.filter((id) => platform(channels.row(inst, id).platform).asArticle) : []
+  const copies = [...onX, ...(whole && f.whole ? ids.filter((id) => isBlog(inst, id)) : [])]
+  const post = {
+    channels: ids,
+    ...(copies.length && copies.length === ids.length
+      ? { text: whole }
+      : { text, overrides: Object.fromEntries(copies.map((id) => [id, whole])) }),
+    original: copies.length ? a.link : undefined,
+    // Only one that the blog wrote: not how the article starts.
+    summary:
+      copies.length && a.summary && !a.summary.endsWith('…') && !whole.includes(a.summary)
+        ? a.summary
+        : undefined,
+    asArticle: onX.length > 0,
+    // dev.to and Blogger show photos from here, where they may not reach them: the words have their own.
+    media: files?.media.map((m) => ({
+      ...m,
+      skip: reachable(inst.baseUrl) ? [] : copies.filter((id) => shows(inst, id)),
+    })),
+    note,
+    warning: a.warning,
+    sensitive: a.sensitive,
+    thread: a.thread?.map(said),
+    poll: a.poll,
+    labels: f.labels,
+  }
+  // Of an article, the link must stay in the first post.
+  return posts.saveFrom(inst, titleOf(inst, f), ask ? 'draft' : become, post, !!f.from)
+}
+
+/** Whether a channel publishes articles: a blog or a newsletter. */
+export const isBlog = (inst: Instance, id: string) => pageOn(lookOf(inst, id)) === 'article'
 
 /** The whole article as a post: its title, its words and its categories. Empty: too long for one. */
 function wholeOf(a: Article) {
@@ -478,7 +481,7 @@ async function made(inst: Instance, from: string) {
 }
 
 /** Reads a feed, or the feed that a web page names. */
-async function read(inst: Instance, address: string, since?: Version) {
+export async function read(inst: Instance, address: string, since?: Version) {
   let url = address
   // Medium's pages turn a server away, but not its feeds: so one refused is looked at further too.
   let refused: Error | undefined
@@ -620,6 +623,12 @@ function xhtmlAsText(feed: string) {
   return out + feed.slice(at)
 }
 
+/** The page of a feed or an article. RSS has the link as words; Atom has several, with their use. */
+function linkOf(v: El) {
+  const page = many(child(v, 'link')).find((l) => ['', 'alternate'].includes(own(child(l, '@rel'))))
+  return own(page) || own(child(page, '@href'))
+}
+
 /** An RSS or Atom feed's name, and its articles with the newest first. */
 function parse(text: string, url: string) {
   const said = xhtmlAsText(text.trim())
@@ -632,18 +641,14 @@ function parse(text: string, url: string) {
   const [root] = Object.values(doc)
   const top = child(root, 'channel') ?? root
   const items = [child(top, 'item'), child(root, 'item'), child(root, 'entry')].flatMap(many)
-  const site = own(child(top, 'link'))
+  const site = linkOf(top)
   const art = (v: El) => own(child(child(v, 'itunes:image'), '@href'))
   const articles = items.map((it): Article => {
-    // RSS has the link as words; Atom has several, with their use.
-    const links = many(child(it, 'link'))
-    const page = links.find((l) => ['', 'alternate'].includes(own(child(l, '@rel'))))
     const id = own(child(it, 'guid') ?? child(it, 'id'))
     const file = own(child(child(it, 'enclosure'), '@type'))
     const episode = /^(audio|video)\//.test(file)
     const link =
-      own(page) ||
-      own(child(page, '@href')) ||
+      linkOf(it) ||
       (/^https?:/.test(id) ? id : '') ||
       // Many podcasts have no page for each episode: the show's own.
       (episode ? site : '')
@@ -663,6 +668,7 @@ function parse(text: string, url: string) {
   })
   return {
     title: cut(plain(child(top, 'title')), 80) || new URL(url).host,
+    site: URL.canParse(site, url) ? new URL(site, url).href : url,
     articles: articles.filter((a) => a.title || a.link).toSorted((a, b) => b.at - a.at),
   }
 }
