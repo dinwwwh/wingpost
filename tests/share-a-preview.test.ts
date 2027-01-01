@@ -133,7 +133,7 @@ describe('sharing the preview of a post', () => {
     // Nor which other accounts you have.
     expect(Object.keys(seen.pictures)).toEqual(['x'])
     expect(Object.keys(seen.posts[0]).toSorted().join(' ')).toBe(
-      'at channels draft id likedComment out post remarks version wordAnswer',
+      'at channels draft id likedComment out post remarks text version wordAnswer',
     )
     expect(JSON.stringify(seen)).not.toMatch(/lastError|postingTimes|createdBy|Error|boring/)
     // The words of a story are a note to find it by.
@@ -631,6 +631,74 @@ describe('answering a shared preview', () => {
   })
 })
 
+test('someone with the link can write the text as they would have it, and one press puts it in the post', async () => {
+  const c = await ready()
+  const save = (text: string, more: object = {}) =>
+    c.ok('posts.save', {
+      channels: ['x'],
+      text,
+      action: 'schedule',
+      scheduledAt: tomorrow(),
+      ...more,
+    })
+  const p = await save('Open on Sunday from 8 to 12')
+  const { link } = await c.ok('posts.share', { id: p.id, on: true })
+  const guest = track(
+    await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(),
+  )
+  await guest.goto(link)
+  await guest.getByRole('button', { name: 'Edit the text' }).click()
+  const own = guest.getByLabel('The text as you would have it')
+  expect(await own.inputValue()).toBe('Open on Sunday from 8 to 12')
+  const send = guest.getByRole('button', { name: 'Send this text' })
+  await send.click()
+  await see(guest.getByText('Change the text first.'))
+  await own.fill('Open on Saturday from 8 to 12')
+  await shot(guest, 'share-own-text-phone')
+  await send.click()
+  await see(guest.getByText('Sent. You can close this page.'))
+  const said = guest.getByRole('list', { name: 'What they said' })
+  expect(await said.locator('del').allInnerTexts()).toEqual(['Sunday'])
+  expect(await said.locator('ins').allInnerTexts()).toEqual(['Saturday'])
+  await guest.context().close()
+
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'write', 'Editor')
+  await page.goto(`${s.base}?post=${p.id}`)
+  const use = page.getByRole('button', { name: 'Use this text' })
+  await use.scrollIntoViewIfNeeded()
+  await shot(page, 'share-own-text')
+  await use.click()
+  await gone(use)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await until(
+    async () => (await c.ok('posts.get', { id: p.id })).text === 'Open on Saturday from 8 to 12',
+  )
+  await page.close()
+  // An agent reads it too, and Activity says it.
+  const { token } = await c.ok('tokens.create', { name: 'Editor', scope: 'write' })
+  const got = await mcpClient(s.base, token)('tools/call', {
+    name: 'show_posts',
+    arguments: { ids: [p.id] },
+  })
+  expect(JSON.stringify(got.body)).toContain('Open on Saturday')
+  const [log] = await c.ok<any[]>('audit.list', { action: 'post.remark' })
+  expect(log.detail ?? log.summary).toContain('Another text: “Open on Saturday from 8 to 12”')
+
+  // Where a channel has words of its own, or a link leads to another post here, they say it instead.
+  const all = { channels: ['x', 'bluesky'] }
+  for (const q of [
+    await save('For both', { ...all, overrides: { x: 'For X' } }),
+    await save(`Read ${s.base}?post=${p.id}`),
+  ]) {
+    const key = keyOf((await c.ok('posts.share', { id: q.id, on: true })).link)
+    const [seen] = (await anyone().ok('posts.shared', { key })).posts
+    expect(seen.text).toBeNull()
+    const say = { key, id: q.id, seen: seen.version, ok: false, text: '', words: 'Mine' }
+    expect(await anyone().err('posts.remark', say)).toContain('cannot be changed here')
+  }
+})
+
 describe('sharing what is planned for a group', () => {
   test('a client sees what is planned on their channels, soonest first, and answers under each post', async () => {
     const c = await ready()
@@ -657,7 +725,7 @@ describe('sharing what is planned for a group', () => {
     await page.getByLabel('Show posts for').selectOption('Bakery')
     await share.click()
     const sheet = page.getByRole('dialog', { name: 'Share what is planned for Bakery' })
-    await see(sheet, 'They can say what to change.')
+    await see(sheet, 'They can say what to change, or write another text.')
     await sheet.getByRole('button', { name: 'Make a link' }).click()
     const box = page.getByLabel('Link to share')
     await see(box)
@@ -678,6 +746,27 @@ describe('sharing what is planned for a group', () => {
     await see(posts.nth(1), 'Pie week')
     // Another client's channel is not theirs to see.
     expect(await posts.nth(1).getByRole('region').count()).toBe(1)
+    // They can follow it in their own calendar.
+    const own = guest.getByRole('link', { name: 'Apple or Outlook' })
+    const calendar = (await own.getAttribute('href'))!
+    expect(calendar).toStartWith('webcal://')
+    const google = (await guest.getByRole('link', { name: 'Google' }).getAttribute('href'))!
+    expect(new URL(google).searchParams.get('cid')).toBe(calendar)
+    const entries = async () => {
+      const r = await fetch(calendar.replace('webcal', 'http'))
+      return r.ok ? (await r.text()).match(/(?<=\nSUMMARY:|X-WR-CALNAME:)[^\r]+/g) : r.status
+    }
+    expect(await entries()).toEqual(['Bakery', 'Draft: Bread day', 'Pie week'])
+    // Words for a channel that is not theirs stay out of it.
+    await c.ok('posts.save', {
+      id: pie.id,
+      channels: ['x', 'facebook'],
+      text: 'For another client',
+      overrides: { facebook: 'Pie week' },
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 3 * 864e5),
+    })
+    expect(await entries()).toEqual(['Bakery', 'Draft: Bread day', 'Pie week'])
     await posts.nth(1).getByRole('button', { name: 'Ask for a change' }).click()
     await guest.getByLabel('What do you think?').fill('Cake, not pie')
     // Loaded again, as a phone does after they looked something up, it still has their words.
@@ -767,6 +856,7 @@ describe('sharing what is planned for a group', () => {
     await gone(box)
     expect(await anyone().err('posts.shared', { key: keyOf(link) })).toContain('any more')
     expect(await anyone().err('posts.remark', { ...say, id: pie.id })).toContain('any more')
+    expect(await entries()).toBe(404)
     // A group's link is no key to a post, nor to another group.
     const next = await c.ok('groups.save', { name: 'Shoes', channels: ['x'] })
     await c.ok('groups.share', { id: next.id, on: true })

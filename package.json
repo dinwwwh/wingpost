@@ -31,6 +31,7 @@
     "@ui-sdk/react": "0.1.0-beta.17",
     "age-encryption": "0.4.0",
     "commander": "15.1.0",
+    "diff": "10.0.1",
     "drizzle-orm": "0.45.4",
     "entities": "9.0.0",
     "ical.js": "2.2.1",

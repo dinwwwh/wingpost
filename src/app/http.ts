@@ -340,9 +340,9 @@ const routes: HttpRoute[] = [
 
   // Calendar apps cannot sign in: the link itself is the key.
   ({ inst, path }) => {
-    const sig = path.match(/^calendar\/(\w+)\.ics$/)?.[1]
-    if (!sig) return
-    const text = calendar(inst, sig)
+    const key = path.match(/^calendar\/([\w.-]+)\.ics$/)?.[1]
+    if (!key) return
+    const text = calendar(inst, key)
     if (!text) return deny(404, 'This link does not work any more.')
     return new Response(text, {
       headers: {

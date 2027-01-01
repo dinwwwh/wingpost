@@ -57,7 +57,9 @@ test('your posts show in your own calendar app by a link, until you turn it off'
   await see(card, 'it is not shown again')
   await shot(page, 'calendar-link')
   const link = await card.locator('code').innerText()
-  expect(await card.getByRole('link').getAttribute('href')).toBe(link.replace('http', 'webcal'))
+  expect(await card.getByRole('link', { name: 'this device' }).getAttribute('href')).toBe(
+    link.replace('http', 'webcal'),
+  )
 
   const events = (await read(link)) as Record<string, string>[]
   const named = (name: string) => events.filter((e) => e.SUMMARY.startsWith(name))

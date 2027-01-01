@@ -70,9 +70,16 @@ export type LikedComment = { text: string; likes: number; failed?: string[] }
 
 /**
  * `ok`: it looks good to them. Else `text` is what they would change. `of`: the version they saw.
- * `by`: who they say they are.
+ * `words`: the text of the post as they would have it. `by`: who they say they are.
  */
-export type Remark = { at: number; ok: boolean; text: string; of: string; by?: string }
+export type Remark = {
+  at: number
+  ok: boolean
+  text: string
+  words?: string
+  of: string
+  by?: string
+}
 /** The words of a post as they were before an AI agent changed them, and which one did (`by`). */
 export type Before = {
   text: string

@@ -133,46 +133,79 @@ export function remark(
     seen,
     ok,
     text: said,
+    words: own,
     by,
-  }: { id: string; seen: string; ok: boolean; text: string; by?: string },
+  }: { id: string; seen: string; ok: boolean; text: string; words?: string; by?: string },
 ) {
   const { list, on, name, likedGoOut } = behind(inst, key)
   const p = list.find((x) => x.id === id)
   const text = said.trim()
-  if (!ok && !text) throw new UserError('Write what you would change first.')
+  const words = ok ? undefined : own?.trim()
+  if (!ok && !text && !words) throw new UserError('Write what you would change first.')
   if (!p || p.status === 'published') throw new UserError('This post is out already.')
   if (seen !== p.version)
     throw new UserError(
       'This post was changed while you had it open. Look at it again, then answer.',
       'CONFLICT',
     )
+  const before = editable(p, on ?? p.channels)
+  if (words && before === null)
+    throw new UserError('The text of this post cannot be changed here. Say what you would change.')
+  if (words && words === before?.trim()) throw new UserError('Change the text first.')
   if (p.remarks.length >= MOST)
     throw new UserError('This post has all the answers it can take. Tell the person who sent it.')
   const last = p.remarks.at(-1)
   // Pressed twice, or sent again after a lost answer. Of a post changed since, it is news.
-  if (last?.now && last.ok === ok && last.text === text && last.by === (by || undefined))
+  if (
+    last?.now &&
+    last.ok === ok &&
+    last.text === text &&
+    last.words === words &&
+    last.by === (by || undefined)
+  )
     return { ok: true }
   const remarks = [
     ...row(inst, id)!.remarks,
-    { at: +inst.now(), ok, text, of: seen, ...(by && { by }) },
+    { at: +inst.now(), ok, text, ...(words && { words }), of: seen, ...(by && { by }) },
   ]
   // Not a change to the post: a composer that has it open can still save.
   inst.db.update(posts).set({ remarks }).where(eq(posts.id, p.id)).run()
-  const words = [ok && 'Looks good', text && `“${snip(text)}”`].filter(Boolean).join(': ')
-  auditPost(inst, null, 'post.remark', p, by ? `${by}: ${words}` : words)
+  const what = [
+    ok && 'Looks good',
+    words && 'Another text',
+    (words || text) && `“${snip(words || text)}”`,
+  ]
+    .filter(Boolean)
+    .join(': ')
+  auditPost(inst, null, 'post.remark', p, by ? `${by}: ${what}` : what)
   // With words, it may be fine but for something.
   const goes = likedGoOut && ok && !text && p.status === 'draft' ? schedule(inst, p, on) : undefined
-  const answer = { p, ok, text, by, goes }
+  const answer = { p, ok, text: words || text, by, goes, words: !!words }
   if (name === undefined) tell(inst, [answer])
   else gather(inst, key, name, answer)
   return { ok: true }
+}
+
+/** Longer ones are for the person's own editor. */
+const MOST_WORDS = 5000
+/**
+ * The text of a post, where someone with its link may write another: all they see have it, and
+ * nothing in it is only for you (a link to another post, a note on a story).
+ */
+function editable(p: postList.PostDTO, on: string[]) {
+  const own = p.channels.some((c) => on.includes(c) && p.overrides[c] !== undefined)
+  const note = p.story && !p.storyText
+  return own || note || quotedIn(p.text).length || p.text.length > MOST_WORDS || !p.text.trim()
+    ? null
+    : p.text
 }
 
 /** Liked, so it goes out at its time. Null, or why not: it then stays a draft. */
 function schedule(inst: Instance, p: postList.PostDTO, on: string[]): string | null {
   if (!p.channels.every((c) => on.includes(c)))
     return 'it also goes to a channel outside the group.'
-  if (p.remarks.some((r) => r.now && r.text)) return 'someone asked to change something in it.'
+  if (p.remarks.some((r) => r.now && (r.text || r.words)))
+    return 'someone asked to change something in it.'
   try {
     const now = store(inst, { ...asSaved(p), action: 'schedule' }, '')
     auditPost(inst, null, 'post.schedule', now, 'Someone with the link likes it')
@@ -187,6 +220,8 @@ type Answer = {
   p: postList.PostDTO
   ok: boolean
   text: string
+  /** `text` is how they would have the post. */
+  words: boolean
   by?: string
   goes?: string | null
 }
@@ -210,7 +245,7 @@ function gather(inst: Instance, key: string, plan: string, answer: Answer) {
 }
 
 function tell(inst: Instance, all: Answer[], plan?: string) {
-  const [{ p, ok, text, goes }] = all
+  const [{ p, ok, text, goes, words }] = all
   const good = all.filter((x) => x.ok).length
   const due = all.filter((x) => x.goes === null).length
   const stuck = all.filter((x) => x.goes).length
@@ -218,7 +253,7 @@ function tell(inst: Instance, all: Answer[], plan?: string) {
   void notify(inst, {
     ...(all.length === 1
       ? {
-          title: `${who} ${ok ? 'says your post looks good' : 'asks you to change a post'}`,
+          title: `${who} ${ok ? 'says your post looks good' : words ? 'wrote another text for a post' : 'asks you to change a post'}`,
           body: goes
             ? `It is still a draft: ${goes}`
             : (goes === null ? 'Scheduled: ' : '') + (text ? cut(text, 160) : called(inst, p)),
@@ -275,6 +310,17 @@ export const SHOWN = [
 
 /** The name of the group a link shows the plan of; null for a post's. */
 export const planOf = (inst: Instance, key: string) => behind(inst, key).name ?? null
+
+/** The same posts for a calendar; null when that link does not work, or is for one post. */
+export function behindPlan(inst: Instance, key: string) {
+  try {
+    const { list, on, name } = behind(inst, key)
+    return on ? { list, on, name } : null
+  } catch (e) {
+    if (e instanceof UserError) return null
+    throw e
+  }
+}
 
 /** What is behind such a link. `plan`: the name of the group it is for. */
 export function shared(inst: Instance, key: string) {
@@ -334,6 +380,7 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
   } = p
   // A link that is counted has its code once it is sent.
   const own = { ...general(inst), linksVia: null }
+  const ids = list.map((c) => c.id)
   const open = ({ path, ...m }: (typeof p.media)[number]) => ({
     ...m,
     // Not shown, and it may say more than you meant to.
@@ -352,6 +399,8 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
     draft: p.status === 'draft',
     remarks: p.remarks,
     version: p.version,
+    /** What they may write another text for. */
+    text: p.status === 'published' ? null : editable(p, ids),
     /** Read by them too, as it goes out by itself. */
     likedComment: p.likedComment && { text: p.likedComment.text, likes: p.likedComment.likes },
     wordAnswer: p.wordAnswer,
