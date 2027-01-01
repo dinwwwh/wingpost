@@ -10,6 +10,7 @@ export const FORMATS = [
   'tumblr',
   'wordpress',
   'ghost',
+  'blogger',
   'devto',
   'listmonk',
   'buttondown',

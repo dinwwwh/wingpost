@@ -31,6 +31,7 @@ const KEPT = [
   'pinterest',
   'wordpress',
   'ghost',
+  'blogger',
   'devto',
   'x-article',
   'listmonk',

@@ -1,4 +1,5 @@
 import { UserError } from '../../core/errors'
+import { blogger } from './blogger'
 import { bluesky } from './bluesky'
 import { buttondown } from './buttondown'
 import { devto } from './devto'
@@ -55,6 +56,7 @@ export const PLATFORMS: Platform[] = [
   zalo,
   wordpress,
   ghost,
+  blogger,
   devto,
   nostr,
   listmonk,

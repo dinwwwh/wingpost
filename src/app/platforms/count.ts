@@ -380,6 +380,7 @@ const COUNT: Record<string, (text: string) => number> = {
   'tumblr': (text) => styled(text).text.length,
   'wordpress': (text) => styled(text).text.length,
   'ghost': (text) => styled(text).text.length,
+  'blogger': (text) => styled(text).text.length,
   'devto': (text) => styled(text).text.length,
   'x-article': (text) => styled(text).text.length,
   'listmonk': (text) => styled(text).text.length,

@@ -75,6 +75,7 @@ export function sentFor<
 const PAGES = [
   ['wordpress', 'article'],
   ['ghost', 'article'],
+  ['blogger', 'article'],
   ['devto', 'article'],
   ['youtube', 'video'],
   ['peertube', 'video'],
