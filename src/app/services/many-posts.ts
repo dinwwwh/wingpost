@@ -20,6 +20,7 @@ import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
+import { wordings } from '../auto-answer'
 import { cut, MAX_SUMMARY } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
@@ -186,7 +187,7 @@ export function replaceWords(
       ...p.thread,
       p.firstComment,
       p.likedComment?.text ?? null,
-      p.wordAnswer?.answer ?? null,
+      ...(p.wordAnswer ? wordings(p.wordAnswer) : []),
       p.summary,
       ...Object.values(p.overrides),
     ].some(has),
@@ -200,7 +201,11 @@ export function replaceWords(
         thread: p.thread.map(put),
         firstComment: p.firstComment && put(p.firstComment),
         likedComment: p.likedComment && { ...p.likedComment, text: put(p.likedComment.text) },
-        wordAnswer: p.wordAnswer && { ...p.wordAnswer, answer: put(p.wordAnswer.answer) },
+        wordAnswer: p.wordAnswer && {
+          ...p.wordAnswer,
+          answer: put(p.wordAnswer.answer),
+          others: p.wordAnswer.others?.map(put),
+        },
         summary: p.summary && put(p.summary).slice(0, MAX_SUMMARY),
         overrides: Object.fromEntries(
           Object.entries(p.overrides).map(([id, text]) => [id, text && put(text)]),

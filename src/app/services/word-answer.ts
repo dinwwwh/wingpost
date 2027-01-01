@@ -1,11 +1,12 @@
 // "Comment GUIDE and I send you the link": a comment that says the post's word is answered by itself.
-import { and, asc, eq, gte, ne, notExists } from 'drizzle-orm'
+import { and, asc, eq, gte, lt, ne, notExists } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { PermanentError, RetryLater } from '../../core/jobs'
+import { wordings } from '../auto-answer'
 import { ApiError, isRetryable } from '../platforms'
 import { NotThere } from '../platforms/meta'
 import { inbox, posts } from '../schema'
@@ -45,7 +46,22 @@ export function answerTo(inst: Instance, m: Row): string | undefined {
       ),
     )
     .get()
-  return had ? undefined : plan.answer
+  if (had) return
+  // The wordings take turns, as a platform may hold an account back that says the same to many.
+  const before = inst.db
+    .select({ id: inbox.id })
+    .from(inbox)
+    .where(
+      and(
+        inbox.saidWord,
+        eq(inbox.postId, m.postId),
+        eq(inbox.channelId, m.channelId),
+        lt(inbox.createdAt, m.createdAt),
+      ),
+    )
+    .all().length
+  const all = wordings(plan)
+  return all[before % all.length]
 }
 
 /** Sends it, as a job. From now on, nothing else that person says gets it. */
@@ -141,7 +157,7 @@ export function setWordAnswer(
         'This post is on no channel where comments can be answered by themselves.',
         'CONFLICT',
       )
-    const wrong = rows.flatMap((r) => answerProblems(inst, r, now.answer))
+    const wrong = rows.flatMap((r) => answerProblems(inst, r, now))
     if (wrong.length) throw new UserError(wrong.join(' '))
   }
   // All of it or nothing: a comment marked as answered has its job.
@@ -156,7 +172,7 @@ export function setWordAnswer(
       actor,
       now ? 'post.answer.on' : 'post.answer.off',
       now
-        ? `Comments that say “${now.word}” under ${under} are answered: “${snip(now.answer)}”`
+        ? `Comments that say “${now.word}” under ${under} are answered: “${snip(now.answer)}”${now.others ? ' and other wordings in turn' : ''}`
         : `Stopped answering comments that say “${was!.word}” under ${under}`,
       id,
     )

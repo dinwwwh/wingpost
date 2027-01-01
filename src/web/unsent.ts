@@ -1,3 +1,4 @@
+import type { WordAnswer } from '../app/auto-answer'
 import type { Background } from '../app/backgrounds'
 import { labelsIn } from '../app/labels'
 import type {
@@ -99,7 +100,7 @@ export type Options = {
   /** A comment that follows once the post has this many likes. */
   likedComment: { text: string; likes: number } | null
   /** Comments that say the word are answered so. */
-  wordAnswer: { word: string; answer: string } | null
+  wordAnswer: WordAnswer | null
   /** Null: as its files say. */
   ai: boolean | null
   paid: boolean

@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { wordings } from '../../app/auto-answer'
 import { labelsIn, MAX_LABEL } from '../../app/labels'
 import { withoutMarkdown } from '../../app/markdown'
 import { tidyThread } from '../../app/platforms/count'
@@ -666,7 +667,7 @@ function WholePost({ p }: { p: Post }) {
     ...own.map(([id, text]) => `${names(state.channels.filter((c) => c.id === id))}: ${text}`),
     p.firstComment && `First comment: ${p.firstComment}`,
     p.likedComment && `Comment at ${plural(p.likedComment.likes, 'like')}: ${p.likedComment.text}`,
-    p.wordAnswer && `Answer to “${p.wordAnswer.word}”: ${p.wordAnswer.answer}`,
+    p.wordAnswer && `Answer to “${p.wordAnswer.word}”: ${wordings(p.wordAnswer).join('\nOr: ')}`,
   ].filter(Boolean)
   if (!more.length) return null
   return <span className="print-only qr-whole">{withoutMarkdown(more.join('\n\n'))}</span>

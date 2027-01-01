@@ -4,6 +4,7 @@ import { diffWordsWithSpace } from 'diff'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 
+import { wordings } from '../../app/auto-answer'
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
 import { BRAND } from '../../brand'
 import { inside, useApp, useLeads } from '../ctx'
@@ -663,7 +664,8 @@ export function Looks({ p, s }: { p: SeenPost; s: Seen }) {
       )}
       {p.wordAnswer && (
         <p className="muted">
-          Comments that say “{p.wordAnswer.word}” get this answer: “{p.wordAnswer.answer}”
+          Comments that say “{p.wordAnswer.word}” get this answer: “
+          {wordings(p.wordAnswer).join('” or “')}”
         </p>
       )}
     </div>
