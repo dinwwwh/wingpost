@@ -354,7 +354,7 @@ function stamp(id: string, at: Date, tz: string) {
   const s = (Date.now() - at.getTime()) / 1000
   const z = zoned(at, tz)
   const time = clock(z.time)
-  if (['telegram', 'slack', 'matrix'].includes(id)) return time
+  if (['telegram', 'slack', 'matrix', 'line'].includes(id)) return time
   if (id === 'discord') return z.date === today(tz) ? `Today at ${time}` : `${z.date} ${time}`
   if (s < 60) return id === 'facebook' ? 'Just now' : 'now'
   if (s < 3600) return `${Math.floor(s / 60)}m`
@@ -451,8 +451,8 @@ function Inline({ id, words, styles }: { id: string; words: string; styles: Styl
 function Plain({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0
-  const tags = !['discord', 'google', 'slack', 'matrix'].includes(id)
-  const names = !['discord', 'facebook', 'google', 'linkedin', 'slack'].includes(id)
+  const tags = !['discord', 'google', 'slack', 'matrix', 'line'].includes(id)
+  const names = !['discord', 'facebook', 'google', 'linkedin', 'slack', 'line'].includes(id)
   const links = !NO_LINKS.includes(id) && !['google', 'pinterest'].includes(id)
   for (const m of text.matchAll(tokenFor(id))) {
     const [all, lnk, bare, tag, at] = m
@@ -1060,7 +1060,9 @@ function Telegram({
   const n = p.files.length
   const said = (can: boolean) => buttonsOf(parts[0], can && !warning && !p.poll, !n)
   const long = said(true).text.length + (warning ? warningLength(p.id, warning) : 0)
-  const split = n > 0 && long > (p.caption ?? Infinity)
+  // Each file is a message of its own on LINE, and so is the text.
+  const apart = p.id === 'line'
+  const split = n > 0 && (apart || long > (p.caption ?? Infinity))
   // None under an album.
   const { text, buttons } = said(split || n < 2)
   const meta = <span className="pvt-meta">{p.stamp}</span>
@@ -1078,20 +1080,21 @@ function Telegram({
           <div className="muted small">{p.handle || (p.id === 'telegram' ? 'channel' : '')}</div>
         </div>
       </div>
-      <div className="pvt-msgs">
-        {p.files.length > 0 && (
+      <div className={above && apart && text ? 'pvt-msgs pvt-turned' : 'pvt-msgs'}>
+        {(apart ? p.files.map((f) => [f]) : n ? [p.files] : []).map((files, i) => (
           <div
+            key={i}
             className={above && !split ? 'pvt-bubble pvt-media pvt-above' : 'pvt-bubble pvt-media'}
           >
             {above && caption}
             <div className={warning && 'pv-cover'}>
-              <Gallery p={p} />
+              <Gallery p={{ ...p, files }} />
             </div>
             {!above && caption}
             {meta}
           </div>
-        )}
-        {(!p.files.length || split) && (
+        ))}
+        {(!p.files.length || (split && (!apart || text))) && (
           <div className="pvt-bubble">
             <Behind warning={warning}>
               <Clamp id={p.id} text={text} main={!p.poll} />

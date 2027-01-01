@@ -264,7 +264,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       // The last try sent this item and never heard back (a timeout or a crash): it may be live.
       let found: string | null | undefined
       try {
-        found = await findLost(inst, ctx, post, tg)
+        found = await findLost(inst, ctx, post, tg, true)
       } catch (e) {
         const why = said(e, ctx.log)
         if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, why)
@@ -286,7 +286,8 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
         )
       if (found) done[tg.sending] = found
       const now = found ? foundAs(inst, post, tg, found, r.accountId) : { sending: null }
-      set(now)
+      // Until it is sent again, it is as unknown as before.
+      if (found || !p.keyed) set(now)
       Object.assign(tg, now)
     }
 
@@ -300,7 +301,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       key: (i) => keyOf(post, id, i, texts[i]),
       sending(i) {
         inflight = i
-        set({ sending: i, sentAt: inst.now() })
+        set({ sending: i, sentAt: (p.keyed && tg.sentAt) || inst.now() })
       },
       created(i, id, note) {
         // An answer with no id: it may be out, but cannot be found or linked to.
@@ -378,7 +379,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       const lost = inflight !== null && !channels.answered(e)
       const settleLater = lost && !!p.find
       if (lost && (!settleLater || last || !isRetryable(e))) msg = doubt(msg, inflight!)
-      if (!lost && inflight !== null) set({ sending: null })
+      if (!lost && inflight !== null) set({ sending: null, ...(p.keyed && { sentAt: null }) })
       if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
       noteSpent(inst, ctx, e)
       // A thread that stops partway says which part, and that the parts before it are out.

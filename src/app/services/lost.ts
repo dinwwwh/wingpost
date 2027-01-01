@@ -175,9 +175,15 @@ export const keyOf = (post: Post, channelId: string, i: number, text = '') => {
 
 /**
  * Looks up the item this channel was sent last (`tg.sending`): its id there, null when it is safe
- * to send again, undefined when the platform cannot tell.
+ * to send again, undefined when the platform cannot tell. `again`: that is what follows, its words unchanged.
  */
-export async function find(inst: Instance, ctx: PlatformCtx, whole: Post, tg: Target) {
+export async function find(
+  inst: Instance,
+  ctx: PlatformCtx,
+  whole: Post,
+  tg: Target,
+  again = false,
+) {
   const p = platformFor(channels.row(inst, tg.channelId).platform, whole)
   const i = tg.sending!
   const { post, rows } = postOn(whole, mediaOf(inst, [whole.id]), tg.channelId)
@@ -193,6 +199,7 @@ export async function find(inst: Instance, ctx: PlatformCtx, whole: Post, tg: Ta
     // A minute before: the two clocks may differ.
     since: shift(sentAt(post, tg) ?? post.createdAt, -60_000),
     done: tg.remoteParts ?? [],
+    again,
   })
   // A list may miss a new post for some minutes, and reels altogether.
   const maybe =

@@ -65,6 +65,10 @@ Slack channels get your posts through a free app of your own, made from a link w
 
 Matrix rooms get your text with its formatting, photos, videos and threads, from your own account on any server. What people write back comes to the inbox, and you can like and answer it. It takes your Matrix name and password; the password is used once and not kept. Encrypted rooms do not work.
 
+## LINE
+
+A post goes to everyone who has your LINE Official Account as a friend: a text of up to 5,000 characters, with up to four photos and videos. It takes the channel ID and secret that LINE Official Account Manager shows once you turn on its Messaging API, which is free. LINE counts each friend as one message of your plan, and sends to all of them or to nobody: when too few are left this month, the post says so. Photos and videos are shown from your server, so it needs a public https address and the files must stay in your library. Your friends are counted once a day, and Analytics shows how many opened a message and its links, from 20 people on. A message cannot be changed or taken back. What people write to you stays in LINE.
+
 ## Zalo
 
 Zalo groups get your text, photos and videos through a free bot of your own. Zalo lets no bot change or delete a message. A free bot can be in three groups and send 3,000 messages a month. Each photo or video is a message, and a text has up to 2,000 characters. Write a message in the group that names the bot, and Wingpost finds the group.
@@ -86,11 +90,11 @@ For a place Wingpost cannot post to, add a Reminder channel: at the time of a po
 - YouTube, PeerTube, Mastodon, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.
 - Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
-- Telegram and Tumblr: the text above the photos if you like.
+- Telegram, Tumblr and LINE: the text above the photos if you like.
 - Telegram: a channel, a group, or one topic of a group. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
 - Telegram, Discord, Slack, Matrix, Tumblr, WordPress, Ghost, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
-- Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
+- Telegram, Discord and LINE: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Slack, Bluesky, LinkedIn, Facebook and Tumblr: links without a preview.
 - Bluesky: the fuller card for articles on blogs it knows, such as Leaflet or WordPress with its plugin.
 - Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.

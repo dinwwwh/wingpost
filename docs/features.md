@@ -13,7 +13,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Pressed Publish now too soon? You have five seconds to undo it.
 - A post that links to a page still to come (an article due at the same minute) waits for it, up to 10 minutes.
 - A video can be up to 8 GB, with a cover of your own.
-- For people who cannot see or hear: photos go out with their alt text wherever the platform takes one (not on Telegram, Zalo or a LinkedIn carousel), and the file keeps it for the next post. Videos take subtitles from an .srt or .vtt file to X, Facebook, YouTube, Bluesky and, in English, LinkedIn. Letters drawn like 𝗯𝗼𝗹𝗱, which a screen reader leaves out, become plain ones in one press.
+- For people who cannot see or hear: photos go out with their alt text wherever the platform takes one (not on Telegram, LINE, Zalo or a LinkedIn carousel), and the file keeps it for the next post. Videos take subtitles from an .srt or .vtt file to X, Facebook, YouTube, Bluesky and, in English, LinkedIn. Letters drawn like 𝗯𝗼𝗹𝗱, which a screen reader leaves out, become plain ones in one press.
 - A video too large for a channel, or in a format it refuses, gets a copy that fits in one press. You can also cut a video, or split one too long for a story. Your browser does this, so Wingpost has to be open over https.
 - Other files are turned into what the channels take: a PDF into photos or a LinkedIn carousel, HEIC into JPEG, SVG into PNG, MKV and TS into MP4, a GIF into a video where it has to be one, and a voice memo or an MP3 into a video with its picture or sound wave.
 - The place a phone writes into each photo and video is taken out. So are the seconds of video that Android can hide behind a photo.

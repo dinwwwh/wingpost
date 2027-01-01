@@ -467,7 +467,6 @@ export function startUpstream() {
         return one
       },
     },
-    /** dev.to, as its software (Forem) answers. */
     /** A listmonk server: its lists, and what it was told to send. */
     /** Buttondown: its emails, the newest first. */
     bd: { emails: [] as any[], archive: 'enabled' },
@@ -580,6 +579,16 @@ export function startUpstream() {
     slChannels: [{ id: 'C1', name: 'bakery' }] as { id: string; name: string }[],
     slMessages: [] as any[],
     slFiles: {} as Record<string, any>,
+    /** A LINE Official Account: what it sent, by the key each was sent with. */
+    line: {
+      sent: new Map<string, { id: string; messages: any[]; notificationDisabled: boolean }>(),
+      /** What its plan allows in a month, what of it is used, and its friends. */
+      quota: 200,
+      used: 0,
+      friends: 30,
+      /** How many opened a message and its links, by its id. */
+      seen: {} as Record<string, { uniqueImpression: number; uniqueClick: number | null }>,
+    },
     zaloHeard: [] as any[], // what a Zalo bot has still to be told
     zaloGroups: ['g-bakery', 'g-family'], // the groups it is in
     zaloJoins: true,
@@ -3942,6 +3951,81 @@ export function startUpstream() {
             if (at < 0) return no('message_not_found')
             state.slMessages[at].pinned = true
             return ok()
+        }
+      }
+
+      if (host === 'api.line.me') {
+        const { line } = state
+        const id = `line-${++seq}`
+        const say = (v: object, status = 200, more = {}) =>
+          Response.json(v, { status, headers: { 'x-line-request-id': id, ...more } })
+        if (p === '/oauth2/v3/token')
+          return body?.client_id === '2001' && body.client_secret === 'line-secret'
+            ? say({ token_type: 'Bearer', access_token: 'line-token', expires_in: 900 })
+            : say(
+                { error: 'invalid_request', error_description: "Invalid 'client_credentials'." },
+                400,
+              )
+        if (req.headers.get('authorization') !== 'Bearer line-token')
+          return say({ message: 'Authentication failed' }, 401)
+        switch (p.replace('/v2/bot/', '')) {
+          case 'info':
+            return say({ userId: 'U1', basicId: '@216bakery', displayName: 'Rye Bakery' })
+          case 'message/quota':
+            return say({ type: 'limited', value: line.quota })
+          case 'message/quota/consumption':
+            return say({ totalUsage: line.used })
+          case 'insight/followers': {
+            // Of today it does not know yet.
+            const ready =
+              u.searchParams.get('date')! <
+              new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10).replaceAll('-', '')
+            return say(
+              ready
+                ? { status: 'ready', followers: line.friends + 2, blocks: 2 }
+                : { status: 'unready', followers: null, blocks: null },
+            )
+          }
+          case 'insight/message/event':
+            return say({
+              overview: line.seen[u.searchParams.get('requestId')!] ?? {
+                uniqueImpression: null,
+                uniqueClick: null,
+              },
+            })
+          case 'message/broadcast': {
+            const key = req.headers.get('x-line-retry-key')!
+            const out = line.sent.get(key)
+            if (out)
+              return say({ message: 'The retry key is already accepted' }, 409, {
+                'x-line-accepted-request-id': out.id,
+              })
+            if (
+              !/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(key) ||
+              !(body.messages?.length <= 5)
+            )
+              return say({ message: 'The request body has 1 error(s)' }, 400)
+            const wrong = body.messages.findIndex((m: any) =>
+              m.type === 'text'
+                ? !m.text || m.text.length > 5000
+                : ![m.originalContentUrl, m.previewImageUrl].every((x) =>
+                    x?.startsWith('https://'),
+                  ),
+            )
+            if (wrong >= 0)
+              return say(
+                {
+                  message: 'The request body has 1 error(s)',
+                  details: [{ message: 'Must be valid', property: `messages[${wrong}]` }],
+                },
+                400,
+              )
+            if (line.used + line.friends > line.quota)
+              return say({ message: 'You have reached your monthly limit.' }, 429)
+            line.used += line.friends
+            line.sent.set(key, { id, ...body })
+            return say({})
+          }
         }
       }
 
