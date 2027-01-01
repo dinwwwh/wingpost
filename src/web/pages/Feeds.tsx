@@ -39,10 +39,10 @@ export function Feeds() {
           )}
         </div>
         <p>
-          Each new article on your blog, episode of your podcast, video on your YouTube channel or
-          release of your GitHub project becomes a post (any site that has an RSS or Atom feed).
-          What you post yourself on one channel can go to the others too. Looks at blogs every 30
-          minutes and at channels every 10.
+          Each new article on your blog, episode of your podcast, video on your YouTube channel,
+          product in your shop or release of your GitHub project becomes a post (any site that has
+          an RSS or Atom feed). What you post yourself on one channel can go to the others too.
+          Looks at blogs every 30 minutes and at channels every 10.
         </p>
       </div>
       {(open || !!q.data?.length) && (
@@ -135,7 +135,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
         <label className="field">
           <span className="flabel">From</span>
           <select className="input" value={from} onChange={(e) => setFrom(e.target.value)}>
-            <option value="">A blog, YouTube or GitHub</option>
+            <option value="">A blog, a shop, YouTube or GitHub</option>
             {own.map((c) => (
               <option key={c.id} value={c.id}>
                 What I post on {c.name} myself
@@ -146,7 +146,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
       )}
       {!feed && !from && (
         <label className="field">
-          <span className="flabel">Address of the blog, channel, project or feed</span>
+          <span className="flabel">Address of the blog, shop, channel, project or feed</span>
           <input
             className="input"
             inputMode="url"

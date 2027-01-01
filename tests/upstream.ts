@@ -5433,6 +5433,8 @@ export function startUpstream() {
             '<!doctype html><title>Notes</title><link rel="stylesheet" href="/a.css"><link rel="alternate" type="application/rss+xml" href="/blog/feed?a=1&amp;b=2">',
             { headers: { 'content-type': 'text/html' } },
           )
+        const paged = state.feeds[`${p}?page=${u.searchParams.get('page')}`]
+        if (paged) return new Response(paged, { headers: { 'content-type': 'application/json' } })
         if (state.feeds[p]) {
           // As most servers do: the same feed is not sent twice.
           const etag = `"${Bun.hash(state.feeds[p])}"`
@@ -5440,6 +5442,11 @@ export function startUpstream() {
           return new Response(state.feeds[p], { headers: { 'content-type': 'text/xml', etag } })
         }
       }
+      // Etsy shows its pages to no server, only the feed of each shop.
+      if (host === 'www.etsy.com')
+        return state.feeds[p]
+          ? new Response(state.feeds[p], { headers: { 'content-type': 'text/xml' } })
+          : new Response('Please enable JS', { status: 403 })
       if (host === 'news.example') {
         if (p === '/2026/post')
           return new Response(
