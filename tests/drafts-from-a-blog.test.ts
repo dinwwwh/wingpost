@@ -423,19 +423,22 @@ describe('new articles from a blog', () => {
     })
     const feed = (name: string) =>
       `<link rel="alternate" type="application/rss+xml" href="${name}">`
-    const sold = (n: number, title: string) =>
-      rss({
-        n,
-        title: `${title} by AnasRings`,
-        more: `<description>&lt;img src="${pic}"&gt;&lt;p class="price"&gt;1,290.50 USD&lt;/p&gt;Silver</description>`,
-      })
+    const sold = (...products: { n: number; title: string }[]) =>
+      rss(
+        ...products.map(({ n, title }) => ({
+          n,
+          title: `${title} by AnasRings`,
+          link: `https://www.etsy.com/listing/${n}/ring?ref=rss`,
+          more: `<description>&lt;img src="${pic}"&gt;&lt;p class="price"&gt;1,290.50 USD&lt;/p&gt;Silver</description>`,
+        })),
+      )
     Object.assign(up.state.feeds, {
       '/collections/rings': '<script src="https://cdn.shopify.com/a.js"></script>',
       '/collections/rings/products.json': JSON.stringify({ products: [ring(1, 'Moon')] }),
-      '/shop/AnasRings/rss': sold(11, 'Star'),
+      '/shop/AnasRings/rss': sold({ n: 11, title: 'Star' }),
       '/shop/': feed('/feed/') + feed('/comments/feed/') + feed('/shop/feed/'),
       '/feed/': rss({ n: 20, title: 'How we work' }),
-      '/shop/feed/': sold(21, 'Sun'),
+      '/shop/feed/': rss({ n: 21, title: 'Sun' }),
       '/products/comet':
         '<html lang="de-DE"><meta property="og:price:amount" content="1.290,50"><meta property="og:price:currency" content="EUR">',
       '/products/dusk':
@@ -478,9 +481,10 @@ describe('new articles from a blog', () => {
     up.state.feeds['/collections/rings/products.json'] = JSON.stringify({
       products: [ring(1, 'Moon'), ring(2, 'Comet'), ...many],
     })
-    up.state.feeds['/shop/AnasRings/rss'] = sold(12, 'Orbit').replace(
-      'https://blog.example/12',
-      'https://www.etsy.com/listing/12',
+    // On Etsy each sale puts an old product first again: that one is not new.
+    up.state.feeds['/shop/AnasRings/rss'] = sold(
+      { n: 7, title: 'Long sold' },
+      { n: 12, title: 'Orbit' },
     )
     await look()
     const made = (await posts()).toSorted((a, b) => a.text.localeCompare(b.text))
@@ -491,9 +495,34 @@ describe('new articles from a blog', () => {
         1,
       ],
       ['Dusk: Made by hand.\n299.000\u00a0₫\nhttps://files.example/products/dusk', 'scheduled', 1],
-      ['Orbit: Silver\n$1,290.50\nhttps://www.etsy.com/listing/12', 'scheduled', 1],
+      ['Orbit: Silver\n$1,290.50\nhttps://www.etsy.com/listing/12/ring', 'scheduled', 1],
     ])
     await c.ok('settings.savePublicUrl', { url: s.base })
+  })
+
+  test('each new product in your Fourthwall shop becomes one post, whatever its sizes', async () => {
+    const product = (title: string, ...sizes: string[]) =>
+      sizes
+        .map(
+          (size) => `<item><g:id>${title}-${size}</g:id><g:item_group_id>${title}</g:item_group_id>
+          <g:title><![CDATA[${title}]]></g:title><g:description><![CDATA[Soft &amp; warm]]></g:description>
+          <g:link>https://merch.example/products/${title.toLowerCase()}</g:link>
+          <g:price>35.00 USD</g:price><g:sale_price>30.00 USD</g:sale_price><g:size>${size}</g:size></item>`,
+        )
+        .join('')
+    const shop = (...products: string[]) =>
+      `<?xml version='1.0'?><rss xmlns:g="http://base.google.com/ns/1.0" version="2.0"><channel><g:title>Ana&#8217;s Merch</g:title><g:link>https://merch.example</g:link>${products.join('')}</channel></rss>`
+    const at = '/.well-known/merchant-center/rss.xml'
+    up.state.feeds['/merch'] = '<link href="https://themes.fourthwall.dev/a.css">'
+    up.state.feeds[at] = shop(product('Cap', 'S', 'M'))
+    await follow('files.example/merch', { text: '{title} for {price}: {summary}\n{link}' })
+    const [f] = await c.ok('feeds.list')
+    expect([f.title, f.newest]).toEqual(['Ana’s Merch', 'Cap'])
+    up.state.feeds[at] = shop(product('Cap', 'S', 'M', 'L'), product('Hoodie', 'S', 'M'))
+    await look()
+    expect((await posts()).map((p) => p.text)).toEqual([
+      'Hoodie for $30: Soft & warm\nhttps://merch.example/products/hoodie',
+    ])
   })
 
   test('each new episode of a podcast has the link of the show, and its picture on Instagram', async () => {

@@ -16,6 +16,8 @@ export type Article = { id: string; title: string; link: string; at: number } & 
     tags?: string
     /** What a product costs. */
     price?: string
+    /** Its number on Etsy. A newer product has a higher one. */
+    number?: number
     /** Of an event: when and where it is, and when its post goes out. */
     when?: string
     place?: string
@@ -49,6 +51,9 @@ const isComments = (feed: string) => /<link>[^<]*#comment-/.test(feed)
 const isNothing = (feed: string) => !/<(?:item|entry|language)[\s>]/.test(feed)
 
 const PRODUCTS = '/products.json'
+/** All that a shop sells, as Google's Merchant Center wants it. */
+const MERCHANT = '/.well-known/merchant-center/rss.xml'
+const isShop = (url: string) => url.includes(PRODUCTS) || url.endsWith(MERCHANT)
 /** Where a site has its feed when its page does not say so. */
 function guessed(page: string, url: string) {
   const { hostname, pathname } = new URL(url)
@@ -61,6 +66,7 @@ function guessed(page: string, url: string) {
   // the feed of its blog, if any.
   if (!path.startsWith('/blogs/') && /\/\/cdn\.shopify\.com\/|\/cdn\/shop\//.test(page))
     return `${/^\/collections\/[^/]+/.exec(path)?.[0] ?? ''}${PRODUCTS}?limit=${PER_PAGE}`
+  if (page.includes('//themes.fourthwall.dev/')) return MERCHANT
   return `${path}/feed`
 }
 
@@ -77,7 +83,7 @@ export async function read(inst: Instance, address: string, since?: Version) {
   if (!isFeed(text)) {
     const { first, own } = namedFeeds(text, url)
     const guess = guessed(text, url)
-    const shop = guess.includes(PRODUCTS) && guess
+    const shop = isShop(guess) && guess
     const page = url
     for (const at of [own, shop, first, guess]) {
       if (!at || !URL.canParse(at, page)) continue
@@ -106,7 +112,7 @@ const MAX_BYTES = 5_000_000
 const MAX_PRODUCTS = 20_000_000
 const none: { text: string; version?: Version } = { text: '' }
 async function get(inst: Instance, url: string, since?: Version) {
-  const max = url.includes(PRODUCTS) ? MAX_PRODUCTS : MAX_BYTES
+  const max = isShop(url) ? MAX_PRODUCTS : MAX_BYTES
   const file = await fetchPublic(inst, url, max, true, { withinMs: 30_000, since })
   const text = await pageText(file)
   const { version } = file
@@ -277,6 +283,8 @@ function linkOf(v: El) {
 /** An RSS or Atom feed's name, and its articles with the newest first. */
 function parse(text: string, url: string) {
   const said = xhtmlAsText(text.trim())
+    // A list of products for Google names everything in its own way.
+    .replace(/<(\/?)g:(?=\w)/g, '<$1')
   let doc: Record<string, Bun.XML.Value>
   try {
     doc = Bun.XML.parse(said)
@@ -285,37 +293,47 @@ function parse(text: string, url: string) {
   }
   const [root] = Object.values(doc)
   const top = child(root, 'channel') ?? root
-  const items = [child(top, 'item'), child(root, 'item'), child(root, 'entry')].flatMap(many)
+  const all = [child(top, 'item'), child(root, 'item'), child(root, 'entry')].flatMap(many)
+  // There each size and colour of a product is one: the first is enough.
+  const group = (it: El) => own(child(it, 'item_group_id'))
+  const had = new Set<string>()
+  const items = all.filter((it) => {
+    const of = group(it)
+    return !of || (!had.has(of) && had.add(of))
+  })
   const site = linkOf(top)
   const art = (v: El) => own(child(child(v, 'itunes:image'), '@href'))
   const articles = items.map((it): Article => {
-    const id = own(child(it, 'guid') ?? child(it, 'id'))
+    const id = group(it) || own(child(it, 'guid') ?? child(it, 'id'))
     const file = own(child(child(it, 'enclosure'), '@type'))
     const episode = /^(audio|video)\//.test(file)
     const link =
-      linkOf(it) ||
+      linkOf(it).replace(/\?ref=rss$/, '') ||
       (/^https?:/.test(id) ? id : '') ||
       // Many podcasts have no page for each episode: the show's own.
       (episode ? site : '')
     const at = ['pubDate', 'published', 'updated', 'dc:date'].map((n) => own(child(it, n)))
     // Etsy puts the price before the words, and the shop behind the title.
-    const [cost, amount = '', currency = ''] =
-      own(child(it, 'description')).match(/<p class="price">([\d.,]+) ([A-Z]{3})<\/p>/) ?? []
+    const etsy = own(child(it, 'description')).match(/<p class="price">([^<>]{1,30})<\/p>/)?.[1]
+    const cost = etsy ?? (own(child(it, 'sale_price')) || own(child(it, 'price')))
+    const [, amount = '', currency = ''] = cost.match(/^([\d.,]+) ([A-Z]{3})$/) ?? []
     const named = plain(child(it, 'title'))
-    const title = cost ? named.replace(/ by \w+$/, '') : named
+    const title = etsy ? named.replace(/ by \w+$/, '') : named
     const words = title && summary(it)
+    const number = Number(/^https:\/\/www\.etsy\.com\/listing\/(\d+)/.exec(link)?.[1])
     return {
       id,
+      number: number || undefined,
       title: cut(title || note(it), 300),
       // The words of one with no title are its title.
-      summary: cost ? words.replace(`${amount} ${currency}`, '').trim() : words,
-      price: cost ? money(amount, currency, own(child(top, 'language')) || undefined) : undefined,
+      summary: etsy ? words.replace(etsy, '').trim() : words,
+      price: amount ? money(amount, currency, own(child(top, 'language')) || undefined) : undefined,
       tags: hashtags(it),
       html: html(it),
       link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
       at: Date.parse(at.find(Boolean) ?? '') || 0,
       picture: (episode && (art(it) || art(top))) || undefined,
-      image: imageIn(it),
+      image: own(child(it, 'image_link')) || imageIn(it),
     }
   })
   return {
