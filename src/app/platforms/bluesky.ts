@@ -31,6 +31,7 @@ import { loadCard } from './link-card'
 import {
   ApiError,
   AuthExpiredError,
+  isRetryable,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
@@ -202,6 +203,8 @@ async function xrpc(
     body?: unknown
     raw?: Blob
     mime?: string
+    /** What it is for, where the method alone does not say. */
+    what?: string
   } = {},
 ): Promise<any> {
   let s = await session(ctx)
@@ -231,7 +234,7 @@ async function xrpc(
     }
     return jsonOrThrow(
       res,
-      `Bluesky ${DOING[method.split('.').pop()!] ?? 'request'}`,
+      `Bluesky ${opts.what ?? DOING[method.split('.').pop()!] ?? 'request'}`,
       limitWait(res),
     )
   }
@@ -1420,8 +1423,9 @@ async function putArticle(
     textContent = textContent.slice(0, textContent.length * 0.9).toWellFormed()
   const made = { ...record, textContent }
   const put = { repo, collection, rkey, record: made, swapRecord: old?.cid }
-  const { cid } = await xrpc(ctx, 'com.atproto.repo.putRecord', { body: put })
-  return { uri, cid: String(cid), record: made }
+  const what = old ? undefined : 'article'
+  const { cid } = await xrpc(ctx, 'com.atproto.repo.putRecord', { body: put, what })
+  return { uri, cid: must<string>(cid, 'Bluesky article'), record: made }
 }
 
 /** An address on a line of its own: a post on Bluesky, or a card of what it leads to. */
@@ -1447,6 +1451,33 @@ async function nameThePost(ctx: PlatformCtx, post: string) {
   }
 }
 
+/** Publishes the article at `at`, and the post that leads to it. */
+async function sendArticle(ctx: PlatformCtx, part: PublishPart, progress: Progress, at: string) {
+  const words = articleOf(part)
+  const images = await uploadEach(part.media, (m) => uploadImage(ctx, m))
+  const photos = new Map(part.media.map((m, i) => [m.n ?? i + 1, images[i]]))
+  const blog = await blogOf(ctx, at.split('/')[2])
+  const about = { description: part.summary || undefined, ...(blog && { site: blog.uri }) }
+  const { uri, cid, record } = await putArticle(ctx, at, words, photos, about)
+  const title = cut(words.title, 300)
+  // As many of its tags as fit.
+  const text = words.tags.reduce((t, tag, i) => {
+    const next = `${t}${i ? ' ' : '\n\n'}#${tag}`
+    return graphemes(next) > 300 ? t : next
+  }, title)
+  const external = {
+    uri: (blog?.url.replace(/\/+$/, '') ?? record.site) + record.path,
+    title,
+    description: part.summary || cut(record.textContent, 200),
+    thumb: record.coverImage,
+    associatedRefs: [{ uri, cid }, ...(blog ? [{ uri: blog.uri, cid: blog.cid }] : [])].map(
+      (x) => ({ $type: 'com.atproto.repo.strongRef', ...x }),
+    ),
+  }
+  const embed = { $type: 'app.bsky.embed.external', external }
+  await send(ctx, [part], progress, { text, embed })
+}
+
 /**
  * An article: Leaflet (leaflet.pub) shows it, as it is kept in the account itself, and Bluesky shows
  * a post with a card of it, which says how long it takes to read.
@@ -1464,42 +1495,17 @@ bluesky.asArticle = {
   media: ARTICLE_MEDIA,
 
   async publish(ctx, parts, progress) {
-    if (progress.done.length) {
-      await nameThePost(ctx, progress.done[0])
-      return send(ctx, parts, progress)
+    if (!progress.done.length) {
+      const at = `at://${(await session(ctx)).did}/${DOCUMENT}/${rkeyFor(progress.key(0))}`
+      await sendArticle(ctx, parts[0], progress, at).catch(async (e) => {
+        // Nothing leads to it, where the post was refused. An earlier try may have left it too.
+        if (e instanceof ApiError && e.status < 500 && !isRetryable(e))
+          await deleteRecord(ctx, at).catch((x) => ctx.log('article without a post', errMsg(x)))
+        throw e
+      })
     }
-    const [part] = parts
-    const s = await session(ctx)
-    const words = articleOf(part)
-    const images = await uploadEach(part.media, (m) => uploadImage(ctx, m))
-    const photos = new Map(part.media.map((m, i) => [m.n ?? i + 1, images[i]]))
-    const at = `at://${s.did}/${DOCUMENT}/${rkeyFor(progress.key(0))}`
-    const blog = await blogOf(ctx, s.did)
-    const about = { description: part.summary || undefined, ...(blog && { site: blog.uri }) }
-    const { uri, cid, record } = await putArticle(ctx, at, words, photos, about)
-    const title = cut(words.title, 300)
-    // As many of its tags as fit.
-    const text = words.tags.reduce((t, tag, i) => {
-      const next = `${t}${i ? ' ' : '\n\n'}#${tag}`
-      return graphemes(next) > 300 ? t : next
-    }, title)
-    const external = {
-      uri: (blog?.url.replace(/\/+$/, '') ?? record.site) + record.path,
-      title,
-      description: part.summary || cut(record.textContent, 200),
-      thumb: record.coverImage,
-      associatedRefs: [{ uri, cid }, ...(blog ? [{ uri: blog.uri, cid: blog.cid }] : [])].map(
-        (x) => ({ $type: 'com.atproto.repo.strongRef', ...x }),
-      ),
-    }
-    const embed = { $type: 'app.bsky.embed.external', external }
-    await send(ctx, [part], progress, { text, embed }).catch(async (e) => {
-      // Nothing leads to it, where the post was refused.
-      if (e instanceof ApiError && e.status < 500)
-        await deleteRecord(ctx, uri).catch((x) => ctx.log('article without a post', errMsg(x)))
-      throw e
-    })
-    return this.publish(ctx, parts, progress)
+    await nameThePost(ctx, progress.done[0])
+    return send(ctx, parts, progress)
   },
 
   async edit(ctx, { ids: [id], text }) {
