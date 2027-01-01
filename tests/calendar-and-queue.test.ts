@@ -1272,6 +1272,34 @@ describe('the calendar and the queue', () => {
     await page.close()
   })
 
+  test('a cell of a spreadsheet that says “N/A”, “none” or “-” is empty', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'draft', 'Empty cells')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const box = page.getByRole('dialog')
+    await box
+      .getByLabel('Rows')
+      .fill(
+        [
+          'Date\tCaption\tHashtags\tFirst comment\tThread 2\tLabels',
+          '2034-09-04\tRye without extras\tN/A\tfalse\t-\tnone',
+          '2034-09-05\tn/a\t\t\t\t',
+        ].join('\n'),
+      )
+    await box.getByRole('button', { name: 'Add 1 draft' }).click()
+    await box.waitFor({ state: 'hidden' })
+    const api = await signIn(s, 'full', 'API')
+    const [post] = await api.ok('posts.list', { status: ['draft'], q: 'without extras' })
+    expect(post).toMatchObject({
+      text: 'Rye without extras',
+      firstComment: null,
+      thread: [],
+      labels: [],
+    })
+    await page.close()
+  })
+
   test('a spreadsheet can say where each post goes: a platform, an account or a group', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)

@@ -704,6 +704,18 @@ describe('a platform that answers oddly', () => {
     },
   )
 
+  test('a link to a post on Facebook that only its own app may share is said to be the reason', async () => {
+    const error = { message: '(#200) Permissions error', type: 'OAuthException', code: 200 }
+    const body = { error: { ...error, error_subcode: 1609008 } }
+    up5.fail['/555/feed'] = { status: 403, times: 2, body }
+    const text = 'Look: https://www.facebook.com/events/1234'
+    const p = await c5.ok('posts.save', { channels: ['facebook'], text, action: 'now' })
+    expect((await settled(p.id)).targets[0].error).toStartWith(
+      'Facebook takes some links to its own posts, videos and events only from its app.',
+    )
+    delete up5.fail['/555/feed']
+  })
+
   test('a Facebook Page that is gone says so, and what to look at', async () => {
     const key = 'graph.facebook.com/v25.0/555/feed'
     const message = "Unsupported post request. Object with ID '555' does not exist."
