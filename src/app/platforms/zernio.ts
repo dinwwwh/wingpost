@@ -5,7 +5,7 @@ import { firstLink, linkApart, pinWords, tiktokWords, withMention } from './coun
 import { facebook, FEW_LIKES } from './facebook'
 import { google } from './google'
 import { instagram, replyTo } from './instagram'
-import { instagramFb } from './instagram-fb'
+import { accepted, instagramFb } from './instagram-fb'
 import { carouselOf, carouselTitle, linkedin } from './linkedin'
 import { pinterest } from './pinterest'
 import { threads } from './threads'
@@ -1563,6 +1563,15 @@ function through(
               call(ctx, 'Zernio invite', 'POST', `${invitesOf(ctx)}/${id}/responses`, {
                 body: { action: yes ? 'accept' : 'decline' },
               }),
+          }
+        : undefined,
+
+    joined:
+      net === 'instagram'
+        ? async (ctx, id) => {
+            const path = `/accounts/${tokenOf(ctx).accountId}/posts/${id}/collaborators`
+            const { data } = await call(ctx, 'Zernio collaborators', 'GET', path)
+            return data.map((x: any) => ({ name: x.username ?? '', yes: accepted(x.inviteStatus) }))
           }
         : undefined,
 

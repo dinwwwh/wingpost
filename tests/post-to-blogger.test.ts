@@ -68,6 +68,8 @@ describe('Blogger', () => {
         'https://youtu.be/dQw4w9WgXcQ?si=a_b',
         '[[Order now]](https://a.example/order)',
         '```\none\ntwo\n```',
+        '> Flour first',
+        '| Flour | Grams |\n| --- | --- |\n| Rye | 500 |',
         '#bread #web_dev',
       ].join('\n\n'),
     )
@@ -78,7 +80,10 @@ describe('Blogger', () => {
       '<p>It is <em>slow</em>.<br>And good.</p><h2>You need</h2><ul><li>flour</li><li>water</li></ul>' +
         '<p><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" width="560" height="315" frameborder="0" allowfullscreen></iframe></p>' +
         '<p><a href="https://a.example/order" style="background: #222; border-radius: 4px; color: #fff; display: inline-block; padding: 10px 18px; text-decoration: none;">Order now</a></p>' +
-        '<pre><code>one\ntwo</code></pre>',
+        '<pre><code>one\ntwo</code></pre>' +
+        '<blockquote><p>Flour first</p></blockquote>' +
+        '<table border="1" cellpadding="6"><thead><tr><th>Flour</th><th>Grams</th></tr></thead>' +
+        '<tbody><tr><td>Rye</td><td>500</td></tr></tbody></table>',
     )
     expect(post.targets[0].remoteUrl).toBe(there.url.replace('http:', 'https:'))
   })

@@ -385,6 +385,8 @@ export function startUpstream() {
     /** Posts of others that tag account 99, and Page 555. */
     igTags: [] as Record<string, unknown>[],
     igInvitesMore: false,
+    /** Who said yes to an invite of yours. */
+    igJoined: [] as string[],
     /** Posts of others that wait for a yes as their collaborator. */
     igInvites: [] as {
       media_id: string
@@ -1814,7 +1816,11 @@ export function startUpstream() {
           return json({
             data: asked
               .filter((x) => !state.igNoInvites.includes(x))
-              .map((username) => ({ id: '1', username, invite_status: 'Pending' })),
+              .map((username) => ({
+                id: '1',
+                username,
+                invite_status: state.igJoined.includes(username) ? 'Accepted' : 'Pending',
+              })),
           })
         }
         // Songs for a reel: found by words, or trending.
@@ -4893,6 +4899,16 @@ export function startUpstream() {
             pagination: { nextCursor: hasMore ? String(at + 1) : null, hasMore },
           })
         }
+        if (/^\/accounts\/[^/]+\/posts\/\w+\/collaborators$/.test(z))
+          return json({
+            data: (state.zPosts.at(-1)?.platforms[0].platformOptions?.collaborators ?? []).map(
+              (username: string) => ({
+                id: '1',
+                username,
+                inviteStatus: state.igJoined.includes(username) ? 'accepted' : 'pending',
+              }),
+            ),
+          })
         const invite = /^\/accounts\/[^/]+\/collaboration-invites(?:\/(\d+)\/responses)?$/.exec(z)
         if (invite) {
           const nextCursor = null

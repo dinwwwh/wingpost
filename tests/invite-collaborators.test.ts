@@ -70,6 +70,22 @@ describe('collaborators on Instagram', () => {
     expect(up.state.igFbContainers.at(-1)).toMatchObject({
       collaborators: '["ben_99","anna.bakes"]',
     })
+    // One said yes, the other has still to.
+    up.state.igJoined = ['ben_99']
+    const { id } = await send(viaFacebook)
+    expect(await c.ok('posts.joined', { id })).toEqual([
+      { name: 'ben_99', yes: true },
+      { name: 'anna.bakes', yes: false },
+    ])
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'read', 'Office')
+    await page.goto(`${s.base}?post=${id}`)
+    await see(page.getByText('@ben_99 accepted. Still to answer: @anna.bakes.'))
+    await shot(page, 'who-accepted')
+    await page.close()
+    // Instagram away for a moment: nothing is said.
+    up.fail['/collaborators'] = { status: 500, body: {} }
+    expect(await c.ok('posts.joined', { id })).toEqual([])
     // Out without one of them, which Meta says nowhere but in its list: said with the post.
     up.state.igNoInvites = ['ben_99']
     expect((await send(viaFacebook)).targets[0].error).toBe(
@@ -86,7 +102,7 @@ describe('collaborators on Instagram', () => {
     up.state.zAccounts.push({ ...up.state.zAccounts[0], id: 'zig', platform: 'instagram' })
     await connectZernio(c, 'zernio-instagram')
     const png = await uploadPng(c, 'zernio.png')
-    await send({
+    const sent = await send({
       channels: ['zernio-instagram'],
       text: 'Through Zernio',
       media: [{ id: png.id }],
@@ -95,6 +111,8 @@ describe('collaborators on Instagram', () => {
     expect(up.state.zPosts.at(-1).platforms[0].platformOptions).toEqual({
       collaborators: ['anna.bakes'],
     })
+    up.state.igJoined = ['anna.bakes']
+    expect(await c.ok('posts.joined', { id: sent.id })).toEqual([{ name: 'anna.bakes', yes: true }])
     // Out without one of them: said with the post.
     up.state.zDropped = [{ username: 'anna.bakes', reason: 'The user cannot be tagged.' }]
     const out = await send({
