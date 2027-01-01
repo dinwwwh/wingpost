@@ -658,6 +658,7 @@ test('someone with the link can write the text as they would have it, and one pr
   await send.click()
   await see(guest.getByText('Sent. You can close this page.'))
   const said = guest.getByRole('list', { name: 'What they said' })
+  await see(said.locator('del').first())
   expect(await said.locator('del').allInnerTexts()).toEqual(['Sunday'])
   expect(await said.locator('ins').allInnerTexts()).toEqual(['Saturday'])
   await guest.context().close()

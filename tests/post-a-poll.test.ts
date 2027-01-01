@@ -333,7 +333,7 @@ describe('a post with a poll', () => {
     await view.close()
     const plain = await c.ok('posts.save', { ...draft, commentPrompt: false, action: 'draft' })
     expect(plain.version).not.toBe(draft.version)
-    await c.ok('posts.save', { ...draft, version: plain.version, action: 'draft' })
+    await c.ok('posts.save', { ...plain, commentPrompt: true, action: 'draft' })
     // Instagram takes one or the other, so a poll replaces it.
     await page.goto(`${s.base}?post=${draft.id}`)
     const says = dialog.getByText('Instagram asks people to answer your text in the comments.')
