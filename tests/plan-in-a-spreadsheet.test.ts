@@ -1417,6 +1417,8 @@ test('a plan laid out like a calendar on the wall is read: days across, posts be
     'Week of September 1 2031,,,,,',
     ',Mon,Tue,Wed,Thu,Fri',
     'X,,September rye,,,',
+    // The cell of X is as high as two rows.
+    ',,,September buns,,',
     'Week of 9/8/2031,,,,,',
     ',Mon,Tue,Wed,Thu,Fri',
     'Facebook,,,September oats,,',
@@ -1427,6 +1429,7 @@ test('a plan laid out like a calendar on the wall is read: days across, posts be
   await follow('no-week', [',Mon,Tue,Wed,Thu,Fri', 'X,Some Monday,,,,'])
   await until(async () => !!(await on('Some Monday')))
   expect(await on('September rye')).toEqual(['2031-09-02T09:00', ['x'], 0])
+  expect(await on('September buns')).toEqual(['2031-09-03T09:00', ['x'], 0])
   expect(await on('September oats')).toEqual(['2031-09-10T09:00', ['facebook'], 0])
   expect((await of('September corn'))[0]).toMatchObject({ status: 'draft', scheduledAt: null })
   expect((await of('Some Monday'))[0]).toMatchObject({ status: 'draft', scheduledAt: null })
