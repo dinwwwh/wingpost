@@ -76,7 +76,8 @@ test('Analytics shows them, also to a client behind a link and to an AI app', as
   await page.setViewportSize({ width: 390, height: 844 })
   await shot(page, 'found-on-google-phone')
 
-  await page.getByRole('button', { name: 'Share these numbers' }).click()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await page.getByRole('button', { name: 'Make a link' }).click()
   const link = await page.getByLabel('Link to share').inputValue()
   const shared = await client(s.base).ok('analytics.shared', { key: link.split('/p/')[1], days: 7 })
   expect(shared.found[0].searches[0].words).toBe('rye bread')

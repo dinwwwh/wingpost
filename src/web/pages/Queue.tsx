@@ -107,6 +107,7 @@ export function Queue() {
     return FILTERS.find(([k]) => k === f)?.[0] ?? 'scheduled'
   })
   // Analytics opens them, next to the hours that do best.
+  const [sharing, setSharing] = React.useState(false)
   const [slotsOpen, setSlotsOpen] = React.useState(() =>
     new URLSearchParams(location.search).has('times'),
   )
@@ -313,6 +314,12 @@ export function Queue() {
         >
           <Icon n="clock" /> Posting times
         </button>
+        {canWrite && group && (filter === 'scheduled' || filter === 'draft') && (
+          <button type="button" className="btn sm" onClick={() => setSharing(true)}>
+            <Icon n="globe" /> {group.shared ? 'Plan shared' : 'Share plan'}
+          </button>
+        )}
+        {sharing && group && <SharePlan group={group} onClose={() => setSharing(false)} />}
         <Seg<'week' | 'list'>
           label="View"
           value="list"
@@ -633,9 +640,6 @@ export function Queue() {
             </button>
           )}
         </div>
-      )}
-      {canWrite && group && (filter === 'scheduled' || filter === 'draft') && (
-        <SharePlan key={group.id} group={group} />
       )}
       {canWrite && show === 'all' && !find && (filter === 'scheduled' || filter === 'draft') && (
         <PlansOut onPick={(id) => setShow(`g:${id}`)} />

@@ -336,6 +336,8 @@ export function Analytics({ link }: { link?: string }) {
   })
   const [saving, one] = useOneAtATime()
   const [drawing, setDrawing] = React.useState(false)
+  const [sharing, setSharing] = React.useState(false)
+  const shared = canWrite && state.sharedReports.some((x) => x.id === (group?.id ?? 'all'))
   const save = () =>
     one(async () => {
       const { each = [], noImpressions } = await api.analytics.report({
@@ -543,6 +545,12 @@ export function Analytics({ link }: { link?: string }) {
               <Icon n="image" /> Make a picture
             </button>
           )}
+          {canWrite && !ch && (!none || r.found.length > 0 || shared) && (
+            <button type="button" className="btn sm" onClick={() => setSharing(true)}>
+              <Icon n="globe" /> {shared ? 'Shared' : 'Share'}
+            </button>
+          )}
+          {sharing && <ShareReport group={group} onClose={() => setSharing(false)} />}
           {drawing && (
             <NumbersPicture
               numbers={{
@@ -906,13 +914,6 @@ export function Analytics({ link }: { link?: string }) {
         ))}
         {r.linksPage && <LinksPage it={r.linksPage} />}
       </React.Fragment>
-      {canWrite &&
-        !ch &&
-        (!none ||
-          r.found.length > 0 ||
-          state.sharedReports.some((x) => x.id === (group?.id ?? 'all'))) && (
-          <ShareReport key={group?.id} group={group} />
-        )}
       {canWrite && brings.length > 0 && <BringIn from={brings} />}
     </div>
   )

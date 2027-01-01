@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 
@@ -26,6 +27,7 @@ import {
   Brand,
   CopyButton,
   Icon,
+  Modal,
   Tile,
   toast,
   toastError,
@@ -125,14 +127,54 @@ export function PlansOut({ onPick }: { onPick: (group: string) => void }) {
   )
 }
 
+/** A window for a link to something: what whoever has it sees, the link, and what goes with it. */
+function ShareBox({
+  title,
+  about,
+  onClose,
+  children,
+}: {
+  title: string
+  about: string
+  onClose: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <Modal onClose={onClose} className="cm-dialog gd">
+      <div className="gd-head">
+        <div className="grow">
+          <DialogTitle>{title}</DialogTitle>
+        </div>
+        <button type="button" className="ghost icon" aria-label="Close" onClick={onClose}>
+          <Icon n="x" />
+        </button>
+      </div>
+      <div className="gd-body">
+        <p className="muted small">{about}</p>
+        {children}
+      </div>
+    </Modal>
+  )
+}
+
 /** In the Queue, with a group picked: a link to all that is planned for it. */
-export function SharePlan({ group }: { group: State['groups'][number] }) {
+export function SharePlan({
+  group,
+  onClose,
+}: {
+  group: State['groups'][number]
+  onClose: () => void
+}) {
   const mine = usePlans().find((p) => p.id === group.id)
   return (
-    <div className="plan-link">
+    <ShareBox
+      title={`Share what is planned for ${group.name}`}
+      about="Anyone with this link sees the next 50 posts for this group, drafts with a day too, as they are at that time, without signing in. They can say what to change."
+      onClose={onClose}
+    >
       <ShareLink
         id={group.id}
-        label={`Share what is planned for ${group.name}`}
+        label="Make a link"
         shared={!!group.shared}
         put={async (on) => {
           const made = await api.groups.share({ id: group.id, on })
@@ -140,9 +182,8 @@ export function SharePlan({ group }: { group: State['groups'][number] }) {
           void refresh(orpc.posts.unanswered.key())
           return made
         }}
-        about="Anyone with this link sees the next 50 posts for this group, drafts with a day too, as they are at that time, and can say what to change."
       />
-      {group.shared && mine && <p className="muted small">{answersIn(mine)}</p>}
+      {group.shared && mine && <p className="small">{answersIn(mine)}</p>}
       {group.shared && (
         <label className="grp-ch plan-auto">
           <input
@@ -159,12 +200,18 @@ export function SharePlan({ group }: { group: State['groups'][number] }) {
           </span>
         </label>
       )}
-    </div>
+    </ShareBox>
   )
 }
 
-/** Under Analytics: a link to the numbers, of the group picked or of every channel. */
-export function ShareReport({ group }: { group?: State['groups'][number] }) {
+/** From Analytics: a link to the numbers, of the group picked or of every channel. */
+export function ShareReport({
+  group,
+  onClose,
+}: {
+  group?: State['groups'][number]
+  onClose: () => void
+}) {
   const { state } = useApp()
   const id = group?.id ?? 'all'
   const shared = state.sharedReports.find((x) => x.id === id)
@@ -172,20 +219,23 @@ export function ShareReport({ group }: { group?: State['groups'][number] }) {
     (c) => ['x', 'zernio-x'].includes(c.platform) && (!group || group.channels.includes(c.id)),
   )
   return (
-    <div className="plan-link no-print">
+    <ShareBox
+      title={`Share these numbers${group ? ` of ${group.name}` : ''}`}
+      about={`Anyone with this link sees this page as it is at that time, for any days they pick, without signing in: a client or a sponsor. It leaves out your labels, who writes to you and the accounts you compare with.${paid ? ' The numbers from X are those you last looked at here, as X charges for reading them.' : ''}`}
+      onClose={onClose}
+    >
       <ShareLink
         id={`report-${id}`}
-        label={`Share these numbers${group ? ` of ${group.name}` : ''}`}
+        label="Make a link"
         shared={!!shared}
         put={async (on) => {
           const made = await api.analytics.share({ id, on })
           void refresh(orpc.state.key())
           return made
         }}
-        about={`Anyone with this link sees this page as it is at that time, for any days they pick, without signing in: a client or a sponsor. Your labels are left out.${paid ? ' The numbers from X are those you last looked at here, as X charges for reading them.' : ''}`}
       />
       {shared && <ReportNote key={id} id={id} saved={shared.note} />}
-    </div>
+    </ShareBox>
   )
 }
 
@@ -229,7 +279,7 @@ function ShareLink({
   shared: boolean
   put: (on: boolean) => Promise<{ link: string | null }>
   label: string
-  about: string
+  about?: string
 }) {
   const [now, setNow] = React.useState<{ link: string | null }>()
   // Shared before: its link shows again.
@@ -259,7 +309,8 @@ export function LinkToSend({
   label: string
   link?: string | null
   put: (on: boolean) => Promise<unknown>
-  about: string
+  /** Who sees what with it, under the link. */
+  about?: string
 }) {
   const { state } = useApp()
   const leads = useLeads(!!link && state.isPublic)
@@ -331,7 +382,7 @@ export function LinkToSend({
           link.
         </p>
       )}
-      <p className="muted small">{about}</p>
+      {about && <p className="muted small">{about}</p>}
     </div>
   )
 }

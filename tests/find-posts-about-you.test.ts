@@ -122,6 +122,9 @@ describe('posts about you', () => {
   })
 
   test('once they answer you, it is a conversation like any other', async () => {
+    // It may have come in on the account just removed, and have gone with it.
+    up.state.bskyPosts = [said('hal', 'Rye & Salt at noon', 0)]
+    await c.ok('inbox.sync')
     const hal = await from('hal')
     await c.ok('inbox.reply', { key: hal.key, text: 'See you then!' })
     const db = serverDb(s)
