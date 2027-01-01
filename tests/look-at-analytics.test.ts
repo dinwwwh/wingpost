@@ -449,13 +449,15 @@ describe('the Analytics screen', () => {
     await page.reload()
     await see(tops, 'The month before')
     expect(await page.getByLabel('First day').inputValue()).toBe(span.from)
-    // All of last year, in one press.
-    const year = page.locator('.an-dates button').first()
-    const which = await year.innerText()
-    await year.click()
+    // A whole year in one press: that of the post of the month before.
+    const which = span.from.slice(0, 4)
+    await page.locator('.an-dates').getByRole('button', { name: which }).click()
     expect(await page.getByLabel('First day').inputValue()).toBe(`${which}-01-01`)
-    expect(await page.getByLabel('Last day').inputValue()).toBe(`${which}-12-31`)
-    await until(async () => (await page.locator('.bar').count()) > 50)
+    const today = iso(now)
+    expect(await page.getByLabel('Last day').inputValue()).toBe(
+      today.startsWith(which) ? today : `${which}-12-31`,
+    )
+    await until(async () => (await page.locator('.bar').count()) > 2)
     await shot(page, '09h-last-year')
     await page.close()
 

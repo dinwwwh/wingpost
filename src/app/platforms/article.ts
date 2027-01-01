@@ -1,5 +1,6 @@
+import { fromHtml } from '../from-html'
 import { LETTER } from '../markdown'
-import { articleWords, LINK_RE } from './count'
+import { articleWords, LINK_RE, wordsOn } from './count'
 import type { PublishPart } from './types'
 
 /** The title, words and tags of a post as an article: of photos alone, what the first one shows. */
@@ -174,6 +175,27 @@ export function article(text: string, style: Style): string {
     .trim()
 }
 
+/** Plain: what comes next makes Markdown of it again. */
+const PLAIN: Style = {
+  paragraph: (words) => `<p>${words}</p>`,
+  heading: (words, level) => `<h${level}>${words}</h${level}>`,
+  quote: (paragraphs) => `<blockquote>${paragraphs}</blockquote>`,
+  code: (words, language) =>
+    `<pre><code class="language-${escape(language ?? '')}">${words}</code></pre>`,
+  list: (items, ordered, start) =>
+    ordered ? `<ol start="${start}">${items}</ol>` : `<ul>${items}</ul>`,
+  item: (words) => `<li>${words}</li>`,
+  table: (rows) => `<table>${rows}</table>`,
+  rule: '<hr>',
+  image: (img) => `<p>${img}</p>`,
+  button: (words, url) => `<p><a href="${url}">${words}</a></p>`,
+  // Alone on its line, and as it is: apps show what it leads to.
+  embed: (url) => `<p><a href="${escape(url)}">${escape(url)}</a></p>`,
+}
+/** The words as Markdown that any reader of it understands, for places that take no HTML. */
+export const asMarkdown = (text: string) =>
+  fromHtml(article(text, PLAIN), 'https://example.com/', true)
+
 /** Roughly how a website shows it, for the preview. Pictures from elsewhere are named: the app loads none. */
 const PREVIEW: Style = {
   paragraph: (words) => `<p>${words}</p>`,
@@ -189,8 +211,8 @@ const PREVIEW: Style = {
   button: (words, to) => `<p><a class="btn primary sm" href="${to}">${words}</a></p>`,
   embed: (url) => `<p class="pv-player">▶ <a href="${escape(url)}">${escape(url)}</a></p>`,
 }
-export const preview = (text: string) =>
-  article(articleWords(text).body, PREVIEW)
+export const preview = (text: string, look?: string) =>
+  article(wordsOn(look, text).body, PREVIEW)
     .replace(
       /<img src="[^"]*" alt="([^"]*)"\/>/g,
       (_, alt: string) => `[Picture${alt && `: ${alt}`}]`,

@@ -8,7 +8,6 @@ import { MATRIX_NAME, NO_LINKS } from '../../app/from-channel'
 import { type Button, buttonsOf, FORMATS, NO_BUTTONS, type Style, styled } from '../../app/markdown'
 import { byCompany, type Company } from '../../app/platforms/companies'
 import {
-  articleWords,
   BARE_LINK,
   BSKY_POST,
   BSKY_TAG,
@@ -31,6 +30,7 @@ import {
   tumblrWords,
   TURNS,
   warningLength,
+  wordsOn,
   X_CASHTAG,
   youtubeWords,
 } from '../../app/platforms/count'
@@ -1439,12 +1439,13 @@ function Article({
   html?: string
 }) {
   const [first] = p.files
-  const { title, body, tags } = articleWords(
+  const { title, body, tags } = wordsOn(
+    p.id,
     text || first?.alt || first?.name?.replace(/\.\w+$/, '') || '',
   )
   const settled = useSettled(text)
   const read = useQuery({
-    ...orpc.posts.article.queryOptions({ input: { text: settled } }),
+    ...orpc.posts.article.queryOptions({ input: { text: settled, look: p.id } }),
     enabled: html === undefined && !!body,
     placeholderData: (was) => was,
   })
@@ -1454,9 +1455,11 @@ function Article({
   return (
     <div className="pv-article">
       <div className="muted small">{p.handle}</div>
-      <div className={title ? 'pv-article-title' : 'muted'}>
-        {title || 'The first line is the title.'}
-      </div>
+      {(title || !body) && (
+        <div className={title ? 'pv-article-title' : 'muted'}>
+          {title || 'The first line is the title.'}
+        </div>
+      )}
       <div className="muted small">
         {p.name} · {p.stamp}
       </div>

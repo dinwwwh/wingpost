@@ -32,6 +32,7 @@ const KEPT = [
   'wordpress',
   'ghost',
   'blogger',
+  'micropub',
   'devto',
   'x-article',
   'nostr-article',

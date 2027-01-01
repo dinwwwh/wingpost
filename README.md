@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr, PeerTube, Telegram, Discord, Slack, Matrix, LINE, Zalo, dev.to and Nostr**, and on **your own WordPress or Ghost website or Blogger blog** and by **email with your own listmonk server or Buttondown**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr, PeerTube, Telegram, Discord, Slack, Matrix, LINE, Zalo, dev.to and Nostr**, and on **your own WordPress or Ghost website or blog (Blogger, Micro.blog, Pika)** and by **email with your own listmonk server or Buttondown**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 [Run it](#run-it) · [What works where](#what-works-where) · [What else it does](#what-else-it-does) · [Coming from Buffer or Postiz](docs/features.md#coming-from-buffer) · [On your server](docs/server.md) · [Back up](docs/server.md#back-up)
 
@@ -89,11 +89,12 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 | WordPress               | an app password  |         | ✓         | ✓         | ✓                        | ✓               |
 | Ghost                   | an API key       |         | ✓         | ✓         | ✓                        | ✓               |
 | Blogger                 | an app           |         | ✓ ⁸       | ✓         | ✓                        | ✓               |
+| Micropub ⁹              | a token          |         |           |           | ✓                        | ✓               |
 | dev.to                  | an API key       |         | ✓ ⁸       | ✓         | ✓                        | ✓ ⁷             |
 | listmonk                | an API user      |         |           | ✓         |                          |                 |
 | Buttondown              | an API key       |         |           | ✓         |                          |                 |
 
-¹ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste, and nobody reviews it. Or a key of [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect your accounts there, paste its one API key, and add each with one press. TikTok, Pinterest, Google and LinkedIn company pages work only that way. ² The later parts are comments. ³ When connected through Facebook. ⁴ Likes only, and no inbox, unless it is connected through Zernio. ⁵ Of the business, not of each post. ⁶ In its first 5 minutes. ⁷ It becomes a draft. ⁸ To read: you answer on the platform.
+¹ Your own, made on the platform's site in a few minutes: Wingpost shows each step and gives you what to paste, and nobody reviews it. Or a key of [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect your accounts there, paste its one API key, and add each with one press. TikTok, Pinterest, Google and LinkedIn company pages work only that way. ² The later parts are comments. ³ When connected through Facebook. ⁴ Likes only, and no inbox, unless it is connected through Zernio. ⁵ Of the business, not of each post. ⁶ In its first 5 minutes. ⁷ It becomes a draft. ⁸ To read: you answer on the platform. ⁹ Your blog at Micro.blog or Pika, or any website that takes Micropub, such as one with Indiekit.
 
 **Anywhere else**: a Reminder channel sends your phone a notification at the time of a post, with the text and files ready to share there yourself. A Webhook channel hands the post to a flow of your own in n8n, Zapier or Make.
 

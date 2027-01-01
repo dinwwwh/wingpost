@@ -927,7 +927,8 @@ export interface Platform {
   }
   /**
    * Changes the words of a post that is out (its first part); its files stay. `ids` are the remote
-   * ids of its items. An ApiError 404 says that it is gone.
+   * ids of its items. An ApiError 404 says that it is gone. Gives `movedTo` where it has a new
+   * address after that, which is also its id.
    */
   edit?(
     ctx: PlatformCtx,

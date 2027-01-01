@@ -16,6 +16,7 @@ const PROFILES: Record<string, { on: string; at: (name: string, id: string) => s
   telegram: { on: 'Telegram', at: (name) => `https://t.me/${name}` },
   line: { on: 'LINE', at: (name) => `https://line.me/R/ti/p/@${name}` },
   blogger: { on: 'Blogger', at: (name) => `https://${name}` },
+  micropub: { on: 'Blog', at: (name) => `https://${name}` },
   devto: { on: 'dev.to', at: (name) => `https://dev.to/${name}` },
 }
 /** "ana@server.example", where each account is on a server of its own. */

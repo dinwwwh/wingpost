@@ -69,6 +69,8 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
     namedIn([words], general(inst).people, t.people ?? [])
   /** What each channel got: a post it quotes has its own link on each. */
   const done = new Map<string, string>()
+  /** Where it has a new address now. */
+  const moved = new Map<string, string>()
   const failed: { name: string; error: string }[] = []
   going.add(id)
   try {
@@ -98,7 +100,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
             { ...tg, textOverride: mine, people: people(tg, mine) },
             0,
           )
-          await p.edit(ctx, {
+          const now: any = await p.edit(ctx, {
             ids: tg.remoteParts ?? [tg.remoteId!],
             text: words,
             warning: (p.warning && post.warning) || undefined,
@@ -107,6 +109,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
             button: (p.button && post.button) || undefined,
             companies: companiesIn(people(tg, mine), p.companies),
           })
+          if (now?.movedTo) moved.set(ch, now.movedTo)
           done.set(ch, mine)
         } catch (e) {
           const msg = said(e, ctx.log)
@@ -132,9 +135,11 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
     const now = main ? text : post.text
     for (const t of targets) {
       const words = done.get(t.channelId) ?? t.textOverride ?? post.text
+      const at = moved.get(t.channelId)
       tx.update(postTargets)
         .set({
           textOverride: words === now ? null : words,
+          ...(at && { remoteId: at, remoteUrl: at, remoteParts: [at] }),
           people: done.has(t.channelId) ? people(t, words) : t.people,
           asSent: words !== now && !done.has(t.channelId) && (t.asSent || t.textOverride === null),
         })

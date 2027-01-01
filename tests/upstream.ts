@@ -328,6 +328,18 @@ export function startUpstream() {
       trash: [] as any[],
       comments: [] as any[],
     },
+    // Micropub (a blog at micro.example)
+    mp: {
+      token: 'mp-token',
+      posts: [] as any[], // newest first, as it lists them
+      files: [] as string[],
+      /** What it takes with each request but the words: the blog, where it has several. */
+      to: [] as (string | undefined)[],
+      /** It says where it takes posts: in its page, a header, or not at all. */
+      says: 'page' as 'page' | 'header' | 'nothing',
+      /** Some blogs tell of one post only. */
+      lists: true,
+    },
     // Misskey (server misskey.example; the account is ana, `mk-ana`)
     mk: {
       /** What the person says when asked to let Wingpost in. */
@@ -3303,6 +3315,64 @@ export function startUpstream() {
           scope: state.ytScope,
           ...(first && { refresh_token: 'yt-refresh' }),
         })
+      }
+      // A blog that takes Micropub, as Indiekit 1.0.0-beta.32 does.
+      if (host === 'micro.example') {
+        const { mp } = state
+        const no = (status: number, error_description: string) =>
+          json({ error: 'invalid_request', error_description }, status)
+        if (p === '/') {
+          const link = '<https://micro.example/micropub>; rel="micropub"'
+          const page = mp.says === 'page' ? '<link rel="micropub" href="/micropub">' : ''
+          return new Response(`<html><head><title>Ana</title>${page}</head></html>`, {
+            headers: mp.says === 'header' ? { link } : {},
+          })
+        }
+        if (req.headers.get('authorization') !== `Bearer ${mp.token}`)
+          return no(401, 'The token is invalid')
+        if (p === '/media') {
+          const at = `https://micro.example/files/${++seq}.png`
+          mp.files.push(at)
+          return new Response(null, { status: 202, headers: { location: at } })
+        }
+        const url = u.searchParams.get('url') ?? body?.url
+        const post = mp.posts.find((x) => x.url[0] === url)
+        const at = (name?: string) =>
+          `https://micro.example/${name?.toLowerCase().replace(/\W+/g, '-') ?? 'note'}-${++seq}`
+        if (req.method === 'GET') {
+          if (u.searchParams.get('q') === 'config')
+            return json({
+              'media-endpoint': '/media',
+              'destination': [
+                { uid: 'https://other.example/', name: 'Other' },
+                { uid: 'https://micro.example/', name: 'Ana bakes' },
+              ],
+            })
+          const seen = (x: any) => ({
+            type: ['h-entry'],
+            properties: { ...x, content: [{ html: '<p>…</p>', value: x.content[0] }] },
+          })
+          if (url) return post ? json(seen(post)) : no(400, 'No post was found at this URL')
+          return mp.lists ? json({ items: mp.posts.map(seen) }) : no(400, 'Which url?')
+        }
+        mp.to.push(body['mp-destination'])
+        if (body.action && !post) return no(404, `No database record found for ${url}`)
+        if (body.action === 'delete') {
+          mp.posts = mp.posts.filter((x) => x !== post)
+          return json({ success: 'delete' })
+        }
+        if (body.action === 'update') {
+          const moves = body.replace.name && body.replace.name[0] !== post.name?.[0]
+          Object.assign(post, body.replace, moves && { url: [at(body.replace.name[0])] })
+          return new Response(null, {
+            status: moves ? 201 : 200,
+            headers: moves ? { location: post.url[0] } : {},
+          })
+        }
+        const one = { ...body.properties, published: [new Date().toISOString()] }
+        one.url = [at(one.name?.[0])]
+        mp.posts.unshift(one)
+        return new Response(null, { status: 202, headers: { location: one.url[0] } })
       }
       // Blogger, as its description at blogger.googleapis.com/$discovery/rest?version=v3 has it.
       if (host === 'blogger.googleapis.com') {

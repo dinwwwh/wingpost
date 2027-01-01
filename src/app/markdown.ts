@@ -11,6 +11,7 @@ export const FORMATS = [
   'wordpress',
   'ghost',
   'blogger',
+  'micropub',
   'devto',
   'listmonk',
   'buttondown',
@@ -112,7 +113,15 @@ function read(typed: string, quote = (lines: string) => lines) {
 }
 
 /** Those of them without buttons: one stays a link in the text. */
-export const NO_BUTTONS = ['slack', 'matrix', 'misskey', 'tumblr', 'x-article', 'nostr-article']
+export const NO_BUTTONS = [
+  'slack',
+  'matrix',
+  'misskey',
+  'tumblr',
+  'micropub',
+  'x-article',
+  'nostr-article',
+]
 
 export type Button = { words: string; to: string }
 /**
