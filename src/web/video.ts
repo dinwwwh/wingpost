@@ -13,8 +13,9 @@ const GOOD = 6_000_000
 const POOR = 300_000
 const LEAST = 100_000
 
+type Lib = typeof Mediabunny
 /** Mediabunny is large, so it is loaded when the first video is made. */
-async function mediabunny(): Promise<typeof Mediabunny> {
+async function mediabunny(): Promise<Lib> {
   const at = `assets/mediabunny-${dependencies.mediabunny}/mediabunny.min.mjs`
   const lib = new URL(at, document.baseURI).href
   // As in pdf.ts: a browser may keep an import that failed.
@@ -24,6 +25,17 @@ async function mediabunny(): Promise<typeof Mediabunny> {
 
 /** As much as a browser holds in memory. */
 const MOST = 500_000_000
+
+/** A new video of this size, and the canvas it is filmed from. Firefox on some systems makes no H.264. */
+async function newFilm(mb: Lib, canvas: OffscreenCanvas, bitrate: number, frameRate?: number) {
+  if (!(await mb.canEncodeVideo('avc', { width: canvas.width, height: canvas.height })))
+    throw new Error('This browser cannot make a video. Open Wingpost in Safari or Chrome.')
+  const target = new mb.BufferTarget()
+  const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target })
+  const film = new mb.CanvasSource(canvas, { codec: 'avc', quality: new mb.Quality({ bitrate }) })
+  output.addVideoTrack(film, { frameRate })
+  return { output, film, made: () => new Blob([target.buffer!]) }
+}
 
 /**
  * A copy of a video as MP4 (H.264), of at most `most` bytes, or of the part between two seconds. The browser makes it: nothing on the
@@ -229,13 +241,7 @@ export async function movingAsVideo(
     const even = (n: number) => Math.max(1, Math.round((n * small) / 2)) * 2
     const canvas = new OffscreenCanvas(even(frames.width), even(frames.height))
     const on = canvas.getContext('2d')!
-    const target = new mb.BufferTarget()
-    const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target })
-    const film = new mb.CanvasSource(canvas, {
-      codec: 'avc',
-      quality: new mb.Quality({ bitrate: GOOD }),
-    })
-    output.addVideoTrack(film)
+    const { output, film, made } = await newFilm(mb, canvas, GOOD)
     await output.start()
     let at = 0
     do {
@@ -253,7 +259,7 @@ export async function movingAsVideo(
       }
     } while (at < SHORTEST)
     await output.finalize()
-    return new Blob([target.buffer!])
+    return made()
   } finally {
     frames.close()
   }
@@ -264,8 +270,6 @@ export const isSound = (f: File) =>
 
 /** The side of its picture, the bars its sound wave has, and the pictures each second has. */
 const [SIDE, BARS, FPS] = [1080, 60, 25]
-
-type Lib = typeof Mediabunny
 
 /** The sound of a voice memo or a song, to go into an MP4. */
 async function soundOf(mb: Lib, f: File) {
@@ -333,10 +337,7 @@ async function filmOf(
   done: (part: number) => void,
   { bitrate = GOOD, sound }: { bitrate?: number; sound?: Awaited<ReturnType<typeof soundOf>> } = {},
 ) {
-  const target = new mb.BufferTarget()
-  const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target })
-  const film = new mb.CanvasSource(canvas, { codec: 'avc', quality: new mb.Quality({ bitrate }) })
-  output.addVideoTrack(film, { frameRate: FPS })
+  const { output, film, made } = await newFilm(mb, canvas, bitrate, FPS)
   const fill = sound?.track(output)
   await output.start()
   await fill?.()
@@ -348,7 +349,7 @@ async function filmOf(
     done(i / frames)
   }
   await output.finalize()
-  return new Blob([target.buffer!])
+  return made()
 }
 
 /**

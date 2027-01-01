@@ -59,7 +59,9 @@ export function WhatIsWrong({
     // In the middle: on a phone the buttons stick to the bottom and would cover it.
     if (err) box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }, [err])
-  const [drawing, setDrawing] = React.useState(false)
+  const [drawing, setDrawing] = React.useState<'picture' | 'video'>()
+  /** The pictures of the text are there, to make the video of. */
+  const [filming, setFilming] = React.useState(false)
   const [whitening, whiten] = useOneAtATime()
   const [getting, get] = useOneAtATime()
 
@@ -82,11 +84,12 @@ export function WhatIsWrong({
       !c.media.maxImages &&
       !media.some((m) => m.kind === 'video' && !m.skip?.includes(c.id)),
   )
+  const wordsFor = textOn((drawing === 'video' ? unfilmed : bare)[0]?.id)
   const page = bare[0] && URL.parse(firstLink(textOn(bare[0].id), true) ?? '')
   const to = story ? '' : ` for ${names(bare)}`
   // The rest have the words themselves, or the link.
-  const addFor = (made: M[]) => {
-    const skip = story ? [] : without(bare)
+  const addFor = (made: M[], on = bare) => {
+    const skip = story ? [] : without(on)
     setMedia((all) => [...all, ...made.map((m) => ({ ...m, skip }))])
   }
   // More photos than a channel takes, or a photo beside a video where it takes no mix: one press
@@ -163,30 +166,47 @@ export function WhatIsWrong({
             () => void get(() => act(addLink(page.href), addFor)),
             getting,
           )}
-        {bare.length > 0 && fix(`Make a picture of the text${to}`, () => setDrawing(true))}
+        {bare.length > 0 && fix(`Make a picture of the text${to}`, () => setDrawing('picture'))}
         {drawing && (
           <TextPicture
-            texts={story ? [textOn(bare[0]?.id)] : [textOn(bare[0]?.id), ...thread]}
-            most={Math.min(...bare.map((c) => c.media.maxImages))}
+            texts={story ? [wordsFor] : [wordsFor, ...thread]}
+            most={drawing === 'video' ? 20 : Math.min(...bare.map((c) => c.media.maxImages))}
             story={story}
-            onDone={addFor}
-            onClose={() => setDrawing(false)}
+            film={drawing === 'video'}
+            onDone={(made) => {
+              // Closed first, so that Back closes only what opens next.
+              setDrawing(undefined)
+              setFilming(drawing === 'video')
+              addFor(made, drawing === 'video' ? unfilmed : bare)
+            }}
+            onClose={() => setDrawing(undefined)}
           />
         )}
+        {unfilmed.length > 0 &&
+          canMakeVideos() &&
+          !media.some((m) => !m.part) &&
+          !!textOn(unfilmed[0].id).trim() &&
+          fix(`Make a video of the text for ${names(unfilmed)}`, () => setDrawing('video'))}
         {unfilmed.length > 0 && (
           <PhotoVideo
+            key={filming ? 'text' : 'photos'}
+            start={filming}
             files={media.filter((m) => !m.part)}
             label={`Make a video of the photos for ${names(unfilmed)}`}
             className="btn sm"
             onDone={(made) => {
               const ids = unfilmed.map((c) => c.id)
               const skip = without(unfilmed)
-              const keep = (m: M) => ({ ...m, skip: [...new Set([...(m.skip ?? []), ...ids])] })
               setMedia((all) => [
-                // With no other channel, the photos are only in the video.
-                ...all.flatMap((m) => (m.kind !== 'image' ? [m] : skip.length ? [keep(m)] : [])),
+                ...all.flatMap((m) => {
+                  if (m.kind !== 'image') return [m]
+                  const off = [...new Set([...(m.skip ?? []), ...ids])]
+                  // One that no other channel gets is only in the video.
+                  return sel.every((id) => off.includes(id)) ? [] : [{ ...m, skip: off }]
+                }),
                 { ...made, skip },
               ])
+              setFilming(false)
             }}
           />
         )}

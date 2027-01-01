@@ -21,14 +21,17 @@ export function PhotoVideo({
   files,
   label,
   className,
+  start = false,
   onDone,
 }: {
   files: M[]
   label: string
   className: string
+  /** Open from the start. */
+  start?: boolean
   onDone: (made: Uploaded, of: M[]) => void
 }) {
-  const [open, setOpen] = React.useState(false)
+  const [open, setOpen] = React.useState(start)
   // A GIF would stand still.
   const photos = files.filter(canCrop)
   if (!photos.length || !canMakeVideos()) return null
