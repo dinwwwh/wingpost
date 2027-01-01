@@ -496,15 +496,20 @@ describe('the calendar and the queue', () => {
         'In Paris\t2031-03-04 14:30\tEurope/Paris',
         'Who knows\t2031-03-04 14:30\tMoon',
         'Here\t2031-03-04 14:30\t',
+        // PM too many.
+        'Said twice\t2031-03-04 14:30 PM\t',
+        'Midnight\t2031-03-04 24:00\t',
       ].join('\n'),
     )
-    await until(async () => (await found.count()) === 6)
+    await until(async () => (await found.count()) === 8)
     await see(found.nth(0), clock('2031-03-04T14:30:00Z'))
     await see(found.nth(1), clock('2031-03-04T20:00:00Z'))
     await see(found.nth(2), clock('2031-03-04T07:30:00Z'))
     await see(found.nth(3), clock('2031-03-04T13:30:00Z'))
     await see(found.nth(4), 'No time')
     await see(found.nth(5), '2:30 PM')
+    await see(found.nth(6), '2:30 PM')
+    await see(found.nth(7), /Mar 5.*12:00 AM/)
     // Lines of text alone are a post each, commas and all.
     await rows.fill('Hello, you\nBye, you')
     await until(async () => (await found.count()) === 2)

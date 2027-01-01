@@ -127,7 +127,7 @@ function whenIn(cell: string) {
   const zone = has ? +(z[2] ?? 0) * 60 + +`${z[2]?.[0] ?? '+'}${z[3] ?? 0}` : undefined
   const t = TIME.exec(rest)
   // An id such as "65a".
-  if (t && +t[1] > (t[3] ? 12 : 23)) return null
+  if (t && +t[1] > 24) return null
   // A lone number is not a time ("9"); "9 AM" and "9:00" are.
   if (rest ? !t || !(t[2] || t[3]) : !d) return null
   if (!d) return { t, zone, area }
@@ -439,7 +439,8 @@ export function readSheet(
         const year = +now.slice(0, 4)
         const date = `${d.year || (year + md < addDays(now, -31) ? year + 1 : year)}${md}`
         // A day with no time: 9 in the morning.
-        const h = t ? (t[3] ? (+t[1] % 12) + (/p/i.test(t[3]) ? 12 : 0) : +t[1]) : 9
+        // "14:00 PM" is 14:00.
+        const h = t ? (t[3] && +t[1] <= 12 ? (+t[1] % 12) + (/p/i.test(t[3]) ? 12 : 0) : +t[1]) : 9
         // Of a place nobody knows, a wrong time would be worse than none.
         const its = area ?? r[place]?.trim()
         const here = zone === undefined ? (its ? placeOf(its) : tz) : 'UTC'
