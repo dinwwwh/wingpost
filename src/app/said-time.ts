@@ -17,6 +17,9 @@ const PARTS: [RegExp, string][] = [
   [/evening|tối/, '19:00'],
   [/night/, '21:00'],
 ]
+/** What makes it another time than the one named, or none yet: "not before 5pm", "8 PM TBC". */
+const DOUBT =
+  /\?|\b(tb[acd]|not?|before|after|past|quarter|half|later|earlier|maybe|if|unless|min(ute)?s?|pending|confirm\w*)\b/
 /** Words that only tell a time. */
 const ONLY = new RegExp(
   `^(?:[ap]m|at|um|kl|from|to|until|bis|or|and|sharp|noon|midday|midnight|morning|afternoon|evening|night|sáng|trưa|chiều|tối|上午|午前|오전|下午|晚上|午後|오후|utc|gmt|${ZONE})$`,
@@ -47,6 +50,7 @@ export function saidTime(words: string, sure: boolean): string | null {
     .replace(/(\d)\s*[:.]\s*(\d\d)(?!\d)/g, '$1:$2')
     .replace(/12(:00)?\s*midnight/, '0:00')
     .replace(/(\d)(?:\s*(?:noon|midday))/, '$1:00')
+  if (DOUBT.test(s)) return null
   if (!sure && (/^\s*[-–—]/.test(s) || !(s.match(/\p{L}+/gu) ?? []).every((w) => ONLY.test(w))))
     return null
   for (const [, h, m, a, zone, h2, m2, a2, zone2] of s.matchAll(TIMES)) {

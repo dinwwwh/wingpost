@@ -531,6 +531,9 @@ describe('the calendar and the queue', () => {
       ['3 posts', 'No time: “3 posts”?'],
       ['', /Mar 4.*9:00 AM/],
       ['TBD', 'No time: “TBD”?'],
+      ['8 PM TBC', 'No time: “8 PM TBC”?'],
+      ['Not before 5pm', 'No time: “Not before 5pm”?'],
+      ['Quarter to 3pm', 'No time: “Quarter to 3pm”?'],
     ] as const
     await rows.fill(
       ['Text\tDate\tTime', ...said.map(([time]) => `A post\t2031-03-04\t${time}`)].join('\n'),
