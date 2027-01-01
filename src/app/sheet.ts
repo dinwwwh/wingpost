@@ -3,6 +3,7 @@ import { parse, unparse } from 'papaparse'
 import type { Tab } from './excel'
 import { plainName } from './from-channel'
 import { labelsIn } from './labels'
+import { plainDay, saidTime } from './said-time'
 import { addDays, fromZoned, isDate, zoned, zoneName } from './time'
 
 export type SheetPost = {
@@ -22,6 +23,8 @@ export type SheetPost = {
   approved: boolean | null
   /** Its id, in a plan kept in Notion or Airtable. */
   row: string | null
+  /** What it has for a time that nobody can tell: "TBD". */
+  unread?: string
   /** Its time as the sheet has it: a day without a year stays as it is when the years go by. */
   at: string
 }
@@ -42,6 +45,9 @@ const NOTHING = /^(?:n\/?a|none|null|false|0|[-–—]+)$/i
 const COMMENT = /^(first|follow up) comment/i
 const HASHTAGS = /^hash ?tags?$/i
 const PLACE = /^time ?zone$/i
+/** A column with the time of day alone. */
+const CLOCK =
+  /^((best|post(ing)?|publish(ing)?|schedul(ed?|ing)|go(ing)?[- ]live|live|local) )*(time|hour)( (of|to) (post(ing)?|publish(ing)?|day))?( ?\(.*\))?$/i
 export const LABELS =
   /^((post |campaign )?(label|tag|categor(y|ie))|(content )?(pillar|theme)|campaign)s?$/i
 export const STATUS = /^((post|publishing) )?(status|state|stage)$/i
@@ -98,46 +104,50 @@ const AREA = /\s*\(?(?<![A-Z])([ECMP][SD]?T|CES?T|BST|IST|AE[SD]T)\)?$/i
 /** Without such a time, "9:00-10:00" is from one to the other. */
 const BY_PROGRAM = /^\d{4}-\d\d-\d\d(?:T| \d\d:\d\d:\d\d)/
 
-const MONTHS =
-  'january february march april may june july august september october november december'.split(' ')
-/** "Mon, Jan 5, 2027", "5 January" or "5-Jan-27", at the start of a cell. */
-const WORDS =
-  /^(?:[a-z]{3,9},?\s+)?(?:(\d{1,2})[-\s]+([a-z]{3,9})|([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?)\b(?:[-,\s]+(\d{4})|-(\d\d))?(?![-/.:\d])/i
-
 /**
  * A cell that is a date, a time or both, and nothing else. `zone`: minutes ahead of UTC, or `area`: where
- * that time is, if it says so.
+ * that time is, if it says so. `clock`: in a column for times.
  */
-function whenIn(cell: string) {
+function whenIn(cell: string, clock = false) {
   // Of the days Notion writes as "January 5, 2027 → January 7, 2027", the first.
   const first = cell.replace(/→.*/, '').trim()
-  const c = first.replace(WORDS, (all, d1, m1, m2, d2, year, yy) => {
-    const name = (m1 ?? m2).toLowerCase().replace(/^sept$/, 'sep')
-    const month = MONTHS.findIndex((m) => m.startsWith(name)) + 1
-    // 0000: no year given.
-    return month ? `${year ?? (yy ? `20${yy}` : '0000')}-${month}-${d1 ?? d2}` : all
-  })
+  const c = plainDay(first)
   const d = DATE.exec(c)
-  let rest = c.slice(d?.[0].length ?? 0).replace(/^[T,\s]+/, '')
+  const rest = c.slice(d?.[0].length ?? 0).replace(/^[T,\s]+/, '')
+  if (!rest && !d) return null
+  const own = timeIn(rest, BY_PROGRAM.test(c))
+  const said = rest && !own && (d || clock) ? saidTime(rest, clock) : null
+  const time = said ? timeIn(said, false) : own
+  if (rest && !time) return null
+  if (!d) return time?.t ? time : null
+  const [, year, month, day, a = d[7], b = d[8], y = '0000'] = d
+  return {
+    ...time,
+    d: { year: +(year ?? (y.length === 2 ? `20${y}` : y)), month, day, a, b },
+  }
+}
+type When = {
+  t?: RegExpExecArray
+  zone?: number
+  area?: string
+  d?: { year: number; month: string; day: string; a: string; b: string }
+}
+
+function timeIn(words: string, byProgram: boolean): When | null {
+  let rest = words
   const area = AREA.exec(rest)?.[1]
   if (area) rest = rest.replace(AREA, '')
   const z = ZONE.exec(rest)
-  const has = z && (z[1] || BY_PROGRAM.test(c))
+  const has = z && (z[1] || byProgram)
   if (has) rest = rest.slice(0, z.index)
   const zone = has ? +(z[2] ?? 0) * 60 + +`${z[2]?.[0] ?? '+'}${z[3] ?? 0}` : undefined
+  // A day with its zone alone.
+  if (!rest) return { zone, area }
   const t = TIME.exec(rest)
   // An id such as "65a".
-  if (t && +t[1] > 24) return null
+  if (!t || +t[1] > 24) return null
   // A lone number is not a time ("9"); "9 AM" and "9:00" are.
-  if (rest ? !t || !(t[2] || t[3]) : !d) return null
-  if (!d) return { t, zone, area }
-  const [, year, month, day, a = d[7], b = d[8], y = '0000'] = d
-  return {
-    t,
-    zone,
-    area,
-    d: { year: +(year ?? (y.length === 2 ? `20${y}` : y)), month, day, a, b },
-  }
+  return t[2] || t[3] ? { t, zone, area } : null
 }
 
 /** Whether a cell says that its post is out, or never will be. */
@@ -380,18 +390,21 @@ export function readSheet(
     const t = titles?.[i] ?? ''
     return WORKED_ON.test(t) || (!!hasDue && /^start (date|time)/i.test(t))
   }
-  const days = (names ?? []).some(
-    (name, i) =>
-      DAY.test(name) &&
-      !OTHER_DAY.test(name) &&
-      !isWork(i) &&
-      !hasRole(titles![i]) &&
-      (rows.every((r) => !r[i]?.trim()) || rows.some((r) => whenIn(r[i] ?? ''))),
+  const isClock = (i: number) => CLOCK.test(titles?.[i] ?? '')
+  const days = (names ?? []).flatMap((name, i) =>
+    DAY.test(name) &&
+    !OTHER_DAY.test(name) &&
+    !isWork(i) &&
+    !hasRole(titles![i]) &&
+    (rows.every((r) => !r[i]?.trim()) || rows.some((r) => whenIn(r[i] ?? '')))
+      ? [i]
+      : [],
   )
   const others = rows.map((r) =>
-    r.filter(
-      (_, i) =>
-        i !== col && !tags.includes(i) && !isWork(i) && !(days && OTHER_DAY.test(names![i] ?? '')),
+    r.map((c, i) =>
+      i === col || tags.includes(i) || isWork(i) || (days.length && OTHER_DAY.test(names![i] ?? ''))
+        ? ''
+        : c,
     ),
   )
   // "Date (MM/DD/YYYY)"
@@ -401,7 +414,7 @@ export function readSheet(
   // Cells that are one cell in the sheet, as a day over its posts, come filled in the first row only.
   const byDay =
     rows.some(isDay) && !rows.some((r, n) => r[col]?.trim() && others[n].some((c) => whenIn(c)?.d))
-  let day: NonNullable<ReturnType<typeof whenIn>>['d']
+  let day: When['d']
   let on = ''
   const unused = (names ?? []).filter((name, i) => {
     const words = rows.map((r) => r[i]?.trim() ?? '').filter((c) => /\p{L}/u.test(c))
@@ -412,6 +425,7 @@ export function readSheet(
       name !== ROW &&
       ![col, where, place, ...tags].includes(i) &&
       !hasRole(said) &&
+      !((isClock(i) || days.includes(i)) && rows.some((r) => whenIn(r[i] ?? '', isClock(i)))) &&
       !words.every((c) => whenIn(c) || TICK.test(c) || WEEKDAY.test(c))
     )
   })
@@ -421,15 +435,24 @@ export function readSheet(
   const posts = rows
     .map((row, n) => {
       const r = row.map((c) => (NOTHING.test(c.trim()) ? '' : c))
-      const found = others[n].map(whenIn)
-      const { t, zone, area } = found.find((w) => w?.t) ?? {}
+      const found = others[n].map((c, i) => whenIn(c, isClock(i)))
+      const timed = (w: When | null) => !!w?.t
+      const { t, zone, area } =
+        found.find((w, i) => timed(w) && isClock(i)) ?? found.find(timed) ?? {}
       const own = found.find((w) => w?.d)?.d
+      // "TBD" for a time, or for its day.
+      const isLost = (c: string, i: number) =>
+        !!c.trim() &&
+        !found[i] &&
+        ((isClock(i) && !t) || (days.includes(i) && !own)) &&
+        !WEEKDAY.test(c.trim())
+      const lost = r.find(isLost)?.trim()
       day = own ?? day
       const d = t || byDay ? day : own
       on = isDay(r) ? '' : r[where]?.trim() || (byDay ? on : '')
       let scheduledAt: Date | null = null
       let said = ''
-      if (d) {
+      if (d && lost === undefined) {
         const md = d.day
           ? `-${two(d.month)}-${two(d.day)}`
           : day1
@@ -485,9 +508,12 @@ export function readSheet(
       const ticked = cells
         .filter((x) => !tags.includes(x.i) && x.i !== col && TICK.test(x.c))
         .map((x) => names?.[x.i])
+      // Words no clock or calendar knows, or a zone.
+      const unread = lost ?? (d && !scheduledAt ? r[place]?.trim() : undefined)
       return {
         text,
         scheduledAt,
+        ...(unread && { unread }),
         where: where >= 0 ? on : ticked.join() || onTab,
         files,
         thread: Array.from(thread, (t) => t ?? ''),

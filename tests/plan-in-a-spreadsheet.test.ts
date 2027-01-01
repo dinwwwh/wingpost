@@ -987,6 +987,28 @@ test('a row that cannot go out as it is becomes a draft that says why, and your 
   expect(await of('Far too late')).toEqual([])
   expect(await told('To one that is off')).toEqual(['draft', [], 'No channel here is called “X”.'])
   await c.ok('channels.setEnabled', { id: 'x', enabled: true })
+  // A time or day nobody can tell holds even an approved one back.
+  up.state.sheets[at] = [
+    'Date,Time,Channel,Caption,Status',
+    '6. August 2031,2.30pm,Bluesky,In the afternoon,Approved',
+    'mercredi 6 août 2031,,Bluesky,In French,Approved',
+    '2031-08-06,TBD,Bluesky,Nobody knows when,Approved',
+    'After the fair,10:00,Bluesky,Nobody knows the day,Approved',
+  ].join('\n')
+  await look()
+  await until(async () => (await of('Nobody knows the day')).length === 1)
+  expect((await of('In the afternoon'))[0]).toMatchObject({
+    status: 'scheduled',
+    scheduledAt: new Date('2031-08-06T14:30:00Z'),
+  })
+  expect((await of('In French'))[0].scheduledAt).toEqual(new Date('2031-08-06T09:00:00Z'))
+  const untold = (what: string) => `Nobody can tell its time from “${what}”.`
+  expect(await told('Nobody knows when')).toEqual(['draft', ['bluesky'], untold('TBD')])
+  expect(await told('Nobody knows the day')).toEqual([
+    'draft',
+    ['bluesky'],
+    untold('After the fair'),
+  ])
 })
 
 test('the cards of a Trello board become drafts, less those that are done', async () => {

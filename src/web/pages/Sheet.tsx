@@ -436,7 +436,11 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             {posts.slice(0, SHOWN).map((p, i) => (
               <li key={i}>
                 <span className="muted small">
-                  {p.scheduledAt ? whenInText(p.scheduledAt, tz) : 'No time'}
+                  {p.scheduledAt
+                    ? whenInText(p.scheduledAt, tz)
+                    : p.unread
+                      ? `No time: “${cut(p.unread, 20)}”?`
+                      : 'No time'}
                   {p.scheduledAt && +p.scheduledAt < Date.now() && (
                     <span className="sheet-past">In the past</span>
                   )}

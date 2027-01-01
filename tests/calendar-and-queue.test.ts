@@ -510,6 +510,56 @@ describe('the calendar and the queue', () => {
     await see(found.nth(5), '2:30 PM')
     await see(found.nth(6), '2:30 PM')
     await see(found.nth(7), /Mar 5.*12:00 AM/)
+    // Times as people write them.
+    const said = [
+      ['2.30pm', /Mar 4.*2:30 PM/],
+      ['14h30', /Mar 4.*2:30 PM/],
+      ['14 Uhr', /Mar 4.*2:00 PM/],
+      ['1430', /Mar 4.*2:30 PM/],
+      ['9-10 AM', /Mar 4.*9:00 AM/],
+      ['11-1 PM', /Mar 4.*11:00 AM/],
+      ['Evening, 7pm sharp', /Mar 4.*7:00 PM/],
+      ['3:00 chiều', /Mar 4.*3:00 PM/],
+      ['5 p. m.', /Mar 4.*5:00 PM/],
+      ['10', /Mar 4.*10:00 AM/],
+      ['９：３０', /Mar 4.*9:30 AM/],
+      ['15時30分', /Mar 4.*3:30 PM/],
+      ['5 – 7:30 pm', /Mar 4.*5:00 PM/],
+      ['Noon', /Mar 4.*12:00 PM/],
+      ['12 noon', /Mar 4.*12:00 PM/],
+      ['12 midnight', /Mar 4.*12:00 AM/],
+      ['3 posts', 'No time: “3 posts”?'],
+      ['', /Mar 4.*9:00 AM/],
+      ['TBD', 'No time: “TBD”?'],
+    ] as const
+    await rows.fill(
+      ['Text\tDate\tTime', ...said.map(([time]) => `A post\t2031-03-04\t${time}`)].join('\n'),
+    )
+    await until(async () => (await found.count()) === said.length)
+    for (const [i, [, shown]] of said.entries()) await see(found.nth(i), shown)
+    await rows.fill(
+      'Text\tWhen\nA post\t2031-03-04 14h30\nAnother\t2031-03-04 at noon\nThird\t2031-03-04 after 5pm news\nFourth\t2031-03-04 14:30 Uhr MEZ',
+    )
+    await until(async () => (await found.count()) === 4)
+    await see(found.nth(2), 'No time')
+    await see(found.nth(3), clock('2031-03-04T13:30:00Z'))
+    await see(found.nth(0), /Mar 4.*2:30 PM/)
+    await see(found.nth(1), /Mar 4.*12:00 PM/)
+    // And days.
+    const days = [
+      'Tue, Mar 4th, 2031',
+      '4th of March 2031',
+      'Mar 4, 2031 (Tue)',
+      'Tue 2031/3/4',
+      '2031-03-04 (T3)',
+      '4. März 2031',
+      '4 de março de 2031',
+      '4 tháng 3, 2031',
+      '2031年3月4日',
+    ]
+    await rows.fill(['Text\tDate', ...days.map((day) => `A post\t${day}`)].join('\n'))
+    await until(async () => (await found.count()) === days.length)
+    for (const i of days.keys()) await see(found.nth(i), /Mar 4, 2031.*9:00 AM/)
     // Lines of text alone are a post each, commas and all.
     await rows.fill('Hello, you\nBye, you')
     await until(async () => (await found.count()) === 2)

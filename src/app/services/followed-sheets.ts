@@ -357,9 +357,11 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
       : f.channels.filter((id) => channels.exists(inst, id))
   const unknown = named.missing.length ? named.missing.join(', ') : to.length ? '' : row.where
   const nowhere = unknown && `No channel here is called “${cut(unknown, 100)}”.`
-  const note = cut([nowhere, files.note].filter(Boolean).join('\n'), 1000) || undefined
+  const when = row.unread && `Nobody can tell its time from “${cut(row.unread, 100)}”.`
+  const note = cut([when, nowhere, files.note].filter(Boolean).join('\n'), 1000) || undefined
   const input = saveInput.parse({ ...asInput(row), media: files.media, note, channels: to })
-  const goes = f.become === 'now' && row.approved !== false && !files.note && to.length > 0
+  const goes =
+    f.become === 'now' && row.approved !== false && !row.unread && !files.note && to.length > 0
   const at = new Date(Math.max(+(row.scheduledAt ?? 0), +inst.now()))
   // One with no time goes in the queue once it is approved. Without a Status it is only an idea.
   const as = row.scheduledAt ? 'now' : row.approved ? 'queue' : 'draft'
