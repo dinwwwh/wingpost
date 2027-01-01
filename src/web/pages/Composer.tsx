@@ -4,6 +4,7 @@ import * as React from 'react'
 import { flushSync } from 'react-dom'
 
 import { asSent } from '../../app/as-sent'
+import { contactsIn } from '../../app/contact'
 import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
 import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
@@ -634,6 +635,8 @@ function Editor({
       ].some(linksOnX),
   )
   const same = sameOnX(dueC, text, ov)
+  const google = story ? undefined : dueC.find((c) => c.look === 'google')
+  const contacts = google ? contactsIn(ov[google.id] ?? text) : []
   const writeOwn = (c: { id: string }) => {
     setTab(c.id)
     setPv(c.id)
@@ -1936,6 +1939,18 @@ function Editor({
                 <button type="button" className="link" onClick={() => writeOwn(same)}>
                   Write other words for {same.name}
                 </button>
+              </p>
+            )}
+            {!readOnly && google && contacts.length > 0 && (
+              <p className="muted small link-cost">
+                {google.name} may take down a post with {andList(contacts)}.{' '}
+                {contacts[0] === 'a phone number' &&
+                  'To show your number, pick “Call now” under “Button on Google”. '}
+                {tabs && tab !== google.id && (
+                  <button type="button" className="link" onClick={() => writeOwn(google)}>
+                    Write other words for {google.name}
+                  </button>
+                )}
               </p>
             )}
             {!readOnly && costly && (

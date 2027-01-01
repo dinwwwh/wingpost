@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { andList, clean } from '../../core/words'
+import { hasPhone, plain } from '../contact'
 import { firstLink } from '../platforms/count'
 
 const KEY = 'hideComments'
@@ -42,16 +43,6 @@ export function setRules(inst: Instance, actor: Actor, now: Rules) {
   return now
 }
 
-/**
- * With the 0 or + it starts with (0912 345 678, +84 912.345.678), or as in America
- * ((555) 123-4567). Not a price (10.500.000) or a date.
- */
-const PHONE =
-  /(?<![\d.,/-])(?:\(?(?:\+|00?)(?:[\s().-]{0,2}\d){8,14}|(?:1[\s.-])?\(?\d{3}\)?[\s.-]{1,2}\d{3}[\s.-]\d{4})(?!\d)/
-
-/** 𝗙𝗮𝗻𝗰𝘆 letters and 0️⃣9️⃣ as plain ones: spam is written with them to get past such words. */
-const plain = (text: string) => text.normalize('NFKC').replace(/[\u{FE0F}\u{20E3}]/gu, '')
-
 /** Letters of these are written without spaces: such a word may stand anywhere. */
 const NO_SPACES = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}]/u
 const has = (text: string, word: string) =>
@@ -69,7 +60,7 @@ export const says = (said: string, word: string) => has(plain(said), plain(word)
 export function whyHide(inst: Instance, said: string) {
   const { numbers, links, words } = rules(inst)
   const text = plain(said)
-  if (numbers && PHONE.test(text)) return 'it has a phone number'
+  if (numbers && hasPhone(said)) return 'it has a phone number'
   if (links && firstLink(text, true)) return 'it has a link'
   const word = words.find((w) => has(text, plain(w)))
   return word && `it says “${word}”`

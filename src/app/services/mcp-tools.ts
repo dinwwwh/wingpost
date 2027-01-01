@@ -5,7 +5,8 @@ import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type Scope, SCOPES } from '../../core/scopes'
-import { hasWords } from '../../core/words'
+import { andList, hasWords } from '../../core/words'
+import { contactsIn } from '../contact'
 import { fileWords } from '../labels'
 import { companyIn } from '../platforms/companies'
 import { MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
@@ -630,6 +631,12 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
     )
   }
   const on = known.filter((c) => p.channels.includes(c.id))
+  const google = p.story ? undefined : on.find((c) => c.look === 'google')
+  const contacts = google ? contactsIn(p.overrides[google.id] ?? p.text) : []
+  if (contacts.length)
+    notes.push(
+      `${google!.name} may take down a post with ${andList(contacts)}. Leave that out for ${google!.id}; the button “call” shows the business's number.`,
+    )
   const onX = p.story ? undefined : sameOnX(on, p.text, p.overrides)
   if (onX)
     notes.push(
