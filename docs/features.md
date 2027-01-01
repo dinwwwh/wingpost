@@ -6,7 +6,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 
 - Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 - See the post as each channel will show it, one at a time or all below each other.
-- An article for your blog, your newsletter, X or Nostr can be written in Google Docs or Word: paste it, and its headings, lists, tables and links stay. Photos from Google Docs or a web page come along too, each where it stood.
+- An article for your blog, your newsletter, X, Bluesky or Nostr can be written in Google Docs or Word: paste it, and its headings, lists, tables and links stay. Photos from Google Docs or a web page come along too, each where it stood.
 - Your usual hashtags and links are one click away, for AI assistants too. As you type a #, those of your other posts are offered. A bookmark starts a post from any page you read.
 - Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On LinkedIn a company is tagged that way. On Bluesky, Mastodon and Misskey, people are found as you type.
 - Your logo in a corner of every photo of a post, in one go (once you have added it in Settings › General).
@@ -31,7 +31,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - A post can delete itself a day to 30 days after it is out, when an offer ends. Where a channel lets no app do that, you are told.
 - A large video goes up to three hours early to YouTube, PeerTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.
-- Each new article on your blog, episode of your podcast, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. What you wrote on your own blog can also be copied whole to dev.to, Blogger, Micro.blog, Pika, Ghost or WordPress, become an article on X or Nostr, or be emailed with listmonk or Buttondown. dev.to, Ghost and Buttondown then name your page as the original (you can type its link for any article: “Link of the original”), so search engines send people to you.
+- Each new article on your blog, episode of your podcast, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. What you wrote on your own blog can also be copied whole to dev.to, Blogger, Micro.blog, Pika, Ghost or WordPress, become an article on X, Bluesky or Nostr, or be emailed with listmonk or Buttondown. dev.to, Ghost and Buttondown then name your page as the original (you can type its link for any article: “Link of the original”), so search engines send people to you.
 - So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr, PeerTube or Telegram: your other channels can get it too, photos and videos included.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all. A new channel can be added to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.

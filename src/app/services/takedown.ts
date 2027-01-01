@@ -7,7 +7,7 @@ import type { Instance } from '../../core/instance'
 import { type JobRow, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import { andList } from '../../core/words'
-import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../platforms'
+import { ApiError, AuthExpiredError, isRetryable, platformFor, said } from '../platforms'
 import { posts, postTargets, type Takedown } from '../schema'
 import { auditPost, called } from './audit'
 import * as channels from './channels'
@@ -107,7 +107,7 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
         return set({ takedown: 'done', error: null })
       const r = channels.find(inst, tg.channelId)
       if (!r) return byHand(`The channel was removed, so ${BRAND.name} cannot reach the post.`)
-      const p = platform(r.platform)
+      const p = platformFor(r.platform, post)
       if (!p.remove)
         return byHand(p.noRemove ?? `${p.name} does not let ${BRAND.name} delete posts.`)
       if (channels.fromOther(inst, r, tg))

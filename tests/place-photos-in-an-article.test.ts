@@ -34,10 +34,11 @@ const articles: Record<string, () => string> = {
   'micropub': () => up.state.mp.posts.at(-1).content[0],
   'devto': () => up.state.dev.articles.at(-1).body_markdown,
   'nostr': () => up.state.nostr.events.findLast((e) => e.kind === 30023)!.content,
+  'bluesky': () => JSON.stringify([...up.state.bskyArticles.values()].at(-1)!.value.content),
   'listmonk': () => up.state.lm.campaigns.at(-1).body,
   'buttondown': () => up.state.bd.emails.at(-1).body,
 }
-const blogs = Object.keys(articles).slice(0, 6)
+const blogs = Object.keys(articles).slice(0, 7)
 
 let c: Client
 let photos: { id: string }[]
@@ -114,7 +115,7 @@ describe('a photo between the words of an article', () => {
   })
 
   test('also in an article on X, while a post shows its photos as ever', async () => {
-    const { id } = await save('Our oven\n\nIs hot\n[photo 1]\nAnd big', ['x', 'bluesky'])
+    const { id } = await save('Our oven\n\nIs hot\n[photo 1]\nAnd big', ['x'])
     await waitForPost(c, id, 'published')
     const { content_state: content, cover_media } = [...up.state.xArticles.values()].at(-1)
     const said = (media: string) => up.state.xMedia[media].alt
@@ -126,6 +127,10 @@ describe('a photo between the words of an article', () => {
           said(content.entities[b.entity_ranges[0].key].value.data.media_items[0].media_id),
       ),
     ).toEqual(['Is hot', 'Door', 'And big', 'Shelf'])
+    const post = await save('Our oven\n\nIs hot\n[photo 1]\nAnd big', ['bluesky'], {
+      asArticle: false,
+    })
+    await waitForPost(c, post.id, 'published')
     const sent = up.find((x) => x.path.endsWith('createRecord')).at(-1)!
     expect(sent.body.record.text).toBe('Our oven\n\nIs hot\nAnd big')
     expect(sent.body.record.embed.images).toHaveLength(3)
@@ -162,13 +167,13 @@ describe('a photo between the words of an article', () => {
 
   test('in code it is only words', async () => {
     const code = '````\n```\n[photo 2]\n```\n````'
-    const { id } = await save(`Our code\n\n${code}\n\nIs hot\n[photo 3]\u00a0\nAnd big`, [
-      'ghost',
-      'bluesky',
-    ])
+    const { id } = await save(`Our code\n\n${code}\n\nIs hot\n[photo 3]\u00a0\nAnd big`, ['ghost'])
     await waitForPost(c, id, 'published')
     const { html } = up.state.gh.posts.find((x: any) => x.title === 'Our code')
     expect(order(html)).toEqual(['photo 2]', 'Is hot', 'Shelf', 'And big', 'Oven'])
+    const text = `Our code\n\n${code}\n\nIs hot\n[photo 3]\nAnd big`
+    const post = await save(text, ['bluesky'], { asArticle: false })
+    await waitForPost(c, post.id, 'published')
     const sent = up.find((x) => x.path.endsWith('createRecord')).at(-1)!
     expect(sent.body.record.text).toBe(`Our code\n\n${code}\n\nIs hot\nAnd big`)
   })

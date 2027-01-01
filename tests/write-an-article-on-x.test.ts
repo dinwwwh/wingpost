@@ -126,6 +126,7 @@ describe('An article on X', () => {
     await page.getByLabel('Address of the blog').fill('files.example/blog')
     await page.getByRole('checkbox', { name: 'X', exact: true }).check()
     await page.getByRole('checkbox', { name: 'Bluesky' }).check()
+    await page.getByRole('checkbox', { name: 'Facebook' }).check()
     await page.getByRole('switch', { name: 'Make it an article' }).click()
     await page.getByRole('button', { name: 'Posts right away' }).click()
     await shot(page, 'x-article-feed')
@@ -144,8 +145,12 @@ describe('An article on X', () => {
     ])
     const post = (await c.ok('posts.list', {})).find((p: any) => p.original?.includes('/rye'))
     await waitForPost(c, post.id, 'published')
-    const said = up.find((x) => x.path.endsWith('createRecord')).at(-1)?.body.record.text
-    expect(said).toBe('Slow rye\n\nana.example/rye')
+    // Also on Bluesky, while a place without articles gets its title and link.
+    const { record } = up.find((x) => x.path.endsWith('createRecord')).at(-1)!.body
+    expect(record.embed.external.uri).toStartWith('https://leaflet.pub/p/')
+    const [said] = up.find((x) => x.path.endsWith('/feed') && x.method === 'POST')
+    expect(said.body.message).toStartWith('Slow rye')
+    expect(said.body.link ?? said.body.message).toContain('ana.example/rye')
     await page.close()
   })
 

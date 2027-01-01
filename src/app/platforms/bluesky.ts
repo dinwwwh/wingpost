@@ -1,11 +1,16 @@
 import { sha256 } from '../../core/auth/tokens'
-import { errMsg, UserError } from '../../core/errors'
+import { errMsg, httpUrl, UserError } from '../../core/errors'
+import { placed } from '../photo-places'
 import { asVtt } from '../subtitles'
+import { articleOf } from './article'
+import { type PictureFile, sendPictures } from './article-pictures'
 import {
+  articleWords,
   BARE_LINK,
   BSKY_POST,
   BSKY_TAG,
   CASHTAG,
+  cut,
   firstLink,
   graphemes,
   LINK_RE,
@@ -13,6 +18,15 @@ import {
   TURNS,
 } from './count'
 import { languageOf } from './language'
+import {
+  blocksOf,
+  filesIn,
+  firstPicture,
+  photosOf,
+  type Picture,
+  pictureBlock,
+  textIn,
+} from './leaflet'
 import { loadCard } from './link-card'
 import {
   ApiError,
@@ -31,6 +45,8 @@ import {
   type PlatformCtx,
   POLLS_10_MIN,
   pollWait,
+  type Progress,
+  type PublishPart,
   type RemoteReply,
   REPLY_FROM,
   REPLY_PAGES,
@@ -224,7 +240,7 @@ async function xrpc(
 const VIDEO = 'https://video.bsky.app'
 
 /** Without its shape bsky.app shows a file in a square frame, cropped. */
-const shape = (m: MediaFile) =>
+const shape = (m: Pick<MediaFile, 'width' | 'height'>) =>
   m.width && m.height ? { aspectRatio: { width: m.width, height: m.height } } : {}
 
 const uploadBlob = async (ctx: PlatformCtx, m: Pick<MediaFile, 'name' | 'mime' | 'file'>) =>
@@ -237,7 +253,7 @@ const uploadBlob = async (ctx: PlatformCtx, m: Pick<MediaFile, 'name' | 'mime' |
 const MAX_SUBTITLES = 20_000
 
 /** Uploads a photo, for a post's or a reply's `images`. */
-const uploadImage = async (ctx: PlatformCtx, m: MediaFile) => ({
+const uploadImage = async (ctx: PlatformCtx, m: PictureFile) => ({
   alt: m.alt || '',
   image: await uploadBlob(ctx, m),
   ...shape(m),
@@ -702,6 +718,138 @@ const PASSWORDS = {
   label: 'Open Bluesky app passwords',
 }
 
+/** Posts a thread. `article`: what its first post shows, in place of its files and links. */
+async function send(
+  ctx: PlatformCtx,
+  parts: PublishPart[],
+  progress: Progress,
+  article?: { text: string; embed: object },
+) {
+  const s = await session(ctx)
+  const refs: { uri: string; cid: string }[] = []
+  // Parts that went out on an earlier try. A reply needs the cid of the first part (the root)
+  // and of the last one out (its parent): only those two must still be there.
+  const last = progress.done.length - 1
+  for (const [i, uri] of progress.done.entries()) {
+    if (i !== 0 && i !== last) {
+      refs.push({ uri, cid: '' })
+      continue
+    }
+    const r = await getRecord(ctx, uri).catch((e) => {
+      if (isGone(e))
+        throw new PartGoneError(
+          `${i ? `Part ${i + 1}` : 'The post'} was deleted on Bluesky, so the rest has nothing to reply to. Take Bluesky off this post, or delete the post.`,
+        )
+      throw e
+    })
+    refs.push({ uri, cid: r.cid })
+  }
+  // Not when all of it is out already: its last answer was lost.
+  const own = refs.length < parts.length ? await usual(ctx) : {}
+  for (const [i, part] of parts.entries()) {
+    if (refs[i]) continue
+    const shown = i ? undefined : article
+    const record = await newPost(ctx, shown?.text ?? part.text)
+    let note: string | undefined
+    const media = pickMedia(part.media, bluesky.media)
+    if (shown) record.embed = shown.embed
+    else if (media[0]?.kind === 'video') {
+      const v = media[0]
+      record.embed = {
+        $type: 'app.bsky.embed.video',
+        video: await uploadVideo(ctx, v),
+        alt: v.alt,
+        ...shape(v),
+      }
+      if (v.subtitles) {
+        const { lang, srt } = v.subtitles
+        const file = new Blob([asVtt(srt)])
+        if (file.size > MAX_SUBTITLES)
+          note = `${NO_SUBTITLES} They have ${Math.ceil(file.size / 1000)} KB, and Bluesky takes ${MAX_SUBTITLES / 1000} KB.`
+        else {
+          const name = 'subtitles.vtt'
+          record.embed.captions = [
+            { lang, file: await uploadBlob(ctx, { name, mime: 'text/vtt', file }) },
+          ]
+        }
+      }
+    } else if (media.length) {
+      const images = await uploadEach(media, (m) => uploadImage(ctx, m))
+      // Up to 4 as before galleries came (June 2026), so older apps show them too. A gallery wants
+      // each photo's shape.
+      record.embed =
+        images.length <= 4
+          ? { $type: 'app.bsky.embed.images', images }
+          : {
+              $type: 'app.bsky.embed.gallery',
+              items: images.map((m) => ({
+                $type: 'app.bsky.embed.gallery#image',
+                aspectRatio: { width: 1, height: 1 },
+                ...m,
+              })),
+            }
+    }
+    const quote = shown ? null : await quoteOf(ctx, part.text, s.did)
+    if (quote)
+      record.embed = record.embed
+        ? { $type: 'app.bsky.embed.recordWithMedia', record: quote, media: record.embed }
+        : quote
+    else if (!shown && !media.length && !part.noCard) {
+      const card = await linkCard(ctx, part.text)
+      if (card) record.embed = card
+    }
+    if (part.sensitive && media.length)
+      record.labels = {
+        $type: 'com.atproto.label.defs#selfLabels',
+        values: [{ val: LABEL_FOR[part.sensitive] }],
+      }
+    if (i > 0) record.reply = { root: refs[0], parent: refs[i - 1] }
+    progress.sending(i)
+    // A fixed record key makes the create safe to repeat: Bluesky refuses a second one (a 500
+    // from the server, or a gateway error when the first went through), and the post that is
+    // already there counts.
+    const rkey = rkeyFor(progress.key(i))
+    const create = async () => {
+      const post = `at://${s.did}/${POST}/${rkey}`
+      // The start of a thread decides for all of it.
+      const allow = part.replyFrom ? RULES[part.replyFrom] : i ? undefined : own.allow
+      // Each is a record of its own, made in the same step: the post is never out without.
+      const { createdAt } = record
+      const gates: Record<string, object> = {
+        ...(allow && { [GATE]: { $type: GATE, post, allow, createdAt } }),
+        ...(own.quotes?.length && {
+          [QUOTE_GATE]: { $type: QUOTE_GATE, post, embeddingRules: own.quotes, createdAt },
+        }),
+      }
+      if (!Object.keys(gates).length)
+        return xrpc(ctx, 'com.atproto.repo.createRecord', {
+          body: { repo: s.did, collection: POST, rkey, record },
+        })
+      const { results } = await xrpc(ctx, 'com.atproto.repo.applyWrites', {
+        body: {
+          repo: s.did,
+          writes: Object.entries({ [POST]: record, ...gates }).map(([collection, value]) => ({
+            $type: 'com.atproto.repo.applyWrites#create',
+            collection,
+            rkey,
+            value,
+          })),
+        },
+      })
+      // The server may leave out what it made.
+      return results?.[0] ?? getRecord(ctx, post)
+    }
+    const r = await create().catch(async (e) => {
+      if (!(e instanceof ApiError && (e.status === 400 || e.status >= 500))) throw e
+      return getRecord(ctx, `at://${s.did}/${POST}/${rkey}`).catch(() => Promise.reject(e))
+    })
+    refs[i] = { uri: r.uri, cid: r.cid }
+    progress.created(i, r.uri, note)
+  }
+  const uris = refs.map((r) => r.uri)
+  return { id: uris[0], url: postUrl(s.handle, uris[0]) }
+}
+
 export const bluesky: Platform = {
   id: 'bluesky',
   name: 'Bluesky',
@@ -805,129 +953,7 @@ export const bluesky: Platform = {
     }
   },
 
-  async publish(ctx, parts, progress) {
-    const s = await session(ctx)
-    const refs: { uri: string; cid: string }[] = []
-    // Parts that went out on an earlier try. A reply needs the cid of the first part (the root)
-    // and of the last one out (its parent): only those two must still be there.
-    const last = progress.done.length - 1
-    for (const [i, uri] of progress.done.entries()) {
-      if (i !== 0 && i !== last) {
-        refs.push({ uri, cid: '' })
-        continue
-      }
-      const r = await getRecord(ctx, uri).catch((e) => {
-        if (isGone(e))
-          throw new PartGoneError(
-            `${i ? `Part ${i + 1}` : 'The post'} was deleted on Bluesky, so the rest has nothing to reply to. Take Bluesky off this post, or delete the post.`,
-          )
-        throw e
-      })
-      refs.push({ uri, cid: r.cid })
-    }
-    // Not when all of it is out already: its last answer was lost.
-    const own = refs.length < parts.length ? await usual(ctx) : {}
-    for (const [i, part] of parts.entries()) {
-      if (refs[i]) continue
-      const record = await newPost(ctx, part.text)
-      let note: string | undefined
-      const media = pickMedia(part.media, this.media)
-      if (media[0]?.kind === 'video') {
-        const v = media[0]
-        record.embed = {
-          $type: 'app.bsky.embed.video',
-          video: await uploadVideo(ctx, v),
-          alt: v.alt,
-          ...shape(v),
-        }
-        if (v.subtitles) {
-          const { lang, srt } = v.subtitles
-          const file = new Blob([asVtt(srt)])
-          if (file.size > MAX_SUBTITLES)
-            note = `${NO_SUBTITLES} They have ${Math.ceil(file.size / 1000)} KB, and Bluesky takes ${MAX_SUBTITLES / 1000} KB.`
-          else {
-            const name = 'subtitles.vtt'
-            record.embed.captions = [
-              { lang, file: await uploadBlob(ctx, { name, mime: 'text/vtt', file }) },
-            ]
-          }
-        }
-      } else if (media.length) {
-        const images = await uploadEach(media, (m) => uploadImage(ctx, m))
-        // Up to 4 as before galleries came (June 2026), so older apps show them too. A gallery wants
-        // each photo's shape.
-        record.embed =
-          images.length <= 4
-            ? { $type: 'app.bsky.embed.images', images }
-            : {
-                $type: 'app.bsky.embed.gallery',
-                items: images.map((m) => ({
-                  $type: 'app.bsky.embed.gallery#image',
-                  aspectRatio: { width: 1, height: 1 },
-                  ...m,
-                })),
-              }
-      }
-      const quote = await quoteOf(ctx, part.text, s.did)
-      if (quote)
-        record.embed = record.embed
-          ? { $type: 'app.bsky.embed.recordWithMedia', record: quote, media: record.embed }
-          : quote
-      else if (!media.length && !part.noCard) {
-        const card = await linkCard(ctx, part.text)
-        if (card) record.embed = card
-      }
-      if (part.sensitive && media.length)
-        record.labels = {
-          $type: 'com.atproto.label.defs#selfLabels',
-          values: [{ val: LABEL_FOR[part.sensitive] }],
-        }
-      if (i > 0) record.reply = { root: refs[0], parent: refs[i - 1] }
-      progress.sending(i)
-      // A fixed record key makes the create safe to repeat: Bluesky refuses a second one (a 500
-      // from the server, or a gateway error when the first went through), and the post that is
-      // already there counts.
-      const rkey = rkeyFor(progress.key(i))
-      const send = async () => {
-        const post = `at://${s.did}/${POST}/${rkey}`
-        // The start of a thread decides for all of it.
-        const allow = part.replyFrom ? RULES[part.replyFrom] : i ? undefined : own.allow
-        // Each is a record of its own, made in the same step: the post is never out without.
-        const { createdAt } = record
-        const gates: Record<string, object> = {
-          ...(allow && { [GATE]: { $type: GATE, post, allow, createdAt } }),
-          ...(own.quotes?.length && {
-            [QUOTE_GATE]: { $type: QUOTE_GATE, post, embeddingRules: own.quotes, createdAt },
-          }),
-        }
-        if (!Object.keys(gates).length)
-          return xrpc(ctx, 'com.atproto.repo.createRecord', {
-            body: { repo: s.did, collection: POST, rkey, record },
-          })
-        const { results } = await xrpc(ctx, 'com.atproto.repo.applyWrites', {
-          body: {
-            repo: s.did,
-            writes: Object.entries({ [POST]: record, ...gates }).map(([collection, value]) => ({
-              $type: 'com.atproto.repo.applyWrites#create',
-              collection,
-              rkey,
-              value,
-            })),
-          },
-        })
-        // The server may leave out what it made.
-        return results?.[0] ?? getRecord(ctx, post)
-      }
-      const r = await send().catch(async (e) => {
-        if (!(e instanceof ApiError && (e.status === 400 || e.status >= 500))) throw e
-        return getRecord(ctx, `at://${s.did}/${POST}/${rkey}`).catch(() => Promise.reject(e))
-      })
-      refs[i] = { uri: r.uri, cid: r.cid }
-      progress.created(i, r.uri, note)
-    }
-    const uris = refs.map((r) => r.uri)
-    return { id: uris[0], url: postUrl(s.handle, uris[0]) }
-  },
+  publish: (ctx, parts, progress) => send(ctx, parts, progress),
 
   remove: (ctx, { id }) => deleteRecord(ctx, id),
 
@@ -1277,5 +1303,221 @@ export const bluesky: Platform = {
         }
     }
     return out
+  },
+}
+
+const DOCUMENT = 'site.standard.document'
+/** The article that a post of ours shows: both have the same key. */
+const documentOf = (uri: string) => uri.replace(POST, DOCUMENT)
+const ARTICLE_MEDIA = {
+  maxImages: 20,
+  imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  maxImageBytes: 1_000_000,
+  keepsExif: true,
+  noVideo: 'takes no videos in an article. Put a link to it on a line of its own.',
+}
+/** An account's server takes 150 KB in one go. Longer pages go as a file. */
+const MAX_RECORD = 145_000
+const MAX_PAGES = 100_000
+
+/**
+ * The account's blog on Leaflet, where its articles go. Nothing where it has none, or several: which
+ * one it is for is not known then.
+ */
+async function blogOf(ctx: PlatformCtx, repo: string) {
+  try {
+    const [blogs, older] = await Promise.all(
+      ['site.standard.publication', 'pub.leaflet.publication'].map(async (collection) => {
+        const query = { repo, collection, limit: '100' }
+        const { records } = await xrpc(ctx, 'com.atproto.repo.listRecords', { query })
+        return records as { uri: string; cid: string; value: any }[]
+      }),
+    )
+    const keyOf = (x: { uri: string }) => x.uri.split('/').pop()
+    const keys = older.map(keyOf)
+    // Other websites keep their blogs there too.
+    const own = blogs.filter(
+      (x) =>
+        URL.parse(x.value.url)?.hostname.endsWith('.leaflet.pub') ||
+        String(x.value.theme?.$type).startsWith('pub.leaflet.') ||
+        keys.includes(keyOf(x)),
+    )
+    if (own.length !== 1) return
+    const [{ uri, cid, value }] = own
+    return httpUrl(value.url) ? { uri, cid, url: String(value.url) } : undefined
+  } catch (e) {
+    ctx.log('blog on Leaflet', errMsg(e))
+  }
+}
+
+/** Writes an article, or the next version of it (`old`). */
+async function putArticle(
+  ctx: PlatformCtx,
+  uri: string,
+  words: ReturnType<typeof articleWords>,
+  photos: Map<number, Picture>,
+  more: object,
+  old?: { cid: string; value: any },
+) {
+  const { did } = await session(ctx)
+  const { title, body, whole, tags } = words
+  const { sent } = await sendPictures(
+    ctx,
+    whole,
+    ARTICLE_MEDIA,
+    ARTICLE_MEDIA.maxImages - photos.size,
+    (m) => uploadImage(ctx, m),
+  )
+  const all = [...photos]
+    .toSorted(([a], [b]) => a - b)
+    .map(([n, picture]) => ({ n, kind: 'image', picture }))
+  const { between, others } = placed(body, all)
+  const [top, ...rest] = others.map((x) => pictureBlock(x.picture, x.n))
+  const said = blocksOf(body, new Map(between.map((x) => [x.n, x.picture])), sent)
+  const blocks = [
+    ...(top ? [top] : []),
+    ...(await uploadEach(said, async (b) =>
+      typeof b.src === 'string' ? embedOf(ctx, b.src, did) : b,
+    )),
+    ...rest,
+  ]
+  const [, , repo, collection, rkey] = uri.split('/')
+  const pages = [
+    {
+      $type: 'pub.leaflet.pages.linearDocument',
+      id: rkey,
+      blocks: blocks.map((b) => ({ $type: 'pub.leaflet.pages.linearDocument#block', block: b })),
+    },
+  ]
+  const file = new Blob([JSON.stringify(pages)])
+  const record = {
+    publishedAt: new Date().toISOString(),
+    // Leaflet shows an article of any account under this address.
+    site: `https://leaflet.pub/p/${did}`,
+    path: `/${rkey}`,
+    ...old?.value,
+    ...more,
+    $type: DOCUMENT,
+    title,
+    tags: tags.length ? tags : undefined,
+    coverImage: firstPicture(blocks)?.image,
+    textContent: undefined,
+    content: {
+      $type: 'pub.leaflet.content',
+      ...(file.size > MAX_PAGES
+        ? {
+            pages: [],
+            blobPages: await uploadBlob(ctx, { name: title, mime: 'application/json', file }),
+            blobs: filesIn(blocks),
+          }
+        : { pages }),
+    },
+  }
+  // Bluesky says by it how long an article takes to read. As much of it as there is room for.
+  const room = MAX_RECORD - Buffer.byteLength(JSON.stringify(record))
+  let textContent = textIn(blocks)
+  while (textContent && Buffer.byteLength(JSON.stringify(textContent)) > room)
+    textContent = textContent.slice(0, textContent.length * 0.9).toWellFormed()
+  const made = { ...record, textContent }
+  const put = { repo, collection, rkey, record: made, swapRecord: old?.cid }
+  const { cid } = await xrpc(ctx, 'com.atproto.repo.putRecord', { body: put })
+  return { uri, cid: String(cid), record: made }
+}
+
+/** An address on a line of its own: a post on Bluesky, or a card of what it leads to. */
+async function embedOf(ctx: PlatformCtx, src: string, me: string) {
+  const quote = await quoteOf(ctx, src, me)
+  if (quote) return { $type: 'pub.leaflet.blocks.bskyPost', postRef: quote.record }
+  const { title, description, thumb } = (await linkCard(ctx, src))?.external ?? {}
+  return { $type: 'pub.leaflet.blocks.website', src, title, description, previewImage: thumb }
+}
+
+/** Leaflet shows the comments of the post under its article. Never stops a post. */
+async function nameThePost(ctx: PlatformCtx, post: string) {
+  try {
+    const { uri, cid, value } = await getRecord(ctx, documentOf(post))
+    if (value.bskyPostRef) return
+    const bskyPostRef = { uri: post, cid: (await getRecord(ctx, post)).cid }
+    const [, , repo, collection, rkey] = uri.split('/')
+    const record = { ...value, bskyPostRef }
+    const body = { repo, collection, rkey, record, swapRecord: cid }
+    await xrpc(ctx, 'com.atproto.repo.putRecord', { body })
+  } catch (e) {
+    ctx.log('comments under the article', errMsg(e))
+  }
+}
+
+/**
+ * An article: Leaflet (leaflet.pub) shows it, as it is kept in the account itself, and Bluesky shows
+ * a post with a card of it, which says how long it takes to read.
+ */
+bluesky.asArticle = {
+  ...bluesky,
+  look: 'bluesky-article',
+  summary: true,
+  limit: 70_000,
+  maxBytes: undefined,
+  threads: false,
+  noCard: undefined,
+  subtitles: undefined,
+  editLimit: undefined,
+  media: ARTICLE_MEDIA,
+
+  async publish(ctx, parts, progress) {
+    if (progress.done.length) {
+      await nameThePost(ctx, progress.done[0])
+      return send(ctx, parts, progress)
+    }
+    const [part] = parts
+    const s = await session(ctx)
+    const words = articleOf(part)
+    const images = await uploadEach(part.media, (m) => uploadImage(ctx, m))
+    const photos = new Map(part.media.map((m, i) => [m.n ?? i + 1, images[i]]))
+    const at = `at://${s.did}/${DOCUMENT}/${rkeyFor(progress.key(0))}`
+    const blog = await blogOf(ctx, s.did)
+    const about = { description: part.summary || undefined, ...(blog && { site: blog.uri }) }
+    const { uri, cid, record } = await putArticle(ctx, at, words, photos, about)
+    const title = cut(words.title, 300)
+    // As many of its tags as fit.
+    const text = words.tags.reduce((t, tag, i) => {
+      const next = `${t}${i ? ' ' : '\n\n'}#${tag}`
+      return graphemes(next) > 300 ? t : next
+    }, title)
+    const external = {
+      uri: (blog?.url.replace(/\/+$/, '') ?? record.site) + record.path,
+      title,
+      description: part.summary || cut(record.textContent, 200),
+      thumb: record.coverImage,
+      associatedRefs: [{ uri, cid }, ...(blog ? [{ uri: blog.uri, cid: blog.cid }] : [])].map(
+        (x) => ({ $type: 'com.atproto.repo.strongRef', ...x }),
+      ),
+    }
+    const embed = { $type: 'app.bsky.embed.external', external }
+    await send(ctx, [part], progress, { text, embed }).catch(async (e) => {
+      // Nothing leads to it, where the post was refused.
+      if (e instanceof ApiError && e.status < 500)
+        await deleteRecord(ctx, uri).catch((x) => ctx.log('article without a post', errMsg(x)))
+      throw e
+    })
+    return this.publish(ctx, parts, progress)
+  },
+
+  async edit(ctx, { ids: [id], text }) {
+    const uri = documentOf(id)
+    const old = await getRecord(ctx, uri).catch((e) => {
+      throw isGone(e) ? new ApiError('The article was deleted', 404) : e
+    })
+    const { content } = old.value
+    const cid = content.blobPages?.ref.$link
+    const query = { did: uri.split('/')[2], cid }
+    const pages = cid ? await xrpc(ctx, 'com.atproto.sync.getBlob', { query }) : content.pages
+    const photos = photosOf(pages)
+    const updatedAt = new Date().toISOString()
+    await putArticle(ctx, uri, articleWords(text), photos, { updatedAt }, old)
+  },
+
+  async remove(ctx, { i, id }) {
+    if (!i) await deleteRecord(ctx, documentOf(id))
+    await deleteRecord(ctx, id)
   },
 }

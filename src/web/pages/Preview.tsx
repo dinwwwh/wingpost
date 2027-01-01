@@ -1437,7 +1437,7 @@ function Tube({
 const SIGNS: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => SIGNS[c])
 
-/** A website, dev.to, X, Nostr or an email: the title, the first photo, the words, then the other files. */
+/** A website, dev.to, X, Bluesky, Nostr or an email: the title, the first photo, the words, then the other files. */
 function Article({
   p,
   parts: [text, ...comments],

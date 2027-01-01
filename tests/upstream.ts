@@ -394,6 +394,12 @@ export function startUpstream() {
     igFbUploads: {} as Record<string, number>,
     /** Who can reply to posts on Bluesky. */
     bskyGates: [] as any[],
+    /** Articles in the account (Leaflet shows them), by the key of their post. */
+    /** Its blogs: on Leaflet, and elsewhere. */
+    bskyBlogs: [] as { uri: string; cid: string; value: any }[],
+    /** What an article that is too long for its record is kept as. */
+    bskyPages: new Map<string, any>(),
+    bskyArticles: new Map<string, { uri: string; cid: string; value: any }>(),
     bskyProfile: undefined as { cid: string; value: any } | undefined,
     /** What the account chose in Bluesky's own settings. */
     bskyPrefs: [] as any[],
@@ -1146,9 +1152,18 @@ export function startUpstream() {
         return json({
           did: `did:plc:${u.searchParams.get('handle')?.replace('me.bsky.social', 'me')}`,
         })
-      if (p.endsWith('com.atproto.repo.uploadBlob'))
+      if (p.endsWith('com.atproto.repo.uploadBlob')) {
+        const cid = `bafy${++seq}`
+        if (ct === 'application/json') state.bskyPages.set(cid, body)
+        return json({ blob: { $type: 'blob', ref: { $link: cid }, mimeType: ct, size: 10 } })
+      }
+      if (p.endsWith('com.atproto.sync.getBlob'))
+        return json(state.bskyPages.get(u.searchParams.get('cid')!))
+      if (p.endsWith('com.atproto.repo.listRecords'))
         return json({
-          blob: { $type: 'blob', ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 },
+          records: state.bskyBlogs.filter((x) =>
+            x.uri.includes(`/${u.searchParams.get('collection')}/`),
+          ),
         })
       // Its token is for one server and one method.
       if (p.endsWith('com.atproto.server.getServiceAuth'))
@@ -1238,6 +1253,18 @@ export function startUpstream() {
         return json({ results: [ref, ...gates].map(({ uri, cid }) => ({ uri, cid })) })
       }
       if (p.endsWith('com.atproto.repo.putRecord')) {
+        // An article, which its post has the key of.
+        if (body.collection === 'site.standard.document') {
+          if (JSON.stringify(body).length > 150 * 1024)
+            return json({ error: 'PayloadTooLarge', message: 'request entity too large' }, 413)
+          const was = state.bskyArticles.get(body.rkey)
+          if (body.swapRecord && body.swapRecord !== was?.cid)
+            return json({ error: 'InvalidSwap', message: `Record was at ${was?.cid}` }, 400)
+          const uri = `at://did:plc:me/${body.collection}/${body.rkey}`
+          const made = { uri, cid: `cid${++seq}`, value: body.record }
+          state.bskyArticles.set(body.rkey, made)
+          return json({ uri, cid: made.cid })
+        }
         if (body.collection === 'app.bsky.feed.repost') {
           // The key of the post: put there twice, it is one record.
           state.reposts.add(`bluesky ${body.record.subject.uri}`)
@@ -1271,7 +1298,8 @@ export function startUpstream() {
         return json({ uri: ref.uri, cid: ref.cid })
       }
       if (p.endsWith('com.atproto.repo.deleteRecord')) {
-        records.delete(body?.rkey)
+        const all = body?.collection === 'site.standard.document' ? state.bskyArticles : records
+        all.delete(body?.rkey)
         return json({})
       }
       if (p.endsWith('com.atproto.repo.getRecord')) {
@@ -1280,7 +1308,9 @@ export function startUpstream() {
           return json({ uri: `at://did:plc:me/${kind}/self`, ...state.bskyProfile })
         const ref = kind.endsWith('.threadgate')
           ? state.bskyGates.find((g) => g.uri.endsWith(`/${rkey}`))
-          : records.get(rkey)
+          : kind === 'site.standard.document'
+            ? state.bskyArticles.get(rkey)
+            : records.get(rkey)
         return ref
           ? // As a real server: the fields of an object come back in an order of its own.
             json({

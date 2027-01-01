@@ -58,16 +58,6 @@ function tableOf(html: string) {
   return [line(head), line(head.map(() => '---')), ...rest.map(line)].join('\n')
 }
 
-/** The pictures its words name by their address. `first`: it opens with one, which can be its cover. */
-export function picturesIn(text: string) {
-  const html = article(articleWords(text).body, STYLE)
-  const pictures = [...html.matchAll(/<img [^>]*>/g)].map(([tag]) => ({
-    url: attribute(tag, 'src'),
-    alt: attribute(tag, 'alt'),
-  }))
-  return { pictures, first: /^(?:<p>|<a [^>]*>)+<img /.test(html) }
-}
-
 /**
  * The words of an article, and its photos after them, as X takes both. `sent`: the pictures in the
  * words that X has now, by their address. `between`: its photos that the words place, by number.
