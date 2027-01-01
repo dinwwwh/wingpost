@@ -50,14 +50,14 @@ const EXT: Record<string, string> = {
 
 /** A post that went out this long ago hardly needs its files here. */
 const OLD = 90 * 86400_000
-/** A post still needs the file: it did not go out yet, or not long ago, or dev.to shows it from here. */
+/** A post still needs the file: it did not go out yet, or not long ago, or its platform shows it from here. */
 const needed = (inst: Instance) => sql<number>`EXISTS (
   SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
   WHERE pm.media_id = media.id
   AND (p.status <> 'published' OR p.published_at IS NULL OR p.published_at > ${+inst.now() - OLD}
     OR EXISTS (
       SELECT 1 FROM post_targets pt JOIN channels c ON c.id = pt.channel_id
-      WHERE pt.post_id = p.id AND c.platform = 'devto')))`
+      WHERE pt.post_id = p.id AND c.platform IN ('devto', 'line'))))`
 
 export function list(inst: Instance) {
   // Their words are read only where they are needed.

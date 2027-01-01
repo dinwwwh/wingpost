@@ -11,6 +11,7 @@ import {
   isPhone,
   MAX_ALT,
   type MediaItem,
+  names,
   onlyHere,
   orpc,
   PDF_TYPE,
@@ -523,6 +524,7 @@ function Side({
   onPick: (id: string) => void
 }) {
   const { canDraft, canWrite, compose, tz, state } = useApp()
+  const shown = state.channels.filter((c) => c.media.byUrl === 'lasting')
   const [alt, setAlt] = React.useState(m.alt)
   // With the alt text as typed, even before its save comes back.
   const use = () => compose({ media: [{ ...m, alt }] })
@@ -660,8 +662,7 @@ function Side({
       {canWrite && m.used > 0 && (
         <p className="muted small">
           Deleting it takes it off drafts, and off sent posts here (it stays where it went out
-          {state.channels.some((x) => x.look === 'devto') &&
-            ', but for dev.to, which shows it from here'}
+          {shown.length > 0 && `, but for ${names(shown)}, where it is shown from here`}
           ). While a scheduled or failed post uses it, it cannot be deleted: take it off that post
           first.
         </p>

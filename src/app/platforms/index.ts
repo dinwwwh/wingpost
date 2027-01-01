@@ -7,6 +7,7 @@ import { facebook } from './facebook'
 import { ghost } from './ghost'
 import { instagram } from './instagram'
 import { instagramFb } from './instagram-fb'
+import { line } from './line'
 import { linkedin } from './linkedin'
 import { listmonk } from './listmonk'
 import { mastodon } from './mastodon'
@@ -48,6 +49,7 @@ export const PLATFORMS: Platform[] = [
   discord,
   slack,
   matrix,
+  line,
   zalo,
   wordpress,
   ghost,

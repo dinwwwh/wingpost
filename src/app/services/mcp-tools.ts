@@ -223,7 +223,7 @@ const postInput = z.strictObject({
     'True: the links in it show no preview (picture and title of the page), on Telegram, Discord, Slack, Bluesky, LinkedIn and Facebook',
   ),
   text_above_media: f.textAbove.describe(
-    'True: the text goes above the photos and videos, on Telegram and Tumblr, which put it below them. One over 1,024 characters still follows on its own on Telegram',
+    'True: the text goes above the photos and videos, on Telegram, Tumblr and LINE, which put it below them. One over 1,024 characters still follows on its own on Telegram',
   ),
   finish_in_app: f.finish.describe(
     'True: on TikTok it is not posted. It waits in the inbox of the TikTok app at its time, and the person adds a sound and the text there and posts it',
@@ -232,7 +232,7 @@ const postInput = z.strictObject({
     'Where the post leads to on the "link in bio" page, as links in the text cannot be pressed on Instagram and TikTok. null: to the first link in the text of any channel',
   ),
   silent: f.silent.describe(
-    "True: arrives without a sound on readers' phones, on Telegram and Discord; YouTube does not tell your subscribers of the video",
+    "True: arrives without a sound on readers' phones, on Telegram, Discord and LINE; YouTube does not tell your subscribers of the video",
   ),
   media_ids: mediaIds
     .optional()

@@ -582,6 +582,7 @@ export function mediaRows(inst: Instance, refs: { id: string }[]) {
       height: media.height,
       seconds: media.seconds,
       seeThrough: media.seeThrough,
+      cover: media.cover,
       coverPhoto: media.coverPhoto,
       hevc: media.hevc,
       ai: media.ai,

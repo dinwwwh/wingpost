@@ -6,7 +6,18 @@ import { maxPixels, shrinks, tooLarge } from './media'
 
 type File = Pick<
   typeof media.$inferSelect,
-  'name' | 'kind' | 'mime' | 'size' | 'alt' | 'width' | 'height' | 'seconds' | 'seeThrough' | 'hevc'
+  | 'name'
+  | 'kind'
+  | 'mime'
+  | 'size'
+  | 'alt'
+  | 'width'
+  | 'height'
+  | 'seconds'
+  | 'seeThrough'
+  | 'hevc'
+  | 'cover'
+  | 'coverPhoto'
 >
 
 /** 10_000_000 -> 10, in MB with at most one decimal. */
@@ -118,6 +129,8 @@ export function fileProblems(
       out.push(
         `${m.name} is in HEVC, as iPhones and Macs film, which ${name} does not take. Save it again as MP4 (H.264).`,
       )
+    if (takes.needsCover && m.kind === 'video' && m.cover == null && !m.coverPhoto)
+      out.push(`${m.name} has no cover, and ${name} needs one. Open it in Media and pick it.`)
     const alt = letters(m.alt ?? '')
     const sendsAlt = m.kind === 'image' || takes.videoAlt !== false
     if (takes.maxAlt && sendsAlt && alt > takes.maxAlt)

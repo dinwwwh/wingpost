@@ -117,6 +117,7 @@
     "tests/post-to-ghost.test.ts": 7000,
     "tests/post-to-devto.test.ts": 6000,
     "tests/post-to-buttondown.test.ts": 6000,
+    "tests/post-to-line.test.ts": 6000,
     "tests/post-to-listmonk.test.ts": 8000,
     "tests/post-to-matrix.test.ts": 6000,
     "tests/post-to-nostr.test.ts": 6000,

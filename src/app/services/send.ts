@@ -264,7 +264,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
       // The last try sent this item and never heard back (a timeout or a crash): it may be live.
       let found: string | null | undefined
       try {
-        found = await findLost(inst, ctx, post, tg)
+        found = await findLost(inst, ctx, post, tg, true)
       } catch (e) {
         const why = said(e, ctx.log)
         if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, why)

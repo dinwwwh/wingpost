@@ -419,9 +419,9 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
       out.push(...answerProblems(inst, r, input.wordAnswer.answer))
     // Found out now, not when the post is due.
     if (takes.byUrl === 'lasting') {
-      if (files.length && !reachable(inst.baseUrl))
+      if (files.length && !(reachable(inst.baseUrl) && inst.baseUrl.protocol === 'https:'))
         out.push(
-          `${name} shows photos from this server, so it needs a public address. Set the public URL in Settings, General.`,
+          `${name} shows ${takes.noVideo ? 'photos' : 'photos and videos'} from this server, so it needs a public address that starts with https. Set the public URL in Settings, General.`,
         )
     } else if (takes.byUrl === 'photos' && !downloadable(inst)) {
       // A video goes there itself, but not the photo picked as its cover.

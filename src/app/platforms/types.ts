@@ -470,6 +470,8 @@ export type Media = {
   noVideo?: string
   /** Takes no video in HEVC, as iPhones and Macs film (X). */
   noHevc?: true
+  /** Shows a picture of each video until it plays, and takes none without (LINE). */
+  needsCover?: true
   /** The shortest video, in seconds (Instagram: 3). */
   minVideoSeconds?: number
   /** The longest video in a post with other files (an Instagram carousel: 60 s). */
@@ -479,7 +481,7 @@ export type Media = {
   /**
    * Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first, unless
    * `jpeg`. 'photos': a video can also be sent itself (Instagram). 'lasting': it shows them from
-   * here, for as long as the post is there (dev.to).
+   * here, for as long as the post is there (dev.to, LINE).
    */
   byUrl?: boolean | 'photos' | 'lasting'
   /** Shows a photo's file as sent, EXIF (such as its camera) and all (Bluesky). */
@@ -630,6 +632,8 @@ export type LostItem = {
   since: Date
   /** What went out before it. */
   done: string[]
+  /** When it is not there, all that follows is sending it again just as it was, with the same key. */
+  again: boolean
 }
 
 /**

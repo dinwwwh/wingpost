@@ -374,6 +374,7 @@ const COUNT: Record<string, (text: string) => number> = {
   'peertube': codeUnits,
   'tiktok': codeUnits,
   'google': codeUnits,
+  'line': codeUnits,
   'zalo': codeUnits,
   // As sent: with its marks, and the rest escaped.
   'discord': (text) => discordText(text).length,

@@ -813,6 +813,9 @@ select.input:disabled {
 .t-slack {
   --c: #611f69;
 }
+.t-line {
+  --c: #05873c;
+}
 .t-zalo {
   --c: #0068ff;
 }
@@ -1627,6 +1630,10 @@ select.input:disabled {
   gap: 6px;
   padding: 14px 12px;
 }
+/* The text before the photos, each a message of its own. */
+.pvt-turned {
+  flex-direction: column-reverse;
+}
 .pvt-bubble {
   position: relative;
   display: flex;
@@ -1660,6 +1667,7 @@ select.input:disabled {
   right: 10px;
   bottom: 4px;
   font-size: 11.5px;
+  line-height: 1.2;
   color: var(--muted);
 }
 /* Discord */
