@@ -1,5 +1,6 @@
 import { parse, unparse } from 'papaparse'
 
+import type { Tab } from '../app/excel'
 import { plainName } from '../app/from-channel'
 import { labelsIn } from '../app/labels'
 import { addDays, fromZoned, isDate, zoned, zoneName } from '../app/time'
@@ -386,6 +387,14 @@ export function withAddresses(raw: string, html: string) {
 /** A CSV file as the cells copied from a spreadsheet would paste. */
 export const asCells = (csv: string) =>
   unparse(parse<string[]>(csv, { skipEmptyLines: 'greedy' }).data, { delimiter: '\t' })
+
+/** Which tabs of a spreadsheet have posts, and the one with the most that say when or where they go. */
+export function withPosts(tabs: Tab[], tz: string) {
+  const read = tabs.map((tab) => ({ tab, posts: readSheet(asCells(tab.csv), tz) }))
+  const found = read.filter((t) => t.posts.length)
+  const sure = found.map((t) => t.posts.filter((p) => p.scheduledAt || p.where).length)
+  return { found: found.map((t) => t.tab), best: sure.indexOf(Math.max(...sure)) }
+}
 
 type PostizPost = {
   id: string

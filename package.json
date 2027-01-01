@@ -43,6 +43,7 @@
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "read-excel-file": "9.3.35",
     "tlds": "1.261.0",
     "turndown": "7.2.5",
     "uqr": "0.1.3",
