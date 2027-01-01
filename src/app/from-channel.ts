@@ -22,8 +22,12 @@ export const NAMED_ON: Record<string, string> = {
 }
 /** Where nobody can press a link in the words of a post. */
 export const NO_LINKS = ['instagram', 'tiktok']
-/** What is read for years, counts its own clicks, or goes on from there: its links lead straight to the page. */
+/**
+ * Where links lead straight to the page: what is read for years, counts its own clicks, goes on from
+ * there, or (Pinterest) does not like a link that leads to another.
+ */
 const KEPT = [
+  'pinterest',
   'wordpress',
   'ghost',
   'devto',
