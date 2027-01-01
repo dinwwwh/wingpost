@@ -24,7 +24,7 @@ test('without internet, the Inbox and Analytics say so once, not once for each c
     await page.getByRole('button', { name: 'Unlock workspace' }).click()
     await gone(page.locator('#code-in'))
     await page.goto(s.base + 'inbox')
-    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await page.getByRole('button', { name: 'Check now' }).click()
     await see(page.locator('.toast'), 'X, Facebook, and Bluesky could not be checked.')
     const why = 'The server could not reach them. Check its internet connection.'
     await see(

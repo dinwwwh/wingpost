@@ -229,9 +229,9 @@ describe('the app with no connection', () => {
     const page = track(await browser.newPage())
     await login(page, 'full', 'Offline laptop')
     await page.goto(s.base + 'inbox')
-    await see(page.getByRole('button', { name: 'Check for replies' }))
+    await see(page.getByRole('button', { name: 'Check now' }))
     await page.context().setOffline(true)
-    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await page.getByRole('button', { name: 'Check now' }).click()
     await see(
       page.locator('.toast'),
       "Can't reach Wingpost. Check your connection, then try again.",

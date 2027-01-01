@@ -60,7 +60,7 @@ describe('the Inbox page', () => {
     await box.fill('Thanks, first!')
     // A newer conversation comes in: the open one stays open, with its words.
     up.state.xMentions = [mention('961', '8', 'Second to reply')]
-    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await page.getByRole('button', { name: 'Check now' }).click()
     await see(page.locator('.th').first(), 'Second to reply')
     await see(page.locator('.ib-pane'), 'First to reply')
     expect(await box.inputValue()).toBe('Thanks, first!')
@@ -715,15 +715,15 @@ describe('the Inbox page', () => {
         record: { text: 'From Bluesky', createdAt: at },
       },
     ]
-    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await page.getByRole('button', { name: 'Check now' }).click()
     await see(page.locator('.toast'), '1 new reply. X could not be checked.')
     up.state.bskyNotifications = []
     await see(page.locator('.ib-list .qpaused'), 'Replies on X could not be checked:')
-    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await page.getByRole('button', { name: 'Check now' }).click()
     await gone(page.locator('.ib-list .qpaused'))
     // Reply checks on X turned off: checking now says X was left out.
     await c.ok('channels.setInboxEvery', { id: 'x', minutes: 0 })
-    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await page.getByRole('button', { name: 'Check now' }).click()
     await see(page.locator('.toast'), /\. X was not checked: its reply checks are off\.$/)
     await c.ok('channels.setInboxEvery', { id: 'x', minutes: 30 })
     await page.close()
@@ -859,7 +859,7 @@ describe('the Inbox page', () => {
       await see(page.locator('.bubble'), 'Thanks, all')
       await until(() => inView('Thanks, all'))
       up.state.xMentions.push(mention('long30', 'One more', 'long', 0))
-      await page.getByRole('button', { name: 'Check for replies' }).click()
+      await page.getByRole('button', { name: 'Check now' }).click()
       await see(page.locator('.bubble'), 'One more')
       await until(() => inView('One more'))
       await page.close()
@@ -869,7 +869,7 @@ describe('the Inbox page', () => {
     }
   })
 
-  test('Check for replies says it is checking until every channel answered, and a second click does not check twice', async () => {
+  test('Check now says it is checking until every channel answered, and a second click does not check twice', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)
     await c.ok('settings.finishSetup')
@@ -884,12 +884,12 @@ describe('the Inbox page', () => {
       await held
       await r.continue()
     })
-    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await page.getByRole('button', { name: 'Check now' }).click()
     const busy = page.getByRole('button', { name: 'Checking…' })
     await see(busy)
     await busy.click({ force: true })
     answer()
-    await see(page.getByRole('button', { name: 'Check for replies' }))
+    await see(page.getByRole('button', { name: 'Check now' }))
     expect(checks).toBe(1)
     await page.close()
   })

@@ -271,8 +271,8 @@ export function Inbox() {
             aria-disabled={checking}
             onClick={() => void one(sync)}
           >
-            <Icon n="undo" />
-            <span>{checking ? 'Checking…' : 'Check for replies'}</span>
+            <Icon n="refresh" />
+            <span>{checking ? 'Checking…' : 'Check now'}</span>
           </button>
         )}
         {canFull && hasInboxRules(state.channels) && (
