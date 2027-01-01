@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 
+import { fileWords } from '../../app/labels'
 import { hasWords } from '../../core/words'
 import { useApp } from '../ctx'
 import {
@@ -53,6 +54,7 @@ import {
 } from '../uploads'
 import { canCrop, Crop } from './Crop'
 import { canCut, Cut } from './Cut'
+import { fileLabels, LabelsOf, LabelThese, PickLabel } from './Labels'
 import { PrintCode } from './PrintCode'
 import { LinkToSend, ShareBox } from './Shared'
 import { Subtitles, SubtitleTrack } from './Subtitles'
@@ -189,7 +191,10 @@ const FILTERS: [Filter, string][] = [
 const matches = (k: Filter) => (m: MediaItem) =>
   k === 'all' || (k === 'unused' ? !m.used : k === 'old' ? m.old : m.kind === k)
 
-/** Files with all these words in their name or alt text, or in a post they are in. */
+/** As many as a post takes. */
+const MOST = 100
+
+/** Files with all these words in their name, alt text or labels, or in a post they are in. */
 export function useWithWords(items: MediaItem[], typed: string) {
   const words = typed.trim()
   const q = useSettled(words)
@@ -201,7 +206,7 @@ export function useWithWords(items: MediaItem[], typed: string) {
   })
   if (!words) return items
   const inPosts = new Set(asks ? data : [])
-  return items.filter((m) => hasWords(`${m.name} ${m.alt}`, words) || inPosts.has(m.id))
+  return items.filter((m) => hasWords(fileWords(m), words) || inPosts.has(m.id))
 }
 
 /** The box that finds files. A link pasted there adds its file, where `onLink` is given. */
@@ -223,7 +228,9 @@ export function FindFiles({
         value={value}
         onChange={onChange}
         what="files"
-        hint={onLink ? 'Find files, or paste a link' : 'Find files by name, alt text or post'}
+        hint={
+          onLink ? 'Find files, or paste a link' : 'Find files by name, alt text, label or post'
+        }
         max={4000}
       />
       {onLink && isLink(value.trim()) && (
@@ -283,11 +290,14 @@ function AskForFiles() {
 const PAGE = 100
 
 export function Media() {
-  const { canDraft, canWrite } = useApp()
+  const { canDraft, canWrite, compose } = useApp()
   const q = useQuery(orpc.media.list.queryOptions())
   const [words, setWords] = useKept('words', '')
   const all = q.data?.items ?? []
-  const items = useWithWords(all, words)
+  const [kept, setLabel] = useKept('label', '')
+  // One that no file has any more shows all.
+  const label = all.some((m) => m.labels.includes(kept)) ? kept : ''
+  const items = useWithWords(all, words).filter((m) => !label || m.labels.includes(label))
   const [f, setF] = useKept<Filter>('filter', 'all')
   const [limit, setLimit] = useKept('limit', PAGE)
   const [sel, setSel] = React.useState<string | null>(null)
@@ -297,6 +307,12 @@ export function Media() {
   const uploading = percent !== null
   const input = React.useRef<HTMLInputElement>(null)
   const shown = items.filter(matches(f))
+  const byId = new Map(all.map((m) => [m.id, m]))
+  // Null: a press on a file opens it.
+  const [picked, setPicked] = React.useState<string[] | null>(null)
+  const on = new Set(picked)
+  const these = [...on].flatMap((id) => byId.get(id) ?? [])
+  const unseen = these.length - shown.filter((m) => on.has(m.id)).length
   const cur = all.find((m) => m.id === sel) ?? null
   const page = React.useRef<HTMLDivElement>(null)
   const close = () => setSel(null)
@@ -321,12 +337,31 @@ export function Media() {
       return `Deleted ${plural(deleted, 'file')}`
     })
 
+  const deletePicked = () =>
+    act(api.media.removeUnneeded({ ids: these.map((m) => m.id) }), ({ deleted }) => {
+      const left = these.length - deleted
+      return [
+        deleted && `Deleted ${plural(deleted, 'file')}.`,
+        left &&
+          `${plural(left, 'file')} ${left === 1 ? 'stays' : 'stay'}: a post needs ${left === 1 ? 'it' : 'them'}.`,
+      ]
+        .filter(Boolean)
+        .join(' ')
+    })
+
+  /** What comes in while only one label shows gets it too. */
+  const withLabel = (made: { id: string }[]) => {
+    if (label && made.length)
+      void act(api.media.label({ ids: made.map((m) => m.id), add: [label] }))
+  }
+
   async function onFiles(list: ArrayLike<File> | null) {
     if (!list?.length) return
     const files = Array.from(list)
     if (input.current) input.current.value = ''
     await upload(files, (r) => {
       if (!r.length) return
+      withLabel(r)
       // Another one opened while it went up stays open.
       if (r.length === 1 || !isPhone()) setSel((now) => (now === sel ? r[0].id : now))
       return r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`
@@ -334,6 +369,7 @@ export function Media() {
   }
   const onLink = (link: string) =>
     fromLink(link, (r) => {
+      withLabel(r)
       setSel((now) => (now === sel ? r[0].id : now))
       return r.length === 1 ? `Added ${r[0].name}` : `Added ${r.length} files`
     })
@@ -418,7 +454,66 @@ export function Media() {
           busy={fetching}
           onLink={canDraft ? onLink : undefined}
         />
-        {(f === 'unused' || f === 'old') && canWrite && shown.length > 1 && (
+        {(shown.length > 0 || label) && (
+          <div className="row">
+            <PickLabel files={all} value={label} onChange={setLabel} />
+            {canDraft && shown.length > 0 && !picked && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  close()
+                  setPicked([])
+                }}
+              >
+                Select
+              </button>
+            )}
+          </div>
+        )}
+        {picked && (
+          <div className="med-many" role="group" aria-label="Selected files">
+            <span className="small" role="status">
+              {these.length
+                ? `${these.length} selected${unseen ? `, ${unseen} not shown here` : ''}`
+                : 'Click the files you want'}
+            </span>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => setPicked(shown.map((m) => m.id))}
+            >
+              All {shown.length}
+            </button>
+            {these.length > 0 && (
+              <>
+                <LabelThese items={these} what="file" put={api.media.label} />
+                {these.length <= MOST && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => compose({ media: these })}
+                  >
+                    Use in new post
+                  </button>
+                )}
+                {canWrite && (
+                  <ConfirmButton
+                    className="btn sm"
+                    again={`Click again to delete ${plural(these.length, 'file')}`}
+                    onConfirm={() => void deletePicked()}
+                  >
+                    Delete
+                  </ConfirmButton>
+                )}
+              </>
+            )}
+            <button type="button" className="btn sm" onClick={() => setPicked(null)}>
+              Done
+            </button>
+          </div>
+        )}
+        {!picked && (f === 'unused' || f === 'old') && canWrite && shown.length > 1 && (
           <div className="row">
             <span className="muted small grow">
               {f === 'old'
@@ -439,10 +534,14 @@ export function Media() {
             <button
               key={m.id}
               type="button"
-              className={m.id === sel ? 'mtile mtile-on' : 'mtile'}
+              className={m.id === sel || on.has(m.id) ? 'mtile mtile-on' : 'mtile'}
               data-id={m.id}
-              aria-pressed={m.id === sel}
+              aria-pressed={picked ? on.has(m.id) : m.id === sel}
               onClick={() => {
+                if (picked) {
+                  setPicked(on.has(m.id) ? picked.filter((id) => id !== m.id) : [...picked, m.id])
+                  return
+                }
                 // Open already, but maybe out of view under the files.
                 if (m.id === sel) showDetail(document.querySelector('.med-side'))
                 setSel(m.id)
@@ -452,6 +551,11 @@ export function Media() {
                 <Thumb m={m} />
                 {/* The stored file's extension, which comes from its real type. */}
                 <span className="mtile-kind">{m.path.split('.').pop()!.toUpperCase()}</span>
+                {on.has(m.id) && (
+                  <span className="mtile-tick">
+                    <Icon n="check" size={14} />
+                  </span>
+                )}
               </span>
               <span className="mtile-name">{m.name}</span>
               <span className="mtile-meta">
@@ -503,6 +607,7 @@ export function Media() {
           onClose={close}
           onDeleted={() => deleted(cur.id)}
           onPick={setSel}
+          known={fileLabels(all)}
         />
       )}
     </div>
@@ -514,11 +619,14 @@ function Side({
   onClose,
   onDeleted,
   onPick,
+  known,
 }: {
   m: MediaItem
   onClose: () => void
   onDeleted: () => void
   onPick: (id: string) => void
+  /** The labels that files have. */
+  known: string[]
 }) {
   const { canDraft, canWrite, compose, tz, state } = useApp()
   const shown = state.channels.filter((c) => c.media.byUrl === 'lasting')
@@ -542,7 +650,11 @@ function Side({
     })
   }
   const [cropping, setCropping] = React.useState(false)
-  const made = (m: Uploaded) => onPick(m.id)
+  /** A copy keeps the labels. */
+  const made = async (copy: Uploaded) => {
+    if (m.labels.length) await act(api.media.label({ ids: [copy.id], add: m.labels }))
+    onPick(copy.id)
+  }
   const side = React.useRef<HTMLElement>(null)
   const video = React.useRef<HTMLVideoElement>(null)
   React.useEffect(() => {
@@ -639,6 +751,11 @@ function Side({
           Used every time you attach this file. You can still change it per post.
         </span>
       </label>
+      {canDraft ? (
+        <LabelsOf m={m} known={known} />
+      ) : (
+        m.labels.length > 0 && <p className="small">Labels: {m.labels.join(', ')}</p>
+      )}
       <div className="med-acts">
         {canDraft && (
           <button type="button" className="btn primary sm" onClick={use}>

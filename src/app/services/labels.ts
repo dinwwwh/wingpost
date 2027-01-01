@@ -5,8 +5,8 @@ import { eq, inArray, ne, type SQL, sql } from 'drizzle-orm'
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { andList, byName } from '../../core/words'
-import { labelsIn, MAX_LABELS, sameLabel } from '../labels'
-import { channels, posts } from '../schema'
+import { labelsIn, MAX_LABELS, relabelled, sameLabel } from '../labels'
+import { channels, media, posts } from '../schema'
 import { slotLabel } from '../time'
 import { changedKey } from './posts'
 
@@ -47,8 +47,7 @@ export function change(
   let full = 0
   inst.db.transaction((tx) => {
     for (const { id, labels, saveKey } of rows) {
-      const kept = labels.filter((l) => !remove.some((x) => sameLabel(x, l)))
-      const now = labelsIn([...kept, ...put].join())
+      const now = relabelled(labels, put, remove)
       if (now.length > MAX_LABELS) full++
       else if (now.join() !== labels.join()) {
         tx.update(posts)
@@ -59,15 +58,42 @@ export function change(
       }
     }
   })
+  if (done) inst.audit.add(actor, 'post.labels', saidOf(put, remove, done, 'post'))
+  return { done, full }
+}
+const saidOf = (put: string[], off: string[], n: number, what: string) => {
   const list = (all: string[]) => andList(all.map((l) => `“${l}”`))
-  if (done)
-    inst.audit.add(
-      actor,
-      'post.labels',
-      [put.length && `Put ${list(put)} on`, remove.length && `Took ${list(remove)} off`]
-        .filter(Boolean)
-        .join(' and ')
-        .replace(/$/, ` ${done === 1 ? 'a post' : `${done} posts`}`),
-    )
+  const did = [
+    put.length && `Put ${list(put)} on`,
+    off.length && `${put.length ? 'took' : 'Took'} ${list(off)} off`,
+  ]
+  return `${did.filter(Boolean).join(' and ')} ${n === 1 ? `a ${what}` : `${n} ${what}s`}`
+}
+
+/** Gives files in the library labels of their own, or takes them off. */
+export function changeFiles(
+  inst: Instance,
+  actor: Actor,
+  { ids, add, remove }: { ids: string[]; add: string[]; remove: string[] },
+) {
+  const which = new Set(ids)
+  let done = 0
+  let full = 0
+  const put = inst.db.transaction((tx) => {
+    const rows = tx.select({ id: media.id, labels: media.labels }).from(media).all()
+    const all = labelsIn(rows.flatMap((r) => r.labels).join())
+    const spelt = add.map((l) => all.find((x) => sameLabel(x, l)) ?? l)
+    for (const { id, labels } of rows) {
+      if (!which.has(id)) continue
+      const now = relabelled(labels, spelt, remove)
+      if (now.length > MAX_LABELS) full++
+      else if (now.join() !== labels.join()) {
+        tx.update(media).set({ labels: now }).where(eq(media.id, id)).run()
+        done++
+      }
+    }
+    return spelt
+  })
+  if (done) inst.audit.add(actor, 'media.labels', saidOf(put, remove, done, 'file'))
   return { done, full }
 }

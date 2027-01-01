@@ -968,6 +968,15 @@ const appRouter = {
       .handler(({ input, context }) =>
         media.setAlt(context.inst, context.actor, input.id, input.alt),
       ),
+    label: draft
+      .input(
+        z.object({
+          ids: z.array(z.string()).min(1).max(10_000),
+          add: rules.labels.default([]),
+          remove: rules.labels.default([]),
+        }),
+      )
+      .handler(({ input, context }) => labels.changeFiles(context.inst, context.actor, input)),
     setSubtitles: draft
       .input(
         z.object({

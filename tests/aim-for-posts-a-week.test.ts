@@ -25,7 +25,7 @@ test('the Calendar says how this week and the next stand against your goal', asy
   await page.getByRole('button', { name: 'Save changes' }).click()
   await see(page.locator('body'), 'Settings saved')
   await page.goto(`${s.base}calendar`)
-  await see(line, 'This week: 0 of 2 posts out · Next week: 0 of 2 planned')
+  await see(line, 'This week: 0 of 2 posts out. Next week: 0 of 2 planned.')
 
   // On two channels it is still one post. A draft is not planned yet.
   const now = { channels: ['bluesky', 'x'], text: 'Fresh bread', action: 'now' }
@@ -36,7 +36,7 @@ test('the Calendar says how this week and the next stand against your goal', asy
   await c.ok('posts.save', { ...later, action: 'schedule' })
   await c.ok('posts.save', { ...later, action: 'draft' })
   await page.reload()
-  await see(line, 'This week: 1 of 2 posts out · Next week: 1 of 2 planned')
+  await see(line, 'This week: 1 of 2 posts out. Next week: 1 of 2 planned.')
 
   // The goal reached this week and in the two before it, and not in the one before those.
   for (const weeks of [0, 1, 1, 2, 2, 3]) {
@@ -49,7 +49,7 @@ test('the Calendar says how this week and the next stand against your goal', asy
   await page.reload()
   await see(
     line,
-    'This week: 2 of 2 posts out, goal reached 3 weeks in a row · Next week: 1 of 2 planned',
+    'This week: 2 of 2 posts out, goal reached 3 weeks in a row. Next week: 1 of 2 planned.',
   )
   await shot(page, 'goal')
   // For one to send again.

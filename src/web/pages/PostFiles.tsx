@@ -8,6 +8,7 @@ import type { M } from '../unsent'
 import type { Uploaded } from '../uploads'
 import { canCrop, Crop } from './Crop'
 import { canCut, Cut } from './Cut'
+import { PickLabel } from './Labels'
 import { LogoOn } from './LogoOn'
 import { FindFiles, Thumb, useWithWords } from './Media'
 
@@ -202,11 +203,15 @@ export function Library({
 }) {
   const [words, setWords] = React.useState('')
   const { data } = useQuery(orpc.media.list.queryOptions())
+  const [label, setLabel] = React.useState('')
   const all = useWithWords(data?.items ?? [], words)
-  const found = all.filter((l) => !but.some((m) => m.id === l.id))
+  const found = all.filter(
+    (l) => !but.some((m) => m.id === l.id) && (!label || l.labels.includes(label)),
+  )
   return (
     <div className="lib" role="group" aria-label="Media library">
       <FindFiles value={words} onChange={setWords} busy={busy} onLink={onLink} />
+      <PickLabel files={data?.items ?? []} value={label} onChange={setLabel} />
       {found.slice(0, MOST).map((l) => (
         <button
           key={l.id}
@@ -226,7 +231,7 @@ export function Library({
           {!data.items.length
             ? 'The library is empty.'
             : found.length
-              ? `The newest ${MOST} of ${found.length} files. Find older ones by name, alt text or post.`
+              ? `The newest ${MOST} of ${found.length} files. Find older ones by name, alt text, label or post.`
               : words.trim()
                 ? 'No other file has these words.'
                 : 'Every file is in this post.'}

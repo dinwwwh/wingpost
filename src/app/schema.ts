@@ -300,6 +300,8 @@ export const media = sqliteTable(
     /** A video in HEVC, as iPhones and Macs film. */
     hevc: integer({ mode: 'boolean' }).notNull().default(false),
     alt: text().notNull().default(''),
+    /** Words of the person's own to find it by. */
+    labels: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     fileKey: text().notNull(),
     createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
   },

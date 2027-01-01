@@ -343,7 +343,7 @@ describe('labels', () => {
     expect(after).toMatchObject({ text: 'Agents read this now', labels: ['agents'] })
     const many = Array.from({ length: 11 }, (_, i) => `l${i}`)
     const save = { id, channels: ['bluesky'], text: 'Too many', action: 'draft', labels: many }
-    expect(await c.err('posts.save', save)).toContain('A post takes at most 10 labels.')
+    expect(await c.err('posts.save', save)).toContain('At most 10 labels.')
   })
 
   test('a post that repeats keeps its labels', async () => {
