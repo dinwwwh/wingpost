@@ -3,6 +3,7 @@ import * as React from 'react'
 import { languageIn, languageName, LANGUAGES } from '../../app/subtitles'
 import { api } from '../lib'
 import { act, Icon, useOneAtATime } from '../ui'
+import { wordsOf } from '../words-of'
 
 type Now = { subtitlesIn: string | null }
 
@@ -24,7 +25,7 @@ export function Subtitles({
         onSaved?.({ subtitlesIn: to && to.lang })
     })
   const add = async (f: File) => {
-    const text = await f.text()
+    const text = await wordsOf(f)
     // Not told by the file: most likely the language of the person's own browser.
     const own = navigator.language.slice(0, 2)
     const lang = languageIn(f.name, text) ?? (LANGUAGES.includes(own) ? own : 'en')
@@ -83,7 +84,7 @@ export function Subtitles({
       <input
         ref={pick}
         type="file"
-        accept=".srt,.vtt"
+        accept=".srt,.vtt,.sbv"
         hidden
         aria-label="Subtitle file"
         onChange={(e) => {

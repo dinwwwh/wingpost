@@ -76,13 +76,13 @@ describe('subtitles', () => {
     await page.goto(s.base + 'media')
     await page.locator('.mtile', { hasText: 'oven.mp4' }).click()
     const side = page.locator('.med-side')
-    const add = async (name: string, text: string) => {
+    const add = async (name: string, text: string | Buffer) => {
       // One at a time: the last one is done once its button can be pressed again.
       await see(side.getByRole('button', { name: 'Add an .srt or .vtt file', disabled: false }))
       await side.getByLabel('Subtitle file').setInputFiles({
         name,
         mimeType: 'text/plain',
-        buffer: Buffer.from(text),
+        buffer: Buffer.from(text as string),
       })
     }
     await add('notes.srt', 'Buy flour')
@@ -112,8 +112,8 @@ describe('subtitles', () => {
     await side.getByRole('button', { name: 'Remove', exact: true }).click()
     await see(side.getByRole('button', { name: 'Add an .srt or .vtt file' }))
     expect((await film(id)).subtitlesIn).toBeNull()
-    // Neither the name nor the letters say it: the language of the browser.
-    await add('oven.srt', SRT)
+    // Neither the name nor the letters say it: the language of the browser. Windows may keep it as UTF-16.
+    await add('oven.srt', Buffer.from(`\uFEFF${SRT}`, 'utf16le'))
     await until(async () => (await film(id)).subtitlesIn === 'de')
     await page.close()
     const log = await c.ok<any[]>('audit.list', { action: 'media.subtitles' })
@@ -123,6 +123,29 @@ describe('subtitles', () => {
       'Changed the subtitles of oven.mp4 (French)',
       'Added subtitles to oven.mp4 (English)',
     ])
+  })
+
+  test('files that other apps write in their own way keep every word', async () => {
+    const { id } = await upload(c, FILM, 'odd.mp4')
+    for (const [text, shown] of [
+      // No empty line before the second, one between the words of the third, and short times.
+      [
+        '1\r\n00:00:00,100 --> 00:00:00,900\r\nOne\r\n2\r\n00:00:01,5 --> 00:00:02\r\nTwo\r\n\r\n3\r\n0:0:2,500-->0:0:3,000\r\n\r\nThree\r\n\r\nand more\r\n',
+        '1\n00:00:00.100 --> 00:00:00.900\nOne\n\n2\n00:00:01.500 --> 00:00:02.000\nTwo\n\n3\n00:00:02.500 --> 00:00:03.000\nThree\nand more\n',
+      ],
+      // From YouTube. In WebVTT, "&" and "<" have a sign of their own.
+      [
+        '0:00:00.599,0:00:01.160\n>> ANNA: Bread & butter\n\n0:00:01.160,0:00:02.770\nI <3 it\n',
+        '1\n00:00:00.599 --> 00:00:01.160\n>> ANNA: Bread &amp; butter\n\n2\n00:00:01.160 --> 00:00:02.770\nI &lt;3 it\n',
+      ],
+      [
+        'WEBVTT\nKind: captions\n\n00:00.000 --> 00:01.000\nSalt &amp; oil\n\nNOTE not\nshown\n\nlast\n00:01.000 --> 00:02.000\nNOTE this\n',
+        '1\n00:00:00.000 --> 00:00:01.000\nSalt &amp; oil\n\n2\n00:00:01.000 --> 00:00:02.000\nNOTE this\n',
+      ],
+    ]) {
+      await c.ok('media.setSubtitles', { id, to: { lang: 'en', text } })
+      expect(await subtitles(id)).toBe(`WEBVTT\n\n${shown}`)
+    }
   })
 
   test('they go out with the video on X, Bluesky, Facebook and LinkedIn', async () => {

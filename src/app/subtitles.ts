@@ -17,34 +17,50 @@ export function languageIn(name: string, text: string) {
 
 /** As much as Facebook takes; X takes 1 MB. */
 const MAX = 200_000
-const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})/
-const TIMES = new RegExp(`${TIME.source}\\s+-->\\s+${TIME.source}`)
+/** 00:00:01,500. Some leave out the hours, or the parts of a second. */
+const TIME = /(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,:](\d{1,3}))?/
+/** YouTube's .sbv has a comma for the arrow. */
+const TIMES = new RegExp(`^\\s*${TIME.source}\\s*(?:-->|,)\\s*${TIME.source}(?:\\s.*)?$`)
+const SIGNS: Record<string, string> = {
+  'amp': '&',
+  'lt': '<',
+  'gt': '>',
+  'nbsp': ' ',
+  'quot': '"',
+  '#39': "'",
+}
 
 /**
- * Subtitles as SRT, made from an SRT or WebVTT file: each line with its times. What only one of the
- * two has (notes, styles, places on the screen, who speaks) is left out.
+ * Subtitles as SRT, made from an SRT, WebVTT or SBV file: each line with its times. What only some of
+ * them have (notes, styles, places on the screen, who speaks) is left out.
  */
 export function asSrt(text: string) {
   if (text.includes('\uFFFD') || text.includes('\0'))
     throw new UserError(
       'These subtitles cannot be read. Save the file as UTF-8, then add it again.',
     )
-  const time = ([h = '0', m, s, ms]: string[]) =>
-    `${h.padStart(2, '0')}:${m.padStart(2, '0')}:${s},${ms}`
-  const cues = text
-    .replace(/\r\n?/g, '\n')
-    .split(/\n[ \t]*\n/)
-    .flatMap((block) => {
-      const lines = block.split('\n')
-      const at = lines.findIndex((l) => TIMES.test(l))
-      const words = lines
-        .slice(at + 1)
-        .map((l) => l.replace(/<(?!\/?[biu]>)[^>]*>|\{\\[^}]*\}/g, '').trim())
-        .filter(Boolean)
-      if (at < 0 || !words.length) return []
-      const t = TIMES.exec(lines[at])!
-      return `${time(t.slice(1, 5))} --> ${time(t.slice(5, 9))}\n${words.join('\n')}`
-    })
+  const time = ([h = '0', m, s, ms = '0']: string[]) =>
+    `${[h, m, s].map((x) => x.padStart(2, '0')).join(':')},${ms.padEnd(3, '0')}`
+  const lines = text.split(/\r\n?|\n/).map((l) => l.trim())
+  const starts = lines.flatMap((l, i) => (TIMES.test(l) ? [i] : []))
+  const cues = starts.flatMap((at, n) => {
+    const next = starts[n + 1] ?? lines.length
+    // Its number or name stands right above the next one's times.
+    const named = next < lines.length && (/^\d+$/.test(lines[next - 1]) || !lines[next - 2])
+    const words = lines
+      .slice(at + 1, named ? Math.max(next - 1, at + 1) : next)
+      .join('\n')
+      // Some have an empty line between the words. A note goes up to one.
+      .replace(/\n\n(NOTE|STYLE|REGION)(?=\s)(.|\n(?!\n))*/g, '')
+      .replace(/<(?!\/?[biu]>)[^>]*>|\{\\[^}]*\}/g, '')
+      .replace(/&(amp|lt|gt|nbsp|quot|#39);/g, (_, sign: string) => SIGNS[sign])
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+    if (!words.length) return []
+    const t = TIMES.exec(lines[at])!
+    return `${time(t.slice(1, 5))} --> ${time(t.slice(5, 9))}\n${words.join('\n')}`
+  })
   if (!cues.length)
     throw new UserError('There are no subtitles in this file. Pick an .srt or .vtt file.')
   const srt = cues.map((c, i) => `${i + 1}\n${c}\n`).join('\n')
@@ -55,7 +71,8 @@ export function asSrt(text: string) {
 /** The subtitles of a part of a video, in seconds: null when nothing is said there. */
 export function cutSrt(srt: string, from: number, to: number) {
   const cues = srt.split('\n\n').flatMap((cue) => {
-    const t = TIMES.exec(cue)!
+    const [, times, ...words] = cue.trim().split('\n')
+    const t = TIMES.exec(times)!
     const [start, end] = [t.slice(1, 5), t.slice(5, 9)].map(
       ([h, m, s, ms]) => Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(ms) / 1000,
     )
@@ -63,11 +80,14 @@ export function cutSrt(srt: string, from: number, to: number) {
     const at = (x: number) =>
       new Date(Math.round((Math.min(Math.max(x, from), to) - from) * 1000)).toISOString()
     const time = (x: number) => at(x).slice(11, 23).replace('.', ',')
-    return `${time(start)} --> ${time(end)}\n${cue.slice(cue.indexOf('\n', t.index) + 1).trim()}`
+    return `${time(start)} --> ${time(end)}\n${words.join('\n')}`
   })
   return cues.map((c, i) => `${i + 1}\n${c}\n`).join('\n') || null
 }
 
-/** The same as WebVTT, which browsers and Bluesky read. */
+/** The same as WebVTT, which browsers and Bluesky read. There "<3" would be a tag. */
 export const asVtt = (srt: string) =>
-  `WEBVTT\n\n${srt.replace(/^(\d+:\d\d:\d\d),(\d{3} --> \d+:\d\d:\d\d),/gm, '$1.$2.')}`
+  `WEBVTT\n\n${srt
+    .replaceAll('&', '&amp;')
+    .replace(/<(?!\/?[biu]>)/g, '&lt;')
+    .replace(/^(\d+:\d\d:\d\d),(\d{3} --> \d+:\d\d:\d\d),/gm, '$1.$2.')}`

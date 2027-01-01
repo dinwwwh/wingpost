@@ -1,5 +1,6 @@
 // The calendar and the queue in the browser: finding, moving and retrying posts.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
 import { type Browser, devices, type Locator, type Page } from 'playwright'
 
@@ -517,6 +518,11 @@ describe('the calendar and the queue', () => {
       page.locator('.toast'),
       'Wingpost cannot read old.csv. Save it as “CSV UTF-8” and try again.',
     )
+    // What Excel calls “Unicode Text”.
+    await file.setInputFiles(
+      csv('unicode.txt', Buffer.from('\uFEFFText\tDate\r\nBánh mì\t2031-01-02\r\n', 'utf16le')),
+    )
+    await see(found.first(), 'Bánh mì')
     // In a file, a comma ends a cell, also when nothing else says what is what.
     await file.setInputFiles(
       csv('links.csv', Buffer.from('First words,https://a.co/1\nSecond words,https://a.co/2\n')),
@@ -976,9 +982,10 @@ describe('the calendar and the queue', () => {
     await connectAll(api)
     await api.ok('settings.finishSetup')
     const sheet = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'
+    const week1 =
+      'Date,Channel,Caption\r\n2031-05-04 10:00,X,"From the sheet,\nwith a comma"\r\n,Bluesky,Second of the sheet\r\n'
     up.state.sheets = {
-      [`${sheet}/export?format=csv&gid=7`]:
-        'Date,Channel,Caption\r\n2031-05-04 10:00,X,"From the sheet,\nwith a comma"\r\n,Bluesky,Second of the sheet\r\n',
+      [`${sheet}/export?format=csv&gid=7`]: week1,
       [`${sheet}/export?format=csv`]: '\r\n',
       'e/2PACX-1vQabcdefghijk/pub?output=csv&gid=0': 'Published to the web\r\n',
     }
@@ -1005,7 +1012,8 @@ describe('the calendar and the queue', () => {
     const [made] = await api.ok('posts.list', { q: 'From the sheet' })
     expect(made).toMatchObject({ text: 'From the sheet,\nwith a comma', channels: ['x'] })
     // Next week, with a row more: those of before are left out, unless you want them again.
-    up.state.sheets[`${sheet}/export?format=csv&gid=7`] += '2031-05-11 10:00,X,A week later\r\n'
+    up.state.sheets[`${sheet}/export?format=csv&gid=7`] =
+      `${week1}2031-05-11 10:00,X,A week later\r\n`
     await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
     await rows.fill(at(`${sheet}/edit?gid=7#gid=7`))
     await see(page.getByText('2 posts are here already, and left out.'))
@@ -1033,6 +1041,52 @@ describe('the calendar and the queue', () => {
     await page.close()
     for (const p of await api.ok('posts.list', { status: ['draft'] }))
       await api.ok('posts.remove', { id: p.id })
+  })
+
+  test('an Excel file, or a Google Sheet, with several tabs: the one with the plan is read, or the one you pick', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Excel')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+    const pick = page.locator('input[type=file][accept*=csv]')
+    await pick.setInputFiles({
+      name: 'old.xlsx',
+      mimeType: '',
+      buffer: Buffer.from('not one at all'),
+    })
+    await see(page.locator('.toast').first(), 'Wingpost cannot read old.xlsx.')
+    const plan = join(import.meta.dir, 'plan.xlsx')
+    await pick.setInputFiles(plan)
+    await see(page.getByText('1 post is marked as published or cancelled, and left out.'))
+    await see(found.nth(0), /May 3, 2032,\s*8:00 AMExcel in the morning/)
+    await see(found.nth(1), /May 3, 2032,\s*5:30 PMExcel in the evening/)
+    await shot(page, 'sheet-excel')
+    const tab = page.getByLabel('Tab', { exact: true })
+    expect(await tab.locator('option').allTextContents()).toEqual(['Read me', 'May', 'June'])
+    await tab.selectOption('June')
+    await see(found.first(), 'Excel in June')
+    await page.getByRole('button', { name: 'Add 1 draft' }).click()
+    await gone(page.getByRole('dialog'))
+    const [june] = await api.ok('posts.list', { q: 'Excel in June' })
+    expect(june.channels).toEqual(['x'])
+
+    const sheet = '1ManyTabsManyTabsManyTabsManyTabs'
+    up.state.sheets = { [`${sheet}/export?format=xlsx`]: Bun.file(plan) }
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page
+      .getByLabel('Rows')
+      .fill(`https://docs.google.com/spreadsheets/d/${sheet}/edit?usp=sharing`)
+    await see(found.nth(1), 'Excel in the evening')
+    expect(await tab.locator('option:checked').textContent()).toBe('May')
+    // Other rows are of no tab.
+    await page.getByLabel('Rows').fill('Something else')
+    await gone(tab)
+    await page.close()
+    await api.ok('posts.remove', { id: june.id })
   })
 
   test('a calendar made from a template is read as it is laid out', async () => {

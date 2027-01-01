@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
+import { type Tab, tabsIn } from '../../app/excel'
 import { googleSheet } from '../../app/google-sheet'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
@@ -15,10 +16,12 @@ import {
   readSheet,
   waitingCells,
   withAddresses,
+  withPosts,
   wordsIn,
 } from '../sheet'
 import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime, useSettled } from '../ui'
 import { addLink } from '../uploads'
+import { wordsOf } from '../words-of'
 
 /** Rows shown before they are added. */
 const SHOWN = 50
@@ -94,14 +97,23 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     setAgain(false)
   }
   const [busy, one] = useOneAtATime()
+  // The tabs of a spreadsheet with posts in them, when there are several, and the one shown.
+  const [tabs, setTabs] = React.useState<Tab[]>([])
+  const [tab, setTab] = React.useState(0)
+  const show = (all: Tab[], none: string) => {
+    const { found, best } = withPosts(all, tz)
+    setTabs(found)
+    setTab(best)
+    if (found.length) change(asCells(found[best].csv))
+    else toastError(new Error(none))
+  }
   const typed = (now: string) => {
     change(now)
+    setTabs([])
     if (googleSheet(now))
       void one(async () => {
-        const csv = await api.posts.fromSheet({ link: now }).catch(toastError)
-        if (typeof csv !== 'string' || !file.current) return
-        if (csv.trim()) change(asCells(csv))
-        else toastError(new Error('This Google Sheet is empty.'))
+        const all = await api.posts.fromSheet({ link: now }).catch(toastError)
+        if (Array.isArray(all) && file.current) show(all, 'This Google Sheet is empty.')
       })
   }
   const file = React.useRef<HTMLInputElement>(null)
@@ -113,7 +125,15 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const links = [...new Set(posts.flatMap((p) => p.files.map((f) => f.url)))]
   const open = async (f?: File) => {
     if (!f) return
-    const text = await f.text().catch(toastError)
+    if (/\.xlsx$/i.test(f.name)) {
+      const all = await tabsIn(f).catch(() =>
+        toastError(new Error(`Wingpost cannot read ${f.name}. Save it again, without a password.`)),
+      )
+      if (Array.isArray(all) && file.current) show(all, `There are no posts in ${f.name}.`)
+      return
+    }
+    setTabs([])
+    const text = await wordsOf(f).catch(toastError)
     if (typeof text !== 'string') return
     const isJson = /\.json$/i.test(f.name)
     const list = isJson ? fromPostiz(text) : null
@@ -134,6 +154,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
       const posts = await api.posts.fromBuffer({ key: bufferKey! }).catch(toastError)
       if (!Array.isArray(posts) || !file.current) return
       if (!posts.length) return toastError(new Error('No posts wait in this Buffer account.'))
+      setTabs([])
       change(waitingCells(posts, tz))
       setBufferKey(null)
     })
@@ -203,17 +224,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           />
           <span className="muted small">
             Copy the cells and paste them here, or the link of a Google Sheet that anyone with the
-            link can open (copy it with the tab of your posts open): one post in each row, with its
-            date and time if it has one. A column named “Channel” says where each goes, one named
-            “Image” has links to its pictures or videos, and one named “Labels” has your labels.
-            Times are in {tzLabel(tz)}, unless a column named “Time zone” says otherwise
-            (Europe/Paris).
+            link can open: one post in each row, with its date and time if it has one. A column
+            named “Channel” says where each goes, one named “Image” has links to its pictures or
+            videos, and one named “Labels” has your labels. Times are in {tzLabel(tz)}, unless a
+            column named “Time zone” says otherwise (Europe/Paris).
           </span>
         </label>
         <input
           ref={file}
           type="file"
-          accept=".csv,.tsv,.txt,.json,text/csv"
+          accept=".csv,.xlsx,.tsv,.txt,.json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           hidden
           onChange={(e) => {
             void open(e.target.files?.[0])
@@ -223,7 +243,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         />
         <div className="row gd-link">
           <button type="button" className="btn sm" onClick={() => file.current?.click()}>
-            <Icon n="upload" /> Open a CSV file
+            <Icon n="upload" /> Open an Excel or CSV file
           </button>
           {bufferKey === null && (
             <button type="button" className="ghost" onClick={() => setBufferKey('')}>
@@ -265,6 +285,26 @@ export function Sheet({ onClose }: { onClose: () => void }) {
               . Wingpost uses it now and does not keep it.
             </span>
           </form>
+        )}
+        {tabs.length > 1 && (
+          <label className="field">
+            <span className="cm-label">Tab</span>
+            <select
+              className="input"
+              aria-label="Tab"
+              value={tab}
+              onChange={(e) => {
+                setTab(+e.target.value)
+                change(asCells(tabs[+e.target.value].csv))
+              }}
+            >
+              {tabs.map((t, i) => (
+                <option key={i} value={i}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         {(!named || named < own.length) && (
           <>

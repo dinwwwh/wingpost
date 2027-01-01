@@ -1,6 +1,6 @@
 /**
- * Where the cells of a Google Sheet are as CSV, from the link of it that people copy, or from one
- * published to the web. Null for any other words.
+ * Where a Google Sheet can be had as an Excel file, from the link of it that people copy, or from one
+ * published to the web: the tab it names, else every one. Null for any other words.
  */
 export function googleSheet(link: string): string | null {
   const [, id] =
@@ -9,6 +9,6 @@ export function googleSheet(link: string): string | null {
     ) ?? []
   if (!id) return null
   const [, tab] = /[?#&]gid=(\d+)/.exec(link) ?? []
-  const as = id.startsWith('e/') ? 'pub?output=csv' : 'export?format=csv'
+  const as = id.startsWith('e/') ? 'pub?output=xlsx' : 'export?format=xlsx'
   return `https://docs.google.com/spreadsheets/d/${id}/${as}${tab ? `&gid=${tab}` : ''}`
 }

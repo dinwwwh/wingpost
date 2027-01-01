@@ -432,7 +432,7 @@ export function startUpstream() {
     igBrands: {} as Record<string, string>,
     /** Accounts of others to compare with, by their name, on every platform: [posts: days ago, its text, its likes]. */
     /** What Google gives of each sheet, by what follows `/d/` in its address. */
-    sheets: {} as Record<string, string>,
+    sheets: {} as Record<string, string | Blob>,
     others: {} as Record<
       string,
       { id: string; followers: number; posts: [number, string, number][] }
@@ -892,7 +892,11 @@ export function startUpstream() {
           return new Response('<title>Sign in</title>', {
             headers: { 'content-type': 'text/html; charset=utf-8' },
           })
-        return new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8' } })
+        const type =
+          typeof text === 'string'
+            ? 'text/csv; charset=utf-8'
+            : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        return new Response(text, { headers: { 'content-type': type } })
       }
       if (host === 'drive.usercontent.google.com') {
         // Names as UTF-8, which a header shows one byte a letter.
