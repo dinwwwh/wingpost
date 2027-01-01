@@ -14,6 +14,7 @@ export const FORMATS = [
   'listmonk',
   'buttondown',
   'matrix',
+  'misskey',
   'x-article',
 ]
 
@@ -109,7 +110,7 @@ function read(typed: string, quote = (lines: string) => lines) {
 }
 
 /** Those of them without buttons: one stays a link in the text. */
-export const NO_BUTTONS = ['slack', 'matrix', 'tumblr', 'x-article']
+export const NO_BUTTONS = ['slack', 'matrix', 'misskey', 'tumblr', 'x-article']
 
 export type Button = { words: string; to: string }
 /**
@@ -184,16 +185,23 @@ export function styled(text: string): { text: string; styles: Style[] } {
   return { text: out, styles: styles.filter((x) => x.length) }
 }
 
-/** As Discord reads it: `escape` keeps every other mark as it was typed. */
-export function forDiscord(text: string, escape: (text: string) => string) {
+/**
+ * In the marks of Discord, and of Misskey, whose words in `italic` stand between others. `escape`
+ * keeps every other mark as it was typed.
+ */
+export function remarked(
+  text: string,
+  escape = (text: string) => text,
+  italic: [string, string] = ['*', '*'],
+) {
   const { text: marked, links, codes } = read(text, (q) => q.replace(/^> */gm, Q))
   const as: Record<string, () => string> = {
     [Q]: () => '> ',
     [C]: () => codes.shift()!,
     [L]: () => '[',
     [L_]: () => `](${links.shift()})`,
-    [I]: () => '*',
-    [I_]: () => '*',
+    [I]: () => italic[0],
+    [I_]: () => italic[1],
   }
   return escape(marked).replace(MARK, (c) => as[c]?.() ?? '**')
 }

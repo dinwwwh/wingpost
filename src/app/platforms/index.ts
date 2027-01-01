@@ -12,6 +12,7 @@ import { linkedin } from './linkedin'
 import { listmonk } from './listmonk'
 import { mastodon } from './mastodon'
 import { matrix } from './matrix'
+import { misskey } from './misskey'
 import { nostr } from './nostr'
 import { peertube } from './peertube'
 import { pixelfed } from './pixelfed'
@@ -42,6 +43,7 @@ export const PLATFORMS: Platform[] = [
   youtube,
   bluesky,
   mastodon,
+  misskey,
   pixelfed,
   tumblr,
   peertube,

@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Pixelfed, Tumblr, PeerTube, Telegram, Discord, Slack, Matrix, LINE, Zalo, dev.to and Nostr**, and on **your own WordPress or Ghost website** and by **email with your own listmonk server or Buttondown**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, YouTube, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr, PeerTube, Telegram, Discord, Slack, Matrix, LINE, Zalo, dev.to and Nostr**, and on **your own WordPress or Ghost website** and by **email with your own listmonk server or Buttondown**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 [Run it](#run-it) · [What works where](#what-works-where) · [What else it does](#what-else-it-does) · [Coming from Buffer or Postiz](docs/features.md#coming-from-buffer) · [On your server](docs/server.md) · [Back up](docs/server.md#back-up)
 
@@ -75,6 +75,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 | Google Business Profile | Zernio           |         | ✓ reviews | ✓ ⁵       | ✓                        | ✓               |
 | Bluesky                 | an app password  | ✓       | ✓         | ✓         | ✓ ⁶                      | ✓               |
 | Mastodon                | to sign in       | ✓       | ✓         | ✓         | ✓                        | ✓               |
+| Misskey                 | to sign in       | ✓       | ✓         | ✓         |                          | ✓               |
 | Pixelfed                | to sign in       |         | ✓         | ✓         | ✓                        | ✓               |
 | Tumblr                  | an app           |         | ✓ ⁸       | ✓         | ✓                        | ✓               |
 | PeerTube                | your password    |         | ✓         | ✓         | ✓                        | ✓               |

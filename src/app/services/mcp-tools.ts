@@ -75,7 +75,7 @@ const postInput = z.strictObject({
       'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
-    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram, Discord, Slack, Matrix, Tumblr, WordPress, Ghost, dev.to, listmonk and Buttondown; every other channel gets the words without the marks, and the link after them. Lines that start with "> " are a quote on those ten and `words` are code; elsewhere they go out as typed. A last line [[words]](link) is a button on Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown. On YouTube and PeerTube its first line is the title, and the rest the description. WordPress, Ghost and dev.to make an article of it, and listmonk and Buttondown an email to all subscribers, which cannot be taken back: the first line is the title, the rest can be any Markdown (headings, lists, tables, pictures by their address; no HTML), and hashtags alone on the last line its tags. On Tumblr every hashtag is a tag of the post. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its article on WordPress, Ghost or dev.to, or its video on YouTube or PeerTube); it may still be scheduled, for before this one',
+    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram, Discord, Slack, Matrix, Tumblr, Misskey, WordPress, Ghost, dev.to, listmonk and Buttondown; every other channel gets the words without the marks, and the link after them. Lines that start with "> " are a quote on those and `words` are code; elsewhere they go out as typed. A last line [[words]](link) is a button on Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown. On YouTube and PeerTube its first line is the title, and the rest the description. WordPress, Ghost and dev.to make an article of it, and listmonk and Buttondown an email to all subscribers, which cannot be taken back: the first line is the title, the rest can be any Markdown (headings, lists, tables, pictures by their address; no HTML), and hashtags alone on the last line its tags. On Tumblr every hashtag is a tag of the post. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its article on WordPress, Ghost or dev.to, or its video on YouTube or PeerTube); it may still be scheduled, for before this one',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())
@@ -124,7 +124,7 @@ const postInput = z.strictObject({
     'True: its one video is only under Reels on Instagram, not on the grid of the profile (not with a trial reel)',
   ),
   visibility: f.visibility.describe(
-    'Who can see it. "unlisted": on YouTube and PeerTube anyone with the link, on Mastodon and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube (no first comment there) and PeerTube only the person, on Mastodon and Pixelfed followers, on LinkedIn connections, on Ghost members of the website. null: everyone',
+    'Who can see it. "unlisted": on YouTube and PeerTube anyone with the link, on Mastodon, Misskey and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube (no first comment there) and PeerTube only the person, on Mastodon, Misskey and Pixelfed followers, on LinkedIn connections, on Ghost members of the website. null: everyone',
   ),
   playlist: f.playlist.describe(
     'The name of a playlist the channel has on YouTube or PeerTube, for the video to go on. A wrong name is answered with those there are. null: none',
@@ -157,7 +157,7 @@ const postInput = z.strictObject({
     'A content warning ("Film spoilers") shown over the post, whose text and files stay hidden until someone opens it. Counts toward the limit. null takes it off',
   ),
   sensitive_media: f.sensitive.describe(
-    'Its photos and videos are not for everyone: "suggestive", "nudity" (not sexual, such as art), "adult" (sexual) or "graphic" (violence, blood). X and Bluesky mark them so, as their rules ask; Mastodon, Pixelfed, Threads, Telegram, Discord and PeerTube cover them until someone opens them; the others show them. null: they are for everyone',
+    'Its photos and videos are not for everyone: "suggestive", "nudity" (not sexual, such as art), "adult" (sexual) or "graphic" (violence, blood). X and Bluesky mark them so, as their rules ask; Mastodon, Misskey, Pixelfed, Threads, Telegram, Discord and PeerTube cover them until someone opens them; the others show them. null: they are for everyone',
   ),
   original_link: f.original.describe(
     "The link of the same article where it was first, such as on the person's own website. dev.to and Ghost name it as the original (canonical), so search engines send people there. On dev.to the article of the same post on WordPress or Ghost is named without it. null: it was nowhere else",
@@ -175,10 +175,10 @@ const postInput = z.strictObject({
     'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only on channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text (its last line on LinkedIn, Telegram and Discord). null takes the poll off',
   ),
   repost_after_hours: f.repost.describe(
-    'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, LinkedIn, Bluesky, Mastodon, Pixelfed, Tumblr and Nostr. null takes it off',
+    'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, LinkedIn, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr and Nostr. null takes it off',
   ),
   pin: f.pin.describe(
-    'True: pinned to the top of the channel or profile as soon as it is out, on Telegram, Bluesky (in place of the one pinned there) and Mastodon',
+    'True: pinned to the top of the channel or profile as soon as it is out, on Telegram, Bluesky (in place of the one pinned there), Mastodon and Misskey',
   ),
   comment_when_liked: f.likedComment.describe(
     'A comment that is put under the post by itself, on each channel once the post has this many likes there: looked for during the first 3 days. Good for a link or an offer that would hold the post back at first. Not together with first_comment. Looking costs up to $0.02 on X. null takes it off',

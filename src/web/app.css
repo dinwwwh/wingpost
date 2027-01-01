@@ -819,6 +819,9 @@ select.input:disabled {
 .t-zalo {
   --c: #0068ff;
 }
+.t-misskey {
+  --c: #4d7000;
+}
 .t-pixelfed {
   --c: #b3366b;
 }
@@ -1240,6 +1243,7 @@ select.input:disabled {
   justify-content: space-between;
 }
 .pv-actions-bluesky,
+.pv-actions-misskey,
 .pv-actions-mastodon {
   max-width: 300px;
 }
@@ -1387,12 +1391,14 @@ select.input:disabled {
 }
 .pv-p-bluesky .pvm,
 .pv-p-mastodon .pvm,
+.pv-p-misskey .pvm,
 .pv-p-discord .pvm {
   border-radius: 8px;
   gap: 4px;
 }
 .pv-p-bluesky .pvm-g,
 .pv-p-mastodon .pvm-g,
+.pv-p-misskey .pvm-g,
 .pv-p-discord .pvm-g {
   gap: 4px;
 }

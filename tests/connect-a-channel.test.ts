@@ -269,7 +269,9 @@ describe('connecting a channel', () => {
       status: 404,
       body: '<html><title>Page not found</title></html>',
     }
-    expect(await connect()).toBe('400 my-blog.example is not a Mastodon server. Check its address.')
+    expect(await connect()).toBe(
+      '400 my-blog.example is not a Mastodon server. Check its address, or add it as a Misskey account if it is one.',
+    )
     // A full handle names the server too.
     await move('@me@social.example')
     const start = async () => new URL((await c.ok('channels.connect', { id: 'mastodon' })).url)
@@ -3106,6 +3108,7 @@ describe('the keys you save', () => {
         'LinkedIn: Client ID',
         'Mastodon: Server',
         'Matrix: Matrix name',
+        'Misskey: Server',
         'Nostr: Media server (Blossom)',
         'Nostr: Relays (only if not those of your account)',
         'PeerTube: Server',

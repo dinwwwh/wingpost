@@ -1,7 +1,7 @@
 // Character counts the way each platform counts them. Shared by the server and the composer.
 import TLDS from 'tlds'
 
-import { forDiscord, styled, withoutMarkdown } from '../markdown'
+import { remarked, styled, withoutMarkdown } from '../markdown'
 import type { Button } from './types'
 
 const seg = new Intl.Segmenter()
@@ -172,6 +172,12 @@ export function mastodonPost(link: string | undefined, host: string): string | u
   return u?.host === host ? /^\/@[^/]+\/(\d+)\/?$/.exec(u.pathname)?.[1] : undefined
 }
 
+/** The id of the note a link leads to on the Misskey server `host`. */
+export function misskeyNote(link: string | undefined, host: string): string | undefined {
+  const u = URL.parse(link ?? '')
+  return u?.host === host ? /^\/notes\/(\w+)$/.exec(u.pathname)?.[1] : undefined
+}
+
 /** How bsky.app shows a link: no scheme, and a path over 15 characters cut to 13 and "...". */
 export function shortLink(url: string): string {
   try {
@@ -259,7 +265,9 @@ const codeUnits = (text: string) => text.length
  * Discord reads Markdown, so what is not meant as such goes escaped to show as written: "¯\\_(ツ)_/¯"
  * keeps its arm and 2*3*4 stays upright. Links stay as they are.
  */
-export const discordText = (text: string) => forDiscord(text, escaped)
+export const discordText = (text: string) => remarked(text, escaped)
+/** What else Misskey reads is left to it: $[tada yay] and :blobcat: are typed on purpose. */
+export const misskeyText = (text: string) => remarked(text, undefined, ['<i>', '</i>'])
 function escaped(text: string) {
   const esc = (s: string) =>
     s
@@ -384,6 +392,7 @@ const COUNT: Record<string, (text: string) => number> = {
   'zalo': codeUnits,
   // As sent: with its marks, and the rest escaped.
   'discord': (text) => discordText(text).length,
+  'misskey': (text) => Array.from(misskeyText(text)).length,
   'pixelfed': (text) => Array.from(pixelfedText(text)).length,
 }
 export const countFor = (id: string, text: string) =>

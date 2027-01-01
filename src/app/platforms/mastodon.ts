@@ -49,17 +49,19 @@ export const tokenOf = (ctx: PlatformCtx) => ctx.token as Token | undefined
 /** The server address as https://host, from "mastodon.social" or a pasted link. */
 export function server(ctx: PlatformCtx): URL {
   let s = (ctx.keys.server ?? '').trim().replace(/\/+$/, '')
-  if (!s)
-    throw new SetupError(`Add your ${ctx.name} server, such as ${ctx.name.toLowerCase()}.social`)
+  const such = ctx.name === 'Misskey' ? 'misskey.io' : `${ctx.name.toLowerCase()}.social`
+  if (!s) throw new SetupError(`Add your ${ctx.name} server, such as ${such}`)
   if (!/^https?:\/\//i.test(s)) s = `https://${s}`
   const u = URL.parse(s)
   if (!u || u.protocol !== 'https:' || !u.hostname.includes('.'))
-    throw new SetupError(`The ${ctx.name} server should look like ${ctx.name.toLowerCase()}.social`)
+    throw new SetupError(`The ${ctx.name} server should look like ${such}`)
   return u
 }
 
 const notMastodon = (ctx: PlatformCtx) =>
-  new SetupError(`${server(ctx).host} is not a ${ctx.name} server. Check its address.`)
+  new SetupError(
+    `${server(ctx).host} is not a ${ctx.name} server. Check its address${ctx.name === 'Mastodon' ? ', or add it as a Misskey account if it is one' : ''}.`,
+  )
 
 /** Calls the Mastodon API and returns the answer's body. `open`: a call made before there is a sign-in. */
 export async function api(

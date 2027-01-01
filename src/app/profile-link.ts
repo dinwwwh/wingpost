@@ -8,6 +8,7 @@ const PROFILES: Record<string, { on: string; at: (name: string, id: string) => s
   threads: { on: 'Threads', at: (name) => `https://www.threads.com/@${name}` },
   bluesky: { on: 'Bluesky', at: (name) => `https://bsky.app/profile/${name}` },
   mastodon: { on: 'Mastodon', at: onServer((name) => `@${name}`) },
+  misskey: { on: 'Misskey', at: onServer((name) => `@${name}`) },
   pixelfed: { on: 'Pixelfed', at: onServer((name) => name) },
   peertube: { on: 'PeerTube', at: onServer((name) => `c/${name}`) },
   pinterest: { on: 'Pinterest', at: (name) => `https://www.pinterest.com/${name}/` },

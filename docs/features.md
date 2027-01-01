@@ -7,7 +7,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 - See the post as each channel will show it, one at a time or all below each other.
 - Your usual hashtags and links are one click away, for AI assistants too. As you type a #, those of your other posts are offered. A bookmark starts a post from any page you read.
-- Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On LinkedIn a company is tagged that way. On Bluesky and Mastodon, people are found as you type.
+- Mention someone by a short name: say once who @Bun is on each platform, and each channel gets the right one. On LinkedIn a company is tagged that way. On Bluesky, Mastodon and Misskey, people are found as you type.
 - Your logo in a corner of every photo of a post, in one go (once you have added it in Settings › General).
 - Others have the photos? Send staff or a client a link: they add photos and videos from their phone, without a sign-in, and your phone tells you (in Media, "Get files from others").
 - Drag a picture in from another page, or paste a link to it. Links from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud and Immich work too. So does the page of a product in your shop, an article, or a free photo on Pexels or Wikimedia Commons: its picture comes. A post with only a link gets it in one press, where a channel such as Instagram needs a photo.
@@ -31,7 +31,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - A large video goes up to three hours early to YouTube, PeerTube, X, Instagram, Threads, LinkedIn and Zernio, unseen until its post is due. So it is out on time, and you hear early of one they cannot use.
 - A plan in a spreadsheet becomes drafts in one paste, pictures included, also from a file made for or by another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer). A batch of photos and videos becomes a draft for each.
 - Each new article on your blog, episode of your podcast, video on your YouTube channel or release of your GitHub project becomes a draft, or goes out by itself. What you wrote on your own blog can also be copied whole to dev.to, Ghost or WordPress, become an article on X, or be emailed with listmonk or Buttondown. dev.to, Ghost and Buttondown then name your page as the original (you can type its link for any article: “Link of the original”), so search engines send people to you.
-- So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed, Tumblr, PeerTube or Telegram: your other channels can get it too, photos and videos included.
+- So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr, PeerTube or Telegram: your other channels can get it too, photos and videos included.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all. A new channel can be added to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
 - Aim for a number of posts a week (Settings › General): the Calendar says how this week and the next stand, and how many weeks in a row you made it. Short of ideas? It leads to your best posts of the last year, to send one again.
@@ -48,7 +48,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Hide a comment, such as spam: on X, Facebook, Instagram, Threads, YouTube and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
 - Words you muted on Bluesky or filter on Mastodon, what Bluesky hides as spam, and people you blocked or restricted on Threads do not disturb you here either: those replies are under Done.
 - Comments with a phone number, a link or words you pick can be hidden from other people by themselves (Facebook, Instagram, Threads, YouTube, Bluesky, X, and TikTok through Zernio; in Settings › Inbox). They still wait for you in the Inbox.
-- People speak of you without naming your account? Pick up to five words, such as your name or your website, and posts with them come to your Inbox too (on Bluesky, and by hashtag on Mastodon, Pixelfed, Tumblr and Nostr; in Settings › Inbox).
+- People speak of you without naming your account? Pick up to five words, such as your name or your website, and posts with them come to your Inbox too (on Bluesky, and by hashtag on Mastodon, Misskey, Pixelfed, Tumblr and Nostr; in Settings › Inbox).
 - Someone tags your Instagram account or Facebook Page in a post of theirs, such as a guest's photo? It is in your Inbox, with a link to answer it there. (Instagram accounts connected through Facebook.)
 - Answered someone in the platform's own app? Your Inbox shows that too. (Not on Telegram, nor on X, where reading costs money.)
 - A post got hundreds of comments? Open its conversations from the post, and mark them all as read at once.
@@ -61,7 +61,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Give posts labels of your own, such as “Tips”, and see which subject people like most. Analytics compares your hashtags the same way. The Calendar says how many of each are planned, so it is not all offers.
 - See how long people watch each of your videos on average, on YouTube, PeerTube, Instagram and Facebook.
 - See how long people usually wait for your answer to a comment, and who writes to you most.
-- See how others like you do, beside your own account: followers, posts a week, how many react to a post and see it (Instagram, YouTube and PeerTube), and what worked best for them (on Instagram through Facebook, YouTube, PeerTube, Bluesky, Mastodon and Pixelfed).
+- See how others like you do, beside your own account: followers, posts a week, how many react to a post and see it (Instagram, YouTube and PeerTube), and what worked best for them (on Instagram through Facebook, YouTube, PeerTube, Bluesky, Mastodon, Misskey and Pixelfed).
 - See who follows you on Instagram, Threads and TikTok (from 100 followers on): their countries, cities, ages and genders.
 - For a business on Google: how often it was seen in Search and Maps, what people searched for, and how many called, asked for directions or opened the website.
 - Analytics can be printed or saved as a PDF, downloaded for a spreadsheet, and made into a picture of your month or year to post (under Dates, last year is one press). It can also count posts you made by hand or before Wingpost: add them there with one button (not on LinkedIn, Telegram or Discord). Open a post to see how it did on each channel: for a Reel or a Facebook video also how long people watched it.

@@ -22,6 +22,7 @@ import {
   linkApart,
   longWords,
   mastodonPost,
+  misskeyNote,
   peertubeWords,
   pinWords,
   PLAIN,
@@ -175,12 +176,14 @@ export function Preview({
       : (long?.words ?? parts[0] ?? '')
   const first = firstLink(words, bare)
   // A card shows where there are no files, and also beside them on Discord, for a quoted post on
-  // Bluesky and Mastodon, and under Telegram text too long for a caption (sent as its own message). Instagram
+  // Bluesky, Mastodon and Misskey, and under Telegram text too long for a caption (sent as its own message). Instagram
   // links nothing in a caption.
+  const host = c.account?.handle?.split('@').at(-1) ?? ''
   const own =
     c.look === 'discord' ||
     (c.look === 'bluesky' && BSKY_POST.test(first ?? '')) ||
-    (c.look === 'mastodon' && mastodonPost(first, c.account?.handle?.split('@').at(-1) ?? '')) ||
+    (c.look === 'mastodon' && mastodonPost(first, host)) ||
+    (c.look === 'misskey' && misskeyNote(first, host)) ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   // A rich message has none, nor has an article.
   const rich =
@@ -192,7 +195,7 @@ export function Preview({
     story || poll || covers || background || rich || (files.length && !own) || c.media.needed
       ? undefined
       : first
-  // A post of yours it links to shows as a quote. Beside files, only Threads, Bluesky and Mastodon have that.
+  // A post of yours it links to shows as a quote. Beside files, only Threads, Bluesky, Mastodon and Misskey have that.
   const quote =
     !story && !poll && !covers && (!files.length || BESIDE_FILES.includes(c.look)) ? quoted : null
   // Link cards are read by the server, which needs a Draft session.
@@ -286,8 +289,8 @@ type Asked = Poll & {
 
 /** A post of yours that this one links to. */
 type Quote = { text: string; image?: string }
-const QUOTES = ['x', 'threads', 'linkedin', 'bluesky', 'mastodon']
-const BESIDE_FILES = ['threads', 'bluesky', 'mastodon']
+const QUOTES = ['x', 'threads', 'linkedin', 'bluesky', 'mastodon', 'misskey']
+const BESIDE_FILES = ['threads', 'bluesky', 'mastodon', 'misskey']
 
 type Look = {
   id: string
@@ -758,7 +761,7 @@ function Pic({
 
 function Gallery({ p: { id, files, pages, video } }: { p: Look }) {
   if (!files.length) return null
-  const alt = id === 'x' || id === 'bluesky' || id === 'mastodon'
+  const alt = ['x', 'bluesky', 'mastodon', 'misskey'].includes(id)
   if (files.length === 1)
     return (
       <div className="pvm pvm-one">
@@ -855,6 +858,7 @@ function Actions({ id }: { id: string }) {
     x: ['comment', 'repost', 'heart', 'bars', 'bookmark', 'share'],
     bluesky: ['comment', 'repost', 'heart', 'more'],
     mastodon: ['reply', 'repost', 'star', 'bookmark', 'more'],
+    misskey: ['reply', 'repost', 'plus', 'more'],
     threads: ['heart', 'comment', 'repost', 'plane'],
     instagram: ['heart', 'comment', 'repost', 'plane'],
   }
@@ -867,7 +871,7 @@ function Actions({ id }: { id: string }) {
   )
 }
 
-/** X, Bluesky, Mastodon, Threads, Slack: a post, its replies under it joined by a line. */
+/** X, Bluesky, Mastodon, Misskey, Threads, Slack: a post, its replies under it joined by a line. */
 function Feed({ p, parts, warning }: { p: Look; parts: string[]; warning?: string }) {
   return (
     <div className="pvf">

@@ -2,14 +2,14 @@
 
 What each needs, and what works on it, is in the [table of the README](../README.md#what-works-where). Here is what is special about each.
 
-| Also                          | Where                                                                                            |
-| ----------------------------- | ------------------------------------------------------------------------------------------------ |
-| Polls                         | X, Threads, LinkedIn, Mastodon, Telegram, Discord, and Instagram when connected through Facebook |
-| Stories                       | Facebook and Instagram                                                                           |
-| Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Pixelfed, Tumblr and Nostr                              |
-| Pinning a post once it is out | Bluesky, Mastodon, Telegram, Slack, Matrix and WordPress                                         |
-| Follower count                | All but LinkedIn, Discord, Slack, Zalo, WordPress, Ghost, dev.to and Google                      |
-| Accounts like yours           | Instagram when connected through Facebook, YouTube, PeerTube, Bluesky, Mastodon and Pixelfed     |
+| Also                          | Where                                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Polls                         | X, Threads, LinkedIn, Mastodon, Misskey, Telegram, Discord, and Instagram when connected through Facebook |
+| Stories                       | Facebook and Instagram                                                                                    |
+| Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr and Nostr                              |
+| Pinning a post once it is out | Bluesky, Mastodon, Misskey, Telegram, Slack, Matrix and WordPress                                         |
+| Follower count                | All but LinkedIn, Discord, Slack, Zalo, WordPress, Ghost, dev.to and Google                               |
+| Accounts like yours           | Instagram when connected through Facebook, YouTube, PeerTube, Bluesky, Mastodon, Misskey and Pixelfed     |
 
 ## X, Facebook, Instagram, Threads, LinkedIn and YouTube
 
@@ -26,6 +26,10 @@ These need an app of your own, made on the platform's site in a few minutes. Win
 - Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers for a single post, only for the business. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
 - LinkedIn has the inbox and all its numbers there.
 - Not possible there: polls on Threads, later reposts on Threads and LinkedIn, and deleting Instagram posts.
+
+## Misskey
+
+Your account on any [Misskey](https://misskey-hub.net) server gets your text with its formatting, up to 16 photos and videos, threads and polls. You type the server and let Wingpost in there: no app and no password. What people write back comes to the inbox, and you can like it (❤️) and answer it, a private note as privately. Misskey lets nobody change a note that is out.
 
 ## Tumblr
 
@@ -87,16 +91,16 @@ For a place Wingpost cannot post to, add a Reminder channel: at the time of a po
 - Threads: a topic, and up to 10,000 characters where a post has words only: the rest of the text opens with a press.
 - Facebook: a short text on a coloured background.
 - Pinterest: the board. YouTube and PeerTube: a playlist. WordPress: the category. Ghost: also email the article as a newsletter. Google: what the button says.
-- YouTube, PeerTube, Mastodon, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.
-- Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
-- X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
+- YouTube, PeerTube, Mastodon, Misskey, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.
+- Mastodon, Misskey, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
+- X, Bluesky, Mastodon, Misskey, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram, Tumblr and LINE: the text above the photos if you like.
 - Telegram: a channel, a group, or one topic of a group. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
-- Telegram, Discord, Slack, Matrix, Tumblr, WordPress, Ghost, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
+- Telegram, Discord, Slack, Matrix, Tumblr, Misskey, WordPress, Ghost, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
 - Telegram, Discord and LINE: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Slack, Bluesky, LinkedIn, Facebook and Tumblr: links without a preview.
 - Bluesky: the fuller card for articles on blogs it knows, such as Leaflet or WordPress with its plugin.
-- Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
+- Quotes: any post on Bluesky, Mastodon and your own Misskey server, on Threads without a photo, and your own posts on LinkedIn.
 - The “made with AI” and “paid partnership” labels, where there are any.
 - An account on GoToSocial, Akkoma, Sharkey or Iceshrimp connects as a Mastodon one.
