@@ -446,16 +446,29 @@ describe('new articles from a blog', () => {
       await follow(at, more)
     await follow('files.example/shop/', more)
     await follow('files.example/how-we-work/', more)
+    // A category with nothing in it yet.
+    up.state.feeds['/new/'] = feed('/feed/') + feed('/new/feed/')
+    up.state.feeds['/new/feed/'] = rss().replace('<title>', '<language>en</language><title>')
+    await follow('files.example/new/', more)
     const urls = (await c.ok<any[]>('feeds.list')).map((f): string => f.url)
     expect(urls.toSorted()).toEqual([
       'https://files.example/collections/rings/products.json?limit=250',
       'https://files.example/feed/',
+      'https://files.example/new/feed/',
       'https://files.example/shop/feed/',
       'https://www.etsy.com/shop/AnasRings/rss',
     ])
 
+    // A shop gives 250 at a time, in an order it does not tell.
+    const many = Array.from({ length: 248 }, (_, i) => ({
+      ...ring(100 + i, `Old ${i}`),
+      published_at: '2020-01-01',
+    }))
+    up.state.feeds['/collections/rings/products.json?page=2'] = JSON.stringify({
+      products: [ring(3, 'Dusk')],
+    })
     up.state.feeds['/collections/rings/products.json'] = JSON.stringify({
-      products: [ring(1, 'Moon'), ring(2, 'Comet')],
+      products: [ring(1, 'Moon'), ring(2, 'Comet'), ...many],
     })
     up.state.feeds['/shop/AnasRings/rss'] = sold(12, 'Orbit').replace(
       'https://blog.example/12',
@@ -465,6 +478,7 @@ describe('new articles from a blog', () => {
     const made = (await posts()).toSorted((a, b) => a.text.localeCompare(b.text))
     expect(made.map((p) => [p.text, p.status, p.media.length])).toEqual([
       ['Comet: Made by hand.\n#Rings\nhttps://files.example/products/comet', 'scheduled', 1],
+      ['Dusk: Made by hand.\n#Rings\nhttps://files.example/products/dusk', 'scheduled', 1],
       ['Orbit: 29 USD\n\nhttps://www.etsy.com/listing/12', 'scheduled', 1],
     ])
     await c.ok('settings.savePublicUrl', { url: s.base })

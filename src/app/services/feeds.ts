@@ -498,8 +498,10 @@ function namedFeeds(page: string, url: string) {
   return { first: named.at(0), own: own === named.at(0) ? undefined : own }
 }
 
-const hasArticles = (feed: string) =>
-  /<(?:item|entry)[\s>]/.test(feed) && !feed.includes('#comment-')
+/** What an article on WordPress names as its own feed: its comments. */
+const isComments = (feed: string) => /<link>[^<]*#comment-/.test(feed)
+/** With no comments yet, only this tells: a feed of articles names its language. */
+const isNothing = (feed: string) => !/<(?:item|entry|language)[\s>]/.test(feed)
 
 const PRODUCTS = '/products.json'
 /** Where a site has its feed when its page does not say so. */
@@ -510,9 +512,10 @@ function guessed(page: string, url: string) {
   // A project on GitHub: its releases.
   if (hostname === 'github.com') return `${path.split('/', 3).join('/')}/releases.atom`
   if (/(^|\.)etsy\.com$/.test(hostname)) return `${path}/rss`
-  // A shop made with Shopify has a list of its products, and of each collection.
-  if (/\/\/cdn\.shopify\.com\/|\/cdn\/shop\//.test(page))
-    return `${/^\/collections\/[^/]+/.exec(path)?.[0] ?? ''}${PRODUCTS}?limit=250`
+  // A shop made with Shopify has a list of its products, and of each collection. Its page names only
+  // the feed of its blog, if any.
+  if (!path.startsWith('/blogs/') && /\/\/cdn\.shopify\.com\/|\/cdn\/shop\//.test(page))
+    return `${/^\/collections\/[^/]+/.exec(path)?.[0] ?? ''}${PRODUCTS}?limit=${PER_PAGE}`
   return `${path}/feed`
 }
 
@@ -529,8 +532,7 @@ export async function read(inst: Instance, address: string, since?: Version) {
   if (!isFeed(text)) {
     const { first, own } = namedFeeds(text, url)
     const guess = guessed(text, url)
-    // A shop names only the feed of its blog, if any.
-    const shop = guess.includes(PRODUCTS) && !/\/blogs\//.test(url) && guess
+    const shop = guess.includes(PRODUCTS) && guess
     const page = url
     for (const at of [own, shop, first, guess]) {
       if (!at || !URL.canParse(at, page)) continue
@@ -539,8 +541,8 @@ export async function read(inst: Instance, address: string, since?: Version) {
         if (at === first) refused = e
         return none
       })
-      // What one article names as its own are only its comments.
-      if (!isFeed(got.text) || (at === own && !hasArticles(got.text))) continue
+      if (!isFeed(got.text) || isComments(got.text)) continue
+      if (at === own && isNothing(got.text)) continue
       ;({ text, version } = got)
       break
     }
@@ -555,7 +557,7 @@ export async function read(inst: Instance, address: string, since?: Version) {
 }
 
 const MAX_BYTES = 5_000_000
-/** All products of a shop come at once: read up to a part, they would be no list. */
+/** For the products of a shop: read up to a part, they would be no list. */
 const MAX_PRODUCTS = 20_000_000
 const none: { text: string; version?: Version } = { text: '' }
 async function get(inst: Instance, url: string, since?: Version) {
@@ -563,6 +565,7 @@ async function get(inst: Instance, url: string, since?: Version) {
   const file = await fetchPublic(inst, url, max, true, { withinMs: 30_000, since })
   const text = await pageText(file)
   const { version } = file
+  if (isShopify(text)) return withMore(inst, url, text, version)
   if (file.size < max) return { text, version }
   // Thousands of podcast episodes: the newest come first, so it is read up to the last whole one.
   const [whole, last] = /^[^]*<\/(item|entry)>/.exec(text) ?? [text]
@@ -572,6 +575,27 @@ async function get(inst: Instance, url: string, since?: Version) {
 const isFeed = (text: string) =>
   /<(?:rss|feed|rdf:RDF)[\s>]/.test(text.slice(0, 5000)) || isShopify(text)
 const isShopify = (text: string) => /^\s*\{\s*"products"\s*:/.test(text)
+
+const PER_PAGE = 250
+/** So many products are read: a shop does not say in which order they come. */
+const MAX_PAGES = 4
+/** The next pages of a shop's products are read along. */
+async function withMore(inst: Instance, url: string, text: string, version: Version) {
+  const list = (t: string): Product[] => {
+    try {
+      return JSON.parse(t).products
+    } catch {
+      throw new Error('The products of this shop cannot be read.')
+    }
+  }
+  const all = list(text)
+  for (let page = 2; page <= MAX_PAGES && all.length === (page - 1) * PER_PAGE; page++) {
+    const next = await fetchPublic(inst, `${url}&page=${page}`, MAX_PRODUCTS, true)
+    all.push(...list(await next.text()))
+  }
+  // The version is that of the first page.
+  return all.length < PER_PAGE ? { text, version } : { text: JSON.stringify({ products: all }) }
+}
 
 /** The products of a shop made with Shopify, the newest first. */
 function productsIn(text: string, url: string) {
