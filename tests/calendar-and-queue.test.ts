@@ -970,6 +970,44 @@ describe('the calendar and the queue', () => {
     await page.close()
   })
 
+  test('the link of a shared Google Sheet brings its posts', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const sheet = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'
+    up.state.sheets = {
+      [`${sheet}/export?format=csv&gid=7`]:
+        'Date,Channel,Caption\r\n2031-05-04 10:00,X,"From the sheet,\nwith a comma"\r\n,Bluesky,Second of the sheet\r\n',
+      [`${sheet}/export?format=csv`]: '\r\n',
+      'e/2PACX-1vQabcdefghijk/pub?output=csv&gid=0': 'Published to the web\r\n',
+    }
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Sheets')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const rows = page.getByLabel('Rows')
+    const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+    const at = (path: string) => `https://docs.google.com/spreadsheets/d/${path}`
+    await rows.fill(at('1NotSharedNotSharedNotShared/edit?usp=sharing'))
+    await see(page.locator('.toast'), 'Google does not give this sheet.')
+    expect(await found.count()).toBe(0)
+    await rows.fill(at(`${sheet}/edit?usp=sharing`))
+    await see(page.locator('.toast').first(), 'This Google Sheet is empty.')
+    await rows.fill(at('e/2PACX-1vQabcdefghijk/pubhtml?gid=0&single=true'))
+    await see(found.first(), 'Published to the web')
+    await rows.fill(at(`${sheet}/edit?gid=7#gid=7`))
+    await until(async () => (await found.count()) === 2)
+    await see(found.nth(0), /May 4.*10:00 AM/)
+    await shot(page, 'sheet-google')
+    await page.getByRole('button', { name: 'Add 2 drafts' }).click()
+    await see(page.locator('.toast').first(), 'Added 2 drafts')
+    const [made] = await api.ok('posts.list', { q: 'From the sheet' })
+    expect(made).toMatchObject({ text: 'From the sheet,\nwith a comma', channels: ['x'] })
+    await page.close()
+    for (const p of await api.ok('posts.list', { status: ['draft'] }))
+      await api.ok('posts.remove', { id: p.id })
+  })
+
   test('a spreadsheet can say where each post goes: a platform, an account or a group', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)

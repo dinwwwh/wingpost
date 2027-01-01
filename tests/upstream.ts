@@ -431,6 +431,8 @@ export function startUpstream() {
     /** The Business and Creator accounts it knows, by username: their ids. */
     igBrands: {} as Record<string, string>,
     /** Accounts of others to compare with, by their name, on every platform: [posts: days ago, its text, its likes]. */
+    /** What Google gives of each sheet, by what follows `/d/` in its address. */
+    sheets: {} as Record<string, string>,
     others: {} as Record<
       string,
       { id: string; followers: number; posts: [number, string, number][] }
@@ -883,6 +885,15 @@ export function startUpstream() {
       if (listed) return json(u.searchParams.has('max_id') ? [] : listed)
 
       // Files shared from Google Drive and Dropbox
+      // A sheet that is shared, its second tab, and one that is not.
+      if (host === 'docs.google.com') {
+        const text = state.sheets[`${p.split('/d/')[1]}${u.search}`]
+        if (text === undefined)
+          return new Response('<title>Sign in</title>', {
+            headers: { 'content-type': 'text/html; charset=utf-8' },
+          })
+        return new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8' } })
+      }
       if (host === 'drive.usercontent.google.com') {
         // Names as UTF-8, which a header shows one byte a letter.
         const raw = (name: string) => Buffer.from(name).toString('latin1')

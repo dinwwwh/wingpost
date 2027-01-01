@@ -2,6 +2,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { plainName } from '../../app/from-channel'
+import { googleSheet } from '../../app/google-sheet'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
@@ -42,7 +43,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const chans = state.channels.filter((c) => c.enabled)
   const [sel, setSel] = React.useState(() => chans.filter(canPost).map((c) => c.id))
   const [raw, setRaw] = React.useState('')
-  const rows = React.useMemo(() => readSheet(raw, tz), [raw, tz])
+  // The link of a Google Sheet is no post: what is in it comes instead.
+  const isLink = !!googleSheet(raw)
+  const rows = React.useMemo(() => (isLink ? [] : readSheet(raw, tz)), [raw, tz, isLink])
   // A row that names its channels goes there, the others to the ones picked. One for a network that
   // is not here goes to neither: those words are not for other places.
   const own = rows.map((r) => namedIn(r.where ?? '', chans.filter(canPost), state.groups))
@@ -62,6 +65,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     setFailed(false)
   }
   const [busy, one] = useOneAtATime()
+  const typed = (now: string) => {
+    change(now)
+    if (googleSheet(now))
+      void one(async () => {
+        const csv = await api.posts.fromSheet({ link: now }).catch(toastError)
+        if (typeof csv !== 'string' || !file.current) return
+        if (csv.trim()) change(asCells(csv))
+        else toastError(new Error('This Google Sheet is empty.'))
+      })
+  }
   const file = React.useRef<HTMLInputElement>(null)
   /** The files added already, by link: not again when another one failed. */
   const got = React.useRef(new Map<string, string[]>())
@@ -91,7 +104,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     one(async () => {
       const posts = await api.posts.fromBuffer({ key: bufferKey! }).catch(toastError)
       if (!Array.isArray(posts) || !file.current) return
-      if (!posts.length) return void toastError(new Error('No posts wait in this Buffer account.'))
+      if (!posts.length) return toastError(new Error('No posts wait in this Buffer account.'))
       change(waitingCells(posts, tz))
       setBufferKey(null)
     })
@@ -148,7 +161,8 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             rows={6}
             value={raw}
             placeholder={'Our winter menu is here\t2026-12-31 09:00'}
-            onChange={(e) => change(e.target.value)}
+            readOnly={busy && isLink}
+            onChange={(e) => typed(e.target.value)}
             onPaste={(e) => {
               const cells = e.clipboardData.getData('text/plain')
               const whole = withAddresses(cells, e.clipboardData.getData('text/html'))
@@ -159,10 +173,11 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             }}
           />
           <span className="muted small">
-            Copy the cells and paste them here: one post in each row, with its date and time if it
-            has one. A column named “Channel” says where each goes, one named “Image” has links to
-            its pictures or videos, and one named “Labels” has your labels. Times are in{' '}
-            {tzLabel(tz)}, unless a column named “Time zone” says otherwise (Europe/Paris).
+            Copy the cells and paste them here, or the link of a Google Sheet that anyone with the
+            link can open: one post in each row, with its date and time if it has one. A column
+            named “Channel” says where each goes, one named “Image” has links to its pictures or
+            videos, and one named “Labels” has your labels. Times are in {tzLabel(tz)}, unless a
+            column named “Time zone” says otherwise (Europe/Paris).
           </span>
         </label>
         <input

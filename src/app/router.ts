@@ -37,6 +37,7 @@ import * as dayNotes from './services/day-notes'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
 import { fromBuffer } from './services/from-buffer'
+import { fromSheet } from './services/from-sheet'
 import { goal } from './services/goal'
 import * as groups from './services/groups'
 import * as hashtags from './services/hashtags'
@@ -694,6 +695,10 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => fromBuffer(context.inst, input.key)),
+    /** The cells of a Google Sheet, for the same. */
+    fromSheet: draft
+      .input(z.object({ link: z.string().max(2000) }))
+      .handler(({ input, context }) => fromSheet(context.inst, input.link)),
     remove: draft
       .input(z.object({ id: z.string(), byHand: z.boolean().optional() }))
       .handler(({ input, context }) =>
