@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
-import { errMsg, UserError } from '../../core/errors'
+import { errMsg, httpUrl, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic, Unchanged, type Version } from '../../core/public-fetch'
 import { andList, oneLine, shown } from '../../core/words'
@@ -75,8 +75,10 @@ export type Article = { id: string; title: string; link: string; at: number } & 
     html?: string
     /** What the person must look at before a copy goes out. */
     note?: string
-    /** The picture of a podcast's episode. */
+    /** The picture of a podcast's episode, or of a product. */
     picture?: string
+    /** The first picture in its words, for when its page shows none to a server (Etsy). */
+    image?: string
     /** The later posts of its thread. */
     thread?: string[]
     /** Its post, or each post of its thread, when they have photos or a video. */
@@ -322,9 +324,15 @@ export async function pictures(inst: Instance, f: Feed, articles: Article[]) {
   const get = (url: string, max: number, cut?: boolean) => fetchPublic(inst, url, max, cut)
   for (const a of needed ? articles : [])
     try {
-      const pic = a.picture
-        ? await get(a.picture, 10_000_000)
-        : a.link && (await loadCard(get, a.link))?.pic
+      const card =
+        a.picture || !a.link
+          ? null
+          : await loadCard(get, a.link).catch((e) => {
+              if (!a.image) throw e
+              return null
+            })
+      const at = a.picture ?? a.image
+      const pic = card?.pic ?? (at && (await get(at, 10_000_000)))
       if (!pic) continue
       const name = cut(a.title, 100) || f.title
       const { id } = await upload(inst, null, new Response(pic), name, a.title)
@@ -480,6 +488,34 @@ async function made(inst: Instance, from: string) {
   return { url: '', title, articles, version: undefined }
 }
 
+/** The feeds a web page names: that of a category or a shop comes after those of the whole site. */
+function namedFeeds(page: string, url: string) {
+  const named = (page.match(/<link\b[^<>]*>/gi) ?? [])
+    .filter((tag) => /^application\/(rss|atom)\+xml/i.test(attr(tag, 'type') ?? ''))
+    .map((tag) => decode(attr(tag, 'href') ?? ''))
+    .flatMap((at) => (at && URL.canParse(at, url) ? new URL(at, url).href : []))
+  const own = named.find((at) => at.startsWith(`${url.replace(/\/?(?:\?.*)?$/, '')}/`))
+  return { first: named.at(0), own: own === named.at(0) ? undefined : own }
+}
+
+const hasArticles = (feed: string) =>
+  /<(?:item|entry)[\s>]/.test(feed) && !feed.includes('#comment-')
+
+const PRODUCTS = '/products.json'
+/** Where a site has its feed when its page does not say so. */
+function guessed(page: string, url: string) {
+  const { hostname, pathname } = new URL(url)
+  const path = pathname.replace(/\/$/, '')
+  if (hostname === 'medium.com') return `/feed${path}`
+  // A project on GitHub: its releases.
+  if (hostname === 'github.com') return `${path.split('/', 3).join('/')}/releases.atom`
+  if (/(^|\.)etsy\.com$/.test(hostname)) return `${path}/rss`
+  // A shop made with Shopify has a list of its products, and of each collection.
+  if (/\/\/cdn\.shopify\.com\/|\/cdn\/shop\//.test(page))
+    return `${/^\/collections\/[^/]+/.exec(path)?.[0] ?? ''}${PRODUCTS}?limit=250`
+  return `${path}/feed`
+}
+
 /** Reads a feed, or the feed that a web page names. */
 export async function read(inst: Instance, address: string, since?: Version) {
   let url = address
@@ -491,49 +527,83 @@ export async function read(inst: Instance, address: string, since?: Version) {
     return none
   })
   if (!isFeed(text)) {
-    const link = text
-      .match(/<link\b[^<>]*>/gi)
-      ?.find((tag) => /^application\/(rss|atom)\+xml/i.test(attr(tag, 'type') ?? ''))
-    const named = link && attr(link, 'href')
-    // They have it there, also when the page does not say so: WordPress, Medium, a GitHub project
-    // (its releases).
-    const { hostname, pathname } = new URL(url)
-    const path = pathname.replace(/\/$/, '')
-    const guess =
-      hostname === 'medium.com'
-        ? `/feed${path}`
-        : hostname === 'github.com'
-          ? `${path.split('/', 3).join('/')}/releases.atom`
-          : `${path}/feed`
-    const at = named ? decode(named) : guess
-    if (URL.canParse(at, url)) url = new URL(at, url).href
-    ;({ text, version } = await get(inst, url).catch((e) => {
-      if (named) throw e
-      return none
-    }))
+    const { first, own } = namedFeeds(text, url)
+    const guess = guessed(text, url)
+    // A shop names only the feed of its blog, if any.
+    const shop = guess.includes(PRODUCTS) && !/\/blogs\//.test(url) && guess
+    const page = url
+    for (const at of [own, shop, first, guess]) {
+      if (!at || !URL.canParse(at, page)) continue
+      url = new URL(at, page).href
+      const got = await get(inst, url).catch((e: Error) => {
+        if (at === first) refused = e
+        return none
+      })
+      // What one article names as its own are only its comments.
+      if (!isFeed(got.text) || (at === own && !hasArticles(got.text))) continue
+      ;({ text, version } = got)
+      break
+    }
     if (!isFeed(text))
       throw refused ?? new Error('No feed found there. Enter the address of its RSS or Atom feed.')
   }
   try {
-    return { url, version, ...parse(text, url) }
+    return { url, version, ...(isShopify(text) ? productsIn(text, url) : parse(text, url)) }
   } catch {
     throw new Error('Its feed cannot be read: it is not valid RSS or Atom.')
   }
 }
 
 const MAX_BYTES = 5_000_000
+/** All products of a shop come at once: read up to a part, they would be no list. */
+const MAX_PRODUCTS = 20_000_000
 const none: { text: string; version?: Version } = { text: '' }
 async function get(inst: Instance, url: string, since?: Version) {
-  const file = await fetchPublic(inst, url, MAX_BYTES, true, { withinMs: 30_000, since })
+  const max = url.includes(PRODUCTS) ? MAX_PRODUCTS : MAX_BYTES
+  const file = await fetchPublic(inst, url, max, true, { withinMs: 30_000, since })
   const text = await pageText(file)
   const { version } = file
-  if (file.size < MAX_BYTES) return { text, version }
+  if (file.size < max) return { text, version }
   // Thousands of podcast episodes: the newest come first, so it is read up to the last whole one.
   const [whole, last] = /^[^]*<\/(item|entry)>/.exec(text) ?? [text]
   return { text: whole + (last === 'entry' ? '</feed>' : '</channel></rss>'), version }
 }
 
-const isFeed = (text: string) => /<(?:rss|feed|rdf:RDF)[\s>]/.test(text.slice(0, 5000))
+const isFeed = (text: string) =>
+  /<(?:rss|feed|rdf:RDF)[\s>]/.test(text.slice(0, 5000)) || isShopify(text)
+const isShopify = (text: string) => /^\s*\{\s*"products"\s*:/.test(text)
+
+/** The products of a shop made with Shopify, the newest first. */
+function productsIn(text: string, url: string) {
+  const { origin, hostname } = new URL(url)
+  const { products } = JSON.parse(text) as { products: Product[] }
+  const articles = products.map((p): Article => {
+    const it = { description: p.body_html ?? '', category: p.product_type ?? '' }
+    return {
+      id: String(p.id),
+      title: cut(oneLine(p.title), 300),
+      summary: summary(it),
+      tags: hashtags(it),
+      link: `${origin}/products/${p.handle}`,
+      at: Date.parse(p.published_at ?? '') || 0,
+      picture: p.images?.[0]?.src,
+    }
+  })
+  return {
+    title: hostname.replace(/^www\./, ''),
+    site: origin,
+    articles: articles.toSorted((a, b) => b.at - a.at),
+  }
+}
+type Product = {
+  id: number
+  title: string
+  handle: string
+  body_html?: string | null
+  product_type?: string
+  published_at?: string | null
+  images?: { src: string }[]
+}
 
 type El = Bun.XML.Value | Bun.XML.Value[] | undefined
 const many = (v: El) => (v === undefined ? [] : Array.isArray(v) ? v : [v])
@@ -583,6 +653,12 @@ function html(it: El) {
   return /<\w/.test(said) && (all || (said.length > 1500 && !SHORTENED.test(said)))
     ? said
     : undefined
+}
+
+function imageIn(it: El) {
+  const said = own(child(it, 'content:encoded')) || own(child(it, 'description'))
+  const src = attr(/<img\b[^<>]*>/i.exec(said)?.[0] ?? '', 'src')
+  return src && httpUrl(decode(src)) ? decode(src) : undefined
 }
 
 /** The first five categories of an article as hashtags: "Sour dough" is #SourDough. */
@@ -664,6 +740,7 @@ function parse(text: string, url: string) {
       link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
       at: Date.parse(at.find(Boolean) ?? '') || 0,
       picture: (episode && (art(it) || art(top))) || undefined,
+      image: imageIn(it),
     }
   })
   return {

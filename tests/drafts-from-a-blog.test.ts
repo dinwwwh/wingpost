@@ -73,7 +73,7 @@ describe('new articles from a blog', () => {
     await login(page, 'full', 'Notebook')
     await page.goto(`${s.base}/settings/planning`)
     await page.getByRole('button', { name: 'Add a source' }).click()
-    const blog = page.getByLabel('Address of the blog, channel, project or feed')
+    const blog = page.getByLabel('Address of the blog, shop, channel, project or feed')
     await blog.fill('files.example/dot.png')
     await page.getByRole('checkbox', { name: 'Bluesky' }).check()
     const add = page.getByRole('button', { name: 'Add', exact: true })
@@ -144,7 +144,7 @@ describe('new articles from a blog', () => {
     // From a queue with nothing in it.
     await page.goto(`${s.base}/queue`)
     await page.getByRole('button', { name: 'make some from your blog' }).click()
-    const address = page.getByLabel('Address of the blog, channel, project or feed')
+    const address = page.getByLabel('Address of the blog, shop, channel, project or feed')
     await see(page.getByRole('heading', { name: 'Posts from elsewhere' }))
     expect(await address.evaluate((el) => el === document.activeElement)).toBe(true)
     await shot(page, 'blog-from-queue')
@@ -407,6 +407,69 @@ describe('new articles from a blog', () => {
     await c.ok('settings.savePublicUrl', { url: s.base })
   })
 
+  test('each new product in your shop on Shopify, Etsy or WooCommerce becomes a post with its picture', async () => {
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    await connectInstagram(c)
+    up.state.heroPicture = new Blob([photo(1200, 1200)], { type: 'image/png' })
+    const pic = 'https://files.example/hero.png'
+    const ring = (id: number, title: string) => ({
+      id,
+      title,
+      handle: title.toLowerCase(),
+      body_html: '<p>Made <b>by hand</b>.</p>',
+      product_type: 'Rings',
+      published_at: new Date().toISOString(),
+      images: [{ src: pic }],
+    })
+    const feed = (name: string) =>
+      `<link rel="alternate" type="application/rss+xml" href="${name}">`
+    const sold = (n: number, title: string) =>
+      rss({ n, title, more: `<description>&lt;img src="${pic}"&gt; 29 USD</description>` })
+    Object.assign(up.state.feeds, {
+      '/collections/rings': '<script src="https://cdn.shopify.com/a.js"></script>',
+      '/collections/rings/products.json': JSON.stringify({ products: [ring(1, 'Moon')] }),
+      '/shop/AnasRings/rss': sold(11, 'Star'),
+      '/shop/': feed('/feed/') + feed('/comments/feed/') + feed('/shop/feed/'),
+      '/feed/': rss({ n: 20, title: 'How we work' }),
+      '/shop/feed/': sold(21, 'Sun'),
+      // An article names the feed of its comments.
+      '/how-we-work/': feed('/feed/') + feed('/how-we-work/feed/'),
+      '/how-we-work/feed/': rss({
+        n: 30,
+        title: 'By: Bo',
+        link: 'https://files.example/a#comment-1',
+      }),
+    })
+    const text = '{title}: {summary}\n{tags}\n{link}'
+    const more = { channels: ['instagram'], become: 'queue', text }
+    for (const at of ['files.example/collections/rings', 'www.etsy.com/shop/AnasRings'])
+      await follow(at, more)
+    await follow('files.example/shop/', more)
+    await follow('files.example/how-we-work/', more)
+    const urls = (await c.ok<any[]>('feeds.list')).map((f): string => f.url)
+    expect(urls.toSorted()).toEqual([
+      'https://files.example/collections/rings/products.json?limit=250',
+      'https://files.example/feed/',
+      'https://files.example/shop/feed/',
+      'https://www.etsy.com/shop/AnasRings/rss',
+    ])
+
+    up.state.feeds['/collections/rings/products.json'] = JSON.stringify({
+      products: [ring(1, 'Moon'), ring(2, 'Comet')],
+    })
+    up.state.feeds['/shop/AnasRings/rss'] = sold(12, 'Orbit').replace(
+      'https://blog.example/12',
+      'https://www.etsy.com/listing/12',
+    )
+    await look()
+    const made = (await posts()).toSorted((a, b) => a.text.localeCompare(b.text))
+    expect(made.map((p) => [p.text, p.status, p.media.length])).toEqual([
+      ['Comet: Made by hand.\n#Rings\nhttps://files.example/products/comet', 'scheduled', 1],
+      ['Orbit: 29 USD\n\nhttps://www.etsy.com/listing/12', 'scheduled', 1],
+    ])
+    await c.ok('settings.savePublicUrl', { url: s.base })
+  })
+
   test('each new episode of a podcast has the link of the show, and its picture on Instagram', async () => {
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     await connectInstagram(c)
@@ -620,7 +683,10 @@ describe('new articles from a blog', () => {
         '<link>https://blog.example</link>',
         `<link>${at}</link>`,
       ),
-      '/robots.txt': 'User-agent: *\nSitemap: https://files.example/sitemap_index.xml',
+      '/robots.txt': 'User-agent: *\nSitemap: https://files.example/sitemap.xml',
+      // A list of lists, as Jetpack makes.
+      '/sitemap.xml':
+        '<sitemapindex><sitemap><loc>https://files.example/sitemap_index.xml</loc></sitemap></sitemapindex>',
       '/sitemap_index.xml': `<sitemapindex>${['post', 'page', 'category']
         .map((x) => `<sitemap><loc>https://files.example/${x}-sitemap.xml</loc></sitemap>`)
         .join('')}</sitemapindex>`,

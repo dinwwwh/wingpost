@@ -16,7 +16,7 @@ export const AT_ONCE = 50
 /** Parts of a sitemap that are read: each has up to 50,000 pages. */
 const PARTS = 10
 /** These have no sitemap of one person's pages. */
-const NO_SITEMAP = /(^|\.)(youtube|github|medium)\.com$/
+const NO_SITEMAP = /(^|\.)(youtube|github|medium|etsy)\.com$/
 
 const feedOf = (inst: Instance, id: string) => all(inst).find((f) => f.id === id && !f.from)
 

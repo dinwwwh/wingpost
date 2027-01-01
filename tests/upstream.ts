@@ -5440,6 +5440,11 @@ export function startUpstream() {
           return new Response(state.feeds[p], { headers: { 'content-type': 'text/xml', etag } })
         }
       }
+      // Etsy shows its pages to no server, only the feed of each shop.
+      if (host === 'www.etsy.com')
+        return state.feeds[p]
+          ? new Response(state.feeds[p], { headers: { 'content-type': 'text/xml' } })
+          : new Response('Please enable JS', { status: 403 })
       if (host === 'news.example') {
         if (p === '/2026/post')
           return new Response(
