@@ -25,7 +25,7 @@ import { firstLink } from '../platforms/count'
 import type { Metrics, Platform, PlatformCtx } from '../platforms/types'
 import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, wrongDates, zoned } from '../time'
-import { usualWait } from './answers'
+import { regulars, usualWait } from './answers'
 import { orFile } from './audit'
 import { readFailed, resting } from './background'
 import * as channels from './channels'
@@ -617,6 +617,8 @@ export async function report(
     kpis: { current, previous: kpi(prev) },
     /** How long people usually wait for an answer, now and before; null with too few to say. */
     answers: usualWait(inst, { before: prevFrom, from, to }, opts.channels),
+    /** Who wrote to you most. */
+    regulars: regulars(inst, { from, to }, opts.channels),
     days,
     /**
      * How a typical post did by when it went out (2: twice what its channel usually gets), and how

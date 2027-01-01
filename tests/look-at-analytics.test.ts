@@ -683,6 +683,67 @@ describe('the Analytics screen', () => {
     db.close()
   })
 
+  test('it says who writes to you most, and opens your conversation with them', async () => {
+    const db = serverDb(s)
+    const add = db.prepare(
+      `INSERT INTO inbox (id, channel_id, remote_id, thread_key, author_name, author_handle, text, mine, created_at, found_by, hidden)
+       VALUES (?1, 'x', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+    )
+    let n = 0
+    type Said = {
+      handle?: string | null
+      daysAgo?: number
+      mine?: 0 | 1
+      foundBy?: string
+      hidden?: 1
+    }
+    const say = (name: string, times: number, { daysAgo = 1, mine = 0, ...more }: Said = {}) => {
+      const handle = more.handle === undefined ? `@${name.toLowerCase()}` : more.handle
+      for (let i = 0; i < times; i++) {
+        const at = Date.now() - daysAgo * 86400_000 - i * 60_000
+        add.run(
+          `r${n++}`,
+          `x:r:${name}:${i}`,
+          name,
+          handle,
+          `Hi ${i}`,
+          mine,
+          at,
+          more.foundBy ?? null,
+          more.hidden ?? 0,
+        )
+      }
+    }
+    say('Mai', 5)
+    // Under a new name, still the same person: the newest is shown.
+    say('Mai', 2, { daysAgo: 3, handle: '@mai' })
+    say('Mai Le', 1, { daysAgo: 0, handle: '@mai' })
+    say('Tom', 4)
+    // None of these write to you often: too few, long ago, nobody known, found by a word, hidden, yourself.
+    say('Few', 2)
+    say('Old', 9, { daysAgo: 20 })
+    say('Someone', 9, { handle: null })
+    say('Found', 9, { foundBy: 'rye' })
+    say('Spam', 9, { hidden: 1 })
+    say('Me', 9, { mine: 1 })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, s, 'read', 'Regulars')
+    await page.goto(new URL('analytics?days=7', s.base).toString())
+    const part = page.getByRole('region', { name: 'Who writes to you most' })
+    await see(part)
+    const rows = part.getByRole('button')
+    const all = (await rows.allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim())
+    expect(all.filter((x) => !x.includes('Ann'))).toEqual(['X X Mai Le 8', 'X X Tom 4'])
+    await part.scrollIntoViewIfNeeded()
+    await shot(page, 'who-writes-most')
+    await rows.filter({ hasText: 'Mai Le' }).click()
+    await see(page.locator('.ib-thread'), 'Hi 0')
+    await see(page.locator('.th-author').last(), 'Mai Le')
+    db.run("DELETE FROM inbox WHERE id LIKE 'r%'")
+    db.close()
+    await page.close()
+  })
+
   test('the page prints as a report: its days, its charts in colour, and nothing to press', async () => {
     const page = await browser.newPage({ colorScheme: 'dark' })
     await page.addInitScript(() => {

@@ -47,10 +47,19 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   await send('For someone else', ['x'])
   const group = await c.ok('groups.save', { name: 'Bakery', channels: ['facebook', 'bluesky'] })
 
+  // Who writes to you is between you and them.
+  for (const id of ['1', '2', '3'])
+    serverDb(s).run(
+      `INSERT INTO inbox (id, channel_id, remote_id, thread_key, author_name, text, created_at)
+       VALUES (?1, 'bluesky', ?1, ?1, 'Regular Rita', 'Hi', ?2)`,
+      [`rita${id}`, Date.now() - 3600_000],
+    )
+
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
   await login(page, 'write', 'Agency')
   await page.goto(s.base + 'analytics')
   await page.getByRole('button', { name: 'Bakery', exact: true }).click()
+  await see(page.getByText('Regular Rita'))
   await page.getByRole('button', { name: 'Share these numbers of Bakery' }).click()
   const box = page.getByLabel('Link to share')
   await see(box)
@@ -65,6 +74,7 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   await see(guest.getByRole('heading', { name: 'How posts did' }))
   await see(guest.getByText('On the channels for Bakery'))
   await see(guest.locator('.kpi').first(), '1')
+  expect(await guest.getByText('Regular Rita').count()).toBe(0)
   // The post itself opens on the platform, with its photo beside it here.
   const post = guest.locator('.tops').getByRole('link', { name: 'Fresh bread' })
   expect(bread.targets.map((t: any) => t.remoteUrl)).toContain(await post.getAttribute('href'))
