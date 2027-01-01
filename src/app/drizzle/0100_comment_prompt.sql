@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `comment_prompt` integer DEFAULT false NOT NULL;

@@ -108,6 +108,7 @@ export function Preview({
   topic,
   background,
   textAbove,
+  commentPrompt,
   button,
   event,
   summary,
@@ -147,6 +148,7 @@ export function Preview({
   background: Background | null
   /** Telegram and Tumblr: the text goes above the files. */
   textAbove?: boolean
+  commentPrompt?: boolean
   button?: Goes | null
   event?: PostEvent | null
   /** What an article says it is about. */
@@ -253,6 +255,7 @@ export function Preview({
               tags={tags}
               music={music}
               warning={warning}
+              prompt={commentPrompt}
             />
           ) : c.look === 'pinterest' ? (
             <Pin p={p} text={all[0]} />
@@ -1522,6 +1525,7 @@ function Instagram({
   tags,
   music,
   warning,
+  prompt,
 }: {
   p: Look
   parts: string[]
@@ -1531,6 +1535,8 @@ function Instagram({
   music: Music | null
   /** Pixelfed only. */
   warning?: string
+  /** People are asked to answer it. */
+  prompt?: boolean
 }) {
   // Without its server, as Pixelfed shows it.
   const user = p.handle.replace(/^@/, '').split('@')[0] || p.name
@@ -1593,6 +1599,9 @@ function Instagram({
         <Short id={p.id} text={text} chars={125} more="more" />
       </div>
       {p.poll && <PollCard poll={p.poll} />}
+      {prompt && !p.poll && (
+        <div className="pvi-cap muted">Instagram asks people to answer in the comments.</div>
+      )}
       {comments.map((t, i) => (
         <div key={i} className="pvi-cap pvi-c">
           <span className="pv-name">{user}</span> <Rich id={p.id} text={t} />

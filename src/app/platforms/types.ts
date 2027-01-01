@@ -272,6 +272,8 @@ export type PublishPart = {
   trial?: boolean
   /** The video stays off the profile's grid. Only where the platform has `reelsOnly`. */
   reelsOnly?: boolean
+  /** People are asked to answer the text in the comments. Only where the platform has `commentPrompt`. */
+  commentPrompt?: boolean
   /** Who can see it, when not everyone. Only where the platform has `visibility`. */
   visibility?: Visibility
   /** The name of the playlist it goes on. Only where the platform has `playlist`. */
@@ -831,6 +833,8 @@ export interface Platform {
   storyText?: boolean
   /** A video can be under Reels only, and not on the profile's grid. */
   reelsOnly?: boolean
+  /** A post can ask people to answer its text in the comments. */
+  commentPrompt?: boolean
   /** A post can be for fewer people than everyone: whom each choice it has means here. */
   visibility?: Partial<Record<Visibility, string>>
   /** Its private posts take no comments. */

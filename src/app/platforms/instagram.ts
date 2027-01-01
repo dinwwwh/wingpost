@@ -331,6 +331,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
         JSON.stringify(
           Object.fromEntries(post.poll.options.map((o, i) => [`option_${'abcd'[i]}`, o])),
         ),
+      is_comment_prompt_used: post.commentPrompt ? 'true' : undefined,
     }
     const [one] = media
     if (media.length > 1) {
@@ -525,7 +526,7 @@ export function instagramPosting(meta: MetaApi, sendsVideos = false) {
             : r.config_issue === 'USER_TAGGING_FAILURE'
               ? 'The people you tagged were left off. Tag them in the Instagram app.'
               : r.caption_add_on_attachment_status
-                ? 'The poll was left off, and cannot be added later. To have it, delete the post and post it again.'
+                ? `The ${post.poll ? 'poll' : 'comment prompt'} was left off, and cannot be added later. To have it, delete the post and post it again.`
                 : place && !ctx.place
                   ? 'Instagram left your place off. Add it in the Instagram app.'
                   : undefined

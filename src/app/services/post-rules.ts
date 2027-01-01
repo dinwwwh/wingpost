@@ -160,6 +160,8 @@ export const saveInput = z.object({
   trial: z.boolean().optional(),
   /** Its one video is only under Reels on Instagram, not on the profile's grid. Left out: as it was. */
   reelsOnly: z.boolean().optional(),
+  /** Instagram asks people to answer its text in the comments. Left out: as it was. */
+  commentPrompt: z.boolean().optional(),
   /** A story shows the post's text, where the platform can: else that is only a note. */
   storyText: z.boolean().optional(),
   /** The song on its one video, on Instagram. Null: none. Left out: as it was. */
@@ -342,6 +344,7 @@ export const OPTIONS = [
   'tags',
   'trial',
   'reelsOnly',
+  'commentPrompt',
   'storyText',
   'visibility',
   'playlist',

@@ -559,6 +559,7 @@ const HAS = [
   'tags',
   'trial',
   'reelsOnly',
+  'commentPrompt',
   'storyText',
   'playlist',
   'board',

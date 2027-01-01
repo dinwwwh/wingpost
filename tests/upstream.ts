@@ -375,7 +375,7 @@ export function startUpstream() {
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
     igContainers: {} as Record<string, any>,
     igStatus: {} as { status_code?: string; status?: string }, // what Instagram says of each
-    igNoPoll: false, // the next Instagram posts (through Facebook) go out without their poll
+    igNoPoll: false, // the next Instagram posts (through Facebook) go out without their poll or comment prompt
     igIssue: undefined as string | undefined, // what the next Instagram posts go out without
     /** Uploads still say FINISHED once they are out, as many live ones do. */
     igStale: false,
@@ -1807,7 +1807,11 @@ export function startUpstream() {
           state.igFbPosts.unshift(id)
           return json({
             id,
-            ...(state.igNoPoll && { caption_add_on_attachment_status: 'POLL_CREATION_FAILURE' }),
+            ...(state.igNoPoll && {
+              caption_add_on_attachment_status: state.igFbContainers.at(-1).poll_attachment
+                ? 'POLL_CREATION_FAILURE'
+                : 'PROMPT_CREATION_FAILURE',
+            }),
           })
         }
         // Who is invited to share a post: only those who take invites.

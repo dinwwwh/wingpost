@@ -724,6 +724,7 @@ function Editor({
     tags: tagged,
     trial: o.trial && can('trial'),
     reelsOnly: o.reelsOnly && can('reelsOnly'),
+    commentPrompt: o.commentPrompt && can('commentPrompt'),
     visibility: can('visibility') ? o.visibility : null,
     playlist: can('playlist') ? o.playlist || null : null,
     board: can('board') ? o.board || null : null,
@@ -1179,6 +1180,7 @@ function Editor({
           topic={c.topic ? o.topic : null}
           background={c.background ? o.background : null}
           textAbove={c.textAbove && o.textAbove}
+          commentPrompt={c.commentPrompt && o.commentPrompt}
           button={c.button ? o.button : null}
           event={c.event ? o.event : null}
           summary={c.summary ? o.summary : null}

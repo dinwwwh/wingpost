@@ -124,6 +124,9 @@ const postInput = z.strictObject({
   instagram_reels_tab_only: f.reelsOnly.describe(
     'True: its one video is only under Reels on Instagram, not on the grid of the profile (not with a trial reel)',
   ),
+  instagram_comment_prompt: f.commentPrompt.describe(
+    'True: Instagram asks people to answer the text in the comments, so make the text a question (not with a poll, not for a story)',
+  ),
   visibility: f.visibility.describe(
     'Who can see it. "unlisted": on YouTube and PeerTube anyone with the link, on Mastodon, Misskey and Pixelfed everyone, but not in public timelines, searches or under hashtags. "private": on YouTube (no first comment there) and PeerTube only the person, on Mastodon, Misskey and Pixelfed followers, on LinkedIn connections, on Ghost members of the website. null: everyone',
   ),
@@ -272,6 +275,7 @@ const OPTIONS = {
   instagram_tags: 'tags',
   instagram_trial_reel: 'trial',
   instagram_reels_tab_only: 'reelsOnly',
+  instagram_comment_prompt: 'commentPrompt',
   instagram_story_text: 'storyText',
   visibility: 'visibility',
   playlist: 'playlist',
