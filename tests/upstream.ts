@@ -349,6 +349,12 @@ export function startUpstream() {
     bufBusy: 0,
     /** Why the network takes none. */
     bufRefused: undefined as string | undefined,
+    bufPlan: [
+      'firstComment',
+      'firstCommentLinkedin',
+      'tagUsersInImages',
+      'customVideoThumbnailInstagram',
+    ],
     // Pixelfed (server pixels.example, sign-in code good-code)
     pixelApp: null as any,
     pixelMedia: {} as Record<string, any>,
@@ -1008,11 +1014,20 @@ export function startUpstream() {
           const list = state.bufPosts
             .filter((x) => x.input.channelId === v.channel && (!v.since || x.createdAt >= v.since))
             .filter((x) => !query.includes('status: [sent]') || x.status === 'sent')
-          const pageInfo = { hasNextPage: false, endCursor: null }
-          return json({ data: { posts: { pageInfo, edges: list.map((node) => ({ node })) } } })
+          const from = Number(v.after ?? 0)
+          const end = query.includes('$after') ? from + 2 : list.length
+          const pageInfo = { hasNextPage: end < list.length, endCursor: String(end) }
+          const edges = list.slice(from, end).map((node) => ({ node }))
+          return json({ data: { posts: { pageInfo, edges } } })
         }
         if (!body.variables.org)
-          return json({ data: { account: { organizations: [{ id: 'o1' }, { id: 'o2' }] } } })
+          return json({
+            data: {
+              account: {
+                organizations: ['o1', 'o2'].map((id) => ({ id, entitlements: state.bufPlan })),
+              },
+            },
+          })
         const all = body.variables.org === 'o1' ? state.bufferPosts : []
         const from = Number(body.variables.after ?? 0)
         const more = from + 2 < all.length

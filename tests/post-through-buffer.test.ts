@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   type Client,
   connectBuffer,
+  mp4,
   photo,
+  sendStill,
   type Server,
   signIn,
   startServer,
@@ -54,6 +56,12 @@ describe('posting through Buffer', () => {
     const now = (await c.ok<any[]>('channels.list')).find((l) => l.id === 'buffer-x')
     expect(now).toMatchObject({ account: { handle: '@second_x' }, limit: 25_000 })
     await c.ok('channels.choose', { id: 'buffer-x', accountId: 'bx' })
+    // So is one of another network, which is not here yet.
+    await c.ok('channels.remove', { id: 'buffer-substack' })
+    await c.ok('channels.test', { id: 'buffer-x' })
+    const { others } = (await c.ok<any[]>('channels.list')).find((l) => l.id === 'buffer-x')
+    expect(others.map((o: any) => o.name)).toContain('My Cafe on Substack Notes')
+    await connectBuffer(c, 'buffer-substack')
   })
 
   test('a wrong key, an account signed out there and a personal Instagram account each say what to do', async () => {
@@ -168,7 +176,6 @@ describe('posting through Buffer', () => {
 
   test('a video goes to YouTube with its title and category, and to Instagram as a reel', async () => {
     const { id } = await uploadMp4(c)
-    await c.ok('media.setCover', { id, at: 1 }).catch(() => {})
     await send({
       channels: ['buffer-youtube', 'buffer-instagram'],
       text: 'How we bake\n\nEvery morning.',
@@ -192,6 +199,62 @@ describe('posting through Buffer', () => {
     expect(got('big').metadata.instagram.type).toBe('reel')
   })
 
+  test('a Short, a trial reel, the cover of a video and the topic on Threads go along', async () => {
+    const { id } = await upload(c, mp4(20, { width: 1080, height: 1920 }), 'rolls.mp4')
+    expect((await sendStill(c, id, photo(90, 160), 1.5)).status).toBe(200)
+    const out = await send({
+      channels: ['buffer-youtube', 'buffer-instagram', 'buffer-threads', 'buffer-tiktok'],
+      text: 'Rolls',
+      media: [{ id }],
+      trial: true,
+      tags: ['baker'],
+      topic: 'Baking',
+      ai: true,
+    })
+    expect(got('byt').metadata.youtube).toMatchObject({ type: 'short', isAiGenerated: true })
+    const cover = { metadata: { thumbnailOffset: 1500 } }
+    expect(got('big')).toMatchObject({
+      assets: [{ video: cover }],
+      metadata: { instagram: { type: 'reel', trialReelGraduationStrategy: 'automatic' } },
+    })
+    expect(got('btt').assets).toMatchObject([{ video: cover }])
+    expect(got('bth').metadata.threads).toEqual({ topic: 'Baking' })
+    const note = (on: string) => out.targets.find((t: any) => t.channelId === on).error
+    expect(note('buffer-instagram')).toContain(
+      'Buffer tags people only on photos, so nobody is tagged.',
+    )
+    expect(note('buffer-tiktok')).toBeNull()
+  })
+
+  test('on the free plan a post goes without its first comment and tags, and says so', async () => {
+    const plan = up.state.bufPlan
+    up.state.bufPlan = []
+    const [cake, clip] = [await upload(c, photo(620, 620), 'bun.jpg'), await uploadMp4(c)]
+    await sendStill(c, clip.id, photo(90, 160), 0.5)
+    const post = { text: 'Buns', firstComment: 'Order here', tags: ['baker'] }
+    const channels = ['buffer-instagram', 'buffer-linkedin']
+    const out = await send({ ...post, channels, media: [{ id: cake.id }] })
+    expect(out.targets.map((t: any) => t.error.split(': ').slice(1).join(': '))).toEqual([
+      'Your Buffer plan has no first comment and no tagged people: it went without.',
+      'Your Buffer plan has no first comment: it went without.',
+    ])
+    expect(got('big').assets[0].image.metadata?.userTags).toBeUndefined()
+    expect(got('big').metadata.instagram.firstComment).toBeUndefined()
+    expect(got('bli').metadata).toBeUndefined()
+    await send({ channels: ['buffer-instagram'], text: 'Film', media: [{ id: clip.id }] })
+    expect(got('big').assets).toEqual([{ video: { id: expect.any(String) } }])
+    up.state.bufPlan = plan
+  })
+
+  test('photos to swipe on LinkedIn go as a document', async () => {
+    const media = []
+    for (const n of [300, 310]) media.push({ id: (await upload(c, photo(n, n), `${n}.jpg`)).id })
+    await send({ channels: ['buffer-linkedin'], text: 'Our year\n\nSwipe', media, carousel: true })
+    const [{ document }, ...more] = got('bli').assets
+    expect([document.title, more]).toEqual(['Our year', []])
+    expect(up.state.bufUploads.find((x) => x.id === document.id)!.name).toBe('photos.pdf')
+  })
+
   test('each photo of a story goes as a story of its own', async () => {
     const before = up.state.bufPosts.length
     const media = []
@@ -200,6 +263,13 @@ describe('posting through Buffer', () => {
     const made = up.state.bufPosts.slice(0, up.state.bufPosts.length - before)
     expect(made.map((x) => x.input.metadata.instagram.type)).toEqual(['story', 'story'])
     expect(made.every((x) => x.input.assets.length === 1)).toBe(true)
+  })
+
+  test('with no requests left for today, the post says so and does not go out later by itself', async () => {
+    const headers = { 'retry-after': '7200' }
+    up.fail['api.buffer.com'] = { status: 429, body: {}, headers }
+    const p = await send({ channels: ['buffer-x'], text: 'One too many' }, 'failed')
+    expect(p.targets[0].error).toContain('Your Buffer plan allows no more requests for now.')
   })
 
   test('a link shows as a card on LinkedIn, unless the post goes without', async () => {
@@ -227,8 +297,9 @@ describe('posting through Buffer', () => {
     up.fail['api.buffer.com'] = { status: 200, body: {}, lost: true, hangMs: 2000 }
     const text = 'Was it taken?'
     const p = await c.ok('posts.save', { channels: ['buffer-x'], text, action: 'now' })
-    await waitForPost(c, p.id, 'published')
-    expect(up.state.bufPosts.filter((x) => x.text === text)).toHaveLength(1)
+    const [t] = (await waitForPost(c, p.id, 'published')).targets
+    const made = up.state.bufPosts.filter((x) => x.text === text)
+    expect(made.map((x) => x.id)).toEqual([t.remoteId])
   })
 
   test('a video with only a title is not taken for the one before it', async () => {
@@ -256,18 +327,27 @@ describe('posting through Buffer', () => {
 
   test('Analytics shows the numbers Buffer has read', async () => {
     const p = await send({ channels: ['buffer-x'], text: 'Count me' })
+    // Not the newest: Buffer lists them on several pages.
+    for (const n of [1, 2]) await send({ channels: ['buffer-x'], text: `Later ${n}` })
     const post = up.state.bufPosts.find((x) => x.text === 'Count me')
     post.metrics = [
       { type: 'reactions', value: 7 },
       { type: 'reposts', value: 2 },
       { type: 'comments', value: 1 },
-      { type: 'impressions', value: 300 },
+      { type: 'views', value: 300 },
+      { type: 'averageTimeWatched', value: 4 },
     ]
     const row = await until(async () => {
       const { each } = await c.ok('analytics.report', { days: 7, all: true })
       const it = each.find((x: any) => x.postId === p.id)
       return it?.likes && it
     })
-    expect(row).toMatchObject({ likes: 7, reposts: 2, replies: 1, impressions: 300 })
+    expect(row).toMatchObject({
+      likes: 7,
+      reposts: 2,
+      replies: 1,
+      impressions: 300,
+      watchedSeconds: 4,
+    })
   })
 })

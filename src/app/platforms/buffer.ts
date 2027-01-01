@@ -524,8 +524,40 @@ function through(net: Net): Platform {
           }
         })
 
+  /** The parts without what the person's plan at Buffer lacks, which could cost the whole post. */
+  async function planned(ctx: PlatformCtx, parts: PublishPart[]) {
+    const [{ media, tags = [], ...part }, ...more] = parts
+    const comment = !thread && more.length > 0
+    const ig = service === 'instagram'
+    if (!comment && !(ig && (tags.length || media.some((m) => m.cover != null)))) return { parts }
+    const query = '{ account { organizations { id entitlements } } }'
+    const plan = await ask(ctx, 'Buffer plan', query).catch(() => undefined)
+    const has = (what: string) =>
+      plan?.account.organizations
+        .find((o: any) => o.id === tokenOf(ctx).organization)
+        ?.entitlements.includes(what) ?? true
+    const noComment =
+      comment && !has(service === 'linkedin' ? 'firstCommentLinkedin' : 'firstComment')
+    const noTags = ig && tags.length > 0 && !has('tagUsersInImages')
+    const noCover = ig && !has('customVideoThumbnailInstagram')
+    const lost = [noComment && 'first comment', noTags && 'tagged people'].filter(Boolean)
+    return {
+      parts: [
+        {
+          ...part,
+          tags: noTags ? [] : tags,
+          // Every video has one, picked or not: nothing to tell.
+          media: noCover ? media.map((m) => ({ ...m, cover: undefined })) : media,
+        },
+        ...(noComment ? [] : more),
+      ],
+      note: lost.length ? `Your Buffer plan has no ${lost.join(' and no ')}: it went without.` : '',
+    }
+  }
+
   /** A post as Buffer takes it, and what has to be told about it. */
-  async function inputOf(ctx: PlatformCtx, parts: PublishPart[], early?: string) {
+  async function inputOf(ctx: PlatformCtx, all: PublishPart[], early?: string) {
+    const { parts, note: lost } = await planned(ctx, all)
     const [part, ...more] = parts
     const { note, text = part.text, ...said } = await net.say(ctx, part, more)
     const [assets, ...rest] = await Promise.all(
@@ -541,6 +573,7 @@ function through(net: Net): Platform {
         }),
     }
     const notes = [
+      lost,
       note,
       net.covers &&
         part.media.some((m) => m.coverPhoto) &&
@@ -662,7 +695,10 @@ function through(net: Net): Platform {
 
     // Buffer keeps a file no post uses for seven days.
     early: {
-      send: async (ctx, part) => JSON.stringify(await filesOf(ctx, part)),
+      send: async (ctx, part) => {
+        const { parts } = await planned(ctx, [part])
+        return JSON.stringify(await filesOf(ctx, parts[0]))
+      },
       holds: ({ media, tags }) => [tags, media.map((m) => [m.id, m.alt, m.cover])],
     },
 
