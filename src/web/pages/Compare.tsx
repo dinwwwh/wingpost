@@ -28,69 +28,80 @@ export function Compare({ from }: { from: State['channels'] }) {
             : 'See how often they post and what works for them, beside your own account.'}
         </span>
       </div>
-      {shown.map((c) => (
-        <div key={c.id} className="peers">
-          <div className="peer peer-h">
-            <span className="chn">
-              <Tile id={c.platform} short={c.short} size="sm" title={c.name} />
-              {c.name}
-            </span>
-            <span>Followers</span>
-            <span>Posts a week</span>
-            <span title="Likes, reposts and comments of a post in the middle of them">
-              Engagements a post
-            </span>
-            <span></span>
-          </div>
-          {c.accounts.map((a) => (
-            <div key={a.id} className="peer">
-              <span className="peer-who">
-                <a className="one-line" href={a.url} target="_blank" rel="noreferrer">
-                  {a.mine ? <strong>{a.name}</strong> : a.name}
-                </a>
-                {a.best && (
-                  <a
-                    className="one-line muted small"
-                    href={a.best.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Best ({fmtN(a.best.engagements)}): {a.best.text || 'a post without text'}
-                  </a>
-                )}
+      {shown.map((c) => {
+        const views = c.accounts.some((a) => a.usualViews !== undefined)
+        return (
+          <div key={c.id} className={views ? 'peers peers-views' : 'peers'}>
+            <div className="peer peer-h">
+              <span className="chn">
+                <Tile id={c.platform} short={c.short} size="sm" title={c.name} />
+                {c.name}
               </span>
-              <span data-of="Followers">
-                {a.followers === undefined ? '–' : fmtN(a.followers)}
-                {!!a.change && (
-                  <span className={`small ${a.change > 0 ? 'kpi-up' : 'kpi-down'}`}>
-                    {' '}
-                    {a.change > 0 ? '+' : '−'}
-                    {fmtN(Math.abs(a.change))}
+              <span>Followers</span>
+              <span>Posts a week</span>
+              {views && <span title="Of a post in the middle of them">Views a post</span>}
+              <span title="Likes, reposts and comments of a post in the middle of them">
+                Engagements a post
+              </span>
+              <span></span>
+            </div>
+            {c.accounts.map((a) => (
+              <div key={a.id} className="peer">
+                <span className="peer-who">
+                  <a className="one-line" href={a.url} target="_blank" rel="noreferrer">
+                    {a.mine ? <strong>{a.name}</strong> : a.name}
+                  </a>
+                  {a.best && (
+                    <a
+                      className="one-line muted small"
+                      href={a.best.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Best ({fmtN(a.best.engagements)}): {a.best.text || 'a post without text'}
+                    </a>
+                  )}
+                </span>
+                <span data-of="Followers">
+                  {a.followers === undefined ? '–' : fmtN(a.followers)}
+                  {!!a.change && (
+                    <span className={`small ${a.change > 0 ? 'kpi-up' : 'kpi-down'}`}>
+                      {' '}
+                      {a.change > 0 ? '+' : '−'}
+                      {fmtN(Math.abs(a.change))}
+                    </span>
+                  )}
+                </span>
+                <span data-of="Posts a week">{a.aWeek}</span>
+                {views && (
+                  <span data-of="Views a post">
+                    {a.usualViews === undefined ? '–' : fmtN(a.usualViews)}
                   </span>
                 )}
-              </span>
-              <span data-of="Posts a week">{a.aWeek}</span>
-              <span data-of="Engagements a post">{a.usual === null ? '–' : fmtN(a.usual)}</span>
-              <span className="peer-off no-print">
-                {a.mine ? (
-                  <span className="muted small">You</span>
-                ) : (
-                  canWrite && (
-                    <ConfirmButton
-                      className="ghost sm"
-                      again="Click again"
-                      label={`Remove ${a.name}`}
-                      onConfirm={() => change(api.analytics.uncompare({ channel: c.id, id: a.id }))}
-                    >
-                      Remove
-                    </ConfirmButton>
-                  )
-                )}
-              </span>
-            </div>
-          ))}
-        </div>
-      ))}
+                <span data-of="Engagements a post">{a.usual === null ? '–' : fmtN(a.usual)}</span>
+                <span className="peer-off no-print">
+                  {a.mine ? (
+                    <span className="muted small">You</span>
+                  ) : (
+                    canWrite && (
+                      <ConfirmButton
+                        className="ghost sm"
+                        again="Click again"
+                        label={`Remove ${a.name}`}
+                        onConfirm={() =>
+                          change(api.analytics.uncompare({ channel: c.id, id: a.id }))
+                        }
+                      >
+                        Remove
+                      </ConfirmButton>
+                    )
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
+        )
+      })}
       {canWrite && (
         <form
           className="row peer-add no-print"

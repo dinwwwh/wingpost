@@ -24,6 +24,8 @@ type Seen = Omit<AnAccount, 'posts' | 'back'> & {
   aWeek: number
   /** Engagements of a post in the middle of them; null without posts. */
   usual: number | null
+  /** The same for how often it was seen, where the platform shows that. */
+  usualViews?: number
   /** The one that did best. */
   best: { url: string; text: string; engagements: number } | null
 }
@@ -39,10 +41,12 @@ function summed({ posts, back, ...a }: AnAccount, now: number): Seen {
   // Someone who posts all day: not all of the four weeks were read.
   const days = back ? Math.min(28, Math.max(1, (now - +back) / DAY)) : 28
   const by = lately.toSorted((x, y) => y.engagements - x.engagements)
+  const views = lately.flatMap((p) => p.views ?? []).toSorted((x, y) => y - x)
   return {
     ...a,
     aWeek: Math.round((lately.length / days) * 70) / 10,
     usual: by[by.length >> 1]?.engagements ?? null,
+    usualViews: views[views.length >> 1],
     best: by[0]
       ? { url: by[0].url, text: cut(oneLine(by[0].text), 140), engagements: by[0].engagements }
       : null,

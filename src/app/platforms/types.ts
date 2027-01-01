@@ -1091,7 +1091,8 @@ export type AnAccount = {
   handle: string
   url: string
   followers?: number
-  posts: { at: Date; url: string; text: string; engagements: number }[]
+  /** `views` where everyone sees them. */
+  posts: { at: Date; url: string; text: string; engagements: number; views?: number }[]
   /** How far back it was read, when there may be older ones. */
   back?: Date
 }

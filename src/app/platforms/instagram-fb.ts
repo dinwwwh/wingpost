@@ -203,7 +203,8 @@ export const instagramFb: Platform = {
   async compare(ctx, handle) {
     const no = new ApiError('No such Business or Creator account', 404)
     if (!/^[\w.]+$/.test(handle)) throw no
-    const media = 'media.limit(30){timestamp,permalink,caption,like_count,comments_count}'
+    const media =
+      'media.limit(30){timestamp,permalink,caption,like_count,comments_count,view_count}'
     const fields = `business_discovery.username(${handle}){id,username,name,followers_count,${media}}`
     const { business_discovery: a } = await login
       .api(ctx, tokenOf(ctx).userId, { fields }, 'GET', 'Instagram account')
@@ -224,6 +225,7 @@ export const instagramFb: Platform = {
         text: m.caption ?? '',
         // Its owner may hide the likes.
         engagements: (m.like_count ?? 0) + (m.comments_count ?? 0),
+        views: m.view_count,
       })),
     }
   },

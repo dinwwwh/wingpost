@@ -582,6 +582,7 @@ export const peertube: Platform = {
         url: v.url,
         text: v.name,
         engagements: (v.likes ?? 0) + (v.comments ?? 0),
+        views: v.views,
       })),
     }
   },

@@ -187,6 +187,8 @@ describe('accounts like yours', () => {
       'There is no account “bob@far.example” on Mastodon. If it is on another server, open its profile on yours once, then try again.',
     )
 
+    // These show how often each was seen, too.
+    const seen = { ...like, usualViews: 800 }
     await c.ok('channels.add', { platform: 'peertube' })
     await c.ok('channels.saveKeys', {
       id: 'peertube',
@@ -195,7 +197,7 @@ describe('accounts like yours', () => {
     await c.ok('channels.test', { id: 'peertube' })
     only('rye@far.tube', '90')
     expect(await add('peertube', 'https://far.tube/c/rye/videos')).toMatchObject({
-      ...like,
+      ...seen,
       handle: 'rye@far.tube',
       best: { url: 'https://tube.example/w/o2', engagements: 22 },
     })
@@ -205,7 +207,7 @@ describe('accounts like yours', () => {
 
     only('@rye-tv', 'UCrye')
     expect(await add('youtube', 'https://www.youtube.com/@rye-tv/videos')).toMatchObject({
-      ...like,
+      ...seen,
       handle: 'rye-tv',
       best: { url: 'https://www.youtube.com/watch?v=o2' },
     })
@@ -217,7 +219,7 @@ describe('accounts like yours', () => {
     expect(
       await add('instagram-fb', 'https://www.instagram.com/rye.bakes/reels/?hl=en'),
     ).toMatchObject({
-      ...like,
+      ...seen,
       handle: 'rye.bakes',
       best: { url: 'https://www.instagram.com/p/o2/' },
     })
@@ -230,6 +232,23 @@ describe('accounts like yours', () => {
     expect(await c.err('analytics.compare', { channel: 'x', account: 'jack' })).toContain(
       'X does not show apps the accounts of others.',
     )
+
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Desk')
+    await page.goto(`${s.base}analytics`)
+    const part = page.getByRole('region', { name: 'Accounts like yours' })
+    const tube = part.locator('.peers', { hasText: 'The @rye-tv' })
+    await see(tube, 'Views a post')
+    await see(tube.locator('.peer', { hasText: 'The @rye-tv' }), '800')
+    // Mastodon shows nobody how often a post was seen.
+    await gone(
+      part.locator('.peers', { hasText: 'The rye@bread.example' }).getByText('Views a post'),
+    )
+    await shot(page, 'views-of-others')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await tube.scrollIntoViewIfNeeded()
+    await shot(page, 'views-of-others-phone')
+    await page.close()
   })
 
   test('an agent reads them with the numbers', async () => {

@@ -272,6 +272,36 @@ describe('labels', () => {
     await page.close()
   })
 
+  test('Analytics says which hashtag does best, however it is written', async () => {
+    const c = await ready()
+    const db = serverDb(s)
+    const out = async (likes: number, text: string, more = {}) => {
+      const { id } = await write(text, { action: 'now', ...more })
+      await waitForPost(c, id, 'published')
+      db.run(
+        'INSERT OR REPLACE INTO metrics (post_id, channel_id, likes, fetched_at) VALUES (?, ?, ?, ?)',
+        [id, 'bluesky', likes, Date.now()],
+      )
+    }
+    // A number and a part of a page are none.
+    await out(40, 'Rye day one #Rye, place #1 https://shop.example/menu_(new)#Rolls')
+    await out(41, 'Rye day two #rye #Rye, place #1 https://shop.example/menu_(new)#Rolls')
+    await out(42, 'Rye day three, place #1 https://shop.example/menu_(new)#Rolls', {
+      firstComment: '#RYE #Crust',
+      thread: ['More of it #crust'],
+    })
+    for (const likes of [4, 5, 6])
+      await out(likes, `Cake ${likes}`, { thread: ['It is a #Bánh_mì2'] })
+    db.close()
+    const page = await open('analytics')
+    const rows = page.getByRole('region', { name: 'Your hashtags' }).locator('li')
+    await see(rows.nth(1))
+    const text = (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').split(' posts')[0])
+    expect(text.map((t) => t.toLowerCase())).toEqual(['#rye 3', '#bánh_mì2 3'])
+    await shot(page, 'hashtags-analytics')
+    await page.close()
+  })
+
   test('a spreadsheet brings labels along', async () => {
     const c = await ready()
     const page = await open('queue?filter=draft')
