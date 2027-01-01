@@ -1,7 +1,7 @@
 import { parse, unparse } from 'papaparse'
 
 import { asCsv } from '../app/numbers'
-import { FILE, FILES, isLink, isNetwork, LINK, named, NEVER, OUT } from '../app/sheet'
+import { FILE, FILES, isLink, isNetwork, LINK, named, NEVER, OUT, tabOn } from '../app/sheet'
 import { zoned } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
 import type { Channel, Post } from './lib'
@@ -78,6 +78,8 @@ export function fromPostiz(json: string): WaitingThere[] | null {
 
 type Trello = {
   lists: { id: string; name: string; closed: boolean }[]
+  /** Of a dropdown, what can be picked. */
+  customFields?: { options?: { id: string; value: { text?: string } }[] }[]
   cards: {
     name: string
     desc: string
@@ -87,6 +89,7 @@ type Trello = {
     isTemplate?: boolean
     idList: string
     labels: { name: string }[]
+    customFieldItems?: { idValue?: string | null }[]
     attachments?: { url: string }[]
   }[]
 }
@@ -98,12 +101,21 @@ export function fromTrello(json: string): WaitingThere[] | null {
     board = JSON.parse(json)
   } catch {}
   if (!Array.isArray(board?.cards) || !Array.isArray(board.lists)) return null
+  const choices = new Map(
+    board.customFields?.flatMap((f) => f.options ?? []).map((o) => [o.id, o.value.text ?? '']),
+  )
   const open = board.lists.filter((l) => !l.closed && !OUT.test(l.name) && !NEVER.test(l.name))
   return board.cards
     .filter((c) => !c.closed && !c.dueComplete && !c.isTemplate)
     .filter((c) => open.some((l) => l.id === c.idList))
     .map((c) => {
       const labels = c.labels.map((l) => l.name).filter(Boolean)
+      // Where it goes: by its labels, what is picked in a dropdown, or the list it is in.
+      const places = [
+        ...labels,
+        ...(c.customFieldItems ?? []).map((f) => choices.get(f.idValue ?? '') ?? ''),
+      ].filter(isNetwork)
+      const list = tabOn(open.find((l) => l.id === c.idList)!.name)
       // A link pasted there is "[https://a.example](https://a.example "smartCard-inline")".
       const words = c.desc
         .replace(/ "smartCard-\w+"\)/g, ')')
@@ -112,7 +124,7 @@ export function fromTrello(json: string): WaitingThere[] | null {
       return {
         text: words.trim() || c.name,
         at: c.due ? new Date(c.due) : null,
-        on: labels.filter(isNetwork).join(', '),
+        on: [...new Set([...places, ...(list ? [list] : [])])].join(', '),
         files: (c.attachments ?? [])
           .filter((a) => FILE.test(a.url))
           .map(({ url }) => ({ url, alt: null })),

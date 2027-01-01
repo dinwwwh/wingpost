@@ -1005,8 +1005,10 @@ test('the cards of a Trello board become drafts, less those that are done', asyn
   })
   const board = {
     name: 'Content',
+    customFields: [{ options: [{ id: 'b', value: { text: 'Facebook' } }] }, { type: 'checkbox' }],
     lists: [
       { id: 'next', name: 'Next week', closed: false },
+      { id: 'bs', name: 'Bluesky posts', closed: false },
       { id: 'out', name: 'Published', closed: false },
       { id: 'old', name: 'Last year', closed: true },
     ],
@@ -1021,6 +1023,8 @@ test('the cards of a Trello board become drafts, less those that are done', asyn
         ],
       }),
       card('An idea from a board'),
+      card('Picked on a board', { customFieldItems: [{ idValue: 'b' }, { idValue: null }] }),
+      card('In a list of a board', { idList: 'bs' }),
       card('Done on a board', { dueComplete: true }),
       card('Put away on a board', { closed: true }),
       card('Sample on a board', { isTemplate: true }),
@@ -1036,10 +1040,13 @@ test('the cards of a Trello board become drafts, less those that are done', asyn
   await page
     .locator('.gd input[type=file]')
     .setInputFiles({ name: 'board.json', mimeType: 'application/json', buffer })
-  await page.getByRole('button', { name: 'Add 2 drafts' }).click()
+  await page.getByRole('button', { name: 'Add 4 drafts' }).click()
   await gone(page.getByRole('dialog'))
   const made = (await posts()).filter((p) => p.text.includes('board'))
-  expect(made).toHaveLength(2)
+  expect(made).toHaveLength(4)
+  const on = (text: string) => made.find((p) => p.text === text).channels
+  expect(on('Picked on a board')).toEqual(['facebook'])
+  expect(on('In a list of a board')).toEqual(['bluesky'])
   expect(made.find((p) => p.text.startsWith('Rye'))).toMatchObject({
     text: 'Rye [new] from a **board**\n\nCome by https://bakery.com/rye',
     scheduledAt: new Date('2031-10-02T07:30:00.000Z'),
