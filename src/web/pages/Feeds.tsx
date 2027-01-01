@@ -93,6 +93,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [text, setText] = React.useState(feed?.text ?? '{title}\n\n{link}')
   const [labels, setLabels] = React.useState(feed?.labels.join(', ') ?? '')
   const [whole, setWhole] = React.useState(feed?.whole ?? false)
+  const [onX, setOnX] = React.useState(feed?.onX ?? false)
   const [past, setPast] = React.useState(false)
   const [saving, one] = useOneAtATime()
   const to = sel.filter((id) => id !== from)
@@ -100,6 +101,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const articles = from
     ? []
     : channels.filter((c) => to.includes(c.id) && pageOn(c.look) === 'article')
+  const onXToo = from ? [] : channels.filter((c) => to.includes(c.id) && c.asArticle)
   const needy = !from && channels.find((c) => sel.includes(c.id) && c.media.needed)
   return (
     <form
@@ -107,7 +109,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
       onSubmit={(e) => {
         e.preventDefault()
         void one(async () => {
-          const input = { channels: to, become, text, labels: labelsIn(labels), whole }
+          const input = { channels: to, become, text, labels: labelsIn(labels), whole, onX }
           const saved = feed
             ? act(api.feeds.change({ ...input, id: feed.id }), `Saved for the ${what} to come`)
             : act(
@@ -195,6 +197,18 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
           <span className="fhelp">
             Only for what you wrote yourself. It works when the feed has the whole text. dev.to and
             Ghost name your page as the original, so search engines send people there.
+          </span>
+        </div>
+      )}
+      {onXToo.length > 0 && (
+        <div className="field">
+          <div className="row">
+            <span className="grow">Make it an article on {andList(onXToo.map((c) => c.name))}</span>
+            <Switch on={onX} label="Make it an article on X" onChange={setOnX} />
+          </div>
+          <span className="fhelp">
+            The whole article with its pictures, in place of the words above. Only for what you
+            wrote yourself, when the feed has the whole text.
           </span>
         </div>
       )}

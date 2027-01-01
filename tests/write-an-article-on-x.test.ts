@@ -2,7 +2,16 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
-import { type Client, connectAll, signIn, uploadMp4, uploadPng, waitForPost } from './harness'
+import {
+  type Client,
+  connectAll,
+  serverDb,
+  signIn,
+  until,
+  uploadMp4,
+  uploadPng,
+  waitForPost,
+} from './harness'
 
 openBrowser()
 
@@ -31,7 +40,7 @@ describe('An article on X', () => {
         '1. Bake',
         '> Good bread is slow.',
         '```sh\nbake --slow\n```',
-        '| Flour | Grams |\n|---|---|\n| Rye | 500 |',
+        '| Flour | Grams |\n|---|---|\n| **Rye** _or_ ~~oat~~ `x` [mill](https://a.example/mill) | 500 |',
         '---',
         'https://x.com/ana/status/1234567890',
         '#bread #rye',
@@ -54,7 +63,10 @@ describe('An article on X', () => {
       ['ordered-list-item', 'Bake'],
       ['blockquote', 'Good bread is slow.'],
       ['markdown', '```sh\nbake --slow\n```'],
-      ['markdown', '| Flour | Grams |\n| --- | --- |\n| Rye | 500 |'],
+      [
+        'markdown',
+        '| Flour | Grams |\n| --- | --- |\n| **Rye** _or_ ~~oat~~ `x` [mill](https://a.example/mill) | 500 |',
+      ],
       ['divider'],
       ['post', '1234567890'],
       ['unstyled', '#bread #rye'],
@@ -75,6 +87,66 @@ describe('An article on X', () => {
       text: 'Ask me anything',
       reply: { in_reply_to_tweet_id: out },
     })
+  })
+
+  test('has the pictures of its words where they stand, the first one as its cover', async () => {
+    const at = (name: string) => `https://files.example/avatars/${name}`
+    const text = [
+      'Oven\n',
+      `![The oven](${at('oven.png')})\n`,
+      `Rye ![crumb](${at('crumb.png')}) and ![more](https://files.example/gone.png). ${long}\n`,
+      `[![The end](${at('end.png')})](https://a.example/end)`,
+    ].join('\n')
+    const { id } = await save(text)
+    await waitForPost(c, id, 'published')
+    const { cover_media, content_state: content } = article()
+    const alt = (m: any) => up.state.xMedia[m.media_id].alt
+    expect(alt(cover_media)).toBe('The oven')
+    const blocks = content.blocks.map((b: any) => {
+      const { type, data } = content.entities[b.entity_ranges?.[0]?.key]?.value ?? {}
+      return type === 'image' ? alt(data.media_items[0]) : [b.text, data?.url]
+    })
+    expect(blocks).toEqual([
+      ['Rye', undefined],
+      'crumb',
+      [`and more. ${long}`, 'https://files.example/gone.png'],
+      'The end',
+    ])
+  })
+
+  test('a new article on your blog goes there whole', async () => {
+    const blog = (items: string) =>
+      (up.state.feeds['/blog/feed'] =
+        `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Ana</title>${items}</channel></rss>`)
+    blog('')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'full', 'Office')
+    await page.goto(`${s.base}settings/planning`)
+    await page.getByRole('button', { name: 'Add a source' }).click()
+    await page.getByLabel('Address of the blog').fill('files.example/blog')
+    await page.getByRole('checkbox', { name: 'X', exact: true }).check()
+    await page.getByRole('checkbox', { name: 'Bluesky' }).check()
+    await page.getByRole('switch', { name: 'Make it an article on X' }).click()
+    await page.getByRole('button', { name: 'Posts right away' }).click()
+    await shot(page, 'x-article-feed')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await until(async () => (await c.ok('feeds.list')).length === 1)
+    blog(`<item><title>Slow rye</title><link>https://ana.example/rye</link>
+      <pubDate>${new Date().toUTCString()}</pubDate><content:encoded><![CDATA[<p>${long}</p><h2>You need</h2><p>Flour</p>]]></content:encoded></item>`)
+    const db = serverDb(s)
+    db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'")
+    db.close()
+    await until(async () => article().title === 'Slow rye')
+    expect(article().content_state.blocks.map((b: any) => b.text)).toEqual([
+      long,
+      'You need',
+      'Flour',
+    ])
+    const post = (await c.ok('posts.list', {})).find((p: any) => p.original?.includes('/rye'))
+    await waitForPost(c, post.id, 'published')
+    const said = up.find((x) => x.path.endsWith('createRecord')).at(-1)?.body.record.text
+    expect(said).toBe('Slow rye\n\nana.example/rye')
+    await page.close()
   })
 
   test('is offered for a text too long for a post, and shows before it goes out', async () => {

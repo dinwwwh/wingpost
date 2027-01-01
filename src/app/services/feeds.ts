@@ -52,6 +52,8 @@ type Feed = {
   labels?: string[]
   /** Its articles are copied whole to channels that publish articles. */
   whole?: boolean
+  /** And on X, as an article instead of a post. */
+  onX?: boolean
   newest: string
   error: string | null
   /** When the failures in a row began, until phones heard of them: once, after a day. */
@@ -105,10 +107,12 @@ export const list = (inst: Instance) =>
       text = PLAIN,
       labels = [],
       whole = false,
+      onX = false,
       ...f
     }) => ({
       ...f,
       whole,
+      onX,
       labels,
       title: titleOf(inst, f),
       text,
@@ -141,6 +145,7 @@ const feedInput = z.object({
   /** Left out: as they were. */
   labels: labels.optional(),
   whole: z.boolean().optional(),
+  onX: z.boolean().optional(),
 })
 export const addInput = feedInput
   .extend({ ...sourceInput.shape, past: z.boolean().optional() })
@@ -174,6 +179,7 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     text: input.text,
     labels: input.labels,
     whole: input.whole,
+    onX: input.onX,
     newest: newestOf(articles),
     version,
     error: null,
@@ -362,14 +368,20 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const title = titleOf(inst, f)
     // Not every channel can show a warning or a poll, or cover a photo: you decide.
     const become = f.past || old || note || a.warning || a.sensitive || a.poll ? 'draft' : f.become
-    const whole = f.whole && a.link && a.html ? wholeOf(a) : ''
-    const copies = whole ? ids.filter((id) => pageOn(lookOf(inst, id)) === 'article') : []
+    const whole = (f.whole || f.onX) && a.link && a.html ? wholeOf(a) : ''
+    const onX =
+      whole && f.onX ? ids.filter((id) => platform(channels.row(inst, id).platform).asArticle) : []
+    const copies = [
+      ...onX,
+      ...(whole && f.whole ? ids.filter((id) => pageOn(lookOf(inst, id)) === 'article') : []),
+    ]
     const post = {
       channels: ids,
       ...(copies.length && copies.length === ids.length
         ? { text: whole }
         : { text, overrides: Object.fromEntries(copies.map((id) => [id, whole])) }),
       original: copies.length ? a.link : undefined,
+      asArticle: onX.length > 0,
       // dev.to shows photos from here, where it may not reach them: the words have their own.
       media: media?.map((m) => ({
         ...m,
