@@ -49,7 +49,8 @@ test('the clicks on links to your website are counted for each channel and post'
   const text = 'Read https://files.example.com/article and https://other.example/a'
   const draft = await c.ok('posts.save', { channels: ['x'], text, action: 'draft' })
   await page.goto(`${s.base}?post=${draft.id}`)
-  await see(page.locator('.cm'), 'wingpost.example.com/go/')
+  // The preview has the page's card, as it will look.
+  await see(page.locator('.cm'), 'Wingpost & you')
   up.clear()
   // X took it, but its answer was lost: it is found there by its words, and goes out once.
   up.fail['api.x.com/2/tweets'] = { status: 502, body: {}, method: 'POST', times: 1, done: true }
