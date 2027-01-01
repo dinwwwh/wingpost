@@ -1272,7 +1272,7 @@ test('a plan may be in another language: its columns, its days and what its Stat
   await follow('vi', [
     'STT,Thứ,Ngày đăng,Khung giờ,Kênh,Chủ đề,Thông điệp / Nội dung,Ảnh/Video,Trạng thái',
     '1,Thứ 3,4/11/2031,9h30,Fanpage,Sản phẩm,Bánh mới ra lò,https://files.example/dot.png,Đã duyệt',
-    '2,Thứ 4,5/11/2031,20h,Facebook và X,Mẹo,Giữ bánh tươi,không,Chờ duyệt',
+    '2,Thứ 4,5/11/2031,20h,Facebook và X,Mẹo,Giữ bánh tươi,không,Đã gửi khách duyệt',
     '3,Thứ 5,6/11/2031,8h,Tất cả,Mẹo,Bánh hôm qua,,Đã đăng',
   ])
   await follow('pt', [

@@ -50,15 +50,15 @@ export function inEnglish(name: string) {
   return all.includes(undefined) ? undefined : all.find(Boolean)
 }
 
-/** In a Status: it is out. */
+/** In a Status: it is out. Not "Đã gửi": that is to someone who looks it over. */
 export const IS_OUT =
-  'đã (?:đăng|xuất bản|gửi)|publicad[oa]s?|postad[oa]|veröffentlicht|gepostet|publiée?s?|postée?|pubblicat[oaie]|gepubliceerd|geplaatst|opublikowan[oeya]|diterbitkan|yayınlandı|公開済み?|投稿済み?|已发布|已發布|게시됨|опубликован[оы]?'
+  'đã (?:đăng(?! ký)|xuất bản)|publicad[oa]s?|postad[oa]|veröffentlicht|gepostet|publiée?s?|postée?|pubblicat[oaie]|gepubliceerd|geplaatst|opublikowan[oeya]|diterbitkan|yayınlandı|公開済み?|投稿済み?|已发布|已發布|게시됨|опубликован[оы]?'
 /** It never will be. */
 export const IS_OFF =
   'đã hủy|đã huỷ|hủy|huỷ|từ chối|cancelad[oa]|rechazad[oa]|abgesagt|abgelehnt|storniert|annulée?|refusée?|rejeitad[oa]|annullat[oa]|rifiutat[oa]|geannuleerd|afgewezen|anulowan[oeya]|dibatalkan|iptal|отменен[оа]?'
-/** It may go out. Not "geplant": that is an idea for many. */
+/** It may go out. Not "geplant", an idea for many, nor "pronto": in Spanish that is "soon". */
 export const IS_READY =
-  'đã duyệt|đã phê duyệt|sẵn sàng|đã lên lịch|chờ đăng|chốt|aprobad[oa]|list[oa]|programad[oa]|aprovad[oa]|agendad[oa]|pront[oa]|freigegeben|genehmigt|approuvée?|validée?|prête?|programmée?|approvat[oa]|programmat[oa]|goedgekeurd|ingepland|zatwierdzon[oeya]|gotow[oeya]|disetujui|dijadwalkan|onaylandı|hazır|承認済み?|予約済み?|已批准|已审核|已排期|승인됨|예약됨|утвержден[оа]?|одобрен[оа]?|готов[оа]?'
+  'đã duyệt|đã phê duyệt|sẵn sàng|đã lên lịch|chờ đăng|chốt|aprobad[oa]|list[oa]|programad[oa]|aprovad[oa]|agendad[oa]|freigegeben|genehmigt|approuvée?|validée?|prête?|programmée?|approvat[oa]|programmat[oa]|goedgekeurd|ingepland|zatwierdzon[oeya]|gotow[oeya]|disetujui|dijadwalkan|onaylandı|hazır|承認済み?|予約済み?|已批准|已审核|已排期|승인됨|예약됨|утвержден[оа]?|одобрен[оа]?|готов[оа]?'
 /** Yes, in a box. */
 export const IS_YES = 'có|sí|sì|ja|oui|sim|tak|evet|да|是'
 /** Nothing. */
