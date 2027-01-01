@@ -119,6 +119,7 @@
     "tests/post-to-listmonk.test.ts": 8000,
     "tests/post-to-matrix.test.ts": 6000,
     "tests/post-to-nostr.test.ts": 6000,
+    "tests/post-to-tumblr.test.ts": 15000,
     "tests/post-to-wordpress.test.ts": 9000,
     "tests/post-to-zalo.test.ts": 5000,
     "tests/post-to-slack.test.ts": 7000,

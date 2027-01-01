@@ -190,6 +190,8 @@ test('after a post is moved up, the Queue stays where you scroll to', async () =
   await page.goto(`${s.base}queue`)
   // Safari gives a tapped button no focus.
   await page.evaluate(() => addEventListener('mousedown', (e) => e.preventDefault()))
+  // They come a little later and move the list: a tap meanwhile would meet another row.
+  await see(page.getByText('Open times'))
   await page.getByRole('button', { name: 'Move up: Tip 14' }).tap()
   await see(page.locator('.toast').first(), 'Moved up: it goes out')
   await until(async () => {

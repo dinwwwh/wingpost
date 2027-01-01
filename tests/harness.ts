@@ -458,6 +458,14 @@ export async function connectYouTube(c: Client) {
   return signInOn(c, 'youtube')
 }
 
+/** Connects the mock Tumblr blog: its app's keys, then signing in at Tumblr. */
+export async function connectTumblr(c: Client) {
+  await have(c, 'tumblr')
+  const keys = { clientId: 'tb-app', clientSecret: 'tb-secret' }
+  await c.ok('channels.saveKeys', { id: 'tumblr', keys })
+  return signInOn(c, 'tumblr')
+}
+
 /** Connects the mock Telegram channel @mychannel with the bot token. */
 export async function connectTelegram(c: Client) {
   await have(c, 'telegram')

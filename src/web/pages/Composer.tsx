@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom'
 import { asSent } from '../../app/as-sent'
 import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-channel'
 import { labelsIn, sameLabel } from '../../app/labels'
-import { FORMATS, hasMarkdown, hasQuote } from '../../app/markdown'
+import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
@@ -490,7 +490,7 @@ function Editor({
         }`
   const seen = outAt.some((t) => chans.some((c) => c.id === t.channelId && c.visibility))
   const formatOn = selC.filter((c) => FORMATS.includes(c.look))
-  const buttonsOn = formatOn.filter((c) => !['slack', 'matrix', 'x-article'].includes(c.look))
+  const buttonsOn = formatOn.filter((c) => !NO_BUTTONS.includes(c.look))
   const plainOn = selC.filter((c) => !formatOn.includes(c) && c.look !== 'webhook')
   // Files take the place of a link's preview, but on Discord. Comments show what the platform likes.
   const previews = selC.filter((c) => {
@@ -933,12 +933,12 @@ function Editor({
     else void fromLink(link!, (r) => add(r, part))
   }
   /** Whether the text shows bold, italics and links on any channel it goes to. */
-  const formats = !story && (tabC ? [tabC] : selC).some((c) => FORMATS.includes(c.look))
+  const formatted = story ? [] : (tabC ? [tabC] : selC).filter((c) => FORMATS.includes(c.look))
   const pasted = (e: React.ClipboardEvent, part: number) => {
     // Words copied from a spreadsheet or Word bring a picture of them too: words win.
     const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
     if (text) {
-      const marked = formats ? withMarks(text, e.clipboardData.getData('text/html')) : text
+      const marked = formatted.length ? withMarks(text, e.clipboardData.getData('text/html')) : text
       if (marked === text || readOnly) return
       e.preventDefault()
       // As if typed, so the browser's own undo takes it back.
@@ -1257,7 +1257,12 @@ function Editor({
                   >
                     <Icon n="bookmark" /> Saved texts
                   </button>
-                  {formats && <Formats into={box} />}
+                  {formatted.length > 0 && (
+                    <Formats
+                      into={box}
+                      buttons={formatted.some((c) => !NO_BUTTONS.includes(c.look))}
+                    />
+                  )}
                   <span className="muted small ed-up">
                     <span role="status">
                       {uploading ? (

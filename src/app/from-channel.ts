@@ -12,6 +12,7 @@ export const NAMED_ON: Record<string, string> = {
   bluesky: 'Bluesky',
   mastodon: 'Mastodon',
   nostr: 'Nostr',
+  tumblr: 'Tumblr',
   matrix: 'Matrix',
   pixelfed: 'Pixelfed',
   youtube: 'YouTube',

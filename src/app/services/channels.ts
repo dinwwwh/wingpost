@@ -779,14 +779,14 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
   }
 }
 
-/** One made with a password may be renewed with a key that works once: then each channel has its own. */
+/** One that is renewed with a key that works once cannot be shared: each channel has its own. */
 const sharesSignIn = (ctx: PlatformCtx) => !ctx.token?.refresh
 
 /** Accounts the sign-in of `r` reaches that no channel posts as yet, also on other platforms (Zernio). */
 function others(inst: Instance, r: Row) {
   const p = platform(r.platform)
   const ctx = ctxOf(inst, r)
-  if (p.fields.some((f) => f.once) && !sharesSignIn(ctx)) return []
+  if (!sharesSignIn(ctx)) return []
   return [
     ...(p.choices?.(ctx) ?? []).map((c) => ({ ...c, platform: p.id })),
     ...(p.also?.(ctx) ?? []),

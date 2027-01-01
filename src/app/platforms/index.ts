@@ -18,6 +18,7 @@ import { reminder } from './reminder'
 import { slack } from './slack'
 import { telegram } from './telegram'
 import { threads } from './threads'
+import { tumblr } from './tumblr'
 import type { Platform } from './types'
 import { webhook } from './webhook'
 import { wordpress } from './wordpress'
@@ -41,6 +42,7 @@ export const PLATFORMS: Platform[] = [
   bluesky,
   mastodon,
   pixelfed,
+  tumblr,
   peertube,
   telegram,
   discord,

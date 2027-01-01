@@ -837,6 +837,9 @@ select.input:disabled {
 .t-buttondown {
   --c: #1f5fd0;
 }
+.t-tumblr {
+  --c: #36465d;
+}
 .t-nostr {
   --c: #7a3fc2;
 }
@@ -2457,6 +2460,14 @@ button.mday-more:hover {
 .pvy .pvm {
   border: 0;
   border-radius: 0;
+}
+/* Tumblr: who posts stands on top. */
+.pv-p-tumblr .pvy {
+  padding-top: 12px;
+}
+.pv-p-tumblr .pv-actions {
+  justify-content: flex-start;
+  gap: 24px;
 }
 .pvy-title {
   font-size: 16px;
