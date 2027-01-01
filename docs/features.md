@@ -118,6 +118,10 @@ For Instagram and TikTok, where links in the text cannot be pressed: your links,
 
 Make an API key in Buffer (Settings › API), then press **Bring in what waits in Buffer** in Queue › Add from a spreadsheet. Its scheduled posts, drafts and ideas become drafts here, with their dates, channels, threads, pictures, videos, labels and first comments. The key is used once and not kept. With a channel connected through Buffer here, its key is used and you paste none. Connect your channels here first, and take the posts out of Buffer before you schedule the drafts, or they go out twice.
 
+## Coming from Trello, Asana or ClickUp
+
+Plan your posts on a Trello board? Export it (Menu › Print, export, and share › Export as JSON, also on the free plan), and open the file in Queue › Add from a spreadsheet. Each card becomes a draft: its description is the text, its due date the time, and a label such as “Instagram” says where it goes. Cards that are done, archived or in a list called Published stay out. Trello gives the files of a private board only to its members, so add those by hand. The CSV files of Asana and ClickUp can be opened there too.
+
 ## Coming from Postiz
 
 The posts that wait there become drafts here, with their dates, channels, pictures and labels. Get them with your API key (Settings › Developers › Public API in Postiz):

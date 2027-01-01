@@ -10,7 +10,7 @@ import { wordsOf } from '../../app/words-of'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, orpc, plural, tzLabel, whenInText } from '../lib'
-import { fromPostiz, waitingCells, withAddresses } from '../sheet'
+import { fromPostiz, fromTrello, waitingCells, withAddresses } from '../sheet'
 import {
   act,
   Icon,
@@ -144,9 +144,12 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     const text = await wordsOf(f).catch(toastError)
     if (typeof text !== 'string' || turn !== last.current) return
     const isJson = /\.json$/i.test(f.name)
-    const list = isJson ? fromPostiz(text) : null
+    const list = isJson ? (fromPostiz(text) ?? fromTrello(text)) : null
     const cells = list ? waitingCells(list, tz) : /\.csv$/i.test(f.name) ? asCells(text) : text
-    if (isJson && !list) toastError(new Error(`${f.name} is not a list of posts from Postiz.`))
+    if (isJson && !list)
+      toastError(
+        new Error(`${f.name} is not a list of posts from Postiz, nor a board from Trello.`),
+      )
     else if (isJson && !cells) toastError(new Error(`No posts wait in ${f.name}.`))
     else if (/[\uFFFD\0]/.test(text))
       toastError(new Error(`Wingpost cannot read ${f.name}. Save it as “CSV UTF-8” and try again.`))

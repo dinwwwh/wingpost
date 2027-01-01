@@ -762,7 +762,10 @@ describe('the calendar and the queue', () => {
         .locator('.gd input[type=file]')
         .setInputFiles({ name, mimeType: 'application/json', buffer })
     await load('other.json', Buffer.from('{"rows":[]}'))
-    await see(page.locator('.toast'), 'other.json is not a list of posts from Postiz.')
+    await see(
+      page.locator('.toast'),
+      'other.json is not a list of posts from Postiz, nor a board from Trello.',
+    )
 
     // As its API lists them: a post once for each channel, and one that repeats for each time.
     const post = (name: string, on: string, content: string, more = {}) => ({

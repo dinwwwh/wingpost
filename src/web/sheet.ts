@@ -1,7 +1,7 @@
 import { parse, unparse } from 'papaparse'
 
 import { asCsv } from '../app/numbers'
-import { FILE, FILES, isLink, LINK, named } from '../app/sheet'
+import { FILE, FILES, isLink, isNetwork, LINK, named, NEVER, OUT } from '../app/sheet'
 import { zoned } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
 import type { Channel, Post } from './lib'
@@ -74,6 +74,48 @@ export function fromPostiz(json: string): WaitingThere[] | null {
       firstComment: null,
       thread: [],
     }))
+}
+
+type Trello = {
+  lists: { id: string; name: string; closed: boolean }[]
+  cards: {
+    name: string
+    desc: string
+    due: string | null
+    dueComplete?: boolean
+    closed: boolean
+    isTemplate?: boolean
+    idList: string
+    labels: { name: string }[]
+    attachments?: { url: string }[]
+  }[]
+}
+
+/** The cards of a board in Trello, as it exports them, less those done or put away. Null for another file. */
+export function fromTrello(json: string): WaitingThere[] | null {
+  let board: Trello | undefined
+  try {
+    board = JSON.parse(json)
+  } catch {}
+  if (!Array.isArray(board?.cards) || !Array.isArray(board.lists)) return null
+  const open = board.lists.filter((l) => !l.closed && !OUT.test(l.name) && !NEVER.test(l.name))
+  return board.cards
+    .filter((c) => !c.closed && !c.dueComplete && !c.isTemplate)
+    .filter((c) => open.some((l) => l.id === c.idList))
+    .map((c) => {
+      const labels = c.labels.map((l) => l.name).filter(Boolean)
+      return {
+        text: c.desc.trim() || c.name,
+        at: c.due ? new Date(c.due) : null,
+        on: labels.filter(isNetwork).join(', '),
+        files: (c.attachments ?? [])
+          .filter((a) => FILE.test(a.url))
+          .map(({ url }) => ({ url, alt: null })),
+        labels: labels.filter((l) => !isNetwork(l)),
+        firstComment: null,
+        thread: [],
+      }
+    })
 }
 
 /** Posts as rows of a spreadsheet, one row for those that differ only in their channel. */

@@ -27,7 +27,7 @@ export type SheetPost = {
 }
 
 export const TEXT =
-  /^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
+  /^(card description|task content)$|^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
 export const WHERE =
   /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
@@ -47,7 +47,7 @@ export const LABELS =
 export const STATUS = /^((post|publishing) )?(status|state|stage)$/i
 /** What a Status says of one that is out. */
 export const OUT = /^\P{L}*(already )?(posted|published|sent|live)\b/iu
-const NEVER = /^\P{L}*(cancell?ed|rejected)\b/iu
+export const NEVER = /^\P{L}*(cancell?ed|rejected)\b/iu
 /** What a Status says of one that may go out. */
 const READY = /^\P{L}*(approved|ready|scheduled?|final|ok(ay)?|go)\b/iu
 /** The column with the id of each row, when it comes from Notion or Airtable. */
@@ -126,6 +126,8 @@ function whenIn(cell: string) {
   if (has) rest = rest.slice(0, z.index)
   const zone = has ? +(z[2] ?? 0) * 60 + +`${z[2]?.[0] ?? '+'}${z[3] ?? 0}` : undefined
   const t = TIME.exec(rest)
+  // An id such as "65a".
+  if (t && +t[1] > (t[3] ? 12 : 23)) return null
   // A lone number is not a time ("9"); "9 AM" and "9:00" are.
   if (rest ? !t || !(t[2] || t[3]) : !d) return null
   if (!d) return { t, zone, area }
@@ -177,7 +179,7 @@ const plain = (name?: string | null) => plainName((name ?? '').trim().replace(/^
 const listed = (cell: string) => cell.split(/[,;/&+|()\n]/).map((w) => w.trim())
 const wordsIn = (cell: string) => listed(cell).flatMap((w) => w.split(/ and /i))
 const network = (word: string) => SHORT[plain(word)] ?? plain(word)
-const isNetwork = (word: string) => NETWORK.test(network(word))
+export const isNetwork = (word: string) => NETWORK.test(network(word))
 
 /** The network that a tab is for, as its name says: "Instagram", "Facebook posts". */
 function tabOn(name: string) {
@@ -274,6 +276,9 @@ const isPlan = (r: string[]) =>
 /** A column with the day a post goes out on, and one with another day. */
 const DAY = /\b(date|day|publish|schedul|when)/i
 const OTHER_DAY = /\b(due|deadline|created|edited|shoot|review)\b/i
+/** When someone worked on a row, as Asana, ClickUp, Trello, Notion and Airtable tell: never its day. */
+const WORKED_ON =
+  /^(date (created|updated|done|closed)|(created|completed|modified|updated|edited)\b|last (activity|edited|modified|updated))/i
 
 const two = (n: string | number) => String(n).padStart(2, '0')
 
@@ -369,16 +374,24 @@ export function readSheet(
   if (names && heads < 0)
     col = longest(cols.filter((i) => names[i] !== ROW && !hasRole(titles![i] ?? '')))
 
+  // Beside the day it is due, work on it starts on the other.
+  const hasDue = titles?.some((t) => /^due\b/i.test(t))
+  const isWork = (i: number) => {
+    const t = titles?.[i] ?? ''
+    return WORKED_ON.test(t) || (!!hasDue && /^start (date|time)/i.test(t))
+  }
   const days = (names ?? []).some(
     (name, i) =>
       DAY.test(name) &&
       !OTHER_DAY.test(name) &&
+      !isWork(i) &&
       !hasRole(titles![i]) &&
       (rows.every((r) => !r[i]?.trim()) || rows.some((r) => whenIn(r[i] ?? ''))),
   )
   const others = rows.map((r) =>
     r.filter(
-      (_, i) => i !== col && !tags.includes(i) && !(days && OTHER_DAY.test(names![i] ?? '')),
+      (_, i) =>
+        i !== col && !tags.includes(i) && !isWork(i) && !(days && OTHER_DAY.test(names![i] ?? '')),
     ),
   )
   // "Date (MM/DD/YYYY)"
@@ -478,7 +491,8 @@ export function readSheet(
         files,
         thread: Array.from(thread, (t) => t ?? ''),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
-        labels: labelsIn(tags.map((i) => r[i]).join()),
+        // ClickUp writes "[Spring, Food]".
+        labels: labelsIn(tags.map((i) => r[i]?.replace(/^\[(.*)\]$/s, '$1')).join()),
         over: cells.some(({ name, c }) => isOver(name, c)),
         // A row may end before that column.
         approved: states.length ? states.every((i) => READY.test(r[i]?.trim() ?? '')) : null,
