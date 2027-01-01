@@ -557,6 +557,36 @@ test('a page in Notion keeps its lines, lists, quotes and links', async () => {
   })
 })
 
+test('a row in Notion may say where it goes by a page of another database', async () => {
+  const title = (words: string) => ({ Name: { type: 'title', title: [{ plain_text: words }] } })
+  const row = {
+    object: 'page',
+    id: 'linked',
+    last_edited_time: '',
+    properties: {
+      ...title('Goes by a page'),
+      Channels: { type: 'relation', relation: [{ id: 'one' }, { id: 'two' }] },
+      Campaign: { type: 'relation', relation: [{ id: 'hidden' }] },
+    },
+  }
+  const pages: Record<string, string> = { one: 'Bluesky' }
+  up.state.notion = (path) => {
+    const [what, id] = path.split('/')
+    if (what === 'pages') return id in pages ? { properties: title(pages[id]) } : undefined
+    if (what === 'databases') return { title: [], data_sources: [{ id: 's', name: 'Plan' }] }
+    return { results: what === 'data_sources' ? [row] : [] }
+  }
+  const link = `https://www.notion.so/${'d'.repeat(32)}`
+  const sheet = { link, channels: ['x'], become: 'draft', dayFirst: false, key: 'ntn_new' }
+  // Else it would go to other channels than it says.
+  expect(await c.err('followedSheets.add', sheet)).toContain('what “Channels” leads to')
+  pages.two = 'Facebook'
+  await c.ok('followedSheets.add', sheet)
+  await until(async () => (await of('Goes by a page')).length === 1)
+  expect((await of('Goes by a page'))[0].channels.toSorted()).toEqual(['bluesky', 'facebook'])
+  expect(up.find((x) => x.path.endsWith('/pages/hidden'))).toEqual([])
+})
+
 test('a plan in Airtable is followed too, and its rows say when their posts are out', async () => {
   const id = (kind: string, name: string) => kind + name.padEnd(14, '0')
   const base = id('app', 'Base')

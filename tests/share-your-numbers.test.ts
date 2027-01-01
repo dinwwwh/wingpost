@@ -267,3 +267,19 @@ test('they can let their browser translate the page: other days still show their
   await guest.context().close()
   expect(errors).toEqual([])
 })
+
+test('a photo posted without words keeps its name to itself in the table too', async () => {
+  const c = await signIn(s, 'full', 'Camera')
+  const { id: photo } = await uploadPng(c, 'secret-loaf.png', 'A loaf')
+  const { id } = await c.ok('posts.save', {
+    channels: ['facebook'],
+    text: '',
+    action: 'now',
+    media: [{ id: photo }],
+  })
+  await waitForPost(c, id, 'published')
+  const { link } = await c.ok('analytics.share', { id: 'all', on: true })
+  const table = await (await fetch(`${link}.csv?days=7`)).text()
+  expect(table).toContain('(no text)')
+  expect(table).not.toContain('secret-loaf')
+})

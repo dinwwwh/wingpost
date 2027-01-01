@@ -28,7 +28,7 @@ export type SheetPost = {
 
 export const TEXT =
   /^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
-const WHERE =
+export const WHERE =
   /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
 // or make name them.
@@ -42,7 +42,7 @@ const NOTHING = /^(?:n\/?a|none|null|false|0|[-–—]+)$/i
 const COMMENT = /^(first|follow up) comment/i
 const HASHTAGS = /^hash ?tags?$/i
 const PLACE = /^time ?zone$/i
-const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
+export const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
 export const STATUS = /^((post|publishing) )?(status|state|stage)$/i
 /** What a Status says of one that is out. */
 export const OUT = /^\P{L}*(already )?(posted|published|sent|live)\b/iu
