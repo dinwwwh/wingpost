@@ -134,6 +134,7 @@ describe('the web app', () => {
     expect(await way('Articles and email')).toEqual([
       'WordPress',
       'Ghost',
+      'Micropub',
       'dev.to',
       'listmonk',
       'Buttondown',

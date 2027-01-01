@@ -308,6 +308,8 @@ export function articleWords(text: string) {
   return {
     title: words || plain,
     body: words === plain ? description : all.slice(0, last?.index),
+    /** The words with the line of the title. */
+    whole: all.slice(0, last?.index),
     tags: last
       ? last[1]
           .trim()
@@ -316,6 +318,19 @@ export function articleWords(text: string) {
       : [],
   }
 }
+/**
+ * A post on a personal blog, where short ones have no title. The first line is one when more follows
+ * it, and it does not look like a sentence of its own.
+ */
+export function blogWords(text: string) {
+  const words = articleWords(text)
+  const line = text.trim().split('\n')[0].trim()
+  const isTitle = words.body && !words.title.endsWith('…') && !/[.,;:…]$|https?:/i.test(line)
+  return isTitle ? words : { ...words, title: '', body: words.whole }
+}
+/** What an article says where a channel looks like `look`. */
+export const wordsOn = (look: string | undefined, text: string) =>
+  look === 'micropub' ? blogWords(text) : articleWords(text)
 const TAG = /(?<![\p{L}\p{N}_&/#])#([\p{L}\p{M}\p{N}_]+)/gu
 const TAGS_ALONE = /(?:^|\n)\s*(?:#[\p{L}\p{M}\p{N}_]+[^\S\n]*)+$/u
 /** A post on Tumblr: every hashtag is a tag of it, and those alone on the last line are not said too. */
@@ -382,6 +397,7 @@ const COUNT: Record<string, (text: string) => number> = {
   'ghost': (text) => styled(text).text.length,
   'blogger': (text) => styled(text).text.length,
   'devto': (text) => styled(text).text.length,
+  'micropub': (text) => styled(text).text.length,
   'x-article': (text) => styled(text).text.length,
   'nostr-article': (text) => styled(text).text.length,
   'listmonk': (text) => styled(text).text.length,

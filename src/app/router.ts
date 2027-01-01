@@ -869,8 +869,8 @@ const appRouter = {
       .handler(({ input, context }) => many.scheduleAll(context.inst, context.actor, input.ids)),
     /** An article as HTML, for its preview. */
     article: read
-      .input(z.object({ text: z.string().max(70_000) }))
-      .handler(({ input }) => preview(input.text)),
+      .input(z.object({ text: z.string().max(70_000), look: z.string().max(50).optional() }))
+      .handler(({ input }) => preview(input.text, input.look)),
     linkCard: draft
       .input(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }))
       .handler(({ input, context }) => posts.linkCard(context.inst, input.url)),

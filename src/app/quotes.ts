@@ -76,6 +76,7 @@ const PAGES = [
   ['wordpress', 'article'],
   ['ghost', 'article'],
   ['blogger', 'article'],
+  ['micropub', 'article'],
   ['devto', 'article'],
   ['youtube', 'video'],
   ['peertube', 'video'],

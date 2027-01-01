@@ -13,6 +13,7 @@ import { linkedin } from './linkedin'
 import { listmonk } from './listmonk'
 import { mastodon } from './mastodon'
 import { matrix } from './matrix'
+import { micropub } from './micropub'
 import { misskey } from './misskey'
 import { nostr } from './nostr'
 import { peertube } from './peertube'
@@ -57,6 +58,7 @@ export const PLATFORMS: Platform[] = [
   wordpress,
   ghost,
   blogger,
+  micropub,
   devto,
   nostr,
   listmonk,

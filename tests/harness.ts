@@ -474,6 +474,14 @@ export async function connectYouTube(c: Client) {
   return signInOn(c, 'youtube')
 }
 
+/** Connects the mock blog that takes Micropub. */
+export async function connectMicropub(c: Client) {
+  await have(c, 'micropub')
+  const keys = { site: 'https://micro.example/', token: 'mp-token' }
+  await c.ok('channels.saveKeys', { id: 'micropub', keys })
+  return c.ok('channels.test', { id: 'micropub' })
+}
+
 /** Connects the mock blog at Blogger: its app's keys, then signing in with Google. */
 export async function connectBlogger(c: Client) {
   await have(c, 'blogger')

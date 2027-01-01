@@ -8,8 +8,7 @@ import {
 } from 'nostr-tools/pure'
 
 import { errMsg } from '../../core/errors'
-import { fromHtml } from '../from-html'
-import { article, articleOf, escape, type Style } from './article'
+import { articleOf, asMarkdown } from './article'
 import { articleWords, firstLink } from './count'
 import {
   among,
@@ -735,23 +734,6 @@ export const nostr: Platform = {
   },
 }
 
-/** Plain, as what comes next makes Markdown of it again: the apps there know no HTML. */
-const STYLE: Style = {
-  paragraph: (words) => `<p>${words}</p>`,
-  heading: (words, level) => `<h${level}>${words}</h${level}>`,
-  quote: (paragraphs) => `<blockquote>${paragraphs}</blockquote>`,
-  code: (words, language) =>
-    `<pre><code class="language-${escape(language ?? '')}">${words}</code></pre>`,
-  list: (items, ordered, start) =>
-    ordered ? `<ol start="${start}">${items}</ol>` : `<ul>${items}</ul>`,
-  item: (words) => `<li>${words}</li>`,
-  table: (rows) => `<table>${rows}</table>`,
-  rule: '<hr>',
-  image: (img) => `<p>${img}</p>`,
-  button: (words, url) => `<p><a href="${url}">${words}</a></p>`,
-  // Alone on its line, and as it is: the apps show what it leads to.
-  embed: (url) => `<p><a href="${escape(url)}">${escape(url)}</a></p>`,
-}
 /** A picture that the article starts with is its cover. */
 const OPENS = /^!\[[^\]\n]*\]\((https?:(?:\\.|\([^\s()]*\)|[^\s()\\])+)\)\s*/
 
@@ -764,7 +746,7 @@ function articleEvent(
   at = now(),
 ) {
   const words = wordsOf(body)
-  let content = fromHtml(article(words.content, STYLE), 'https://njump.me/', true)
+  let content = asMarkdown(words.content)
   let [cover] = files.map(linkOf)
   if (!cover)
     content = content.replace(OPENS, (_, url: string) => {

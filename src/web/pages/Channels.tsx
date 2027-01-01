@@ -195,6 +195,7 @@ const ALSO: Record<string, string> = {
   'WordPress': 'blog',
   'Ghost': 'blog newsletter',
   'Blogger': 'blogspot google',
+  'Micropub': 'blog indieweb pagecord indiekit',
   'dev.to': 'blog',
   'listmonk': 'newsletter',
 }

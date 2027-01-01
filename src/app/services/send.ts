@@ -132,7 +132,7 @@ const next = ({ inst, job, t }: Run, msg: string, ms: number, at = shift(t, ms))
 
 /** The channel is a website of the person's own. */
 export const isOwnSite = (inst: Instance, channelId: string) =>
-  ['wordpress', 'ghost', 'blogger'].includes(lookOf(inst, channelId) ?? '')
+  ['wordpress', 'ghost', 'blogger', 'micropub'].includes(lookOf(inst, channelId) ?? '')
 
 /** Where a post is an article on a website of the person's own. */
 const onOwnSite = (inst: Instance, postId: string) =>

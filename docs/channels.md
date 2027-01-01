@@ -8,7 +8,7 @@ What each needs, and what works on it, is in the [table of the README](../README
 | Stories                       | Facebook and Instagram                                                                                    |
 | Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Misskey, Pixelfed, Tumblr and Nostr                              |
 | Pinning a post once it is out | Bluesky, Mastodon, Misskey, Telegram, Slack, Matrix and WordPress                                         |
-| Follower count                | All but LinkedIn, Discord, Slack, Zalo, WordPress, Ghost, Blogger, dev.to and Google                      |
+| Follower count                | All but LinkedIn, Discord, Slack, Zalo, WordPress, Ghost, Blogger, Micropub, dev.to and Google            |
 | Accounts like yours           | Instagram when connected through Facebook, YouTube, PeerTube, Bluesky, Mastodon, Misskey and Pixelfed     |
 
 ## X, Facebook, Instagram, Threads, LinkedIn and YouTube
@@ -50,6 +50,10 @@ It gets articles the same way as WordPress, with the Admin API key of a custom i
 ## Blogger
 
 Your blog at blogspot.com, or at an address of your own, gets articles too, through a free app of your own at Google: the one you made for YouTube works here as well. Hashtags at the end become its labels, and a YouTube link on a line of its own becomes a player. Each of your blogs is a channel of its own. Google takes no photos from apps, so they are shown from your server: it needs a public address, and the photos must stay in your library. Comments come to the inbox, also those that wait for your approval, and you can approve or hide them from here, but Google lets no app answer them.
+
+## Micropub
+
+Micropub is how apps post on many personal websites: blogs at Micro.blog and Pika, and websites that run Indiekit. Type the address of your blog and paste a token made in its settings: Wingpost finds the rest. A text with a title becomes an article, and a short one a note without a title. What you write in Markdown looks as it should, photos go with it (the first one on top), and hashtags at the end become its categories. Comments and numbers stay on your blog, as Micropub has none.
 
 ## dev.to
 
@@ -100,7 +104,7 @@ For a place Wingpost cannot post to, add a Reminder channel: at the time of a po
 - X, Bluesky, Mastodon, Misskey, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
 - Telegram, Tumblr and LINE: the text above the photos if you like.
 - Telegram: a channel, a group, or one topic of a group. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
-- Telegram, Discord, Slack, Matrix, Tumblr, Misskey, WordPress, Ghost, Blogger, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, Blogger, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
+- Telegram, Discord, Slack, Matrix, Tumblr, Misskey, WordPress, Ghost, Blogger, Micropub, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, Blogger, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
 - Telegram, Discord and LINE: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
 - Telegram, Discord, Slack, Bluesky, LinkedIn, Facebook and Tumblr: links without a preview.

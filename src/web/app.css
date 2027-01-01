@@ -834,6 +834,9 @@ select.input:disabled {
 .t-ghost {
   --c: #15171a;
 }
+.t-micropub {
+  --c: #3f6b4f;
+}
 .t-blogger {
   --c: #b8480a;
 }

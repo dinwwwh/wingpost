@@ -3109,6 +3109,7 @@ describe('the keys you save', () => {
         'LinkedIn: Client ID',
         'Mastodon: Server',
         'Matrix: Matrix name',
+        'Micropub: Website',
         'Misskey: Server',
         'Nostr: Media server (Blossom)',
         'Nostr: Relays (only if not those of your account)',
