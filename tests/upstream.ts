@@ -212,6 +212,8 @@ export function startUpstream() {
       /** The call does its work all the same, then answers this error. */
       done?: boolean
       method?: string
+      /** Only a request with this word in what it sends, such as the name of a GraphQL call. */
+      asks?: string
       after?: number
     }
   > = {}
@@ -889,6 +891,7 @@ export function startUpstream() {
       ([k, v]) =>
         key.includes(k) &&
         (!v.method || v.method === req.method) &&
+        (!v.asks || JSON.stringify(body).includes(v.asks)) &&
         (!!v.after || (v.times ?? 1) > 0),
     )
     if (f && f[1].after)

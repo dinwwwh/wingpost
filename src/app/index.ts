@@ -20,6 +20,7 @@ import { lookAgain } from './services/look-again'
 import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
+import * as older from './services/older-articles'
 import { askLink, lookWhetherItStays } from './services/once-out'
 import * as otherCalendars from './services/other-calendars'
 import { pin, pinFailed } from './services/pin'
@@ -102,6 +103,9 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
       await inbox.sync(inst, { due: true })
     })
+    inst.jobs.handle('feeds.older', (p: Parameters<typeof older.makeNext>[1]) =>
+      older.makeNext(inst, p),
+    )
     inst.jobs.every('feeds', 30 * MINUTE, 2 * MINUTE, () => feeds.check(inst, 'blogs'))
     inst.jobs.every('feeds.own', 10 * MINUTE, 3 * MINUTE, () => feeds.check(inst, 'channels'))
     inst.jobs.every('calendars', 6 * HOUR, 7 * MINUTE, () => otherCalendars.refresh(inst))

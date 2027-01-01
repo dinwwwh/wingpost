@@ -55,6 +55,7 @@ import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
 import * as mentions from './services/mentions'
 import * as music from './services/music'
+import * as older from './services/older-articles'
 import * as otherCalendars from './services/other-calendars'
 import * as outside from './services/outside'
 import * as people from './services/people'
@@ -555,6 +556,13 @@ const appRouter = {
     remove: full
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => feeds.remove(context.inst, context.actor, input.id)),
+    /** What a blog wrote before, and posts of those picked. */
+    older: full
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => older.list(context.inst, input.id)),
+    shareOlder: full
+      .input(older.makeInput)
+      .handler(({ input, context }) => older.make(context.inst, input)),
   },
 
   /** A link to the posts for the person's own calendar app. It is shown once, when it is made. */

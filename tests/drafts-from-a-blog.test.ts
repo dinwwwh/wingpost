@@ -610,6 +610,73 @@ describe('new articles from a blog', () => {
     )
   })
 
+  test('articles from years ago are found too, picked from a list, and shared again', async () => {
+    const at = 'https://files.example/notes'
+    const old = (slug: string, day: string) =>
+      `<url><loc>${at}/${slug}</loc><lastmod>${day}</lastmod></url>`
+    const sitemap = (...in_: string[]) => `<?xml version="1.0"?><urlset>${in_.join('')}</urlset>`
+    Object.assign(up.state.feeds, {
+      '/feed.xml': rss({ n: 1, title: 'Fresh bread', link: `${at}/fresh`, days: 2 }).replace(
+        '<link>https://blog.example</link>',
+        `<link>${at}</link>`,
+      ),
+      '/robots.txt': 'User-agent: *\nSitemap: https://files.example/sitemap_index.xml',
+      '/sitemap_index.xml': `<sitemapindex>${['post', 'page', 'category']
+        .map((x) => `<sitemap><loc>https://files.example/${x}-sitemap.xml</loc></sitemap>`)
+        .join('')}</sitemapindex>`,
+      '/post-sitemap.xml': sitemap(
+        old('2019/sour-dough.html', '2019-03-02'),
+        old('fresh/', '2026-12-30'),
+        old('rye-for-images', '2021-03-02'),
+        old('gone', '2018-03-02'),
+        old('tag/rye', '2022-03-02'),
+        '<url><loc>https://files.example/shop/cart</loc></url>',
+      ),
+      '/page-sitemap.xml': sitemap(old('about-us', '2024-01-01')),
+      '/notes/2019/sour-dough.html':
+        '<title>Sourdough, slowly | Ana’s notes</title><meta name="description" content="Take a week.">',
+    })
+    await follow(FEED, { channels: ['x'], text: 'From before: {title}\n\n{link}', labels: ['Old'] })
+    await c.ok('posts.save', { channels: ['x'], text: `See ${at}/rye-for-images`, action: 'draft' })
+
+    const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+    await login(page, 'full', 'Notebook')
+    await page.goto(`${s.base}/settings/planning`)
+    await page.getByRole('button', { name: 'Share older ones' }).click()
+    const list = page.getByRole('dialog')
+    await see(list, 'Fresh bread')
+    expect(await list.locator('.old label').allInnerTexts()).toEqual([
+      expect.stringContaining('Fresh bread'),
+      expect.stringMatching(/Rye for images\s+In a post already/),
+      'Sour dough',
+      'Gone',
+    ])
+    await list.getByLabel('Find articles').fill('sour')
+    expect(await list.locator('.old').count()).toBe(1)
+    await list.getByRole('checkbox', { name: 'Sour dough' }).check()
+    await list.getByLabel('Find articles').fill('')
+    await list.getByRole('checkbox', { name: 'Fresh bread' }).check()
+    await list.getByRole('checkbox', { name: 'Gone' }).check()
+    await see(list, '3 picked')
+    await shot(page, 'blog-older')
+    await list.getByRole('button', { name: 'Add to the queue' }).click()
+    await see(page.locator('.toast'), '3 posts will be in the queue in a moment')
+    await gone(list)
+
+    await until(async () => (await posts()).length === 4)
+    const made = (await posts()).filter((p) => p.text.startsWith('From before'))
+    const is = (title: string) => made.find((p) => p.text.includes(title))
+    expect(is('Fresh bread')).toMatchObject({ status: 'scheduled', labels: ['Old'] })
+    expect(is('Sourdough, slowly')).toMatchObject({
+      status: 'scheduled',
+      text: `From before: Sourdough, slowly\n\n${at}/2019/sour-dough.html`,
+    })
+    // One that is gone from the blog waits for you.
+    expect(is('Gone')).toMatchObject({ status: 'draft' })
+    expect(is('Gone').note).toContain('could not be read')
+    await page.close()
+  })
+
   test('a channel that is not there cannot be picked', async () => {
     up.state.feeds['/feed.xml'] = rss()
     const post = { url: FEED, become: 'draft', text: '{link}', channels: ['x', 'gone'] }
