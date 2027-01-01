@@ -122,7 +122,9 @@ export const tagCount = (text: string) => text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.
 
 /** Each hashtag in a text, as typed: not a number alone (#1), nor a link's #part. */
 export const tagsIn = (text: string) =>
-  text.match(/(?<![\p{L}\p{M}\p{N}_/&?=.#-])#[\p{M}\p{N}_]*\p{L}[\p{L}\p{M}\p{N}_]*/gu) ?? []
+  text
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .match(/(?<![\p{L}\p{M}\p{N}_/&?=.#-])#[\p{M}\p{N}_]*\p{L}[\p{L}\p{M}\p{N}_]*/gu) ?? []
 
 /** Whether X makes a link of something in the text (it charges more for the post then). */
 export const linksOnX = (text: string) => text.search(X_LINK) >= 0

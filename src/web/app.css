@@ -4716,7 +4716,8 @@ input[type='search'],
   min-width: 0;
   max-width: 260px;
 }
-@media (max-width: 640px) {
+/* Before its columns leave no room for a name. */
+@media (max-width: 760px) {
   .peer {
     grid-template-columns: repeat(3, minmax(0, auto)) 1fr;
     gap: 8px 16px;

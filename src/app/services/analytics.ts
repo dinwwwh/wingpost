@@ -458,6 +458,8 @@ export async function report(
       url: postTargets.remoteUrl,
       ...madeOf,
       labels: posts.labels,
+      thread: posts.thread,
+      noThread: posts.noThread,
       comment: posts.firstComment,
       impressions: n(metrics.impressions),
       likes: n(metrics.likes),
@@ -563,15 +565,22 @@ export async function report(
       .filter((k) => k.posts >= 3)
       .toSorted((a, b) => b.times - a.times)
   const kinds = compared((r) => [kindOf(r)])
-  // #Bread and #bread are one, and so is one in the first comment.
+  // #Bread and #bread are one, also in a thread or the first comment.
   const spelled = new Map<string, string>()
+  const commented = new Set(summaries.filter((c) => c.firstComment).map((c) => c.id))
   const tagsOf = (r: Row) => [
     ...new Set(
-      tagsIn(`${r.text}\n${r.comment ?? ''}`).map((tag) => {
-        const key = tag.toLowerCase()
-        if (!spelled.has(key)) spelled.set(key, tag)
-        return key
-      }),
+      [
+        r.text,
+        ...(r.noThread.includes(r.channelId) ? [] : r.thread),
+        ...(commented.has(r.channelId) ? [r.comment ?? ''] : []),
+      ].flatMap((words) =>
+        tagsIn(words).map((tag) => {
+          const key = tag.toLowerCase()
+          if (!spelled.has(key)) spelled.set(key, tag)
+          return key
+        }),
+      ),
     ),
   ]
   const byChannel = summaries
