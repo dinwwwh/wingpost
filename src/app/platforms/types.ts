@@ -1135,6 +1135,8 @@ export type AnAccount = {
 export class ApiError extends Error {
   retryable?: boolean
   retryAfterMs?: number
+  /** A limit of this one thing (Buffer: 100 answers a day): what is only read there goes on. */
+  onlyThis?: boolean
   constructor(
     message: string,
     public status: number,

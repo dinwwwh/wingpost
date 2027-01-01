@@ -32,7 +32,7 @@ export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {
     return
   }
   if (!(e instanceof ApiError) || (e.status !== 402 && e.status !== 429)) return
-  if (channels.testedSince(inst, ctx)) return
+  if (e.onlyThis || channels.testedSince(inst, ctx)) return
   noteSpent(inst, ctx, e)
   const { status } = e
   const ms = Math.max(e.retryAfterMs ?? 0, status === 402 ? 6 * 3600_000 : 15 * 60_000)
