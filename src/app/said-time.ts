@@ -108,6 +108,9 @@ const BEFORE = /^(\p{L}{2,13}(?:-feira)?)[.,]?\s+(?:den\s+)?(?=[\p{L}\d])/u
 /** Behind a day: "Thu", "(Thu)", "(T5)" or "(木)". */
 const BEHIND =
   /^(\d+-\d+-\d+|\d+[/.]\d+(?:[/.]\d+)?)[,\s]*(?:\(([\p{L}\d]{1,12})\)|(\p{L}{3,13})(?!\p{L})\.?)/u
+/** A cell that is a day of the week and no more: "Mon", "Thứ 2", "lunes". */
+export const isDayName = (cell: string) =>
+  isWeekday(cell.replace(/\.$/, '')) || isShortDay(cell) || /^(?:thứ \S+|chủ nhật)$/iu.test(cell)
 const isShortDay = (word: string) => /^(t[2-7]|cn|[日月火水木金土一二三四五六])$/i.test(word)
 /** "Jan 5, 2027", "5th of January" or "5-Jan-27", at the start of a cell. */
 const WORDS =
@@ -116,7 +119,10 @@ const WORDS =
 /** A cell with the day it begins with as 2027-1-5, or 0000-1-5 when it does not say the year. */
 export const plainDay = (cell: string) =>
   cell
-    .replace(/^(?:(?:thứ \p{L}+|chủ nhật),?\s+)?(?:ngày\s+)?(?=\d)/iu, '')
+    .replace(
+      /^(?:(?:thứ (?:\p{L}+|[2-7])|t[2-7]|chủ nhật|cn)(?:,\s*|\s+))?(?:ngày\s+)?(?=\d)/iu,
+      '',
+    )
     .replace(BEFORE, (all, word: string) => (!monthOf(word) && isWeekday(word) ? '' : all))
     .replace(WORDS, (all, d1, m1, m2, d2, year, yy) => {
       const month = monthOf(m1 ?? m2)

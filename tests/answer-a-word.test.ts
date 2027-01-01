@@ -241,6 +241,19 @@ test('the wordings of an answer take turns, so that not everyone gets the same w
   )
 })
 
+test('a word with accents is also found in comments of people who leave them all out', async () => {
+  const wordAnswer = { word: 'giá', answer: 'Here it is: 20k' }
+  await c.ok('posts.answerWord', { id: post.id, wordAnswer })
+  for (const text of ['gia bao nhieu shop oi', 'GIÁ?', 'cho hỏi gia\u0301 với']) {
+    const t = await says(text)
+    await until(async () => (await thread(t.key)).messages.length === 2)
+  }
+  // Who does write them means another word.
+  const family = await says('gia đình mình thích lắm')
+  await Bun.sleep(300)
+  expect((await thread(family.key)).messages).toHaveLength(1)
+})
+
 test('the composer offers it where comments can be answered for free', async () => {
   const looks = (id: string, minutes: number) => c.ok('channels.setInboxEvery', { id, minutes })
   await looks('facebook', 180)

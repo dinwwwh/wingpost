@@ -135,8 +135,8 @@ describe('subtitles', () => {
       ],
       // From YouTube. In WebVTT, "&" and "<" have a sign of their own.
       [
-        '0:00:00.599,0:00:01.160\n>> ANNA: Bread & butter\n\n0:00:01.160,0:00:02.770\nI <3 it\n',
-        '1\n00:00:00.599 --> 00:00:01.160\n>> ANNA: Bread &amp; butter\n\n2\n00:00:01.160 --> 00:00:02.770\nI &lt;3 it\n',
+        '0:00:00.599,0:00:01.160\n>> ANNA: Bread & butter\n\n0:00:01.160,0:00:02.770\nI <3 it\n>> BEN: Me too\n',
+        '1\n00:00:00.599 --> 00:00:01.160\n>> ANNA: Bread &amp; butter\n\n2\n00:00:01.160 --> 00:00:02.770\nI &lt;3 it\n>> BEN: Me too\n',
       ],
       [
         'WEBVTT\nKind: captions\n\n00:00.000 --> 00:01.000\nSalt &amp; oil\n\nNOTE not\nshown\n\nlast\n00:01.000 --> 00:02.000\nNOTE this\n',

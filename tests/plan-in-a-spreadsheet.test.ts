@@ -1255,3 +1255,60 @@ test('an approved row that still has something to replace waits as a draft', asy
   expect(await made('All is there')).toEqual(['scheduled', 'All is there\n\n#rye #oats', null])
   expect((await made('我的'))[0]).toBe('scheduled')
 })
+
+test('a plan may be in another language: its columns, its days and what its Status says', async () => {
+  // 20 at most can be followed.
+  for (const { id } of (await c.ok('followedSheets.list')).slice(-3))
+    await c.ok('followedSheets.remove', { id })
+  const follow = async (name: string, rows: string[]) => {
+    up.state.sheets[`files.example/${name}.csv`] = rows.join('\n')
+    const link = `https://files.example/${name}.csv`
+    await c.ok('followedSheets.add', { link, channels: ['x'], become: 'now', dayFirst: false })
+  }
+  const made = async (text: string) => {
+    const [p] = (await posts()).filter((x) => x.text.startsWith(text))
+    return p && [p.status, p.scheduledAt?.toISOString(), p.channels, p.labels, p.media.length]
+  }
+  await follow('vi', [
+    'STT,Thứ,Ngày đăng,Khung giờ,Kênh,Chủ đề,Thông điệp / Nội dung,Ảnh/Video,Trạng thái',
+    '1,Thứ 3,4/11/2031,9h30,Fanpage,Sản phẩm,Bánh mới ra lò,https://files.example/dot.png,Đã duyệt',
+    '2,Thứ 4,5/11/2031,20h,Facebook và X,Mẹo,Giữ bánh tươi,không,Chờ duyệt',
+    '3,Thứ 5,6/11/2031,8h,Tất cả,Mẹo,Bánh hôm qua,,Đã đăng',
+  ])
+  await follow('pt', [
+    'Data,Horário,Rede social,Legenda,Hashtags,Status de produção',
+    '07/11/2031,18h,Bluesky,Pão novo,"pão, aveia",Agendado',
+    '08/11/2031,18h,Bluesky,Pão de ontem,,Publicado',
+    '09/11/2031,18h,Bluesky,Pão de amanhã,,Pronto para revisão',
+  ])
+  // Without the signs on its letters, and a day with its time.
+  await follow('es', ['Publicacion,Fecha,Red', 'Pan nuevo,10/11/2031 9:00,Facebook'])
+  for (const last of ['Pan nuevo', 'Pão de amanhã', 'Giữ bánh tươi', 'Bánh mới ra lò'])
+    await until(async () => !!(await made(last)))
+  const day = (d: number, h: string) => `2031-11-${String(d).padStart(2, '0')}T${h}:00.000Z`
+  expect(await made('Bánh mới ra lò')).toEqual([
+    'scheduled',
+    day(4, '09:30'),
+    ['facebook'],
+    ['Sản phẩm'],
+    1,
+  ])
+  expect(await made('Giữ bánh tươi')).toEqual([
+    'draft',
+    day(5, '20:00'),
+    ['x', 'facebook'],
+    ['Mẹo'],
+    0,
+  ])
+  expect(await made('Bánh hôm qua')).toBeUndefined()
+  expect(await made('Pão novo\n\n#pão #aveia')).toEqual([
+    'scheduled',
+    day(7, '18:00'),
+    ['bluesky'],
+    [],
+    0,
+  ])
+  expect(await made('Pão de ontem')).toBeUndefined()
+  expect((await made('Pão de amanhã'))[0]).toBe('draft')
+  expect(await made('Pan nuevo')).toEqual(['scheduled', day(10, '09:00'), ['facebook'], [], 0])
+})
