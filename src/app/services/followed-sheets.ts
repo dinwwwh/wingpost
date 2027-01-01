@@ -1,4 +1,4 @@
-// A spreadsheet someone plans in, in Google Sheets or as a file on a server: its rows become posts, and change with it, until they are out.
+// A plan someone keeps in Google Sheets, in Notion or as a file on a server: its rows become posts, and change with it, until they are out.
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 
@@ -7,10 +7,11 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
+import { shown } from '../../core/words'
 import { cut } from '../platforms/count'
 import { posts } from '../schema'
 import { asCells, namedIn, readSheet, type SheetPost, withPosts } from '../sheet'
-import { googleSheet } from '../sheet-link'
+import { googleSheet, notionId } from '../sheet-link'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { drafted } from './drafted'
@@ -60,27 +61,50 @@ export const list = (inst: Instance) =>
     channels: to.filter((c) => channels.exists(inst, c)),
   }))
 
+export const sheetKey = z
+  .string()
+  .overwrite(shown)
+  .max(1000)
+  .regex(/^[!-~]+$/, 'This is not a key of Notion.')
+/** Where the key of a followed one is kept. */
+const keyOf = (id: string) => `sheet:${id}`
+
 export const addInput = z.object({
   link: z.string().max(2000),
   tab: z.string().max(200).optional(),
   channels: z.array(z.string()).max(100),
   become: z.enum(['draft', 'now']),
   dayFirst: z.boolean(),
+  /** For one in Notion. */
+  key: sheetKey.optional(),
 })
 
-export async function add(inst: Instance, actor: Actor, input: z.infer<typeof addInput>) {
+export async function add(
+  inst: Instance,
+  actor: Actor,
+  { key, ...input }: z.infer<typeof addInput>,
+) {
   const unknown = input.channels.find((id) => !channels.exists(inst, id))
   if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
-  const { name, several } = await read(inst, input)
+  const { name, several } = await read(inst, input, key)
   // A link of one tab stays with it, whatever it is called.
   const tab = googleSheet(input.link)?.includes('&gid=') ? undefined : input.tab
   const title = [name || 'Spreadsheet', several && tab].filter(Boolean).join(', ')
   const now = all(inst)
-  const at = (link: string) => googleSheet(link) ?? link.trim()
+  const at = (link: string) => googleSheet(link) ?? notionId(link) ?? link.trim()
   const same = (f: Followed) => at(f.link) === at(input.link) && f.tab === tab
-  if (now.some(same)) throw new UserError('This sheet is followed already.', 'CONFLICT')
+  const there = now.find(same)
+  // The key it had works no more.
+  if (there && key) {
+    inst.secrets.set(keyOf(there.id), key)
+    inst.audit.add(actor, 'settings.feeds', `Gave the spreadsheet ${there.title} a new key`)
+    void check(inst, there.id).catch((e) => inst.log.warn('rows of a sheet', errMsg(e)))
+    return { title: there.title }
+  }
+  if (there) throw new UserError('This sheet is followed already.', 'CONFLICT')
   if (now.length >= MAX) throw new UserError(`You can follow ${MAX} sheets at most.`)
   const f: Followed = { ...input, tab, id: newId(), title, error: null }
+  if (key) inst.secrets.set(keyOf(f.id), key)
   inst.settings.set('sheets', [...now, f])
   inst.audit.add(
     actor,
@@ -99,13 +123,14 @@ export function remove(inst: Instance, actor: Actor, id: string) {
     'sheets',
     all(inst).filter((x) => x.id !== id),
   )
+  inst.secrets.delete(keyOf(id))
   inst.audit.add(actor, 'settings.feeds', `Stopped following the spreadsheet ${f.title}`)
   return { ok: true }
 }
 
 /** The posts in it that may still go out. */
-async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst'>) {
-  const { name, tabs } = await fromSheet(inst, f.link)
+async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst'>, key?: string) {
+  const { name, tabs } = await fromSheet(inst, f.link, key)
   const tz = general(inst).timezone
   const { found, best } = withPosts(tabs, tz, f.dayFirst)
   const tab = f.tab ? tabs.find((t) => t.name === f.tab) : found[best]
@@ -117,8 +142,11 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
 }
 
 /** What a row says: changed, it is another one. */
-const markOf = ({ become }: Followed, { scheduledAt: _, waits, ...p }: SheetPost) =>
-  Bun.hash(JSON.stringify([p, become === 'now' && waits])).toString(36)
+const markOf = ({ become }: Followed, { scheduledAt: _, approved, ...p }: SheetPost) =>
+  // Notion signs the links of its files anew each time.
+  Bun.hash(
+    JSON.stringify([p, become === 'now' && approved]).replace(/\?X-Amz-[^"\\\s]+/g, ''),
+  ).toString(36)
 
 /** Makes each sheet and its posts alike again: those not out yet. */
 export async function check(inst: Instance, only?: string) {
@@ -185,7 +213,7 @@ type Files = { media: { id: string; alt: string | null; part: number }[]; note?:
 
 /** The marks of all its rows, and the new ones that are still to come, with their files. */
 async function rowsOf(inst: Instance, f: Followed) {
-  const { rows } = await read(inst, f)
+  const { rows } = await read(inst, f, inst.secrets.get<string>(keyOf(f.id)))
   const marks = new Map(rows.map((row) => [markOf(f, row), row]))
   // Added by hand before it was followed.
   const had = new Set(
@@ -285,9 +313,11 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
       ? named.channels
       : f.channels.filter((id) => channels.exists(inst, id))
   const input = saveInput.parse({ ...asInput(row), ...files, channels: to })
-  const goes = f.become === 'now' && row.scheduledAt && !row.waits && !files.note && to.length > 0
+  const goes = f.become === 'now' && row.approved !== false && !files.note && to.length > 0
   const at = new Date(Math.max(+(row.scheduledAt ?? 0), +inst.now()))
-  return saveFrom(inst, f.title, goes ? 'now' : 'draft', { ...input, at })
+  // One with no time goes in the queue once it is approved. Without a Status it is only an idea.
+  const as = row.scheduledAt ? 'now' : row.approved ? 'queue' : 'draft'
+  return saveFrom(inst, f.title, goes ? as : 'draft', { ...input, at })
 }
 
 const tellBad = (inst: Instance, f: Followed) =>

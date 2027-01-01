@@ -479,6 +479,8 @@ export function startUpstream() {
     /** Accounts of others to compare with, by their name, on every platform: [posts: days ago, its text, its likes]. */
     /** What Google gives of each sheet, by what follows `/d/` in its address. */
     sheets: {} as Record<string, string | Blob>,
+    notion: (() => undefined) as (path: string, body: any) => object | undefined, // for notionKey
+    notionKey: 'ntn_key',
     others: {} as Record<
       string,
       { id: string; followers: number; posts: [number, string, number][] }
@@ -971,6 +973,15 @@ export function startUpstream() {
           : new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } })
       }
       // Buffer, by its published schema: a key of its account, which is in two organizations.
+      if (host === 'api.notion.com') {
+        const error = (status: number, code: string) =>
+          json({ object: 'error', status, code, message: `Notion says ${code}` }, status)
+        if (req.headers.get('authorization') !== `Bearer ${state.notionKey}`)
+          return error(401, 'unauthorized')
+        if (!req.headers.get('notion-version')) return error(400, 'missing_version')
+        const answer = state.notion(p.replace('/v1/', ''), body)
+        return answer ? json(answer) : error(404, 'object_not_found')
+      }
       if (host === 'api.buffer.com') {
         if (req.headers.get('authorization') !== 'Bearer buffer-key')
           return json({ errors: [{ message: 'Access token is not valid' }] }, 401)

@@ -18,13 +18,13 @@ export type SheetPost = {
   labels: string[]
   /** Its Status says it is published, or never will be. */
   over: boolean
-  /** Its Status does not say yet that it may go out. */
-  waits: boolean
+  /** Whether its Status says that it may go out. Null without one. */
+  approved: boolean | null
   /** Its time as the sheet has it: a day without a year stays as it is when the years go by. */
   at: string
 }
 
-const TEXT =
+export const TEXT =
   /^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
 const WHERE =
   /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
@@ -125,6 +125,10 @@ function whenIn(cell: string) {
     d: { year: +(year ?? (y.length === 2 ? `20${y}` : y)), month, day, a, b },
   }
 }
+
+/** Whether a cell says that its post is out, or never will be. */
+export const isOver = (name: string, c: string) =>
+  (STATUS.test(name) && OVER.test(c)) || (TICKED.test(name) && TICK.test(c))
 
 /** Whether this browser writes the day of a date first. */
 export function usualDayFirst() {
@@ -337,6 +341,7 @@ export function readSheet(
       !words.every((c) => whenIn(c) || TICK.test(c) || WEEKDAY.test(c))
     )
   })
+  const states = (titles ?? []).flatMap((name, i) => (STATUS.test(name) ? [i] : []))
   const posts = rows
     .map((row, n) => {
       const r = row.map((c) => (NOTHING.test(c.trim()) ? '' : c))
@@ -411,12 +416,9 @@ export function readSheet(
         thread: Array.from(thread, (t) => t ?? ''),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
         labels: labelsIn(r[tags] ?? ''),
-        over: cells.some(
-          ({ name, c }) =>
-            (STATUS.test(name) && OVER.test(c)) || (TICKED.test(name) && TICK.test(c)),
-        ),
+        over: cells.some(({ name, c }) => isOver(name, c)),
         // A row may end before that column.
-        waits: !!titles?.some((name, i) => STATUS.test(name) && !READY.test(r[i]?.trim() ?? '')),
+        approved: states.length ? states.every((i) => READY.test(r[i]?.trim() ?? '')) : null,
         at: said,
       }
     })

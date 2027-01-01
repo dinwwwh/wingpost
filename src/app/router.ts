@@ -725,10 +725,12 @@ const appRouter = {
     here: draft
       .input(z.object({ texts: z.array(rules.words.max(70_000)).max(5000) }))
       .handler(({ input, context }) => many.here(context.inst, input.texts)),
-    /** The cells of a Google Sheet, for the same. */
+    /** The cells of a spreadsheet behind a link, for the same. */
     fromSheet: draft
-      .input(z.object({ link: z.string().max(2000) }))
-      .handler(async ({ input, context }) => (await fromSheet(context.inst, input.link)).tabs),
+      .input(z.object({ link: z.string().max(2000), key: followedSheets.sheetKey.optional() }))
+      .handler(
+        async ({ input, context }) => (await fromSheet(context.inst, input.link, input.key)).tabs,
+      ),
     remove: draft
       .input(z.object({ id: z.string(), byHand: z.boolean().optional() }))
       .handler(({ input, context }) =>

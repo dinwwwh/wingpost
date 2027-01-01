@@ -1,4 +1,4 @@
-// You or your team plan in a spreadsheet, such as a Google Sheet: its rows become posts, and change with it.
+// You or your team plan in a spreadsheet, such as a Google Sheet, or in Notion: its rows become posts, and change with it.
 import { beforeAll, expect, test } from 'bun:test'
 
 import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
@@ -54,13 +54,14 @@ test('the rows of a followed sheet go out at their times, and follow what it say
   await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Rows').fill(LINK)
-  await dialog.getByRole('switch', { name: 'Follow this sheet' }).click()
+  await dialog.getByRole('switch', { name: 'Follow this plan' }).click()
   await dialog.getByRole('button', { name: 'Posts at their times' }).click()
   await shot(page, 'sheet-follow')
   await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
   await see(page.locator('.toast').first(), 'Followed.')
   await gone(dialog)
-  const first = ['draft: An idea', 'draft: Tea time', 'scheduled: Winter menu']
+  // Approved without a time, it takes the next free one.
+  const first = ['draft: Tea time', 'scheduled: An idea', 'scheduled: Winter menu']
   await until(async () => (await said()).join() === first.join())
   const [out] = await of('Winter menu')
   expect(out).toMatchObject({ channels: ['x'], scheduledAt: new Date('2031-05-04T10:00:00Z') })
@@ -212,7 +213,7 @@ test('of a sheet with several tabs, the one you picked is followed', async () =>
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Rows').fill(`https://docs.google.com/spreadsheets/d/${id}/edit`)
   await dialog.getByLabel('Tab', { exact: true }).selectOption('June')
-  await dialog.getByRole('switch', { name: 'Follow this sheet' }).click()
+  await dialog.getByRole('switch', { name: 'Follow this plan' }).click()
   await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
   await gone(dialog)
   await until(async () => (await of('Excel in June')).length === 1)
@@ -258,4 +259,160 @@ test('a spreadsheet can be a file too, in your Nextcloud or on any site', async 
   const wrong = (link: string) => c.err('posts.fromSheet', { link })
   expect(await wrong('https://files.example/plan.xlsx')).toContain('cannot read this file')
   expect(await wrong('https://cloud.example/s/NotSharedAtAll1')).toContain('It opens a page')
+})
+
+test('a plan in Notion is followed like a sheet, with what you wrote in each page', async () => {
+  const id = (n: number) => String(n).padStart(32, '0')
+  const words = (plain_text: string) => [{ plain_text }]
+  const row = (n: number, title: string, status: string, start: string | null, more = {}) => ({
+    object: 'page',
+    id: id(n),
+    last_edited_time: new Date().toISOString(),
+    properties: {
+      'Due': { type: 'date', date: { start: '2031-08-01' } },
+      'Name': { type: 'title', title: words(title) },
+      'Publish date': { type: 'date', date: start && { start } },
+      'Platforms': { type: 'multi_select', multi_select: [{ name: 'X' }, { name: 'Bluesky' }] },
+      'Stage': { type: 'status', status: { name: status } },
+      'Editor': { type: 'people', people: [] },
+      ...more,
+    },
+  })
+  let signed = 0
+  // Its links work for an hour, and are others each time.
+  const file = () =>
+    `https://files.example/dot.png?X-Amz-Date=${++signed}&X-Amz-Signature=${signed}`
+  const caption = { Caption: { type: 'rich_text', rich_text: words('Said in the column') } }
+  const creative = {
+    Creative: { type: 'files', files: [{ file: { url: file() } }, { external: { url: file() } }] },
+  }
+  let rows = [
+    row(1, 'Loaf post', 'Ready', '2031-08-04T10:00:00.000+02:00'),
+    row(2, 'Notes inside', 'In progress', '2031-08-05', { ...caption, ...creative }),
+    row(3, 'Only a title', 'Ready', null),
+    row(4, 'Was out', 'Published', '2031-08-06'),
+  ]
+  const pages: Record<string, () => string> = {
+    [id(1)]: () =>
+      [
+        '## Fresh **bread** {color="red"}',
+        'Costs 5 \\* 2 \\[not 9\\].<br>See [https://bakery.com/a](https://bakery.com/a)',
+        `![A loaf](${file()})`,
+        '- rye',
+        '- [ ] wheat',
+        '<callout icon="💡">',
+        '\tCome <mention-date start="2031-08-04"/>',
+        '</callout>',
+        '<unknown url="https://app.notion.com/x" alt="bookmark"/>',
+        '---',
+        'The second part',
+      ].join('\n'),
+    [id(2)]: () => 'Ask Ann for the photo',
+    [id(3)]: () => '<empty-block/>',
+  }
+  const plan = {
+    id: id(9),
+    title: words('Content plan'),
+    data_sources: [{ id: 's1', name: 'Posts' }],
+  }
+  up.state.notion = (path, body) => {
+    const [what, which] = path.split('/')
+    // The link is of the page that the database stands on.
+    if (path === `blocks/${id(8)}/children`)
+      return {
+        results: [
+          { id: 'p', type: 'paragraph' },
+          { id: id(9), type: 'child_database' },
+        ],
+      }
+    if (path === `databases/${id(9)}`) return plan
+    if (what === 'pages') return { markdown: pages[which]?.() ?? '' }
+    if (what !== 'data_sources') return undefined
+    return body.start_cursor
+      ? { results: rows.slice(2), has_more: false }
+      : { results: rows.slice(0, 2), has_more: true, next_cursor: 'more' }
+  }
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'full', 'Desk')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  const dialog = page.getByRole('dialog')
+  const link = `https://app.notion.com/p/team/Marketing-${id(8)}?source=copy_link`
+  await dialog.getByLabel('Rows').fill(link)
+  await shot(page, 'notion-key')
+  await dialog.getByLabel('Your Notion key').fill('wrong')
+  await dialog.getByRole('button', { name: 'Get the posts' }).click()
+  await see(page.locator('.toast').first(), 'Notion does not know this key.')
+  await dialog.getByLabel('Your Notion key').fill('ntn_key')
+  await dialog.getByRole('button', { name: 'Get the posts' }).click()
+  await see(dialog.getByText('Said in the column'))
+  await dialog.getByRole('switch', { name: 'Follow this plan' }).click()
+  await dialog.getByRole('button', { name: 'Posts at their times' }).click()
+  await shot(page, 'notion-follow')
+  await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
+  await gone(dialog)
+  const mine = async () => (await posts()).filter((p) => p.channels.length === 2)
+  await until(async () => (await mine()).length === 3)
+  const [bread] = (await mine()).filter((p) => p.thread.length)
+  expect(bread).toMatchObject({
+    status: 'scheduled',
+    scheduledAt: new Date('2031-08-04T08:00:00Z'),
+    text: [
+      '## Fresh **bread**',
+      'Costs 5 * 2 [not 9].\nSee https://bakery.com/a',
+      '- rye\n- wheat',
+      'Come 2031-08-04',
+    ].join('\n\n'),
+    thread: ['The second part'],
+  })
+  expect(bread.media).toHaveLength(1)
+  const [column] = await of('Said in the column')
+  expect(column.media).toHaveLength(2)
+  expect(column.scheduledAt).toEqual(new Date('2031-08-05T09:00:00Z'))
+  expect((await of('Only a title'))[0].status).toBe('scheduled')
+
+  // The links of its files are new each time: that changes nothing.
+  const ids = async () => (await mine()).map((p): string => p.id).toSorted()
+  const before = await ids()
+  rows = rows.map((r) => ({ ...r, last_edited_time: '2031-01-01T00:00:00.000Z' }))
+  await look()
+  expect(await ids()).toEqual(before)
+  rows = rows.slice(1)
+  await look()
+  expect(await mine()).toHaveLength(2)
+
+  // Read only in part, it changes nothing either.
+  const whole = up.state.notion
+  up.state.notion = (path, body) => (body?.start_cursor ? undefined : whole(path, body))
+  await look()
+  expect((await c.ok('followedSheets.list')).at(-1).error).toContain('object_not_found')
+  expect(await mine()).toHaveLength(2)
+  up.state.notion = whole
+
+  // The key is shown to nobody, and a new one takes its place when it has ended.
+  up.state.notionKey = 'ntn_new'
+  await look()
+  const list = await c.ok('followedSheets.list')
+  const its = list.at(-1)
+  expect(its.title).toBe('Content plan')
+  expect(its.error).toContain('Notion does not know this key.')
+  const sheet = { link, tab: 'Posts', channels: [], become: 'now', dayFirst: false }
+  expect(await c.err('followedSheets.add', sheet)).toContain('Paste your Notion key.')
+  await c.ok('followedSheets.add', { ...sheet, key: 'ntn_new' })
+  const now = async () => (await c.ok('followedSheets.list')).at(-1)
+  await until(async () => (await now()).error === null)
+  expect(await ids()).toHaveLength(2)
+  expect(JSON.stringify([list, await c.ok('audit.list', {}), await c.ok('state')])).not.toContain(
+    'ntn_',
+  )
+  // One who is not let in.
+  up.state.notion = () => undefined
+  expect(await c.err('posts.fromSheet', { link, key: 'ntn_new' })).toContain(
+    'press ••• › Connections',
+  )
+  await c.ok('followedSheets.remove', { id: its.id })
+  const db = serverDb(s)
+  expect(db.query("SELECT 1 FROM secrets WHERE name LIKE 'sheet:%'").all()).toEqual([])
+  db.close()
+  await page.close()
 })

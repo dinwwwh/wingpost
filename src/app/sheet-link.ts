@@ -15,10 +15,19 @@ export function googleSheet(link: string): string | null {
   return `https://docs.google.com/spreadsheets/d/${id}/${as}${tab ? `&gid=${tab}` : ''}`
 }
 
-/** Whether words are nothing but the link of a spreadsheet: in Google Sheets, or as a file anywhere. */
+/** The id of a database in Notion, or of the page it is on, from its link. Null for any other words. */
+export function notionId(link: string): string | null {
+  const [, id] =
+    /^https:\/\/(?:(?:www|app)\.)?notion\.(?:so|com)\/(?:[^\s?#]*[/-])?([\da-f]{32})(?:[/?#]\S*)?$/i.exec(
+      link.trim(),
+    ) ?? []
+  return id?.toLowerCase() ?? null
+}
+
+/** Whether words are nothing but the link of a plan: in Google Sheets or Notion, or as a file anywhere. */
 export function isSheetLink(words: string) {
   const link = words.trim()
-  if (googleSheet(link)) return true
+  if (googleSheet(link) || notionId(link)) return true
   if (!isLink(link)) return false
   const { hostname, pathname } = new URL(link)
   return (
