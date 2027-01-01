@@ -466,6 +466,7 @@ export function Analytics({ link }: { link?: string }) {
   // Nothing went out in this time or the one before it: one line says more than empty charts.
   const none = !k.posts && !p.posts && !r.top.length && !r.noNumbers.length
   const brings = chans.filter((c) => c.brings && (!only || only.includes(c.id)))
+  const bringIn = canWrite && brings.length > 0 && <BringIn from={brings} />
   const metric = r.hasImpressions ? 'impressions' : 'engagements'
   // A year in weeks: a bar for each day would be too thin.
   const year = r.days.length > 90
@@ -659,7 +660,11 @@ export function Analytics({ link }: { link?: string }) {
           </div>
         ))}
         {none ? (
-          <div className="empty">No published posts{there} in this range.</div>
+          <>
+            <div className="empty">No published posts{there} in this range.</div>
+            {/* What a newcomer can do about it. */}
+            {bringIn}
+          </>
         ) : (
           <>
             <div className="kpis">
@@ -987,7 +992,7 @@ export function Analytics({ link }: { link?: string }) {
         {r.clicks && <Clicks it={r.clicks} />}
         {r.linksPage && <LinksPage it={r.linksPage} />}
       </React.Fragment>
-      {canWrite && brings.length > 0 && <BringIn from={brings} />}
+      {!none && bringIn}
     </div>
   )
 }

@@ -126,7 +126,8 @@ describe('AI agents over MCP', () => {
     for (const host of beside.trim().split(/\s+/)) {
       up.clear()
       await add(`http://${host}/pic.png`)
-      expect([host, up.find((x) => x.path === '/pic.png').length]).toEqual([host, 1])
+      // Once more for the picture of a page, which is what this gets.
+      expect([host, up.find((x) => x.path === '/pic.png').length]).toEqual([host, 2])
     }
     up.clear()
     for (const url of [

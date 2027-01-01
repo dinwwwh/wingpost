@@ -22,6 +22,31 @@ const composerWith = async (page: Page, text: string) => {
   return composer
 }
 
+test('an article goes to Instagram with the picture of its page, in one press', async () => {
+  const c = await signIn(s, 'full', 'API')
+  await c.ok('settings.finishSetup')
+  await connectAll(c)
+  await connectInstagramFb(c)
+  const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+  await login(page, 'write', 'Phone')
+  const composer = await composerWith(page, 'New on the blog: files.example.com/article')
+  await see(composer.getByRole('alert'), 'Instagram needs a photo or video.')
+  await shot(page, 'picture-of-the-page-offered')
+  await composer
+    .getByRole('button', { name: 'Use the picture of files.example.com for Instagram' })
+    .click()
+  // The others show the page itself, with its picture.
+  await see(composer.getByText('Only on Instagram', { exact: true }))
+  expect((await c.ok('media.list')).items).toMatchObject([{ name: 'article', kind: 'image' }])
+  await shot(page, 'picture-of-the-page')
+  // A page without one says so.
+  await composer.getByRole('button', { name: /^Remove/ }).click()
+  await composer.locator('#cm-text').fill('Read this: https://files.example/described')
+  await composer.getByRole('button', { name: /^Use the picture of files.example for / }).click()
+  await see(page.locator('.toast').first(), 'the page names no picture of its own')
+  await page.close()
+}, 60_000)
+
 test('a post of only words goes to Instagram as a picture, and everywhere else as it is', async () => {
   const c = await signIn(s, 'full', 'API')
   await c.ok('settings.finishSetup')

@@ -4756,3 +4756,15 @@ input[type='search'],
     flex: 1;
   }
 }
+/* Room for a name: where to look above it. */
+@media (max-width: 640px) {
+  .peer-add {
+    flex-wrap: wrap;
+  }
+  .peer-add .input {
+    max-width: none;
+  }
+  .peer-add select.input {
+    flex: 1 0 100%;
+  }
+}

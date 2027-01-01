@@ -247,7 +247,8 @@ export async function fromLink(inst: Instance, actor: Actor, url: string) {
     const res = await openLink(inst, url)
     const said = nameIn(res.headers.get('content-disposition') ?? '')
     const { hostname, pathname } = new URL(url)
-    const last = plain(pathname.split('/').at(-1)!)
+    // Of a page too: "/mugs/blue-mug/", and Wikimedia's "File:Mug.jpg".
+    const last = plain(pathname.split('/').findLast(Boolean) ?? '').replace(/^File:/, '')
     return await upload(inst, actor, res, said || last || hostname)
   } catch (e) {
     const data = e instanceof UserError ? e.data : undefined

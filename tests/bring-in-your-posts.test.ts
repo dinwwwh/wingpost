@@ -328,6 +328,8 @@ test('Analytics adds my earlier posts at the press of a button, and counts them'
   await login(page, 'full', 'Desk')
   await page.getByRole('link', { name: 'Analytics' }).click()
   await see(page.locator('.empty').first(), 'No published posts')
+  // What to do about it comes first.
+  await see(page.locator('.an-sec h3').first(), 'Posts made outside Wingpost')
   await shot(page, 'bring-in-empty')
   // X charges for reading: the price is said before anything is read.
   const part = page.getByRole('region', { name: 'Posts made outside Wingpost' })

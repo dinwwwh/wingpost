@@ -171,6 +171,25 @@ describe('the Media page', () => {
       if (['Beach.png', 'film.mp4'].includes(m.name)) await c.ok('media.remove', { id: m.id })
   })
 
+  test('the link of a page, such as a product or an article, gives its picture', async () => {
+    const c = await signIn(s, 'full', 'API')
+    for (const [url, name] of [
+      ['https://files.example/article', 'article'],
+      // One that only says in another place which picture it has.
+      ['https://files.example/oat-rye', 'oat-rye'],
+      ['https://www.pexels.com/photo/white-ceramic-mug-302899/', 'white-ceramic-mug-302899'],
+    ]) {
+      const m = await c.ok('media.fromLink', { url })
+      expect(m).toMatchObject({ kind: 'image', name })
+      await c.ok('media.remove', { id: m.id })
+    }
+    // Not of a video, which is what the person wants there, nor of a page without one.
+    for (const path of ['watch', 'described']) {
+      const r = await c.call('media.fromLink', { url: `https://files.example/${path}` })
+      expect(r.error.message).toContain('the page names no picture of its own.')
+    }
+  })
+
   test('a file from a link keeps its name, with every accent', async () => {
     const c = await signIn(s, 'full', 'API')
     for (const [id, name] of [
