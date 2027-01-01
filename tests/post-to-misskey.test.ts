@@ -218,7 +218,8 @@ describe('what people write on Misskey', () => {
     const asked = say('reply', '@ana Is it **vegan**? $[tada yes?] @cleo@other.example', {
       replyId: id,
     })
-    say('quote', 'So good', { renoteId: id })
+    // Before the question: an answer goes to what is newest.
+    say('quote', 'So good', { renoteId: id, createdAt: ago(1) })
     await c.ok('inbox.sync')
     const vegan = await comment('vegan')
     expect(vegan).toMatchObject({
