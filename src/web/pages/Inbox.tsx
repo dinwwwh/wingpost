@@ -29,7 +29,7 @@ import {
   useOneAtATime,
   useSettled,
 } from '../ui'
-import { Msg, ReplyBox } from './Conversation'
+import { InviteBox, Msg, ReplyBox } from './Conversation'
 import { Thumb } from './Media'
 
 const FILTERS = [
@@ -472,7 +472,8 @@ export function Inbox() {
                   <Msg key={m.id} m={m} th={th} channel={chName(th.channelId)} />
                 ))}
               </div>
-              {th.onlyThere && (
+              {th.invite && <InviteBox th={th} />}
+              {th.onlyThere && !th.invite && (
                 <p className="muted small ib-note">
                   {chan(th.channelId)?.name} lets no app answer this.{' '}
                   {th.messages[0].url && (

@@ -410,11 +410,15 @@ export type TheirReply = {
   files?: ReplyFile[]
   /** The word you watch for that it was found by. */
   foundBy?: string
+  invite?: 'open'
   /** Nobody else sees it until you show it (YouTube holds it for review). */
   hidden?: boolean
   /** Its words, or who wrote it, are kept from the person there (muted words, spam): it comes in as done. */
   unwanted?: boolean
 }
+
+/** Someone wants you as a collaborator on their post: with your yes, it is on your profile too. */
+export type Invite = { id: string; by?: string | null; text?: string | null; file?: string | null }
 
 export type Metrics = {
   impressions?: number
@@ -429,6 +433,9 @@ export type Metrics = {
   /** A video: how many of 100 people skip it in its first 3 seconds. */
   skippedPercent?: number
 }
+
+/** So many invites are asked for. */
+export const INVITES = 50
 
 /** What files a channel takes. Sizes are per file, in bytes. */
 export type Media = {
@@ -962,6 +969,11 @@ export interface Platform {
    * without naming your account. Not where a read costs money (X).
    */
   watch?(ctx: PlatformCtx, word: string, since: Date): Promise<TheirReply[]>
+  /** The invites that wait for an answer (up to `INVITES`), and a way to give it. */
+  invites?: {
+    open(ctx: PlatformCtx): Promise<Invite[]>
+    answer(ctx: PlatformCtx, id: string, yes: boolean): Promise<unknown>
+  }
   /** How often to look for replies by default, in minutes (5 if not set). */
   inboxEvery?: number
   /** Shown beside that setting, e.g. what each check costs. */

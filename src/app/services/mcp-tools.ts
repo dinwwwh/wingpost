@@ -478,6 +478,7 @@ const talk = (
     | 'postId'
     | 'postText'
     | 'foundBy'
+    | 'invite'
     | 'suggestion'
     | 'onlyThere'
   > & { messages?: Talk['messages'] },
@@ -493,7 +494,11 @@ const talk = (
     post_id: t.postId,
     post_text: t.postText,
     found_by_word: t.foundBy ?? undefined,
-    answer_only_in_its_app: t.onlyThere,
+    answer_only_in_its_app: t.onlyThere && !t.invite,
+    /** The person accepts or declines it in the Inbox. */
+    collaboration_invite: t.invite
+      ? { open: 'open', yes: 'accepted', no: 'declined', gone: 'not open any more' }[t.invite]
+      : undefined,
     /** Written for the person to look over, and not sent yet. */
     drafted_reply: t.suggestion?.text,
   }),

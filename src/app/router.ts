@@ -1060,6 +1060,11 @@ const appRouter = {
     hide: write
       .input(z.object({ id: z.string(), on: z.boolean() }))
       .handler(({ input, context }) => inbox.hide(context.inst, context.actor, input.id, input.on)),
+    answerInvite: write
+      .input(z.object({ key: z.string(), yes: z.boolean() }))
+      .handler(({ input, context }) =>
+        inbox.answerInvite(context.inst, context.actor, input.key, input.yes),
+      ),
     /** Deletes a reply of your own. */
     removeReply: write
       .input(z.object({ id: z.string() }))

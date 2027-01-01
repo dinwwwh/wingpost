@@ -1012,6 +1012,7 @@ const PER_CHANNEL = [
   'inbox:since',
   'inbox:error',
   'inbox:bad',
+  'inbox:invites',
   'analytics:error',
   'online',
   'audience',
