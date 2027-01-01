@@ -193,6 +193,7 @@ const ALSO: Record<string, string> = {
   'X': 'Twitter',
   'Matrix': 'Element',
   'WordPress': 'blog',
+  'WordPress.com': 'blog',
   'Ghost': 'blog newsletter',
   'Blogger': 'blogspot google',
   'Micropub': 'blog indieweb pagecord indiekit',

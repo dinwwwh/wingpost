@@ -468,13 +468,17 @@ export function startUpstream() {
     },
     /** WordPress at blog.example, as WordPress 7.2 answers. */
     wp: {
+      /** Nobody is signed in any more. */
+      out: false,
       /** No pretty links: its API is at /index.php?rest_route=/. */
       plain: false,
       /** What the person may do there. */
-      can: { publish_posts: true, upload_files: true, moderate_comments: true } as Record<
-        string,
-        boolean
-      >,
+      can: {
+        publish_posts: true,
+        upload_files: true,
+        moderate_comments: true,
+        view_stats: true,
+      } as Record<string, boolean>,
       posts: [] as any[], // newest first
       comments: [] as any[], // newest first
       media: [] as any[],
@@ -2661,11 +2665,54 @@ export function startUpstream() {
               },
             })
           : new Response('Sign in with Google')
-      if (host === 'blog.example') {
+      // A blog at WordPress.com says so, like any WordPress website.
+      if (host === 'ana.wordpress.example')
+        return new Response('<h1>Ana bakes</h1>', {
+          headers: {
+            link: '<https://public-api.wordpress.com/wp-json/?rest_route=/sites/77>; rel="https://api.w.org/"',
+          },
+        })
+      if (host === 'public-api.wordpress.com' && !p.startsWith('/wp/v2/')) {
+        const no = (status: number, error: string, message: string) =>
+          json({ error, message }, status)
+        if (p === '/oauth2/token') {
+          if (body.client_id !== 'wc-app' || body.client_secret !== 'wc-secret')
+            return json({ error: 'invalid_client', error_description: 'Unknown client_id.' }, 400)
+          if (body.code !== 'good-code')
+            return json({ error: 'invalid_grant', error_description: 'Invalid code.' }, 400)
+          const blog = { blog_id: '77', blog_url: 'https://ana.wordpress.example' }
+          return json({ access_token: 'wc-token', token_type: 'bearer', scope: '', ...blog })
+        }
+        const { wp } = state
+        if (wp.out || req.headers.get('authorization') !== 'Bearer wc-token')
+          return no(401, 'invalid_token', 'The OAuth2 token is invalid.')
+        const [, , , , blog, what, id, one] = p.split('/')
+        if (blog !== '77') return no(403, 'unauthorized', 'User cannot access this blog.')
+        if (!what)
+          return json({
+            name: 'Ana bakes',
+            URL: 'https://ana.wordpress.example',
+            icon: { img: 'https://ana.wordpress.example/icon.png' },
+            capabilities: wp.can,
+            subscribers_count: 412,
+          })
+        if (what === 'stats' && id === 'post')
+          return !wp.can.view_stats
+            ? no(403, 'unauthorized', 'user cannot view stats')
+            : json({ views: 90 + Number(one) })
+        if (!wp.posts.some((x) => String(x.id) === id))
+          return no(404, 'unknown_post', 'Unknown post')
+        const its = wp.comments.filter((x) => String(x.post) === id && x.status === 'approved')
+        return json({ like_count: 6, discussion: { comment_count: its.length } })
+      }
+      if (host === 'blog.example' || host === 'public-api.wordpress.com') {
         const { wp } = state
         const root = `https://${host}/${wp.plain ? 'index.php?rest_route=/' : 'wp-json/'}`
         const q = u.searchParams
-        const path = wp.plain ? q.get('rest_route') : p.replace('/wp-json', '')
+        const hosted = host !== 'blog.example'
+        const path = wp.plain
+          ? q.get('rest_route')
+          : p.replace('/wp-json', '').replace('/sites/77', '')
         if (p === '/')
           return new Response('<h1>Ana bakes</h1>', {
             headers: { link: `<${root}>; rel="https://api.w.org/"` },
@@ -2675,7 +2722,10 @@ export function startUpstream() {
         if (path === '/') return json({ name: 'Ana &amp; bakes', site_icon_url: '' })
         const [, , , what, id] = path?.split('/') ?? []
         const key = Buffer.from('ana:abcdEFGHijklMNOPqrstUVWX').toString('base64')
-        if (req.headers.get('authorization') !== `Basic ${key}`)
+        if (
+          wp.out ||
+          req.headers.get('authorization') !== (hosted ? 'Bearer wc-token' : `Basic ${key}`)
+        )
           return no(401, 'rest_not_logged_in', 'You are not currently logged in.')
         if (what === 'users') return json({ id: 2, name: 'Ana', capabilities: wp.can })
         if (what === 'media') {
@@ -2729,7 +2779,7 @@ export function startUpstream() {
         })
         if (!id && req.method === 'POST') {
           const n = 1 + (wp.posts[0]?.id ?? 10)
-          const link = `https://${host}/?p=${n}`
+          const link = `https://${hosted ? 'ana.wordpress.example' : host}/?p=${n}`
           const date_gmt = new Date().toISOString().slice(0, 19)
           wp.posts.unshift({ id: n, link, date_gmt, ...raw(body) })
           return json(wp.posts[0], 201)

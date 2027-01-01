@@ -20,14 +20,25 @@ import {
   SetupError,
 } from './types'
 
-/** `api`: where the site says its API is. `moderates`: may see and approve comments that wait. */
-type Token = { api: string; id: number; moderates: boolean }
+/**
+ * `api`: where the site says its API is. `moderates`: may see and approve comments that wait.
+ * `bearer` and `host`: signed in at WordPress.com (wordpress-com.ts).
+ */
+export type WordPressToken = {
+  api: string
+  id: number
+  moderates: boolean
+  bearer?: string
+  host?: string
+}
 
 function site(ctx: PlatformCtx): URL {
   const at = siteOf(ctx.keys.site ?? '')
   if (!at) throw new SetupError('The website should look like example.com')
   return at
 }
+
+const hostOf = (ctx: PlatformCtx): string => ctx.token?.host ?? site(ctx).host
 
 /** Asks the site where its API is: its home page says so in a header, unless a cache drops it. */
 async function findApi(ctx: PlatformCtx) {
@@ -37,21 +48,29 @@ async function findApi(ctx: PlatformCtx) {
   const said = /<(https:\/\/[^>]+)>;\s*rel="https:\/\/api\.w\.org\/"/.exec(
     res.headers.get('link') ?? '',
   )?.[1]
+  if (said?.startsWith(`${DOT_COM}/`))
+    throw new SetupError(
+      `${home.host} is at WordPress.com, which takes no app password. Add it as a WordPress.com channel instead.`,
+    )
   return said ?? new URL('wp-json/', home.href.replace(/\/?$/, '/')).href
 }
+
+/** Where the API of every blog at WordPress.com is. */
+export const DOT_COM = 'https://public-api.wordpress.com'
 
 /** An address of the API. Without pretty links it is a parameter: /?rest_route=/wp/v2/posts */
 function at(api: string, path: string, query: Record<string, string> = {}) {
   const url = new URL(api)
   const route = url.searchParams.get('rest_route')
-  if (route === null) url.pathname = `${url.pathname.replace(/\/$/, '')}/wp/v2/${path}`
+  if (url.origin === DOT_COM) url.pathname += `/${path}`
+  else if (route === null) url.pathname = `${url.pathname.replace(/\/$/, '')}/wp/v2/${path}`
   else url.searchParams.set('rest_route', `/wp/v2/${path}`)
   for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v)
   return url
 }
 
 /** Known from the last test, or from one now. */
-async function signedIn(ctx: PlatformCtx): Promise<Token> {
+async function signedIn(ctx: PlatformCtx): Promise<WordPressToken> {
   if (!ctx.token) await wordpress.test(ctx)
   return ctx.token
 }
@@ -64,13 +83,13 @@ type Init = {
   headers?: Record<string, string>
 }
 async function call(ctx: PlatformCtx, path: string, init: Init = {}) {
-  const { api } = await signedIn(ctx)
+  const { api, bearer } = await signedIn(ctx)
   // As WordPress shows it, in groups of four.
-  const key = `${ctx.keys.username.trim()}:${ctx.keys.appPassword.replace(/\s/g, '')}`
+  const key = () => `${ctx.keys.username.trim()}:${ctx.keys.appPassword.replace(/\s/g, '')}`
   return ctx.fetch(at(api, path, init.query), {
     method: init.method ?? (init.json || init.body ? 'POST' : 'GET'),
     headers: {
-      authorization: `Basic ${Buffer.from(key).toString('base64')}`,
+      authorization: bearer ? `Bearer ${bearer}` : `Basic ${Buffer.from(key()).toString('base64')}`,
       ...(init.json ? { 'content-type': 'application/json' } : {}),
       ...init.headers,
     },
@@ -78,11 +97,13 @@ async function call(ctx: PlatformCtx, path: string, init: Init = {}) {
   })
 }
 
-async function api(ctx: PlatformCtx, what: string, path: string, init?: Init) {
+export async function api(ctx: PlatformCtx, what: string, path: string, init?: Init) {
   const res = await call(ctx, path, init)
   if (res.status === 401)
     throw new AuthExpiredError(
-      `${site(ctx).host} does not take this username and app password. If both are right, its server or a security plugin holds the password back.`,
+      ctx.token.bearer
+        ? 'WordPress.com signed Wingpost out. Reconnect WordPress.com.'
+        : `${site(ctx).host} does not take this username and app password. If both are right, its server or a security plugin holds the password back.`,
     )
   return jsonOrThrow(res, what)
 }
@@ -176,7 +197,7 @@ async function upload(ctx: PlatformCtx, m: MediaFile, file: Blob, name: string):
   } catch (e) {
     if (e instanceof ApiError && e.status === 413)
       throw new ApiError(
-        `${site(ctx).host} takes no file as large as ${m.name}. Use a smaller one, or raise the upload limit of the website.`,
+        `${hostOf(ctx)} takes no file as large as ${m.name}. Use a smaller one, or raise the upload limit of the website.`,
         413,
       )
     // It says so with a 500: "you are not allowed to upload this file type".
@@ -294,7 +315,7 @@ export const wordpress: Platform = {
   },
 
   async test(ctx) {
-    const token: Token = { api: await findApi(ctx), id: 0, moderates: false }
+    const token: WordPressToken = { api: await findApi(ctx), id: 0, moderates: false }
     ctx.token = token
     const what = 'WordPress account check'
     const me = await api(ctx, what, 'users/me', { query: { context: 'edit' } }).catch((e) => {

@@ -490,6 +490,14 @@ export async function connectBlogger(c: Client) {
   return signInOn(c, 'blogger', 'blogger', 'blog-code')
 }
 
+/** Connects the mock blog at WordPress.com: its app's keys, then signing in there. */
+export async function connectWordPressCom(c: Client) {
+  await have(c, 'wordpress-com')
+  const keys = { clientId: 'wc-app', clientSecret: 'wc-secret' }
+  await c.ok('channels.saveKeys', { id: 'wordpress-com', keys })
+  return signInOn(c, 'wordpress-com')
+}
+
 /** Connects the mock Tumblr blog: its app's keys, then signing in at Tumblr. */
 export async function connectTumblr(c: Client) {
   await have(c, 'tumblr')

@@ -135,9 +135,10 @@ The `--aot` build is the one to run, alone or in the Docker image. Measured on L
 
 |                   | `--aot` | `--no-aot` |
 | ----------------- | ------- | ---------- |
-| Binary            | 80 MB   | 166 MB     |
-| Cold start        | ~50 ms  | ~130 ms    |
-| Memory, idle      | 50 MB   | 61 MB      |
-| Memory, peak load | 61 MB   | 98 MB      |
+| Binary            | 90 MB   | 178 MB     |
+| First start       | ~80 ms  | ~140 ms    |
+| Later starts      | ~45 ms  | ~110 ms    |
+| Memory, idle      | 56 MB   | 74 MB      |
+| Memory, peak load | 68 MB   | 114 MB     |
 
 Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/proc`). A server with 256 MB of memory and half a CPU is enough, also for 48-megapixel photos and encrypted backups.

@@ -828,7 +828,8 @@ select.input:disabled {
 .t-youtube {
   --c: #c4302b;
 }
-.t-wordpress {
+.t-wordpress,
+.t-wordpress-com {
   --c: #21759b;
 }
 .t-ghost {

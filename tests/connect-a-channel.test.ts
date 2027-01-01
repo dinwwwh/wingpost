@@ -3121,6 +3121,7 @@ describe('the keys you save', () => {
         'Threads: Threads App ID',
         'Tumblr: OAuth Consumer Key',
         'Webhook: Where it posts',
+        'WordPress.com: Client ID',
         'WordPress: Username or email',
         'WordPress: Website',
         'X: Client ID',
