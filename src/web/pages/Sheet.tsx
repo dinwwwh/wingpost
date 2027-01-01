@@ -5,7 +5,7 @@ import * as React from 'react'
 import { type Tab, tabsIn } from '../../app/excel'
 import { cut } from '../../app/platforms/count'
 import { asCells, namedIn, readSheet, usualDayFirst, withPosts } from '../../app/sheet'
-import { isSheetLink, notionId } from '../../app/sheet-link'
+import { isSheetLink, keyFor } from '../../app/sheet-link'
 import { wordsOf } from '../../app/words-of'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
@@ -110,15 +110,15 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     change(now)
     setTabs([])
     setLink('')
-    if (isSheetLink(now) && !notionId(now)) fetchLink(now, turn)
+    if (isSheetLink(now) && !keyFor(now)) fetchLink(now, turn)
   }
-  // Their key of Notion: kept only for a plan that is followed.
-  const [notionKey, setNotionKey] = React.useState('')
+  // Their key of Notion or Airtable: kept only for a plan that is followed.
+  const [planKey, setPlanKey] = React.useState('')
   const fetchLink = (from: string, turn: number, key?: string) =>
     void one(async () => {
       const all = await api.posts.fromSheet({ link: from, key }).catch(toastError)
       if (!Array.isArray(all) || !file.current || turn !== last.current) return
-      show(all, key ? 'This database is empty.' : 'This spreadsheet is empty.')
+      show(all, key ? 'This table is empty.' : 'This spreadsheet is empty.')
       setLink(from)
     })
   const file = React.useRef<HTMLInputElement>(null)
@@ -211,7 +211,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         api.followedSheets.add({
           link,
           tab: tabs[tab]?.name || undefined,
-          key: notionId(link) ? notionKey : undefined,
+          key: keyFor(link) ? planKey : undefined,
           channels: picked,
           become,
           dayFirst: usualDayFirst(),
@@ -252,10 +252,10 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           <span className="muted small">
             Copy the cells and paste them here, one post in each row, with its date and time if it
             has one. Or paste a link: of a Google Sheet, or an Excel or CSV file on Nextcloud,
-            Dropbox or any site, that anyone with the link can open, or of a database in Notion. A
-            column named “Channel” says where each goes, one named “Image” has links to its pictures
-            or videos, and one named “Labels” has your labels. Times are in {tzLabel(tz)}, unless a
-            column named “Time zone” says otherwise (Europe/Paris).
+            Dropbox or any site, that anyone with the link can open, or of a table in Notion or
+            Airtable. A column named “Channel” says where each goes, one named “Image” has links to
+            its pictures or videos, and one named “Labels” has your labels. Times are in{' '}
+            {tzLabel(tz)}, unless a column named “Time zone” says otherwise (Europe/Paris).
           </span>
         </label>
         <input
@@ -323,45 +323,58 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             </span>
           </form>
         )}
-        {notionId(raw) && (
+        {keyFor(raw) && (
           <form
             className="field"
             onSubmit={(e) => {
               e.preventDefault()
-              fetchLink(raw, last.current, notionKey)
+              fetchLink(raw, last.current, planKey)
             }}
           >
-            <label className="cm-label" htmlFor="notion-key">
-              Your Notion key
+            <label className="cm-label" htmlFor="plan-key">
+              Your {keyFor(raw)}
             </label>
             <div className="row">
               <input
-                id="notion-key"
+                id="plan-key"
                 className="input grow"
                 type="password"
                 autoComplete="off"
                 autoFocus
                 required
-                value={notionKey}
-                onChange={(e) => setNotionKey(e.target.value)}
+                value={planKey}
+                onChange={(e) => setPlanKey(e.target.value)}
               />
               <button type="submit" className="btn" disabled={busy}>
                 Get the posts
               </button>
             </div>
             <span className="muted small">
-              Make one in Notion under{' '}
-              <a
-                href="https://app.notion.com/developers/connections"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Internal connections
-              </a>
-              . Create a connection, pick the page with your plan under Content access, and copy the
-              token under Configuration. It only has to read; if it may also update, Wingpost marks
-              a row as published once its post is out. Wingpost keeps the key only if you follow
-              this plan.
+              {keyFor(raw) === 'Notion key' ? (
+                <>
+                  Make one in Notion under{' '}
+                  <a
+                    href="https://app.notion.com/developers/connections"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Internal connections
+                  </a>
+                  . Create a connection, pick the page with your plan under Content access, and copy
+                  the token under Configuration. It only has to read; if it may also update,
+                </>
+              ) : (
+                <>
+                  Make one in Airtable under{' '}
+                  <a href="https://airtable.com/create/tokens" target="_blank" rel="noreferrer">
+                    Personal access tokens
+                  </a>
+                  . Add the scopes data.records:read and schema.bases:read, and the base with your
+                  plan. With data.records:write too,
+                </>
+              )}{' '}
+              Wingpost marks a row as published once its post is out. Wingpost keeps it only if you
+              follow this plan.
             </span>
           </form>
         )}

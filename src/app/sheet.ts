@@ -20,7 +20,7 @@ export type SheetPost = {
   over: boolean
   /** Whether its Status says that it may go out. Null without one. */
   approved: boolean | null
-  /** Its page, in a plan kept in Notion. */
+  /** Its id, in a plan kept in Notion or Airtable. */
   row: string | null
   /** Its time as the sheet has it: a day without a year stays as it is when the years go by. */
   at: string
@@ -49,8 +49,10 @@ export const OUT = /^\P{L}*(already )?(posted|published|sent|live)\b/iu
 const NEVER = /^\P{L}*(cancell?ed|rejected)\b/iu
 /** What a Status says of one that may go out. */
 const READY = /^\P{L}*(approved|ready|scheduled?|final|ok(ay)?|go)\b/iu
-/** The column with the page of each row, when it comes from Notion. */
-export const ROW = 'Page in Notion'
+/** The column with the id of each row, when it comes from Notion or Airtable. */
+export const ROW = 'Its row there'
+/** Where the link of a post goes once it is out. */
+export const LINK_TO_IT = /^((live|post|published) )?(link|url)$/i
 /** A box that is ticked, by the sheet or by hand. */
 const TICK = /^(true|yes|x|[✓✔✅☑]\uFE0F?)$/iu
 /** A column of them: "Posted". */
@@ -339,7 +341,8 @@ export function readSheet(
   const cols = [...Array(Math.max(0, ...rows.map((r) => r.length))).keys()].filter(
     (i) => i !== where && i !== tags && i !== place,
   )
-  const col = heads >= 0 ? heads : cols.reduce((a, b) => (size(b) > size(a) ? b : a), cols[0] ?? 0)
+  const longest = (of: number[]) => of.reduce((a, b) => (size(b) > size(a) ? b : a), of[0] ?? -1)
+  let col = heads >= 0 ? heads : longest(cols)
   let names: string[] | null = null
   // The first row names the columns when it has a word where the next one has a time.
   if (
@@ -351,6 +354,9 @@ export function readSheet(
   )
     names = rows.shift()!.map((c) => c.trim())
   const titles = names?.map(named)
+  // Hashtags or a first comment may be longer than the words.
+  if (names && heads < 0)
+    col = longest(cols.filter((i) => names[i] !== ROW && !hasRole(titles![i] ?? '')))
 
   const days = (names ?? []).some(
     (name, i) =>

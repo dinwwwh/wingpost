@@ -1,4 +1,4 @@
-// A plan someone keeps in Google Sheets, in Notion or as a file on a server: its rows become posts, and change with it, until they are out.
+// A plan someone keeps in Google Sheets, Notion, Airtable or as a file on a server: its rows become posts, and change with it, until they are out.
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 
@@ -12,7 +12,8 @@ import { cut } from '../platforms/count'
 import { isRetryable } from '../platforms/types'
 import { posts } from '../schema'
 import { asCells, namedIn, readSheet, type SheetPost, withPosts } from '../sheet'
-import { googleSheet, notionId } from '../sheet-link'
+import { googleSheet, inAirtable, notionId } from '../sheet-link'
+import { markInAirtable } from './airtable'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { drafted } from './drafted'
@@ -67,7 +68,7 @@ export const sheetKey = z
   .string()
   .overwrite(shown)
   .max(1000)
-  .regex(/^[!-~]+$/, 'This is not a key of Notion.')
+  .regex(/^[!-~]+$/, 'This is not a key.')
 /** Where the key of a followed one is kept. */
 const keyOf = (id: string) => `sheet:${id}`
 
@@ -77,7 +78,7 @@ export const addInput = z.object({
   channels: z.array(z.string()).max(100),
   become: z.enum(['draft', 'now']),
   dayFirst: z.boolean(),
-  /** For one in Notion. */
+  /** For one in Notion or Airtable. */
   key: sheetKey.optional(),
 })
 
@@ -93,7 +94,10 @@ export async function add(
   const tab = googleSheet(input.link)?.includes('&gid=') ? undefined : input.tab
   const title = [name || 'Spreadsheet', several && tab].filter(Boolean).join(', ')
   const now = all(inst)
-  const at = (link: string) => googleSheet(link) ?? notionId(link) ?? link.trim()
+  const at = (link: string) =>
+    googleSheet(link) ??
+    notionId(link) ??
+    (Object.values(inAirtable(link) ?? {}).join('/') || link.trim())
   const same = (f: Followed) => at(f.link) === at(input.link) && f.tab === tab
   const there = now.find(same)
   // The key it had works no more.
@@ -145,14 +149,25 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
 
 /** What a row says: changed, it is another one. */
 const markOf = ({ become }: Followed, { scheduledAt: _, approved, ...p }: SheetPost) =>
-  // Notion signs the links of its files anew each time.
+  // Notion and Airtable make new links of their files each time.
   Bun.hash(
-    JSON.stringify([p, become === 'now' && approved]).replace(/\?X-Amz-[^"\\\s]+/g, ''),
+    JSON.stringify([p, become === 'now' && approved]).replace(
+      /\?X-Amz-[^"\\\s]+|https:\/\/\w+\.airtableusercontent\.com\/[^"\\\s#]+/g,
+      '',
+    ),
   ).toString(36)
+
+/** How long between two looks: the free plan of Airtable allows 1,000 requests a month. */
+const every = (inst: Instance, { link }: Followed) =>
+  inAirtable(link) ? HOUR * all(inst).filter((f) => inAirtable(f.link)).length : 0
+const looked = new Map<string, number>()
 
 /** Makes each sheet and its posts alike again: those not out yet. */
 export async function check(inst: Instance, only?: string) {
-  for (const { id } of all(inst).filter((f) => !only || f.id === only)) {
+  const due = (f: Followed) =>
+    only ? f.id === only : Date.now() - (looked.get(f.id) ?? 0) >= every(inst, f)
+  for (const { id } of all(inst).filter(due)) {
+    looked.set(id, Date.now())
     // One at a time: what an earlier look read must not undo a later one.
     const before = looking.get(id)
     const now = (async () => {
@@ -201,15 +216,16 @@ async function checkOne(inst: Instance, id: string) {
     }
     inst.settings.set('sheets', now)
   })
-  if (typeof got !== 'string') await tellNotion(inst, id, got.all)
+  if (typeof got !== 'string') await tellPlan(inst, id, got.all)
 }
 
 /** The rows that were told that their post is out: once, as not each plan has a place for it. */
 const told = new Set<string>()
-async function tellNotion(inst: Instance, id: string, rows: Map<string, SheetPost>) {
+async function tellPlan(inst: Instance, id: string, rows: Map<string, SheetPost>) {
   const key = inst.secrets.get<string>(keyOf(id))
-  const its = key && all(inst).find((f) => f.id === id)?.rows
-  if (!its) return
+  const { link: plan, rows: its } = all(inst).find((f) => f.id === id) ?? {}
+  if (!key || !plan || !its) return
+  const airtable = inAirtable(plan)
   for (const [mark, { row }] of rows) {
     if (!row || !its[mark] || told.has(row)) continue
     const p = get(inst, its[mark])
@@ -217,8 +233,11 @@ async function tellNotion(inst: Instance, id: string, rows: Map<string, SheetPos
     told.add(row)
     const link = p.targets.find((t) => t.remoteUrl)?.remoteUrl ?? null
     // A key that may only read is fine too.
-    await markOut(inst, key, row, link).catch((e) => {
-      inst.log.warn('notion', errMsg(e))
+    const said = airtable
+      ? markInAirtable(inst, airtable, key, row, link)
+      : markOut(inst, key, row, link)
+    await said.catch((e) => {
+      inst.log.warn('mark in a plan', errMsg(e))
       if (isRetryable(e)) told.delete(row)
     })
   }
@@ -256,7 +275,7 @@ async function rowsOf(inst: Instance, f: Followed) {
     }),
   )
   // A row added shortly before its time may be read a little after it.
-  const since = +inst.now() - (f.rows ? HOUR : 0)
+  const since = +inst.now() - (f.rows ? Math.max(HOUR, every(inst, f)) : 0)
   const news = [...marks].filter(
     ([mark, r]) =>
       !(f.rows && mark in f.rows) &&
