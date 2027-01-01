@@ -52,7 +52,14 @@ function mark(box: HTMLTextAreaElement, how: keyof typeof MARKS | 'link' | 'quot
 }
 
 /** Bold, italic, a link in words, a quote and a button, for where a post shows them. `into`: the text typed in. */
-export function Formats({ into }: { into: () => HTMLTextAreaElement | null }) {
+export function Formats({
+  into,
+  buttons,
+}: {
+  into: () => HTMLTextAreaElement | null
+  /** One of the channels shows them. */
+  buttons: boolean
+}) {
   const press = (how: Parameters<typeof mark>[1]) => {
     const box = into()
     if (box) mark(box, how)
@@ -69,7 +76,9 @@ export function Formats({ into }: { into: () => HTMLTextAreaElement | null }) {
   }, [])
   return (
     <span className="ed-formats" role="group" aria-label="Formatting">
-      {(['bold', 'italic', 'link', 'quote', 'button'] as const).map((how) => (
+      {(
+        ['bold', 'italic', 'link', 'quote', ...(buttons ? (['button'] as const) : [])] as const
+      ).map((how) => (
         <button
           key={how}
           type="button"

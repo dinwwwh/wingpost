@@ -462,6 +462,22 @@ export function startUpstream() {
     /** A listmonk server: its lists, and what it was told to send. */
     /** Buttondown: its emails, the newest first. */
     bd: { emails: [] as any[], archive: 'enabled' },
+    /** Tumblr: the posts of two blogs, the newest first, and what happened on them. */
+    tb: {
+      posts: [] as any[],
+      activity: [] as any[],
+      /** How often it gave tokens: only the last ones are good. */
+      given: 0,
+      /** Someone answers a post, or writes about it. */
+      say(post: string, name: string, text: string, type = 'reply') {
+        const at = Math.floor(Date.now() / 1000)
+        const words = type.startsWith('reply')
+          ? { reply_text: text }
+          : { added_text: text, post_id: '900' }
+        const by = { from_tumblelog_name: name, target_root_post_id: post, timestamp: at }
+        this.activity.unshift({ id: `act_${this.activity.length}`, type, ...by, ...words })
+      },
+    },
     // Matrix: @ana:mx.example (password mx-secret), whose server is at matrix.mx.example
     mx: {
       rooms: [{ id: '!news', name: 'Bread news', alias: '#news:mx.example', people: 4 }] as any[],
@@ -2542,6 +2558,102 @@ export function startUpstream() {
           { url: `https://${host}/${sha}.${ext}`, sha256: sha, size: bytes.length, type },
           201,
         )
+      }
+      if (host === 'api.tumblr.com') {
+        const { tb } = state
+        const yes = (response: any, status = 200) =>
+          json({ meta: { status, msg: 'OK' }, response }, status)
+        const no = (status: number, code: number, detail: string) =>
+          json({ meta: { status, msg: detail }, response: [], errors: [{ code, detail }] }, status)
+        if (p === '/v2/oauth2/token') {
+          if (body.client_id !== 'tb-app' || body.client_secret !== 'tb-secret')
+            return json({ error: 'invalid_client' }, 401)
+          if (body.grant_type === 'client_credentials') return json({ access_token: 'app' })
+          const good =
+            body.grant_type === 'refresh_token'
+              ? body.refresh_token === `tb-again-${tb.given}`
+              : body.code === 'good-code'
+          if (!good) return json({ error: 'invalid_grant' }, 400)
+          const n = ++tb.given
+          return json({
+            access_token: `tb-token-${n}`,
+            refresh_token: `tb-again-${n}`,
+            expires_in: 2520,
+            token_type: 'bearer',
+          })
+        }
+        if (/\/avatar\//.test(p)) return png()
+        if (req.headers.get('authorization') !== `Bearer tb-token-${tb.given}`)
+          return no(401, 1016, 'Unable to authorize')
+        const all = [
+          { uuid: 't:cakes', name: 'cakes', title: 'Cakes', primary: false, followers: 7 },
+          { uuid: 't:breads', name: 'breads', title: 'Bread & co', primary: true, followers: 31 },
+        ].map((b) => ({ ...b, url: `https://www.tumblr.com/${b.name}` }))
+        if (p === '/v2/user/info') return yes({ user: { name: 'breads', blogs: all } })
+        const [, , , who, what, id] = p.split('/')
+        if (what === 'info')
+          return who === 'millers'
+            ? yes({ blog: { uuid: 't:millers', name: who, url: 'https://www.tumblr.com/millers' } })
+            : no(404, 0, 'Not Found')
+        const blog = all.find((b) => b.uuid === decodeURIComponent(who))
+        if (!blog) return no(404, 0, 'Not Found')
+        const its = tb.posts.filter((x) => x.blog === blog.name)
+        const one = its.find((x) => x.id_string === (body?.id ?? id ?? u.searchParams.get('id')))
+        if (what === 'notifications') {
+          const types = Object.entries(Object.fromEntries(u.searchParams))
+            .filter(([k]) => k.startsWith('types'))
+            .map(([, v]) => v)
+          const before = Number(u.searchParams.get('before') ?? Infinity)
+          const list = tb.activity.filter((x) => types.includes(x.type) && x.timestamp < before)
+          return yes({ notifications: list.slice(0, 20) })
+        }
+        if (what === 'posts' && !id && req.method === 'GET') {
+          const from = Number(u.searchParams.get('offset') ?? 0)
+          const old = u.searchParams.get('npf') !== 'true' && { content: [] }
+          const list = its.slice(from, from + 20).map((x) => ({ ...x, ...old }))
+          return yes({ posts: list, total_posts: its.length })
+        }
+        if ((id || what !== 'posts') && !one) return no(404, 0, 'Not Found')
+        if (what === 'notes') return yes({ notes: [], ...one.notes })
+        if (what === 'post') {
+          tb.posts = tb.posts.filter((x) => x !== one)
+          return yes({ id: one.id_string })
+        }
+        if (req.method === 'GET') return yes(one)
+        const said = body.json ? JSON.parse(body.json) : body
+        for (const b of said.content) {
+          const length = Array.from(b.text ?? '').length
+          if (b.type === 'text' && (!length || length > 4096)) return no(400, 8001, 'Bad text')
+          for (const f of b.formatting ?? [])
+            if (f.start < 0 || f.end > length || f.start >= f.end)
+              return no(400, 8001, 'Bad formatting')
+          if (b.type !== 'image' && b.type !== 'video') continue
+          const media = b.type === 'image' ? b.media[0] : b.media
+          if (!media) continue
+          if (media.identifier) {
+            if (!body[media.identifier]) return no(400, 8005, 'No such file')
+            const made = { type: media.type, url: `https://64.media.tumblr.com/${++seq}` }
+            b.media = b.type === 'image' ? [made] : made
+            if (b.type === 'video') b.provider = 'tumblr'
+          } else if (!media.url) return no(400, 8001, 'Bad media')
+        }
+        if (said.parent_post_id && said.reblog_key !== `key-${said.parent_post_id}`)
+          return no(400, 8002, 'Bad reblog key')
+        const now = { ...said, tags: (said.tags ?? '').split(',').filter(Boolean) }
+        if (one) return yes(Object.assign(one, now))
+        const n = `79000000000000${++seq}`
+        tb.posts.unshift({
+          ...now,
+          id: Number(n),
+          id_string: n,
+          blog: blog.name,
+          tumblelog_uuid: blog.uuid,
+          reblog_key: `key-${n}`,
+          timestamp: Math.floor(Date.now() / 1000),
+          post_url: `https://www.tumblr.com/${blog.name}/${n}`,
+          notes: { total_notes: 0, total_likes: 0, total_reblogs: 0 },
+        })
+        return yes({ id: n }, 201)
       }
       if (host === 'api.buttondown.com') {
         const { bd } = state

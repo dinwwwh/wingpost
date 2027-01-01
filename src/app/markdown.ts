@@ -7,6 +7,7 @@ export const FORMATS = [
   'telegram',
   'discord',
   'slack',
+  'tumblr',
   'wordpress',
   'ghost',
   'devto',
@@ -106,6 +107,9 @@ function read(typed: string, quote = (lines: string) => lines) {
     .replace(/^( *)\* +(?=\S)/gm, '$1- ')
   return { text: read, links, codes }
 }
+
+/** Those of them without buttons: one stays a link in the text. */
+export const NO_BUTTONS = ['slack', 'matrix', 'tumblr', 'x-article']
 
 export type Button = { words: string; to: string }
 /**

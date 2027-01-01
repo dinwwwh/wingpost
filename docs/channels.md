@@ -6,7 +6,7 @@ What each needs, and what works on it, is in the [table of the README](../README
 | ----------------------------- | ------------------------------------------------------------------------------------------------ |
 | Polls                         | X, Threads, LinkedIn, Mastodon, Telegram, Discord, and Instagram when connected through Facebook |
 | Stories                       | Facebook and Instagram                                                                           |
-| Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Pixelfed and Nostr                                      |
+| Reposting a post later        | X, Threads, LinkedIn, Bluesky, Mastodon, Pixelfed, Tumblr and Nostr                              |
 | Pinning a post once it is out | Bluesky, Mastodon, Telegram, Slack, Matrix and WordPress                                         |
 | Follower count                | All but LinkedIn, Discord, Slack, Zalo, WordPress, Ghost, dev.to and Google                      |
 
@@ -25,6 +25,10 @@ These need an app of your own, made on the platform's site in a few minutes. Win
 - Google Business Profile takes a text with a photo or without, for people who find your business in Search and Maps. The first link in the text becomes a button: "Learn more", or Book, Order online, Shop or Sign up. It can also call you. A post can be an event with its days, or an offer with a code and terms. Reviews come to the inbox, with their stars, and you answer them there. It takes no videos and gives no numbers for a single post, only for the business. Google may look at a post for a day or two before it shows it, and may refuse a text with a phone number in it.
 - LinkedIn has the inbox and all its numbers there.
 - Not possible there: polls on Threads, later reposts on Threads and LinkedIn, and deleting Instagram posts.
+
+## Tumblr
+
+Your blog gets your text with its formatting, photos (up to 30, two in a row) or a video. Every hashtag in the post becomes a tag, and those alone on the last line are not said twice. Name a blog with its @name and it is told. It takes an app of your own, registered in two minutes, which nobody reviews. Each of your blogs is a channel of its own. What people say about your posts comes to the inbox, but Tumblr lets no app answer them. “Repost it later” reblogs the post on your blog.
 
 ## PeerTube
 
@@ -81,11 +85,12 @@ For a place Wingpost cannot post to, add a Reminder channel: at the time of a po
 - YouTube, PeerTube, Mastodon, Pixelfed, LinkedIn and Ghost: who can see it, such as only your followers, or the members of your website.
 - Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: content warnings.
 - X, Bluesky, Mastodon, Pixelfed, PeerTube, Threads, Telegram and Discord: photos and videos marked as sensitive.
-- Telegram: a channel, a group, or one topic of a group, and the text above the photos if you like. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
-- Telegram, Discord, Slack, Matrix, WordPress, Ghost, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
+- Telegram and Tumblr: the text above the photos if you like.
+- Telegram: a channel, a group, or one topic of a group. A text can have 32,768 characters; over 4,096, readers need an app from June 2026 or later.
+- Telegram, Discord, Slack, Matrix, Tumblr, WordPress, Ghost, dev.to, listmonk and Buttondown: bold, italics, quotes, `code` and links behind words (also from text you paste). Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown: buttons with a link (“Shop now”) under the post.
 - Discord: `@everyone` notifies the server when you say so, and `<@&ROLE_ID>` a role.
 - Telegram and Discord: a post that arrives without a sound. YouTube: a video your subscribers get no notification of.
-- Telegram, Discord, Slack, Bluesky, LinkedIn and Facebook: links without a preview.
+- Telegram, Discord, Slack, Bluesky, LinkedIn, Facebook and Tumblr: links without a preview.
 - Bluesky: the fuller card for articles on blogs it knows, such as Leaflet or WordPress with its plugin.
 - Quotes: any post on Bluesky and Mastodon, on Threads without a photo, and your own posts on LinkedIn.
 - The “made with AI” and “paid partnership” labels, where there are any.

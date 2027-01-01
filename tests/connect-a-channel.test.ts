@@ -3112,6 +3112,7 @@ describe('the keys you save', () => {
         'Reminder: Where you post',
         'Telegram: Channel or group (if it is not found)',
         'Threads: Threads App ID',
+        'Tumblr: OAuth Consumer Key',
         'Webhook: Where it posts',
         'WordPress: Username or email',
         'WordPress: Website',

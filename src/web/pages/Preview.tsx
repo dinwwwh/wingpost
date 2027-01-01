@@ -5,7 +5,7 @@ import * as React from 'react'
 
 import { type Background, BACKGROUNDS } from '../../app/backgrounds'
 import { MATRIX_NAME, NO_LINKS } from '../../app/from-channel'
-import { type Button, buttonsOf, FORMATS, type Style, styled } from '../../app/markdown'
+import { type Button, buttonsOf, FORMATS, NO_BUTTONS, type Style, styled } from '../../app/markdown'
 import { byCompany, type Company } from '../../app/platforms/companies'
 import {
   articleWords,
@@ -27,6 +27,7 @@ import {
   PLAIN,
   shownLink,
   tiktokWords,
+  tumblrWords,
   TURNS,
   warningLength,
   X_CASHTAG,
@@ -139,7 +140,7 @@ export function Preview({
   topic: string | null
   /** The colour the words stand on. */
   background: Background | null
-  /** Telegram: the text goes above the files. */
+  /** Telegram and Tumblr: the text goes above the files. */
   textAbove?: boolean
   button?: Goes | null
   event?: PostEvent | null
@@ -168,9 +169,10 @@ export function Preview({
       ? longWords(parts[0] ?? '')
       : null
   // A button's link gets no card.
-  const words = FORMATS.includes(c.look)
-    ? buttonsOf(parts[0] ?? '').text
-    : (long?.words ?? parts[0] ?? '')
+  const words =
+    FORMATS.includes(c.look) && !NO_BUTTONS.includes(c.look)
+      ? buttonsOf(parts[0] ?? '').text
+      : (long?.words ?? parts[0] ?? '')
   const first = firstLink(words, bare)
   // A card shows where there are no files, and also beside them on Discord, for a quoted post on
   // Bluesky and Mastodon, and under Telegram text too long for a caption (sent as its own message). Instagram
@@ -251,6 +253,8 @@ export function Preview({
             <Tube name="YouTube" p={p} parts={all} words={youtubeWords} />
           ) : c.look === 'peertube' ? (
             <Tube name="PeerTube" p={p} parts={all} words={peertubeWords} warning={warning} />
+          ) : c.look === 'tumblr' ? (
+            <Tumblr p={p} text={all[0]} above={textAbove} />
           ) : pageOn(c.look) === 'article' ? (
             <Article p={p} parts={all} html={article} />
           ) : (
@@ -684,6 +688,12 @@ function grid(id: string, n: number): Grid {
       n === 2 ? [[0, 1]] : n === 3 ? [[0], [1, 2]] : n === 4 ? [[0], [1, 2, 3]] : threes(n)
     return { groups: rows, ratio: rows.length === 1 ? 'r2' : 'r1', more: 0 }
   }
+  // The first alone when they are odd.
+  if (id === 'tumblr') {
+    const odd = n % 2
+    const rows = Array.from({ length: (n - odd) / 2 }, (_, i) => range(odd + i * 2, 2))
+    return { groups: odd ? [[0], ...rows] : rows, ratio: n === 2 ? 'r2' : 'r1', more: 0 }
+  }
   if (n === 3) return { cols: true, groups: [[0], [1, 2]], ratio: 'r169', more: 0 }
   if (n <= 4)
     return {
@@ -1092,6 +1102,34 @@ function Telegram({
           </div>
         )}
         <Buttons buttons={buttons} />
+      </div>
+    </div>
+  )
+}
+
+/** Tumblr: the photos or video, then the words, with the hashtags under them. */
+function Tumblr({ p, text, above }: { p: Look; text: string; above?: boolean }) {
+  const { words, tags } = tumblrWords(text)
+  const gallery = p.files.length > 0 && <Gallery p={p} />
+  return (
+    <div className="pvy">
+      <div className="pvy-row">
+        <Av p={p} size={32} />
+        <div className="grow">
+          <div className="pv-name">{p.handle.replace(/^@/, '') || p.name}</div>
+          <div className="muted small">{p.stamp}</div>
+        </div>
+        <Icon n="more" />
+      </div>
+      {!above && gallery}
+      <Clamp id={p.id} text={words} main={!p.files.length && !tags.length} />
+      {above && gallery}
+      {p.card && <LinkCard id={p.id} card={p.card} />}
+      {tags.length > 0 && <div className="muted small">{tags.map((t) => `#${t}`).join(' ')}</div>}
+      <div className="pv-actions" aria-hidden="true">
+        <Icon n="comment" />
+        <Icon n="repost" />
+        <Icon n="heart" />
       </div>
     </div>
   )

@@ -74,7 +74,7 @@ const postInput = z.strictObject({
       'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
-    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram, Discord, Slack, Matrix, WordPress, Ghost, dev.to, listmonk and Buttondown; every other channel gets the words without the marks, and the link after them. Lines that start with "> " are a quote on those nine and `words` are code; elsewhere they go out as typed. A last line [[words]](link) is a button on Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown. On YouTube and PeerTube its first line is the title, and the rest the description. WordPress, Ghost and dev.to make an article of it, and listmonk and Buttondown an email to all subscribers, which cannot be taken back: the first line is the title, the rest can be any Markdown (headings, lists, tables, pictures by their address; no HTML), and hashtags alone on the last line its tags. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its article on WordPress, Ghost or dev.to, or its video on YouTube or PeerTube); it may still be scheduled, for before this one',
+    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram, Discord, Slack, Matrix, Tumblr, WordPress, Ghost, dev.to, listmonk and Buttondown; every other channel gets the words without the marks, and the link after them. Lines that start with "> " are a quote on those ten and `words` are code; elsewhere they go out as typed. A last line [[words]](link) is a button on Telegram, Discord, WordPress, Ghost, dev.to, listmonk and Buttondown. On YouTube and PeerTube its first line is the title, and the rest the description. WordPress, Ghost and dev.to make an article of it, and listmonk and Buttondown an email to all subscribers, which cannot be taken back: the first line is the title, the rest can be any Markdown (headings, lists, tables, pictures by their address; no HTML), and hashtags alone on the last line its tags. On Tumblr every hashtag is a tag of the post. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its article on WordPress, Ghost or dev.to, or its video on YouTube or PeerTube); it may still be scheduled, for before this one',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())
@@ -174,7 +174,7 @@ const postInput = z.strictObject({
     'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only on channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text (its last line on LinkedIn, Telegram and Discord). null takes the poll off',
   ),
   repost_after_hours: f.repost.describe(
-    'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, LinkedIn, Bluesky, Mastodon and Pixelfed. null takes it off',
+    'Reposts the post by itself this many hours after it is out (8, 24, 72 or 168), so more followers see it: on X, Threads, LinkedIn, Bluesky, Mastodon, Pixelfed, Tumblr and Nostr. null takes it off',
   ),
   pin: f.pin.describe(
     'True: pinned to the top of the channel or profile as soon as it is out, on Telegram, Bluesky (in place of the one pinned there) and Mastodon',
@@ -222,7 +222,7 @@ const postInput = z.strictObject({
     'True: the links in it show no preview (picture and title of the page), on Telegram, Discord, Slack, Bluesky, LinkedIn and Facebook',
   ),
   text_above_media: f.textAbove.describe(
-    'True: the text goes above the photos and videos, on Telegram, which puts it below them. One over 1,024 characters still follows on its own',
+    'True: the text goes above the photos and videos, on Telegram and Tumblr, which put it below them. One over 1,024 characters still follows on its own on Telegram',
   ),
   finish_in_app: f.finish.describe(
     'True: on TikTok it is not posted. It waits in the inbox of the TikTok app at its time, and the person adds a sound and the text there and posts it',

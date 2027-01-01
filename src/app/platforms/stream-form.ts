@@ -15,7 +15,10 @@ export function streamForm(fd: FormData) {
     // A file on disk is named by its path: send only its last part (see `named`).
     const head = file
       ? `; filename="${esc(file.name.split('/').pop()!)}"\r\nContent-Type: ${file.type || 'application/octet-stream'}`
-      : ''
+      : // Tumblr takes the words of a post so, before its files.
+        name === 'json'
+        ? '\r\nContent-Type: application/json'
+        : ''
     parts.push(
       enc.encode(
         `--${boundary}\r\nContent-Disposition: form-data; name="${esc(name)}"${head}\r\n\r\n`,

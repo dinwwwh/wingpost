@@ -302,6 +302,14 @@ export function articleWords(text: string) {
       : [],
   }
 }
+const TAG = /(?<![\p{L}\p{N}_&/#])#([\p{L}\p{M}\p{N}_]+)/gu
+const TAGS_ALONE = /(?:^|\n)\s*(?:#[\p{L}\p{M}\p{N}_]+[^\S\n]*)+$/u
+/** A post on Tumblr: every hashtag is a tag of it, and those alone on the last line are not said too. */
+export function tumblrWords(text: string) {
+  const all = text.trim()
+  const tags = Array.from(all.replace(LINK_RE, ' ').matchAll(TAG), ([, t]) => cut(t, 140))
+  return { words: all.replace(TAGS_ALONE, '').trim(), tags: [...new Set(tags)].slice(0, 30) }
+}
 function titled(text: string, max = 100) {
   const all = text.trim()
   const line = all.split('\n')[0].trim()
@@ -355,6 +363,7 @@ const COUNT: Record<string, (text: string) => number> = {
   'telegram': (text) => styled(text).text.length,
   'slack': (text) => styled(text).text.length,
   'matrix': (text) => styled(text).text.length,
+  'tumblr': (text) => styled(text).text.length,
   'wordpress': (text) => styled(text).text.length,
   'ghost': (text) => styled(text).text.length,
   'devto': (text) => styled(text).text.length,
