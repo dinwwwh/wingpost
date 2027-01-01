@@ -1,0 +1,94 @@
+// The photos of a post become a video, for where only a video goes, or a Reel does better.
+import { beforeAll, expect, test } from 'bun:test'
+import { join } from 'node:path'
+
+import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
+import { type Client, connectAll, connectYouTube, photo, signIn, upload } from './harness'
+
+openBrowser()
+
+let c: Client
+let photos: { id: string }[]
+beforeAll(async () => {
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await connectYouTube(c)
+  await c.ok('settings.finishSetup')
+  photos = [
+    await upload(c, photo(600, 400), 'dough.jpg', 'Dough in a bowl'),
+    await upload(c, photo(400, 600), 'oven.jpg', 'A hot oven'),
+  ]
+})
+async function draft(channels: string[]) {
+  const { id } = await c.ok('posts.save', {
+    channels,
+    text: 'How we bake',
+    media: photos.map(({ id }) => ({ id })),
+    action: 'draft',
+  })
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'write', 'Baker')
+  await page.goto(`${s.base}?post=${id}`)
+  return { id, page, dialog: page.getByRole('dialog', { name: 'Video of the photos' }) }
+}
+const mediaOf = async (id: string) => (await c.ok('posts.get', { id })).media
+const inLibrary = async (id: string) =>
+  (await c.ok('media.list')).items.find((m: any) => m.id === id)
+
+test('for YouTube, which takes no photos, while the others keep them', async () => {
+  const { id, page, dialog } = await draft(['x', 'youtube'])
+  await page.getByRole('button', { name: 'Make a video of the photos for YouTube' }).click()
+  await see(dialog.getByText('1 of 2'))
+  await shot(page, 'photo-video')
+  await dialog.getByRole('button', { name: 'Next picture' }).click()
+  await see(dialog.getByRole('img', { name: 'oven.jpg' }))
+  await dialog.getByRole('button', { name: 'Wide 16:9' }).click()
+  await dialog.getByRole('button', { name: '2 s', exact: true }).click()
+  await shot(page, 'photo-video-wide')
+  await dialog.getByRole('button', { name: 'Make a video of 4 seconds' }).click()
+  await gone(dialog)
+  await see(page.getByText('Only on YouTube', { exact: true }))
+  await gone(page.getByText(/^YouTube (needs|takes)/))
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await gone(page.locator('#cm-text'))
+  const media = await mediaOf(id)
+  expect(media).toMatchObject([
+    { name: 'dough.jpg', skip: ['youtube'] },
+    { name: 'oven.jpg', skip: ['youtube'] },
+    { name: 'dough video.mp4', alt: 'Dough in a bowl\nA hot oven', skip: ['x'] },
+  ])
+  expect(await inLibrary(media[2].id)).toMatchObject({ width: 1920, height: 1080, seconds: 4 })
+  expect(errors).toEqual([])
+  await page.close()
+}, 60_000)
+
+test('with your voice under them, for every channel, and the photos come back with Undo', async () => {
+  const { id, page, dialog } = await draft(['x', 'facebook'])
+  await page.getByRole('button', { name: 'Make a video of them' }).click()
+  await dialog.locator('input[type=file]').setInputFiles(join(import.meta.dir, 'voice.m4a'))
+  await see(dialog.getByText('The photos share the length of voice.m4a.'))
+  await shot(page, 'photo-video-voice')
+  await dialog.getByRole('button', { name: 'Make the video' }).click()
+  await gone(dialog)
+  await see(page.getByText('The video is in, without the photos'))
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await see(page.getByText('oven.jpg').first())
+  expect(await page.getByText('dough video.mp4').count()).toBe(0)
+  await page.getByRole('button', { name: 'Make a video of them' }).click()
+  await dialog.locator('input[type=file]').setInputFiles(join(import.meta.dir, 'voice.m4a'))
+  await dialog.getByRole('button', { name: 'Make the video' }).click()
+  await gone(dialog)
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await gone(page.locator('#cm-text'))
+  const [film, ...more] = await mediaOf(id)
+  expect(more).toEqual([])
+  // As long as the voice.
+  expect(await inLibrary(film.id)).toMatchObject({
+    kind: 'video',
+    width: 1080,
+    height: 1920,
+    seconds: expect.closeTo(3.2, 0),
+  })
+  expect(errors).toEqual([])
+  await page.close()
+}, 60_000)

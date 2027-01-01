@@ -149,7 +149,24 @@ test('a thread becomes a carousel on Instagram, one picture for each post of it'
   await composer.getByRole('button', { name: 'Library' }).first().click()
   await shot(page, 'carousel-library')
   await composer.getByRole('button', { name: 'Picture of text' }).click()
+  // A colour of your own, kept for the next one. Letters turn dark on a light one.
+  const own = dialog.getByLabel('Your own')
+  await own.fill('#ffd400')
+  await shot(page, 'carousel-own-colour')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await composer.getByRole('button', { name: 'Picture of text' }).click()
+  const colour = await dialog.getByRole('img', { name: 'The picture' }).evaluate((c) => {
+    const { data } = (c as HTMLCanvasElement).getContext('2d')!.getImageData(5, 5, 1, 1)
+    return Array.from(data.slice(0, 3))
+  })
+  expect(colour).toEqual([255, 212, 0])
+  const drawn = () =>
+    dialog
+      .getByRole('img', { name: 'The picture' })
+      .evaluate((c) => (c as HTMLCanvasElement).toDataURL())
+  const first = await drawn()
   await dialog.getByRole('button', { name: 'One picture' }).click()
+  await until(async () => (await drawn()) !== first)
   await see(dialog.getByRole('button', { name: 'Add the picture' }))
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await composer.getByRole('button', { name: 'Save draft' }).click()

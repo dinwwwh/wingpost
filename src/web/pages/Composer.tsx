@@ -1059,7 +1059,7 @@ function Editor({
   const roomFor = (part: number) => {
     const most = (tabC ? [tabC] : selC).map((c) => c.media.maxImages)
     const has = shown.filter((m) => (m.part ?? 0) === part && !(tabC && m.skip?.includes(tabC.id)))
-    return Math.max(1, Math.min(20, Math.max(0, ...most)) - has.length)
+    return Math.max(1, Math.min(MOST_PHOTOS, Math.max(0, ...most)) - has.length)
   }
   const library = libFor !== null && (
     <Library

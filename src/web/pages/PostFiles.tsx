@@ -11,6 +11,7 @@ import { canCut, Cut } from './Cut'
 import { PickLabel } from './Labels'
 import { LogoOn } from './LogoOn'
 import { FindFiles, Thumb, useWithWords } from './Media'
+import { PhotoVideo } from './PhotoVideo'
 
 /**
  * The photos and videos of one post in the composer: their order, crop or cut, and alt text. On the tab of
@@ -172,6 +173,20 @@ export function PostFiles({
               setFiles((all) =>
                 all.map((x) => files.find((was) => made.get(was.id)?.id === x.id) ?? x),
               ),
+            )
+          }}
+        />
+      )}
+      {!readOnly && !only && !story && files.filter((m) => m.kind === 'image').length > 1 && (
+        <PhotoVideo
+          files={files}
+          label="Make a video of them"
+          className="ghost logo-on"
+          onDone={(made, photos) => {
+            const gone = (x: M) => photos.some((m) => m.id === x.id)
+            setFiles((all) => [{ ...made, skip: photos[0].skip }, ...all.filter((x) => !gone(x))])
+            undo('The video is in, without the photos', () =>
+              setFiles((all) => [...photos, ...all.filter((x) => x.id !== made.id && !gone(x))]),
             )
           }}
         />

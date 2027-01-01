@@ -6,9 +6,9 @@ import { withoutMarkdown } from '../../app/markdown'
 import { cut } from '../../app/platforms/count'
 import { fileOf } from '../canvas'
 import { useApp } from '../ctx'
-import { MAX_ALT } from '../lib'
+import { BASE, MAX_ALT } from '../lib'
 import { saveFile } from '../sheet'
-import { act, Icon, Modal, Seg, toastError } from '../ui'
+import { act, Icon, Modal, Pages, Seg, toastError } from '../ui'
 import { sendWhole, type Uploaded } from '../uploads'
 
 // The tallest that Meta's own guide allows. (It takes a photo of 3:4 too, but does not say so.)
@@ -17,8 +17,24 @@ const SHAPES: [number, string][] = [
   [1, 'Square'],
   [9 / 16, 'Story 9:16'],
 ]
-const LOOKS = { paper: { name: 'Paper', css: '#f6f1e7' }, ...BACKGROUNDS }
-type Look = keyof typeof LOOKS
+const PAPER = '#f6f1e7'
+const LOOKS = [{ name: 'Paper', css: PAPER }, ...Object.values(BACKGROUNDS)]
+/** A colour of their own, once picked: each picture starts with it. */
+const OWN = `${BASE}picture-colour`
+function ownColour() {
+  try {
+    return localStorage.getItem(OWN)
+  } catch {
+    return null
+  }
+}
+
+/** Dark letters on a light colour, white ones on all others. */
+function inkOn(colours: string[]) {
+  if (colours.length > 1) return '#ffffff'
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(colours[0].slice(i, i + 2), 16) / 255) ** 2.2)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? '#1c1917' : '#ffffff'
+}
 
 const WIDE = 1080
 const PAD = 100
@@ -50,16 +66,16 @@ function linesOf(on: CanvasRenderingContext2D, text: string, room: number) {
 }
 
 /** Clears a canvas to its shape and background, and picks the ink for it. `room`: free above and below. */
-function begin(c: HTMLCanvasElement, look: Look, shape: number) {
+function begin(c: HTMLCanvasElement, look: string, shape: number) {
   const on = c.getContext('2d')!
   c.width = WIDE
   c.height = Math.round(WIDE / shape)
-  const colours = LOOKS[look].css.match(/#\w{6}/g)!
+  const colours = look.match(/#\w{6}/g)!
   const back = on.createLinearGradient(0, 0, c.width, c.height)
   for (const [i, x] of colours.entries()) back.addColorStop(i / Math.max(1, colours.length - 1), x)
   on.fillStyle = back
   on.fillRect(0, 0, c.width, c.height)
-  on.fillStyle = look === 'paper' ? '#1c1917' : '#ffffff'
+  on.fillStyle = inkOn(colours)
   // On a story, Instagram has its own buttons at the top and the bottom.
   return { on, room: shape < 0.6 ? 270 : PAD }
 }
@@ -73,7 +89,7 @@ function drawText(
   c: HTMLCanvasElement,
   texts: string[],
   page: number,
-  look: Look,
+  look: string,
   shape: number,
 ): boolean {
   const { on, room } = begin(c, look, shape)
@@ -130,7 +146,7 @@ function Drawing({
   shapes?: typeof SHAPES
   start?: number
   /** False when it does not fit. */
-  draw: (c: HTMLCanvasElement, look: Look, shape: number, page: number) => boolean
+  draw: (c: HTMLCanvasElement, look: string, shape: number, page: number) => boolean
   /** All that each picture says, also its alt text: drawn again when they change. */
   pages: string[]
   /** Else each is named after its first words. */
@@ -146,7 +162,8 @@ function Drawing({
 }) {
   const { canDraft } = useApp()
   const canvas = React.useRef<HTMLCanvasElement>(null)
-  const [look, setLook] = React.useState<Look>('paper')
+  const [own, setOwn] = React.useState(ownColour)
+  const [look, setLook] = React.useState(own ?? PAPER)
   const [shape, setShape] = React.useState(start)
   const [fits, setFits] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
@@ -167,7 +184,8 @@ function Drawing({
     return () => {
       old = true
     }
-  }, [words, look, shape, page])
+    // The same words can be on one picture or on several.
+  }, [words, pages.length, look, shape, page])
 
   const file = async (page: number) => {
     const c = document.createElement('canvas')
@@ -220,43 +238,34 @@ function Drawing({
             style={{ '--shape': shape } as React.CSSProperties}
           />
         </div>
-        {pages.length > 1 && (
-          <div className="pages">
-            <button
-              type="button"
-              className="ghost icon"
-              aria-label="Picture before"
-              aria-disabled={!page}
-              onClick={() => page && turnTo(page - 1)}
-            >
-              <Icon n="back" />
-            </button>
-            <span aria-live="polite">
-              {page + 1} of {pages.length}
-            </span>
-            <button
-              type="button"
-              className="ghost icon"
-              aria-label="Next picture"
-              aria-disabled={page === pages.length - 1}
-              onClick={() => page < pages.length - 1 && turnTo(page + 1)}
-            >
-              <Icon n="next" />
-            </button>
-          </div>
-        )}
+        <Pages page={page} of={pages.length} onTurn={turnTo} />
         <div className="swatches" role="group" aria-label="Background">
-          {(Object.keys(LOOKS) as Look[]).map((l) => (
+          {LOOKS.map(({ name, css }) => (
             <button
-              key={l}
+              key={name}
               type="button"
-              title={LOOKS[l].name}
-              aria-label={LOOKS[l].name}
-              aria-pressed={look === l}
-              style={{ background: LOOKS[l].css }}
-              onClick={() => setLook(l)}
+              title={name}
+              aria-label={name}
+              aria-pressed={look === css}
+              style={{ background: css }}
+              onClick={() => setLook(css)}
             />
           ))}
+          <label className={look === own ? 'sw-own sw-on' : 'sw-own'}>
+            <input
+              type="color"
+              value={own ?? '#c2410c'}
+              onClick={() => own && setLook(own)}
+              onChange={({ target: { value } }) => {
+                try {
+                  localStorage.setItem(OWN, value)
+                } catch {}
+                setOwn(value)
+                setLook(value)
+              }}
+            />
+            Your own
+          </label>
         </div>
         {children(fits)}
         <div className="fail-acts">
@@ -376,7 +385,7 @@ type Numbers = {
   by: string
 }
 /** Draws the numbers in two columns, and the days below them where there is room. */
-function drawNumbers(c: HTMLCanvasElement, x: Numbers, look: Look, shape: number) {
+function drawNumbers(c: HTMLCanvasElement, x: Numbers, look: string, shape: number) {
   const { on, room } = begin(c, look, shape)
   const wide = WIDE - 2 * PAD
   const light = 0.72
@@ -427,7 +436,7 @@ function drawNumbers(c: HTMLCanvasElement, x: Numbers, look: Look, shape: number
     const most = Math.max(...x.bars)
     line(x.by, 30, PAD, end - 32, wide)
     on.globalAlpha = 1
-    if (look === 'paper') on.fillStyle = '#c2410c'
+    if (look === PAPER) on.fillStyle = '#c2410c'
     for (const [i, n] of x.bars.entries()) {
       const h = Math.max(n ? 4 : 0, (n / most) * high)
       on.fillRect(PAD + i * each, end - 56 - h, Math.max(1, each - Math.min(16, each / 4)), h)
