@@ -249,15 +249,15 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
     // Nothing is out: as in Settings now. Else as before, so each try has the same words; only
     // someone named since, in a part still to go out, is added.
     if (tg.sending == null) {
-      const { sites, people } = general(inst)
-      const words = itemsOf(p, mine, { ...tg, sites: [], people: [] }, own.length)
+      const { sites, people, linksVia } = general(inst)
+      const words = itemsOf(inst, p, mine, { ...tg, sites: [], people: [] }, own.length)
       const now = done.length
         ? { people: namedIn(words, people, tg.people ?? []) }
-        : { sites, people: namedIn(words, people) }
+        : { sites, linksVia, people: namedIn(words, people) }
       Object.assign(tg, now)
       set(now)
     }
-    const texts = itemsOf(p, mine, tg, own.length)
+    const texts = itemsOf(inst, p, mine, tg, own.length)
     const comment = !!(p.firstComment && post.firstComment?.trim())
 
     while (tg.sending != null) {
@@ -337,7 +337,7 @@ export async function sendTo(run: Run, tg: Target, name: string): Promise<string
     try {
       // Photos too big for this channel go out smaller, and without EXIF where it would show.
       const fitted = await media.fitAll(mediaFiles(inst, own), takes)
-      const parts = partsOf(p, mine, tg, fitted, own)
+      const parts = partsOf(inst, p, mine, tg, fitted, own)
       parts[0].quotes = sentAs(inst, firstLink(parts[0].text), id)
       if (p.original && !isOwnSite(inst, id)) parts[0].original ??= onOwnSite(inst, postId)
       if (p.early && !done[0])

@@ -226,6 +226,8 @@ export const postTargets = sqliteTable(
     asSent: integer({ mode: 'boolean' }).notNull().default(false),
     /** The sites whose links name this channel, as set when it was sent: each try has the same words. */
     sites: text({ mode: 'json' }).$type<string[]>(),
+    /** Where links to those sites go first, to be counted, as set then (see `counted-links.ts`). */
+    linksVia: text(),
     /** The people it names, as they were then. */
     people: text({ mode: 'json' }).$type<Person[]>(),
     status: text({ enum: ['pending', 'published', 'failed'] })
@@ -407,6 +409,19 @@ export const linkVisits = sqliteTable(
     count: integer().notNull(),
   },
   (t) => [primaryKey({ columns: [t.key, t.day] })],
+)
+
+/** Where the counted links in posts lead to. Their clicks are in `link_visits`. */
+export const countedLinks = sqliteTable(
+  'counted_links',
+  {
+    code: text().primaryKey(),
+    url: text().notNull(),
+    // Not tied to the post or the channel: the link is out there, and works without them.
+    postId: text().notNull(),
+    channelId: text().notNull(),
+  },
+  (t) => [index('counted_links_post').on(t.postId)],
 )
 
 export const mcpLog = sqliteTable('mcp_log', {

@@ -165,6 +165,8 @@ const appRouter = {
           weekStart: z.enum(WEEK_STARTS).optional(),
           /** Your websites, as typed: links to them say which channel they are on. */
           sites: z.string().max(1000).optional(),
+          /** Links to them come by here first, and who presses them is counted. */
+          countClicks: z.boolean().optional(),
           /** With a new time zone: scheduled posts keep their time on the clock, not their moment. */
           keepClock: z.boolean().optional(),
         }),
@@ -189,6 +191,12 @@ const appRouter = {
         ].filter((x) => x !== false)
         if (changed.length)
           context.inst.audit.add(context.actor, 'settings.general', `Changed ${andList(changed)}`)
+        if (r.countClicks !== before.countClicks)
+          inst.audit.add(
+            actor,
+            'settings.general',
+            `${r.countClicks ? 'Turned on' : 'Turned off'} counting clicks on links to your website`,
+          )
         return r
       }),
     /** Shown on the pages behind the links you send. A file in base64; null: none. */

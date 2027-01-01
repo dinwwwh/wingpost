@@ -22,6 +22,17 @@ export const NAMED_ON: Record<string, string> = {
 }
 /** Where nobody can press a link in the words of a post. */
 export const NO_LINKS = ['instagram', 'tiktok']
+/** What is read for years, counts its own clicks, or goes on from there: its links lead straight to the page. */
+const KEPT = [
+  'wordpress',
+  'ghost',
+  'devto',
+  'x-article',
+  'listmonk',
+  'buttondown',
+  'webhook',
+  'reminder',
+]
 const NAME = String.raw`[\p{L}\p{M}\p{N}_]`
 /** An @name of letters and digits: not part of an address, nor of a longer name such as @bun.sh. */
 const AT = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_@/.])@(${NAME}+)(?!${NAME}|@|[.:-]${NAME})`, 'gu')
@@ -77,7 +88,12 @@ export function forOthers(
 }
 
 /** What is the same in every channel until it goes out: your websites, and people you name. */
-export type Own = { sites: string[]; people: Person[] }
+export type Own = {
+  sites: string[]
+  people: Person[]
+  /** Links to your websites go by this address, which counts who presses them. */
+  linksVia?: string | null
+}
 
 /** The companies among them that LinkedIn can tag: by number alone, or by `any` address. */
 export const companiesIn = (people: Person[], by?: 'number' | 'any' | null) =>
@@ -95,9 +111,14 @@ export const whenSent = (t: { people: Person[] | null }): Own => ({
 /**
  * The words as one platform gets them: your people by the name they have there (without the @ where
  * they have none), links that say where they are, and no marks such as **bold** where it cannot show
- * them. A flow of your own gets those as typed.
+ * them. A flow of your own gets those as typed. `codeOf`: names a link that is counted.
  */
-export function fromChannel(text: string, look: string, { sites, people }: Own) {
+export function fromChannel(
+  text: string,
+  look: string,
+  { sites, people, linksVia }: Own,
+  codeOf = (_link: string) => 'a1b2c3d4',
+) {
   const platform = look === 'x-article' ? 'x' : look
   if (people.length)
     text = changeNames(text, (name) => {
@@ -108,23 +129,32 @@ export function fromChannel(text: string, look: string, { sites, people }: Own) 
     })
   // Instagram may drop the line break after a space.
   if (platform === 'instagram') text = text.replace(/(?<![\t\p{Zs}])[\t\p{Zs}]+$/gmu, '')
-  const words = NO_LINKS.includes(platform) ? text : withSource(text, platform, sites)
+  const count = linksVia && !KEPT.includes(look) && ((link: string) => linksVia + codeOf(link))
+  const words = NO_LINKS.includes(platform)
+    ? text
+    : withSource(text, platform, sites, count || undefined)
   return FORMATS.includes(look) || platform === 'webhook' ? words : withoutMarkdown(words)
 }
 
 /**
  * Links to your own `sites` say which channel they are on, or the links page, as visitor counters
- * read it: "?utm_source=x&utm_medium=social". One that has a source already stays as it is.
+ * read it: "?utm_source=x&utm_medium=social". One that has a source already stays as it is. `as`:
+ * what is written in its place.
  */
-export function withSource(text: string, source: string, sites: string[]) {
+export function withSource(
+  text: string,
+  source: string,
+  sites: string[],
+  as = (link: string) => link,
+) {
   if (!sites.length) return text
   return text.replace(LINK_RE, (link) => {
     const u = URL.parse(link)
-    if (!u || u.searchParams.has('utm_source')) return link
-    if (!sites.some((s) => u.hostname === s || u.hostname.endsWith(`.${s}`))) return link
+    if (!u || !sites.some((s) => u.hostname === s || u.hostname.endsWith(`.${s}`))) return link
+    if (u.searchParams.has('utm_source')) return as(link)
     const at = link.search(/#|$/)
     const page = link.slice(0, at)
     const join = page.includes('?') ? '&' : /:\/\/[^/]*$/.test(page) ? '/?' : '?'
-    return `${page}${join}utm_source=${source}&utm_medium=social${link.slice(at)}`
+    return as(`${page}${join}utm_source=${source}&utm_medium=social${link.slice(at)}`)
   })
 }

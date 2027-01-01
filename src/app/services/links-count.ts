@@ -1,19 +1,22 @@
-import { and, between, desc, eq, ne, sql, sum } from 'drizzle-orm'
+import { and, between, desc, eq, ne, notLike, type SQL, sql, sum } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
 import { linkVisits, posts } from '../schema'
 import { zoned } from '../time'
 import { orFile, snip } from './audit'
-import { linksPage, tz } from './settings'
+import { COUNTED_PATH, linksPage, tz } from './settings'
 
 /** The page itself, beside what is pressed on it: an own link by its address, a post by its id. */
 const OPENED = ''
 const TOP = 10
 
-/** A browser with someone in front of it, as far as it says. (Cubot makes phones.) */
+/**
+ * A browser with someone in front of it, as far as it says: each calls itself Mozilla. What reads a
+ * page for a link card does not (every Mastodon server), or says "compatible". (Cubot makes phones.)
+ */
 const isPerson = ({ headers }: Request) =>
-  !/(?<!cu)bot\b|crawl|spider|preview|facebookexternalhit|curl|wget|python|monitor|uptime/i.test(
-    headers.get('user-agent') || 'bot',
+  /^(mozilla|opera)\/(?!.*(?<!cu)bot\b)(?!.*(compatible|crawl|spider|preview|externalhit|monitor|uptime))/i.test(
+    headers.get('user-agent') ?? '',
   ) && !/prefetch|preview/i.test(headers.get('sec-purpose') ?? headers.get('purpose') ?? '')
 
 /** Counts that someone opened the links page, or pressed `key` on it. Nothing is kept of who. */
@@ -34,16 +37,18 @@ export function visits(inst: Instance, first: string, last: string) {
   const { on, links } = linksPage(inst)
   const during = between(linkVisits.day, first, last)
   const n = sum(linkVisits.count).mapWith(Number)
-  const total = (which: ReturnType<typeof eq>) =>
+  const total = (which?: SQL) =>
     inst.db.select({ n }).from(linkVisits).where(and(during, which)).get()?.n ?? 0
   const opened = total(eq(linkVisits.key, OPENED))
-  const pressed = total(ne(linkVisits.key, OPENED))
+  // Not those in posts (counted-links.ts).
+  const onPage = and(ne(linkVisits.key, OPENED), notLike(linkVisits.key, `${COUNTED_PATH}%`))
+  const pressed = total(onPage)
   if (!on && !opened && !pressed) return null
   const top = inst.db
     .select({ key: linkVisits.key, text: posts.text, n })
     .from(linkVisits)
     .leftJoin(posts, eq(posts.id, linkVisits.key))
-    .where(and(during, ne(linkVisits.key, OPENED)))
+    .where(and(during, onPage))
     .groupBy(linkVisits.key)
     .orderBy(desc(n), linkVisits.key)
     .limit(TOP)

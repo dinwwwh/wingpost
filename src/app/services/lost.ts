@@ -12,6 +12,7 @@ import { askFor, filesPerPart, onChannel, textFor } from '../platforms/count'
 import type { MediaFile, PublishPart } from '../platforms/types'
 import { posts, postTargets } from '../schema'
 import * as channels from './channels'
+import { codeOf } from './counted-links'
 import { linkFor } from './lend'
 import * as media from './media'
 import { mediaOf } from './post-list'
@@ -30,30 +31,35 @@ export function postOn(post: Post, rows: ReturnType<typeof mediaOf>, channelId: 
   return { post: { ...post, thread }, rows: files }
 }
 
+/** What of a channel's place in a post its words depend on. */
+type Sent = Pick<Target, 'channelId' | 'textOverride' | 'sites' | 'people' | 'linksVia'>
+
 /**
  * The words of each item a channel gets, in order: the post, its thread, then the first comment.
  * A story has an item for each of its `files`. Its text stays here, as a note, unless it is to show.
  */
 export function itemsOf(
+  inst: Instance,
   p: Platform,
   post: Post,
-  tg: Pick<Target, 'textOverride' | 'sites' | 'people'>,
+  tg: Sent,
   files: number,
 ): string[] {
   const texts = post.story
     ? Array.from({ length: files }, () => (p.storyText && post.storyText ? post.text : ''))
     : textFor(p.threads, tg.textOverride ?? post.text, post.thread)
-  const items = texts.map(saidOn(p, tg))
+  const items = texts.map(saidOn(inst, p, post, tg))
   // One under an article is no article.
   if (!post.story && p.firstComment && post.firstComment?.trim())
-    items.push(saidOn(platform(p.id), tg)(post.firstComment))
+    items.push(saidOn(inst, platform(p.id), post, tg)(post.firstComment))
   return items
 }
 
 /** A text as this channel gets it. */
-const saidOn = (p: Platform, tg: Pick<Target, 'sites' | 'people'>) => {
-  const own = { sites: tg.sites ?? [], people: tg.people ?? [] }
-  return (text: string) => fromChannel(text, p.look ?? p.id, own)
+const saidOn = (inst: Instance, p: Platform, post: Post, tg: Sent) => {
+  const own = { sites: tg.sites ?? [], people: tg.people ?? [], linksVia: tg.linksVia }
+  return (text: string) =>
+    fromChannel(text, p.look ?? p.id, own, (url) => codeOf(inst, post.id, tg.channelId, url))
 }
 
 type FileData = Omit<MediaFile, 'file' | 'publicUrl' | 'silent' | 'still' | 'subtitles'> & {
@@ -76,9 +82,10 @@ export const mediaFiles = (inst: Instance, rows: (FileData & { fileKey: string }
  * channel's threads have them (and a story), else all with the first.
  */
 export const partsOf = (
+  inst: Instance,
   p: Platform,
   post: Post,
-  tg: Pick<Target, 'textOverride' | 'sites' | 'people'>,
+  tg: Sent,
   files: MediaFile[],
   rows: ReturnType<typeof mediaOf>,
 ): PublishPart[] => {
@@ -91,7 +98,7 @@ export const partsOf = (
           ? []
           : [...rows.keys()]
   const feed = !post.story
-  const said = saidOn(p, tg)
+  const said = saidOn(inst, p, post, tg)
   // Each option goes only where the platform has it.
   const first: Partial<PublishPart> = {
     carousel: p.carousel && shownAs(post, rows) === 'carousel',
@@ -121,7 +128,7 @@ export const partsOf = (
         }
       : undefined,
   }
-  return itemsOf(p, post, tg, files.length).map((text, i) => {
+  return itemsOf(inst, p, post, tg, files.length).map((text, i) => {
     const own = mine(i)
     return {
       text,
@@ -174,7 +181,7 @@ export async function find(inst: Instance, ctx: PlatformCtx, whole: Post, tg: Ta
   const p = platformFor(channels.row(inst, tg.channelId).platform, whole)
   const i = tg.sending!
   const { post, rows } = postOn(whole, mediaOf(inst, [whole.id]), tg.channelId)
-  const parts = partsOf(p, post, tg, mediaFiles(inst, rows), rows)
+  const parts = partsOf(inst, p, post, tg, mediaFiles(inst, rows), rows)
   const text = parts[i]?.text ?? ''
   const found = await p.find?.(ctx, {
     i,
@@ -226,7 +233,7 @@ export function foundAs(
 function countOf(inst: Instance, whole: Post, tg: Target) {
   const { post, rows } = postOn(whole, mediaOf(inst, [whole.id]), tg.channelId)
   const p = platformFor(channels.row(inst, tg.channelId).platform, post)
-  return itemsOf(p, post, tg, rows.length).length
+  return itemsOf(inst, p, post, tg, rows.length).length
 }
 
 export function dueBeforeRestore(inst: Instance, post: Post, tg: Target) {
@@ -319,7 +326,8 @@ function postsSince(db: Instance['sqlite']) {
     WHERE o.id = posts.id AND o.status = 'published' AND o.updated_at >= posts.updated_at`)
   db.run(`
     UPDATE post_targets AS t
-    SET text_override = o.text_override, as_sent = o.as_sent, sites = o.sites, people = o.people
+    SET text_override = o.text_override, as_sent = o.as_sent, sites = o.sites, people = o.people,
+      links_via = o.links_via
     FROM old.post_targets AS o
     JOIN old.posts AS was ON was.id = o.post_id
     JOIN posts AS p ON p.id = o.post_id AND p.updated_at = was.updated_at
@@ -369,6 +377,8 @@ function restSince(db: Instance['sqlite']) {
   db.run(`
     INSERT OR IGNORE INTO followers (${fans})
     SELECT ${fans} FROM old.followers WHERE channel_id IN (SELECT id FROM channels)`)
+  const links = columnsOfBoth(db, 'counted_links', 'old')
+  db.run(`INSERT OR IGNORE INTO counted_links (${links}) SELECT ${links} FROM old.counted_links`)
   const visits = columnsOfBoth(db, 'link_visits', 'old')
   db.run(`INSERT OR REPLACE INTO link_visits (${visits}) SELECT ${visits} FROM old.link_visits`)
   // One disconnected since comes back as the backup has it.
@@ -445,6 +455,7 @@ export function afterRestore(inst: Instance) {
           sentAt: post.scheduledAt,
           sites: tg.sites ?? general(inst).sites,
           people: tg.people ?? general(inst).people,
+          linksVia: tg.sites ? tg.linksVia : general(inst).linksVia,
         })
         .where(and(eq(postTargets.postId, post.id), eq(postTargets.channelId, tg.channelId)))
         .run()

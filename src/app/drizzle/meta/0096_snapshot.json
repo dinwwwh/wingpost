@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ae71bdf5-9e79-4655-ac4d-16d4fb1c19e6",
-  "prevId": "1ed26b95-53df-474a-b078-4be68804e82c",
+  "id": "1b287d26-77a7-427a-be83-17db2eb8202c",
+  "prevId": "ae71bdf5-9e79-4655-ac4d-16d4fb1c19e6",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -164,6 +164,52 @@
         }
       },
       "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "counted_links": {
+      "name": "counted_links",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "post_id": {
+          "name": "post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "channel_id": {
+          "name": "channel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "counted_links_post": {
+          "name": "counted_links_post",
+          "columns": [
+            "post_id"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -983,6 +1029,13 @@
         },
         "sites": {
           "name": "sites",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "links_via": {
+          "name": "links_via",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

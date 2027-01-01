@@ -3,6 +3,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { oneLine } from '../../core/words'
 import type { Person } from '../from-channel'
+import { reachable } from '../platforms/meta'
 import { isTime, type WeekStart, zoneName } from '../time'
 import { forgetAll } from './push'
 
@@ -16,20 +17,30 @@ export type General = {
   weekStart: WeekStart
   /** Links to these say which channel they are on. */
   sites: string[]
+  /** Whether clicks on those links are counted. */
+  countClicks: boolean
+  /** Where they go first then, if others can open it. */
+  linksVia: string | null
   /** Who an @name of yours is on each platform. */
   people: Person[]
 }
+
+/** Before the code of a counted link. */
+export const COUNTED_PATH = 'go/'
 
 /** Until the person names it. */
 const UNNAMED = 'My workspace'
 
 export function general(inst: Instance): General {
+  const countClicks = inst.settings.get('countClicks', false)
   return {
     workspaceName: inst.settings.get('workspaceName', UNNAMED),
     timezone: tz(inst),
     defaultTime: inst.settings.get('defaultTime', '09:00'),
     weekStart: inst.settings.get('weekStart', 'Monday'),
     sites: inst.settings.get('sites', []),
+    countClicks,
+    linksVia: countClicks && reachable(inst.baseUrl) ? inst.url(COUNTED_PATH) : null,
     people: inst.settings.get('people', []),
   }
 }
@@ -63,6 +74,10 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
   if (zone === null) throw new UserError(`Unknown time zone: ${g.timezone}`)
   if (g.defaultTime !== undefined && !isTime(g.defaultTime))
     throw new UserError('Default time must look like 09:00')
+  if (g.countClicks && !reachable(inst.baseUrl))
+    throw new UserError(
+      'People who press a link come by this server first, so it needs an address they can open. Set the public URL above.',
+    )
   inst.db.transaction(() => {
     if (g.workspaceName !== undefined)
       inst.settings.set('workspaceName', oneLine(g.workspaceName).slice(0, 80) || UNNAMED)
@@ -70,6 +85,7 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
     if (g.defaultTime !== undefined) inst.settings.set('defaultTime', g.defaultTime)
     if (g.weekStart !== undefined) inst.settings.set('weekStart', g.weekStart)
     if (g.sites !== undefined) inst.settings.set('sites', g.sites)
+    if (g.countClicks !== undefined) inst.settings.set('countClicks', g.countClicks)
   })
   return general(inst)
 }

@@ -17,6 +17,7 @@ import * as askForFiles from './services/ask-for-files'
 import { calendar } from './services/calendar-link'
 import * as channels from './services/channels'
 import { LOGO_PATH, logoFile } from './services/client-brand'
+import { countedRoute } from './services/counted-links'
 import { picture as replyPicture } from './services/inbox'
 import { openLink } from './services/links'
 import { linksRoute } from './services/links-page'
@@ -197,6 +198,7 @@ const routes: HttpRoute[] = [
   },
 
   ({ inst, ...asked }) => linksRoute(inst, asked),
+  ({ inst, ...asked }) => countedRoute(inst, asked),
 
   async ({ inst, path, req, actor }) => {
     if (!path.startsWith('media/')) return

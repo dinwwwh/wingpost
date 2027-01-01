@@ -72,7 +72,7 @@ export async function comment(inst: Instance, actor: Actor | null, input: Commen
           return fail('It went out from the account this channel had before.')
         const { post: mine, rows } = postOn(post, files, channel)
         const now = { ...tg, people: namedIn([text], general(inst).people, tg.people ?? []) }
-        const texts = itemsOf(p, mine, now, rows.length)
+        const texts = itemsOf(inst, p, mine, now, rows.length)
         const last = texts.length - 1
         const done = [...(tg.remoteParts ?? [tg.remoteId])]
         if (done[last]) return
@@ -98,7 +98,7 @@ export async function comment(inst: Instance, actor: Actor | null, input: Commen
           if (p.comment)
             created(last, await p.comment(ctx, { id: done[0], text: texts[last], key: key(last) }))
           else
-            await p.publish(ctx, partsOf(p, mine, now, mediaFiles(inst, rows), rows), {
+            await p.publish(ctx, partsOf(inst, p, mine, now, mediaFiles(inst, rows), rows), {
               done,
               key,
               sending() {},

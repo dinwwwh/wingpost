@@ -29,6 +29,7 @@ import { regulars, usualWait } from './answers'
 import { orFile } from './audit'
 import { readFailed, resting } from './background'
 import * as channels from './channels'
+import { clicks, clicksOf } from './counted-links'
 import * as fans from './followers'
 import { found } from './found'
 import { visits } from './links-count'
@@ -289,7 +290,7 @@ export async function ofPost(inst: Instance, id: string) {
   const which = eq(postTargets.postId, id)
   await look(inst, which)
   const counted = new Set(channels.summaries(inst).flatMap((c) => (c.metrics ? c.id : [])))
-  return inst.db
+  const rows = inst.db
     .select({
       channelId: postTargets.channelId,
       publishedAt: postTargets.publishedAt,
@@ -317,6 +318,11 @@ export async function ofPost(inst: Instance, id: string) {
       ...(watchedSeconds !== null && { watchedSeconds }),
       ...(skippedPercent !== null && { skippedPercent }),
     }))
+  // On links to the person's websites: also where a channel tells no numbers.
+  const clicked = clicksOf(inst, id)
+  const some = rows.map((r) => ({ ...r, linkClicks: clicked.get(r.channelId) }))
+  const more = [...clicked].filter(([channelId]) => !rows.some((r) => r.channelId === channelId))
+  return [...some, ...more.map(([channelId, linkClicks]) => ({ channelId, linkClicks }))]
 }
 
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -640,6 +646,8 @@ export async function report(
     /** How people found the businesses on Google, in 30 days. */
     found: found(inst, opts.channels),
     /** What people did on the links page, which is no channel's. */
+    /** Clicks on links to the person's own websites in posts, when those are counted. */
+    clicks: clicks(inst, first, addDays(end, -1), opts.channels),
     linksPage: opts.channels || opts.kept ? null : visits(inst, first, addDays(end, -1)),
     top,
     ...(opts.all && { each }),
