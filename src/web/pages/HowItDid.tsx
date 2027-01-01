@@ -14,7 +14,7 @@ const seconds = (s: number) =>
 /** The numbers of a post that is out, on each channel that has them. */
 export function HowItDid({ post }: { post: Post }) {
   const { state } = useApp()
-  const { story } = post
+  const { story, media } = post
   const has = state.channels.some(
     (c) =>
       (story ? c.storyMetrics : c.metrics) &&
@@ -25,6 +25,7 @@ export function HowItDid({ post }: { post: Post }) {
     enabled: has || state.general.countClicks,
   })
   if (!has && !data?.length) return null
+  const length = media.length === 1 ? media[0].seconds : null
   return (
     <div className="cm-sec" role="group" aria-label="How it did">
       <div className="cm-label">
@@ -60,7 +61,8 @@ export function HowItDid({ post }: { post: Post }) {
             r.saves && count(r.saves, 'save'),
             r.clicks && count(r.clicks, 'click'),
             // A video.
-            r.watchedSeconds && `watched for ${seconds(r.watchedSeconds)} on average`,
+            r.watchedSeconds &&
+              `watched for ${seconds(r.watchedSeconds)}${length && r.watchedSeconds <= length ? ` (${Math.round((r.watchedSeconds / length) * 100)}%)` : ''} on average`,
             r.skippedPercent != null && `${Math.round(r.skippedPercent)}% skipped it within 3 s`,
           ]
           const said = [

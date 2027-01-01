@@ -1933,35 +1933,40 @@ function Editor({
             {!readOnly && more && rare.length > 0 && (
               <AllOptions list={rare} channels={selC} onAdd={(x) => turn(x, true)} />
             )}
-            {!readOnly && same && !blank(now) && (
-              <p className="muted small link-cost">
-                X does not allow the same post on several accounts, and may suspend them.{' '}
-                <button type="button" className="link" onClick={() => writeOwn(same)}>
-                  Write other words for {same.name}
-                </button>
-              </p>
-            )}
-            {!readOnly && google && contacts.length > 0 && (
-              <p className="muted small link-cost">
-                {google.name} may take down a post with {andList(contacts)}.{' '}
-                {contacts[0] === 'a phone number' &&
-                  'To show your number, pick “Call now” under “Button on Google”. '}
-                {tabs && tab !== google.id && (
-                  <button type="button" className="link" onClick={() => writeOwn(google)}>
-                    Write other words for {google.name}
-                  </button>
+            {/* Always there, so that a screen reader says what comes in. */}
+            {!readOnly && (
+              <div role="status">
+                {same && !blank(now) && (
+                  <p className="muted small link-cost">
+                    X does not allow the same post on several accounts, and may suspend them.{' '}
+                    <button type="button" className="link" onClick={() => writeOwn(same)}>
+                      Write other words for {same.name}
+                    </button>
+                  </p>
                 )}
-              </p>
-            )}
-            {!readOnly && costly && (
-              <p className="muted small link-cost">
-                {costly.linkCost}{' '}
-                {tabs && tab !== costly.id && linksOnX(ov[costly.id] ?? text) && (
-                  <button type="button" className="link" onClick={() => writeOwn(costly)}>
-                    Write {costly.name} without it
-                  </button>
+                {google && contacts.length > 0 && (
+                  <p className="muted small link-cost">
+                    {google.name} may take down a post with {andList(contacts)}.{' '}
+                    {contacts[0] === 'a phone number' &&
+                      'To show your number, pick “Call now” under “Button on Google”. '}
+                    {tabs && tab !== google.id && (
+                      <button type="button" className="link" onClick={() => writeOwn(google)}>
+                        Write other words for {google.name}
+                      </button>
+                    )}
+                  </p>
                 )}
-              </p>
+                {costly && (
+                  <p className="muted small link-cost">
+                    {costly.linkCost}{' '}
+                    {tabs && tab !== costly.id && linksOnX(ov[costly.id] ?? text) && (
+                      <button type="button" className="link" onClick={() => writeOwn(costly)}>
+                        Write {costly.name} without it
+                      </button>
+                    )}
+                  </p>
+                )}
+              </div>
             )}
           </div>
           <PostOptions
