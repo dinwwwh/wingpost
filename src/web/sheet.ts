@@ -207,9 +207,10 @@ const two = (n: string | number) => String(n).padStart(2, '0')
 
 /**
  * Posts in rows copied from a spreadsheet, or in a CSV file: one in each row, with the date and
- * time found in it. The text is the column named so, else the one with the most words.
+ * time found in it. The text is the column named so, else the one with the most words. `unused`
+ * names the columns whose words go nowhere.
  */
-export function readSheet(raw: string, tz: string): SheetPost[] {
+export function readSheet(raw: string, tz: string): { posts: SheetPost[]; unused: string[] } {
   const cut = (delimiter: string) =>
     parse<string[]>(raw, { delimiter, skipEmptyLines: 'greedy' }).data.map((r) =>
       // The mark that keeps "=1" a text in a file (`saveSheet`) is no part of the words.
@@ -282,7 +283,18 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
     rows.some(isDay) && !rows.some((r, n) => r[col]?.trim() && others[n].some((c) => whenIn(c)?.d))
   let day: NonNullable<ReturnType<typeof whenIn>>['d']
   let on = ''
-  return rows
+  const unused = (names ?? []).filter((name, i) => {
+    const words = rows.map((r) => r[i]?.trim() ?? '').filter((c) => /\p{L}/u.test(c))
+    const said = THREAD.exec(titles![i])?.[2] ?? titles![i]
+    return (
+      /\p{L}/u.test(said) &&
+      words.length > 0 &&
+      ![col, where, tags, place].includes(i) &&
+      ![FILES, LINK, ALT, COMMENT, HASHTAGS, STATUS, TICKED].some((known) => known.test(said)) &&
+      !words.every((c) => whenIn(c) || TICK.test(c) || WEEKDAY.test(c))
+    )
+  })
+  const posts = rows
     .map((r, n) => {
       const found = others[n].map(whenIn)
       const { t, zone, area } = found.find((w) => w?.t) ?? {}
@@ -358,6 +370,7 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
       }
     })
     .filter((p) => p.text || p.files.length)
+  return { posts, unused }
 }
 
 /**
@@ -391,7 +404,7 @@ export const asCells = (csv: string) =>
 
 /** Which tabs of a spreadsheet have posts, and the one with the most that say when or where they go. */
 export function withPosts(tabs: Tab[], tz: string) {
-  const read = tabs.map((tab) => ({ tab, posts: readSheet(asCells(tab.csv), tz) }))
+  const read = tabs.map((tab) => ({ tab, ...readSheet(asCells(tab.csv), tz) }))
   const found = read.filter((t) => t.posts.length)
   const sure = found.map((t) => t.posts.filter((p) => p.scheduledAt || p.where).length)
   return { found: found.map((t) => t.tab), best: sure.indexOf(Math.max(...sure)) }

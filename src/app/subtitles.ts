@@ -19,8 +19,8 @@ export function languageIn(name: string, text: string) {
 const MAX = 200_000
 /** 00:00:01,500. Some leave out the hours, or the parts of a second. */
 const TIME = /(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,:](\d{1,3}))?/
-/** YouTube's .sbv has a comma for the arrow. */
-const TIMES = new RegExp(`^\\s*${TIME.source}\\s*(?:-->|,)\\s*${TIME.source}(?:\\s.*)?$`)
+/** YouTube's .sbv has a comma for the arrow, with no spaces: "10:30, 11:30" are spoken words. */
+const TIMES = new RegExp(`^\\s*${TIME.source}(?:\\s*-->\\s*|,)${TIME.source}(?:\\s.*)?$`)
 const SIGNS: Record<string, string> = {
   'amp': '&',
   'lt': '<',
@@ -43,6 +43,9 @@ export function asSrt(text: string) {
     `${[h, m, s].map((x) => x.padStart(2, '0')).join(':')},${ms.padEnd(3, '0')}`
   const lines = text.split(/\r\n?|\n/).map((l) => l.trim())
   const starts = lines.flatMap((l, i) => (TIMES.test(l) ? [i] : []))
+  // What YouTube heard, as download tools save it: each line stays on while the next one is said.
+  const rolling = /<[\d:.]+><c>/.test(text)
+  let above: string | undefined
   const cues = starts.flatMap((at, n) => {
     const next = starts[n + 1] ?? lines.length
     // Its number or name stands right above the next one's times.
@@ -57,7 +60,9 @@ export function asSrt(text: string) {
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean)
+    if (rolling && words[0] === above) words.shift()
     if (!words.length) return []
+    above = words.at(-1)
     const t = TIMES.exec(lines[at])!
     return `${time(t.slice(1, 5))} --> ${time(t.slice(5, 9))}\n${words.join('\n')}`
   })
