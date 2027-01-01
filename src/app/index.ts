@@ -37,6 +37,7 @@ import { repeatDue } from './services/repeat'
 import { repost, repostFailed, type ToRepost } from './services/repost'
 import { queuePaused, setQueuePaused } from './services/settings'
 import * as takedown from './services/takedown'
+import { lookHowItDoes } from './services/takes-off'
 import * as updates from './services/updates'
 import { tellWeek } from './services/week'
 import { answerFailed, answerWord } from './services/word-answer'
@@ -81,6 +82,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.repost', (p: ToRepost) => repost(inst, p))
     inst.jobs.handle('post.liked', (p: ToRepost) => lookAtLikes(inst, p))
     inst.jobs.handle('post.pin', (p: ToRepost) => pin(inst, p))
+    inst.jobs.handle('post.takes-off', (p: ToRepost) => lookHowItDoes(inst, p))
     inst.jobs.handle('post.stays', (p: ToRepost) => lookWhetherItStays(inst, p))
     inst.jobs.handle('post.link', (p: ToRepost, job) => askLink(inst, p, job))
     inst.jobs.handle('inbox.hide', (p: { id: string }) => inbox.hideForMe(inst, p.id))

@@ -274,16 +274,15 @@ export async function lastLook(inst: Instance, { postId, channelId }: ToRepost) 
     throw new RetryLater('No numbers yet', 5 * 60_000)
 }
 
-/** The likes a post has on a channel, as just read there; 0 while they are not known. */
-export async function likesOf(inst: Instance, { postId, channelId }: ToRepost) {
-  if (channels.cannot(inst, channelId, 'analytics')) return 0
+/** What a post got on a channel, as just read there; undefined while that is not known. */
+export async function numbersOf(inst: Instance, { postId, channelId }: ToRepost) {
+  if (channels.cannot(inst, channelId, 'analytics')) return
   await look(inst, and(eq(postTargets.postId, postId), eq(postTargets.channelId, channelId)))
-  const [m] = inst.db
-    .select({ likes: metrics.likes })
+  return inst.db
+    .select()
     .from(metrics)
     .where(and(eq(metrics.postId, postId), eq(metrics.channelId, channelId)))
-    .all()
-  return m?.likes ?? 0
+    .get()
 }
 
 /** How one post does on each channel it is out on, where there are numbers. */
@@ -332,8 +331,11 @@ const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const BLOCKS = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
 /** The posts of a block, and what each got on each channel. */
 const slot = () => ({ posts: new Set<string>(), got: [] as number[] })
+export const engagementsOf = (
+  n: Record<'likes' | 'reposts' | 'replies' | 'saves' | 'clicks', number>,
+) => n.likes + n.reposts + n.replies + n.saves + n.clicks
 /** What a post typically got: the middle one, so a single hit does not decide. */
-function typical(got: number[]) {
+export function typical(got: number[]) {
   const all = got.toSorted((a, b) => a - b)
   const mid = all.length / 2
   return all.length ? (all[Math.ceil(mid) - 1] + all[Math.floor(mid)]) / 2 : 0
@@ -500,7 +502,7 @@ export async function report(
   type Row = (typeof all)[number]
   const cur = all.filter((r) => r.publishedAt >= from)
   const prev = all.filter((r) => r.publishedAt < from)
-  const eng = (r: Row) => r.likes + r.reposts + r.replies + r.saves + r.clicks
+  const eng = engagementsOf
   const sum = (rs: Row[], f: (r: Row) => number) => rs.reduce((a, r) => a + f(r), 0)
   const kpi = (rs: Row[]) => {
     const impressions = sum(rs, (r) => r.impressions)

@@ -46,3 +46,27 @@ export function Hashtags({
     </div>
   )
 }
+
+/** Topics of your other posts on these channels, the last used first. */
+export function Topics({
+  channels,
+  now,
+  onPick,
+}: {
+  channels: string[]
+  now: string
+  onPick: (topic: string) => void
+}) {
+  const { data = [] } = useQuery(orpc.posts.topics.queryOptions({ input: { channels } }))
+  const others = data.filter((topic) => topic !== now)
+  if (!others.length) return null
+  return (
+    <div className="people" role="group" aria-label="Topics you used">
+      {others.map((topic) => (
+        <button key={topic} type="button" className="btn sm" onClick={() => onPick(topic)}>
+          <span className="one-line">{topic}</span>
+        </button>
+      ))}
+    </div>
+  )
+}

@@ -8,7 +8,7 @@ import { shift } from '../../core/time'
 import { LIKES_DAYS } from '../liked'
 import { platform } from '../platforms'
 import { posts } from '../schema'
-import { likesOf } from './analytics'
+import { numbersOf } from './analytics'
 import { called } from './audit'
 import * as channels from './channels'
 import { comment, isCommenting } from './comment'
@@ -41,7 +41,7 @@ function waiting(inst: Instance, to: ToRepost) {
 export async function lookAtLikes(inst: Instance, to: ToRepost) {
   const was = waiting(inst, to)
   if (!was) return
-  const likes = await likesOf(inst, to)
+  const likes = (await numbersOf(inst, to))?.likes ?? 0
   // Taken off, or changed, while the likes were asked for.
   const d = waiting(inst, to)
   if (!d) return

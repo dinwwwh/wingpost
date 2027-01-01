@@ -1,4 +1,4 @@
-import { desc, sql } from 'drizzle-orm'
+import { and, desc, isNotNull, max, sql } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
 import { tagsIn } from '../platforms/count'
@@ -40,3 +40,15 @@ export function used(inst: Instance, on: string[]) {
     .slice(0, 300)
     .map((x) => x.tag)
 }
+
+/** The topics on Threads last given to posts on these channels. */
+export const topics = (inst: Instance, on: string[]) =>
+  inst.db
+    .select({ topic: sql<string>`${posts.topic}` })
+    .from(posts)
+    .where(and(isNotNull(posts.topic), onChannels(inst, on)))
+    .groupBy(posts.topic)
+    .orderBy(desc(max(posts.updatedAt)))
+    .limit(6)
+    .all()
+    .map((x) => x.topic)
