@@ -43,6 +43,10 @@ describe('Viber', () => {
     await test.click()
     await see(about, 'Set the public URL in Settings, General.')
     await c.ok('settings.savePublicUrl', { url: 'https://post.example' })
+    up.state.viber.opens = false
+    await test.click()
+    await see(about, 'Viber could not open https://post.example/healthz.')
+    up.state.viber.opens = true
     await test.click()
     await see(about, 'Connected as Rye Bakery')
     await shot(page, 'viber-setup')
@@ -77,6 +81,11 @@ describe('Viber', () => {
     expect(await type(one.media)).toBe('image/jpeg')
     expect(await type(film.media)).toBe('video/mp4')
     expect(await type(film.thumbnail)).toBe('image/jpeg')
+    // For as long as people scroll back.
+    for (const url of [one.media, film.media, film.thumbnail])
+      expect(Number(new URL(url).searchParams.get('exp'))).toBeGreaterThan(
+        Date.now() + 10 * 365 * 86400_000,
+      )
   })
 
   test('words too long for a photo, or with a video first, are a message of their own', async () => {

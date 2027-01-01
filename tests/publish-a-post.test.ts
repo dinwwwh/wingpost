@@ -673,10 +673,10 @@ describe('publishing a post', () => {
     }
   })
 
-  test('a post that Instagram put out without its caption says so', async () => {
+  test('a post that Instagram put out without its caption or tags says so', async () => {
     await connectInstagram(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
-    up.state.igNoCaption = true
+    up.state.igIssue = 'CAPTION_NOT_ATTACHED'
     try {
       const post = {
         channels: ['instagram'],
@@ -688,14 +688,22 @@ describe('publishing a post', () => {
       const done = await waitForPost(c, p.id, 'published')
       const note = 'Instagram: The caption was left off. Add it in the Instagram app.'
       expect(done.targets[0].error).toBe(note)
+      // So does one without the people you tagged.
+      up.state.igIssue = 'USER_TAGGING_FAILURE'
+      const tagged = await c.ok('posts.save', { ...post, text: 'With Ana', tags: ['ana'] })
+      const { targets } = await waitForPost(c, tagged.id, 'published')
+      expect(targets[0].error).toContain('The people you tagged were left off.')
+      up.state.igIssue = 'CAPTION_NOT_ATTACHED'
       // Also when what comes after it fails.
       up.fail['/comments'] = { status: 400, body: { error: { message: 'No', code: 1 } } }
       const q = await c.ok('posts.save', { ...post, firstComment: 'More' })
       await waitForPost(c, q.id, 'failed')
       const log = await c.ok<any[]>('audit.list', { action: 'post.incomplete' })
-      expect(log.map((e) => e.summary)).toEqual(Array(2).fill(`${note} Post: “Lost words”`))
+      expect(log.map((e) => e.summary).filter((x) => x.includes('Lost'))).toEqual(
+        Array(2).fill(`${note} Post: “Lost words”`),
+      )
     } finally {
-      up.state.igNoCaption = false
+      up.state.igIssue = undefined
       delete up.fail['/comments']
       await c.ok('settings.savePublicUrl', { url: s.base })
     }
