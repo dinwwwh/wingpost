@@ -1100,13 +1100,47 @@ describe('the calendar and the queue', () => {
       ['Plain', `${one} ${two}`, two],
     ])
     await see(page.locator('.gd'), 'Add 2 drafts')
-    // Cells joined to one: the columns no longer match, and nothing is changed.
-    const joined = [['Text', 'Image'], [a(one, 'Beach')]]
-    const plain = [
-      ['Text', 'Image'],
-      ['', 'Beach'],
-    ]
-    expect(await paste(joined, plain)).toEqual(plain)
+    // A cell over two rows, as the day beside all its posts, counts for both.
+    await copied(
+      page,
+      '<table><tr><td>Date</td><td>Text</td></tr><tr><td rowspan="2">2031-11-03</td><td>Rye</td></tr><tr><td>Oats</td></tr></table>',
+      'Date\tText\n2031-11-03\tRye\n\tOats',
+    )
+    await rows.fill('')
+    await rows.press('ControlOrMeta+v')
+    expect((await rows.inputValue()).split(/\r?\n/)).toEqual([
+      'Date\tText',
+      '2031-11-03\tRye',
+      '2031-11-03\tOats',
+    ])
+    // What is struck through is taken out: some words of a post, or all of it.
+    const off = 'style="text-decoration:line-through;"'
+    expect(
+      await paste(
+        [
+          ['Text', 'Image', 'Note'],
+          [`Rye <span ${off}>and oats</span>`, '', ''],
+          [`<span ${off}>Called off</span>`, '', ''],
+          [
+            `<span class="xl65">Called off in Excel</span>`,
+            '',
+            '<style>.xl65 {text-decoration:line-through;}</style>',
+          ],
+        ],
+        [
+          ['Text', 'Image', 'Note'],
+          ['Rye and oats', '', ''],
+          ['Called off', '', ''],
+          ['Called off in Excel', '', ''],
+        ],
+      ),
+    ).toEqual([
+      ['Text', 'Image', 'Note'],
+      ['Rye', '', ''],
+      ['~~Called off~~', '', ''],
+      ['~~Called off in Excel~~'],
+    ])
+    await see(page.getByText('2 posts are marked as published or cancelled, and left out.'))
 
     // Of a table in Google Docs, each paragraph is copied as a line.
     const p = (words: string) => `<p dir="ltr"><span>${words}</span></p>`
@@ -1198,6 +1232,135 @@ describe('the calendar and the queue', () => {
     expect(await found.allTextContents()).toEqual(['No timeStill to go'])
     await shot(page, 'sheet-status')
     await page.keyboard.press('Escape')
+    await page.close()
+    for (const p of await api.ok('posts.list', { status: ['draft'] }))
+      await api.ok('posts.remove', { id: p.id })
+  })
+
+  test('posts as ChatGPT or a colleague writes them below each other become a draft each', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Written')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const rows = page.getByLabel('Rows')
+    const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+    await rows.fill(`Here are two posts for your bakery:
+
+### Post 1 – Monday, May 5, 2031
+**Platform:** Facebook
+**Caption:**
+> Good morning! Rye is back.
+>
+> Address: 12 Mill Street
+**Hashtags:** #rye #bread
+**CTA:** Visit us
+
+---
+
+### Post 2 – Tuesday, May 6, 2031
+📱 **Platform:** X
+✍️ **Caption:** “Needed: flour, salt and time.”
+**CTA:** Call us
+
+Let me know if you would like any changes!`)
+    await see(found.nth(0), /May 5, 2031,\s*9:00 AMGood morning! Rye is back\./)
+    await see(found.nth(1), /May 6, 2031,\s*9:00 AMNeeded: flour, salt and time\./)
+    await see(page.locator('.gd'), 'CTA')
+    await shot(page, 'sheet-written')
+    await page.getByRole('button', { name: 'Add 2 drafts' }).click()
+    await gone(page.getByRole('dialog'))
+    const made = () => api.ok<any[]>('posts.list', { status: ['draft'] })
+    expect((await made()).map((p) => [p.channels.join(), p.text])).toEqual([
+      ['facebook', 'Good morning! Rye is back.\n\nAddress: 12 Mill Street\n\n#rye #bread'],
+      ['x', 'Needed: flour, salt and time.'],
+    ])
+    // Or only a name over each text. A text that only names networks stays one.
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await rows.fill('**Facebook:**\nAfter a long winter:\n\nrye.\n\n**X (Twitter):**\nRye!')
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(0), /After a long winter:\s*rye\..*Facebook/s)
+    await see(found.nth(1), /Rye!.*X/)
+    // Several on one day, whose name and time stand above them, and a list with numbers.
+    await rows.fill(
+      'Mon May 5, 2031 at 2:00 PM\nIG: Rye!\nFB: Monday rye.\n\nTue May 6, 2031\nIG: Oats!',
+    )
+    await see(page.getByRole('button', { name: 'Add 3 drafts' }))
+    await see(found.nth(1), /May 5, 2031,\s*2:00 PMMonday rye\..*Facebook/s)
+    await see(found.nth(2), /May 6, 2031,\s*9:00 AMOats!/)
+    await rows.fill(
+      '1. "Rye is back"\n\n2. "Oats too\n#oats"\n\nIf you’d like, I can also write hashtags for each!',
+    )
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(0), /No timeRye is back/)
+    await see(found.nth(1), /Oats too\s*#oats$/)
+    for (const text of [
+      'Find us:\nFacebook: bakery\nX: @bakery',
+      'Open\nMonday\n8–5\nTuesday\n8–5',
+    ]) {
+      await rows.fill(`"${text}"`)
+      await see(page.getByRole('button', { name: 'Add 1 draft' }))
+    }
+    await page.keyboard.press('Escape')
+    await page.close()
+    for (const p of await made()) await api.ok('posts.remove', { id: p.id })
+  })
+
+  test('the table in a Word file becomes drafts', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Word')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const pick = page.locator('input[type=file][accept*=csv]')
+    await pick.setInputFiles({ name: 'old.docx', mimeType: '', buffer: Buffer.from('not one') })
+    await see(page.locator('.toast').first(), 'Wingpost cannot read old.docx.')
+    await pick.setInputFiles(join(import.meta.dir, 'plan.docx'))
+    await see(page.getByText('1 post is marked as published or cancelled, and left out.'))
+    await shot(page, 'sheet-word')
+    await page.getByRole('button', { name: 'Add 4 drafts' }).click()
+    await gone(page.getByRole('dialog'))
+    const made = await api.ok<any[]>('posts.list', { q: 'Word', status: ['draft'] })
+    // A date over two rows is that of both. What was taken out of a text stays out.
+    expect(
+      made
+        .map((p) => [p.scheduledAt?.toISOString().slice(0, 10), p.channels.join(), p.text])
+        .toSorted((a, b) => (a.join() < b.join() ? -1 : 1)),
+    ).toEqual([
+      [
+        '2032-05-17',
+        'facebook',
+        'Word in the morning\nA second paragraph, see [our menu](https://files.example/menu)',
+      ],
+      ['2032-05-17', 'x', 'Word on X, same day'],
+      ['2032-05-19', 'x', 'Word with changes'],
+      ['2032-05-24', 'facebook', 'Word a week later'],
+    ])
+    // A link to a picture, and pictures in the file itself: beside the words, or right below them.
+    const media = (text: string) => made.find((p) => p.text.startsWith(text)).media.length
+    expect(media('Word in the morning')).toBe(1)
+    expect(media('Word on X')).toBe(1)
+    expect(media('Word with changes')).toBe(0)
+    expect(media('Word a week later')).toBe(1)
+    for (const p of made) await api.ok('posts.remove', { id: p.id })
+    // So does one that lies on a Google Sheet.
+    up.state.sheets = {
+      '1PlanWithAPictureOnItOnIt/export?format=xlsx': Bun.file(
+        join(import.meta.dir, 'linked.xlsx'),
+      ),
+    }
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page
+      .getByLabel('Rows')
+      .fill('https://docs.google.com/spreadsheets/d/1PlanWithAPictureOnItOnIt/edit')
+    await page.getByRole('button', { name: 'Add 6 drafts' }).click()
+    await until(async () => (await api.ok('posts.list', { q: 'It lies on' })).length === 1)
+    const [lying] = await api.ok('posts.list', { q: 'It lies on' })
+    expect(lying.media).toMatchObject([{ kind: 'image', width: 8 }])
     await page.close()
     for (const p of await api.ok('posts.list', { status: ['draft'] }))
       await api.ok('posts.remove', { id: p.id })

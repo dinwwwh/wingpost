@@ -341,7 +341,7 @@ describe('a document pasted into an article', () => {
     // As Google writes it.
     up.state.sheets[`${id}/export?format=md&tab=t.0`] = [
       '# Rye bread',
-      'Flour and **water only** \\> [our menu](https://a.example/x), [see below](#steps).  \nSlow.',
+      'Flour and **water only**[\\[a\\]](#cmnt1) \\> [our menu](https://a.example/x), [see below](#steps).  \nSlow.',
       '![A loaf][image1]',
       '* Flour  \n  * Rye  \n* Salt ![][image2]',
       '![][image3]',
@@ -388,8 +388,10 @@ describe('a document pasted into an article', () => {
   test('from Word keeps its lists', async () => {
     const item = (level: number, sign: string, words: string) =>
       `<p class=MsoListParagraph style='text-indent:-.25in;mso-list:l0 level${level} lfo1'><!--[if !supportLists]--><span style='font-family:Symbol'><span style='mso-list:Ignore'>${sign}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->${words}<o:p></o:p></p>`
+    // What a colleague wrote beside it is no part of it.
+    const list = `<div style='mso-element:comment-list'><hr><div style='mso-element:comment'><p class=MsoCommentText>Are you sure?</p></div></div>`
     const html = `<html><body lang=EN-US><!--StartFragment--><p class=MsoTitle>Rye bread<o:p></o:p></p><p class=MsoNormal>You <b>need</b>\ntime:<o:p></o:p></p>
-      ${item(1, '·', 'Flour')}${item(2, 'o', 'Rye')}${item(1, '·', 'Salt')}<p class=MsoNormal>Then<o:p></o:p></p>${item(1, '1.', 'Mix')}${item(1, '2.', 'Bake')}<!--EndFragment--></body></html>`
+      ${item(1, '·', 'Flour')}${item(2, 'o', 'Rye')}${item(1, '·', 'Salt')}<p class=MsoNormal>Then<span class=MsoCommentReference><![if !supportAnnotations]><a class=msocomanchor id="_anchor_1" href="#_msocom_1">[AB1]</a><![endif]></span><o:p></o:p></p>${item(1, '1.', 'Mix')}${item(1, '2.', 'Bake')}${list}<!--EndFragment--></body></html>`
     const { page, box } = await open('wordpress-com')
     await paste(page, html, 'Rye bread')
     await until(async () => (await box.inputValue()) !== '')

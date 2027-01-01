@@ -4,6 +4,7 @@ import type { Tab } from './excel'
 import { plainName } from './from-channel'
 import { labelsIn } from './labels'
 import { leftIn } from './leftover'
+import { saidPosts } from './said-posts'
 import { dayAlone, isDayName, monthIn, plainDay, saidTime } from './said-time'
 import { inEnglish, IS_ALL, IS_NONE, IS_OFF, IS_OUT, IS_READY, IS_YES } from './sheet-words'
 import { addDays, fromZoned, isDate, zoned, zoneName } from './time'
@@ -46,11 +47,13 @@ export const TEXT =
 const AMONG_US =
   /\b(notes?|comments?|remarks?|feedback|goals?|objectives?|kpis?|audience|persona|authors?|owner|manager|person|responsible|assign\w*|designer|writer|creator|reviewer|type|format|priority|budget|brief|metadata|measurements?|references?|weekday|frequency|count|clicks?|reach|impressions?|engagements?|followers?|call to action|cta|location)\b|%/i
 /** But "Caption notes" has the words. */
-const isOurs = (name: string) => AMONG_US.test(name) && !/\b(caption|copy|text)\b/i.test(name)
+export const isOurs = (name: string) =>
+  AMONG_US.test(name) && !/\b(caption|copy|text)\b/i.test(name)
 /** What a post is about, where a plan has no words for it yet. */
 const TOPIC = /\b(subject|title|topic|idea|headline|summary|theme)s?\b/i
 /** One that is, where no other says so. */
 const ALSO_TEXT = /^(post )?description$/i
+export const isText = (name: string) => TEXT.test(name) || ALSO_TEXT.test(name)
 export const WHERE =
   /^((social (media )?|selected )?(channel|platform|network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
@@ -100,12 +103,17 @@ export const TICKED = /^(already )?(posted|published|sent)\??$/i
 /** A column that says something else of a post than its words, day or place. */
 export const hasRole = (name: string) =>
   [FILES, LINK, ALT, COMMENT, HASHTAGS, STATUS, TICKED].some((x) => x.test(name))
+/** A column whose cells each belong to a post. Its `name` is as `named` gives it. */
+export const isOfPosts = (name: string) =>
+  [TEXT, ALSO_TEXT, WHERE, THE_DAY, CLOCK, LABELS].some((x) => x.test(name)) || hasRole(name)
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
 /** The line under the heads of a table in Markdown: "| --- | :---: |". */
 const UNDER_HEADS = /^[^\S\n]*\|?(?:[^\S\n]*:?-+:?[^\S\n]*\|)+(?:[^\S\n]*:?-+:?)?[^\S\n]*$/m
 /** A column's name in plain words, in English: "imageUrls", "image_url" and "Image URL(s)" are alike. */
 export const named = (name: string) => {
+  // Words of a post.
+  if (name.length > 200) return name
   const words = name
     .replace(/\s*\(.*\)$/, '')
     .replace(/([a-z])(?=[A-Z])/g, '$1 ')
@@ -113,6 +121,34 @@ export const named = (name: string) => {
     .trim()
   return inEnglish(words) ?? words
 }
+/**
+ * A cell may be as `high` as some rows, as a date beside all posts of a day. Such a one counts for each
+ * of these `rows`. In a calendar laid out like one on a wall it is only a large cell, and stays one.
+ */
+export function filledDown(rows: string[][], high: (x: number, y: number) => number) {
+  const heads: string[] = []
+  const all = rows.map((r) => [...r])
+  for (const [y, row] of rows.entries()) {
+    const where = heads.findIndex((h) => WHERE.test(h))
+    for (const [x, cell] of row.entries()) {
+      const name = named(cell)
+      if (isOfPosts(name)) heads[x] = name
+      else if (cell.trim() && heads[x])
+        for (let n = y + 1; n < Math.min(y + high(x, y), rows.length); n++)
+          // The same words once more are a post only where the row names another channel.
+          if (!isText(heads[x]) || rows[n][where]?.trim()) all[n][x] = cell
+    }
+  }
+  return all
+}
+/** A cell with all its words struck through: no more for this post, or for none where it is its text. */
+const STRUCK = /^~~([^~]+)~~$/
+/** In place of a picture that a sheet or document shows, and nobody can reach by a link. */
+export const IN_SHEET = '[photo]'
+/** One that comes along, by its mark in `photoIn`. */
+const PHOTO = /\[photo ([\da-z]+)\]/g
+/** In place of its link. */
+export const PHOTO_LINK = 'photo:'
 /** Of a column for files: there is none, and there should be none. */
 const NO_FILE =
   /^(no(t needed|ne)?|no (image|photo|picture|visual|video|media|file)s?|text( |-)?only|only text)$/i
@@ -128,7 +164,7 @@ const DATE =
   /^(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d\d)|(\d{1,2})\/(\d{1,2}))(?![-/.\d])/
 const TIME = /^(\d{1,2})(?::(\d{2}))?(?::\d{2}(?:\.\d+)?)?\s*([ap])?\.?(?:m\.?)?$/i
 /** What a program writes behind a time, as in 2027-01-05T09:00:00Z: "UTC", "GMT+2" or "-05:00". */
-const ZONE = /\s*\(?(Z|UTC|GMT|(?=[+-]))([+-]\d\d?)?(?::?(\d\d))?\)?$/i
+const ZONE = /(?<!\s)\s*\(?(Z|UTC|GMT|(?=[+-]))([+-]\d\d?)?(?::?(\d\d))?\)?$/i
 /** What people write behind a time: "10:00 AM EST". Most say so in summer too, so it is the place. */
 const PLACES: Record<string, string> = {
   E: 'America/New_York',
@@ -144,7 +180,7 @@ const PLACES: Record<string, string> = {
 }
 const placeOf = (word: string) =>
   PLACES[word.toUpperCase().replace(/^([ECMP])[SD]?T$/, '$1')] ?? zoneName(word)
-const AREA = /\s*\(?(?<![A-Z])([ECMP][SD]?T|CES?T|BST|IST|AE[SD]T)\)?$/i
+const AREA = /(?<!\s)\s*\(?(?<![A-Z])([ECMP][SD]?T|CES?T|BST|IST|AE[SD]T)\)?$/i
 /** Without such a time, "9:00-10:00" is from one to the other. */
 const BY_PROGRAM = /^\d{4}-\d\d-\d\d(?:T| \d\d:\d\d:\d\d)/
 
@@ -230,6 +266,7 @@ const SHORT: Record<string, string> = {
   'you tube': 'youtube',
   'youtube video': 'youtube',
   'tik tok': 'tiktok',
+  'face book': 'facebook',
   'linked in': 'linkedin',
   'linked-in': 'linkedin',
   'pin': 'pinterest',
@@ -252,7 +289,7 @@ const NETWORK =
   /^(x|facebook|instagram|threads|linkedin|youtube|peertube|bluesky|mastodon|misskey|pixelfed|tumblr|telegram|discord|slack|matrix|line|zalo|viber|wordpress|ghost|blogger|micropub|dev\.?to|nostr|listmonk|buttondown|tiktok|pinterest|substack|reddit|snapchat|google ?business)$/
 /** What goes there, or which part of it: "Instagram Reel", "LinkedIn company page", "Facebook (personal)". */
 const KIND =
-  /(^| )((company|business|fan|brand) )?(page|profile|account|channel|feed|posts?|reels?|stor(y|ies)|shorts?|carousels?|personal|social|caption|copy|text)$/
+  /(^| )((company|business|fan|brand) )?(company|only|page|profile|account|channel|feed|posts?|reels?|stor(y|ies)|shorts?|carousels?|personal|social|caption|copy|text)$/
 /** Every channel there is, or those picked. */
 const ALL = new RegExp(
   `^(?:all|both|any|everywhere|social( media)?|socials|(all|every|any) (the )?(social )?(platform|channel|network|account|social|media)s?|${IS_ALL})$`,
@@ -316,15 +353,35 @@ export function namedIn(
     ].map(plain),
   )
   const isWhole = (w: string) => whole.has(plain(w))
-  const words = isWhole(cell)
-    ? [cell]
-    : cell.split(/[,;\n]/).flatMap((w) => (isWhole(w) ? [w] : wordsIn(w)))
+  // "Facebook: Our bakery" is that one alone, of more than one there.
+  const exactly = (w: string) =>
+    chans.filter((c) =>
+      [c.account?.name, c.account?.handle].map(plain).some((name) => {
+        const said = plain(w).replace(name.endsWith(')') ? '' : /\)$/, '')
+        const on = name && said.endsWith(name) ? said.slice(0, -name.length) : ''
+        return platform(c)
+          .map(plain)
+          .includes(network(on.replace(/[\s:@(–—-]+$/, '')))
+      }),
+    )
+  const exact = new Set<string>()
+  const words = (isWhole(cell) ? [cell] : cell.split(/[,;\n]/)).flatMap((w) => {
+    if (isWhole(w)) return [w]
+    const one = exactly(w)
+    for (const c of one) exact.add(c.id)
+    return one.length ? [] : wordsIn(w)
+  })
   const said = words.map(network)
   const has = (...names: (string | null | undefined)[]) =>
     names.some((n) => !!n && said.includes(plain(n)))
   const ids = groups.filter((g) => has(g.name)).flatMap((g) => g.channels)
   const channels = chans
-    .filter((c) => ids.includes(c.id) || has(...platform(c), c.account?.name, c.account?.handle))
+    .filter(
+      (c) =>
+        ids.includes(c.id) ||
+        exact.has(c.id) ||
+        has(...platform(c), c.account?.name, c.account?.handle),
+    )
     .map((c) => c.id)
   const here = chans.flatMap(platform).map(plain)
   const missing = words.filter((w, i) => isNetwork(w) && !here.includes(said[i]))
@@ -416,6 +473,37 @@ function inMonth(rows: string[][], said: string[]) {
   })
 }
 
+/** With the names below each other, and a column for each post: the same as a row for each post. Else null. */
+function turned(rows: string[][]) {
+  const isName = (c = '') => isOfPosts(named(c))
+  const side = [0, 1, 2].find((x) => {
+    const names = rows.filter((r) => isName(r[x]))
+    return (
+      new Set(names.map((r) => named(r[x]))).size > 2 &&
+      names.some((r) => isText(named(r[x]))) &&
+      names.every((r) => r.filter(isName).length === 1)
+    )
+  })
+  if (side === undefined) return null
+  const label = (r: string[]) => r[side]?.trim() ?? ''
+  const first = rows.findIndex((r) => isName(r[side]))
+  // The next posts may stand below the first ones, with the names again.
+  const starts = rows.flatMap((r, i) => (label(r) === label(rows[first]) ? [i] : []))
+  const posts = starts.flatMap((from, n) => {
+    const own = rows.slice(from, starts[n + 1]).filter(label)
+    const above = rows[from - 1]
+    // Their days may stand above, without a name.
+    if (!own.some((r) => DAY.test(named(label(r)))) && above?.some((c) => whenIn(c)?.d))
+      own.unshift(above.with(side, 'Date'))
+    const width = Math.max(...own.map((r) => r.length))
+    return Array.from({ length: width - side - 1 }, (_, i) =>
+      Object.fromEntries(own.map((r) => [label(r), r[side + 1 + i] ?? ''])),
+    )
+  })
+  const heads = [...new Set(posts.flatMap(Object.keys))]
+  return [heads, ...posts.map((p) => heads.map((h) => p[h] ?? ''))]
+}
+
 /** Weeks or days beside each other, each with the same heads, as if they were below each other. */
 function stacked(rows: string[][]) {
   const heads = rows[0].map((c) => c.trim())
@@ -482,8 +570,13 @@ export function readSheet(
       r.map((c) => c.normalize('NFC').replace(/^'(?=[=+\-@])(?!.+'(\W|$))/s, '')),
     )
   const textIn = (rows: string[][]) => {
-    const has = (is: RegExp) => rows[0]?.findIndex((c) => is.test(named(c))) ?? -1
-    return has(TEXT) < 0 ? has(ALSO_TEXT) : has(TEXT)
+    const names = rows[0]?.map(named) ?? []
+    // Beside "Caption", "Content" says what it is about, and "Post" may only count them.
+    const by = [/\b(caption|copy)/i, /text|message|tweet|body/i, TEXT, ALSO_TEXT]
+    const all = by.flatMap((is, n) =>
+      names.flatMap((c, i) => ((n === 3 || TEXT.test(c)) && is.test(c) ? [i] : [])),
+    )
+    return all.find((i) => rows.some((r, n) => n && r[i]?.trim())) ?? all[0] ?? -1
   }
   // Copied cells have tabs between them. Commas only count in what is clearly a CSV: elsewhere
   // they belong to the text, and each line is a post.
@@ -493,9 +586,9 @@ export function readSheet(
     ? cut('|')
         .filter((r) => !UNDER_HEADS.test(r.join('|')))
         .map((r) => r.map((c) => c.trim().replace(/<br ?\/?>/gi, '\n')))
-    : cut(raw.includes('\t') ? '\t' : '')
+    : (!raw.includes('\t') && saidPosts(raw)) || cut(raw.includes('\t') ? '\t' : '')
   const wall = fromWall(rows)
-  if (wall) rows = wall.rows
+  rows = wall?.rows ?? turned(rows) ?? rows
   // A title may stand above the heads.
   const top = rows
     .slice(0, 10)
@@ -659,7 +752,8 @@ export function readSheet(
   const onTab = tabOn(tab)
   const posts = rows
     .map((row, n) => {
-      const r = row.map((c) => (NOTHING.test(c.trim()) ? '' : c))
+      const gone = STRUCK.exec(row[col]?.trim() ?? '')
+      const r = row.map((c) => (NOTHING.test(c.trim()) || STRUCK.test(c.trim()) ? '' : c))
       const found = others[n].map((c, i) => whenIn(c, isClock(i)))
       const timed = (w: When | null) => !!w?.t
       const { t, zone, area } = clocks.map((i) => found[i]).find(timed) ?? found.find(timed) ?? {}
@@ -710,16 +804,24 @@ export function readSheet(
           said = `${d.year || ''}${md} ${time} ${here} ${zone ?? ''}`
         } else unread = isDate(date) ? its : dayCell
       }
-      let text = (r[col] ?? '').trim()
+      const inText = Array.from((r[col] ?? '').matchAll(PHOTO), ([, mark]) => mark)
+      let text = (gone?.[1] ?? r[col] ?? '').replace(PHOTO, '').replaceAll(IN_SHEET, '').trim()
       const cells = r.map((c, i) => {
         const [, n = 1, of] = THREAD.exec(titles?.[i] ?? '') ?? []
         return { c: c.trim(), i, part: Math.max(+n, 1) - 1, name: of ?? titles?.[i] ?? '' }
       })
       const thread: string[] = []
       for (const { c, part, name } of cells) if (part && !name && c) thread[part - 1] = c
-      const files: SheetPost['files'] = []
+      const files: SheetPost['files'] = inText.map((mark) => ({
+        url: PHOTO_LINK + mark,
+        part: 0,
+        alt: null,
+      }))
       for (const { c, i, part, name } of cells) {
         if (i === col || !(names ? FILES.test(name) || LINK.test(name) : isLink(c))) continue
+        if (names && FILES.test(name))
+          for (const [, mark] of c.matchAll(PHOTO))
+            files.push({ url: PHOTO_LINK + mark, part, alt: null })
         // Airtable puts each link behind the file's name: "menu.jpg (https://...)".
         const links = (names ? asLinks(c) : c).replace(
           /\((https?:\S+?)\)(?=\s*(?:,|$))/gi,
@@ -732,7 +834,9 @@ export function readSheet(
       }
       const noFile = files.length
         ? undefined
-        : cells.find((x) => x.i !== col && FILES.test(x.name) && x.c && !NO_FILE.test(x.c))?.c
+        : r[col]?.includes(IN_SHEET)
+          ? IN_SHEET
+          : cells.find((x) => x.i !== col && FILES.test(x.name) && x.c && !NO_FILE.test(x.c))?.c
       // Each with its sign, also where the cell says "rye bread, oats": then #ryebread is one.
       const tagCell = cells.find((x) => HASHTAGS.test(x.name))?.c ?? ''
       const firstComment = cells.find((x) => COMMENT.test(x.name))?.c || null
@@ -773,7 +877,7 @@ export function readSheet(
         firstComment,
         // ClickUp writes "[Spring, Food]".
         labels: labelsIn(tags.map((i) => r[i]?.replace(/^\[(.*)\]$/s, '$1')).join()),
-        over: cells.some(({ name, c }) => isOver(name, c)),
+        over: !!gone || cells.some(({ name, c }) => isOver(name, c)),
         ...((isStory(on) || cells.some((x) => FORMAT.test(x.name) && isStory(x.c))) && {
           story: true as const,
         }),
@@ -792,14 +896,21 @@ export function readSheet(
 export const asCells = (csv: string) =>
   unparse(parse<string[]>(csv, { skipEmptyLines: 'greedy' }).data, { delimiter: '\t' })
 
+/** The month a tab is named after, counted from the year 0. 0 for none. */
+function monthOfTab(tab: string) {
+  const [year, month] = monthIn(tab)?.split('-') ?? []
+  return month ? +year * 12 + +month : 0
+}
 /** The tab with this name. Of a plan with one for each month, those of the months after it too. */
 export function followedTabs(tabs: Tab[], name: string) {
-  const count = (tab: string) => {
-    const [year, month] = monthIn(tab)?.split('-') ?? []
-    return month ? +year * 12 + +month : 0
-  }
-  const from = count(name)
-  return tabs.filter((t) => t.name === name || (from && count(t.name) > from))
+  const from = monthOfTab(name)
+  return tabs.filter((t) => t.name === name || (from && monthOfTab(t.name) > from))
+}
+/** Whether a tab is of a month before `today`, in this year where it names none. */
+export function isPast(tab: string, today: string) {
+  const month = monthOfTab(tab)
+  const now = monthOfTab(today.slice(0, 7))
+  return month > 0 && month < (month > 12 ? now : ((now - 1) % 12) + 1)
 }
 
 /** Which tabs of a spreadsheet have posts, and the one of this month, or with the most that say when or where they go. */

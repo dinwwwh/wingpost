@@ -1,10 +1,39 @@
-import { FILES, isLink, LINK, named, TEXT } from './sheet'
+import { unparse } from 'papaparse'
+
+import type { Tab } from './excel'
+import { cut } from './platforms/count'
+import { saidPosts } from './said-posts'
+import { FILES, filledDown, isLink, LINK, named, TEXT } from './sheet'
+import type { Photos } from './sheet-photos'
 
 /** A cell of a table in a document. `link`: where its words lead, when they are nothing but a link. */
 export type Cell = { words: string; link?: string; wide: number; high: number }
 
-/** What a document's cell says, from its parts: words, and links behind some of them. */
-export function cellIn(parts: { words: string; link?: string }[]): Pick<Cell, 'words' | 'link'> {
+/** A table in a document, and what stands right above it. */
+export type Table = { title: string; rows: Cell[][] }
+
+/** Words of a cell, with a link behind them, or struck through: those are taken out. */
+export type Part = { words: string; link?: string; struck?: boolean }
+
+/** Adds `more` to the parts of a cell, as one with the last where nothing sets them apart. */
+export function addPart(parts: Part[], more: Part) {
+  const last = parts.at(-1)
+  if (last && last.link === more.link && !last.struck === !more.struck) last.words += more.words
+  else parts.push({ ...more })
+}
+
+/** The classes in an HTML page whose words are struck through. */
+export const struckClasses = (html: string) =>
+  Array.from(html.matchAll(/\.([\w-]+)\s*\{[^{}]*line-through/g), ([, name]) => name)
+
+/** What struck words of a whole cell become: "~~Spring sale~~". */
+export const allStruck = (words: string) => (words.trim() ? `~~${words.trim()}~~` : '')
+
+/** What a document's cell says, from its parts. */
+export function cellIn(all: Part[]): Pick<Cell, 'words' | 'link'> {
+  const parts = all.filter((p) => !p.struck)
+  if (!parts.some((p) => p.words.trim()))
+    return { words: allStruck(all.map((p) => p.words).join('')) }
   const tidy = (s: string) =>
     s
       .replace(/\u00A0/g, ' ')
@@ -18,12 +47,10 @@ const linked = (words: string, link: string) =>
   isLink(words.trim()) ? words : `[${words}](${link.replaceAll(')', '%29')})`
 
 /**
- * The rows of a table in a document, below its `title`, as those of a spreadsheet: a cell as wide or
- * high as some others leaves those empty, and in a column for files or links its link is what counts.
- * In the text of a post, the words stay a link.
+ * Cells by their place: one as wide or high as some others has none in those.
  */
-export function tableRows(title: string, rows: Cell[][]): string[][] {
-  const all = rows.map((): (Cell | null)[] => [])
+export function placed<T extends Pick<Cell, 'wide' | 'high'>>(rows: T[][]) {
+  const all = rows.map((): (T | null)[] => [])
   rows.forEach((cells, y) => {
     let x = 0
     for (const c of cells) {
@@ -33,6 +60,15 @@ export function tableRows(title: string, rows: Cell[][]): string[][] {
           r[x + i] = r === all[y] && !i ? c : null
     }
   })
+  return all
+}
+
+/**
+ * The rows of a table in a document, below its `title`, as those of a spreadsheet. In a column for
+ * files or links, the link of a cell is what counts. In the text of a post, its words stay a link.
+ */
+export function tableRows(title: string, rows: Cell[][]): string[][] {
+  const all = placed(rows)
   const forLinks = new Set<number>()
   const forText = new Set<number>()
   const said = all.map((r) =>
@@ -45,5 +81,29 @@ export function tableRows(title: string, rows: Cell[][]): string[][] {
       return c?.words ?? ''
     }),
   )
-  return title && title.length < 100 ? [[title], ...said] : said
+  const filled = filledDown(said, (x, y) => all[y][x]?.high ?? 1)
+  return title && title.length < 100 ? [[title], ...filled] : filled
+}
+
+/**
+ * A document as the sheets of a spreadsheet: its tables, where those with the same heads, as one for each
+ * week, are one, and the posts in its `words`.
+ */
+export function tabsOf(tables: Table[], words: string, photos: Photos): Tab[] {
+  const tabs = new Map<string, { name: string; rows: string[][] }>()
+  for (const { title, rows } of tables) {
+    if (!rows[0]?.length) continue
+    const heads = JSON.stringify(rows[0].map((c) => c.words))
+    const own = tabs.get(heads) ?? { name: cut(title, 100) || `Table ${tabs.size + 1}`, rows: [] }
+    own.rows.push(...tableRows(title, rows))
+    tabs.set(heads, own)
+  }
+  const said = saidPosts(words)
+  return [...tabs.values(), ...(said ? [{ name: 'Words', rows: said }] : [])].map(
+    ({ name, rows }) => {
+      const csv = unparse(rows)
+      const own = Object.entries(photos).filter(([mark]) => csv.includes(mark))
+      return { name, csv, photos: Object.fromEntries(own) }
+    },
+  )
 }

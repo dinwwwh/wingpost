@@ -303,7 +303,7 @@ export function peertubeWords(text: string) {
 export function articleWords(text: string) {
   // Photos placed above the title come right under it.
   const all = text.trim().replace(/^((?:\[photo \d+\]\s*\n\s*)+)(.+)/i, '$2\n\n$1')
-  const last = all.match(/\n\s*((?:#[\p{L}\p{M}\p{N}_]+[^\S\n]*)+)$/u)
+  const last = all.match(/(?<!\s)(?=[^\S\n]*\n)\s+((?:#[\p{L}\p{M}\p{N}_]+[^\S\n]*)+)$/u)
   const { title, description } = titled(last ? all.slice(0, last.index) : all, 120)
   const plain = withoutMarkdown(title).replace(/^#+ /, '')
   const words = plain.replace(LINK_RE, '').replace(/[\s:]+$/, '')
@@ -335,7 +335,7 @@ export function blogWords(text: string) {
 export const wordsOn = (look: string | undefined, text: string) =>
   look === 'micropub' ? blogWords(text) : articleWords(text)
 const TAG = /(?<![\p{L}\p{N}_&/#])#([\p{L}\p{M}\p{N}_]+)/gu
-const TAGS_ALONE = /(?:^|\n)\s*(?:#[\p{L}\p{M}\p{N}_]+[^\S\n]*)+$/u
+const TAGS_ALONE = /(?:^|(?<!\s)(?=[^\S\n]*\n))\s*(?:#[\p{L}\p{M}\p{N}_]+[^\S\n]*)+$/u
 /** A post on Tumblr: every hashtag is a tag of it, and those alone on the last line are not said too. */
 export function tumblrWords(text: string) {
   const all = text.trim()

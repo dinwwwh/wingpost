@@ -1,6 +1,17 @@
 // What was to be replaced or taken out before a post goes out, and still stands in it:
 // "[insert link]", "{{name}}", "Sure! Here's a caption for Instagram:", "TBD", "&amp;".
 
+/** What a cell shows while its formula waits or has failed, in Excel or Google Sheets: "#REF!", "#N/A". */
+export const FAILED =
+  /^Loading\.{3}$|(?<![\p{L}\d])#(?:N\/A|[¡¿]?(?:REF|VALUE|NAME|DIV\/0|NUM|NULL|SPILL|CALC|FIELD|ERROR|BEZUG|WERT|ZAHL|VALEUR|NOM|NOMBRE|NOME|VALOR|BLOCKED|CONNECT|BUSY)[!?])(?![\p{L}\d])/u
+
+/** What an assistant says after the posts it wrote. */
+export const OFFERS = [
+  /^(?:would you like|do you want|want) me to (?:add|adjust|change|create|draft|generate|make|rewrite|shorten|suggest|tailor|turn|write)\b[^\n]{1,200}$/im,
+  /^let me know if you(?:(?:['’]d| would) like| want| need) (?:any|me|a|more|another)\b[^\n]{0,100}\b(?:changes?|tweaks?|adjust\w*|versions?|variations?|options?)\b[^\n]*$/im,
+  // "If you’d like, I can also write hashtags for each.", "Feel free to adjust the tone to match your brand."
+  /^(?:if you(?:['’]d like| would like| like| want| prefer),? i can (?:also )?|feel free to )(?:adapt|add|adjust|change|create|customi[sz]e|design|draft|edit|generate|make|modify|rewrite|suggest|tailor|turn|tweak|write)\b[^\n]{0,80}\b(?:captions?|posts?|tweets?|hashtags?|emojis?|versions?|variations?|carousels?|tone|brand)\b[^\n]*$/im,
+]
 const LEFT = [
   // What to do there: "[Your company]", "<insert link here>".
   /(?<!\w)[[<](?:insert|add|enter|paste|replace|fill in|your)\s[^\]>\n]{1,60}[\]>](?!\()/i,
@@ -22,6 +33,8 @@ const LEFT = [
   /\\n\\n|(?<=[\p{L}\d.!?:)]{2})\\n(?=[\p{Lu}\d#•@-])/u,
   /&(?:amp|quot|apos|nbsp|lt|gt|[lr][sd]quo|hellip|[mn]dash|#0?39|#x27);/i,
   /â€[™œ“”¦]|Ã[©¨¡³±¼¶¤§ªº´¢]|\uFFFD/,
+  /\[object Object\]/,
+  FAILED,
   // What an assistant says to the person who asked for the post: "Sure! Here’s a caption for it:".
   new RegExp(
     String.raw`^[*_]*(?:(?:sure|certainly|of course|absolutely|great|here you go)\b[^\n:]{0,30}[,.!—–-]\s*)?here(?:['’]s| is| are)\s` +
@@ -29,11 +42,12 @@ const LEFT = [
       String.raw`(?:(?!\b(?:for|to|of|how|about)\b)[^\n:]){0,60}?\b(?:captions?|tweets?|posts?|drafts?|cop(?:y|ies)|rewrites?|(?:versions?|options?|variations?)(?=:| of (?:your|the) | for (?:you|your|the)\b))\b[^\n:]{0,80}:[*_]*\s*$`,
     'im',
   ),
+  // More than one to pick from: "Caption 1: …", "Caption 2: …"; "Option 1" only alone on its line.
+  /^[*_# ]*(?:(?:caption|version|variation|draft|post|tweet) ?(?:2|b)\b ?[:.)–—-](?!\d)|option ?(?:2|b)\b[*_:.)–— -]*$)(?<=^[*_# ]*(?:caption|version|variation|draft|post|tweet|option) ?[1a]\b[^]*)/im,
   // The same in other languages: "Chắc chắn rồi! Đây là caption cho Facebook:", "Gerne! Hier ist ein Text:".
   // Not "Claro! Aquí tienes 5 consejos:".
-  /^[*_]*[¡\s]*(?:chắc chắn rồi|dạ|vâng|được chứ|tất nhiên|tuyệt vời|claro|por supuesto|con gusto|gerne|natürlich|klar|selbstverständlich|bien sûr|avec plaisir|com certeza|certo|certamente|con piacere|natuurlijk|graag)(?!\p{L})[^\n:]{0,40}?(?<!\p{L})(?:đây là|dưới đây là|aquí (?:tienes|está|va|te)|te dejo|hier (?:ist|sind|kommt|is|zijn)|voici|aqui (?:está|estão|vai)|segue|ecco)(?!\p{L})[^\n:]{0,80}(?<!\p{L})(?:captions?|posts?|tweets?|bài (?:đăng|viết)|nội dung|phiên bản|textos?|texte?|publicaci[oó]n(?:es)?|publications?|publicaç(?:ão|ões)|versi[oó]n(?:es)?|versions?|versõe?s?|versão|version(?:en|i)?|versione|opciones|opções|opzioni|beiträge?|beitrag|vorschl[aä]ge?|legendas?|légendes?|didascalia|didascalie|testo|testi|bericht(?:en)?|teksten?|tekst|bijschrift)(?!\p{L})[^\n:]{0,80}:[*_]*\s*$/imu,
-  /^(?:would you like|do you want|want) me to (?:add|adjust|change|create|draft|generate|make|rewrite|shorten|suggest|tailor|turn|write)\b[^\n]{1,200}$/im,
-  /^let me know if you(?:['’]d| would) like (?:any|me|a|more|another)\b[^\n]{0,100}\b(?:changes?|tweaks?|adjust\w*|versions?|variations?|options?)\b[^\n]*$/im,
+  /^[*_]*[¡ ]*(?:chắc chắn rồi|dạ|vâng|được chứ|tất nhiên|tuyệt vời|claro|por supuesto|con gusto|gerne|natürlich|klar|selbstverständlich|bien sûr|avec plaisir|com certeza|certo|certamente|con piacere|natuurlijk|graag)(?!\p{L})[^\n:]{0,40}?(?<!\p{L})(?:đây là|dưới đây là|aquí (?:tienes|está|va|te)|te dejo|hier (?:ist|sind|kommt|is|zijn)|voici|aqui (?:está|estão|vai)|segue|ecco)(?!\p{L})[^\n:]{0,80}(?<!\p{L})(?:captions?|posts?|tweets?|bài (?:đăng|viết)|nội dung|phiên bản|textos?|texte?|publicaci[oó]n(?:es)?|publications?|publicaç(?:ão|ões)|versi[oó]n(?:es)?|versions?|versõe?s?|versão|version(?:en|i)?|versione|opciones|opções|opzioni|beiträge?|beitrag|vorschl[aä]ge?|legendas?|légendes?|didascalia|didascalie|testo|testi|bericht(?:en)?|teksten?|tekst|bijschrift)(?!\p{L})[^\n:]{0,80}:[*_]*\s*$/imu,
+  ...OFFERS,
   /\bas an ai (?:language )?model\b/i,
   // And what a person does: "Here you go, at 4pm, write the below".
   /^here you go\b[^\n]{0,80}\b(?:write|caption|below)\b[^\n]*$/im,

@@ -267,7 +267,7 @@ function summary(it: El, title: string, same: Set<string>) {
     all = rest.replace(/^[:.!?]? /, '')
   const short = cut(all, 200)
   // A blog may have shortened it itself: "[…]".
-  const end = short === all ? /\s*(?:\[(?:…|\.\.\.)\]|…|\.\.\.)$/ : /\s+\S*$/
+  const end = short === all ? /(?<!\s)\s*(?:\[(?:…|\.\.\.)\]|…|\.\.\.)$/ : /\s+\S*$/
   if (short === all && !end.test(all)) return all
   const some = short.replace(end, '')
   return some && `${some}…`

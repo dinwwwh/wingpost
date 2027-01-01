@@ -3,10 +3,12 @@ import { strFromU8, unzipSync } from 'fflate'
 import { unparse } from 'papaparse'
 import read, { type CellValue } from 'read-excel-file/universal-single-thread'
 
-import { FILES, LINK, named } from './sheet'
+import { FILES, filledDown, LINK, named } from './sheet'
+import { photoIn, type Photos } from './sheet-photos'
+import { allStruck, cellIn, type Part } from './table'
 
 /** One sheet of a spreadsheet, or all there is. */
-export type Tab = { name: string; csv: string }
+export type Tab = { name: string; csv: string; photos?: Photos }
 
 /** What a cell shows. Excel keeps a time as one on the last day of 1899, and has no time zones. */
 function shown(c: CellValue | null) {
@@ -16,17 +18,20 @@ function shown(c: CellValue | null) {
   return c.getUTCFullYear() < 1905 ? time : time === '00:00' ? date : `${date} ${time}`
 }
 
+const STRUCK = /<d?strike(?: val="(?:1|true)")?\/>/
+
 /** Far more than any plan: one that says it is larger is made to fill the memory. */
-const MAX_PART = 100_000_000
+export const MAX_PART = 100_000_000
 
 const attr = (tag: string, name: string) =>
   decodeXML(new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? '')
 
-/** The links behind the words of cells, for each sheet by its name: "C2" to an address. */
-function linksIn(bytes: Uint8Array) {
+/** For each sheet by its name: the links behind the words of cells ("C2" to an address), and how many rows a cell covers. In `shows`, the files of the pictures that lie on a cell. In `struck`, what is left of those with words struck through. */
+function cellsIn(bytes: Uint8Array) {
   const parts = unzipSync(bytes, {
     filter: (f) =>
-      /^xl\/(workbook\.xml|worksheets\/|_rels\/)/.test(f.name) && f.originalSize < MAX_PART,
+      /^xl\/((workbook|styles|sharedStrings)\.xml|worksheets\/|_rels\/|drawings\/)/.test(f.name) &&
+      f.originalSize < MAX_PART,
   })
   const read = (name: string) => (parts[name] ? strFromU8(parts[name]) : '')
   const rels = (name: string) =>
@@ -37,6 +42,24 @@ function linksIn(bytes: Uint8Array) {
       ]),
     )
   const files = rels('xl/_rels/workbook.xml.rels')
+  const styles = read('xl/styles.xml')
+  const inside = (name: string) =>
+    new RegExp(`<${name}[ >].*?</${name}>`, 's').exec(styles)?.[0] ?? ''
+  const fonts = inside('fonts').match(/<font\/>|<font[ >].*?<\/font>/gs) ?? []
+  const looks = (inside('cellXfs').match(/<xf[ >][^>]*>/g) ?? []).map((xf) =>
+    STRUCK.test(fonts[+attr(xf, 'fontId')] ?? ''),
+  )
+  // Of the texts that have some words struck through, the others.
+  const texts = new Map<string, Part[]>()
+  for (const [i, text] of (read('xl/sharedStrings.xml').match(/<si>.*?<\/si>/gs) ?? []).entries())
+    if (STRUCK.test(text))
+      texts.set(
+        `${i}`,
+        (text.match(/<r>.*?<\/r>/gs) ?? []).map((run) => ({
+          words: decodeXML(/<t[^>]*>([^<]*)</.exec(run)?.[1] ?? ''),
+          struck: STRUCK.test(run),
+        })),
+      )
   return new Map(
     (read('xl/workbook.xml').match(/<sheet\s[^>]*>/g) ?? []).map((sheet) => {
       const file = files.get(attr(sheet, 'r:id'))?.split('/').at(-1) ?? ''
@@ -50,7 +73,33 @@ function linksIn(bytes: Uint8Array) {
         /<c r="([A-Z]+\d+)"[^>]*><f[^>]*>[^<"]*\b(?:HYPERLINK|IMAGE)\((?:"|&quot;)(https?:[^"<]+?)(?:"|&quot;)/g,
       ))
         links.set(cell, decodeXML(url))
-      return [attr(sheet, 'name'), links] as const
+      const high = new Map<string, number>()
+      for (const [, cell, from, to] of xml.matchAll(/<mergeCell ref="([A-Z]+(\d+)):[A-Z]+(\d+)"/g))
+        high.set(cell, +to - +from + 1)
+      const struck = new Map<string, (words: string) => string>()
+      for (const [, tag, v] of xml.matchAll(
+        /(<c\s[^>]*>)(?:<f[^>]*(?:\/>|>[^<]*<\/f>))?<v>([^<]*)</g,
+      )) {
+        const parts = attr(tag, 't') === 's' && texts.get(v)
+        if (parts) struck.set(attr(tag, 'r'), () => cellIn(parts).words)
+        else if (looks[+attr(tag, 's')]) struck.set(attr(tag, 'r'), allStruck)
+      }
+      const shows = new Map<string, string[]>()
+      for (const target of [...to.values()].filter((t) => /drawings\/[^/]+\.xml$/.test(t))) {
+        const drawing = target.split('/').at(-1)
+        const pictures = rels(`xl/drawings/_rels/${drawing}.rels`)
+        for (const [anchor] of read(`xl/drawings/${drawing}`).matchAll(
+          /<(?:\w+:)?from>.*?<\/(?:\w+:)?\w+Anchor>/gs,
+        )) {
+          const [, x, y] = /col>(\d+)<.*?row>(\d+)</s.exec(anchor) ?? []
+          const picture = pictures.get(/ r:embed="([^"]*)"/.exec(anchor)?.[1] ?? '')
+          const cell = place(+x, +y)
+          if (picture)
+            shows.set(cell, [...(shows.get(cell) ?? []), `xl/media/${picture.split('/').at(-1)}`])
+        }
+      }
+      const isHidden = /hidden/i.test(attr(sheet, 'state'))
+      return [attr(sheet, 'name'), { links, high, shows, struck, isHidden }] as const
     }),
   )
 }
@@ -58,24 +107,40 @@ function linksIn(bytes: Uint8Array) {
 /** "C" for the third column. */
 const letters = (i: number): string =>
   (i < 26 ? '' : letters(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26))
+const place = (x: number, y: number) => `${letters(x)}${y + 1}`
 
-/** The sheets of an Excel file (.xlsx). In the columns for files and links, words with a link behind them are that link. */
+/** The sheets of an Excel file (.xlsx), less those its owner has hidden. In the columns for files and links, words with a link behind them are that link. */
 export async function tabsIn(file: Blob): Promise<Tab[]> {
   const sheets = await read(file)
-  const links = linksIn(new Uint8Array(await file.arrayBuffer()))
-  return sheets.map((s) => {
-    const behind = links.get(s.sheet)
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const cells = cellsIn(bytes)
+  const visible = sheets.filter((s) => !cells.get(s.sheet)?.isHidden)
+  return visible.map((s) => {
+    const { links, high, shows, struck } = cells.get(s.sheet) ?? {}
+    const photos: Photos = {}
+    const onIt = (files: string[]) => {
+      const parts = unzipSync(bytes, { filter: (f) => files.includes(f.name) })
+      return files.map((name) => photoIn(photos, parts[name], name)).join(' ')
+    }
     const forLinks = new Set<number>()
+    const forFiles = new Set<number>()
     const rows = s.data.map((r, n) =>
       r.map((c, i) => {
-        const words = shown(c)
-        const link = behind?.get(`${letters(i)}${n + 1}`)
+        const all = shown(c)
+        const words = struck?.get(place(i, n))?.(all) ?? all
+        const link = links?.get(place(i, n))
         if (link && forLinks.has(i) && /^https?:/i.test(link) && !/https?:/i.test(words))
           return link
+        if (FILES.test(named(words))) forFiles.add(i)
         if (FILES.test(named(words)) || LINK.test(named(words))) forLinks.add(i)
-        return words
+        const files = forFiles.has(i) ? shows?.get(place(i, n)) : undefined
+        return files && !/https?:/i.test(words) ? onIt(files) : words
       }),
     )
-    return { name: s.sheet, csv: unparse(rows) }
+    return {
+      name: s.sheet,
+      csv: unparse(filledDown(rows, (x, y) => high?.get(place(x, y)) ?? 1)),
+      photos,
+    }
   })
 }

@@ -8,6 +8,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { shown } from '../../core/words'
+import { FAILED } from '../leftover'
 import { cut } from '../platforms/count'
 import { isRetryable } from '../platforms/types'
 import { posts } from '../schema'
@@ -15,12 +16,17 @@ import {
   asCells,
   asStory,
   followedTabs,
+  IN_SHEET,
+  isPast,
   namedIn,
+  PHOTO_LINK,
   readSheet,
   type SheetPost,
   withPosts,
 } from '../sheet'
 import { googleDoc, googleSheet, inAirtable, notionId } from '../sheet-link'
+import type { Photos } from '../sheet-photos'
+import { zoned } from '../time'
 import { markInAirtable } from './airtable'
 import { auditPost } from './audit'
 import * as channels from './channels'
@@ -28,7 +34,7 @@ import { drafted } from './drafted'
 import { fromSheet } from './from-sheet'
 import * as groups from './groups'
 import { asSaved, here, nothingOut } from './many-posts'
-import { fromLink } from './media'
+import { fromLink, upload } from './media'
 import { markOut } from './notion'
 import { get } from './post-list'
 import { saveInput } from './post-rules'
@@ -149,13 +155,19 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
   const tz = general(inst).timezone
   const { found, best } = withPosts(tabs, tz, f.dayFirst)
   const on = f.tab ? followedTabs(tabs, f.tab) : found.slice(best, best + 1)
-  // Without it, its rows are not taken out: someone may have given it another name.
-  if (f.tab && !on.some((t) => t.name === f.tab))
+  // Without it, its rows are not taken out: someone may have given it another name. That of a month
+  // that is over may go.
+  const isOver = on.length > 0 && isPast(f.tab ?? '', zoned(new Date(), tz).date)
+  if (f.tab && !isOver && !on.some((t) => t.name === f.tab))
     throw new UserError(`This sheet has no tab called ${f.tab} any more.`)
   const rows = on.flatMap((t) => readSheet(asCells(t.csv), tz, f.dayFirst, t.name).posts)
+  const photos: Photos = Object.assign({}, ...on.map((t) => t.photos))
   // One emptied by mistake must not take every planned post with it.
   if (!rows.length) throw new UserError('There are no posts in this sheet.')
-  return { name, several: tabs.length > 1, rows: rows.filter((p) => !p.over) }
+  // Nor one whose formula failed, as of a sheet that takes its posts from another.
+  if (rows.every((p) => FAILED.test(p.left ?? '')))
+    throw new UserError(`This sheet shows “${cut(rows[0].left!, 20)}” where its posts should be.`)
+  return { name, several: tabs.length > 1, rows: rows.filter((p) => !p.over), photos }
 }
 
 /** What a row says: changed, it is another one. */
@@ -267,7 +279,7 @@ type Files = { media: { id: string; alt: string | null; part: number }[]; note?:
 
 /** The marks of all its rows, and the new ones that are still to come, with their files. */
 async function rowsOf(inst: Instance, f: Followed) {
-  const { rows } = await read(inst, f, inst.secrets.get<string>(keyOf(f.id)))
+  const { rows, photos } = await read(inst, f, inst.secrets.get<string>(keyOf(f.id)))
   const marks = new Map(rows.map((row) => [markOf(f, row), row]))
   // Added by hand before it was followed.
   const had = new Set(
@@ -299,7 +311,7 @@ async function rowsOf(inst: Instance, f: Followed) {
   const good = news.filter((x) => !bad.includes(x))
   const fresh: { row: SheetPost; mark: string; files: Files }[] = []
   for (const [mark, row] of good.slice(0, AT_ONCE))
-    fresh.push({ mark, row, files: await filesOf(inst, row) })
+    fresh.push({ mark, row, files: await filesOf(inst, row, photos) })
   const wrong = bad[0]
     ? `“${cut(bad[0][1].text, 40).trim()}” did not become a post. ${wrongWith(bad[0][1])}`
     : null
@@ -321,12 +333,15 @@ const wrongWith = (row: SheetPost) =>
     ?.issues[0].message
 
 /** The pictures and videos of a row. */
-async function filesOf(inst: Instance, row: SheetPost): Promise<Files> {
+async function filesOf(inst: Instance, row: SheetPost, photos: Photos): Promise<Files> {
   const media: Files['media'] = []
   const missing: string[] = []
   for (const { url, alt, part } of row.files)
     try {
-      const { id } = await fromLink(inst, null, url)
+      const photo = photos[url.replace(PHOTO_LINK, '')]
+      const { id } = photo
+        ? await upload(inst, null, new Response(photo), 'Photo')
+        : await fromLink(inst, null, url)
       media.push({ id, alt, part })
     } catch (e) {
       missing.push(errMsg(e))
@@ -373,7 +388,11 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
       : ''
   const nowhere = unknown && `No channel here is called “${cut(unknown, 100)}”.`
   const when = row.unread && `Nobody can tell its time from “${cut(row.unread, 100)}”.`
-  const noFile = row.noFile && `“${cut(row.noFile, 100)}” is no link to a photo or video.`
+  const noFile =
+    row.noFile &&
+    (row.noFile === IN_SHEET
+      ? 'Its picture is only in the sheet. Add it here, or put a link to it in the sheet.'
+      : `“${cut(row.noFile, 100)}” is no link to a photo or video.`)
   const left = row.left && `“${cut(row.left, 100)}” is still in it.`
   const note =
     cut([when, nowhere, left, noFile, files.note].filter(Boolean).join('\n'), 1000) || undefined

@@ -5,8 +5,18 @@ import * as React from 'react'
 import { type Tab, tabsIn } from '../../app/excel'
 import { cut } from '../../app/platforms/count'
 import { monthIn } from '../../app/said-time'
-import { asCells, asStory, namedIn, readSheet, usualDayFirst, withPosts } from '../../app/sheet'
+import {
+  asCells,
+  asStory,
+  IN_SHEET,
+  namedIn,
+  PHOTO_LINK,
+  readSheet,
+  usualDayFirst,
+  withPosts,
+} from '../../app/sheet'
 import { isSheetLink, keyFor } from '../../app/sheet-link'
+import type { Photos } from '../../app/sheet-photos'
 import { isNoText, wordsOf } from '../../app/words-of'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
@@ -24,7 +34,8 @@ import {
   useOneAtATime,
   useSettled,
 } from '../ui'
-import { addLink } from '../uploads'
+import { addFile, addLink } from '../uploads'
+import { tablesOfWord } from '../word'
 
 /** Rows shown before they are added. */
 const SHOWN = 50
@@ -128,17 +139,24 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const [adding, setAdding] = React.useState('')
   // A file that cannot be had stops it, until the person says to go on without.
   const [failed, setFailed] = React.useState(false)
+  const photos: Photos = Object.assign({}, ...tabs.map((t) => t.photos))
   const links = [...new Set(posts.flatMap((p) => p.files.map((f) => f.url)))]
   const open = async (f?: File) => {
     if (!f) return
     const turn = ++last.current
     setLink('')
-    if (/\.xlsx$/i.test(f.name)) {
-      const all = await tabsIn(f).catch(() =>
+    const isWord = /\.docx$/i.test(f.name)
+    if (isWord || /\.xlsx$/i.test(f.name)) {
+      const all = await (isWord ? tablesOfWord : tabsIn)(f).catch(() =>
         toastError(new Error(`Wingpost cannot read ${f.name}. Save it again, without a password.`)),
       )
       if (Array.isArray(all) && file.current && turn === last.current)
-        show(all, `There are no posts in ${f.name}.`)
+        show(
+          all,
+          isWord
+            ? `There is no plan in ${f.name}. It needs a table with a row for each post, or posts below each other, each with “Date:” and “Caption:” in front.`
+            : `There are no posts in ${f.name}.`,
+        )
       return
     }
     setTabs([])
@@ -180,7 +198,12 @@ export function Sheet({ onClose }: { onClose: () => void }) {
       for (const [i, url] of links.entries()) {
         if (got.current.has(url)) continue
         setAdding(`Adding file ${i + 1} of ${links.length}…`)
-        const made = await addLink(url).catch((e) => {
+        // It lies in the sheet itself.
+        const photo = photos[url.replace(PHOTO_LINK, '')]
+        const getting = photo
+          ? addFile(new File([photo], `Photo.${photo.type.slice(6)}`, { type: photo.type }))
+          : addLink(url)
+        const made = await getting.catch((e) => {
           if (!leaveOut) toastError(e)
         })
         setAdding('')
@@ -254,16 +277,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             }}
           />
           <span className="muted small">
-            Copy the cells and paste them here, one post in each row. Or paste a link: of a table in
-            Google Sheets, Google Docs, Notion or Airtable, or of an Excel or CSV file. Columns
-            named Date, Channel, Image, Labels and Time zone are used too. Without a time zone,
-            times are in {tzLabel(tz)}.
+            Copy the cells and paste them here, one post in each row, or posts that ChatGPT wrote.
+            Or paste a link: of a table in Google Sheets, Google Docs, Notion or Airtable, or of an
+            Excel or CSV file. Columns named Date, Channel, Image, Labels and Time zone are used
+            too. Without a time zone, times are in {tzLabel(tz)}.
           </span>
         </label>
         <input
           ref={file}
           type="file"
-          accept=".csv,.xlsx,.tsv,.txt,.json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept=".csv,.xlsx,.docx,.tsv,.txt,.json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           hidden
           onChange={(e) => {
             void open(e.target.files?.[0])
@@ -273,7 +296,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         />
         <div className="row gd-link">
           <button type="button" className="btn sm" onClick={() => file.current?.click()}>
-            <Icon n="upload" /> Open an Excel or CSV file
+            <Icon n="upload" /> Open an Excel, Word or CSV file
           </button>
           {bufferKey === null && (
             <button
@@ -452,7 +475,13 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                   <span className="muted small">thread of {p.thread.length + 1}</span>
                 )}
                 {p.left && <span className="muted small">still has “{cut(p.left, 20)}”</span>}
-                {p.noFile && <span className="muted small">no file: “{cut(p.noFile, 20)}”</span>}
+                {p.noFile && (
+                  <span className="muted small">
+                    {p.noFile === IN_SHEET
+                      ? 'its picture is only in the sheet'
+                      : `no file: “${cut(p.noFile, 20)}”`}
+                  </span>
+                )}
                 {p.files.length > 0 && (
                   <span className="muted small">{plural(p.files.length, 'file')}</span>
                 )}
