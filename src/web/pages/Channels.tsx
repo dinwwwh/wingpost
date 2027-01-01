@@ -188,6 +188,18 @@ export function ChannelsPanel() {
   )
 }
 
+/** What else people call a platform, where its own words do not say it. */
+const ALSO: Record<string, string> = {
+  'X': 'Twitter',
+  'Matrix': 'Element',
+  'WordPress': 'blog',
+  'Ghost': 'blog newsletter',
+  'dev.to': 'blog',
+  'listmonk': 'newsletter',
+}
+/** Without "via Zernio", which its heading says already. */
+const bare = (name: string) => name.replace(/ via \w+$/, '')
+
 /**
  * Pick a platform, and on X or Facebook the app: one already set up (its accounts share the
  * keys) or a new one with its own keys. Every network through Zernio shares one API key the same way.
@@ -197,24 +209,33 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   const q = useQuery(orpc.channels.platforms.queryOptions())
   const [pick, setPick] = React.useState<string | null>(null)
   const [app, setApp] = React.useState('')
+  const [words, setWords] = React.useState('')
   const p = q.data?.find((x) => x.id === pick)
   const [, one] = useOneAtATime()
   const add = (platform: string, app: string | null) =>
     one(() => act(api.channels.add({ platform, app }), (ch) => onAdded(ch.id)))
   const all = q.data ?? []
-  const quick = all.filter((x) => !x.ownApp && !x.appOf && !x.named)
+  // By the start of a word: "x" is X, not everything with "text".
+  const asked = words.toLowerCase().split(/\s+/)
+  const match = all.filter((x) => {
+    const own = `${x.name} ${x.about} ${ALSO[bare(x.name)] ?? ''}`.toLowerCase().split(' ')
+    return asked.every((w) => own.some((o) => o.startsWith(w)))
+  })
+  // A place that is not here can still be reached by the ones for anywhere else.
+  const found = match.length ? match : all.filter((x) => x.named)
+  const quick = found.filter((x) => !x.ownApp && !x.appOf && !x.named)
   const isPage = (x: { id: string }) => pageOn(x.id) === 'article'
   // A heading comes with its platforms, not before they have loaded.
   const ways = (
     [
       ['Quick to connect', quick.filter((x) => !isPage(x))],
-      ['With a developer app of your own (each has a guide)', all.filter((x) => x.ownApp)],
+      ['With a developer app of your own (each has a guide)', found.filter((x) => x.ownApp)],
       [
         'Without a developer app: through Zernio, a paid service, with one API key',
-        all.filter((x) => x.appOf),
+        found.filter((x) => x.appOf),
       ],
       ['Articles and email', quick.filter(isPage)],
-      ['Anywhere else', all.filter((x) => x.named)],
+      ['Anywhere else', found.filter((x) => x.named)],
     ] as const
   ).filter(([, list]) => list.length)
   const choose = (x: NonNullable<typeof q.data>[number]) => {
@@ -232,6 +253,22 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
           ? 'Pick a platform. You can add several accounts on each.'
           : 'Only a Full session can add accounts.'}
       </p>
+      {canFull && all.length > 0 && (
+        <Find
+          value={words}
+          onChange={(v) => {
+            setWords(v)
+            setPick(null)
+          }}
+          what="platforms"
+          hint="Find a platform"
+        />
+      )}
+      {all.length > 0 && !match.length && (
+        <p className="small" role="status">
+          Nothing here is called “{words.trim()}”. These reach any other place:
+        </p>
+      )}
       {ways.map(([how, list]) => (
         <div key={how} className="add-way">
           <p className="flabel">{how}</p>
@@ -247,8 +284,7 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
                 onClick={() => choose(x)}
               >
                 <Tile id={x.id} short={x.short} size="sm" />
-                {/* The heading says Zernio already. */}
-                <span className="prow-name">{x.name.replace(/ via \w+$/, '')}</span>
+                <span className="prow-name">{bare(x.name)}</span>
               </button>
             ))}
           </div>

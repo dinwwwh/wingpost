@@ -107,6 +107,7 @@ export function Queue() {
     return FILTERS.find(([k]) => k === f)?.[0] ?? 'scheduled'
   })
   // Analytics opens them, next to the hours that do best.
+  const [sharing, setSharing] = React.useState(false)
   const [slotsOpen, setSlotsOpen] = React.useState(() =>
     new URLSearchParams(location.search).has('times'),
   )
@@ -330,7 +331,17 @@ export function Queue() {
           }}
         />
       </div>
-      <Find value={words} onChange={setWords} what="posts" max={500} />
+      <div className="qfind">
+        <Find value={words} onChange={setWords} what="posts" max={500} />
+        {canWrite && group && (filter === 'scheduled' || filter === 'draft') && (
+          <button type="button" className="btn sm" onClick={() => setSharing(true)}>
+            <Icon n="globe" /> {group.shared ? 'Plan shared' : 'Share plan'}
+          </button>
+        )}
+      </div>
+      {sharing && group && (
+        <SharePlan key={group.id} group={group} onClose={() => setSharing(false)} />
+      )}
       <Bars failed={filter !== 'failed'} review={() => pick('failed')} />
       {sheet && <Sheet onClose={() => setSheet(false)} />}
       {slotsOpen && (
@@ -633,9 +644,6 @@ export function Queue() {
             </button>
           )}
         </div>
-      )}
-      {canWrite && group && (filter === 'scheduled' || filter === 'draft') && (
-        <SharePlan key={group.id} group={group} />
       )}
       {canWrite && show === 'all' && !find && (filter === 'scheduled' || filter === 'draft') && (
         <PlansOut onPick={(id) => setShow(`g:${id}`)} />

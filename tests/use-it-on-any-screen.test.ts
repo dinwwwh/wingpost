@@ -92,7 +92,9 @@ describe('the app on any screen', () => {
     const cut = () => cutOff(page, phone.viewport.width)
     const screens = ['queue', 'media', 'inbox', 'analytics']
     screens.push(
-      ...['general', 'channels', 'mcp', 'access', 'activity', 'backup'].map((t) => `settings/${t}`),
+      ...['general', 'channels', 'inbox', 'mcp', 'access', 'activity', 'backup'].map(
+        (t) => `settings/${t}`,
+      ),
     )
     for (const path of ['', ...screens]) {
       await page.goto(new URL(path, s.base).toString())
@@ -710,7 +712,7 @@ describe('the app on any screen', () => {
       `settings/channels?ch=${fresh.id}`,
       `?post=${stuck.id}`,
     ]
-    for (const tab of ['general', 'channels', 'mcp', 'access', 'activity', 'backup'])
+    for (const tab of ['general', 'channels', 'inbox', 'mcp', 'access', 'activity', 'backup'])
       screens.push(`settings/${tab}`)
     const found: string[] = []
     const check = async (viewport: { width: number; height: number }) => {

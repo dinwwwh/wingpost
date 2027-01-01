@@ -652,15 +652,18 @@ describe('sharing what is planned for a group', () => {
     await login(page, 'write', 'Agency')
     await page.goto(s.base + 'queue')
     await see(page.locator('.qrow', { hasText: 'Pie week' }))
-    const share = page.getByRole('button', { name: /^Share what is planned/ })
+    const share = page.getByRole('button', { name: /^(Share plan|Plan shared)$/ })
     expect(await share.count()).toBe(0)
     await page.getByLabel('Show posts for').selectOption('Bakery')
-    await page.getByRole('button', { name: 'Share what is planned for Bakery' }).click()
+    await share.click()
+    const sheet = page.getByRole('dialog', { name: 'Share what is planned for Bakery' })
+    await see(sheet, 'They can say what to change.')
+    await sheet.getByRole('button', { name: 'Make a link' }).click()
     const box = page.getByLabel('Link to share')
     await see(box)
-    await box.scrollIntoViewIfNeeded()
     await shot(page, 'plan-queue')
     const link = await box.inputValue()
+    await sheet.getByRole('button', { name: 'Close' }).click()
 
     const guest = track(
       await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(),
@@ -701,8 +704,10 @@ describe('sharing what is planned for a group', () => {
     await plans.first().scrollIntoViewIfNeeded()
     await shot(page, 'plans-out')
     await plans.getByRole('button', { name: 'Bakery' }).click()
+    await see(share, 'Plan shared')
+    await share.click()
     await see(box)
-    await see(page.locator('.plan-link'), '1 of 2 posts has no answer yet.')
+    await see(sheet, '1 of 2 posts has no answer yet.')
     // Back another day: only what is new. One answered meanwhile stays.
     await shot(guest, 'plan-page-half')
     await guest.getByRole('button', { name: 'Show only the one without an answer' }).click()
@@ -723,7 +728,9 @@ describe('sharing what is planned for a group', () => {
     const say = { key: keyOf(link), seen: '', ok: true, text: '' }
     expect(await anyone().err('posts.remark', { ...say, id: other[0].id })).toContain('out already')
     await page.reload()
+    await share.click()
     expect(await box.inputValue()).toBe(link)
+    await sheet.getByRole('button', { name: 'Close' }).click()
     // An agent gets the same link.
     const { token } = await c.ok('tokens.create', { name: 'Planner', scope: 'write' })
     const got = await mcpClient(s.base, token)('tools/call', {
@@ -743,7 +750,9 @@ describe('sharing what is planned for a group', () => {
     await see(page.locator('.toast'), 'Scheduled 1 post.')
     await gone(rows.filter({ hasText: 'Bread day' }))
     await see(rows, 'Only an idea')
-    await see(page.locator('.plan-link'), 'All 2 posts have an answer.')
+    await share.click()
+    await see(sheet, 'All 2 posts have an answer.')
+    await sheet.getByRole('button', { name: 'Close' }).click()
     // On the schedule, or on another day, it is still the post they liked: nobody asks them again.
     const [bread] = await c.ok('posts.list', { q: 'Bread day' })
     await c.ok('posts.move', { id: bread.id, at: new Date(+bread.scheduledAt + 36e5) })
@@ -753,6 +762,7 @@ describe('sharing what is planned for a group', () => {
     await see(posts.nth(0), 'Bread day')
     await see(posts.nth(0), 'Looks good')
     expect(await posts.nth(0).textContent()).not.toContain('before the last change')
+    await share.click()
     await page.getByRole('button', { name: 'Stop sharing' }).click()
     await gone(box)
     expect(await anyone().err('posts.shared', { key: keyOf(link) })).toContain('any more')
@@ -838,7 +848,8 @@ describe('sharing what is planned for a group', () => {
     await login(page, 'write', 'Florist')
     await page.goto(s.base + 'queue')
     await page.getByLabel('Show posts for').selectOption('Flowers')
-    await page.getByRole('button', { name: 'Share what is planned for Flowers' }).click()
+    await page.getByRole('button', { name: 'Share plan' }).click()
+    await page.getByRole('button', { name: 'Make a link' }).click()
     const key = keyOf(await page.getByLabel('Link to share').inputValue())
     const like = async (p: { id: string }, text = '') =>
       anyone().call('posts.remark', {
@@ -906,7 +917,9 @@ describe('sharing what is planned for a group', () => {
     await login(page, 'write', 'Phone')
     await page.goto(s.base + 'queue?filter=draft')
     await page.getByLabel('Show posts for').selectOption(name)
-    await see(page.getByRole('button', { name: `Share what is planned for ${name}` }))
+    await page.getByRole('button', { name: 'Share plan' }).tap()
+    await see(page.getByRole('dialog'), `Share what is planned for ${name}`)
+    await shot(page, 'plan-share-phone')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
     await c.ok('groups.remove', { id })
   })

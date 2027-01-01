@@ -60,10 +60,12 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   await page.goto(s.base + 'analytics')
   await page.getByRole('button', { name: 'Bakery', exact: true }).click()
   await see(page.getByText('Regular Rita'))
-  await page.getByRole('button', { name: 'Share these numbers of Bakery' }).click()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Share these numbers of Bakery' })
+  await see(sheet, 'Anyone with this link sees this page')
+  await sheet.getByRole('button', { name: 'Make a link' }).click()
   const box = page.getByLabel('Link to share')
   await see(box)
-  await box.scrollIntoViewIfNeeded()
   await shot(page, 'numbers-share')
   const link = await box.inputValue()
 
@@ -120,6 +122,7 @@ test('a client sees how the posts on their channels did, for any days, and nothi
 
   // It is the same link another day, until it is stopped.
   await page.reload()
+  await page.getByRole('button', { name: 'Shared', exact: true }).click()
   await see(box)
   // An AI assistant gives you the same one.
   const { token } = await c.ok('tokens.create', { name: 'Planner', scope: 'write' })
@@ -146,8 +149,10 @@ test('a client sees how the posts on their channels did, for any days, and nothi
   await see(guest.locator('.tops'), 'Fresh bread')
   expect(await guest.locator('.report-note').count()).toBe(0)
   // It can be stopped on days without posts too.
+  await sheet.getByRole('button', { name: 'Close' }).click()
   await page.getByRole('button', { name: 'Month', exact: true }).click()
   await see(page.getByText('No published posts on these channels in this range.'))
+  await page.getByRole('button', { name: 'Shared', exact: true }).click()
   await page.getByRole('button', { name: 'Stop sharing' }).click()
   await gone(box)
   // Someone who has it open sees that when they come back to it a minute later.

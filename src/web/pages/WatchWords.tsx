@@ -1,18 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { api, orpc } from '../lib'
+import { api, names, orpc, type State } from '../lib'
 import { act, useOneAtATime } from '../ui'
 
 /** Words that bring posts of others to the Inbox. */
-export function WatchWords() {
+export function WatchWords({ on }: { on: State['channels'] }) {
   const { data } = useQuery(orpc.inbox.watching.queryOptions())
-  return data ? <Fields key={data.join()} saved={data} /> : null
+  return data ? <Fields key={data.join()} saved={data} on={on} /> : null
 }
 
-function Fields({ saved }: { saved: string[] }) {
+function Fields({ saved, on }: { saved: string[]; on: State['channels'] }) {
   const [text, setText] = React.useState(saved.join(', '))
   const [busy, one] = useOneAtATime()
+  const any = on.filter((c) => c.platform === 'bluesky')
+  const tags = on.filter((c) => c.platform !== 'bluesky')
   const words = text.split(/[,\n]/).flatMap((w) => w.trim() || [])
   return (
     <section className="card">
@@ -31,8 +33,9 @@ function Fields({ saved }: { saved: string[] }) {
           <h3>Find posts about you</h3>
           <p>
             People speak of you without naming your account. Posts with one of these words come to
-            your Inbox too, where you can like and answer them. On Bluesky any post with the word is
-            found; on Mastodon, Pixelfed, Tumblr and Nostr those with it as a hashtag.
+            your Inbox too, where you can like and answer them.
+            {any.length > 0 && ' On Bluesky any post with the word is found.'}
+            {tags.length > 0 && ` On ${names(tags)}, those with it as a hashtag.`}
           </p>
         </div>
         <div className="card-b">
