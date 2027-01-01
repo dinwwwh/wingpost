@@ -73,7 +73,7 @@ import * as texts from './services/texts'
 import { unreadCount, waiting } from './services/to-do'
 import * as updates from './services/updates'
 import { votes } from './services/votes'
-import { cancelWordAnswer } from './services/word-answer'
+import { setWordAnswer } from './services/word-answer'
 import { LANGUAGES } from './subtitles'
 import { isDate, slotText, WEEK_STARTS, zoneName } from './time'
 
@@ -730,9 +730,9 @@ const appRouter = {
     cancelLikedComment: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => cancelLikedComment(context.inst, context.actor, input.id)),
-    cancelWordAnswer: write
-      .input(z.object({ id: z.string() }))
-      .handler(({ input, context }) => cancelWordAnswer(context.inst, context.actor, input.id)),
+    answerWord: write
+      .input(rules.wordAnswerInput)
+      .handler(({ input, context }) => setWordAnswer(context.inst, context.actor, input)),
     cancelRemove: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => cancelRemove(context.inst, context.actor, input.id)),

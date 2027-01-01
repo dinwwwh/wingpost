@@ -17,6 +17,7 @@ import {
 import { filesPerPart, names, type State } from '../lib'
 import { Icon, Switch, Tile } from '../ui'
 import type { M, Options } from '../unsent'
+import { WordFields } from './AutoAnswer'
 import { EventFields } from './EventFields'
 import { LabelFields } from './Labels'
 import { ListPicker } from './ListPicker'
@@ -964,26 +965,7 @@ export function PostOptions({
         const x = channels.filter((c) => c.replies && c.linkCost)
         return (
           <>
-            <input
-              className="input"
-              type="text"
-              aria-label="Word to answer"
-              placeholder="A word people comment, such as GUIDE"
-              maxLength={100}
-              value={plan.word}
-              readOnly={readOnly}
-              onChange={(e) => set({ wordAnswer: { ...plan, word: e.target.value } })}
-            />
-            <div className="fc-box">
-              <textarea
-                className="ed-text"
-                aria-label="Answer to the word"
-                value={plan.answer}
-                readOnly={readOnly}
-                onChange={(e) => set({ wordAnswer: { ...plan, answer: e.target.value } })}
-                placeholder="Here is the guide: https://…"
-              />
-            </div>
+            <WordFields plan={plan} set={(wordAnswer) => set({ wordAnswer })} readOnly={readOnly} />
             <p className="muted small">
               Everyone who says the word in a comment on {names(on)} gets this answer, once and by
               itself. Ask for the word in your post.

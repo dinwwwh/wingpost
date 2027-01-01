@@ -349,6 +349,8 @@ export const inbox = sqliteTable(
   (t) => [
     unique().on(t.channelId, t.remoteId),
     index('inbox_thread').on(t.threadKey, t.createdAt),
+    // The comments under a post, which can be thousands.
+    index('inbox_post').on(t.postId),
     // The few unread replies, so the badge never reads the whole history.
     index('inbox_unread')
       .on(t.threadKey)

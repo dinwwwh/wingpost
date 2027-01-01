@@ -1,5 +1,6 @@
 // "Comment GUIDE and I send you the link": a comment that says the post's word is answered by itself.
-import { and, eq, ne } from 'drizzle-orm'
+import { and, asc, eq, gt, ne, notExists } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
@@ -8,11 +9,13 @@ import { PermanentError, RetryLater } from '../../core/jobs'
 import { ApiError, isRetryable } from '../platforms'
 import { NotThere } from '../platforms/meta'
 import { inbox, posts } from '../schema'
-import { called } from './audit'
+import { called, snip } from './audit'
 import * as channels from './channels'
 import { says } from './hide-comments'
 import { reply } from './inbox'
 import { get } from './post-list'
+import { answerProblems } from './post-problems'
+import type { WordAnswerInput } from './post-rules'
 import { notify } from './push'
 
 type Row = typeof inbox.$inferSelect
@@ -115,20 +118,75 @@ export function answerFailed(inst: Instance, id: string, why: string) {
   }).catch(() => {})
 }
 
-/** Comments under a post are not answered by themselves any more. */
-export function cancelWordAnswer(inst: Instance, actor: Actor, id: string) {
+/**
+ * Turns it on under a post that is out, changes its words, or turns it off (null). Comments that
+ * wait in the Inbox and say the word are answered too.
+ */
+export function setWordAnswer(
+  inst: Instance,
+  actor: Actor,
+  { id, wordAnswer: now }: WordAnswerInput,
+) {
   const post = get(inst, id)
-  if (!post.wordAnswer) return post
+  const was = post.wordAnswer
+  if (JSON.stringify(was) === JSON.stringify(now)) return { now: 0 }
+  if (now) {
+    const out = post.status === 'published' && !post.story ? post.targets : []
+    const rows = out
+      .filter((t) => t.status === 'published')
+      .flatMap((t) => channels.find(inst, t.channelId) ?? [])
+      .filter((r) => channels.answersWords(inst, r))
+    if (!rows.length)
+      throw new UserError(
+        'This post is on no channel where comments can be answered by themselves.',
+        'CONFLICT',
+      )
+    const wrong = rows.flatMap((r) => answerProblems(inst, r, now.answer))
+    if (wrong.length) throw new UserError(wrong.join(' '))
+  }
   inst.db
     .update(posts)
-    .set({ wordAnswer: null, updatedAt: inst.now() })
+    .set({ wordAnswer: now, updatedAt: inst.now() })
     .where(eq(posts.id, id))
     .run()
+  const under = called(inst, post)
   inst.audit.add(
     actor,
-    'post.answer.off',
-    `Stopped answering comments that say “${post.wordAnswer.word}” under ${called(inst, post)}`,
+    now ? 'post.answer.on' : 'post.answer.off',
+    now
+      ? `Comments that say “${now.word}” under ${under} are answered: “${snip(now.answer)}”`
+      : `Stopped answering comments that say “${was!.word}” under ${under}`,
     id,
   )
-  return get(inst, id)
+  if (!now) return { now: 0 }
+  const own = alias(inbox, 'own')
+  const waiting = inst.db
+    .select()
+    .from(inbox)
+    .where(
+      and(
+        eq(inbox.postId, id),
+        eq(inbox.mine, false),
+        eq(inbox.done, false),
+        eq(inbox.saidWord, false),
+        // You answered them yourself.
+        notExists(
+          inst.db
+            .select()
+            .from(own)
+            .where(
+              and(eq(own.threadKey, inbox.threadKey), own.mine, gt(own.createdAt, inbox.createdAt)),
+            ),
+        ),
+      ),
+    )
+    .orderBy(asc(inbox.createdAt))
+    .all()
+  let answered = 0
+  for (const m of waiting) {
+    if (!answerTo(inst, m)) continue
+    answerSoon(inst, m.id)
+    answered++
+  }
+  return { now: answered }
 }

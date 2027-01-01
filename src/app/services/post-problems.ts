@@ -80,6 +80,19 @@ function textProblems(name: string, p: Platform, what: string, text: string, lim
   return out
 }
 
+/** What is wrong with the answer to the word of a post, on a channel. */
+export function answerProblems(inst: Instance, r: ReturnType<typeof channels.row>, answer: string) {
+  const p = platform(r.platform)
+  const name = channels.nameOf(inst, r.id)
+  const { commentLimit } = channels.limitsOf(inst, r)
+  const what = 'The answer to the word'
+  const over = countFor(p.look ?? p.id, answer) - commentLimit
+  return [
+    ...(over > 0 ? [`${tooLong(what, over)} for ${name}.`] : []),
+    ...textProblems(name, p, what, answer, commentLimit),
+  ]
+}
+
 /** What is wrong with a poll on a channel: its answers, its question and the text beside that. */
 function pollProblems(
   name: string,
@@ -402,12 +415,8 @@ function found(inst: Instance, raw: SaveInput, wordsOnly = false): string[] {
           `With comments off, ${name} hides ${theComment.toLowerCase()} too. Leave it empty, or let people reply.`,
         )
     }
-    if (input.wordAnswer && channels.answersWords(inst, r)) {
-      const { answer } = input.wordAnswer
-      const over = count(answer) - most.commentLimit
-      if (over > 0) out.push(`${tooLong('The answer to the word', over)} for ${name}.`)
-      out.push(...textProblems(name, p, 'The answer to the word', answer, most.commentLimit))
-    }
+    if (input.wordAnswer && channels.answersWords(inst, r))
+      out.push(...answerProblems(inst, r, input.wordAnswer.answer))
     // Found out now, not when the post is due.
     if (takes.byUrl === 'lasting') {
       if (files.length && !reachable(inst.baseUrl))

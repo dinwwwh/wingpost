@@ -169,6 +169,46 @@ test('it can be stopped, also from the post itself', async () => {
   expect(errors).toEqual([])
 })
 
+test('it can be turned on for a post that is out, also for the comments that wait', async () => {
+  const waits = await says('Guide?', 'late')
+  // Whom you answered yourself needs no other.
+  const mine = await says('Guide please', 'served')
+  await c.ok('inbox.reply', { key: mine.key, text: 'I sent it by mail' })
+  const before = answers().length
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'write', 'Tablet')
+  await page.goto(`${s.base}?post=${post.id}`)
+  const dialog = page.getByRole('dialog')
+  await shot(page, 'word-answer-off')
+  await dialog.getByRole('button', { name: 'Auto-answer', exact: true }).click()
+  await dialog.getByLabel('Word to answer').fill('guide')
+  await dialog.getByLabel('Answer to the word').fill('a'.repeat(301))
+  await dialog.getByRole('button', { name: 'Turn on' }).click()
+  await see(dialog.getByText('The answer to the word is 1 character too long for Bluesky.'))
+  await dialog.getByLabel('Answer to the word').fill(ANSWER)
+  await shot(page, 'word-answer-on')
+  await dialog.getByRole('button', { name: 'Turn on' }).click()
+  // Of the tests before, two did not get it. Who had it, or may have it, gets no other.
+  await see(page.locator('.toast', { hasText: 'On: 3 comments answered now' }))
+  await until(async () => (await thread(waits.key)).messages.length === 2)
+  await until(async () => answers().length === before + 3)
+  // Its words can change: only for those who come later.
+  await dialog.getByRole('button', { name: 'Change', exact: true }).click()
+  await dialog.getByLabel('Answer to the word').fill(`${ANSWER}-2`)
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await see(dialog.getByText(`${ANSWER}-2`))
+  await says('guide', 'later')
+  await until(async () => answers().at(-1)?.body.record.text.endsWith('-2'))
+  expect(answers()).toHaveLength(before + 4)
+  const [last] = await c.ok('audit.list', { action: 'post.answer.on' })
+  expect(last.summary).toStartWith('Comments that say “guide” under “Comment GUIDE')
+  const draft = await c.ok('posts.save', { channels: ['bluesky'], text: 'Later', action: 'draft' })
+  const wordAnswer = { word: 'guide', answer: ANSWER }
+  expect(await c.err('posts.answerWord', { id: draft.id, wordAnswer })).toContain('on no channel')
+  expect(errors).toEqual([])
+  await page.close()
+})
+
 test('the composer offers it where comments can be answered for free', async () => {
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
   await login(page, 'write', 'Desk')
@@ -186,7 +226,8 @@ test('the composer offers it where comments can be answered for free', async () 
   await shot(page, '06t-answer-a-word')
   await dialog.getByRole('button', { name: 'Save draft' }).click()
   await gone(dialog)
-  const [draft] = await c.ok<any[]>('posts.list', { status: ['draft'] })
+  const drafts = await c.ok<any[]>('posts.list', { status: ['draft'] })
+  const draft = drafts.find((p) => p.text === 'Say BREAD')
   expect(draft.wordAnswer).toEqual({ word: 'BREAD', answer: 'The recipe' })
   const { link } = await c.ok('posts.share', { id: draft.id, on: true })
   // Another word is another post to agree to.

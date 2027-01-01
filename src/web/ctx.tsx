@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { notifyManager, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { twoGroups } from '../app/two-groups'
@@ -116,7 +116,8 @@ export function OfflineBar() {
   const cache = queryClient.getQueryCache()
   const was = React.useRef(false)
   const off = React.useSyncExternalStore(
-    (f) => cache.subscribe(f),
+    // Not at once: a component that asks for something while it renders would change this one.
+    (f) => cache.subscribe(notifyManager.batchCalls(f)),
     () =>
       (was.current = cache.getAll().some(
         (q) =>

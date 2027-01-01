@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a08735af-dc2f-45a2-b2ca-5527c8b44d8d",
-  "prevId": "10484a03-f6cb-4157-9fab-c55ac21009ab",
+  "id": "1ed26b95-53df-474a-b078-4be68804e82c",
+  "prevId": "a08735af-dc2f-45a2-b2ca-5527c8b44d8d",
   "tables": {
     "channel_groups": {
       "name": "channel_groups",
@@ -452,6 +452,13 @@
           "columns": [
             "thread_key",
             "created_at"
+          ],
+          "isUnique": false
+        },
+        "inbox_post": {
+          "name": "inbox_post",
+          "columns": [
+            "post_id"
           ],
           "isUnique": false
         },

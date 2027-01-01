@@ -377,6 +377,13 @@ export const commentInput = z.object({
 })
 export type CommentInput = z.infer<typeof commentInput>
 
+/** Auto-answer under a post that is out. Null turns it off. */
+export const wordAnswerInput = z.object({
+  id: z.string(),
+  wordAnswer: saveInput.shape.wordAnswer.unwrap(),
+})
+export type WordAnswerInput = z.infer<typeof wordAnswerInput>
+
 /** A channel or file picked twice (an agent may) is still one, and an empty thread post none. */
 export function once(input: SaveInput): SaveInput {
   const { thread, files } = tidyThread(
