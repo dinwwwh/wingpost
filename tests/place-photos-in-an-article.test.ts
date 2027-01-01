@@ -12,6 +12,7 @@ import {
   connectWordPressCom,
   photo,
   signIn,
+  until,
   upload,
   waitForPost,
 } from './harness'
