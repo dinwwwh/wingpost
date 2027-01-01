@@ -142,6 +142,16 @@ describe('subtitles', () => {
         'WEBVTT\nKind: captions\n\n00:00.000 --> 00:01.000\nSalt &amp; oil\n\nNOTE not\nshown\n\nlast\n00:01.000 --> 00:02.000\nNOTE this\n',
         '1\n00:00:00.000 --> 00:00:01.000\nSalt &amp; oil\n\n2\n00:00:01.000 --> 00:00:02.000\nNOTE this\n',
       ],
+      // Times that are spoken.
+      [
+        '1\n00:00:00,000 --> 00:00:01,000\nWhen do you open?\n10:30, 11:30\n',
+        '1\n00:00:00.000 --> 00:00:01.000\nWhen do you open?\n10:30, 11:30\n',
+      ],
+      // What YouTube heard by itself: each line comes three times.
+      [
+        'WEBVTT\nKind: captions\nLanguage: en\n\n00:00:00.160 --> 00:00:01.000 align:start position:0%\n \nhello<00:00:00.560><c> everyone</c>\n\n00:00:01.000 --> 00:00:01.010 align:start position:0%\nhello everyone\n \n\n00:00:01.010 --> 00:00:02.000 align:start position:0%\nhello everyone\nhello<00:00:01.500><c> everyone</c>\n\n00:00:02.000 --> 00:00:02.010 align:start position:0%\nhello everyone\n \n\n00:00:02.010 --> 00:00:03.000 align:start position:0%\nhello everyone\nbread\n',
+        '1\n00:00:00.160 --> 00:00:01.000\nhello everyone\n\n2\n00:00:01.010 --> 00:00:02.000\nhello everyone\n\n3\n00:00:02.010 --> 00:00:03.000\nbread\n',
+      ],
     ]) {
       await c.ok('media.setSubtitles', { id, to: { lang: 'en', text } })
       expect(await subtitles(id)).toBe(`WEBVTT\n\n${shown}`)

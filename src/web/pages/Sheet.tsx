@@ -4,6 +4,7 @@ import * as React from 'react'
 
 import { type Tab, tabsIn } from '../../app/excel'
 import { googleSheet } from '../../app/google-sheet'
+import { cut } from '../../app/platforms/count'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, orpc, plural, type State, tzLabel, whenInText } from '../lib'
@@ -54,7 +55,10 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const [raw, setRaw] = React.useState('')
   // The link of a Google Sheet is no post: what is in it comes instead.
   const isLink = !!googleSheet(raw)
-  const all = React.useMemo(() => (isLink ? [] : readSheet(raw, tz)), [raw, tz, isLink])
+  const { posts: all, unused } = React.useMemo(
+    () => readSheet(isLink ? '' : raw, tz),
+    [raw, tz, isLink],
+  )
   // A sheet used every week has rows that were added before.
   const settled = useSettled(raw)
   const hasRows = all.length > 0
@@ -317,6 +321,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             No channel here for {andList(missing)}. Connect one first, or posts for nowhere else
             become drafts without a channel.
           </p>
+        )}
+        {all.length > 0 && unused.length > 0 && (
+          <p className="muted small">Not used: {andList(unused.map((name) => cut(name, 40)))}.</p>
         )}
         {old > 0 && (
           <p className="muted small">

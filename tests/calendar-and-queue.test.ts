@@ -1217,6 +1217,35 @@ describe('the calendar and the queue', () => {
       await api.ok('posts.remove', { id: p.id })
   })
 
+  test('columns of a spreadsheet that are not used are named', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'draft', 'Columns')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const box = page.getByRole('dialog')
+    const row = (...cells: string[]) => cells.join('\t')
+    await box
+      .getByLabel('Rows')
+      .fill(
+        [
+          row(
+            '#',
+            'Day',
+            'Date',
+            'Caption',
+            'Call to action',
+            'Bild',
+            'Thread 2',
+            'Posted',
+            'Owner',
+          ),
+          row('1', 'Mon', '2034-08-07', 'Rye', 'Come by', 'rye.png', 'And oats', 'no', ''),
+        ].join('\n'),
+      )
+    await see(box, 'Not used: Call to action and Bild.')
+    await page.close()
+  })
+
   test('a spreadsheet can say where each post goes: a platform, an account or a group', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)

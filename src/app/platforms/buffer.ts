@@ -73,7 +73,7 @@ const POST = 'id status text externalLink error { message }'
 
 type Meta = Record<string, unknown>
 /** What a network's part of a post says, and its words where those are not the whole text. */
-type Said = Meta & { text?: string; note?: string }
+type Said = Meta & { text?: string; note?: string; title?: string }
 
 /** The names of YouTube's categories, as Buffer takes their numbers. */
 const CATEGORIES: Record<string, number> = {
@@ -727,7 +727,7 @@ function through(net: Net): Platform {
       const id = among(
         there,
         done,
-        (p) => same(p.text, text) && (p.metadata?.title ?? '') === title,
+        (p) => same(p.text, text) && same(p.metadata?.title ?? '', title),
       )
       if (!id) return id
       const end = await settled(
