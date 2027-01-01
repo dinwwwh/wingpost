@@ -64,7 +64,7 @@ describe('YouTube', () => {
   })
 
   test('someone who only manages the channel for its owner is told that the owner has to sign in', async () => {
-    up.fail['/youtube/v3/channels'] = { status: 200, body: { items: [] } }
+    up.fail['/youtube/v3/channels'] = { status: 200, body: { items: [] }, times: 9 }
     const back = (await connectYouTube(c)).headers.get('location')
     delete up.fail['/youtube/v3/channels']
     expect(decodeURIComponent(back!)).toContain(
@@ -519,11 +519,12 @@ describe('YouTube', () => {
     const no = { status: 401, body: { error: { message: 'Invalid Credentials' } } }
     up.fail['youtube/v3/channels'] = { ...no }
     expect((await c.ok('channels.test', { id: 'youtube' })).ok).toBe(true)
-    up.fail['youtube/v3/channels'] = { ...no }
+    up.fail['youtube/v3/channels'] = { ...no, times: 9 }
     up.fail['oauth2.googleapis.com'] = { status: 400, body: { error: 'invalid_grant' } }
     const { ok, error } = await c.ok('channels.test', { id: 'youtube' })
     expect(ok).toBe(false)
     expect(error).toContain('press Publish app')
+    delete up.fail['youtube/v3/channels']
     expect((await c.ok('channels.test', { id: 'youtube' })).ok).toBe(true)
   })
 
