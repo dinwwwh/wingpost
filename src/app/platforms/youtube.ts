@@ -99,25 +99,31 @@ async function me(ctx: PlatformCtx, part: string) {
   return r.items[0]
 }
 
-/** How long people watch these videos on average: from YouTube Analytics, which is allowed apart. */
+const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10)
+/** YouTube Analytics is allowed apart from the rest. */
+const seesAnalytics = (ctx: PlatformCtx) => tokenOf(ctx).scopes.includes('yt-analytics.readonly')
+/** The rows of a report of YouTube Analytics, up to today. */
+async function report(ctx: PlatformCtx, what: string, asked: Record<string, string>) {
+  const q = query({ ids: 'channel==MINE', endDate: isoDay(Date.now()), ...asked })
+  const res = await send(ctx, what, `https://youtubeanalytics.googleapis.com/v2/reports?${q}`)
+  return ((await jsonOrThrow(res, what)).rows ?? []) as any[][]
+}
+
+/** How long people watch these videos on average. */
 async function watched(ctx: PlatformCtx, ids: string): Promise<[id: string, seconds: number][]> {
-  if (!tokenOf(ctx).scopes.includes('yt-analytics.readonly')) return []
-  const asked = query({
-    ids: 'channel==MINE',
-    // From YouTube's first day on.
-    startDate: '2005-02-14',
-    endDate: new Date().toISOString().slice(0, 10),
-    dimensions: 'video',
-    metrics: 'views,averageViewDuration',
-    filters: `video==${ids}`,
-    sort: '-views',
-    maxResults: '200',
-  })
+  if (!seesAnalytics(ctx)) return []
   const what = 'YouTube watch time'
   try {
-    const res = await send(ctx, what, `https://youtubeanalytics.googleapis.com/v2/reports?${asked}`)
-    const { rows = [] } = await jsonOrThrow(res, what)
-    return rows.map(([id, , seconds]: [string, number, number]) => [id, seconds])
+    const rows = await report(ctx, what, {
+      // From YouTube's first day on.
+      startDate: '2005-02-14',
+      dimensions: 'video',
+      metrics: 'views,averageViewDuration',
+      filters: `video==${ids}`,
+      sort: '-views',
+      maxResults: '200',
+    })
+    return rows.map(([id, , seconds]) => [id, seconds])
   } catch (e) {
     // Such as an app without that API turned on: the other numbers show all the same.
     ctx.log(what, errMsg(e))
@@ -377,7 +383,7 @@ export const youtube: Platform = {
     {
       id: 'yt-analytics.readonly',
       label: 'View YouTube Analytics reports for your YouTube content',
-      why: 'How long people watch each video.',
+      why: 'How long people watch each video, and who they are.',
       need: 'optional',
     },
     {
@@ -398,7 +404,7 @@ export const youtube: Platform = {
     },
     {
       title: 'Turn on YouTube Analytics, if you like',
-      text: 'With it you see how long people watch each video. Press Enable in the same project.',
+      text: 'With it you see how long people watch each video, and who they are. Press Enable in the same project.',
       link: {
         href: 'https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com',
         label: 'Open YouTube Analytics API',
@@ -739,6 +745,30 @@ export const youtube: Platform = {
   async followers(ctx) {
     const { statistics: n } = await me(ctx, 'statistics')
     return n.hiddenSubscriberCount ? undefined : Number(n.subscriberCount)
+  },
+
+  viewers: true,
+  async audience(ctx) {
+    if (!seesAnalytics(ctx)) return
+    const startDate = isoDay(Date.now() - 90 * 86400_000)
+    const what = 'YouTube viewers'
+    const [country, people] = await Promise.all([
+      report(ctx, what, { startDate, dimensions: 'country', metrics: 'views', sort: '-views' }),
+      report(ctx, what, { startDate, dimensions: 'ageGroup,gender', metrics: 'viewerPercentage' }),
+    ])
+    const by = (i: number, name: (id: string) => string): [string, number][] =>
+      [...Map.groupBy(people, (row) => row[i])].map(([id, rows]) => [
+        name(id),
+        rows.reduce((n, [, , percent]) => n + percent, 0),
+      ])
+    return {
+      // ZZ: YouTube does not know where.
+      country: country.map(([code, views]) => [code === 'ZZ' ? '' : code, views]),
+      city: [],
+      // "age25-34", "age65-"
+      age: by(0, (id) => id.replace('age', '').replace(/-$/, '+')),
+      gender: by(1, (id) => id),
+    }
   },
 
   async compare(ctx, handle) {

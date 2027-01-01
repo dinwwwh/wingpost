@@ -494,6 +494,7 @@ export function startUpstream() {
     liVideos: 0,
     liVideoGone: '', // a video LinkedIn no longer has
     // YouTube (sign-in code good-code, client secret g-secret)
+    ytViewers: { country: [] as any[], people: [] as any[] },
     ytScope: 'https://www.googleapis.com/auth/youtube.force-ssl',
     /** PeerTube at tube.example, as PeerTube 9 answers. */
     pt: {
@@ -2275,6 +2276,13 @@ export function startUpstream() {
         const shows = Object.entries(state.fbVideos).find(([, x]) => p.endsWith(`/${x.post}`))?.[0]
         if (shows && u.searchParams.get('fields') === 'attachments{media_type,target}')
           return json({ attachments: { data: [{ media_type: 'video', target: { id: shows } }] } })
+        if (p.endsWith('/555/insights')) {
+          const name = u.searchParams.get('metric')!
+          const all = state.audience?.[name.replace('page_follows_', '')]
+          // The newest day may have none yet.
+          const values = [{ value: Object.fromEntries(all ?? []) }, {}]
+          return json({ data: all ? [{ name, period: 'day', values }] : [] })
+        }
         if (/\/555_\d+\/insights$/.test(p))
           return json({
             data: [{ name: 'post_video_avg_time_watched', values: [{ value: state.fbWatched }] }],
@@ -3583,6 +3591,11 @@ export function startUpstream() {
         return json(shown(video))
       }
       if (host === 'youtubeanalytics.googleapis.com') {
+        // Who watched: views by country, and percents of those YouTube knows more of.
+        const of = (rows: any[]) => json({ kind: 'youtubeAnalytics#resultTable', rows })
+        const { country, people } = state.ytViewers
+        if (u.searchParams.get('dimensions') === 'country') return of(country)
+        if (u.searchParams.get('dimensions') === 'ageGroup,gender') return of(people)
         const ids = u.searchParams.get('filters')!.replace('video==', '').split(',')
         // Newer videos are not in it yet.
         const known = ids.slice(-2)
@@ -5214,13 +5227,15 @@ export function startUpstream() {
           const count = (n: number) =>
             by?.platform === 'tiktok' ? { audience: n / 1000 } : { follower_demographics: n }
           return json({
-            data: Object.entries(state.audience ?? {}).flatMap(([breakdown, all]) =>
-              all.map(([dimension, n]) => ({
-                breakdown,
-                dimension,
-                metrics: count(n),
-              })),
-            ),
+            data: Object.entries(state.audience ?? {})
+              .filter(([breakdown]) => q.get('breakdown')!.split(',').includes(breakdown))
+              .flatMap(([breakdown, all]) =>
+                all.map(([dimension, n]) => ({
+                  breakdown,
+                  dimension,
+                  metrics: count(n),
+                })),
+              ),
             pagination: { nextCursor: null, hasMore: false },
           })
         }

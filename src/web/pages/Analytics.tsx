@@ -1000,7 +1000,7 @@ export function Analytics({ link }: { link?: string }) {
 type Fans = Awaited<ReturnType<typeof api.analytics.report>>['followers'][number]
 const GENDERS: Record<string, string> = { F: 'Women', M: 'Men', U: 'Not known' }
 const countries = new Intl.DisplayNames('en', { type: 'region' })
-/** Who follows an account: the largest groups, each as a bar. */
+/** Who follows an account, or watches it: the largest groups, each as a bar. */
 function Who({ of, who }: { of: Fans; who: NonNullable<Fans['audience']> }) {
   const lists: [title: string, rows: typeof who.city, name?: (id: string) => string][] = [
     ['Countries', who.country, (id) => (/^[A-Z]{2}$/.test(id) ? countries.of(id)! : id)],
@@ -1010,7 +1010,9 @@ function Who({ of, who }: { of: Fans; who: NonNullable<Fans['audience']> }) {
   ]
   return (
     <div className="crowd">
-      <h4>Who follows {of.account ?? of.name}</h4>
+      <h4>
+        Who {who.of === 'viewers' ? 'watches' : 'follows'} {of.account ?? of.name}
+      </h4>
       <div className="crowd-lists">
         {lists.map(
           ([title, rows, name = String]) =>
