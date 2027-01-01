@@ -307,6 +307,7 @@ export const wordpress: Platform = {
   oauth: false,
   threads: false,
   firstComment: false,
+  summary: true,
   covers: true,
   impressions: false,
   media: {
@@ -373,6 +374,7 @@ export const wordpress: Platform = {
       ].join('\n\n'),
       status: 'publish',
       featured_media: featured,
+      ...(part.summary && { excerpt: escape(part.summary) }),
       tags: await tagIds(ctx, tags),
       ...(under && { categories: [under.id] }),
     }

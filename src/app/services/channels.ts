@@ -548,7 +548,6 @@ const HAS = [
   'carousel',
   'covers',
   'subtitles',
-  'ai',
   'paid',
   'brands',
   'collaborators',
@@ -576,6 +575,7 @@ const HAS = [
   'finish',
   'bioLink',
   'original',
+  'summary',
   'ping',
   'people',
   'profile',
@@ -618,6 +618,8 @@ function takes(inst: Instance, r: Row, post: { asArticle?: boolean } = {}) {
     /** Who can reply can be limited to these, or null: it cannot. */
     replyFrom: p.replyFrom ?? null,
     linkCost: p.linkCost ?? null,
+    /** What it labels as made with AI, or null: nothing. */
+    ai: p.ai ?? null,
     /** The words of a post can be changed once it is out. */
     edits: !!p.edit,
     editLimit: p.editLimit ?? null,

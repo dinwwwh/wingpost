@@ -41,7 +41,7 @@ It gets your videos on any server (version 7 or newer), with their cover and sub
 
 ## WordPress
 
-A post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and what you write in Markdown looks as it should: headings, lists, quotes, links, tables and pictures by their address. A photo of the post can also stand between the words: press the button on it, and the text says `[photo 2]` there. This works for every blog, article and email below. Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
+A post also goes on your own website, as an article. The first line is its title, the first photo goes on top, and what you write in Markdown looks as it should: headings, lists, quotes, links, tables and pictures by their address. A photo of the post can also stand between the words: press the button on it, and the text says `[photo 2]` there. This works for every blog, article and email below. A summary of your own can show in lists of articles and in search results (WordPress, Ghost, dev.to, Nostr, Micropub, Buttondown). Comments come to the inbox, also those that wait for your approval, and you can approve and answer them there. It takes an app password from your profile, and no plugin. To tell your other channels of each article with its link, follow your website under Settings › Planning.
 
 A blog hosted at WordPress.com is a channel of its own (WordPress.com), as it takes no app passwords: you sign in there through a free app of your own, made in 2 minutes. It does all of the above, and shows views, likes and followers too.
 
@@ -59,7 +59,7 @@ Micropub is how apps post on many personal websites: blogs at Micro.blog and Pik
 
 ## dev.to
 
-It gets articles too, with an API key. When the same post goes on your WordPress or Ghost website, the article on dev.to names that page as the original, so search engines send people to yours. Photos are shown from your server, so it needs a public address and the photos must stay in your library. Comments come to the inbox, but dev.to lets no app answer them. Deleting a post makes a draft of the article there.
+It gets articles too, with an API key. When the same post goes on your WordPress or Ghost website, the article on dev.to names that page as the original, so search engines send people to yours. “Made with AI” marks an article as written with AI. Photos are shown from your server, so it needs a public address and the photos must stay in your library. Comments come to the inbox, but dev.to lets no app answer them. Deleting a post makes a draft of the article there.
 
 ## Nostr
 

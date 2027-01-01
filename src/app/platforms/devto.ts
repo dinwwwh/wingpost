@@ -115,6 +115,8 @@ export const devto: Platform = {
   threads: false,
   firstComment: false,
   original: true,
+  summary: true,
+  ai: 'words',
   media: {
     maxImages: 20,
     noVideo: 'takes no videos. Put a YouTube link on a line of its own: it becomes a player.',
@@ -152,6 +154,8 @@ export const devto: Platform = {
       tags: tagsOf(tags),
       ...(top && { main_image: top }),
       ...(part.original && { canonical_url: part.original }),
+      ...(part.summary && { description: part.summary }),
+      ...(part.ai && { ai_disclosure_level: 'some_ai' }),
     })
     const id = String(must(r.id, 'dev.to article'))
     progress.created(0, id)

@@ -77,6 +77,8 @@ export type Options = {
   bioLink: string | null
   /** Where an article was first. */
   original: string | null
+  /** What an article is about. Empty: not typed yet. */
+  summary: string | null
   asArticle: boolean
   /** @everyone and @here notify people, on Discord. */
   ping: boolean
@@ -220,6 +222,7 @@ export const tidy = (
   finish: !!o.finish,
   bioLink: o.bioLink?.trim() || null,
   original: o.original?.trim() || null,
+  summary: o.summary?.trim() || null,
   asArticle: !!o.asArticle,
   ping: !!o.ping,
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,

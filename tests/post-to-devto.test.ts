@@ -166,7 +166,7 @@ describe('dev.to', () => {
     await shot(page, 'devto-feed')
     await page.getByRole('button', { name: 'Add', exact: true }).click()
     await until(async () => (await c.ok('feeds.list')).length === 1)
-    blog(`<item><title>Slow rye</title><link>https://ana.example/rye</link><category>Sour dough</category>
+    blog(`<item><title>Slow rye</title><link>https://ana.example/rye</link><category>Sour dough</category><description>How Ana bakes it.</description>
       <pubDate>${new Date().toUTCString()}</pubDate><content:encoded><![CDATA[${html}]]></content:encoded></item>`)
     const db = serverDb(s)
     db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'")
@@ -177,7 +177,11 @@ describe('dev.to', () => {
       p.original?.includes('ana.example'),
     )
     expect(post.text).toStartWith('Slow rye\n\nRye has')
-    expect(there).toMatchObject({ canonical_url: 'https://ana.example/rye', tags: ['sourdough'] })
+    expect(there).toMatchObject({
+      canonical_url: 'https://ana.example/rye',
+      tags: ['sourdough'],
+      description: 'How Ana bakes it.',
+    })
     expect(there.body_markdown).toBe(
       'Rye has **little** gluten.\n\n## You need\n\n- flour\n  - fine\n\n| Rye |\n| --- |\n| slow good |\n\n![Loaf](https://ana.example/loaf.png)\n\n{% embed https://www.youtube.com/watch?v=dQw4w9WgXcQ %}',
     )
@@ -258,6 +262,26 @@ describe('dev.to', () => {
     // An app can only make a draft of it.
     await c.ok('posts.remove', { id })
     await until(async () => !there.published)
+  })
+
+  test('an article written with AI says so there', async () => {
+    const text = 'Rye by machine\n\nIt takes a day.'
+    const { id } = await c.ok('posts.save', { channels: ['devto'], text, action: 'draft' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'write', 'Kitchen')
+    await page.goto(`${s.base}?post=${id}`)
+    await page.getByRole('button', { name: 'More options' }).click()
+    await page.getByRole('button', { name: 'Made with AI' }).click()
+    await see(page.getByText('For an article written with AI'), 'Labelled on dev.to.')
+    await page.getByRole('button', { name: 'Publish now' }).click()
+    await waitForPost(c, id, 'published')
+    expect(dev().articles[0]).toMatchObject({
+      title: 'Rye by machine',
+      ai_disclosure_level: 'some_ai',
+    })
+    await page.close()
+    await publish('Rye by hand')
+    expect(dev().articles[0].ai_disclosure_level).toBeUndefined()
   })
 
   test('its comments come to the Inbox, and its views to Analytics', async () => {

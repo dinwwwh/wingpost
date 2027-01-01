@@ -302,6 +302,7 @@ export const SHOWN = [
   'longText',
   'button',
   'event',
+  'summary',
   'warning',
   'sensitive',
   'storyText',
@@ -375,6 +376,7 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
     textAbove,
     button,
     event,
+    summary,
     warning,
     sensitive,
   } = p
@@ -448,6 +450,7 @@ function looks(inst: Instance, p: postList.PostDTO, list: ReturnType<typeof chan
       textAbove,
       button,
       event,
+      summary,
       warning,
       sensitive,
       media: p.media.map(open),

@@ -20,7 +20,7 @@ import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
-import { cut } from '../platforms/count'
+import { cut, MAX_SUMMARY } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import * as channels from './channels'
@@ -175,6 +175,7 @@ export function replaceWords(
       p.firstComment,
       p.likedComment?.text ?? null,
       p.wordAnswer?.answer ?? null,
+      p.summary,
       ...Object.values(p.overrides),
     ].some(has),
   )
@@ -188,6 +189,7 @@ export function replaceWords(
         firstComment: p.firstComment && put(p.firstComment),
         likedComment: p.likedComment && { ...p.likedComment, text: put(p.likedComment.text) },
         wordAnswer: p.wordAnswer && { ...p.wordAnswer, answer: put(p.wordAnswer.answer) },
+        summary: p.summary && put(p.summary).slice(0, MAX_SUMMARY),
         overrides: Object.fromEntries(
           Object.entries(p.overrides).map(([id, text]) => [id, text && put(text)]),
         ),
