@@ -222,6 +222,9 @@ test('it can be turned on for a post that is out, also for the comments that wai
 })
 
 test('the composer offers it where comments can be answered for free', async () => {
+  const looks = (id: string, minutes: number) => c.ok('channels.setInboxEvery', { id, minutes })
+  await looks('facebook', 180)
+  await looks('bluesky', 0)
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
   await login(page, 'write', 'Desk')
   await page.getByRole('button', { name: 'New post', exact: true }).click()
@@ -231,6 +234,7 @@ test('the composer offers it where comments can be answered for free', async () 
   await dialog.getByRole('button', { name: 'Auto-answer', exact: true }).click()
   await dialog.getByLabel('Word to answer').fill('BREAD')
   await see(dialog.getByText(/Not on .*, where each answer costs up to \$0\.20\./))
+  await see(dialog.getByText(/On Facebook that can take up to 3 hours: .* On Bluesky it does not/))
   // Without its answer it cannot be saved.
   await dialog.getByRole('button', { name: 'Save draft' }).click()
   await see(page.getByText('Write the answer first.').first())
@@ -249,6 +253,7 @@ test('the composer offers it where comments can be answered for free', async () 
   expect(changed.version).not.toBe(draft.version)
   await page.goto(link)
   await see(page.getByText('Comments that say “RYE” get this answer: “The recipe”'))
+  for (const id of ['facebook', 'bluesky']) await looks(id, 5)
   await page.close()
 })
 

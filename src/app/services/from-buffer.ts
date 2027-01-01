@@ -28,6 +28,13 @@ const POSTS = `query ($org: OrganizationId!, $after: String) {
   }
 }
 fragment file on Asset { source ... on ImageAsset { image { altText } } }`
+/** What is only thought of yet: a post with no day, and often no channel. */
+const IDEAS = `query ($org: OrganizationId!, $after: String) {
+  ideas(first: 50, after: $after, input: { organizationId: $org }) {
+    pageInfo { hasNextPage endCursor }
+    edges { node { content { title text date services tags { name } media { url alt } } } }
+  }
+}`
 
 type Asset = { source?: string; image?: { altText?: string } }
 type Node = {
@@ -42,8 +49,18 @@ type Node = {
     thread?: { text: string; assets: Asset[] }[]
   } | null
 }
-type Page = {
-  edges: { node: Node }[]
+type Idea = {
+  content: {
+    title: string | null
+    text: string | null
+    date: string | null
+    services: string[]
+    tags: { name: string }[]
+    media: { url: string; alt: string | null }[] | null
+  }
+}
+type Page<T> = {
+  edges: { node: T }[]
   pageInfo: { hasNextPage: boolean; endCursor: string | null }
 }
 
@@ -72,22 +89,32 @@ export async function fromBuffer(inst: Instance, key = savedKey(inst)): Promise<
     if (res.status === 401)
       throw new Error('Buffer does not know this key. Copy it again, or make a new one there.')
     const got = await jsonOrThrow(res, 'Buffer')
-    if (!got.data) throw new Error(`Buffer: ${got.errors?.[0]?.message ?? 'no answer'}`)
+    const e = got.errors?.[0]
+    // A key made without the permission for ideas.
+    if (query === IDEAS && e?.extensions?.code === 'FORBIDDEN') return
+    if (!got.data) throw new Error(`Buffer: ${e?.message ?? 'no answer'}`)
     return got.data
   }
+  async function read<T>(into: T[], what: 'posts' | 'ideas', query: string, org: string) {
+    for (let after: string | null = null; into.length < MOST;) {
+      const page: Page<T> | undefined = (await ask(query, { org, after }))?.[what]
+      if (!page) return
+      into.push(...page.edges.map((e) => e.node))
+      if (!page.pageInfo.hasNextPage) return
+      after = page.pageInfo.endCursor
+    }
+  }
   const all: Node[] = []
+  const ideas: Idea[] = []
   try {
-    for (const { id: org } of (await ask(ACCOUNTS)).account.organizations)
-      for (let after: string | null = null; all.length < MOST;) {
-        const { posts }: { posts: Page } = await ask(POSTS, { org, after })
-        all.push(...posts.edges.map((e) => e.node))
-        if (!posts.pageInfo.hasNextPage) break
-        after = posts.pageInfo.endCursor
-      }
+    for (const { id } of (await ask(ACCOUNTS)).account.organizations) {
+      await read(all, 'posts', POSTS, id)
+      await read(ideas, 'ideas', IDEAS, id)
+    }
   } catch (e) {
     throw new UserError(errMsg(e))
   }
-  return all.map(({ metadata, ...p }) => {
+  const waiting = all.map(({ metadata, ...p }): WaitingThere => {
     // Its link card may have a link that is not in the words.
     const link = metadata?.linkAttachment?.url
     const text = link && !p.text.includes(link) ? `${p.text}\n\n${link}`.trim() : p.text
@@ -104,4 +131,16 @@ export async function fromBuffer(inst: Instance, key = savedKey(inst)): Promise<
         .map((t) => ({ text: t.text, files: files(t.assets) })),
     }
   })
+  const thought = ideas.flatMap(({ content: c }) =>
+    (c.services.length ? c.services : ['']).map((on): WaitingThere => ({
+      text: [c.title, c.text].filter((x) => x?.trim()).join('\n\n'),
+      at: c.date ? new Date(c.date) : null,
+      on,
+      files: (c.media ?? []).map(({ url, alt }) => ({ url, alt: alt || null })),
+      labels: c.tags.map((t) => t.name),
+      firstComment: null,
+      thread: [],
+    })),
+  )
+  return [...waiting, ...thought]
 }

@@ -20,7 +20,7 @@ import { andList } from '../../core/words'
 import { filesPerPart, names, orpc, type State } from '../lib'
 import { Icon, Switch, Tile } from '../ui'
 import type { M, Options } from '../unsent'
-import { WordFields } from './AutoAnswer'
+import { howSoon, WordFields } from './AutoAnswer'
 import { EventFields } from './EventFields'
 import { Hashtags } from './Hashtags'
 import { LabelFields } from './Labels'
@@ -1060,7 +1060,7 @@ export function PostOptions({
             <WordFields plan={plan} set={(wordAnswer) => set({ wordAnswer })} readOnly={readOnly} />
             <p className="muted small">
               Everyone who says the word in a comment on {names(on)} gets this answer, once and by
-              itself. Ask for the word in your post.
+              itself. Ask for the word in your post.{howSoon(on)}
               {!!x.length && ` Not on ${names(x)}, where each answer costs up to $0.20.`}
             </p>
           </>

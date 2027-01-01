@@ -844,7 +844,7 @@ describe('the calendar and the queue', () => {
     await page.close()
   })
 
-  test('the posts that wait in Buffer become drafts, with their threads, pictures, labels and first comments', async () => {
+  test('the posts and ideas that wait in Buffer become drafts, with their threads, pictures, labels and first comments', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -879,6 +879,15 @@ describe('the calendar and the queue', () => {
         },
       }),
     ]
+    const content = {
+      title: 'Buffer idea',
+      text: 'A day with the baker',
+      date: null,
+      services: [],
+      tags: [{ name: 'Spring' }],
+      media: [{ url: 'https://files.example/dot.png', alt: null }],
+    }
+    up.state.bufferIdeas = [{ content }]
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'From Buffer')
     await page.goto(s.base + 'queue?filter=draft')
@@ -895,8 +904,8 @@ describe('the calendar and the queue', () => {
     await see(found.nth(1), 'thread of 3')
     await gone(key)
     await shot(page, 'sheet-buffer')
-    await page.getByRole('button', { name: 'Add 3 drafts' }).click()
-    await see(page.locator('.toast', { hasText: 'Added 3 drafts' }))
+    await page.getByRole('button', { name: 'Add 4 drafts' }).click()
+    await see(page.locator('.toast', { hasText: 'Added 4 drafts' }))
     const made = await api.ok<any[]>('posts.list', { status: ['draft'], q: 'Buffer' })
     const one = (words: string) => made.find((p) => p.text.startsWith(words))
     const at = new Date('2031-07-02T09:30:00.000Z')
@@ -922,6 +931,12 @@ describe('the calendar and the queue', () => {
       channels: ['facebook'],
       firstComment: 'Ask us',
     })
+    expect(one('Buffer idea')).toMatchObject({
+      text: 'Buffer idea\n\nA day with the baker',
+      scheduledAt: null,
+      labels: ['Spring'],
+      media: [{ name: 'dot.png' }],
+    })
     // The key is nowhere: not in what is kept, nor in what the server says.
     const files = [...new Bun.Glob('**').scanSync({ cwd: s.dataDir, dot: true })]
     for (const f of files)
@@ -930,6 +945,7 @@ describe('the calendar and the queue', () => {
 
     // With a channel through Buffer here, no key is asked for.
     await connectBuffer(api)
+    up.state.bufferIdeas = 'not allowed'
     await page.goto(s.base + 'queue?filter=draft')
     await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
     await page.getByRole('button', { name: 'Bring in what waits in Buffer' }).click()

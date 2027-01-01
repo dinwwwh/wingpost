@@ -16,6 +16,21 @@ export const answering = (post: Post, channels: State['channels']) =>
       )
     : []
 
+/** Where an answer takes hours or never comes, as comments are seldom looked for there (Buffer). */
+export function howSoon(on: State['channels']) {
+  const slow = on.filter((c) => c.looksEvery >= 60)
+  const never = on.filter((c) => !c.looksEvery)
+  const hours = Math.max(...slow.map((c) => c.looksEvery)) / 60
+  return [
+    slow.length &&
+      ` On ${names(slow)} that can take up to ${plural(hours, 'hour')}: Wingpost looks for comments there that often.`,
+    never.length && ` On ${names(never)} it does not, as Wingpost never looks for comments there.`,
+    (slow.length || never.length) && ' You can change that in Settings › Channels.',
+  ]
+    .filter(Boolean)
+    .join('')
+}
+
 /** The word people comment, and what they get. */
 export function WordFields({
   plan,
@@ -92,7 +107,7 @@ export function AutoAnswer({
       <p className="muted small">
         Everyone who says the word in a comment on {names(answering(post, state.channels))} gets
         this answer, once and by itself. So do those whose comments still wait for an answer in your
-        Inbox.
+        Inbox.{howSoon(answering(post, state.channels))}
       </p>
       {error && (
         <div className="err" role="alert">

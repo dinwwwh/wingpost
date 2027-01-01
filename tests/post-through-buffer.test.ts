@@ -390,7 +390,11 @@ describe('posting through Buffer', () => {
       ]
       expect(await c.ok('inbox.sync')).toMatchObject({ added: 2, failed: [] })
       const lou = await talk('With a photo')
-      expect(lou).toMatchObject({ author: 'lou', postId: p.id })
+      expect(lou).toMatchObject({ author: 'lou', handle: null, postId: p.id })
+      expect(lou.messages[0]).toMatchObject({
+        url: 'https://social.example/c/e2',
+        files: [{ kind: 'photo', shown: true }],
+      })
       const t = await talk('At what time?')
       expect(t).toMatchObject({ author: 'Kim Lee', postId: p.id })
 
@@ -403,6 +407,20 @@ describe('posting through Buffer', () => {
       })
       // Buffer lists that answer too: it is not shown twice. What they write back joins in.
       up.state.bufComments.unshift(
+        comment('e9', 'bli', {
+          postId: on,
+          parentId: 'e2',
+          text: 'Answered in the app of LinkedIn',
+          isOwnEngagement: true,
+          publishedAt: new Date().toISOString(),
+        }),
+        comment('e8', 'bli', {
+          postId: on,
+          parentId: 'e1',
+          text: 'Never went out',
+          isOwnEngagement: true,
+          publishingStatus: { status: 'error' },
+        }),
         comment('e7', 'bli', { postId: on, parentId: 'e6', text: 'See you then' }),
         comment('e6', 'bli', {
           postId: on,
@@ -419,6 +437,7 @@ describe('posting through Buffer', () => {
         'At what time?',
         'See you then',
       ])
+      expect((await talk('Answered in the app')).messages).toHaveLength(2)
       const first = now.messages.find((m: any) => m.text === 'At what time?')
       for (const on of [true, false]) await c.ok('inbox.like', { id: first.id, on })
       const likes = up.find((x) => JSON.stringify(x.body).includes('reactToEngagement('))
