@@ -103,7 +103,7 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
 const some = (n: number, what: string) => (n === 1 ? `a ${what}` : `${n} ${what}s`)
 
 /** Posts of which nothing is out (or may be) yet, but not those with such a target. */
-const nothingOut = (inst: Instance, but?: SQL) =>
+export const nothingOut = (inst: Instance, but?: SQL) =>
   notInArray(
     posts.id,
     inst.db

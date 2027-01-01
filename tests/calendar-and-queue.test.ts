@@ -946,6 +946,8 @@ describe('the calendar and the queue', () => {
     // With a channel through Buffer here, no key is asked for.
     await connectBuffer(api)
     up.state.bufferIdeas = 'not allowed'
+    // The window takes its step in the history back as it closes.
+    await gone(page.getByRole('dialog'))
     await page.goto(s.base + 'queue?filter=draft')
     await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
     await page.getByRole('button', { name: 'Bring in what waits in Buffer' }).click()

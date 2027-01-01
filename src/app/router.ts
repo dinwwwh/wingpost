@@ -36,6 +36,7 @@ import * as compare from './services/compare'
 import * as dayNotes from './services/day-notes'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
+import * as followedSheets from './services/followed-sheets'
 import { fromBuffer } from './services/from-buffer'
 import { fromSheet } from './services/from-sheet'
 import { goal } from './services/goal'
@@ -544,6 +545,19 @@ const appRouter = {
       ),
   },
 
+  /** Google Sheets whose rows become posts, for as long as they are followed. */
+  followedSheets: {
+    list: full.handler(({ context }) => followedSheets.list(context.inst)),
+    add: full
+      .input(followedSheets.addInput)
+      .handler(({ input, context }) => followedSheets.add(context.inst, context.actor, input)),
+    remove: full
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) =>
+        followedSheets.remove(context.inst, context.actor, input.id),
+      ),
+  },
+
   /** Blogs whose new articles become posts. */
   feeds: {
     list: full.handler(({ context }) => feeds.list(context.inst)),
@@ -711,7 +725,7 @@ const appRouter = {
     /** The cells of a Google Sheet, for the same. */
     fromSheet: draft
       .input(z.object({ link: z.string().max(2000) }))
-      .handler(({ input, context }) => fromSheet(context.inst, input.link)),
+      .handler(async ({ input, context }) => (await fromSheet(context.inst, input.link)).tabs),
     remove: draft
       .input(z.object({ id: z.string(), byHand: z.boolean().optional() }))
       .handler(({ input, context }) =>

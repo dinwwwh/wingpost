@@ -262,6 +262,8 @@ export function saveFrom(
     | 'warning'
     | 'poll'
     | 'labels'
+    | 'firstComment'
+    | 'scheduledAt'
   > & {
     /** With `now`: a little later. */
     at?: Date

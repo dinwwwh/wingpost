@@ -944,7 +944,10 @@ export function startUpstream() {
           typeof text === 'string'
             ? 'text/csv; charset=utf-8'
             : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        return new Response(text, { headers: { 'content-type': type } })
+        const called = `attachment; filename="Plan2027.csv"; filename*=UTF-8''Plan%202027.csv`
+        return new Response(text, {
+          headers: { 'content-type': type, 'content-disposition': called },
+        })
       }
       if (host === 'drive.usercontent.google.com') {
         // Names as UTF-8, which a header shows one byte a letter.

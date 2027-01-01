@@ -33,6 +33,7 @@ const nameOf = (f: Feed) =>
 
 export function Feeds() {
   const q = useQuery(orpc.feeds.list.queryOptions())
+  const sheets = useQuery(orpc.followedSheets.list.queryOptions()).data ?? []
   /** The id of the blog being changed, or 'new'. */
   const [open, setOpen] = React.useState<string | null>(() =>
     new URLSearchParams(location.search).has('source') ? 'new' : null,
@@ -60,10 +61,11 @@ export function Feeds() {
           on your YouTube channel, a product in your shop, a release of your GitHub project (any
           site with an RSS or Atom feed). So does an event in one of the calendars below, some days
           before it, and what you post yourself on a channel. Looks at channels every 10 minutes, at
-          the rest every 30.
+          the rest every 30. To follow a Google Sheet, paste its link in Queue › Drafts › Add from a
+          spreadsheet.
         </p>
       </div>
-      {(open || !!q.data?.length) && (
+      {(open || !!q.data?.length || sheets.length > 0) && (
         <div className="card-b">
           <div className="dtable">
             {q.data?.map((f) => (
@@ -96,6 +98,37 @@ export function Feeds() {
                   Edit
                 </button>
                 {open === f.id && <EditFeed feed={f} onClose={close} />}
+              </div>
+            ))}
+            {sheets.map((f) => (
+              <div key={f.id} className="drow">
+                <div className="grow feed">
+                  <strong>
+                    <a href={f.link} target="_blank" rel="noreferrer">
+                      {f.title}
+                    </a>
+                  </strong>
+                  <div className="muted small">
+                    Google Sheet. Its rows{' '}
+                    {f.become === 'draft' ? 'become drafts' : 'go out at their times'}.
+                  </div>
+                  {f.error && <div className="err small">{f.error}</div>}
+                </div>
+                <span className="grp-tiles">
+                  <Chips ids={f.channels} />
+                </span>
+                <ConfirmButton
+                  className="ghost"
+                  again="Click again to stop"
+                  onConfirm={() =>
+                    void act(
+                      api.followedSheets.remove({ id: f.id }),
+                      'Followed no more. Its posts are kept.',
+                    )
+                  }
+                >
+                  Stop
+                </ConfirmButton>
               </div>
             ))}
             {open === 'new' && (

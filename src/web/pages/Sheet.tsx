@@ -5,51 +5,38 @@ import * as React from 'react'
 import { type Tab, tabsIn } from '../../app/excel'
 import { googleSheet } from '../../app/google-sheet'
 import { cut } from '../../app/platforms/count'
+import { asCells, namedIn, readSheet, usualDayFirst, withPosts } from '../../app/sheet'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
-import { api, canPost, newKey, orpc, plural, type State, tzLabel, whenInText } from '../lib'
+import { api, canPost, newKey, orpc, plural, tzLabel, whenInText } from '../lib'
+import { fromPostiz, waitingCells, withAddresses } from '../sheet'
 import {
-  asCells,
-  fromPostiz,
-  isNetwork,
-  network,
-  plain,
-  readSheet,
-  waitingCells,
-  withAddresses,
-  withPosts,
-  wordsIn,
-} from '../sheet'
-import { act, Icon, Modal, Tile, toast, toastError, useOneAtATime, useSettled } from '../ui'
+  act,
+  Icon,
+  Modal,
+  Seg,
+  Switch,
+  Tile,
+  toast,
+  toastError,
+  useOneAtATime,
+  useSettled,
+} from '../ui'
 import { addLink } from '../uploads'
 import { wordsOf } from '../words-of'
 
 /** Rows shown before they are added. */
 const SHOWN = 50
+const FOLLOWED: ['draft' | 'now', string][] = [
+  ['draft', 'Drafts'],
+  ['now', 'Posts at their times'],
+]
 /** Drafts the server takes in one call. */
 const AT_ONCE = 500
 
-/** The channels a cell names, by platform, account or group ("X, LinkedIn"), and networks not here. */
-function namedIn(cell: string, chans: State['channels'], groups: State['groups']) {
-  const words = wordsIn(cell)
-  const said = words.map(network)
-  const has = (...names: (string | null | undefined)[]) =>
-    names.some((n) => !!n && said.includes(plain(n)))
-  const ids = groups.filter((g) => has(g.name)).flatMap((g) => g.channels)
-  const platform = (c: (typeof chans)[number]) => [c.name, c.look.replace('-fb', '')]
-  return {
-    channels: chans
-      .filter((c) => ids.includes(c.id) || has(...platform(c), c.account?.name, c.account?.handle))
-      .map((c) => c.id),
-    missing: words.filter(
-      (w, i) => isNetwork(w) && !chans.flatMap(platform).map(plain).includes(said[i]),
-    ),
-  }
-}
-
 /** Adds the rows of a spreadsheet as drafts, one post each. */
 export function Sheet({ onClose }: { onClose: () => void }) {
-  const { state, tz } = useApp()
+  const { state, tz, canFull } = useApp()
   const chans = state.channels.filter((c) => c.enabled)
   const [sel, setSel] = React.useState(() => chans.filter(canPost).map((c) => c.id))
   const [raw, setRaw] = React.useState('')
@@ -111,13 +98,21 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     if (found.length) change(asCells(found[best].csv))
     else toastError(new Error(none))
   }
+  // The Google Sheet they came from, and whether its rows are to become posts from now on.
+  const [link, setLink] = React.useState('')
+  const [follow, setFollow] = React.useState(false)
+  const [become, setBecome] = React.useState<'draft' | 'now'>('draft')
+  const following = follow && !!link && canFull
   const typed = (now: string) => {
     change(now)
     setTabs([])
+    setLink('')
     if (googleSheet(now))
       void one(async () => {
         const all = await api.posts.fromSheet({ link: now }).catch(toastError)
-        if (Array.isArray(all) && file.current) show(all, 'This Google Sheet is empty.')
+        if (!Array.isArray(all) || !file.current) return
+        show(all, 'This Google Sheet is empty.')
+        setLink(now)
       })
   }
   const file = React.useRef<HTMLInputElement>(null)
@@ -129,6 +124,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const links = [...new Set(posts.flatMap((p) => p.files.map((f) => f.url)))]
   const open = async (f?: File) => {
     if (!f) return
+    setLink('')
     if (/\.xlsx$/i.test(f.name)) {
       const all = await tabsIn(f).catch(() =>
         toastError(new Error(`Wingpost cannot read ${f.name}. Save it again, without a password.`)),
@@ -161,6 +157,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
       if (!Array.isArray(posts)) return setBufferKey(key ?? '')
       if (!posts.length) return toastError(new Error('No posts wait in this Buffer account.'))
       setTabs([])
+      setLink('')
       change(waitingCells(posts, tz))
       setBufferKey(null)
     })
@@ -197,6 +194,21 @@ export function Sheet({ onClose }: { onClose: () => void }) {
       }
       const added = await act(saveAll(), done)
       // Closed meanwhile: another one may be open now.
+      if (added && file.current) onClose()
+    })
+  const followIt = () =>
+    one(async () => {
+      const name = tabs.length > 1 ? tabs[tab].name : undefined
+      const added = await act(
+        api.followedSheets.add({
+          link,
+          tab: name,
+          channels: picked,
+          become,
+          dayFirst: usualDayFirst(),
+        }),
+        'Followed. Its posts will be here in a moment.',
+      )
       if (added && file.current) onClose()
     })
   return (
@@ -336,7 +348,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         {all.length > 0 && unused.length > 0 && (
           <p className="muted small">Not used: {andList(unused.map((name) => cut(name, 40)))}.</p>
         )}
-        {old > 0 && (
+        {old > 0 && !following && (
           <p className="muted small">
             {plural(old, 'post')}
             {again && ' of these'} {old === 1 ? 'is' : 'are'} {why}
@@ -387,22 +399,53 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             )}
           </ol>
         )}
+        {link && canFull && all.length > 0 && (
+          <div className="field">
+            <div className="row">
+              <span className="grow">Follow this sheet</span>
+              <Switch on={follow} label="Follow this sheet" onChange={setFollow} />
+            </div>
+            {follow && (
+              <div>
+                <Seg
+                  label="Its rows become"
+                  value={become}
+                  onChange={setBecome}
+                  options={FOLLOWED}
+                />
+              </div>
+            )}
+            <span className="muted small">
+              {!follow
+                ? 'For a plan you or others keep in Google Sheets: what is new or changed there comes here by itself.'
+                : become === 'draft'
+                  ? 'Looks every 10 minutes. A new row becomes a draft; change or delete a row, and its draft follows until you schedule it.'
+                  : 'Looks every 10 minutes. A row with a time goes out then; where the sheet has a Status column, only once that says Approved, Ready or Scheduled. Until then it is a draft. Change or delete a row, and its post follows until it is out. Whoever may edit the sheet can post through it.'}
+            </span>
+          </div>
+        )}
       </div>
       <div className="gd-foot">
         <button
           type="button"
           className="btn primary"
-          disabled={!posts.length || busy || looking}
-          onClick={() => void add()}
+          disabled={busy || (!following && (!posts.length || looking))}
+          onClick={() => void (following ? followIt() : add())}
         >
-          {adding || (posts.length ? `Add ${plural(posts.length, 'draft')}` : 'Add drafts')}
+          {following
+            ? 'Follow'
+            : adding || (posts.length ? `Add ${plural(posts.length, 'draft')}` : 'Add drafts')}
         </button>
         {failed ? (
           <button type="button" className="btn" disabled={busy} onClick={() => void add(true)}>
             Leave out files that fail
           </button>
         ) : (
-          <span className="muted small">You look them over before they are scheduled.</span>
+          <span className="muted small">
+            {following
+              ? 'You can stop it under Settings › Planning.'
+              : 'You look them over before they are scheduled.'}
+          </span>
         )}
       </div>
     </Modal>
