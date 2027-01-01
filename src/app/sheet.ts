@@ -20,6 +20,8 @@ export type SheetPost = {
   over: boolean
   /** Whether its Status says that it may go out. Null without one. */
   approved: boolean | null
+  /** Its page, in a plan kept in Notion. */
+  row: string | null
   /** Its time as the sheet has it: a day without a year stays as it is when the years go by. */
   at: string
 }
@@ -33,7 +35,7 @@ const WHERE =
 export const FILES =
   /^(image|photo|picture|gif|video|media|file|attachment)s?\b(?!.*(thumb|cover|preview))/i
 export const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
-const ALT = /^alt\b/i
+export const ALT = /^alt\b/i
 export const LINK = /^((post )?link|url|website)s?$/i
 /** What people write in a cell that stays empty. */
 const NOTHING = /^(?:n\/?a|none|null|false|0|[-–—]+)$/i
@@ -41,14 +43,18 @@ const COMMENT = /^(first|follow up) comment/i
 const HASHTAGS = /^hash ?tags?$/i
 const PLACE = /^time ?zone$/i
 const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
-const STATUS = /^((post|publishing) )?(status|state|stage)$/i
-const OVER = /^\P{L}*(already )?(posted|published|sent|live|cancell?ed|rejected)\b/iu
+export const STATUS = /^((post|publishing) )?(status|state|stage)$/i
+/** What a Status says of one that is out. */
+export const OUT = /^\P{L}*(already )?(posted|published|sent|live)\b/iu
+const NEVER = /^\P{L}*(cancell?ed|rejected)\b/iu
 /** What a Status says of one that may go out. */
 const READY = /^\P{L}*(approved|ready|scheduled?|final|ok(ay)?|go)\b/iu
+/** The column with the page of each row, when it comes from Notion. */
+export const ROW = 'Page in Notion'
 /** A box that is ticked, by the sheet or by hand. */
 const TICK = /^(true|yes|x|[✓✔✅☑]\uFE0F?)$/iu
 /** A column of them: "Posted". */
-const TICKED = /^(already )?(posted|published|sent)\??$/i
+export const TICKED = /^(already )?(posted|published|sent)\??$/i
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
 /** The line under the heads of a table in Markdown: "| --- | :---: |". */
@@ -128,7 +134,7 @@ function whenIn(cell: string) {
 
 /** Whether a cell says that its post is out, or never will be. */
 export const isOver = (name: string, c: string) =>
-  (STATUS.test(name) && OVER.test(c)) || (TICKED.test(name) && TICK.test(c))
+  (STATUS.test(name) && (OUT.test(c) || NEVER.test(c))) || (TICKED.test(name) && TICK.test(c))
 
 /** Whether this browser writes the day of a date first. */
 export function usualDayFirst() {
@@ -336,12 +342,14 @@ export function readSheet(
     return (
       /\p{L}/u.test(said) &&
       words.length > 0 &&
+      name !== ROW &&
       ![col, where, tags, place].includes(i) &&
       ![FILES, LINK, ALT, COMMENT, HASHTAGS, STATUS, TICKED].some((known) => known.test(said)) &&
       !words.every((c) => whenIn(c) || TICK.test(c) || WEEKDAY.test(c))
     )
   })
   const states = (titles ?? []).flatMap((name, i) => (STATUS.test(name) ? [i] : []))
+  const page = names?.indexOf(ROW) ?? -1
   const posts = rows
     .map((row, n) => {
       const r = row.map((c) => (NOTHING.test(c.trim()) ? '' : c))
@@ -419,6 +427,7 @@ export function readSheet(
         over: cells.some(({ name, c }) => isOver(name, c)),
         // A row may end before that column.
         approved: states.length ? states.every((i) => READY.test(r[i]?.trim() ?? '')) : null,
+        row: r[page] || null,
         at: said,
       }
     })

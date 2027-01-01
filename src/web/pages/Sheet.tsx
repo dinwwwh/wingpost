@@ -359,8 +359,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                 Internal connections
               </a>
               . Create a connection, pick the page with your plan under Content access, and copy the
-              token under Configuration. It only needs to read. Wingpost keeps the key only if you
-              follow this plan.
+              token under Configuration. It only has to read; if it may also update, Wingpost marks
+              a row as published once its post is out. Wingpost keeps the key only if you follow
+              this plan.
             </span>
           </form>
         )}

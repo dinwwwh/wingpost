@@ -292,23 +292,44 @@ test('a plan in Notion is followed like a sheet, with what you wrote in each pag
     row(3, 'Only a title', 'Ready', null),
     row(4, 'Was out', 'Published', '2031-08-06'),
   ]
-  const pages: Record<string, () => string> = {
-    [id(1)]: () =>
-      [
-        '## Fresh **bread** {color="red"}',
-        'Costs 5 \\* 2 \\[not 9\\].<br>See [https://bakery.com/a](https://bakery.com/a)',
-        `![A loaf](${file()})`,
-        '- rye',
-        '- [ ] wheat',
-        '<callout icon="💡">',
-        '\tCome <mention-date start="2031-08-04"/>',
-        '</callout>',
-        '<unknown url="https://app.notion.com/x" alt="bookmark"/>',
-        '---',
-        'The second part',
-      ].join('\n'),
-    [id(2)]: () => 'Ask Ann for the photo',
-    [id(3)]: () => '<empty-block/>',
+  const said = (type: string, text = '', more = {}, as = {}) => ({
+    id: `${type} ${text}`,
+    type,
+    [type]: { rich_text: text ? [{ plain_text: text, ...as }] : [], ...more },
+  })
+  const pages: Record<string, () => object[]> = {
+    [id(1)]: () => [
+      {
+        type: 'heading_2',
+        heading_2: {
+          rich_text: [
+            { plain_text: 'Fresh ' },
+            { plain_text: 'bread ', annotations: { bold: true } },
+            { plain_text: 'here', href: 'https://bakery.com/here' },
+          ],
+        },
+      },
+      said(
+        'paragraph',
+        'Costs 5 * 2 [not 9].\nSee https://bakery.com/a',
+        {},
+        { href: 'https://bakery.com/a' },
+      ),
+      said('image', '', { file: { url: file() }, caption: words('A loaf') }),
+      said('bulleted_list_item', 'rye'),
+      said('bulleted_list_item', 'wheat'),
+      said('table_of_contents'),
+      { ...said('callout', 'Come'), id: 'callout', has_children: true },
+      said('divider'),
+      said('numbered_list_item', 'The second part'),
+      said('paragraph'),
+    ],
+    callout: () => [
+      said('bookmark', '', { url: 'https://bakery.com/map' }),
+      said('video', '', { external: { url: 'https://youtu.be/loaf1234567' } }),
+    ],
+    [id(2)]: () => [said('paragraph', 'Ask Ann for the photo')],
+    [id(3)]: () => [said('paragraph')],
   }
   const plan = {
     id: id(9),
@@ -326,7 +347,7 @@ test('a plan in Notion is followed like a sheet, with what you wrote in each pag
         ],
       }
     if (path === `databases/${id(9)}`) return plan
-    if (what === 'pages') return { markdown: pages[which]?.() ?? '' }
+    if (what === 'blocks') return pages[which] && { results: pages[which]() }
     if (what !== 'data_sources') return undefined
     return body.start_cursor
       ? { results: rows.slice(2), has_more: false }
@@ -358,14 +379,16 @@ test('a plan in Notion is followed like a sheet, with what you wrote in each pag
     status: 'scheduled',
     scheduledAt: new Date('2031-08-04T08:00:00Z'),
     text: [
-      '## Fresh **bread**',
+      '## Fresh **bread** [here](https://bakery.com/here)',
       'Costs 5 * 2 [not 9].\nSee https://bakery.com/a',
       '- rye\n- wheat',
-      'Come 2031-08-04',
+      'Come',
+      'https://bakery.com/map',
+      'https://youtu.be/loaf1234567',
     ].join('\n\n'),
-    thread: ['The second part'],
+    thread: ['1. The second part'],
   })
-  expect(bread.media).toHaveLength(1)
+  expect(bread.media).toMatchObject([{ alt: 'A loaf' }])
   const [column] = await of('Said in the column')
   expect(column.media).toHaveLength(2)
   expect(column.scheduledAt).toEqual(new Date('2031-08-05T09:00:00Z'))
@@ -380,6 +403,42 @@ test('a plan in Notion is followed like a sheet, with what you wrote in each pag
   rows = rows.slice(1)
   await look()
   expect(await mine()).toHaveLength(2)
+
+  // Once its post is out, the row says so, with its link.
+  const db = serverDb(s)
+  const [title] = await of('Only a title')
+  db.run("UPDATE posts SET status = 'published' WHERE id = ?", [title.id])
+  db.run(
+    "UPDATE post_targets SET status = 'published', remote_url = 'https://x.com/a/1' WHERE post_id = ?",
+    [title.id],
+  )
+  const set: object[] = []
+  const rest = up.state.notion
+  up.state.notion = (path, body) => {
+    if (path !== `pages/${id(3)}`)
+      return path === 'data_sources/s1'
+        ? {
+            properties: {
+              Stage: { status: { options: [{ name: 'Ready' }, { name: '🎉 Live' }] } },
+            },
+          }
+        : rest(path, body)
+    if (body) set.push(body)
+    return {
+      parent: { data_source_id: 's1' },
+      properties: { ...rows[1].properties, 'Post link': { type: 'url', url: null } },
+    }
+  }
+  for (const _ of [1, 2]) await look()
+  expect(set).toEqual([
+    {
+      properties: {
+        'Stage': { status: { name: '🎉 Live' } },
+        'Post link': { url: 'https://x.com/a/1' },
+      },
+    },
+  ])
+  db.close()
 
   // Read only in part, it changes nothing either.
   const whole = up.state.notion
@@ -411,8 +470,8 @@ test('a plan in Notion is followed like a sheet, with what you wrote in each pag
     'press ••• › Connections',
   )
   await c.ok('followedSheets.remove', { id: its.id })
-  const db = serverDb(s)
-  expect(db.query("SELECT 1 FROM secrets WHERE name LIKE 'sheet:%'").all()).toEqual([])
-  db.close()
+  const after = serverDb(s)
+  expect(after.query("SELECT 1 FROM secrets WHERE name LIKE 'sheet:%'").all()).toEqual([])
+  after.close()
   await page.close()
 })

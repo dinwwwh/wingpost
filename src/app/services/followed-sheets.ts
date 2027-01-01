@@ -9,6 +9,7 @@ import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { shown } from '../../core/words'
 import { cut } from '../platforms/count'
+import { isRetryable } from '../platforms/types'
 import { posts } from '../schema'
 import { asCells, namedIn, readSheet, type SheetPost, withPosts } from '../sheet'
 import { googleSheet, notionId } from '../sheet-link'
@@ -19,6 +20,7 @@ import { fromSheet } from './from-sheet'
 import * as groups from './groups'
 import { asSaved, here, nothingOut } from './many-posts'
 import { fromLink } from './media'
+import { markOut } from './notion'
 import { get } from './post-list'
 import { saveInput } from './post-rules'
 import { saveFrom, store, takeAway } from './posts'
@@ -199,6 +201,27 @@ async function checkOne(inst: Instance, id: string) {
     }
     inst.settings.set('sheets', now)
   })
+  if (typeof got !== 'string') await tellNotion(inst, id, got.all)
+}
+
+/** The rows that were told that their post is out: once, as not each plan has a place for it. */
+const told = new Set<string>()
+async function tellNotion(inst: Instance, id: string, rows: Map<string, SheetPost>) {
+  const key = inst.secrets.get<string>(keyOf(id))
+  const its = key && all(inst).find((f) => f.id === id)?.rows
+  if (!its) return
+  for (const [mark, { row }] of rows) {
+    if (!row || !its[mark] || told.has(row)) continue
+    const p = get(inst, its[mark])
+    if (p?.status !== 'published') continue
+    told.add(row)
+    const link = p.targets.find((t) => t.remoteUrl)?.remoteUrl ?? null
+    // A key that may only read is fine too.
+    await markOut(inst, key, row, link).catch((e) => {
+      inst.log.warn('notion', errMsg(e))
+      if (isRetryable(e)) told.delete(row)
+    })
+  }
 }
 
 /** Now, and not at the next of its looks: says what is wrong, if it is. */
@@ -250,7 +273,7 @@ async function rowsOf(inst: Instance, f: Followed) {
     ? `“${cut(bad[0][1].text, 40).trim()}” did not become a post. ${wrongWith(bad[0][1])}`
     : null
   const later = new Set([...bad, ...good.slice(AT_ONCE)].map(([mark]) => mark))
-  return { marks: new Set(marks.keys()), fresh, later, wrong }
+  return { marks: new Set(marks.keys()), fresh, later, wrong, all: marks }
 }
 
 const asInput = ({ text, thread, firstComment, labels, scheduledAt }: SheetPost) => ({

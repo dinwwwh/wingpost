@@ -5,7 +5,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import type { Tab } from '../excel'
 import { fewAtATime, jsonOrThrow } from '../platforms/types'
-import { FILES, isOver, named, TEXT } from '../sheet'
+import { ALT, FILE, FILES, isOver, named, OUT, ROW, STATUS, TEXT, TICKED } from '../sheet'
 
 const API = 'https://api.notion.com/v1'
 const MINUTE = 60_000
@@ -72,53 +72,81 @@ const isOut = (row: Row) =>
   saidIn(row).some((x) => isOver(named(x.name), x.words)) ||
   Date.parse(dayOf(row)) < Date.now() - 30 * 24 * 60 * MINUTE
 
+type Rich = {
+  plain_text: string
+  href?: string | null
+  annotations?: { bold?: boolean; italic?: boolean; code?: boolean }
+}
+type File = { file?: { url: string }; external?: { url: string }; caption?: Rich[] }
+type Block = { id: string; type: string; has_children?: boolean } & Record<string, any>
+
+/** Words with their marks, as a post has them. */
+const marked = (words: Rich[] = []) =>
+  words
+    .map(({ plain_text: text, href, annotations: a }) => {
+      const mark = a?.code ? '`' : `${a?.bold ? '**' : ''}${a?.italic ? '_' : ''}`
+      const link = href && /^https?:/.test(href) && !text.includes('://') ? href : ''
+      if (!mark && !link) return text
+      // On each line, and not around the spaces at its ends.
+      return text.replace(/\S(?:.*\S)?/g, (x) => {
+        const said = `${mark}${x}${mark === '**_' ? '_**' : mark}`
+        return link ? `[${said}](${link})` : said
+      })
+    })
+    .join('')
+
+const START: Record<string, string> = {
+  heading_1: '# ',
+  heading_2: '## ',
+  heading_3: '### ',
+  heading_4: '#### ',
+  bulleted_list_item: '- ',
+  to_do: '- ',
+  quote: '> ',
+}
+const isItem = (type?: string) => /_item$|^(to_do|quote)$/.test(type ?? '')
+
 /** What a page says, as the posts of a thread: a divider begins the next. */
-export function postsIn(markdown: string) {
-  const posts = [{ text: '', files: [] as string[] }]
+export function postsIn(blocks: Block[]) {
+  const posts = [{ text: '', files: [] as { url: string; alt: string }[] }]
+  const isEmpty = (b?: Block) => b?.type === 'paragraph' && !b.paragraph.rich_text?.length
   // Who leaves lines empty has a new line where they have none. Else each is a paragraph.
-  const spaced = markdown.includes('<empty-block')
-  let code = false
-  let before = ''
-  for (const raw of markdown.split('\n')) {
+  const spaced = blocks.some(
+    (b, i) => isEmpty(b) && i > 0 && blocks.slice(i).some((x) => !isEmpty(x)),
+  )
+  let before: string | undefined
+  let n = 0
+  for (const b of blocks) {
     const post = posts.at(-1)!
-    const line = raw.replace(/^\t+/, '')
-    if (!code && line === '---') {
+    const { type } = b
+    const its = b[type] ?? {}
+    n = type === 'numbered_list_item' ? n + 1 : 0
+    if (type === 'divider') {
       if (post.text.trim() || post.files.length) posts.push({ text: '', files: [] })
-      before = ''
+      before = undefined
       continue
     }
-    const fence = line.startsWith('```')
+    // A video may also be one on YouTube.
+    const isPage = type === 'video' && its.external && !FILE.test(its.external.url.split('?')[0])
+    if (type === 'image' || (type === 'video' && !isPage)) {
+      const { file, external, caption }: File = its
+      const url = file?.url ?? external?.url
+      if (url) post.files.push({ url, alt: plain(caption) })
+      continue
+    }
+    const said = marked(its.rich_text)
     const words =
-      code || fence
-        ? line
-        : line
-            .replace(/(?<!\\)!\[(?:\\.|[^\]\\])*\]\((https?:[^\s)]+)\)/g, (_, url: string) => {
-              post.files.push(url)
-              return ''
-            })
-            .replace(/<video\b[^<>]*?\bsrc="([^"]+)"[^<>]*>.*?<\/video>/g, (_, url: string) => {
-              post.files.push(url.replaceAll('&amp;', '&'))
-              return ''
-            })
-            // Things beside the words.
-            .replace(/<(file|pdf|audio|page|database)\b[^<>]*>.*?<\/\1>/g, '')
-            .replace(/<br ?\/?>/g, '\n')
-            .replace(/<mention-date\b[^<>]*?\bstart="([^"]+)"[^<>]*>/g, '$1')
-            .replace(/(?<!\\)<[^<>]*>/g, '')
-            .replace(/(?<!\\)\{(?:color|toggle)="[^{}]*\}$/, '')
-            .trimEnd()
-            .replace(/^- \[[ x]\] /, '- ')
-            .replace(/(?<!\\)~~/g, '')
-            .replace(/\\([\\*~`$[\]<>{}|^])/g, '$1')
-            // A link that says only where it leads.
-            .replace(/\[(https?:\/\/[^\s\]]+)\]\(\1\)/g, '$1')
-    const empty = line.startsWith('<empty-block')
-    if (!words.trim() && !code && !empty) continue
-    const isItem = (x: string) => /^([-*>]|\d+\.) /.test(x)
-    const close = spaced || code || (isItem(words) && isItem(before))
+      type === 'code'
+        ? `\`\`\`\n${plain(its.rich_text)}\n\`\`\``
+        : isPage || type === 'bookmark' || type === 'link_preview'
+          ? (its.external?.url ?? its.url ?? '')
+          : type === 'quote'
+            ? said.replace(/^/gm, '> ')
+            : said && `${n ? `${n}. ` : (START[type] ?? '')}${said}`
+    if (!words && !(spaced && isEmpty(b))) continue
+    const close = spaced || (isItem(type) && type === before)
     post.text += (post.text && (close ? '\n' : '\n\n')) + words
-    if (fence) code = !code
-    before = words
+    before = type
   }
   return posts
     .map((p) => ({ ...p, text: p.text.replace(/\n{3,}/g, '\n\n').trim() }))
@@ -126,13 +154,17 @@ export function postsIn(markdown: string) {
 }
 
 /** What each page said, for a while: asking again for each of them every few minutes takes long. */
-const read = new Map<string, { edited: string; at: number; markdown: string }>()
+const read = new Map<string, { edited: string; at: number; blocks: Block[] }>()
 
-/** The name and the rows of a database, asked with a key of the person's own. */
-export async function fromNotion(inst: Instance, id: string, key: string) {
-  const ask = async (path: string, body?: object, tries = 4): Promise<any> => {
+function asker(inst: Instance, key: string) {
+  const ask = async (
+    path: string,
+    body?: object,
+    method = body ? 'POST' : 'GET',
+    tries = 4,
+  ): Promise<any> => {
     const res = await inst.fetch(`${API}/${path}`, {
-      method: body ? 'POST' : 'GET',
+      method,
       headers: {
         'authorization': `Bearer ${key}`,
         'notion-version': '2026-03-11',
@@ -142,7 +174,7 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
     })
     if (res.status === 429 && tries > 1) {
       await Bun.sleep(Math.min(+(res.headers.get('retry-after') ?? 1) || 1, 60) * 1000)
-      return ask(path, body, tries - 1)
+      return ask(path, body, method, tries - 1)
     }
     if (res.status === 401)
       throw new UserError(
@@ -150,15 +182,28 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
         'FORBIDDEN',
       )
     // Not there, or not for this key; or the id of a page, where a database was asked for.
-    if (/^(databases|blocks)/.test(path) && (res.status === 404 || res.status === 400)) return null
+    if (path.startsWith('databases/') && (res.status === 404 || res.status === 400)) return null
     return jsonOrThrow(res, 'Notion')
   }
+  return ask
+}
 
-  /** The databases on a page, when the link is one of that. */
-  const onPage = async () => {
-    const blocks: { id: string; type: string }[] =
-      (await ask(`blocks/${id}/children?page_size=100`))?.results ?? []
-    return blocks.filter((b) => b.type === 'child_database').map((b) => b.id)
+/** The name and the rows of a database, asked with a key of the person's own. */
+export async function fromNotion(inst: Instance, id: string, key: string) {
+  const ask = asker(inst, key)
+  /** What is on a page, with what stands within each part of it. */
+  const blocksOf = async (of: string, deep = 0): Promise<Block[]> => {
+    const blocks: Block[] = []
+    for (let after = ''; ;) {
+      const page = await ask(`blocks/${of}/children?page_size=100${after}`)
+      for (const b of page.results as Block[]) {
+        blocks.push(b)
+        if (b.has_children && deep < 4 && !b.type.startsWith('child_'))
+          blocks.push(...(await blocksOf(b.id, deep + 1)))
+      }
+      if (!page.has_more) return blocks
+      after = `&start_cursor=${page.next_cursor}`
+    }
   }
 
   const database = (of: string) => ask(`databases/${of}`)
@@ -178,12 +223,11 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
 
   const inPage = async (row: Row) => {
     const had = read.get(row.id)
-    if (had?.edited === row.last_edited_time && Date.now() - had.at < 30 * MINUTE)
-      return had.markdown
-    const markdown: string = (await ask(`pages/${row.id}/markdown`)).markdown
+    if (had?.edited === row.last_edited_time && Date.now() - had.at < 30 * MINUTE) return had.blocks
+    const blocks = await blocksOf(row.id)
     if (read.size > MOST_ROWS) read.clear()
-    read.set(row.id, { edited: row.last_edited_time, at: Date.now(), markdown })
-    return markdown
+    read.set(row.id, { edited: row.last_edited_time, at: Date.now(), blocks })
+    return blocks
   }
 
   const cellsOf = async (row: Row) => {
@@ -192,28 +236,37 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
     const written = others.find(
       (x) => x.type === 'rich_text' && TEXT.test(named(x.name)) && x.words,
     )
-    const [first, ...thread] = isOut(row) ? [] : postsIn(await inPage(row))
+    const posts = isOut(row) ? [] : postsIn(await inPage(row))
+    const first = posts[0]
     const cells: [string, string][] = [
       ['Caption', written?.words || first?.text || title],
       ['Date', dayOf(row)],
-      ['Media in it', first?.files.join('\n') ?? ''],
     ]
+    const ownAlt = others.some((x) => ALT.test(named(x.name)))
     // The words of a page beside a caption are notes, but its pictures are meant.
-    if (!written)
-      for (const [i, p] of thread.entries())
-        cells.push([`Thread ${i + 2}`, p.text], [`Thread ${i + 2} image`, p.files.join('\n')])
+    for (const [i, p] of (written ? posts.slice(0, 1) : posts).entries()) {
+      const at = i ? `Thread ${i + 1} ` : ''
+      if (i) cells.push([at.trim(), p.text])
+      cells.push([`${at}media in it`, p.files.map((f) => f.url).join('\n')])
+      if (!ownAlt) cells.push([`${at}alt text in it`, p.files.map((f) => f.alt).join('||')])
+    }
     for (const { name, type, words } of others) {
       if (TEXT.test(named(name))) continue
       if (type !== 'files') cells.push([name, words])
       else if (!/thumb|cover|preview/i.test(name))
         cells.push([FILES.test(named(name)) ? name : `Media: ${name}`, words])
     }
+    cells.push([ROW, row.id])
     return new Map(cells)
   }
 
   try {
     let found = [await database(id)]
-    if (!found[0]) found = await fewAtATime(await onPage(), database, 3)
+    if (!found[0]) {
+      const on = await blocksOf(id).catch(() => [])
+      const ids = on.filter((b) => b.type === 'child_database').map((b) => b.id)
+      found = await fewAtATime(ids, database, 3)
+    }
     const sources = found.flatMap((d): { id: string; name: string }[] => d?.data_sources ?? [])
     if (!sources.length)
       throw new UserError(
@@ -235,4 +288,27 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
   } catch (e) {
     throw e instanceof UserError ? e : new UserError(errMsg(e), 'BAD_REQUEST', undefined, e)
   }
+}
+
+const LINK_TO_IT = /^((live|post|published) )?(link|url)$/i
+
+/** Says on a row that its post is out, where it has a status or a box for that, and a place for the link. */
+export async function markOut(inst: Instance, key: string, row: string, link: string | null) {
+  const ask = asker(inst, key)
+  const { parent, properties }: { parent: any; properties: Row['properties'] } = await ask(
+    `pages/${row}`,
+  )
+  const { properties: all } = await ask(`data_sources/${parent.data_source_id}`)
+  const set: Record<string, object> = {}
+  for (const [name, v] of Object.entries(properties)) {
+    const { type } = v
+    if (type === 'status' || (type === 'select' && STATUS.test(named(name)))) {
+      const options: { name: string }[] = all[name]?.[type]?.options ?? []
+      const out = options.find((o) => OUT.test(o.name))
+      if (out) set[name] = { [type]: { name: out.name } }
+    } else if (type === 'checkbox' && TICKED.test(named(name))) set[name] = { checkbox: true }
+    else if (type === 'url' && !v.url && link && LINK_TO_IT.test(named(name)))
+      set[name] = { url: link }
+  }
+  if (Object.keys(set).length) await ask(`pages/${row}`, { properties: set }, 'PATCH')
 }
