@@ -235,6 +235,7 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
       for (const k of [
         'inbox:last',
         'inbox:since',
+        'watched',
         'inbox:quiet',
         'memo',
         'picture',
@@ -579,6 +580,7 @@ const HAS = [
   'hide',
   'newPosts',
   'compare',
+  'watch',
 ] as const
 
 /** A comment can still go under a post that is out without one. */

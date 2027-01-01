@@ -229,6 +229,8 @@ export function startUpstream() {
   const state = {
     bskyRecords: records,
     bskyNotifications: [] as any[],
+    /** Posts of anyone, for a search by a word. */
+    bskyPosts: [] as any[],
     /** Why Bluesky takes no videos from it, and what is wrong with one. */
     bskyNoVideo: '',
     bskyBadVideo: '',
@@ -297,6 +299,8 @@ export function startUpstream() {
     mastoScopes: undefined as string[] | undefined, // what a sign-in gets; all it asks for if unset
     mastoKind: undefined as 'sharkey' | 'akkoma' | undefined, // a relative with ways of its own
     mastoNotifications: [] as any[], // newest first
+    /** Public posts with a hashtag, newest first. */
+    mastoTagged: {} as Record<string, any[]>,
     mastoMedia: {} as Record<string, any>,
     mastoStatuses: new Map<string, any>(), // by idempotency key
     bufferPosts: [] as any[], // what waits in Buffer (key buffer-key), 2 a page
@@ -471,6 +475,8 @@ export function startUpstream() {
     tb: {
       posts: [] as any[],
       activity: [] as any[],
+      /** Posts of anyone by their tag. */
+      tagged: {} as Record<string, any[]>,
       /** How often it gave tokens: only the last ones are good. */
       given: 0,
       /** Someone answers a post, or writes about it. */
@@ -1221,6 +1227,16 @@ export function startUpstream() {
               ),
             })
           : json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400)
+      }
+      if (p.endsWith('app.bsky.feed.searchPosts')) {
+        const word = u.searchParams.get('q')!.slice(1, -1).toLowerCase()
+        return json({
+          posts: state.bskyPosts.filter(
+            (x) =>
+              x.record.text.toLowerCase().includes(word) &&
+              x.indexedAt >= u.searchParams.get('since')!,
+          ),
+        })
       }
       if (p.endsWith('app.bsky.notification.listNotifications')) {
         // Newest first, in pages, like the real API.
@@ -2076,6 +2092,10 @@ export function startUpstream() {
           const from = max ? all.findIndex((x) => x.id === max) + 1 : 0
           return json(all.slice(from, from + n))
         }
+        if (p.startsWith('/api/v1/timelines/tag/')) {
+          if (!has('read:statuses')) return outside
+          return json(state.mastoTagged[decodeURIComponent(p.split('/').at(-1)!)] ?? [])
+        }
         if (p === '/api/v1/accounts/lookup') {
           const acct = u.searchParams.get('acct')!
           const it = state.others[acct]
@@ -2686,6 +2706,7 @@ export function startUpstream() {
           { uuid: 't:breads', name: 'breads', title: 'Bread & co', primary: true, followers: 31 },
         ].map((b) => ({ ...b, url: `https://www.tumblr.com/${b.name}` }))
         if (p === '/v2/user/info') return yes({ user: { name: 'breads', blogs: all } })
+        if (p === '/v2/tagged') return yes(tb.tagged[u.searchParams.get('tag')!] ?? [])
         const [, , , who, what, id] = p.split('/')
         if (what === 'info')
           return who === 'millers'

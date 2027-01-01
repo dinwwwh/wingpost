@@ -19,6 +19,7 @@ import { Mcp } from './Mcp'
 import { Notifications, ProblemHook } from './Notifications'
 import { OtherCalendars } from './OtherCalendars'
 import { PublicUrl } from './Setup'
+import { WatchWords } from './WatchWords'
 import { ZoneOptions } from './ZoneOptions'
 
 const TABS = [
@@ -302,6 +303,7 @@ function Channels() {
       {/* With the accounts above it, not before: they would push it away. One needs no group. */}
       {list.data && (state.channels.length > 1 || state.groups.length > 0) && <Groups />}
       {list.data && canFull && state.channels.some((c) => c.hide) && <HideComments />}
+      {list.data && canFull && state.channels.some((c) => c.watch) && <WatchWords />}
     </>
   )
 }

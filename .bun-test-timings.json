@@ -126,6 +126,7 @@
     "tests/hide-comments-by-themselves.test.ts": 6000,
     "tests/put-your-logo-on-photos.test.ts": 5000,
     "tests/write-an-article-on-x.test.ts": 6000,
-    "tests/compare-with-others.test.ts": 6000
+    "tests/compare-with-others.test.ts": 6000,
+    "tests/find-posts-about-you.test.ts": 6000
   }
 }

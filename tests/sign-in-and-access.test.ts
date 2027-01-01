@@ -123,7 +123,7 @@ describe('signing in with a code from the server', () => {
       posts.linkCard posts.music posts.people posts.lists texts.save texts.remove media.setAlt inbox.setDone inbox.markAllRead mcp.setTool mcp.limit mcp.allow tokens.create tokens.revoke`
     const needWrite =
       'media.link media.setLink groups.share groups.setLikedGoOut analytics.share analytics.note analytics.compare analytics.uncompare posts.swap posts.retry posts.share posts.retryAll posts.markPublished posts.posted posts.setBioLink posts.cancelRepost posts.cancelLikedComment posts.answerWord posts.reword posts.scheduleAll posts.addChannel posts.leaveOldTimes posts.replaceWords posts.label posts.bringIn posts.toDrafts media.remove media.removeUnneeded inbox.reply inbox.like inbox.hide inbox.removeReply inbox.sync'
-    const needFull = `inbox.setHiding settings.saveGeneral settings.setLogo settings.saveLinks settings.savePublicUrl settings.finishSetup settings.checkUpdates
+    const needFull = `inbox.setHiding inbox.setWatching settings.saveGeneral settings.setLogo settings.saveLinks settings.savePublicUrl settings.finishSetup settings.checkUpdates
       settings.setQueuePaused channels.add channels.remove channels.setEnabled channels.saveKeys
       channels.test channels.connect channels.setFeature channels.choose channels.addOther channels.disconnect
       channels.setInboxEvery channels.setPostingTimes channels.setTimezone channels.setPlace channels.link channels.setLink groups.save groups.remove groups.link groups.setLink feeds.list feeds.add feeds.change feeds.remove calendarLink.get calendarLink.make calendarLink.off otherCalendars.list otherCalendars.add otherCalendars.remove push.hook push.saveHook push.changeHook push.removeHook mcp.setEnabled mcp.setNotes

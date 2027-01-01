@@ -38,6 +38,7 @@ import {
   type ReplyFrom,
   SENSITIVE,
   SetupError,
+  type TheirReply,
   uploadEach,
 } from './types'
 
@@ -490,6 +491,22 @@ async function unwanted(ctx: PlatformCtx): Promise<(n: any) => boolean> {
     )
   }
 }
+/** Someone's post as the Inbox keeps it: a notification and a post found by a word look the same. */
+const theirs = (n: any, at: Date, unwanted: boolean): Omit<TheirReply, 'threadKey'> => ({
+  remoteId: n.uri,
+  authorName: n.author?.displayName || n.author?.handle,
+  authorHandle: '@' + n.author?.handle,
+  text: fullText(n.record),
+  createdAt: at,
+  replyRef: JSON.stringify({
+    uri: n.uri,
+    cid: n.cid,
+    root: n.record?.reply?.root ?? { uri: n.uri, cid: n.cid },
+  }),
+  url: n.author && postUrl(n.author.did, n.uri),
+  files: filesOf(n),
+  unwanted,
+})
 /** Notifications that start or continue a conversation with you. */
 const REASONS = ['reply', 'mention', 'quote']
 
@@ -992,21 +1009,9 @@ export const bluesky: Platform = {
         const quoted = embed?.uri ?? embed?.record?.uri
         keptAway ??= await unwanted(ctx)
         out.push({
-          remoteId: n.uri,
+          ...theirs(n, at, keptAway(n)),
           threadKey: `bluesky:${n.author?.did}:${rootUri}`,
           postRemoteId: rootUri?.includes(s.did) ? rootUri : (parentUri ?? quoted),
-          authorName: n.author?.displayName || n.author?.handle,
-          authorHandle: '@' + n.author?.handle,
-          text: fullText(n.record),
-          createdAt: at,
-          replyRef: JSON.stringify({
-            uri: n.uri,
-            cid: n.cid,
-            root: n.record?.reply?.root ?? { uri: n.uri, cid: n.cid },
-          }),
-          url: n.author && postUrl(n.author.did, n.uri),
-          files: filesOf(n),
-          unwanted: keptAway(n),
         })
       }
       // The same cursor again would read the same page over and over.
@@ -1032,6 +1037,18 @@ export const bluesky: Platform = {
         })
     }
     return out
+  },
+
+  async watch(ctx, word, since) {
+    const q = `"${word.replaceAll('"', ' ')}"`
+    const { posts } = await xrpc(ctx, 'app.bsky.feed.searchPosts', {
+      query: { q, sort: 'latest', since: since.toISOString(), limit: '40' },
+    })
+    const keptAway = await unwanted(ctx)
+    return posts.map((p: any) => ({
+      ...theirs(p, new Date(p.indexedAt), keptAway(p)),
+      threadKey: `bluesky:${p.author.did}:${p.record.reply?.root.uri ?? p.uri}`,
+    }))
   },
 
   replyPhoto: async (ctx, m) => ({

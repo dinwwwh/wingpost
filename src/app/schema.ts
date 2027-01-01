@@ -343,6 +343,8 @@ export const inbox = sqliteTable(
     hidden: integer({ mode: 'boolean' }).notNull().default(false),
     /** Where it is on its platform. */
     url: text(),
+    /** A post of someone else, found by this word you watch for. */
+    foundBy: text(),
     /** The photos and videos in it. */
     files: text({ mode: 'json' }).$type<ReplyFile[]>(),
   },
