@@ -349,6 +349,7 @@ export function startUpstream() {
     bufBusy: 0,
     /** Why the network takes none. */
     bufRefused: undefined as string | undefined,
+    bufComments: [] as any[], // comments and reviews there, newest first, 2 a page
     bufPlan: [
       'firstComment',
       'firstCommentLinkedin',
@@ -1004,6 +1005,24 @@ export function startUpstream() {
           state.bufPosts.unshift(post)
           return json({ data: { createPost: { __typename: 'PostActionSuccess', post } } })
         }
+        if (query.includes('engagementInboxByChannelIds')) {
+          const list = state.bufComments.filter(
+            (x) => x.channelId === v.channel && x.publishedAt >= v.since,
+          )
+          const from = Number(v.after ?? 0)
+          const pageInfo = { hasNextPage: from + 2 < list.length, endCursor: String(from + 2) }
+          const edges = list.slice(from, from + 2).map((node) => ({ node }))
+          return json({ data: { engagementInboxByChannelIds: { pageInfo, edges } } })
+        }
+        const act = /(replyTo|reactTo)Engagement/.exec(query)?.[0]
+        if (act)
+          return json({
+            data: {
+              [act]: state.bufRefused
+                ? { __typename: 'LimitReachedError', message: state.bufRefused }
+                : { __typename: `${act[0].toUpperCase()}${act.slice(1)}Success` },
+            },
+          })
         if (query.includes('post(input'))
           return json({ data: { post: now(state.bufPosts.find((x) => x.id === v.id)) } })
         if (query.includes('channel(input'))

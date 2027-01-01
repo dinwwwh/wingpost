@@ -1,8 +1,10 @@
 // The posts still to go out in Buffer, which has no file of them: its API gives them for a key.
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { platform } from '../platforms'
 import { jsonOrThrow } from '../platforms/types'
 import type { WaitingThere } from '../waiting-there'
+import * as channels from './channels'
 
 const ACCOUNTS = '{ account { organizations { id } } }'
 const POSTS = `query ($org: OrganizationId!, $after: String) {
@@ -51,8 +53,16 @@ const MOST = 5000
 const files = (assets: Asset[]) =>
   assets.flatMap((a) => (a.source ? { url: a.source, alt: a.image?.altText || null } : []))
 
-/** Asked with a key that is used now and kept nowhere. */
-export async function fromBuffer(inst: Instance, key: string): Promise<WaitingThere[]> {
+/** The key of a channel that posts through Buffer. */
+function savedKey(inst: Instance) {
+  const on = channels.all(inst).find((r) => platform(r.platform).appOf === 'Buffer')
+  const key = on && channels.ctxOf(inst, on).keys.apiKey?.trim()
+  if (!key) throw new UserError('Paste your Buffer API key.')
+  return key
+}
+
+/** Asked with a key that is used now and kept nowhere, or else with the one your channels use. */
+export async function fromBuffer(inst: Instance, key = savedKey(inst)): Promise<WaitingThere[]> {
   const ask = async (query: string, variables = {}) => {
     const res = await inst.fetch('https://api.buffer.com', {
       method: 'POST',

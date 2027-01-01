@@ -1,6 +1,6 @@
 import type { Rules } from './types'
 
-/** Google lets only apps it has looked at post for a business: Wingpost goes through Zernio's. */
+/** Google lets only apps it has looked at post for a business: Wingpost goes through Buffer's or Zernio's. */
 export const google: Rules = {
   id: 'google',
   name: 'Google Business',

@@ -350,4 +350,111 @@ describe('posting through Buffer', () => {
       watchedSeconds: 4,
     })
   })
+
+  describe('comments', () => {
+    const comment = (id: string, channelId: string, more: any) => ({
+      id,
+      channelId,
+      publishedAt: new Date(Date.now() - 60_000).toISOString(),
+      parentId: null,
+      publicUrl: `https://social.example/c/${id}`,
+      isOwnEngagement: false,
+      isHidden: false,
+      isDeleted: false,
+      author: { name: 'Kim Lee', username: 'kim' },
+      assets: [],
+      metadata: null,
+      ...more,
+    })
+    const talk = async (words: string) => {
+      const [t] = (await c.ok('inbox.threads', { q: words })).threads
+      return c.ok('inbox.thread', { key: t.key })
+    }
+
+    test('comments come to the Inbox under their post, and can be answered and liked', async () => {
+      const p = await send({ channels: ['buffer-linkedin'], text: 'We open on Sunday' })
+      const on = up.state.bufPosts.find((x) => x.text === 'We open on Sunday').id
+      up.state.bufComments = [
+        // Three pages of them, newest first.
+        comment('e5', 'bli', { postId: on, text: 'Spam', isHidden: true }),
+        comment('e4', 'bli', { postId: on, text: 'Gone', isDeleted: true }),
+        comment('e3', 'bli', { postId: on, text: 'Our first comment', isOwnEngagement: true }),
+        comment('e2', 'bli', {
+          postId: on,
+          parentId: 'e3',
+          text: 'With a photo',
+          author: { name: null, username: 'lou' },
+          assets: [{ type: 'image', thumbnail: 'https://files.example/a.jpg' }],
+        }),
+        comment('e1', 'bli', { postId: on, text: 'At what time?' }),
+      ]
+      expect(await c.ok('inbox.sync')).toMatchObject({ added: 2, failed: [] })
+      const lou = await talk('With a photo')
+      expect(lou).toMatchObject({ author: 'lou', postId: p.id })
+      const t = await talk('At what time?')
+      expect(t).toMatchObject({ author: 'Kim Lee', postId: p.id })
+
+      await c.ok('inbox.reply', { key: t.key, text: '@kim At nine' })
+      const [said] = up.find((x) => JSON.stringify(x.body).includes('replyToEngagement('))
+      expect(said.body.variables.input).toEqual({
+        engagementId: 'e1',
+        engagementType: 'comment',
+        text: '@kim At nine',
+      })
+      // Buffer lists that answer too: it is not shown twice. What they write back joins in.
+      up.state.bufComments.unshift(
+        comment('e7', 'bli', { postId: on, parentId: 'e6', text: 'See you then' }),
+        comment('e6', 'bli', {
+          postId: on,
+          parentId: 'e1',
+          text: '@kim At nine',
+          isOwnEngagement: true,
+          publishedAt: new Date().toISOString(),
+        }),
+      )
+      expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+      const now = await c.ok('inbox.thread', { key: t.key })
+      expect(now.messages.map((m: any) => m.text).toSorted()).toEqual([
+        '@kim At nine',
+        'At what time?',
+        'See you then',
+      ])
+      const first = now.messages.find((m: any) => m.text === 'At what time?')
+      for (const on of [true, false]) await c.ok('inbox.like', { id: first.id, on })
+      const likes = up.find((x) => JSON.stringify(x.body).includes('reactToEngagement('))
+      expect(likes.map((x) => x.body.variables.input.action)).toEqual(['add', 'remove'])
+    })
+
+    test('a review on Google shows its stars, and is answered like a comment', async () => {
+      up.state.bufComments = [
+        comment('r1', 'bgo', { postId: '', text: 'Good soup', metadata: { userRating: 4 } }),
+      ]
+      await c.ok('inbox.sync')
+      const t = await talk('Good soup')
+      expect(t.messages[0].text).toBe('★★★★☆ Good soup')
+      await c.ok('inbox.reply', { key: t.key, text: 'Thank you' })
+    })
+
+    test('an answer Buffer refuses says why, and is not shown as sent', async () => {
+      up.state.bufComments = [comment('t1', 'bth', { postId: 'other', text: 'Hello Threads' })]
+      await c.ok('inbox.sync')
+      const t = await talk('Hello Threads')
+      up.state.bufRefused = 'Daily reply limit reached.'
+      expect(await c.err('inbox.reply', { key: t.key, text: 'Hi' })).toContain(
+        'Daily reply limit reached.',
+      )
+      up.state.bufRefused = ''
+      expect((await talk('Hello Threads')).messages).toHaveLength(1)
+    })
+
+    test('a key made without permission for comments says so', async () => {
+      up.fail['api.buffer.com'] = {
+        status: 200,
+        body: { errors: [{ message: 'No', extensions: { code: 'FORBIDDEN' } }] },
+      }
+      await c.ok('inbox.sync')
+      const list = await c.ok<any[]>('channels.list')
+      expect(JSON.stringify(list.map((x) => x.inboxError))).toContain('may not do this')
+    })
+  })
 })

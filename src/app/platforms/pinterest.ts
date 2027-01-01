@@ -1,6 +1,6 @@
 import type { Rules } from './types'
 
-/** Pinterest looks at each app before others see what it posts: Wingpost goes through Zernio's. */
+/** Pinterest looks at each app before others see what it posts: Wingpost goes through Buffer's or Zernio's. */
 export const pinterest: Rules = {
   id: 'pinterest',
   name: 'Pinterest',

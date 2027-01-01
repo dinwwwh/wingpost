@@ -51,7 +51,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Like a comment, or delete a reply you sent by mistake: on the platform too.
 - Hide a comment, such as spam: on X, Facebook, Instagram, Threads, YouTube, Blogger and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
 - Words you muted on Bluesky or filter on Mastodon, what Bluesky hides as spam, and people you blocked or restricted on Threads do not disturb you here either: those replies are under Done.
-- Comments with a phone number, a link or words you pick can be hidden from other people by themselves (Facebook, Instagram, Threads, YouTube, Bluesky, X, and TikTok through Zernio; in Settings › Inbox). They still wait for you in the Inbox.
+- Comments with a phone number, a link or words you pick can be hidden from other people by themselves (Facebook, Instagram, Threads, YouTube, Bluesky, X, and TikTok through Zernio; not through Buffer; in Settings › Inbox). They still wait for you in the Inbox.
 - People speak of you without naming your account? Pick up to five words, such as your name or your website, and posts with them come to your Inbox too (on Bluesky, and by hashtag on Mastodon, Misskey, Pixelfed, Tumblr and Nostr; in Settings › Inbox).
 - Someone tags your Instagram account or Facebook Page in a post of theirs, such as a guest's photo? It is in your Inbox, with a link to answer it there. (Instagram accounts connected through Facebook.)
 - Someone on Instagram invites you to be a collaborator on their post? Accept or decline it in your Inbox. And a post of yours says who of those you invited accepted. (Instagram accounts connected through Facebook.)
@@ -109,7 +109,7 @@ For Instagram and TikTok, where links in the text cannot be pressed: your links,
 
 ## Coming from Buffer
 
-Make an API key in Buffer (Settings › API), then press **Bring in what waits in Buffer** in Queue › Add from a spreadsheet. Its scheduled posts and drafts become drafts here, with their dates, channels, threads, pictures, videos, labels and first comments. The key is used once and not kept. Connect your channels here first, and take the posts out of Buffer before you schedule the drafts, or they go out twice.
+Make an API key in Buffer (Settings › API), then press **Bring in what waits in Buffer** in Queue › Add from a spreadsheet. Its scheduled posts and drafts become drafts here, with their dates, channels, threads, pictures, videos, labels and first comments. The key is used once and not kept. With a channel connected through Buffer here, its key is used and you paste none. Connect your channels here first, and take the posts out of Buffer before you schedule the drafts, or they go out twice.
 
 ## Coming from Postiz
 

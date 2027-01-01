@@ -21,11 +21,11 @@ These need an app of your own, made on the platform's site in a few minutes. Win
 
 [Buffer](https://buffer.com) has approved apps, and its free plan includes 3 channels with an API key. So X, Facebook, Instagram, Threads, LinkedIn (company pages too), TikTok, Pinterest, Google Business Profile, YouTube and Substack Notes need no app of yours, and X costs nothing. Connect your accounts there, paste the key once, and add each with one press.
 
-- You get: posts at their time, threads on X and Threads, stories on Facebook and Instagram, and the numbers Buffer reads once a day. On a paid plan there also the first comment on Facebook, Instagram and LinkedIn: on the free one a post goes without, and says so.
-- You do not get: the inbox, and deleting or changing a post once it is out. Do that on the network.
+- You get: posts at their time, threads on X and Threads, stories on Facebook and Instagram, and the numbers Buffer reads once a day. Comments (on Google, reviews) come to the inbox and you answer them there, on all but Pinterest and Substack; on X, Facebook, LinkedIn and TikTok you can like them too. On a paid plan there also the first comment on Facebook, Instagram and LinkedIn: on the free one a post goes without, and says so.
+- You do not get: deleting or changing a post once it is out. Do that on the network.
 - Instagram has to be a business or creator account. A cover for a video is a moment of it, not a photo.
 - Videos on YouTube go out as not made for kids, and you pick their category (People & Blogs when you pick none).
-- The free plan takes 1,000 requests for each channel in 30 days. Wingpost needs about 5 for a post.
+- The free plan takes 1,000 requests for each channel in 30 days. Wingpost needs about 5 for a post, and about 8 a day to look for comments every 3 hours. You can change how often it looks.
 
 ## Zernio
 

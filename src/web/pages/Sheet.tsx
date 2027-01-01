@@ -153,10 +153,12 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   }
   // The key of the person's Buffer account while they type it: used once, and kept nowhere.
   const [bufferKey, setBufferKey] = React.useState<string | null>(null)
-  const fetchBuffer = () =>
+  /** Without a key: with the one of a channel here that posts through Buffer. */
+  const fetchBuffer = (key?: string) =>
     one(async () => {
-      const posts = await api.posts.fromBuffer({ key: bufferKey! }).catch(toastError)
-      if (!Array.isArray(posts) || !file.current) return
+      const posts = await api.posts.fromBuffer({ key }).catch(toastError)
+      if (!file.current) return
+      if (!Array.isArray(posts)) return setBufferKey(key ?? '')
       if (!posts.length) return toastError(new Error('No posts wait in this Buffer account.'))
       setTabs([])
       change(waitingCells(posts, tz))
@@ -250,7 +252,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             <Icon n="upload" /> Open an Excel or CSV file
           </button>
           {bufferKey === null && (
-            <button type="button" className="ghost" onClick={() => setBufferKey('')}>
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={() =>
+                chans.some((c) => c.platform.startsWith('buffer-'))
+                  ? void fetchBuffer()
+                  : setBufferKey('')
+              }
+            >
               Bring in what waits in Buffer
             </button>
           )}
@@ -260,7 +271,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             className="field"
             onSubmit={(e) => {
               e.preventDefault()
-              void fetchBuffer()
+              void fetchBuffer(bufferKey)
             }}
           >
             <label className="cm-label" htmlFor="buffer-key">
