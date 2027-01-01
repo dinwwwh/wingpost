@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { type Browser, devices, type Locator, type Page } from 'playwright'
 
-import { fromZoned } from '../src/app/time'
+import { fromZoned, zoned } from '../src/app/time'
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import {
   browser,
@@ -482,6 +482,27 @@ describe('the calendar and the queue', () => {
     await rows.fill('Late already\t2020-03-04 14:30\nIn time\t2031-03-04 14:30')
     await see(found.nth(0), 'In the past')
     expect(await found.nth(1).innerText()).not.toContain('In the past')
+    // A time as programs write it says its own zone, and so does a column for it.
+    const clock = (iso: string) =>
+      new Date(iso).toLocaleTimeString('en-US', { timeZone: tz, timeStyle: 'short' })
+    await rows.fill(
+      [
+        'Text\tDate\tTime zone',
+        'From a program\t2031-03-04T14:30:00Z\t',
+        'From another\t2031-03-04T14:30-05:30\t',
+        'In words\t2031-03-04 9:30 AM GMT+2\t',
+        'In Paris\t2031-03-04 14:30\tEurope/Paris',
+        'Who knows\t2031-03-04 14:30\tMoon',
+        'Here\t2031-03-04 14:30\t',
+      ].join('\n'),
+    )
+    await until(async () => (await found.count()) === 6)
+    await see(found.nth(0), clock('2031-03-04T14:30:00Z'))
+    await see(found.nth(1), clock('2031-03-04T20:00:00Z'))
+    await see(found.nth(2), clock('2031-03-04T07:30:00Z'))
+    await see(found.nth(3), clock('2031-03-04T13:30:00Z'))
+    await see(found.nth(4), 'No time')
+    await see(found.nth(5), '2:30 PM')
     // Lines of text alone are a post each, commas and all.
     await rows.fill('Hello, you\nBye, you')
     await until(async () => (await found.count()) === 2)
@@ -600,9 +621,11 @@ describe('the calendar and the queue', () => {
       'hootsuite.csv',
       '04/16/2031 15:00,Read our news,https://news.example/1',
       '04/17/2031 15:00,No link here,https://[broken',
+      '04/18/2031 15:00,On bread,https://wiki.example/Bread_(food)',
     )
-    await add('2 drafts')
+    await add('3 drafts')
     expect((await post('our news')).text).toBe('Read our news\n\nhttps://news.example/1')
+    expect((await post('On bread')).text).toBe('On bread\n\nhttps://wiki.example/Bread_(food)')
 
     await load(
       'publer.csv',
@@ -655,6 +678,37 @@ describe('the calendar and the queue', () => {
       text: 'Hi\n\nhttps://news.example/a-very-long-address',
       media: [{ name: 'dot.png' }],
       labels: ['Tea'],
+    })
+
+    await load(
+      'airtable.csv',
+      'Post copy,Scheduled,Platform,Attachments',
+      'Soup today,18.4.2031 10:00,Facebook,"dot.png (https://files.example/dot.png),b (1).png (https://www.dropbox.com/s/abc/two.png?dl=0)"',
+    )
+    await add('1 draft')
+    const soup = await post('Soup today')
+    expect(soup).toMatchObject({
+      text: 'Soup today',
+      channels: ['facebook'],
+      media: [{ name: 'dot.png' }, { name: 'two.png' }],
+    })
+    expect(zoned(new Date(soup.scheduledAt), (await api.ok('state')).timezone).date).toBe(
+      '2031-04-18',
+    )
+
+    // A table as an AI writes it, and a day as Notion does.
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page
+      .getByLabel('Rows')
+      .fill(
+        '| Date | Platform | Caption |\n|---|:---:|---|\n| 2031-04-20 | Bluesky | Fresh rolls<br>at seven |\n| April 21, 2031 → April 22, 2031 | Bluesky | Fresh buns |',
+      )
+    await until(async () => (await found.count()) === 2)
+    await see(found.nth(1), /Apr 21/)
+    await add('2 drafts')
+    expect(await post('Fresh rolls')).toMatchObject({
+      text: 'Fresh rolls\nat seven',
+      channels: ['bluesky'],
     })
 
     await load(

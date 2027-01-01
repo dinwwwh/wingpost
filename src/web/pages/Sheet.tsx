@@ -162,7 +162,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             Copy the cells and paste them here: one post in each row, with its date and time if it
             has one. A column named “Channel” says where each goes, one named “Image” has links to
             its pictures or videos, and one named “Labels” has your labels. Times are in{' '}
-            {tzLabel(tz)}.
+            {tzLabel(tz)}, unless a column named “Time zone” says otherwise (Europe/Paris).
           </span>
         </label>
         <input

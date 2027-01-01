@@ -1,7 +1,7 @@
 import { parse, unparse } from 'papaparse'
 
 import { labelsIn } from '../app/labels'
-import { addDays, fromZoned, isDate, zoned } from '../app/time'
+import { addDays, fromZoned, isDate, zoned, zoneName } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
 import type { Channel, Post } from './lib'
 
@@ -18,16 +18,19 @@ type SheetPost = {
   labels: string[]
 }
 
-const TEXT = /^(post|text|content|caption|message|copy|tweet)s?( text| content)?$/i
+const TEXT =
+  /^((post|social) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content)?$/i
 const WHERE =
   /^(channel|platform|(social |selected )?(network|account|profile)|social( media)?|post(ing)? to|where)s?$/i
-// As the files that Agorapulse, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
+// As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
 // or make name them.
-const FILES = /^(image|photo|picture|gif|video|media|file)s?\b(?!.*(thumb|cover|preview))/i
+const FILES =
+  /^(image|photo|picture|gif|video|media|file|attachment)s?\b(?!.*(thumb|cover|preview))/i
 const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 const ALT = /^alt\b/i
 const LINK = /^((post )?link|url|website)s?$/i
 const COMMENT = /^(first|follow up) comment/i
+const PLACE = /^time ?zone$/i
 const LABELS = /^(post )?(label|tag|categor(y|ie))s?$/i
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
@@ -43,6 +46,10 @@ export const isLink = (c: string) => /^https?:\/\/\S+$/i.test(c) && URL.canParse
 const DATE =
   /^(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d\d)|(\d{1,2})\/(\d{1,2}))(?![-/.\d])/
 const TIME = /^(\d{1,2})(?::(\d{2}))?(?::\d{2}(?:\.\d+)?)?\s*([ap])?\.?(?:m\.?)?$/i
+/** What a program writes behind a time, as in 2027-01-05T09:00:00Z: "UTC", "GMT+2" or "-05:00". */
+const ZONE = /\s*\(?(Z|UTC|GMT|(?=[+-]))([+-]\d\d?)?(?::?(\d\d))?\)?$/i
+/** Without such a time, "9:00-10:00" is from one to the other. */
+const BY_PROGRAM = /^\d{4}-\d\d-\d\d(?:T| \d\d:\d\d:\d\d)/
 
 const MONTHS =
   'january february march april may june july august september october november december'.split(' ')
@@ -50,26 +57,34 @@ const MONTHS =
 const WORDS =
   /^(?:[a-z]{3,9},?\s+)?(?:(\d{1,2})[-\s]+([a-z]{3,9})|([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?)\b(?:[-,\s]+(\d{4})|-(\d\d))?(?![-/.:\d])/i
 
-/** A cell that is a date, a time or both, and nothing else. */
+/** A cell that is a date, a time or both, and nothing else. `zone`: minutes ahead of UTC, if it says so. */
 function whenIn(cell: string) {
-  const c = cell.trim().replace(WORDS, (all, d1, m1, m2, d2, year, yy) => {
+  // Of the days Notion writes as "January 5, 2027 → January 7, 2027", the first.
+  const first = cell.replace(/→.*/, '').trim()
+  const c = first.replace(WORDS, (all, d1, m1, m2, d2, year, yy) => {
     const name = (m1 ?? m2).toLowerCase().replace(/^sept$/, 'sep')
     const month = MONTHS.findIndex((m) => m.startsWith(name)) + 1
     // 0000: no year given.
     return month ? `${year ?? (yy ? `20${yy}` : '0000')}-${month}-${d1 ?? d2}` : all
   })
   const d = DATE.exec(c)
-  const rest = c.slice(d?.[0].length ?? 0).replace(/^[T,\s]+/, '')
+  let rest = c.slice(d?.[0].length ?? 0).replace(/^[T,\s]+/, '')
+  const z = d && ZONE.exec(rest)
+  const has = z && (z[1] || BY_PROGRAM.test(c))
+  if (has) rest = rest.slice(0, z.index)
+  const zone = has ? +(z[2] ?? 0) * 60 + +`${z[2]?.[0] ?? '+'}${z[3] ?? 0}` : undefined
   const t = TIME.exec(rest)
   // A lone number is not a time ("9"); "9 AM" and "9:00" are.
   if (rest ? !t || !(t[2] || t[3]) : !d) return null
-  if (!d) return { t }
+  if (!d) return { t, zone }
   const [, year, month, day, a = d[7], b = d[8], y = '0000'] = d
-  return { t, d: { year: +(year ?? (y.length === 2 ? `20${y}` : y)), month, day, a, b } }
+  return { t, zone, d: { year: +(year ?? (y.length === 2 ? `20${y}` : y)), month, day, a, b } }
 }
 
 /** Whether 01/02/2027 is a day first: as the other dates here show, else as this browser writes them. */
 function dayFirst(cells: string[]) {
+  // With dots it always is.
+  if (cells.some((c) => /^\s*\d+\.\d+\.\d/.test(c))) return true
   const dates = cells.map((c) => whenIn(c)?.d).filter((d) => d?.a)
   if (dates.some((d) => +d!.a > 12)) return true
   if (dates.some((d) => +d!.b > 12)) return false
@@ -95,6 +110,12 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
   // they belong to the text, and each line is a post.
   let rows = cut(raw.includes('\t') ? '\t' : '')
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
+  // A table as an AI writes it: a line under its heads, and its own sign for a new line.
+  const under = rows.findIndex((r) => r[1] && r.every((c) => /^\s*(:?-+:?\s*)?$/.test(c)))
+  if (under === 1)
+    rows = rows
+      .filter((_, i) => i !== under)
+      .map((r) => r.map((c) => c.trim().replace(/<br ?\/?>/gi, '\n')))
   if (!raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue))) rows = cut('\t')
 
   const heads = textIn(rows)
@@ -102,13 +123,14 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
     rows[0]?.findIndex((c, i, r) => r[1] !== undefined && i !== heads && WHERE.test(named(c))) ?? -1
   // A label can be anything, also a date: that column says nothing else.
   const tags = rows[0]?.findIndex((c, _, r) => r[1] !== undefined && LABELS.test(named(c))) ?? -1
+  const place = rows[0]?.findIndex((c) => PLACE.test(named(c))) ?? -1
   const size = (i: number) =>
     rows.reduce((n, r) => {
       const c = r[i]?.trim() ?? ''
       return n + (whenIn(c) || isLink(c) ? 0 : c.length)
     }, 0)
   const cols = [...Array(Math.max(0, ...rows.map((r) => r.length))).keys()].filter(
-    (i) => i !== where && i !== tags,
+    (i) => i !== where && i !== tags && i !== place,
   )
   const col = heads >= 0 ? heads : cols.reduce((a, b) => (size(b) > size(a) ? b : a), cols[0] ?? 0)
   let names: string[] | null = null
@@ -117,6 +139,7 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
     heads >= 0 ||
     where >= 0 ||
     tags >= 0 ||
+    place >= 0 ||
     rows[0]?.some((c, i) => i !== col && c.trim() && !whenIn(c) && whenIn(rows[1]?.[i] ?? ''))
   )
     names = rows.shift()!.map((c) => c.trim())
@@ -129,7 +152,7 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
     .map((r, n) => {
       const found = others[n].map(whenIn)
       const d = found.find((w) => w?.d)?.d
-      const t = found.find((w) => w?.t)?.t
+      const { t, zone } = found.find((w) => w?.t) ?? {}
       let scheduledAt: Date | null = null
       if (d) {
         const md = d.day
@@ -142,8 +165,12 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
         const date = `${d.year || (year + md < addDays(now, -31) ? year + 1 : year)}${md}`
         // A day with no time: 9 in the morning.
         const h = t ? (t[3] ? (+t[1] % 12) + (/p/i.test(t[3]) ? 12 : 0) : +t[1]) : 9
-        const at = fromZoned(date, `${two(h)}:${t?.[2] ?? '00'}`, tz)
-        if (isDate(date) && !Number.isNaN(+at)) scheduledAt = at
+        // Of a place nobody knows, a wrong time would be worse than none.
+        const own = r[place]?.trim()
+        const here = zone === undefined ? (own ? zoneName(own) : tz) : 'UTC'
+        const time = `${two(h)}:${t?.[2] ?? '00'}`
+        const at = here ? +fromZoned(date, time, here) - (zone ?? 0) * 60_000 : NaN
+        if (isDate(date) && !Number.isNaN(at)) scheduledAt = new Date(at)
       }
       let text = (r[col] ?? '').trim()
       const cells = r.map((c, i) => {
@@ -155,7 +182,9 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
       const files: SheetPost['files'] = []
       for (const { c, i, part, name } of cells) {
         if (i === col || !(names ? FILES.test(name) || LINK.test(name) : isLink(c))) continue
-        for (const url of c.split(/[\s,;|]+(?=https?:)/i).filter(isLink))
+        // Airtable puts each link behind the file's name: "menu.jpg (https://...)".
+        const links = c.replace(/\((https?:\S+?)\)(?=\s*(?:,|$))/gi, '\n$1\n')
+        for (const url of links.split(/\n|[\s,;|]+(?=https?:)/i).filter(isLink))
           if (names ? FILES.test(name) : FILE.test(new URL(url).pathname))
             files.push({ url, part, alt: null })
           else if (!text.includes(url)) text = `${text}\n\n${url}`.trim()

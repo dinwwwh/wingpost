@@ -107,7 +107,7 @@ describe('a comment once a post is liked', () => {
     const own = await send({ channels: ['bluesky'], text: 'My own words', likedComment })
     const gone = await send({ channels: ['bluesky'], text: 'Soon gone', likedComment })
     expect((await c.ok('posts.cancelLikedComment', { id: off.id })).likedComment).toBeNull()
-    expect((await c.ok('posts.get', { id: own.id })).likedComment).toMatchObject(likedComment)
+    expect((await c.ok('posts.get', { id: own.id })).likedComment).toEqual(likedComment)
     expect(await log('Called off the comment that “Called off” was to get')).toHaveLength(1)
     await c.ok('posts.comment', { id: own.id, channels: ['bluesky'], text: 'Something else' })
     await c.ok('posts.remove', { id: gone.id })
