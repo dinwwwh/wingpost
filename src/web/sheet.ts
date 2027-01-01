@@ -104,8 +104,12 @@ export function fromTrello(json: string): WaitingThere[] | null {
     .filter((c) => open.some((l) => l.id === c.idList))
     .map((c) => {
       const labels = c.labels.map((l) => l.name).filter(Boolean)
+      // A link pasted there is "[https://a.example](https://a.example "smartCard-inline")".
+      const words = c.desc
+        .replace(/ "smartCard-\w+"\)/g, ')')
+        .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, '$1')
       return {
-        text: c.desc.trim() || c.name,
+        text: words.trim() || c.name,
         at: c.due ? new Date(c.due) : null,
         on: labels.filter(isNetwork).join(', '),
         files: (c.attachments ?? [])
