@@ -11,6 +11,8 @@ beforeAll(async () => {
   c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
   await c.ok('settings.finishSetup')
+  await c.ok('push.saveHook', { url: 'https://ntfy.push.example/plan' })
+  await c.ok('push.changeHook', { hears: 'news' })
 })
 const SHEET = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'
 const LINK = `https://docs.google.com/spreadsheets/d/${SHEET}/edit?gid=0#gid=0`
@@ -21,6 +23,13 @@ const posts = (): Promise<any[]> => c.ok('posts.list', {})
 const of = async (text: string) => (await posts()).filter((p) => p.text === text)
 const said = async () =>
   (await posts()).map((p): string => `${p.status}: ${p.text}`).toSorted((a, b) => (a < b ? -1 : 1))
+
+/** What the phone was told. */
+const pushed = () =>
+  up
+    .find((x) => x.host === 'ntfy.push.example')
+    .map((x) => String.fromCharCode(...Object.values<number>(x.body)))
+    .join('\n')
 
 /** The ten minutes until the next look are over; waits until it is done. */
 async function look() {
@@ -114,6 +123,8 @@ test('as drafts, one you scheduled stays as it is when its row changes', async (
   await c.ok('followedSheets.add', sheet)
   expect(await c.err('followedSheets.add', sheet)).toContain('followed already')
   await until(async () => (await posts()).length === 3)
+  // You have just asked for these.
+  expect(pushed()).not.toContain('2 drafts')
   const [cake] = await of('Cake day')
   expect(cake).toMatchObject({ status: 'draft', channels: ['bluesky'] })
   await c.ok('posts.scheduleAll', { ids: [cake.id] })
@@ -125,6 +136,7 @@ test('as drafts, one you scheduled stays as it is when its row changes', async (
     'draft: Rye day',
     'scheduled: Cake day',
   ])
+  await until(async () => pushed().includes('Plan 2027 wrote 2 drafts'))
   // Nobody approved it in time: the draft stays, as its row makes no other now.
   const db = serverDb(s)
   const [pie] = await of('Pie day')
@@ -138,6 +150,41 @@ test('as drafts, one you scheduled stays as it is when its row changes', async (
   await look()
   expect((await c.ok('followedSheets.list'))[0].error).toContain('Google does not give this sheet')
   expect(await posts()).toHaveLength(4)
+  expect(pushed()).not.toContain('could not be read')
+  const later = serverDb(s)
+  later.run(
+    `UPDATE settings SET value = json_set(value, '$[0].badSince', 1000) WHERE key = 'sheets'`,
+  )
+  later.close()
+  for (const _ of [1, 2]) await look()
+  await until(async () => pushed().split('Plan 2027 could not be read for a day').length === 2)
   const other = { ...sheet, link: 'https://files.example/plan' }
   expect(await c.err('followedSheets.add', other)).toContain('not the link of a Google Sheet')
+})
+
+test('of a sheet with several tabs, the one you picked is followed', async () => {
+  const id = '1ManyTabsManyTabsManyTabsManyTabs'
+  const excel = `${id}/export?format=xlsx`
+  up.state.sheets[excel] = Bun.file(`${import.meta.dir}/plan.xlsx`)
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'full', 'Tablet')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Rows').fill(`https://docs.google.com/spreadsheets/d/${id}/edit`)
+  await dialog.getByLabel('Tab', { exact: true }).selectOption('June')
+  await dialog.getByRole('switch', { name: 'Follow this sheet' }).click()
+  await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
+  await gone(dialog)
+  await until(async () => (await of('Excel in June')).length === 1)
+  expect((await posts()).filter((p) => p.text.startsWith('Excel'))).toHaveLength(1)
+  const last = async () => (await c.ok('followedSheets.list')).at(-1)
+  expect(await last()).toMatchObject({ title: 'Plan 2027, June', error: null })
+  // The tab was deleted.
+  up.state.sheets[`${id}/export?format=csv`] = 'Date,Caption\r\n2031-06-04 10:00,Other tab'
+  delete up.state.sheets[excel]
+  await look()
+  expect((await last()).error).toBe('This sheet has no tab called June any more.')
+  expect(await of('Excel in June')).toHaveLength(1)
+  await page.close()
 })
