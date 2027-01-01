@@ -132,11 +132,13 @@ export function fromHtml(html: string, page: string, spaces = false): string {
     })
     .on('pre br', { element: (el) => void el.replace('\n') })
     .transform(html)
-  return aroundCode(reader.turndown(whole), (words) =>
+  const text = aroundCode(reader.turndown(whole), (words) =>
     words
       .replace(/ {2}\n/g, spaces ? '$&' : '\n')
       // A line of a table is one line.
       .replace(/^\|.*<br>.*$/gm, (row) => row.replace(/ *<br> */g, ' '))
       .replace(/\n{3,}/g, '\n\n'),
   ).trim()
+  // A line with nothing under it, as where the footer of Medium stood.
+  return text.replace(/(?:\n+---)+$/, '')
 }

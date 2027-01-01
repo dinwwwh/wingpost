@@ -274,7 +274,7 @@ describe('new articles from a blog', () => {
     up.state.feeds['/feed.xml'] = rss({
       n: 5,
       title: 'Millet &bull; Teff & more',
-      link: 'https://blog.example/?a=1&b=2',
+      link: 'https://blog.example/?a=1&utm_source=rss&b=2&source=rss-9--2',
       more: '<description><![CDATA[...]]></description>',
     })
     await look()

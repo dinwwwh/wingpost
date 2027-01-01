@@ -203,14 +203,38 @@ const words = (html: string) =>
     ),
   )
 
+/**
+ * What an article says, without the line that a blog puts under each, in any language: "The post X
+ * appeared first on Y", "Read more". It is short and begins with a link to the article itself.
+ * `whole`: a "Read more" under an article is the way to the rest of it, so it stays.
+ */
+function said(it: El, name: string, whole = false) {
+  const html = own(child(it, name)).trimEnd()
+  const at = html.lastIndexOf('<p')
+  const last = html.slice(at)
+  const to = /^<p\b[^<>]*>[^<>]{0,60}<a\b([^<>]*)>/i.exec(last)?.[0]
+  // Without what counts the clicks; "?p=12" is an article.
+  const bare = (link: string) => link.replace(/(?:\?(?!p=)|#).*$/s, '')
+  const link = bare(linkOf(it))
+  const isLine =
+    at > 0 &&
+    !!to &&
+    (!whole || last.match(/<a\b/gi)!.length > 1) &&
+    last.length < 2000 &&
+    words(last.replace(/<a\b[^]*?<\/a>/gi, '')).length < 150 &&
+    link.startsWith('http') &&
+    bare(decode(attr(to.slice(to.indexOf('<a')), 'href') ?? '')) === link
+  return isLine ? html.slice(0, at) : html
+}
+
 /** The words of an article with no title: a short note, as Mastodon's and micro.blog's feeds have. */
 const note = (it: El) =>
-  ['description', 'summary', 'content'].map((n) => words(own(child(it, n)))).find(Boolean) ?? ''
+  ['description', 'summary', 'content'].map((n) => words(said(it, n))).find(Boolean) ?? ''
 
 /** The words of the article itself, where a feed says nothing else of it, as Medium's, or of a video on YouTube. */
 const inside = (it: El) =>
   words(
-    own(child(it, 'content:encoded'))
+    said(it, 'content:encoded')
       // The start is enough.
       .slice(0, 20_000)
       .replace(/<(figure|h\d|iframe|script|style|table)\b(?:[^]*?<\/\1>|[^]*$)/gi, ' '),
@@ -227,12 +251,12 @@ const MORE =
  * and what its site says in each.
  */
 function summary(it: El, title: string, same: Set<string>) {
-  const said = (note(it) || inside(it))
+  const start = (note(it) || inside(it))
     .replace(/\s*The (?:post|article) .{1,300} (?:appeared first on|first appeared on) .*$/, '')
     .replace(MORE, '')
-  const own = sentences(said).filter((s) => !same.has(s.replaceAll(title, '')))
+  const own = sentences(start).filter((s) => !same.has(s.replaceAll(title, '')))
   // Products of a shop may all have the same words, and no others.
-  let all = own.length ? own.join(' ') : said
+  let all = own.length ? own.join(' ') : start
   const rest = all.slice(title.length)
   // "New York" may also begin "New York City opened a park."
   const sure = /^[:.!?]/.test(rest) || /[.!?]$/.test(title) || title.split(' ').length > 3
@@ -242,11 +266,11 @@ function summary(it: El, title: string, same: Set<string>) {
     /^[:.!?]? [\p{Lu}\p{N}]/u.test(rest)
   )
     all = rest.replace(/^[:.!?]? /, '')
-  const start = cut(all, 200)
+  const short = cut(all, 200)
   // A blog may have shortened it itself: "[…]".
-  const end = start === all ? /\s*(?:\[(?:…|\.\.\.)\]|…|\.\.\.)$/ : /\s+\S*$/
-  if (start === all && !end.test(all)) return all
-  const some = start.replace(end, '')
+  const end = short === all ? /\s*(?:\[(?:…|\.\.\.)\]|…|\.\.\.)$/ : /\s+\S*$/
+  if (short === all && !end.test(all)) return all
+  const some = short.replace(end, '')
   return some && `${some}…`
 }
 
@@ -256,17 +280,17 @@ const SHORTENED =
 
 /** The whole article, where its feed has it: what is only a description must be long to be that. */
 function html(it: El) {
-  const all = own(child(it, 'content:encoded')) || own(child(it, 'content'))
-  const said = all || own(child(it, 'description')) || own(child(it, 'summary'))
-  return /<\w/.test(said) && (all || (said.length > 1500 && !SHORTENED.test(said)))
-    ? said
+  const all = said(it, 'content:encoded', true) || said(it, 'content', true)
+  const some = all || said(it, 'description', true) || said(it, 'summary', true)
+  return /<\w/.test(some) && (all || (some.length > 1500 && !SHORTENED.test(some)))
+    ? some
     : undefined
 }
 
 function imageIn(it: El) {
-  const said = own(child(it, 'content:encoded')) || own(child(it, 'description'))
+  const html = own(child(it, 'content:encoded')) || own(child(it, 'description'))
   // One a pixel wide only counts who reads it.
-  const img = said.match(/<img\b[^<>]*>/gi)?.find((x) => !/\s(?:width|height)=["']?[01]\b/i.test(x))
+  const img = html.match(/<img\b[^<>]*>/gi)?.find((x) => !/\s(?:width|height)=["']?[01]\b/i.test(x))
   const src = attr(img ?? '', 'src')
   return src && httpUrl(decode(src)) ? decode(src) : undefined
 }
@@ -314,6 +338,10 @@ function linkOf(v: El) {
   const page = many(child(v, 'link')).find((l) => ['', 'alternate'].includes(own(child(l, '@rel'))))
   return own(page) || own(child(page, '@href'))
 }
+
+/** Without what says that a reader came from the feed: those of a post do not. */
+const noSource = (link: string) =>
+  link.replace(/(?<=[?&])(?:utm_\w+=|source=rss)[^&#]*&?/g, '').replace(/[?&](?=#|$)/, '')
 
 /** Whether the lower price of a product counts today: it can be for some days only ("from/to"). */
 function onSale(it: El) {
@@ -372,7 +400,8 @@ function parse(text: string, url: string) {
     const about = title && summary(it, title, same)
     const number = Number(/^https:\/\/www\.etsy\.com\/listing\/(\d+)/.exec(link)?.[1])
     return {
-      id,
+      // By its link as the feed has it, or all would be new.
+      id: id || link,
       number: number || undefined,
       title: cut(title || note(it), 300),
       // The words of one with no title are its title.
@@ -380,7 +409,7 @@ function parse(text: string, url: string) {
       price: amount ? money(amount, currency, own(child(top, 'language')) || undefined) : undefined,
       tags: hashtags(it),
       html: html(it),
-      link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
+      link: link && URL.canParse(link, url) ? noSource(new URL(link, url).href) : '',
       at: Date.parse(at.find(Boolean) ?? '') || 0,
       picture: (episode && (art(it) || art(top))) || undefined,
       image:

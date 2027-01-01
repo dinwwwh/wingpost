@@ -4,6 +4,7 @@ import * as React from 'react'
 
 import { type Tab, tabsIn } from '../../app/excel'
 import { cut } from '../../app/platforms/count'
+import { monthIn } from '../../app/said-time'
 import { asCells, asStory, namedIn, readSheet, usualDayFirst, withPosts } from '../../app/sheet'
 import { isSheetLink, keyFor } from '../../app/sheet-link'
 import { isNoText, wordsOf } from '../../app/words-of'
@@ -494,6 +495,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                 : become === 'draft'
                   ? 'Looks every 10 minutes. A new row becomes a draft; change or delete a row, and its draft follows until you schedule it.'
                   : 'Looks every 10 minutes. A row with a time goes out then; where it has a Status column, only once that says Approved, Ready or Scheduled, and a row without a time then takes the next free posting time. Until then it is a draft. Change or delete a row, and its post follows until it is out. Whoever may edit the plan can post through it.'}
+              {follow && tabs[tab] && monthIn(tabs[tab].name) && ' Tabs of later months count too.'}
             </span>
           </div>
         )}

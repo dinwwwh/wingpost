@@ -152,7 +152,8 @@ describe('dev.to', () => {
       <table><tr><th>Rye</th></tr><tr><td>slow<br>good</td></tr></table><p><img src="/loaf.png" alt="Loaf"></p>
       <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?feature=oembed"></iframe><script>no()</script>
       <div class="twitter-embed" data-attrs="{&quot;url&quot;:&quot;https://x.com/ana/status/12&quot;,&quot;full_text&quot;:&quot;Rye!&quot;}"></div>
-      <a href="https://x.com/intent/tweet?text=rye"><svg></svg></a><img src="https://ana.example/count.gif" width="1" height="1"/>`
+      <a href="https://x.com/intent/tweet?text=rye"><svg></svg></a><img src="https://ana.example/count.gif" width="1" height="1"/>
+      <hr><p>L’article <a href="https://ana.example/rye">Slow rye</a> est apparu en premier sur <a href="https://ana.example">Ana</a>.</p>`
     const blog = (...items: string[]) =>
       (up.state.feeds['/blog/feed'] =
         `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Ana</title>${items.join('')}</channel></rss>`)
@@ -168,7 +169,7 @@ describe('dev.to', () => {
     await shot(page, 'devto-feed')
     await page.getByRole('button', { name: 'Add', exact: true }).click()
     await until(async () => (await c.ok('feeds.list')).length === 1)
-    blog(`<item><title>Slow rye</title><link>https://ana.example/rye</link><category>Sour dough</category><description>How Ana bakes it.</description>
+    blog(`<item><title>Slow rye</title><link>https://ana.example/rye?utm_source=rss</link><category>Sour dough</category><description>How Ana bakes it.</description>
       <pubDate>${new Date().toUTCString()}</pubDate><content:encoded><![CDATA[${html}]]></content:encoded></item>`)
     const db = serverDb(s)
     db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'")

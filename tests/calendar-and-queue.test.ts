@@ -1107,6 +1107,33 @@ describe('the calendar and the queue', () => {
       ['', 'Beach'],
     ]
     expect(await paste(joined, plain)).toEqual(plain)
+
+    // Of a table in Google Docs, each paragraph is copied as a line.
+    const p = (words: string) => `<p dir="ltr"><span>${words}</span></p>`
+    const row = (...cells: string[]) => `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`
+    const table = (title: string, ...rows: string[]) =>
+      `${p(title)}<div dir="ltr" align="left"><table><tbody>${rows.join('')}</tbody></table></div>`
+    const html =
+      '<b style="font-weight:normal;" id="docs-internal-guid-1">' +
+      table(
+        'January 2031',
+        row(p('Date'), p('Caption'), p('Image')),
+        row(p('5'), p('Rye is back') + p('Come by'), p(a(one, 'rye.jpg'))),
+      ) +
+      table(
+        'February 2031',
+        row(p('Date'), p('Caption'), p('Image')),
+        row(p('1'), p('Oats'), p('')),
+      ) +
+      '</b>'
+    await copied(page, html, 'January 2031\nDate\nCaption\nImage\n5\nRye is back\nCome by\nrye.jpg')
+    await rows.fill('')
+    await rows.press('ControlOrMeta+v')
+    const list = page.locator('.gd')
+    await see(list, 'Add 2 drafts')
+    await see(list, 'Sun, Jan 5, 2031')
+    await see(list, 'Sat, Feb 1, 2031')
+    expect(await rows.inputValue()).toContain(`"Rye is back\nCome by"\t${one}`)
     await page.close()
   })
 

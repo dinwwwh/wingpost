@@ -4,9 +4,10 @@ import type { Tab } from './excel'
 import { plainName } from './from-channel'
 import { labelsIn } from './labels'
 import { leftIn } from './leftover'
-import { isDayName, plainDay, saidTime } from './said-time'
+import { dayAlone, isDayName, monthIn, plainDay, saidTime } from './said-time'
 import { inEnglish, IS_ALL, IS_NONE, IS_OFF, IS_OUT, IS_READY, IS_YES } from './sheet-words'
 import { addDays, fromZoned, isDate, zoned, zoneName } from './time'
+import { fromWall } from './wall-calendar'
 
 export type SheetPost = {
   text: string
@@ -90,7 +91,7 @@ const TICK = new RegExp(`^(?:true|yes|y|x|1|[✓✔✅☑●•]\\uFE0F?|${IS_YE
 /** A column of them: "Posted". */
 export const TICKED = /^(already )?(posted|published|sent)\??$/i
 /** A column that says something else of a post than its words, day or place. */
-const hasRole = (name: string) =>
+export const hasRole = (name: string) =>
   [FILES, LINK, ALT, COMMENT, HASHTAGS, STATUS, TICKED].some((x) => x.test(name))
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 const THREAD = /^thread (\d+)\b ?(.*)$/i
@@ -144,7 +145,7 @@ const BY_PROGRAM = /^\d{4}-\d\d-\d\d(?:T| \d\d:\d\d:\d\d)/
  * A cell that is a date, a time or both, and nothing else. `zone`: minutes ahead of UTC, or `area`: where
  * that time is, if it says so. `clock`: in a column for times.
  */
-function whenIn(cell: string, clock = false) {
+export function whenIn(cell: string, clock = false) {
   // Of the days Notion writes as "January 5, 2027 → January 7, 2027", the first.
   const first = cell.replace(/→.*/, '').trim()
   const c = plainDay(first)
@@ -367,6 +368,47 @@ function byNetwork(rows: string[][]) {
   ]
 }
 
+/**
+ * A plan for a month has only the number of the day in each row: the month is the name of its tab, in
+ * the title above, or in a column of its own.
+ */
+function inMonth(rows: string[][], said: string[]) {
+  // "February 2027" alone in a row, above its days.
+  const titleIn = (r: string[]) => {
+    const [cell, ...more] = r.flatMap((c) => c.trim() || [])
+    return !more.length && cell && !/\S\s+\S+\s+\S/.test(cell) && !whenIn(cell) && monthIn(cell)
+      ? cell
+      : null
+  }
+  const heads = rows[0]?.map(named) ?? []
+  const own = heads.findIndex((c) => /^month$/i.test(c))
+  const months = said.map(monthIn)
+  const at = heads.findIndex((c, i) => {
+    const cells = rows.slice(1).flatMap((r) => (titleIn(r) ? [] : r[i]?.trim() || []))
+    // "31?" is of another month in a wall calendar.
+    const days = cells.filter((x) => dayAlone(x.replace('?', '')) || whenIn(x)?.d)
+    return (
+      (THE_DAY.test(c) || /^day$/i.test(c)) &&
+      // A note may stand below them.
+      days.length * 5 > cells.length * 4 &&
+      cells.some(dayAlone)
+    )
+  })
+  if (at < 0) return rows
+  let month = months.find(Boolean)
+  return rows.flatMap((r, n) => {
+    const cell = n && (titleIn(r) ?? (own >= 0 && r[own]?.trim()))
+    if (cell) month = monthIn(/^\d+$/.test(cell) ? `${cell}月` : cell)
+    const day = n ? dayAlone(r[at] ?? '') : 0
+    const date = `${month}-${day}`
+    return month && day && isDate(date.replace(/^0000/, '2028').replace(/-(?=\d(?!\d))/g, '-0'))
+      ? [r.with(at, date)]
+      : n && titleIn(r)
+        ? []
+        : [r]
+  })
+}
+
 /** Weeks or days beside each other, each with the same heads, as if they were below each other. */
 function stacked(rows: string[][]) {
   const heads = rows[0].map((c) => c.trim())
@@ -395,6 +437,11 @@ const isPlan = (r: string[]) =>
   r.some((c) => WHERE.test(named(c))) &&
   r.some((c) => DAY.test(named(c))) &&
   !r.some((c) => whenIn(c))
+/** Heads over the days of a month, "Date" above 1, 2, 3 and so on. */
+const isMonth = ([heads, ...rows]: string[][]) =>
+  heads.some(
+    (c, i) => THE_DAY.test(named(c)) && rows.length > 2 && rows.every((r) => dayAlone(r[i] ?? '')),
+  )
 /** A column with the day a post goes out on, and one with another day. */
 const DAY = /\b(date|day|publish|schedul|when)/i
 const OTHER_DAY = /\b(due|deadline|created|edited|shoot|review)\b/i
@@ -435,10 +482,17 @@ export function readSheet(
         .filter((r) => !UNDER_HEADS.test(r.join('|')))
         .map((r) => r.map((c) => c.trim().replace(/<br ?\/?>/gi, '\n')))
     : cut(raw.includes('\t') ? '\t' : '')
+  const wall = fromWall(rows)
+  if (wall) rows = wall.rows
   // A title may stand above the heads.
   const top = rows
     .slice(0, 10)
-    .findIndex((r) => r.filter((c) => c.trim()).length > 1 && (textIn([r]) >= 0 || isPlan(r)))
+    .findIndex(
+      (r, i) =>
+        r.filter((c) => c.trim()).length > 1 &&
+        (textIn([r]) >= 0 || isPlan(r) || isMonth(rows.slice(i, i + 5))),
+    )
+  const above = [(top > 0 && rows[top - 1]) || [], wall?.above ?? rows.slice(0, Math.max(top, 0))]
   if (top > 0) rows = rows.slice(top)
   // Above each week some write the heads again, and "Week 2 | Sunday | Monday".
   const again = (r: string[]) => {
@@ -451,6 +505,7 @@ export function readSheet(
       (r, i) => !i || (!again(r) && !r.every((c) => WEEK.test(c.trim()) || isDayName(c.trim()))),
     )
   rows = top < 0 ? byNetwork(rows) : stacked(rows)
+  rows = inMonth(rows, [tab, ...above.map((x) => x.flat().join(' '))])
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
   if (!isTable && !raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue)))
     rows = cut('\t')
@@ -486,7 +541,7 @@ export function readSheet(
   const size = (i: number) =>
     rows.reduce((n, r) => {
       const c = r[i]?.trim() ?? ''
-      return n + (whenIn(c) || isLink(c) ? 0 : c.length)
+      return n + (whenIn(c) || isLink(c) || isDayName(c) ? 0 : c.length)
     }, 0)
   const cols = [...Array(Math.max(0, ...rows.map((r) => r.length))).keys()].filter(
     (i) => i !== where && !tags.includes(i) && i !== place,
@@ -568,7 +623,9 @@ export function readSheet(
       ![col, where, place, ...tags].includes(i) &&
       !hasRole(said) &&
       !((isClock(i) || days.includes(i)) && rows.some((r) => whenIn(r[i] ?? '', isClock(i)))) &&
-      !words.every((c) => whenIn(c) || TICK.test(c) || isDayName(c))
+      !words.every(
+        (c) => whenIn(c) || TICK.test(c) || isDayName(c) || (/^month$/i.test(said) && monthIn(c)),
+      )
     )
   })
   const states = (titles ?? []).flatMap((name, i) => (STATUS.test(name) ? [i] : []))
@@ -611,7 +668,9 @@ export function readSheet(
             : `-${two(d.a)}-${two(d.b)}`
         // Without a year it is this year's, or next year's when that passed over a month ago.
         const year = +now.slice(0, 4)
-        const date = `${d.year || (year + md < addDays(now, -31) ? year + 1 : year)}${md}`
+        // (In January, "12/28" is last week.)
+        const near = [year - 1, year].find((y) => y + md >= addDays(now, -31)) ?? year + 1
+        const date = `${d.year || near}${md}`
         // A day with no time: 9 in the morning.
         // "14:00 PM" is 14:00.
         const h = t ? (t[3] && +t[1] <= 12 ? (+t[1] % 12) + (/p/i.test(t[3]) ? 12 : 0) : +t[1]) : 9
@@ -698,7 +757,8 @@ export function readSheet(
         at: said,
       }
     })
-    .filter((p) => p.text || p.files.length)
+    // A day alone is a row that nobody filled in yet.
+    .filter((p) => (p.text && !whenIn(p.text)?.d) || p.files.length)
   return { posts, unused }
 }
 
@@ -706,10 +766,26 @@ export function readSheet(
 export const asCells = (csv: string) =>
   unparse(parse<string[]>(csv, { skipEmptyLines: 'greedy' }).data, { delimiter: '\t' })
 
-/** Which tabs of a spreadsheet have posts, and the one with the most that say when or where they go. */
+/** The tab with this name. Of a plan with one for each month, those of the months after it too. */
+export function followedTabs(tabs: Tab[], name: string) {
+  const count = (tab: string) => {
+    const [year, month] = monthIn(tab)?.split('-') ?? []
+    return month ? +year * 12 + +month : 0
+  }
+  const from = count(name)
+  return tabs.filter((t) => t.name === name || (from && count(t.name) > from))
+}
+
+/** Which tabs of a spreadsheet have posts, and the one of this month, or with the most that say when or where they go. */
 export function withPosts(tabs: Tab[], tz: string, usual?: boolean) {
   const read = tabs.map((tab) => ({ tab, ...readSheet(asCells(tab.csv), tz, usual, tab.name) }))
   const found = read.filter((t) => t.posts.length)
   const sure = found.map((t) => t.posts.filter((p) => p.scheduledAt || p.where).length)
-  return { found: found.map((t) => t.tab), best: sure.indexOf(Math.max(...sure)) }
+  const [year, month] = zoned(new Date(), tz).date.split('-')
+  const now = found.findIndex(
+    (t, i) =>
+      sure[i] && [`${year}-${+month}`, `0000-${+month}`].includes(monthIn(t.tab.name) ?? ''),
+  )
+  const most = sure.indexOf(Math.max(...sure))
+  return { found: found.map((t) => t.tab), best: now < 0 ? most : now }
 }

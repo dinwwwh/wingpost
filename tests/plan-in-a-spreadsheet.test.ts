@@ -1312,3 +1312,132 @@ test('a plan may be in another language: its columns, its days and what its Stat
   expect((await made('Pão de amanhã'))[0]).toBe('draft')
   expect(await made('Pan nuevo')).toEqual(['scheduled', day(10, '09:00'), ['facebook'], [], 0])
 })
+
+test('a plan for each month may give only the number of the day, and next month is followed too', async () => {
+  for (const { id } of (await c.ok('followedSheets.list')).slice(-3))
+    await c.ok('followedSheets.remove', { id })
+  const follow = (link: string, tab?: string) =>
+    c.ok('followedSheets.add', { link, tab, channels: ['x'], become: 'now', dayFirst: false })
+  const day = async (text: string) => {
+    const [p] = await of(text)
+    return p?.scheduledAt.toISOString().slice(0, 10)
+  }
+  // The month is the name of the tab.
+  up.state.sheets['files.example/months.xlsx'] = Bun.file(`${import.meta.dir}/months.xlsx`)
+  await follow('https://files.example/months.xlsx', 'January 2031')
+  await until(async () => !!(await day('Corn bread day')))
+  expect(await day('Rye is back')).toBe('2031-01-05')
+  expect(await day('Oats all week')).toBe('2031-01-06')
+  expect(await day('Corn bread day')).toBe('2031-02-01')
+  expect(await day('Last loaf of the year')).toBeUndefined()
+  // Or it is said above, or in a column, at its first row only.
+  up.state.sheets['files.example/month.csv'] = [
+    'KẾ HOẠCH THÁNG 3/2031,,',
+    'Ngày,Thứ,Nội dung',
+    '5,Thứ 4,Bánh tháng ba',
+    '6,Thứ 5,Bánh ngày sáu',
+  ].join('\n')
+  await follow('https://files.example/month.csv')
+  up.state.sheets['files.example/column.csv'] = [
+    'Month,Date,Post',
+    'April 2031,7,Spring rolls',
+    ',8,Spring buns',
+    'May 2031,1,May bread',
+    'June 2031,,',
+    ',2,June bread',
+  ].join('\n')
+  await follow('https://files.example/column.csv')
+  // As in the templates of Smartsheet: a row for each day of the year, most of them empty.
+  up.state.sheets['files.example/year.csv'] = [
+    'CONTENT CALENDAR,JANUARY,FEBRUARY,MARCH',
+    'JULY 2031,,,',
+    'DATE,CONTENT TITLE,AUTHOR,COMMENTS',
+    '1,,,',
+    '2,Second of July,Ana,',
+    '3,,,',
+    '4,,,',
+    '5,,,',
+    'AUGUST 2031,,,',
+    'DATE,CONTENT TITLE,AUTHOR,COMMENTS',
+    '1,First of August,Ana,',
+    '2,,,',
+  ].join('\n')
+  await follow('https://files.example/year.csv')
+  for (const last of ['Bánh ngày sáu', 'June bread', 'First of August'])
+    await until(async () => !!(await day(last)))
+  expect(await day('Bánh tháng ba')).toBe('2031-03-05')
+  expect(await day('Spring buns')).toBe('2031-04-08')
+  expect(await day('May bread')).toBe('2031-05-01')
+  expect(await day('Second of July')).toBe('2031-07-02')
+  expect(await day('First of August')).toBe('2031-08-01')
+  // Alone in a row, above its days.
+  expect(await day('June bread')).toBe('2031-06-02')
+})
+
+test('a plan laid out like a calendar on the wall is read: days across, posts below them', async () => {
+  for (const { id } of (await c.ok('followedSheets.list')).slice(-5))
+    await c.ok('followedSheets.remove', { id })
+  const on = async (text: string) => {
+    const [p] = await of(text)
+    return p && [p.scheduledAt?.toISOString().slice(0, 16), p.channels, p.media.length]
+  }
+  const follow = async (name: string, rows: string[]) => {
+    up.state.sheets[`files.example/${name}.csv`] = rows.join('\n')
+    const link = `https://files.example/${name}.csv`
+    await c.ok('followedSheets.add', {
+      link,
+      channels: ['bluesky'],
+      become: 'now',
+      dayFirst: false,
+    })
+  }
+  // The last days of June stand there too.
+  await follow('wall', [
+    'JULY 2031,,,,,,',
+    'SUNDAY,MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY',
+    '29,30,1,2,3,4,5',
+    'Facebook:,Facebook: June buns,Facebook: July rye,Facebook:,Facebook:,,',
+    'Twitter:,Twitter:,Twitter: July oats,Twitter:,Twitter:,,',
+    '6,7,8,9,10,11,12',
+    ',"10am - Buns at ten",,,,,',
+  ])
+  // A week, with what each row is for before it.
+  await follow('week', [
+    ',Mon,Tue,Wed,Thu,Fri',
+    'Date,2031-08-04,2031-08-05,2031-08-06,2031-08-07,2031-08-08',
+    'Platform,X,Facebook,,,',
+    'Caption,Week of rye,Week of oats,,Early on Thursday,',
+    'Image,https://files.example/dot.png,,,,',
+    'Time,18:00,19:00,,,',
+    'Platform,Bluesky,,,X,',
+    'Caption,Later on Monday,,,Later on Thursday,',
+  ])
+  // Weeks below each other, in a year that their Mondays tell.
+  await follow('weeks', [
+    'Week of September 1 2031,,,,,',
+    ',Mon,Tue,Wed,Thu,Fri',
+    'X,,September rye,,,',
+    'Week of 9/8/2031,,,,,',
+    ',Mon,Tue,Wed,Thu,Fri',
+    'Facebook,,,September oats,,',
+    'Week 3,,,,,',
+    ',Mon,Tue,Wed,Thu,Fri',
+    'Facebook,,,September corn,,',
+  ])
+  await follow('no-week', [',Mon,Tue,Wed,Thu,Fri', 'X,Some Monday,,,,'])
+  await until(async () => !!(await on('Some Monday')))
+  expect(await on('September rye')).toEqual(['2031-09-02T09:00', ['x'], 0])
+  expect(await on('September oats')).toEqual(['2031-09-10T09:00', ['facebook'], 0])
+  expect((await of('September corn'))[0]).toMatchObject({ status: 'draft', scheduledAt: null })
+  expect((await of('Some Monday'))[0]).toMatchObject({ status: 'draft', scheduledAt: null })
+  for (const last of ['Buns at ten', 'Week of oats']) await until(async () => !!(await on(last)))
+  expect(await on('July rye')).toEqual(['2031-07-01T09:00', ['facebook'], 0])
+  expect(await on('July oats')).toEqual(['2031-07-01T09:00', ['x'], 0])
+  expect(await on('Buns at ten')).toEqual(['2031-07-07T10:00', ['bluesky'], 0])
+  expect((await of('June buns'))[0]).toMatchObject({ status: 'draft', scheduledAt: null })
+  expect(await on('Week of rye')).toEqual(['2031-08-04T18:00', ['x'], 1])
+  expect(await on('Later on Monday')).toEqual(['2031-08-04T09:00', ['bluesky'], 0])
+  expect(await on('Early on Thursday')).toEqual(['2031-08-07T09:00', ['bluesky'], 0])
+  expect(await on('Later on Thursday')).toEqual(['2031-08-07T09:00', ['x'], 0])
+  expect(await on('Week of oats')).toEqual(['2031-08-05T19:00', ['facebook'], 0])
+})

@@ -370,6 +370,7 @@ describe('preview a post', () => {
       'Just a moment...',
       'Log into Facebook',
       'Attention Required! | Cloudflare',
+      'Client Challenge',
     ]) {
       up.state.feeds['/walled'] = `<title>${wall}</title><meta name="description" content="Wait">`
       expect(await card('/walled')).toBeNull()

@@ -6,15 +6,43 @@ import { zoned } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
 import type { Channel, Post } from './lib'
 
+/** What a cell of a table says, each paragraph on a line of its own. */
+function wordsOf(cell: Element) {
+  const own = cell.cloneNode(true) as Element
+  for (const x of own.querySelectorAll('br, p, div, li, h1, h2, h3, h4, h5, h6')) x.after('\n')
+  return own.textContent.replace(/\u00A0/g, ' ').trim()
+}
+
+/**
+ * The rows of the tables in a document, each table with the title above it. In the plain text that
+ * Google Docs and Word copy, nothing says where a cell with some paragraphs ends.
+ */
+function tablesIn(page: Document) {
+  const all = [...page.querySelectorAll('table')].filter((t) => !t.parentElement!.closest('table'))
+  return all.flatMap((t) => {
+    const before = (t.previousElementSibling ?? t.parentElement!.previousElementSibling) as Element
+    const title = before?.querySelector('table') ? '' : (before?.textContent.trim() ?? '')
+    const rows = [...t.rows].map((r) => [...r.cells])
+    return title && title.length < 100 ? [[before], ...rows] : rows
+  })
+}
+
 /**
  * Copied cells, `raw`, where one of a picture or a link column that shows other words, such as a
  * file's name, has the address behind them: only the `html` that comes along has that.
  */
 export function withAddresses(raw: string, html: string) {
-  const table = new DOMParser().parseFromString(html, 'text/html').querySelector('table')
-  const rows = parse<string[]>(raw.trimEnd(), { delimiter: '\t' }).data
-  const cells = [...(table?.rows ?? [])].map((r) => [...r.cells])
-  let found = false
+  const page = new DOMParser().parseFromString(html, 'text/html')
+  const table = page.querySelector('table')
+  let rows = parse<string[]>(raw.trimEnd(), { delimiter: '\t' }).data
+  let cells: Element[][] = [...(table?.rows ?? [])].map((r) => [...r.cells])
+  const isSheet = /google-sheets-html-origin|office:excel/.test(html)
+  const isTorn = !isSheet && cells[0]?.length > 1 && cells.length !== rows.length
+  if (isTorn) {
+    cells = tablesIn(page)
+    rows = cells.map((r) => r.map(wordsOf))
+  }
+  let found = isTorn
   for (const [y, row] of rows.entries())
     for (const [x, words] of row.entries()) {
       const cell = cells[y]?.[x]
