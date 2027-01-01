@@ -8,7 +8,8 @@ import { fetchPublic } from '../../core/public-fetch'
 import { loadCard } from '../platforms/link-card'
 import { decode, uploadEach } from '../platforms/types'
 import { posts } from '../schema'
-import { all, type Article, type Feed, isBlog, pictures, postOf, read, titleOf } from './feeds'
+import { all, type Feed, isBlog, pictures, postOf, titleOf } from './feeds'
+import { type Article, read } from './read-feed'
 
 /** So many are shown, and so many become posts at a time. */
 const MOST = 10_000

@@ -1285,7 +1285,7 @@ describe('phone notifications', () => {
       },
     ]
     // The background check would find them only after the test.
-    const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '600000' } })
+    const s2 = await startServer({ upstream: up2.url })
     try {
       const laptop = await signIn(s2, 'full', 'Laptop')
       const phone = await signIn(s2, 'read', 'Phone')
@@ -1935,7 +1935,7 @@ describe('Facebook asking to slow down', () => {
 describe('saving X credits', () => {
   test('picking a new check interval for X takes effect at once, and the first check reads only the last day', async () => {
     const up2 = startUpstream()
-    const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '600000' } })
+    const s2 = await startServer({ upstream: up2.url })
     try {
       const c2 = await signIn(s2)
       await connectAll(c2)
@@ -2625,7 +2625,7 @@ describe('Instagram', () => {
 describe('Threads', () => {
   test('views read before Meta asked to slow down are kept, and the rest are read next time', async () => {
     const up2 = startUpstream()
-    const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '600000' } })
+    const s2 = await startServer({ upstream: up2.url })
     try {
       const c2 = await signIn(s2)
       await connectThreads(c2)
@@ -4087,7 +4087,7 @@ describe('phone notifications', () => {
         record: { text: 'Hello!', createdAt: at },
       },
     ]
-    const s = await startServer({ upstream: up.url, env: { WINGPOST_FIRST_RUN_MS: '600000' } })
+    const s = await startServer({ upstream: up.url })
     try {
       const c = await signIn(s, 'full', 'Laptop')
       const phone = phoneKeys()

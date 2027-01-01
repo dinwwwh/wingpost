@@ -135,7 +135,7 @@ The `--aot` build is the one to run, alone or in the Docker image. Measured on L
 
 |                   | `--aot` | `--no-aot` |
 | ----------------- | ------- | ---------- |
-| Binary            | 90 MB   | 178 MB     |
+| Binary            | 98 MB   | 178 MB     |
 | First start       | ~80 ms  | ~140 ms    |
 | Later starts      | ~45 ms  | ~110 ms    |
 | Memory, idle      | 56 MB   | 74 MB      |

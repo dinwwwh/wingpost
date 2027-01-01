@@ -157,7 +157,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
             labels: labelsIn(labels),
             whole,
             onX,
-            ...(calendar && { before, time, lang: navigator.language.split('-', 2).join('-') }),
+            ...(calendar && { before, time, lang: navigator.language }),
           }
           const saved = feed
             ? act(api.feeds.change({ ...input, id: feed.id }), `Saved for the ${what} to come`)
@@ -241,7 +241,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
           <span className="fhelp">
             {calendar
               ? '{title}, {when} and {place} become those of the event, {link} its page, and {summary} what it says about it. Add your own words.'
-              : '{title} and {link} become those of the article, {summary} how it starts, and {tags} its categories as hashtags. Add your own words.'}
+              : '{title} and {link} become those of the article, {summary} how it starts, {tags} its categories as hashtags, and {price} what a product costs. Add your own words.'}
           </span>
         </label>
       )}

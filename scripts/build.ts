@@ -7,6 +7,7 @@ import { join } from 'node:path'
 //   bun scripts/build.ts --no-aot --target=bun-linux-arm64   cross-compile (--aot can't)
 import { $ } from 'bun'
 
+import { LANGUAGES } from '../src/app/languages'
 import { BRAND } from '../src/brand'
 import {
   buildWeb,
@@ -44,10 +45,10 @@ const out = join(root, 'dist', BRAND.bin)
 const flags = [
   'compile',
   '--define=process.env.IN_BINARY="yes"',
-  // --trim-locales drops the Bun and Node APIs we never call and every locale but English (about
-  // 10 MB); --no-compile-function-source drops source text kept only for fn.toString() (about 2 MB).
+  // --trim-locales drops the Bun and Node APIs we never call and every language but ours (about
+  // 7 MB); --no-compile-function-source drops source text kept only for fn.toString() (about 2 MB).
   ...(aot
-    ? ['--trim-locales=en', '--no-compile-function-source']
+    ? [`--trim-locales=${LANGUAGES.join()}`, '--no-compile-function-source']
     : [
         '--no-aot',
         '--minify',
@@ -68,4 +69,4 @@ if (process.platform === 'darwin' && !target) await $`codesign --force --sign - 
 const mb = Bun.file(out).size / 1e6
 console.log(`Built ${out} (${mb.toFixed(0)} MB)`)
 // Something at run time that asks for Bun's bundler, say, doubles it.
-if (aot && mb > 100) throw new Error('The binary is far larger than it was: see what it now keeps.')
+if (aot && mb > 120) throw new Error('The binary is far larger than it was: see what it now keeps.')

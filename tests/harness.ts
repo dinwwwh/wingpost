@@ -173,6 +173,8 @@ export async function startServer(
     ...process.env,
     WINGPOST_JOB_INTERVAL_MS: '200',
     WINGPOST_RETRY_BASE_MS: '50',
+    // Background looks start only when a test asks: one at a chance moment takes what the test set up.
+    WINGPOST_FIRST_RUN_MS: String(3600_000),
     ...(opts.upstream ? { WINGPOST_UPSTREAM_OVERRIDE: opts.upstream } : {}),
     ...opts.env,
   }

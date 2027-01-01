@@ -152,15 +152,15 @@ test('the post of an event waits for its minute, as a draft if you like, and in 
   await until(async () =>
     (await posts()).some((x) => x.text === 'Draft: Book fair' && x.status === 'draft'),
   )
-  expect(
-    await c.err('feeds.add', { ...source, become: 'draft', text: '{title}', lang: 'no such' }),
-  ).toContain('Give a language')
   expect(await c.err('feeds.add', { ...source, become: 'draft', text: '{title}' })).toContain(
     'in the list already',
   )
+  // A week before is another post.
+  await c.ok('feeds.add', { ...source, before: 7, become: 'draft', text: 'Soon: {title}' })
+  expect(await c.ok('feeds.list')).toHaveLength(2)
 })
 
-test('the post of an event is out an hour before it begins at the latest', async () => {
+test('the post of an event is out an hour before it begins at the latest, in English for a rare language', async () => {
   const begins = there(4 / 3)
   up.state.feeds['/talk.ics'] = ics([
     'UID:talk',
@@ -169,11 +169,12 @@ test('the post of an event is out an hour before it begins at the latest', async
   ])
   await c.ok('otherCalendars.add', { url: 'https://files.example/talk.ics' })
   const [cal] = (await c.ok<any[]>('otherCalendars.list')).toReversed()
-  const on = { channels: ['bluesky'], become: 'now', text: '{title}', lang: 'en' }
+  const on = { channels: ['bluesky'], become: 'now', text: '{title}: {when}', lang: 'haw' }
   await c.ok('feeds.add', { ...on, calendar: cal.id, before: 0, time: '23:59' })
   await look()
-  const talk = async () => (await posts()).find((p) => p.text === 'A talk')
+  const talk = async () => (await posts()).find((p) => p.text.startsWith('A talk'))
   await until(talk)
   const at = Date.parse(`${begins.slice(0, 16)}Z`) - 8 * HOUR
   expect(+new Date((await talk()).scheduledAt)).toBe(at)
+  expect((await talk()).text).toMatch(/: \w+day, \w+ \d+, \d{4} at \d+:\d\d [AP]M$/)
 })

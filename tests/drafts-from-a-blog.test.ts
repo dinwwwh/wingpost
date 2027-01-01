@@ -407,7 +407,7 @@ describe('new articles from a blog', () => {
     await c.ok('settings.savePublicUrl', { url: s.base })
   })
 
-  test('each new product in your shop on Shopify, Etsy or WooCommerce becomes a post with its picture', async () => {
+  test('each new product in your shop on Shopify, Etsy or WooCommerce becomes a post with its picture and price', async () => {
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     await connectInstagram(c)
     up.state.heroPicture = new Blob([photo(1200, 1200)], { type: 'image/png' })
@@ -424,7 +424,11 @@ describe('new articles from a blog', () => {
     const feed = (name: string) =>
       `<link rel="alternate" type="application/rss+xml" href="${name}">`
     const sold = (n: number, title: string) =>
-      rss({ n, title, more: `<description>&lt;img src="${pic}"&gt; 29 USD</description>` })
+      rss({
+        n,
+        title: `${title} by AnasRings`,
+        more: `<description>&lt;img src="${pic}"&gt;&lt;p class="price"&gt;1,290.50 USD&lt;/p&gt;Silver</description>`,
+      })
     Object.assign(up.state.feeds, {
       '/collections/rings': '<script src="https://cdn.shopify.com/a.js"></script>',
       '/collections/rings/products.json': JSON.stringify({ products: [ring(1, 'Moon')] }),
@@ -432,6 +436,10 @@ describe('new articles from a blog', () => {
       '/shop/': feed('/feed/') + feed('/comments/feed/') + feed('/shop/feed/'),
       '/feed/': rss({ n: 20, title: 'How we work' }),
       '/shop/feed/': sold(21, 'Sun'),
+      '/products/comet':
+        '<html lang="de-DE"><meta property="og:price:amount" content="1.290,50"><meta property="og:price:currency" content="EUR">',
+      '/products/dusk':
+        '<html lang="vi"><script type="application/ld+json">{"offers":{"price":"299.000","priceCurrency":"VND"}}</script>',
       // An article names the feed of its comments.
       '/how-we-work/': feed('/feed/') + feed('/how-we-work/feed/'),
       '/how-we-work/feed/': rss({
@@ -440,7 +448,7 @@ describe('new articles from a blog', () => {
         link: 'https://files.example/a#comment-1',
       }),
     })
-    const text = '{title}: {summary}\n{tags}\n{link}'
+    const text = '{title}: {summary}\n{price}\n{link}'
     const more = { channels: ['instagram'], become: 'queue', text }
     for (const at of ['files.example/collections/rings', 'www.etsy.com/shop/AnasRings'])
       await follow(at, more)
@@ -477,9 +485,13 @@ describe('new articles from a blog', () => {
     await look()
     const made = (await posts()).toSorted((a, b) => a.text.localeCompare(b.text))
     expect(made.map((p) => [p.text, p.status, p.media.length])).toEqual([
-      ['Comet: Made by hand.\n#Rings\nhttps://files.example/products/comet', 'scheduled', 1],
-      ['Dusk: Made by hand.\n#Rings\nhttps://files.example/products/dusk', 'scheduled', 1],
-      ['Orbit: 29 USD\n\nhttps://www.etsy.com/listing/12', 'scheduled', 1],
+      [
+        'Comet: Made by hand.\n1.290,50\u00a0€\nhttps://files.example/products/comet',
+        'scheduled',
+        1,
+      ],
+      ['Dusk: Made by hand.\n299.000\u00a0₫\nhttps://files.example/products/dusk', 'scheduled', 1],
+      ['Orbit: Silver\n$1,290.50\nhttps://www.etsy.com/listing/12', 'scheduled', 1],
     ])
     await c.ok('settings.savePublicUrl', { url: s.base })
   })
