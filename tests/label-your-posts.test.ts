@@ -87,6 +87,30 @@ describe('labels', () => {
     await page.close()
   })
 
+  test('the calendar says how many posts each label has, and a press shows them', async () => {
+    // A month with nothing else in it.
+    const at = (day: string) => new Date(`2031-03-${day}T10:00:00Z`)
+    const plan = (text: string, day: string, ...labels: string[]) =>
+      write(text, { labels, scheduledAt: at(day), action: 'schedule' })
+    await plan('Cheap beans', '04', 'Offers')
+    await plan('Cheap cups', '05', 'Offers', 'Tips')
+    await plan('Just saying', '06')
+    await plan('The month after', '31', 'Offers')
+    const page = await open('?d=2031-03-05')
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
+    const mix = page.locator('.cal-mix')
+    await see(mix, 'By label: Offers 3 · Tips 1 · none 1')
+    await shot(page, 'labels-calendar')
+    await page.getByRole('button', { name: 'Week', exact: true }).click()
+    await see(mix, 'By label: Offers 2 · Tips 1 · none 1')
+    await mix.getByRole('button', { name: 'Tips' }).click()
+    await see(page.getByText('Cheap cups').first())
+    await gone(page.getByText('Just saying'))
+    // One label needs no list of them.
+    await gone(mix)
+    await page.close()
+  })
+
   test('a post that is out gets a label too, and nothing is sent', async () => {
     const c = await ready()
     const { id } = await write('Our oven is new', { action: 'now' })

@@ -204,6 +204,9 @@ html:has(.cm-backdrop) {
 }
 
 /* Under the calendar: how to move a post, and at the other end what the colours mean. */
+.cal-mix {
+  margin: 8px 0 0;
+}
 .cal-hint {
   display: flex;
   flex-wrap: wrap;

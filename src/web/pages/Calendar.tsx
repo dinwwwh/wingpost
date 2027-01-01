@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import type { WeekStart } from '../../app/time'
+import { byName } from '../../core/words'
 import { Bars, Chips, ShowFor, useApp, useRoute } from '../ctx'
 import {
   addDays,
@@ -119,7 +120,7 @@ function keepView(v: 'week' | 'month') {
 }
 
 function Dates() {
-  const { state, tz, compose, scope, canDraft, showChannels, showLabel } = useApp()
+  const { state, tz, compose, scope, canDraft, showChannels, showLabel, setShow } = useApp()
   const { go } = useRoute()
   useMinute()
   const t = today(tz)
@@ -249,6 +250,8 @@ function Dates() {
         : `${a.mon} ${a.num} – ${a.mon === b.mon ? '' : `${b.mon} `}${b.num}, ${b.year}`
   // The month's own days only: the grid also shows the ends of the months around it.
   const counts: Record<string, number> = {}
+  const mix = new Map<string, number>()
+  let bare = 0
   for (const [d, list] of byDay)
     if (view === 'week' || d.startsWith(anchor.slice(0, 7)))
       for (const p of list) {
@@ -261,6 +264,8 @@ function Dates() {
                 ? 'willNot'
                 : p.look
         counts[s] = (counts[s] ?? 0) + 1
+        for (const l of p.labels) mix.set(l, (mix.get(l) ?? 0) + 1)
+        if (!p.labels.length) bare++
       }
   const sum =
     [
@@ -402,6 +407,24 @@ function Dates() {
         <ShowFor />
         <Views value={view} pick={pickView} />
       </div>
+      {/* Whether it is all offers and no tips. */}
+      {mix.size > 0 && !showLabel && (
+        <p className="small muted cal-mix">
+          By label:{' '}
+          {[...mix]
+            .toSorted((a, b) => b[1] - a[1] || byName(a[0], b[0]))
+            .map(([l, n], i) => (
+              <React.Fragment key={l}>
+                {i > 0 && ' · '}
+                <button type="button" className="link" onClick={() => setShow(`l:${l}`)}>
+                  {l}
+                </button>{' '}
+                {n}
+              </React.Fragment>
+            ))}
+          {bare > 0 && ` · none ${bare}`}
+        </p>
+      )}
       <Bars />
       {notes && (
         <DayNotes

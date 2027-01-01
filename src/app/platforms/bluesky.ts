@@ -1228,7 +1228,7 @@ export const bluesky: Platform = {
       throw e
     })
     const { feed, cursor } = await xrpc(ctx, 'app.bsky.feed.getAuthorFeed', {
-      query: { actor: a.did, filter: 'posts_no_replies', limit: '40' },
+      query: { actor: must(a?.did, 'Bluesky profile'), filter: 'posts_no_replies', limit: '40' },
     })
     const last = feed.at(-1)
     return {
