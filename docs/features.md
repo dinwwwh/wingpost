@@ -51,7 +51,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - Answered someone in the platform's own app? Your Inbox shows that too. (Not on Telegram, nor on X, where reading costs money.)
 - A post got hundreds of comments? Open its conversations from the post, and mark them all as read at once.
 - A post does well? Add a comment of yours under it, such as a link, on all its channels at once.
-- On Instagram, Facebook and Threads, comments arrive from your last 100 posts. Threads does not say which post has a new one, so on an older post it can take a few hours.
+- On Instagram, Facebook and Threads, comments arrive from your last 100 posts. Threads does not say which post has a new one, so on an older post it can take a few hours. What people say under one photo of several on Facebook is looked for once an hour.
 - On Telegram, comments come from the channel’s discussion group, once the bot is an admin there too. In a group, answers to your posts come by themselves.
 
 ## Looking back

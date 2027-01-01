@@ -428,6 +428,27 @@ function filesOf(a?: { type?: string; media?: { image?: { src?: string } } }): R
 
 export const FEW_LIKES = 'Facebook counts views only on a Page with 100 likes or more'
 
+/** How often to look under each photo, as every one counts as a question to Facebook. */
+const PHOTOS_MS = 60 * 60_000
+
+/**
+ * The newest photos that share a post with others: what people say under one of them is not among
+ * the comments of the post.
+ */
+async function photosOfAlbums(ctx: PlatformCtx) {
+  const fields = 'id,attachments{subattachments.limit(50){media_type,target{id}}}'
+  const { data = [] } = await graph(ctx, `${page(ctx).pageId}/feed`, {
+    params: { fields, limit: '25' },
+  })
+  const photos: { id: string; on: string }[] = data.flatMap((post: any) =>
+    (post.attachments?.data ?? [])
+      .flatMap((a: any) => a.subattachments?.data ?? [])
+      .filter((x: any) => x.media_type === 'photo' && x.target?.id)
+      .map((x: any) => ({ id: x.target.id, on: post.id })),
+  )
+  return photos.slice(0, 50)
+}
+
 /** What people say under the posts of the Page. */
 async function comments(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
   const t = page(ctx)
@@ -442,7 +463,7 @@ async function comments(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
   const posts = await feed(`id,${newest}{${fields}}`, '25')
   // Older ones once their count of comments has gone up. Should Meta find that count too much to
   // ask of a large Page, the newest still arrive, and the older ones are read from the last count.
-  const memo = ctx.memo.get<{ at: number; counts: Record<string, number> }>()
+  const memo = ctx.memo.get<{ at?: number; counts?: Record<string, number>; photosAt?: number }>()
   const now = Date.now()
   const all =
     posts.length < 25
@@ -454,9 +475,26 @@ async function comments(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
   const older = (all ?? []).filter((x) => !posts.some((p) => p.id === x.id))
   const sinceCount = new Date(Math.min(+since, (memo?.at ?? Infinity) - 10 * 60_000))
   for (const { id } of toRead(older, 0, count, memo?.counts)) posts.push({ id, since: sinceCount })
+  let photosAt = memo?.photosAt
+  if (now - (photosAt ?? 0) >= PHOTOS_MS)
+    try {
+      const photos = await photosOfAlbums(ctx)
+      const said = photos.length
+        ? await graph(ctx, '', {
+            params: { ids: photos.map((x) => x.id).join(), fields: `${newest}{${fields}}` },
+          })
+        : {}
+      const from = new Date(Math.min(+since, (photosAt ?? Infinity) - 10 * 60_000))
+      for (const { id, on } of photos)
+        if (said[id]?.comments) posts.push({ id, on, since: from, comments: said[id].comments })
+      photosAt = now
+    } catch (e) {
+      ctx.log('comments on photos', errMsg(e))
+    }
   const out: RemoteReply[] = []
   for (const post of posts) {
     const from: Date = post.since ?? since
+    const on: string = post.on ?? post.id
     const read = (after?: string) =>
       graph(ctx, `${post.id}/comments`, {
         params: {
@@ -469,7 +507,7 @@ async function comments(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
       })
     // More than a page since the last check (a giveaway, a day offline): read on, newest first,
     // until a page reaches back past `from`, or the rest would never arrive.
-    const first = post.since ? await read() : post.comments
+    const first = post.since && !post.comments ? await read() : post.comments
     const list: any[] = [...(first?.data ?? [])]
     let next = first?.paging?.next && first.paging.cursors?.after
     for (let n = 1; next && n < REPLY_PAGES; n++) {
@@ -506,8 +544,8 @@ async function comments(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
       }
       out.push({
         remoteId: c.id,
-        threadKey: `facebook:${c.from?.id ?? c.id}:${post.id}`,
-        postRemoteId: post.id,
+        threadKey: `facebook:${c.from?.id ?? c.id}:${on}`,
+        postRemoteId: on,
         authorName: c.from?.name ?? 'Facebook user',
         text,
         createdAt: at,
@@ -518,7 +556,11 @@ async function comments(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]> {
       })
     }
   }
-  if (all) ctx.memo.set({ at: now, counts: Object.fromEntries(older.map((x) => [x.id, count(x)])) })
+  ctx.memo.set({
+    ...memo,
+    ...(all && { at: now, counts: Object.fromEntries(older.map((x) => [x.id, count(x)])) }),
+    photosAt,
+  })
   return out
 }
 

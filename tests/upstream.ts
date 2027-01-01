@@ -100,7 +100,14 @@ async function onlyAsked(req: Request, res: Response) {
     : q.get(youtube ? 'part' : 'fields')
   if (req.method !== 'GET' || !res.ok || !asked) return res
   if (!x && !youtube && !host.startsWith('graph.')) return res
-  return Response.json(pick(await res.json(), fieldsOf(asked)), { headers: res.headers })
+  const all: any = await res.json()
+  const fields = fieldsOf(asked)
+  // Several at once from Meta, each under its id.
+  const byId = host.startsWith('graph.') && q.has('ids')
+  const some = byId
+    ? Object.fromEntries(Object.entries(all).map(([id, one]) => [id, pick(one, fields)]))
+    : pick(all, fields)
+  return Response.json(some, { headers: res.headers })
 }
 
 /** A time as Meta writes it: whole seconds. */
@@ -272,6 +279,8 @@ export function startUpstream() {
     /** Posts on the Page below that one, newest first, with their comments. */
     fbOlder: {} as Record<string, any[]>,
     fbComments: [] as any[], // oldest first
+    /** The photos of the newest post on the Page, and what people said under each of them. */
+    fbAlbum: {} as Record<string, any[]>,
     fbDeclined: [] as string[], // permissions the user unticked in the Facebook dialog
     fbPostTime: new Date().toISOString(),
     xMedia: {} as Record<string, any>,
@@ -1871,6 +1880,32 @@ export function startUpstream() {
           return json({
             id: `ph${seq}`,
             post_id: body?.published === 'false' ? undefined : `555_${seq}`,
+          })
+        }
+        if (/^\/v[\d.]+\/$/.test(p) && u.searchParams.has('ids'))
+          return json(
+            Object.fromEntries(
+              u.searchParams
+                .get('ids')!
+                .split(',')
+                .map((id) => [
+                  id,
+                  {
+                    id,
+                    ...(state.fbAlbum[id]?.length && {
+                      comments: fbComments(state.fbAlbum[id], true, 'reverse_chronological', 100),
+                    }),
+                  },
+                ]),
+            ),
+          )
+        if (p.endsWith('/555/feed') && /subattachments/.test(u.searchParams.get('fields') ?? '')) {
+          const data = Object.keys(state.fbAlbum).map((id) => ({
+            media_type: 'photo',
+            target: { id },
+          }))
+          return json({
+            data: [{ id: '555_1', attachments: { data: [{ subattachments: { data } }] } }],
           })
         }
         if (p.endsWith('/555/feed') && req.method === 'GET') {
