@@ -5,6 +5,7 @@ import {
   among,
   ApiError,
   AuthExpiredError,
+  fewAtATime,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
@@ -548,6 +549,15 @@ export const peertube: Platform = {
           }
       if (!more) break
     }
+    // How long people watch them on average. An old server does not say.
+    await fewAtATime(
+      Object.entries(out).filter(([, n]) => n.impressions),
+      async ([id, n]) => {
+        const path = `videos/${id}/stats/overall`
+        const stats = await api(ctx, 'PeerTube watch time', path).catch(() => null)
+        if (stats?.averageWatchTime) n.watchedSeconds = stats.averageWatchTime
+      },
+    )
     return out
   },
 

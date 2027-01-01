@@ -57,6 +57,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 ## Looking back
 
 - Give posts labels of your own, such as “Tips”, and see which subject people like most. The Calendar says how many of each are planned, so it is not all offers.
+- See how long people watch each of your videos on average, on YouTube, PeerTube, Instagram and Facebook.
 - See how long people usually wait for your answer to a comment, and who writes to you most.
 - See how others like you do, beside your own account: followers, posts a week, how many react to a post, and what worked best for them (on Instagram through Facebook, YouTube, PeerTube, Bluesky, Mastodon and Pixelfed).
 - See who follows you on Instagram, Threads and TikTok (from 100 followers on): their countries, cities, ages and genders.

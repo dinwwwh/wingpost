@@ -3175,6 +3175,8 @@ export function startUpstream() {
         }
         if (what === 'comment-threads' && req.method === 'GET')
           return newest(pt.comments.filter((x) => x.video.uuid === uuid && !x.inReplyToCommentId))
+        if (what === 'stats')
+          return json({ averageWatchTime: 34, totalWatchTime: 408, totalViewers: 12 })
         if (what?.startsWith('comment')) {
           if (req.method === 'DELETE') {
             pt.comments = pt.comments.filter((x) => String(x.id) !== more)
@@ -3194,6 +3196,15 @@ export function startUpstream() {
           return nothing()
         }
         return json(shown(video))
+      }
+      if (host === 'youtubeanalytics.googleapis.com') {
+        const ids = u.searchParams.get('filters')!.replace('video==', '').split(',')
+        // Newer videos are not in it yet.
+        const known = ids.slice(-2)
+        return json({
+          kind: 'youtubeAnalytics#resultTable',
+          ...(known.length && { rows: known.map((id) => [id, 1200, 95]) }),
+        })
       }
       if (host === 'oauth2.googleapis.com') {
         if (body.client_secret !== 'g-secret')
