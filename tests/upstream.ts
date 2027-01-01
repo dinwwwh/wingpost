@@ -992,6 +992,7 @@ export function startUpstream() {
             error: null,
             createdAt: new Date().toISOString(),
             metrics: null,
+            metadata: { title: input.metadata?.youtube?.title ?? input.metadata?.pinterest?.title },
             input,
           }
           state.bufPosts.unshift(post)

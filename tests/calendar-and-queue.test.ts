@@ -1161,6 +1161,15 @@ describe('the calendar and the queue', () => {
       ['Short ones', 'x', '2034-06-01 09:00'],
       ['Sky only', 'bluesky', '2034-06-02 09:00'],
     )
+    await added(
+      [
+        ['Date', 'Substack Notes', 'X'],
+        ['2034-06-03', '', 'Not a note'],
+        ['2034-06-04', '', 'Nor this'],
+      ],
+      ['Not a note', 'x', '2034-06-03 09:00'],
+      ['Nor this', 'x', '2034-06-04 09:00'],
+    )
     // A week with its days beside each other, and the heads again above the next one.
     const week = ['Channel', 'Content', 'URL', 'Time', 'Content', 'URL', 'Time']
     await added(

@@ -231,6 +231,16 @@ describe('posting through Buffer', () => {
     expect(up.state.bufPosts.filter((x) => x.text === text)).toHaveLength(1)
   })
 
+  test('a video with only a title is not taken for the one before it', async () => {
+    const { id } = await uploadMp4(c)
+    const film = { channels: ['buffer-youtube'], media: [{ id }] }
+    await send({ ...film, text: 'The first film' })
+    up.fail['api.buffer.com'] = { status: 502, body: {} }
+    const p = await c.ok('posts.save', { ...film, text: 'The second film', action: 'now' })
+    const { error } = (await waitForPost(c, p.id, 'failed')).targets[0]
+    expect(error).toContain('Not sure')
+  })
+
   test('deleting a post says that it has to be deleted on the network', async () => {
     const p = await send({ channels: ['buffer-x'], text: 'Goes nowhere' })
     await c.ok('posts.remove', { id: p.id })

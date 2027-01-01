@@ -66,6 +66,8 @@ type BPost = {
   text: string
   externalLink: string | null
   error: { message: string } | null
+  /** YouTube and Pinterest have a title besides the text. */
+  metadata?: { title?: string | null } | null
 }
 const POST = 'id status text externalLink error { message }'
 
@@ -523,10 +525,12 @@ function through(net: Net): Platform {
         })
 
   /** A post as Buffer takes it, and what has to be told about it. */
-  async function inputOf(ctx: PlatformCtx, parts: PublishPart[]) {
+  async function inputOf(ctx: PlatformCtx, parts: PublishPart[], early?: string) {
     const [part, ...more] = parts
     const { note, text = part.text, ...said } = await net.say(ctx, part, more)
-    const [assets, ...rest] = await Promise.all(parts.map((p) => filesOf(ctx, p)))
+    const [assets, ...rest] = await Promise.all(
+      parts.map((p, i) => (!i && early ? JSON.parse(early) : filesOf(ctx, p))),
+    )
     const link = net.cards && !assets.length && !part.noCard && firstLink(text)
     const meta = {
       ...said,
@@ -565,7 +569,10 @@ function through(net: Net): Platform {
       }
     }`
     const { createPost: got } = await ask(ctx, what, query, { input })
-    if (got.post) return got.post
+    if (got.post) {
+      must(got.post.id, what)
+      return got.post
+    }
     const said = `${what} failed: ${got.message}`
     // Trouble at Buffer does not say whether the post was made.
     if (/^(UnexpectedError|RestProxyError)$/.test(got.__typename)) throw new Error(said)
@@ -653,6 +660,12 @@ function through(net: Net): Platform {
 
     ...accountsThere('Buffer', name, { list, use, tokenFor }),
 
+    // Buffer keeps a file no post uses for seven days.
+    early: {
+      send: async (ctx, part) => JSON.stringify(await filesOf(ctx, part)),
+      holds: ({ media, tags }) => [tags, media.map((m) => [m.id, m.alt, m.cover])],
+    },
+
     async publish(ctx, parts, progress) {
       const { story } = parts[0]
       // Each file of a story is a post of its own.
@@ -663,7 +676,7 @@ function through(net: Net): Platform {
         let url: string | undefined
         let note: string | undefined
         if (!id) {
-          const made = await inputOf(ctx, one)
+          const made = await inputOf(ctx, one, i ? undefined : progress.early)
           ;({ note } = made)
           progress.sending(i)
           const post = await create(ctx, made.input)
@@ -692,13 +705,16 @@ function through(net: Net): Platform {
 
     async find(ctx, { i, parts, since, done }) {
       const part = parts[0].story ? parts[i] : parts[0]
-      const { text = part.text } = await net.say(ctx, part, [])
+      const { text = part.text, title = '' } = await net.say(ctx, part, [])
       const query = `query ($org: OrganizationId!, $channel: ChannelId!, $since: DateTime!) {
         posts(first: 50, input: {
           organizationId: $org
           filter: { channelIds: [$channel], createdAt: { start: $since } }
           sort: [{ field: createdAt, direction: desc }]
-        }) { edges { node { ${POST} } } }
+        }) { edges { node { ${POST} metadata {
+          ... on YoutubePostMetadata { title }
+          ... on PinterestPostMetadata { title }
+        } } } }
       }`
       const { accountId, organization } = tokenOf(ctx)
       const { posts } = await ask(ctx, 'Buffer posts', query, {
@@ -708,7 +724,11 @@ function through(net: Net): Platform {
       })
       const list: BPost[] = posts.edges.map((e: any) => e.node)
       const there = list.filter((p) => p.status !== 'error')
-      const id = among(there, done, (p) => same(p.text, text))
+      const id = among(
+        there,
+        done,
+        (p) => same(p.text, text) && (p.metadata?.title ?? '') === title,
+      )
       if (!id) return id
       const end = await settled(
         ctx,

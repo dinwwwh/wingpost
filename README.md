@@ -69,7 +69,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 | Instagram               | an app ¹         |         | ✓         | ✓         |                          | ✓ ³             |
 | Threads                 | an app ¹         | ✓       | ✓         | ✓         |                          | ✓               |
 | LinkedIn                | an app ¹         | ✓ ²     | ✓ ⁴       | ✓ ¹⁰      | ✓                        | ✓               |
-| YouTube                 | an app           |         | ✓         | ✓         | ✓                        | ✓               |
+| YouTube                 | an app ¹         |         | ✓         | ✓         | ✓                        | ✓               |
 | TikTok                  | Buffer or Zernio |         | ✓ ⁴       | ✓         |                          |                 |
 | Pinterest               | Buffer or Zernio |         |           | ✓         |                          | ✓ ⁴             |
 | Google Business Profile | Buffer or Zernio |         | reviews ⁴ | ✓ ⁵       | ✓ ⁴                      | ✓ ⁴             |
