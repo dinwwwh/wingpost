@@ -1,11 +1,12 @@
 // A Google Sheet someone plans in: its rows become posts, and change with it, until they are out.
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, gt, isNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { shift } from '../../core/time'
 import { googleSheet } from '../google-sheet'
 import { cut } from '../platforms/count'
 import { posts } from '../schema'
@@ -42,7 +43,7 @@ type Followed = {
   /** The rows it has now, each with its post, if it got one. Left out until they were read once. */
   rows?: Record<string, string>
   error: string | null
-  /** When the failures in a row began, until phones heard of them: once, after a day. */
+  /** When it could no longer be read. 0: phones heard of it, once, after a day. */
   badSince?: number
 }
 
@@ -128,10 +129,10 @@ export async function check(inst: Instance, only?: string) {
       const f = now.find((x) => x.id === id)
       if (!f) return
       if (typeof got === 'string') {
-        if (!f.error) f.badSince = +inst.now()
         f.error = got
+        f.badSince ??= +inst.now()
         if (f.badSince && +inst.now() - f.badSince >= DAY) {
-          delete f.badSince
+          f.badSince = 0
           tellBad(inst, f)
         }
       } else {
@@ -222,12 +223,17 @@ async function filesOf(inst: Instance, row: SheetPost): Promise<Files> {
 
 /** Takes away the post of a row that was changed, taken out or cancelled, unless some of it is out. */
 function drop(inst: Instance, f: Followed, id: string) {
+  // One that waits past its time has no other post to take its place: you decide.
+  const draft = and(
+    eq(posts.status, 'draft'),
+    or(isNull(posts.scheduledAt), gt(posts.scheduledAt, shift(inst.now(), -HOUR))),
+  )
   // A draft you scheduled is yours.
-  const may = f.become === 'now' ? ['draft' as const, 'scheduled' as const] : ['draft' as const]
+  const may = f.become === 'now' ? or(draft, eq(posts.status, 'scheduled')) : draft
   const waits = inst.db
     .select({ id: posts.id })
     .from(posts)
-    .where(and(eq(posts.id, id), inArray(posts.status, may), nothingOut(inst)))
+    .where(and(eq(posts.id, id), may, nothingOut(inst)))
     .get()
   if (waits) takeAway(inst, null, get(inst, id))
 }

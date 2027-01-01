@@ -125,6 +125,14 @@ test('as drafts, one you scheduled stays as it is when its row changes', async (
     'draft: Rye day',
     'scheduled: Cake day',
   ])
+  // Nobody approved it in time: the draft stays, as its row makes no other now.
+  const db = serverDb(s)
+  const [pie] = await of('Pie day')
+  db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [Date.now() - 2 * 3600_000, pie.id])
+  db.close()
+  fill('Date,Caption', '2020-06-04 10:00,Pie day!', '2031-06-05 10:00,Rye day', ',Here before')
+  await look()
+  expect(await of('Pie day')).toHaveLength(1)
   // Shared with nobody any more.
   delete up.state.sheets[`${SHEET}/export?format=csv&gid=0`]
   await look()
