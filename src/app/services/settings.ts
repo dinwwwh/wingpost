@@ -15,6 +15,8 @@ export type General = {
   timezone: string
   defaultTime: string
   weekStart: WeekStart
+  /** How many posts a week the person aims for; 0: no goal. */
+  weeklyGoal: number
   /** Links to these say which channel they are on. */
   sites: string[]
   /** Whether clicks on those links are counted. */
@@ -38,6 +40,7 @@ export function general(inst: Instance): General {
     timezone: tz(inst),
     defaultTime: inst.settings.get('defaultTime', '09:00'),
     weekStart: inst.settings.get('weekStart', 'Monday'),
+    weeklyGoal: inst.settings.get('weeklyGoal', 0),
     sites: inst.settings.get('sites', []),
     countClicks,
     linksVia: countClicks && reachable(inst.baseUrl) ? inst.url(COUNTED_PATH) : null,
@@ -84,6 +87,7 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
     if (zone) inst.settings.set('timezone', zone)
     if (g.defaultTime !== undefined) inst.settings.set('defaultTime', g.defaultTime)
     if (g.weekStart !== undefined) inst.settings.set('weekStart', g.weekStart)
+    if (g.weeklyGoal !== undefined) inst.settings.set('weeklyGoal', g.weeklyGoal)
     if (g.sites !== undefined) inst.settings.set('sites', g.sites)
     if (g.countClicks !== undefined) inst.settings.set('countClicks', g.countClicks)
   })

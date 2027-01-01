@@ -4,6 +4,7 @@ import { addDays, dateText, fromZoned, WEEKDAYS, zoned } from '../time'
 import { report } from './analytics'
 import { called } from './audit'
 import * as channels from './channels'
+import { goal } from './goal'
 import { days } from './other-calendars'
 import { get, list } from './post-list'
 import { heard, notify } from './push'
@@ -33,7 +34,9 @@ function planned(inst: Instance, had: { id: string; name: string }[]) {
   if (!all.length) return 'Nothing is planned for the next 7 days yet.'
   const without = had.filter((c) => !all.some((p) => p.channels.includes(c.id))).map((c) => c.name)
   const none = without.length ? `, none on ${andList(without)} yet` : ''
-  return `Planned for the next 7 days: ${many(all.length, 'post')}${none}.`
+  const { weeklyGoal } = general(inst)
+  const short = all.length < weeklyGoal ? ` Your goal is ${weeklyGoal}.` : ''
+  return `Planned for the next 7 days: ${many(all.length, 'post')}${none}.${short}`
 }
 
 /** The holidays and other whole days of the next two weeks, while there is time to make a post. */
@@ -76,6 +79,7 @@ export async function tellWeek(inst: Instance) {
   if (!got.length) return
   const before = kpis.previous.engagements
   const soon = comingUp(inst)
+  const aim = goal(inst)
   const paid = byChannel.find((c) => c.posts && channels.paidReads(inst).includes(c.id))
   await notify(inst, {
     title: `Your week: ${many(posts, 'post')}`,
@@ -84,6 +88,10 @@ export async function tellWeek(inst: Instance) {
       ...(before ? [`${many(before, 'engagement')} the week before.`] : []),
       ...(posts > 1 && top[0].engagements
         ? [`The best: ${called(inst, get(inst, top[0].postId))}.`]
+        : []),
+      // Only once it is reached: a week with fewer is no reason to feel bad.
+      ...(aim && aim.out >= aim.posts
+        ? [`You reached your goal${aim.inARow ? `, ${aim.inARow + 1} weeks in a row` : ''}.`]
         : []),
       planned(
         inst,

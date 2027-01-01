@@ -33,6 +33,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - So does what you post in the app of Instagram, Facebook, Threads, Bluesky, Mastodon, Pixelfed, Tumblr, PeerTube or Telegram: your other channels can get it too, photos and videos included.
 - A link or a date changed? Replace it in every post still to go out. A launch slips by a week? Find its posts by a word or a label, and move them all. A new channel can be added to the posts already scheduled.
 - See how your Instagram or Pixelfed grid will look, and trade two posts' places.
+- Aim for a number of posts a week (Settings › General): the Calendar says how this week and the next stand, and how many weeks in a row you made it.
 - See your posts in Apple, Google or Outlook Calendar through a link.
 - See public holidays, any other calendar and notes of your own (“Photo shoot”, “Winter sale” from Friday to Sunday) on the days you plan posts for. Your AI app reads them too.
 - Print the Queue, save it as a PDF, or download it for a spreadsheet, with all the words of each post.

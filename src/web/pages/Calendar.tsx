@@ -407,6 +407,7 @@ function Dates() {
         <ShowFor />
         <Views value={view} pick={pickView} />
       </div>
+      {state.general.weeklyGoal > 0 && <Goal />}
       {/* Whether it is all offers and no tips. */}
       {mix.size > 0 && !showLabel && (
         <p className="small muted cal-mix">
@@ -778,3 +779,23 @@ const Hint = ({ to }: { to: 'time' | 'day' }) => (
     </div>
   </div>
 )
+
+/** How this week and the next stand against the posts a week the person aims for. */
+function Goal() {
+  const { state } = useApp()
+  const { data: g } = useQuery({
+    ...orpc.posts.goal.queryOptions(),
+    refetchInterval: pollPosts(state),
+  })
+  if (!g) return null
+  const now = g.out >= g.posts
+  return (
+    <p className="small muted cal-mix">
+      This week: {g.out} of {plural(g.posts, 'post')} out
+      {g.planned > 0 && `, ${g.planned} planned`}
+      {now && `, goal reached${g.inARow ? ` ${g.inARow + 1} weeks in a row` : ''}`}
+      {' · '}Next week: {g.next} of {g.posts} planned
+      {!now && g.inARow > 1 && ` · Reached ${g.inARow} weeks in a row so far`}
+    </p>
+  )
+}
