@@ -4682,6 +4682,45 @@ describe('comments hidden on Facebook and Instagram', () => {
     expect(authors).toEqual(['Hana'])
   })
 
+  test('what people say under one photo of several on Facebook arrives, looked for once an hour', async () => {
+    const say = (id: string, name: string, min: number) => ({
+      id,
+      from: { id: `9${id}`, name },
+      message: `${name} on the photo`,
+      created_time: new Date(Date.now() - min * 60_000).toISOString(),
+    })
+    const lookedAt = (min: number) => {
+      const db = serverDb(s)
+      const at = Date.now() - min * 60_000
+      db.run(
+        `UPDATE settings SET value = json_set(value, '$.photosAt', ${at}) WHERE key = 'memo:facebook'`,
+      )
+      db.close()
+    }
+    const from = async () =>
+      (await c.ok('inbox.threads', { channels: ['facebook'] })).threads.map((t: any) => t.author)
+    await c.ok('inbox.sync')
+    lookedAt(70)
+    up.state.fbAlbum = { ph1: [], ph2: [say('k1', 'Kim', 50)] }
+    await c.ok('inbox.sync')
+    expect(await from()).toContain('Kim')
+    const { threads } = await c.ok('inbox.threads', { channels: ['facebook'] })
+    up.clear()
+    await c.ok('inbox.reply', {
+      key: threads.find((t: any) => t.author === 'Kim').key,
+      text: 'Thank you',
+    })
+    expect(up.find((x) => x.method === 'POST').map((x) => x.path)).toEqual(['/v25.0/k1/comments'])
+
+    up.state.fbAlbum.ph1.push(say('k2', 'Lou', 1))
+    await c.ok('inbox.sync')
+    expect(await from()).not.toContain('Lou')
+    lookedAt(61)
+    await c.ok('inbox.sync')
+    expect(await from()).toContain('Lou')
+    up.state.fbAlbum = {}
+  })
+
   test('an Instagram comment hidden on Instagram stays out of the inbox', async () => {
     await connectInstagram(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
