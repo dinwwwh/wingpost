@@ -137,7 +137,7 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
   const { found, best } = withPosts(tabs, tz, f.dayFirst)
   const tab = f.tab ? tabs.find((t) => t.name === f.tab) : found[best]
   if (f.tab && !tab) throw new UserError(`This sheet has no tab called ${f.tab} any more.`)
-  const rows = tab ? readSheet(asCells(tab.csv), tz, f.dayFirst).posts : []
+  const rows = tab ? readSheet(asCells(tab.csv), tz, f.dayFirst, tab.name).posts : []
   // One emptied by mistake must not take every planned post with it.
   if (!rows.length) throw new UserError('There are no posts in this sheet.')
   return { name, several: tabs.length > 1, rows: rows.filter((p) => !p.over) }

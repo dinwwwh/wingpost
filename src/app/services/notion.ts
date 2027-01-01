@@ -254,7 +254,7 @@ export async function fromNotion(inst: Instance, id: string, key: string) {
       if (TEXT.test(named(name))) continue
       if (type !== 'files') cells.push([name, words])
       else if (!/thumb|cover|preview/i.test(name))
-        cells.push([FILES.test(named(name)) ? name : `Media: ${name}`, words])
+        cells.push([FILES.test(named(name)) ? name : `Media (${name})`, words])
     }
     cells.push([ROW, row.id])
     return new Map(cells)

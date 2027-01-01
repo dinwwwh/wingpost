@@ -7,7 +7,7 @@
     "tests/post-the-events-of-your-calendar.test.ts": 5200,
     "tests/tag-a-company-on-linkedin.test.ts": 6000,
     "tests/note-what-is-on.test.ts": 4000,
-    "tests/plan-in-a-spreadsheet.test.ts": 8000,
+    "tests/plan-in-a-spreadsheet.test.ts": 15000,
     "tests/hear-when-a-post-takes-off.test.ts": 4000,
     "tests/test-your-backups.test.ts": 12000,
     "tests/when-a-platform-refuses-a-post.test.ts": 143000,

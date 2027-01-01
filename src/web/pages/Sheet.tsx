@@ -40,11 +40,14 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const chans = state.channels.filter((c) => c.enabled)
   const [sel, setSel] = React.useState(() => chans.filter(canPost).map((c) => c.id))
   const [raw, setRaw] = React.useState('')
+  // The tabs of a spreadsheet with posts in them, when there are several, and the one shown.
+  const [tabs, setTabs] = React.useState<Tab[]>([])
+  const [tab, setTab] = React.useState(0)
   // The link of a spreadsheet is no post: what is in it comes instead.
   const isLink = isSheetLink(raw)
   const { posts: all, unused } = React.useMemo(
-    () => readSheet(isLink ? '' : raw, tz),
-    [raw, tz, isLink],
+    () => readSheet(isLink ? '' : raw, tz, undefined, tabs[tab]?.name),
+    [raw, tz, isLink, tabs, tab],
   )
   // A sheet used every week has rows that were added before.
   const settled = useSettled(raw)
@@ -88,9 +91,6 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     setAgain(false)
   }
   const [busy, one] = useOneAtATime()
-  // The tabs of a spreadsheet with posts in them, when there are several, and the one shown.
-  const [tabs, setTabs] = React.useState<Tab[]>([])
-  const [tab, setTab] = React.useState(0)
   const show = (all: Tab[], none: string) => {
     const { found, best } = withPosts(all, tz)
     setTabs(found)
