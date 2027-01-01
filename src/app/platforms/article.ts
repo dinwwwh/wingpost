@@ -125,7 +125,7 @@ function marked(text: string): string {
 /** Where a quote or an item of a list starts. */
 const STARTS = '[ \\t]*(?:>|[-*+]|\\d+[.)])(?=[ \\t>])'
 const LINES = new RegExp(
-  `${CODE}|^((?:${STARTS}){8}[ \\t]*\\d*)(?=[>*+.)-][ \\t>])|^( *)• +|^[ \\t]*\\[photo (\\d+)\\][ \\t]*$`,
+  `${CODE}|^((?:${STARTS}){8}[ \\t]*\\d*)(?=[>*+.)-][ \\t>])|^( *)• +|^\\[photo (\\d{1,3})\\][ \\t]*$`,
   'gim',
 )
 
@@ -222,17 +222,21 @@ export function article(text: string, style: Style, photos?: Photos): string {
     th: cell('th'),
     td: cell('td'),
   }
-  return Bun.markdown
-    .render(typed, parts, {
-      hardSoftBreaks: true,
-      noHtmlBlocks: true,
-      noHtmlSpans: true,
-      noIndentedCodeBlocks: true,
-    })
-    .replace(/\uFDD1([^\uFDD2]*)\uFDD2/g, (_, words: string) => paragraph(words))
-    .replace(/[\uFDD3-\uFDD6]/g, (x) => TAGS[x])
-    .replaceAll(NL, '\n')
-    .trim()
+  return (
+    Bun.markdown
+      .render(typed, parts, {
+        hardSoftBreaks: true,
+        noHtmlBlocks: true,
+        noHtmlSpans: true,
+        noIndentedCodeBlocks: true,
+      })
+      .replace(/\uFDD1([^\uFDD2]*)\uFDD2/g, (_, words: string) => paragraph(words))
+      .replace(/[\uFDD3-\uFDD6]/g, (x) => TAGS[x])
+      // In code after all.
+      .replace(/\uFDD7(\d+)/g, '&#91;photo $1]')
+      .replaceAll(NL, '\n')
+      .trim()
+  )
 }
 
 /** Plain: what comes next makes Markdown of it again. */
