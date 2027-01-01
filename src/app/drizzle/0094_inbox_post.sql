@@ -1,0 +1,1 @@
+CREATE INDEX `inbox_post` ON `inbox` (`post_id`);

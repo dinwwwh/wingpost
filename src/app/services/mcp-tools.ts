@@ -38,6 +38,7 @@ import { note, setNote, shareReport } from './share-report'
 import { timesFor } from './slots'
 import * as texts from './texts'
 import { votes } from './votes'
+import { setWordAnswer } from './word-answer'
 
 export type Tool = {
   id: string
@@ -1245,6 +1246,22 @@ const ALL: Tool[] = [
     run: async (inst, a, actor) => {
       const { failed } = await comment(inst, actor, a)
       return { ...slim(postList.get(inst, a.id)), ...(failed.length && { failed }) }
+    },
+  },
+  {
+    id: 'auto_answer_comments',
+    desc: 'Turn auto-answer on under a post that is out, change its words, or turn it off: who says the word in a comment gets the answer by itself, once. Those whose comments wait in the inbox get it now',
+    scope: 'write',
+    hints: { openWorld: true, idempotent: true },
+    input: z.strictObject({
+      id: z.string().describe('Post id from list_posts'),
+      answer_word: rules.wordAnswerInput.shape.wordAnswer.describe(
+        'Such as {word: "guide", answer: "Here it is: https://…"}. null turns it off',
+      ),
+    }),
+    run: (inst, a, actor) => {
+      const { now } = setWordAnswer(inst, actor, { id: a.id, wordAnswer: a.answer_word })
+      return { ...slim(postList.get(inst, a.id)), answered_now: now }
     },
   },
   {

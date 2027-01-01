@@ -1,0 +1,117 @@
+import * as React from 'react'
+
+import { useApp } from '../ctx'
+import { api, errMsg, names, plural, type Post, refresh, type State } from '../lib'
+import { toast } from '../ui'
+
+type Plan = NonNullable<Post['wordAnswer']>
+
+/** The channels a post is out on where comments can be answered by themselves. */
+export const answering = (post: Post, channels: State['channels']) =>
+  post.status === 'published' && !post.story
+    ? channels.filter(
+        (c) =>
+          c.wordAnswer &&
+          post.targets.some((t) => t.channelId === c.id && t.status === 'published'),
+      )
+    : []
+
+/** The word people comment, and what they get. */
+export function WordFields({
+  plan,
+  set,
+  readOnly,
+  autoFocus,
+}: {
+  plan: Plan
+  set: (plan: Plan) => void
+  readOnly?: boolean
+  autoFocus?: boolean
+}) {
+  return (
+    <>
+      <input
+        className="input"
+        type="text"
+        aria-label="Word to answer"
+        placeholder="A word people comment, such as GUIDE"
+        maxLength={100}
+        autoFocus={autoFocus}
+        value={plan.word}
+        readOnly={readOnly}
+        onChange={(e) => set({ ...plan, word: e.target.value })}
+      />
+      <div className="fc-box">
+        <textarea
+          className="ed-text"
+          aria-label="Answer to the word"
+          value={plan.answer}
+          readOnly={readOnly}
+          onChange={(e) => set({ ...plan, answer: e.target.value })}
+          placeholder="Here is the guide: https://…"
+        />
+      </div>
+    </>
+  )
+}
+
+/** Turns it on for a post that is out, or changes its words. */
+export function AutoAnswer({
+  post,
+  busy,
+  setBusy,
+  onClose,
+}: {
+  post: Post
+  busy: boolean
+  setBusy: (busy: boolean) => void
+  onClose: () => void
+}) {
+  const { state } = useApp()
+  const [plan, setPlan] = React.useState<Plan>(post.wordAnswer ?? { word: '', answer: '' })
+  const [error, setError] = React.useState('')
+
+  async function save() {
+    setBusy(true)
+    setError('')
+    try {
+      const { now } = await api.posts.answerWord({ id: post.id, wordAnswer: plan })
+      toast(now ? `On: ${plural(now, 'comment')} answered now` : 'Auto-answer is on')
+      onClose()
+    } catch (e) {
+      setError(errMsg(e))
+    }
+    setBusy(false)
+    void refresh()
+  }
+
+  return (
+    <div className="cm-sec reword" role="group" aria-label="Auto-answer">
+      <span className="cm-label">Auto-answer</span>
+      <WordFields plan={plan} set={setPlan} readOnly={busy} autoFocus />
+      <p className="muted small">
+        Everyone who says the word in a comment on {names(answering(post, state.channels))} gets
+        this answer, once and by itself. So do those whose comments still wait for an answer in your
+        Inbox.
+      </p>
+      {error && (
+        <div className="err" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="fail-acts">
+        <button
+          type="button"
+          className="btn primary sm"
+          disabled={busy || !plan.word.trim() || !plan.answer.trim()}
+          onClick={() => void save()}
+        >
+          {post.wordAnswer ? 'Save' : 'Turn on'}
+        </button>
+        <button type="button" className="btn sm" disabled={busy} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}

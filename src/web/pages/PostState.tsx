@@ -5,6 +5,7 @@ import { pageLinkOf } from '../../app/page-link'
 import { useApp, useRoute } from '../ctx'
 import { api, forYou, isOut, names, orpc, ownClock, plural, type Post, whenInText } from '../lib'
 import { fixWord, Icon, Linked } from '../ui'
+import { answering } from './AutoAnswer'
 import { AddLink, ByHand } from './ByHand'
 import { commentable } from './Comment'
 import { HowItDid } from './HowItDid'
@@ -18,6 +19,7 @@ export function PostState({
   run,
   retry,
   del,
+  onAnswer,
   onClose,
 }: {
   post: Post
@@ -28,6 +30,8 @@ export function PostState({
   retry: () => void
   /** `byHand`: the person took it down there. */
   del: (byHand?: boolean) => Promise<void>
+  /** Opens Auto-answer, to change its words. */
+  onAnswer: () => void
   onClose: () => void
 }) {
   const { state, canWrite, canFull } = useApp()
@@ -79,7 +83,7 @@ export function PostState({
     !post.story &&
     !post.visibility &&
     state.channels.some((c) => c.bioLink && outOn(c.id))
-  const answers = state.channels.filter((c) => c.wordAnswer && outOn(c.id))
+  const answers = answering(post, state.channels)
   const reposts = state.channels.filter((c) => c.repost && outOn(c.id))
   /** Conversations in the Inbox about this post. */
   const { all = 0, done = 0 } =
@@ -253,19 +257,29 @@ export function PostState({
               )}
             </div>
           )}
-          {post.status === 'published' && post.wordAnswer && !!answers.length && (
+          {post.wordAnswer && !!answers.length && (
             <div>
               Comments that say “{post.wordAnswer.word}” on {names(answers)} get this answer: “
               {post.wordAnswer.answer}”{' '}
               {canWrite && (
-                <button
-                  type="button"
-                  className="link"
-                  disabled={busy}
-                  onClick={() => run(api.posts.cancelWordAnswer(it), 'Comments are not answered')}
-                >
-                  Stop
-                </button>
+                <>
+                  <button type="button" className="link" disabled={busy} onClick={onAnswer}>
+                    Change
+                  </button>{' '}
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy}
+                    onClick={() =>
+                      run(
+                        api.posts.answerWord({ ...it, wordAnswer: null }),
+                        'Comments are not answered',
+                      )
+                    }
+                  >
+                    Stop
+                  </button>
+                </>
               )}
             </div>
           )}

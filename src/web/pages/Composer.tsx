@@ -85,6 +85,7 @@ import {
   writeUnsent,
 } from '../unsent'
 import { droppedIn, useUploads } from '../uploads'
+import { answering, AutoAnswer } from './AutoAnswer'
 import { Comment, commentable, lacksComment } from './Comment'
 import { Formats } from './Formats'
 import { SentLabels } from './Labels'
@@ -368,8 +369,11 @@ function Editor({
   // A failed save's reason, shown until the post or its time is changed.
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
   const [commenting, setCommenting] = React.useState(false)
+  /** Auto-answer is being set up for a published post. */
+  const [answeringNow, setAnsweringNow] = React.useState(false)
   /** New text for a published post, by channel id, while it is being changed. */
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
+  const changing = commenting || answeringNow || !!newWords
   const [busy, setBusy] = React.useState(false)
   const undo = useUndo()
   const allWords = [
@@ -1053,6 +1057,7 @@ function Editor({
               run={run}
               retry={retry}
               del={del}
+              onAnswer={() => setAnsweringNow(true)}
               onClose={onClose}
             />
           )}
@@ -1074,6 +1079,14 @@ function Editor({
               setBusy={setBusy}
               onDone={onClose}
               onCancel={() => setCommenting(false)}
+            />
+          )}
+          {answeringNow && (
+            <AutoAnswer
+              post={post!}
+              busy={busy}
+              setBusy={setBusy}
+              onClose={() => setAnsweringNow(false)}
             />
           )}
           {/* Out, or being taken down: where is said above. */}
@@ -1917,20 +1930,25 @@ function Editor({
             <Icon n="trash" /> Delete
           </ConfirmButton>
         )}
-        {post &&
-          canWrite &&
-          !commenting &&
-          !newWords &&
-          !!commentable(post, state.channels).length && (
-            <button type="button" className="ghost" onClick={() => setCommenting(true)}>
-              <Icon n="inbox" /> Add a comment
-            </button>
-          )}
-        {post && canWrite && !commenting && !newWords && canReword(post, state.channels) && (
+        {post && canWrite && !changing && !!commentable(post, state.channels).length && (
+          <button type="button" className="ghost" onClick={() => setCommenting(true)}>
+            <Icon n="inbox" /> Add a comment
+          </button>
+        )}
+        {post && canWrite && !changing && canReword(post, state.channels) && (
           <button type="button" className="ghost" onClick={() => setNewWords({})}>
             <Icon n="edit" /> Edit text
           </button>
         )}
+        {post &&
+          canWrite &&
+          !changing &&
+          !post.wordAnswer &&
+          !!answering(post, state.channels).length && (
+            <button type="button" className="ghost" onClick={() => setAnsweringNow(true)}>
+              <Icon n="inbox" /> Auto-answer
+            </button>
+          )}
         {post && canDraft && (
           <button
             type="button"

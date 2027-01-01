@@ -991,6 +991,7 @@ async function send(
         text: said,
         files,
         mine: true,
+        saidWord: !actor,
         createdAt: inst.now(),
         read: true,
         // Answering a finished conversation keeps it finished, also one finished while this went out.
