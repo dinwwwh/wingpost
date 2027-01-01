@@ -96,6 +96,8 @@ test('at the end of a week, your phone says how your posts did, and opens that w
   await look()
   expect(heard()).toHaveLength(1)
 
+  // The days below are those of UTC: in New York it may still be the day before.
+  await c.ok('settings.saveGeneral', { timezone: 'UTC' })
   // The next time it says what is planned, which channel has nothing yet, and which holidays come.
   const day = (days: number) => new Date(Date.now() + days * 86400_000)
   const ics = (d: Date) => d.toISOString().slice(0, 10).replaceAll('-', '')
