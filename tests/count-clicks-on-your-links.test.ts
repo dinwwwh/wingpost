@@ -99,28 +99,38 @@ test('the clicks on links to your website are counted for each channel and post'
   await press(counted(second)[0])
   expect((await press(`${HOME}go/nothing1`)).status).toBe(404)
 
-  const all = {
-    clicks: 5,
-    channels: [{ id: 'x', clicks: 3 }, ...['bluesky', 'telegram'].map((id) => ({ id, clicks: 1 }))],
-    top: [{ post: id, clicks: 5, name: expect.stringContaining('Read https') }],
+  // Another post, with fewer clicks.
+  up.clear()
+  const another = {
+    channels: ['telegram'],
+    text: 'New: https://files.example.com/b',
+    action: 'now',
   }
-  const got = await clicks()
-  expect({
-    ...got,
-    channels: got.channels.toSorted(
-      (a: any, b: any) => b.clicks - a.clicks || (a.id < b.id ? -1 : 1),
-    ),
-  }).toEqual(all)
-  expect((await clicks({ channels: ['telegram'] })).clicks).toBe(1)
+  const { id: other } = await c.ok('posts.save', another)
+  await waitForPost(c, other, 'published')
+  const [o] = counted(JSON.stringify(up.find((r) => r.path.endsWith('/sendMessage')))) as [string]
+  await press(o)
+  expect(await clicks()).toEqual({
+    clicks: 6,
+    channels: [
+      { id: 'x', clicks: 3 },
+      { id: 'telegram', clicks: 2 },
+      { id: 'bluesky', clicks: 1 },
+    ],
+    top: [
+      { post: id, clicks: 5, name: expect.stringContaining('Read https') },
+      { post: other, clicks: 1, name: expect.stringContaining('New') },
+    ],
+  })
+  expect((await clicks({ channels: ['telegram'] })).clicks).toBe(2)
   const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
   const ask = mcpClient(s.base, token)
-  await c.ok('settings.setMcp', { on: true }).catch(() => {})
   const answer = await ask('tools/call', { name: 'get_analytics', arguments: { post_id: id } })
   expect(JSON.stringify(answer.body)).toContain('linkClicks')
 
   await page.goto(s.base + 'analytics')
   const section = page.locator('.an-sec', { hasText: 'Clicks on your links' })
-  await see(section, '5 clicks to your website')
+  await see(section, '6 clicks to your website')
   await section.scrollIntoViewIfNeeded()
   await shot(page, 'clicks-in-analytics')
   await section.getByRole('button', { name: 'Read https' }).click()
