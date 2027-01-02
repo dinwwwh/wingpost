@@ -7,6 +7,7 @@ import { errMsg, httpUrl, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic, PrivateAddress } from '../../core/public-fetch'
 import { clean, shown } from '../../core/words'
+import { inCalendar } from '../plan/links'
 import { cut } from '../platforms/count'
 import { addDays, fromZoned, isDate, zoned } from '../time'
 import { list as notes } from './day-notes'
@@ -56,7 +57,7 @@ export const addInput = z.object({
     .string()
     .overwrite(shown)
     .max(2000)
-    .transform((u) => u.replace(/^webcals?:/i, 'https:'))
+    .transform((u) => inCalendar(u) ?? u)
     .refine((u) => /^https?:$/.test(URL.parse(u)?.protocol ?? ''), {
       error: 'Enter the whole address, starting with https:// or webcal://.',
     }),
@@ -164,6 +165,12 @@ type More<T> = (event: ICAL.Component, again: boolean) => T
 export async function load<T>(inst: Instance, url: string, home?: true, more?: More<T>) {
   const file = await fetchPublic(inst, url, MAX_BYTES, false, {
     home: home ? new URL(url).origin : undefined,
+  }).catch((e) => {
+    if (!url.startsWith('https://calendar.google.com/')) throw e
+    throw new Error(
+      'Google does not give this calendar. In its settings in Google Calendar, copy the “Secret address in iCal format”, and paste that.',
+      { cause: e },
+    )
   })
   const text = await file.text()
   const ICAL = (await import('ical.js')).default

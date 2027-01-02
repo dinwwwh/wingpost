@@ -48,10 +48,27 @@ export function inAirtable(link: string): InAirtable | null {
   return base ? { base, table, view } : null
 }
 
+/** The same calendar for other apps, from the link Google gives to share or embed one: only of one that everyone may see. */
+function googleCalendar({ hostname, pathname, searchParams }: URL) {
+  if (hostname !== 'calendar.google.com' || pathname.includes('/ical/')) return null
+  let id = searchParams.get('src')
+  try {
+    id ??= atob(searchParams.get('cid') ?? '')
+  } catch {}
+  return id
+    ? `https://calendar.google.com/calendar/ical/${encodeURIComponent(id)}/public/basic.ics`
+    : null
+}
+
 /** The address of a calendar, as its app gives it for others. Null for any other words. */
 export function inCalendar(link: string): string | null {
   const url = link.trim().replace(/^webcals?:/i, 'https:')
   if (!isLink(url)) return null
+  const google = googleCalendar(new URL(url))
+  if (google) return google
+  // Outlook gives two links: the page, and the one for other apps.
+  if (/^https:\/\/outlook\.[\w.]+\/.+\/calendar\.html$/.test(url))
+    return url.replace(/html$/, 'ics')
   return url !== link.trim() || new URL(url).pathname.endsWith('.ics') ? url : null
 }
 

@@ -2005,7 +2005,7 @@ test('a plan can be a table in a Google Doc, and is followed like a sheet', asyn
     p('Facebook'),
     // Words struck through are taken out.
     '<p class="c1"><span>Corn </span><span class="c8 c9">&amp; wheat </span><span>bread</span><sup><a href="#cmnt1" id="cmnt_ref1">[a]</a></sup></p>',
-    p(`<img src="data:image/png;base64,${PNG.toString('base64')}">`),
+    p(`<img alt="A round &amp; dark loaf" src="data:image/png;base64,${PNG.toString('base64')}">`),
     p('Approved'),
   )
   const three = row(
@@ -2046,7 +2046,11 @@ test('a plan can be a table in a Google Doc, and is followed like a sheet', asyn
     },
   ])
   expect(await of('Corn bread')).toMatchObject([
-    { status: 'scheduled', channels: ['facebook'], media: [{ kind: 'image' }] },
+    {
+      status: 'scheduled',
+      channels: ['facebook'],
+      media: [{ kind: 'image', alt: 'A round & dark loaf' }],
+    },
   ])
   expect(await of('Only drawn')).toMatchObject([
     {
