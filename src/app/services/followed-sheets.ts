@@ -488,7 +488,7 @@ function placesOf(inst: Instance, f: Goes, row: SheetPost) {
   const to =
     named.channels.length || named.missing.length
       ? named.channels
-      : f.channels.filter((id) => channels.exists(inst, id))
+      : f.channels.filter((id) => channels.exists(inst, id) && (!f.only || f.only.includes(id)))
   return { on, named, to }
 }
 

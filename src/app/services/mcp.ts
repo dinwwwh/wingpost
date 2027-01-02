@@ -385,13 +385,19 @@ function readable(tool: Tool, args: unknown) {
   const meant = Object.entries(all)
     .map(([k, v]) => {
       if (takes(k, v)) return [k, v] as const
+      // A plan as the list itself.
+      if (k === 'plan' && v && typeof v === 'object') return [k, JSON.stringify(v)] as const
       const said = read(v)
       const one = said !== null && !takes(k, said) && takes(k, [v])
       return [k, one ? [v] : said] as const
     })
     .filter(([k, v]) => v !== null || takes(k, null))
   return JSON.parse(JSON.stringify(Object.fromEntries(meant)), (_, v) =>
-    typeof v === 'string' && v.includes('\\n\\n') && !v.includes('\n')
+    // In a plan in JSON they stand for themselves.
+    typeof v === 'string' &&
+    v.includes('\\n\\n') &&
+    !v.includes('\n') &&
+    typeof read(v) === 'string'
       ? v.replaceAll('\\n', '\n')
       : v,
   )

@@ -1140,8 +1140,19 @@ test('an agent makes drafts of a whole plan at once: of yours behind a link, or 
   await c.ok('posts.save', { action: 'draft', channels: ['x'], text: words })
   const both = await draft({ plan: `Text,Channel\n${words},X\n${words},Facebook` })
   expect(both).toMatchObject({ here_already: 1, drafts: [{ channels: ['facebook'] }] })
-  const ids = [made, first, rest, json, hundred, others, again, faulty, both].flatMap((r) =>
-    r.drafts.map((d: { id: string }) => d.id),
+  // As it is or as text, a list keeps the lines in its texts. A group goes before the channels.
+  const onlyX = await c.ok('groups.save', { name: 'Only X', channels: ['x'] })
+  const list = [{ text: `Two lines\n\nof ${words}` }]
+  const lines = []
+  for (const plan of [list, JSON.stringify([{ ...list[0], text: `${list[0].text}!` }])]) {
+    const r = await draft({ plan, channels: ['bluesky', 'x'], group: onlyX.id })
+    expect(r).toMatchObject({ drafts: [{ channels: ['x'] }] })
+    expect((await c.ok('posts.get', { id: r.drafts[0].id })).text).toContain(list[0].text)
+    lines.push(r)
+  }
+  await c.ok('groups.remove', { id: onlyX.id })
+  const ids = [made, first, rest, json, hundred, others, again, faulty, both, ...lines].flatMap(
+    (r) => r.drafts.map((d: { id: string }) => d.id),
   )
   await c.ok('posts.removeDrafts', { ids })
 })
