@@ -2,21 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
-import { type Tab, tabsIn } from '../../app/excel'
+import { asStory, namedIn } from '../../app/plan/channels'
+import { IN_SHEET, PHOTO_LINK } from '../../app/plan/columns'
+import { type Tab, tabsIn } from '../../app/plan/excel'
+import { isSheetLink, keyFor } from '../../app/plan/links'
+import type { Photos } from '../../app/plan/photos'
+import { asCells, readSheet } from '../../app/plan/read'
+import { withPosts } from '../../app/plan/tabs'
+import { monthIn } from '../../app/plan/times'
+import { usualDayFirst } from '../../app/plan/when'
 import { cut } from '../../app/platforms/count'
-import { monthIn } from '../../app/said-time'
-import {
-  asCells,
-  asStory,
-  IN_SHEET,
-  namedIn,
-  PHOTO_LINK,
-  readSheet,
-  usualDayFirst,
-  withPosts,
-} from '../../app/sheet'
-import { isSheetLink, keyFor } from '../../app/sheet-link'
-import type { Photos } from '../../app/sheet-photos'
 import { isNoText, wordsOf } from '../../app/words-of'
 import { andList } from '../../core/words'
 import { PickChannels, useApp } from '../ctx'
@@ -46,12 +41,20 @@ const FOLLOWED: ['draft' | 'now', string][] = [
 /** Drafts the server takes in one call. */
 const AT_ONCE = 500
 
-/** Adds the rows of a spreadsheet as drafts, one post each. */
-export function Sheet({ onClose }: { onClose: () => void }) {
+/** Adds the rows of a spreadsheet as drafts, one post each. It may open with some `rows`. */
+export function Sheet({
+  rows: first = '',
+  onAdded,
+  onClose,
+}: {
+  rows?: string
+  onAdded?: () => void
+  onClose: () => void
+}) {
   const { state, tz, canFull } = useApp()
   const chans = state.channels.filter((c) => c.enabled)
   const [sel, setSel] = React.useState(() => chans.filter(canPost).map((c) => c.id))
-  const [raw, setRaw] = React.useState('')
+  const [raw, setRaw] = React.useState(first)
   // The tabs of a spreadsheet with posts in them, when there are several, and the one shown.
   const [tabs, setTabs] = React.useState<Tab[]>([])
   const [tab, setTab] = React.useState(0)
@@ -229,6 +232,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           await api.posts.saveDrafts({ posts: save.slice(i, i + AT_ONCE), key: `${key}-${i}` })
       }
       const added = await act(saveAll(), done)
+      if (added) onAdded?.()
       // Closed meanwhile: another one may be open now.
       if (added && file.current) onClose()
     })

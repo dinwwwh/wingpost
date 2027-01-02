@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { isLink } from '../../app/sheet'
+import { isLink } from '../../app/plan/columns'
 import { MAX_ALT, names, orpc } from '../lib'
 import { Icon, useUndo } from '../ui'
 import type { M } from '../unsent'

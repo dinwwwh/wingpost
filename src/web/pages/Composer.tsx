@@ -11,9 +11,12 @@ import { labelsIn, sameLabel } from '../../app/labels'
 import { leftIn } from '../../app/leftover'
 import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
 import { movePlaces, placesIn } from '../../app/photo-places'
+import { namedIn as channelsIn } from '../../app/plan/channels'
+import { googleDoc } from '../../app/plan/links'
+import { manyIn } from '../../app/plan/read'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
-import { googleDoc } from '../../app/sheet-link'
+import { threadIn } from '../../app/thread-in'
 import { slotLabel } from '../../app/time'
 import { twoGroups } from '../../app/two-groups'
 import { andList, hasDrawn, undrawn } from '../../core/words'
@@ -126,6 +129,8 @@ export type ComposeInit = {
   copy?: Unsent
   /** The id of a post to link to, with words of its own above the link ("Quote"). */
   quote?: string
+  /** Words that are several posts: the window for plans opens with them instead. */
+  plan?: string
 }
 
 export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => void }) {
@@ -649,6 +654,67 @@ function Editor({
     ...(o.wordAnswer ? wordings(o.wordAnswer) : []),
     ...((repeat && o.repeatTexts) || []),
   ])
+  // Pasted from ChatGPT, say: a whole week of posts.
+  const later = React.useDeferredValue(post || media.length || thread.length ? '' : text)
+  const inText = React.useMemo(() => manyIn(later, tz), [later, tz])
+  const asThread = React.useMemo(() => threadIn(later), [later])
+  const inThread = canThread && asThread && asThread.length <= MAX_THREAD + 1 ? asThread : null
+  const [inParts] = inText.length === 1 && !inText[0].files.length && !inThread ? inText : []
+  // A text for each network, of one post.
+  const goTo = inText.map((p) => channelsIn(p.where ?? '', usable, state.groups))
+  const ids = goTo.flatMap((x) => x.channels)
+  const isOne =
+    ids.length > 0 &&
+    new Set(ids).size === ids.length &&
+    inText.every((p, i) => p.where && !p.scheduledAt && !goTo[i].lost)
+  /** "Caption: …", "Hashtags: …" and "Image idea: …" become the post they are about. */
+  const keepPost = (p: (typeof inText)[number]) => {
+    setText(p.text)
+    if (p.firstComment) set({ fc: p.firstComment })
+    if (ids.length) setSel(ids)
+    if (p.scheduledAt) {
+      const at = zoned(p.scheduledAt, tz)
+      setDate(at.date)
+      setTime(at.time)
+    }
+    undo('Kept only the post', () => {
+      setText(text)
+      set({ fc: o.fc })
+      setSel(chosen)
+      setDate(date)
+      setTime(time)
+    })
+    document.getElementById('cm-text')?.focus()
+  }
+  const makeThread = ([first, ...rest]: string[]) => {
+    setText(first)
+    setThread(rest)
+    undo('Made it a thread', () => {
+      setText(text)
+      setThread([])
+    })
+    document.getElementById('cm-text')?.focus()
+  }
+  const giveEach = () => {
+    const [main, ...others] = inText.flatMap(({ text }, i) =>
+      goTo[i].channels.length ? [{ text, on: goTo[i].channels }] : [],
+    )
+    setText(main.text)
+    setOv(Object.fromEntries(others.flatMap((x) => x.on.map((id) => [id, x.text]))))
+    setSel(ids)
+    const missing = goTo.flatMap((x) => x.missing)
+    undo(
+      missing.length
+        ? `Left out the text for ${andList(missing)}, which is not here`
+        : 'Each channel has its own text',
+      () => {
+        setText(text)
+        setOv(ov)
+        setSel(chosen)
+      },
+    )
+    document.getElementById('cm-text')?.focus()
+  }
   const writeOwn = (c: { id: string }) => {
     setTab(c.id)
     setPv(c.id)
@@ -1973,6 +2039,39 @@ function Editor({
             {/* Always there, so that a screen reader says what comes in. */}
             {!readOnly && (
               <div role="status">
+                {inParts && (
+                  <p className="muted small link-cost">
+                    The names of its parts, like “Caption:”, would go out too.{' '}
+                    <button type="button" className="link" onClick={() => keepPost(inParts)}>
+                      Keep only the post
+                    </button>
+                  </p>
+                )}
+                {inThread && (
+                  <p className="muted small link-cost">
+                    This looks like a thread of {inThread.length} posts.{' '}
+                    <button type="button" className="link" onClick={() => makeThread(inThread)}>
+                      Make it a thread
+                    </button>
+                  </p>
+                )}
+                {inText.length > 1 && (
+                  <p className="muted small link-cost">
+                    {isOne ? (
+                      <>
+                        This looks like a text for each network.{' '}
+                        <button type="button" className="link" onClick={giveEach}>
+                          Put each on its channel
+                        </button>{' '}
+                      </>
+                    ) : (
+                      `This looks like ${inText.length} posts. `
+                    )}
+                    <button type="button" className="link" onClick={() => compose({ plan: text })}>
+                      Make a draft of each
+                    </button>
+                  </p>
+                )}
                 {left && (
                   <p className="muted small link-cost">
                     “{cut(left, 80)}” is still in it. Replace it or take it out.

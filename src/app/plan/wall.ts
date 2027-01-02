@@ -1,5 +1,7 @@
-import { dayAlone, dayOfWeek, isDayName, monthIn, saidTime } from './said-time'
-import { hasRole, isNetwork, named, TEXT, whenIn } from './sheet'
+import { isNetwork } from './channels'
+import { hasRole, named, TEXT } from './columns'
+import { dayAlone, dayOfWeek, isDayName, monthIn, saidTime } from './times'
+import { whenIn } from './when'
 
 const isDate = (c: string) => dayAlone(c) > 0 || (!!whenIn(c)?.d && !whenIn(c)?.t)
 const TIME = /^(\d{1,2}(?::\d\d)? ?[ap]m|\d{1,2}[:h]\d\d)(?:\s*[-–—:|]\s*|\s+)(?=\S)/i
@@ -26,6 +28,18 @@ function postsIn(cell: string, label: string) {
 }
 
 type Row = Record<string, string>
+const isPicture = (p?: Row) => !!p && /^(?:(?:\[photo[^\]\n]*\]|https?:\/\/\S+)\s*)+$/.test(p.Post)
+/** A picture or link in a cell of its own goes with the words above it, or below it where it comes first. */
+function withPictures(day: Row[]) {
+  const isFirst = isPicture(day[0])
+  const posts: Row[] = []
+  for (const [i, p] of day.entries()) {
+    const to = isPicture(p) && (isFirst ? day[i + 1] : posts.at(-1))
+    if (to && to.Channel === p.Channel) to.Post += `\n${p.Post}`
+    else posts.push(p)
+  }
+  return posts
+}
 /** "Monday" or "Mon 5 Jan", and the days of a week as dates. */
 const isHead = (c: string) =>
   isDayName(c.trim()) || isDayName(c.trim().split(/[\s,]/)[0]) || ISO.test(c.trim())
@@ -38,11 +52,24 @@ function isTop(r: string[]) {
   return names.length > 4 || (days.length > 4 && inARow)
 }
 
+/** Months side by side, each with its name above its days, as months below each other. */
+function belowEachOther(rows: string[][]) {
+  const top = rows.findIndex(isTop)
+  const names = rows[top - 1]?.filter((c) => monthIn(c)) ?? []
+  if (names.length < 2) return rows
+  const heads = rows[top].map((c) => c.trim())
+  const first = heads.find(isHead)
+  const starts = heads.flatMap((c, i) => (c === first ? [i] : []))
+  if (starts.length !== names.length) return rows
+  return starts.flatMap((at, n) => rows.map((r) => r.slice(n && at, starts[n + 1])))
+}
+
 /**
  * A plan laid out like a calendar on the wall, Monday to Sunday across and the posts of each day below
  * it, as a row for each post. `above` is what stands over it, such as the month.
  */
-export function fromWall(rows: string[][]) {
+export function fromWall(beside: string[][]) {
+  const rows = belowEachOther(beside)
   const top = rows.findIndex(isTop)
   if (top < 0) return null
   const above = rows.slice(0, top).flat().join(' ')
@@ -201,13 +228,15 @@ function postsOf(rows: string[][], title = '') {
       }
       // A network alone in a cell is that of the cells below it.
       let on = ''
+      const own: Row[] = []
       for (const [label, ...cells] of w.rows) {
         const c = cells[i]
         if (isNetwork(label)) on = label
         if (isNetwork(c)) on = c
         else if (c && !EMPTY.test(c) && !isPart(label))
-          posts.push(...postsIn(c, label || on).map((p) => ({ Date: day, ...p })))
+          own.push(...postsIn(c, label || on).map((p) => ({ Date: day, ...p })))
       }
+      posts.push(...withPictures(own))
     })
   }
   return posts

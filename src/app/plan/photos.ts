@@ -1,4 +1,4 @@
-import { IN_SHEET } from './sheet'
+import { IN_SHEET } from './columns'
 
 /** Pictures that lie in a sheet or document, each by the mark that stands for it in its cell. */
 export type Photos = Record<string, Blob>

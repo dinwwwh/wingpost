@@ -1,0 +1,82 @@
+import { parse } from 'papaparse'
+
+import { leftIn } from '../leftover'
+import { ALSO_TEXT, named, NOTHING, TEXT, UNDER_HEADS, WHERE } from './columns'
+import { byNetwork, inMonth, isMonth, isPlan, stacked, turned, WEEK } from './layouts'
+import { isDayName } from './times'
+import { fromWall } from './wall'
+import { whenIn } from './when'
+import { saidPosts } from './written'
+
+/** The column with the texts. -1 for none. */
+export const textIn = (rows: string[][]) => {
+  const names = rows[0]?.map(named) ?? []
+  // Beside "Caption", "Content" says what it is about, and "Post" may only count them.
+  const by = [/\b(caption|copy)/i, /text|message|tweet|body/i, TEXT, ALSO_TEXT]
+  const all = by.flatMap((is, n) =>
+    names.flatMap((c, i) => ((n === 3 || TEXT.test(c)) && is.test(c) ? [i] : [])),
+  )
+  return all.find((i) => rows.some((r, n) => n && r[i]?.trim())) ?? all[0] ?? -1
+}
+
+/**
+ * The rows of a plan, with the names of its columns first (`hasNames`), however it is laid out: with a
+ * title above, the names again each week, a column for each network or each post, or as on a wall.
+ * `tab`: what the tab they are in is called.
+ */
+export function rowsIn(raw: string, tab: string) {
+  const cut = (delimiter: string) =>
+    parse<string[]>(raw, { delimiter, skipEmptyLines: 'greedy' }).data.map((r) =>
+      // The mark that keeps "=1" a text in a file (`saveSheet`) is no part of the words.
+      // One that a second one closes is a quotation: '@bun' is.
+      r.map((c) => c.normalize('NFC').replace(/^'(?=[=+\-@])(?!.+'(\W|$))/s, '')),
+    )
+  // Copied cells have tabs between them. Commas only count in what is clearly a CSV: elsewhere
+  // they belong to the text, and each line is a post.
+  // A table as an AI writes it has its own sign for a new line.
+  const isTable = UNDER_HEADS.test(raw)
+  let rows = isTable
+    ? cut('|')
+        .filter((r) => !UNDER_HEADS.test(r.join('|')))
+        .map((r) => r.map((c) => c.trim().replace(/<br ?\/?>/gi, '\n')))
+    : (!raw.includes('\t') && saidPosts(raw)) || cut(raw.includes('\t') ? '\t' : '')
+  const wall = fromWall(rows)
+  rows = wall?.rows ?? turned(rows) ?? rows
+  // A title may stand above the heads.
+  const top = rows
+    .slice(0, 10)
+    .findIndex(
+      (r, i) =>
+        r.filter((c) => c.trim()).length > 1 &&
+        (textIn([r]) >= 0 || isPlan(r) || isMonth(rows.slice(i, i + 5))),
+    )
+  const above = [(top > 0 && rows[top - 1]) || [], wall?.above ?? rows.slice(0, Math.max(top, 0))]
+  if (top > 0) rows = rows.slice(top)
+  // Above each week some write the heads again, and "Week 2 | Sunday | Monday".
+  const again = (r: string[]) => {
+    const said = r.flatMap((c, i) => (c.trim() ? [c.trim() === rows[0][i]?.trim()] : []))
+    const same = said.filter(Boolean).length
+    return same * 2 > said.length && (same > 1 || rows[0].length === 1)
+  }
+  if (top >= 0)
+    rows = rows.filter(
+      (r, i) => !i || (!again(r) && !r.every((c) => WEEK.test(c.trim()) || isDayName(c.trim()))),
+    )
+  const hasWords = top >= 0 && (textIn(rows) >= 0 || rows[0].some((c) => WHERE.test(named(c))))
+  rows = hasWords ? stacked(rows) : byNetwork(rows)
+  rows = inMonth(rows, [tab, ...above.map((x) => x.flat().join(' '))])
+  const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
+  if (!isTable && !raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue)))
+    rows = cut('\t')
+
+  // "Tags" are often hashtags: they say so themselves.
+  rows[0]?.forEach((c, i) => {
+    const said = rows
+      .slice(1)
+      .flatMap((r) => r[i]?.trim() || [])
+      .filter((x) => !NOTHING.test(x) && !leftIn([x]))
+    if (/^(post )?tags?$/i.test(named(c)) && said.length && said.every((x) => x.startsWith('#')))
+      rows[0][i] = 'Hashtags'
+  })
+  return { rows, hasNames: top >= 0 }
+}

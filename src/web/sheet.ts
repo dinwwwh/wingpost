@@ -1,18 +1,8 @@
 import { parse, unparse } from 'papaparse'
 
 import { asCsv } from '../app/numbers'
-import {
-  FILE,
-  FILES,
-  filledDown,
-  isLink,
-  isNetwork,
-  LINK,
-  named,
-  NEVER,
-  OUT,
-  tabOn,
-} from '../app/sheet'
+import { isNetwork, tabOn } from '../app/plan/channels'
+import { FILE, FILES, filledDown, isLink, LINK, named, NEVER, OUT } from '../app/plan/columns'
 import {
   addPart,
   type Cell,
@@ -21,7 +11,7 @@ import {
   placed,
   struckClasses,
   tableRows,
-} from '../app/table'
+} from '../app/plan/table'
 import { zoned } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
 import type { Channel, Post } from './lib'

@@ -3,8 +3,8 @@ import { strFromU8, unzipSync } from 'fflate'
 import { unparse } from 'papaparse'
 import read, { type CellValue } from 'read-excel-file/universal-single-thread'
 
-import { FILES, filledDown, isStruck, LINK, named } from './sheet'
-import { photoIn, type Photos } from './sheet-photos'
+import { FILES, filledDown, isStruck, LINK, named } from './columns'
+import { photoIn, type Photos } from './photos'
 import { allStruck, cellIn, type Part } from './table'
 
 /** One sheet of a spreadsheet, or all there is. */

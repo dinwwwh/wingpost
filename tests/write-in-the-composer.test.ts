@@ -1201,6 +1201,45 @@ describe('the composer', () => {
     await page.close()
   })
 
+  test('a thread written with a number before each post becomes one in one click', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Thread writer')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const words = dialog.getByLabel('Post text')
+    const make = dialog.getByRole('button', { name: 'Make it a thread' })
+    const second = dialog.getByLabel('Thread post 2')
+    for (const [text, ...posts] of [
+      [
+        'Why rye? 🧵\n\n1/ It lasts.\nReally.\n\n2/ It is good.',
+        'Why rye? 🧵',
+        '1/ It lasts.\nReally.',
+      ],
+      [
+        'Here’s a 2-tweet thread:\n\n**Tweet 1:**\nWhy rye?\n\n---\n\n**Tweet 2 (the end):**\nIt lasts.',
+        'Why rye?',
+        'It lasts.',
+      ],
+      ['1/2 Why rye?\n2/2 It lasts.', '1/2 Why rye?', '2/2 It lasts.'],
+    ]) {
+      await words.fill(text)
+      await make.click()
+      expect([await words.inputValue(), await second.inputValue()]).toEqual(posts)
+      await page.locator('.toast').getByRole('button', { name: 'Undo' }).last().click()
+      await gone(second)
+      expect(await words.inputValue()).toBe(text)
+    }
+    await shot(page, 'written-thread')
+    // A recipe is none.
+    await words.fill('1/2 cup of milk\n2/3 cup of flour\n{{salt}}')
+    await see(dialog, '“{{salt}}” is still in it.')
+    expect(await make.count()).toBe(0)
+    await page.close()
+  })
+
   test('a post too long for X becomes a thread in one click, cut between sentences', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)

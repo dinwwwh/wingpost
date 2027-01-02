@@ -40,10 +40,11 @@ import { Settings } from './pages/Settings'
 import { Setup } from './pages/Setup'
 import { Shared } from './pages/Shared'
 import { SharedReport } from './pages/SharedReport'
+import { Sheet } from './pages/Sheet'
 import { SignInFor, SignInForAll } from './pages/SignInFor'
 import { Unlock, Unreachable } from './pages/Unlock'
 import { afterStep, Brand, dropOldSteps, Icon, Toasts, WaitBar, Waiting } from './ui'
-import { leftWriting } from './unsent'
+import { leftWriting, writeUnsent } from './unsent'
 
 const SHOW = `${BASE}show`
 /**
@@ -206,7 +207,16 @@ function Signed() {
       ) : (
         <>
           <Shell />
-          {comp && <Composer init={comp} onClose={() => setComp(null)} />}
+          {comp &&
+            (comp.plan === undefined ? (
+              <Composer init={comp} onClose={() => setComp(null)} />
+            ) : (
+              <Sheet
+                rows={comp.plan}
+                onAdded={() => writeUnsent(null, null)}
+                onClose={() => setComp(null)}
+              />
+            ))}
         </>
       )}
     </Ctx.Provider>

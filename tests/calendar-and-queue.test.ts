@@ -1311,6 +1311,50 @@ Let me know if you would like any changes!`)
       await see(page.getByRole('button', { name: 'Add 1 draft' }))
     }
     await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
+    // Pasted in a new post, they are offered as a draft each.
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    const words = page.getByLabel('Post text')
+    const offer = page.getByRole('button', { name: 'Make a draft of each' })
+    for (const one of [
+      'Classes:\nMonday\nYoga\nTuesday\nPilates',
+      '1. Feed it\n2. Bake',
+      'New in 2027\n\n**X**\nLong posts.\n\n**Threads**\nPolls.',
+      'Rye',
+    ]) {
+      await words.fill(one)
+      await see(page.getByRole('dialog'), one.split('\n')[0])
+      expect(await offer.count()).toBe(0)
+    }
+    // One with the names of its parts is that post.
+    await words.fill(
+      '**Date:** May 7, 2031\n**Hook:** Rye?\n**Body:** It is back.\n**Hashtags:** #rye',
+    )
+    await page.getByRole('button', { name: 'Keep only the post' }).click()
+    expect(await words.inputValue()).toBe('Rye?\n\nIt is back.\n\n#rye')
+    expect(await page.getByLabel('Date').inputValue()).toBe('2031-05-07')
+    await page.getByRole('button', { name: 'Undo' }).click()
+    expect(await words.inputValue()).toStartWith('**Date:**')
+    // A text for each network may also be one post.
+    await words.fill(
+      'Here’s a version for each platform:\n\n**Facebook (longer):**\nBarley, all day.\n\n---\n\n### Caption for X\nBarley!\n\n---\n\n**📱 TikTok:**\nLook!\n\n---\n\nWould you like me to add emojis?',
+    )
+    await page.getByRole('button', { name: 'Put each on its channel' }).click()
+    await see(page.getByText('Left out the text for TikTok, which is not here'))
+    expect(await words.inputValue()).toBe('Barley, all day.')
+    await page.locator('.ctab', { hasText: 'Me on X' }).click()
+    expect(await words.inputValue()).toBe('Barley!')
+    await see(page.getByText('2 of 3 selected'))
+    await shot(page, 'composer-each')
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await shot(page, 'composer-many')
+    await offer.click()
+    await page.getByRole('button', { name: 'Add 3 drafts' }).click()
+    await gone(page.getByRole('dialog'))
+    expect((await made()).map((p) => p.text)).toContain('Barley, all day.')
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    expect(await words.inputValue()).toBe('')
+    await page.keyboard.press('Escape')
     await page.close()
     for (const p of await made()) await api.ok('posts.remove', { id: p.id })
   })

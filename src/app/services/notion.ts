@@ -3,8 +3,6 @@ import { unparse } from 'papaparse'
 
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import type { Tab } from '../excel'
-import { ApiError, fewAtATime, jsonOrThrow } from '../platforms/types'
 import {
   ALT,
   FILE,
@@ -19,7 +17,9 @@ import {
   TEXT,
   TICKED,
   WHERE,
-} from '../sheet'
+} from '../plan/columns'
+import type { Tab } from '../plan/excel'
+import { ApiError, fewAtATime, jsonOrThrow } from '../platforms/types'
 
 const API = 'https://api.notion.com/v1'
 const MINUTE = 60_000

@@ -4,12 +4,20 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { fromHtml } from '../from-html'
+import { IN_SHEET, isLink } from '../plan/columns'
+import { googleDoc } from '../plan/links'
+import { photoIn, type Photos } from '../plan/photos'
+import {
+  addPart,
+  type Cell,
+  cellIn,
+  type Part,
+  struckClasses,
+  type Table,
+  tabsOf,
+} from '../plan/table'
 import { MAX_ALT } from '../platforms/count'
 import { decode } from '../platforms/types'
-import { IN_SHEET, isLink } from '../sheet'
-import { googleDoc } from '../sheet-link'
-import { photoIn, type Photos } from '../sheet-photos'
-import { addPart, type Cell, cellIn, type Part, struckClasses, type Table, tabsOf } from '../table'
 import { nameIn, upload } from './media'
 
 const MAX = 50_000_000

@@ -3,7 +3,7 @@ import * as React from 'react'
 import { flushSync } from 'react-dom'
 
 import { fileWords } from '../../app/labels'
-import { isLink } from '../../app/sheet'
+import { isLink } from '../../app/plan/columns'
 import { hasWords } from '../../core/words'
 import { useApp } from '../ctx'
 import {
