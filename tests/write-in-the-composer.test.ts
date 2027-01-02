@@ -1224,6 +1224,7 @@ describe('the composer', () => {
         'It lasts.',
       ],
       ['1/2 Why rye?\n2/2 It lasts.', '1/2 Why rye?', '2/2 It lasts.'],
+      ['Why rye? (1/2)\n\nIt lasts.\nReally. 2/2', 'Why rye? (1/2)', 'It lasts.\nReally. 2/2'],
     ]) {
       await words.fill(text)
       await make.click()
@@ -1237,6 +1238,51 @@ describe('the composer', () => {
     await words.fill('1/2 cup of milk\n2/3 cup of flour\n{{salt}}')
     await see(dialog, '“{{salt}}” is still in it.')
     expect(await make.count()).toBe(0)
+    await page.close()
+  })
+
+  test('the slides of a carousel that ChatGPT wrote become its pictures', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Carousel writer')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const composer = page.getByRole('dialog').first()
+    const words = composer.getByLabel('Post text')
+    await words.fill(`Here's a 3-slide carousel on rye:
+
+**Slide 1: Why rye? 🍞**
+
+**Slide 2 (It lasts)**
+Headline: Rye keeps for a week
+Visual: a loaf on wood
+
+---
+
+**Slide 3 – CTA**
+Save this post!
+
+**Caption:** Rye is back.
+
+#rye #bread
+
+Would you like me to design these in Canva?`)
+    await composer.getByRole('button', { name: 'Make a picture of each' }).click()
+    const pictures = page.getByRole('dialog', { name: 'Picture of the text' })
+    expect(await pictures.getByLabel('Text on the pictures').inputValue()).toBe(
+      'Why rye? 🍞\n\nRye keeps for a week\n\nSave this post!',
+    )
+    await shot(page, 'slides')
+    // Nothing is changed before they are there.
+    await pictures.getByRole('button', { name: 'Cancel' }).click()
+    await gone(pictures)
+    expect(await words.inputValue()).toContain('Slide 3')
+    await composer.getByRole('button', { name: 'Make a picture of each' }).click()
+    await pictures.getByRole('button', { name: 'Add 3 pictures' }).click()
+    await gone(pictures)
+    expect(await words.inputValue()).toBe('Rye is back.\n\n#rye #bread')
+    expect(await composer.locator('.mname').count()).toBe(3)
     await page.close()
   })
 

@@ -7,7 +7,7 @@ export const FAILED =
 
 /** What an assistant says after the posts it wrote. */
 export const OFFERS = [
-  /^(?:would you like|do you want|want) me to (?:add|adjust|change|create|draft|generate|make|rewrite|shorten|suggest|tailor|turn|write)\b[^\n]{1,200}$/im,
+  /^(?:would you like|do you want|want) me to (?:add|adjust|change|convert|create|design|draft|generate|make|rewrite|shorten|suggest|tailor|turn|write)\b[^\n]{1,200}$/im,
   /^let me know if you(?:(?:['’]d| would) like| want| need) (?:any|me|a|more|another)\b[^\n]{0,100}\b(?:changes?|tweaks?|adjust\w*|versions?|variations?|options?)\b[^\n]*$/im,
   // "If you’d like, I can also write hashtags for each.", "Feel free to adjust the tone to match your brand."
   /^(?:if you(?:['’]d like| would like| like| want| prefer),? i can (?:also )?|feel free to )(?:adapt|add|adjust|change|create|customi[sz]e|design|draft|edit|generate|make|modify|rewrite|suggest|tailor|turn|tweak|write)\b[^\n]{0,80}\b(?:captions?|posts?|tweets?|hashtags?|emojis?|versions?|variations?|carousels?|tone|brand)\b[^\n]*$/im,

@@ -10,13 +10,13 @@ import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-chan
 import { labelsIn, sameLabel } from '../../app/labels'
 import { leftIn } from '../../app/leftover'
 import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
+import { slidesIn, threadIn } from '../../app/pasted'
 import { movePlaces, placesIn } from '../../app/photo-places'
 import { namedIn as channelsIn } from '../../app/plan/channels'
 import { googleDoc } from '../../app/plan/links'
 import { manyIn } from '../../app/plan/read'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
-import { threadIn } from '../../app/thread-in'
 import { slotLabel } from '../../app/time'
 import { twoGroups } from '../../app/two-groups'
 import { andList, hasDrawn, undrawn } from '../../core/words'
@@ -402,6 +402,8 @@ function Editor({
   const [libFor, setLibFor] = React.useState<number | null>(null)
   /** The post of the thread that gets a picture of its words. */
   const [drawing, setDrawing] = React.useState<number | null>(null)
+  /** "Slide 1: …", "Slide 2: …" in the text, while pictures are made of them. */
+  const [deck, setDeck] = React.useState<ReturnType<typeof slidesIn>>(null)
   const [savedOpen, setSavedOpen] = React.useState(false)
   // The box last typed in (the post, a thread part, the first comment): a saved text goes there.
   const typedIn = React.useRef<HTMLTextAreaElement>(null)
@@ -656,7 +658,9 @@ function Editor({
   ])
   // Pasted from ChatGPT, say: a whole week of posts.
   const later = React.useDeferredValue(post || media.length || thread.length ? '' : text)
-  const inText = React.useMemo(() => manyIn(later, tz), [later, tz])
+  const asSlides = React.useMemo(() => slidesIn(later), [later])
+  const inSlides = !story && selC.some((c) => c.media.maxImages > 1) ? asSlides : null
+  const inText = React.useMemo(() => (inSlides ? [] : manyIn(later, tz)), [later, tz, inSlides])
   const asThread = React.useMemo(() => threadIn(later), [later])
   const inThread = canThread && asThread && asThread.length <= MAX_THREAD + 1 ? asThread : null
   const [inParts] = inText.length === 1 && !inText[0].files.length && !inThread ? inText : []
@@ -2047,6 +2051,14 @@ function Editor({
                     </button>
                   </p>
                 )}
+                {inSlides && (
+                  <p className="muted small link-cost">
+                    This looks like the {inSlides.slides.length} slides of a carousel.{' '}
+                    <button type="button" className="link" onClick={() => setDeck(inSlides)}>
+                      Make a picture of each
+                    </button>
+                  </p>
+                )}
                 {inThread && (
                   <p className="muted small link-cost">
                     This looks like a thread of {inThread.length} posts.{' '}
@@ -2179,6 +2191,19 @@ function Editor({
                 </p>
               )}
             </When>
+          )}
+          {deck && (
+            <TextPicture
+              texts={deck.slides}
+              most={roomFor(0)}
+              story={false}
+              onDone={(made) => {
+                add(made)
+                // The words beside them stay.
+                setText(deck.rest)
+              }}
+              onClose={() => setDeck(null)}
+            />
           )}
           {drawing !== null && (
             <TextPicture

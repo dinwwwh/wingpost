@@ -202,7 +202,7 @@ function numbered(raw: string) {
 }
 
 /** Without what an assistant says at its end: "Would you like me to turn these into a calendar?". */
-function withoutOffer(words: string) {
+export function withoutOffer(words: string) {
   const end = words.trimEnd().lastIndexOf('\n\n') + 1
   const [at] = OFFERS.flatMap((x) => x.exec(words.slice(end))?.index ?? []).toSorted(
     (a, b) => a - b,
@@ -220,7 +220,7 @@ function placeIn(over: string): Record<string, string> {
 }
 
 /** Without the quotation marks that an assistant puts around a whole text, or what is left of bold. */
-function bare(words: string) {
+export function bare(words: string) {
   const quote = words.trim().replace(/^\*\*$/, '')
   const all = quote.split('\n').every((l) => /^(>|$)/.test(l)) ? quote.replace(/^> ?/gm, '') : quote
   const [, inside] = /^[“"„«]([^“”"„«»]+)[”"»“]$/.exec(all) ?? []
