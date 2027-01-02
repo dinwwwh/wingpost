@@ -27,7 +27,7 @@ import type { Instance } from '../../core/instance'
 import { headerText } from '../../core/public-fetch'
 import { freeOn } from '../../core/running'
 import type { Media, MediaFile } from '../platforms'
-import { MAX_ALT, MAX_UPLOAD, PIECE } from '../platforms/count'
+import { MAX_ALT, MAX_FILES, MAX_UPLOAD, PIECE } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
 import { asSrt, cutSrt, languageName } from '../subtitles'
 import { forgetPlace } from './forget-place'
@@ -256,6 +256,19 @@ export async function fromLink(inst: Instance, actor: Actor | null, url: string)
   } catch (e) {
     const data = e instanceof UserError ? e.data : undefined
     throw new UserError(`Could not add ${url}. ${errMsg(e)}`, 'BAD_REQUEST', data)
+  }
+}
+
+/** The same by Wingpost itself, with all that a folder holds, as many as a post can take. */
+export async function allFromLink(inst: Instance, url: string) {
+  try {
+    return [await fromLink(inst, null, url)]
+  } catch (e) {
+    const { several } = ((e instanceof UserError && e.data) || {}) as { several?: string[] }
+    if (!several || several.length > MAX_FILES) throw e
+    const all = []
+    for (const link of several) all.push(await fromLink(inst, null, link))
+    return all
   }
 }
 

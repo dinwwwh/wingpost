@@ -40,6 +40,7 @@ import {
   useFocusNew,
   useInPlaceOfList,
   useKept,
+  useOneAtATime,
   useSettled,
 } from '../ui'
 import {
@@ -47,6 +48,7 @@ import {
   frameOf,
   jpegOf,
   lengthOf,
+  MANY_FILES,
   sendCover,
   showMoment,
   type Uploaded,
@@ -280,9 +282,73 @@ function AskForFiles() {
           {data.link && !onlyHere(data.link) && (
             <PrintCode link={data.link} name="send-us-your-photos.png" />
           )}
+          <FollowFolders />
         </ShareBox>
       )}
     </>
+  )
+}
+
+/** Shared folders and albums whose new files come here by themselves. */
+function FollowFolders() {
+  const folders = useQuery({ ...orpc.followedFolders.list.queryOptions(), staleTime: 0 }).data ?? []
+  const [link, setLink] = React.useState('')
+  const [busy, one] = useOneAtATime()
+  return (
+    <div className="follow">
+      <strong>Or follow a folder</strong>
+      <p className="muted small">
+        What someone, or your phone, adds from now on to a shared folder or album comes here by
+        itself, within about 15 minutes. It can be on iCloud, Google Drive, Google Photos, Nextcloud
+        or Immich.
+      </p>
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void one(() =>
+            act(api.followedFolders.add({ link: link.trim() }), ({ title }) => {
+              setLink('')
+              return `Following ${title}`
+            }),
+          )
+        }}
+      >
+        <input
+          className="input grow"
+          type="url"
+          aria-label="Link of the folder"
+          placeholder="https://photos.icloud.com/shared/album/…"
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+        />
+        <button type="submit" className="btn sm" disabled={busy || !link.trim()}>
+          Follow
+        </button>
+      </form>
+      {folders.map((f) => (
+        <div key={f.id} className="row">
+          <div className="grow">
+            <a href={f.link} target="_blank" rel="noreferrer">
+              {f.title}
+            </a>
+            {f.error && <div className="err small">{f.error}</div>}
+          </div>
+          <ConfirmButton
+            className="ghost"
+            again="Click again to stop"
+            onConfirm={() =>
+              void act(
+                api.followedFolders.remove({ id: f.id }),
+                'Followed no more. Its files are kept.',
+              )
+            }
+          >
+            Stop
+          </ConfirmButton>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -303,7 +369,7 @@ export function Media() {
   const [sel, setSel] = React.useState<string | null>(null)
   const selNow = React.useRef(sel)
   React.useEffect(() => void (selNow.current = sel), [sel])
-  const { percent, upload, cancel, fetching, fromLink } = useUploads()
+  const { percent, upload, cancel, fetching, fromLink } = useUploads(MANY_FILES)
   const uploading = percent !== null
   const input = React.useRef<HTMLInputElement>(null)
   const shown = items.filter(matches(f))

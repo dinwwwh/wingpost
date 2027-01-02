@@ -638,6 +638,7 @@ export {
   warningLength,
   linksOnX,
   MAX_ALT,
+  MAX_FILES,
   MAX_THREAD,
   MAX_UPLOAD,
   PIECE,

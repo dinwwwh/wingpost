@@ -1320,6 +1320,27 @@ Would you like me to adjust the tone?`
       expect(await words.inputValue()).toBe('Rye is back!\n\n#rye')
       await gone(keep)
     }
+    // As messages, or a post of LinkedIn, come out of the clipboard.
+    for (const copied of [
+      '[10:32, 1/2/2027] Anna (Bakery): Rye is back!\n\n#rye',
+      '1/2/27, 10:32 AM - Anna: <Media omitted>\n1/2/27, 10:33 AM - Anna: Rye is back!\n\n#rye',
+      'Anna, [1/2/2027 10:32 AM]\nRye is back!\n\nAnna, [1/2/2027 10:33 AM]\n#rye',
+      'Anna  [10:32 AM]\nRye is back!\n\n#rye',
+      'Rye is back!\n\nhashtag#rye',
+      '"Rye is back!\n\n#rye"',
+    ]) {
+      await words.fill(copied)
+      await keep.click()
+      expect(await words.inputValue()).toBe('Rye is back!\n\n#rye')
+    }
+    // And lines of a PDF, which end where its page does.
+    await words.fill(
+      'Rye & Co. opens its second bakery in Da Nang on March 3. The new shop will\nbake rye, oat and spelt bread every morning from 6 AM, and will be the first bak-\nery in the city to grind its own flour. “We have wanted to do this for years,” said\nAnna Smith, who founded it with her brother and\ntwo friends.\n\nCome by:\n- from 6 AM\n- on Sundays too',
+    )
+    await page.getByRole('button', { name: 'Join them' }).click()
+    expect(await words.inputValue()).toBe(
+      'Rye & Co. opens its second bakery in Da Nang on March 3. The new shop will bake rye, oat and spelt bread every morning from 6 AM, and will be the first bakery in the city to grind its own flour. “We have wanted to do this for years,” said Anna Smith, who founded it with her brother and two friends.\n\nCome by:\n- from 6 AM\n- on Sundays too',
+    )
     // How a post ends is not for anyone to take off.
     await words.fill(
       'Here’s a post for your event:\n\nCome by!\n\nI made the buns.\n\nAll are welcome!',
@@ -2398,6 +2419,7 @@ describe('options few posts need', () => {
       ['It’s a cafÃ©', 'Ã©'],
       ['Fresh rye.\\nEvery day', '\\n'],
       ['TBD', 'TBD'],
+      ['Rye is back, and… See more', '… See more'],
       ['Mua tại [chèn link]', '[chèn link]'],
       ['Meet [PRODUCT NAME]', '[PRODUCT NAME]'],
       ['Rye for #REF! today', '#REF!'],

@@ -4949,3 +4949,11 @@ input[type='search'],
   align-self: flex-start;
   margin: 0 16px 12px;
 }
+
+.follow {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}

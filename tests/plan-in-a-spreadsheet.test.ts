@@ -75,7 +75,10 @@ test('the rows of a followed sheet go out at their times, and follow what it say
   // One is approved, one reworded, one is new, and one has the words of nothing else.
   fill(
     heads,
-    menu.replace('Winter menu', 'Spring menu'),
+    menu
+      .replace('Winter menu', 'Spring menu')
+      // A folder, with two photos in it.
+      .replace('files.example/dot.png', 'drive.google.com/drive/folders/spring'),
     tea.replace('In review', '✅ Approved'),
     ',,An idea,Approved,',
     old,
@@ -90,6 +93,10 @@ test('the rows of a followed sheet go out at their times, and follow what it say
     'draft: Quiz night',
     'scheduled: Spring menu',
     'scheduled: Tea time',
+  ])
+  expect((await of('Spring menu'))[0].media).toMatchObject([
+    { name: 'plain.png' },
+    { name: 'Beach.png' },
   ])
   expect((await of('Quiz night'))[0].note).toContain('https://files.example/none.png')
   const ids = async () => new Set((await posts()).map((p): string => p.id))

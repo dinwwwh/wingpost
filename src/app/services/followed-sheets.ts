@@ -26,7 +26,7 @@ import { drafted } from './drafted'
 import { fromSheet } from './from-sheet'
 import * as groups from './groups'
 import { asSaved, here, nothingOut } from './many-posts'
-import { fromLink, upload } from './media'
+import { allFromLink, upload } from './media'
 import { markOut } from './notion'
 import { get } from './post-list'
 import { saveInput } from './post-rules'
@@ -332,10 +332,10 @@ async function filesOf(inst: Instance, row: SheetPost, photos: Photos): Promise<
   for (const { url, alt, part } of row.files)
     try {
       const photo = photos[url.replace(PHOTO_LINK, '')]
-      const { id } = photo
-        ? await upload(inst, null, new Response(photo), 'Photo')
-        : await fromLink(inst, null, url)
-      media.push({ id, alt, part })
+      const files = photo
+        ? [await upload(inst, null, new Response(photo), 'Photo')]
+        : await allFromLink(inst, url)
+      media.push(...files.map(({ id }) => ({ id, alt, part })))
     } catch (e) {
       missing.push(errMsg(e))
     }

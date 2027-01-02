@@ -439,6 +439,8 @@ export const MAX_SUMMARY = 300
 export const MAX_ALT = 1500
 /** The largest file the media library takes: a tar file, as a backup is, holds none over 8.5 GB. */
 export const MAX_UPLOAD = 8_000_000_000
+/** As many files as a post takes where it takes the most. */
+export const MAX_FILES = 20
 /** Larger files are sent in pieces of this size: Cloudflare, for one, refuses more than 100 MB at once. */
 export const PIECE = 50_000_000
 

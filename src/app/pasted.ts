@@ -130,8 +130,52 @@ const withoutAbout = (words: string) => {
 const THEIR_TAGS =
   /^(?:and |plus,? )?(?:here are |some |suggested |a few |relevant )+hashtags?\b[^\n:]{0,40}:[ \t]*\n+/gim
 
-/** The post in a whole answer of an assistant: "Sure! Here’s a polished version:", and the post. Null for other texts. */
+const DAY = String.raw`\d{1,4}[./-]\d{1,2}(?:[./-]\d{2,4})?`
+const CLOCK = String.raw`\d{1,2}[:.]\d\d(?:[:.]\d\d)?(?:\s?[ap]\.?\s?m\.?)?`
+const WHEN = String.raw`(?:${DAY},? ${CLOCK}|${CLOCK},? ${DAY})`
+/**
+ * Who sent a message and when, as a chat adds them to what is copied: "[10:32, 1/2/2027] Anna: " and
+ * "1/2/27, 10:32 AM - Anna: " in WhatsApp, "Anna, [1/2/2027 10:32 AM]" in Telegram, "Anna  [10:32 AM]" in Slack.
+ */
+const SENDER = new RegExp(
+  String.raw`^\u200E?(?:\[${WHEN}\] [^:\n]{1,60}:(?:\s|$)|${WHEN} - [^:\n]{1,60}:(?:\s|$)|[^[\n]{1,60}(?:, \[${WHEN}|  \[${CLOCK})\]$)`,
+  'i',
+)
+/** "hashtag#rye" */
+const SAID_HASHTAG = /(?<!\p{L})hashtag\n?(?=#[\p{L}\d])/iu
+/** What a chat says of a file that did not come along. */
+const NO_FILE_HERE =
+  /^\u200E?(?:<[^<>\n]{1,40}>|(?:image|video|GIF|sticker|audio|document) omitted)$/gim
+
+/** The words of copied messages, without who sent them and when. */
+function saidInChat(text: string) {
+  const lines = text.split('\n')
+  if (!SENDER.test(lines[0].trimEnd())) return null
+  return (
+    lines
+      // An empty line between two messages.
+      .map((l, i) =>
+        SENDER.test(l.trimEnd()) ? (i ? '\n' : '') + l.trimEnd().replace(SENDER, '') : l,
+      )
+      .join('\n')
+      .replace(NO_FILE_HERE, '')
+      .replace(/ ?\u200E?<This message was edited>$/gm, '')
+      // Bold there is "*so*".
+      .replace(/(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])/g, '**$1**')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  )
+}
+
+/** The post in a whole answer of an assistant ("Sure! Here’s a polished version:", and the post), or in copied messages. Null for other texts. */
 export function postIn(text: string): string | null {
+  const said = saidInChat(text.trim())
+  if (said !== null) return said || null
+  // A cell of a spreadsheet with some lines comes in quotation marks, and each of its own twice.
+  const [, cell] = /^"((?:[^"]|"")*\n(?:[^"]|"")*)"$/.exec(text.trim()) ?? []
+  if (cell) return cell.replaceAll('""', '"').trim()
+  // LinkedIn says what each is to those who cannot see it, and that is copied too.
+  if (SAID_HASHTAG.test(text)) return text.replaceAll(new RegExp(SAID_HASHTAG, 'giu'), '').trim()
   const own = withoutOffer(text).trim()
   const end = own.indexOf('\n')
   if (end < 0 || !/[:：]\W*$/.test(own.slice(0, end)) || !leftIn([own.slice(0, end)])) return null
@@ -148,6 +192,30 @@ export function postIn(text: string): string | null {
     return [quoted, ...below.filter((x) => !isAbout(x))].map((x) => x.trim()).join('\n\n')
   }
   return bare(withoutAbout(first).replace(CAPTION, '').replace(THEIR_TAGS, ''))
+}
+
+/** Whether a line ends only because its page did: within a sentence. */
+const isCut = (line: string, next = '') =>
+  /^.{40,110}$/.test(line) && /[\p{L}\d,;)-]$/u.test(line) && /^[("“]?\p{Ll}/u.test(next)
+
+/** A text from a PDF or an email, whose lines end where the page did, with its sentences whole. Null for others. */
+export function joinedIn(text: string): string | null {
+  const lines = text.split('\n').map((l) => l.trim())
+  const cut = lines.filter((l, i) => isCut(l, lines[i + 1]))
+  // Of those that go on below. The last line of a paragraph is a short one.
+  const long = lines.filter((l, i) => l.length >= 40 && lines[i + 1])
+  if (cut.length < 3 || cut.length < long.length / 2) return null
+  const least = Math.min(...cut.map((l) => l.length))
+  return lines
+    .map((l, i) => {
+      const next = lines[i + 1]
+      if (next === undefined) return l
+      // "ex-" and "ample" are one word. A list, and what is below a short line, stays so.
+      if (/\p{Ll}-$/u.test(l) && isCut(l, next)) return l.slice(0, -1)
+      const goesOn = isCut(l, next) || (l.length >= least && /^[\p{L}\d("“]/u.test(next))
+      return l + (goesOn ? ' ' : '\n')
+    })
+    .join('')
 }
 
 /** Nobody can press a link in a picture, and hashtags at the end work only beside it. */

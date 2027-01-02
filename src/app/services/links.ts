@@ -1,20 +1,34 @@
+import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic, openPublic } from '../../core/public-fetch'
 import { MAX_UPLOAD } from '../platforms/count'
 import { pagePicture } from '../platforms/link-card'
+import { openICloud } from './icloud'
+import { filesIn, googlePhotos, ON_OWN } from './shared-folder'
 
-const SEVERAL = 'It holds several files. Open the one you want there, and use its address.'
+/** A folder or an album: its one file, or their links for who asks for all (`several`). */
+function oneOf(links: string[]) {
+  if (links.length > 1)
+    throw new UserError(
+      `It holds ${links.length} files. Open the one you want there, and use its address.`,
+      'BAD_REQUEST',
+      { several: links },
+    )
+  if (!links.length) throw new Error('There are no photos or videos in this folder.')
+  return links[0]
+}
 const typeOf = (res: Response) => res.headers.get('content-type') ?? ''
 const isPage = (res: Response) => /^text\/html/i.test(typeOf(res))
 const ONLY_PAGES = /(^|\.)(1drv\.ms|onedrive\.live\.com|sharepoint\.com|icloud\.com)$/
 /** Where the page of a file that is not shared has only the site's own logo. */
 const NOT_SHARED = /(^|\.)(google|dropbox|giphy)\.com$/
+const DROPBOX_FOLDER = /^https:\/\/(?:www\.)?dropbox\.com\/(?:sh|scl\/fo)\//
 const isHeic = (res: Response) => /^image\/hei[cf]/i.test(typeOf(res))
 
 /**
- * A file someone gave the link of. The share links of Google Drive, Google Photos, Dropbox, Giphy,
- * Nextcloud and Immich open a page: this asks for its file. Of any other page, the picture it shows
- * of itself.
+ * A file someone gave the link of. The share links of Google Drive, Google Photos, iCloud, Dropbox,
+ * Giphy, Nextcloud and Immich open a page: this asks for its file. Of a folder or an album there, it fails
+ * with the links of its photos and videos. Of any other page, the picture it shows of itself.
  */
 export async function openLink(inst: Instance, url: string, most = MAX_UPLOAD) {
   const u = new URL(url)
@@ -22,8 +36,10 @@ export async function openLink(inst: Instance, url: string, most = MAX_UPLOAD) {
   if (isPage(res))
     throw new Error(
       ONLY_PAGES.test(u.hostname)
-        ? 'OneDrive and iCloud links open only a page. Download the file there, then add it here.'
-        : 'It opens a page, not a file. Is it shared with anyone who has the link?',
+        ? 'Links of OneDrive and iCloud Drive open only a page. Download the file there, then add it here.'
+        : DROPBOX_FOLDER.test(u.href)
+          ? 'Dropbox opens only a page for a folder. Use the links of the files in it.'
+          : 'It opens a page, not a file. Is it shared with anyone who has the link?',
     )
   return res
 }
@@ -38,7 +54,13 @@ async function fileOf(inst: Instance, u: URL, most: number): Promise<Response> {
         `https://drive.usercontent.google.com/download?export=download&confirm=t&id=${id}`,
       )
   }
-  if (['photos.app.goo.gl', 'photos.google.com'].includes(hostname)) return googlePhoto(inst, u)
+  if (/^(?:drive|photos)\.(?:google\.com|app\.goo\.gl)$|\.icloud\.com$/.test(hostname)) {
+    const file = await openICloud(inst, u, most)
+    if (file) return file
+    const folder = await filesIn(inst, u)
+    if (folder) return fileOf(inst, new URL(oneOf(folder.links)), most)
+    if (hostname === 'photos.google.com') return googlePhoto(inst, u)
+  }
   if (/(^|\.)dropbox\.com$/.test(hostname)) {
     searchParams.delete('dl')
     searchParams.set('raw', '1')
@@ -51,8 +73,7 @@ async function fileOf(inst: Instance, u: URL, most: number): Promise<Response> {
     )
   if (giphy) return open(`https://i.giphy.com/${giphy[1]}.gif`)
   // Nextcloud and Immich are on anyone's server: the path tells.
-  const [, folder, kind, key, photo] =
-    /^(.*)\/(s|share)\/([\w-]+)(?:\/photos\/([\da-f-]{36}))?\/?$/.exec(pathname) ?? []
+  const [, before, kind, key, photo] = ON_OWN.exec(pathname) ?? []
   const who = `${kind === 's' ? 'slug' : 'key'}=${key}`
   const immich = async (id: string) => {
     const at = `${u.origin}/api/assets/${id}`
@@ -78,33 +99,18 @@ async function fileOf(inst: Instance, u: URL, most: number): Promise<Response> {
       throw new Error('It opens a page, not a file, and the page names no picture of its own.')
     return open(picture)
   }
-  const shared: { assets?: { id: string }[] } | null = await openPublic(
-    inst,
-    `${u.origin}/api/shared-links/me?${who}`,
-    10_000_000,
-  )
-    .then((r) => r.json())
-    .catch(() => null)
-  const files = shared?.assets
-  if (files && files.length !== 1) throw new Error(SEVERAL)
-  if (!files && kind === 'share') return res
+  const folder = await filesIn(inst, u)
+  if (kind === 'share' && !folder) return res
   await res.body?.cancel()
-  return files ? immich(files[0].id) : open(`${u.origin}${folder}/s/${key}/download`)
+  if (folder) return fileOf(inst, new URL(oneOf(folder.links)), most)
+  return open(`${u.origin}${before}/s/${key}/download`)
 }
 
-/** The photo or video of a Google Photos link. Its page names the address of each one it shows. */
+/** The photo or video that is open in an album of Google Photos. */
 async function googlePhoto(inst: Instance, u: URL) {
-  const page = await fetchPublic(inst, u.href, 10_000_000)
-  const files = new Map(
-    [
-      ...(await page.text()).matchAll(
-        /"(AF1Qip[\w-]+)",\["(https:\/\/lh3\.googleusercontent\.com\/pw\/[\w-]+)"/g,
-      ),
-    ].map(([, id, at]) => [id, at]),
-  )
-  const opened = /\/photo\/([\w-]+)/.exec(new URL(page.url).pathname)?.[1]
-  const at = opened ? files.get(opened) : files.size === 1 && [...files.values()][0]
-  if (!at) throw new Error(files.size ? SEVERAL : 'Is it shared with anyone who has the link?')
+  const { files, at: page } = await googlePhotos(inst, u)
+  const at = files.get(/\/photo\/([\w-]+)/.exec(page.pathname)?.[1] ?? '')
+  if (!at) throw new Error('Is it shared with anyone who has the link?')
   const open = (as: string) => openPublic(inst, `${at}=${as}`, MAX_UPLOAD)
   const res = await open('d')
   // Of a video this is a picture, named "party.mov.jpg".

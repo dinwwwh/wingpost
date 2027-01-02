@@ -1482,7 +1482,7 @@ const ALL: Tool[] = [
         .url()
         .optional()
         .describe(
-          'A public link to the file, or a share link from Google Drive, Google Photos, Dropbox, Giphy, Nextcloud or Immich. Of a page, such as a product or an article, its picture is taken',
+          'A public link to the file, or a share link from Google Drive, Google Photos, iCloud, Dropbox, Giphy, Nextcloud or Immich. Of a page, such as a product or an article, its picture is taken',
         ),
       alt: z
         .string()
@@ -1518,7 +1518,16 @@ const ALL: Tool[] = [
         return { id: m.id, name: m.name, kind: m.kind, size: m.size }
       }
       if (b64 !== undefined) return add(new Response(Buffer.from(b64, 'base64')))
-      if (link) return add(await openLink(inst, link))
+      if (link)
+        return add(
+          await openLink(inst, link).catch((e) => {
+            const several: string[] | undefined = e.data?.several
+            if (!several) throw e
+            throw new UserError(
+              `That is a folder of ${several.length} files. Add each by its own link: ${several.slice(0, 50).join(' ')}`,
+            )
+          }),
+        )
       const to = media.linkFor(inst, add)
       return {
         send_to: to,
