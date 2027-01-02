@@ -24,6 +24,7 @@ import { comment } from './comment'
 import * as compare from './compare'
 import { deadLink } from './dead-link'
 import { drafted } from './drafted'
+import { draftsOf } from './followed-sheets'
 import * as groups from './groups'
 import * as inbox from './inbox'
 import * as labels from './labels'
@@ -1054,6 +1055,48 @@ const ALL: Tool[] = [
       const d = await save(inst, actor, toSave(a, 'draft', more))
       drafted(inst, actor.name, 'post', [d.id])
       return { ...d, review_url: inst.url(`?post=${d.id}`) }
+    },
+  },
+  {
+    id: 'draft_a_plan',
+    desc: 'Write a draft for each row of a content plan, in one call: one the person keeps elsewhere, by its link, or one you wrote with them. What is here already, or past its time, is left out',
+    scope: 'draft',
+    hints: { openWorld: true, idempotent: true },
+    input: z.strictObject({
+      plan: rules.words
+        .min(1)
+        .max(200_000)
+        .describe(
+          'The link of a Google Sheet or Doc, a public Trello board or an .xlsx or .csv file that anyone with the link can open. Or the plan itself as a table in Markdown or CSV, a row for each post, with the columns it needs: Date (2027-03-01), Time (14:30), Channel (X, Facebook), Text, X text (other words there), Image (links, or ids from list_media or upload_media), Thread 2, First comment, Labels',
+        ),
+      channels: z.array(z.string()).max(100).default([]).describe('For rows that name none'),
+      group: groupInput,
+      day_first: z
+        .boolean()
+        .optional()
+        .describe('True when 01/02/2027 is February 1, where the plan does not show which'),
+    }),
+    run: async (inst, { plan, channels: to, day_first: dayFirst, group }, actor) => {
+      const only = onlyOn(inst, { group })
+      const r = await draftsOf(inst, actor, { plan, channels: to, only, dayFirst })
+      drafted(
+        inst,
+        actor.name,
+        'post',
+        r.made.map((d) => d.id),
+      )
+      return {
+        drafts: r.made.map((d) => ({
+          id: d.id,
+          text: cut(d.text, 80),
+          at: d.scheduledAt,
+          channels: d.channels,
+          ...filled({ files: d.media?.length, note: d.note }),
+        })),
+        ...filled({ here_already: r.here, past: r.past }),
+        ...(r.later && { left: r.later, note: 'Call this again with the same plan for the rest.' }),
+        review_url: inst.url('queue?filter=draft'),
+      }
     },
   },
   {

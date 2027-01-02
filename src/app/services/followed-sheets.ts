@@ -10,11 +10,11 @@ import { shift } from '../../core/time'
 import { shown } from '../../core/words'
 import { FAILED } from '../leftover'
 import { asStory, filesFor, namedIn, ownWords } from '../plan/channels'
-import { IN_SHEET, PHOTO_LINK } from '../plan/columns'
+import { IN_SHEET, isLink, PHOTO_LINK } from '../plan/columns'
 import type { Tab } from '../plan/excel'
 import { googleDoc, googleSheet, inAirtable, inCalendar, isSecret, notionId } from '../plan/links'
 import type { Photos } from '../plan/photos'
-import { asCells, readSheet, type SheetPost } from '../plan/read'
+import { asCells, cellsOfList, readSheet, type SheetPost } from '../plan/read'
 import { inScript } from '../plan/sheet-script'
 import { followedTabs, isPast, withPosts } from '../plan/tabs'
 import { inTrello } from '../plan/trello'
@@ -28,12 +28,12 @@ import * as channels from './channels'
 import { drafted } from './drafted'
 import { fromSheet } from './from-sheet'
 import * as groups from './groups'
-import { asSaved, here, nothingOut } from './many-posts'
+import { asSaved, here, nothingOut, saveDrafts } from './many-posts'
 import { allFromLink, upload } from './media'
 import { markOut } from './notion'
 import { get, type PostDTO } from './post-list'
-import { MAX_FILES, saveInput } from './post-rules'
-import { saveFrom, store, takeAway } from './posts'
+import { MAX_FILES, mediaRows, saveInput } from './post-rules'
+import { byKey, saveFrom, store, takeAway } from './posts'
 import { notify } from './push'
 import {
   hash,
@@ -107,13 +107,17 @@ export const addInput = z.object({
   key: sheetKey.optional(),
 })
 
+function mustExist(inst: Instance, ids: string[]) {
+  const unknown = ids.find((id) => !channels.exists(inst, id))
+  if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
+}
+
 export async function add(
   inst: Instance,
   actor: Actor,
   { key, ...input }: z.infer<typeof addInput>,
 ) {
-  const unknown = input.channels.find((id) => !channels.exists(inst, id))
-  if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
+  mustExist(inst, input.channels)
   const { name, several } = await read(inst, input, key)
   // A link of one tab stays with it, whatever it is called.
   const tab = googleSheet(input.link)?.includes('&gid=') ? undefined : input.tab
@@ -403,10 +407,14 @@ async function filesOf(inst: Instance, row: SheetPost, photos: Photos): Promise<
     try {
       const room = MAX_FILES - media.length
       if (!room) throw new Error(`A post takes at most ${MAX_FILES} files.`)
-      const photo = photos[url.replace(PHOTO_LINK, '')]
-      const got = photo
-        ? { files: [await upload(inst, null, new Response(photo), 'Photo')], missing: [] }
-        : await allFromLink(inst, url, Math.min(20, room))
+      const mark = url.replace(PHOTO_LINK, '')
+      const photo = photos[mark]
+      const own = mediaRows(inst, [{ id: mark }])
+      const got = own.length
+        ? { files: own, missing: [] }
+        : photo
+          ? { files: [await upload(inst, null, new Response(photo), 'Photo')], missing: [] }
+          : await allFromLink(inst, url, Math.min(20, room))
       media.push(...got.files.map(({ id }) => ({ id, alt, part, on })))
       missing.push(...got.missing)
     } catch (e) {
@@ -455,13 +463,11 @@ function drop(inst: Instance, f: Followed, id: string, fresh: Fresh[]) {
   else if (p.status === 'scheduled') asDraft(p.note)
 }
 
-/**
- * Makes the post of a row, or changes the one it had, `old`: what was changed here stays. `files`:
- * left out when they are the same as before.
- */
-function postOf(
+/** What the post of a row gets. `old`: the one it had. */
+function inputOf(
   inst: Instance,
-  f: Followed,
+  /** `only`: those channels, whatever the row says. */
+  f: Pick<Followed, 'title' | 'channels' | 'become' | 'made'> & { only?: string[] },
   row: SheetPost,
   files: Files | undefined,
   old?: PostDTO,
@@ -469,6 +475,7 @@ function postOf(
   const on = channels
     .summaries(inst)
     .filter((c) => c.enabled && ['ok', 'ready', 'expired'].includes(c.status))
+    .filter((c) => !f.only || f.only.includes(c.id))
   const named = namedIn(row.where ?? '', on, groups.list(inst), row.ticks)
   // For a network that is not here, it goes nowhere: those words are not for other places.
   const to =
@@ -527,6 +534,21 @@ function postOf(
   const at = new Date(Math.max(+(row.scheduledAt ?? 0), +inst.now()))
   // One with no time goes in the queue once it is approved. Without a Status it is only an idea.
   const as = row.scheduledAt ? 'now' : row.approved ? 'queue' : 'draft'
+  return { input, goes, as, at, made, isOurs, other } as const
+}
+
+/**
+ * Makes the post of a row, or changes the one it had, `old`: what was changed here stays. `files`:
+ * left out when they are the same as before.
+ */
+function postOf(
+  inst: Instance,
+  f: Followed,
+  row: SheetPost,
+  files: Files | undefined,
+  old?: PostDTO,
+) {
+  const { input, goes, as, at, made, isOurs, other } = inputOf(inst, f, row, files, old)
   if (!old) return saveFrom(inst, f.title, goes ? as : 'draft', { ...input, at })
 
   const mine = asSaved(old)
@@ -554,6 +576,60 @@ function postOf(
     ...its,
     at: new Date(Math.max(+(stays ?? 0), +inst.now())),
   })
+}
+
+/**
+ * Once, and not followed: a draft for each row of a plan, behind a link or as written (`plan`), for an
+ * AI app. Those that are here already are left out, so the rest of a long one comes when asked again.
+ */
+export async function draftsOf(
+  inst: Instance,
+  actor: Actor,
+  {
+    plan,
+    channels: to,
+    only,
+    dayFirst = false,
+  }: { plan: string; channels: string[]; only?: string[]; dayFirst?: boolean },
+) {
+  mustExist(inst, to)
+  const tz = general(inst).timezone
+  const link = isLink(plan.trim()) && plan.trim()
+  // A file of the library stands there by its id.
+  const own = plan.replace(
+    /(?<![\w/-])[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(?![\w-])/g,
+    '[photo $&]',
+  )
+  const got = link
+    ? await read(inst, { link, dayFirst })
+    : {
+        rows: readSheet(cellsOfList(own, tz) ?? own, tz, dayFirst).posts.filter((p) => !p.over),
+        photos: {},
+      }
+  const had = new Set(
+    here(
+      inst,
+      got.rows.map((r) => r.text),
+    ),
+  )
+  const isPast = (r: SheetPost) => !!r.scheduledAt && r.scheduledAt < inst.now()
+  const news = got.rows.filter((r) => !r.text || !had.has(r.text.normalize('NFC')))
+  const open = news.filter((r) => !isPast(r))
+  const wrong = open.map(wrongWith).find(Boolean)
+  if (wrong) throw new UserError(wrong)
+  const now = open.slice(0, AT_ONCE)
+  const f = { title: '', channels: to, only, become: 'draft' as const }
+  const drafts = []
+  for (const row of now)
+    drafts.push(inputOf(inst, f, row, await filesOf(inst, row, got.photos)).input)
+  const key = `plan-${hash(drafts)}`
+  if (drafts.length) saveDrafts(inst, actor, { posts: drafts, of: 'rows', key })
+  return {
+    made: drafts.map((d, i) => ({ id: byKey(inst, `${key}-${i}`)!.id, ...d })),
+    here: got.rows.length - news.length,
+    past: news.length - open.length,
+    later: open.length - now.length,
+  }
 }
 
 const tellBad = (inst: Instance, f: Followed) =>

@@ -297,7 +297,7 @@ describe('AI agents over MCP', () => {
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
     // All but find_music and mark_posted: no channel here takes a song or is a reminder.
-    expect(await names(fullT)).toHaveLength(28)
+    expect(await names(fullT)).toHaveLength(29)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)
@@ -338,6 +338,7 @@ describe('AI agents over MCP', () => {
     expect(saying('idempotentHint')).toEqual([
       'auto_answer_comments',
       'delete_post',
+      'draft_a_plan',
       'draft_reply',
       'edit_published_post',
       'hide_comment',
@@ -352,6 +353,7 @@ describe('AI agents over MCP', () => {
       'auto_answer_comments',
       'comment_on_post',
       'delete_post',
+      'draft_a_plan',
       'edit_published_post',
       'hide_comment',
       'publish_now',
@@ -1025,6 +1027,62 @@ test('an agent is told when words that were to be replaced still stand in its po
   ).structuredContent
   expect(notes).toEqual(['“[insert link here]” is still in it. Replace it or take it out.'])
   await c.ok('posts.remove', { id })
+})
+
+test('an agent makes drafts of a whole plan at once: of yours behind a link, or of its own', async () => {
+  const writer = await agent('draft', 'Planner')
+  const draft = async (args: object) => (await call(writer, 'draft_a_plan', args)).structuredContent
+  const pic = await uploadPng(c, 'baker.png', 'Our baker')
+  const own = [
+    '| Date | Time | Channel | Text | X text | Image | First comment | Labels |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| 2031-03-01 | 14:30 | X, Facebook | Spring menu is here<br>Come by | Spring menu! | https://files.example/dot.png | Book a table | Menu |',
+    `| 2031-03-02 | | | Meet our baker | | ${pic.id} | | |`,
+    '| 2031-03-03 | | Instagram | Only there | | | | |',
+    '| 2021-03-03 | | X | Long ago | | | | |',
+  ].join('\n')
+  const made = await draft({ plan: own, channels: ['bluesky'] })
+  expect(made).toMatchObject({ past: 1, review_url: `${s.base}queue?filter=draft` })
+  expect(made.drafts).toHaveLength(3)
+  const [menu, baker, nowhere] = made.drafts
+  expect(menu).toMatchObject({ channels: ['x', 'facebook'], files: 1 })
+  expect(menu.note).toBeUndefined()
+  expect(await c.ok('posts.get', { id: menu.id })).toMatchObject({
+    status: 'draft',
+    text: 'Spring menu is here\nCome by',
+    overrides: { x: 'Spring menu!' },
+    firstComment: 'Book a table',
+    labels: ['Menu'],
+    createdBy: 'Planner',
+  })
+  expect(baker).toMatchObject({ channels: ['bluesky'], files: 1 })
+  expect((await c.ok('posts.get', { id: baker.id })).media).toMatchObject([
+    { id: pic.id, alt: 'Our baker' },
+  ])
+  expect(nowhere).toMatchObject({
+    channels: [],
+    note: 'No channel here is called “Instagram”.',
+  })
+  // Asked again, as after a lost answer, nothing is there twice.
+  expect(await draft({ plan: own })).toMatchObject({ drafts: [], here_already: 3 })
+
+  const rows = Array.from(
+    { length: 102 },
+    (_, i) => `Tip ${i} of the month,0${1 + (i % 9)}/04/2031`,
+  )
+  up.state.sheets['files.example/tips.csv'] = ['Text,Date', ...rows].join('\n')
+  const plan = 'https://files.example/tips.csv'
+  const first = await draft({ plan, channels: ['x'], day_first: true })
+  expect(first.drafts).toHaveLength(100)
+  expect(first.left).toBe(2)
+  expect(new Date(first.drafts[1].at).toISOString()).toStartWith('2031-04-02')
+  const rest = await draft({ plan, channels: ['x'], day_first: true })
+  expect(rest).toMatchObject({ here_already: 100 })
+  expect(rest.drafts).toHaveLength(2)
+  const wrong = await call(writer, 'draft_a_plan', { plan, channels: ['tiktok'] })
+  expect(wrong.content[0].text).toContain('No channel called tiktok.')
+  const ids = [...made.drafts, ...first.drafts, ...rest.drafts].map((d: { id: string }) => d.id)
+  await c.ok('posts.removeDrafts', { ids })
 })
 
 test('an agent that makes the same post twice is told', async () => {
