@@ -292,6 +292,18 @@ test('a changed row never makes more of its post than it says, nor puts a pictur
   expect((await of('An idea'))[0]).toMatchObject({ status: 'draft', labels: ['new'] })
   await stop()
 
+  // What is out does not go out again when someone writes a note beside it.
+  const noted = (note: string) => `,Only once,Approved,${note}`
+  await follow(['Date,Caption,Status,Notes', noted('')])
+  const its = serverDb(s)
+  its.run("UPDATE posts SET status = 'published' WHERE id = ?", [(await of('Only once'))[0].id])
+  its.run("UPDATE post_targets SET status = 'published'")
+  its.close()
+  for (const note of ['Went well', 'Went well!'])
+    await change('Date,Caption,Status,Notes', noted(note))
+  expect((await of('Only once')).map((p) => p.status)).toEqual(['published'])
+  await stop()
+
   // Approved, and its day is taken out: it takes the next free time.
   const heads = 'Date,Channel,Caption,Status,Image,Facebook image'
   const row = (date: string, caption: string, more = ',') => `${date},X,${caption},Approved,${more}`
@@ -1175,13 +1187,16 @@ test('a sheet that is not shared is read through a script in it, which marks the
   const its = (await c.ok('followedSheets.list')).at(-1)
   expect(its).toMatchObject({ title: 'Winter', link: null })
 
-  const db = serverDb(s)
-  db.run("UPDATE posts SET status = 'published' WHERE id = ?", [first.id])
-  db.run(
-    "UPDATE post_targets SET status = 'published', remote_url = 'https://x.com/a/9' WHERE post_id = ?",
-    [first.id],
-  )
-  db.close()
+  const isOut = (id: string) => {
+    const db = serverDb(s)
+    db.run("UPDATE posts SET status = 'published' WHERE id = ?", [id])
+    db.run(
+      "UPDATE post_targets SET status = 'published', remote_url = 'https://x.com/a/9' WHERE post_id = ?",
+      [id],
+    )
+    db.close()
+  }
+  isOut(first.id)
   // Someone put a row above it meanwhile.
   rows.splice(3, 0, ['2031-05-30 10:00', 'X', 'Bread', 'Idea', false, '', ''])
   for (const _ of [1, 2]) await c.ok('followedSheets.look', { id: its.id })
@@ -1200,6 +1215,14 @@ test('a sheet that is not shared is read through a script in it, which marks the
   expect(rows[4][3]).toBe('Live on X')
   expect(rows[5][3]).toBe('Ready')
   expect(rows[7].slice(2)).toEqual(['Soup', 'Ready', false, '', ''])
+  // A thread, all in one cell.
+  rows.push(['2031-06-04 10:00', 'X', '1/ Hot soup\n2/ Cold soup', 'Ready', false, '', ''])
+  await c.ok('followedSheets.look', { id: its.id })
+  const [thread] = await of('1/ Hot soup')
+  expect(thread.thread).toEqual(['2/ Cold soup'])
+  isOut(thread.id)
+  await c.ok('followedSheets.look', { id: its.id })
+  expect(rows[8].slice(3, 6)).toEqual(['Posted', true, 'https://x.com/a/9'])
 
   const shown = [its, await c.ok('audit.list', {})]
   expect(JSON.stringify(shown)).not.toContain('AKfycb')
@@ -2197,6 +2220,13 @@ test('a draft keeps what its plan says the picture is to show', async () => {
   expect(await noteOf('Crusty mornings')).toBe('Visual idea: Jo at the oven')
   expect(await noteOf('Crusty evenings')).toBe(`Photo or video to add: ${idea}`)
   expect(await noteOf('Crusty nights')).toBeNull()
+  // A whole script is cut where a note ends, and no person of a family is lost.
+  const script = `${'a'.repeat(985)}👨‍👩‍👧‍👦`
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
+  await dialog.getByLabel('Your plan').fill(`Caption\tVisual idea\nCrusty script\t${script}`)
+  await dialog.getByRole('button', { name: 'Add 1 draft' }).click()
+  await gone(dialog)
+  expect(await noteOf('Crusty script')).toBe(`Visual idea: ${'a'.repeat(985)}`)
   await page.close()
 
   // In another language, in a plan that is followed. With a picture there is nothing left to make.
@@ -2324,6 +2354,19 @@ test('plans for videos and threads, as an assistant writes them, keep each part 
   )
   await see(rows.nth(0), /Mar 17, 2031,\s*11:00 AMDas Roggenbrot ist zurück!/)
   await see(rows.nth(1), /Mar 19, 2031,\s*12:00 PMWir suchen zwei/)
+
+  // What is no part of one post may be one of another.
+  await words(
+    '**Monday | X**',
+    'Price: 4',
+    'Caption: Rye, warm.',
+    '',
+    '**Tuesday | X**',
+    'Caption: Oats, too.',
+    'Price: 5',
+  )
+  await text(0, 'Rye, warm.')
+  await text(1, 'Oats, too. Price: 5')
 
   // What an assistant says of a post is not in it.
   await words(
@@ -2726,6 +2769,8 @@ test('what a team writes to each other in a plan is never posted', async () => {
   expect(await on('Corn for the team')).toEqual(['2031-03-09', ['facebook']])
   expect(await on('Rye for the team')).toEqual(['2031-03-04', ['facebook']])
   expect(await on('Oats for the team')).toEqual(['2031-03-05', ['x']])
+  // A note of the team is the note of the draft, for you alone.
+  expect((await of('Oats for the team'))[0].note).toBe('Ana writes it and Bob reads it')
   expect((await said()).filter((p) => /Boss said|Sell twice|Ana writes/.test(p))).toEqual([])
 })
 

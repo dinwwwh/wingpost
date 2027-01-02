@@ -21,7 +21,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { wordings } from '../auto-answer'
-import { cut, MAX_SUMMARY } from '../platforms/count'
+import { cut, MAX_SUMMARY, noteOf } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import * as channels from './channels'
@@ -312,7 +312,7 @@ export function copyDays(
       channels: p.channels.filter((id) => channels.exists(inst, id)),
       overrides: Object.fromEntries(Object.entries(p.overrides).filter(([id]) => !asSent.has(id))),
       scheduledAt: at,
-      note: cut([p.note, gone(p)].filter(Boolean).join('\n'), 1000) || null,
+      note: noteOf([p.note, gone(p)]) || null,
       action: 'draft' as const,
       key: its,
     }

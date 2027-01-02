@@ -32,6 +32,9 @@ export const FILES =
 export const IDEA =
   /^(suggested |ai )?(image|photo|picture|gif|video|media|visual|creative|graphic|design|reel)s? (type |style )?(descriptions?|ideas?|brief|prompts?|concepts?|suggestions?|directions?|notes?|text|script)$|^(suggested|recommended|proposed) (image|photo|picture|gif|video|media|visual|graphic)s?$|^((trending |suggested )?(audio|sound)|concept|script|storyboard|shot ?list|b-?roll|voice ?over|(on[- ]?screen|overlay) text|text (overlay|on (image|screen|video)))s?$/i
 
+/** What the team says of it, for the note of its post. "Substack Notes" is a network. */
+export const NOTES = /^((internal|team|post|extra) )?(notes?|remarks?)$/i
+
 export const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 
 export const ALT = /^alt\b/i

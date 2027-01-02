@@ -3,7 +3,7 @@ import { parse, unparse } from 'papaparse'
 import { labelsIn } from '../labels'
 import { leftIn } from '../leftover'
 import { threadIn } from '../pasted'
-import { cut, MAX_THREAD } from '../platforms/count'
+import { MAX_THREAD, noteOf } from '../platforms/count'
 import { zoned } from '../time'
 import { FORMAT, isNetwork, isStory, tabOn, takesThreads, wordsIn } from './channels'
 import {
@@ -25,6 +25,7 @@ import {
   LINK,
   named,
   NO_FILE,
+  NOTES,
   PHOTO,
   PHOTO_LINK,
   PLACE,
@@ -72,6 +73,8 @@ export type SheetPost = {
   noFile?: string
   /** What its picture or video is to show: "Visual idea: a loaf on a board". */
   idea?: string
+  /** What the team says of it. */
+  note?: string
   /** What still stands in it that was to be replaced: "[link]", or "TBD" for its hashtags. */
   left?: string
   /** Its id, in a plan kept in Notion or Airtable. */
@@ -195,6 +198,7 @@ export function readSheet(
       ![col, where, place, ...tags, ...own].includes(i) &&
       !hasRole(said) &&
       !IDEA.test(said) &&
+      !NOTES.test(said) &&
       !pictures[i] &&
       !isUsed(i) &&
       !words.every(
@@ -265,6 +269,7 @@ export function readSheet(
               x.i !== col && IDEA.test(x.name) && x.c ? `${names![x.i]}: ${x.c}` : [],
             )
             .join('\n')
+      const note = cells.find((x) => x.i !== col && NOTES.test(x.name) && x.c)?.c
       const tagCell = cells.find((x) => HASHTAGS.test(x.name))?.c ?? ''
       const firstComment = cells.find((x) => COMMENT.test(x.name))?.c || null
       const left = leftIn([
@@ -282,8 +287,14 @@ export function readSheet(
         const all = [words, ...links].filter(Boolean)
         return [...all, ...(all.length && hashtags.length ? [hashtags.join(' ')] : [])].join('\n\n')
       }
+      // A column for each network, ticked in those it goes to.
+      const ticked = cells
+        .filter((x) => !tags.includes(x.i) && x.i !== col && TICK.test(x.c))
+        .map((x) => names?.[x.i])
+      const placed = where >= 0 ? on : ticked.join() || onTab
       // "1/ Our oven is old", "2/ It came from Lyon", all in one cell.
-      const inOne = !thread.length && takesThreads(on ?? '') ? threadIn(text) : null
+      const isOne = !thread.length && !versions.length && takesThreads(placed ?? '')
+      const inOne = isOne ? threadIn(text) : null
       if (inOne && inOne.length <= MAX_THREAD + 1) {
         text = inOne[0]
         thread.push(...inOne.slice(1))
@@ -295,17 +306,13 @@ export function readSheet(
         for (const [k, f] of files.filter((f) => f.part === part).entries())
           f.alt = each[k]?.trim() || f.alt
       }
-      // A column for each network, ticked in those it goes to.
-      const ticked = cells
-        .filter((x) => !tags.includes(x.i) && x.i !== col && TICK.test(x.c))
-        .map((x) => names?.[x.i])
-      const placed = where >= 0 ? on : ticked.join() || onTab
       return {
         text,
         scheduledAt,
         ...(unread && { unread }),
         ...(noFile && { noFile }),
         ...(idea && { idea }),
+        ...(note && { note }),
         ...(left && { left }),
         where: placed || (only ? versions.map((v) => v.on).join() : placed),
         ...(versions.length > 0 && {
@@ -334,13 +341,13 @@ export function readSheet(
   return { posts, unused }
 }
 
-/** For the note of its post: the picture or video that somebody has to make or find. */
-export function toMake({ noFile, idea }: Pick<SheetPost, 'noFile' | 'idea'>) {
+/** For the note of its post: the picture or video that somebody has to make or find, and what the team says. */
+export function noteFor({ noFile, idea, note }: Pick<SheetPost, 'noFile' | 'idea' | 'note'>) {
   const file =
     noFile === IN_SHEET
       ? 'Its picture is only in the sheet. Add it here, or put a link to it in the sheet.'
       : noFile && `Photo or video to add: ${noFile}`
-  return cut([file, idea].filter(Boolean).join('\n'), 1000)
+  return noteOf([file, idea, note])
 }
 
 /** A CSV file as the cells copied from a spreadsheet would paste. */

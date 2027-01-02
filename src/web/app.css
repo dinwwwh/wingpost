@@ -3088,6 +3088,9 @@ button.mday-more:hover {
   white-space: normal;
   animation-name: tup;
 }
+.toast > svg {
+  flex: none;
+}
 .toast button {
   padding: 0;
   border: 0;

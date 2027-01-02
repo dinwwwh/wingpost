@@ -1438,6 +1438,9 @@ Would you like me to adjust the tone?`
       'Chắc chắn rồi! Đây là một bài đăng cho tiệm của bạn:\n\nRye is back!\n\n#rye\n\nBạn có muốn mình viết ngắn hơn không?',
     ]) {
       await words.fill(answer)
+      await see(keep)
+      // Not said twice.
+      expect(await page.getByText('is still in it').count()).toBe(0)
       await keep.click()
       expect(await words.inputValue()).toBe('Rye is back!\n\n#rye')
       await gone(keep)

@@ -2,7 +2,7 @@ import * as React from 'react'
 
 import { joinedIn, optionsIn, postIn, slidesIn, threadIn } from '../../app/pasted'
 import { namedIn } from '../../app/plan/channels'
-import { cellsIn, readSheet } from '../../app/plan/read'
+import { cellsIn, noteFor, readSheet } from '../../app/plan/read'
 import { cut, MAX_THREAD } from '../../app/platforms/count'
 import { andList } from '../../core/words'
 import { useApp } from '../ctx'
@@ -15,6 +15,8 @@ export type Put = {
   ov?: Record<string, string>
   sel?: string[]
   fc?: string
+  /** What its picture is to show. */
+  note?: string
   at?: Date
 }
 
@@ -111,6 +113,7 @@ export function Pasted({
                   text: alone.text,
                   thread: alone.thread,
                   fc: alone.firstComment || undefined,
+                  note: noteFor(alone) || undefined,
                   // Words for a channel that is not here are not for another.
                   sel: ids.length || missing.length ? ids : undefined,
                   at: alone.scheduledAt ?? undefined,

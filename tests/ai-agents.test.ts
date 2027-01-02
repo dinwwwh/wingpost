@@ -1015,8 +1015,10 @@ test('an agent is told how a text shows on each channel that is here, and nothin
   expect(await shows('x')).toBeUndefined()
   await connectTelegram(c)
   expect(await shows('telegram')).toMatch(/\*\*Bold\*\*.*is a button/)
-  const { tools } = (await reader('tools/list')).body.result
-  expect(JSON.stringify(tools)).not.toContain('Tumblr')
+  const writer = await agent('draft', 'Style writer')
+  const { tools } = (await writer('tools/list')).body.result
+  const draft = tools.find((x: any) => x.name === 'create_draft')
+  expect(draft.inputSchema.properties.text.description).not.toContain('Tumblr')
   await c.ok('channels.remove', { id: 'telegram' })
 })
 

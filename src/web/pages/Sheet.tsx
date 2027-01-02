@@ -7,7 +7,7 @@ import { IN_SHEET, PHOTO_LINK } from '../../app/plan/columns'
 import { type Tab, tabsIn } from '../../app/plan/excel'
 import { googleSheet, inCalendar, isSheetLink, keyFor } from '../../app/plan/links'
 import type { Photos } from '../../app/plan/photos'
-import { asCells, cellsOfList, readSheet, toMake } from '../../app/plan/read'
+import { asCells, cellsOfList, noteFor, readSheet } from '../../app/plan/read'
 import { withPosts } from '../../app/plan/tabs'
 import { monthIn } from '../../app/plan/times'
 import { inTrello } from '../../app/plan/trello'
@@ -120,7 +120,7 @@ export function Sheet({
       channels,
       overrides: ownWords({ text: p.text, own: words }, chans, state.groups, channels),
       story: asStory(p, chans, channels),
-      note: toMake(p) || undefined,
+      note: noteFor(p) || undefined,
     }
   })
   /** What is not seen in its words. */
@@ -133,8 +133,7 @@ export function Sheet({
       p.left && `still has “${cut(p.left, 40)}”`,
       p.noFile === IN_SHEET
         ? 'its picture is only in the sheet'
-        : p.noFile && `no file: “${cut(p.noFile, 40)}”`,
-      p.idea && cut(p.idea, 60),
+        : p.note && cut(p.note.replaceAll('\n', ' · '), 100),
       p.files.length && plural(p.files.length, 'file'),
     ].filter(Boolean)
   }
@@ -359,7 +358,7 @@ export function Sheet({
           />
           {!first && (
             <span className="muted small">
-              {!posts.length &&
+              {!all.length &&
                 'Paste the link of your plan in Google Sheets, Google Docs, Notion, Airtable, Trello or a calendar, or of a file on a server. Or paste its rows, one post in each, or posts that ChatGPT wrote. Columns named Date, Channel, Image, Labels and Time zone are used too. '}
               Without a time zone, times are in {tzLabel(tz)}.
             </span>

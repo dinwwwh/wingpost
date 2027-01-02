@@ -188,23 +188,29 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
     ),
   )
   // "Mood: …" between "Monday | Instagram" and "Caption: …" is not in the text, whatever it says.
-  const between = new Set<string>()
+  const between = new Set<(typeof parts)[number]>()
   for (const [i, { line }] of parts.entries()) {
     if (!hasNames || !isOver(line)) continue
     const below = parts.slice(i + 1, i + 12).filter((p) => p.line.trim())
     const at = below.findIndex((p) => !p.name || isKnown(p.name))
-    if (at > 0 && below[at].name) for (const p of below.slice(0, at)) between.add(p.name)
+    if (at > 0 && below[at].name) for (const p of below.slice(0, at)) between.add(p)
   }
-  const isOne = (name: string, line: string) =>
-    hasNames &&
-    (isKnown(name) ||
-      versions.has(name) ||
-      between.has(name) ||
-      (!!name &&
-        (ASIDE.test(name) || TITLE.test(name) || isOurs(named(name)) || (allBold && isBold(line)))))
-
+  const isOne = (p: (typeof parts)[number]) => {
+    const { name, line } = p
+    return (
+      hasNames &&
+      (isKnown(name) ||
+        versions.has(name) ||
+        between.has(p) ||
+        (!!name &&
+          (ASIDE.test(name) ||
+            TITLE.test(name) ||
+            isOurs(named(name)) ||
+            (allBold && isBold(line)))))
+    )
+  }
   // "1. **Instagram Reel** – “Behind the scenes”" above the first part of each: not a list in a text.
-  const first = parts.find((p) => isOne(p.name, p.line))?.name
+  const first = parts.find((p) => isOne(p))?.name
   const titles: string[] = []
   let above = ''
   for (const { line, name } of hasNames ? parts : []) {
@@ -217,11 +223,11 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
   const mayBeOver = (line: string) =>
     isOver(line) || OVER.test(line.trim()) || !!weekOver(line) || counted.has(line)
   const isAbove: boolean[] = []
-  const lastPart = parts.findLastIndex((p) => (hasNames ? isOne(p.name, p.line) : isOver(p.line)))
+  const lastPart = parts.findLastIndex((p) => (hasNames ? isOne(p) : isOver(p.line)))
   for (let i = parts.length - 1, next = false; i >= 0; i--) {
-    const { line, name } = parts[i]
+    const { line } = parts[i]
     isAbove[i] = next
-    if (hasNames ? isOne(name, line) : isOver(line)) next = true
+    if (hasNames ? isOne(parts[i]) : isOver(line)) next = true
     else if (line.trim() && !RULE.test(line) && !mayBeOver(line)) next = false
   }
 
@@ -234,7 +240,7 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
   // A picture's words may go on below its name.
   let beside = ''
   for (const [i, { line, name, words }] of parts.entries()) {
-    const part = isOne(name, line)
+    const part = isOne(parts[i])
     const post = posts.at(-1)
     if (beside && post && last && /^\s*[^\s#]/.test(line) && !name && !isOver(line)) {
       post[beside] += `\n${line}`

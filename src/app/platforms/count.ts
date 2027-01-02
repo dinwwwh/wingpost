@@ -26,6 +26,18 @@ export function cut(s: string, n: number) {
   return out
 }
 
+/** Lines for the note of a post, as long as one may be: that counts the parts of an emoji too. */
+export function noteOf(lines: (string | null | undefined | false)[]) {
+  let out = ''
+  let n = 0
+  for (const { segment } of seg.segment(lines.filter(Boolean).join('\n'))) {
+    n += letters(segment)
+    if (n > 1000) break
+    out += segment
+  }
+  return out
+}
+
 /** What a platform shows as the title of a post: its first line, up to 100 UTF-16 units. */
 export const titleOf = (text: string) =>
   text

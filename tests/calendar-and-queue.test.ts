@@ -1608,6 +1608,16 @@ Want me to add emojis?`
     expect(await page.getByLabel('Date').inputValue()).toBe('2031-05-07')
     await page.getByRole('button', { name: 'Undo' }).click()
     expect(await words.inputValue()).toStartWith('**Date:**')
+    // What its picture is to show becomes its note.
+    await words.fill(
+      '**Caption:** Rye is back.\n**Visual idea:** Jo at the oven\n**Hashtags:** #rye',
+    )
+    await page.getByRole('button', { name: 'Keep only the post' }).click()
+    expect(await words.inputValue()).toBe('Rye is back.\n\n#rye')
+    const note = page.getByRole('textbox', { name: 'Note to yourself' })
+    expect(await note.inputValue()).toBe('Visual idea: Jo at the oven')
+    await page.getByRole('button', { name: 'Undo' }).last().click()
+    await gone(note)
     // What is for a channel that is not here goes to no other.
     await words.fill('Channel: TikTok\nCaption: Rye\nHashtags: #rye')
     await page.getByRole('button', { name: 'Keep only the post' }).click()

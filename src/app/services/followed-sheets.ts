@@ -14,11 +14,11 @@ import { isLink, PHOTO_LINK } from '../plan/columns'
 import type { Tab } from '../plan/excel'
 import { googleDoc, googleSheet, inAirtable, inCalendar, isSecret, notionId } from '../plan/links'
 import type { Photos } from '../plan/photos'
-import { asCells, cellsOfList, readSheet, type SheetPost, toMake } from '../plan/read'
+import { asCells, cellsOfList, noteFor, readSheet, type SheetPost } from '../plan/read'
 import { inScript } from '../plan/sheet-script'
 import { followedTabs, isPast, withPosts } from '../plan/tabs'
 import { inTrello } from '../plan/trello'
-import { cut, threadWith } from '../platforms/count'
+import { cut, noteOf, threadWith } from '../platforms/count'
 import { isRetryable } from '../platforms/types'
 import { posts } from '../schema'
 import { zoned } from '../time'
@@ -246,14 +246,16 @@ async function checkOne(inst: Instance, id: string) {
       const made: Followed['made'] = {}
       const rows: Followed['rows'] = {}
       const changed = new Set(got.fresh.map((x) => x.was))
+      const sameOut = new Set(got.sameOut.values())
       for (const [mark, post] of Object.entries(was)) {
         const isLater = got.waits.has(post)
         if (isLater) rows[mark] = post
-        if (isLater || got.marks.has(mark)) {
+        if (isLater || got.marks.has(mark) || sameOut.has(post)) {
           if (f.made?.[post]) made[post] = f.made[post]
         } else if (!changed.has(post)) drop(inst, f, post, got.fresh)
       }
-      for (const mark of got.marks) if (!got.later.has(mark)) rows[mark] = was[mark] ?? ''
+      for (const mark of got.marks)
+        if (!got.later.has(mark)) rows[mark] = was[mark] ?? got.sameOut.get(mark) ?? ''
       const asDrafts: string[] = []
       for (const { row, files, mark, was: id } of got.fresh) {
         if (mark in was) continue
@@ -337,6 +339,8 @@ type Files = {
 /** A row that gets a post. `was`: the post it had, when it was changed. `files`: left out when they are the same. */
 type Fresh = { row: SheetPost; mark: string; was?: string; files?: Files }
 
+const wordsAndTime = (said: Made['said']) => [said.row, said.text, said.where, said.time].join(' ')
+
 async function rowsOf(inst: Instance, f: Followed) {
   const { rows, photos } = await read(inst, f, inst.secrets.get<string>(keyOf(f.id)))
   const marks = new Map(rows.map((row) => [markOf(f, row), row]))
@@ -349,6 +353,19 @@ async function rowsOf(inst: Instance, f: Followed) {
           rows.map((r) => r.text),
         ),
   )
+  // The post of a row is out, or you took it over: a new note or label there makes no other one.
+  const sameOut = new Map<string, string>()
+  const saidOut = new Map(
+    Object.entries(f.rows ?? {}).flatMap(([mark, id]) => {
+      const said = !marks.has(mark) && f.made?.[id]?.said
+      return said && !waiting(inst, f, id) ? [[wordsAndTime(said), id] as const] : []
+    }),
+  )
+  for (const [mark, row] of saidOut.size ? marks : []) {
+    const key = wordsAndTime(saidBy(row))
+    const id = mark in f.rows! ? undefined : saidOut.get(key)
+    if (id && saidOut.delete(key)) sameOut.set(mark, id)
+  }
   // The queue is paused, and the post of a row waits past its time: changed, it still does.
   const gone = Object.entries(f.rows ?? {}).flatMap(([mark, id]) => {
     const p = id && !marks.has(mark) && waiting(inst, f, id)
@@ -362,6 +379,7 @@ async function rowsOf(inst: Instance, f: Followed) {
   const news = [...marks].filter(
     ([mark, r]) =>
       !(f.rows && mark in f.rows) &&
+      !sameOut.has(mark) &&
       !(r.text && had.has(r.text.normalize('NFC'))) &&
       (!r.scheduledAt || +r.scheduledAt > since || held.has(+r.scheduledAt)),
   )
@@ -387,7 +405,7 @@ async function rowsOf(inst: Instance, f: Followed) {
   const later = new Set([...bad, ...rest].map(([mark]) => mark))
   /** The posts of changed rows that come at the next look. */
   const waits = new Set(rest.flatMap(([mark]) => before.get(mark) ?? []))
-  return { marks: new Set(marks.keys()), fresh, later, waits, wrong, all: marks }
+  return { marks: new Set(marks.keys()), fresh, later, waits, wrong, sameOut, all: marks }
 }
 
 const asInput = ({ text, thread, firstComment, labels, scheduledAt }: SheetPost) => ({
@@ -435,7 +453,7 @@ async function filesOf(
     } catch (e) {
       missing.push(errMsg(e))
     }
-  return { media, ...(missing.length && { note: cut(missing.join('\n'), 1000) }) }
+  return { media, ...(missing.length && { note: noteOf(missing) }) }
 }
 
 /** The post of a row, while it follows that: none of it is out, and a draft you scheduled is yours. */
@@ -537,9 +555,7 @@ function inputOf(
     made?.said.text !== saidBy(row).text &&
     newer.length > 0 &&
     `You changed its text here. “${f.title}” says now: ${cut(newer.join('\n'), 500)}`
-  input.note =
-    cut([when, nowhere, left, toMake(row), files?.note, other].filter(Boolean).join('\n'), 1000) ||
-    undefined
+  input.note = noteOf([when, nowhere, left, noteFor(row), files?.note, other]) || undefined
   const goes =
     f.become === 'now' &&
     row.approved !== false &&
@@ -578,7 +594,7 @@ function postOf(
     ...(!files && { media: mine.media }),
     ...kept,
     ...(isOurs('note') && {
-      note: cut([old.note, other].filter(Boolean).join('\n'), 1000) || null,
+      note: noteOf([old.note, other]) || null,
     }),
     id: old.id,
   }

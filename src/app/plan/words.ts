@@ -22,6 +22,8 @@ const HEADS = Object.entries({
     'hình|hình ảnh|ảnh|link ảnh|link hình ảnh|tệp|imagen|imágenes|foto|fotos|archivo|archivos|creatividad|bild|bilder|datei|dateien|medien|grafik|visuel|visuels|fichier|fichiers|imagem|imagens|arquivo|arquivos|mídia|immagine|immagini|afbeelding|afbeeldingen|beeld|zdjęcie|zdjęcia|grafika|gambar|görsel|画像|写真|動画|图片|圖片|이미지|사진|изображение|картинка|фото|видео',
   'Image idea':
     'ý tưởng hình ảnh|ý tưởng ảnh|ý tưởng thiết kế|mô tả hình ảnh|mô tả ảnh|gợi ý hình ảnh|hình ảnh gợi ý|idea visual|idea de imagen|descripción de la imagen|descripción visual|sugerencia visual|bildidee|bildbeschreibung|bildvorschlag|visuelle idee|idée visuelle|idée de visuel|description du visuel|suggestion visuelle|suggestion de visuel|ideia de imagem|ideia visual|sugestão de imagem|sugestão visual|idea visiva|idea immagine|descrizione immagine|beeldidee|idee voor beeld',
+  'Notes':
+    'ghi chú|ghi chú nội bộ|nota|notas|notiz|notizen|bemerkung|bemerkungen|anmerkung|anmerkungen|remarque|remarques|observações|observaciones|opmerking|opmerkingen|notatki|заметки|примечание|备注|備註|備考|メモ|메모|비고',
   'Script': 'kịch bản|guion|guión|skript|drehbuch|scénario|roteiro|sceneggiatura|copione',
   'Audio': 'âm thanh',
   'Link':

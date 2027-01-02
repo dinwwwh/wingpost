@@ -441,6 +441,7 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
     overrides: { bluesky: 'Sheets for Bluesky' },
     labels: ['Sheet'],
     firstComment: 'Ask us',
+    note: 'Ask Jo first',
     action: 'schedule',
     scheduledAt: new Date('2031-05-06T07:08:00Z'),
   })
@@ -464,10 +465,10 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
   const plan = await saved('scheduled')
   expect(await Bun.file(plan).text()).toBe(
     [
-      'Text,Date,Channel,Label,First comment,Thread 2,Thread 2 Image,Thread 2 Alt',
-      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,X,Sheet,Ask us,Part two,beach day.jpg,The beach`,
-      'Sheets for Bluesky,2031-05-06 07:08,Bluesky,Sheet,Ask us,Part two,beach day.jpg,The beach',
-      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,Telegram,Sheet,Ask us,Part two,,`,
+      'Text,Date,Channel,Label,First comment,Note,Thread 2,Thread 2 Image,Thread 2 Alt',
+      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,X,Sheet,Ask us,Ask Jo first,Part two,beach day.jpg,The beach`,
+      'Sheets for Bluesky,2031-05-06 07:08,Bluesky,Sheet,Ask us,Ask Jo first,Part two,beach day.jpg,The beach',
+      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,Telegram,Sheet,Ask us,Ask Jo first,Part two,,`,
     ].join('\r\n'),
   )
   await page.goto(`${s.base}queue?filter=draft`)
@@ -486,6 +487,7 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
     thread: ['Part two'],
     labels: ['Sheet'],
     firstComment: 'Ask us',
+    note: 'Photo or video to add: beach day.jpg\nAsk Jo first',
     scheduledAt: new Date('2031-05-06T07:08:00Z'),
   })
   // Those not listed yet are in the file too.
