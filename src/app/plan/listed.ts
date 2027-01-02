@@ -1,5 +1,6 @@
 // Posts that an assistant wrote below each other, with only a day, a number or a name over each.
 import { addDays } from '../time'
+import { weekIn, weekOver } from './days'
 import { givenOut } from './given'
 import { dayOfWeek, isDayName } from './times'
 import { bare, CAPTION, isDrawing, RULE, withoutOffer } from './written'
@@ -116,7 +117,7 @@ const onlyWords = (words: string) =>
   bare(
     words
       .split('\n')
-      .filter((l) => !isDrawing(l) && !WEEK.test(l))
+      .filter((l) => !isDrawing(l) && !WEEK.test(l) && !weekOver(l))
       .map((l) => l.replace(CAPTION, ''))
       .join('\n')
       .trim(),
@@ -146,7 +147,7 @@ export function listedPosts(raw: string, today?: string): string[][] | null {
     if (all.length < 2 || (mark === onDay && !today)) continue
     const intro = before
       .split('\n')
-      .filter((l) => l.trim() && !WEEK.test(l) && !RULE.test(l))
+      .filter((l) => l.trim() && !WEEK.test(l) && !weekOver(l) && !RULE.test(l))
       .join('\n')
     const apart = all.every(({ words }, i) =>
       i < all.length - 1 ? /^\n$/.test(words) : !words.trim(),
@@ -166,13 +167,22 @@ export function listedPosts(raw: string, today?: string): string[][] | null {
       all.every((x) =>
         /\*\*|#/.test(x.front) ? x.words.trim() : !x.title && x.words.trim().length > 30,
       )
-    if (!isSure && !isAlone && !isWeek && !isOfThem(intro)) continue
+    // Also behind them, below "Week of January 18".
+    const isDated =
+      mark === onDay &&
+      !intro &&
+      before.split('\n').some((l) => weekIn(weekOver(l) ?? '')?.from) &&
+      all.every((x) => `${x.title}${x.words}`.trim().length > 20)
+    if (!isSure && !isAlone && !isWeek && !isDated && !isOfThem(intro)) continue
     const posts = wordsOf(all, true).map(onlyWords)
     if (!posts.every(hasWords)) continue
     if (mark !== onDay) return [['Caption'], ...posts.map((p) => [p])]
     // The next Monday, the Tuesday after it, and so on.
     let day = today!
     const rows = posts.map((p, i) => {
+      const above = (i ? all[i - 1].words : before).split('\n')
+      const from = above.map((l) => weekIn(weekOver(l) ?? '')?.from).findLast(Boolean)
+      if (from) day = addDays(from, -1)
       do day = addDays(day, 1)
       while (new Date(day).getUTCDay() !== dayOfWeek(all[i].mark))
       return [day, p]

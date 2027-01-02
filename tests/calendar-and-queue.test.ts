@@ -522,6 +522,13 @@ describe('the calendar and the queue', () => {
       ['11-1 PM', /Mar 4.*11:00 AM/],
       ['Evening, 7pm sharp', /Mar 4.*7:00 PM/],
       ['3:00 chiều', /Mar 4.*3:00 PM/],
+      // What Excel writes for PM and AM in Vietnamese.
+      ['2:00 CH', /Mar 4.*2:00 PM/],
+      ['9:00 SA', /Mar 4.*9:00 AM/],
+      ['8 Uhr abends', /Mar 4.*8:00 PM/],
+      ['8h du soir', /Mar 4.*8:00 PM/],
+      ['8 de la noche', /Mar 4.*8:00 PM/],
+      ['9 de la mañana', /Mar 4.*9:00 AM/],
       ['5 p. m.', /Mar 4.*5:00 PM/],
       ['10', /Mar 4.*10:00 AM/],
       ['９：３０', /Mar 4.*9:30 AM/],
@@ -558,6 +565,8 @@ describe('the calendar and the queue', () => {
       'Tue 2031/3/4',
       '2031-03-04 (T3)',
       '4. März 2031',
+      'le 4 mars 2031',
+      'Tue (Mar 4, 2031)',
       '4 de março de 2031',
       '4 tháng 3, 2031',
       '2031年3月4日',
@@ -1340,6 +1349,67 @@ Let me know if you would like any changes!`)
     await see(page.getByRole('button', { name: 'Add 3 drafts' }))
     await see(found.nth(0), /9:00 AMRye is back.*X/s)
     await see(found.nth(2), /9:00 AMOur story, part one.*Facebook/s)
+    // In a week that it names, with signs before the names.
+    await rows.fill(`## Week of May 5, 2031
+| 📅 Day | 📱 Platform | ✍️ Caption | 🕐 Time |
+|---|---|---|---|
+| 🟢 Tuesday | 📸 X | Rye is back | 🕘 9:30 AM |`)
+    await see(found.nth(0), /May 6, 2031,\s*9:30 AMRye is back.*X/s)
+    await rows.fill(`### Monday
+* **9:00 AM – X:** Rye is back.
+* **5:00 PM – Facebook:** Warm rolls for the way home.`)
+    await see(found.nth(1), /5:00 PMWarm rolls for the way home\..*Facebook/s)
+    // Also over posts that are in no table, and in other languages.
+    await rows.fill(
+      '## Week of May 5, 2031\n\n**Tuesday, 9 AM – X (Twitter)**\nRye is back.\n\n## Week of May 19, 2031\n\n**Monday – X**\nOats.',
+    )
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(0), /May 6, 2031,\s*9:00 AMRye is back\..*X/s)
+    await see(found.nth(1), /May 19, 2031,\s*9:00 AMOats\..*X/s)
+    await rows.fill('Date: May 5, 2031\nChannel: Facebook, X\n\nRye.\n\nDate: May 6, 2031\n\nOats.')
+    await see(found.nth(0), /9:00 AMRye\.(?=.*Facebook)(?=.*X)/s)
+    for (const [plan, nth, shows] of [
+      [
+        '## Tuần 1 (20/05 – 26/05)\n| Ngày | Kênh | Nội dung | Giờ đăng |\n|---|---|---|---|\n| Thứ 3 | Facebook | Bánh mì nóng đây. | 20h |\n| Thứ 5 | Facebook | Bánh mới. | 8h |',
+        0,
+        /May \d+,?.*8:00 PMBánh mì nóng đây\..*Facebook/s,
+      ],
+      [
+        '| Tag | Uhrzeit | Plattform | Beitragstext |\n|---|---|---|---|\n| **Montag** | 9:30 Uhr | X | Frisches Brot. |\n| **Mittwoch** | 18 Uhr | X | Suppe. |',
+        1,
+        /6:00 PMSuppe\..*X/s,
+      ],
+      [
+        '**Lundi 5 mai 2031 à 9h – Facebook**\nDu pain.\n\n**Mercredi 7 mai 2031 à 18h30 – X**\nDe la soupe.',
+        1,
+        /May 7, 2031,\s*6:30 PMDe la soupe\..*X/s,
+      ],
+      [
+        '| 曜日 | 時間 | 媒体 | 投稿文 |\n|---|---|---|---|\n| 月曜日 | 9:00 | X | パンです。 |\n| 水曜日 | 12:30 | X | スープ。 |',
+        1,
+        /12:30 PMスープ。.*X/s,
+      ],
+      // A day with its date behind it, in brackets or with dots.
+      [
+        '| Ngày | Giờ | Kênh | Nội dung |\n|---|---|---|---|\n| T2 (18/5) | 19h00 - 21h00 | Facebook | Bánh mì. |\n| T4 (20/5) | 11h-12h | Facebook | Bánh mới. |',
+        0,
+        /May 18,?.*7:00 PMBánh mì\./s,
+      ],
+      [
+        '**Mo, 18.05., 9:00 Uhr – X**\nBrot.\n\n**Mi, 20.05., 18:00 Uhr – Facebook**\nSuppe.',
+        1,
+        /May 20,?.*6:00 PMSuppe\..*Facebook/s,
+      ],
+      [
+        '1. **Monday, May 18 – X:** Rye is back.\n2. **Wednesday, May 20 – Facebook:** Oats are in.',
+        1,
+        /May 20,?.*9:00 AMOats are in\..*Facebook/s,
+      ],
+    ] as const) {
+      await rows.fill(plan)
+      await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+      await see(found.nth(nth), shows)
+    }
     await page.keyboard.press('Escape')
     await gone(page.getByRole('dialog'))
     // Or only a name over each text. A text that only names networks stays one.

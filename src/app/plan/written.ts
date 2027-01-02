@@ -1,12 +1,16 @@
 import { OFFERS } from '../leftover'
-import { isNetwork, wordsIn } from './channels'
+import { isNetwork, network, wordsIn } from './channels'
 import { isOfPosts, isOurs, isText, named, WHERE } from './columns'
+import { weekOver } from './days'
 import { isDayName } from './times'
 import { whenIn } from './when'
 
 /** "**Caption:** Rye is back", "- Platform: X" or "📅 Date: May 5". */
 const LINE =
   /^[^\p{L}\n]{0,12}(\p{L}[\p{L} /&()-]{0,30}?)[*_ ]{0,4}[:：](?!\/\/)[*_]{0,3}[^\S\n]*(.*)$/u
+/** "- **9:00 AM – X:** Rye is back" or "X (9:00 AM): Rye is back". */
+const TIMED =
+  /^[^\p{L}\p{N}\n]{0,8}(?:\d{1,2}[.)][\s*_]{1,5})?([\p{L}\p{N}][^*\n]{3,60}?)[*_]{0,3}:(?!\d)[*_]{0,3}[^\S\n]+(\S.*)$/u
 /** What stands over a post: "### Post 2", "**Monday, May 5**", "Day 3 – Instagram". */
 const OVER =
   /^(?:#{1,6} |\*\*[^*]+\*\*$|[^\p{L}\d]{0,6}(?:post|day|week|ngày|bài|tuần|día|publicación|jour|tag|beitrag|dia|giorno|dag) ?#?\d)/iu
@@ -49,7 +53,9 @@ const piecesOf = (over: string) =>
   over
     .replace(/[*_#]|\p{Extended_Pictographic}|\uFE0F|\u20E3/gu, '')
     .replace(/^\s*\d+[.)]\s/, '')
-    .split(/\s[-–—|@]\s|\sat\s|[()]|:(?!\d)|,\s*(?=\p{L}+$)/u)
+    .split(
+      /\s[-–—|@]\s|\sat\s|\s(?:à|às|a las|um|alle|ore|om|kl\.?|lúc|pukul)\s(?=\d)|[()【】()|]|:(?!\d)|,\s*(?=\p{L}+$)|(?<=\p{L}|thứ \d),\s*(?=\d{1,2}(?:[:.]\d\d)? ?(?:h|[ap]\.?m|uhr|uur|giờ|時|时|點|点|(?![\p{L}\d:.])))/iu,
+    )
     .map((w) => w.trim())
     .filter(Boolean)
 /** Words beside the name of a network: "Caption for Instagram", "Option 2 (Facebook)", "Cho Facebook". */
@@ -67,11 +73,19 @@ function onIn(title: string) {
 /** "### Facebook", "**Facebook (longer)**" or "For Facebook:". */
 const isTitle = (line: string) =>
   /^#{1,6} |^\W*\*\*[^*]+\*\*\W*$|^[^:：]*[:：]\W*$/.test(line.trim())
+/** A day, a time or both. Also "9h" and "18 Uhr", which alone in a cell may be how long something takes. */
+const timeIn = (w: string) =>
+  whenIn(
+    w,
+    /^\d{1,2}(?:[:.][0-5]\d)? ?(?:h|uhr|uur|giờ|時|时|點|点)(?: ?[0-5]\d)?(?: (?:sáng|trưa|chiều|tối|morgens|abends|du matin|du soir))?$/i.test(
+      w,
+    ),
+  )
 /** Whether a line says only when or where a post goes, or which one it is. */
 function isOver(line: string) {
   if (line.length > 100 || /https?:/.test(line)) return false
   const pieces = piecesOf(line)
-  const isPlace = (w: string) => isDayName(w) || !!whenIn(w) || isNetwork(w) || NUMBER.test(w)
+  const isPlace = (w: string) => isDayName(w) || !!timeIn(w) || isNetwork(w) || NUMBER.test(w)
   return pieces.length > 0 && (pieces.every(isPlace) || (isTitle(line) && !!onIn(line)))
 }
 
@@ -89,7 +103,13 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
     if (!spellings.has(low)) spellings.set(low, name)
     return spellings.get(low)!
   }
-  let parts = raw.split(/\r?\n/).map((line) => {
+  const lines = raw.split(/\r?\n/).flatMap((line) => {
+    // "* **9:00 AM – X:** Rye is back." is a post below its time and place.
+    const [, over = '', words = ''] = (line.length < 5000 && TIMED.exec(line)) || []
+    const { Date, Day, Time, Channel } = over && isOver(over) ? placeIn(over) : {}
+    return (Date || Day || Time) && Channel ? [over, words] : [line]
+  })
+  let parts = lines.map((line) => {
     const [, name = '', words = ''] = (line.length < 5000 && LINE.exec(line)) || []
     return { line, name: spelled(name.trim()), words }
   })
@@ -151,7 +171,7 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
         (ASIDE.test(name) || TITLE.test(name) || isOurs(named(name)) || (allBold && isBold(line)))))
 
   // What may stand over a post does so only right above its first part. Else it belongs to the text.
-  const mayBeOver = (line: string) => isOver(line) || OVER.test(line.trim())
+  const mayBeOver = (line: string) => isOver(line) || OVER.test(line.trim()) || !!weekOver(line)
   const isAbove: boolean[] = []
   const lastPart = parts.findLastIndex((p) => (hasNames ? isOne(p.name, p.line) : isOver(p.line)))
   for (let i = parts.length - 1, next = false; i >= 0; i--) {
@@ -164,8 +184,14 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
   const posts: Record<string, string>[] = []
   let over: Record<string, string> | undefined
   let last = ''
+  let week: string | undefined
   for (const [i, { line, name, words }] of parts.entries()) {
     const part = isOne(name, line)
+    if (isAbove[i] && weekOver(line)) {
+      week = weekOver(line)
+      last = ''
+      continue
+    }
     // "Caption:", and "Monday" below it.
     const isBelow = hasNames && !!last && isText(named(last)) && !posts.at(-1)![last].trim()
     if (!part && (hasNames ? !isBelow && isAbove[i] && mayBeOver(line) : isOver(line))) {
@@ -187,7 +213,7 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
       else if (last) posts.at(-1)![last] += `\n${line}`
     } else if (part) {
       const post = posts.at(-1)
-      if (!post || over) posts.push(over ?? {})
+      if (!post || over) posts.push({ ...(week && { Week: week }), ...over })
       else if (name in post) {
         // Another platform on the day above both.
         const names = Object.keys(post)
@@ -197,7 +223,7 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
       posts.at(-1)![(last = name)] = words
     } else if (last) posts.at(-1)![last] += `\n${line}`
     else if (over && !hasNames && line.trim()) {
-      posts.push({ ...over, [(last = 'Caption')]: line })
+      posts.push({ ...(week && { Week: week }), ...over, [(last = 'Caption')]: line })
       over = undefined
     }
   }
@@ -276,8 +302,10 @@ function placeIn(over: string): Record<string, string> {
   const pieces = piecesOf(over)
   const day = pieces.find((w) => whenIn(w)?.d)
   const weekday = !day && pieces.find(isDayName)
-  const time = pieces.find((w) => whenIn(w) && !whenIn(w)?.d)
-  const on = pieces.find(isNetwork) ?? onIn(over)
+  const time = pieces.find((w) => timeIn(w) && !timeIn(w)?.d)
+  // "X (Twitter)" is one.
+  const all = Map.groupBy(pieces.filter(isNetwork), network).values()
+  const on = [...all].map(([name]) => name).join(', ') || onIn(over)
   return {
     ...(day && { Date: day }),
     ...(weekday && { Day: weekday }),

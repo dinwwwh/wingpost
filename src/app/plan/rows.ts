@@ -13,7 +13,7 @@ import {
   UNDER_HEADS,
   WHERE,
 } from './columns'
-import { titlesOnNextDays } from './days'
+import { titlesOnNextDays, weekdayIn } from './days'
 import { rowsOfJson } from './json'
 import {
   byNetwork,
@@ -25,6 +25,7 @@ import {
   isPlan,
   ofDays,
   ofTasks,
+  ofTimes,
   stacked,
   turned,
   WEEK,
@@ -45,6 +46,10 @@ export const textIn = (rows: string[][]) => {
   return all.find((i) => rows.some((r, n) => n && r[i]?.trim())) ?? all[0] ?? -1
 }
 
+/** Without the sign some put before a name or a day: "🟢 Monday". */
+const noSign = (c: string) =>
+  c.replace(/^(?:\p{Extended_Pictographic}|[\uFE0F\u200D])+\s+(?=\S)/u, '')
+
 /** A table as an assistant writes it, where only the words of posts stay bold: a day or a network is none. */
 function tableIn(raw: string) {
   const rows = raw
@@ -61,7 +66,7 @@ function tableIn(raw: string) {
       ),
     )
   const plainly = (c: string) =>
-    c.includes('://') ? c : c.replace(/\*\*|__/g, '').replace(/^([*_`])(.*)\1$/s, '$2')
+    c.includes('://') ? c : noSign(c.replace(/\*\*|__/g, '').replace(/^([*_`])(.*)\1$/s, '$2'))
   // A title may stand above it.
   const heads = rows.findIndex((r) => r.filter(Boolean).length > 1)
   const isWords = (rows[heads] ?? [])
@@ -99,9 +104,10 @@ export function rowsIn(raw: string, tab: string, tz?: string) {
     (isTable
       ? tableIn(raw)
       : (!raw.includes('\t') && saidPosts(raw)) || cut(raw.includes('\t') ? '\t' : ''))
-  if (tz) rows = titlesOnNextDays(rows, tz)
+  const days = tz ? titlesOnNextDays(rows, tz) : { rows, soon: false }
+  rows = days.rows
   const wall = fromWall(rows)
-  rows = wall?.rows ?? turned(rows) ?? ofDays(rows) ?? rows
+  rows = wall?.rows ?? turned(rows) ?? ofDays(rows) ?? ofTimes(rows) ?? rows
   // A title may stand above the heads.
   const top = rows
     .slice(0, 10)
@@ -167,6 +173,9 @@ export function rowsIn(raw: string, tab: string, tz?: string) {
       .filter((x) => !NOTHING.test(x) && !leftIn([x]))
     if (/^(post )?tags?$/i.test(named(c)) && said.length && said.every((x) => x.startsWith('#')))
       rows[0][i] = 'Hashtags'
+    // And in German it is the day.
+    if (/^tag$/i.test(c.trim()) && said.length && said.every((x) => weekdayIn(x) || whenIn(x)?.d))
+      rows[0][i] = 'Day'
   })
-  return { rows, hasNames: top >= 0 || !!hasFiles }
+  return { rows, hasNames: top >= 0 || !!hasFiles, soon: days.soon }
 }

@@ -109,6 +109,7 @@ export const named = (name: string) => {
   // Words of a post.
   if (name.length > 200) return name
   const words = name
+    .replace(/\p{Extended_Pictographic}|\uFE0F/gu, '')
     .replace(/\s*\(.*\)$/, '')
     .replace(/([a-z])(?=[A-Z])/g, '$1 ')
     .replaceAll('_', ' ')

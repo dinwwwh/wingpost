@@ -297,6 +297,24 @@ export function ofDays(rows: string[][]) {
   ]
 }
 
+/** Days down the side, and times of the day across: "Morning (9 AM)". Else null. */
+export function ofTimes(rows: string[][]) {
+  const at = rows.findIndex((r) => r.filter((c) => c.trim()).length > 1)
+  const [heads, ...below] = rows.slice(Math.max(at, 0)).filter((r) => r.some((c) => c.trim()))
+  const timeIn = (c = '') =>
+    [c, /\(([^()]+)\)$/.exec(c.trim())?.[1] ?? ''].find((x) => whenIn(x)?.t && !whenIn(x)?.d)
+  const times = (heads ?? []).map(timeIn)
+  const from = times.findIndex(Boolean)
+  const isOnly = (heads ?? []).slice(from).every((c, i) => !c.trim() || times[from + i])
+  const days = from - 1
+  if (from < 1 || !isOnly || times.filter(Boolean).length < 2 || !below.length) return null
+  if (!below.every((r) => whenIn(r[days] ?? '')?.d || isDayName(r[days]?.trim() ?? ''))) return null
+  return [
+    ['Date', 'Time', 'Caption'],
+    ...below.flatMap((r) => times.flatMap((t, i) => (t ? [[r[days], t, r[i] ?? '']] : []))),
+  ]
+}
+
 export const WEEK = /^((week|wk) ?\d+)?$/i
 
 /** A row that only says which day the ones below it are on. */

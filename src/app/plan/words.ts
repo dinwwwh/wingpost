@@ -10,7 +10,7 @@ const HEADS = Object.entries({
   'Description':
     'nội dung|bài viết|bài đăng|mô tả|contenido|descripción|publicación|inhalt|beschreibung|contenu|publication|conteúdo|descrição|postagem|publicação|contenuto|descrizione|inhoud|omschrijving|opis|konten|isi|içerik|açıklama|内容|內容|내용|контент|содержание|описание',
   'Date':
-    'ngày|thứ|thứ ngày|ngày trong tuần|wochentag|día de la semana|jour de la semaine|dia da semana|ngày đăng|ngày đăng bài|ngày xuất bản|lịch đăng|fecha|fecha de publicación|día|datum|veröffentlichungsdatum|veröffentlichung|date de publication|jour|data|data de publicação|data da postagem|data di pubblicazione|dia|giorno|publicatiedatum|dag|data publikacji|dzień|tanggal|tanggal posting|tarih|yayın tarihi|日付|投稿日|投稿日時|公開日|日期|发布日期|發布日期|날짜|게시일|дата|дата публикации',
+    'ngày|thứ|thứ ngày|ngày trong tuần|wochentag|día de la semana|jour de la semaine|dia da semana|giorno della settimana|dag van de week|dzień tygodnia|hari|gün|haftanın günü|曜日|星期|요일|день|день недели|день тижня|ngày đăng|ngày đăng bài|ngày xuất bản|lịch đăng|fecha|fecha de publicación|día|datum|veröffentlichungsdatum|veröffentlichung|date de publication|jour|data|data de publicação|data da postagem|data di pubblicazione|dia|giorno|publicatiedatum|dag|data publikacji|dzień|tanggal|tanggal posting|tarih|yayın tarihi|日付|投稿日|投稿日時|公開日|日期|发布日期|發布日期|날짜|게시일|дата|дата публикации',
   'Month': 'tháng|mes|monat|mois|mês|mese|maand|miesiąc|bulan|ay|月|月份|월|месяц',
   'Time':
     'giờ|giờ đăng|giờ đăng bài|khung giờ|thời gian|thời gian đăng|hora|hora de publicación|horario|uhrzeit|zeit|heure|heure de publication|horário|hora da postagem|horário de publicação|ora|orario|tijd|tijdstip|godzina|czas|jam|waktu|saat|時間|時刻|投稿時間|时间|发布时间|發布時間|시간|время',
@@ -22,7 +22,7 @@ const HEADS = Object.entries({
     'hình|hình ảnh|ảnh|link ảnh|link hình ảnh|tệp|imagen|imágenes|foto|fotos|archivo|archivos|creatividad|bild|bilder|datei|dateien|medien|grafik|visuel|visuels|fichier|fichiers|imagem|imagens|arquivo|arquivos|mídia|immagine|immagini|afbeelding|afbeeldingen|beeld|zdjęcie|zdjęcia|grafika|gambar|görsel|画像|写真|動画|图片|圖片|이미지|사진|изображение|картинка|фото|видео',
   'Link':
     'liên kết|đường dẫn|enlace|enlaces|lien|liens|collegamento|bağlantı|tautan|リンク|链接|連結|링크|ссылка',
-  'Hashtags': 'ハッシュタグ|话题标签|해시태그|хештеги|хэштеги',
+  'Hashtags': 'hashtagi|хештег|хэштег|ハッシュタグ|话题标签|해시태그|хештеги|хэштеги',
   'First comment':
     'bình luận đầu|bình luận đầu tiên|comment đầu|comment đầu tiên|primer comentario|erster kommentar|premier commentaire|primeiro comentário|primo commento|eerste reactie',
   'Alt text':

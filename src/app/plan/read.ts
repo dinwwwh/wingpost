@@ -172,9 +172,9 @@ export function readSheet(
   tab = '',
   once = false,
 ): { posts: SheetPost[]; unused: string[] } {
-  const { rows: read, hasNames } = rowsIn(raw, tab, once && !monthIn(tab) ? tz : undefined)
+  const { rows: read, hasNames, soon } = rowsIn(raw, tab, once && !monthIn(tab) ? tz : undefined)
   const cols = columnsOf(read, hasNames)
-  const rows = once && !monthIn(tab) ? onNextDays(read, cols, tz) : read
+  const rows = soon ? onNextDays(read, cols, tz) : read
   const { names, titles, col, isNamed, where, tags, place, own, pictures } = cols
   const { whens, isUsed } = whensOf(rows, cols, tz, usual)
   const unused = (names ?? []).filter((name, i) => {
@@ -184,6 +184,8 @@ export function readSheet(
       /\p{L}/u.test(said) &&
       words.length > 0 &&
       name !== ROW &&
+      // "Week of Jan 11" says no more than the days do.
+      !/^week\b/i.test(said) &&
       ![col, where, place, ...tags, ...own].includes(i) &&
       !hasRole(said) &&
       !pictures[i] &&

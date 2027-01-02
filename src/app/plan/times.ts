@@ -9,12 +9,23 @@ const TIMES = new RegExp(
   `(?<!\\d)${ONE}(?:\\s*(?:[-–—/&]|to|until|bis|or|and)\\s*${ONE})?(?!\\d)`,
   'g',
 )
+/** The halves of a day in other languages: "8 giờ tối", "2:00 CH", "8 Uhr abends", "8 de la noche". */
+const LATE =
+  'chiều|tối|ch|abends?|nachmittags?|soir|après-midi|tarde|noche|noite|sera|pomeriggio|avonds?|middags?|вечера|дня|wieczorem|akşam|malam|sore|下午|晚上|午後|오후'
+const EARLY =
+  'sáng|sa|morgens?|vormittags?|matin|mañana|manhã|mattin[ao]|ochtends?|утра|rano|sabah|pagi|上午|午前|오전'
+const IS_LATE = new RegExp(`afternoon|evening|(?<!\\p{L})(?:${LATE})(?!\\p{L})`, 'u')
+/** "8 de la noche" has no minutes, and is a time for its "noche". */
+const HOUR_OF = new RegExp(
+  `(?<![\\d:./-])(\\d{1,2})(?=\\s*(?:(?:de|in) (?:la|de) |d[aiu]l? |'s )?(?:${LATE}|${EARLY})(?!\\p{L}))`,
+  'u',
+)
 const PARTS: [RegExp, string][] = [
-  [/afternoon|chiều/, '15:00'],
+  [/afternoon|chiều|nachmittag|après-midi|tarde|pomeriggio/, '15:00'],
   [/midnight/, '0:00'],
   [/noon|midday|lunch|trưa/, '12:00'],
-  [/morning|sáng/, '9:00'],
-  [/evening|tối/, '19:00'],
+  [/morning|sáng|morgens|vormittag|matin|mañana|manhã|mattina|ochtend/, '9:00'],
+  [/evening|tối|abend|soir|noche|noite|(?<!\p{L})sera(?!\p{L})|avond/u, '19:00'],
   [/night/, '21:00'],
 ]
 /** What makes it another time than the one named, or none yet: "not before 5pm", "8 PM TBC". */
@@ -22,7 +33,7 @@ const DOUBT =
   /\?|\b(tb[acd]|not?|before|after|past|quarter|half|later|earlier|maybe|if|unless|min(ute)?s?|pending|confirm\w*)\b/
 /** Words that only tell a time. */
 const ONLY = new RegExp(
-  `^(?:[ap]m|at|um|kl|from|to|until|bis|or|and|sharp|noon|midday|midnight|morning|afternoon|evening|night|sáng|trưa|chiều|tối|上午|午前|오전|下午|晚上|午後|오후|utc|gmt|${ZONE})$`,
+  `^(?:[ap]m|at|um|kl|à|às|a|las|alle|ore|om|lúc|pukul|from|to|until|bis|or|and|sharp|noon|midday|midnight|morning|afternoon|evening|night|trưa|de|la|da|di|du|${LATE}|${EARLY}|utc|gmt|${ZONE})$`,
 )
 
 /**
@@ -37,18 +48,27 @@ export function saidTime(words: string, sure: boolean): string | null {
     .replace(/\s+/g, ' ')
     .replace(/分|분/g, ' ')
     .replace(/\bmes?z\b/, 'cet')
+    // "8 Uhr am Abend"
+    .replace(/\bam (?=abend|nachmittag|morgen|vormittag)/, '')
     .replace(/\b([ap])\s?\.?\s?m\b\.?|(?<=\d)\s?([ap])\s?\.?\s?m\b\.?/g, (_, a, b) => `${a ?? b}m`)
   if (sure)
     s = s
       .replace(/(?<![\d:.])([01]\d|2[0-3])([0-5]\d)(?![\d:.])/, '$1:$2')
-      .replace(/^\s*(\d{1,2})\s*$/, '$1:00')
+      .replace(
+        /^\s*(?:(?:kl\.?|ore|alle|um|at|à|às|a las|om|lúc|pukul|в|o) ?)?(\d{1,2})\s*$/u,
+        '$1:00',
+      )
+      .replace(/(\d)g(?=[0-5]\d(?!\d))/, '$1:')
   s = s
     .replace(
-      /(\d)\s*(?:uhr|hrs?|giờ|h|時|时|点|點|시)(?!\p{L})(?:\s*(\d\d)(?!\d))?/gu,
+      /(\d)\s*(?:uhr|uur|hrs?|giờ|h|時|时|点|點|시)(?!\p{L})(?:\s*(\d\d)(?!\d))?/gu,
       (_, h: string, m = '00') => `${h}:${m}`,
     )
     .replace(/(\d)\s*[:.]\s*(\d\d)(?!\d)/g, '$1:$2')
-    .replace(/12(:00)?\s*midnight/, '0:00')
+    .replace(HOUR_OF, '$1:00')
+    .replace(/12(:00)?\s*(?:midnight|de la noche|đêm)/, '0:00')
+    // Vietnamese for AM
+    .replace(/12(:\d\d)\s*sa(?!\p{L})/u, '0$1')
     .replace(/(\d)(?:\s*(?:noon|midday))/, '$1:00')
   if (DOUBT.test(s)) return null
   if (!sure && (/^\s*[-–—]/.test(s) || !(s.match(/\p{L}+/gu) ?? []).every((w) => ONLY.test(w))))
@@ -59,7 +79,7 @@ export function saidTime(words: string, sure: boolean): string | null {
     // "9-10 AM" is from 9 AM, and "11-1 PM" from 11 AM.
     if (!half && a2 && +h <= 12) half = +h % 12 > +h2 % 12 ? (a2 === 'pm' ? 'am' : 'pm') : a2
     // "3:00 chiều" is in the afternoon.
-    if (!half && +h < 12 && /chiều|tối|afternoon|evening|下午|晚上|午後|오후/.test(s)) half = 'pm'
+    if (!half && +h < 12 && IS_LATE.test(s)) half = 'pm'
     return `${h}${m ?? (half ? '' : ':00')}${half} ${zone ?? zone2 ?? ''}`.trim()
   }
   const part = /\d/.test(s.replace(AREA, ''))
@@ -76,7 +96,8 @@ function named() {
   if (names) return names
   names = { months: new Map(), weekdays: new Map() }
   // All of these are in LANGUAGES, or the program would end.
-  for (const lang of ['en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'id', 'pl', 'sv', 'da', 'tr'])
+  const all = 'en de fr es it pt nl id pl sv da tr ru uk ja ko zh'.split(' ')
+  for (const lang of all)
     for (const as of ['long', 'short'] as const) {
       const form = new Intl.DateTimeFormat(lang, {
         weekday: as,
@@ -93,6 +114,11 @@ function named() {
             names.weekdays.set(name, new Date(Date.UTC(2027, m, 1)).getUTCDay())
         }
     }
+  for (const [name, n] of names.weekdays) {
+    // "Quarta" for "quarta-feira"
+    const short = name.replace('-feira', '')
+    if (!names.weekdays.has(short)) names.weekdays.set(short, n)
+  }
   return names
 }
 const plain = (word: string) => word.normalize('NFC').toLowerCase()
@@ -132,6 +158,13 @@ const WORDS =
 /** A cell with the day it begins with as 2027-1-5, or 0000-1-5 when it does not say the year. */
 export const plainDay = (cell: string) =>
   cell
+    // "le 18 janvier", "am 18. Januar"
+    .replace(/^(?:le|el|am|den|il|op|on)\s+(?=\d)/i, '')
+    // "T2 (18/1)"
+    .replace(
+      /^(\p{L}[\p{L}\d .-]{1,14}?)[ :]*\(([^()]*\d[^()]*)\)$/u,
+      (all, name: string, day: string) => (isDayName(name) ? day : all),
+    )
     .replace(
       /^(?:(?:thứ (?:\p{L}+|[2-7])|t[2-7]|chủ nhật|cn)(?:,\s*|\s+))?(?:ngày\s+)?(?=\d)/iu,
       '',
@@ -139,6 +172,8 @@ export const plainDay = (cell: string) =>
     // Jira's "13/Jan/27 12:00 AM", where the hour says nothing.
     .replace(/^(\d{1,2})\/(\p{L}{3,9})\/(\d{2,4})(?: 12:00 AM$)?/iu, '$1-$2-$3')
     .replace(BEFORE, (all, word: string) => (!monthOf(word) && isWeekday(word) ? '' : all))
+    // "18.01." has its day first.
+    .replace(/^(\d{1,2})\.(0?[1-9]|1[0-2])\.(?![\d.])/, '0000-$2-$1')
     .replace(WORDS, (all, d1, m1, m2, d2, year, yy) => {
       const month = monthOf(m1 ?? m2)
       return month ? `${year ?? (yy ? `20${yy}` : '0000')}-${month}-${d1 ?? d2}` : all
@@ -149,7 +184,7 @@ export const plainDay = (cell: string) =>
       (_, d, m, y = '0000') => `${y}-${m}-${d}`,
     )
     .replace(
-      /^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日(?:\s*(?:\p{L}曜日|星期\p{L}|周\p{L}))?/u,
+      /^(?:(\d{4})[年년]\s?)?(\d{1,2})[月월]\s?(\d{1,2})[日일](?:\s*(?:\p{L}曜日|星期\p{L}|周\p{L}|\p{L}요일))?/u,
       (_, y = '0000', m, d) => `${y}-${m}-${d}`,
     )
     .replace(BEHIND, (all, day: string, aside = '', word = '') =>
