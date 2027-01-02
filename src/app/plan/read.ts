@@ -181,7 +181,7 @@ export function readSheet(
       const gone = STRUCK.exec(row[col]?.trim() ?? '')
       const r = saidIn(row)
       const { scheduledAt, at, unread, on } = whens[n]
-      const inText = Array.from((r[col] ?? '').matchAll(PHOTO), ([, mark]) => mark)
+      const inText = Array.from((r[col] ?? '').matchAll(PHOTO))
       let text = (gone?.[1] ?? r[col] ?? '').replace(PHOTO, '').replaceAll(IN_SHEET, '').trim()
       const cells = r.map((c, i) => {
         const [, n = 1, of] = THREAD.exec(titles?.[i] ?? '') ?? []
@@ -189,16 +189,16 @@ export function readSheet(
       })
       const thread: string[] = []
       for (const { c, part, name } of cells) if (part && !name && c) thread[part - 1] = c
-      const files: SheetPost['files'] = inText.map((mark) => ({
+      const files: SheetPost['files'] = inText.map(([, mark, alt]) => ({
         url: PHOTO_LINK + mark,
         part: 0,
-        alt: null,
+        alt: alt ?? null,
       }))
       for (const { c, i, part, name } of cells) {
         if (i === col || !(names ? FILES.test(name) || LINK.test(name) : isLink(c))) continue
         if (names && FILES.test(name))
-          for (const [, mark] of c.matchAll(PHOTO))
-            files.push({ url: PHOTO_LINK + mark, part, alt: null })
+          for (const [, mark, alt] of c.matchAll(PHOTO))
+            files.push({ url: PHOTO_LINK + mark, part, alt: alt ?? null })
         // Airtable puts each link behind the file's name: "menu.jpg (https://...)".
         const links = (names ? asLinks(c) : c).replace(
           /\((https?:\S+?)\)(?=\s*(?:,|$))/gi,
@@ -233,7 +233,7 @@ export function readSheet(
         const alts = cells.filter((x) => x.part === part && ALT.test(x.name))
         const each = alts.flatMap((x) => x.c.split('||'))
         for (const [k, f] of files.filter((f) => f.part === part).entries())
-          f.alt = each[k]?.trim() || null
+          f.alt = each[k]?.trim() || f.alt
       }
       // A column for each network, ticked in those it goes to.
       const ticked = cells

@@ -145,8 +145,8 @@ export const isStruck = (cell: string) => STRUCK.test(cell)
 /** In place of a picture that a sheet or document shows, and nobody can reach by a link. */
 export const IN_SHEET = '[photo]'
 
-/** One that comes along, by its mark in `photoIn`. */
-export const PHOTO = /\[photo ([\da-z]+)\]/g
+/** One that comes along, by its mark in `photoIn`, and what it shows: "[photo 1abc: A loaf of rye]". */
+export const PHOTO = /\[photo ([\da-z]+)(?:: ([^[\]\n]+))?\]/g
 
 /** In place of its link. */
 export const PHOTO_LINK = 'photo:'

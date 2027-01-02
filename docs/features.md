@@ -2,7 +2,7 @@
 
 What works on which channel is in the [README](../README.md#what-works-where), and what is special about each in [Channels in detail](channels.md).
 
-[Writing](#writing) · [Photos and videos](#photos-and-videos) · [Planning](#planning) · [Plans in a spreadsheet or document](#plans-in-a-spreadsheet-or-document) · [Answering](#answering) · [Looking back](#looking-back) · [AI assistants](#ai-assistants) · [For several brands or clients](#for-several-brands-or-clients) · [A “link in bio” page](#a-link-in-bio-page) · [When something goes wrong](#when-something-goes-wrong) · Coming from [Buffer](#coming-from-buffer), [Trello, Asana or ClickUp](#coming-from-trello-asana-or-clickup), [Postiz](#coming-from-postiz)
+[Writing](#writing) · [Photos and videos](#photos-and-videos) · [Planning](#planning) · [Plans you keep elsewhere](#plans-you-keep-elsewhere) · [Answering](#answering) · [Looking back](#looking-back) · [AI assistants](#ai-assistants) · [For several brands or clients](#for-several-brands-or-clients) · [A “link in bio” page](#a-link-in-bio-page) · [When something goes wrong](#when-something-goes-wrong) · Coming from [Buffer](#coming-from-buffer), [Trello, Asana or ClickUp](#coming-from-trello-asana-or-clickup), [Postiz](#coming-from-postiz)
 
 ## Writing
 
@@ -32,7 +32,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - A video can be up to 8 GB, with a cover of your own.
 - A video too large for a channel, or in a format it refuses, gets a copy that fits in one press. You can also cut a video, or split one too long for a story. Your browser does this, so Wingpost has to be open over https.
 - Other files are turned into what the channels take: a PDF into photos or a LinkedIn carousel, HEIC into JPEG, a photo made for print (CMYK) into the colours of a screen, SVG into PNG, MKV and TS into MP4, a GIF into a video where it has to be one, and a voice memo or an MP3 into a video with its picture or sound wave.
-- For people who cannot see or hear: photos go out with their alt text wherever the platform takes one (not on Telegram, LINE, Zalo, Viber or a LinkedIn carousel), and the file keeps it for the next post. Videos take subtitles from an .srt or .vtt file to X, Facebook, YouTube, Bluesky and, in English, LinkedIn. Letters drawn like 𝗯𝗼𝗹𝗱, which a screen reader leaves out, become plain ones in one press.
+- For people who cannot see or hear: photos go out with their alt text wherever the platform takes one (not on Telegram, LINE, Zalo, Viber or a LinkedIn carousel), and the file keeps it for the next post. What a Word, Excel, LibreOffice or Google file says of its pictures comes along. Videos take subtitles from an .srt or .vtt file to X, Facebook, YouTube, Bluesky and, in English, LinkedIn. Letters drawn like 𝗯𝗼𝗹𝗱, which a screen reader leaves out, become plain ones in one press.
 - The place a phone writes into each photo and video is taken out. So are the seconds of video that Android can hide behind a photo.
 
 ## Planning
@@ -56,20 +56,45 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 - See public holidays, any other calendar and notes of your own (“Photo shoot”, “Winter sale” from Friday to Sunday) on the days you plan posts for. Your AI app reads them too.
 - Print the Queue, save it as a PDF, or download it for a spreadsheet, with all the words of each post.
 
-## Plans in a spreadsheet or document
+## Plans you keep elsewhere
 
-- A plan in a spreadsheet becomes drafts in one paste, with its pictures (a link, a word with its link behind it, or the picture itself in an Excel file, Google Sheet, Google Doc, or a file of Word or LibreOffice) and its times as you write them, in any time zone (“2.30pm”, “14h30”, “10:00 AM EST”).
-  - From anywhere: a file of Excel, Word or LibreOffice (drop it on a new post), the link of a shared Google Sheet or of a Google Doc with posts, a file on Nextcloud, Dropbox or your own site, posts that ChatGPT or Claude wrote (a table, or one below the other, for each day of the week or with “Caption:” in front; also when you paste them in a new post), or a file from Airtable, Notion or another scheduler (Agorapulse, Buffer, GoHighLevel, Hootsuite, Metricool, Publer).
-  - In your own layout: a template of Buffer or Hootsuite, a column for each post, one date beside all posts of a day, a tab named after a network (“Instagram”), or a calendar as on the wall, with Monday to Sunday across and the posts of each day below it. Where a tab, a title or a Month column says “January 2027”, its rows need only the number of the day.
-  - In your own language: “Ngày đăng”, “Fecha”, “Uhrzeit” and “Legenda” are known, and so is what a Status says.
-  - A column named Campaign, Pillar or Category gives the labels. Columns it has no use for are named, so nothing is lost unseen.
-  - Add the same sheet again next week, and only its new posts come. A row that its Status column calls published or cancelled, or whose text is struck through, stays out.
-- Or let Wingpost follow such a link, of a plan that you or your team keep in a spreadsheet, a Google Doc, Notion, Airtable or Trello. Where each month has its tab, those of the next months count too. Every 10 minutes (Airtable: every hour, as its free plan allows few requests), new rows become drafts, or posts that go out at their times: with a Status column, only once that says Approved, Ready or Scheduled, not “Ready for review” (a row without a time then takes your next free posting time). Change, cancel or delete a row, and its post does the same until it is out; of a draft, until you schedule it. An approved row that cannot go out, such as one too long for its channel with “TBD” for a time, for a place nobody knows, with only a name for its picture or with “[insert link]” in its text, waits as a draft that says why, and your phone hears of it. Anyone with the sheet’s link can read it, and whoever may edit it can post through it.
-- A Google Sheet that you do not want to share with everyone, or whose rows should say when their posts are out: paste its link, open **Keep this sheet private**, and put the small script it shows in the sheet (Extensions › Apps Script). Google then gives an address for it, which you paste instead. Photos in your Google Drive whose links are in the sheet come along, also when they are not shared. Once a post is out, its row gets the Status Published (or the like), a tick under Posted, and the link of the post in an empty column named Link.
-- A plan in Airtable: paste the address of the table, or of a view of it, and a token you make there that can read only that base. Wingpost reads the rows of that view, with their attachments. If the token may also write, the row of a post that is out gets the status Published (or the like), and its link in an empty column named Link or URL.
-- A plan on a Trello board: paste the address of the board. Each card is a post: its description is the text, its due date the time, the files on it the photos, and a label, a dropdown or a list named “Instagram” says where it goes. Any other list counts as its Status, so a card goes out by itself once it stands in Ready or Approved. A private board asks for a key and a token, which Trello shows you. With those, Wingpost marks a card as done once its post is out, adds the link, and moves it to the list named Published or Posted, if there is one.
-- A plan in a calendar (Google Calendar, Outlook, iCloud): paste the address the calendar gives for other apps, such as “Secret address in iCal format” in the settings of a Google calendar. Each event is a post at its time: its description is the text, and “Instagram: …” or “[IG + FB] …” in the title says where it goes. Photos attached from Google Drive come along when anyone with their link may see them. An event with only a title, or one marked as tentative, stays a draft. Keep a calendar of its own for posts. To announce the events of a calendar some days before instead, see [Planning](#planning).
-- A plan in Notion: paste the link of the database, or of the page it is on, and a key you make there (a connection that can read only what you pick). The words are those of a column named Caption or Text; else what you wrote in the row’s page, where a divider begins the next post of a thread; else its title. Photos and videos come from the page and from every column of files. A column named Channel or Platform may also lead to the pages of another database. If the key may also update content, the row of a post that is out gets the status Published (or the like, if you have one), and its link in an empty column named Link or URL.
+Press **Bring in a plan** in Queue › Drafts, and paste its link, paste its rows, or open its file. Each row, card or event becomes a draft.
+
+| Your plan is in                         | What Wingpost needs                                         | Says there that a post is out |
+| --------------------------------------- | ----------------------------------------------------------- | ----------------------------- |
+| Google Sheets, open to who has the link | The link                                                    |                               |
+| Google Sheets, private                  | A small script, which it shows you, in the sheet            | ✓                             |
+| Google Docs                             | The link                                                    |                               |
+| Notion                                  | The link, and a key                                         | ✓                             |
+| Airtable                                | The address of the table or view, and a token               | ✓                             |
+| Trello                                  | The address of the board; if it is private, a key and token | ✓                             |
+| Google Calendar, Outlook, iCloud        | The address for other apps (.ics)                           |                               |
+| Excel, Word, LibreOffice or CSV         | The file, or its link on Nextcloud, Dropbox or your site    |                               |
+| An answer of ChatGPT or Claude          | Paste it, also right in a new post                          |                               |
+| Another scheduler                       | The file it exports (Agorapulse, Buffer, Hootsuite, ...)    |                               |
+
+**It reads plans as people write them:**
+
+- In your own layout: a template of Buffer or Hootsuite, a column for each post, one date beside all posts of a day, a tab named “Instagram”, or a calendar as on the wall, Monday to Sunday across. Under “January 2027”, its rows need only the number of the day.
+- In your own language: “Ngày đăng”, “Fecha”, “Uhrzeit” and “Legenda” are known, and so is what a Status says.
+- Times such as “2.30pm”, “14h30” or “10:00 AM EST”, and pictures as a link, behind a word, or lying in the sheet or document.
+- A column named Campaign, Pillar or Category gives the labels. Columns it has no use for are named, so nothing is lost unseen.
+- A row that is published or cancelled, or struck through, stays out. Add the same plan again next week, and only its new posts come.
+
+**Or let it follow the plan.** It looks every 10 minutes (Airtable: every hour, as its free plan allows few requests):
+
+- New rows become drafts, or posts that go out at their times. With a Status column, they go out only once that says Approved, Ready or Scheduled, not “Ready for review”. A row without a time then takes your next free posting time.
+- Change, cancel or delete a row, and its post does the same until it is out; of a draft, until you schedule it. Tabs of the next months count too.
+- An approved row that cannot go out, such as one with “TBD” for a time, a place nobody knows, only a name for its picture or “[insert link]” in its text, waits as a draft that says why, and your phone hears of it.
+- Where the table above has a ✓ and the key may write, the row of a post that is out gets the Status Published (or your word for it), and its link in an empty column named Link.
+- Whoever may edit the plan can post through it.
+
+**What is special about some:**
+
+- Google Sheets, private: paste the link, open **Keep this sheet private**, and follow its three steps. Photos in your Google Drive whose links are in the sheet come along, without being shared.
+- Notion: the words are those of a column named Caption or Text; else what the row’s page says, where a divider begins the next post of a thread; else its title. Photos and videos come from the page and every column of files.
+- Trello: a card’s description is the text, its due date the time, its files the photos. A label, a dropdown or a list named “Instagram” says where it goes, and any other list is its Status. Once its post is out, it is marked as done and moves to the list named Published, if there is one.
+- Calendars: an event’s description is the text, and “Instagram: …” or “[IG + FB] …” in its title says where it goes. One with only a title, or marked as tentative, stays a draft, but better keep a calendar of its own for posts. In Google Calendar, the address is the “Secret address in iCal format” in its settings. To announce the events of a calendar some days before instead, see [Planning](#planning).
 
 ## Answering
 
@@ -142,7 +167,7 @@ Make an API key in Buffer (Settings › API), then press **Bring in what waits i
 
 ## Coming from Trello, Asana or ClickUp
 
-Plan your posts on a Trello board? Paste its address in Queue › Bring in a plan, and each card becomes a draft ([more](#plans-in-a-spreadsheet-or-document)). Cards that are done, archived or in a list called Published stay out. The file of a board works too (Menu › Print, export, and share › Export as JSON). The CSV files of Asana and ClickUp can be opened there too.
+Plan your posts on a Trello board? Paste its address in Queue › Bring in a plan, and each card becomes a draft ([more](#plans-you-keep-elsewhere)). Cards that are done, archived or in a list called Published stay out. The CSV files of Asana and ClickUp can be opened there too.
 
 ## Coming from Postiz
 

@@ -4,7 +4,7 @@ import { unparse } from 'papaparse'
 import read, { type CellValue } from 'read-excel-file/universal-single-thread'
 
 import { FILES, filledDown, isStruck, LINK, named } from './columns'
-import { photoIn, type Photos } from './photos'
+import { photoIn, type Photos, withAlt } from './photos'
 import { allStruck, cellIn, type Part } from './table'
 
 /** One sheet of a spreadsheet, or all there is. */
@@ -83,7 +83,7 @@ function cellsIn(bytes: Uint8Array) {
         if (parts) struck.set(attr(tag, 'r'), () => cellIn(parts).words)
         else if (looks[+attr(tag, 's')]) struck.set(attr(tag, 'r'), allStruck)
       }
-      const shows = new Map<string, string[]>()
+      const shows = new Map<string, { name: string; alt: string }[]>()
       for (const target of [...to.values()].filter((t) => /drawings\/[^/]+\.xml$/.test(t))) {
         const drawing = target.split('/').at(-1)
         const pictures = rels(`xl/drawings/_rels/${drawing}.rels`)
@@ -94,7 +94,13 @@ function cellsIn(bytes: Uint8Array) {
           const picture = pictures.get(/ r:embed="([^"]*)"/.exec(anchor)?.[1] ?? '')
           const cell = place(+x, +y)
           if (picture)
-            shows.set(cell, [...(shows.get(cell) ?? []), `xl/media/${picture.split('/').at(-1)}`])
+            shows.set(cell, [
+              ...(shows.get(cell) ?? []),
+              {
+                name: `xl/media/${picture.split('/').at(-1)}`,
+                alt: attr(/<(?:\w+:)?cNvPr\s[^>]*>/.exec(anchor)?.[0] ?? '', 'descr'),
+              },
+            ])
         }
       }
       const isHidden = /hidden/i.test(attr(sheet, 'state'))
@@ -117,9 +123,11 @@ export async function tabsIn(file: Blob): Promise<Tab[]> {
   return visible.map((s) => {
     const { links, high, shows, struck } = cells.get(s.sheet) ?? {}
     const photos: Photos = {}
-    const onIt = (files: string[]) => {
-      const parts = unzipSync(bytes, { filter: (f) => files.includes(f.name) })
-      return files.map((name) => photoIn(photos, parts[name], name)).join(' ')
+    const onIt = (files: { name: string; alt: string }[]) => {
+      const parts = unzipSync(bytes, { filter: (f) => files.some((x) => x.name === f.name) })
+      return files
+        .map(({ name, alt }) => withAlt(photoIn(photos, parts[name], name), alt))
+        .join(' ')
     }
     const forLinks = new Set<number>()
     const forFiles = new Set<number>()

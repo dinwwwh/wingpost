@@ -1,9 +1,9 @@
 import { strFromU8, unzipSync } from 'fflate'
 
-import { isLink } from '../app/plan/columns'
+import { isLink, PHOTO } from '../app/plan/columns'
 import { MAX_PART } from '../app/plan/excel'
 import { openDocument } from '../app/plan/open-document'
-import { photoIn, type Photos } from '../app/plan/photos'
+import { photoIn, type Photos, withAlt } from '../app/plan/photos'
 import {
   addPart,
   type Cell,
@@ -14,6 +14,7 @@ import {
   tabsOf,
   textOf,
 } from '../app/plan/table'
+import { altOf } from './uploads'
 
 /** In a Word file, what is not to be read: moved away, a hint to fill in, or the same once more for old versions. */
 const HIDDEN = 'del, moveFrom, Fallback, sdt:has(> sdtPr > showingPlcHdr)'
@@ -40,7 +41,8 @@ export async function readWord(file: Blob) {
   const photos: Photos = {}
   const pictureOf = (blip: Element) => {
     const name = `word/${links.get(blip.getAttribute('r:embed'))}`
-    return ` ${photoIn(photos, parts[name], name)} `
+    const said = blip.closest('inline, anchor')?.querySelector('docPr')
+    return ` ${withAlt(photoIn(photos, parts[name], name), said?.getAttribute('descr'))} `
   }
   /** What a cell or a paragraph says, each paragraph on a line of its own. */
   const said = (el: Element) => {
@@ -107,11 +109,17 @@ export async function readWord(file: Blob) {
 
 /** A document that is no plan, as the words and pictures of one post. */
 function postOf(lines: Line[], photos: Photos) {
+  const alts = new Map(
+    lines.flatMap((l) => Array.from(l.words.matchAll(PHOTO), ([, mark, alt]) => [mark, alt])),
+  )
   return {
     text: textOf(lines),
-    files: Object.values(photos).map(
-      (b, i) => new File([b], `Photo ${i + 1}.${b.type.slice(6)}`, { type: b.type }),
-    ),
+    files: Object.entries(photos).map(([mark, b], i) => {
+      const file = new File([b], `Photo ${i + 1}.${b.type.slice(6)}`, { type: b.type })
+      const alt = alts.get(mark)
+      if (alt) altOf.set(file, alt)
+      return file
+    }),
   }
 }
 

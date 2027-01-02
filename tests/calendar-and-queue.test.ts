@@ -1583,6 +1583,8 @@ Want me to add emojis?`
         'Our spring menu is here!\n\nCome and taste:\n\n• Rye bread\n• Plum cake\n\nSee you on Friday 🌷',
     )
     await until(async () => (await page.locator('.mitem').count()) === 1)
+    const alt = () => page.getByLabel(/^Alt text for/).inputValue()
+    await until(async () => (await alt()) === 'A loaf of rye & butter')
     await shot(page, 'word-post')
     // So does one saved by LibreOffice.
     await page.getByLabel('Post text').fill('')
@@ -1601,6 +1603,7 @@ Want me to add emojis?`
         'Our spring menu is here!\n\nCome and taste:\n\n• Rye bread\n• Plum cake\n\nSee you on Friday 🌷',
     )
     await until(async () => (await page.locator('.mitem').count()) === 1)
+    await until(async () => (await alt()) === 'A loaf of rye & butter')
     // A text file does the same. What was written before stays above it.
     await page.keyboard.press('Escape')
     await gone(page.getByRole('dialog'))
@@ -1670,7 +1673,7 @@ Want me to add emojis?`
     await page.getByRole('button', { name: 'Add 6 drafts' }).click()
     await until(async () => (await api.ok('posts.list', { q: 'It lies on' })).length === 1)
     const [lying] = await api.ok('posts.list', { q: 'It lies on' })
-    expect(lying.media).toMatchObject([{ kind: 'image', width: 8 }])
+    expect(lying.media).toMatchObject([{ kind: 'image', width: 8, alt: 'Rye bread sliced' }])
     await page.close()
     for (const p of await api.ok('posts.list', { status: ['draft'] }))
       await api.ok('posts.remove', { id: p.id })

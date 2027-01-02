@@ -273,6 +273,8 @@ async function send(to: string, body: Blob, signal: AbortSignal, sent: (part: nu
 }
 
 type ToSend = { file: File; alt?: string }
+/** What a document said of its pictures. */
+export const altOf = new WeakMap<File, string>()
 
 /**
  * Uploads files one at a time, each as the body (oRPC is JSON only), and returns the ones that
@@ -331,7 +333,7 @@ async function asPhotos(files: File[], signal: AbortSignal) {
         throw new Error(
           `${f.name} is no photo or video. Drop it on a new post: the posts or the words in it come there.`,
         )
-      all.push(...(isPdf(f) ? await pagesOf(f, signal) : [{ file: f }]))
+      all.push(...(isPdf(f) ? await pagesOf(f, signal) : [{ file: f, alt: altOf.get(f) }]))
     } catch (e) {
       toastError(e)
     }

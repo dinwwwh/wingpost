@@ -4,7 +4,7 @@ import { unparse } from 'papaparse'
 
 import { isLink, isStruck } from './columns'
 import { MAX_PART, type Tab } from './excel'
-import { photoIn, type Photos } from './photos'
+import { photoIn, type Photos, withAlt } from './photos'
 import {
   addPart,
   allStruck,
@@ -112,6 +112,10 @@ export function openDocument(bytes: Uint8Array) {
     /<(\/?)([\w:-]+)[^<>]*?(\/?)>|([^<>]+)/g,
   )) {
     if (skip) {
+      // The title of a picture is its alt text, or else what describes it. Both stand behind it.
+      const last = parts?.at(-1)
+      if (words && last && skip.startsWith('svg:'))
+        last.words = last.words.replace(/\[photo \w+\](?= $)/, (m) => withAlt(m, decodeXML(words)))
       if (end && name === skip) skip = ''
     } else if (words) {
       say(decodeXML(words))

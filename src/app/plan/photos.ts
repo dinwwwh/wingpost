@@ -1,7 +1,25 @@
+import { oneLine } from '../../core/words'
+import { cut, MAX_ALT } from '../platforms/count'
 import { IN_SHEET } from './columns'
 
 /** Pictures that lie in a sheet or document, each by the mark that stands for it in its cell. */
 export type Photos = Record<string, Blob>
+
+/** What Word, Excel or Google says by itself of a picture: its name, or a guess of a machine. */
+const NO_ALT =
+  /^(?:picture|image|photo|grafik|bild|imagen?|immagine|imagem|afbeelding|hình ảnh) ?\d*$|^\S+\.\w{3,4}$|automatically generated|AI-generated/i
+
+/** What a document says of a picture for those who cannot see it. */
+export function altIn(said?: string | null) {
+  const alt = oneLine((said ?? '').replace(/[[\]]/g, ' '))
+  return NO_ALT.test(alt) ? '' : cut(alt, MAX_ALT)
+}
+
+/** The same mark with those words. */
+export function withAlt(mark: string, said?: string | null) {
+  const alt = altIn(said)
+  return alt ? mark.replace(/\]$/, `: ${alt}]`) : mark
+}
 
 /** Keeps a picture in `photos`, and gives what its cell says for it: the same at each reading. */
 export function photoIn(photos: Photos, bytes: Uint8Array<ArrayBuffer> | undefined, name: string) {
