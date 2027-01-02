@@ -125,9 +125,9 @@ const onlyWords = (words: string) =>
 
 /**
  * Such posts as the rows of a plan, those of a week from the day after `today` on. Without it, those of
- * a week are left out. Null for a text that is one, also one with a list in it.
+ * a week are left out. `isPlan`: it was brought in as one. Null for a text that is one, also one with a list in it.
  */
-export function listedPosts(raw: string, today?: string): string[][] | null {
+export function listedPosts(raw: string, today?: string, isPlan = false): string[][] | null {
   const text = withoutOffer(raw).trim()
   const inOrder = (is: RegExp) => (line: string, n: number) => {
     const found = is.exec(line)
@@ -167,8 +167,9 @@ export function listedPosts(raw: string, today?: string): string[][] | null {
       all.every((x) =>
         /\*\*|#/.test(x.front) ? x.words.trim() : !x.title && x.words.trim().length > 30,
       )
-    // Also behind them, below "Week of January 18".
+    // Also behind them, below "Week of January 18". In a new post that may be what is on this week.
     const isDated =
+      isPlan &&
       mark === onDay &&
       !intro &&
       before.split('\n').some((l) => weekIn(weekOver(l) ?? '')?.from) &&

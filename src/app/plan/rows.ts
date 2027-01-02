@@ -77,8 +77,15 @@ function tableIn(raw: string) {
     plainly(c)
       .replace(/^#{1,6}\s+/, '')
       .replace(/[:：]\s*$/, '')
+  // Of one column, the words below its name.
+  const isOne =
+    heads < 0 && rows.every((r) => r.length > 1) && isText(named(rows[0]?.find(Boolean) ?? ''))
   return rows.map((r, n) =>
-    r.length === 1 ? r.map(title) : r.map((c, i) => (n > heads && isWords[i] ? c : plainly(c))),
+    isOne && n
+      ? r
+      : r.length === 1
+        ? r.map(title)
+        : r.map((c, i) => (n > heads && isWords[i] ? c : plainly(c))),
   )
 }
 

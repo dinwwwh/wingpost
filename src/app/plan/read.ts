@@ -341,6 +341,6 @@ export function cellsIn(words: string, tz: string) {
 export function cellsOfList(words: string, tz: string) {
   const isTable = words.includes('\t') || UNDER_HEADS.test(words)
   if (isTable || rowsOfJson(words) || saidPosts(words)) return null
-  const rows = listedPosts(words, zoned(new Date(), tz).date)
+  const rows = listedPosts(words, zoned(new Date(), tz).date, true)
   return rows && asPlan(rows)
 }

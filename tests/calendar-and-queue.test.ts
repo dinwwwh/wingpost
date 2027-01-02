@@ -588,6 +588,13 @@ describe('the calendar and the queue', () => {
       ['2031-03-04 noon GMT+2', clock('2031-03-04T10:00:00Z')],
       ['2031-03-04 2.30pm GMT+05:30', clock('2031-03-04T09:00:00Z')],
     )
+    // The day of the week tells which number is the month.
+    await table(
+      'Date\tDay',
+      ['05/02/2031\tWednesday', /Wed, Feb 5, 2031/],
+      ['06/02/2031\tThursday', /Thu, Feb 6, 2031/],
+    )
+    await table('Date', ['Fri 05/02/2031', /Fri, May 2, 2031/])
     await table('Date', ['TBD', 'No time: “TBD”?'], ['Next week', 'No time: “Next week”?'])
     await table(
       'Date\tTime of day\tTime',
@@ -1366,6 +1373,23 @@ Let me know if you would like any changes!`)
     await see(page.getByRole('button', { name: 'Add 2 drafts' }))
     await see(found.nth(0), /May 6, 2031,\s*9:00 AMRye is back\..*X/s)
     await see(found.nth(1), /May 19, 2031,\s*9:00 AMOats\..*X/s)
+    await rows.fill(
+      '## Week of May 5, 2031\n\n**Monday:** Sourdough workshop with Ana\n**Wednesday:** Kids bake cookies with us',
+    )
+    await see(found.nth(1), /May 7, 2031,\s*9:00 AMKids bake cookies with us/)
+    await rows.fill(
+      '## Week of May 5, 2031\nDate: Monday\nChannel: X\nCaption: Rye\n\n## Week of 19/05/2031 – 25/05/2031\nDate: Monday\nChannel: X\nCaption: Oats',
+    )
+    await see(found.nth(1), /May 19, 2031,\s*9:00 AMOats.*X/s)
+    await rows.fill(
+      '## Week of May 5, 2031\n| Caption | Channel |\n|---|---|\n| Monday: fresh bread is back! | X |',
+    )
+    await see(found.nth(0), /No timeMonday: fresh bread is back!.*X/s)
+    // The channel of a row with its times across.
+    await rows.fill(
+      '| Channel | Date | 9 AM | 5 PM |\n|---|---|---|---|\n| X | May 5, 2031 | Rye | Oats |',
+    )
+    await see(found.nth(1), /5:00 PMOats.*X/s)
     await rows.fill('Date: May 5, 2031\nChannel: Facebook, X\n\nRye.\n\nDate: May 6, 2031\n\nOats.')
     await see(found.nth(0), /9:00 AMRye\.(?=.*Facebook)(?=.*X)/s)
     for (const [plan, nth, shows] of [
@@ -1458,6 +1482,10 @@ Let me know if you would like any changes!`)
     await see(found.nth(0), /May 5, 2031,\s*2:00 PMRye is back.*X/s)
     await see(found.nth(1), /May 6, 2031,\s*9:00 AMOats for all/)
     await shot(page, 'sheet-json')
+    await rows.fill(
+      '{"schedule":{"date":"2031-05-05","time":"14:00"},"posts":[{"text":"Rye"},{"text":"Oats"}]}',
+    )
+    await see(found.nth(1), /May 5, 2031,\s*2:00 PMOats/)
     // Its posts in a list for each day, or for each network.
     const days = [
       {
@@ -1527,6 +1555,7 @@ Want me to add emojis?`
       '1. Measure five hundred grams of flour into a bowl.\n\n2. Add enough warm water to make a soft dough.\n\n3. Leave it in a warm place for an hour or two.',
       'Here are 2 tips for better posts:\n1. Be kind.\n2. Be short.',
       'Opening hours:\n\nMonday: 8–5\nTuesday: closed',
+      'Week of May 5\n\n**Monday:** sourdough workshop with Ana\n**Wednesday:** kids bake cookies with us',
       'Our trip:\n\nDay 1: We flew to Rome.\nDay 2: Pizza!',
       '5 years of baking taught me:\n\n1. Start small.\n\n2. Know your numbers.\n\nAnd you?',
       'New in 2027\n\n**X**\nLong posts.\n\n**Threads**\nPolls.',

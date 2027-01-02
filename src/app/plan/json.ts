@@ -66,8 +66,10 @@ function postsIn(x: unknown, above: Json = {}, deep = 4): Json[] {
   const text = textOf(x)
   if (text && text !== 'message' && typeof x[text] === 'string') return [{ ...above, ...x }]
   const lists = Object.entries(x).filter(
+    // Not a "schedule" with the date of them all.
     ([, v]) =>
-      isObject(v) || (isList(v) && v.some((p) => textOf(p) || postsIn(p, {}, deep - 1)[0])),
+      (isObject(v) && postsIn(v, {}, deep - 1)[0]) ||
+      (isList(v) && v.some((p) => textOf(p) || postsIn(p, {}, deep - 1)[0])),
   )
   const said = Object.fromEntries(
     Object.entries(x).filter(([k]) => k !== text && !lists.some(([name]) => k === name)),

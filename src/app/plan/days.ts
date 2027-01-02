@@ -1,5 +1,5 @@
 import { addDays, fromZoned, isDate, zoned } from '../time'
-import { CLOCK, hasRole, saidIn, THE_DAY } from './columns'
+import { CLOCK, hasRole, isText, named, saidIn, THE_DAY } from './columns'
 import { DAY, isDay, withCell } from './layouts'
 import type { Columns } from './read'
 import { dayAlone, dayOfWeek, isDayName, monthIn } from './times'
@@ -66,22 +66,25 @@ function nextDays(tz: string) {
 }
 
 const TO = '(?:[–—-]|to|al|au|bis|a|đến|tot|до|по)'
+/** The year a week begins in, when the one it ends in is written. */
+const yearOf = (month: string, to = month, year = '') => (year ? +year - +(+month > +to) : 0)
 /** "11/01 – 17/01": a week is one only when read one way. */
 const RANGE = new RegExp(
-  `(\\d{1,2})([/.])(\\d{1,2})\\.?(?:[/.]\\d{2,4})?\\s*${TO}\\s*(\\d{1,2})[/.](\\d{1,2})(?!\\d)`,
+  `(\\d{1,2})([/.])(\\d{1,2})\\.?(?:[/.]?(20\\d\\d))?\\s*${TO}\\s*(\\d{1,2})[/.](\\d{1,2})(?!\\d)(?:[/.]+(20\\d\\d))?`,
   'u',
 )
 function rangeIn(words: string) {
-  const [, a, , b, c, d] = RANGE.exec(words) ?? []
+  const [, a, , b, own, c, d, last] = RANGE.exec(words) ?? []
   if (!a) return
   const days = (m1: string, d1: string, m2: string, d2: string) =>
     (Date.UTC(2027, +m2 - 1, +d2) - Date.UTC(2027, +m1 - 1, +d1)) / 86_400_000
   const isWeek = (n: number) => [n, n + 365].some((x) => x > 2 && x < 8)
-  return isWeek(days(b, a, d, c))
-    ? { month: b, day: a }
+  const from = isWeek(days(b, a, d, c))
+    ? { month: b, day: a, to: d }
     : isWeek(days(a, b, c, d))
-      ? { month: a, day: b }
+      ? { month: a, day: b, to: c }
       : undefined
+  return from && { ...from, year: own ? +own : yearOf(from.month, from.to, last) }
 }
 
 const DAYS = new RegExp(`(\\d{1,2})\\.?\\s*${TO}\\s*\\d{1,2}(?=\\.? (?:de |di )?\\p{L})`, 'u')
@@ -124,7 +127,9 @@ export function weekIn(title: string): Week | null {
         ),
       )
       .find(Boolean)
-  const from = d?.day && dateOf({ year: 0, ...d }, `-${two(d.month)}-${two(d.day)}`)
+  const end = whenIn(said.split(new RegExp(`\\s*${TO}\\s+`, 'u')).at(-1)!)?.d
+  const year = d?.year || yearOf(d?.month ?? '', end?.month, /(?<!\d)20\d\d(?!\d)/.exec(said)?.[0])
+  const from = d?.day && dateOf({ year }, `-${two(d.month)}-${two(d.day)}`)
   // There is no February 31.
   if (from && isDate(from)) return { from, name: title }
   return d || /\d/.test(rest) || monthIn(rest) ? null : { from: undefined, name }
@@ -147,6 +152,7 @@ export function titlesOnNextDays(rows: string[][], tz: string) {
     titles.every((t) => !t || t.week) &&
     !rows.some((r) => r.some((c) => whenIn(c)?.d) || r.filter(dayAlone).length > 2)
   if (!soon) return { rows, soon }
+  const isWords = rows[heads].map((c) => isText(named(c)))
   const next = nextDays(tz)
   let week: Week = { name: '' }
   const onDay = (c: string) => {
@@ -160,11 +166,10 @@ export function titlesOnNextDays(rows: string[][], tz: string) {
     const isTop =
       i < heads + 5 && said.filter(weekdayIn).length > 1 && said.slice(1).every(weekdayIn)
     if (isAlone || isTop) return r.map(onDay)
-    // Its day stands first, or it is nothing else.
+    // Its day stands first, or it is nothing else. "Monday: fresh bread!" is the text of a post.
     const first = r.findIndex((c) => c.trim())
-    return week.name && !isTitle(r, i)
-      ? r.map((c, x) => (x === first || isDayName(c.trim()) ? onDay(c) : c))
-      : r
+    const isDayAt = (c: string, x: number) => !isWords[x] && (x === first || isDayName(c.trim()))
+    return week.name && !isTitle(r, i) ? r.map((c, x) => (isDayAt(c, x) ? onDay(c) : c)) : r
   })
   return { rows: all, soon }
 }
@@ -181,9 +186,13 @@ export function onNextDays(rows: string[][], { titles, col }: Columns, tz: strin
   const inWeek = titles!.findIndex((t) => /^week\b/i.test(t))
   const next = nextDays(tz)
   let day = ''
+  let last = ''
   let week: Week | null = { name: '' }
   return rows.map((r) => {
     const said = r[inWeek]?.trim()
+    // A new week begins without a day.
+    if (said && said !== last) day = ''
+    last = said || last
     if (said) week = weekIn(said.replace(/^(?=\d{1,2}$)/, 'Week '))
     const on = weekdayIn(r[at])
     // A week that nobody can tell has no Monday either.
@@ -193,9 +202,31 @@ export function onNextDays(rows: string[][], { titles, col }: Columns, tz: strin
       day = when.split(' ')[0]
       return withCell(r, at, when)
     }
-    // A cell that is empty is of the day above it.
+    // A cell that is empty is of the day above it, unless nobody can tell that one.
+    if (!on && r[at]?.trim()) day = ''
     return day && !r[at]?.trim() ? withCell(r, at, day) : r
   })
+}
+
+/** Whether 05/02 is a day first, as the days of the week beside such dates tell: "Fri 05/02/2027". Undefined: they do not. */
+function dayFirstBy(rows: string[][], now: string) {
+  const fits = [0, 0]
+  for (const r of rows) {
+    const at = r.findIndex((c) => whenIn(c)?.d?.a)
+    const d = at < 0 ? undefined : whenIn(r[at])!.d!
+    const names = [/^thứ \p{L}+|^thứ \d|^chủ nhật/iu.exec(r[at] ?? '')?.[0] ?? '']
+    names.push(...(r[at] ?? '').split(/[\s,()]+/), ...r.map((c) => c.trim()))
+    const name = d && names.find((c) => isDayName(c) && dayOfWeek(c) !== undefined)
+    if (!d || !name) continue
+    for (const [i, [day, month]] of [
+      [d.a, d.b],
+      [d.b, d.a],
+    ].entries()) {
+      const date = dateOf(d, `-${two(month)}-${two(day)}`, now)
+      if (isDate(date) && new Date(date).getUTCDay() === dayOfWeek(name)) fits[i]++
+    }
+  }
+  return fits[0] === fits[1] ? undefined : fits[0] > fits[1]
 }
 
 /** When each of these `rows` goes out, and where. `isUsed`: whether a column tells when. */
@@ -240,10 +271,14 @@ export function whensOf(rows: string[][], cols: Columns, tz: string, usual: bool
   )
   // "Date (MM/DD/YYYY)"
   const order = /\((m|d)\w*\s*[-/.]\s*[md]/i.exec(names?.join(' ') ?? '')?.[1]
-  // Only in English does the month come first.
-  const abroad = !!names?.some(inEnglish)
-  const day1 = order ? /d/i.test(order) : dayFirst(others.flat(), usual || abroad)
   const now = zoned(new Date(), tz).date
+  // Only in English does the month come first, and in Japan, China and Korea.
+  const foreign = names?.filter(inEnglish) ?? []
+  const isEast = foreign.some((n) =>
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(n),
+  )
+  const here = foreign.length ? !isEast : usual
+  const day1 = order ? /d/i.test(order) : dayFirst(others.flat(), dayFirstBy(others, now) ?? here)
   // Cells that are one cell in the sheet, as a day over its posts, come filled in the first row only.
   const byDay =
     rows.some(isDay) && !rows.some((r, n) => r[col]?.trim() && others[n].some((c) => whenIn(c)?.d))

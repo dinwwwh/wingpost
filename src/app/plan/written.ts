@@ -189,6 +189,8 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
     const part = isOne(name, line)
     if (isAbove[i] && weekOver(line)) {
       week = weekOver(line)
+      // What was said of the last post is not so of the next one.
+      over = {}
       last = ''
       continue
     }

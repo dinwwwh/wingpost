@@ -309,9 +309,13 @@ export function ofTimes(rows: string[][]) {
   const days = from - 1
   if (from < 1 || !isOnly || times.filter(Boolean).length < 2 || !below.length) return null
   if (!below.every((r) => whenIn(r[days] ?? '')?.d || isDayName(r[days]?.trim() ?? ''))) return null
+  // Such as the channel, in front of the day.
+  const others = (r: string[]) => Array.from({ length: days }, (_, i) => r[i] ?? '')
   return [
-    ['Date', 'Time', 'Caption'],
-    ...below.flatMap((r) => times.flatMap((t, i) => (t ? [[r[days], t, r[i] ?? '']] : []))),
+    [...others(heads), 'Date', 'Time', 'Caption'],
+    ...below.flatMap((r) =>
+      times.flatMap((t, i) => (t ? [[...others(r), r[days], t, r[i] ?? '']] : [])),
+    ),
   ]
 }
 
