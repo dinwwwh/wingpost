@@ -2,8 +2,10 @@ import { parse, unparse } from 'papaparse'
 
 import { labelsIn } from '../labels'
 import { leftIn } from '../leftover'
+import { threadIn } from '../pasted'
+import { cut, MAX_THREAD } from '../platforms/count'
 import { zoned } from '../time'
-import { FORMAT, isNetwork, isStory, tabOn, wordsIn } from './channels'
+import { FORMAT, isNetwork, isStory, tabOn, takesThreads, wordsIn } from './channels'
 import {
   ALT,
   asLinks,
@@ -12,6 +14,7 @@ import {
   FILES,
   HASHTAGS,
   hasRole,
+  IDEA,
   IN_SHEET,
   isLink,
   isOfPosts,
@@ -67,6 +70,8 @@ export type SheetPost = {
   story?: true
   /** What it has for a picture or video, when that is no link: "IMG_2024.jpg". */
   noFile?: string
+  /** What its picture or video is to show: "Visual idea: a loaf on a board". */
+  idea?: string
   /** What still stands in it that was to be replaced: "[link]", or "TBD" for its hashtags. */
   left?: string
   /** Its id, in a plan kept in Notion or Airtable. */
@@ -140,6 +145,7 @@ function columnsOf(rows: string[][], hasNames: boolean) {
     heads >= 0 &&
     ![col, where, place, ...tags].includes(i) &&
     !hasRole(name) &&
+    !IDEA.test(name) &&
     wordsFor(names![i]).length > 0 &&
     isWritten(rows.map((r) => r[i]))
       ? [i]
@@ -188,6 +194,7 @@ export function readSheet(
       !/^week\b/i.test(said) &&
       ![col, where, place, ...tags, ...own].includes(i) &&
       !hasRole(said) &&
+      !IDEA.test(said) &&
       !pictures[i] &&
       !isUsed(i) &&
       !words.every(
@@ -251,6 +258,13 @@ export function readSheet(
         : files.length
           ? undefined
           : cells.find((x) => x.i !== col && FILES.test(x.name) && x.c && !NO_FILE.test(x.c))?.c
+      const idea = files.length
+        ? ''
+        : cells
+            .flatMap((x) =>
+              x.i !== col && IDEA.test(x.name) && x.c ? `${names![x.i]}: ${x.c}` : [],
+            )
+            .join('\n')
       const tagCell = cells.find((x) => HASHTAGS.test(x.name))?.c ?? ''
       const firstComment = cells.find((x) => COMMENT.test(x.name))?.c || null
       const left = leftIn([
@@ -267,6 +281,12 @@ export function readSheet(
         const hashtags = hashtagsIn(tagCell).filter((t) => !words.includes(t))
         const all = [words, ...links].filter(Boolean)
         return [...all, ...(all.length && hashtags.length ? [hashtags.join(' ')] : [])].join('\n\n')
+      }
+      // "1/ Our oven is old", "2/ It came from Lyon", all in one cell.
+      const inOne = !thread.length && takesThreads(on ?? '') ? threadIn(text) : null
+      if (inOne && inOne.length <= MAX_THREAD + 1) {
+        text = inOne[0]
+        thread.push(...inOne.slice(1))
       }
       text = whole(text)
       for (const part of new Set(files.map((f) => f.part))) {
@@ -285,6 +305,7 @@ export function readSheet(
         scheduledAt,
         ...(unread && { unread }),
         ...(noFile && { noFile }),
+        ...(idea && { idea }),
         ...(left && { left }),
         where: placed || (only ? versions.map((v) => v.on).join() : placed),
         ...(versions.length > 0 && {
@@ -311,6 +332,15 @@ export function readSheet(
     // A day alone, with no column named as the text, is a row that nobody filled in yet.
     .filter((p) => (p.text && (isNamed || !whenIn(p.text)?.d)) || p.files.length)
   return { posts, unused }
+}
+
+/** For the note of its post: the picture or video that somebody has to make or find. */
+export function toMake({ noFile, idea }: Pick<SheetPost, 'noFile' | 'idea'>) {
+  const file =
+    noFile === IN_SHEET
+      ? 'Its picture is only in the sheet. Add it here, or put a link to it in the sheet.'
+      : noFile && `Photo or video to add: ${noFile}`
+  return cut([file, idea].filter(Boolean).join('\n'), 1000)
 }
 
 /** A CSV file as the cells copied from a spreadsheet would paste. */

@@ -15,8 +15,8 @@ const SHORT: Record<string, string> = {
   'substack notes': 'substack',
   'insta': 'instagram',
   'tweet': 'x',
+  'tweets': 'x',
   'you tube': 'youtube',
-  'youtube video': 'youtube',
   'tik tok': 'tiktok',
   'face book': 'facebook',
   'linked in': 'linkedin',
@@ -43,7 +43,7 @@ const NETWORK =
 
 /** What goes there, or which part of it: "Instagram Reel", "LinkedIn company page", "Facebook (personal)". */
 const KIND =
-  /(^| )((company|business|fan|brand) )?(company|only|page|profile|account|channel|feed|posts?|reels?|stor(y|ies)|shorts?|carousels?|personal|social|caption|copy|text)$/
+  /(^| )((company|business|fan|brand) )?(company|only|page|profile|account|channel|feed|posts?|reels?|stor(y|ies)|shorts?|carousels?|videos?|thread|personal|social|caption|copy|text)$/
 
 /** Every channel there is, or those picked. */
 const ALL = new RegExp(
@@ -84,7 +84,22 @@ export function network(word: string) {
   return SHORT[name] ?? SHORT[bare] ?? (NETWORK.test(bare) ? bare : name)
 }
 
+/** Whether this names only networks where people write threads: "X, Bluesky". */
+export const takesThreads = (cell: string) => {
+  const words = wordsIn(cell).filter(Boolean)
+  return (
+    words.length > 0 &&
+    words.every((w) => /^(x|bluesky|mastodon|threads|misskey|nostr)$/.test(network(w)))
+  )
+}
+
 export const isNetwork = (word: string) => NETWORK.test(network(word))
+
+/** "X" or "IG/FB". */
+export const areOn = (words: string) => {
+  const all = wordsIn(words).filter(Boolean)
+  return all.length > 0 && all.every(isNetwork)
+}
 
 /** The network that a tab is for, as its name says: "Instagram", "Facebook posts". */
 export function tabOn(name: string) {

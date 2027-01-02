@@ -1525,7 +1525,10 @@ Want me to add emojis?`
     await rows.fill(week)
     await see(page.getByRole('button', { name: 'Add 2 drafts' }))
     await see(found.nth(0), /Mon.*9:00 AMRye, warm\.\s*#rye/)
-    await see(found.nth(1), /Wed.*9:00 AM36 hours, and worth it\.(?![\s\S]*(oven|emojis))/)
+    await see(
+      found.nth(1),
+      /Wed.*9:00 AM36 hours, and worth it\.Image idea: our oven(?![\s\S]*emojis)/,
+    )
     // The first line of a post is no title, and its last may ask something.
     await rows.fill(
       'Post 1: Rye is **back**\nFresh every morning.\n\nPost 2: Oats are warm\nAll day.\n\n¿Quieres que te guardemos uno? Escríbenos.',

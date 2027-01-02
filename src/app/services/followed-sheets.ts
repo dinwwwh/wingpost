@@ -10,11 +10,11 @@ import { shift } from '../../core/time'
 import { shown } from '../../core/words'
 import { FAILED } from '../leftover'
 import { asStory, filesFor, namedIn, ownWords } from '../plan/channels'
-import { IN_SHEET, isLink, PHOTO_LINK } from '../plan/columns'
+import { isLink, PHOTO_LINK } from '../plan/columns'
 import type { Tab } from '../plan/excel'
 import { googleDoc, googleSheet, inAirtable, inCalendar, isSecret, notionId } from '../plan/links'
 import type { Photos } from '../plan/photos'
-import { asCells, cellsOfList, readSheet, type SheetPost } from '../plan/read'
+import { asCells, cellsOfList, readSheet, type SheetPost, toMake } from '../plan/read'
 import { inScript } from '../plan/sheet-script'
 import { followedTabs, isPast, withPosts } from '../plan/tabs'
 import { inTrello } from '../plan/trello'
@@ -512,11 +512,6 @@ function inputOf(
       : ''
   const nowhere = unknown && `No channel here is called “${cut(unknown, 100)}”.`
   const when = row.unread && `Nobody can tell its time from “${cut(row.unread, 100)}”.`
-  const noFile =
-    row.noFile &&
-    (row.noFile === IN_SHEET
-      ? 'Its picture is only in the sheet. Add it here, or put a link to it in the sheet.'
-      : `“${cut(row.noFile, 100)}” is no link to a photo or video.`)
   const left = row.left && `“${cut(row.left, 100)}” is still in it.`
   const made = old && f.made?.[old.id]
   const isOurs = (part: Part) => !!old && isMine(made, old, part)
@@ -543,7 +538,7 @@ function inputOf(
     newer.length > 0 &&
     `You changed its text here. “${f.title}” says now: ${cut(newer.join('\n'), 500)}`
   input.note =
-    cut([when, nowhere, left, noFile, files?.note, other].filter(Boolean).join('\n'), 1000) ||
+    cut([when, nowhere, left, toMake(row), files?.note, other].filter(Boolean).join('\n'), 1000) ||
     undefined
   const goes =
     f.become === 'now' &&

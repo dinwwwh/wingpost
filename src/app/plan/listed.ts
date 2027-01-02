@@ -1,14 +1,17 @@
 // Posts that an assistant wrote below each other, with only a day, a number or a name over each.
 import { addDays } from '../time'
+import { areOn } from './channels'
+import { named, WHERE } from './columns'
 import { weekIn, weekOver } from './days'
 import { givenOut } from './given'
 import { dayOfWeek, isDayName } from './times'
-import { bare, CAPTION, isDrawing, RULE, withoutOffer } from './written'
+import { whenIn } from './when'
+import { bare, CAPTION, isDrawing, RULE, withoutOffer, withoutWhy } from './written'
 
 /** "**Tweet 5:** …", "### Option B (short)" or "Slide 2 – Hook": what stands in front, and its number. */
 export const numbered = (what: string) =>
   new RegExp(
-    String.raw`^[^\p{L}\p{N}\n]{0,8}(?:${what}) ?#?(\d{1,2}|[a-h](?![\p{L}\p{N}]))(?: ?(?:\/|of) ?(\d{1,2}))?(?: ?\([^()\n]{1,30}\))?(?: ?[*_]{0,3}[:.)–—-][*_]{0,3}|[*_\])]{0,3}$)\s*`,
+    String.raw`^[^\p{L}\p{N}\n]{0,8}(?:${what}) ?#?(\d{1,2}|[a-h](?![\p{L}\p{N}]))(?: ?(?:\/|of) ?(\d{1,2}))?(?: ?\([^()\n]{1,30}\))?(?:[*_]{0,3} ?[*_]{0,3}[:.)–—-][*_]{0,3}|[*_\])]{0,3}$)\s*`,
     'iu',
   )
 /** The place in the alphabet of a letter, or the number itself. */
@@ -24,6 +27,9 @@ const NUMBER = /^[*_#\s]{0,6}(\d{1,2})(?:[.)]|\uFE0F?\u20E3)[*_]{0,3}\s+/u
 /** "Monday – Fresh start", "**Tue:** Rye is back" or "### Thứ 2". */
 const DAY =
   /^[^\p{L}\p{N}\n]{0,8}((?:thứ |chủ )?[\p{L}\d-]{2,13}\.?)(?: ?[*_]{0,3}(?:[:–—|]|-(?=\s))[*_]{0,3}|[*_]{0,3}$)\s*/iu
+/** "Jan 11: Rye is back" or "11/01/2027 09:00 - Rye is back". */
+const DATE =
+  /^[^\p{L}\p{N}\n]{0,8}([\p{L}\p{N}][^\n]{2,30}?)[*_]{0,3}(?::(?!\d)|\s[-–—](?=\s))[*_]{0,3}\s+(?!\d)/u
 /** "**Week 2: Engagement**": over some posts, and in none. */
 export const WEEK =
   /^[^\p{L}\p{N}\n]{0,8}(?:week|tuần|semana|woche|semaine|settimana) ?#?\d{1,2}(?!\d)[^\n]{0,60}$/iu
@@ -75,9 +81,9 @@ export function listed(text: string, mark: (line: string, n: number) => string[]
   return { all, before: before.trim() }
 }
 
-/** "**Post 1: The return**", "Post 1: Behind the Scenes", or with an empty line below; not "Post 1: Rye is back". */
+/** "**Post 1: The return**", "Post 1 – What we bake" above the words, "Post 1: Behind the Scenes", or with an empty line below; not "Post 1: Rye is back". */
 const isName = (title: string, { front, words }: Listed) =>
-  /\*\*|#/.test(front) ||
+  /\*\*|#|[–—-]\s*$/.test(front) ||
   /^\s*\n/.test(words) ||
   !/\s\S+\s/.test(title) ||
   !/(?<!\S)\p{Ll}\S{3}/u.test(title)
@@ -112,12 +118,28 @@ export function wordsOf(all: Listed[], sure = false) {
   )
 }
 
+/** "Share the story of our oven (LinkedIn)". */
+const ON = /\s*[([]([^()[\]\n]{1,40})[)\]][*_\s]*$/
+const placeOf = (words: string) => {
+  const on = ON.exec(words)?.[1] ?? ''
+  return areOn(on) ? on : ''
+}
+/** "Instagram – Rye is back", or "Instagram" above the words. */
+const IN_FRONT = /^([^–—:|\n-]{1,40}?)[*_]{0,3}\s*(?:[–—:|]|-(?=\s)|$)[*_]{0,3}\s*/
+
+/** "Platform: LinkedIn" as a line of its own. */
+function onLine(line: string) {
+  const [, name = '', on = ''] =
+    /^[^\p{L}\n]{0,8}([\p{L} ]{2,30})[*_]{0,3}:[*_\s]*([^\n]{1,80}?)[*_\s]*$/u.exec(line) ?? []
+  return WHERE.test(named(name)) && areOn(on) ? on : ''
+}
+
 /** Without "Caption:" in front, and what picture to take. */
 const onlyWords = (words: string) =>
   bare(
-    words
+    withoutWhy(words)
       .split('\n')
-      .filter((l) => !isDrawing(l) && !WEEK.test(l) && !weekOver(l))
+      .filter((l) => !isDrawing(l) && !onLine(l) && !WEEK.test(l) && !weekOver(l))
       .map((l) => l.replace(CAPTION, ''))
       .join('\n')
       .trim(),
@@ -137,9 +159,16 @@ export function listedPosts(raw: string, today?: string, isPlan = false): string
     const found = DAY.exec(line)
     return found && isDayName(found[1]) && dayOfWeek(found[1]) !== undefined ? [...found] : null
   }
+  const onDate = (line: string) => {
+    const found = DATE.exec(line)
+    return found && whenIn(found[1])?.d ? [...found] : null
+  }
+  const onNumber = inOrder(DAYS)
   for (const [mark, isSure] of [
+    // In a new post it may be what is on then.
+    ...(isPlan ? ([[onDate, true]] as const) : []),
     [inOrder(POST), true],
-    [inOrder(DAYS), false],
+    [onNumber, false],
     [onDay, false],
     [inOrder(NUMBER), false],
   ] as const) {
@@ -167,17 +196,40 @@ export function listedPosts(raw: string, today?: string, isPlan = false): string
       all.every((x) =>
         /\*\*|#/.test(x.front) ? x.words.trim() : !x.title && x.words.trim().length > 30,
       )
-    // Also behind them, below "Week of January 18". In a new post that may be what is on this week.
-    const isDated =
+    // Also behind them. In a new post that may be what is on this week.
+    const isPlanned =
       isPlan &&
-      mark === onDay &&
+      (mark === onDay || mark === onNumber) &&
       !intro &&
-      before.split('\n').some((l) => weekIn(weekOver(l) ?? '')?.from) &&
       all.every((x) => `${x.title}${x.words}`.trim().length > 20)
-    if (!isSure && !isAlone && !isWeek && !isDated && !isOfThem(intro)) continue
-    const posts = wordsOf(all, true).map(onlyWords)
+    if (!isSure && !isAlone && !isWeek && !isPlanned && !isOfThem(intro)) continue
+    const places = all.map((x) => {
+      const [front, on = ''] = IN_FRONT.exec(x.title) ?? []
+      if (!areOn(on))
+        return placeOf(x.title) || x.words.split('\n').map(onLine).find(Boolean) || placeOf(x.words)
+      x.title = x.title.slice(front!.length)
+      return on
+    })
+    const posts = wordsOf(all, true)
+      .map(onlyWords)
+      .map((p) => (placeOf(p) ? p.replace(ON, '') : p))
     if (!posts.every(hasWords)) continue
-    if (mark !== onDay) return [['Caption'], ...posts.map((p) => [p])]
+    const pictures = all.map(({ words }) =>
+      words
+        .split('\n')
+        .flatMap((l) => (isDrawing(l) ? l.slice(l.indexOf(':') + 1).replace(/^[*_\s]+/, '') : []))
+        .join('\n'),
+    )
+    const withMore = (rows: string[][]) =>
+      [
+        { name: 'Image idea', cells: pictures },
+        { name: 'Channel', cells: places },
+      ]
+        .filter((x) => x.cells.some(Boolean))
+        .reduce((all, x) => all.map((r, i) => [...r, i ? x.cells[i - 1] : x.name]), rows)
+    if (mark === onDate)
+      return withMore([['Date', 'Caption'], ...posts.map((p, i) => [all[i].mark, p])])
+    if (mark !== onDay) return withMore([['Caption'], ...posts.map((p) => [p])])
     // The next Monday, the Tuesday after it, and so on.
     let day = today!
     const rows = posts.map((p, i) => {
@@ -188,7 +240,7 @@ export function listedPosts(raw: string, today?: string, isPlan = false): string
       while (new Date(day).getUTCDay() !== dayOfWeek(all[i].mark))
       return [day, p]
     })
-    return [['Date', 'Caption'], ...rows]
+    return withMore([['Date', 'Caption'], ...rows])
   }
   return givenOut(text)
 }

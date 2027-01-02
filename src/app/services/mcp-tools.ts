@@ -10,6 +10,7 @@ import { wordings } from '../auto-answer'
 import { contactsIn } from '../contact'
 import { fileWords } from '../labels'
 import { leftIn } from '../leftover'
+import { FORMATS, NO_BUTTONS } from '../markdown'
 import { companyIn } from '../platforms/companies'
 import { cut, MAX_ALT, MAX_THREAD, sameOnX } from '../platforms/count'
 import { reachable } from '../platforms/meta'
@@ -82,7 +83,7 @@ const postInput = z.strictObject({
       'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
-    'The main text. **Bold**, _italic_ and [words](link) show so on Telegram, Discord, Slack, Matrix, Tumblr, Misskey, WordPress, Ghost, Blogger, Micropub, dev.to, listmonk and Buttondown; every other channel gets the words without the marks, and the link after them. Lines that start with "> " are a quote on those and `words` are code; elsewhere they go out as typed. A last line [[words]](link) is a button on Telegram, Discord, WordPress, Ghost, Blogger, dev.to, listmonk and Buttondown. On YouTube and PeerTube its first line is the title, and the rest the description. WordPress, Ghost, Blogger and dev.to make an article of it, and listmonk and Buttondown an email to all subscribers, which cannot be taken back: the first line is the title, the rest can be any Markdown (headings, lists, tables, pictures by their address; no HTML), and hashtags alone on the last line its tags. In an article or email, a line with only [photo 2] shows the second file of the post there, when it is a photo (the others stand around the words; every other channel leaves that line out). On Tumblr every hashtag is a tag of the post. The first link to a post on Bluesky, Threads (beside media, only one sent from here) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel (where it is not, that of its article on WordPress, Ghost or dev.to, or its video on YouTube or PeerTube); it may still be scheduled, for before this one',
+    'The main text. text_as in list_channels says where it shows as more than plain words, such as a title or Markdown; every other channel gets it without the marks (**bold**, [words](link)), and the link after its words. The review_url of a post here becomes its link on each channel (where it is not, that of its article on WordPress, Ghost or dev.to, or its video on YouTube or PeerTube); it may still be scheduled, for before this one',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())
@@ -324,6 +325,40 @@ type Option = keyof typeof OPTIONS
 const options = Object.keys(OPTIONS) as Option[]
 const has = (c: ReturnType<typeof channels.summaries>[number]) =>
   options.filter((k) => c[OPTIONS[k]])
+
+const ARTICLE =
+  'the first line is the title, the rest can be any Markdown (headings, lists, tables, pictures by their address; no HTML), and hashtags alone on the last line its tags. A line with only [photo 2] shows the second file of the post there, when it is a photo; the others stand around the words, and every other channel leaves that line out'
+const LETTER = `An email to all subscribers, which cannot be taken back: ${ARTICLE}`
+const VIDEO = 'The first line is the title, the rest the description'
+const QUOTE = 'The first link to a post there shows as a quote, if its author allows it'
+const SHOWN: Record<string, string> = {
+  wordpress: `An article: ${ARTICLE}`,
+  ghost: `An article: ${ARTICLE}`,
+  blogger: `An article: ${ARTICLE}`,
+  devto: `An article: ${ARTICLE}`,
+  listmonk: LETTER,
+  buttondown: LETTER,
+  youtube: VIDEO,
+  peertube: VIDEO,
+  pinterest: 'The first line is the title',
+  tumblr: 'Every hashtag is a tag of the post',
+  bluesky: QUOTE,
+  threads: `${QUOTE} (beside media, only one sent from here)`,
+  mastodon: `${QUOTE} and is on the same server`,
+}
+/** How a text shows on a platform, where that is more than plain words. */
+const textAs = (look: string) =>
+  [
+    SHOWN[look],
+    FORMATS.includes(look) &&
+      !SHOWN[look]?.includes(ARTICLE) &&
+      '**Bold**, _italic_, [words](link), lines that start with "> " and `code` show so',
+    FORMATS.includes(look) &&
+      !NO_BUTTONS.includes(look) &&
+      'A last line [[words]](link) is a button',
+  ]
+    .filter(Boolean)
+    .join('. ')
 
 /** The options and tools no connected channel has: left out of the tool list, as each costs an agent words to read. */
 export function useless(inst: Instance): string[] {
@@ -873,6 +908,7 @@ const ALL: Tool[] = [
           limit_words_only: c.longText,
           limit_with_photos: c.photoText,
           comment_limit: c.commentLimit,
+          text_as: textAs(c.look),
           options: has(c),
           poll: c.poll && {
             answers: c.poll.options,
