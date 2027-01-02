@@ -30,6 +30,7 @@ import {
   zoned,
 } from '../lib'
 import { act, Icon, toast, useMinute, useUndo } from '../ui'
+import { droppedIn } from '../uploads'
 import { DayNotes } from './DayNotes'
 import { Grid, Views } from './Grid'
 import { Thumb } from './Media'
@@ -320,17 +321,21 @@ function Dates() {
     },
     onDragEnd: endDrag,
   })
-  // A day or hour a post can be dropped on.
+  // A day or hour a post can be dropped on, or photos from the computer for a new one.
   const dropZone = (key: string, date: string, time?: string) => ({
     onDragOver: (e: React.DragEvent) => {
-      if (dragId) {
+      if (dragId || (canDraft && e.dataTransfer.types.includes('Files'))) {
         e.preventDefault()
         setOver(key)
       }
     },
+    onDragLeave: () => setOver(null),
     onDrop: (e: React.DragEvent) => {
       e.preventDefault()
-      void drop(date, time)
+      setOver(null)
+      const { files } = droppedIn(e.dataTransfer)
+      if (dragId) void drop(date, time)
+      else if (canDraft && files.length) compose({ date, time, files })
     },
   })
   const nowZ = zoned(new Date(), tz)
