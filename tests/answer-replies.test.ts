@@ -1433,6 +1433,31 @@ describe('the Inbox on a computer', () => {
       await page.close()
     })
 
+    test('a comment that someone else answered meanwhile is not answered twice by accident', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('825', '7', 'Do you open on Sunday?')]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Do you open on Sunday?')
+      const box = page.locator('#reply-in')
+      await box.fill('Yes, from 9.')
+      const [{ key, latest }] = (await api.ok('inbox.threads')).threads
+      await api.ok('inbox.reply', { key, text: 'We do, 9 to 5.', seen: latest })
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await see(page.locator('.toast'), 'It was answered meanwhile: “We do, 9 to 5.”')
+      const mine = async () =>
+        (await api.ok('inbox.thread', { key })).messages.flatMap((m: any) => (m.mine ? m.text : []))
+      expect(await mine()).toEqual(['We do, 9 to 5.'])
+      // It is on screen now, with your words still there: you may add to it.
+      await see(page.locator('.ib-pane .bubble').nth(1), 'We do, 9 to 5.')
+      expect(await box.inputValue()).toBe('Yes, from 9.')
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await see(page.locator('.toast'), 'Reply sent')
+      expect(await mine()).toEqual(['We do, 9 to 5.', 'Yes, from 9.'])
+      await page.close()
+    })
+
     test('another person can be answered while a reply is on its way', async () => {
       const { up, s, api, mention, open } = await fresh()
       up.state.xMentions = [

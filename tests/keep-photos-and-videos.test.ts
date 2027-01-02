@@ -805,8 +805,10 @@ describe('the Media page', () => {
       rec.ondataavailable = (e) => parts.push(e.data)
       const over = new Promise((ok) => (rec.onstop = ok))
       rec.start()
+      const start = Date.now()
       for (let i = 0; i < 30; i++) {
-        g.fillStyle = i < 5 ? '#000' : '#0a0'
+        // By the clock: a slow computer draws fewer in a second.
+        g.fillStyle = Date.now() - start < 250 ? '#000' : '#0a0'
         g.fillRect(0, 0, 320, 180)
         await new Promise((ok) => setTimeout(ok, 50))
       }

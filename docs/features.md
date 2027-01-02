@@ -102,7 +102,7 @@ Press **Bring in a plan** in Queue › Drafts, and paste its link, paste its row
 ## Answering
 
 - “Comment GUIDE and I send you the link”: turn on Auto-answer for a post, and everyone who says its word in a comment gets your answer, once and by itself. Write a few wordings where many will ask: they take turns, as a platform may hold back an account that gives everyone the same words. It can also start later, for a post that is out: comments that wait get their answer then. Not on X, where each answer costs money.
-- Answer with words, and with a photo or a GIF where the channel takes one. Replies you write often are one click away.
+- Answer with words, and with a photo or a GIF where the channel takes one. Replies you write often are one click away. When someone else, or an AI app, answered while you were writing, you see that first.
 - Photos, videos and GIFs people reply with show in your Inbox, and each reply has a link to it. (On X only the link, on Instagram neither.)
 - Like a comment, or delete a reply you sent by mistake: on the platform too.
 - Hide a comment, such as spam: on X, Facebook, Instagram, Threads, YouTube, Blogger and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.

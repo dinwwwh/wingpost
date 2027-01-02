@@ -280,7 +280,10 @@ export function ofDays(rows: string[][]) {
   const top = rows.slice(0, 10).findIndex((r) => r.filter(isDate).length > 1)
   const days = rows[top]?.flatMap((c, i) => (isDate(c) ? [i] : [])) ?? []
   const below = rows.slice(top + 1).filter((r) => r.some((c) => c.trim()))
-  const side = [0, 1].find((x) => x < days[0] && below.every((r) => r[x] && tabOn(r[x])))
+  const isOnly = (from: number) => rows[top].slice(from).every((c) => !c.trim() || isDate(c))
+  const side = [0, 1].find(
+    (x) => x < days[0] && isOnly(x + 1) && below.every((r) => r[x] && tabOn(r[x])),
+  )
   if (!below.length || side === undefined) return null
   return [
     ['Date', 'Channel', 'Caption'],
