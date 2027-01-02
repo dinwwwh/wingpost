@@ -12,6 +12,7 @@ import { withPosts } from '../../app/plan/tabs'
 import { monthIn } from '../../app/plan/times'
 import { inTrello } from '../../app/plan/trello'
 import { usualDayFirst } from '../../app/plan/when'
+import { saidPosts } from '../../app/plan/written'
 import { cut } from '../../app/platforms/count'
 import { isNoText, wordsOf } from '../../app/words-of'
 import { andList } from '../../core/words'
@@ -182,7 +183,10 @@ export function Sheet({
         toastError(new Error(`Wingpost cannot read ${f.name}. Save it again, without a password.`)),
       )
       if (!all || !file.current || turn !== last.current) return
-      if (all.text && !withPosts(all.tabs, tz).found.length) return asPost(all)
+      const { found, isPlan } = withPosts(all.tabs, tz)
+      // Dropped on a new post, one with any other table is the words of that post.
+      if ((all.text || all.files.length) && (f === from ? !isPlan : !found.length))
+        return asPost(all)
       show(all.tabs, `There are no posts in ${f.name}.`)
       return
     }
@@ -204,6 +208,7 @@ export function Sheet({
       f === from &&
       /\.(?:txt|md)$/i.test(f.name) &&
       !/\t/.test(text) &&
+      !saidPosts(text) &&
       !cellsOfList(text, tz)
     )
       return asPost({ text: text.trim() })

@@ -874,13 +874,15 @@ test('a sheet that is not shared is read through a script in it, which marks the
     [],
     ['Date', 'Channel', 'Caption', 'Status', 'Posted', 'Live link', 'Notes', 'Photo'],
     ['2031-06-01 10:00', 'X', 'Soup is back', 'Live on X', true, 'https://x.com/old', ''],
+    ['2031-06-09 10:00', 'X', 'Soup is back', 'Ready', false, '', 'Post'],
     ['2031-06-02 10:00', 'X', 'Soup is back', 'Ready', false, '', 'again', photo],
     ['2031-06-03 10:00', 'X', 'Soup', 'Ready', false, '', ''],
   ]
   // What Google gives a script: run as it is copied.
   const range = (y: number, x: number) => ({
+    // Its list only warns of other words, so it would take them.
+    getDataValidation: () => x === 4 && { getCriteriaValues: () => [['Ready', 'Posted'], true] },
     setValue(words: string) {
-      if (x === 4 && !['Ready', 'Posted'].includes(words)) throw new Error('not in the list')
       rows[y - 1][x - 1] = words
     },
   })
@@ -914,8 +916,13 @@ test('a sheet that is not shared is read through a script in it, which marks the
     },
     Utilities: { base64Encode: (bytes: Uint8Array) => bytes.toBase64() },
   })
-  up.state.script = (body, file) =>
-    body ? doPost({ postData: { contents: body } }) : doGet({ parameter: { file } })
+  let isAway = true
+  up.state.script = (body, file) => {
+    if (!body) return doGet({ parameter: { file } })
+    if (!isAway) return doPost({ postData: { contents: body } })
+    isAway = false
+    return '<title>Error</title>'
+  }
 
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
   await login(page, 'full', 'Cellar')
@@ -935,7 +942,10 @@ test('a sheet that is not shared is read through a script in it, which marks the
   await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
   await gone(dialog)
   await until(async () => (await of('Soup')).length === 1)
-  const [first] = await of('Soup is back')
+  // The one further down comes first, with the same words.
+  const first = (await of('Soup is back')).find(
+    (p) => +new Date(p.scheduledAt) < Date.UTC(2031, 5, 8),
+  )!
   expect(first.status).toBe('scheduled')
   expect(first.media).toMatchObject([{ name: 'súp.png' }])
   const its = (await c.ok('followedSheets.list')).at(-1)
@@ -951,7 +961,8 @@ test('a sheet that is not shared is read through a script in it, which marks the
   // Someone put a row above it meanwhile.
   rows.splice(3, 0, ['2031-05-30 10:00', 'X', 'Bread', 'Idea', false, '', ''])
   for (const _ of [1, 2]) await c.ok('followedSheets.look', { id: its.id })
-  expect(rows[5]).toEqual([
+  expect(isAway).toBe(false)
+  expect(rows[6]).toEqual([
     '2031-06-02 10:00',
     'X',
     'Soup is back',
@@ -962,7 +973,8 @@ test('a sheet that is not shared is read through a script in it, which marks the
     photo,
   ])
   expect(rows[4][3]).toBe('Live on X')
-  expect(rows[6].slice(2)).toEqual(['Soup', 'Ready', false, '', ''])
+  expect(rows[5][3]).toBe('Ready')
+  expect(rows[7].slice(2)).toEqual(['Soup', 'Ready', false, '', ''])
 
   const shown = [its, await c.ok('audit.list', {})]
   expect(JSON.stringify(shown)).not.toContain('AKfycb')
@@ -1005,6 +1017,7 @@ test('a private board in Trello is followed too, and a card is ticked off once i
       return {}
     }
     if (path === 'boards/aB3dE6gH/lists') return lists
+    if (path.endsWith('/attachments')) return [{ url: photo }]
     return path === 'boards/aB3dE6gH' ? { name: 'Our cards', lists, cards } : undefined
   }
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
@@ -1061,8 +1074,8 @@ test('a private board in Trello is followed too, and a card is ticked off once i
   db.close()
   for (const _ of [1, 2]) await c.ok('followedSheets.look', { id: its.id })
   expect(set).toEqual([
-    { path: 'cards/c1', dueComplete: true, idList: 'Published 🎉' },
     { path: 'cards/c1/attachments', url: 'https://bsky.app/a/3' },
+    { path: 'cards/c1', dueComplete: true, idList: 'Published 🎉' },
   ])
   // All of them done.
   cards = []
@@ -1550,6 +1563,15 @@ test('a picture may be a word with its link behind it; one that is only named ke
   // The same sheet, saved by LibreOffice.
   up.state.sheets['files.example/joined.ods'] = Bun.file(`${import.meta.dir}/joined.ods`)
   const [saved] = await c.ok('posts.fromSheet', { link: 'https://files.example/joined.ods' })
+  // A damaged one says how often a row comes again: less than never.
+  const row = `<table:table-row table:number-rows-repeated="-1"><table:table-cell table:number-columns-repeated="1.5"><text:p>Rye</text:p></table:table-cell></table:table-row>`
+  const damaged = `<office:spreadsheet><table:table table:name="Plan">${row}</table:table></office:spreadsheet>`
+  up.state.sheets['files.example/damaged.ods'] = new Blob([
+    zipSync({ 'content.xml': strToU8(damaged) }),
+  ])
+  expect(
+    await c.ok('posts.fromSheet', { link: 'https://files.example/damaged.ods' }),
+  ).toMatchObject([{ name: 'Plan', csv: 'Rye' }])
   const tidy = (csv: string) => csv.replace(/,+$/gm, '')
   expect(tidy(saved.csv)).toBe(tidy(joined[0].csv))
   await c.ok('followedSheets.add', {

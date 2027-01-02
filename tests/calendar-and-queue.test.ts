@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
+import { strToU8, zipSync } from 'fflate'
 import { type Browser, devices, type Locator, type Page } from 'playwright'
 
 import { fromZoned, zoned } from '../src/app/time'
@@ -1617,6 +1618,30 @@ Want me to add emojis?`
       (await page.getByLabel('Post text').inputValue()).endsWith(
         '🌷\n\nOpen on Sunday!\n\nFrom 9:00.',
       ),
+    )
+    // Words that no plan takes lie in a table: they are of the post too.
+    await page.getByLabel('Post text').fill('')
+    const row = ['We bake at night.', 'Come and see!'].map(
+      (w) => `<w:tc><w:p><w:r><w:t>${w}</w:t></w:r></w:p></w:tc>`,
+    )
+    const doc = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Hello</w:t></w:r></w:p><w:tbl><w:tr>${row.join('')}</w:tr></w:tbl></w:body></w:document>`
+    await page
+      .locator('.cm input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'table.docx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer: Buffer.from(
+          zipSync({
+            'word/document.xml': strToU8(doc),
+            'word/_rels/document.xml.rels': strToU8('<Relationships/>'),
+          }),
+        ),
+      })
+    await until(
+      async () =>
+        (await page.getByLabel('Post text').inputValue()) ===
+        'Hello\n\nWe bake at night.\n\nCome and see!',
     )
     await page.close()
   })

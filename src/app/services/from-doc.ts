@@ -192,7 +192,7 @@ function partsOf(html: string) {
       element(el) {
         const src = el.getAttribute('src') ?? ''
         addPart(cell ?? outside, {
-          words: ` ${src.startsWith('[photo') ? withAlt(src, decode(el.getAttribute('alt') ?? '')) : IN_SHEET} `,
+          words: ` ${src.startsWith('[photo') ? Bun.escapeHTML(withAlt(src, decode(el.getAttribute('alt') ?? ''))) : IN_SHEET} `,
         })
       },
     })

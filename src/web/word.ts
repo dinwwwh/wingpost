@@ -95,15 +95,19 @@ export async function readWord(file: Blob) {
     })
     tables.push({ title: above?.localName === 'p' ? said(above).words : '', rows })
   }
-  const lines: Line[] = [...page.querySelectorAll('body > p, body > sdt p')].map((p) => ({
-    ...said(p),
-    isItem: !!p.querySelector(
-      ':scope > pPr > :is(numPr, pStyle[*|val^=ListBullet], pStyle[*|val^=ListNumber])',
-    ),
-  }))
+  const linesOf = (of: string): Line[] =>
+    [...page.querySelectorAll(of)].flatMap((p) => {
+      const line = said(p)
+      if (p.closest(HIDDEN) || (!line.words && p.closest('tbl'))) return []
+      const isItem = !!p.querySelector(
+        ':scope > pPr > :is(numPr, pStyle[*|val^=ListBullet], pStyle[*|val^=ListNumber])',
+      )
+      return [{ ...line, isItem }]
+    })
+  const lines = linesOf('body > p, body > sdt p')
   return {
     tabs: tabsOf(tables, lines.map((l) => l.words).join('\n'), photos),
-    ...postOf(lines, photos),
+    ...postOf(linesOf('body p'), photos),
   }
 }
 
@@ -125,6 +129,6 @@ function postOf(lines: Line[], photos: Photos) {
 
 /** The same of a file of LibreOffice (.ods, .odt). */
 export async function readOpen(file: Blob) {
-  const { tabs, lines, photos } = openDocument(new Uint8Array(await file.arrayBuffer()))
-  return { tabs, ...postOf(lines, photos) }
+  const { tabs, all, photos } = openDocument(new Uint8Array(await file.arrayBuffer()))
+  return { tabs, ...postOf(all, photos) }
 }

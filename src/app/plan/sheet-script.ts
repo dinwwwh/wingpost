@@ -28,17 +28,24 @@ function doGet(e) {
 function doPost(e) {
   const asked = JSON.parse(e.postData.contents)
   const tab = sheet.getSheetByName(asked.tab)
+  const failed = []
   for (const cell of asked.cells) {
     const range = tab.getRange(cell.row, cell.column)
-    // A list to pick from takes only its own words: the first of these that it has.
-    for (const words of cell.words) {
+    // A list to pick from takes its own words first. It may refuse others.
+    const rule = range.getDataValidation()
+    const listed = rule ? rule.getCriteriaValues().flat().map(String) : []
+    const words = cell.words.filter((w) => listed.includes(w)).concat(cell.words)
+    const isSet = words.some((w) => {
       try {
-        range.setValue(words)
+        range.setValue(w)
         SpreadsheetApp.flush()
-        break
-      } catch (no) {}
-    }
+        return true
+      } catch (no) {
+        return false
+      }
+    })
+    if (!isSet) failed.push(cell)
   }
-  return answer({ ok: true })
+  return answer({ ok: !failed.length })
 }
 `

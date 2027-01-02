@@ -2,6 +2,7 @@
 import { zoned } from '../time'
 import type { Tab } from './excel'
 import { asCells, readSheet } from './read'
+import { rowsIn } from './rows'
 import { monthIn } from './times'
 
 /** The month a tab is named after, counted from the year 0. 0 for none. */
@@ -34,5 +35,10 @@ export function withPosts(tabs: Tab[], tz: string, usual?: boolean) {
       sure[i] && [`${year}-${+month}`, `0000-${+month}`].includes(monthIn(t.tab.name) ?? ''),
   )
   const most = sure.indexOf(Math.max(...sure))
-  return { found: found.map((t) => t.tab), best: now < 0 ? most : now }
+  return {
+    found: found.map((t) => t.tab),
+    best: now < 0 ? most : now,
+    /** Whether one says what its columns are, or when or where something goes: else it may be any table. */
+    isPlan: found.some((t, i) => sure[i] || rowsIn(asCells(t.tab.csv), t.tab.name).hasNames),
+  }
 }

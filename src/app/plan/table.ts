@@ -1,7 +1,7 @@
 import { unparse } from 'papaparse'
 
 import { cut } from '../platforms/count'
-import { FILES, filledDown, IN_SHEET, isLink, LINK, named, PHOTO, TEXT } from './columns'
+import { FILES, filledDown, IN_SHEET, isLink, LINK, named, PHOTO, TEXT, THREAD } from './columns'
 import type { Tab } from './excel'
 import { listedPosts } from './listed'
 import type { Photos } from './photos'
@@ -83,7 +83,9 @@ export function tableRows(title: string, rows: Cell[][]): string[][] {
     Array.from(r, (c, i) => {
       if (c?.link && forLinks.has(i)) return c.link
       if (c?.link && forText.has(i)) return linked(c.words, c.link)
-      const name = named(c?.words ?? '')
+      const head = named(c?.words ?? '')
+      const [, , of] = THREAD.exec(head) ?? []
+      const name = of === '' ? 'text' : (of ?? head)
       if (FILES.test(name) || LINK.test(name)) forLinks.add(i)
       if (TEXT.test(name)) forText.add(i)
       const words = c?.words ?? ''

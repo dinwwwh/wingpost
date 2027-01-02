@@ -12,7 +12,7 @@ type Logo = { at: number; wide: boolean }
 /** Under `p/`, which a sign-in page in front lets past anyway. */
 export const LOGO_PATH = 'p/logo.png'
 
-export function logoOf(inst: Instance) {
+function logoOf(inst: Instance) {
   const logo = inst.settings.get<Logo | null>('logo', null)
   return logo && { src: `${LOGO_PATH}?v=${logo.at}`, wide: logo.wide }
 }

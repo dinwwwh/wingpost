@@ -26,6 +26,9 @@ const MOST_CELLS = 1_000_000
 const attr = (tag: string, name: string) =>
   decodeXML(tag.split(` ${name}="`, 2)[1]?.split('"', 1)[0] ?? '')
 
+/** How often, or over how many: 1 where the file does not say, or says nonsense. */
+const count = (tag: string, name: string) => Math.max(1, Math.trunc(Number(attr(tag, name))) || 1)
+
 /** "2031-05-04 09:30" or "TRUE", as in an Excel file: how the cell shows it is a matter of its owner's settings. */
 function valueIn(tag: string) {
   const [, h, m] = /^PT(\d+)H(\d+)M/.exec(attr(tag, 'office:time-value')) ?? []
@@ -44,7 +47,7 @@ type Open = { name: string; isHidden: boolean; title: string; rows: Cell[][] }
 
 /**
  * A file of LibreOffice, or of another that saves as OpenDocument: a spreadsheet (.ods), or a text
- * (.odt), whose `lines` are those outside its tables.
+ * (.odt), whose lines are in `all`.
  */
 export function openDocument(bytes: Uint8Array) {
   const files = unzipSync(bytes, {
@@ -55,6 +58,8 @@ export function openDocument(bytes: Uint8Array) {
   const photos: Photos = {}
   const tables: Open[] = []
   const lines: Line[] = []
+  // With what its tables say, should it be no plan.
+  const all: Line[] = []
   // The styles that hide a sheet, and whether others strike words through.
   const hides = new Set<string>()
   const strikes = new Map<string, boolean>()
@@ -82,15 +87,16 @@ export function openDocument(bytes: Uint8Array) {
     const [, url] =
       /(?:HYPERLINK|IMAGE)\("(https?:[^"]+)"/.exec(attr(cellTag, 'table:formula')) ?? []
     const said = cellIn(parts ?? [])
+    if (!isSheet && said.words) all.push({ ...said, isItem: false })
     const value = valueIn(cellTag)
     const words = value && isOver() ? allStruck(value) : value || said.words
     const cell: Cell = {
       words,
       link: isStruck(words) ? undefined : (url ?? said.link),
-      wide: Number(attr(cellTag, 'table:number-columns-spanned') || 1),
-      high: Number(attr(cellTag, 'table:number-rows-spanned') || 1),
+      wide: count(cellTag, 'table:number-columns-spanned'),
+      high: count(cellTag, 'table:number-rows-spanned'),
     }
-    const times = Number(attr(cellTag, 'table:number-columns-repeated') || 1)
+    const times = count(cellTag, 'table:number-columns-repeated')
     if (words || cell.link) row.push(...Array.from({ length: Math.min(times, TIMES) }, () => cell))
     // None at the end of a row counts, and one is as wide as all of them.
     else row.push({ ...cell, wide: cell.wide * times })
@@ -99,7 +105,7 @@ export function openDocument(bytes: Uint8Array) {
   let cells = 0
   const endRow = () => {
     while (row.length && !row.at(-1)!.words && !row.at(-1)!.link && row.at(-1)!.high < 2) row.pop()
-    const times = Number(attr(rowTag, 'table:number-rows-repeated') || 1)
+    const times = count(rowTag, 'table:number-rows-repeated')
     const same = row
     // A small file can say that it is a huge one.
     cells += same.length * Math.min(times, TIMES)
@@ -115,7 +121,9 @@ export function openDocument(bytes: Uint8Array) {
       // The title of a picture is its alt text, or else what describes it. Both stand behind it.
       const last = parts?.at(-1)
       if (words && last && skip.startsWith('svg:'))
-        last.words = last.words.replace(/\[photo \w+\](?= $)/, (m) => withAlt(m, decodeXML(words)))
+        last.words = last.words.replace(/\[photo \w+\](?=\s*$)/, (m) =>
+          withAlt(m, decodeXML(words)),
+        )
       if (end && name === skip) skip = ''
     } else if (words) {
       say(decodeXML(words))
@@ -154,7 +162,9 @@ export function openDocument(bytes: Uint8Array) {
       } else {
         if (!end) parts = []
         if ((end || alone) && parts) {
-          lines.push({ ...cellIn(parts), isItem: lists > 0 })
+          const line = { ...cellIn(parts), isItem: lists > 0 }
+          lines.push(line)
+          all.push(line)
           parts = undefined
         }
       }
@@ -172,7 +182,7 @@ export function openDocument(bytes: Uint8Array) {
     } else if (!end && name === 'text:line-break') {
       say('\n')
     } else if (!end && (name === 'text:s' || name === 'text:tab')) {
-      say(' '.repeat(Math.min(Number(attr(tag, 'text:c') || 1), TIMES)))
+      say(' '.repeat(Math.min(count(tag, 'text:c'), TIMES)))
     } else if (!end && name === 'draw:image') {
       const file = attr(tag, 'xlink:href')
       say(` ${photoIn(photos, files[file], file)} `)
@@ -187,5 +197,5 @@ export function openDocument(bytes: Uint8Array) {
           return { name, csv, photos: Object.fromEntries(own) }
         })
     : tabsOf(tables, lines.map((l) => l.words).join('\n'), photos)
-  return { tabs, lines, photos }
+  return { tabs, all, photos }
 }

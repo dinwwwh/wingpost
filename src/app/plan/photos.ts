@@ -1,5 +1,5 @@
 import { oneLine } from '../../core/words'
-import { cut, MAX_ALT } from '../platforms/count'
+import { MAX_ALT } from '../platforms/count'
 import { IN_SHEET } from './columns'
 
 /** Pictures that lie in a sheet or document, each by the mark that stands for it in its cell. */
@@ -12,13 +12,13 @@ const NO_ALT =
 /** What a document says of a picture for those who cannot see it. */
 export function altIn(said?: string | null) {
   const alt = oneLine((said ?? '').replace(/[[\]]/g, ' '))
-  return NO_ALT.test(alt) ? '' : cut(alt, MAX_ALT)
+  return NO_ALT.test(alt) ? '' : Array.from(alt).slice(0, MAX_ALT).join('')
 }
 
-/** The same mark with those words. */
+/** The same mark with those words, if its picture comes along. */
 export function withAlt(mark: string, said?: string | null) {
   const alt = altIn(said)
-  return alt ? mark.replace(/\]$/, `: ${alt}]`) : mark
+  return alt && mark !== IN_SHEET ? `${mark.slice(0, -1)}: ${alt}]` : mark
 }
 
 /** Keeps a picture in `photos`, and gives what its cell says for it: the same at each reading. */

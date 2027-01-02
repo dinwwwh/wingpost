@@ -11,6 +11,7 @@ import { shown } from '../../core/words'
 import { FAILED } from '../leftover'
 import { asStory, namedIn } from '../plan/channels'
 import { IN_SHEET, PHOTO_LINK } from '../plan/columns'
+import type { Tab } from '../plan/excel'
 import { googleDoc, googleSheet, inAirtable, inCalendar, isSecret, notionId } from '../plan/links'
 import type { Photos } from '../plan/photos'
 import { asCells, readSheet, type SheetPost } from '../plan/read'
@@ -148,17 +149,22 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   return { ok: true }
 }
 
+/** Its tab. A board or a calendar has only one, whose name may change. */
+const tabOf = ({ link, tab }: Pick<Followed, 'link' | 'tab'>) =>
+  inTrello(link) || inCalendar(link) ? undefined : tab
+
 /** The posts in it that may still go out. */
 async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst'>, key?: string) {
   const { name, tabs } = await fromSheet(inst, f.link, key)
   const tz = general(inst).timezone
   const { found, best } = withPosts(tabs, tz, f.dayFirst)
-  const on = f.tab ? followedTabs(tabs, f.tab) : found.slice(best, best + 1)
+  const tab = tabOf(f)
+  const on = tab ? followedTabs(tabs, tab) : found.slice(best, best + 1)
   // Without it, its rows are not taken out: someone may have given it another name. That of a month
   // that is over may go.
-  const isOver = on.length > 0 && isPast(f.tab ?? '', zoned(new Date(), tz).date)
-  if (f.tab && !isOver && !on.some((t) => t.name === f.tab))
-    throw new UserError(`This plan has no tab called ${f.tab} any more.`)
+  const isOver = on.length > 0 && isPast(tab ?? '', zoned(new Date(), tz).date)
+  if (tab && !isOver && !on.some((t) => t.name === tab))
+    throw new UserError(`This plan has no tab called ${tab} any more.`)
   const rows = on.flatMap((t) => readSheet(asCells(t.csv), tz, f.dayFirst, t.name).posts)
   const photos: Photos = Object.assign({}, ...on.map((t) => t.photos))
   // One emptied by mistake must not take every planned post with it. A calendar or a board with
@@ -249,21 +255,23 @@ async function checkOne(inst: Instance, id: string) {
 const told = new Set<string>()
 async function tellPlan(inst: Instance, id: string, rows: Map<string, SheetPost>) {
   const key = inst.secrets.get<string>(keyOf(id))
-  const { link: plan, rows: its } = all(inst).find((f) => f.id === id) ?? {}
+  const f = all(inst).find((x) => x.id === id)
+  const { link: plan, rows: its } = f ?? {}
   const script = inScript(plan ?? '')
-  if (!(key ?? script) || !plan || !its) return
+  if (!(key ?? script) || !f || !plan || !its) return
   const airtable = inAirtable(plan)
   const board = inTrello(plan)
-  for (const [mark, { row: own, text }] of rows) {
-    const row = own ?? (script && mark)
-    if (!row || !its[mark] || told.has(row)) continue
+  const isHere = (t: Tab) => !f.tab || followedTabs([t], f.tab).length > 0
+  for (const [mark, post] of rows) {
+    const row = post.row ?? (script && mark)
+    if (!row || !its[mark] || told.has(id + row)) continue
     const p = get(inst, its[mark])
     if (p?.status !== 'published') continue
-    told.add(row)
+    told.add(id + row)
     const link = p.targets.find((t) => t.remoteUrl)?.remoteUrl ?? null
     // A key that may only read is fine too.
     const said = script
-      ? markInSheet(inst, script, text, link)
+      ? markInSheet(inst, script, post, link, isHere, f.dayFirst)
       : airtable
         ? markInAirtable(inst, airtable, key!, row, link)
         : board
@@ -271,7 +279,7 @@ async function tellPlan(inst: Instance, id: string, rows: Map<string, SheetPost>
           : markOut(inst, key!, row, link)
     await said.catch((e) => {
       inst.log.warn('mark in a plan', errMsg(e))
-      if (isRetryable(e)) told.delete(row)
+      if (isRetryable(e)) told.delete(id + row)
     })
   }
 }

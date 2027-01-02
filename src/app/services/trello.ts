@@ -88,6 +88,11 @@ export async function markInTrello(
 ) {
   const lists: Board['lists'] = await ask(inst, `boards/${board}/lists?fields=name,closed`, key)
   const out = lists.find((l) => !l.closed && OUT.test(l.name))
+  // The link first: a card that is done is not looked at again, should this fail halfway.
+  const files: { url: string }[] = link
+    ? await ask(inst, `cards/${card}/attachments?fields=url`, key)
+    : []
+  if (link && !files.some((f) => f.url === link))
+    await ask(inst, `cards/${card}/attachments`, key, { url: link }, 'POST')
   await ask(inst, `cards/${card}`, key, { dueComplete: true, ...(out && { idList: out.id }) })
-  if (link) await ask(inst, `cards/${card}/attachments`, key, { url: link }, 'POST')
 }

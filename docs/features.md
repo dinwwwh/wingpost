@@ -69,7 +69,8 @@ Press **Bring in a plan** in Queue › Drafts, and paste its link, paste its row
 | Airtable                                | The address of the table or view, and a token               | ✓                             |
 | Trello                                  | The address of the board; if it is private, a key and token | ✓                             |
 | Google Calendar, Outlook, iCloud        | The address for other apps (.ics)                           |                               |
-| Excel, Word, LibreOffice or CSV         | The file, or its link on Nextcloud, Dropbox or your site    |                               |
+| Excel, LibreOffice or CSV               | The file, or its link on Nextcloud, Dropbox or your site    |                               |
+| Word                                    | The file                                                    |                               |
 | An answer of ChatGPT or Claude          | Paste it, also right in a new post                          |                               |
 | Another scheduler                       | The file it exports (Agorapulse, Buffer, Hootsuite, ...)    |                               |
 

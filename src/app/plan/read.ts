@@ -200,7 +200,8 @@ export function readSheet(
           for (const [, mark, alt] of c.matchAll(PHOTO))
             files.push({ url: PHOTO_LINK + mark, part, alt: alt ?? null })
         // Airtable puts each link behind the file's name: "menu.jpg (https://...)".
-        const links = (names ? asLinks(c) : c).replace(
+        const own = c.replace(PHOTO, '')
+        const links = (names ? asLinks(own) : own).replace(
           /\((https?:\S+?)\)(?=\s*(?:,|$))/gi,
           '\n$1\n',
         )

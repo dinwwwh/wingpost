@@ -209,7 +209,8 @@ async function eventsOf<T>(
     if (e.component.getFirstPropertyValue('status') === 'CANCELLED') return
     const title = cut(clean(e.summary ?? ''), 100)
     const ends = to.compare(from) > 0 ? to : from
-    if (!title || +momentOf(e, ends, zone) < start || +momentOf(e, from, zone) > end) return
+    if ((!title && !more) || +momentOf(e, ends, zone) < start || +momentOf(e, from, zone) > end)
+      return
     const said = (name: string, max: number) =>
       cut(
         clean(String(e.component.getFirstPropertyValue(name) ?? '').replace(/<[^<>]*>/g, ' ')),

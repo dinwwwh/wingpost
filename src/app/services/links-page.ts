@@ -21,7 +21,7 @@ import { general, type LinksPage, linksPage } from './settings'
 // The page behind the one link a profile on Instagram or TikTok has: links of the person's own, and
 // the posts there, each with where it leads to. Anyone can open it.
 
-export const LINKS_PATH = 'links'
+const LINKS_PATH = 'links'
 /** Before what was pressed: it is counted on the way to where it leads. */
 const TO = `${LINKS_PATH}/to/`
 const MAX_POSTS = 30

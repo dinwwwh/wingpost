@@ -10,8 +10,10 @@ const TAG =
   /#[\p{L}\p{M}\p{N}_]+|(?:https?:\/\/|www\.)[^\s<>()]+|(?<![\w.@/-])[a-z\d-]+\.[a-z]{2,6}\/[^\s<>()]*/giu
 const tagsIn = (words: string) =>
   new Set((words.match(TAG) ?? []).map((t) => t.toLowerCase().replace(/[.,;:!?]+$/, '')))
-/** "Share these using the hashtag #rye": how to go about it. */
-const HOW = /(?<!\p{L})hashtags?(?!\p{L})/iu
+/** "Share these posts using the hashtag #rye": how to go about it. */
+const isHow = (words: string) =>
+  /(?<!\p{L})hashtags?(?!\p{L})/iu.test(words) &&
+  /\b(?:posts?|posting|tweets?|captions?|messages?|shar(?:e|ing)|include)\b|:$/i.test(words)
 const POINT = /^[ \t]*[-*•▪●◦·–][ \t]+/
 
 const isHeading = (words: string) =>
@@ -20,10 +22,9 @@ const isHeading = (words: string) =>
 /** "Facebook", "Sample posts for LinkedIn:" or "Suggested tweets": where those below it go. */
 function networkOf(heading: string) {
   const what = heading
+    .replace(/^[*_#\s]+|[*_#:\s]+$/g, '')
     .replace(/^(?:sample|suggested|example|draft) /i, '')
     .replace(/^(?:posts?|captions?|messages?) (?:for|on) /i, '')
-    .replace(/[*_#:\s]+$/, '')
-    .replace(/^[*_#\s]+/, '')
   return /^tweets?(?! about)/i.test(what) ? 'X' : tabOn(what)
 }
 
@@ -39,7 +40,7 @@ export function givenOut(text: string): string[][] | null {
   )
   for (const part of apart.join('\n').split(/\n[ \t]*\n|\n(?=[ \t]*[-*•▪●◦·–][ \t])/)) {
     const words = part.replace(POINT, '').trim()
-    if (!words || HOW.test(words)) continue
+    if (!words || isHow(words)) continue
     const tags = tagsIn(words)
     if (isHeading(words)) on = networkOf(words) ?? on
     // Hashtags and links that stand alone belong to the words above.
@@ -55,6 +56,7 @@ export function givenOut(text: string): string[][] | null {
   // What is said before the first of them, and after the last, is not for others.
   const posts = parts.slice(has.indexOf(true), has.lastIndexOf(true) + 1)
   if (!most || most < LEAST || most < posts.length * PART) return null
+  // Above the first network, such a page says how to share them.
   const first = posts.findIndex((p) => p.on)
   return first >= 0
     ? [['Channel', 'Caption'], ...posts.slice(first).map((p) => [p.on, p.words])]

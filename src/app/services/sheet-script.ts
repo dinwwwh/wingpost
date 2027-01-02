@@ -1,18 +1,21 @@
 // A Google Sheet with Wingpost's script in it: read, and told which posts are out.
-import { parse } from 'papaparse'
+import { parse, unparse } from 'papaparse'
 
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { isOver, isText, LINK_TO_IT, named, OUT, STATUS, TICKED } from '../plan/columns'
 import { type Tab, tabsIn } from '../plan/excel'
+import { readSheet, type SheetPost } from '../plan/read'
+import { SetupError } from '../platforms/types'
+import { general } from './settings'
 
 /** Google lets a script read 50 MB, which are a third more as text. */
 const MAX = 70_000_000
 const DRIVE = /\bdrive\.google\.com\/(?:file\/d\/|(?:open|uc)\?(?:\w+=\w+&)*id=)([\w-]{20,})/g
 
 type Answer = { name: string; type?: string; file?: string }
-const ask = async (inst: Instance, url: string): Promise<Answer | null> =>
+const ask = async <T = Answer>(inst: Instance, url: string): Promise<T | null> =>
   await fetchPublic(inst, url, MAX)
     .then((r) => r.text())
     .then((text) => JSON.parse(text))
@@ -48,43 +51,61 @@ export async function fromScript(
   return { name: got.name, tabs }
 }
 
-/** Says in the row with this text that its post is out, where the sheet has a column for that. */
-export async function markInSheet(inst: Instance, url: string, text: string, link: string | null) {
+/**
+ * Says in the row of a post that it is out, where the sheet has a column for that. `isHere`: whether
+ * the plan that is followed has this tab.
+ */
+export async function markInSheet(
+  inst: Instance,
+  url: string,
+  post: Pick<SheetPost, 'text' | 'scheduledAt'>,
+  link: string | null,
+  isHere: (tab: Tab) => boolean,
+  dayFirst?: boolean,
+) {
   // As it is now: rows move.
   const { tabs } = await fromScript(inst, url)
-  for (const tab of tabs) {
-    const rows = parse<string[]>(tab.csv).data
-    // Its links and hashtags may have come from other cells.
-    const has = (c: string) => {
-      const words = c.trim()
-      return !!words && (words === text || text.startsWith(words + '\n\n'))
-    }
-    for (const [y, row] of rows.entries()) {
-      if (!row.some(has)) continue
-      const heads = rows
-        .slice(0, y)
-        .findLast((r) => r.some((c) => isText(named(c))))
-        ?.map(named)
-      // The same words may go out again later: the first that is not marked yet.
-      if (!heads || row.some((c, x) => isOver(heads[x] ?? '', c))) continue
-      const cells = heads.flatMap((name, x) => {
-        const used = rows.map((r) => r[x] ?? '').find((c) => OUT.test(c))
-        const words = STATUS.test(name)
-          ? [...(used ? [used] : []), 'Published', 'Posted', 'Done']
-          : TICKED.test(name)
-            ? [true]
-            : LINK_TO_IT.test(name) && link && !row[x]?.trim()
-              ? [link]
-              : null
-        return words ? [{ row: y + 1, column: x + 1, words }] : []
-      })
-      if (cells.length)
-        await inst.fetch(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ tab: tab.name, cells }),
-        })
-      return
-    }
+  // Its links and hashtags may have come from other cells.
+  const has = (c: string) => {
+    const words = c.normalize('NFC').trim()
+    return !!words && (words === post.text || post.text.startsWith(words + '\n\n'))
   }
+  const tz = general(inst).timezone
+  const found = tabs.filter(isHere).flatMap((tab) => {
+    const rows = parse<string[]>(tab.csv).data
+    return rows.flatMap((row, y) => {
+      const col = row.findIndex(has)
+      const head = rows.slice(0, y).findLast((r) => isText(named(r[col] ?? '')))
+      const names = head?.map(named)
+      if (col < 0 || !head || !names || row.some((c, x) => isOver(names[x] ?? '', c))) return []
+      const [read] = readSheet(unparse([head, row]), tz, dayFirst, tab.name).posts
+      return [{ tab, rows, row, y, names, at: read?.scheduledAt }]
+    })
+  })
+  // The same words may go out twice: then the time says which, or else none is marked.
+  const it =
+    found.length > 1 ? found.find((x) => x.at && +x.at === +(post.scheduledAt ?? 0)) : found[0]
+  const cells = it?.names.flatMap((name, x) => {
+    const used = it.rows.map((r) => r[x] ?? '').find((c) => OUT.test(c))
+    const words = STATUS.test(name)
+      ? [...(used ? [used] : []), 'Published', 'Posted', 'Done']
+      : TICKED.test(name)
+        ? [true]
+        : LINK_TO_IT.test(name) && link && !it.row[x]?.trim()
+          ? [link]
+          : null
+    return words ? [{ row: it.y + 1, column: x + 1, words }] : []
+  })
+  if (!it || !cells?.length) return
+  const res = await inst.fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tab: it.tab.name, cells }),
+  })
+  await res.body?.cancel()
+  // Google keeps what a script answers at an address of its own.
+  const to = res.headers.get('location')
+  const said = to ? await ask<{ ok: boolean }>(inst, to) : null
+  if (!said) throw new Error('The script in this sheet did not answer.')
+  if (!said.ok) throw new SetupError('The sheet took no mark for a post that is out.')
 }
