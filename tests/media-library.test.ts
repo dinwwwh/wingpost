@@ -699,7 +699,9 @@ describe('where a photo was taken', () => {
     const words = Buffer.from(XMP)
     const xmp = Buffer.concat([Buffer.from([0xff, 0xe1, 0, words.length + 2]), words])
     const at = 4 + jpg.readUInt16BE(4) // after the note that turns it
-    const jpeg = Buffer.concat([jpg.subarray(0, at), note, xmp, jpg.subarray(at)])
+    // Another before it makes no sense: its list lies past the end.
+    const damaged = Buffer.from('\xff\xe1\0\x10Exif\0\0MM\0*\xff\xff\xff\xff', 'latin1')
+    const jpeg = Buffer.concat([jpg.subarray(0, at), damaged, note, xmp, jpg.subarray(at)])
     for (const [bytes, name] of [
       [jpeg, 'IMG_0005.jpg'],
       [await webpWithExif(300, 200), 'IMG_0006.webp'],

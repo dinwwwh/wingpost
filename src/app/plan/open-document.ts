@@ -2,6 +2,7 @@ import { decodeXML } from 'entities'
 import { strFromU8 } from 'fflate'
 import { unparse } from 'papaparse'
 
+import { UserError } from '../../core/errors'
 import { isLink, isStruck } from './columns'
 import { MOST_CELLS, type Tab } from './excel'
 import { photoIn, type Photos, withAlt } from './photos'
@@ -15,7 +16,7 @@ import {
   tableRows,
   tabsOf,
 } from './table'
-import { unpack } from './unpack'
+import { TOO_LARGE, unpack } from './unpack'
 
 /** What is no word of it: comments, notes, what was deleted, and what is said of a picture. */
 const NOT_SAID =
@@ -107,7 +108,7 @@ export function openDocument(bytes: Uint8Array) {
     const same = row
     // A small file can say that it is a huge one.
     cells += same.length * Math.min(times, TIMES)
-    if (cells > MOST_CELLS) throw new Error('This file is too large.')
+    if (cells > MOST_CELLS) throw new UserError(TOO_LARGE)
     for (let i = Math.min(times, TIMES); i; i--) table?.rows.push(same)
     row = []
   }

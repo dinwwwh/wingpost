@@ -179,7 +179,12 @@ export async function load<T>(inst: Instance, url: string, home?: true, more?: M
     if (!/^\s*BEGIN:VCALENDAR/i.test(text)) throw new Error()
     // One line that makes no sense would cost the whole calendar.
     const lines = text.trim().match(/^([\w-]+[:;]|[ \t]).*$/gm)!
-    const read = ICAL.parse(lines.join('\r\n'))
+    const read = ICAL.parse(
+      withoutPast(
+        lines,
+        new Date(+inst.now() - 40 * DAY).toISOString().slice(0, 10).replaceAll('-', ''),
+      ).join('\r\n'),
+    )
     // A file can hold several.
     calendars = (Array.isArray(read[0]) ? read : [read]).map((c: any[]) => new ICAL.Component(c))
   } catch {
@@ -192,6 +197,28 @@ export async function load<T>(inst: Instance, url: string, home?: true, more?: M
     name: cut(clean(String(named ?? '')), 60) || new URL(url).host,
     events: withoutPrefix(await eventsOf(inst, ICAL, calendars, more)),
   }
+}
+
+/** Far more than anyone says of an event: one of megabytes would hold everything else up. */
+export const MAX_SAID = 100_000
+
+/** What is over for good is left out first, as years of it take much memory, and the rest of what is too long. */
+function withoutPast(lines: string[], since: string) {
+  const kept: string[] = []
+  let [begun, said] = [0, 0]
+  for (const line of lines) {
+    // A long one goes on in the next lines, each after a space.
+    said = /^[ \t]/.test(line) ? said + line.length : 0
+    if (said > MAX_SAID) continue
+    if (/^BEGIN:VEVENT/i.test(line)) begun = kept.length
+    kept.push(line.slice(0, MAX_SAID))
+    if (!/^END:VEVENT/i.test(line)) continue
+    const its = kept.slice(begun)
+    const days = its.map((l) => /^DT(?:START|END)\b.*:(\d{8})/i.exec(l)?.[1] ?? '')
+    const isOnce = !its.some((l) => /^(?:RRULE|RDATE|RECURRENCE-ID|DURATION)\b/i.test(l))
+    if (isOnce && days.some(Boolean) && days.every((d) => d < since)) kept.length = begun
+  }
+  return kept
 }
 
 /** The events from a month ago to a year ahead. */

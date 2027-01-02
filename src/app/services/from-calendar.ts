@@ -9,7 +9,7 @@ import { fromHtml } from '../from-html'
 import { tabOn } from '../plan/channels'
 import { ROW } from '../plan/columns'
 import { addDays, zoned } from '../time'
-import { load } from './other-calendars'
+import { load, MAX_SAID } from './other-calendars'
 import { general } from './settings'
 
 /** An event that comes again: for so many days ahead. */
@@ -43,8 +43,7 @@ export async function fromCalendar(inst: Instance, url: string) {
   if (url.startsWith(inst.url('calendar/')))
     throw new UserError('This is the calendar of your posts here: they are planned already.')
   const more = (event: ICAL.Component, again: boolean) => {
-    // Far more than any post takes: one of megabytes would hold everything else up.
-    const said = (name: string) => String(event.getFirstPropertyValue(name) ?? '').slice(0, 100_000)
+    const said = (name: string) => String(event.getFirstPropertyValue(name) ?? '')
     const { on, text } = placeIn(oneLine(said('summary')))
     const words = wordsOf(said('description'))
     return {
@@ -61,8 +60,11 @@ export async function fromCalendar(inst: Instance, url: string) {
           .getAllProperties('categories')
           .flatMap((c) => c.getValues())
           .join(', '),
-        // One with only a title may be a visit to the dentist.
-        Status: words && said('status') !== 'TENTATIVE' ? 'Scheduled' : 'Draft',
+        // One with only a title may be a visit to the dentist. A very long one was cut.
+        Status:
+          words && said('status') !== 'TENTATIVE' && said('description').length < MAX_SAID * 0.9
+            ? 'Scheduled'
+            : 'Draft',
       },
     }
   }

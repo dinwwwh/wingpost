@@ -142,10 +142,10 @@ describe('Nostr', () => {
     }
     const asked = say(
       'bob',
-      `nostr:${npubEncode(idOf('ana'))} is it vegan? https://files.example/loaf.jpg`,
+      `nostr:${npubEncode(idOf('ana'))} is it vegan? https://files.example/small/https://files.example/loaf.jpg`,
       [
         ['e', first.id, '', 'root'],
-        ['imeta', 'url https://files.example/loaf.jpg', 'alt My loaf'],
+        ['imeta', 'url https://files.example/small/https://files.example/loaf.jpg', 'alt My loaf'],
       ],
     )
     // Someone who only says that he is Bob.

@@ -33,27 +33,38 @@ async function ofPhoto(path: string, mime: string) {
     const end = part + 4 + now.readUInt32BE(part - 4)
     now.writeUInt32BE(Bun.hash.crc32(now.subarray(part, end)), end)
   }
-  // EXIF: a small TIFF file inside, its numbers the one way round ("II") or the other ("MM"). One or
-  // two of them: a file with thousands is made to keep the server busy.
-  for (const m of text.matchAll(/exif[^]{0,12}?(?=II\*\0|MM\0\*)/gi).take(20)) {
-    const start = m.index + m[0].length
+  // EXIF: a small TIFF file inside, its numbers the one way round ("II") or the other ("MM").
+  // One with thousands of long lists is made to keep the server busy.
+  let work = 0
+  const isTooMuch = (bytes: number) => (work += bytes) > 50_000_000
+  const ofExif = (start: number) => {
     const small = text[start] === 'I'
     const short = (at: number) => (small ? now.readUInt16LE(at) : now.readUInt16BE(at))
     const long = (at: number) => (small ? now.readUInt32LE(at) : now.readUInt32BE(at))
     // A list: how many, then twelve bytes each.
-    const list = (at: number) => Array.from({ length: short(at) }, (_, i) => at + 2 + i * 12)
+    const list = (at: number) =>
+      isTooMuch(short(at) * 12) ? [] : Array.from({ length: short(at) }, (_, i) => at + 2 + i * 12)
     for (const x of list(start + long(start + 4))) {
       if (short(x) !== 0x8825) continue
       const gps = start + long(x + 8)
       const all = list(gps)
       for (const v of all) {
         const size = (TAKES[short(v + 2)] ?? 0) * long(v + 4)
-        if (size > 4 && size < 65_536) now.fill(0, start + long(v + 8), start + long(v + 8) + size)
+        const from = start + long(v + 8)
+        const to = Math.min(from + size, now.length)
+        if (size > 4 && from < to && !isTooMuch(to - from)) now.fill(0, from, to)
       }
       now.fill(0, gps, gps + 2 + all.length * 12)
       changed = true
     }
-    if (mime === 'image/png') sum(m.index)
+  }
+  for (const m of text.matchAll(/exif[^]{0,12}?(?=II\*\0|MM\0\*)/gi)) {
+    try {
+      ofExif(m.index + m[0].length)
+      if (mime === 'image/png') sum(m.index)
+    } catch {
+      // One that makes no sense: the next may be that of the photo.
+    }
   }
   // XMP, as Lightroom and Photoshop write it: in words.
   for (const m of text.matchAll(/(GPS(?:Latitude|Longitude|Position)\w*(?:="|>))([^"<]+)/g)) {

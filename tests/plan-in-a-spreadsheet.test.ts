@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 import { runInNewContext } from 'node:vm'
 
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+import { strToU8, unzipSync, zipSync } from 'fflate'
 import { parse } from 'papaparse'
 
 import { SHEET_SCRIPT } from '../src/app/plan/sheet-script'
@@ -1187,6 +1187,7 @@ test('a plan kept in a calendar is followed too: each event with words is a post
     event('weekly', 'X: Bread day', at(-9), 'RRULE:FREQ=WEEKLY', 'DESCRIPTION:Bread day!'),
     event('party', 'X: Party', at(90), 'DESCRIPTION:Party!'),
     event('words', '', at(3), 'DESCRIPTION:Only words'),
+    event('long', 'X: Our story', at(4), `DESCRIPTION:Long ${'ago '.repeat(40_000)}`),
   )
   const [{ csv }] = await c.ok('posts.fromSheet', {
     link: 'https://files.example/secret-key/basic.ics',
@@ -1196,6 +1197,10 @@ test('a plan kept in a calendar is followed too: each event with words is a post
   expect(days('Bread day!')).toEqual([5, 12, 19, 26, 33, 40, 47, 54].map(on))
   expect(days('Party!')).toEqual([on(90)])
   expect(days('Only words')).toEqual([on(3)])
+  // Too long for a post, so it was cut.
+  expect(rows.filter((r) => r.Status === 'Draft').map((r) => r.Text.slice(0, 8))).toEqual([
+    'Long ago',
+  ])
 })
 
 test('the posts of a tab named after a network go there', async () => {
@@ -1625,24 +1630,39 @@ test('a picture may be a word with its link behind it; one that is only named ke
   const bomb = zipSync({ ...unzipSync(excel('Plan', [['Rye']])), ...huge })
   up.state.sheets['files.example/huge.xlsx'] = new Blob([bomb])
   expect(await c.err('posts.fromSheet', { link: 'https://files.example/huge.xlsx' })).toContain(
-    'Wingpost cannot read this file',
+    'far larger than a plan',
   )
+  // Without its pictures a post would go out with only its words.
+  const large = '1LargeLargeLargeLargeLargeLarge'
+  up.state.sheets[`${large}/export?format=xlsx`] = new Blob([blank, blank])
+  up.state.sheets[`${large}/export?format=csv`] = 'Date,Caption,Photo\n2031-05-01,Rye,\n'
+  expect(
+    await c.err('posts.fromSheet', {
+      link: `https://docs.google.com/spreadsheets/d/${large}/edit`,
+    }),
+  ).toContain('With its pictures it is over 50 MB')
   // Another begins a cell a million times and ends none: it is looked through once.
   const begun = unzipSync(excel('Plan', [['Rye']]))
   const cells = `<worksheet><sheetData>${'<c '.repeat(1_000_000)}</sheetData></worksheet>`
   begun['xl/worksheets/sheet1.xml'] = strToU8(cells)
   up.state.sheets['files.example/begun.xlsx'] = new Blob([zipSync(begun)])
   expect(await c.err('posts.fromSheet', { link: 'https://files.example/begun.xlsx' })).toContain(
-    'Wingpost cannot read this file',
+    'This file is damaged',
   )
   // One of Excel has a cell so far off that all those before it would fill the memory.
-  for (const far of ['XFD1048576', 'ZZZZZZZ1', 'A1048577', 'A999999999', 'A1e9']) {
-    const file = unzipSync(excel('Plan', [['Rye', 'Oats']]))
-    const sheet = 'xl/worksheets/sheet1.xml'
-    file[sheet] = strToU8(strFromU8(file[sheet]).replace('"B1"', `"${far}"`))
+  const one = (at: string) => `<c${at}><v>1</v></c>`
+  for (const [far, says] of [
+    [one(' r="A1"') + one(' r="XFD1048576"'), 'far larger'],
+    [`${one('').repeat(16_384)}</row><row r='1048576'>${one('')}`, 'far larger'],
+    ...['ZZZZZZZ1', 'A1048577', 'A999999999', 'A1e9'].map((x) => [one(` r='${x}'`), 'damaged']),
+  ]) {
+    const file = unzipSync(excel('Plan', []))
+    file['xl/worksheets/sheet1.xml'] = strToU8(
+      `<worksheet xmlns="${main}"><sheetData><row r="1">${far}</row></sheetData></worksheet>`,
+    )
     up.state.sheets['files.example/far.xlsx'] = new Blob([zipSync(file)])
     expect(await c.err('posts.fromSheet', { link: 'https://files.example/far.xlsx' })).toContain(
-      'Wingpost cannot read this file',
+      says,
     )
   }
   const tidy = (csv: string) => csv.replace(/,+$/gm, '')

@@ -3,10 +3,11 @@ import { strFromU8 } from 'fflate'
 import { unparse } from 'papaparse'
 import read, { type CellValue } from 'read-excel-file/universal-single-thread'
 
+import { UserError } from '../../core/errors'
 import { FILES, filledDown, isStruck, LINK, named } from './columns'
 import { photoIn, type Photos, withAlt } from './photos'
 import { allStruck, cellIn, type Part } from './table'
-import { unpack } from './unpack'
+import { DAMAGED, TOO_LARGE, unpack } from './unpack'
 
 /** One sheet of a spreadsheet, or all there is. */
 export type Tab = { name: string; csv: string; photos?: Photos }
@@ -26,19 +27,32 @@ export const MOST_CELLS = 300_000
 /** As Excel has them: XFD1048576 is the last cell. */
 const [MOST_ROWS, MOST_COLUMNS] = [1_048_576, 16_384]
 
-/** How many cells a sheet has. One far off makes all those before it, and a small file can say that it has one. */
+/** Where rows and cells begin, and those of them that are written as they should be. */
+const BEGINS = /<(?:\w+:)?(?:c|row)(?=[\s/>])/g
+const PLACED = /<(?:\w+:)?(c|row)((?:\s+[\w:]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g
+
+/**
+ * How many cells a sheet has. One far off makes all those before it, and a small file can say that
+ * it has one. A row or cell without an address comes after the last.
+ */
 function sizeOf(sheet: string) {
-  let [wide, high] = [0, 0]
-  for (const [, at, alone] of sheet.matchAll(
-    /<(?:\w+:)?(?:c|row)\s(?:[^<>]*\s)?r="([^"]*)"[^<>]*?(\/?)>/g,
-  )) {
-    const [, letters = '', row = 0] = /^([A-Z]{0,3})([1-9]\d{0,6})$/.exec(at) ?? []
-    let column = 0
-    for (const c of letters) column = column * 26 + c.charCodeAt(0) - 64
-    if (!row || +row > MOST_ROWS || column > MOST_COLUMNS) throw new Error('This file is damaged.')
+  let [row, column, wide, high, seen] = [0, 0, 0, 0, 0]
+  for (const [, what, attrs, alone] of sheet.matchAll(PLACED)) {
+    seen++
+    const at = /\sr\s*=\s*["']([^"']*)/.exec(attrs)?.[1]
+    const [, letters = '', digits = ''] = /^([A-Z]{0,3})([1-9]\d{0,6})$/.exec(at ?? '') ?? []
+    if (what === 'row') [row, column] = [at === undefined ? row + 1 : +digits, 0]
+    else if (at === undefined) column++
+    else {
+      row = +digits
+      column = 0
+      for (const c of letters) column = column * 26 + c.charCodeAt(0) - 64
+    }
+    if (!row || row > MOST_ROWS || column > MOST_COLUMNS) throw new UserError(DAMAGED)
     // One that is only coloured holds nothing.
-    if (letters && !alone) [wide, high] = [Math.max(wide, column), Math.max(high, +row)]
+    if (what === 'c' && !alone) [wide, high] = [Math.max(wide, column), Math.max(high, row)]
   }
+  if (seen < (sheet.match(BEGINS)?.length ?? 0)) throw new UserError(DAMAGED)
   return wide * high
 }
 
@@ -51,7 +65,7 @@ function cellsIn(bytes: Uint8Array) {
   // Any of them may be a sheet: where it lies is up to what made the file.
   let cells = 0
   for (const part of Object.values(parts)) cells += sizeOf(strFromU8(part))
-  if (cells > MOST_CELLS) throw new Error('This file is too large.')
+  if (cells > MOST_CELLS) throw new UserError(TOO_LARGE)
   const read = (name: string) => (parts[name] ? strFromU8(parts[name]) : '')
   const rels = (name: string) =>
     new Map(
@@ -137,9 +151,10 @@ const place = (x: number, y: number) => `${letters(x)}${y + 1}`
 
 /** The sheets of an Excel file (.xlsx), less those its owner has hidden. In the columns for files and links, words with a link behind them are that link. */
 export async function tabsIn(file: Blob): Promise<Tab[]> {
-  const bytes = new Uint8Array(await file.arrayBuffer())
+  const all = await file.arrayBuffer()
+  const bytes = new Uint8Array(all)
   const cells = cellsIn(bytes)
-  const sheets = await read(file)
+  const sheets = await read(all)
   const visible = sheets.filter((s) => !cells.get(s.sheet)?.isHidden)
   return visible.map((s) => {
     const { links, high, shows, struck } = cells.get(s.sheet) ?? {}
