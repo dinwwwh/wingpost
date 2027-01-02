@@ -1,8 +1,8 @@
 import * as React from 'react'
 
-import { optionsIn, slidesIn, threadIn } from '../../app/pasted'
+import { optionsIn, postIn, slidesIn, threadIn } from '../../app/pasted'
 import { namedIn } from '../../app/plan/channels'
-import { manyIn } from '../../app/plan/read'
+import { cellsIn, readSheet } from '../../app/plan/read'
 import { cut, MAX_THREAD } from '../../app/platforms/count'
 import { andList } from '../../core/words'
 import { useApp } from '../ctx'
@@ -40,21 +40,23 @@ export function Pasted({
   onPut: (put: Put, said: string) => void
   onSlides: (slides: NonNullable<ReturnType<typeof slidesIn>>) => void
   /** Each of its posts becomes a draft. */
-  onPlan: () => void
+  onPlan: (cells: string) => void
 }) {
   const { state, tz } = useApp()
   const later = React.useDeferredValue(text)
   const found = React.useMemo(() => {
     const slides = canSwipe ? slidesIn(later) : null
     const thread = canThread ? threadIn(later) : null
+    const cells = slides ? null : cellsIn(later, tz)
     return {
       slides,
       thread: thread && thread.length <= MAX_THREAD + 1 ? thread : null,
       versions: optionsIn(later),
-      posts: slides ? [] : manyIn(later, tz),
+      cells,
+      posts: cells ? readSheet(cells, tz).posts : [],
     }
   }, [later, tz, canSwipe, canThread])
-  const { slides, thread, versions, posts } = found
+  const { slides, thread, versions, cells, posts } = found
   const [alone] = posts.length === 1 && !posts[0].files.length && !thread ? posts : []
 
   const places = posts.map((p) => namedIn(p.where ?? '', channels, state.groups))
@@ -91,6 +93,7 @@ export function Pasted({
     )
   }
   const kept = 'Kept only the post'
+  const only = slides || thread || versions || posts.length ? null : postIn(later)
 
   return (
     // Always there, so that a screen reader says what comes in.
@@ -119,24 +122,29 @@ export function Pasted({
           </button>
         </p>
       )}
+      {only && (
+        <p className="muted small">
+          The words around the post would go out too.{' '}
+          <button type="button" className="link" onClick={() => onPut({ text: only }, kept)}>
+            Keep only the post
+          </button>
+        </p>
+      )}
       {versions && (
         <p className="muted small">
           These look like {versions.length} versions to pick from. Keep only{' '}
           {versions.map((text, i) => (
-            <React.Fragment key={i}>
-              {i > 0 && ', '}
-              <button
-                type="button"
-                className="link"
-                title={cut(text, 200)}
-                aria-label={`Keep only ${i + 1}: ${cut(text, 60)}`}
-                onClick={() => onPut({ text }, kept)}
-              >
-                {i + 1}
-              </button>
-            </React.Fragment>
+            <button
+              key={i}
+              type="button"
+              className="link pasted-n"
+              title={cut(text, 200)}
+              aria-label={`Keep only ${i + 1}: ${cut(text, 60)}`}
+              onClick={() => onPut({ text }, kept)}
+            >
+              {i + 1}
+            </button>
           ))}
-          .
         </p>
       )}
       {slides && (
@@ -171,7 +179,7 @@ export function Pasted({
           ) : (
             `This looks like ${posts.length} posts. `
           )}
-          <button type="button" className="link" onClick={onPlan}>
+          <button type="button" className="link" onClick={() => onPlan(cells!)}>
             Make a draft of each
           </button>
         </p>

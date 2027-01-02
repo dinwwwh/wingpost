@@ -60,6 +60,7 @@ const pathNow = () =>
 
 function Root() {
   const [path, setPath] = React.useState(pathNow)
+  const [visit, setVisit] = React.useState(0)
   React.useEffect(() => {
     const f = () => setPath(pathNow())
     addEventListener('popstate', f)
@@ -70,8 +71,9 @@ function Root() {
       // After a dialog just closed has stepped back off its step (see Modal).
       afterStep(() => {
         if (restarted) return location.assign(BASE + p)
-        // A conversation or file open in place of its list: its step is the one that goes.
-        const over = !!history.state?.over
+        // Of a conversation or file open in place of its list, or a dialog that closes: its step is the
+        // one that goes.
+        const over = !!(history.state?.over || history.state?.dialog)
         // The page already open (a tab tapped again) stays as it is, on its week or tab, with no
         // step for Back.
         if (!p.includes('?') && BASE + p === location.pathname)
@@ -80,6 +82,7 @@ function Root() {
           history.replaceState(null, '', BASE + p)
         else history.pushState(null, '', BASE + p)
         setPath(p.split('?')[0])
+        setVisit((n) => n + 1)
         scrollTo(0, 0)
       }),
     [],
@@ -97,7 +100,7 @@ function Root() {
   const [code, setCode] = React.useState(() => !!codeFrom(location.hash))
   if (me.isLoading && !unanswered(me)) return <Waiting />
   return (
-    <RouteCtx.Provider value={{ path, go }}>
+    <RouteCtx.Provider value={{ path, go, visit }}>
       {me.data?.signedIn && !code ? (
         <Signed />
       ) : me.data ? (
@@ -166,7 +169,7 @@ function Signed() {
   // A group, channel or label deleted is forgotten: a new channel may get the same id later.
   if (st.data && show !== 'all' && !channelsFor(st.data, show) && !labelFor(st.data, show))
     setShowState('all')
-  const { path } = useRoute()
+  const { path, go } = useRoute()
   const tab = path.split('/')[0]
   const s = st.data
   // The same value while nothing in it changed: opening the composer does not draw the page
@@ -220,7 +223,10 @@ function Signed() {
                 rows={comp.plan.text}
                 from={comp.plan.file}
                 channels={comp.plan.channels}
-                onAdded={() => dropUnsent(comp.plan!.unsent ?? null)}
+                onAdded={(isOpen) => {
+                  dropUnsent(comp.plan!.unsent ?? null)
+                  if (isOpen) go('queue?filter=draft')
+                }}
                 onClose={() => setComp(null)}
               />
             ))}
@@ -240,7 +246,7 @@ const TABS = [
 ] as const
 
 const Shell = React.memo(() => {
-  const { path } = useRoute()
+  const { path, visit } = useRoute()
   const { state, scope, canDraft, compose } = useApp()
   const tab = path.split('/')[0]
   const cur = TABS.find((t) => t[0] === tab) ?? TABS[0]
@@ -355,7 +361,8 @@ const Shell = React.memo(() => {
         </h1>
         <OfflineBar />
         <Broken path={path}>
-          <Page />
+          {/* "queue?filter=draft" opens the drafts on the Queue too. */}
+          <Page key={Page === Queue ? visit : undefined} />
         </Broken>
       </main>
     </div>

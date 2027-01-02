@@ -2,7 +2,7 @@
 import { inEnglish, IS_NONE, IS_OFF, IS_OUT, IS_READY, IS_YES } from './words'
 
 export const TEXT =
-  /^(card description|task content)$|^((post|social|final|ad|main|full|approved) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
+  /^(card description|task content)$|^((post|social|final|ad|main|primary|full|approved) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
 
 /** What a team says among itself, which must not become the words of a post. */
 const AMONG_US =

@@ -2,6 +2,7 @@ import { parse, unparse } from 'papaparse'
 
 import { labelsIn } from '../labels'
 import { leftIn } from '../leftover'
+import { zoned } from '../time'
 import { FORMAT, isNetwork, isStory, tabOn, wordsIn } from './channels'
 import {
   ALT,
@@ -34,6 +35,7 @@ import {
   WHERE,
 } from './columns'
 import { whensOf } from './days'
+import { listedPosts } from './listed'
 import { rowsIn, textIn } from './rows'
 import { isDayName, monthIn } from './times'
 import { usualDayFirst, whenIn } from './when'
@@ -269,12 +271,28 @@ export function readSheet(
 export const asCells = (csv: string) =>
   unparse(parse<string[]>(csv, { skipEmptyLines: 'greedy' }).data, { delimiter: '\t' })
 
-/** The posts in these `words`, where it is clear that they are some, or the parts of one with their names: as ChatGPT writes them, or in a table. */
-export function manyIn(words: string, tz: string) {
-  if (!words.includes('\n')) return []
+const asPlan = (rows: string[][]) => {
+  // In one column alone, a comma would begin the next.
+  const cells = rows[0].length === 1 ? rows.map(([c], i) => [c, i ? '' : 'Date']) : rows
+  return unparse(cells, { delimiter: '\t' })
+}
+
+/**
+ * The posts in these `words` as the cells of a plan, where it is clear that they are some, or the parts
+ * of one with their names: as ChatGPT writes them, or in a table.
+ */
+export function cellsIn(words: string, tz: string) {
+  if (!words.includes('\n')) return null
   const [names] = UNDER_HEADS.test(words) ? rowsIn(words, '').rows : []
   const isTable = names?.map(named).filter(isOfPosts).length > 1 && textIn([names]) >= 0
-  if (isTable) return readSheet(words, tz).posts
-  const rows = saidPosts(words, true)
-  return rows ? readSheet(unparse(rows, { delimiter: '\t' }), tz).posts : []
+  if (isTable) return words
+  const rows = saidPosts(words, true) ?? listedPosts(words, zoned(new Date(), tz).date)
+  return rows && asPlan(rows)
+}
+
+/** The same for a list of posts that someone puts in the window for plans. */
+export function cellsOfList(words: string, tz: string) {
+  if (words.includes('\t') || saidPosts(words)) return null
+  const rows = listedPosts(words, zoned(new Date(), tz).date)
+  return rows && asPlan(rows)
 }
