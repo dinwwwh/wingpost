@@ -2,7 +2,7 @@
 
 What works on which channel is in the [README](../README.md#what-works-where), and what is special about each in [Channels in detail](channels.md).
 
-[Writing](#writing) · [Photos and videos](#photos-and-videos) · [Planning](#planning) · [Plans you keep elsewhere](#plans-you-keep-elsewhere) · [Answering](#answering) · [Looking back](#looking-back) · [AI assistants](#ai-assistants) · [For several brands or clients](#for-several-brands-or-clients) · [A “link in bio” page](#a-link-in-bio-page) · [When something goes wrong](#when-something-goes-wrong) · Coming from [Buffer](#coming-from-buffer), [Trello, Asana or ClickUp](#coming-from-trello-asana-or-clickup), [Postiz](#coming-from-postiz)
+[Writing](#writing) · [Photos and videos](#photos-and-videos) · [Planning](#planning) · [Plans you keep elsewhere](#plans-you-keep-elsewhere) · [Answering](#answering) · [Looking back](#looking-back) · [AI assistants](#ai-assistants) · [For several brands or clients](#for-several-brands-or-clients) · [A “link in bio” page](#a-link-in-bio-page) · [When something goes wrong](#when-something-goes-wrong) · Coming from [Buffer](#coming-from-buffer), [Trello, Asana, ClickUp or another task app](#coming-from-trello-asana-clickup-or-another-task-app), [Postiz](#coming-from-postiz)
 
 ## Writing
 
@@ -79,6 +79,7 @@ Press **Bring in a plan** in Queue › Drafts, and paste its link, paste its row
 - In your own layout: a template of Buffer or Hootsuite, a column for each post, one date beside all posts of a day, a tab named “Instagram”, or a calendar as on the wall, Monday to Sunday across. Under “January 2027”, its rows need only the number of the day.
 - In your own language: “Ngày đăng”, “Fecha”, “Uhrzeit” and “Legenda” are known, and so is what a Status says.
 - Times such as “2.30pm”, “14h30” or “10:00 AM EST”, and pictures as a link, behind a word, or lying in the sheet or document.
+- Other words or another picture for some networks: beside “Caption”, a column “Facebook copy” has the version for Facebook, and “Facebook image” its picture. With only “IG caption”, “IG image”, “FB caption” and so on, each network gets a post of its own.
 - A column named Campaign, Pillar or Category gives the labels. Columns it has no use for are named, so nothing is lost unseen.
 - A row that is published or cancelled, or struck through, stays out. Add the same plan again next week, and only its new posts come.
 
@@ -86,6 +87,7 @@ Press **Bring in a plan** in Queue › Drafts, and paste its link, paste its row
 
 - New rows become drafts, or posts that go out at their times. With a Status column, they go out only once that says Approved, Ready or Scheduled, not “Ready for review”. A row without a time then takes your next free posting time.
 - Change, cancel or delete a row, and its post does the same until it is out; of a draft, until you schedule it. Tabs of the next months count too.
+- What you did to a post here stays when its row changes: photos you added, words for one channel, another time. Where both changed its text, yours stays, and a note says what the plan says. Of a row that is taken out, a post you worked on stays as a draft.
 - An approved row that cannot go out, such as one with “TBD” for a time, a place nobody knows, only a name for its picture or “[insert link]” in its text, waits as a draft that says why, and your phone hears of it.
 - Where the table above has a ✓ and the key may write, the row of a post that is out gets the Status Published (or your word for it), and its link in an empty column named Link.
 - Whoever may edit the plan can post through it.
@@ -100,7 +102,7 @@ Press **Bring in a plan** in Queue › Drafts, and paste its link, paste its row
 ## Answering
 
 - “Comment GUIDE and I send you the link”: turn on Auto-answer for a post, and everyone who says its word in a comment gets your answer, once and by itself. Write a few wordings where many will ask: they take turns, as a platform may hold back an account that gives everyone the same words. It can also start later, for a post that is out: comments that wait get their answer then. Not on X, where each answer costs money.
-- Answer with words, and with a photo or a GIF where the channel takes one. Replies you write often are one click away.
+- Answer with words, and with a photo or a GIF where the channel takes one. Replies you write often are one click away. When someone else, or an AI app, answered while you were writing, you see that first.
 - Photos, videos and GIFs people reply with show in your Inbox, and each reply has a link to it. (On X only the link, on Instagram neither.)
 - Like a comment, or delete a reply you sent by mistake: on the platform too.
 - Hide a comment, such as spam: on X, Facebook, Instagram, Threads, YouTube, Blogger and Bluesky. Comments YouTube holds for your review come in hidden, for you to show or leave.
@@ -166,9 +168,9 @@ For Instagram and TikTok, where links in the text cannot be pressed: your links,
 
 Make an API key in Buffer (Settings › API), then press **Bring in what waits in Buffer** in Queue › Bring in a plan. Its scheduled posts, drafts and ideas become drafts here, with their dates, channels, threads, pictures, videos, labels and first comments. The key is used once and not kept. With a channel connected through Buffer here, its key is used and you paste none. Connect your channels here first, and take the posts out of Buffer before you schedule the drafts, or they go out twice.
 
-## Coming from Trello, Asana or ClickUp
+## Coming from Trello, Asana, ClickUp or another task app
 
-Plan your posts on a Trello board? Paste its address in Queue › Bring in a plan, and each card becomes a draft ([more](#plans-you-keep-elsewhere)). Cards that are done, archived or in a list called Published stay out. The CSV files of Asana and ClickUp can be opened there too.
+Plan your posts on a Trello board? Paste its address in Queue › Bring in a plan, and each card becomes a draft ([more](#plans-you-keep-elsewhere)). Cards that are done, archived or in a list called Published stay out. The Excel or CSV files of Asana, ClickUp, monday.com, Microsoft Planner, Jira and Todoist can be opened there too: a task without a description has its words in its name.
 
 ## Coming from Postiz
 

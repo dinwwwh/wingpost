@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
-import { asStory, namedIn } from '../../app/plan/channels'
+import { asStory, filesFor, namedIn, ownWords } from '../../app/plan/channels'
 import { IN_SHEET, PHOTO_LINK } from '../../app/plan/columns'
 import { type Tab, tabsIn } from '../../app/plan/excel'
 import { googleSheet, inCalendar, isSheetLink, keyFor } from '../../app/plan/links'
@@ -101,9 +101,14 @@ export function Sheet({
   // is not here goes to neither: those words are not for other places.
   const own = rows.map((r) => namedIn(r.where ?? '', chans.filter(canPost), state.groups, r.ticks))
   const picked = sel.filter((id) => chans.some((c) => c.id === id))
-  const posts = rows.map(({ where: _, over: _o, ticks: _t, ...p }, i) => {
+  const posts = rows.map(({ where: _, over: _o, ticks: _t, own: words, ...p }, i) => {
     const channels = own[i].channels.length || own[i].missing.length ? own[i].channels : picked
-    return { ...p, channels, story: asStory(p, chans, channels) }
+    return {
+      ...p,
+      channels,
+      overrides: ownWords({ text: p.text, own: words }, chans, state.groups, channels),
+      story: asStory(p, chans, channels),
+    }
   })
   const named = own.filter((o) => o.channels.length || o.missing.length).length
   const missing = [...new Set(own.flatMap((o) => o.missing))]
@@ -262,8 +267,8 @@ export function Sheet({
         `Added ${plural(posts.length, 'draft')}` + (lost ? `, without ${plural(lost, 'file')}` : '')
       const save = posts.map(({ files, ...p }) => ({
         ...p,
-        media: files.flatMap(({ url, alt, part }) =>
-          (got.current.get(url) ?? []).map((id) => ({ id, alt, part })),
+        media: filesFor(files, chans, state.groups, p.channels).flatMap(({ url, ...f }) =>
+          (got.current.get(url) ?? []).map((id) => ({ ...f, id })),
         ),
       }))
       const saveAll = async () => {
@@ -537,6 +542,12 @@ export function Sheet({
                   )}
                 </span>
                 <span className="sheet-text grow">{p.text}</span>
+                {Object.keys(p.overrides).length > 0 && (
+                  <span className="muted small">
+                    other words on{' '}
+                    {andList([...new Set(chans.flatMap((c) => (p.overrides[c.id] ? c.name : [])))])}
+                  </span>
+                )}
                 {p.story && <span className="muted small">story</span>}
                 {p.thread.length > 0 && (
                   <span className="muted small">thread of {p.thread.length + 1}</span>

@@ -4,6 +4,7 @@ import {
   between,
   desc,
   eq,
+  gte,
   inArray,
   lte,
   ne,
@@ -863,6 +864,33 @@ function onScreen(inst: Instance, key: string, seen: string | undefined) {
   return upTo ? sql`(rowid <= ${upTo} or ${inbox.mine} = 1)` : undefined
 }
 
+/** What someone else (an agent, another device) answered since `seen` was on screen. */
+function answeredSince(inst: Instance, key: string, seen = '') {
+  const read = inst.db
+    .select({ n: sql<number>`rowid`, at: inbox.createdAt })
+    .from(inbox)
+    .where(and(byThread(key), eq(inbox.id, seen)))
+    .get()
+  return (
+    read &&
+    inst.db
+      .select({ text: inbox.text })
+      .from(inbox)
+      // An older one may only have come in late.
+      .where(
+        and(
+          byThread(key),
+          eq(inbox.mine, true),
+          gte(inbox.createdAt, read.at),
+          sql`rowid > ${read.n}`,
+        ),
+      )
+      .orderBy(desc(sql`rowid`))
+      .limit(1)
+      .get()?.text
+  )
+}
+
 export function markRead(inst: Instance, key: string, seen?: string) {
   inst.db
     .update(inbox)
@@ -989,6 +1017,12 @@ export async function reply(
     was === to.id
   )
     return thread(inst, key)
+  const other = answeredSince(inst, key, seen)
+  if (other)
+    throw new UserError(
+      `It was answered meanwhile: “${snip(other)}”. Yours was not sent.`,
+      'CONFLICT',
+    )
   let busy = replying.get(inst)
   if (!busy) replying.set(inst, (busy = new Set()))
   if (busy.has(key))

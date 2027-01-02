@@ -13,7 +13,7 @@ import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
 import type { slidesIn } from '../../app/pasted'
 import { movePlaces, placesIn } from '../../app/photo-places'
 import { googleDoc } from '../../app/plan/links'
-import { cut, firstLink, sameOnX } from '../../app/platforms/count'
+import { cut, firstLink, sameOnX, threadWith } from '../../app/platforms/count'
 import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
 import { slotLabel } from '../../app/time'
 import { twoGroups } from '../../app/two-groups'
@@ -84,10 +84,12 @@ import {
   type M,
   type Options,
   readUnsent,
+  sameWords,
   stopWriting,
   tidy,
   type Unsent,
   usernames,
+  withMine,
   writeUnsent,
 } from '../unsent'
 import { droppedIn, planIn, type Uploaded, useUploads } from '../uploads'
@@ -155,6 +157,8 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
   // Opens once the post has been fetched since the composer opened: never from a cached copy, also
   // when that fetch failed (offline).
   const [opened, setOpened] = React.useState(false)
+  /** What was written here when a save found the post changed (`at`), with that change in it. */
+  const [kept, setKept] = React.useState<{ at: Date; words: Unsent } | null>(null)
   if (!opened && existing.isSuccess && existing.isFetchedAfterMount) setOpened(true)
   // Deleted meanwhile (in another tab, by an agent) or not reachable: say so, rather than open nothing.
   // A failed check in the background while it is open keeps it open: only a deleted post closes it.
@@ -178,7 +182,24 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
   const post = existing.data ?? null
   // Gone out meanwhile: it opens again as it went out, not with words that were never sent.
   const fixed = !!post && !canChangePost(scope, post.status)
-  return <Editor key={`${init.id ?? 'new'}:${fixed}`} init={init} post={post} onClose={onClose} />
+  /** A save of a post someone else changed meanwhile: it opens again as it is now, with what was written here. */
+  const openAgain = async (mine: () => Unsent, was: Post) => {
+    const { data } = await existing.refetch()
+    if (!data || +data.updatedAt === +was.updatedAt) return false
+    if (canChangePost(scope, data.status))
+      setKept({ at: data.updatedAt, words: withMine(mine(), asSaved(was), asSaved(data)) })
+    return true
+  }
+  return (
+    <Editor
+      key={`${init.id ?? 'new'}:${fixed}:${kept ? +kept.at : 0}`}
+      init={init}
+      post={post}
+      kept={kept?.words ?? null}
+      openAgain={openAgain}
+      onClose={onClose}
+    />
+  )
 }
 
 /** Brings a post just made into view, where it stands on the Calendar behind the composer. */
@@ -221,7 +242,6 @@ function keepUsed(id: string) {
     localStorage.setItem(USED, JSON.stringify(ids))
   } catch {}
 }
-const sameWords = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b)
 /** How long Undo shows after Publish now. */
 const UNDO_MS = 5000
 const USED = 'composer:options'
@@ -230,10 +250,16 @@ const EVERY = 'composer:every-preview'
 function Editor({
   init,
   post,
+  kept,
+  openAgain,
   onClose,
 }: {
   init: ComposeInit
   post: Post | null
+  /** What was written here before someone else's change to the post came in. */
+  kept: Unsent | null
+  /** `mine`: what is written here by then. */
+  openAgain: (mine: () => Unsent, was: Post) => Promise<boolean>
   onClose: () => void
 }) {
   const { state, tz: liveTz, scope, canDraft, canWrite, canFull, compose } = useApp()
@@ -250,7 +276,7 @@ function Editor({
   // cannot be made again, while a copy can.
   // A post that can no longer be changed (it went out meanwhile) shows as it is.
   const [restored] = React.useState(() =>
-    fresh || (post && !canChangePost(scope, post.status)) ? null : readUnsent(post),
+    fresh || (post && !canChangePost(scope, post.status)) ? null : (kept ?? readUnsent(post)),
   )
   /** All channels. Not those of different groups (clients, say) at once: where the last post went. */
   const startsOn = () => {
@@ -293,8 +319,25 @@ function Editor({
   const sent = tidy(o)
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
   const { story, repeat, repeatUntil } = o
+  /** The saved words, while others that were not saved are shown; then the other way round. */
+  const [other, setOther] = React.useState(() => {
+    if (!post || !restored) return null
+    const { text, thread, ov } = asSaved(post)
+    const saved = { text, thread, ov }
+    return sameWords(saved, { text: restored.text, thread: restored.thread, ov: restored.ov })
+      ? null
+      : { ...saved, saved: true }
+  })
+  const swap = () => {
+    if (!other) return
+    setOther({ text, thread, ov, saved: !other.saved })
+    setText(other.text)
+    // A photo stays with its own post of the thread.
+    setThread(threadWith(other.thread, [], media))
+    setOv(other.ov)
+  }
   React.useEffect(() => {
-    if (restored)
+    if (restored && !kept)
       toast(
         (post ? 'Restored your unsaved changes' : 'Restored your unsent post') +
           (restored.goingUp ? '. A file was still uploading: add it again' : ''),
@@ -320,7 +363,7 @@ function Editor({
     const now = zoned(new Date(), tz)
     // Back as it was picked, unless that has passed or it is opened at a time picked now (in the
     // Calendar).
-    const { date, time } = restored ?? {}
+    const { date, time } = (!post && restored) || {}
     if (date && time && !init.date && !init.time && date + time > now.date + now.time)
       return [date, time]
     const def = state.general.defaultTime
@@ -330,8 +373,17 @@ function Editor({
     if (init.date && now.hour < 23) return [day, `${String(now.hour + 1).padStart(2, '0')}:00`]
     return [addDays(now.date, 1), def]
   })
-  const [date, setDate] = React.useState(first[0])
-  const [time, setTime] = React.useState(first[1])
+  const [[date0, time0]] = React.useState(() => {
+    const { date, time, tz: its = tz } = (post && restored) || {}
+    if (!date || !time) return first
+    const at = fromZoned(date, time, its)
+    const here = zoned(at, tz)
+    return +at > Date.now() ? [here.date, here.time] : first
+  })
+  const [date, setDate] = React.useState(date0)
+  const [time, setTime] = React.useState(time0)
+  /** The time of a post there was, where another one is picked. */
+  const moved = date !== first[0] || time !== first[1] ? { date, time, tz } : {}
   /** Changes the files of one post of the thread (0: the first); all stay in the order of the posts. */
   const changed = (all: M[], part: number, change: (files: M[]) => M[]) => {
     const mine = (m: M) => (m.part ?? 0) === part
@@ -378,14 +430,17 @@ function Editor({
   // As asSaved() has them. An option switched off is not kept, so it never comes back on.
   const words = { text, thread, ov, media: files(media), ...sent }
   const goingUp = percent !== null || undefined
+  const mine = { ...words, channels: chosen.toSorted(), ...moved }
+  const written = React.useRef(mine)
+  React.useEffect(() => {
+    written.current = mine
+  })
   React.useEffect(() => {
     if (fresh) return
     const key = tried ? saveKey : undefined
     writeUnsent(
       opened,
-      opened
-        ? { ...words, channels: chosen.toSorted(), goingUp }
-        : { ...words, channels: chosen, goingUp, date, time, key },
+      opened ? { ...mine, goingUp } : { ...words, channels: chosen, goingUp, date, time, key },
     )
   }, [opened, JSON.stringify(words), chosen, goingUp, date, time, tried])
   // Closed by the person: a page loaded again later does not open it.
@@ -887,6 +942,9 @@ function Editor({
       onClose()
       void refresh().then(() => post || showNew('posts' in saved ? saved.posts[0].id : saved.id))
     } catch (e) {
+      if (opened && (e as { code?: string }).code === 'CONFLICT') {
+        if (await openAgain(() => written.current, opened)) return
+      }
       setFail({ msg: errMsg(e), key: editKey })
       setBusy(false)
       // A channel (or the post) removed on another device: looked at again, a removed channel
@@ -1326,6 +1384,20 @@ function Editor({
               typedIn.current = box
           }}
         >
+          {(kept || other) && !readOnly && (
+            <p className="fhelp" role="status">
+              {kept &&
+                'This post was changed meanwhile. What you changed is still here: look it over, then save. '}
+              {other && (
+                <>
+                  {other.saved ? 'This is your text, not saved yet.' : 'This is the saved text.'}{' '}
+                  <button type="button" className="lnk" onClick={swap}>
+                    {other.saved ? 'Show the saved one' : 'Show yours'}
+                  </button>
+                </>
+              )}
+            </p>
+          )}
           {post && (
             <PostState
               post={post}

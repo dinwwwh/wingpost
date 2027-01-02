@@ -2,11 +2,11 @@
 import { inEnglish, IS_NONE, IS_OFF, IS_OUT, IS_READY, IS_YES } from './words'
 
 export const TEXT =
-  /^(card description|task content)$|^((post|social|final|ad|main|primary|full|approved) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
+  /^(card description|task content|long text)$|^((post|social|final|ad|main|primary|full|approved) )?(post|text|content|caption|message|copy|tweet|body)s?( text| content| draft| copy)?( ?(\/|&|and) ?(text|caption|copy|hash ?tags))?$/i
 
 /** What a team says among itself, which must not become the words of a post. */
 const AMONG_US =
-  /\b(notes?|comments?|remarks?|feedback|goals?|objectives?|kpis?|audience|persona|authors?|owner|manager|person|responsible|assign\w*|designer|writer|creator|reviewer|type|format|priority|budget|brief|metadata|measurements?|references?|weekday|frequency|count|clicks?|reach|impressions?|engagements?|followers?|call to action|cta|location)\b|%/i
+  /\b(notes?|comments?|remarks?|feedback|goals?|objectives?|kpis?|audience|persona|authors?|owner|manager|person|responsible|assign\w*|designer|writer|creator|reviewer|type|format|priority|budget|brief|metadata|measurements?|references?|weekday|frequency|count|clicks?|reach|impressions?|engagements?|followers?|call to action|cta|location|sub ?items?|sub ?tasks?|log|last updated)\b|%/i
 
 /** But "Caption notes" has the words. */
 export const isOurs = (name: string) =>

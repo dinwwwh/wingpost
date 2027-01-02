@@ -893,8 +893,130 @@ describe('the composer', () => {
       action: 'draft',
     })
     await page.getByRole('dialog').getByRole('button', { name: 'Save draft' }).click()
-    await see(page.getByText('This post changed since you opened it.', { exact: false }))
+    await see(page.getByText('This post was changed meanwhile.', { exact: false }))
     expect((await c.ok('posts.get', { id: d.id })).text).toBe('Launch notes, agent version')
+    // Both can be looked at, and the one shown is saved.
+    const text = page.locator('#cm-text')
+    expect(await text.inputValue()).toBe('Launch notes, my version')
+    await page.getByRole('button', { name: 'Show the saved one' }).click()
+    expect(await text.inputValue()).toBe('Launch notes, agent version')
+    await page.getByRole('button', { name: 'Show yours' }).click()
+    expect(await text.inputValue()).toBe('Launch notes, my version')
+    await page.getByRole('dialog').getByRole('button', { name: 'Save draft' }).click()
+    await gone(page.getByRole('dialog'))
+    expect((await c.ok('posts.get', { id: d.id })).text).toBe('Launch notes, my version')
+    await ctx.close()
+  })
+
+  test('two people change a thread at once: what is typed during a save stays, and each photo in its part', async () => {
+    const c = await signIn(s, 'full', 'Agent')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const was = { channels: ['bluesky'], text: 'Tour', action: 'draft' }
+    const p = await c.ok('posts.save', { ...was, thread: ['Day one'] })
+    const { id: photo } = await uploadPng(c)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    const part = (n: number) => dialog.getByLabel(new RegExp(`^Thread post ${n}`))
+    await part(2).fill('Day one, my words')
+    await c.ok('posts.save', {
+      ...was,
+      id: p.id,
+      thread: ['Day one', 'Day two'],
+      media: [{ id: photo, part: 2 }],
+    })
+    const saved = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/posts/save', async (r) => {
+      await saved.promise
+      await r.continue()
+    })
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await page.locator('#cm-text').fill('Tour, typed meanwhile')
+    saved.resolve()
+    await see(page.getByText('This post was changed meanwhile.', { exact: false }))
+    expect(await page.locator('#cm-text').inputValue()).toBe('Tour, typed meanwhile')
+    expect(await part(2).inputValue()).toBe('Day one, my words')
+    expect(await part(3).inputValue()).toBe('Day two')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    expect(await c.ok('posts.get', { id: p.id })).toMatchObject({
+      text: 'Tour, typed meanwhile',
+      thread: ['Day one, my words', 'Day two'],
+      media: [{ id: photo, part: 2 }],
+    })
+    await c.ok('posts.remove', { id: p.id })
+    await page.close()
+  })
+
+  test('two people change different parts of a post at once, and both changes are kept', async () => {
+    const c = await signIn(s, 'full', 'Agent')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const at = new Date(Date.now() + 3 * 86400_000)
+    at.setUTCMinutes(0, 0, 0)
+    const was = {
+      channels: ['x', 'bluesky'],
+      text: 'Market day',
+      overrides: { x: 'Market day on X' },
+      action: 'schedule',
+      scheduledAt: at,
+    }
+    const p = await c.ok('posts.save', was)
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog.getByRole('heading', { name: 'Edit post' }))
+    await page.locator('#cm-text').fill('Market day, from 9 to 5')
+    await dialog.locator('input[type=time]').fill('06:30')
+    // Meanwhile a colleague changes the text for X and adds a label.
+    await c.ok('posts.save', {
+      ...was,
+      id: p.id,
+      overrides: { x: 'Market day, see you there' },
+      labels: ['market'],
+    })
+    await dialog
+      .getByRole('button', { name: /^(Save|Schedule)/ })
+      .last()
+      .click()
+    await see(page.getByText('This post was changed meanwhile.', { exact: false }))
+    expect(await page.locator('#cm-text').inputValue()).toBe('Market day, from 9 to 5')
+    await shot(page, 'changed-meanwhile')
+    await dialog
+      .getByRole('button', { name: /^(Save|Schedule)/ })
+      .last()
+      .click()
+    await gone(dialog)
+    const now = await c.ok('posts.get', { id: p.id })
+    expect(now).toMatchObject({
+      text: 'Market day, from 9 to 5',
+      overrides: { x: 'Market day, see you there' },
+      labels: ['market'],
+    })
+    expect(new Date(now.scheduledAt).getMinutes()).toBe(30)
+
+    // The same for words left unsaved.
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(dialog.getByRole('heading', { name: 'Edit post' }))
+    await page.locator('#cm-text').fill('Market day, rain or shine')
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+    await c.ok('posts.save', {
+      ...was,
+      id: p.id,
+      text: 'Market day, from 9 to 6',
+      overrides: { x: 'See you at 9' },
+    })
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(page.locator('.toast'), 'Restored your unsaved changes')
+    expect(await page.locator('#cm-text').inputValue()).toBe('Market day, rain or shine')
+    await page.getByRole('button', { name: 'Show the saved one' }).click()
+    expect(await page.locator('#cm-text').inputValue()).toBe('Market day, from 9 to 6')
+    await c.ok('posts.remove', { id: p.id })
     await ctx.close()
   })
 

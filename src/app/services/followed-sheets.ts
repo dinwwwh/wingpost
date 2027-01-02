@@ -9,7 +9,7 @@ import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { shown } from '../../core/words'
 import { FAILED } from '../leftover'
-import { asStory, namedIn } from '../plan/channels'
+import { asStory, filesFor, namedIn, ownWords } from '../plan/channels'
 import { IN_SHEET, PHOTO_LINK } from '../plan/columns'
 import type { Tab } from '../plan/excel'
 import { googleDoc, googleSheet, inAirtable, inCalendar, isSecret, notionId } from '../plan/links'
@@ -18,7 +18,7 @@ import { asCells, readSheet, type SheetPost } from '../plan/read'
 import { inScript } from '../plan/sheet-script'
 import { followedTabs, isPast, withPosts } from '../plan/tabs'
 import { inTrello } from '../plan/trello'
-import { cut } from '../platforms/count'
+import { cut, threadWith } from '../platforms/count'
 import { isRetryable } from '../platforms/types'
 import { posts } from '../schema'
 import { zoned } from '../time'
@@ -31,10 +31,21 @@ import * as groups from './groups'
 import { asSaved, here, nothingOut } from './many-posts'
 import { allFromLink, upload } from './media'
 import { markOut } from './notion'
-import { get } from './post-list'
+import { get, type PostDTO } from './post-list'
 import { MAX_FILES, saveInput } from './post-rules'
 import { saveFrom, store, takeAway } from './posts'
 import { notify } from './push'
+import {
+  hash,
+  isMine,
+  isOwn,
+  type Made,
+  madeOf,
+  type Part,
+  PARTS,
+  saidBy,
+  sameRows,
+} from './row-and-post'
 import { general } from './settings'
 import { markInSheet } from './sheet-script'
 import { markInTrello } from './trello'
@@ -58,6 +69,8 @@ type Followed = {
   dayFirst: boolean
   /** The rows it has now, each with its post, if it got one. Left out until they were read once. */
   rows?: Record<string, string>
+  /** By the id of each of those posts: how it was made. What is different now was changed here. */
+  made?: Record<string, Made>
   error: string | null
   /** Since when something is wrong with it. 0: phones heard of it, once, after a day. */
   badSince?: number
@@ -180,13 +193,7 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
 
 /** What a row says: changed, it is another one. */
 const markOf = ({ become }: Followed, { scheduledAt: _, approved, ...p }: SheetPost) =>
-  // Notion and Airtable make new links of their files each time.
-  Bun.hash(
-    JSON.stringify([p, become === 'now' && approved]).replace(
-      /\?X-Amz-[^"\\\s]+|https:\/\/\w+\.airtableusercontent\.com\/[^"\\\s#]+/g,
-      '',
-    ),
-  ).toString(36)
+  hash([p, become === 'now' && approved])
 
 /** How long between two looks: the free plan of Airtable allows 1,000 requests a month. */
 const every = (inst: Instance, { link }: Followed) =>
@@ -225,20 +232,38 @@ async function checkOne(inst: Instance, id: string) {
     } else {
       f.error = got.wrong
       const was = f.rows ?? {}
-      for (const [mark, post] of Object.entries(was))
-        if (!got.marks.has(mark)) drop(inst, f, post, got.fresh)
+      const made: Followed['made'] = {}
       const rows: Followed['rows'] = {}
+      const changed = new Set(got.fresh.map((x) => x.was))
+      for (const [mark, post] of Object.entries(was)) {
+        const isLater = got.waits.has(post)
+        if (isLater) rows[mark] = post
+        if (isLater || got.marks.has(mark)) {
+          if (f.made?.[post]) made[post] = f.made[post]
+        } else if (!changed.has(post)) drop(inst, f, post, got.fresh)
+      }
       for (const mark of got.marks) if (!got.later.has(mark)) rows[mark] = was[mark] ?? ''
       const asDrafts: string[] = []
-      for (const { row, files, mark } of got.fresh) {
+      for (const { row, files, mark, was: id } of got.fresh) {
         if (mark in was) continue
-        const p = postOf(inst, f, row, files)
+        const old = id ? waiting(inst, f, id) : undefined
+        // It went out, or you took it over, while its files were looked at: the next look brings them.
+        if (!old && !files) {
+          delete rows[mark]
+          continue
+        }
+        const p = postOf(inst, f, row, files, old)
         rows[mark] = p.id
+        made[p.id] = madeOf(row, p, old && { old, was: f.made?.[old.id] })
+        // Files that did not come are tried again.
+        if (files?.note) made[p.id].said.files = ''
         // While you are adding the sheet, only those that should have gone out.
-        if (p.status === 'draft' && (f.rows || p.note)) asDrafts.push(p.id)
+        if (p.status === 'draft' && old?.status !== 'draft' && (f.rows || p.note))
+          asDrafts.push(p.id)
       }
       if (asDrafts.length) drafted(inst, f.title, 'post', asDrafts)
       f.rows = rows
+      f.made = made
     }
     if (!f.error) delete f.badSince
     else f.badSince ??= +inst.now()
@@ -292,9 +317,15 @@ export async function look(inst: Instance, id: string) {
   return { ok: true }
 }
 
-type Files = { media: { id: string; alt: string | null; part: number }[]; note?: string }
+type Files = {
+  media: { id: string; alt: string | null; part: number; on?: string }[]
+  note?: string
+}
 
 /** The marks of all its rows, and the new ones that are still to come, with their files. */
+/** A row that gets a post. `was`: the post it had, when it was changed. `files`: left out when they are the same. */
+type Fresh = { row: SheetPost; mark: string; was?: string; files?: Files }
+
 async function rowsOf(inst: Instance, f: Followed) {
   const { rows, photos } = await read(inst, f, inst.secrets.get<string>(keyOf(f.id)))
   const marks = new Map(rows.map((row) => [markOf(f, row), row]))
@@ -308,12 +339,12 @@ async function rowsOf(inst: Instance, f: Followed) {
         ),
   )
   // The queue is paused, and the post of a row waits past its time: changed, it still does.
-  const gone = Object.entries(f.rows ?? {}).flatMap(([mark, id]) => (marks.has(mark) ? [] : [id]))
+  const gone = Object.entries(f.rows ?? {}).flatMap(([mark, id]) => {
+    const p = id && !marks.has(mark) && waiting(inst, f, id)
+    return p ? [p] : []
+  })
   const held = new Set(
-    gone.flatMap((id) => {
-      const p = id ? inst.db.select().from(posts).where(eq(posts.id, id)).get() : undefined
-      return p?.status === 'scheduled' && p.scheduledAt ? [+p.scheduledAt] : []
-    }),
+    gone.flatMap((p) => (p.status === 'scheduled' && p.scheduledAt ? [+p.scheduledAt] : [])),
   )
   // A row added shortly before its time may be read a little after it.
   const since = +inst.now() - (f.rows ? Math.max(HOUR, every(inst, f)) : 0)
@@ -326,14 +357,26 @@ async function rowsOf(inst: Instance, f: Followed) {
   // Said at every look, until the row is put right.
   const bad = news.filter(([, row]) => wrongWith(row))
   const good = news.filter((x) => !bad.includes(x))
-  const fresh: { row: SheetPost; mark: string; files: Files }[] = []
-  for (const [mark, row] of good.slice(0, AT_ONCE))
-    fresh.push({ mark, row, files: await filesOf(inst, row, photos) })
+  const before = sameRows(
+    f.made,
+    gone,
+    good.map(([mark, row]) => ({ mark, row })),
+  )
+  const fresh: Fresh[] = []
+  for (const [mark, row] of good.slice(0, AT_ONCE)) {
+    const was = before.get(mark)
+    // Files that are here already do not come again.
+    const isSame = !!was && f.made?.[was]?.said.files === saidBy(row).files
+    fresh.push({ mark, row, was, files: isSame ? undefined : await filesOf(inst, row, photos) })
+  }
   const wrong = bad[0]
     ? `“${cut(bad[0][1].text, 40).trim()}” did not become a post. ${wrongWith(bad[0][1])}`
     : null
-  const later = new Set([...bad, ...good.slice(AT_ONCE)].map(([mark]) => mark))
-  return { marks: new Set(marks.keys()), fresh, later, wrong, all: marks }
+  const rest = good.slice(AT_ONCE)
+  const later = new Set([...bad, ...rest].map(([mark]) => mark))
+  /** The posts of changed rows that come at the next look. */
+  const waits = new Set(rest.flatMap(([mark]) => before.get(mark) ?? []))
+  return { marks: new Set(marks.keys()), fresh, later, waits, wrong, all: marks }
 }
 
 const asInput = ({ text, thread, firstComment, labels, scheduledAt }: SheetPost) => ({
@@ -346,14 +389,17 @@ const asInput = ({ text, thread, firstComment, labels, scheduledAt }: SheetPost)
   action: 'draft' as const,
 })
 const wrongWith = (row: SheetPost) =>
-  saveInput.safeParse({ ...asInput(row), media: row.files.map((x) => ({ ...x, id: x.url })) }).error
-    ?.issues[0].message
+  saveInput.safeParse({
+    ...asInput(row),
+    overrides: Object.fromEntries((row.own ?? []).map((o) => [o.on, o.text])),
+    media: row.files.map((x) => ({ ...x, id: x.url })),
+  }).error?.issues[0].message
 
 /** The pictures and videos of a row. */
 async function filesOf(inst: Instance, row: SheetPost, photos: Photos): Promise<Files> {
   const media: Files['media'] = []
   const missing: string[] = []
-  for (const { url, alt, part } of row.files)
+  for (const { url, alt, part, on } of row.files)
     try {
       const room = MAX_FILES - media.length
       if (!room) throw new Error(`A post takes at most ${MAX_FILES} files.`)
@@ -361,7 +407,7 @@ async function filesOf(inst: Instance, row: SheetPost, photos: Photos): Promise<
       const got = photo
         ? { files: [await upload(inst, null, new Response(photo), 'Photo')], missing: [] }
         : await allFromLink(inst, url, Math.min(20, room))
-      media.push(...got.files.map(({ id }) => ({ id, alt, part })))
+      media.push(...got.files.map(({ id }) => ({ id, alt, part, on })))
       missing.push(...got.missing)
     } catch (e) {
       missing.push(errMsg(e))
@@ -369,29 +415,57 @@ async function filesOf(inst: Instance, row: SheetPost, photos: Photos): Promise<
   return { media, ...(missing.length && { note: cut(missing.join('\n'), 1000) }) }
 }
 
-/** Takes away the post of a row that was changed, taken out or cancelled, unless some of it is out. */
-function drop(inst: Instance, f: Followed, id: string, fresh: { row: SheetPost }[]) {
-  // A draft you scheduled is yours.
+/** The post of a row, while it follows that: none of it is out, and a draft you scheduled is yours. */
+function waiting(inst: Instance, f: Followed, id: string) {
   const may =
     f.become === 'now'
       ? ['draft' as const, 'scheduled' as const, 'failed' as const]
       : ['draft' as const]
-  const waits = inst.db
+  const is = inst.db
     .select({ id: posts.id })
     .from(posts)
     .where(and(eq(posts.id, id), inArray(posts.status, may), nothingOut(inst)))
     .get()
-  if (!waits) return
-  const p = get(inst, id)
+  return is && get(inst, id)
+}
+
+/** Takes away the post of a row that was taken out, cancelled, or changed beyond recognition. */
+function drop(inst: Instance, f: Followed, id: string, fresh: Fresh[]) {
+  const p = waiting(inst, f, id)
+  if (!p) return
+  const asDraft = (note: string | null) =>
+    auditPost(
+      inst,
+      null,
+      'post.draft',
+      store(inst, { ...asSaved(p), action: 'draft', note }, f.title),
+    )
+  if (isOwn(f.made?.[id], p))
+    return asDraft(
+      cut(
+        [p.note, `Its row is not in “${f.title}” any more. You changed it here, so it stays.`]
+          .filter(Boolean)
+          .join('\n'),
+        1000,
+      ),
+    )
   const again = fresh.some(({ row }) => +(row.scheduledAt ?? 0) === +(p.scheduledAt ?? 0))
   if (!p.scheduledAt || p.scheduledAt > shift(inst.now(), -HOUR) || again) takeAway(inst, null, p)
   // Past its time, as the queue was paused or nobody approved it, the row makes no other: you decide.
-  else if (p.status === 'scheduled')
-    auditPost(inst, null, 'post.draft', store(inst, { ...asSaved(p), action: 'draft' }, f.title))
+  else if (p.status === 'scheduled') asDraft(p.note)
 }
 
-/** Makes the post of a row. */
-function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
+/**
+ * Makes the post of a row, or changes the one it had, `old`: what was changed here stays. `files`:
+ * left out when they are the same as before.
+ */
+function postOf(
+  inst: Instance,
+  f: Followed,
+  row: SheetPost,
+  files: Files | undefined,
+  old?: PostDTO,
+) {
   const on = channels
     .summaries(inst)
     .filter((c) => c.enabled && ['ok', 'ready', 'expired'].includes(c.status))
@@ -414,15 +488,33 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
       ? 'Its picture is only in the sheet. Add it here, or put a link to it in the sheet.'
       : `“${cut(row.noFile, 100)}” is no link to a photo or video.`)
   const left = row.left && `“${cut(row.left, 100)}” is still in it.`
-  const note =
-    cut([when, nowhere, left, noFile, files.note].filter(Boolean).join('\n'), 1000) || undefined
+  const made = old && f.made?.[old.id]
+  const isOurs = (part: Part) => !!old && isMine(made, old, part)
+  // Words and pictures for one channel go by where it really goes.
+  const goesTo = old && isOurs('channels') ? old.channels : to
   const input = saveInput.parse({
     ...asInput(row),
-    media: files.media,
-    note,
-    channels: to,
-    story: asStory(row, on, to),
+    media: filesFor(files?.media ?? [], on, groups.list(inst), goesTo),
+    channels: goesTo,
+    story: asStory(row, on, goesTo),
+    overrides: ownWords(row, on, groups.list(inst), goesTo),
   })
+  const isNew = (part: 'text' | 'thread' | 'overrides') => hash(input[part]) !== made?.parts[part]
+  const newer = [
+    // Your words for one channel stand in the place of these.
+    (isOurs('text') || isOurs('overrides')) && isNew('text') && row.text,
+    ...(isOurs('thread') && isNew('thread') ? row.thread : []),
+    ...(isOurs('overrides') && isNew('overrides')
+      ? (row.own ?? []).map((o) => `${o.on}: ${o.text}`)
+      : []),
+  ].filter(Boolean)
+  const other =
+    made?.said.text !== saidBy(row).text &&
+    newer.length > 0 &&
+    `You changed its text here. “${f.title}” says now: ${cut(newer.join('\n'), 500)}`
+  input.note =
+    cut([when, nowhere, left, noFile, files?.note, other].filter(Boolean).join('\n'), 1000) ||
+    undefined
   const goes =
     f.become === 'now' &&
     row.approved !== false &&
@@ -430,12 +522,38 @@ function postOf(inst: Instance, f: Followed, row: SheetPost, files: Files) {
     !row.noFile &&
     !row.left &&
     !named.lost &&
-    !files.note &&
+    !files?.note &&
     to.length > 0
   const at = new Date(Math.max(+(row.scheduledAt ?? 0), +inst.now()))
   // One with no time goes in the queue once it is approved. Without a Status it is only an idea.
   const as = row.scheduledAt ? 'now' : row.approved ? 'queue' : 'draft'
-  return saveFrom(inst, f.title, goes ? as : 'draft', { ...input, at })
+  if (!old) return saveFrom(inst, f.title, goes ? as : 'draft', { ...input, at })
+
+  const mine = asSaved(old)
+  const kept = Object.fromEntries(PARTS.filter(isOurs).map((part) => [part, mine[part]]))
+  const its = {
+    ...mine,
+    ...input,
+    note: input.note ?? null,
+    ...(!files && { media: mine.media }),
+    ...kept,
+    ...(isOurs('note') && {
+      note: cut([old.note, other].filter(Boolean).join('\n'), 1000) || null,
+    }),
+    id: old.id,
+  }
+  const longer = mine.thread.length > row.thread.length ? mine.thread : row.thread
+  its.thread = threadWith(its.thread ?? [], longer, its.media)
+  // In the queue already, it keeps its time there.
+  const queued = made?.said.time === '' && old.status === 'scheduled' ? old.scheduledAt : null
+  const is = isOurs('status') ? old.status === 'scheduled' : goes && (as !== 'draft' || !!queued)
+  const time = isOurs('scheduledAt') ? old.scheduledAt : row.scheduledAt
+  if (!is) return saveFrom(inst, f.title, 'draft', { ...its, scheduledAt: time })
+  const stays = time ?? queued ?? (isOurs('status') ? old.scheduledAt : null)
+  return saveFrom(inst, f.title, stays ? 'now' : 'queue', {
+    ...its,
+    at: new Date(Math.max(+(stays ?? 0), +inst.now())),
+  })
 }
 
 const tellBad = (inst: Instance, f: Followed) =>

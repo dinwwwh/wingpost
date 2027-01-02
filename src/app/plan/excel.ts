@@ -29,7 +29,7 @@ const [MOST_ROWS, MOST_COLUMNS] = [1_048_576, 16_384]
 
 /** Where rows and cells begin, and those of them that are written as they should be. */
 const BEGINS = /<(?:\w+:)?(?:c|row)(?=[\s/>])/g
-const PLACED = /<(?:\w+:)?(c|row)((?:\s+[\w:]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g
+const PLACED = /<(?:\w+:)?(c|row)((?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g
 
 /**
  * How many cells a sheet has. One far off makes all those before it, and a small file can say that

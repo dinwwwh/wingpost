@@ -1,9 +1,21 @@
 import { parse } from 'papaparse'
 
 import { leftIn } from '../leftover'
+import { tabOn } from './channels'
 import { ALSO_TEXT, named, NOTHING, TEXT, UNDER_HEADS, WHERE } from './columns'
-import { byNetwork, inMonth, isMonth, isPlan, stacked, turned, WEEK } from './layouts'
-import { isDayName } from './times'
+import {
+  byNetwork,
+  inMonth,
+  inSections,
+  isMonth,
+  isPlan,
+  ofDays,
+  ofTasks,
+  stacked,
+  turned,
+  WEEK,
+} from './layouts'
+import { isDayName, monthIn } from './times'
 import { fromWall } from './wall'
 import { whenIn } from './when'
 import { saidPosts } from './written'
@@ -41,7 +53,7 @@ export function rowsIn(raw: string, tab: string) {
         .map((r) => r.map((c) => c.trim().replace(/<br ?\/?>/gi, '\n')))
     : (!raw.includes('\t') && saidPosts(raw)) || cut(raw.includes('\t') ? '\t' : '')
   const wall = fromWall(rows)
-  rows = wall?.rows ?? turned(rows) ?? rows
+  rows = wall?.rows ?? turned(rows) ?? ofDays(rows) ?? rows
   // A title may stand above the heads.
   const top = rows
     .slice(0, 10)
@@ -50,7 +62,9 @@ export function rowsIn(raw: string, tab: string) {
         r.filter((c) => c.trim()).length > 1 &&
         (textIn([r]) >= 0 || isPlan(r) || isMonth(rows.slice(i, i + 5))),
     )
-  const above = [(top > 0 && rows[top - 1]) || [], wall?.above ?? rows.slice(0, Math.max(top, 0))]
+  const title = (top > 0 && rows[top - 1]) || []
+  const above = [title, wall?.above ?? rows.slice(0, Math.max(top, 0))]
+  const over = rows.slice(0, Math.max(top, 0))
   if (top > 0) rows = rows.slice(top)
   // Above each week some write the heads again, and "Week 2 | Sunday | Monday".
   const again = (r: string[]) => {
@@ -58,12 +72,29 @@ export function rowsIn(raw: string, tab: string) {
     const same = said.filter(Boolean).length
     return same * 2 > said.length && (same > 1 || rows[0].length === 1)
   }
+  // In monday.com's file each group has its name above its heads, and the last line is about monday.com.
+  const alone = (r: string[]) => r.findIndex((c) => c.trim()) === r.findLastIndex((c) => c.trim())
+  const isGroup = (r: string[], i: number) =>
+    top > 0 &&
+    /^name$/i.test(rows[0][0].trim()) &&
+    alone(title) &&
+    alone(r) &&
+    !monthIn(r.join(' ')) &&
+    !tabOn(r.join('')) &&
+    !!rows[i + 1] &&
+    again(rows[i + 1])
   if (top >= 0)
     rows = rows.filter(
-      (r, i) => !i || (!again(r) && !r.every((c) => WEEK.test(c.trim()) || isDayName(c.trim()))),
+      (r, i) =>
+        !i ||
+        (!again(r) &&
+          !isGroup(r, i) &&
+          !/^powered by monday\.com$/i.test(r.join('').trim()) &&
+          !r.every((c) => WEEK.test(c.trim()) || isDayName(c.trim()))),
     )
+  if (top >= 0) rows = ofTasks(inSections(rows, over))
   const hasWords = top >= 0 && (textIn(rows) >= 0 || rows[0].some((c) => WHERE.test(named(c))))
-  rows = hasWords ? stacked(rows) : byNetwork(rows)
+  rows = hasWords ? stacked(rows, title) : byNetwork(rows)
   rows = inMonth(rows, [tab, ...above.map((x) => x.flat().join(' '))])
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
   if (!isTable && !raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue)))

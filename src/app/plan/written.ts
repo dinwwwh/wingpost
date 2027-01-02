@@ -133,9 +133,20 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
   // "**Caption:** …" looks the same.
   const isBold = (line: string) => /^\W*\*\*/.test(line)
   const allBold = parts.every((p) => !isKnown(p.name) || isBold(p.line))
+  // "Facebook: …" beside each "Caption: …" is its version there. The same in all is where to find you.
+  const versions = new Map(
+    [...Map.groupBy(parts, (p) => (onIn(p.name) ? p.name : ''))].filter(
+      ([name, all]) =>
+        name &&
+        all.length > 1 &&
+        new Set(all.map((p) => p.words.trim())).size === all.length &&
+        all.every((p) => !/^\W*$|^@|^https?:|^www\.|\.com\b/i.test(p.words.trim())),
+    ),
+  )
   const isOne = (name: string, line: string) =>
     hasNames &&
     (isKnown(name) ||
+      versions.has(name) ||
       (!!name &&
         (ASIDE.test(name) || TITLE.test(name) || isOurs(named(name)) || (allBold && isBold(line)))))
 
