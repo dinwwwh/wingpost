@@ -259,6 +259,9 @@ describe('connecting Claude by the address alone', () => {
       await reach('https://post.example.com')
       await page.waitForLoadState('networkidle')
       expect(await why.count()).toBe(0)
+      await shown('ChatGPT')
+      await see(page.getByText('On a personal plan it may be missing, or only read your posts.'))
+      await shot(page, 'connect-chatgpt-phone')
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
       await ctx.close()

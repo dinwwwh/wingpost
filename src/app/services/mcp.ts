@@ -70,9 +70,15 @@ export function setTool(inst: Instance, actor: Actor, id: string, on: boolean) {
 }
 
 /** Why this token may not use a tool (a note for the log and words for the agent), or null. */
-function refusal(t: Tool, actor: Actor, off: Set<string>): [note: string, msg: string] | null {
-  if (off.has(t.id))
-    return ['Tool is turned off', `${t.id} is turned off in ${BRAND.name} settings.`]
+function refusal(
+  t: Tool,
+  actor: Actor,
+  off: Set<string>,
+  /** The tool that does the same to one post. */
+  same?: string,
+): [note: string, msg: string] | null {
+  const id = [t.id, same].find((x) => x && off.has(x))
+  if (id) return ['Tool is turned off', `${id} is turned off in ${BRAND.name} settings.`]
   if (!allows(actor.scope, t.scope)) {
     const need = SCOPE_LABEL[t.scope]
     return [
@@ -379,13 +385,19 @@ function readable(tool: Tool, args: unknown) {
   const meant = Object.entries(all)
     .map(([k, v]) => {
       if (takes(k, v)) return [k, v] as const
+      // A plan as the list itself.
+      if (k === 'plan' && v && typeof v === 'object') return [k, JSON.stringify(v)] as const
       const said = read(v)
       const one = said !== null && !takes(k, said) && takes(k, [v])
       return [k, one ? [v] : said] as const
     })
     .filter(([k, v]) => v !== null || takes(k, null))
   return JSON.parse(JSON.stringify(Object.fromEntries(meant)), (_, v) =>
-    typeof v === 'string' && v.includes('\\n\\n') && !v.includes('\n')
+    // In a plan in JSON they stand for themselves.
+    typeof v === 'string' &&
+    v.includes('\\n\\n') &&
+    !v.includes('\n') &&
+    typeof read(v) === 'string'
       ? v.replaceAll('\\n', '\n')
       : v,
   )
@@ -468,6 +480,8 @@ async function handleOne(
         log(inst, actor, tool.id, false, note)
         return reply({ content: [{ type: 'text', text: msg }], isError: true })
       }
+      const parsed = tool.input.safeParse(readable(tool, m.params?.arguments ?? {}))
+      const same = parsed.success ? tool.same?.(parsed.data) : undefined
       // Checked again for each call (an earlier one in the batch may have taken a while), and by
       // a slow tool before it changes anything.
       const blocked = (): [note: string, msg: string] | null =>
@@ -475,10 +489,9 @@ async function handleOne(
           ? ['MCP turned off', 'The MCP server was turned off.']
           : !inst.auth.active(actor)
             ? ['Token revoked', 'This token was revoked. Make a new one in Settings › MCP.']
-            : refusal(tool, actor, disabledTools(inst))
+            : refusal(tool, actor, disabledTools(inst), same)
       const no = blocked()
       if (no) return fail(...no)
-      const parsed = tool.input.safeParse(readable(tool, m.params?.arguments ?? {}))
       if (!parsed.success)
         return fail(
           'Bad arguments',

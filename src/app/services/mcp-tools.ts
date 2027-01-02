@@ -24,11 +24,12 @@ import { comment } from './comment'
 import * as compare from './compare'
 import { deadLink } from './dead-link'
 import { drafted } from './drafted'
+import { draftsOf } from './followed-sheets'
 import * as groups from './groups'
 import * as inbox from './inbox'
 import * as labels from './labels'
 import { openLink } from './links'
-import { asSaved } from './many-posts'
+import { asSaved, moveDays, replaceWords, retryAll, scheduleAll, toDrafts } from './many-posts'
 import * as media from './media'
 import * as music from './music'
 import * as otherCalendars from './other-calendars'
@@ -57,6 +58,8 @@ export type Tool = {
    */
   hints?: { destructive?: true; openWorld?: true; idempotent?: true }
   input: z.ZodObject<any>
+  /** The tool that does the same to one post: turned off, this one may not do it either. */
+  same?: (args: any) => string
   /** The person sees what it answers in the chat (see in-chat.ts). */
   view?: true
   /** Its inputs that ChatGPT fills with a file from the chat. */
@@ -602,27 +605,32 @@ async function checkLists(inst: Instance, input: rules.SaveInput) {
   }
 }
 
-/**
- * A new post sent again with its key gets the post it made, as it is now: a repeat of the call
- * never changes it (update_post does, when it is on).
- */
-const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
-  if (input.id) {
-    await posts.findLost(inst, input.id)
-    // That takes a moment: what someone saved meanwhile is not written over.
-    if (+postList.get(inst, input.id).updatedAt !== +input.updatedAt!) throw changedSince()
-  }
-  const known = channels.summaries(inst)
-  const ids = known.map((c) => c.id)
-  // One removed since the post went out there does not hold back the rest of it.
-  const had = input.id ? postList.get(inst, input.id).channels : []
-  const no = input.channels.find((id) => !ids.includes(id) && !had.includes(id))
-  if (no) throw new UserError(`There is no channel “${no}”. Their ids: ${ids.join(', ')}.`)
-  const made = !input.id && posts.byKey(inst, input.key)
-  if (!made) await checkLists(inst, input)
-  const p = made ? postList.get(inst, made.id) : posts.save(inst, actor, input)
+/** All that a post says somewhere. */
+const wordsOf = (p: postList.PostDTO) => [
+  p.text,
+  ...p.thread,
+  p.firstComment,
+  p.likedComment?.text ?? null,
+  ...(p.wordAnswer ? wordings(p.wordAnswer) : []),
+  ...Object.values(p.overrides),
+  ...(p.repeatTexts ?? []),
+]
+
+/** Assistants make links up. */
+async function deadIn(inst: Instance, all: postList.PostDTO[]) {
+  const dead = await deadLink(inst, all.flatMap(wordsOf))
+  return dead
+    ? [`There is no page at ${dead}. Correct the link, unless the page is still to come.`]
+    : []
+}
+
+/** What the composer says as a person types: an assistant can still correct it. */
+function remarksOn(
+  inst: Instance,
+  p: postList.PostDTO,
+  known: ReturnType<typeof channels.summaries>,
+) {
   const notes = notesOf(p)
-  // The composer says so as the person types: here too, while the assistant can still correct it.
   const wrong = p.status === 'draft' ? problems(inst, { ...asSaved(p), action: 'schedule' }) : []
   if (wrong.length) notes.push(`This draft cannot go out as it is: ${wrong.join(' ')}`)
   const same = postList.twin(inst, { ...asSaved(p), action: 'schedule' })
@@ -649,21 +657,31 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
     notes.push(
       `It goes to channels of different groups: ${two[0].name} and ${two[1].name}. Take the others off, unless all are meant.`,
     )
-  const words = [
-    p.text,
-    ...p.thread,
-    p.firstComment,
-    p.likedComment?.text ?? null,
-    ...(p.wordAnswer ? wordings(p.wordAnswer) : []),
-    ...Object.values(p.overrides),
-    ...(p.repeatTexts ?? []),
-  ]
-  const left = leftIn(words)
+  const left = leftIn(wordsOf(p))
   if (left) notes.push(`“${cut(left, 100)}” is still in it. Replace it or take it out.`)
-  // Assistants make links up.
-  const dead = await deadLink(inst, words)
-  if (dead)
-    notes.push(`There is no page at ${dead}. Correct the link, unless the page is still to come.`)
+  return notes
+}
+
+/**
+ * A new post sent again with its key gets the post it made, as it is now: a repeat of the call
+ * never changes it (update_post does, when it is on).
+ */
+const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
+  if (input.id) {
+    await posts.findLost(inst, input.id)
+    // That takes a moment: what someone saved meanwhile is not written over.
+    if (+postList.get(inst, input.id).updatedAt !== +input.updatedAt!) throw changedSince()
+  }
+  const known = channels.summaries(inst)
+  const ids = known.map((c) => c.id)
+  // One removed since the post went out there does not hold back the rest of it.
+  const had = input.id ? postList.get(inst, input.id).channels : []
+  const no = input.channels.find((id) => !ids.includes(id) && !had.includes(id))
+  if (no) throw new UserError(`There is no channel “${no}”. Their ids: ${ids.join(', ')}.`)
+  const made = !input.id && posts.byKey(inst, input.key)
+  if (!made) await checkLists(inst, input)
+  const p = made ? postList.get(inst, made.id) : posts.save(inst, actor, input)
+  const notes = [...remarksOn(inst, p, known), ...(await deadIn(inst, [p]))]
   return { ...slim(p), ...filled({ notes }) }
 }
 
@@ -1054,6 +1072,56 @@ const ALL: Tool[] = [
       const d = await save(inst, actor, toSave(a, 'draft', more))
       drafted(inst, actor.name, 'post', [d.id])
       return { ...d, review_url: inst.url(`?post=${d.id}`) }
+    },
+  },
+  {
+    id: 'draft_a_plan',
+    desc: 'Write a draft for each row of a content plan, in one call: one the person keeps elsewhere, by its link, or one you wrote with them. What is here already, or past its time, is left out',
+    scope: 'draft',
+    hints: { openWorld: true, idempotent: true },
+    same: () => 'create_draft',
+    input: z.strictObject({
+      plan: rules.words
+        .min(1)
+        .max(200_000)
+        .describe(
+          'The link of a Google Sheet or Doc, a public Trello board or an .xlsx or .csv file that anyone with the link can open. Or the plan itself as a table in Markdown or CSV or a list in JSON, a row for each post, with the columns it needs: Date (2027-03-01), Time (14:30), Channel (X, Facebook), Text, X text (other words there), Image (links, or ids from list_media or upload_media), Thread 2, First comment, Labels',
+        ),
+      channels: z.array(z.string()).max(100).default([]).describe('For rows that name none'),
+      group: groupInput,
+      day_first: z
+        .boolean()
+        .optional()
+        .describe('True when 01/02/2027 is February 1, where the plan does not show which'),
+    }),
+    run: async (inst, { plan, channels: to, day_first: dayFirst, group }, actor, stopped) => {
+      const only = onlyOn(inst, { group })
+      const r = await draftsOf(inst, actor, { plan, channels: to, only, dayFirst }, stopped)
+      drafted(inst, actor.name, 'post', r.made)
+      const made = r.made.map((id) => postList.get(inst, id))
+      const notes = await deadIn(inst, made)
+      const known = channels.summaries(inst)
+      if (r.later) notes.push('Call this again with the same plan for the rest.')
+      return {
+        drafts: made.map((d) => ({
+          id: d.id,
+          text: cut(d.text, 80),
+          at: d.scheduledAt,
+          channels: d.channels,
+          ...filled({
+            files: d.media.length,
+            notes: [d.note, ...remarksOn(inst, d, known)].filter(Boolean),
+          }),
+        })),
+        ...filled({
+          here_already: r.here,
+          past: r.past,
+          columns_not_used: r.unused,
+          left: r.later,
+          notes,
+        }),
+        review_url: inst.url('queue?filter=draft'),
+      }
     },
   },
   {
@@ -1587,6 +1655,70 @@ const ALL: Tool[] = [
     hints: { idempotent: true },
     run: (inst, { ids, add = [], remove = [] }, actor) =>
       labels.change(inst, actor, { ids, add, remove }),
+  },
+  {
+    id: 'change_posts',
+    desc: 'Do one thing to many posts in one call: schedule drafts, move posts by some days, replace words in them, make scheduled ones drafts again, or try failed ones again. One that is out, or cannot be changed so, is left as it is',
+    scope: 'write',
+    hints: { destructive: true, openWorld: true },
+    same: (a) =>
+      a.do === 'schedule' ? 'schedule_post' : a.do === 'retry' ? 'publish_now' : 'update_post',
+    input: z.strictObject({
+      ids: z.array(z.string()).min(1).max(200).describe('Post ids from list_posts or draft_a_plan'),
+      do: z
+        .enum(['schedule', 'move', 'replace', 'to_drafts', 'retry'])
+        .describe(
+          'schedule: each goes out at the time it has, or without one at the next free queue time. to_drafts: none goes out by itself any more. retry: now, where it failed; first correct what fail_reason names',
+        ),
+      days: z
+        .int()
+        .min(-365)
+        .max(365)
+        .optional()
+        .describe('For move: 7 is a week later, -1 a day earlier. The time of day stays'),
+      find: rules.words.max(500).optional().describe('For replace: the words, in any case'),
+      by: rules.words
+        .max(500)
+        .default('')
+        .describe('For replace: the new ones. Empty takes them out'),
+    }),
+    run: async (inst, { ids: all, do: what, days, find, by }, actor, stopped) => {
+      const ids = Array.from(new Set<string>(all))
+      // One that is not there is told before any is changed.
+      for (const id of ids) postList.get(inst, id)
+      if (what === 'move' && !days) throw new UserError('Say in days how far to move them.')
+      if (what === 'replace' && !find) throw new UserError('Say in find which words to replace.')
+      const again = async () => {
+        const { retried: done, why } = await retryAll(inst, actor, ids, { stopped })
+        return { done, why }
+      }
+      const r =
+        what === 'retry'
+          ? await again()
+          : what === 'schedule'
+            ? scheduleAll(inst, actor, ids)
+            : what === 'to_drafts'
+              ? toDrafts(inst, actor, ids)
+              : what === 'move'
+                ? moveDays(inst, actor, { ids, days: days! })
+                : replaceWords(inst, actor, { ids, find: find!, by })
+      const now = ids.map((id) => postList.get(inst, id))
+      const known = channels.summaries(inst)
+      const isOut = (p: postList.PostDTO) => p.status !== 'draft' && p.status !== 'scheduled'
+      const notes = what === 'schedule' ? await deadIn(inst, now) : []
+      if ((what === 'schedule' || what === 'retry') && queuePaused(inst))
+        notes.push('The queue is paused: they go out when it is resumed in the app.')
+      return {
+        changed: r.done,
+        ...filled({ not_changed: ids.length - r.done, why: r.why, notes }),
+        posts: now.map((p) => ({
+          id: p.id,
+          status: p.status,
+          at: p.scheduledAt,
+          ...filled({ notes: isOut(p) ? [] : remarksOn(inst, p, known) }),
+        })),
+      }
+    },
   },
   {
     id: 'find_music',

@@ -28,7 +28,7 @@ import * as channels from './channels'
 import { draftedBy } from './drafted'
 import { get, load, overdue, type PostDTO } from './post-list'
 import { saveInput } from './post-rules'
-import { byKey, findLost, putAt, retry, store } from './posts'
+import { byKey, findLost, keepBefore, putAt, retry, store } from './posts'
 import { tz } from './settings'
 import { isAt, nextSlot, timesFor } from './slots'
 
@@ -43,15 +43,23 @@ export const draftsInput = z.object({
   /** Sent again with the same key after a lost answer, they are not added twice. */
   key: z.string().min(16).max(60),
 })
-export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof draftsInput>) {
+export function saveDrafts(
+  inst: Instance,
+  actor: Actor,
+  input: z.infer<typeof draftsInput>,
+  /** Of each post. */
+  keys = input.posts.map((_, i) => `${input.key}-${i}`),
+) {
   const added = input.posts.length
-  if (byKey(inst, `${input.key}-0`)) return { added }
   const ids = inst.db.transaction(() =>
-    input.posts.map(
-      (p, i) => store(inst, { ...p, action: 'draft', key: `${input.key}-${i}` }, actor.name).id,
+    input.posts.flatMap((p, i) =>
+      byKey(inst, keys[i])
+        ? []
+        : store(inst, { ...p, action: 'draft', key: keys[i] }, actor.name).id,
     ),
   )
-  const what = added === 1 ? 'a draft' : `${added} drafts`
+  if (!ids.length) return { added }
+  const what = ids.length === 1 ? 'a draft' : `${ids.length} drafts`
   const did = {
     rows: `Added ${what} from a plan`,
     files: `Added ${what} from photos and videos`,
@@ -62,17 +70,19 @@ export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof d
   return { added }
 }
 
-/** Which of these texts a post here has already, out or not. */
-export const here = (inst: Instance, texts: string[]) =>
+/** The posts with one of these texts, out or not. */
+export const withTexts = (inst: Instance, texts: string[]) =>
   Array.from({ length: Math.ceil(texts.length / 500) }, (_, i) =>
     inst.db
-      .selectDistinct({ text: posts.text })
+      .select({ id: posts.id, text: posts.text, at: posts.scheduledAt })
       .from(posts)
       .where(inArray(posts.text, texts.slice(i * 500, (i + 1) * 500)))
       .all(),
-  )
-    .flat()
-    .map((p) => p.text)
+  ).flat()
+
+/** Which of these texts a post here has already. */
+export const here = (inst: Instance, texts: string[]) =>
+  Array.from(new Set(withTexts(inst, texts).map((p) => p.text)))
 
 /** Those of these posts that are drafts, the one written first at the front. */
 const drafts = (inst: Instance, ids: string[]) =>
@@ -192,8 +202,8 @@ export function replaceWords(
       ...Object.values(p.overrides),
     ].some(has),
   )
-  const r = saveEach(inst, all, (p) =>
-    store(
+  const r = saveEach(inst, all, (p) => {
+    const next = store(
       inst,
       {
         ...asSaved(p),
@@ -213,8 +223,9 @@ export function replaceWords(
         action: p.status === 'draft' ? 'draft' : 'schedule',
       },
       actor.name,
-    ),
-  )
+    )
+    keepBefore(inst, actor, p, next)
+  })
   const what = by ? `Replaced “${cut(find, 60)}” with “${cut(by, 60)}”` : `Took “${cut(find, 60)}”`
   if (r.done)
     inst.audit.add(actor, 'post.words', `${what} ${by ? 'in' : 'out of'} ${some(r.done, 'post')}`)
@@ -256,7 +267,12 @@ export function moveDays(
   }
   const other = ids.length - all.length
   if (!other) return r
-  return { ...r, left: r.left + other, why: [...r.why, 'A channel has it already.'] }
+  const untimed = notOut(inst, ids, ['draft']).some((p) => !p.scheduledAt)
+  return {
+    ...r,
+    left: r.left + other,
+    why: [...r.why, untimed ? 'It has no time yet.' : 'A channel has it already.'],
+  }
 }
 
 /** What a copy of a sent post lacks: files that are no longer here. */
@@ -453,9 +469,14 @@ export function removeDrafts(inst: Instance, actor: Actor, ids: string[]) {
 
 /**
  * Tries failed posts again: now, or `later`, at the next free posting times, the oldest the soonest.
- * One that may be out already is left. Says why some are.
+ * One that may be out already is left. Says why some are. `stopped`: why they may no longer go out.
  */
-export async function retryAll(inst: Instance, actor: Actor, ids: string[], later = false) {
+export async function retryAll(
+  inst: Instance,
+  actor: Actor,
+  ids: string[],
+  { later, stopped }: { later?: boolean; stopped?: () => string | undefined } = {},
+) {
   const oldest = inst.db
     .select({ id: posts.id })
     .from(posts)
@@ -463,7 +484,7 @@ export async function retryAll(inst: Instance, actor: Actor, ids: string[], late
     .orderBy(asc(posts.scheduledAt))
     .all()
   const all = await Promise.allSettled(
-    oldest.map((p) => retry(inst, actor, p.id, { unsure: false, later })),
+    oldest.map((p) => retry(inst, actor, p.id, { unsure: false, later, stopped })),
   )
   const left = all.flatMap((r) => (r.status === 'rejected' ? [errMsg(r.reason)] : []))
   return { retried: all.length - left.length, why: reasons(left) }

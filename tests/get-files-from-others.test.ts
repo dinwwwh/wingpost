@@ -54,6 +54,8 @@ test('you make the link in Media, and staff send photos and videos without signi
   await page.setViewportSize({ width: 1280, height: 900 })
 
   const cook = track(await (await browser.newContext(devices['iPhone 13'])).newPage())
+  const loaded: string[] = []
+  cook.on('request', (r) => loaded.push(new URL(r.url()).pathname))
   await cook.goto(link)
   const main = cook.getByRole('main')
   await see(
@@ -61,6 +63,9 @@ test('you make the link in Media, and staff send photos and videos without signi
     'Bean & Co. asks you for photos and videos to post on social media. Only they see what you send.',
   )
   await shot(cook, 'send-files')
+  expect(loaded.join()).toContain('/assets/AddFiles-')
+  expect(loaded.join()).not.toContain('/assets/App-')
+  expect(await (await fetch(link)).text()).toContain('Add photos and videos · Bean &amp; Co.')
   await cook.getByLabel('Your name (optional)').fill('Minh')
   // They read it in their own language.
   await translatePage(cook)

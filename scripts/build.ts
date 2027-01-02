@@ -16,9 +16,10 @@ import {
   fontFiles,
   laterFiles,
   licences,
+  partsOf,
   PUBLIC_DIR,
   WEB_ASSETS,
-  withPwaHead,
+  withHead,
 } from '../src/web/assets'
 
 const root = join(import.meta.dir, '..')
@@ -29,13 +30,13 @@ const target = Bun.argv.find((a) => a.startsWith('--target='))
 rmSync(webOut, { recursive: true, force: true })
 mkdirSync(webOut, { recursive: true })
 
-await buildWeb(webOut)
+const built = await buildWeb(webOut)
 for (const [path, file] of [...fontFiles(), ...laterFiles()])
   await Bun.write(join(webOut, path), file)
 await Bun.write(join(webOut, 'licences.txt'), licences())
 await Bun.write(join(webOut, CHAT_PAGE), await chatPage())
 const htmlPath = join(webOut, 'index.html')
-writeFileSync(htmlPath, withPwaHead(await Bun.file(htmlPath).text()))
+writeFileSync(htmlPath, withHead(await Bun.file(htmlPath).text(), partsOf(built)))
 const version = `${BRAND.version}-${Date.now().toString(36)}`
 const sw = (await Bun.file(join(root, 'src/web/sw.js')).text()).replace('__VERSION__', version)
 writeFileSync(join(webOut, 'sw.js'), sw)

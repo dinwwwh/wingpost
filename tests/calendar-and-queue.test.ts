@@ -522,6 +522,13 @@ describe('the calendar and the queue', () => {
       ['11-1 PM', /Mar 4.*11:00 AM/],
       ['Evening, 7pm sharp', /Mar 4.*7:00 PM/],
       ['3:00 chiều', /Mar 4.*3:00 PM/],
+      // What Excel writes for PM and AM in Vietnamese.
+      ['2:00 CH', /Mar 4.*2:00 PM/],
+      ['9:00 SA', /Mar 4.*9:00 AM/],
+      ['8 Uhr abends', /Mar 4.*8:00 PM/],
+      ['8h du soir', /Mar 4.*8:00 PM/],
+      ['8 de la noche', /Mar 4.*8:00 PM/],
+      ['9 de la mañana', /Mar 4.*9:00 AM/],
       ['5 p. m.', /Mar 4.*5:00 PM/],
       ['10', /Mar 4.*10:00 AM/],
       ['９：３０', /Mar 4.*9:30 AM/],
@@ -558,6 +565,8 @@ describe('the calendar and the queue', () => {
       'Tue 2031/3/4',
       '2031-03-04 (T3)',
       '4. März 2031',
+      'le 4 mars 2031',
+      'Tue (Mar 4, 2031)',
       '4 de março de 2031',
       '4 tháng 3, 2031',
       '2031年3月4日',
@@ -579,6 +588,13 @@ describe('the calendar and the queue', () => {
       ['2031-03-04 noon GMT+2', clock('2031-03-04T10:00:00Z')],
       ['2031-03-04 2.30pm GMT+05:30', clock('2031-03-04T09:00:00Z')],
     )
+    // The day of the week tells which number is the month.
+    await table(
+      'Date\tDay',
+      ['05/02/2031\tWednesday', /Wed, Feb 5, 2031/],
+      ['06/02/2031\tThursday', /Thu, Feb 6, 2031/],
+    )
+    await table('Date', ['Fri 05/02/2031', /Fri, May 2, 2031/])
     await table('Date', ['TBD', 'No time: “TBD”?'], ['Next week', 'No time: “Next week”?'])
     await table(
       'Date\tTime of day\tTime',
@@ -1294,6 +1310,132 @@ Let me know if you would like any changes!`)
       ['facebook', 'Good morning! Rye is back.\n\nAddress: 12 Mill Street\n\n#rye #bread'],
       ['x', 'Needed: flour, salt and time.'],
     ])
+    // In a table, with the names of the days alone: the next Monday, and the one after it.
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
+    await rows.fill(`| **Day** | **Platform** | **Caption** |
+| --- | --- | --- |
+| **Monday**<br>10:30 AM | **X** | Oats this week! |
+| | **Facebook** | Our **oats** are in |
+| Fri | X | No oats |
+| Sunset | X | Oats some day |
+| **Mon** | X | Oats again! |`)
+    await page.getByRole('button', { name: 'Add 5 drafts' }).click()
+    await gone(page.getByRole('dialog'))
+    const oats = (await made()).filter((p) => /oats/i.test(p.text))
+    const timed = oats.filter((p) => p.scheduledAt)
+    expect(timed.map((p) => `${p.channels}: ${p.text}`)).toEqual([
+      'facebook: Our **oats** are in',
+      'x: Oats this week!',
+      'x: No oats',
+      'x: Oats again!',
+    ])
+    const at = timed.map((p) => +p.scheduledAt)
+    expect(at[0]).toBeGreaterThan(Date.now())
+    expect(at.map((t) => new Date(t).getUTCDay())).toEqual([1, 1, 5, 1])
+    expect((at[3] - at[0]) / 86_400_000).toBe(7)
+    for (const p of oats) await api.ok('posts.remove', { id: p.id })
+    // Each day over a table of its own, or the days across.
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
+    await rows.fill(`### Monday: Motivation
+| Time | Platform | Caption |
+|---|---|---|
+| 9 AM | X | Get up and bake. |
+| 5 PM | Facebook | Warm rolls for the way home. |
+
+### Tuesday: Tips
+| Time | Platform | Caption |
+|---|---|---|
+| 11 AM | X | Salt your dough late. |`)
+    await see(found.nth(0), /9:00 AMGet up and bake\..*X/s)
+    await see(found.nth(1), /5:00 PMWarm rolls.*Facebook/s)
+    await see(found.nth(2), /11:00 AMSalt your dough late\./)
+    await rows.fill(`| | Monday | Tuesday |
+|---|---|---|
+| **X** | Rye is back | Ask us anything |
+| **Facebook** | Our story, part one |`)
+    await see(page.getByRole('button', { name: 'Add 3 drafts' }))
+    await see(found.nth(0), /9:00 AMRye is back.*X/s)
+    await see(found.nth(2), /9:00 AMOur story, part one.*Facebook/s)
+    // In a week that it names, with signs before the names.
+    await rows.fill(`## Week of May 5, 2031
+| 📅 Day | 📱 Platform | ✍️ Caption | 🕐 Time |
+|---|---|---|---|
+| 🟢 Tuesday | 📸 X | Rye is back | 🕘 9:30 AM |`)
+    await see(found.nth(0), /May 6, 2031,\s*9:30 AMRye is back.*X/s)
+    await rows.fill(`### Monday
+* **9:00 AM – X:** Rye is back.
+* **5:00 PM – Facebook:** Warm rolls for the way home.`)
+    await see(found.nth(1), /5:00 PMWarm rolls for the way home\..*Facebook/s)
+    // Also over posts that are in no table, and in other languages.
+    await rows.fill(
+      '## Week of May 5, 2031\n\n**Tuesday, 9 AM – X (Twitter)**\nRye is back.\n\n## Week of May 19, 2031\n\n**Monday – X**\nOats.',
+    )
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(0), /May 6, 2031,\s*9:00 AMRye is back\..*X/s)
+    await see(found.nth(1), /May 19, 2031,\s*9:00 AMOats\..*X/s)
+    await rows.fill(
+      '## Week of May 5, 2031\n\n**Monday:** Sourdough workshop with Ana\n**Wednesday:** Kids bake cookies with us',
+    )
+    await see(found.nth(1), /May 7, 2031,\s*9:00 AMKids bake cookies with us/)
+    await rows.fill(
+      '## Week of May 5, 2031\nDate: Monday\nChannel: X\nCaption: Rye\n\n## Week of 19/05/2031 – 25/05/2031\nDate: Monday\nChannel: X\nCaption: Oats',
+    )
+    await see(found.nth(1), /May 19, 2031,\s*9:00 AMOats.*X/s)
+    await rows.fill(
+      '## Week of May 5, 2031\n| Caption | Channel |\n|---|---|\n| Monday: fresh bread is back! | X |',
+    )
+    await see(found.nth(0), /No timeMonday: fresh bread is back!.*X/s)
+    // The channel of a row with its times across.
+    await rows.fill(
+      '| Channel | Date | 9 AM | 5 PM |\n|---|---|---|---|\n| X | May 5, 2031 | Rye | Oats |',
+    )
+    await see(found.nth(1), /5:00 PMOats.*X/s)
+    await rows.fill('Date: May 5, 2031\nChannel: Facebook, X\n\nRye.\n\nDate: May 6, 2031\n\nOats.')
+    await see(found.nth(0), /9:00 AMRye\.(?=.*Facebook)(?=.*X)/s)
+    for (const [plan, nth, shows] of [
+      [
+        '## Tuần 1 (20/05 – 26/05)\n| Ngày | Kênh | Nội dung | Giờ đăng |\n|---|---|---|---|\n| Thứ 3 | Facebook | Bánh mì nóng đây. | 20h |\n| Thứ 5 | Facebook | Bánh mới. | 8h |',
+        0,
+        /May \d+,?.*8:00 PMBánh mì nóng đây\..*Facebook/s,
+      ],
+      [
+        '| Tag | Uhrzeit | Plattform | Beitragstext |\n|---|---|---|---|\n| **Montag** | 9:30 Uhr | X | Frisches Brot. |\n| **Mittwoch** | 18 Uhr | X | Suppe. |',
+        1,
+        /6:00 PMSuppe\..*X/s,
+      ],
+      [
+        '**Lundi 5 mai 2031 à 9h – Facebook**\nDu pain.\n\n**Mercredi 7 mai 2031 à 18h30 – X**\nDe la soupe.',
+        1,
+        /May 7, 2031,\s*6:30 PMDe la soupe\..*X/s,
+      ],
+      [
+        '| 曜日 | 時間 | 媒体 | 投稿文 |\n|---|---|---|---|\n| 月曜日 | 9:00 | X | パンです。 |\n| 水曜日 | 12:30 | X | スープ。 |',
+        1,
+        /12:30 PMスープ。.*X/s,
+      ],
+      // A day with its date behind it, in brackets or with dots.
+      [
+        '| Ngày | Giờ | Kênh | Nội dung |\n|---|---|---|---|\n| T2 (18/5) | 19h00 - 21h00 | Facebook | Bánh mì. |\n| T4 (20/5) | 11h-12h | Facebook | Bánh mới. |',
+        0,
+        /May 18,?.*7:00 PMBánh mì\./s,
+      ],
+      [
+        '**Mo, 18.05., 9:00 Uhr – X**\nBrot.\n\n**Mi, 20.05., 18:00 Uhr – Facebook**\nSuppe.',
+        1,
+        /May 20,?.*6:00 PMSuppe\..*Facebook/s,
+      ],
+      [
+        '1. **Monday, May 18 – X:** Rye is back.\n2. **Wednesday, May 20 – Facebook:** Oats are in.',
+        1,
+        /May 20,?.*9:00 AMOats are in\..*Facebook/s,
+      ],
+    ] as const) {
+      await rows.fill(plan)
+      await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+      await see(found.nth(nth), shows)
+    }
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
     // Or only a name over each text. A text that only names networks stays one.
     await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await rows.fill('**Facebook:**\nAfter a long winter:\n\nrye.\n\n**X (Twitter):**\nRye!')
@@ -1316,6 +1458,52 @@ Let me know if you would like any changes!`)
     // A CSV file stays one.
     await rows.fill('Caption,Date\nCaption: rye,2031-05-05\nCaption: oats,2031-05-06')
     await see(found.nth(1), /May 6, 2031,\s*9:00 AMCaption: oats/)
+    // In a table, a "|" of the words has a \ before it.
+    await rows.fill(
+      '| Date | Caption |\n|---|---|\n| 2031-05-05 | Rye \\| oats |\n| 2031-05-06 | "Oats", they said |',
+    )
+    await see(found.nth(0), /9:00 AMRye \| oats/)
+    await see(found.nth(1), /9:00 AM"Oats", they said/)
+    // As JSON, with a thread and words for each network.
+    const posts = [
+      {
+        scheduledAt: '2031-05-05T14:00',
+        platforms: ['x'],
+        tweets: ['Rye is back', 'Warm until 9'],
+      },
+      {
+        date: '2031-05-06',
+        content: { facebook: 'Oats for all: `OATS`', x: 'Oats!' },
+        media: [{ url: 'https://files.example/dot.png', alt_text: 'A dot' }],
+      },
+    ]
+    await rows.fill('Here it is:\n\n```json\n' + JSON.stringify({ posts }, null, 2) + '\n```')
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(0), /May 5, 2031,\s*2:00 PMRye is back.*X/s)
+    await see(found.nth(1), /May 6, 2031,\s*9:00 AMOats for all/)
+    await shot(page, 'sheet-json')
+    await rows.fill(
+      '{"schedule":{"date":"2031-05-05","time":"14:00"},"posts":[{"text":"Rye"},{"text":"Oats"}]}',
+    )
+    await see(found.nth(1), /May 5, 2031,\s*2:00 PMOats/)
+    // Its posts in a list for each day, or for each network.
+    const days = [
+      {
+        date: '2031-05-05',
+        posts: [
+          { platform: 'x', text: 'Rye!' },
+          { platform: 'facebook', text: 'Monday rye' },
+        ],
+      },
+      { date: '2031-05-06', posts: [{ platform: 'x', text: 'Oats!' }] },
+    ]
+    await rows.fill('```json\r\n' + JSON.stringify({ days }) + '\r\n```')
+    await see(page.getByRole('button', { name: 'Add 3 drafts' }))
+    await see(found.nth(1), /May 5, 2031,\s*9:00 AMMonday rye.*Facebook/s)
+    await see(found.nth(2), /May 6, 2031,\s*9:00 AMOats!.*X/s)
+    await rows.fill(JSON.stringify({ x: [{ text: 'Rye!' }], facebook: [{ text: 'Monday rye' }] }))
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(1), /Monday rye.*Facebook/s)
     // What stands below a line is still a part of the text.
     await rows.fill(
       'For Facebook: Rye\nFor X: Rye!\n---\nAllergens: wheat.\n\n---\nTips: post at 9.',
@@ -1367,6 +1555,7 @@ Want me to add emojis?`
       '1. Measure five hundred grams of flour into a bowl.\n\n2. Add enough warm water to make a soft dough.\n\n3. Leave it in a warm place for an hour or two.',
       'Here are 2 tips for better posts:\n1. Be kind.\n2. Be short.',
       'Opening hours:\n\nMonday: 8–5\nTuesday: closed',
+      'Week of May 5\n\n**Monday:** sourdough workshop with Ana\n**Wednesday:** kids bake cookies with us',
       'Our trip:\n\nDay 1: We flew to Rome.\nDay 2: Pizza!',
       '5 years of baking taught me:\n\n1. Start small.\n\n2. Know your numbers.\n\nAnd you?',
       'New in 2027\n\n**X**\nLong posts.\n\n**Threads**\nPolls.',

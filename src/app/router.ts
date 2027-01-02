@@ -821,7 +821,7 @@ const appRouter = {
     retryAll: write
       .input(z.object({ ids: postIds, later: z.boolean().optional() }))
       .handler(({ input, context }) =>
-        many.retryAll(context.inst, context.actor, input.ids, input.later),
+        many.retryAll(context.inst, context.actor, input.ids, input),
       ),
     music: draft
       .input(z.object({ channel: z.string(), words: z.string().max(200) }))

@@ -297,7 +297,7 @@ describe('AI agents over MCP', () => {
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
     // All but find_music and mark_posted: no channel here takes a song or is a reminder.
-    expect(await names(fullT)).toHaveLength(28)
+    expect(await names(fullT)).toHaveLength(30)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)
@@ -330,6 +330,7 @@ describe('AI agents over MCP', () => {
         .filter((name) => hints[name][hint])
         .toSorted()
     expect(saying('destructiveHint')).toEqual([
+      'change_posts',
       'delete_post',
       'edit_published_post',
       'set_alt_text',
@@ -338,6 +339,7 @@ describe('AI agents over MCP', () => {
     expect(saying('idempotentHint')).toEqual([
       'auto_answer_comments',
       'delete_post',
+      'draft_a_plan',
       'draft_reply',
       'edit_published_post',
       'hide_comment',
@@ -350,8 +352,10 @@ describe('AI agents over MCP', () => {
     ])
     expect(saying('openWorldHint')).toEqual([
       'auto_answer_comments',
+      'change_posts',
       'comment_on_post',
       'delete_post',
+      'draft_a_plan',
       'edit_published_post',
       'hide_comment',
       'publish_now',
@@ -1027,6 +1031,203 @@ test('an agent is told when words that were to be replaced still stand in its po
   await c.ok('posts.remove', { id })
 })
 
+test('an agent makes drafts of a whole plan at once: of yours behind a link, or of its own', async () => {
+  const writer = await agent('draft', 'Planner')
+  const draft = async (args: object) => (await call(writer, 'draft_a_plan', args)).structuredContent
+  const pic = await uploadPng(c, 'baker.png', 'Our baker')
+  const own = [
+    '| Date | Time | Channel | Text | X text | Image | First comment | Labels |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| 2031-03-01 | 14:30 | X, Facebook | Spring menu is here<br>Come by | Spring menu! | https://files.example/dot.png | Book a table | Menu |',
+    `| 2031-03-02 | | | Meet our baker | | ${pic.id} | | |`,
+    '| 2031-03-03 | | Instagram | Only there | | | | |',
+    '| 2021-03-03 | | X | Long ago | | | | |',
+  ].join('\n')
+  const made = await draft({ plan: own, channels: ['bluesky'] })
+  expect(made).toMatchObject({ past: 1, review_url: `${s.base}queue?filter=draft` })
+  expect(made.drafts).toHaveLength(3)
+  const [menu, baker, nowhere] = made.drafts
+  expect(menu).toMatchObject({ channels: ['x', 'facebook'], files: 1 })
+  expect(menu.notes).toBeUndefined()
+  expect(await c.ok('posts.get', { id: menu.id })).toMatchObject({
+    status: 'draft',
+    text: 'Spring menu is here\nCome by',
+    overrides: { x: 'Spring menu!' },
+    firstComment: 'Book a table',
+    labels: ['Menu'],
+    createdBy: 'Planner',
+  })
+  expect(baker).toMatchObject({ channels: ['bluesky'], files: 1 })
+  expect((await c.ok('posts.get', { id: baker.id })).media).toMatchObject([
+    { id: pic.id, alt: 'Our baker' },
+  ])
+  expect(nowhere).toMatchObject({
+    channels: [],
+    notes: [
+      'No channel here is called “Instagram”.',
+      'This draft cannot go out as it is: Pick at least one channel.',
+    ],
+  })
+  // Asked again, as after a lost answer, nothing is there twice.
+  expect(await draft({ plan: own })).toMatchObject({ drafts: [], here_already: 3 })
+
+  const rows = Array.from(
+    { length: 102 },
+    (_, i) => `Tip ${i} of the month,0${1 + (i % 9)}/04/2031`,
+  )
+  up.state.sheets['files.example/tips.csv'] = ['Text,Date', ...rows].join('\n')
+  const plan = 'https://files.example/tips.csv'
+  const first = await draft({ plan, channels: ['x'], day_first: true })
+  expect(first.drafts).toHaveLength(100)
+  expect(first.left).toBe(2)
+  expect(new Date(first.drafts[1].at).toISOString()).toStartWith('2031-04-02')
+  const rest = await draft({ plan, channels: ['x'], day_first: true })
+  expect(rest).toMatchObject({ here_already: 100 })
+  expect(rest.drafts).toHaveLength(2)
+  const wrong = await call(writer, 'draft_a_plan', { plan, channels: ['tiktok'] })
+  expect(wrong.content[0].text).toContain('No channel called tiktok.')
+
+  // As a list in JSON, and told what went nowhere.
+  const json = await draft({
+    plan: JSON.stringify([
+      {
+        at: '2031-06-01T09:00',
+        channels: ['bluesky'],
+        thread: ['Our oven | a story', 'Built in 1921'],
+        media: [{ url: 'https://files.example/dot.png', alt: 'The oven' }],
+        audience: 'Neighbours of ours',
+      },
+    ]),
+  })
+  expect(json.columns_not_used).toEqual(['audience'])
+  expect(json.notes).toBeUndefined()
+  // What it would be told of one draft, it is told of each.
+  const gone = 'https://files.example/not-there'
+  // Each row is a post of its own, also with no words or with those of another: none comes twice.
+  const pics = Array.from({ length: 101 }, (_, i) =>
+    ['', '01/05/2031', i ? pic.id : 'https://files.example/dot.png', i].join(),
+  )
+  const order = `Order ${crypto.randomUUID()} is ready`
+  const alike = {
+    plan: ['Text,Date,Image,Labels', ...pics, `${order},02/05/2031`, `${order},03/05/2031`].join(
+      '\n',
+    ),
+    channels: ['bluesky'],
+    day_first: true,
+  }
+  const hundred = await draft(alike)
+  expect(hundred).toMatchObject({ left: 3 })
+  expect(hundred.drafts.every((d: { files: number }) => d.files === 1)).toBe(true)
+  const others = await draft(alike)
+  expect(others.drafts.map((d: { text: string }) => d.text)).toEqual(['', order, order])
+  await c.ok('posts.remove', { id: hundred.drafts[1].id })
+  const again = await draft(alike)
+  expect(again).toMatchObject({ here_already: 102 })
+  expect(again.drafts).toHaveLength(1)
+  const faulty = await draft({ plan: `Text,Channel\n${'Long '.repeat(80)},X\nSee ${gone},Bluesky` })
+  expect(faulty.drafts[0].notes).toEqual([
+    expect.stringContaining('This draft cannot go out as it is'),
+  ])
+  expect(faulty.notes).toEqual([expect.stringContaining(`There is no page at ${gone}.`)])
+  expect(await c.ok('posts.get', { id: json.drafts[0].id })).toMatchObject({
+    text: 'Our oven | a story',
+    thread: ['Built in 1921'],
+    channels: ['bluesky'],
+    media: [{ alt: 'The oven' }],
+  })
+  // The same words on another channel are another post.
+  const words = `Both ${crypto.randomUUID()}`
+  await c.ok('posts.save', { action: 'draft', channels: ['x'], text: words })
+  const both = await draft({ plan: `Text,Channel\n${words},X\n${words},Facebook` })
+  expect(both).toMatchObject({ here_already: 1, drafts: [{ channels: ['facebook'] }] })
+  // As it is or as text, a list keeps the lines in its texts. A group goes before the channels.
+  const onlyX = await c.ok('groups.save', { name: 'Only X', channels: ['x'] })
+  const list = [{ text: `Two lines\n\nof ${words}` }]
+  const lines = []
+  for (const plan of [list, JSON.stringify([{ ...list[0], text: `${list[0].text}!` }])]) {
+    const r = await draft({ plan, channels: ['bluesky', 'x'], group: onlyX.id })
+    expect(r).toMatchObject({ drafts: [{ channels: ['x'] }] })
+    expect((await c.ok('posts.get', { id: r.drafts[0].id })).text).toContain(list[0].text)
+    lines.push(r)
+  }
+  await c.ok('groups.remove', { id: onlyX.id })
+  const ids = [made, first, rest, json, hundred, others, again, faulty, both, ...lines].flatMap(
+    (r) => r.drafts.map((d: { id: string }) => d.id),
+  )
+  await c.ok('posts.removeDrafts', { ids })
+})
+
+test('an agent schedules, moves and changes many posts in one call', async () => {
+  const writer = await agent('write', 'Mover')
+  const change = async (args: object) => {
+    const r = await call(writer, 'change_posts', args)
+    return r.isError ? r.content[0].text : r.structuredContent
+  }
+  const draft = (text: string, scheduledAt?: Date) =>
+    c.ok('posts.save', { action: 'draft', channels: ['bluesky'], text, scheduledAt })
+  const planned = await draft('Brunch at the Mill', new Date('2031-07-01T09:00:00Z'))
+  const open = await draft('The mill is open: [link]')
+  const nowhere = await c.ok('posts.save', { action: 'draft', channels: [], text: 'Mill news' })
+  const ids = [planned.id, open.id, nowhere.id]
+
+  const scheduled = await change({ ids, do: 'schedule' })
+  expect(scheduled).toMatchObject({ changed: 2, not_changed: 1 })
+  expect(scheduled.why).toHaveLength(1)
+  expect(scheduled.posts.map((p: { status: string }) => p.status)).toEqual([
+    'scheduled',
+    'scheduled',
+    'draft',
+  ])
+  expect(new Date(scheduled.posts[0].at).toISOString()).toBe('2031-07-01T09:00:00.000Z')
+  expect(scheduled.posts[0].notes).toBeUndefined()
+  expect(scheduled.posts[1].notes).toEqual([expect.stringContaining('“[link]” is still in it.')])
+  const moved = await change({ ids: [planned.id], do: 'move', days: 7 })
+  expect(new Date(moved.posts[0].at).toISOString()).toBe('2031-07-08T09:00:00.000Z')
+  expect(await change({ ids, do: 'replace', find: 'mill', by: 'Old Mill' })).toMatchObject({
+    changed: 3,
+  })
+  // The words of the person can be put back.
+  expect(await c.ok('posts.get', { id: open.id })).toMatchObject({
+    text: 'The Old Mill is open: [link]',
+    before: { text: 'The mill is open: [link]', by: 'Mover' },
+  })
+  expect(await change({ ids, do: 'to_drafts' })).toMatchObject({ changed: 2, not_changed: 1 })
+  expect(await c.ok('posts.get', { id: planned.id })).toMatchObject({ status: 'draft' })
+
+  const still = await change({ ids: [nowhere.id], do: 'move', days: 1 })
+  expect(still).toMatchObject({ changed: 0, not_changed: 1, why: ['It has no time yet.'] })
+  expect(await change({ ids, do: 'move' })).toBe('Say in days how far to move them.')
+  // With one that is not there, none is changed.
+  expect(await change({ ids: [open.id, 'gone'], do: 'schedule' })).toContain('not found')
+  expect((await c.ok('posts.get', { id: open.id })).status).toBe('draft')
+  expect(JSON.stringify(await c.ok('audit.list', {}))).toContain('Moved a post 7 days later')
+
+  // What you do not let it do to one post, it cannot do to many.
+  for (const [id, args] of [
+    ['schedule_post', { do: 'schedule' }],
+    ['publish_now', { do: 'retry' }],
+    ['update_post', { do: 'move', days: 1 }],
+  ] as const) {
+    await c.ok('mcp.setTool', { id, on: false })
+    expect(await change({ ids, ...args })).toBe(`${id} is turned off in Wingpost settings.`)
+    await c.ok('mcp.setTool', { id, on: true })
+  }
+  await c.ok('mcp.setTool', { id: 'create_draft', on: false })
+  const plan = await call(writer, 'draft_a_plan', { plan: 'Text\nHi', channels: ['bluesky'] })
+  expect(plan.content[0].text).toBe('create_draft is turned off in Wingpost settings.')
+  await c.ok('mcp.setTool', { id: 'create_draft', on: true })
+
+  // Those that failed go out once what was wrong is over.
+  up.fail['repo.createRecord'] = { status: 400, body: { error: 'Nope' }, times: 9 }
+  const failed = await c.ok('posts.save', { action: 'now', channels: ['bluesky'], text: 'Bread' })
+  await until(async () => (await c.ok('posts.get', { id: failed.id })).status === 'failed')
+  delete up.fail['repo.createRecord']
+  const retried = await change({ ids: [failed.id, open.id], do: 'retry' })
+  expect(retried).toMatchObject({ changed: 1, not_changed: 1 })
+  await until(async () => (await c.ok('posts.get', { id: failed.id })).status === 'published')
+  await c.ok('posts.removeDrafts', { ids })
+})
+
 test('an agent that makes the same post twice is told', async () => {
   const writer = await agent('draft', 'Forgetful')
   const args = { channels: ['bluesky'], text: 'Our winter menu is here' }
@@ -1403,7 +1604,7 @@ test('a big file added by link keeps downloading past the time limit while it ke
   }
 })
 
-test('a file an agent was adding by link when its token was revoked is not added, and the agent is told why', async () => {
+test('a file or a plan an agent was adding by link when its token was revoked is not added, and the agent is told why', async () => {
   const video = mp4(5, undefined, 2_000_000)
   // A big video that takes a few seconds to come in.
   const host = Bun.serve({
@@ -1431,10 +1632,16 @@ test('a file an agent was adding by link when its token was revoked is not added
       name: 'upload_media',
       arguments: { name: 'junk.mp4', url: 'https://videos.example/junk.mp4' },
     })
+    const plan = m('tools/call', {
+      name: 'draft_a_plan',
+      arguments: { plan: 'Text,Image\nMine,https://videos.example/junk.mp4' },
+    })
     await Bun.sleep(500)
     await owner.ok('tokens.revoke', { id: row.id })
     expect((await call).body.result.isError).toBe(true)
-    expect((await owner.ok('media.list')).items.map((x: any) => x.name)).not.toContain('junk.mp4')
+    expect((await plan).body.result.content[0].text).toContain('No draft was added.')
+    expect(await owner.ok('posts.list', {})).toEqual([])
+    expect((await owner.ok('media.list')).items).toEqual([])
     // The agent is told its token no longer works, not to send one.
     expect(await m('tools/list')).toEqual({
       status: 401,
@@ -1975,6 +2182,7 @@ describe('what an agent client is told about its messages', () => {
     expect(await titles(writer)).toEqual([
       'Plan my week',
       'Plan a launch',
+      'Make drafts of my plan',
       'Turn this into a post',
       'A week of posts from one article',
       'Answer my inbox',

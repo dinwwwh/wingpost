@@ -53,7 +53,7 @@ export function Pasted({
       thread: thread && thread.length <= MAX_THREAD + 1 ? thread : null,
       versions: optionsIn(later),
       cells,
-      posts: cells ? readSheet(cells, tz).posts : [],
+      posts: cells ? readSheet(cells, tz, undefined, '', true).posts : [],
     }
   }, [later, tz, canSwipe, canThread])
   const { slides, thread, versions, cells, posts } = found

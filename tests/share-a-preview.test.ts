@@ -77,11 +77,22 @@ describe('sharing the preview of a post', () => {
     const link = await box.inputValue()
 
     const guest = track(
-      await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(),
+      await (
+        await browser.newContext({
+          viewport: { width: 1280, height: 900 },
+          serviceWorkers: 'allow',
+        })
+      ).newPage(),
     )
+    // It opens sooner than the app, which it does not load.
+    const loaded: string[] = []
+    guest.on('request', (r) => loaded.push(new URL(r.url()).pathname))
     await guest.goto(link)
     await see(guest.getByRole('heading', { name: 'A post to look over' }))
     await see(guest.getByText('It is planned for tomorrow'))
+    expect(loaded.join()).toContain('/assets/Shared-')
+    expect(loaded.join()).not.toContain('/assets/App-')
+    expect(await guest.evaluate(() => navigator.serviceWorker.getRegistrations())).toEqual([])
     const on = (name: string) => guest.getByRole('region', { name })
     await see(on('X').getByText('New shoes'))
     await see(on('X').getByText('And socks'))

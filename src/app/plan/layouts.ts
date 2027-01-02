@@ -18,6 +18,10 @@ import {
 import { dayAlone, isDayName, monthIn } from './times'
 import { whenIn } from './when'
 
+/** A row with these `words` at a place, also where it is shorter. */
+export const withCell = (r: string[], at: number, words: string) =>
+  Array.from({ length: Math.max(r.length, at + 1) }, (_, i) => (i === at ? words : (r[i] ?? '')))
+
 /** Cells with words, not mostly ticks or names of networks. */
 export function isWritten(cells: (string | undefined)[]) {
   const said = cells.flatMap((c) => c?.trim() || [])
@@ -152,7 +156,7 @@ export function inMonth(rows: string[][], said: string[]) {
     const day = n ? dayAlone(r[at] ?? '') : 0
     const date = `${month}-${day}`
     return month && day && isDate(date.replace(/^0000/, '2028').replace(/-(?=\d(?!\d))/g, '-0'))
-      ? [r.with(at, date)]
+      ? [withCell(r, at, date)]
       : n && titleIn(r)
         ? []
         : [r]
@@ -180,7 +184,7 @@ export function turned(rows: string[][]) {
     const above = rows[from - 1]
     // Their days may stand above, without a name.
     if (!own.some((r) => DAY.test(named(label(r)))) && above?.some((c) => whenIn(c)?.d))
-      own.unshift(above.with(side, 'Date'))
+      own.unshift(withCell(above, side, 'Date'))
     const width = Math.max(...own.map((r) => r.length))
     return Array.from({ length: width - side - 1 }, (_, i) =>
       Object.fromEntries(own.map((r) => [label(r), r[side + 1 + i] ?? ''])),
@@ -274,20 +278,44 @@ export function inSections(rows: string[][], above: string[][]) {
   })
 }
 
-/** Days across, and the networks down the side. Else null. More days are a calendar on the wall. */
+/** Days across, and networks, times or nothing down the side. Else null. More days are a calendar on the wall. */
 export function ofDays(rows: string[][]) {
   const isDate = (c = '') => !!whenIn(c)?.d && !whenIn(c)?.t
   const top = rows.slice(0, 10).findIndex((r) => r.filter(isDate).length > 1)
   const days = rows[top]?.flatMap((c, i) => (isDate(c) ? [i] : [])) ?? []
   const below = rows.slice(top + 1).filter((r) => r.some((c) => c.trim()))
   const isOnly = (from: number) => rows[top].slice(from).every((c) => !c.trim() || isDate(c))
-  const side = [0, 1].find(
-    (x) => x < days[0] && isOnly(x + 1) && below.every((r) => r[x] && tabOn(r[x])),
-  )
-  if (!below.length || side === undefined) return null
+  if (!below.length) return null
+  const sideOf = (is: (c: string) => unknown) =>
+    [0, 1].find((x) => x < days[0] && isOnly(x + 1) && below.every((r) => r[x] && is(r[x])))
+  const isTime = (c: string) => !!whenIn(c, true)?.t && !whenIn(c)?.d
+  const side = sideOf(tabOn) ?? sideOf(isTime)
+  if (side === undefined) return null
   return [
-    ['Date', 'Channel', 'Caption'],
+    ['Date', sideOf(tabOn) === undefined ? 'Time' : 'Channel', 'Caption'],
     ...below.flatMap((r) => days.map((i) => [rows[top][i], r[side], r[i] ?? ''])),
+  ]
+}
+
+/** Days down the side, and times of the day across: "Morning (9 AM)". Else null. */
+export function ofTimes(rows: string[][]) {
+  const at = rows.findIndex((r) => r.filter((c) => c.trim()).length > 1)
+  const [heads, ...below] = rows.slice(Math.max(at, 0)).filter((r) => r.some((c) => c.trim()))
+  const timeIn = (c = '') =>
+    [c, /\(([^()]+)\)$/.exec(c.trim())?.[1] ?? ''].find((x) => whenIn(x)?.t && !whenIn(x)?.d)
+  const times = (heads ?? []).map(timeIn)
+  const from = times.findIndex(Boolean)
+  const isOnly = (heads ?? []).slice(from).every((c, i) => !c.trim() || times[from + i])
+  const days = from - 1
+  if (from < 1 || !isOnly || times.filter(Boolean).length < 2 || !below.length) return null
+  if (!below.every((r) => whenIn(r[days] ?? '')?.d || isDayName(r[days]?.trim() ?? ''))) return null
+  // Such as the channel, in front of the day.
+  const others = (r: string[]) => Array.from({ length: days }, (_, i) => r[i] ?? '')
+  return [
+    [...others(heads), 'Date', 'Time', 'Caption'],
+    ...below.flatMap((r) =>
+      times.flatMap((t, i) => (t ? [[...others(r), r[days], t, r[i] ?? '']] : [])),
+    ),
   ]
 }
 

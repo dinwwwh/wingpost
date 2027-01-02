@@ -1,3 +1,6 @@
+import { promisify } from 'node:util'
+import { brotliCompress, constants } from 'node:zlib'
+
 import type { AnyRouter } from '@orpc/server'
 import { onError, ORPCError, ValidationError } from '@orpc/server'
 import { RPCHandler } from '@orpc/server/fetch'
@@ -69,29 +72,45 @@ const APP_CSP = [
   "frame-ancestors 'none'",
 ].join('; ')
 
-// Text compresses to a third or less (the app bundle: 612 KB to 202 KB). Images and video do not.
+// Text compresses to a third or less. Images and video do not.
 const TEXT = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/
-const wantsGzip = (req: Request, type: string) =>
-  TEXT.test(type) && /\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')
+/** Whether the browser takes `how`: "gzip, br;q=0" says no to the second. */
+const takes = (req: Request, how: 'gzip' | 'br') =>
+  (req.headers.get('accept-encoding') ?? '')
+    .split(',')
+    .map((e) => e.trim().split(/\s*;\s*q=/))
+    .some(([name, q = '1']) => name === how && +q > 0)
+const wantsGzip = (req: Request, type: string) => TEXT.test(type) && takes(req, 'gzip')
 
+const brotli = promisify(brotliCompress)
 // Web files never change while the server runs, so each is compressed once, on first request.
-const gzips = new WeakMap<Blob, Promise<Uint8Array<ArrayBuffer>>>()
-function gzipped(file: Blob) {
-  let z = gzips.get(file)
-  if (!z) gzips.set(file, (z = file.bytes().then((b) => Bun.gzipSync(b))))
+// Brotli, which browsers take over https, makes them a tenth smaller still. Its two best levels take
+// ten times as long for little more: seconds on a small computer, while someone waits.
+const LEVEL = { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }
+const zipped = { gzip: new WeakMap<Blob, Promise<Zip>>(), br: new WeakMap<Blob, Promise<Zip>>() }
+type Zip = Uint8Array<ArrayBuffer>
+function zip(file: Blob, how: 'gzip' | 'br') {
+  let z = zipped[how].get(file)
+  if (!z) {
+    z = file.bytes().then((b) => (how === 'br' ? brotli(b, LEVEL) : Bun.gzipSync(b)))
+    zipped[how].set(file, z)
+  }
   return z
 }
 
-/** Sends a web file, gzipped when the browser takes it. */
+/** Sends a web file or page, compressed when the browser takes it. */
 async function send(
   req: Request,
   body: Blob | string,
   headers: Record<string, string> & { 'content-type': string },
-  gzip: () => Uint8Array<ArrayBuffer> | Promise<Uint8Array<ArrayBuffer>>,
 ) {
   const h = { ...headers, vary: 'accept-encoding' }
   if (!wantsGzip(req, h['content-type'])) return new Response(body, { headers: h })
-  return new Response(await gzip(), { headers: { ...h, 'content-encoding': 'gzip' } })
+  const isFile = typeof body !== 'string'
+  const how = isFile && takes(req, 'br') ? 'br' : 'gzip'
+  return new Response(isFile ? await zip(body, how) : Bun.gzipSync(body), {
+    headers: { ...h, 'content-encoding': how },
+  })
 }
 
 /** Post lists and the app state can run to hundreds of KB on a phone: gzip JSON answers. */
@@ -167,7 +186,7 @@ export function createFetchHandler(opts: {
     if (file) {
       const cache = path.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
       const headers = { 'content-type': file.type, 'cache-control': cache }
-      return send(req, file, headers, () => gzipped(file))
+      return send(req, file, headers)
     }
 
     const actor = opts.provider.actor(inst, req)
@@ -250,8 +269,13 @@ export function createFetchHandler(opts: {
           `<head><base href="${Bun.escapeHTML(baseUrl.pathname)}"><meta name="boot" content="${BOOT}">`,
         )
         .replace(/<title>.*?<\/title>/, (its) => own ?? its)
-      // One for others, in whatever language they read: their browser may translate it.
-      if (own) html = html.replace(' translate="no"', '').replace(/<meta name="google"[^>]*>/, '')
+      // One for others, in whatever language they read: their browser may translate it. It does
+      // without the app itself (assets.ts).
+      if (own)
+        html = html
+          .replace(' translate="no"', '')
+          .replace(/<meta name="google"[^>]*>/, '')
+          .replace(/<link data-app[^>]*>/g, '')
       const headers = {
         'content-type': 'text/html; charset=utf-8',
         // no-transform: Cloudflare's Rocket Loader rewrites the script tag, which leaves a blank page.
@@ -259,7 +283,7 @@ export function createFetchHandler(opts: {
         'content-security-policy': APP_CSP,
         ...SECURITY_HEADERS,
       }
-      return send(req, html, headers, () => Bun.gzipSync(html))
+      return send(req, html, headers)
     }
     // An app still open at a sub-path the public URL moved away from.
     if (path.includes('api/rpc/')) return moved(baseUrl.pathname)

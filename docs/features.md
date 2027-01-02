@@ -71,12 +71,12 @@ Press **Bring in a plan** in Queue › Drafts, and paste its link, paste its row
 | Google Calendar, Outlook, iCloud        | The address for other apps (.ics)                           |                               |
 | Excel, LibreOffice or CSV               | The file, or its link on Nextcloud, Dropbox or your site    |                               |
 | Word                                    | The file                                                    |                               |
-| An answer of ChatGPT or Claude          | Paste it, also right in a new post                          |                               |
+| An answer of ChatGPT or Claude, or JSON | Paste it, also right in a new post                          |                               |
 | Another scheduler                       | The file it exports (Agorapulse, Buffer, Hootsuite, ...)    |                               |
 
 **It reads plans as people write them:**
 
-- In your own layout: a template of Buffer or Hootsuite, a column for each post, one date beside all posts of a day, a tab named “Instagram”, or a calendar as on the wall, Monday to Sunday across. Under “January 2027”, its rows need only the number of the day.
+- In your own layout: a template of Buffer or Hootsuite, a column for each post, one date beside all posts of a day, a tab named “Instagram”, or a calendar as on the wall, Monday to Sunday across. Under “January 2027”, its rows need only the number of the day. One with only “Monday”, “Tuesday” and so on is for the next such days, unless you follow it.
 - In your own language: “Ngày đăng”, “Fecha”, “Uhrzeit” and “Legenda” are known, and so is what a Status says.
 - Times such as “2.30pm”, “14h30” or “10:00 AM EST”, and pictures as a link, behind a word, or lying in the sheet or document.
 - Other words or another picture for some networks: beside “Caption”, a column “Facebook copy” has the version for Facebook, and “Facebook image” its picture. With only “IG caption”, “IG image”, “FB caption” and so on, each network gets a post of its own.
@@ -136,6 +136,7 @@ Press **Bring in a plan** in Queue › Drafts, and paste its link, paste its row
 
 - Ready-made asks get you started, such as “Plan my week”, “Plan a launch” or “A week of posts from one article”, or “Connect an account”, which takes you through every step on Instagram or X.
 - Say once how to write for you, and each of them keeps to it. When one rewrites your draft, your own words are a click away.
+- Give one the link of your plan in Google Sheets, or plan a month together in the chat: all its posts become drafts in one go. Once you agree, they are scheduled, moved by a week or reworded in one go too.
 - Claude and ChatGPT can show your posts right in the chat, as they will look on each channel.
 - A photo you attach in ChatGPT goes to your library. Claude gives you a page to add yours, with no sign-in.
 - Your own scripts can use it too: one `curl` makes a post (Settings › MCP).

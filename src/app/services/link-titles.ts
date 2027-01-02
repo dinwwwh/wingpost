@@ -1,5 +1,6 @@
 import { BRAND } from '../../brand'
 import type { Instance } from '../../core/instance'
+import * as askForFiles from './ask-for-files'
 import { from } from './client-brand'
 import { asker } from './settings'
 import { planOf } from './share'
@@ -19,6 +20,13 @@ function said(inst: Instance, path: string) {
   if (kind === 'c') {
     const { platformName } = signInLink.about(inst, link)
     return [`Connect your ${platformName} account`, `${asks} The link works once, for a day.`]
+  }
+  if (kind === 'u') {
+    const { by } = askForFiles.about(inst, link)
+    return [
+      'Add photos and videos',
+      `They go straight to the media library. ${by} asks for them. No sign-in needed.`,
+    ]
   }
   if (kind !== 'p') return null
   if (isReport(link))

@@ -101,8 +101,17 @@ test('it sees that group, its channels, its posts and its replies, and nothing o
     ['publish_now', { channels: ['bluesky'], text: 'Wrong client' }],
     ['delete_post', { id: theirs.id }],
     ['label_posts', { ids: [theirs.id], add: ['Mine'] }],
+    ['change_posts', { ids: [theirs.id], do: 'to_drafts' }],
   ] as const)
     expect([tool, await ask(tool, args)]).toEqual([tool, ONLY])
+
+  // A plan that also names the other client: nothing of it goes there.
+  const plan = (await ask('draft_a_plan', {
+    plan: 'Date,Channel,Text\n2031-03-01,"X, Bluesky",Spring rolls\n2031-03-02,Bluesky,Spring tulips',
+  })) as { drafts: { id: string; channels: string[] }[] }
+  expect(plan.drafts.map((d) => d.channels)).toEqual([['x'], []])
+  expect(await ask('draft_a_plan', { plan: 'Text\nHi', channels: ['bluesky'] })).toBe(ONLY)
+  for (const { id } of plan.drafts) await c.ok('posts.remove', { id })
 
   // Its own it writes, changes and deletes.
   const draft = await ask('create_draft', { channels: ['x'], text: 'Rolls' })

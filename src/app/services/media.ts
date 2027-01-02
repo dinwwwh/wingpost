@@ -244,15 +244,20 @@ export function nameIn(disposition: string) {
   return full ? plain(full) : headerText(said.filename ?? '')
 }
 
-/** Adds the file a link leads to. */
-export async function fromLink(inst: Instance, actor: Actor | null, url: string) {
+/** Adds the file a link leads to. `stopped`: as in `upload`. */
+export async function fromLink(
+  inst: Instance,
+  actor: Actor | null,
+  url: string,
+  stopped?: () => string | undefined,
+) {
   try {
     const res = await openLink(inst, url)
     const said = nameIn(res.headers.get('content-disposition') ?? '')
     const { hostname, pathname } = new URL(url)
     // Of a page too: "/mugs/blue-mug/", and Wikimedia's "File:Mug.jpg".
     const last = plain(pathname.split('/').findLast(Boolean) ?? '').replace(/^File:/, '')
-    return await upload(inst, actor, res, said || last || hostname)
+    return await upload(inst, actor, res, said || last || hostname, '', stopped)
   } catch (e) {
     const data = e instanceof UserError ? e.data : undefined
     throw new UserError(`Could not add ${url}. ${errMsg(e)}`, 'BAD_REQUEST', data)
@@ -263,10 +268,15 @@ export async function fromLink(inst: Instance, actor: Actor | null, url: string)
  * The same by Wingpost itself, with all that a folder holds, unless those are more than `most`.
  * `missing`: why some of them could not be had.
  */
-export async function allFromLink(inst: Instance, url: string, most = MAX_FILES) {
+export async function allFromLink(
+  inst: Instance,
+  url: string,
+  most = MAX_FILES,
+  stopped?: () => string | undefined,
+) {
   const files: Awaited<ReturnType<typeof fromLink>>[] = []
   const missing: string[] = []
-  const add = (link: string) => fromLink(inst, null, link).then((m) => files.push(m))
+  const add = (link: string) => fromLink(inst, null, link, stopped).then((m) => files.push(m))
   await add(url).catch(async (e) => {
     const { several = [] } = ((e instanceof UserError && e.data) || {}) as { several?: string[] }
     if (!several.length || several.length > most) return missing.push(errMsg(e))

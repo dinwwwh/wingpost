@@ -109,6 +109,7 @@ export const named = (name: string) => {
   // Words of a post.
   if (name.length > 200) return name
   const words = name
+    .replace(/\p{Extended_Pictographic}|\uFE0F/gu, '')
     .replace(/\s*\(.*\)$/, '')
     .replace(/([a-z])(?=[A-Z])/g, '$1 ')
     .replaceAll('_', ' ')
@@ -146,7 +147,7 @@ export const isStruck = (cell: string) => STRUCK.test(cell)
 export const IN_SHEET = '[photo]'
 
 /** One that comes along, by its mark in `photoIn`, and what it shows: "[photo 1abc: A loaf of rye]". */
-export const PHOTO = /\[photo ([\da-z]+)(?:: ([^[\]\n]+))?\]/g
+export const PHOTO = /\[photo ([\da-z-]+)(?:: ([^[\]\n]+))?\]/g
 
 /** In place of its link. */
 export const PHOTO_LINK = 'photo:'
