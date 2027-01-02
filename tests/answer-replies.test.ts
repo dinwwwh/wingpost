@@ -1443,7 +1443,15 @@ describe('the Inbox on a computer', () => {
       const box = page.locator('#reply-in')
       await box.fill('Yes, from 9.')
       const [{ key, latest }] = (await api.ok('inbox.threads')).threads
-      await api.ok('inbox.reply', { key, text: 'We do, 9 to 5.', seen: latest })
+      // Just before yours, so it is not on your screen yet.
+      await page.route(
+        '**/api/rpc/inbox/reply',
+        async (r) => {
+          await api.ok('inbox.reply', { key, text: 'We do, 9 to 5.', seen: latest })
+          await r.continue()
+        },
+        { times: 1 },
+      )
       await page.getByRole('button', { name: 'Send', exact: true }).click()
       await see(page.locator('.toast'), 'It was answered meanwhile: “We do, 9 to 5.”')
       const mine = async () =>

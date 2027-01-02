@@ -49,7 +49,12 @@ const partsOf = (p: PostDTO) => {
   return Object.fromEntries(PARTS.map((k) => [k, hash(its[k])])) as Made['parts']
 }
 
-/** The post that each changed row had: known by the row, by its words, or else by its time. */
+/** The words of each text, and whether two of them have more than two thirds in common. */
+const wordsOf = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu))
+const isAlike = (a: Set<string>, b: Set<string>) =>
+  a.intersection(b).size * 3 > Math.max(a.size, b.size) * 2
+
+/** The post that each changed row had: known by the row, by its words, by its time, or else by most of its words. */
 export function sameRows(
   made: Record<string, Made> | undefined,
   gone: PostDTO[],
@@ -75,6 +80,19 @@ export function sameRows(
       found.set(r.mark, p.id)
       taken.add(p.id)
     }
+  }
+  const left = gone
+    .filter((p) => made?.[p.id] && !taken.has(p.id))
+    .map((p) => ({ id: p.id, words: wordsOf(p.text) }))
+  const open = rows
+    .filter((r) => !found.has(r.mark))
+    .map((r) => ({ mark: r.mark, words: wordsOf(r.row.text) }))
+  // So many at once are another plan, and each would be compared with each.
+  if (left.length * open.length > 10_000) return found
+  for (const r of open) {
+    const [p, ...more] = left.filter((p) => isAlike(p.words, r.words))
+    if (p && !more.length && open.filter((o) => isAlike(p.words, o.words)).length === 1)
+      found.set(r.mark, p.id)
   }
   return found
 }

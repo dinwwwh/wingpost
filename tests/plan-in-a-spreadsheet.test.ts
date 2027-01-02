@@ -44,6 +44,7 @@ const excel = (tab: string, rows: (string | boolean)[][]) => {
   }
   return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])))
 }
+const byText = (a: string[], b: string[]) => byName(a[1], b[1])
 const byName = (a: string, b: string) => (a < b ? -1 : 1)
 const posts = (): Promise<any[]> => c.ok('posts.list', {})
 const of = async (text: string) => (await posts()).filter((p) => p.text === text)
@@ -301,6 +302,18 @@ test('a changed row never makes more of its post than it says, nor puts a pictur
   expect((await of('Moved here'))[0]).toMatchObject({ channels: ['bluesky'], media: [] })
   await stop()
 
+  // With another day and other words at once, it is known by most of its words.
+  await follow(['Date,Caption', '2031-11-09,Come and taste our rye bread', ',An idea for May'])
+  const [taste] = await of('Come and taste our rye bread')
+  await c.ok('posts.save', { ...taste, warning: 'Gluten', action: 'schedule' })
+  const [idea] = await of('An idea for May')
+  await change('Date,Caption', '2031-11-10,Come and taste our new rye bread', ',An idea for June')
+  expect((await posts()).map((p) => [p.id, p.text, p.warning]).toSorted(byText)).toEqual([
+    [idea.id, 'An idea for June', null],
+    [taste.id, 'Come and taste our new rye bread', 'Gluten'],
+  ])
+  await stop()
+
   // A reply that comes with a picture, beside one that you changed.
   const threads = 'Date,Caption,Thread 2,Thread 3,Thread 3 image'
   await follow([threads, '2031-11-06,Trip,Day one,,'])
@@ -326,6 +339,14 @@ test('a changed row never makes more of its post than it says, nor puts a pictur
   const all = await posts()
   expect(new Set(all.map((p) => p.id))).toEqual(ids)
   expect(all.every((p) => p.labels[0] === 'tips')).toBe(true)
+  await stop()
+
+  // Approved there, but you made it a draft again: it waits for you, with the new words.
+  await follow(['Date,Caption,Status', '2031-11-11,Not so fast,Approved'])
+  const [fast] = await of('Not so fast')
+  await c.ok('posts.save', { ...fast, action: 'draft' })
+  await change('Date,Caption,Status', '2031-11-11,Not so fast!,Approved')
+  expect((await of('Not so fast!'))[0]).toMatchObject({ id: fast.id, status: 'draft' })
   await stop()
 
   // Followed since before Wingpost remembered what you changed.
