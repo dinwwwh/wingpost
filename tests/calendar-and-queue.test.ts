@@ -1310,6 +1310,22 @@ Let me know if you would like any changes!`)
     )
     await see(page.getByRole('button', { name: 'Add 2 drafts' }))
     await see(found.nth(1), /Rye!\s*---\s*Allergens: wheat\./)
+    // A week of them, and a list: each on the next such day.
+    const week = `Here are some posts for your week:
+
+**Monday – Fresh start**
+Rye, warm.
+#rye
+
+**Wednesday – Behind the scenes**
+*Image idea:* our oven
+36 hours, and worth it.
+
+Want me to add emojis?`
+    await rows.fill(week)
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(0), /Mon.*9:00 AMRye, warm\.\s*#rye/)
+    await see(found.nth(1), /Wed.*9:00 AM36 hours, and worth it\.(?!.*(oven|emojis))/)
     for (const text of [
       'Find us:\nFacebook: bakery\nX: @bakery',
       'Open\nMonday\n8–5\nTuesday\n8–5',
@@ -1326,6 +1342,9 @@ Let me know if you would like any changes!`)
     for (const one of [
       'Classes:\nMonday\nYoga\nTuesday\nPilates',
       '1. Feed it\n2. Bake',
+      'Opening hours:\n\nMonday: 8–5\nTuesday: closed',
+      'Our trip:\n\nDay 1: We flew to Rome.\nDay 2: Pizza!',
+      '5 years of baking taught me:\n\n1. Start small.\n\n2. Know your numbers.\n\nAnd you?',
       'New in 2027\n\n**X**\nLong posts.\n\n**Threads**\nPolls.',
       'Rye',
     ]) {
@@ -1333,6 +1352,30 @@ Let me know if you would like any changes!`)
       await see(page.getByRole('dialog'), one.split('\n')[0])
       expect(await offer.count()).toBe(0)
     }
+    await words.fill(week)
+    await see(page.getByText('This looks like 2 posts.'))
+    for (const list of [
+      'Here are 3 tweets:\n\n1️⃣ Bake, then rest.\n\n2️⃣ Rye!\n\n3️⃣ Oats!',
+      '**Bài 1: Giới thiệu**\nRye!\n\n**Bài 2: Hậu trường**\nOats!\n\n**Bài 3**\nSpelt, and emmer.',
+      '**Week 1: Meet us**\n* **Post 1 (Mon):** Rye!\n* **Post 2:** Oats!\n\n**Week 2: Win**\n* **Post 3:** Spelt!',
+    ]) {
+      await words.fill(list)
+      await see(page.getByText('This looks like 3 posts.'))
+      expect(await page.getByText('like a thread').count()).toBe(0)
+    }
+    for (const list of [
+      '📅 Monday\nTheme: Motivation\n"Start your week with a warm loaf."\n\n📅 Tuesday\nTheme: Tip\n"Store bread cut-side down."',
+      'Monday, May 5, 2031 – 9:00 AM\nPlatform: Instagram\nRye!\n\nTuesday, May 6, 2031\nPlatform: Facebook\nOats!',
+    ]) {
+      await words.fill('')
+      await gone(offer)
+      await words.fill(list)
+      await see(page.getByText('This looks like 2 posts.'))
+    }
+    await words.fill('**Instagram Caption:**\n\nRye is back!\n\n**Hashtags:**\n\n#rye')
+    await page.getByRole('button', { name: 'Keep only the post' }).click()
+    expect(await words.inputValue()).toBe('Rye is back!\n\n#rye')
+    await page.getByRole('button', { name: 'Undo' }).click()
     // One with the names of its parts is that post.
     await words.fill(
       '**Date:** May 7, 2031\n**Hook:** Rye?\n**Body:** It is back.\n**Hashtags:** #rye',
@@ -1370,6 +1413,8 @@ Let me know if you would like any changes!`)
     await offer.click()
     await page.getByRole('button', { name: 'Add 3 drafts' }).click()
     await gone(page.getByRole('dialog'))
+    // There they are, to look over.
+    await see(page.locator('.qrow', { hasText: 'Barley, all day.' }))
     expect((await made()).map((p) => p.text)).toContain('Barley, all day.')
     await page.getByRole('button', { name: 'New post' }).first().click()
     expect(await words.inputValue()).toBe('')

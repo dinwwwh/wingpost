@@ -34,9 +34,15 @@ import {
   toastError,
 } from './ui'
 
-export const RouteCtx = React.createContext<{ path: string; go: (p: string) => void }>({
+export const RouteCtx = React.createContext<{
+  path: string
+  go: (p: string) => void
+  /** Counts the pages opened so far. */
+  visit: number
+}>({
   path: '',
   go: () => {},
+  visit: 0,
 })
 export const useRoute = () => React.useContext(RouteCtx)
 

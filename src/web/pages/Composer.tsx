@@ -1603,9 +1603,9 @@ function Editor({
                 canSwipe={selC.some((c) => c.media.maxImages > 1)}
                 onPut={putPasted}
                 onSlides={setDeck}
-                onPlan={() =>
+                onPlan={(cells) =>
                   compose({
-                    plan: { text, channels: sel, unsent: fresh ? null : readUnsent(null) },
+                    plan: { text: cells, channels: sel, unsent: fresh ? null : readUnsent(null) },
                   })
                 }
               />

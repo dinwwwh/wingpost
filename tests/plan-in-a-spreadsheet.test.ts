@@ -1768,6 +1768,17 @@ test('a plan can be a table in a Google Doc, and is followed like a sheet', asyn
       csv: 'Caption\r\n"First\n**Hotline:** 12345\nDay 1 of our sale\nMonday\nBread keeps well."\r\n"Second\nOrder by Friday."',
     },
   ])
+  // With a number and what it is about over each.
+  up.state.sheets[`${id}/export?format=html`] = lines(
+    'Posts for May',
+    'Post 1: New arrival',
+    'Rye, warm.',
+    'Post 2: Tip',
+    'Keep it dry.',
+  )
+  expect(await c.ok('posts.fromSheet', { link })).toMatchObject([
+    { csv: 'Caption\r\n"Rye, warm."\r\nKeep it dry.' },
+  ])
   up.state.sheets[`${id}/export?format=html`] = lines('Hello team')
   expect(await c.err('posts.fromSheet', { link })).toContain('There is no plan in this document.')
   expect(

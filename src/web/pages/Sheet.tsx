@@ -7,7 +7,7 @@ import { IN_SHEET, PHOTO_LINK } from '../../app/plan/columns'
 import { type Tab, tabsIn } from '../../app/plan/excel'
 import { isSheetLink, keyFor } from '../../app/plan/links'
 import type { Photos } from '../../app/plan/photos'
-import { asCells, readSheet } from '../../app/plan/read'
+import { asCells, cellsOfList, readSheet } from '../../app/plan/read'
 import { withPosts } from '../../app/plan/tabs'
 import { monthIn } from '../../app/plan/times'
 import { usualDayFirst } from '../../app/plan/when'
@@ -69,7 +69,7 @@ export function Sheet({
   // The link of a spreadsheet is no post: what is in it comes instead.
   const isLink = isSheetLink(raw)
   const { posts: all, unused } = React.useMemo(
-    () => readSheet(isLink ? '' : raw, tz, undefined, tabs[tab]?.name),
+    () => readSheet(isLink ? '' : (cellsOfList(raw, tz) ?? raw), tz, undefined, tabs[tab]?.name),
     [raw, tz, isLink, tabs, tab],
   )
   // A sheet used every week has rows that were added before.
@@ -265,7 +265,7 @@ export function Sheet({
     <Modal onClose={onClose} className="cm-dialog gd">
       <div className="gd-head">
         <div className="grow">
-          <DialogTitle>Add from a spreadsheet</DialogTitle>
+          <DialogTitle>{first ? 'Make a draft of each' : 'Add from a spreadsheet'}</DialogTitle>
         </div>
         <button type="button" className="ghost icon" aria-label="Close" onClick={onClose}>
           <Icon n="x" />
@@ -300,12 +300,14 @@ export function Sheet({
               document.execCommand('insertText', false, whole)
             }}
           />
-          <span className="muted small">
-            Copy the cells and paste them here, one post in each row, or posts that ChatGPT wrote.
-            Or paste a link: of a table in Google Sheets, Google Docs, Notion or Airtable, or of an
-            Excel or CSV file. Columns named Date, Channel, Image, Labels and Time zone are used
-            too. Without a time zone, times are in {tzLabel(tz)}.
-          </span>
+          {!first && (
+            <span className="muted small">
+              Copy the cells and paste them here, one post in each row, or posts that ChatGPT wrote.
+              Or paste a link: of a table in Google Sheets, Google Docs, Notion or Airtable, or of
+              an Excel or CSV file. Columns named Date, Channel, Image, Labels and Time zone are
+              used too. Without a time zone, times are in {tzLabel(tz)}.
+            </span>
+          )}
         </label>
         <input
           ref={file}
@@ -318,25 +320,27 @@ export function Sheet({
             e.target.value = ''
           }}
         />
-        <div className="row gd-link">
-          <button type="button" className="btn sm" onClick={() => file.current?.click()}>
-            <Icon n="upload" /> Open an Excel, Word or CSV file
-          </button>
-          {bufferKey === null && (
-            <button
-              type="button"
-              className="ghost"
-              disabled={busy}
-              onClick={() =>
-                chans.some((c) => c.platform.startsWith('buffer-'))
-                  ? void fetchBuffer()
-                  : setBufferKey('')
-              }
-            >
-              Bring in what waits in Buffer
+        {!first && (
+          <div className="row gd-link">
+            <button type="button" className="btn sm" onClick={() => file.current?.click()}>
+              <Icon n="upload" /> Open an Excel, Word or CSV file
             </button>
-          )}
-        </div>
+            {bufferKey === null && (
+              <button
+                type="button"
+                className="ghost"
+                disabled={busy}
+                onClick={() =>
+                  chans.some((c) => c.platform.startsWith('buffer-'))
+                    ? void fetchBuffer()
+                    : setBufferKey('')
+                }
+              >
+                Bring in what waits in Buffer
+              </button>
+            )}
+          </div>
+        )}
         {bufferKey !== null && (
           <form
             className="field"

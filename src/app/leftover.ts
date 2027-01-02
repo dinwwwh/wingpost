@@ -11,6 +11,8 @@ export const OFFERS = [
   /^let me know if you(?:(?:['’]d| would) like| want| need) (?:any|me|a|more|another)\b[^\n]{0,100}\b(?:changes?|tweaks?|adjust\w*|versions?|variations?|options?)\b[^\n]*$/im,
   // "If you’d like, I can also write hashtags for each.", "Feel free to adjust the tone to match your brand."
   /^(?:if you(?:['’]d like| would like| like| want| prefer),? i can (?:also )?|feel free to )(?:adapt|add|adjust|change|create|customi[sz]e|design|draft|edit|generate|make|modify|rewrite|suggest|tailor|turn|tweak|write)\b[^\n]{0,80}\b(?:captions?|posts?|tweets?|hashtags?|emojis?|versions?|variations?|carousels?|tone|brand)\b[^\n]*$/im,
+  // In other languages: "Bạn có muốn mình viết thêm không?", "¿Quieres que lo adapte a tu marca?".
+  /^(?:bạn có (?:muốn|cần) (?:mình|tôi|em)|nếu (?:bạn )?(?:muốn|cần), (?:mình|tôi|em) có thể|¿(?:quieres|te gustaría|deseas) que|si quieres, puedo|(?:möchtest du|möchten sie|soll ich)(?:, dass ich)?|wenn du möchtest, kann ich|(?:souhaitez-vous|souhaites-tu|veux-tu|voulez-vous) que j|si tu veux, je peux|si vous (?:le )?(?:souhaitez|voulez), je peux|(?:você )?(?:quer|gostaria) que eu|se quiser, posso|(?:vuoi|vorresti) che|se vuoi, posso|wil je dat ik)(?!\p{L})[^\n]{1,200}$/imu,
 ]
 const LEFT = [
   // What to do there: "[Your company]", "<insert link here>".

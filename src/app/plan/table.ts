@@ -3,6 +3,7 @@ import { unparse } from 'papaparse'
 import { cut } from '../platforms/count'
 import { FILES, filledDown, isLink, LINK, named, TEXT } from './columns'
 import type { Tab } from './excel'
+import { listedPosts } from './listed'
 import type { Photos } from './photos'
 import { saidPosts } from './written'
 
@@ -98,7 +99,8 @@ export function tabsOf(tables: Table[], words: string, photos: Photos): Tab[] {
     own.rows.push(...tableRows(title, rows))
     tabs.set(heads, own)
   }
-  const said = saidPosts(words)
+  // A plan that is followed is read each day: "Monday" would be another one each week.
+  const said = saidPosts(words) ?? listedPosts(words)
   return [...tabs.values(), ...(said ? [{ name: 'Words', rows: said }] : [])].map(
     ({ name, rows }) => {
       const csv = unparse(rows)

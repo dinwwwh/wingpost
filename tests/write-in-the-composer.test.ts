@@ -1272,7 +1272,7 @@ Rye!
 Would you like me to adjust the tone?`
     for (const [n, post] of ['Rye is back! 🍞', 'Rye returns.\n\n#rye', 'Rye!'].entries()) {
       await words.fill(text)
-      await see(dialog, 'These look like 3 versions to pick from. Keep only 1, 2, 3.')
+      await see(dialog, 'These look like 3 versions to pick from.')
       if (!n) await shot(page, 'versions')
       await dialog.getByRole('button', { name: `Keep only ${n + 1}: Rye` }).click()
       expect(await words.inputValue()).toBe(post)
@@ -1283,6 +1283,49 @@ Would you like me to adjust the tone?`
     await words.fill('Caption 1: Rye is back!\n#rye\n\nCaption 2: Oats!\n#oats')
     await dialog.getByRole('button', { name: 'Keep only 2: Oats!' }).click()
     expect(await words.inputValue()).toBe('Oats!\n#oats')
+    // By a letter, by a name, or in a list.
+    for (const many of [
+      '**Version A (short)**\n\nRye.\n\n**Version B**\n\nRye is back.\n\nWhich one fits your brand best?',
+      'Instagram Caption Ideas 🍞\n\nShort & Sweet:\n"Rye."\n\nFunny:\n"Rye is back."',
+      'Here are 2 options:\n\n* **Short:** Rye.\n* **Funny:** Rye is back.',
+      'Here are some caption ideas:\n\n- Rye.\n- Rye is back.',
+    ]) {
+      await words.fill(many)
+      await dialog.getByRole('button', { name: 'Keep only 2: Rye is back.' }).click()
+      expect(await words.inputValue()).toBe('Rye is back.')
+    }
+    await page.close()
+  })
+
+  test('of an answer with one post, only the post is kept in one click', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Answer reader')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const words = page.getByLabel('Post text')
+    const keep = page.getByRole('button', { name: 'Keep only the post' })
+    for (const answer of [
+      'Here’s a polished version of your post:\n\n"Rye is back!\n\n#rye"\n\nI tightened the wording.',
+      'Sure! Here’s a post for your bakery:\n\n---\n\nRye is back!\n\n#rye\n\n---\n\n**Why this works:** It is short.',
+      'Chắc chắn rồi! Đây là một bài đăng cho tiệm của bạn:\n\nRye is back!\n\n#rye\n\nBạn có muốn mình viết ngắn hơn không?',
+    ]) {
+      await words.fill(answer)
+      await keep.click()
+      expect(await words.inputValue()).toBe('Rye is back!\n\n#rye')
+      await gone(keep)
+    }
+    // How a post ends is not for anyone to take off.
+    await words.fill(
+      'Here’s a post for your event:\n\nCome by!\n\nI made the buns.\n\nAll are welcome!',
+    )
+    await keep.click()
+    expect(await words.inputValue()).toBe('Come by!\n\nI made the buns.\n\nAll are welcome!')
+    // What a video is called is the first line of its post.
+    await words.fill('**Title:** How we bake\n**Description:** From starter to crust.')
+    await keep.click()
+    expect(await words.inputValue()).toBe('How we bake\n\nFrom starter to crust.')
     await page.close()
   })
 

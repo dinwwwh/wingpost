@@ -3486,6 +3486,11 @@ textarea.input.sheet-in {
 .pasted p + p {
   margin-top: 8px;
 }
+/* A number alone is small to press with a thumb. */
+.pasted-n {
+  padding: 8px 9px;
+  margin: -8px 0;
+}
 /* No room for it while it says nothing. */
 .pasted:empty {
   margin-bottom: -10px;
