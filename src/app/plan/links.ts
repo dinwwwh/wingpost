@@ -1,4 +1,6 @@
 import { isLink } from './columns'
+import { inScript } from './sheet-script'
+import { inTrello } from './trello'
 
 /**
  * Where a Google Sheet can be had as an Excel file, from the link of it that people copy, or from one
@@ -46,18 +48,36 @@ export function inAirtable(link: string): InAirtable | null {
   return base ? { base, table, view } : null
 }
 
+/** The address of a calendar, as its app gives it for others. Null for any other words. */
+export function inCalendar(link: string): string | null {
+  const url = link.trim().replace(/^webcals?:/i, 'https:')
+  if (!isLink(url)) return null
+  return url !== link.trim() || new URL(url).pathname.endsWith('.ics') ? url : null
+}
+
+/** Whether its link opens it for whoever has it, also where others could not: then it is not shown again. */
+export const isSecret = (link: string) => !!(inCalendar(link) ?? inScript(link))
+
 /** What this plan can be read with only. */
 export const keyFor = (link: string) =>
   notionId(link) ? 'Notion key' : inAirtable(link) ? 'Airtable token' : null
 
-/** Whether words are nothing but the link of a plan: in Google Sheets, Google Docs, Notion or Airtable, or as a file anywhere. */
+/** Whether words are nothing but the link of a plan: in Google Sheets, Google Docs, Notion, Airtable or Trello, a calendar, or as a file anywhere. */
 export function isSheetLink(words: string) {
   const link = words.trim()
-  if (googleSheet(link) || googleDoc(link) || notionId(link)) return true
+  if (
+    googleSheet(link) ||
+    inScript(link) ||
+    googleDoc(link) ||
+    notionId(link) ||
+    inTrello(link) ||
+    inCalendar(link)
+  )
+    return true
   if (!isLink(link)) return false
   const { hostname, pathname } = new URL(link)
   return (
-    /\.(xlsx|csv|tsv)$/i.test(pathname) ||
+    /\.(xlsx|od[st]|csv|tsv)$/i.test(pathname) ||
     /^(www\.)?airtable\.com$/.test(hostname) ||
     (hostname === 'drive.google.com' && pathname.startsWith('/file/d/')) ||
     // Nextcloud, on anyone's server.

@@ -5,6 +5,8 @@ import { MAX_UPLOAD } from '../platforms/count'
 import { pagePicture } from '../platforms/link-card'
 import { openICloud } from './icloud'
 import { filesIn, googlePhotos, ON_OWN } from './shared-folder'
+import { driveFile } from './sheet-script'
+import { trelloFile } from './trello'
 
 /** A folder or an album: its one file, or their links for who asks for all (`several`). */
 function oneOf(links: string[]) {
@@ -47,11 +49,16 @@ export async function openLink(inst: Instance, url: string, most = MAX_UPLOAD) {
 async function fileOf(inst: Instance, u: URL, most: number): Promise<Response> {
   const open = (url: string) => openPublic(inst, url, most)
   const { hostname, pathname, searchParams } = u
+  if (u.origin === 'https://trello.com' && pathname.includes('/attachments/')) {
+    const file = await trelloFile(inst, u.href)
+    if (file) return open(file)
+  }
   if (hostname === 'drive.google.com') {
     const id = /^\/file\/d\/([^/]+)/.exec(pathname)?.[1] ?? searchParams.get('id')
     if (id)
-      return open(
-        `https://drive.usercontent.google.com/download?export=download&confirm=t&id=${id}`,
+      return (
+        (await driveFile(inst, id)) ??
+        open(`https://drive.usercontent.google.com/download?export=download&confirm=t&id=${id}`)
       )
   }
   if (/^(?:drive|photos)\.(?:google\.com|app\.goo\.gl)$|\.icloud\.com$/.test(hostname)) {

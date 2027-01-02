@@ -1,8 +1,11 @@
 // You or your team plan in a spreadsheet, such as a Google Sheet, or in Notion or Airtable: its rows become posts, and change with it.
 import { beforeAll, expect, test } from 'bun:test'
+import { runInNewContext } from 'node:vm'
 
+import { strToU8, zipSync } from 'fflate'
 import { parse } from 'papaparse'
 
+import { SHEET_SCRIPT } from '../src/app/plan/sheet-script'
 import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import { type Client, connectAll, PNG, serverDb, signIn, until } from './harness'
 
@@ -20,6 +23,26 @@ const SHEET = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'
 const LINK = `https://docs.google.com/spreadsheets/d/${SHEET}/edit?gid=0#gid=0`
 const fill = (...rows: string[]) => {
   up.state.sheets[`${SHEET}/export?format=csv&gid=0`] = rows.join('\r\n')
+}
+/** An Excel file with one sheet, as plain as can be. */
+const excel = (tab: string, rows: (string | boolean)[][]) => {
+  const cell = (v: string | boolean) =>
+    typeof v === 'boolean'
+      ? `<c t="b"><v>${+v}</v></c>`
+      : `<c t="inlineStr"><is><t>${v}</t></is></c>`
+  const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const files = {
+    'xl/workbook.xml': `<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="${tab}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetData>${rows
+      .map(
+        (r, y) =>
+          `<row r="${y + 1}">${r.map((v, x) => cell(v).replace('<c', `<c r="${'ABCDEFGH'[x]}${y + 1}"`)).join('')}</row>`,
+      )
+      .join('')}</sheetData></worksheet>`,
+  }
+  return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])))
 }
 const posts = (): Promise<any[]> => c.ok('posts.list', {})
 const of = async (text: string) => (await posts()).filter((p) => p.text === text)
@@ -53,9 +76,9 @@ test('the rows of a followed sheet go out at their times, and follow what it say
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
   await login(page, 'full', 'Notebook')
   await page.goto(`${s.base}/queue?filter=draft`)
-  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Rows').fill(LINK)
+  await dialog.getByLabel('Your plan').fill(LINK)
   await dialog.getByRole('switch', { name: 'Follow this plan' }).click()
   await dialog.getByRole('button', { name: 'Posts at their times' }).click()
   await shot(page, 'sheet-follow')
@@ -118,26 +141,26 @@ test('the rows of a followed sheet go out at their times, and follow what it say
   fill('#REF!')
   await look()
   expect(await posts()).toHaveLength(3)
-  expect(await error()).toContain('This sheet shows “#REF!” where its posts should be.')
+  expect(await error()).toContain('This plan shows “#REF!” where its posts should be.')
   fill(heads)
   await look()
   expect(await posts()).toHaveLength(3)
   await page.goto(`${s.base}/settings/planning`)
-  await see(page.getByText('There are no posts in this sheet.'))
+  await see(page.getByText('There are no posts in this plan.'))
   await shot(page, 'sheet-followed')
   // A row taken out or cancelled takes its post with it.
   fill(heads, tea.replace('In review', 'Cancelled'), ',,An idea,Approved,')
   await page.getByRole('button', { name: 'Look now' }).click()
   await see(page.locator('.toast').first(), 'Up to date.')
   expect(await posts()).toEqual([])
-  await gone(page.getByText('There are no posts in this sheet.'))
+  await gone(page.getByText('There are no posts in this plan.'))
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await page.getByRole('button', { name: 'Click again to stop' }).click({ delay: 500 })
   await see(page.locator('.toast').first(), 'Followed no more.')
   expect(await c.ok('followedSheets.list')).toEqual([])
   const log = (await c.ok<any[]>('audit.list', {})).map((x) => x.summary)
-  expect(log).toContain('Follows the spreadsheet Plan 2027: its rows go out at their times')
-  expect(log).toContain('Stopped following the spreadsheet Plan 2027')
+  expect(log).toContain('Follows the plan Plan 2027: its rows go out at their times')
+  expect(log).toContain('Stopped following the plan Plan 2027')
   await page.close()
 })
 
@@ -184,7 +207,7 @@ test('as drafts, one you scheduled stays as it is when its row changes', async (
   for (const _ of [1, 2]) await look()
   await until(async () => pushed().split('Plan 2027 needs a look').length === 2)
   const other = { ...sheet, link: 'https://files.example/plan' }
-  expect(await c.err('followedSheets.add', other)).toContain('not the link of a spreadsheet')
+  expect(await c.err('followedSheets.add', other)).toContain('not the link of a plan')
 })
 
 test('a post that waits past its time, or failed, still does what its row says', async () => {
@@ -231,9 +254,9 @@ test('of a sheet with several tabs, the one you picked is followed', async () =>
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
   await login(page, 'full', 'Tablet')
   await page.goto(`${s.base}/queue?filter=draft`)
-  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Rows').fill(`https://docs.google.com/spreadsheets/d/${id}/edit`)
+  await dialog.getByLabel('Your plan').fill(`https://docs.google.com/spreadsheets/d/${id}/edit`)
   await dialog.getByLabel('Tab', { exact: true }).selectOption('June')
   await dialog.getByRole('switch', { name: 'Follow this plan' }).click()
   await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
@@ -246,7 +269,7 @@ test('of a sheet with several tabs, the one you picked is followed', async () =>
   up.state.sheets[`${id}/export?format=csv`] = 'Date,Caption\r\n2031-06-04 10:00,Other tab'
   delete up.state.sheets[excel]
   await look()
-  expect((await last()).error).toBe('This sheet has no tab called June any more.')
+  expect((await last()).error).toBe('This plan has no tab called June any more.')
   expect(await of('Excel in June')).toHaveLength(1)
   await page.close()
 })
@@ -387,10 +410,10 @@ test('a plan in Notion is followed like a sheet, with what you wrote in each pag
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
   await login(page, 'full', 'Desk')
   await page.goto(`${s.base}/queue?filter=draft`)
-  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
   const dialog = page.getByRole('dialog')
   const link = `https://app.notion.com/p/team/Marketing-${id(8)}?source=copy_link`
-  await dialog.getByLabel('Rows').fill(link)
+  await dialog.getByLabel('Your plan').fill(link)
   await shot(page, 'notion-key')
   await dialog.getByLabel('Your Notion key').fill('wrong')
   await dialog.getByRole('button', { name: 'Get the posts' }).click()
@@ -690,14 +713,14 @@ test('a plan in Airtable is followed too, and its rows say when their posts are 
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
   await login(page, 'full', 'Tablet')
   await page.goto(`${s.base}/queue?filter=draft`)
-  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
   const dialog = page.getByRole('dialog')
   // What others were sent is not the table itself.
-  await dialog.getByLabel('Rows').fill(`https://airtable.com/${base}/shrSharedByAnn001`)
+  await dialog.getByLabel('Your plan').fill(`https://airtable.com/${base}/shrSharedByAnn001`)
   await see(page.locator('.toast').first(), 'Open the table itself in Airtable')
   const view = id('viw', 'Mine')
   const link = `https://airtable.com/${base}/${plan}/${view}?blocks=hide`
-  await dialog.getByLabel('Rows').fill(link)
+  await dialog.getByLabel('Your plan').fill(link)
   await shot(page, 'airtable-token')
   await dialog.getByLabel('Your Airtable token').fill('wrong')
   await dialog.getByRole('button', { name: 'Get the posts' }).click()
@@ -841,6 +864,294 @@ test('a plan in Airtable is followed too, and its rows say when their posts are 
   expect(await c.err('posts.fromSheet', { link })).toContain('Paste your Airtable token.')
   const shown = [await c.ok('followedSheets.list'), await c.ok('audit.list', {})]
   expect(JSON.stringify(shown)).not.toContain('pat_')
+  await c.ok('followedSheets.remove', { id: its.id })
+})
+
+test('a sheet that is not shared is read through a script in it, which marks the rows that are out', async () => {
+  const photo = 'https://drive.google.com/file/d/1SoupSoupSoupSoupSoup/view'
+  const rows: (string | boolean)[][] = [
+    ['Our plan for winter'],
+    [],
+    ['Date', 'Channel', 'Caption', 'Status', 'Posted', 'Live link', 'Notes', 'Photo'],
+    ['2031-06-01 10:00', 'X', 'Soup is back', 'Live on X', true, 'https://x.com/old', ''],
+    ['2031-06-02 10:00', 'X', 'Soup is back', 'Ready', false, '', 'again', photo],
+    ['2031-06-03 10:00', 'X', 'Soup', 'Ready', false, '', ''],
+  ]
+  // What Google gives a script: run as it is copied.
+  const range = (y: number, x: number) => ({
+    setValue(words: string) {
+      if (x === 4 && !['Ready', 'Posted'].includes(words)) throw new Error('not in the list')
+      rows[y - 1][x - 1] = words
+    },
+  })
+  const book = {
+    getId: () => 'privateSheet',
+    getName: () => 'Winter',
+    getSheetByName: (name: string) => name === 'Plan' && { getRange: range },
+    createTextFinder: (words: string) => ({
+      findNext: () => rows.flat().find((v) => `${v}`.includes(words)),
+    }),
+  }
+  const { doGet, doPost } = runInNewContext(`${SHEET_SCRIPT}; ({ doGet, doPost })`, {
+    SpreadsheetApp: { getActiveSpreadsheet: () => book, flush: () => {} },
+    ContentService: { createTextOutput: (text: string) => text },
+    ScriptApp: { getOAuthToken: () => 'mine' },
+    UrlFetchApp: {
+      fetch: (url: string, { headers }: { headers: object }) => {
+        expect(url).toBe('https://docs.google.com/spreadsheets/d/privateSheet/export?format=xlsx')
+        expect({ ...headers }).toEqual({ Authorization: 'Bearer mine' })
+        return { getContent: () => excel('Plan', rows) }
+      },
+    },
+    DriveApp: {
+      getFileById: () => ({
+        getBlob: () => ({
+          getName: () => 'súp.png',
+          getContentType: () => 'image/png',
+          getBytes: () => PNG,
+        }),
+      }),
+    },
+    Utilities: { base64Encode: (bytes: Uint8Array) => bytes.toBase64() },
+  })
+  up.state.script = (body, file) =>
+    body ? doPost({ postData: { contents: body } }) : doGet({ parameter: { file } })
+
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'full', 'Cellar')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
+  const dialog = page.getByRole('dialog')
+  // It is not shared with everyone.
+  const own = 'https://docs.google.com/spreadsheets/d/1PrivatePrivatePrivate/edit'
+  await dialog.getByLabel('Your plan').fill(own)
+  await see(dialog.getByRole('button', { name: 'Copy the script' }))
+  await shot(page, 'sheet-script')
+  const app = `https://script.google.com/macros/s/AKfycb${'x'.repeat(40)}/exec`
+  await dialog.getByLabel('Your plan').fill(app)
+  await see(dialog.getByText('Soup is back'))
+  await dialog.getByRole('switch', { name: 'Follow this plan' }).click()
+  await dialog.getByRole('button', { name: 'Posts at their times' }).click()
+  await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
+  await gone(dialog)
+  await until(async () => (await of('Soup')).length === 1)
+  const [first] = await of('Soup is back')
+  expect(first.status).toBe('scheduled')
+  expect(first.media).toMatchObject([{ name: 'súp.png' }])
+  const its = (await c.ok('followedSheets.list')).at(-1)
+  expect(its).toMatchObject({ title: 'Winter', link: null })
+
+  const db = serverDb(s)
+  db.run("UPDATE posts SET status = 'published' WHERE id = ?", [first.id])
+  db.run(
+    "UPDATE post_targets SET status = 'published', remote_url = 'https://x.com/a/9' WHERE post_id = ?",
+    [first.id],
+  )
+  db.close()
+  // Someone put a row above it meanwhile.
+  rows.splice(3, 0, ['2031-05-30 10:00', 'X', 'Bread', 'Idea', false, '', ''])
+  for (const _ of [1, 2]) await c.ok('followedSheets.look', { id: its.id })
+  expect(rows[5]).toEqual([
+    '2031-06-02 10:00',
+    'X',
+    'Soup is back',
+    'Posted',
+    true,
+    'https://x.com/a/9',
+    'again',
+    photo,
+  ])
+  expect(rows[4][3]).toBe('Live on X')
+  expect(rows[6].slice(2)).toEqual(['Soup', 'Ready', false, '', ''])
+
+  const shown = [its, await c.ok('audit.list', {})]
+  expect(JSON.stringify(shown)).not.toContain('AKfycb')
+  await c.ok('followedSheets.remove', { id: its.id })
+  up.state.script = () => '<title>Sign in</title>'
+  expect(await c.err('posts.fromSheet', { link: app })).toContain('does not answer')
+})
+
+test('a private board in Trello is followed too, and a card is ticked off once its post is out', async () => {
+  const card = (id: string, name: string, idList: string, more = {}) => ({
+    id,
+    name,
+    desc: '',
+    due: '2031-12-03T08:00:00.000Z',
+    dueComplete: false,
+    closed: false,
+    isTemplate: false,
+    idList,
+    labels: [{ name: 'Bluesky' }, { name: 'Autumn' }],
+    customFieldItems: [],
+    attachments: [],
+    ...more,
+  })
+  const photo = 'https://trello.com/1/cards/c1/attachments/a1/download/oven.png'
+  const list = (name: string) => ({ id: name, name, closed: false })
+  const lists = [list('Ideas'), list('Ready'), list('Published 🎉')]
+  let cards = [
+    card('c1', 'The oven', 'Ready', {
+      desc: 'Our oven is a hundred\n\n[https://bakery.com](https://bakery.com "smartCard-inline")',
+      attachments: [{ url: photo }, { url: 'https://docs.google.com/document/d/1' }],
+    }),
+    card('c2', 'Maybe a party', 'Ideas'),
+    card('c3', 'Was in May', 'Ready', { dueComplete: true }),
+    card('c4', 'Out long ago', 'Published 🎉'),
+  ]
+  const set: object[] = []
+  up.state.trello = (path, body) => {
+    if (body) {
+      set.push({ path, ...body })
+      return {}
+    }
+    if (path === 'boards/aB3dE6gH/lists') return lists
+    return path === 'boards/aB3dE6gH' ? { name: 'Our cards', lists, cards } : undefined
+  }
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'full', 'Kitchen')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Your plan').fill('https://trello.com/b/aB3dE6gH/our-cards')
+  await see(dialog.getByText('This board is private'))
+  await dialog.getByLabel('Your Trello key').fill('ab12'.repeat(8))
+  expect(await dialog.getByRole('link', { name: 'let Wingpost in' }).getAttribute('href')).toBe(
+    `https://trello.com/1/authorize?expiration=never&scope=read%2Cwrite&response_type=token&name=Wingpost&key=${'ab12'.repeat(8)}`,
+  )
+  await shot(page, 'trello-key')
+  await dialog.getByLabel('Your Trello token').fill('wrong')
+  await dialog.getByRole('button', { name: 'Get the posts' }).click()
+  await see(page.getByText('Trello does not show this board to your key.'))
+  await dialog.getByLabel('Your Trello token').fill('ATTA_token')
+  await dialog.getByRole('button', { name: 'Get the posts' }).click()
+  await see(dialog.getByText('Our oven is a hundred'))
+  await dialog.getByRole('switch', { name: 'Follow this plan' }).click()
+  await dialog.getByRole('button', { name: 'Posts at their times' }).click()
+  await shot(page, 'trello-follow')
+  await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
+  await gone(dialog)
+  const text = 'Our oven is a hundred\n\nhttps://bakery.com'
+  await until(async () => (await of('Maybe a party')).length === 1)
+  const [first] = await of(text)
+  expect(first).toMatchObject({
+    status: 'scheduled',
+    scheduledAt: new Date('2031-12-03T08:00:00Z'),
+    channels: ['bluesky'],
+    labels: ['Autumn'],
+  })
+  expect(first.media).toHaveLength(1)
+  expect((await of('Maybe a party'))[0].status).toBe('draft')
+  expect([...(await of('Was in May')), ...(await of('Out long ago'))]).toEqual([])
+
+  // Nothing changed there, and then the idea is moved.
+  const its = (await c.ok('followedSheets.list')).at(-1)
+  expect(its.title).toBe('Our cards')
+  await c.ok('followedSheets.look', { id: its.id })
+  expect((await of(text)).map((p) => p.id)).toEqual([first.id])
+  cards = cards.with(1, card('c2', 'Maybe a party', 'Ready'))
+  await c.ok('followedSheets.look', { id: its.id })
+  expect((await of('Maybe a party')).map((p) => p.status)).toEqual(['scheduled'])
+
+  const db = serverDb(s)
+  db.run("UPDATE posts SET status = 'published' WHERE id = ?", [first.id])
+  db.run(
+    "UPDATE post_targets SET status = 'published', remote_url = 'https://bsky.app/a/3' WHERE post_id = ?",
+    [first.id],
+  )
+  db.close()
+  for (const _ of [1, 2]) await c.ok('followedSheets.look', { id: its.id })
+  expect(set).toEqual([
+    { path: 'cards/c1', dueComplete: true, idList: 'Published 🎉' },
+    { path: 'cards/c1/attachments', url: 'https://bsky.app/a/3' },
+  ])
+  // All of them done.
+  cards = []
+  await c.ok('followedSheets.look', { id: its.id })
+  expect(await of('Maybe a party')).toEqual([])
+  const shown = [await c.ok('followedSheets.list'), await c.ok('audit.list', {})]
+  expect(JSON.stringify(shown)).not.toMatch(/ATTA_|ab12/)
+  await c.ok('followedSheets.remove', { id: its.id })
+  up.state.trello = () => undefined
+})
+
+test('a plan kept in a calendar is followed too: each event with words is a post at its time', async () => {
+  const event = (uid: string, title: string, at: string, ...more: string[]) =>
+    ['BEGIN:VEVENT', `UID:${uid}`, `SUMMARY:${title}`, `DTSTART${at}`, ...more, 'END:VEVENT'].join(
+      '\r\n',
+    )
+  const soon = new Date(Date.now() + 86400_000 * 30).toISOString().slice(0, 10)
+  const day = soon.replaceAll('-', '')
+  const calendar = (...events: string[]) => {
+    up.state.feeds['/secret-key/basic.ics'] = [
+      'BEGIN:VCALENDAR',
+      'X-WR-CALNAME:Our socials',
+      ...events,
+      'END:VCALENDAR',
+    ].join('\r\n')
+  }
+  const others = [
+    event('dentist', 'Dentist', `:${day}T100000Z`),
+    event('maybe', 'X | Maybe', `:${day}T110000Z`, 'STATUS:TENTATIVE', 'DESCRIPTION:Not sure yet'),
+    event('old', 'X: Long ago', ':20260101T100000Z', 'DESCRIPTION:Was last year'),
+  ]
+  const bake = (words: string, hour: string) =>
+    event(
+      'bake',
+      '[Bluesky + X] Bake sale',
+      `;TZID=Asia/Saigon:${day}T${hour}0000`,
+      `DESCRIPTION:${words}`,
+      'ATTACH;FILENAME=a.png;FMTTYPE=image/png:https://files.example/dot.png',
+      'ATTACH;FILENAME=Notes;FMTTYPE=application/pdf:https://files.example/n.pdf',
+      'CATEGORIES:Autumn',
+    )
+  calendar(
+    bake('Fresh &amp\\; warm<br>See <a href="https://bakery.com">our page</a>', '17'),
+    ...others,
+  )
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'full', 'Wall')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Your plan').fill('https://files.example/secret-key/basic.ics')
+  await see(dialog.getByText('Dentist'))
+  await dialog.getByRole('switch', { name: 'Follow this plan' }).click()
+  await dialog.getByRole('button', { name: 'Posts at their times' }).click()
+  await see(dialog.getByText('goes out when it begins'))
+  await shot(page, 'calendar-plan')
+  await dialog.getByRole('button', { name: 'Follow', exact: true }).click()
+  await gone(dialog)
+  const text = 'Fresh & warm\nSee [our page](https://bakery.com)'
+  await until(async () => (await of('Dentist')).length === 1)
+  const [first] = await of(text)
+  expect(first).toMatchObject({
+    status: 'scheduled',
+    scheduledAt: new Date(`${soon}T10:00:00Z`),
+    labels: ['Autumn'],
+  })
+  expect(first.channels.toSorted()).toEqual(['bluesky', 'x'])
+  expect(first.media).toHaveLength(1)
+  const states = [...(await of('Dentist')), ...(await of('Not sure yet'))].map((p) => p.status)
+  expect(states).toEqual(['draft', 'draft'])
+  expect(await of('Was last year')).toEqual([])
+
+  // Moved to another hour there.
+  calendar(bake('All is fresh', '19'), ...others)
+  const its = (await c.ok('followedSheets.list')).at(-1)
+  expect(its).toMatchObject({ title: 'Our socials', link: null })
+  await c.ok('followedSheets.look', { id: its.id })
+  expect(await of(text)).toEqual([])
+  expect((await of('All is fresh')).map((p) => p.scheduledAt)).toEqual([
+    new Date(`${soon}T12:00:00Z`),
+  ])
+  // Nothing more is planned there.
+  calendar()
+  await c.ok('followedSheets.look', { id: its.id })
+  expect([...(await of('All is fresh')), ...(await of('Dentist'))]).toEqual([])
+  await page.goto(`${s.base}/settings/planning`)
+  await see(page.getByText('Calendar. Its events go out at their times.'))
+  const shown = [its, await c.ok('audit.list', {})]
+  expect(JSON.stringify(shown)).not.toContain('secret-key')
   await c.ok('followedSheets.remove', { id: its.id })
 })
 
@@ -1096,7 +1407,7 @@ test('the cards of a Trello board become drafts, less those that are done', asyn
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
   await login(page, 'draft', 'From Trello')
   await page.goto(`${s.base}/queue?filter=draft`)
-  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
   const buffer = Buffer.from(JSON.stringify(board))
   await page
     .locator('.gd input[type=file]')
@@ -1236,6 +1547,11 @@ test('a picture may be a word with its link behind it; one that is only named ke
     '~~2031-11-08 10:00~~,~~X~~,~~Called off~~,',
     '2031-11-09 10:00,X,Another picture,~~old.jpg~~',
   ])
+  // The same sheet, saved by LibreOffice.
+  up.state.sheets['files.example/joined.ods'] = Bun.file(`${import.meta.dir}/joined.ods`)
+  const [saved] = await c.ok('posts.fromSheet', { link: 'https://files.example/joined.ods' })
+  const tidy = (csv: string) => csv.replace(/,+$/gm, '')
+  expect(tidy(saved.csv)).toBe(tidy(joined[0].csv))
   await c.ok('followedSheets.add', {
     link: 'https://files.example/joined.xlsx',
     channels: [],

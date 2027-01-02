@@ -1,7 +1,7 @@
 import { unparse } from 'papaparse'
 
 import { cut } from '../platforms/count'
-import { FILES, filledDown, isLink, LINK, named, TEXT } from './columns'
+import { FILES, filledDown, IN_SHEET, isLink, LINK, named, PHOTO, TEXT } from './columns'
 import type { Tab } from './excel'
 import { listedPosts } from './listed'
 import type { Photos } from './photos'
@@ -15,6 +15,9 @@ export type Table = { title: string; rows: Cell[][] }
 
 /** Words of a cell, with a link behind them, or struck through: those are taken out. */
 export type Part = { words: string; link?: string; struck?: boolean }
+
+/** A line of a document outside its tables. `isItem`: of a list. */
+export type Line = Pick<Cell, 'words' | 'link'> & { isItem: boolean }
 
 /** Adds `more` to the parts of a cell, as one with the last where nothing sets them apart. */
 export function addPart(parts: Part[], more: Part) {
@@ -44,8 +47,12 @@ export function cellIn(all: Part[]): Pick<Cell, 'words' | 'link'> {
   if (one?.link && !more.length) return { words: tidy(one.words), link: one.link }
   return { words: tidy(parts.map((p) => (p.link ? linked(p.words, p.link) : p.words)).join('')) }
 }
+const withoutPhotos = (words: string) => words.replace(PHOTO, '').replaceAll(IN_SHEET, '').trim()
+/** Nothing where the link is behind a picture, or behind whole paragraphs. */
 const linked = (words: string, link: string) =>
-  isLink(words.trim()) ? words : `[${words}](${link.replaceAll(')', '%29')})`
+  isLink(words.trim()) || words.includes('\n') || !withoutPhotos(words)
+    ? words
+    : `[${words}](${link.replaceAll(')', '%29')})`
 
 /**
  * Cells by their place: one as wide or high as some others has none in those.
@@ -79,7 +86,10 @@ export function tableRows(title: string, rows: Cell[][]): string[][] {
       const name = named(c?.words ?? '')
       if (FILES.test(name) || LINK.test(name)) forLinks.add(i)
       if (TEXT.test(name)) forText.add(i)
-      return c?.words ?? ''
+      const words = c?.words ?? ''
+      // A logo beside the name of a network is no picture of the post.
+      const isOther = forText.size > 0 && !forText.has(i) && !forLinks.has(i)
+      return isOther ? withoutPhotos(words) : words
     }),
   )
   const filled = filledDown(said, (x, y) => all[y][x]?.high ?? 1)
@@ -92,8 +102,9 @@ export function tableRows(title: string, rows: Cell[][]): string[][] {
  */
 export function tabsOf(tables: Table[], words: string, photos: Photos): Tab[] {
   const tabs = new Map<string, { name: string; rows: string[][] }>()
-  for (const { title, rows } of tables) {
+  for (const { title: above, rows } of tables) {
     if (!rows[0]?.length) continue
+    const title = withoutPhotos(above)
     const heads = JSON.stringify(rows[0].map((c) => c.words))
     const own = tabs.get(heads) ?? { name: cut(title, 100) || `Table ${tabs.size + 1}`, rows: [] }
     own.rows.push(...tableRows(title, rows))
@@ -108,4 +119,21 @@ export function tabsOf(tables: Table[], words: string, photos: Photos): Tab[] {
       return { name, csv, photos: Object.fromEntries(own) }
     },
   )
+}
+
+/** The lines of a document as the text of one post, without its pictures. */
+export function textOf(lines: Line[]) {
+  // Paragraphs are set apart by themselves, unless who wrote them left lines empty. A list stays together.
+  const apart = lines.every((l, i) => l.words || i === lines.length - 1)
+  return lines
+    .map(({ words, link, isItem }, i) => {
+      const line = (isItem ? '• ' : '') + (link ? linked(words, link) : words)
+      return line + (apart && !(isItem && lines[i + 1]?.isItem) ? '\n\n' : '\n')
+    })
+    .join('')
+    .replace(PHOTO, '')
+    .replaceAll(IN_SHEET, '')
+    .replace(/ +$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }

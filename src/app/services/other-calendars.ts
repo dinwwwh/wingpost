@@ -158,7 +158,10 @@ export function days(inst: Instance, { from, to }: { from: string; to: string })
   return [...once].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([, d]) => d)
 }
 
-async function load(inst: Instance, url: string, home?: true) {
+/** What to keep of an event besides. `again`: it is one time of several. */
+type More<T> = (event: ICAL.Component, again: boolean) => T
+
+export async function load<T>(inst: Instance, url: string, home?: true, more?: More<T>) {
   const file = await fetchPublic(inst, url, MAX_BYTES, false, {
     home: home ? new URL(url).origin : undefined,
   })
@@ -180,16 +183,21 @@ async function load(inst: Instance, url: string, home?: true) {
   const named = calendars[0].getFirstPropertyValue('x-wr-calname')
   return {
     name: cut(clean(String(named ?? '')), 60) || new URL(url).host,
-    events: withoutPrefix(await eventsOf(inst, ICAL, calendars)),
+    events: withoutPrefix(await eventsOf(inst, ICAL, calendars, more)),
   }
 }
 
 /** The events from a month ago to a year ahead. */
-async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: ICAL.Component[]) {
+async function eventsOf<T>(
+  inst: Instance,
+  { Event: One }: typeof ICAL,
+  calendars: ICAL.Component[],
+  more?: More<T>,
+) {
   const now = +inst.now()
   const [start, end] = [now - 32 * DAY, now + 400 * DAY]
   const zone = tz(inst)
-  const out: Event[] = []
+  const out: (Event & T)[] = []
   const add = (e: ICAL.Event, from: ICAL.Time, to: ICAL.Time, again?: ICAL.Time) => {
     if (e.component.getFirstPropertyValue('status') === 'CANCELLED') return
     const title = cut(clean(e.summary ?? ''), 100)
@@ -207,6 +215,7 @@ async function eventsOf(inst: Instance, { Event: One }: typeof ICAL, calendars: 
       place: /^https?:/i.test(place) ? undefined : place || undefined,
       about: about || undefined,
       link: pageIn([said('url', 1000), said('location', 1000), said('description', 5000)]),
+      ...(more?.(e.component, !!again) as T),
     }
     if (from.isDate) {
       const first = dateOf(from)
@@ -296,7 +305,7 @@ function isZone(name: string) {
 }
 
 /** "Vietnam: Independence Day", when every title starts so: there is little room for one. */
-function withoutPrefix(events: Event[]) {
+function withoutPrefix<T extends Event>(events: T[]) {
   const [prefix] = /^[^:]{1,40}: /.exec(events[0]?.title ?? '') ?? []
   return prefix && events.length > 1 && events.every((e) => e.title.startsWith(prefix))
     ? events.map((e) => ({ ...e, title: e.title.slice(prefix.length) }))

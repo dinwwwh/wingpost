@@ -1,4 +1,4 @@
-// A plan someone keeps in Google Sheets, Google Docs, Notion, Airtable or as a file on a server: its rows become posts, and change with it, until they are out.
+// A plan someone keeps in Google Sheets, Google Docs, Notion, Airtable, Trello, a calendar or as a file on a server: its rows become posts, and change with it, until they are out.
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 
@@ -11,10 +11,12 @@ import { shown } from '../../core/words'
 import { FAILED } from '../leftover'
 import { asStory, namedIn } from '../plan/channels'
 import { IN_SHEET, PHOTO_LINK } from '../plan/columns'
-import { googleDoc, googleSheet, inAirtable, notionId } from '../plan/links'
+import { googleDoc, googleSheet, inAirtable, inCalendar, isSecret, notionId } from '../plan/links'
 import type { Photos } from '../plan/photos'
 import { asCells, readSheet, type SheetPost } from '../plan/read'
+import { inScript } from '../plan/sheet-script'
 import { followedTabs, isPast, withPosts } from '../plan/tabs'
+import { inTrello } from '../plan/trello'
 import { cut } from '../platforms/count'
 import { isRetryable } from '../platforms/types'
 import { posts } from '../schema'
@@ -33,6 +35,8 @@ import { MAX_FILES, saveInput } from './post-rules'
 import { saveFrom, store, takeAway } from './posts'
 import { notify } from './push'
 import { general } from './settings'
+import { markInSheet } from './sheet-script'
+import { markInTrello } from './trello'
 
 const MAX = 20
 /** Rows one look makes posts of: the rest come with the next. */
@@ -63,7 +67,8 @@ const all = (inst: Instance) => inst.settings.get<Followed[]>('sheets', [])
 export const list = (inst: Instance) =>
   all(inst).map(({ id, link, title, become, error, channels: to }) => ({
     id,
-    link,
+    link: isSecret(link) ? null : link,
+    isCalendar: !!inCalendar(link),
     title,
     become,
     error,
@@ -84,7 +89,7 @@ export const addInput = z.object({
   channels: z.array(z.string()).max(100),
   become: z.enum(['draft', 'now']),
   dayFirst: z.boolean(),
-  /** For one in Notion or Airtable. */
+  /** For one in Notion or Airtable, or a private one in Trello. */
   key: sheetKey.optional(),
 })
 
@@ -98,31 +103,33 @@ export async function add(
   const { name, several } = await read(inst, input, key)
   // A link of one tab stays with it, whatever it is called.
   const tab = googleSheet(input.link)?.includes('&gid=') ? undefined : input.tab
-  const title = [name || 'Spreadsheet', several && tab].filter(Boolean).join(', ')
+  const title = [name || 'Plan', several && tab].filter(Boolean).join(', ')
   const now = all(inst)
   const at = (link: string) =>
     googleSheet(link) ??
     googleDoc(link) ??
     notionId(link) ??
+    inTrello(link) ??
+    inCalendar(link) ??
     (Object.values(inAirtable(link) ?? {}).join('/') || link.trim())
   const same = (f: Followed) => at(f.link) === at(input.link) && f.tab === tab
   const there = now.find(same)
   // The key it had works no more.
   if (there && key) {
     inst.secrets.set(keyOf(there.id), key)
-    inst.audit.add(actor, 'settings.feeds', `Gave the spreadsheet ${there.title} a new key`)
+    inst.audit.add(actor, 'settings.feeds', `Gave the plan ${there.title} a new key`)
     void check(inst, there.id).catch((e) => inst.log.warn('rows of a sheet', errMsg(e)))
     return { title: there.title }
   }
-  if (there) throw new UserError('This sheet is followed already.', 'CONFLICT')
-  if (now.length >= MAX) throw new UserError(`You can follow ${MAX} sheets at most.`)
+  if (there) throw new UserError('This plan is followed already.', 'CONFLICT')
+  if (now.length >= MAX) throw new UserError(`You can follow ${MAX} plans at most.`)
   const f: Followed = { ...input, tab, id: newId(), title, error: null }
   if (key) inst.secrets.set(keyOf(f.id), key)
   inst.settings.set('sheets', [...now, f])
   inst.audit.add(
     actor,
     'settings.feeds',
-    `Follows the spreadsheet ${title}: its rows ${f.become === 'draft' ? 'become drafts' : 'go out at their times'}`,
+    `Follows the plan ${title}: its rows ${f.become === 'draft' ? 'become drafts' : 'go out at their times'}`,
   )
   // Not waited for: pictures may come along. Should it stop halfway, the next look does it.
   void check(inst, f.id).catch((e) => inst.log.warn('rows of a sheet', errMsg(e)))
@@ -137,7 +144,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
     all(inst).filter((x) => x.id !== id),
   )
   inst.secrets.delete(keyOf(id))
-  inst.audit.add(actor, 'settings.feeds', `Stopped following the spreadsheet ${f.title}`)
+  inst.audit.add(actor, 'settings.feeds', `Stopped following the plan ${f.title}`)
   return { ok: true }
 }
 
@@ -151,15 +158,17 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
   // that is over may go.
   const isOver = on.length > 0 && isPast(f.tab ?? '', zoned(new Date(), tz).date)
   if (f.tab && !isOver && !on.some((t) => t.name === f.tab))
-    throw new UserError(`This sheet has no tab called ${f.tab} any more.`)
+    throw new UserError(`This plan has no tab called ${f.tab} any more.`)
   const rows = on.flatMap((t) => readSheet(asCells(t.csv), tz, f.dayFirst, t.name).posts)
   const photos: Photos = Object.assign({}, ...on.map((t) => t.photos))
-  // One emptied by mistake must not take every planned post with it.
-  if (!rows.length) throw new UserError('There are no posts in this sheet.')
+  // One emptied by mistake must not take every planned post with it. A calendar or a board with
+  // nothing more to come is no mistake.
+  if (!rows.length && !inCalendar(f.link) && !inTrello(f.link))
+    throw new UserError('There are no posts in this plan.')
   const due = rows.filter((p) => !p.over)
   // Nor one whose formula failed, as of a sheet that takes its posts from another.
   if (due.length && due.every((p) => FAILED.test(p.left ?? '')))
-    throw new UserError(`This sheet shows “${cut(due[0].left!, 20)}” where its posts should be.`)
+    throw new UserError(`This plan shows “${cut(due[0].left!, 20)}” where its posts should be.`)
   return { name, several: tabs.length > 1, rows: due, photos }
 }
 
@@ -241,18 +250,25 @@ const told = new Set<string>()
 async function tellPlan(inst: Instance, id: string, rows: Map<string, SheetPost>) {
   const key = inst.secrets.get<string>(keyOf(id))
   const { link: plan, rows: its } = all(inst).find((f) => f.id === id) ?? {}
-  if (!key || !plan || !its) return
+  const script = inScript(plan ?? '')
+  if (!(key ?? script) || !plan || !its) return
   const airtable = inAirtable(plan)
-  for (const [mark, { row }] of rows) {
+  const board = inTrello(plan)
+  for (const [mark, { row: own, text }] of rows) {
+    const row = own ?? (script && mark)
     if (!row || !its[mark] || told.has(row)) continue
     const p = get(inst, its[mark])
     if (p?.status !== 'published') continue
     told.add(row)
     const link = p.targets.find((t) => t.remoteUrl)?.remoteUrl ?? null
     // A key that may only read is fine too.
-    const said = airtable
-      ? markInAirtable(inst, airtable, key, row, link)
-      : markOut(inst, key, row, link)
+    const said = script
+      ? markInSheet(inst, script, text, link)
+      : airtable
+        ? markInAirtable(inst, airtable, key!, row, link)
+        : board
+          ? markInTrello(inst, board, key!, row, link)
+          : markOut(inst, key!, row, link)
     await said.catch((e) => {
       inst.log.warn('mark in a plan', errMsg(e))
       if (isRetryable(e)) told.delete(row)

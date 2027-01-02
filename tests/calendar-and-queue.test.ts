@@ -468,9 +468,9 @@ describe('the calendar and the queue', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'Planner')
     await page.goto(s.base + 'queue?filter=draft')
-    const open = () => page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const open = () => page.getByRole('button', { name: 'Bring in a plan' }).click()
     const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
-    const rows = page.getByLabel('Rows')
+    const rows = page.getByLabel('Your plan')
 
     // Copied cells: the text, then its date and time.
     await open()
@@ -660,9 +660,7 @@ describe('the calendar and the queue', () => {
       ['Second from a file', ['x'], +fromZoned('2031-03-25', '08:05', tz)],
       ['Third from a file', ['x'], null],
     ])
-    expect((await api.ok('audit.list', { limit: 1 }))[0].summary).toBe(
-      'Added 3 drafts from a spreadsheet',
-    )
+    expect((await api.ok('audit.list', { limit: 1 }))[0].summary).toBe('Added 3 drafts from a plan')
     await page.close()
 
     // Sent again after its answer was lost, nothing is added twice. With one bad row, none is.
@@ -689,7 +687,7 @@ describe('the calendar and the queue', () => {
     await page.goto(s.base + 'queue?filter=draft')
     const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
     const load = async (name: string, ...lines: string[]) => {
-      await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+      await page.getByRole('button', { name: 'Bring in a plan' }).click()
       const buffer = Buffer.from(lines.join('\n'))
       await page
         .locator('.gd input[type=file]')
@@ -720,7 +718,7 @@ describe('the calendar and the queue', () => {
       `Could not add ${drive('private')}. It opens a page, not a file. Is it shared with anyone who has the link?`,
     )
     expect(await post('plain dot')).toBeUndefined()
-    await page.getByLabel('Rows').fill(buffer('shared1').join('\n'))
+    await page.getByLabel('Your plan').fill(buffer('shared1').join('\n'))
     await add('2 drafts')
     expect((await post('plain dot')).media).toMatchObject([{ name: 'dot.png' }])
     expect((await post('The beach')).media).toMatchObject([{ name: 'Beach.png' }])
@@ -821,9 +819,9 @@ describe('the calendar and the queue', () => {
     )
 
     // A table as an AI writes it, and a day as Notion does.
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await page
-      .getByLabel('Rows')
+      .getByLabel('Your plan')
       .fill(
         'Here is your plan:\n\n| Date | Platform | Caption | Hashtags |\n|---|:---:|---|---|\n| 2031-04-20 | Bluesky | Fresh rolls<br>at seven | #rolls, bread |\n| April 21, 2031 → April 22, 2031 | Bluesky | Fresh buns | |\n\nShall I add more?',
       )
@@ -872,7 +870,7 @@ describe('the calendar and the queue', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'From Postiz')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     const load = (name: string, buffer: Buffer) =>
       page
         .locator('.gd input[type=file]')
@@ -951,9 +949,9 @@ describe('the calendar and the queue', () => {
 
     // More than the server takes in one call.
     await gone(page.locator('.gd'))
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await page
-      .getByLabel('Rows')
+      .getByLabel('Your plan')
       .fill(Array.from({ length: 501 }, (_, i) => `Many ${i}`).join('\n'))
     await page.getByRole('button', { name: 'Add 501 drafts' }).click()
     await see(page.locator('.toast', { hasText: 'Added 501 drafts' }))
@@ -1010,7 +1008,7 @@ describe('the calendar and the queue', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'From Buffer')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await page.getByRole('button', { name: 'Bring in what waits in Buffer' }).click()
     const key = page.getByLabel('Your Buffer API key')
     await key.fill('another-key')
@@ -1068,7 +1066,7 @@ describe('the calendar and the queue', () => {
     // The window takes its step in the history back as it closes.
     await gone(page.getByRole('dialog'))
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await page.getByRole('button', { name: 'Bring in what waits in Buffer' }).click()
     await see(found.nth(1), 'thread of 3')
     await gone(key)
@@ -1081,8 +1079,8 @@ describe('the calendar and the queue', () => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await login(page, 'draft', 'Links in cells')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
-    const rows = page.getByLabel('Rows')
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
+    const rows = page.getByLabel('Your plan')
     const a = (to: string, words: string) => `<a class="in-cell-link" href="${to}">${words}</a>`
     const paste = async (table: string[][], text: string[][]) => {
       const html = table.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')
@@ -1204,15 +1202,15 @@ describe('the calendar and the queue', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'Sheets')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
-    const rows = page.getByLabel('Rows')
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
+    const rows = page.getByLabel('Your plan')
     const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
     const at = (path: string) => `https://docs.google.com/spreadsheets/d/${path}`
     await rows.fill(at('1NotSharedNotSharedNotShared/edit?usp=sharing'))
     await see(page.locator('.toast'), 'Google does not give this sheet.')
     expect(await found.count()).toBe(0)
     await rows.fill(at(`${sheet}/edit?usp=sharing`))
-    await see(page.locator('.toast').first(), 'This spreadsheet is empty.')
+    await see(page.locator('.toast').first(), 'There is nothing in it.')
     await rows.fill(at('e/2PACX-1vQabcdefghijk/pubhtml?gid=0&single=true'))
     await see(found.first(), 'Published to the web')
     await rows.fill(at(`${sheet}/edit?gid=7#gid=7`))
@@ -1226,7 +1224,7 @@ describe('the calendar and the queue', () => {
     // Next week, with a row more: those of before are left out, unless you want them again.
     up.state.sheets[`${sheet}/export?format=csv&gid=7`] =
       `${week1}2031-05-11 10:00,X,A week later\r\n`
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await rows.fill(at(`${sheet}/edit?gid=7#gid=7`))
     await see(page.getByText('2 posts are here already, and left out.'))
     await see(found.first(), 'A week later')
@@ -1239,7 +1237,7 @@ describe('the calendar and the queue', () => {
     await until(async () => (await of('A week later')).length === 1)
     expect(await of('From the sheet')).toHaveLength(1)
     // What the sheet says is out already, or never will be, in words or with a tick.
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await rows.fill(
       'Caption\tStatus\tPosted?\nOut by hand\t✅ Published\tFALSE\nTicked off\t\tTRUE\nNo more\tCancelled\tFALSE\n' +
         'Still to go\tNot published\tFALSE\nA week later\tReady\tFALSE',
@@ -1262,8 +1260,8 @@ describe('the calendar and the queue', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'Written')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
-    const rows = page.getByLabel('Rows')
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
+    const rows = page.getByLabel('Your plan')
     const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
     await rows.fill(`Here are two posts for your bakery:
 
@@ -1296,7 +1294,7 @@ Let me know if you would like any changes!`)
       ['x', 'Needed: flour, salt and time.'],
     ])
     // Or only a name over each text. A text that only names networks stays one.
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await rows.fill('**Facebook:**\nAfter a long winter:\n\nrye.\n\n**X (Twitter):**\nRye!')
     await see(page.getByRole('button', { name: 'Add 2 drafts' }))
     await see(found.nth(0), /After a long winter:\s*rye\..*Facebook/s)
@@ -1371,6 +1369,7 @@ Want me to add emojis?`
       'Our trip:\n\nDay 1: We flew to Rome.\nDay 2: Pizza!',
       '5 years of baking taught me:\n\n1. Start small.\n\n2. Know your numbers.\n\nAnd you?',
       'New in 2027\n\n**X**\nLong posts.\n\n**Threads**\nPolls.',
+      'Rye Week is here! #RyeWeek\n\nMeet our bakers.\n\nJoin us: https://bakery.example #RyeWeek',
       'Rye',
     ]) {
       await words.fill(one)
@@ -1383,6 +1382,8 @@ Want me to add emojis?`
       'Here are 3 tweets:\n\n1️⃣ Bake, then rest.\n\n2️⃣ Rye!\n\n3️⃣ Oats!',
       '**Bài 1: Giới thiệu**\nRye!\n\n**Bài 2: Hậu trường**\nOats!\n\n**Bài 3**\nSpelt, and emmer.',
       '**Week 1: Meet us**\n* **Post 1 (Mon):** Rye!\n* **Post 2:** Oats!\n\n**Week 2: Win**\n* **Post 3:** Spelt!',
+      // As an organisation gives them to its members, to share.
+      'Share these with the hashtag #RyeWeek.\n\nSample tweets for partners:\n\n* Rye is in season! #RyeWeek\n\n* Meet our bakers. #RyeWeek\n\n* How is rye baked? https://bakery.example/rye\n\n#RyeWeek',
     ]) {
       await words.fill(list)
       await see(page.getByText('This looks like 3 posts.'))
@@ -1543,12 +1544,12 @@ Want me to add emojis?`
       })
     const plan = (text: string) => new TextEncoder().encode(`Date,Caption\n2031-05-05,${text}\n`)
     await drop('main h1', ['plan.csv', plan('Rye is back')])
-    const dialog = page.getByRole('dialog', { name: 'Add from a spreadsheet' })
+    const dialog = page.getByRole('dialog', { name: 'Bring in a plan' })
     await see(dialog, 'Rye is back')
     // Another one, dropped on the window itself: it takes the place of the first.
     await drop('.gd-body', ['next.csv', plan('Buns on Friday')])
     await see(dialog, 'Buns on Friday')
-    expect(await dialog.getByLabel('Rows').inputValue()).not.toContain('Rye')
+    expect(await dialog.getByLabel('Your plan').inputValue()).not.toContain('Rye')
     await dialog.getByRole('button', { name: 'Close' }).click()
     await gone(dialog)
     // With a photo beside it, the plan is not for this post, and says so.
@@ -1565,6 +1566,58 @@ Want me to add emojis?`
     await page.close()
   })
 
+  test('a Word file with one post in it, dropped on a new post, gives its words and pictures', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Word')
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page
+      .locator('.cm input[type=file]')
+      .first()
+      .setInputFiles(join(import.meta.dir, 'one-post.docx'))
+    await until(
+      async () =>
+        (await page.getByLabel('Post text').inputValue()) ===
+        'Our spring menu is here!\n\nCome and taste:\n\n• Rye bread\n• Plum cake\n\nSee you on Friday 🌷',
+    )
+    await until(async () => (await page.locator('.mitem').count()) === 1)
+    await shot(page, 'word-post')
+    // So does one saved by LibreOffice.
+    await page.getByLabel('Post text').fill('')
+    await page
+      .getByRole('button', { name: /^Remove / })
+      .first()
+      .click()
+    await until(async () => (await page.locator('.mitem').count()) === 0)
+    await page
+      .locator('.cm input[type=file]')
+      .first()
+      .setInputFiles(join(import.meta.dir, 'one-post.odt'))
+    await until(
+      async () =>
+        (await page.getByLabel('Post text').inputValue()) ===
+        'Our spring menu is here!\n\nCome and taste:\n\n• Rye bread\n• Plum cake\n\nSee you on Friday 🌷',
+    )
+    await until(async () => (await page.locator('.mitem').count()) === 1)
+    // A text file does the same. What was written before stays above it.
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
+    await page.evaluate(() => {
+      const files = new DataTransfer()
+      files.items.add(new File(['Open on Sunday!\n\nFrom 9:00.\n'], 'sunday.txt'))
+      const drop = new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true })
+      document.querySelector('.e-page')!.dispatchEvent(drop)
+    })
+    await until(async () =>
+      (await page.getByLabel('Post text').inputValue()).endsWith(
+        '🌷\n\nOpen on Sunday!\n\nFrom 9:00.',
+      ),
+    )
+    await page.close()
+  })
+
   test('the table in a Word file becomes drafts', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
@@ -1572,7 +1625,7 @@ Want me to add emojis?`
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'Word')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     const pick = page.locator('input[type=file][accept*=csv]')
     await pick.setInputFiles({ name: 'old.docx', mimeType: '', buffer: Buffer.from('not one') })
     await see(page.locator('.toast').first(), 'Wingpost cannot read old.docx.')
@@ -1610,9 +1663,9 @@ Want me to add emojis?`
         join(import.meta.dir, 'linked.xlsx'),
       ),
     }
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await page
-      .getByLabel('Rows')
+      .getByLabel('Your plan')
       .fill('https://docs.google.com/spreadsheets/d/1PlanWithAPictureOnItOnIt/edit')
     await page.getByRole('button', { name: 'Add 6 drafts' }).click()
     await until(async () => (await api.ok('posts.list', { q: 'It lies on' })).length === 1)
@@ -1630,7 +1683,7 @@ Want me to add emojis?`
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'Excel')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
     const pick = page.locator('input[type=file][accept*=csv]')
     await pick.setInputFiles({
@@ -1656,14 +1709,14 @@ Want me to add emojis?`
 
     const sheet = '1ManyTabsManyTabsManyTabsManyTabs'
     up.state.sheets = { [`${sheet}/export?format=xlsx`]: Bun.file(plan) }
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await page
-      .getByLabel('Rows')
+      .getByLabel('Your plan')
       .fill(`https://docs.google.com/spreadsheets/d/${sheet}/edit?usp=sharing`)
     await see(found.nth(1), 'Excel in the evening')
     expect(await tab.locator('option:checked').textContent()).toBe('May')
     // Other rows are of no tab.
-    await page.getByLabel('Rows').fill('Something else')
+    await page.getByLabel('Your plan').fill('Something else')
     await gone(tab)
     await page.close()
     await api.ok('posts.remove', { id: june.id })
@@ -1678,8 +1731,8 @@ Want me to add emojis?`
     await page.goto(s.base + 'queue?filter=draft')
     const zone = (await api.ok('state')).timezone
     const added = async (rows: string[][], ...made: [string, string, string | null][]) => {
-      await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
-      await page.getByLabel('Rows').fill(rows.map((r) => r.join('\t')).join('\n'))
+      await page.getByRole('button', { name: 'Bring in a plan' }).click()
+      await page.getByLabel('Your plan').fill(rows.map((r) => r.join('\t')).join('\n'))
       await shot(page, `sheet-${made[0][0]}`)
       await page.getByRole('button', { name: `Add ${made.length} drafts` }).click()
       await gone(page.getByRole('dialog'))
@@ -1801,11 +1854,11 @@ Want me to add emojis?`
     const page = track(await browser.newPage())
     await login(page, 'draft', 'Columns')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     const box = page.getByRole('dialog')
     const row = (...cells: string[]) => cells.join('\t')
     await box
-      .getByLabel('Rows')
+      .getByLabel('Your plan')
       .fill(
         [
           row(
@@ -1830,10 +1883,10 @@ Want me to add emojis?`
     const page = track(await browser.newPage())
     await login(page, 'draft', 'Empty cells')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     const box = page.getByRole('dialog')
     await box
-      .getByLabel('Rows')
+      .getByLabel('Your plan')
       .fill(
         [
           'Date\tCaption\tHashtags\tFirst comment\tThread 2\tLabels',
@@ -1866,14 +1919,14 @@ Want me to add emojis?`
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'Planner two')
     await page.goto(s.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     const box = page.locator('.gd')
     // Every row says where it goes: nothing is left to pick.
     await see(box, 'Post to')
-    await box.getByLabel('Rows').fill('Platform\tPost idea\nX\tHello')
+    await box.getByLabel('Your plan').fill('Platform\tPost idea\nX\tHello')
     await gone(box.getByText(/^Post (to|the others to)$/))
     await box
-      .getByLabel('Rows')
+      .getByLabel('Your plan')
       .fill(
         [
           'Platform\tPost idea\tDate',
@@ -1957,11 +2010,11 @@ Want me to add emojis?`
     expect(await vi.locator('.qopen', { hasText: /[AP]M/ }).count()).toBe(0)
     // Dates that can only have the month first are read so, though this browser has the day first.
     await vi.goto(new URL('queue?filter=draft', s.base).href)
-    await vi.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await vi.getByRole('button', { name: 'Bring in a plan' }).click()
     const found = vi.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
-    await vi.getByLabel('Rows').fill('Our tea day\t07/04/2031')
+    await vi.getByLabel('Your plan').fill('Our tea day\t07/04/2031')
     await see(found, 'Apr 7, 2031')
-    await vi.getByLabel('Rows').fill('Our tea day\t07/04/2031\nThe day after\t07/15/2031')
+    await vi.getByLabel('Your plan').fill('Our tea day\t07/04/2031\nThe day after\t07/15/2031')
     await see(found.first(), 'Jul 4, 2031')
     await vi.keyboard.press('Escape')
     // So do the times in what the server wrote, but not in the words of a post.
@@ -2768,10 +2821,10 @@ describe('the calendar and queue over time', () => {
     await setUp('UTC')
     const page = await open(new Date('2026-12-30T15:20:00Z'))
     await page.goto(s2.base + 'queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
     const read = async (cells: string[]) => {
-      await page.getByLabel('Rows').fill(cells.map((c) => `A post\t${c}`).join('\n'))
+      await page.getByLabel('Your plan').fill(cells.map((c) => `A post\t${c}`).join('\n'))
       await until(async () => (await found.count()) === cells.length)
       return (await found.allInnerTexts()).map((x) => x.replace(/\s*A post$/, ''))
     }
@@ -2792,7 +2845,7 @@ describe('the calendar and queue over time', () => {
       'No time: “31 February”?',
     ])
     // Numbered posts, one a line: no dates.
-    await page.getByLabel('Rows').fill('Tips for writers, 1/2\nMore tips, 2/2')
+    await page.getByLabel('Your plan').fill('Tips for writers, 1/2\nMore tips, 2/2')
     await until(async () => (await found.count()) === 2)
     await see(found.nth(0), 'Tips for writers, 1/2')
     await page.context().close()

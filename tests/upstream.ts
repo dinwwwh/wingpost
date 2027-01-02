@@ -484,6 +484,10 @@ export function startUpstream() {
     notion: (() => undefined) as (path: string, body: any) => object | undefined, // for notionKey
     notionKey: 'ntn_key',
     airtable: (() => undefined) as (path: string, fields?: object) => object | undefined, // for pat_key
+    /** The web app in someone's Google Sheet: what it answers, and where that is fetched then. */
+    script: (() => 'Sign in') as (body?: string, file?: string) => string,
+    scriptSaid: '',
+    trello: (() => undefined) as (path: string, body?: any) => object | undefined, // for a key and a token
     others: {} as Record<
       string,
       { id: string; followers: number; posts: [number, string, number][] }
@@ -1008,6 +1012,37 @@ export function startUpstream() {
             })
           : new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } })
       }
+      if (host === 'api.trello.com' || host === 'trello.com') {
+        const who = req.headers.get('authorization')
+        const own = `OAuth oauth_consumer_key="${'ab12'.repeat(8)}", oauth_token="ATTA_token"`
+        if (who !== own)
+          return new Response(who ? 'invalid key' : 'unauthorized permission requested', {
+            status: 401,
+          })
+        if (host === 'trello.com')
+          return new Response(null, {
+            status: 302,
+            headers: { location: `https://files.trello.com/${p.split('/').at(-1)}?sig=1` },
+          })
+        const answer = state.trello(p.replace('/1/', ''), body)
+        return answer ? json(answer) : new Response('Board not found', { status: 404 })
+      }
+      if (host === 'script.google.com') {
+        state.scriptSaid = state.script(
+          body && JSON.stringify(body),
+          u.searchParams.get('file') ?? undefined,
+        )
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: 'https://script.googleusercontent.com/macros/echo?user_content_key=1',
+          },
+        })
+      }
+      if (host === 'script.googleusercontent.com')
+        return req.method === 'GET' ? new Response(state.scriptSaid) : json({}, 405)
+      if (host === 'files.trello.com')
+        return req.headers.has('authorization') ? json({}, 400) : png()
       if (host === 'api.airtable.com') {
         if (req.headers.get('authorization') !== 'Bearer pat_key')
           return json({ error: { type: 'AUTHENTICATION_REQUIRED', message: 'Who?' } }, 401)
