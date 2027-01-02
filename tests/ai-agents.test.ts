@@ -1181,6 +1181,30 @@ test('an agent schedules, moves and changes many posts in one call', async () =>
   expect(await change({ ids: [open.id, 'gone'], do: 'schedule' })).toContain('not found')
   expect((await c.ok('posts.get', { id: open.id })).status).toBe('draft')
   expect(JSON.stringify(await c.ok('audit.list', {}))).toContain('Moved a post 7 days later')
+
+  // What you do not let it do to one post, it cannot do to many.
+  for (const [id, args] of [
+    ['schedule_post', { do: 'schedule' }],
+    ['publish_now', { do: 'retry' }],
+    ['update_post', { do: 'move', days: 1 }],
+  ] as const) {
+    await c.ok('mcp.setTool', { id, on: false })
+    expect(await change({ ids, ...args })).toBe(`${id} is turned off in Wingpost settings.`)
+    await c.ok('mcp.setTool', { id, on: true })
+  }
+  await c.ok('mcp.setTool', { id: 'create_draft', on: false })
+  const plan = await call(writer, 'draft_a_plan', { plan: 'Text\nHi', channels: ['bluesky'] })
+  expect(plan.content[0].text).toBe('create_draft is turned off in Wingpost settings.')
+  await c.ok('mcp.setTool', { id: 'create_draft', on: true })
+
+  // Those that failed go out once what was wrong is over.
+  up.fail['repo.createRecord'] = { status: 400, body: { error: 'Nope' }, times: 9 }
+  const failed = await c.ok('posts.save', { action: 'now', channels: ['bluesky'], text: 'Bread' })
+  await until(async () => (await c.ok('posts.get', { id: failed.id })).status === 'failed')
+  delete up.fail['repo.createRecord']
+  const retried = await change({ ids: [failed.id, open.id], do: 'retry' })
+  expect(retried).toMatchObject({ changed: 1, not_changed: 1 })
+  await until(async () => (await c.ok('posts.get', { id: failed.id })).status === 'published')
   await c.ok('posts.removeDrafts', { ids })
 })
 

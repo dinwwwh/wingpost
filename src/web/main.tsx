@@ -3,7 +3,7 @@ import './older-browsers'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 
-import { BASE, orpc, pathNow, queryClient, SHOW } from './lib'
+import { orpc, pathNow, queryClient, SHOW } from './lib'
 import { Broken, dropOldSteps } from './ui'
 
 // A file dropped beside its place would open in this tab, in place of the app.
@@ -13,17 +13,6 @@ for (const kind of ['dragover', 'drop'] as const)
     e.preventDefault()
     e.dataTransfer.dropEffect = 'none'
   })
-
-// ---- PWA: service worker scoped to the base path ----
-// Where the browser allows one: https, or this computer (localhost, *.localhost, 127.x, [::1]).
-if ('serviceWorker' in navigator && isSecureContext) {
-  navigator.serviceWorker?.register(BASE + 'sw.js', { scope: BASE }).catch(() => {})
-  // A tapped notification, in a window its worker cannot move (after a hard reload).
-  navigator.serviceWorker.addEventListener('message', (e) => {
-    const url = e.data?.open
-    if (typeof url === 'string' && url.startsWith(location.origin + BASE)) location.assign(url)
-  })
-}
 
 /** Each page for others, behind a link, is loaded by itself: it opens in half the time of the app. */
 async function page() {

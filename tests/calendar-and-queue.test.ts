@@ -1331,7 +1331,7 @@ Let me know if you would like any changes!`)
       },
       {
         date: '2031-05-06',
-        content: { facebook: 'Oats for all', x: 'Oats!' },
+        content: { facebook: 'Oats for all: `OATS`', x: 'Oats!' },
         media: [{ url: 'https://files.example/dot.png', alt_text: 'A dot' }],
       },
     ]

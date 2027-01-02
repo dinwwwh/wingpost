@@ -87,6 +87,7 @@ describe('sharing the preview of a post', () => {
     await see(guest.getByText('It is planned for tomorrow'))
     expect(loaded.join()).toContain('/assets/Shared-')
     expect(loaded.join()).not.toContain('/assets/App-')
+    expect(await guest.evaluate(() => navigator.serviceWorker.getRegistrations())).toEqual([])
     const on = (name: string) => guest.getByRole('region', { name })
     await see(on('X').getByText('New shoes'))
     await see(on('X').getByText('And socks'))

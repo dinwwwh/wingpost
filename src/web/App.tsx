@@ -358,3 +358,14 @@ const Shell = React.memo(() => {
     </div>
   )
 })
+
+// ---- PWA: service worker scoped to the base path ----
+// Where the browser allows one: https, or this computer (localhost, *.localhost, 127.x, [::1]).
+if ('serviceWorker' in navigator && isSecureContext) {
+  navigator.serviceWorker?.register(BASE + 'sw.js', { scope: BASE }).catch(() => {})
+  // A tapped notification, in a window its worker cannot move (after a hard reload).
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    const url = e.data?.open
+    if (typeof url === 'string' && url.startsWith(location.origin + BASE)) location.assign(url)
+  })
+}

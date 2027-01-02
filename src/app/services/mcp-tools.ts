@@ -29,7 +29,7 @@ import * as groups from './groups'
 import * as inbox from './inbox'
 import * as labels from './labels'
 import { openLink } from './links'
-import { asSaved, moveDays, replaceWords, scheduleAll, toDrafts } from './many-posts'
+import { asSaved, moveDays, replaceWords, retryAll, scheduleAll, toDrafts } from './many-posts'
 import * as media from './media'
 import * as music from './music'
 import * as otherCalendars from './other-calendars'
@@ -58,6 +58,8 @@ export type Tool = {
    */
   hints?: { destructive?: true; openWorld?: true; idempotent?: true }
   input: z.ZodObject<any>
+  /** The tool that does the same to one post: turned off, this one may not do it either. */
+  same?: (args: any) => string
   /** The person sees what it answers in the chat (see in-chat.ts). */
   view?: true
   /** Its inputs that ChatGPT fills with a file from the chat. */
@@ -1077,6 +1079,7 @@ const ALL: Tool[] = [
     desc: 'Write a draft for each row of a content plan, in one call: one the person keeps elsewhere, by its link, or one you wrote with them. What is here already, or past its time, is left out',
     scope: 'draft',
     hints: { openWorld: true, idempotent: true },
+    same: () => 'create_draft',
     input: z.strictObject({
       plan: rules.words
         .min(1)
@@ -1655,15 +1658,17 @@ const ALL: Tool[] = [
   },
   {
     id: 'change_posts',
-    desc: 'Do one thing to many posts in one call: schedule drafts, move posts by some days, replace words in them, or make scheduled ones drafts again. One that is out, or cannot be changed so, is left as it is',
+    desc: 'Do one thing to many posts in one call: schedule drafts, move posts by some days, replace words in them, make scheduled ones drafts again, or try failed ones again. One that is out, or cannot be changed so, is left as it is',
     scope: 'write',
     hints: { destructive: true, openWorld: true },
+    same: (a) =>
+      a.do === 'schedule' ? 'schedule_post' : a.do === 'retry' ? 'publish_now' : 'update_post',
     input: z.strictObject({
       ids: z.array(z.string()).min(1).max(200).describe('Post ids from list_posts or draft_a_plan'),
       do: z
-        .enum(['schedule', 'move', 'replace', 'to_drafts'])
+        .enum(['schedule', 'move', 'replace', 'to_drafts', 'retry'])
         .describe(
-          'schedule: each goes out at the time it has, or without one at the next free queue time. to_drafts: none goes out by itself any more',
+          'schedule: each goes out at the time it has, or without one at the next free queue time. to_drafts: none goes out by itself any more. retry: now, where it failed; first correct what fail_reason names',
         ),
       days: z
         .int()
@@ -1683,19 +1688,25 @@ const ALL: Tool[] = [
       for (const id of ids) postList.get(inst, id)
       if (what === 'move' && !days) throw new UserError('Say in days how far to move them.')
       if (what === 'replace' && !find) throw new UserError('Say in find which words to replace.')
+      const again = async () => {
+        const { retried: done, why } = await retryAll(inst, actor, ids)
+        return { done, why }
+      }
       const r =
-        what === 'schedule'
-          ? scheduleAll(inst, actor, ids)
-          : what === 'to_drafts'
-            ? toDrafts(inst, actor, ids)
-            : what === 'move'
-              ? moveDays(inst, actor, { ids, days: days! })
-              : replaceWords(inst, actor, { ids, find: find!, by })
+        what === 'retry'
+          ? await again()
+          : what === 'schedule'
+            ? scheduleAll(inst, actor, ids)
+            : what === 'to_drafts'
+              ? toDrafts(inst, actor, ids)
+              : what === 'move'
+                ? moveDays(inst, actor, { ids, days: days! })
+                : replaceWords(inst, actor, { ids, find: find!, by })
       const now = ids.map((id) => postList.get(inst, id))
       const known = channels.summaries(inst)
       const isOut = (p: postList.PostDTO) => p.status !== 'draft' && p.status !== 'scheduled'
       const notes = what === 'schedule' ? await deadIn(inst, now) : []
-      if (what === 'schedule' && queuePaused(inst))
+      if ((what === 'schedule' || what === 'retry') && queuePaused(inst))
         notes.push('The queue is paused: they go out when it is resumed in the app.')
       return {
         changed: r.done,

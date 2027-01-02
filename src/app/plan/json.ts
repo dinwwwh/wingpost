@@ -4,7 +4,9 @@ const isObject = (x: unknown): x is Json => !!x && typeof x === 'object' && !Arr
 
 /** What may be JSON in `raw`: also between the lines ``` of an assistant, or an object on each line. */
 function parsed(raw: string) {
-  const words = (/```\w*\n([^`]*)```/.exec(raw)?.[1] ?? raw).trim()
+  const from = /```\w*\n/.exec(raw)
+  const to = raw.lastIndexOf('\n```')
+  const words = (from && to > from.index ? raw.slice(from.index + from[0].length, to) : raw).trim()
   if (!/^[[{]/.test(words)) return null
   for (const text of [words, `[${words.replace(/\}\s*\n\s*\{/g, '},{')}]`])
     try {

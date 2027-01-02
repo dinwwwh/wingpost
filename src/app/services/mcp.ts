@@ -488,6 +488,9 @@ async function handleOne(
             ' ',
           ),
         )
+      const same = tool.same?.(parsed.data)
+      if (same && disabledTools(inst).has(same))
+        return fail('Tool is turned off', `${same} is turned off in ${BRAND.name} settings.`)
       try {
         const only = groupOf(inst, actor)
         const args = only ? within(inst, only, tool, parsed.data) : parsed.data
