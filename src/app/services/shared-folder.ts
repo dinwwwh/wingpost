@@ -1,5 +1,5 @@
 import type { Instance } from '../../core/instance'
-import { fetchPublic, followPublic } from '../../core/public-fetch'
+import { fetchPublic, followPublic, shortText } from '../../core/public-fetch'
 import { byName } from '../../core/words'
 import { titleIn } from '../platforms/link-card'
 import { inICloud } from './icloud'
@@ -16,11 +16,22 @@ const MOST_FOLDERS = 100
 /** What stands behind the link of one on someone's own Nextcloud or Immich. */
 export const ON_OWN = /^(.*)\/(s|share)\/([\w-]+)(?:\/photos\/([\da-f-]{36}))?\/?$/
 
+const inDriveUrl = (u: URL) =>
+  u.hostname === 'drive.google.com' ? /\/folders\/([\w-]+)/.exec(u.pathname)?.[1] : undefined
+
+/** The same for every link of one folder: "?usp=sharing" and "/u/0/" say nothing of it. */
+export function folderOf(link: string) {
+  const u = new URL(link)
+  const own = ['key', 'path', 'dir'].map((name) => [name, u.searchParams.get(name) ?? ''])
+  u.search = `${new URLSearchParams(own.filter(([, value]) => value))}`
+  return inDriveUrl(u) ?? u.href.replace(/\/$/, '')
+}
+
 /** Null where the link is that of no folder on Google Drive, Google Photos, iCloud, Immich or Nextcloud. */
 export async function filesIn(inst: Instance, u: URL): Promise<Folder | null> {
   const { hostname, pathname } = u
   if (hostname === 'drive.google.com') {
-    const id = /\/folders\/([\w-]+)/.exec(pathname)?.[1]
+    const id = inDriveUrl(u)
     return id ? inDrive(inst, id) : null
   }
   if (hostname === 'photos.app.goo.gl' || hostname === 'photos.google.com')
@@ -119,7 +130,7 @@ async function inGooglePhotos(inst: Instance, u: URL): Promise<Folder> {
         body: new URLSearchParams({ 'f.req': JSON.stringify([[['snAcKc', ask]]]) }),
       },
     )
-    part = (await res.text()).replaceAll('\\"', '"')
+    part = (await shortText(res)).replaceAll('\\"', '"')
     const before = ids.size
     for (const more of filesOn(part).keys()) ids.add(more)
     if (ids.size === before)
@@ -164,9 +175,11 @@ async function inNextcloud(
   const headers = { depth: '1', authorization: `Basic ${btoa(`${key}:`)}` }
   const partOf = async (path: string): Promise<Part | null> => {
     const list = new URL(u.origin)
-    list.pathname = `${before.replace(/\/index\.php$/, '')}/public.php/webdav${path}`
+    list.pathname = `${before.replace(/\/index\.php$/, '')}/public.php/webdav${path.split('/').map(encodeURIComponent).join('/')}`
     const { res } = await followPublic(inst, list, { method: 'PROPFIND', headers })
-    const said = res.status === 207 ? await res.text() : ''
+    if (res.status !== 207 && path !== from)
+      throw new Error(`The folder ${path} in it cannot be read. Try again later.`)
+    const said = res.status === 207 ? await shortText(res) : ''
     const [own, ...inIt] = said.split(/<\/\w+:response>/)
     // The link of one file.
     if (!own.includes('collection/>')) return null

@@ -1327,19 +1327,23 @@ Would you like me to adjust the tone?`
       'Anna, [1/2/2027 10:32 AM]\nRye is back!\n\nAnna, [1/2/2027 10:33 AM]\n#rye',
       'Anna  [10:32 AM]\nRye is back!\n\n#rye',
       'Rye is back!\n\nhashtag#rye',
+      'Here’s a polished version of your post:\n\nRye is back!\n\nhashtag#rye',
       '"Rye is back!\n\n#rye"',
     ]) {
       await words.fill(copied)
       await keep.click()
       expect(await words.inputValue()).toBe('Rye is back!\n\n#rye')
     }
+    await words.fill('[10:32, 1/2/2027] Anna: Our menu:\n<https://bakery.example/menu>')
+    await keep.click()
+    expect(await words.inputValue()).toBe('Our menu:\n<https://bakery.example/menu>')
     // And lines of a PDF, which end where its page does.
     await words.fill(
-      'Rye & Co. opens its second bakery in Da Nang on March 3. The new shop will\nbake rye, oat and spelt bread every morning from 6 AM, and will be the first bak-\nery in the city to grind its own flour. “We have wanted to do this for years,” said\nAnna Smith, who founded it with her brother and\ntwo friends.\n\nCome by:\n- from 6 AM\n- on Sundays too',
+      'Rye & Co. opens its second bakery in Da Nang on March 3. The new shop will\nbake rye, oat and spelt bread every morning from 6 AM, and will be the first bak-\nery in the city to grind its own flour. “We have wanted to do this for years,” said\nAnna Smith, who founded it with her brother and\ntwo friends.\n\n1. Order your bread online before noon to fetch it tomorrow.\n2. Fetch your order at our bakery before the shop closes.\n\nCome by:\n- from 6 AM\n- on Sundays too',
     )
     await page.getByRole('button', { name: 'Join them' }).click()
     expect(await words.inputValue()).toBe(
-      'Rye & Co. opens its second bakery in Da Nang on March 3. The new shop will bake rye, oat and spelt bread every morning from 6 AM, and will be the first bakery in the city to grind its own flour. “We have wanted to do this for years,” said Anna Smith, who founded it with her brother and two friends.\n\nCome by:\n- from 6 AM\n- on Sundays too',
+      'Rye & Co. opens its second bakery in Da Nang on March 3. The new shop will bake rye, oat and spelt bread every morning from 6 AM, and will be the first bakery in the city to grind its own flour. “We have wanted to do this for years,” said Anna Smith, who founded it with her brother and two friends.\n\n1. Order your bread online before noon to fetch it tomorrow.\n2. Fetch your order at our bakery before the shop closes.\n\nCome by:\n- from 6 AM\n- on Sundays too',
     )
     // How a post ends is not for anyone to take off.
     await words.fill(

@@ -215,6 +215,10 @@ test('what someone adds to a shared folder you follow comes to Media by itself',
   await follow.click()
   await see(page.locator('.toast'), 'Following Spring')
   await see(dialog.getByRole('link', { name: 'Spring' }))
+  // Another link of the same folder is not another one.
+  await field.fill('https://drive.google.com/drive/u/0/folders/team')
+  await follow.click()
+  await see(page.locator('.toast', { hasText: 'followed already' }))
   await shot(page, 'files-follow')
   await page.setViewportSize({ width: 360, height: 740 })
   expect(await cutOff(page, 360)).toEqual([])

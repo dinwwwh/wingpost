@@ -731,11 +731,11 @@ describe('the calendar and the queue', () => {
     await load(
       'folder.csv',
       'Text,Image URL',
-      'A walk,https://drive.google.com/drive/folders/spring?usp=sharing',
+      'Spring days,https://drive.google.com/drive/folders/spring?usp=sharing',
       'A run,https://files.example/dot.png',
     )
     await add('2 drafts')
-    expect((await post('A walk')).media).toMatchObject([
+    expect((await post('Spring days')).media).toMatchObject([
       { name: 'plain.png' },
       { name: 'Beach.png' },
     ])

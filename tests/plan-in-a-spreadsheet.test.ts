@@ -72,6 +72,10 @@ test('the rows of a followed sheet go out at their times, and follow what it say
   // Deleted here, it does not come back.
   await c.ok('posts.remove', { id: idea.id })
 
+  up.state.folders.half = [
+    ['private', 'Mine.png', 'image/png'],
+    ['shared1', 'Ours.png', 'image/png'],
+  ]
   // One is approved, one reworded, one is new, and one has the words of nothing else.
   fill(
     heads,
@@ -82,7 +86,7 @@ test('the rows of a followed sheet go out at their times, and follow what it say
     tea.replace('In review', '✅ Approved'),
     ',,An idea,Approved,',
     old,
-    '2031-05-06 10:00,X,Quiz night,Approved,https://files.example/none.png',
+    '2031-05-06 10:00,X,Quiz night,Approved,https://files.example/none.png https://drive.google.com/drive/folders/half',
     `2031-05-07 10:00,X,${'Far too long. '.repeat(5001)},Approved,`,
   )
   await look()
@@ -98,7 +102,11 @@ test('the rows of a followed sheet go out at their times, and follow what it say
     { name: 'plain.png' },
     { name: 'Beach.png' },
   ])
-  expect((await of('Quiz night'))[0].note).toContain('https://files.example/none.png')
+  const [quiz] = await of('Quiz night')
+  expect(quiz.note).toContain('https://files.example/none.png')
+  // Of a folder, what can be had comes along.
+  expect(quiz.note).toContain('/file/d/private')
+  expect(quiz.media).toMatchObject([{ name: 'Beach.png' }])
   const ids = async () => new Set((await posts()).map((p): string => p.id))
   const before = await ids()
   await look()

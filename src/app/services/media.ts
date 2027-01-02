@@ -259,17 +259,20 @@ export async function fromLink(inst: Instance, actor: Actor | null, url: string)
   }
 }
 
-/** The same by Wingpost itself, with all that a folder holds, as many as a post can take. */
-export async function allFromLink(inst: Instance, url: string) {
-  try {
-    return [await fromLink(inst, null, url)]
-  } catch (e) {
-    const { several } = ((e instanceof UserError && e.data) || {}) as { several?: string[] }
-    if (!several || several.length > MAX_FILES) throw e
-    const all = []
-    for (const link of several) all.push(await fromLink(inst, null, link))
-    return all
-  }
+/**
+ * The same by Wingpost itself, with all that a folder holds, unless those are more than `most`.
+ * `missing`: why some of them could not be had.
+ */
+export async function allFromLink(inst: Instance, url: string, most = MAX_FILES) {
+  const files: Awaited<ReturnType<typeof fromLink>>[] = []
+  const missing: string[] = []
+  const add = (link: string) => fromLink(inst, null, link).then((m) => files.push(m))
+  await add(url).catch(async (e) => {
+    const { several = [] } = ((e instanceof UserError && e.data) || {}) as { several?: string[] }
+    if (!several.length || several.length > most) return missing.push(errMsg(e))
+    for (const link of several) await add(link).catch((e) => missing.push(errMsg(e)))
+  })
+  return { files, missing }
 }
 
 /**

@@ -1524,7 +1524,7 @@ const ALL: Tool[] = [
             const several: string[] | undefined = e.data?.several
             if (!several) throw e
             throw new UserError(
-              `That is a folder of ${several.length} files. Add each by its own link: ${several.slice(0, 50).join(' ')}`,
+              `That is a folder of ${several.length} files. Add each by its own link${several.length > 200 ? ' (these are the first 200: for others, ask for the link of a smaller folder)' : ''}: ${several.slice(0, 200).join(' ')}`,
             )
           }),
         )

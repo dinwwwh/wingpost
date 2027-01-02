@@ -123,7 +123,8 @@ type Item = { recordType: string; recordName: string; deleted?: boolean; fields?
 async function listNew(album: Album, key: string): Promise<Folder> {
   const items: Item[] = []
   let syncToken: string | undefined
-  for (let more = true, parts = 0; more && parts < 100; parts++) {
+  for (let more = true, parts = 0; more; parts++) {
+    if (parts === 100) throw new Error('This album is too long. Use one with fewer photos.')
     const zone = { zoneID: album.zoneID, syncToken, resultsLimit: 200, desiredKeys: ['isHidden'] }
     const [part] = (await album.ask('changes/zone', { zones: [zone] })).zones
     if (part.serverErrorCode) throw new Error('iCloud did not show this album.')

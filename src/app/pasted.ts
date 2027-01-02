@@ -145,7 +145,7 @@ const SENDER = new RegExp(
 const SAID_HASHTAG = /(?<!\p{L})hashtag\n?(?=#[\p{L}\d])/iu
 /** What a chat says of a file that did not come along. */
 const NO_FILE_HERE =
-  /^\u200E?(?:<[^<>\n]{1,40}>|(?:image|video|GIF|sticker|audio|document) omitted)$/gim
+  /^\u200E?(?:<(?!\w+:\/\/)[^<>\n@]{1,40}>|(?:image|video|GIF|sticker|audio|document) omitted)$/gim
 
 /** The words of copied messages, without who sent them and when. */
 function saidInChat(text: string) {
@@ -169,13 +169,18 @@ function saidInChat(text: string) {
 
 /** The post in a whole answer of an assistant ("Sure! Here’s a polished version:", and the post), or in copied messages. Null for other texts. */
 export function postIn(text: string): string | null {
+  if (!SAID_HASHTAG.test(text)) return postAmong(text)
+  // LinkedIn says what each is to those who cannot see it, and that is copied too.
+  const own = text.replaceAll(new RegExp(SAID_HASHTAG, 'giu'), '').trim()
+  return postAmong(own) ?? own
+}
+
+function postAmong(text: string): string | null {
   const said = saidInChat(text.trim())
   if (said !== null) return said || null
   // A cell of a spreadsheet with some lines comes in quotation marks, and each of its own twice.
-  const [, cell] = /^"((?:[^"]|"")*\n(?:[^"]|"")*)"$/.exec(text.trim()) ?? []
-  if (cell) return cell.replaceAll('""', '"').trim()
-  // LinkedIn says what each is to those who cannot see it, and that is copied too.
-  if (SAID_HASHTAG.test(text)) return text.replaceAll(new RegExp(SAID_HASHTAG, 'giu'), '').trim()
+  const [, cell] = /^"((?:[^"]|"")+)"$/.exec(text.trim()) ?? []
+  if (cell?.includes('\n')) return cell.replaceAll('""', '"').trim()
   const own = withoutOffer(text).trim()
   const end = own.indexOf('\n')
   if (end < 0 || !/[:：]\W*$/.test(own.slice(0, end)) || !leftIn([own.slice(0, end)])) return null
@@ -212,7 +217,8 @@ export function joinedIn(text: string): string | null {
       if (next === undefined) return l
       // "ex-" and "ample" are one word. A list, and what is below a short line, stays so.
       if (/\p{Ll}-$/u.test(l) && isCut(l, next)) return l.slice(0, -1)
-      const goesOn = isCut(l, next) || (l.length >= least && /^[\p{L}\d("“]/u.test(next))
+      const goesOn =
+        isCut(l, next) || (l.length >= least && /^(?!\d+[.)]\s)[\p{L}\d("“]/u.test(next))
       return l + (goesOn ? ' ' : '\n')
     })
     .join('')

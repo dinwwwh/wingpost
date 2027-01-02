@@ -1170,7 +1170,7 @@ export function startUpstream() {
           const isFolder = req.headers.get('authorization') === `Basic ${btoa('Fo1derF0rSpring:')}`
           const one = (name: string, prop: string) =>
             `<d:response><d:href>${p}${name}</d:href><d:propstat><d:prop>${prop}</d:prop></d:propstat></d:response>`
-          const inIt = p.endsWith('/Old/')
+          const inIt = p.endsWith('/Old%2520/')
             ? ['b.png']
             : p.endsWith('/Spring/')
               ? ['10.png', '2.png', 'B%c3%ban%20%26%20tea.png']
@@ -1179,9 +1179,9 @@ export function startUpstream() {
             `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${
               isFolder
                 ? one('', '<d:resourcetype><d:collection/></d:resourcetype>') +
-                  (p.endsWith('/Old/')
+                  (p.endsWith('/Old%2520/')
                     ? ''
-                    : one('Old/', '<d:resourcetype><d:collection/></d:resourcetype>')) +
+                    : one('Old%2520/', '<d:resourcetype><d:collection/></d:resourcetype>')) +
                   one('Notes.md', '<d:getcontenttype>text/markdown</d:getcontenttype>') +
                   inIt.map((x) => one(x, '<d:getcontenttype>image/png</d:getcontenttype>')).join('')
                 : one('', '<d:getcontenttype>image/png</d:getcontenttype>')

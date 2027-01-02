@@ -201,10 +201,10 @@ describe('the Media page', () => {
       ['https://www.icloud.com/sharedalbum/#B0Spring', ['Beach.png', 'Waves.mp4']],
       ['https://photos.icloud.com/shared/album/0aSpring-27/', ['Bún 1.jpg', 'IMG_2.jpg']],
       ['https://photos.example/share/Agm8-album', ['Bún 1.png', 'Bún 2.png']],
-      ['https://cloud.example/index.php/s/Fo1derF0rSpring', ['a.png', 'Old/b.png']],
+      ['https://cloud.example/index.php/s/Fo1derF0rSpring', ['a.png', 'Old%20/b.png']],
       [
         'https://cloud.example/s/Fo1derF0rSpring?path=%2FSpring',
-        ['Spring/2.png', 'Spring/10.png', 'Spring/Bún & tea.png', 'Spring/Old/b.png'],
+        ['Spring/2.png', 'Spring/10.png', 'Spring/Bún & tea.png', 'Spring/Old%20/b.png'],
       ],
     ] as const) {
       await box.fill(link)
@@ -216,6 +216,13 @@ describe('the Media page', () => {
       await page.reload()
     }
 
+    // All of it, or none: a part would look like all.
+    up.fail['/Old%2520/'] = { status: 503, body: {}, times: 9 }
+    await box.fill('https://cloud.example/s/Fo1derF0rSpring')
+    await byLink.click()
+    await see(page.locator('.toast'), 'The folder /Old%20/ in it cannot be read.')
+    delete up.fail['/Old%2520/']
+    await page.reload()
     await box.fill('https://photos.icloud.com/shared/album/0aFamily-only')
     await byLink.click()
     await see(page.locator('.toast'), 'Is “Anyone with the link” chosen in the sharing options')

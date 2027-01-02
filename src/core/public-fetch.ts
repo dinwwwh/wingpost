@@ -127,6 +127,25 @@ export async function openPublic(inst: Instance, url: string, maxBytes: number, 
   return (await openFinal(inst, url, maxBytes, cut)).res
 }
 
+/** The body as text, or null past `max` bytes (stops reading there). */
+export async function readCapped(req: Request | Response, max: number): Promise<string | null> {
+  const parts: Uint8Array[] = []
+  let size = 0
+  for await (const part of req.body ?? []) {
+    size += part.byteLength
+    if (size > max) return null
+    parts.push(part)
+  }
+  return Buffer.concat(parts).toString()
+}
+
+/** What a server answered, unless that is far too long. */
+export async function shortText(res: Response) {
+  const text = await readCapped(res, 10_000_000)
+  if (text === null) throw new Error('The answer is too long.')
+  return text
+}
+
 type Opts = {
   withinMs?: number
   /** An origin that may be on the person's own network. */

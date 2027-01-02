@@ -308,7 +308,8 @@ function FollowFolders() {
           e.preventDefault()
           void one(() =>
             act(api.followedFolders.add({ link: link.trim() }), ({ title }) => {
-              setLink('')
+              // Another one may be typed by now.
+              setLink((now) => (now === link ? '' : now))
               return `Following ${title}`
             }),
           )

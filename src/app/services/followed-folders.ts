@@ -6,7 +6,7 @@ import type { Instance } from '../../core/instance'
 import { cut } from '../platforms/count'
 import { fromLink } from './media'
 import { notify } from './push'
-import { filesIn } from './shared-folder'
+import { filesIn, folderOf } from './shared-folder'
 
 const DAY = 24 * 60 * 60_000
 
@@ -41,7 +41,7 @@ export async function add(inst: Instance, actor: Actor, link: string) {
       'This is not the link of a shared folder or album on iCloud, Google Drive, Google Photos, Nextcloud or Immich.',
     )
   const now = all(inst)
-  if (now.some((f) => f.link === link))
+  if (now.some((f) => folderOf(f.link) === folderOf(link)))
     throw new UserError('This folder is followed already.', 'CONFLICT')
   if (now.length >= MAX) throw new UserError(`You can follow ${MAX} folders at most.`)
   const title = cut(folder.title, 100) || new URL(link).hostname
@@ -84,11 +84,12 @@ async function checkOne(inst: Instance, id: string) {
   try {
     const folder = await filesIn(inst, new URL(now()!.link))
     if (!folder) throw new Error('This folder is not there any more.')
+    const seen = new Set(now()?.seen)
     for (const link of folder.links) {
       const mark = markOf(link)
+      if (seen.has(mark)) continue
       const f = now()
       if (!f) return
-      if (f.seen.includes(mark)) continue
       try {
         await fromLink(inst, null, link)
         added++
@@ -116,24 +117,24 @@ async function checkOne(inst: Instance, id: string) {
   if (!f) return
   let badSince = bad ? (f.badSince ?? +inst.now()) : undefined
   if (added)
-    tell(inst, f, {
+    void tell(inst, f, {
       title: `${added === 1 ? 'A new file' : `${added} new files`} from ${f.title}`,
       body: 'In Media, ready for a post.',
       url: inst.url('media'),
       about: 'news',
     })
   if (badSince && +inst.now() - badSince >= DAY) {
-    badSince = 0
-    tell(inst, f, {
+    const told = await tell(inst, f, {
       title: `No new files from ${f.title} for a day`,
       body: cut(`It could not be read: ${error}`, 160),
       url: inst.url('media'),
     })
+    if (told) badSince = 0
   }
   put(() => ({ error, badSince }))
 }
 
 const tell = (inst: Instance, f: Followed, what: Omit<Parameters<typeof notify>[1], 'tag'>) =>
-  void notify(inst, { ...what, tag: `folder-${f.id}` }).catch((e) =>
+  notify(inst, { ...what, tag: `folder-${f.id}` }).catch((e) =>
     inst.log.warn('push failed', errMsg(e)),
   )

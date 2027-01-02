@@ -5,6 +5,7 @@ import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, isFault, serverError, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { readCapped } from '../../core/public-fetch'
 import { allows, SCOPE_LABEL } from '../../core/scopes'
 import { SHOWN_AT } from '../in-chat'
 import { cut } from '../platforms/count'
@@ -352,18 +353,6 @@ const statusOf = (r: any) =>
 /** A request is read whole into memory, so it is kept small: big files come by url. */
 const MAX_BODY = 20 * 1024 * 1024
 const MAX_BATCH = 20
-
-/** The body as text, or null past `max` bytes (stops reading there). */
-export async function readCapped(req: Request | Response, max: number): Promise<string | null> {
-  const parts: Uint8Array[] = []
-  let size = 0
-  for await (const part of req.body ?? []) {
-    size += part.byteLength
-    if (size > max) return null
-    parts.push(part)
-  }
-  return Buffer.concat(parts).toString()
-}
 
 const rpcErr = (id: unknown, code: number, message: string, data?: unknown) => ({
   jsonrpc: '2.0',
