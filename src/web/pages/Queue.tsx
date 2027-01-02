@@ -81,6 +81,10 @@ const FILTERS: [F, string][] = [
   ['published', 'Published'],
   ['failed', 'Failed'],
 ]
+const filterNow = () => {
+  const f = new URLSearchParams(location.search).get('filter')
+  return FILTERS.find(([k]) => k === f)?.[0] ?? 'scheduled'
+}
 
 /** What someone sent its preview said last, of the post as it is now. */
 const news = (p: Post) => {
@@ -104,10 +108,13 @@ export function Queue() {
   const group = state.groups.find((g) => show === `g:${g.id}`)
   const { go } = useRoute()
   useMinute()
-  const [filter, setFilter] = React.useState<F>(() => {
-    const f = new URLSearchParams(location.search).get('filter')
-    return FILTERS.find(([k]) => k === f)?.[0] ?? 'scheduled'
-  })
+  const [filter, setFilter] = React.useState(filterNow)
+  // Back and Forward, from the drafts to what was open before.
+  React.useEffect(() => {
+    const f = () => setFilter(filterNow())
+    addEventListener('popstate', f)
+    return () => removeEventListener('popstate', f)
+  }, [])
   // Analytics opens them, next to the hours that do best.
   const [sharing, setSharing] = React.useState(false)
   const [slotsOpen, setSlotsOpen] = React.useState(() =>

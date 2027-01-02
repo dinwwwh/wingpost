@@ -71,8 +71,9 @@ function Root() {
       // After a dialog just closed has stepped back off its step (see Modal).
       afterStep(() => {
         if (restarted) return location.assign(BASE + p)
-        // A conversation or file open in place of its list: its step is the one that goes.
-        const over = !!history.state?.over
+        // Of a conversation or file open in place of its list, or a dialog that closes: its step is the
+        // one that goes.
+        const over = !!(history.state?.over || history.state?.dialog)
         // The page already open (a tab tapped again) stays as it is, on its week or tab, with no
         // step for Back.
         if (!p.includes('?') && BASE + p === location.pathname)
@@ -222,9 +223,9 @@ function Signed() {
                 rows={comp.plan.text}
                 from={comp.plan.file}
                 channels={comp.plan.channels}
-                onAdded={() => {
+                onAdded={(isOpen) => {
                   dropUnsent(comp.plan!.unsent ?? null)
-                  go('queue?filter=draft')
+                  if (isOpen) go('queue?filter=draft')
                 }}
                 onClose={() => setComp(null)}
               />

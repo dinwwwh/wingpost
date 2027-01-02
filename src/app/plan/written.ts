@@ -1,6 +1,6 @@
 import { OFFERS } from '../leftover'
 import { isNetwork, wordsIn } from './channels'
-import { isOfPosts, isOurs, isText, named } from './columns'
+import { isOfPosts, isOurs, isText, named, WHERE } from './columns'
 import { isDayName } from './times'
 import { whenIn } from './when'
 
@@ -95,7 +95,13 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
   })
   // "Instagram Caption: …" alone is the caption. Several are a text for each network.
   const ofNetwork = parts.filter((p) => isText(named(OF_NETWORK.exec(p.name)?.[1] ?? '')))
-  if (ofNetwork.length === 1) ofNetwork[0].name = spelled(OF_NETWORK.exec(ofNetwork[0].name)![1])
+  if (ofNetwork.length === 1) {
+    const [own] = ofNetwork
+    const [network] = own.name.split(' ')
+    own.name = spelled(OF_NETWORK.exec(own.name)![1])
+    if (!parts.some((p) => WHERE.test(named(p.name))))
+      parts.splice(parts.indexOf(own), 0, { ...own, name: spelled('Channel'), words: network })
+  }
   const isKnown = (name: string) => !!name && isOfPosts(named(name))
   const known = parts.flatMap((p) => (isKnown(p.name) ? [p.name] : []))
   const count = known.filter((name) => isText(named(name))).length
@@ -130,7 +136,8 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
   const isOne = (name: string, line: string) =>
     hasNames &&
     (isKnown(name) ||
-      (!!name && (ASIDE.test(name) || isOurs(named(name)) || (allBold && isBold(line)))))
+      (!!name &&
+        (ASIDE.test(name) || TITLE.test(name) || isOurs(named(name)) || (allBold && isBold(line)))))
 
   // What may stand over a post does so only right above its first part. Else it belongs to the text.
   const mayBeOver = (line: string) => isOver(line) || OVER.test(line.trim())

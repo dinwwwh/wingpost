@@ -54,7 +54,8 @@ export function Sheet({
   from?: File
   /** Picked already, for the rows that name none. All, if not said. */
   channels?: string[]
-  onAdded?: () => void
+  /** Also when it was closed before all were there: `isOpen` is false then. */
+  onAdded?: (isOpen: boolean) => void
   onClose: () => void
 }) {
   const { state, tz, canFull } = useApp()
@@ -242,7 +243,7 @@ export function Sheet({
           await api.posts.saveDrafts({ posts: save.slice(i, i + AT_ONCE), key: `${key}-${i}` })
       }
       const added = await act(saveAll(), done)
-      if (added) onAdded?.()
+      if (added) onAdded?.(!!file.current)
       // Closed meanwhile: another one may be open now.
       if (added && file.current) onClose()
     })

@@ -1,5 +1,5 @@
 import { leftIn } from './leftover'
-import { countOf, listed, numbered, WEEK, wordsOf } from './plan/listed'
+import { behind, countOf, listed, numbered, WEEK, wordsOf } from './plan/listed'
 import { bare, CAPTION, isDrawing, isPart, withoutOffer } from './plan/written'
 
 /**
@@ -29,7 +29,7 @@ export function threadIn(text: string): string[] | null {
     const mark = POST.exec(line.trimEnd())
     const [, number, total] = mark ?? NUMBER.exec(line) ?? []
     if (Number(number) === posts.length + 1) {
-      posts.push(mark ? line.slice(mark[0].length).replace(/^([^*\n]*)\*\*/, '$1') : line)
+      posts.push(mark ? behind(line, mark[0]) : line)
       totals.add(total)
     } else if (posts.length) posts[posts.length - 1] += `\n${line}`
     else opening += `${line}\n`
@@ -59,16 +59,22 @@ function endingIn(text: string) {
   return posts.map((p) => p.trim())
 }
 
+/** A line between two parts. */
+const DIVIDER = /\n[ \t]*[-*_]{3,}[ \t]*(?=\n|$)/
+
 /** "Instagram caption ideas". What an assistant says, "Here are 3 options:", `leftIn` knows. */
 const TO_PICK =
   /(?<!\p{L})(?:captions?|posts?|tweets?|titles?)(?!\p{L})[^\n]{0,40}(?<!\p{L})(?:ideas|options|versions|variations|alternatives)(?!\p{L})|(?<!\p{L})(?:gợi ý|ý tưởng|ideas de|idées de|idee per|ideen für)(?!\p{L})[^\n]{0,20}(?<!\p{L})(?:captions?|posts?|tweets?|bài)(?!\p{L})/iu
-/** "* **Casual:** Rye is back!", or "Funny:" and the words below it. */
+/** "Here are three takes:" */
+const TAKES =
+  /^(?:[^\n:]{1,30}[!.] )?here (?:are|is) [^\n:]{1,30}\b(?:takes|angles|approaches|directions|choices|tones|styles)\b[^\n:]{0,80}:$/i
+/** "* **Casual:** Rye is back!", or "Funny:" or "**Funny**" and the words below it. */
 const NAMED =
-  /^[^\p{L}\p{N}\n]{0,8}(\p{L}[\p{L}\d &’'/+-]{0,30}?)(?: ?\([^()\n]{1,30}\))?[*_]{0,3}:[*_]{0,3}(?:\s+|$)/u
+  /^[^\p{L}\p{N}\n]{0,8}(\p{L}[\p{L}\d &’'/+-]{0,30}?)(?: ?\([^()\n]{1,30}\))?(?:[*_]{0,3}:[*_]{0,3}(?:\s+|$)|\*\*$)/u
 
 /** What an assistant asks below them: "Which one fits your brand best?" */
 const WHICH =
-  /\n[ \t]*\n[^\n]{0,40}\bwhich (?:one|version|option|style|tone)s?\b[^\n]{0,40}\b(?:fits?|suits?|prefer|brand|like best|resonates?|you(?:['’]d| would) like)\b[^\n]{0,40}$/i
+  /\n[ \t]*\n[^\n]{0,40}\bwhich (?:one|version|option|style|tone|of these)s?\b[^\n]{0,40}\b(?:fits?|suits?|prefer|brand|like best|resonates?|you(?:['’]d| would) like)\b[^\n]{0,40}$/i
 
 /** What an assistant wrote to pick from, "Option 1: …", "Version B: …" or "Funny: …", each without its name. */
 export function optionsIn(text: string): string[] | null {
@@ -87,7 +93,7 @@ export function optionsIn(text: string): string[] | null {
       return name && !/\d$/.test(name) && !isPart(name) ? [front!, name] : null
     })
     const [intro] = own.split('\n')
-    if (!TO_PICK.test(intro) && !leftIn([intro])) return null
+    if (!TO_PICK.test(intro) && !TAKES.test(intro) && !leftIn([intro])) return null
     // "- Rye so serious?": a list and nothing else.
     const lines = own
       .split('\n')
@@ -95,10 +101,12 @@ export function optionsIn(text: string): string[] | null {
       .filter((l) => l.trim())
     const items = lines.map((l) => /^\s*[-*•]\s+(.+)$/.exec(l)?.[1] ?? '')
     if (found.all.length < 2 && items.length > 1 && items.every(Boolean)) return items.map(bare)
-    if (found.before !== intro.trim()) return null
+    if (!found.all.length || found.before !== intro.trim()) return null
     all = found.all
   }
-  all.at(-1)!.words = withoutAbout(all.at(-1)!.words.trimEnd())
+  const last = all.at(-1)!
+  const [words, ...others] = last.words.split(DIVIDER)
+  last.words = withoutAbout((others.every(isAbout) ? words : last.words).trimEnd())
   const said = wordsOf(all)
   return said.length > 1 && said.every(Boolean) ? said : null
 }
@@ -108,7 +116,10 @@ const ABOUT_IT =
   /^\W*(?:why (?:this|it) works\b|each (?:one |caption |post |tweet |version )?(?:is|stays) (?:under|below|within)\b|(?=[^\n]*\b(?:tone|versions?|wording|brand|captions?|hashtags?|emojis?|call to action)\b)(?:i(?:['’]ve)? (?:added|changed|kept|made|shortened|tightened|tried|used|wrote)|this (?:version|one)|let me know|would you|do you want|want me|if you|feel free|i can)\b)/i
 /** Below a line it may be less clear. */
 const BELOW_IT =
-  /^\W*(?:(?:posting |quick )?tips?|notes?|i(?:['’]ve)?|let me know|would you|want)\b/i
+  /^\W*(?:(?:posting |quick |pro[- ])?tips?|(?:a few |some |quick )?notes?|i(?:['’]ve)?|let me know|would you|want)\b/i
+
+const isAbout = (words: string) =>
+  !words.trim() || ABOUT_IT.test(words.trim()) || BELOW_IT.test(words.trim())
 
 const withoutAbout = (words: string) => {
   const said = words.split(/\n\s*\n/)
@@ -126,12 +137,16 @@ export function postIn(text: string): string | null {
   if (end < 0 || !/[:：]\W*$/.test(own.slice(0, end)) || !leftIn([own.slice(0, end)])) return null
   const [first, ...others] = own
     .slice(end)
-    .split(/\n[ \t]*[-*_]{3,}[ \t]*(?=\n|$)/)
+    .split(DIVIDER)
     .map((x) => x.trim())
     .filter(Boolean)
-  if (!first || !others.every((x) => ABOUT_IT.test(x) || BELOW_IT.test(x))) return null
-  const [, quoted] = /^[“"„«]([^“”"„«»]+)[”"»“](?:\n|$)/.exec(first) ?? []
-  if (quoted) return quoted.trim()
+  if (!first || !others.every(isAbout)) return null
+  const [quote, quoted] = /^[“"„«]([^“”"„«»]+)[”"»“](?:\n|$)/.exec(first) ?? []
+  if (quoted) {
+    // Its hashtags may stand below.
+    const below = first.slice(quote!.length).split(/\n\s*\n/)
+    return [quoted, ...below.filter((x) => !isAbout(x))].map((x) => x.trim()).join('\n\n')
+  }
   return bare(withoutAbout(first).replace(CAPTION, '').replace(THEIR_TAGS, ''))
 }
 

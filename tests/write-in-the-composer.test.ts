@@ -1289,6 +1289,8 @@ Would you like me to adjust the tone?`
       'Instagram Caption Ideas 🍞\n\nShort & Sweet:\n"Rye."\n\nFunny:\n"Rye is back."',
       'Here are 2 options:\n\n* **Short:** Rye.\n* **Funny:** Rye is back.',
       'Here are some caption ideas:\n\n- Rye.\n- Rye is back.',
+      'Here are two takes:\n\n**Warm**\n\nRye.\n\n**Playful**\n\nRye is back.\n\nHappy to adjust the tone of any of these.',
+      '### Option 1: The Hook\n\n> Rye.\n\n**Best for:** X\n\n### Option 2: The Story\n\n> Rye is back.\n\n**Best for:** Facebook\n\n---\n\n**Pro-tip:** Post it at 7.\n\nWhich of these do you prefer?',
     ]) {
       await words.fill(many)
       await dialog.getByRole('button', { name: 'Keep only 2: Rye is back.' }).click()
@@ -1309,6 +1311,8 @@ Would you like me to adjust the tone?`
     for (const answer of [
       'Here’s a polished version of your post:\n\n"Rye is back!\n\n#rye"\n\nI tightened the wording.',
       'Sure! Here’s a post for your bakery:\n\n---\n\nRye is back!\n\n#rye\n\n---\n\n**Why this works:** It is short.',
+      'Here’s a post for your bakery:\n\n"Rye is back!"\n\n#rye\n\nI tightened the wording.',
+      'Here’s a draft:\n\n---\n\nRye is back!\n\n#rye\n\n---\n\nA few notes: I kept it short.',
       'Chắc chắn rồi! Đây là một bài đăng cho tiệm của bạn:\n\nRye is back!\n\n#rye\n\nBạn có muốn mình viết ngắn hơn không?',
     ]) {
       await words.fill(answer)

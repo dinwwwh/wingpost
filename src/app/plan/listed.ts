@@ -29,11 +29,27 @@ export const WEEK =
 const OF_POSTS =
   /(?<!\p{L})(?:posts?|tweets?|captions?|content|bài (?:đăng|viết)|đăng bài|nội dung|beiträge|publicaciones|publications|postagens|publicações|legendas?|légendes|berichten)(?!\p{L})[^\n]*[:：]\W*$/iu
 
-/** "Theme: Motivation" says what a post is about. */
+/** "Theme: Motivation" and "Best for: X" say something about a post. */
 const THEME =
-  /^[^\p{L}\n]{0,8}(?:theme|topic|(?:content )?pillar|goal|objective|format|type|tone)[*_ ]{0,3}:/iu
+  /^[^\p{L}\n]{0,8}(?:best for|theme|topic|(?:content )?pillar|goal|objective|format|type|tone)[*_ ]{0,3}:/iu
 
-export type Listed = { mark: string; title: string; words: string }
+/** "5 tips for your posts:" */
+const TIPS =
+  /(?<!\p{L})(?:tips|steps|ways|reasons|rules|mistakes|mẹo|bước|cách|lý do|consejos|pasos|tipps|schritte|conseils|étapes|dicas|passos|consigli|stappen)(?!\p{L})/iu
+const isOfThem = (intro: string) => {
+  const at = OF_POSTS.exec(intro)?.index
+  return at !== undefined && !intro.includes('\n') && at < (TIPS.exec(intro)?.index ?? Infinity)
+}
+/** Signs that posts have, and the steps of a recipe have not. */
+const LIVELY = /[#!?"“]|\p{Extended_Pictographic}/u
+
+/** What stands behind the front of a line, without the end of "**" that began there. */
+export const behind = (line: string, front: string) => {
+  const own = line.slice(front.length)
+  return front.split('**').length % 2 ? own : own.replace('**', '')
+}
+
+export type Listed = { front: string; mark: string; title: string; words: string }
 
 /**
  * The texts below or behind the lines that `mark` finds (what is in front, and which one it is), and
@@ -46,8 +62,9 @@ export function listed(text: string, mark: (line: string, n: number) => string[]
     const [front, at] = mark(line.trimEnd(), all.length + 1) ?? []
     if (front !== undefined)
       all.push({
+        front,
         mark: at,
-        title: line.slice(front.length).replaceAll('**', '').trim(),
+        title: behind(line, front).trim(),
         words: '',
       })
     else if (all.length) all.at(-1)!.words += `${line}\n`
@@ -56,20 +73,37 @@ export function listed(text: string, mark: (line: string, n: number) => string[]
   return { all, before: before.trim() }
 }
 
+/** "**Post 1: The return**", "Post 1: Behind the Scenes", or with an empty line below; not "Post 1: Rye is back". */
+const isName = (title: string, { front, words }: Listed) =>
+  /\*\*|#/.test(front) ||
+  /^\s*\n/.test(words) ||
+  !/\s\S+\s/.test(title) ||
+  !/(?<!\S)\p{Ll}\S{3}/u.test(title)
+
 /** Without hashtags and links: whether that leaves any words. */
 const hasWords = (text: string) => /\p{L}/u.test(text.replace(/https?:\S+|#\S+/g, ''))
 
 /**
  * What each of them says. "Option 1: Playful" has the words below it; "Option 1: Rye is back!" is
- * the first of them, with its hashtags below.
+ * the first of them, with its hashtags below. `sure`: a title goes only where it clearly is one.
  */
-export function wordsOf(all: Listed[]) {
+export function wordsOf(all: Listed[], sure = false) {
   const own = all.map(({ title, words }) => ({
     title,
-    words: bare(words.trim().replace(/\n[ \t]*[-*_]{3,}$/, '')),
+    words: bare(
+      words
+        .split('\n')
+        .filter((l) => !THEME.test(l))
+        .join('\n')
+        .trim()
+        .replace(/\n[ \t]*[-*_]{3,}$/, '')
+        .trim(),
+    ),
   }))
   const isTitle = own.every(
-    ({ title, words }) => !title || (!/[.!?…#]|(?:\S+\s+){5}/.test(title) && hasWords(words)),
+    ({ title, words }, i) =>
+      !title ||
+      (!/[.!?…#]|(?:\S+\s+){5}/.test(title) && hasWords(words) && (!sure || isName(title, all[i]))),
   )
   return own.map(({ title, words }) =>
     isTitle ? words : bare([title, words].filter(Boolean).join('\n')),
@@ -81,7 +115,7 @@ const onlyWords = (words: string) =>
   bare(
     words
       .split('\n')
-      .filter((l) => !isDrawing(l) && !WEEK.test(l) && !THEME.test(l))
+      .filter((l) => !isDrawing(l) && !WEEK.test(l))
       .map((l) => l.replace(CAPTION, ''))
       .join('\n')
       .trim(),
@@ -118,12 +152,21 @@ export function listedPosts(raw: string, today?: string): string[][] | null {
     )
     // A list with nothing before or after it, each of it apart, and no step of a recipe.
     const isAlone =
-      mark !== onDay && !intro && apart && all.length > 2 && all.every((x) => x.title.length > 30)
+      mark !== onDay &&
+      !intro &&
+      apart &&
+      all.length > 2 &&
+      all.every((x) => x.title.length > 30) &&
+      all.some((x) => LIVELY.test(x.title))
     // The days alone are also over what is on them, such as classes and opening hours.
     const isWeek =
-      mark === onDay && !intro && all.every((x) => !x.title && x.words.trim().length > 30)
-    if (!isSure && !isAlone && !isWeek && !(OF_POSTS.test(intro) && !intro.includes('\n'))) continue
-    const posts = wordsOf(all).map(onlyWords)
+      mark === onDay &&
+      !intro &&
+      all.every((x) =>
+        /\*\*|#/.test(x.front) ? x.words.trim() : !x.title && x.words.trim().length > 30,
+      )
+    if (!isSure && !isAlone && !isWeek && !isOfThem(intro)) continue
+    const posts = wordsOf(all, true).map(onlyWords)
     if (!posts.every(hasWords)) continue
     if (mark !== onDay) return [['Caption'], ...posts.map((p) => [p])]
     // The next Monday, the Tuesday after it, and so on.

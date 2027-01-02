@@ -1325,7 +1325,16 @@ Want me to add emojis?`
     await rows.fill(week)
     await see(page.getByRole('button', { name: 'Add 2 drafts' }))
     await see(found.nth(0), /Mon.*9:00 AMRye, warm\.\s*#rye/)
-    await see(found.nth(1), /Wed.*9:00 AM36 hours, and worth it\.(?!.*(oven|emojis))/)
+    await see(found.nth(1), /Wed.*9:00 AM36 hours, and worth it\.(?![\s\S]*(oven|emojis))/)
+    // The first line of a post is no title, and its last may ask something.
+    await rows.fill(
+      'Post 1: Rye is **back**\nFresh every morning.\n\nPost 2: Oats are warm\nAll day.\n\n¿Quieres que te guardemos uno? Escríbenos.',
+    )
+    await see(found.nth(0), /Rye is \*\*back\*\*\s*Fresh every morning\./)
+    await see(found.nth(1), /Oats are warm\s*All day\.\s*¿Quieres que te guardemos uno/)
+    await rows.fill('**Monday: The return**\n\nRye.\n\n**Wednesday: The process**\n\n36 hours.')
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(1), /Wed.*9:00 AM36 hours\./)
     for (const text of [
       'Find us:\nFacebook: bakery\nX: @bakery',
       'Open\nMonday\n8–5\nTuesday\n8–5',
@@ -1336,12 +1345,15 @@ Want me to add emojis?`
     await page.keyboard.press('Escape')
     await gone(page.getByRole('dialog'))
     // Pasted in a new post, they are offered as a draft each.
+    await page.getByRole('button', { name: /^Scheduled/ }).click()
     await page.getByRole('button', { name: 'New post' }).first().click()
     const words = page.getByLabel('Post text')
     const offer = page.getByRole('button', { name: 'Make a draft of each' })
     for (const one of [
       'Classes:\nMonday\nYoga\nTuesday\nPilates',
       '1. Feed it\n2. Bake',
+      '1. Measure five hundred grams of flour into a bowl.\n\n2. Add enough warm water to make a soft dough.\n\n3. Leave it in a warm place for an hour or two.',
+      'Here are 2 tips for better posts:\n1. Be kind.\n2. Be short.',
       'Opening hours:\n\nMonday: 8–5\nTuesday: closed',
       'Our trip:\n\nDay 1: We flew to Rome.\nDay 2: Pizza!',
       '5 years of baking taught me:\n\n1. Start small.\n\n2. Know your numbers.\n\nAnd you?',
@@ -1376,6 +1388,10 @@ Want me to add emojis?`
     await page.getByRole('button', { name: 'Keep only the post' }).click()
     expect(await words.inputValue()).toBe('Rye is back!\n\n#rye')
     await page.getByRole('button', { name: 'Undo' }).click()
+    await words.fill('Title: How we bake\nDescription: From starter to crust.')
+    await page.getByRole('button', { name: 'Keep only the post' }).click()
+    expect(await words.inputValue()).toBe('How we bake\n\nFrom starter to crust.')
+    await page.getByRole('button', { name: 'Undo' }).last().click()
     // One with the names of its parts is that post.
     await words.fill(
       '**Date:** May 7, 2031\n**Hook:** Rye?\n**Body:** It is back.\n**Hashtags:** #rye',
@@ -1414,6 +1430,12 @@ Want me to add emojis?`
     await page.getByRole('button', { name: 'Add 3 drafts' }).click()
     await gone(page.getByRole('dialog'))
     // There they are, to look over.
+    await see(page.locator('.qrow', { hasText: 'Barley, all day.' }))
+    // Back goes to what was open before, with no window on the way.
+    await page.goBack()
+    await page.getByRole('button', { name: /^Scheduled/, pressed: true }).waitFor({ timeout: T })
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    await page.goForward()
     await see(page.locator('.qrow', { hasText: 'Barley, all day.' }))
     expect((await made()).map((p) => p.text)).toContain('Barley, all day.')
     await page.getByRole('button', { name: 'New post' }).first().click()
