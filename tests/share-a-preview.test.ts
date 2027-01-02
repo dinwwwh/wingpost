@@ -1,7 +1,7 @@
 // A link that shows how one post will look, to someone who has no access.
 import { describe, expect, test } from 'bun:test'
 
-import { devices } from 'playwright'
+import { devices, type Locator } from 'playwright'
 
 import {
   browser,
@@ -684,7 +684,9 @@ test('someone with the link can write the text as they would have it, and one pr
   await see(page.getByText('They wrote another text'))
   await page.goto(`${s.base}?post=${p.id}`)
   const use = page.getByRole('button', { name: 'Use this text' })
-  await use.scrollIntoViewIfNeeded()
+  // What they ask for stands above the post.
+  const top = async (x: Locator) => (await x.boundingBox())!.y
+  expect(await top(use)).toBeLessThan(await top(page.getByLabel('Post text')))
   await shot(page, 'share-own-text')
   await use.click()
   await gone(use)
@@ -795,6 +797,10 @@ describe('sharing what is planned for a group', () => {
     expect(await guest.getByLabel('What do you think?').count()).toBe(1)
     await posts.nth(1).getByRole('button', { name: 'Ask for a change' }).click()
     await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
+    // On a phone, nothing of it runs off the side.
+    await guest.setViewportSize({ width: 360, height: 780 })
+    await shot(guest, 'plan-phone')
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
     await guest.reload()
     await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
     expect(await guest.getByLabel('What do you think?').count()).toBe(0)

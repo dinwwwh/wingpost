@@ -4011,6 +4011,7 @@ textarea.input.sheet-in {
 }
 .share-acts {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .remarks {
@@ -4149,6 +4150,23 @@ textarea.input.sheet-in {
 @media (max-width: 640px) {
   .shared main {
     padding: 24px 16px 48px;
+  }
+  /* Of many posts, the channels of each lie side by side: swipe to see the next. */
+  .shared-one .shared-all {
+    display: flex;
+    gap: 12px;
+    margin: 20px -16px 0;
+    padding: 0 16px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 16px;
+  }
+  .shared-one .shared-all > * {
+    flex: 0 0 88%;
+    scroll-snap-align: start;
+  }
+  .shared-one .shared-all > :only-child {
+    flex-basis: 100%;
   }
 }
 

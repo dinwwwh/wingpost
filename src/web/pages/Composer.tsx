@@ -106,7 +106,7 @@ import { PostState } from './PostState'
 import { NoPage, Preview, Tagged } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
-import { SharePreview } from './Shared'
+import { askedOf, Remarks, SharePreview } from './Shared'
 import { TextPicture } from './TextPicture'
 import { WhatIsWrong } from './WhatIsWrong'
 import { When } from './When'
@@ -1413,6 +1413,23 @@ function Editor({
               onClose={onClose}
             />
           )}
+          {post && canWrite && (
+            <Remarks
+              all={askedOf(post)}
+              tz={tz}
+              text={post.text}
+              written={text}
+              onUse={
+                readOnly
+                  ? undefined
+                  : (words) => {
+                      setTab('all')
+                      setText(words)
+                      toast('Their text is in the post. Save it to keep it.')
+                    }
+              }
+            />
+          )}
           {newWords && (
             <Reword
               post={post!}
@@ -2293,20 +2310,7 @@ function Editor({
             canWrite &&
             post.status !== 'deleting' &&
             (!!post.sharedAt || post.status !== 'published') && (
-              <SharePreview
-                post={post}
-                tz={tz}
-                written={text}
-                onUse={
-                  readOnly
-                    ? undefined
-                    : (words) => {
-                        setTab('all')
-                        setText(words)
-                        toast('Their text is in the post. Save it to keep it.')
-                      }
-                }
-              />
+              <SharePreview post={post} tz={tz} />
             )}
         </div>
       </div>
