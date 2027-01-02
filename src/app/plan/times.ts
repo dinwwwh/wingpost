@@ -136,6 +136,8 @@ export const plainDay = (cell: string) =>
       /^(?:(?:thứ (?:\p{L}+|[2-7])|t[2-7]|chủ nhật|cn)(?:,\s*|\s+))?(?:ngày\s+)?(?=\d)/iu,
       '',
     )
+    // Jira's "13/Jan/27 12:00 AM", where the hour says nothing.
+    .replace(/^(\d{1,2})\/(\p{L}{3,9})\/(\d{2,4})(?: 12:00 AM$)?/iu, '$1-$2-$3')
     .replace(BEFORE, (all, word: string) => (!monthOf(word) && isWeekday(word) ? '' : all))
     .replace(WORDS, (all, d1, m1, m2, d2, year, yy) => {
       const month = monthOf(m1 ?? m2)

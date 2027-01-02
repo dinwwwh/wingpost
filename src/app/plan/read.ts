@@ -35,6 +35,7 @@ import {
   WHERE,
 } from './columns'
 import { whensOf } from './days'
+import { isWritten, picturesFor } from './layouts'
 import { listedPosts } from './listed'
 import { rowsIn, textIn } from './rows'
 import { isDayName, monthIn } from './times'
@@ -49,7 +50,8 @@ export type SheetPost = {
   /** That is the names of the columns ticked for it, whatever they are: "Instagram", "Evergreen". */
   ticks?: true
   /** Links of its pictures and videos, and the post of its thread each is on. */
-  files: { url: string; alt: string | null; part: number }[]
+  /** `on`: the networks it is for, where those have one of their own ("IG image"). */
+  files: { url: string; alt: string | null; part: number; on?: string }[]
   /** The later posts of its thread. */
   thread: string[]
   firstComment: string | null
@@ -58,6 +60,8 @@ export type SheetPost = {
   over: boolean
   /** Whether its Status says that it may go out. Null without one. */
   approved: boolean | null
+  /** Its words for some networks ("Facebook copy"), where they are others. */
+  own?: { on: string; text: string }[]
   /** It is to be a story, where a story can be posted. */
   story?: true
   /** What it has for a picture or video, when that is no link: "IMG_2024.jpg". */
@@ -130,7 +134,19 @@ function columnsOf(rows: string[][], hasNames: boolean) {
     const words = free.filter((i) => isWords(titles![i]) && size(i))
     col = longest(words.length ? words : free)
   }
-  return { names, titles, col, isNamed: heads >= 0, where, tags, place }
+  // Beside "Copy", a column such as "Facebook copy" or "X" has other words for that one.
+  const own = (titles ?? []).flatMap((name, i) =>
+    heads >= 0 &&
+    ![col, where, place, ...tags].includes(i) &&
+    !hasRole(name) &&
+    wordsIn(names![i]).some(Boolean) &&
+    wordsIn(names![i]).every((w) => !w || isNetwork(w)) &&
+    isWritten(rows.map((r) => r[i]))
+      ? [i]
+      : [],
+  )
+  const pictures = (titles ?? []).map((name) => picturesFor(name).join())
+  return { names, titles, col, isNamed: heads >= 0, where, tags, place, own, pictures }
 }
 export type Columns = ReturnType<typeof columnsOf>
 
@@ -156,7 +172,7 @@ export function readSheet(
 ): { posts: SheetPost[]; unused: string[] } {
   const { rows, hasNames } = rowsIn(raw, tab)
   const cols = columnsOf(rows, hasNames)
-  const { names, titles, col, isNamed, where, tags, place } = cols
+  const { names, titles, col, isNamed, where, tags, place, own, pictures } = cols
   const { whens, isUsed } = whensOf(rows, cols, tz, usual)
   const unused = (names ?? []).filter((name, i) => {
     const words = rows.map((r) => r[i]?.trim() ?? '').filter((c) => /\p{L}/u.test(c))
@@ -165,8 +181,9 @@ export function readSheet(
       /\p{L}/u.test(said) &&
       words.length > 0 &&
       name !== ROW &&
-      ![col, where, place, ...tags].includes(i) &&
+      ![col, where, place, ...tags, ...own].includes(i) &&
       !hasRole(said) &&
+      !pictures[i] &&
       !isUsed(i) &&
       !words.every(
         (c) => whenIn(c) || TICK.test(c) || isDayName(c) || (/^month$/i.test(said) && monthIn(c)),
@@ -185,8 +202,18 @@ export function readSheet(
       let text = (gone?.[1] ?? r[col] ?? '').replace(PHOTO, '').replaceAll(IN_SHEET, '').trim()
       const cells = r.map((c, i) => {
         const [, n = 1, of] = THREAD.exec(titles?.[i] ?? '') ?? []
-        return { c: c.trim(), i, part: Math.max(+n, 1) - 1, name: of ?? titles?.[i] ?? '' }
+        const on = pictures[i] || undefined
+        const name = on ? 'Image' : (of ?? titles?.[i] ?? '')
+        return { c: c.trim(), i, part: Math.max(+n, 1) - 1, name, on }
       })
+      const versions = own.flatMap((i) => {
+        const text = r[i]?.trim()
+        return text ? [{ on: names![i], text }] : []
+      })
+      // Without words for all, it goes where it has some.
+      const only = !text && versions.length > 0
+      if (only) text = versions[0].text
+      const more: string[] = []
       const thread: string[] = []
       for (const { c, part, name } of cells) if (part && !name && c) thread[part - 1] = c
       const files: SheetPost['files'] = inText.map(([, mark, alt]) => ({
@@ -194,11 +221,11 @@ export function readSheet(
         part: 0,
         alt: alt ?? null,
       }))
-      for (const { c, i, part, name } of cells) {
+      for (const { c, i, part, name, on } of cells) {
         if (i === col || !(names ? FILES.test(name) || LINK.test(name) : isLink(c))) continue
         if (names && FILES.test(name))
           for (const [, mark, alt] of c.matchAll(PHOTO))
-            files.push({ url: PHOTO_LINK + mark, part, alt: alt ?? null })
+            files.push({ url: PHOTO_LINK + mark, part, alt: alt ?? null, on })
         // Airtable puts each link behind the file's name: "menu.jpg (https://...)".
         const own = c.replace(PHOTO, '')
         const links = (names ? asLinks(own) : own).replace(
@@ -207,8 +234,8 @@ export function readSheet(
         )
         for (const url of links.split(/\n|[\s,;|]+(?=https?:)/i).filter(isLink))
           if (names ? FILES.test(name) : FILE.test(new URL(url).pathname))
-            files.push({ url, part, alt: null })
-          else if (!text.includes(url)) text = `${text}\n\n${url}`.trim()
+            files.push({ url, part, alt: null, on })
+          else if (!text.includes(url)) more.push(url)
       }
       // Also where there is another that comes along.
       const isMissing = cells.some(
@@ -223,13 +250,20 @@ export function readSheet(
       const firstComment = cells.find((x) => COMMENT.test(x.name))?.c || null
       const left = leftIn([
         text,
+        ...versions.map((v) => v.text),
         ...thread,
         firstComment,
         tagCell,
         ...cells.filter((x) => x.i !== col && LINK.test(x.name)).map((x) => x.c),
       ])
-      const hashtags = hashtagsIn(tagCell).filter((t) => !text.includes(t))
-      if (text && hashtags.length) text += `\n\n${hashtags.join(' ')}`
+      // The links and hashtags of the row go with all its words.
+      const whole = (words: string) => {
+        const links = [...new Set(more)].filter((url) => !words.includes(url))
+        const hashtags = hashtagsIn(tagCell).filter((t) => !words.includes(t))
+        const all = [words, ...links].filter(Boolean)
+        return [...all, ...(all.length && hashtags.length ? [hashtags.join(' ')] : [])].join('\n\n')
+      }
+      text = whole(text)
       for (const part of new Set(files.map((f) => f.part))) {
         const alts = cells.filter((x) => x.part === part && ALT.test(x.name))
         const each = alts.flatMap((x) => x.c.split('||'))
@@ -240,19 +274,25 @@ export function readSheet(
       const ticked = cells
         .filter((x) => !tags.includes(x.i) && x.i !== col && TICK.test(x.c))
         .map((x) => names?.[x.i])
+      const placed = where >= 0 ? on : ticked.join() || onTab
       return {
         text,
         scheduledAt,
         ...(unread && { unread }),
         ...(noFile && { noFile }),
         ...(left && { left }),
-        where: where >= 0 ? on : ticked.join() || onTab,
+        where: placed || (only ? versions.map((v) => v.on).join() : placed),
+        ...(versions.length > 0 && {
+          own: versions.map((v) => ({ on: v.on, text: whole(v.text) })),
+        }),
         ...(where < 0 && ticked.length > 0 && { ticks: true as const }),
         files,
         thread: Array.from(thread, (t) => t ?? ''),
         firstComment,
-        // ClickUp writes "[Spring, Food]".
-        labels: labelsIn(tags.map((i) => r[i]?.replace(/^\[(.*)\]$/s, '$1')).join()),
+        // ClickUp writes "[Spring, Food]", and Planner "Spring;Food".
+        labels: labelsIn(
+          tags.map((i) => r[i]?.replace(/^\[(.*)\]$/s, '$1').replace(/;/g, ',')).join(),
+        ),
         over: !!gone || cells.some(({ name, c }) => isOver(name, c)),
         ...((isStory(on) || cells.some((x) => FORMAT.test(x.name) && isStory(x.c))) && {
           story: true as const,

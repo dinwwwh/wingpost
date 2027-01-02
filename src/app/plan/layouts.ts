@@ -1,7 +1,8 @@
 // The ways in which people lay out a plan, each turned into a row for each post.
 import { isDate } from '../time'
-import { isNetwork, wordsIn } from './channels'
+import { isNetwork, network, wordsIn } from './channels'
 import {
+  FILES,
   hasRole,
   isOfPosts,
   isOurs,
@@ -17,6 +18,27 @@ import {
 import { dayAlone, isDayName, monthIn } from './times'
 import { whenIn } from './when'
 
+/** Cells with words, not mostly ticks or names of networks. */
+export function isWritten(cells: (string | undefined)[]) {
+  const said = cells.flatMap((c) => c?.trim() || [])
+  const ticks = said.filter((c) => [TICK, NOTHING, /^no$/i].some((x) => x.test(c)) || isNetwork(c))
+  return said.length > 0 && ticks.length * 2 <= said.length
+}
+
+/** The networks that a column of pictures is for: "IG image", "Video (Facebook)". */
+export function picturesFor(head: string) {
+  const words = wordsIn(head).flatMap((w) => {
+    // First or last: "in" alone may be short for LinkedIn.
+    const [, first, last] = /^(\S+) .*?(\S+)$/.exec(w) ?? []
+    if (isNetwork(w) || !first) return [w]
+    if (isNetwork(first)) return [first, w.slice(first.length)]
+    return isNetwork(last) ? [w.slice(0, -last.length), last] : [w]
+  })
+  const on = words.filter((w) => w && isNetwork(w))
+  const rest = words.filter((w) => w && !isNetwork(w))
+  return FILES.test(rest.join(' ').trim()) ? on.map(network) : []
+}
+
 /** With a column of words for each network ("Date, Facebook, Instagram"): a row for each of those words. */
 export function byNetwork(rows: string[][]) {
   const columns = (r: string[]) =>
@@ -30,19 +52,39 @@ export function byNetwork(rows: string[][]) {
   if (top < 0) return rows
   const own = columns(rows[top])
   const under = rows.slice(top + 1)
-  // Mostly ticks, or names again: this was no row of heads for words.
-  const said = under.flatMap((r) => own.flatMap((i) => (r[i]?.trim() ? [r[i].trim()] : [])))
-  const ticks = said.filter((c) => [TICK, NOTHING, /^no$/i].some((x) => x.test(c)) || isNetwork(c))
-  if (ticks.length * 2 > said.length) return rows
-  const rest = (r: string[]) => r.filter((_, i) => !own.includes(i))
+  // Else this was no row of heads for words.
+  const cells = under.flatMap((r) => own.map((i) => r[i]))
+  if (cells.some((c) => c?.trim()) && !isWritten(cells)) return rows
+  const heads = rows[top]
+  const on = own.map((i) => wordsIn(heads[i]).filter(Boolean).map(network))
+  // Some networks have pictures of their own, beside or in place of those for all.
+  const pictures = heads.flatMap((c, i) => {
+    const its = own.includes(i) ? [] : picturesFor(c)
+    return its.some((n) => on.flat().includes(n)) ? [{ i, its }] : []
+  })
+  const rest = (r: string[], isOwn = false) =>
+    heads.flatMap((c, i) =>
+      own.includes(i) || pictures.some((p) => p.i === i)
+        ? []
+        : [isOwn && FILES.test(named(c)) ? '' : (r[i] ?? '')],
+    )
   return [
-    [...rest(rows[top]), 'Text', 'Channel'],
+    [...rest(heads), 'Text', 'Channel', ...(pictures.length ? ['Image'] : [])],
     ...under.flatMap((r) => {
-      const said = own.filter((i) => r[i]?.trim())
-      return [...new Set(said.map((i) => r[i].trim()))].map((words) => {
-        const on = said.filter((i) => r[i].trim() === words).map((i) => rows[top][i])
-        return [...rest(r), words, on.join()]
+      const posts = own.flatMap((i, n) => {
+        const words = r[i]?.trim()
+        const files = pictures
+          .filter((p) => p.its.some((x) => on[n].includes(x)))
+          .flatMap((p) => r[p.i]?.trim() || [])
+          .join('\n')
+        return words ? [{ words, files, on: heads[i] }] : []
       })
+      return [...Map.groupBy(posts, (p) => `${p.words}\n\n${p.files}`).values()].map((same) => [
+        ...rest(r, !!same[0].files),
+        same[0].words,
+        same.map((p) => p.on).join(),
+        ...(pictures.length ? [same[0].files] : []),
+      ])
     }),
   ]
 }
@@ -117,6 +159,28 @@ export function turned(rows: string[][]) {
   })
   const heads = [...new Set(posts.flatMap(Object.keys))]
   return [heads, ...posts.map((p) => heads.map((h) => p[h] ?? ''))]
+}
+
+/** The tasks of a program for those: one that has no more words than its name is that name. */
+export function ofTasks(rows: string[][]) {
+  const [heads, ...rest] = rows
+  const at = (is: RegExp) => heads.findIndex((c) => is.test(c.trim()))
+  const isTodoist = heads[0] === 'TYPE' && at(/^INDENT$/) > 0
+  if (isTodoist) return [heads, ...rest.filter((r) => r[0] === 'task')]
+  if (at(/^(task id|issue key)$/i) < 0) return rows
+  const name = at(/^(task name|name|summary)$/i)
+  const words = at(/^(task content|notes|description)$/i)
+  if (name < 0 || words < 0) return rows
+  // There a label is the only place for a network.
+  const label = at(/^(labels|tags)$/i)
+  const on = rest.flatMap((r) => wordsIn(r[label] ?? '').filter(Boolean))
+  const names = on.length && on.every(isNetwork) ? heads.with(label, 'Channel') : heads
+  return [
+    names,
+    ...rest.map((r) =>
+      r[words]?.trim() ? r : heads.map((_, i) => r[i === words ? name : i] ?? ''),
+    ),
+  ]
 }
 
 /** Weeks or days beside each other, each with the same heads, as if they were below each other. */

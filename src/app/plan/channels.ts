@@ -78,7 +78,7 @@ export const isStory = (cell: string) => {
   return words.length > 0 && words.every((w) => STORY.test(plain(w)))
 }
 
-function network(word: string) {
+export function network(word: string) {
   const name = plain(word)
   const bare = name.replace(KIND, '')
   return SHORT[name] ?? SHORT[bare] ?? (NETWORK.test(bare) ? bare : name)
@@ -156,6 +156,39 @@ export function namedIn(
   if (!lost && !ticks)
     missing.push(...words.filter((w) => w && !ALL.test(plain(cell)) && !isKnown(w)))
   return { channels, missing, lost }
+}
+
+/** What a row says in other words on some of these channels (`on`), by their ids. */
+export const ownWords = (
+  row: { text: string; own?: { on: string; text: string }[] },
+  chans: Parameters<typeof namedIn>[1],
+  groups: Parameters<typeof namedIn>[2],
+  on: string[],
+) =>
+  Object.fromEntries(
+    (row.own ?? []).flatMap((o) =>
+      namedIn(o.on, chans, groups)
+        .channels.filter((id) => on.includes(id) && o.text !== row.text)
+        .map((id) => [id, o.text]),
+    ),
+  )
+
+/** The files of a row, with the channels (of `to`) that do not get each: some networks have their own. */
+export function filesFor<T extends { part: number; on?: string }>(
+  files: T[],
+  chans: Parameters<typeof namedIn>[1],
+  groups: Parameters<typeof namedIn>[2],
+  to: string[],
+) {
+  const own = files.map((f) => f.on && namedIn(f.on, chans, groups).channels)
+  return files.flatMap(({ on: _, ...f }, i) => {
+    const mine = own[i]
+    const skip = to.filter((id) =>
+      mine ? !mine.includes(id) : files.some((x, n) => x.part === f.part && own[n]?.includes(id)),
+    )
+    if (!skip.length) return [f]
+    return skip.length < to.length ? [{ ...f, skip }] : []
+  })
 }
 
 /** Whether the post of a row is a story on these channels: a "Story" for others is a tale to tell. */
