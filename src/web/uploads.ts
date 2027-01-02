@@ -316,10 +316,20 @@ async function uploadFiles(
 }
 
 /** The files, with each PDF as photos of its pages. One that cannot be read says why. */
+/** A file with posts in it, not a photo. */
+const isPlan = (f: File) => /\.(?:xlsx|csv|tsv|docx)$/i.test(f.name)
+/** The plan dropped here. Together with other files, nobody can tell what is to become of those. */
+export const planIn = (files: File[] = []) =>
+  files.length === 1 && isPlan(files[0]) ? files[0] : undefined
+
 async function asPhotos(files: File[], signal: AbortSignal) {
   const all: ToSend[] = []
   for (const f of files) {
     try {
+      if (isPlan(f))
+        throw new Error(
+          `${f.name} is no photo or video. Are there posts in it? Open it in Queue › Drafts › Add from a spreadsheet.`,
+        )
       all.push(...(isPdf(f) ? await pagesOf(f, signal) : [{ file: f }]))
     } catch (e) {
       toastError(e)

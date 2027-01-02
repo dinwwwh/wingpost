@@ -27,6 +27,7 @@ import {
   connectBuffer,
   connectLinkedIn,
   nextClockChange,
+  PNG,
   type Server,
   serverDb,
   signIn,
@@ -1380,11 +1381,19 @@ Let me know if you would like any changes!`)
     await gone(page.getByRole('dialog'))
     const spelt = (await made()).find((p) => p.text === 'Spelt')
     expect(spelt.channels.toSorted()).toEqual(['bluesky', 'x'])
-    // From a copy of a post, they leave what was written in a new one.
+    // A file with a plan, dropped on a new post, opens as one. What is written there stays.
     await page.getByRole('button', { name: 'New post' }).first().click()
     await words.fill('Still to finish')
+    const dataTransfer = await page.evaluateHandle(() => {
+      const dt = new DataTransfer()
+      dt.items.add(new File(['Date,Caption\n2031-05-05,Rye\n2031-05-06,Oats'], 'plan.csv'))
+      return dt
+    })
+    await page.locator('.editor').dispatchEvent('drop', { dataTransfer })
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
     await page.keyboard.press('Escape')
     await gone(page.getByRole('dialog'))
+    // From a copy of a post, they leave it too.
     await page.goto(`${s.base}?post=${spelt.id}`)
     await page.getByRole('button', { name: 'Duplicate' }).click()
     await see(page.locator('.toast'), 'A copy of the post, as a new post')
@@ -1398,6 +1407,82 @@ Let me know if you would like any changes!`)
     await page.keyboard.press('Escape')
     await page.close()
     for (const p of await made()) await api.ok('posts.remove', { id: p.id })
+  })
+
+  test('photos dropped on a day of the calendar start a post on that day', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Dropper')
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
+    await page.getByRole('button', { name: 'Next month' }).click()
+    const day = page.locator('.mday', { has: page.getByText('15', { exact: true }) })
+    const dataTransfer = await page.evaluateHandle(
+      (png) => {
+        const dt = new DataTransfer()
+        for (const name of ['loaf.png', 'oven.png'])
+          dt.items.add(new File([new Uint8Array(png)], name, { type: 'image/png' }))
+        return dt
+      },
+      [...PNG],
+    )
+    // Not on a window that lies over the calendar.
+    await page.getByRole('button', { name: 'Notes', exact: true }).click()
+    await page.getByRole('dialog').locator('h2').dispatchEvent('drop', { dataTransfer })
+    expect(await page.getByRole('dialog').count()).toBe(1)
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
+    await day.dispatchEvent('dragover', { dataTransfer })
+    await see(page.locator('.mday-over'), '15')
+    await day.dispatchEvent('drop', { dataTransfer })
+    const dialog = page.getByRole('dialog')
+    await see(dialog.locator('.mname', { hasText: 'oven.png' }))
+    expect(await dialog.locator('.mname').count()).toBe(2)
+    expect(await dialog.getByLabel('Date').inputValue()).toEndWith('-15')
+    await page.close()
+  })
+
+  test('files dropped anywhere on the queue start a post, or open as a plan', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Dropper')
+    await page.getByRole('link', { name: 'Queue' }).click()
+    const drop = async (on: string, ...files: [name: string, bytes: Uint8Array][]) =>
+      page.locator(on).dispatchEvent('drop', {
+        dataTransfer: await page.evaluateHandle(
+          (files) => {
+            const dt = new DataTransfer()
+            for (const [name, bytes] of files) dt.items.add(new File([new Uint8Array(bytes)], name))
+            return dt
+          },
+          files.map(([name, bytes]) => [name, [...bytes]] as const),
+        ),
+      })
+    const plan = (text: string) => new TextEncoder().encode(`Date,Caption\n2031-05-05,${text}\n`)
+    await drop('main h1', ['plan.csv', plan('Rye is back')])
+    const dialog = page.getByRole('dialog', { name: 'Add from a spreadsheet' })
+    await see(dialog, 'Rye is back')
+    // Another one, dropped on the window itself: it takes the place of the first.
+    await drop('.gd-body', ['next.csv', plan('Buns on Friday')])
+    await see(dialog, 'Buns on Friday')
+    expect(await dialog.getByLabel('Rows').inputValue()).not.toContain('Rye')
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await gone(dialog)
+    // With a photo beside it, the plan is not for this post, and says so.
+    await drop('main h1', ['loaf.png', PNG], ['plan.csv', plan('Rye is back')])
+    await see(page.getByRole('dialog').locator('.mname', { hasText: 'loaf.png' }))
+    await see(page.locator('.toast'), 'plan.csv is no photo or video')
+    // That post waits, for all channels. A plan dropped while only Bluesky shows is for Bluesky.
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
+    await page.getByLabel('Show posts for').selectOption({ label: 'Bluesky' })
+    await drop('main h1', ['plan.csv', plan('Rye is back')])
+    await see(dialog, 'Rye is back')
+    expect(await dialog.locator('.chp-on').count()).toBe(1)
+    await page.close()
   })
 
   test('the table in a Word file becomes drafts', async () => {

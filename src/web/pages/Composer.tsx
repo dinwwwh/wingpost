@@ -90,7 +90,7 @@ import {
   usernames,
   writeUnsent,
 } from '../unsent'
-import { droppedIn, type Uploaded, useUploads } from '../uploads'
+import { droppedIn, planIn, type Uploaded, useUploads } from '../uploads'
 import { answering, AutoAnswer } from './AutoAnswer'
 import { Comment, commentable, lacksComment } from './Comment'
 import { Formats } from './Formats'
@@ -122,6 +122,8 @@ export type ComposeInit = {
   /** Opens on what this channel got: its version and its preview. */
   show?: string
   media?: M[]
+  /** Files of this device, which go up as it opens. */
+  files?: File[]
   /** Words brought from another page (see `newPostUrl`). */
   text?: string
   /** A post to start from, as a new post ("Duplicate"). */
@@ -129,10 +131,10 @@ export type ComposeInit = {
   /** The id of a post to link to, with words of its own above the link ("Quote"). */
   quote?: string
   /**
-   * Words that are several posts: the window for plans opens with them instead. `unsent` is how they are
-   * kept, if they are: no longer once they are drafts.
+   * Words that are several posts, or a file with a plan: the window for plans opens with them instead.
+   * `unsent` is how the words are kept, if they are: no longer once they are drafts.
    */
-  plan?: { text: string; channels: string[]; unsent: Unsent | null }
+  plan?: { text?: string; file?: File; channels?: string[]; unsent?: Unsent | null }
 }
 
 export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => void }) {
@@ -1011,8 +1013,11 @@ function Editor({
   /** Files picked, pasted (a screenshot) or dropped on the editor. */
   async function onFiles(list: ArrayLike<File> | null | undefined, part = 0) {
     if (!list?.length || readOnly) return
-    // Saving waits for the upload: a post saved now would go out without the file.
     const files = Array.from(list)
+    // Dropped here, a plan for many posts is none of this one. What is written here is kept meanwhile.
+    const plan = planIn(files)
+    if (plan && !post && !fresh && !held) return compose({ plan: { file: plan, channels: sel } })
+    // Saving waits for the upload: a post saved now would go out without the file.
     await upload(files, (ms) => {
       add(ms, part)
       // Its pages are made to swipe through.
@@ -1020,6 +1025,8 @@ function Editor({
         set({ carousel: true })
     })
   }
+  const startFiles = React.useEffectEvent(onFiles)
+  React.useEffect(() => void Promise.resolve(init.files).then((files) => startFiles(files)), [])
   const picked = (e: React.ChangeEvent<HTMLInputElement>) =>
     void onFiles(e.target.files, pickFor.current).then(() => (e.target.value = ''))
   const pick = (from: typeof fileImg, part = 0) => {

@@ -44,11 +44,14 @@ const AT_ONCE = 500
 /** Adds the rows of a spreadsheet as drafts, one post each. It may open with some `rows`. */
 export function Sheet({
   rows: first = '',
+  from,
   channels,
   onAdded,
   onClose,
 }: {
   rows?: string
+  /** Or with this file. */
+  from?: File
   /** Picked already, for the rows that name none. All, if not said. */
   channels?: string[]
   onAdded?: () => void
@@ -57,9 +60,7 @@ export function Sheet({
   const { state, tz, canFull } = useApp()
   const chans = state.channels.filter((c) => c.enabled)
   const [sel, setSel] = React.useState(() =>
-    chans
-      .filter((c) => canPost(c) && (!channels?.length || channels.includes(c.id)))
-      .map((c) => c.id),
+    chans.filter((c) => canPost(c) && (!channels || channels.includes(c.id))).map((c) => c.id),
   )
   const [raw, setRaw] = React.useState(first)
   // The tabs of a spreadsheet with posts in them, when there are several, and the one shown.
@@ -187,6 +188,8 @@ export function Sheet({
     if (cells && isJson && !text.includes('"attachments"'))
       toast('This list has no pictures. Postiz gives them from version 2.31 on.')
   }
+  const openFirst = React.useEffectEvent(open)
+  React.useEffect(() => void Promise.resolve(from).then((f) => openFirst(f)), [])
   // The key of the person's Buffer account while they type it: used once, and kept nowhere.
   const [bufferKey, setBufferKey] = React.useState<string | null>(null)
   /** Without a key: with the one of a channel here that posts through Buffer. */
@@ -268,7 +271,17 @@ export function Sheet({
           <Icon n="x" />
         </button>
       </div>
-      <div className="gd-body">
+      <div
+        className="gd-body"
+        onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+        onDrop={(e) => {
+          const [f] = e.dataTransfer.files
+          // Words dropped in the rows are for the browser to put there.
+          if (!f) return
+          e.preventDefault()
+          if (!busy) void open(f)
+        }}
+      >
         <label className="field">
           <span className="cm-label">Rows</span>
           <textarea

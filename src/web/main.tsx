@@ -45,6 +45,7 @@ import { SignInFor, SignInForAll } from './pages/SignInFor'
 import { Unlock, Unreachable } from './pages/Unlock'
 import { afterStep, Brand, dropOldSteps, Icon, Toasts, WaitBar, Waiting } from './ui'
 import { dropUnsent, leftWriting } from './unsent'
+import { droppedIn, planIn } from './uploads'
 
 const SHOW = `${BASE}show`
 /**
@@ -187,7 +188,11 @@ function Signed() {
       canFull: scope === 'full',
       tz: s.general.timezone,
       // Calendar and Queue show a group, a channel or a label: a new post made there is one of them.
-      compose: (init = {}) => setComp(['', 'queue'].includes(tab) ? { ...alike, ...init } : init),
+      compose: (init = {}) => {
+        const file = planIn(init.files)
+        if (file) return setComp({ plan: { file, channels: alike.channels } })
+        setComp(['', 'queue'].includes(tab) ? { ...alike, ...init } : init)
+      },
       // A deleted one shows every channel again.
       show: showChannels || showLabel ? show : 'all',
       showChannels,
@@ -213,8 +218,9 @@ function Signed() {
             ) : (
               <Sheet
                 rows={comp.plan.text}
+                from={comp.plan.file}
                 channels={comp.plan.channels}
-                onAdded={() => dropUnsent(comp.plan!.unsent)}
+                onAdded={() => dropUnsent(comp.plan!.unsent ?? null)}
                 onClose={() => setComp(null)}
               />
             ))}
@@ -282,8 +288,24 @@ const Shell = React.memo(() => {
     )
   }, [])
   const failed = state.counts.failed
+  /** Files dropped on the Calendar or the Queue, while no window is open, are for a new post. */
+  const isForNew = (e: React.DragEvent) =>
+    canDraft &&
+    (Page === Calendar || Page === Queue) &&
+    !e.defaultPrevented &&
+    e.dataTransfer.types.includes('Files') &&
+    !document.querySelector('.cm-backdrop')
   return (
-    <div className="e-page">
+    <div
+      className="e-page"
+      onDragOver={(e) => isForNew(e) && e.preventDefault()}
+      onDrop={(e) => {
+        if (!isForNew(e)) return
+        e.preventDefault()
+        const { files } = droppedIn(e.dataTransfer)
+        if (files.length) compose({ files })
+      }}
+    >
       <header className="e-top">
         <div className="e-top-in">
           <Brand />
