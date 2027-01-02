@@ -5,12 +5,14 @@ import * as React from 'react'
 import { asStory, namedIn } from '../../app/plan/channels'
 import { IN_SHEET, PHOTO_LINK } from '../../app/plan/columns'
 import { type Tab, tabsIn } from '../../app/plan/excel'
-import { isSheetLink, keyFor } from '../../app/plan/links'
+import { googleSheet, inCalendar, isSheetLink, keyFor } from '../../app/plan/links'
 import type { Photos } from '../../app/plan/photos'
 import { asCells, cellsOfList, readSheet } from '../../app/plan/read'
 import { withPosts } from '../../app/plan/tabs'
 import { monthIn } from '../../app/plan/times'
+import { inTrello } from '../../app/plan/trello'
 import { usualDayFirst } from '../../app/plan/when'
+import { saidPosts } from '../../app/plan/written'
 import { cut } from '../../app/platforms/count'
 import { isNoText, wordsOf } from '../../app/words-of'
 import { andList } from '../../core/words'
@@ -30,7 +32,8 @@ import {
   useSettled,
 } from '../ui'
 import { addFile, addLink } from '../uploads'
-import { tablesOfWord } from '../word'
+import { readOpen, readWord } from '../word'
+import { SheetScript, TrelloKey } from './PlanKeys'
 
 /** Rows shown before they are added. */
 const SHOWN = 50
@@ -58,7 +61,7 @@ export function Sheet({
   onAdded?: (isOpen: boolean) => void
   onClose: () => void
 }) {
-  const { state, tz, canFull } = useApp()
+  const { state, tz, canFull, compose } = useApp()
   const chans = state.channels.filter((c) => c.enabled)
   const [sel, setSel] = React.useState(() =>
     chans.filter((c) => canPost(c) && (!channels || channels.includes(c.id))).map((c) => c.id),
@@ -136,13 +139,19 @@ export function Sheet({
     setLink('')
     if (isSheetLink(now) && !keyFor(now)) fetchLink(now, turn)
   }
-  // Their key of Notion or Airtable: kept only for a plan that is followed.
+  // The board in Trello that opens only with a key.
+  const [locked, setLocked] = React.useState('')
+  const keyName = locked && locked === raw ? 'Trello key' : keyFor(raw)
+  // Their key of Notion, Airtable or Trello: kept only for a plan that is followed.
   const [planKey, setPlanKey] = React.useState('')
   const fetchLink = (from: string, turn: number, key?: string) =>
     void one(async () => {
-      const all = await api.posts.fromSheet({ link: from, key }).catch(toastError)
+      const all = await api.posts.fromSheet({ link: from, key }).catch((e) => {
+        if (!key && inTrello(from) && e.code === 'FORBIDDEN') setLocked(from)
+        else toastError(e)
+      })
       if (!Array.isArray(all) || !file.current || turn !== last.current) return
-      show(all, key ? 'This table is empty.' : 'This spreadsheet is empty.')
+      show(all, 'There is nothing in it.')
       setLink(from)
     })
   const file = React.useRef<HTMLInputElement>(null)
@@ -153,22 +162,32 @@ export function Sheet({
   const [failed, setFailed] = React.useState(false)
   const photos: Photos = Object.assign({}, ...tabs.map((t) => t.photos))
   const links = [...new Set(posts.flatMap((p) => p.files.map((f) => f.url)))]
+  /** No plan, but the words of one post. */
+  const asPost = (post: { text: string; files?: File[] }) => {
+    onClose()
+    compose({ ...post, ...(channels && { channels }) })
+  }
   const open = async (f?: File) => {
     if (!f) return
     const turn = ++last.current
     setLink('')
-    const isWord = /\.docx$/i.test(f.name)
-    if (isWord || /\.xlsx$/i.test(f.name)) {
-      const all = await (isWord ? tablesOfWord : tabsIn)(f).catch(() =>
+    const [, end] = /\.(docx|xlsx|od[st])$/i.exec(f.name.toLowerCase()) ?? []
+    if (end) {
+      const reading =
+        end === 'docx'
+          ? readWord(f)
+          : end === 'xlsx'
+            ? tabsIn(f).then((tabs) => ({ tabs, text: '', files: [] as File[] }))
+            : readOpen(f)
+      const all = await reading.catch(() =>
         toastError(new Error(`Wingpost cannot read ${f.name}. Save it again, without a password.`)),
       )
-      if (Array.isArray(all) && file.current && turn === last.current)
-        show(
-          all,
-          isWord
-            ? `There is no plan in ${f.name}. It needs a table with a row for each post, or posts below each other, each with “Date:” and “Caption:” in front.`
-            : `There are no posts in ${f.name}.`,
-        )
+      if (!all || !file.current || turn !== last.current) return
+      const { found, isPlan } = withPosts(all.tabs, tz)
+      // Dropped on a new post, one with any other table is the words of that post.
+      if ((all.text || all.files.length) && (f === from ? !isPlan : !found.length))
+        return asPost(all)
+      show(all.tabs, `There are no posts in ${f.name}.`)
       return
     }
     setTabs([])
@@ -184,6 +203,15 @@ export function Sheet({
     else if (isJson && !cells) toastError(new Error(`No posts wait in ${f.name}.`))
     else if (isNoText(text))
       toastError(new Error(`Wingpost cannot read ${f.name}. Save it as “CSV UTF-8” and try again.`))
+    // Dropped on a new post, the words of one: no list, and no cells.
+    else if (
+      f === from &&
+      /\.(?:txt|md)$/i.test(f.name) &&
+      !/\t/.test(text) &&
+      !saidPosts(text) &&
+      !cellsOfList(text, tz)
+    )
+      return asPost({ text: text.trim() })
     // Shown as copied cells, so a comma in it always means the next cell.
     else change(cells)
     if (cells && isJson && !text.includes('"attachments"'))
@@ -253,7 +281,7 @@ export function Sheet({
         api.followedSheets.add({
           link,
           tab: tabs[tab]?.name || undefined,
-          key: keyFor(link) ? planKey : undefined,
+          key: keyFor(link) || locked === link ? planKey : undefined,
           channels: picked,
           become,
           dayFirst: usualDayFirst(),
@@ -266,7 +294,7 @@ export function Sheet({
     <Modal onClose={onClose} className="cm-dialog gd">
       <div className="gd-head">
         <div className="grow">
-          <DialogTitle>{first ? 'Make a draft of each' : 'Add from a spreadsheet'}</DialogTitle>
+          <DialogTitle>{first ? 'Make a draft of each' : 'Bring in a plan'}</DialogTitle>
         </div>
         <button type="button" className="ghost icon" aria-label="Close" onClick={onClose}>
           <Icon n="x" />
@@ -284,7 +312,7 @@ export function Sheet({
         }}
       >
         <label className="field">
-          <span className="cm-label">Rows</span>
+          <span className="cm-label">Your plan</span>
           <textarea
             className="input sheet-in"
             rows={6}
@@ -303,17 +331,17 @@ export function Sheet({
           />
           {!first && (
             <span className="muted small">
-              Copy the cells and paste them here, one post in each row, or posts that ChatGPT wrote.
-              Or paste a link: of a table in Google Sheets, Google Docs, Notion or Airtable, or of
-              an Excel or CSV file. Columns named Date, Channel, Image, Labels and Time zone are
-              used too. Without a time zone, times are in {tzLabel(tz)}.
+              Paste the link of your plan in Google Sheets, Google Docs, Notion, Airtable, Trello or
+              a calendar, or of a file on a server. Or paste its rows, one post in each, or posts
+              that ChatGPT wrote. Columns named Date, Channel, Image, Labels and Time zone are used
+              too. Without a time zone, times are in {tzLabel(tz)}.
             </span>
           )}
         </label>
         <input
           ref={file}
           type="file"
-          accept=".csv,.xlsx,.docx,.tsv,.txt,.json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".csv,.xlsx,.ods,.docx,.odt,.tsv,.txt,.json,application/vnd.oasis.opendocument.spreadsheet,application/vnd.oasis.opendocument.text,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           hidden
           onChange={(e) => {
             void open(e.target.files?.[0])
@@ -324,7 +352,7 @@ export function Sheet({
         {!first && (
           <div className="row gd-link">
             <button type="button" className="btn sm" onClick={() => file.current?.click()}>
-              <Icon n="upload" /> Open an Excel, Word or CSV file
+              <Icon n="upload" /> Open an Excel, Word, LibreOffice or CSV file
             </button>
             {bufferKey === null && (
               <button
@@ -376,6 +404,16 @@ export function Sheet({
               . Wingpost uses it now and does not keep it.
             </span>
           </form>
+        )}
+        {googleSheet(raw) && !busy && <SheetScript isPrivate />}
+        {keyName === 'Trello key' && (
+          <TrelloKey
+            busy={busy}
+            onKey={(key) => {
+              setPlanKey(key)
+              fetchLink(raw, last.current, key)
+            }}
+          />
         )}
         {keyFor(raw) && (
           <form
@@ -548,13 +586,18 @@ export function Sheet({
               </div>
             )}
             <span className="muted small">
-              {!follow
-                ? 'For a plan you or others keep there: what is new or changed in it comes here by itself.'
-                : become === 'draft'
-                  ? 'Looks every 10 minutes. A new row becomes a draft; change or delete a row, and its draft follows until you schedule it.'
-                  : 'Looks every 10 minutes. A row with a time goes out then; where it has a Status column, only once that says Approved, Ready or Scheduled, and a row without a time then takes the next free posting time. Until then it is a draft. Change or delete a row, and its post follows until it is out. Whoever may edit the plan can post through it.'}
+              {follow && inCalendar(link)
+                ? become === 'draft'
+                  ? 'Looks every 10 minutes. A new event becomes a draft; change or delete an event, and its draft follows until you schedule it.'
+                  : 'Looks every 10 minutes. An event with words in its description goes out when it begins; one with only a title, or marked as tentative, becomes a draft. Change or delete an event, and its post follows until it is out. Whoever may edit the calendar can post through it.'
+                : !follow
+                  ? 'For a plan you or others keep there: what is new or changed in it comes here by itself.'
+                  : become === 'draft'
+                    ? 'Looks every 10 minutes. A new row becomes a draft; change or delete a row, and its draft follows until you schedule it.'
+                    : 'Looks every 10 minutes. A row with a time goes out then; where it has a Status column (on a board in Trello: its list), only once that says Approved, Ready or Scheduled, and a row without a time then takes the next free posting time. Until then it is a draft. Change or delete a row, and its post follows until it is out. Whoever may edit the plan can post through it.'}
               {follow && tabs[tab] && monthIn(tabs[tab].name) && ' Tabs of later months count too.'}
             </span>
+            {follow && googleSheet(link) && <SheetScript />}
           </div>
         )}
       </div>

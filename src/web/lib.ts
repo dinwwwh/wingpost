@@ -97,7 +97,7 @@ export const betterUrl = (saved: string) => {
  * address with a web page or an empty one: that is no answer from the server, so it fails as the
  * network does (`unreachable`).
  */
-export async function ask(to: string, init: RequestInit) {
+async function ask(to: string, init: RequestInit) {
   return fromServer(await fetch(to, init))
 }
 function fromServer(r: Response) {

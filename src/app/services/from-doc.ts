@@ -6,7 +6,7 @@ import { fetchPublic } from '../../core/public-fetch'
 import { fromHtml } from '../from-html'
 import { IN_SHEET, isLink } from '../plan/columns'
 import { googleDoc } from '../plan/links'
-import { photoIn, type Photos } from '../plan/photos'
+import { altIn, photoIn, type Photos, withAlt } from '../plan/photos'
 import {
   addPart,
   type Cell,
@@ -16,7 +16,6 @@ import {
   type Table,
   tabsOf,
 } from '../plan/table'
-import { MAX_ALT } from '../platforms/count'
 import { decode } from '../platforms/types'
 import { nameIn, upload } from './media'
 
@@ -57,7 +56,7 @@ export async function fromDoc(inst: Instance, actor: Actor, link: string) {
     try {
       if (media.length >= MOST_PHOTOS) throw new UserError('Too many')
       const name = `Photo ${numbers.size + 1}`
-      const about = Array.from(alt.replace(/\\(.)/g, '$1')).slice(0, MAX_ALT).join('')
+      const about = altIn(alt.replace(/\\(.)/g, '$1'))
       media.push(await upload(inst, actor, new Response(picture), name, about))
       numbers.set(id, media.length)
     } catch (e) {
@@ -192,7 +191,9 @@ function partsOf(html: string) {
     .on('img', {
       element(el) {
         const src = el.getAttribute('src') ?? ''
-        addPart(cell ?? outside, { words: ` ${src.startsWith('[photo') ? src : IN_SHEET} ` })
+        addPart(cell ?? outside, {
+          words: ` ${src.startsWith('[photo') ? Bun.escapeHTML(withAlt(src, decode(el.getAttribute('alt') ?? ''))) : IN_SHEET} `,
+        })
       },
     })
     .transform(html)

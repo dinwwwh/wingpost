@@ -137,7 +137,7 @@ const START: Record<string, string> = {
 const isItem = (type?: string) => /_item$|^(to_do|quote)$/.test(type ?? '')
 
 /** What a page says, as the posts of a thread: a divider begins the next. */
-export function postsIn(blocks: Block[]) {
+function postsIn(blocks: Block[]) {
   const posts = [{ text: '', files: [] as { url: string; alt: string }[] }]
   const isEmpty = (b?: Block) => b?.type === 'paragraph' && !b.paragraph.rich_text?.length
   // Who leaves lines empty has a new line where they have none. Else each is a paragraph.

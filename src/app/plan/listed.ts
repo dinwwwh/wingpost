@@ -1,5 +1,6 @@
 // Posts that an assistant wrote below each other, with only a day, a number or a name over each.
 import { addDays } from '../time'
+import { givenOut } from './given'
 import { dayOfWeek, isDayName } from './times'
 import { bare, CAPTION, isDrawing, RULE, withoutOffer } from './written'
 
@@ -178,5 +179,5 @@ export function listedPosts(raw: string, today?: string): string[][] | null {
     })
     return [['Date', 'Caption'], ...rows]
   }
-  return null
+  return givenOut(text)
 }

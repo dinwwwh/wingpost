@@ -60,8 +60,8 @@ export function Feeds() {
         <p>
           What is new there becomes a post: an article on your blog, an episode, a video, a product
           in your shop, an event in one of the calendars below, or what you post yourself on a
-          channel. For a plan in Google Sheets, Notion, Airtable or a file, paste its link in Queue
-          › Drafts › Add from a spreadsheet.
+          channel. For a plan in Google Sheets, Notion, Airtable, Trello, a calendar or a file,
+          paste its link in Queue › Drafts › Bring in a plan.
         </p>
       </div>
       {(open || !!q.data?.length || sheets.length > 0) && (
@@ -103,12 +103,16 @@ export function Feeds() {
               <div key={f.id} className="drow">
                 <div className="grow feed">
                   <strong>
-                    <a href={f.link} target="_blank" rel="noreferrer">
-                      {f.title}
-                    </a>
+                    {f.link ? (
+                      <a href={f.link} target="_blank" rel="noreferrer">
+                        {f.title}
+                      </a>
+                    ) : (
+                      f.title
+                    )}
                   </strong>
                   <div className="muted small">
-                    Spreadsheet. Its rows{' '}
+                    {f.isCalendar ? 'Calendar. Its events' : 'Plan. Its rows'}{' '}
                     {f.become === 'draft' ? 'become drafts' : 'go out at their times'}.
                   </div>
                   {f.error && <div className="err small">{f.error}</div>}

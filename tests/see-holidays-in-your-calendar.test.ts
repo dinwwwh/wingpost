@@ -18,6 +18,31 @@ const calendar = (name: string, ...events: string[][]) =>
     'END:VCALENDAR',
   ].join('\r\n')
 
+test('the link Google gives to share a calendar works, and for a private one you read which to copy', async () => {
+  const c = await signIn(s, 'full', 'Shelf')
+  const at = (id: string) =>
+    `calendar.google.com/calendar/ical/${encodeURIComponent(id)}/public/basic.ics`
+  up.state.sheets[at('gigs@group.calendar.google.com')] = calendar(
+    'Gigs',
+    event('UID:1', `DTSTART;VALUE=DATE:${compact(date(3))}`, 'SUMMARY:Jazz'),
+  )
+  const google = 'https://calendar.google.com/calendar'
+  const cid = btoa('gigs@group.calendar.google.com')
+  expect(await c.ok('otherCalendars.add', { url: `${google}/u/0?cid=${cid}` })).toEqual({
+    name: 'Gigs',
+  })
+  up.fail['ann%40gmail.com/public'] = { status: 404, body: {} }
+  expect(
+    await c.err('otherCalendars.add', { url: `${google}/embed?src=ann%40gmail.com&ctz=UTC` }),
+  ).toContain('copy the “Secret address in iCal format”')
+  // Outlook gives the link of a page beside the one for other apps.
+  up.state.sheets['outlook.live.com/owa/calendar/1/2/calendar.ics'] = calendar('Shifts')
+  const url = 'https://outlook.live.com/owa/calendar/1/2/calendar.html'
+  expect(await c.ok('otherCalendars.add', { url })).toEqual({ name: 'Shifts' })
+  for (const { id } of await c.ok('otherCalendars.list'))
+    await c.ok('otherCalendars.remove', { id })
+})
+
 test('public holidays and your own events are on the days of the Calendar', async () => {
   const c = await signIn(s, 'full', 'Desk')
   await c.ok('settings.finishSetup')

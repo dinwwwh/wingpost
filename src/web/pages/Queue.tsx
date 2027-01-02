@@ -464,7 +464,7 @@ export function Queue() {
         <div className="qmore qretry">
           {!find && (
             <button type="button" className="btn sm" onClick={() => setSheet(true)}>
-              <Icon n="grid" /> Add from a spreadsheet
+              <Icon n="grid" /> Bring in a plan
             </button>
           )}
           {!find && <Photos channels={on.filter(canPost)} />}

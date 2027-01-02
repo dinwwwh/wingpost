@@ -460,7 +460,7 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
     ].join('\r\n'),
   )
   await page.goto(`${s.base}queue?filter=draft`)
-  await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
   await page.locator('input[type=file][accept*=csv]').setInputFiles(plan)
   const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
   await see(found.nth(2), 'thread of 2')

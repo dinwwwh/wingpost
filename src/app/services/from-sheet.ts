@@ -2,29 +2,49 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { type Tab, tabsIn } from '../plan/excel'
-import { googleDoc, googleSheet, inAirtable, isSheetLink, keyFor, notionId } from '../plan/links'
+import {
+  googleDoc,
+  googleSheet,
+  inAirtable,
+  inCalendar,
+  isSheetLink,
+  keyFor,
+  notionId,
+} from '../plan/links'
+import { openDocument } from '../plan/open-document'
+import { inScript } from '../plan/sheet-script'
+import { inTrello } from '../plan/trello'
 import { isNoText, wordsOf } from '../words-of'
 import { fromAirtable } from './airtable'
+import { fromCalendar } from './from-calendar'
 import { tablesOfDoc } from './from-doc'
 import { openLink } from './links'
 import { nameIn, plain } from './media'
 import { fromNotion } from './notion'
+import { fromScript } from './sheet-script'
+import { fromTrello } from './trello'
 
 const MAX = 20_000_000
-const withoutEnd = (name: string) => name.replace(/\.(xlsx|csv|tsv)$/i, '')
+const withoutEnd = (name: string) => name.replace(/\.(xlsx|od[st]|csv|tsv)$/i, '')
 const nameOf = (disposition: string) => withoutEnd(nameIn(disposition))
 
-/** The name and the cells of a spreadsheet that anyone with its link can open, or one in Notion or Airtable, for a key. */
+/** The name and the cells of a spreadsheet that anyone with its link can open, or one in Notion, Airtable or Trello, for a key, or a calendar. */
 export async function fromSheet(
   inst: Instance,
   link: string,
   key?: string,
 ): Promise<{ name: string; tabs: Tab[] }> {
-  if (!isSheetLink(link)) throw new UserError('This is not the link of a spreadsheet.')
+  if (!isSheetLink(link)) throw new UserError('This is not the link of a plan.')
   const needs = keyFor(link)
   if (needs && !key) throw new UserError(`Paste your ${needs}.`)
   const notion = notionId(link)
   if (notion) return fromNotion(inst, notion, key!)
+  const board = inTrello(link)
+  if (board) return fromTrello(inst, board, key)
+  const script = inScript(link)
+  if (script) return fromScript(inst, script)
+  const calendar = inCalendar(link)
+  if (calendar) return fromCalendar(inst, calendar)
   const airtable = inAirtable(link)
   if (airtable) return fromAirtable(inst, airtable, key!)
   if (/^https?:\/\/(www\.)?airtable\.com\//.test(link.trim()))
@@ -59,9 +79,11 @@ async function fromFile(inst: Instance, link: string) {
   const file = new Blob([await res.arrayBuffer()])
   const last = new URL(link).pathname.split('/').at(-1)!
   const name = nameOf(res.headers.get('content-disposition') ?? '') || withoutEnd(plain(last))
-  // An Excel file is a ZIP.
+  // A file of Excel or LibreOffice is a ZIP.
   if ((await file.slice(0, 2).text()) === 'PK') {
-    const tabs = await tabsIn(file).catch(() => null)
+    const tabs = await tabsIn(file)
+      .catch(async () => openDocument(await file.bytes()).tabs)
+      .catch(() => null)
     if (tabs) return { name, tabs }
   } else {
     const csv = await wordsOf(file)

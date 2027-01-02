@@ -53,7 +53,7 @@ export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof d
   )
   const what = added === 1 ? 'a draft' : `${added} drafts`
   const did = {
-    rows: `Added ${what} from a spreadsheet`,
+    rows: `Added ${what} from a plan`,
     files: `Added ${what} from photos and videos`,
     deleted: `Put back ${what}`,
   }

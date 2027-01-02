@@ -1,15 +1,29 @@
 import { strFromU8, unzipSync } from 'fflate'
 
-import { isLink } from '../app/plan/columns'
+import { isLink, PHOTO } from '../app/plan/columns'
 import { MAX_PART } from '../app/plan/excel'
-import { photoIn, type Photos } from '../app/plan/photos'
-import { addPart, type Cell, cellIn, type Part, type Table, tabsOf } from '../app/plan/table'
+import { openDocument } from '../app/plan/open-document'
+import { photoIn, type Photos, withAlt } from '../app/plan/photos'
+import {
+  addPart,
+  type Cell,
+  cellIn,
+  type Line,
+  type Part,
+  type Table,
+  tabsOf,
+  textOf,
+} from '../app/plan/table'
+import { altOf } from './uploads'
 
 /** In a Word file, what is not to be read: moved away, a hint to fill in, or the same once more for old versions. */
 const HIDDEN = 'del, moveFrom, Fallback, sdt:has(> sdtPr > showingPlcHdr)'
 
-/** The tables of a Word file, each with the title above it. */
-export async function tablesOfWord(file: Blob) {
+/**
+ * A Word file: its tables, each with the title above it, as tabs. Where those are no plan, its words
+ * and pictures make one post.
+ */
+export async function readWord(file: Blob) {
   const parts = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter: (f) =>
       /^word\/(document\.xml|_rels\/document\.xml\.rels|media\/.+)$/.test(f.name) &&
@@ -27,7 +41,8 @@ export async function tablesOfWord(file: Blob) {
   const photos: Photos = {}
   const pictureOf = (blip: Element) => {
     const name = `word/${links.get(blip.getAttribute('r:embed'))}`
-    return ` ${photoIn(photos, parts[name], name)} `
+    const said = blip.closest('inline, anchor')?.querySelector('docPr')
+    return ` ${withAlt(photoIn(photos, parts[name], name), said?.getAttribute('descr'))} `
   }
   /** What a cell or a paragraph says, each paragraph on a line of its own. */
   const said = (el: Element) => {
@@ -80,6 +95,40 @@ export async function tablesOfWord(file: Blob) {
     })
     tables.push({ title: above?.localName === 'p' ? said(above).words : '', rows })
   }
-  const words = [...page.querySelectorAll('body > p, body > sdt p')].map((p) => said(p).words)
-  return tabsOf(tables, words.join('\n'), photos)
+  const linesOf = (of: string): Line[] =>
+    [...page.querySelectorAll(of)].flatMap((p) => {
+      const line = said(p)
+      if (p.closest(HIDDEN) || (!line.words && p.closest('tbl'))) return []
+      const isItem = !!p.querySelector(
+        ':scope > pPr > :is(numPr, pStyle[*|val^=ListBullet], pStyle[*|val^=ListNumber])',
+      )
+      return [{ ...line, isItem }]
+    })
+  const lines = linesOf('body > p, body > sdt p')
+  return {
+    tabs: tabsOf(tables, lines.map((l) => l.words).join('\n'), photos),
+    ...postOf(linesOf('body p'), photos),
+  }
+}
+
+/** A document that is no plan, as the words and pictures of one post. */
+function postOf(lines: Line[], photos: Photos) {
+  const alts = new Map(
+    lines.flatMap((l) => Array.from(l.words.matchAll(PHOTO), ([, mark, alt]) => [mark, alt])),
+  )
+  return {
+    text: textOf(lines),
+    files: Object.entries(photos).map(([mark, b], i) => {
+      const file = new File([b], `Photo ${i + 1}.${b.type.slice(6)}`, { type: b.type })
+      const alt = alts.get(mark)
+      if (alt) altOf.set(file, alt)
+      return file
+    }),
+  }
+}
+
+/** The same of a file of LibreOffice (.ods, .odt). */
+export async function readOpen(file: Blob) {
+  const { tabs, all, photos } = openDocument(new Uint8Array(await file.arrayBuffer()))
+  return { tabs, ...postOf(all, photos) }
 }

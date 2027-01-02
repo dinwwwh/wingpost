@@ -305,16 +305,16 @@ describe('labels', () => {
   test('a spreadsheet brings labels along', async () => {
     const c = await ready()
     const page = await open('queue?filter=draft')
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
-    await page.getByLabel('Rows').fill('Text\tTags\nSoup of the day\tMenu, tips\nPlain soup\t')
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
+    await page.getByLabel('Your plan').fill('Text\tTags\nSoup of the day\tMenu, tips\nPlain soup\t')
     await page.getByRole('button', { name: /^Add 2/ }).click()
     await see(page.locator('.qrow', { hasText: 'Soup of the day' }))
     const [soup] = await c.ok('posts.list', { q: 'soup day' })
     expect(soup.labels).toEqual(['Menu', 'Tips'])
     // A label is never taken for the words, the day or a channel.
-    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await page
-      .getByLabel('Rows')
+      .getByLabel('Your plan')
       .fill(
         'Idea\tLabels\tWhen\nPie\tLaunch week, 2031-04-20\t2031-05-10 09:00\nTea\t2031-04-20\t2031-05-11 09:00',
       )
