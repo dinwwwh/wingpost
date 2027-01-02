@@ -9,6 +9,7 @@ import {
   bytes,
   downStatus,
   IMAGE_TYPES,
+  MAX_FILES,
   MAX_UPLOAD,
   type MediaItem,
   newKey,
@@ -351,21 +352,44 @@ export function droppedIn(drag: DataTransfer): { files: File[]; link?: string } 
   return { files, link: /^https?:/.test(link) ? link : undefined }
 }
 
-/** Adds the file a link leads to, or the photos in a PDF. */
-export async function addLink(link: string): Promise<Uploaded[]> {
+/** Of a folder, for the library. */
+export const MANY_FILES = 200
+
+/** Adds the file a link leads to, or the photos in a PDF, or what a folder or an album holds. */
+export async function addLink(link: string, most = MAX_FILES): Promise<Uploaded[]> {
   try {
     const got: Uploaded = await whole((wait) => api.media.fromLink({ url: link, wait }))
     if (got.kind === 'video') got.cover = await firstCover(url(got.path), got.id)
     return [got]
   } catch (e) {
+    type Data = { convert?: { name: string; type: string }; several?: string[] }
+    const { data } = e as { data?: Data }
+    if (data?.several) return addAll(data.several, most)
     // One that has to be converted here first.
-    const { data } = e as { data?: { convert?: { name: string; type: string } } }
     if (!data?.convert) throw e
     const { name, type } = data.convert
     const res = await fetch(url(`api/link?url=${encodeURIComponent(link)}`))
     if (!res.ok) throw e
     return addFile(new File([await res.blob()], name, { type }))
   }
+}
+/** The files of a folder, some at a time. One that fails is named, and the others come. */
+async function addAll(links: string[], most: number) {
+  if (links.length > most)
+    throw new Error(
+      most === MAX_FILES
+        ? `It holds ${links.length} files, too many for a post. Add its link in Media, and pick from there.`
+        : `It holds ${links.length} files, and ${most} can be added at once. To get only new ones from now on, follow it: Get files from others.`,
+    )
+  const all: Uploaded[] = []
+  let failed: Error | undefined
+  for (let i = 0; i < links.length; i += 4)
+    for (const got of await Promise.allSettled(links.slice(i, i + 4).map((x) => addLink(x))))
+      if (got.status === 'fulfilled') all.push(...got.value)
+      else failed ??= got.reason
+  if (failed && !all.length) throw failed
+  if (failed) toastError(failed)
+  return all
 }
 /** Adds one file, without a way to stop it. */
 export async function addFile(file: File) {
@@ -378,7 +402,7 @@ export async function addFile(file: File) {
  * `cancel` for the ones not up yet. A file added while others go up goes up too. `fetching`: the
  * server gets one by its link.
  */
-export function useUploads() {
+export function useUploads(most = MAX_FILES) {
   const [percent, setPercent] = React.useState<number | null>(null)
   // How many: two pictures dropped one after the other come at once.
   const [fetching, setFetching] = React.useState(0)
@@ -387,7 +411,7 @@ export function useUploads() {
     setFetching((n) => n + 1)
     // One that fails says why, and its link stays.
     let some = false
-    const ok = await act(addLink(link), (r) => {
+    const ok = await act(addLink(link, most), (r) => {
       some = r.length > 0
       return some ? done(r) : undefined
     })

@@ -39,6 +39,9 @@ const LEFT = [
   /&(?:amp|quot|apos|nbsp|lt|gt|[lr][sd]quo|hellip|[mn]dash|#0?39|#x27);/i,
   /â€[™œ“”¦]|Ã[©¨¡³±¼¶¤§ªº´¢]|\uFFFD/,
   /\[object Object\]/,
+  // What Facebook, Instagram and LinkedIn write below a post that is copied there, or in place of its end.
+  /(?:…|\.{3})\s?(?:see more|xem thêm|ver más|ver mais|voir plus|mehr (?:ansehen|anzeigen))$/im,
+  /^(?:see translation|xem bản dịch|ver traducción|ver tradução|voir la traduction|übersetzung anzeigen)$/im,
   FAILED,
   // What an assistant says to the person who asked for the post: "Sure! Here’s a caption for it:".
   new RegExp(

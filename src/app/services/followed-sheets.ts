@@ -26,10 +26,10 @@ import { drafted } from './drafted'
 import { fromSheet } from './from-sheet'
 import * as groups from './groups'
 import { asSaved, here, nothingOut } from './many-posts'
-import { fromLink, upload } from './media'
+import { allFromLink, upload } from './media'
 import { markOut } from './notion'
 import { get } from './post-list'
-import { saveInput } from './post-rules'
+import { MAX_FILES, saveInput } from './post-rules'
 import { saveFrom, store, takeAway } from './posts'
 import { notify } from './push'
 import { general } from './settings'
@@ -331,11 +331,14 @@ async function filesOf(inst: Instance, row: SheetPost, photos: Photos): Promise<
   const missing: string[] = []
   for (const { url, alt, part } of row.files)
     try {
+      const room = MAX_FILES - media.length
+      if (!room) throw new Error(`A post takes at most ${MAX_FILES} files.`)
       const photo = photos[url.replace(PHOTO_LINK, '')]
-      const { id } = photo
-        ? await upload(inst, null, new Response(photo), 'Photo')
-        : await fromLink(inst, null, url)
-      media.push({ id, alt, part })
+      const got = photo
+        ? { files: [await upload(inst, null, new Response(photo), 'Photo')], missing: [] }
+        : await allFromLink(inst, url, Math.min(20, room))
+      media.push(...got.files.map(({ id }) => ({ id, alt, part })))
+      missing.push(...got.missing)
     } catch (e) {
       missing.push(errMsg(e))
     }

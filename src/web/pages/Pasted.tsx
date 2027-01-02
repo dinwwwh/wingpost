@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { optionsIn, postIn, slidesIn, threadIn } from '../../app/pasted'
+import { joinedIn, optionsIn, postIn, slidesIn, threadIn } from '../../app/pasted'
 import { namedIn } from '../../app/plan/channels'
 import { cellsIn, readSheet } from '../../app/plan/read'
 import { cut, MAX_THREAD } from '../../app/platforms/count'
@@ -94,6 +94,7 @@ export function Pasted({
   }
   const kept = 'Kept only the post'
   const only = slides || thread || versions || posts.length ? null : postIn(later)
+  const joined = only ? null : joinedIn(later)
 
   return (
     // Always there, so that a screen reader says what comes in.
@@ -127,6 +128,18 @@ export function Pasted({
           The words around the post would go out too.{' '}
           <button type="button" className="link" onClick={() => onPut({ text: only }, kept)}>
             Keep only the post
+          </button>
+        </p>
+      )}
+      {joined && (
+        <p className="muted small">
+          Its lines end in the middle of sentences, as in a PDF.{' '}
+          <button
+            type="button"
+            className="link"
+            onClick={() => onPut({ text: joined }, 'Joined the lines')}
+          >
+            Join them
           </button>
         </p>
       )}

@@ -251,6 +251,8 @@ export function startUpstream() {
     xExpires: 7200, // seconds a new one lasts
     /** What a path answers, as it is: the posts already on an account. */
     listed: {} as Record<string, unknown>,
+    /** What folders on Google Drive hold: of each file its id, its name and its type. */
+    folders: {} as Record<string, string[][]>,
     /** What a flow of your own answers. */
     flow: '',
     /** What each account posted on X, newest first. */
@@ -964,6 +966,30 @@ export function startUpstream() {
           headers: { 'content-type': type, 'content-disposition': called },
         })
       }
+      // A folder on Google Drive, as its page for other sites lists it.
+      if (host === 'drive.google.com' && p === '/embeddedfolderview') {
+        const id = u.searchParams.get('id')!
+        const files =
+          state.folders[id] ??
+          (id === 'many'
+            ? Array.from({ length: 21 }, (_, i) => [`many${i}`, `${i}.png`, 'image/png'])
+            : [
+                ['notes', 'Notes.pdf', 'application/pdf'],
+                ['shared1', 'Photo 10.png', 'image/png'],
+                ['shared4', 'Photo 2', 'image/png'],
+              ])
+        return new Response(
+          `<title>Spring</title>${files
+            .map(([id, name, kind]) =>
+              kind === 'folder'
+                ? `<div class="flip-entry" id="entry-${id}"><a href="https://drive.google.com/drive/folders/${id}"><div aria-label="Folder"></div><div class="flip-entry-title">${name}</div></a></div>`
+                : `<div class="flip-entry" id="entry-${id}"><a href="https://drive.google.com/file/d/${id}/view?usp=drive_web"><img src="https://drive-thirdparty.googleusercontent.com/16/type/${kind}"><div class="flip-entry-title">${name}</div></a></div>`,
+            )
+            .join('')}`,
+          { headers: { 'content-type': 'text/html; charset=utf-8' } },
+        )
+      }
+
       if (host === 'drive.usercontent.google.com') {
         // Names as UTF-8, which a header shows one byte a letter.
         const raw = (name: string) => Buffer.from(name).toString('latin1')
@@ -1139,6 +1165,36 @@ export function startUpstream() {
 
       // Someone's Nextcloud, as version 35 answers.
       if (host === 'cloud.example') {
+        // A folder, of which it makes a ZIP. Its list is for programs.
+        if (req.method === 'PROPFIND') {
+          const isFolder = req.headers.get('authorization') === `Basic ${btoa('Fo1derF0rSpring:')}`
+          const one = (name: string, prop: string) =>
+            `<d:response><d:href>${p}${name}</d:href><d:propstat><d:prop>${prop}</d:prop></d:propstat></d:response>`
+          const inIt = p.endsWith('/Old%2520/')
+            ? ['b.png']
+            : p.endsWith('/Spring/')
+              ? ['10.png', '2.png', 'B%c3%ban%20%26%20tea.png']
+              : ['a.png']
+          return new Response(
+            `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${
+              isFolder
+                ? one('', '<d:resourcetype><d:collection/></d:resourcetype>') +
+                  (p.endsWith('/Old%2520/')
+                    ? ''
+                    : one('Old%2520/', '<d:resourcetype><d:collection/></d:resourcetype>')) +
+                  one('Notes.md', '<d:getcontenttype>text/markdown</d:getcontenttype>') +
+                  inIt.map((x) => one(x, '<d:getcontenttype>image/png</d:getcontenttype>')).join('')
+                : one('', '<d:getcontenttype>image/png</d:getcontenttype>')
+            }</d:multistatus>`,
+            { status: 207 },
+          )
+        }
+        if (p.endsWith('/s/Fo1derF0rSpring/download') && u.searchParams.has('files'))
+          return new Response(await png().blob(), {
+            headers: {
+              'content-disposition': `attachment; filename="${u.searchParams.get('path')!.slice(1)}${u.searchParams.get('files')}"`,
+            },
+          })
         if (p === '/s/QGeTH6WK8GKbPbW/download')
           return Response.redirect(`https://${host}/public.php/dav/files/QGeTH6WK8GKbPbW`, 303)
         return p.startsWith('/public.php/')
@@ -1163,11 +1219,22 @@ export function startUpstream() {
           headers: { location: `https://photos.google.com/share/AF1QipAlbum_${p.slice(1)}?key=k` },
         })
       if (host === 'photos.google.com') {
-        const on = { Cake: ['Cake'], Party: ['Party'], Album: ['Cake', 'Party'] }
+        // An album is shown in parts, each with what to ask for the next.
+        const on = { Cake: ['Cake'], Party: ['Party'], Album: ['Cake'] }
         const files = on[/AF1QipAlbum_(\w+)/.exec(p)?.[1] as keyof typeof on] ?? []
-        const said = files.map(
-          (f) => `["AF1Qip-${f}",["https://lh3.googleusercontent.com/pw/${f}",640,480,null]]`,
-        )
+        const show = (f: string) =>
+          `["AF1Qip-${f}",["https://lh3.googleusercontent.com/pw/${f}",640,480,null]]`
+        const album = (next: string) => `"${next}",["AF1QipAlbum_Album","Spring",[1,2]]`
+        if (p === '/_/PhotosUi/data/batchexecute') {
+          const asked = String(body?.['f.req'])
+          const ok = asked.includes(String.raw`[\"AF1QipAlbum_Album\",\"part2\",null,\"k\"]`)
+          const part = ok ? `[null,[${show('Party')}],${album('')}]` : '[]'
+          return new Response(`)]}'\n\n${JSON.stringify([['wrb.fr', 'snAcKc', part]])}`)
+        }
+        // The page of one photo shows that one too.
+        const opened = /\/photo\/AF1Qip-(\w+)/.exec(p)?.[1]
+        const said = [...files, ...(opened ? [opened] : [])].map(show)
+        if (p.includes('AF1QipAlbum_Album')) said.push(album('part2'))
         return new Response(`<script>${said.join()}</script><script>${said.join()}</script>`, {
           headers: { 'content-type': 'text/html; charset=utf-8' },
         })
@@ -1181,6 +1248,96 @@ export function startUpstream() {
         })
       }
 
+      // Shared albums of iCloud, of before iOS 27: each is on one server, which the others name.
+      const content = 'https://cvws.icloud-content.com'
+      if (host.endsWith('-sharedstreams.icloud.com')) {
+        const [, token, , what] = p.split('/')
+        if (host !== 'p40-sharedstreams.icloud.com')
+          return json({ 'X-Apple-MMe-Host': 'p40-sharedstreams.icloud.com' }, 330)
+        if (token !== 'B0Spring') return new Response(null, { status: 404 })
+        if (what === 'webstream')
+          return json({
+            streamName: 'Spring',
+            photos: [{ photoGuid: 'G-1' }, { photoGuid: 'G-2' }],
+          })
+        const { photoGuids } = body
+        const files =
+          photoGuids[0] === 'G-1' ? ['tiny.jpg', 'Beach.png'] : ['tiny.jpg', 'Waves.mp4']
+        const items = files.map((name) => [
+          name,
+          { url_location: 'cvws.icloud-content.com', url_path: `/S/x/${name}?e=1` },
+        ])
+        return json({ items: Object.fromEntries(items) })
+      }
+      if (host === 'cvws.icloud-content.com') {
+        const name = p.split('/').at(-1)!
+        // Smaller sizes are no use, which their bytes show here.
+        const file = name.endsWith('.mp4') ? Bun.file(`${import.meta.dir}/film.mp4`) : png().blob()
+        return new Response(name.startsWith('tiny') ? 'x' : await file, {
+          headers: { 'content-disposition': `attachment; filename*=UTF-8''${name}` },
+        })
+      }
+      // Those of iOS 27 on: a photo's record, and the one of its file.
+      if (/^(p64-)?ckdatabasews\.icloud\.com/.test(host)) {
+        const asked = body
+        if (p.endsWith('/public/records/resolve'))
+          return json({
+            results: [
+              asked.shortGUIDs[0].value === '0aSpring-27'
+                ? {
+                    zoneID: { zoneName: 'SharedCollection-1' },
+                    share: { fields: { 'cloudkit.title': { value: 'Spring' } } },
+                    anonymousPublicAccess: {
+                      token: 'pass+1',
+                      databasePartition: 'https://p64-ckdatabasews.icloud.com:443',
+                    },
+                  }
+                : { serverErrorCode: 'NOT_FOUND', requireAppleLogin: false },
+            ],
+          })
+        if (u.searchParams.get('publicAccessAuthToken') !== 'pass+1')
+          return json({ serverErrorCode: 'AUTHENTICATION_FAILED' }, 401)
+        if (p.endsWith('/shared/changes/zone')) {
+          const next = asked.zones[0].syncToken === 'part2'
+          const a = (recordName: string, isHidden = 0) => ({
+            recordType: 'CPLAsset',
+            recordName,
+            fields: { isHidden: { value: isHidden } },
+          })
+          const records = next
+            ? [a('A-2'), a('A-3', 1), { recordType: 'CPLAsset', recordName: 'A-4', deleted: true }]
+            : [{ recordType: 'CPLMaster', recordName: 'M/1', fields: {} }, a('A-1')]
+          return json({ zones: [{ records, moreComing: !next, syncToken: 'part2' }] })
+        }
+        const size = (name: string, type: string, file: string) => ({
+          [`res${name}Res`]: { value: { downloadURL: `${content}/B/${file}?e=1` } },
+          [`res${name}FileType`]: { value: type },
+        })
+        const named = (name: string) => ({ value: Buffer.from(name).toString('base64') })
+        const of: Record<string, unknown> = {
+          'A-1': { masterRef: { value: { recordName: 'M/1' } } },
+          'M/1': {
+            itemType: { value: 'public.heic' },
+            filenameEnc: named('Bún 1.HEIC'),
+            ...size('Original', 'public.heic', 'tiny.heic'),
+            ...size('JPEGMed', 'public.jpeg', '${f}'),
+            ...size('JPEGThumb', 'public.jpeg', 'tiny.jpg'),
+          },
+          // Edited: as it is shown is beside the record of the photo.
+          'A-2': {
+            masterRef: { value: { recordName: 'M/2' } },
+            ...size('JPEGFull', 'public.jpeg', '${f}'),
+          },
+          'M/2': {
+            itemType: { value: 'public.jpeg' },
+            filenameEnc: named('IMG_2.JPG'),
+            ...size('Original', 'public.jpeg', 'tiny.jpg'),
+          },
+        }
+        const { recordName } = asked.records[0]
+        return json({ records: [{ recordName, fields: of[recordName] }] })
+      }
+
       // Someone's Immich, as version 4 answers: an address with a photo's id is only there for a browser.
       if (host === 'photos.example') {
         const q = u.searchParams
@@ -1192,8 +1349,14 @@ export function startUpstream() {
             ? json({
                 type: album ? 'ALBUM' : 'INDIVIDUAL',
                 assets: album ? [] : [{ id: `${id}1` }],
+                ...(album && { album: { id: 'al1' } }),
               })
             : json({ message: 'Invalid share key' }, 401)
+        // It lists an album by month.
+        if (album && p === '/api/timeline/buckets')
+          return json(['2031-04-01', '2031-03-01'].map((timeBucket) => ({ timeBucket, count: 1 })))
+        if (album && p === '/api/timeline/bucket')
+          return json({ id: [id + (q.get('timeBucket') === '2031-04-01' ? 1 : 2)] })
         // An iPhone photo, of which Immich has a JPEG for browsers.
         if (album && p.startsWith(`/api/assets/${id}3/`)) {
           if (p.endsWith('/original'))

@@ -27,7 +27,7 @@ import type { Instance } from '../../core/instance'
 import { headerText } from '../../core/public-fetch'
 import { freeOn } from '../../core/running'
 import type { Media, MediaFile } from '../platforms'
-import { MAX_ALT, MAX_UPLOAD, PIECE } from '../platforms/count'
+import { MAX_ALT, MAX_FILES, MAX_UPLOAD, PIECE } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
 import { asSrt, cutSrt, languageName } from '../subtitles'
 import { forgetPlace } from './forget-place'
@@ -257,6 +257,22 @@ export async function fromLink(inst: Instance, actor: Actor | null, url: string)
     const data = e instanceof UserError ? e.data : undefined
     throw new UserError(`Could not add ${url}. ${errMsg(e)}`, 'BAD_REQUEST', data)
   }
+}
+
+/**
+ * The same by Wingpost itself, with all that a folder holds, unless those are more than `most`.
+ * `missing`: why some of them could not be had.
+ */
+export async function allFromLink(inst: Instance, url: string, most = MAX_FILES) {
+  const files: Awaited<ReturnType<typeof fromLink>>[] = []
+  const missing: string[] = []
+  const add = (link: string) => fromLink(inst, null, link).then((m) => files.push(m))
+  await add(url).catch(async (e) => {
+    const { several = [] } = ((e instanceof UserError && e.data) || {}) as { several?: string[] }
+    if (!several.length || several.length > most) return missing.push(errMsg(e))
+    for (const link of several) await add(link).catch((e) => missing.push(errMsg(e)))
+  })
+  return { files, missing }
 }
 
 /**

@@ -25,6 +25,7 @@ import {
   connectInstagram,
   connectZernio,
   FILM,
+  mcpClient,
   mp4,
   photo,
   PNG,
@@ -176,6 +177,82 @@ describe('the Media page', () => {
       if (['Beach.png', 'film.mp4'].includes(m.name)) await c.ok('media.remove', { id: m.id })
   })
 
+  test('the link of a shared folder or album adds the photos in it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Folders')
+    for (const m of (await c.ok('media.list')).items) await c.ok('media.remove', { id: m.id })
+    await page.goto(s.base + 'media')
+    const box = page.getByRole('searchbox', { name: 'Find files' })
+    const byLink = page.getByRole('button', { name: 'Add the file at this link' })
+    up.state.folders.weeks = [
+      ['week1', 'Week 1', 'folder'],
+      ['shared1', 'Beach.png', 'image/png'],
+    ]
+    up.state.folders.week1 = [['shared4', 'Photo', 'image/png']]
+    for (const [link, names] of [
+      // By their names, as a folder shows them: 2 is before 10. Other files stay there.
+      ['https://drive.google.com/drive/folders/spring?usp=sharing', ['plain.png', 'Beach.png']],
+      // What the folders in it hold too.
+      ['https://drive.google.com/drive/folders/weeks', ['plain.png', 'Beach.png']],
+      ['https://photos.app.goo.gl/Album', ['cake.jpg', 'party.mov']],
+      ['https://www.icloud.com/sharedalbum/#B0Spring', ['Beach.png', 'Waves.mp4']],
+      ['https://photos.icloud.com/shared/album/0aSpring-27/', ['Bún 1.jpg', 'IMG_2.jpg']],
+      ['https://photos.example/share/Agm8-album', ['Bún 1.png', 'Bún 2.png']],
+      ['https://cloud.example/index.php/s/Fo1derF0rSpring', ['a.png', 'Old%20/b.png']],
+      [
+        'https://cloud.example/s/Fo1derF0rSpring?path=%2FSpring',
+        ['Spring/2.png', 'Spring/10.png', 'Spring/Bún & tea.png', 'Spring/Old%20/b.png'],
+      ],
+    ] as const) {
+      await box.fill(link)
+      await byLink.click()
+      await see(page.locator('.toast'), `Added ${names.length} files`)
+      const { items } = await c.ok('media.list')
+      expect(items.map((m: any) => m.name).toSorted()).toEqual(names.toSorted())
+      for (const m of items) await c.ok('media.remove', { id: m.id })
+      await page.reload()
+    }
+
+    // All of it, or none: a part would look like all.
+    up.fail['/Old%2520/'] = { status: 503, body: {}, times: 9 }
+    await box.fill('https://cloud.example/s/Fo1derF0rSpring')
+    await byLink.click()
+    await see(page.locator('.toast'), 'The folder /Old%20/ in it cannot be read.')
+    delete up.fail['/Old%2520/']
+    await page.reload()
+    await box.fill('https://photos.icloud.com/shared/album/0aFamily-only')
+    await byLink.click()
+    await see(page.locator('.toast'), 'Is “Anyone with the link” chosen in the sharing options')
+
+    // In a post they stand in that order. More than one can take are for the library.
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page.getByRole('textbox', { name: 'Post text' }).fill('A walk')
+    await page.getByRole('button', { name: 'Library' }).click()
+    const lib = page.locator('.lib')
+    const find = lib.getByRole('searchbox', { name: 'Find files' })
+    await find.fill('https://drive.google.com/drive/folders/many')
+    await lib.getByRole('button', { name: 'Add the file at this link' }).click()
+    await see(page.locator('.toast'), 'It holds 21 files, too many for a post.')
+    await find.fill('https://drive.google.com/drive/folders/spring')
+    await lib.getByRole('button', { name: 'Add the file at this link' }).click()
+    await until(async () => (await page.locator('.mitem').count()) === 2)
+    await see(page.locator('.mitem').first(), 'plain.png')
+    await page.close()
+    // An agent is given the link of each.
+    const { token } = await c.ok('tokens.create', { name: 'Folders', scope: 'draft' })
+    const agent = await mcpClient(s.base, token)('tools/call', {
+      name: 'upload_media',
+      arguments: { name: 'photo', url: 'https://drive.google.com/drive/folders/spring' },
+    })
+    expect(JSON.stringify(agent)).toContain(
+      'That is a folder of 2 files. Add each by its own link: https://drive.google.com/file/d/shared4/view',
+    )
+    for (const m of (await c.ok('media.list')).items) await c.ok('media.remove', { id: m.id })
+  })
+
   test('the link of a page, such as a product or an article, gives its picture', async () => {
     const c = await signIn(s, 'full', 'API')
     for (const [url, name] of [
@@ -229,7 +306,7 @@ describe('the Media page', () => {
       await c.ok('media.remove', { id: m.id })
     }
     const several = await c.call('media.fromLink', { url: 'https://photos.app.goo.gl/Album' })
-    expect(several.error.message).toContain('It holds several files.')
+    expect(several.error.message).toContain('It holds 2 files. Open the one you want there')
     const closed = await c.call('media.fromLink', { url: 'https://photos.app.goo.gl/Gone' })
     expect(closed.error.message).toContain('Is it shared with anyone who has the link?')
     // Shared from someone's Nextcloud.

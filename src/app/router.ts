@@ -36,6 +36,7 @@ import * as compare from './services/compare'
 import * as dayNotes from './services/day-notes'
 import { draftedBy } from './services/drafted'
 import * as feeds from './services/feeds'
+import * as followedFolders from './services/followed-folders'
 import * as followedSheets from './services/followed-sheets'
 import { fromBuffer } from './services/from-buffer'
 import { fromDoc } from './services/from-doc'
@@ -108,6 +109,13 @@ const postIds = z.array(z.string()).min(1).max(10_000)
 const oldTimes = z.array(z.object({ channel: z.string(), time: z.string() })).max(1000)
 
 const linkQuery = z.record(z.string(), z.string())
+
+const aLink = z
+  .string()
+  .overwrite(shown)
+  .trim()
+  .max(4000)
+  .refine((u) => URL.canParse(u), 'This is not a link.')
 
 const appRouter = {
   /** What time it is on the server, which publishes by it. */
@@ -543,6 +551,21 @@ const appRouter = {
       .input(z.object({ id: z.string(), on: z.boolean() }))
       .handler(({ input, context }) =>
         signInLink.setAll(context.inst, context.actor, input.id, input.on),
+      ),
+  },
+
+  /** Shared folders and albums whose new files come to the library. */
+  followedFolders: {
+    list: write.handler(({ context }) => followedFolders.list(context.inst)),
+    add: write
+      .input(z.object({ link: aLink }))
+      .handler(({ input, context }) =>
+        followedFolders.add(context.inst, context.actor, input.link),
+      ),
+    remove: write
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) =>
+        followedFolders.remove(context.inst, context.actor, input.id),
       ),
   },
 
@@ -1001,11 +1024,7 @@ const appRouter = {
     fromLink: draft
       .input(
         z.object({
-          url: z
-            .string()
-            .overwrite(shown)
-            .max(4000)
-            .refine((u) => URL.canParse(u), 'This is not a link.'),
+          url: aLink,
           wait: z.string().optional(),
         }),
       )

@@ -8,11 +8,11 @@ import type { Actor } from '../../core/auth/provider'
 import { newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { fetchPublicOnce } from '../../core/public-fetch'
+import { fetchPublicOnce, readCapped } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
 import type { HttpRoute } from '../../core/server'
 import { cut } from '../platforms/count'
-import { mcpEnabled, readCapped } from './mcp'
+import { mcpEnabled } from './mcp'
 import { only, setGroup } from './mcp-group'
 
 /** How long an app has to swap the code it is sent back with for its token. */

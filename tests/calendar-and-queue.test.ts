@@ -727,6 +727,19 @@ describe('the calendar and the queue', () => {
     // The one that worked was not fetched twice.
     expect(up.find((x) => x.path === '/dot.png')).toHaveLength(1)
 
+    // The link of a folder gives all photos in it.
+    await load(
+      'folder.csv',
+      'Text,Image URL',
+      'Spring days,https://drive.google.com/drive/folders/spring?usp=sharing',
+      'A run,https://files.example/dot.png',
+    )
+    await add('2 drafts')
+    expect((await post('Spring days')).media).toMatchObject([
+      { name: 'plain.png' },
+      { name: 'Beach.png' },
+    ])
+
     await load(
       'hootsuite.csv',
       '04/16/2031 15:00,Read our news,https://news.example/1',

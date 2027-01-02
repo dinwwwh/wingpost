@@ -171,11 +171,15 @@ export function money(amount: string, currency: string, lang?: string) {
 const WALL =
   /^(?:x|facebook|instagram|captcha|(?:just a moment|attention required|access denied|access to this page has been denied|(?:40[13]|429|503)(?: (?:forbidden|unauthorized|too many requests|service (?:temporarily )?unavailable))?|forbidden|are you (?:a )?(?:robot|human)|robot check|client challenge|challenge validation|bot (?:check|verification)|ddos-guard|you are being redirected|redirecting|sorry, you have been blocked|(?:vercel )?security (?:check|checkpoint|verification)|checking your browser|verify(?:ing)? (?:that )?you are (?:a )?human|pardon our interruption|please wait|one more step|human verification|too many requests|log ?in|sign ?in|log in(?:to| to) (?:facebook|instagram)|facebook [–-] log in or sign up)[\s.!?…]*(?:[|•·–-].*)?)$/i
 
+const titleOf = (page: string, meta = metaOf(page)) =>
+  meta('og:title') || decode(page.match(/<title[^<>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
+/** What a page calls itself, or ''. */
+export const titleIn = (page: string) => titleOf(page)
+
 /** What a page says about itself for a link card: og: tags, else the <title>. Null when it says nothing. */
 function readCard(page: string, url: string, base = url): LinkCard | null {
   const meta = metaOf(page)
-  const title =
-    meta('og:title') || decode(page.match(/<title[^<>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
+  const title = titleOf(page, meta)
   const description = meta('og:description') || meta('description')
   if ((!title && !description) || WALL.test(title)) return null
   const records = (page.match(/<link\b[^<>]*>/gi) ?? [])

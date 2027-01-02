@@ -102,11 +102,11 @@ test('you make the link in Media, and staff send photos and videos without signi
 })
 
 /** What your phone said of files that came. */
-const heard = () =>
+const heard = (of = 'files') =>
   up
     .find((x) => x.path === '/phone')
     .map((x) => phone.read(x.body))
-    .filter((m) => m.tag === 'files')
+    .filter((m) => m.tag.startsWith(of))
 /** As if no file had come for two minutes. */
 const quiet = () => {
   const n = heard().length
@@ -194,5 +194,99 @@ test('to put up in the kitchen, the link has a QR code, once others can open its
   await open()
   await see(code)
   await shot(page, 'files-link-qr')
+  await page.close()
+})
+
+test('what someone adds to a shared folder you follow comes to Media by itself', async () => {
+  const spring = 'https://drive.google.com/drive/folders/team?usp=sharing'
+  await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+  up.state.folders.team = [['shared1', 'Before.png', 'image/png']]
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'write', 'Follower')
+  await page.goto(new URL('media', s.base).href)
+  await page.getByRole('button', { name: 'Get files from others' }).click()
+  const dialog = page.getByRole('dialog')
+  const field = dialog.getByLabel('Link of the folder')
+  const follow = dialog.getByRole('button', { name: 'Follow', exact: true })
+  await field.fill('https://files.example/article')
+  await follow.click()
+  await see(page.locator('.toast'), 'This is not the link of a shared folder or album')
+  await field.fill(spring)
+  await follow.click()
+  await see(page.locator('.toast'), 'Following Spring')
+  await see(dialog.getByRole('link', { name: 'Spring' }))
+  // Another link of the same folder is not another one.
+  await field.fill('https://drive.google.com/drive/u/0/folders/team')
+  await follow.click()
+  await see(page.locator('.toast', { hasText: 'followed already' }))
+  await shot(page, 'files-follow')
+  await page.setViewportSize({ width: 360, height: 740 })
+  expect(await cutOff(page, 360)).toEqual([])
+  await shot(page, 'files-follow-phone')
+  await page.setViewportSize({ width: 1280, height: 900 })
+
+  const names = async () => (await c.ok('media.list')).items.map((m: any): string => m.name)
+  const look = async () => {
+    up.clear()
+    serverDb(s).run("UPDATE jobs SET run_at = 0 WHERE kind = 'folders' AND status = 'pending'")
+    await until(async () => up.find((x) => x.path === '/embeddedfolderview').length > 0)
+    await until(async () => {
+      const q = serverDb(s).query(
+        "SELECT run_at FROM jobs WHERE kind = 'folders' AND status = 'pending'",
+      )
+      return !!(q.get() as { run_at: number } | null)?.run_at
+    })
+  }
+  const before = await names()
+  // What was there stays there. What is new comes, once, and one that is not shared is named.
+  up.state.folders.team.push(
+    ['shared4', 'New.png', 'image/png'],
+    ['private', 'Mine.png', 'image/png'],
+  )
+  await look()
+  expect(await names()).toEqual(['plain.png', ...before])
+  expect(await until(async () => heard('folder')[0])).toMatchObject({
+    title: 'A new file from Spring',
+    url: expect.stringMatching(/\/media$/),
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Get files from others' }).click()
+  await see(dialog, 'Is it shared with anyone who has the link?')
+  for (let i = 0; i < 3; i++) await look()
+  expect(await names()).toEqual(['plain.png', ...before])
+  expect(up.find((x) => x.path.includes('id=private'))).toHaveLength(0)
+  expect(await c.ok('followedFolders.list')).toMatchObject([{ title: 'Spring', error: null }])
+
+  const log = (await c.ok('audit.list', { action: 'media.upload' })).map(
+    (x: any): string => x.summary,
+  )
+  expect(log).toContainEqual(
+    expect.stringMatching(
+      /^Left out a new file in Spring: .*Is it shared with anyone who has the link\?$/,
+    ),
+  )
+  expect(log.join()).not.toContain('https:')
+
+  // One that cannot be read for a day is told of once.
+  up.fail['/embeddedfolderview'] = { status: 404, body: {}, times: 9 }
+  await look()
+  expect(heard('folder')).toEqual([])
+  serverDb(s).run(
+    `UPDATE settings SET value = json_set(value, '$[0].badSince', 1000) WHERE key = 'folders'`,
+  )
+  await look()
+  expect(await until(async () => heard('folder')[0])).toMatchObject({
+    title: 'No new files from Spring for a day',
+    body: 'It could not be read: Is this folder shared with anyone who has the link?',
+  })
+  await look()
+  expect(heard('folder')).toEqual([])
+  delete up.fail['/embeddedfolderview']
+
+  await dialog.getByRole('button', { name: 'Stop', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Click again to stop' }).click({ delay: 500 })
+  await see(page.locator('.toast'), 'Followed no more.')
+  expect(await c.ok('followedFolders.list')).toEqual([])
+  expect(await names()).toContain('plain.png')
   await page.close()
 })
