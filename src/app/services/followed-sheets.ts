@@ -164,10 +164,11 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
   const photos: Photos = Object.assign({}, ...on.map((t) => t.photos))
   // One emptied by mistake must not take every planned post with it.
   if (!rows.length) throw new UserError('There are no posts in this sheet.')
+  const due = rows.filter((p) => !p.over)
   // Nor one whose formula failed, as of a sheet that takes its posts from another.
-  if (rows.every((p) => FAILED.test(p.left ?? '')))
-    throw new UserError(`This sheet shows “${cut(rows[0].left!, 20)}” where its posts should be.`)
-  return { name, several: tabs.length > 1, rows: rows.filter((p) => !p.over), photos }
+  if (due.length && due.every((p) => FAILED.test(p.left ?? '')))
+    throw new UserError(`This sheet shows “${cut(due[0].left!, 20)}” where its posts should be.`)
+  return { name, several: tabs.length > 1, rows: due, photos }
 }
 
 /** What a row says: changed, it is another one. */

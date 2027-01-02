@@ -38,14 +38,24 @@ function isOver(line: string) {
  * its number, as the rows of a sheet. Null for any other words.
  */
 export function saidPosts(raw: string): string[][] | null {
+  // "Caption" and "caption" are one.
+  const spellings = new Map<string, string>()
+  const spelled = (name: string) => {
+    const low = name.toLowerCase()
+    if (!spellings.has(low)) spellings.set(low, name)
+    return spellings.get(low)!
+  }
   let parts = raw.split(/\r?\n/).map((line) => {
     const [, name = '', words = ''] = (line.length < 5000 && LINE.exec(line)) || []
-    return { line, name: name.trim(), words }
+    return { line, name: spelled(name.trim()), words }
   })
   const isKnown = (name: string) => !!name && isOfPosts(named(name))
   const known = parts.flatMap((p) => (isKnown(p.name) ? [p.name] : []))
   const count = known.filter((name) => isText(named(name))).length
   const hasNames = count > 1 || (count > 0 && new Set(known).size > 2)
+  // A CSV file whose cells say "Caption: …" too.
+  const top = parts[0].line.split(/[,;]/)
+  if (top.length > 1 && top.every((name) => isKnown(name.trim()))) return null
   if (!hasNames) {
     // A cell of some lines, in quotation marks, is one text: "Open:\nMonday\n8–5\nTuesday\n8–5".
     if (count || /^"/m.test(raw)) return null
@@ -60,25 +70,34 @@ export function saidPosts(raw: string): string[][] | null {
       )
     if (parts.filter((p) => isOver(p.line)).length < 2) return numbered(raw)
   }
-  // "Hotline: …" belongs to the text, also where it is in each.
+  // "Hotline: …" belongs to the text, also where it is in each. "**Mood:** …" does not, where
+  // "**Caption:** …" looks the same.
+  const isBold = (line: string) => /^\W*\*\*/.test(line)
+  const allBold = parts.every((p) => !isKnown(p.name) || isBold(p.line))
   const isPart = (name: string, line: string) =>
     hasNames &&
     (isKnown(name) ||
-      (!!name && (ASIDE.test(name) || isOurs(named(name)) || /^\W*\*\*/.test(line))))
+      (!!name && (ASIDE.test(name) || isOurs(named(name)) || (allBold && isBold(line)))))
+
+  // What may stand over a post does so only right above its first part. Else it belongs to the text.
+  const mayBeOver = (line: string) => isOver(line) || OVER.test(line.trim())
+  const isAbove: boolean[] = []
+  const lastPart = parts.findLastIndex((p) => isPart(p.name, p.line))
+  for (let i = parts.length - 1, next = false; i >= 0; i--) {
+    const { line, name } = parts[i]
+    isAbove[i] = next
+    if (isPart(name, line)) next = true
+    else if (line.trim() && !RULE.test(line) && !mayBeOver(line)) next = false
+  }
 
   const posts: Record<string, string>[] = []
   let over: Record<string, string> | undefined
   let last = ''
-  let before = ''
-  for (const { line, name, words } of parts) {
+  for (const [i, { line, name, words }] of parts.entries()) {
     const part = isPart(name, line)
     // "Caption:", and "Monday" below it.
     const isBelow = hasNames && !!last && isText(named(last)) && !posts.at(-1)![last].trim()
-    if (
-      !part &&
-      !isBelow &&
-      (isOver(line) || (hasNames && !before.trim() && OVER.test(line.trim())))
-    ) {
+    if (!part && (hasNames ? !isBelow && isAbove[i] && mayBeOver(line) : isOver(line))) {
       // "Monday, May 5", and "Instagram" below it. The next one, "Facebook", is on that day too.
       const { Date, Time } = posts.at(-1) ?? {}
       const own = placeIn(line)
@@ -89,7 +108,9 @@ export function saidPosts(raw: string): string[][] | null {
       }
       last = ''
     } else if (RULE.test(line)) {
-      if (hasNames) last = ''
+      // What comes after the last one is about the posts.
+      if (hasNames && (isAbove[i] || i > lastPart)) last = ''
+      else if (last) posts.at(-1)![last] += `\n${line}`
     } else if (part) {
       const post = posts.at(-1)
       if (!post || over) posts.push(over ?? {})
@@ -105,7 +126,6 @@ export function saidPosts(raw: string): string[][] | null {
       posts.push({ ...over, [(last = 'Caption')]: line })
       over = undefined
     }
-    before = line
   }
   const end = posts.at(-1)
   if (end?.[last]) end[last] = withoutOffer(end[last])
@@ -113,6 +133,14 @@ export function saidPosts(raw: string): string[][] | null {
     Object.entries(p).some(([name, words]) => isText(named(name)) && words.trim()),
   )
   if (!hasNames && all.length < 2) return null
+  // "Caption:" in one and "Text:" in another are the same.
+  const texts = all.map((p) => Object.keys(p).filter((name) => isText(named(name))))
+  const main = texts.find((names) => names.length === 1)?.[0]
+  for (const [i, names] of texts.entries())
+    if (main && names.length === 1 && names[0] !== main) {
+      all[i][main] = all[i][names[0]]
+      delete all[i][names[0]]
+    }
   const heads = [...new Set(all.flatMap(Object.keys))]
   return [heads, ...all.map((p) => heads.map((h) => bare(p[h] ?? '')))]
 }
@@ -135,8 +163,11 @@ function numbered(raw: string) {
 
 /** Without what an assistant says at its end: "Would you like me to turn these into a calendar?". */
 function withoutOffer(words: string) {
-  const at = words.trimEnd().lastIndexOf('\n\n')
-  return at > 0 && OFFERS.some((x) => x.test(words.slice(at).trim())) ? words.slice(0, at) : words
+  const end = words.trimEnd().lastIndexOf('\n\n') + 1
+  const [at] = OFFERS.flatMap((x) => x.exec(words.slice(end))?.index ?? []).toSorted(
+    (a, b) => a - b,
+  )
+  return (at !== undefined && words.slice(0, end + at).trim()) || words
 }
 
 /** The day, the time and the network that the line over a post names. */

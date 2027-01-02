@@ -1335,6 +1335,10 @@ test('an approved row that still has something to replace waits as a draft', asy
   expect((await made('Comment to come'))[2]).toBe('“to be added” is still in it.')
   expect(await made('All is there')).toEqual(['scheduled', 'All is there\n\n#rye #oats', null])
   expect((await made('我的'))[0]).toBe('scheduled')
+  // Cancelled there, they go, also while a formula fails.
+  up.state.sheets['files.example/left.csv'] = 'Date,Caption,Status\n2031-11-04,#REF!,Cancelled'
+  await look()
+  expect(await starting('All is there')).toEqual([])
 })
 
 test('a plan may be in another language: its columns, its days and what its Status says', async () => {
@@ -1646,7 +1650,16 @@ test('a plan can be a table in a Google Doc, and is followed like a sheet', asyn
     p('<img src="data:image/svg+xml;base64,AAAA">'),
     p('Approved'),
   )
-  doc(week('Week 1', one), week('Week 2', two, three))
+  const four = row(
+    p('Oct 15, 2031'),
+    p('X'),
+    p('One of two'),
+    p(
+      `<img src="data:image/png;base64,${PNG.toString('base64')}"><img src="data:image/svg+xml;base64,AAAA">`,
+    ),
+    p('Approved'),
+  )
+  doc(week('Week 1', one), week('Week 2', two, three, four))
   const link = `https://docs.google.com/document/d/${id}/edit?usp=sharing`
   const [tab, other] = await c.ok('posts.fromSheet', { link })
   expect([tab.name, other.name]).toEqual(['Week 1', 'Table 2'])
@@ -1676,12 +1689,13 @@ test('a plan can be a table in a Google Doc, and is followed like a sheet', asyn
       note: 'Its picture is only in the sheet. Add it here, or put a link to it in the sheet.',
     },
   ])
+  expect(await of('One of two')).toMatchObject([{ status: 'draft', media: [{ kind: 'image' }] }])
   expect((await c.ok('followedSheets.list')).at(-1)).toMatchObject({
     title: 'PlanMay, Week 1',
     error: null,
   })
   // A row that was taken out takes its post along.
-  doc(week('Week 1'), week('Week 2', two, three))
+  doc(week('Week 1'), week('Week 2', two, three, four))
   await look()
   expect(await of(text)).toEqual([])
   // Without a table, its posts may stand below each other.
@@ -1700,6 +1714,24 @@ test('a plan can be a table in a Google Doc, and is followed like a sheet', asyn
   expect(await c.ok('posts.fromSheet', { link })).toMatchObject([
     {
       csv: 'Date,Caption,Image\r\n2031-10-20,"Rye\nin two lines",\r\n2031-10-21,Oats,[photo]',
+    },
+  ])
+  // What only looks like a name or a title is a part of the text, and what an assistant says is not.
+  up.state.sheets[`${id}/export?format=html`] = lines(
+    'Caption: First',
+    '**Hotline:** 12345',
+    'Day 1 of our sale',
+    'Monday',
+    'Bread keeps well.',
+    '',
+    'Post 2',
+    'caption: Second',
+    'Order by Friday.',
+    'Would you like me to add hashtags?',
+  )
+  expect(await c.ok('posts.fromSheet', { link })).toMatchObject([
+    {
+      csv: 'Caption\r\n"First\n**Hotline:** 12345\nDay 1 of our sale\nMonday\nBread keeps well."\r\n"Second\nOrder by Friday."',
     },
   ])
   up.state.sheets[`${id}/export?format=html`] = lines('Hello team')

@@ -3,7 +3,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { unparse } from 'papaparse'
 import read, { type CellValue } from 'read-excel-file/universal-single-thread'
 
-import { FILES, filledDown, LINK, named } from './sheet'
+import { FILES, filledDown, isStruck, LINK, named } from './sheet'
 import { photoIn, type Photos } from './sheet-photos'
 import { allStruck, cellIn, type Part } from './table'
 
@@ -51,15 +51,13 @@ function cellsIn(bytes: Uint8Array) {
   )
   // Of the texts that have some words struck through, the others.
   const texts = new Map<string, Part[]>()
+  const partsOf = (text: string): Part[] =>
+    (text.match(/<r>.*?<\/r>/gs) ?? []).map((run) => ({
+      words: decodeXML(/<t[^>]*>([^<]*)</.exec(run)?.[1] ?? ''),
+      struck: STRUCK.test(run),
+    }))
   for (const [i, text] of (read('xl/sharedStrings.xml').match(/<si>.*?<\/si>/gs) ?? []).entries())
-    if (STRUCK.test(text))
-      texts.set(
-        `${i}`,
-        (text.match(/<r>.*?<\/r>/gs) ?? []).map((run) => ({
-          words: decodeXML(/<t[^>]*>([^<]*)</.exec(run)?.[1] ?? ''),
-          struck: STRUCK.test(run),
-        })),
-      )
+    if (STRUCK.test(text)) texts.set(`${i}`, partsOf(text))
   return new Map(
     (read('xl/workbook.xml').match(/<sheet\s[^>]*>/g) ?? []).map((sheet) => {
       const file = files.get(attr(sheet, 'r:id'))?.split('/').at(-1) ?? ''
@@ -77,10 +75,11 @@ function cellsIn(bytes: Uint8Array) {
       for (const [, cell, from, to] of xml.matchAll(/<mergeCell ref="([A-Z]+(\d+)):[A-Z]+(\d+)"/g))
         high.set(cell, +to - +from + 1)
       const struck = new Map<string, (words: string) => string>()
-      for (const [, tag, v] of xml.matchAll(
-        /(<c\s[^>]*>)(?:<f[^>]*(?:\/>|>[^<]*<\/f>))?<v>([^<]*)</g,
+      for (const [, tag, v = '', text] of xml.matchAll(
+        /(<c\s[^>]*>)(?:<f[^>]*(?:\/>|>[^<]*<\/f>))?(?:<v>([^<]*)<|<is>(.*?)<\/is>)/gs,
       )) {
-        const parts = attr(tag, 't') === 's' && texts.get(v)
+        const own = text && STRUCK.test(text) ? partsOf(text) : undefined
+        const parts = attr(tag, 't') === 's' ? texts.get(v) : own
         if (parts) struck.set(attr(tag, 'r'), () => cellIn(parts).words)
         else if (looks[+attr(tag, 's')]) struck.set(attr(tag, 'r'), allStruck)
       }
@@ -129,8 +128,8 @@ export async function tabsIn(file: Blob): Promise<Tab[]> {
         const all = shown(c)
         const words = struck?.get(place(i, n))?.(all) ?? all
         const link = links?.get(place(i, n))
-        if (link && forLinks.has(i) && /^https?:/i.test(link) && !/https?:/i.test(words))
-          return link
+        const isLeft = !isStruck(words) && !/https?:/i.test(words)
+        if (link && forLinks.has(i) && /^https?:/i.test(link) && isLeft) return link
         if (FILES.test(named(words))) forFiles.add(i)
         if (FILES.test(named(words)) || LINK.test(named(words))) forLinks.add(i)
         const files = forFiles.has(i) ? shows?.get(place(i, n)) : undefined

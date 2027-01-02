@@ -42,8 +42,6 @@ const LEFT = [
       String.raw`(?:(?!\b(?:for|to|of|how|about)\b)[^\n:]){0,60}?\b(?:captions?|tweets?|posts?|drafts?|cop(?:y|ies)|rewrites?|(?:versions?|options?|variations?)(?=:| of (?:your|the) | for (?:you|your|the)\b))\b[^\n:]{0,80}:[*_]*\s*$`,
     'im',
   ),
-  // More than one to pick from: "Caption 1: …", "Caption 2: …"; "Option 1" only alone on its line.
-  /^[*_# ]*(?:(?:caption|version|variation|draft|post|tweet) ?(?:2|b)\b ?[:.)–—-](?!\d)|option ?(?:2|b)\b[*_:.)–— -]*$)(?<=^[*_# ]*(?:caption|version|variation|draft|post|tweet|option) ?[1a]\b[^]*)/im,
   // The same in other languages: "Chắc chắn rồi! Đây là caption cho Facebook:", "Gerne! Hier ist ein Text:".
   // Not "Claro! Aquí tienes 5 consejos:".
   /^[*_]*[¡ ]*(?:chắc chắn rồi|dạ|vâng|được chứ|tất nhiên|tuyệt vời|claro|por supuesto|con gusto|gerne|natürlich|klar|selbstverständlich|bien sûr|avec plaisir|com certeza|certo|certamente|con piacere|natuurlijk|graag)(?!\p{L})[^\n:]{0,40}?(?<!\p{L})(?:đây là|dưới đây là|aquí (?:tienes|está|va|te)|te dejo|hier (?:ist|sind|kommt|is|zijn)|voici|aqui (?:está|estão|vai)|segue|ecco)(?!\p{L})[^\n:]{0,80}(?<!\p{L})(?:captions?|posts?|tweets?|bài (?:đăng|viết)|nội dung|phiên bản|textos?|texte?|publicaci[oó]n(?:es)?|publications?|publicaç(?:ão|ões)|versi[oó]n(?:es)?|versions?|versõe?s?|versão|version(?:en|i)?|versione|opciones|opções|opzioni|beiträge?|beitrag|vorschl[aä]ge?|legendas?|légendes?|didascalia|didascalie|testo|testi|bericht(?:en)?|teksten?|tekst|bijschrift)(?!\p{L})[^\n:]{0,80}:[*_]*\s*$/imu,
@@ -52,6 +50,10 @@ const LEFT = [
   // And what a person does: "Here you go, at 4pm, write the below".
   /^here you go\b[^\n]{0,80}\b(?:write|caption|below)\b[^\n]*$/im,
 ]
+/** More than one to pick from: "Caption 1: …", "Caption 2: …"; "Option 1" only alone on its line. */
+const FIRST = /^[*_# ]*(?:caption|version|variation|draft|post|tweet|option) ?[1a]\b/im
+const SECOND =
+  /^[*_# ]*(?:(?:caption|version|variation|draft|post|tweet) ?(?:2|b)\b ?[:.)–—-](?!\d)|option ?(?:2|b)\b[*_:.)–— -]*$)/im
 /** A text or comment that is nothing else. */
 const ONLY =
   /^[^\p{L}\p{N}]*(?:tb[acd]|to be (?:added|confirmed|decided|done|written)|to ?do|pending|x{2,})[^\p{L}\p{N}]*$/iu
@@ -66,5 +68,8 @@ export const leftIn = (texts: (string | null | undefined)[]) => {
       const found = x.exec(text)?.[0].trim()
       if (found) return found
     }
+    const first = FIRST.exec(text)
+    const second = first && SECOND.exec(text.slice(first.index))?.[0].trim()
+    if (second) return second
   }
 }

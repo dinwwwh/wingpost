@@ -6,7 +6,7 @@ import { photoIn, type Photos } from '../app/sheet-photos'
 import { addPart, type Cell, cellIn, type Part, type Table, tabsOf } from '../app/table'
 
 /** In a Word file, what is not to be read: moved away, a hint to fill in, or the same once more for old versions. */
-const HIDDEN = 'moveFrom, Fallback, sdt:has(> sdtPr > showingPlcHdr)'
+const HIDDEN = 'del, moveFrom, Fallback, sdt:has(> sdtPr > showingPlcHdr)'
 
 /** The tables of a Word file, each with the title above it. */
 export async function tablesOfWord(file: Blob) {
@@ -65,8 +65,10 @@ export async function tablesOfWord(file: Blob) {
     const rows = own('tr', table).map((row) => {
       let x = 0
       return own('tc', row).flatMap((el): Cell[] => {
-        const wide = Number(own('gridSpan', el)[0]?.getAttribute('w:val') ?? 1)
-        const joined = own('vMerge', el)[0]
+        const wide = Number(
+          el.querySelector(':scope > tcPr > gridSpan')?.getAttribute('w:val') ?? 1,
+        )
+        const joined = el.querySelector(':scope > tcPr > vMerge')
         const from = x
         x += wide
         if (joined && joined.getAttribute('w:val') !== 'restart' && open[from]) {

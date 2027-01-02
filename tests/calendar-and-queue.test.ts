@@ -1120,7 +1120,11 @@ describe('the calendar and the queue', () => {
         [
           ['Text', 'Image', 'Note'],
           [`Rye <span ${off}>and oats</span>`, '', ''],
-          [`<span ${off}>Called off</span>`, '', ''],
+          [
+            `<span ${off}>Called off ~50%</span>`,
+            `<a href="https://files.example/new.jpg"><span ${off}>old</span>new.jpg</a>`,
+            '',
+          ],
           [
             `<span class="xl65">Called off in Excel</span>`,
             '',
@@ -1130,14 +1134,14 @@ describe('the calendar and the queue', () => {
         [
           ['Text', 'Image', 'Note'],
           ['Rye and oats', '', ''],
-          ['Called off', '', ''],
+          ['Called off ~50%', 'oldnew.jpg', ''],
           ['Called off in Excel', '', ''],
         ],
       ),
     ).toEqual([
       ['Text', 'Image', 'Note'],
       ['Rye', '', ''],
-      ['~~Called off~~', '', ''],
+      ['~~Called off ~50%~~', 'https://files.example/new.jpg', ''],
       ['~~Called off in Excel~~'],
     ])
     await see(page.getByText('2 posts are marked as published or cancelled, and left out.'))
@@ -1296,6 +1300,9 @@ Let me know if you would like any changes!`)
     await see(page.getByRole('button', { name: 'Add 2 drafts' }))
     await see(found.nth(0), /No timeRye is back/)
     await see(found.nth(1), /Oats too\s*#oats$/)
+    // A CSV file stays one.
+    await rows.fill('Caption,Date\nCaption: rye,2031-05-05\nCaption: oats,2031-05-06')
+    await see(found.nth(1), /May 6, 2031,\s*9:00 AMCaption: oats/)
     for (const text of [
       'Find us:\nFacebook: bakery\nX: @bakery',
       'Open\nMonday\n8–5\nTuesday\n8–5',

@@ -142,7 +142,8 @@ export function filledDown(rows: string[][], high: (x: number, y: number) => num
   return all
 }
 /** A cell with all its words struck through: no more for this post, or for none where it is its text. */
-const STRUCK = /^~~([^~]+)~~$/
+const STRUCK = /^~~((?:(?!~~)[^])+)~~$/
+export const isStruck = (cell: string) => STRUCK.test(cell)
 /** In place of a picture that a sheet or document shows, and nobody can reach by a link. */
 export const IN_SHEET = '[photo]'
 /** One that comes along, by its mark in `photoIn`. */
@@ -832,10 +833,14 @@ export function readSheet(
             files.push({ url, part, alt: null })
           else if (!text.includes(url)) text = `${text}\n\n${url}`.trim()
       }
-      const noFile = files.length
-        ? undefined
-        : r[col]?.includes(IN_SHEET)
-          ? IN_SHEET
+      // Also where there is another that comes along.
+      const isMissing = cells.some(
+        (x) => (x.i === col || FILES.test(x.name)) && x.c.includes(IN_SHEET),
+      )
+      const noFile = isMissing
+        ? IN_SHEET
+        : files.length
+          ? undefined
           : cells.find((x) => x.i !== col && FILES.test(x.name) && x.c && !NO_FILE.test(x.c))?.c
       // Each with its sign, also where the cell says "rye bread, oats": then #ryebread is one.
       const tagCell = cells.find((x) => HASHTAGS.test(x.name))?.c ?? ''

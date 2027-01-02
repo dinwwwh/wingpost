@@ -87,19 +87,21 @@ export function withAddresses(raw: string, html: string) {
   if (!isSheet && cells[0]?.length > 1 && cells.length !== rows.length)
     return unparse(tablesIn(page), { delimiter: '\t' })
   let found = false
+  const names = rows[0]?.map(named) ?? []
+  const isOfLinks = (x: number) => FILES.test(names[x] ?? '') || LINK.test(names[x] ?? '')
   for (const [y, row] of rows.entries())
     for (const [x, words] of row.entries()) {
       const cell = cells[y]?.[x]?.el
       if (cell && (cell.matches(STRUCK) || cell.querySelector(STRUCK))) {
-        row[x] = cellOf(cell).words
+        const left = cellOf(cell)
+        row[x] = (isOfLinks(x) && left.link) || left.words
         found = true
         continue
       }
       const links = [...(cell?.querySelectorAll('a') ?? [])]
       const same = cell?.textContent.replace(/\s/g, '') === words.replace(/\s/g, '')
       if (!same || !links.length || !links.every((a) => isLink(a.href))) continue
-      const name = named(rows[0][x] ?? '')
-      if (!FILES.test(name) && !LINK.test(name) && !FILE.test(words.trim())) continue
+      if (!isOfLinks(x) && !FILE.test(words.trim())) continue
       // Nothing beside the links but what keeps them apart.
       if (/[^\s,;|]/.test(links.reduce((t, a) => t.replace(a.textContent, ''), words))) continue
       row[x] = links.map((a) => a.href).join(' ')
