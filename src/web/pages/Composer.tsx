@@ -10,7 +10,7 @@ import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-chan
 import { labelsIn, sameLabel } from '../../app/labels'
 import { leftIn } from '../../app/leftover'
 import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
-import type { slidesIn } from '../../app/pasted'
+import { optionsIn, postIn, type slidesIn } from '../../app/pasted'
 import { movePlaces, placesIn } from '../../app/photo-places'
 import { googleDoc } from '../../app/plan/links'
 import { cut, firstLink, sameOnX, threadWith } from '../../app/platforms/count'
@@ -106,7 +106,7 @@ import { PostState } from './PostState'
 import { NoPage, Preview, Tagged } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
-import { SharePreview } from './Shared'
+import { askedOf, Remarks, SharePreview } from './Shared'
 import { TextPicture } from './TextPicture'
 import { WhatIsWrong } from './WhatIsWrong'
 import { When } from './When'
@@ -715,12 +715,15 @@ function Editor({
     ...(o.wordAnswer ? wordings(o.wordAnswer) : []),
     ...((repeat && o.repeatTexts) || []),
   ])
+  // Said once: the words around the post are offered to be taken out.
+  const isOffered = !!left && !media.length && !thread.length && !!(postIn(text) ?? optionsIn(text))
   const putPasted = (put: Put, said: string) => {
     setText(put.text)
     if (put.thread) setThread(put.thread)
     if (put.ov) setOv(put.ov)
     if (put.sel) setSel(put.sel)
     if (put.fc) set({ fc: put.fc })
+    if (put.note && !o.note) set({ note: put.note })
     if (put.at) {
       const at = zoned(put.at, tz)
       setDate(at.date)
@@ -731,7 +734,7 @@ function Editor({
       setThread(thread)
       setOv(ov)
       setSel(chosen)
-      set({ fc: o.fc })
+      set({ fc: o.fc, note: o.note })
       setDate(date)
       setTime(time)
     })
@@ -1408,6 +1411,23 @@ function Editor({
               del={del}
               onAnswer={() => setAnsweringNow(true)}
               onClose={onClose}
+            />
+          )}
+          {post && canWrite && (
+            <Remarks
+              all={askedOf(post)}
+              tz={tz}
+              text={post.text}
+              written={text}
+              onUse={
+                readOnly
+                  ? undefined
+                  : (words) => {
+                      setTab('all')
+                      setText(words)
+                      toast('Their text is in the post. Save it to keep it.')
+                    }
+              }
             />
           )}
           {newWords && (
@@ -2098,7 +2118,7 @@ function Editor({
             {/* Always there, so that a screen reader says what comes in. */}
             {!readOnly && (
               <div role="status">
-                {left && (
+                {left && !isOffered && (
                   <p className="muted small link-cost">
                     “{cut(left, 80)}” is still in it. Replace it or take it out.
                   </p>
@@ -2290,20 +2310,7 @@ function Editor({
             canWrite &&
             post.status !== 'deleting' &&
             (!!post.sharedAt || post.status !== 'published') && (
-              <SharePreview
-                post={post}
-                tz={tz}
-                written={text}
-                onUse={
-                  readOnly
-                    ? undefined
-                    : (words) => {
-                        setTab('all')
-                        setText(words)
-                        toast('Their text is in the post. Save it to keep it.')
-                      }
-                }
-              />
+              <SharePreview post={post} tz={tz} />
             )}
         </div>
       </div>

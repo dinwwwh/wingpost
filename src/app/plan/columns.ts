@@ -26,7 +26,14 @@ export const WHERE =
 // As the files that Agorapulse, Airtable, Buffer, GoHighLevel, Hootsuite, HubSpot, Metricool and Publer take
 // or make name them.
 export const FILES =
-  /^(link to )?(image|photo|picture|gif|video|media|file|attachment|visual|creative|asset|artwork)s?\b(?!.*(thumb|cover|preview|type|description|idea|brief|owner|status|format|length|duration|size|ratio|credit|prompt|alt|notes?|text|date))/i
+  /^(link to )?(image|photo|picture|gif|video|media|file|attachment|visual|creative|asset|artwork)s?\b(?!.*(thumb|cover|preview|type|description|idea|brief|concept|suggestion|direction|script|owner|status|format|length|duration|size|ratio|credit|prompt|alt|notes?|text|date))/i
+
+/** What its picture or video is to show, for whoever makes it: "Visual idea", "Image prompt", "Script". */
+export const IDEA =
+  /^(suggested |ai )?(image|photo|picture|gif|video|media|visual|creative|graphic|design|reel)s? (type |style )?(descriptions?|ideas?|brief|prompts?|concepts?|suggestions?|directions?|notes?|text|script)$|^(suggested|recommended|proposed) (image|photo|picture|gif|video|media|visual|graphic)s?$|^((trending |suggested )?(audio|sound)|concept|script|storyboard|shot ?list|b-?roll|voice ?over|(on[- ]?screen|overlay) text|text (overlay|on (image|screen|video)))s?$/i
+
+/** What the team says of it, for the note of its post. "Substack Notes" is a network. */
+export const NOTES = /^((internal|team|post|extra) )?(notes?|remarks?)$/i
 
 export const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 
@@ -95,7 +102,7 @@ export const hasRole = (name: string) =>
 
 /** A column whose cells each belong to a post. Its `name` is as `named` gives it. */
 export const isOfPosts = (name: string) =>
-  [TEXT, ALSO_TEXT, WHERE, THE_DAY, CLOCK, LABELS].some((x) => x.test(name)) || hasRole(name)
+  [TEXT, ALSO_TEXT, WHERE, THE_DAY, CLOCK, LABELS, IDEA].some((x) => x.test(name)) || hasRole(name)
 
 /** "Thread 2" is the second post of a thread; "Thread 2 image" and "Thread 2 alt text" belong to it. */
 export const THREAD = /^thread (\d+)\b ?(.*)$/i

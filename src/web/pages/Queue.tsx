@@ -547,10 +547,12 @@ export function Queue() {
                       <span className="qr-text">{postText(p)}</span>
                       <WholePost p={p} />
                       <span className="qr-meta">
-                        {p.channels.length > 0 && (
+                        {p.channels.length > 0 ? (
                           <span className="chs">
                             <Chips ids={p.channels} />
                           </span>
+                        ) : (
+                          <span className="muted small">No channel yet</span>
                         )}
                         {/* What the first words do not show. */}
                         {p.story && <span>Story</span>}

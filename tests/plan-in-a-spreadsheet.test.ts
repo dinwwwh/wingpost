@@ -292,6 +292,18 @@ test('a changed row never makes more of its post than it says, nor puts a pictur
   expect((await of('An idea'))[0]).toMatchObject({ status: 'draft', labels: ['new'] })
   await stop()
 
+  // What is out does not go out again when someone writes a note beside it.
+  const noted = (note: string) => `,Only once,Approved,${note}`
+  await follow(['Date,Caption,Status,Notes', noted('')])
+  const its = serverDb(s)
+  its.run("UPDATE posts SET status = 'published' WHERE id = ?", [(await of('Only once'))[0].id])
+  its.run("UPDATE post_targets SET status = 'published'")
+  its.close()
+  for (const note of ['Went well', 'Went well!'])
+    await change('Date,Caption,Status,Notes', noted(note))
+  expect((await of('Only once')).map((p) => p.status)).toEqual(['published'])
+  await stop()
+
   // Approved, and its day is taken out: it takes the next free time.
   const heads = 'Date,Channel,Caption,Status,Image,Facebook image'
   const row = (date: string, caption: string, more = ',') => `${date},X,${caption},Approved,${more}`
@@ -1175,13 +1187,16 @@ test('a sheet that is not shared is read through a script in it, which marks the
   const its = (await c.ok('followedSheets.list')).at(-1)
   expect(its).toMatchObject({ title: 'Winter', link: null })
 
-  const db = serverDb(s)
-  db.run("UPDATE posts SET status = 'published' WHERE id = ?", [first.id])
-  db.run(
-    "UPDATE post_targets SET status = 'published', remote_url = 'https://x.com/a/9' WHERE post_id = ?",
-    [first.id],
-  )
-  db.close()
+  const isOut = (id: string) => {
+    const db = serverDb(s)
+    db.run("UPDATE posts SET status = 'published' WHERE id = ?", [id])
+    db.run(
+      "UPDATE post_targets SET status = 'published', remote_url = 'https://x.com/a/9' WHERE post_id = ?",
+      [id],
+    )
+    db.close()
+  }
+  isOut(first.id)
   // Someone put a row above it meanwhile.
   rows.splice(3, 0, ['2031-05-30 10:00', 'X', 'Bread', 'Idea', false, '', ''])
   for (const _ of [1, 2]) await c.ok('followedSheets.look', { id: its.id })
@@ -1200,6 +1215,14 @@ test('a sheet that is not shared is read through a script in it, which marks the
   expect(rows[4][3]).toBe('Live on X')
   expect(rows[5][3]).toBe('Ready')
   expect(rows[7].slice(2)).toEqual(['Soup', 'Ready', false, '', ''])
+  // A thread, all in one cell.
+  rows.push(['2031-06-04 10:00', 'X', '1/ Hot soup\n2/ Cold soup', 'Ready', false, '', ''])
+  await c.ok('followedSheets.look', { id: its.id })
+  const [thread] = await of('1/ Hot soup')
+  expect(thread.thread).toEqual(['2/ Cold soup'])
+  isOut(thread.id)
+  await c.ok('followedSheets.look', { id: its.id })
+  expect(rows[8].slice(3, 6)).toEqual(['Posted', true, 'https://x.com/a/9'])
 
   const shown = [its, await c.ok('audit.list', {})]
   expect(JSON.stringify(shown)).not.toContain('AKfycb')
@@ -2163,13 +2186,205 @@ test('a picture may be a word with its link behind it; one that is only named ke
   ])
   expect(await made('Without the start')).toEqual(['scheduled', 1, null])
   expect(await made('Needs none')).toEqual(['scheduled', 0, null])
-  expect(await made('Only a name')).toEqual([
-    'draft',
-    0,
-    '“IMG_2024.jpg” is no link to a photo or video.',
-  ])
+  expect(await made('Only a name')).toEqual(['draft', 0, 'Photo or video to add: IMG_2024.jpg'])
   // A picture that lies on the sheet, in that column, comes along.
   expect(await made('It lies on the sheet')).toEqual(['scheduled', 1, null])
+})
+
+test('a draft keeps what its plan says the picture is to show', async () => {
+  const noteOf = async (q: string) => (await c.ok('posts.list', { q }))[0].note
+  const page = track(await browser.newPage())
+  await login(page, 'full', 'Picture ideas')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
+  const dialog = page.getByRole('dialog')
+  const idea = 'Close-up of warm crusts on a wooden board, morning light from the left'
+  await dialog
+    .getByLabel('Your plan')
+    .fill(
+      [
+        'Here is your plan:',
+        '**Monday, Oct 6, 2031 – X**\nCaption: Crusty mornings\nVisual idea: Jo at the oven',
+        `**Tuesday, Oct 7, 2031 – X**\nCaption: Crusty evenings\nImage: ${idea}`,
+        '**Wednesday, Oct 8, 2031 – Pinterest**\nCaption: Crusty nights',
+      ].join('\n\n'),
+    )
+  const rows = dialog.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+  await see(rows.nth(0), 'Visual idea: Jo at the oven')
+  // The note does not push out the words.
+  await see(rows.nth(1).getByText('Crusty evenings', { exact: true }))
+  await dialog.getByRole('button', { name: 'Add 3 drafts' }).click()
+  await gone(dialog)
+  await see(page.getByText('Visual idea: Jo at the oven'))
+  await see(page.getByText('No channel yet'))
+  expect(await noteOf('Crusty mornings')).toBe('Visual idea: Jo at the oven')
+  expect(await noteOf('Crusty evenings')).toBe(`Photo or video to add: ${idea}`)
+  expect(await noteOf('Crusty nights')).toBeNull()
+  // A whole script is cut where a note ends, and no person of a family is lost.
+  const script = `${'a'.repeat(985)}👨‍👩‍👧‍👦`
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
+  await dialog.getByLabel('Your plan').fill(`Caption\tVisual idea\nCrusty script\t${script}`)
+  await dialog.getByRole('button', { name: 'Add 1 draft' }).click()
+  await gone(dialog)
+  expect(await noteOf('Crusty script')).toBe(`Visual idea: ${'a'.repeat(985)}`)
+  await page.close()
+
+  // In another language, in a plan that is followed. With a picture there is nothing left to make.
+  up.state.sheets['files.example/plans/y-tuong.csv'] =
+    'Ngày đăng,Nội dung,Ý tưởng hình ảnh,Hình ảnh\n2031-10-09,Bánh giòn sáng,Jo bên lò nướng,\n' +
+    '2031-10-10,Bánh giòn tối,Kệ bánh,https://files.example/dot.png'
+  const link = 'https://files.example/plans/y-tuong.csv'
+  await c.ok('followedSheets.add', { link, channels: ['x'], become: 'draft', dayFirst: true })
+  await until(async () => (await c.ok('posts.list', { q: 'Bánh giòn' })).length === 2)
+  expect(await noteOf('Bánh giòn sáng')).toBe('Ý tưởng hình ảnh: Jo bên lò nướng')
+  expect(await noteOf('Bánh giòn tối')).toBeNull()
+  await c.ok('followedSheets.remove', { id: (await c.ok('followedSheets.list')).at(-1).id })
+})
+
+test('plans for videos and threads, as an assistant writes them, keep each part where it belongs', async () => {
+  const page = track(await browser.newPage())
+  await login(page, 'full', 'Reels')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
+  const dialog = page.getByRole('dialog')
+  const rows = dialog.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+  const words = async (...lines: string[]) => {
+    await dialog.getByLabel('Your plan').fill(lines.join('\n'))
+  }
+  const text = (n: number, said: string) =>
+    see(rows.nth(n).getByText(said, { exact: true }).first())
+
+  // A numbered title over each, and a list with numbers in one.
+  await words(
+    '1. **LinkedIn Post** – “Old bread”',
+    'Visual: 5 slides, warm tones',
+    'Caption: Keep it fresh:',
+    '1. Paper bag',
+    '2. Cut side down',
+    '',
+    '2. **X Thread** – “The oven”',
+    'Visual: the oven in 1946',
+    'Caption: 1/ Our oven is 80 years old.',
+    '2/ It came from Lyon.',
+  )
+  await text(0, 'Keep it fresh: 1. Paper bag 2. Cut side down')
+  await text(1, '1/ Our oven is 80 years old.')
+  await see(rows.nth(1), 'thread of 2')
+
+  // What stands between the day and the caption is no part of the caption before it.
+  await words(
+    '**Mon | X | 6 PM**',
+    '🎬 Concept: Jo kneading in slow motion',
+    '📝 Caption: Good things take time.',
+    '#️⃣ Hashtags: #sourdough',
+    '',
+    '**Thu | Facebook | 9 AM**',
+    '🎬 Concept: The whole team',
+    '📝 Caption: We grew to twelve people.',
+    '#️⃣ Hashtags: #team',
+  )
+  await text(0, 'Good things take time. #sourdough')
+  await see(rows.nth(0), 'Concept: Jo kneading in slow motion')
+  await see(rows.nth(0), '6:00 PM')
+  await text(1, 'We grew to twelve people. #team')
+
+  // A name may say how long its part is.
+  await words(
+    '**Platform:** X',
+    '**Hook (0–3 sec):** Hear this?',
+    '**Caption:** Sound on.',
+    '',
+    '**Platform:** Facebook',
+    '**Hook (0–3 sec):** Stop!',
+    '**Caption:** Three uses for crusts.',
+  )
+  await text(1, 'Three uses for crusts.')
+  await see(rows.nth(0).getByTitle(/^X/))
+
+  // What a picture shows is not said in the post.
+  await words(
+    'Post 1 (X)',
+    'Rye is back on the shelf.',
+    'Alt text: a dark loaf on a board',
+    '',
+    'Post 2 (Facebook)',
+    'Our café opens at 7 now.',
+    'Image idea: the door of the café',
+  )
+  await text(0, 'Rye is back on the shelf.')
+  await text(1, 'Our café opens at 7 now.')
+  await see(rows.nth(1), 'Image idea: the door of the café')
+
+  // The name of a network over some posts, or behind each.
+  await words(
+    '## X',
+    '**Post 1**',
+    'Rye is back!',
+    '**Post 2**',
+    'Meet Jo.',
+    '## Facebook',
+    '**Post 1**',
+    'We baked rye for ten years.',
+  )
+  await text(1, 'Meet Jo.')
+  await see(rows.nth(1).getByTitle(/^X/))
+  await see(rows.nth(2).getByTitle('Facebook'))
+  await words(
+    'Week 1: Awareness',
+    '- Mon: Share the story of the oven (Facebook)',
+    '- Wed: Poll: rye or wheat? (X)',
+  )
+  await text(0, 'Share the story of the oven')
+  await see(rows.nth(0), 'Mon')
+  await see(rows.nth(1).getByTitle(/^X/))
+
+  // A day before each, the network in brackets or between the two.
+  await words('Mar 4, 2031: Rye, warm. (X)', '03/05/2031 18:00 - Facebook - Oats, too.')
+  await see(rows.nth(0), /Mar 4, 2031,\s*9:00 AMRye, warm\./)
+  await see(rows.nth(0).getByTitle(/^X/))
+  await see(rows.nth(1), /Mar 5, 2031,\s*6:00 PMOats, too\./)
+  await see(rows.nth(1).getByTitle('Facebook'))
+  await words(
+    'Montag, 17.03.2031 (X + Facebook), 11 Uhr',
+    'Text: Das Roggenbrot ist zurück!',
+    'Bild: Laib auf Holzbrett',
+    '',
+    'Mittwoch, 19.03.2031 (X), 12 Uhr',
+    'Text: Wir suchen zwei Bäckerinnen.',
+  )
+  await see(rows.nth(0), /Mar 17, 2031,\s*11:00 AMDas Roggenbrot ist zurück!/)
+  await see(rows.nth(1), /Mar 19, 2031,\s*12:00 PMWir suchen zwei/)
+
+  // What is no part of one post may be one of another.
+  await words(
+    '**Monday | X**',
+    'Price: 4',
+    'Caption: Rye, warm.',
+    '',
+    '**Tuesday | X**',
+    'Caption: Oats, too.',
+    'Price: 5',
+  )
+  await text(0, 'Rye, warm.')
+  await text(1, 'Oats, too. Price: 5')
+
+  // What an assistant says of a post is not in it.
+  await words(
+    '**X (Twitter)** · 92 characters',
+    '',
+    '> Our oven is older than our bakers.',
+    '',
+    '*Why it works: short and funny.*',
+    '',
+    '**Facebook** · 120 characters',
+    '',
+    '> Ten years ago we bought an oven.',
+    '>',
+    '> It still bakes.',
+  )
+  await text(0, 'Our oven is older than our bakers.')
+  await text(1, 'Ten years ago we bought an oven. It still bakes.')
+  await page.close()
 })
 
 test('a plan may have a column for each post, and more than one that could be its text', async () => {
@@ -2554,6 +2769,8 @@ test('what a team writes to each other in a plan is never posted', async () => {
   expect(await on('Corn for the team')).toEqual(['2031-03-09', ['facebook']])
   expect(await on('Rye for the team')).toEqual(['2031-03-04', ['facebook']])
   expect(await on('Oats for the team')).toEqual(['2031-03-05', ['x']])
+  // A note of the team is the note of the draft, for you alone.
+  expect((await of('Oats for the team'))[0].note).toBe('Ana writes it and Bob reads it')
   expect((await said()).filter((p) => /Boss said|Sell twice|Ana writes/.test(p))).toEqual([])
 })
 

@@ -169,7 +169,7 @@ export function fromTrello(json: string): WaitingThere[] | null {
 /** Posts as rows of a spreadsheet, one row for those that differ only in their channel. */
 function asRows(posts: WaitingThere[], tz: string) {
   const rows = new Map<string, Record<string, string>>()
-  for (const { text, at, on, files, labels, firstComment, thread } of posts) {
+  for (const { text, at, on, files, labels, firstComment, thread, note } of posts) {
     const { date, time } = at ? zoned(at, tz) : { date: '', time: '' }
     const media = (of: string, all: typeof files) => ({
       [`${of}Image`]: all.map((f) => f.url).join(', '),
@@ -182,6 +182,7 @@ function asRows(posts: WaitingThere[], tz: string) {
       ...media('', files),
       'Label': labels.join(', '),
       'First comment': firstComment ?? '',
+      'Note': note ?? '',
     }
     for (const [i, t] of thread.entries())
       Object.assign(row, { [`Thread ${i + 2}`]: t.text, ...media(`Thread ${i + 2} `, t.files) })
@@ -227,6 +228,7 @@ export function planRows(
           files: on(0),
           labels: p.labels,
           firstComment: p.firstComment,
+          note: p.note,
           thread: p.thread.map((text, i) => ({ text, files: on(i + 1) })),
         }
       }),

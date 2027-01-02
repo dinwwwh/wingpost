@@ -9,7 +9,7 @@ import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform, platformFor } from '../platforms'
-import { cut, filesPerPart, onChannel, textFor } from '../platforms/count'
+import { filesPerPart, noteOf, onChannel, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { type Before, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { agentWrote, auditPost } from './audit'
@@ -284,7 +284,7 @@ export function saveFrom(
   } catch (e) {
     if (become === 'draft' || !(e instanceof UserError)) throw e
     const why = `It did not go out by itself. ${e.message}`
-    return put('draft', { note: cut([input.note, why].filter(Boolean).join('\n'), 1000) })
+    return put('draft', { note: noteOf([input.note, why]) })
   }
 }
 

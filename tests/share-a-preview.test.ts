@@ -1,7 +1,7 @@
 // A link that shows how one post will look, to someone who has no access.
 import { describe, expect, test } from 'bun:test'
 
-import { devices } from 'playwright'
+import { devices, type Locator } from 'playwright'
 
 import {
   browser,
@@ -441,6 +441,7 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
     overrides: { bluesky: 'Sheets for Bluesky' },
     labels: ['Sheet'],
     firstComment: 'Ask us',
+    note: 'Ask Jo first',
     action: 'schedule',
     scheduledAt: new Date('2031-05-06T07:08:00Z'),
   })
@@ -464,10 +465,10 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
   const plan = await saved('scheduled')
   expect(await Bun.file(plan).text()).toBe(
     [
-      'Text,Date,Channel,Label,First comment,Thread 2,Thread 2 Image,Thread 2 Alt',
-      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,X,Sheet,Ask us,Part two,beach day.jpg,The beach`,
-      'Sheets for Bluesky,2031-05-06 07:08,Bluesky,Sheet,Ask us,Part two,beach day.jpg,The beach',
-      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,Telegram,Sheet,Ask us,Part two,,`,
+      'Text,Date,Channel,Label,First comment,Note,Thread 2,Thread 2 Image,Thread 2 Alt',
+      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,X,Sheet,Ask us,Ask Jo first,Part two,beach day.jpg,The beach`,
+      'Sheets for Bluesky,2031-05-06 07:08,Bluesky,Sheet,Ask us,Ask Jo first,Part two,beach day.jpg,The beach',
+      `"'=Sheets, and ""quotes""\nit's two lines",2031-05-06 07:08,Telegram,Sheet,Ask us,Ask Jo first,Part two,,`,
     ].join('\r\n'),
   )
   await page.goto(`${s.base}queue?filter=draft`)
@@ -486,6 +487,7 @@ test('the plan can be downloaded for a spreadsheet, and another Wingpost reads t
     thread: ['Part two'],
     labels: ['Sheet'],
     firstComment: 'Ask us',
+    note: 'Photo or video to add: beach day.jpg\nAsk Jo first',
     scheduledAt: new Date('2031-05-06T07:08:00Z'),
   })
   // Those not listed yet are in the file too.
@@ -682,7 +684,9 @@ test('someone with the link can write the text as they would have it, and one pr
   await see(page.getByText('They wrote another text'))
   await page.goto(`${s.base}?post=${p.id}`)
   const use = page.getByRole('button', { name: 'Use this text' })
-  await use.scrollIntoViewIfNeeded()
+  // What they ask for stands above the post.
+  const top = async (x: Locator) => (await x.boundingBox())!.y
+  expect(await top(use)).toBeLessThan(await top(page.getByLabel('Post text')))
   await shot(page, 'share-own-text')
   await use.click()
   await gone(use)
@@ -793,6 +797,10 @@ describe('sharing what is planned for a group', () => {
     expect(await guest.getByLabel('What do you think?').count()).toBe(1)
     await posts.nth(1).getByRole('button', { name: 'Ask for a change' }).click()
     await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
+    // On a phone, nothing of it runs off the side.
+    await guest.setViewportSize({ width: 360, height: 780 })
+    await shot(guest, 'plan-phone')
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
     await guest.reload()
     await see(posts.nth(1).getByRole('list'), 'Cake, not pie')
     expect(await guest.getByLabel('What do you think?').count()).toBe(0)

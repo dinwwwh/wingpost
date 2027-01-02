@@ -66,8 +66,13 @@ function Changed({ from, to }: { from: string; to: string }) {
   )
 }
 
+/** What they ask for, and nobody has changed yet: it stands above the post. */
+const isAsked = (post: Pick<Post, 'status' | 'remarks'>) => (r: Post['remarks'][number]) =>
+  post.status !== 'published' && r.now && !!(r.text || r.words)
+export const askedOf = (post: Post) => post.remarks.filter(isAsked(post))
+
 /** What people sent the link said of the post, whose text is `text`. `onUse`: takes theirs instead. */
-function Remarks({
+export function Remarks({
   all,
   tz,
   text,
@@ -113,15 +118,11 @@ function Remarks({
 export function SharePreview({
   post,
   tz,
-  written,
-  onUse,
 }: {
-  post: Pick<Post, 'id' | 'sharedAt' | 'remarks' | 'text'>
+  post: Pick<Post, 'id' | 'status' | 'sharedAt' | 'remarks' | 'text'>
   tz: string
-  written: string
-  /** Puts a text someone wrote for it in the composer. */
-  onUse?: (words: string) => void
 }) {
+  const asked = isAsked(post)
   return (
     <>
       <ShareLink
@@ -131,7 +132,7 @@ export function SharePreview({
         put={(on) => api.posts.share({ id: post.id, on })}
         about="Anyone with this link sees the post as last saved, without signing in, and can say what to change or write another text."
       />
-      <Remarks all={post.remarks} tz={tz} text={post.text} written={written} onUse={onUse} />
+      <Remarks all={post.remarks.filter((r) => !asked(r))} tz={tz} text={post.text} />
     </>
   )
 }

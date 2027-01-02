@@ -7,6 +7,7 @@ import {
   connectAll,
   connectDiscord,
   connectInstagramFb,
+  connectTelegram,
   mcpClient,
   mp4,
   phoneKeys,
@@ -1003,6 +1004,22 @@ test('an agent sees why a channel cannot post, before it schedules there', async
   }
   expect(await lastError('wrong')).toBe('Bluesky rejected the handle or app password')
   expect(await lastError('app-pass-1234')).toBe(null)
+})
+
+test('an agent is told how a text shows on each channel that is here, and nothing of other places', async () => {
+  const reader = await agent('read', 'Style reader')
+  const shows = async (id: string) =>
+    (await call(reader, 'list_channels', {})).structuredContent.items.find((x: any) => x.id === id)
+      ?.text_as
+  expect(await shows('bluesky')).toContain('shows as a quote')
+  expect(await shows('x')).toBeUndefined()
+  await connectTelegram(c)
+  expect(await shows('telegram')).toMatch(/\*\*Bold\*\*.*is a button/)
+  const writer = await agent('draft', 'Style writer')
+  const { tools } = (await writer('tools/list')).body.result
+  const draft = tools.find((x: any) => x.name === 'create_draft')
+  expect(draft.inputSchema.properties.text.description).not.toContain('Tumblr')
+  await c.ok('channels.remove', { id: 'telegram' })
 })
 
 test('an agent is told when a link it wrote leads nowhere, and the post is kept', async () => {

@@ -1525,7 +1525,10 @@ Want me to add emojis?`
     await rows.fill(week)
     await see(page.getByRole('button', { name: 'Add 2 drafts' }))
     await see(found.nth(0), /Mon.*9:00 AMRye, warm\.\s*#rye/)
-    await see(found.nth(1), /Wed.*9:00 AM36 hours, and worth it\.(?![\s\S]*(oven|emojis))/)
+    await see(
+      found.nth(1),
+      /Wed.*9:00 AM36 hours, and worth it\.Image idea: our oven(?![\s\S]*emojis)/,
+    )
     // The first line of a post is no title, and its last may ask something.
     await rows.fill(
       'Post 1: Rye is **back**\nFresh every morning.\n\nPost 2: Oats are warm\nAll day.\n\n¿Quieres que te guardemos uno? Escríbenos.',
@@ -1605,6 +1608,16 @@ Want me to add emojis?`
     expect(await page.getByLabel('Date').inputValue()).toBe('2031-05-07')
     await page.getByRole('button', { name: 'Undo' }).click()
     expect(await words.inputValue()).toStartWith('**Date:**')
+    // What its picture is to show becomes its note.
+    await words.fill(
+      '**Caption:** Rye is back.\n**Visual idea:** Jo at the oven\n**Hashtags:** #rye',
+    )
+    await page.getByRole('button', { name: 'Keep only the post' }).click()
+    expect(await words.inputValue()).toBe('Rye is back.\n\n#rye')
+    const note = page.getByRole('textbox', { name: 'Note to yourself' })
+    expect(await note.inputValue()).toBe('Visual idea: Jo at the oven')
+    await page.getByRole('button', { name: 'Undo' }).last().click()
+    await gone(note)
     // What is for a channel that is not here goes to no other.
     await words.fill('Channel: TikTok\nCaption: Rye\nHashtags: #rye')
     await page.getByRole('button', { name: 'Keep only the post' }).click()

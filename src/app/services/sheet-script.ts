@@ -58,7 +58,7 @@ export async function fromScript(
 export async function markInSheet(
   inst: Instance,
   url: string,
-  post: Pick<SheetPost, 'text' | 'scheduledAt'>,
+  post: Pick<SheetPost, 'text' | 'thread' | 'scheduledAt'>,
   link: string | null,
   isHere: (tab: Tab) => boolean,
   dayFirst?: boolean,
@@ -68,7 +68,12 @@ export async function markInSheet(
   // Its links and hashtags may have come from other cells.
   const has = (c: string) => {
     const words = c.normalize('NFC').trim()
-    return !!words && (words === post.text || post.text.startsWith(words + '\n\n'))
+    // A whole thread may be in one cell: "1/ …", "2/ …".
+    const isThread =
+      post.thread.length > 0 &&
+      words.startsWith(post.text.split('\n')[0]) &&
+      post.thread.every((t) => words.includes(t))
+    return !!words && (words === post.text || post.text.startsWith(words + '\n\n') || isThread)
   }
   const tz = general(inst).timezone
   const found = tabs.filter(isHere).flatMap((tab) => {

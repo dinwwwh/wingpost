@@ -1438,6 +1438,9 @@ Would you like me to adjust the tone?`
       'Chắc chắn rồi! Đây là một bài đăng cho tiệm của bạn:\n\nRye is back!\n\n#rye\n\nBạn có muốn mình viết ngắn hơn không?',
     ]) {
       await words.fill(answer)
+      await see(keep)
+      // Not said twice.
+      expect(await page.getByText('is still in it').count()).toBe(0)
       await keep.click()
       expect(await words.inputValue()).toBe('Rye is back!\n\n#rye')
       await gone(keep)
@@ -2532,10 +2535,6 @@ describe('options few posts need', () => {
     const words = page.locator('#cm-text')
     const note = dialog.getByText('is still in it.')
     for (const [text, left] of [
-      [
-        'Sure! Here’s a caption for Instagram:\n\nFresh rye',
-        'Sure! Here’s a caption for Instagram:',
-      ],
       ['{{name}}, your rye is ready', '{{name}}'],
       ['Order at [link]', '[link]'],
       ['{Hi|Hello} {first_name}!', '{first_name}'],
@@ -2549,15 +2548,22 @@ describe('options few posts need', () => {
       ['Mua tại [chèn link]', '[chèn link]'],
       ['Meet [PRODUCT NAME]', '[PRODUCT NAME]'],
       ['Rye for #REF! today', '#REF!'],
-      ['**Option 1:**\nRye is back\n\n**Option 2:**\nIt is back!', '**Option 2:**'],
-      [
-        '¡Claro! Aquí tienes un texto para Instagram:\n\nPan nuevo',
-        '¡Claro! Aquí tienes un texto para Instagram:',
-      ],
     ]) {
       await words.fill(text)
       await see(note, `“${left}” is still in it.`)
     }
+    // Where a button takes it out, that says enough.
+    for (const [text, button] of [
+      ['Sure! Here’s a caption for Instagram:\n\nFresh rye', 'Keep only the post'],
+      ['¡Claro! Aquí tienes un texto para Instagram:\n\nPan nuevo', 'Keep only the post'],
+      ['**Option 1:**\nRye is back\n\n**Option 2:**\nIt is back!', 'Keep only 1'],
+    ]) {
+      await words.fill(text)
+      await see(dialog.getByRole('button', { name: button }))
+      await gone(note)
+    }
+    await words.fill('TBD')
+    await see(note, 'still in it')
     await shot(page, 'still-stands-in-it')
     await words.fill(
       '[SAVE THE DATE] Order at [our shop](https://files.example/article). [Link in bio]',

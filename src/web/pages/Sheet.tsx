@@ -7,7 +7,7 @@ import { IN_SHEET, PHOTO_LINK } from '../../app/plan/columns'
 import { type Tab, tabsIn } from '../../app/plan/excel'
 import { googleSheet, inCalendar, isSheetLink, keyFor } from '../../app/plan/links'
 import type { Photos } from '../../app/plan/photos'
-import { asCells, cellsOfList, readSheet } from '../../app/plan/read'
+import { asCells, cellsOfList, noteFor, readSheet } from '../../app/plan/read'
 import { withPosts } from '../../app/plan/tabs'
 import { monthIn } from '../../app/plan/times'
 import { inTrello } from '../../app/plan/trello'
@@ -120,8 +120,23 @@ export function Sheet({
       channels,
       overrides: ownWords({ text: p.text, own: words }, chans, state.groups, channels),
       story: asStory(p, chans, channels),
+      note: noteFor(p) || undefined,
     }
   })
+  /** What is not seen in its words. */
+  const aboutPost = (p: (typeof posts)[number]) => {
+    const others = chans.flatMap((c) => (p.overrides[c.id] ? c.name : []))
+    return [
+      others.length && `other words on ${andList([...new Set(others)])}`,
+      p.story && 'story',
+      p.thread.length && `thread of ${p.thread.length + 1}`,
+      p.left && `still has “${cut(p.left, 40)}”`,
+      p.noFile === IN_SHEET
+        ? 'its picture is only in the sheet'
+        : p.note && cut(p.note.replaceAll('\n', ' · '), 100),
+      p.files.length && plural(p.files.length, 'file'),
+    ].filter(Boolean)
+  }
   const named = own.filter((o) => o.channels.length || o.missing.length).length
   const missing = [...new Set(own.flatMap((o) => o.missing))]
   // Sent again after a lost answer, the same rows are added once. Changed rows are new ones.
@@ -343,10 +358,9 @@ export function Sheet({
           />
           {!first && (
             <span className="muted small">
-              Paste the link of your plan in Google Sheets, Google Docs, Notion, Airtable, Trello or
-              a calendar, or of a file on a server. Or paste its rows, one post in each, or posts
-              that ChatGPT wrote. Columns named Date, Channel, Image, Labels and Time zone are used
-              too. Without a time zone, times are in {tzLabel(tz)}.
+              {!all.length &&
+                'Paste the link of your plan in Google Sheets, Google Docs, Notion, Airtable, Trello or a calendar, or of a file on a server. Or paste its rows, one post in each, or posts that ChatGPT wrote. Columns named Date, Channel, Image, Labels and Time zone are used too. '}
+              Without a time zone, times are in {tzLabel(tz)}.
             </span>
           )}
         </label>
@@ -548,28 +562,10 @@ export function Sheet({
                     <span className="sheet-past">In the past</span>
                   )}
                 </span>
-                <span className="sheet-text grow">{p.text}</span>
-                {Object.keys(p.overrides).length > 0 && (
-                  <span className="muted small">
-                    other words on{' '}
-                    {andList([...new Set(chans.flatMap((c) => (p.overrides[c.id] ? c.name : [])))])}
-                  </span>
-                )}
-                {p.story && <span className="muted small">story</span>}
-                {p.thread.length > 0 && (
-                  <span className="muted small">thread of {p.thread.length + 1}</span>
-                )}
-                {p.left && <span className="muted small">still has “{cut(p.left, 20)}”</span>}
-                {p.noFile && (
-                  <span className="muted small">
-                    {p.noFile === IN_SHEET
-                      ? 'its picture is only in the sheet'
-                      : `no file: “${cut(p.noFile, 20)}”`}
-                  </span>
-                )}
-                {p.files.length > 0 && (
-                  <span className="muted small">{plural(p.files.length, 'file')}</span>
-                )}
+                <span className="sheet-what">
+                  <span className="sheet-text">{p.text}</span>
+                  <span className="muted small">{aboutPost(p).join(' · ')}</span>
+                </span>
                 {named > 0 && (
                   <span className="sheet-to">
                     {!p.channels.length && <span className="muted small">No channel</span>}
@@ -583,7 +579,9 @@ export function Sheet({
               </li>
             ))}
             {posts.length > SHOWN && (
-              <li className="muted small">and {plural(posts.length - SHOWN, 'more post')}</li>
+              <li className="muted small is-rest">
+                and {plural(posts.length - SHOWN, 'more post')}
+              </li>
             )}
           </ol>
         )}

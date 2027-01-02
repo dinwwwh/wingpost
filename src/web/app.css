@@ -3088,6 +3088,9 @@ button.mday-more:hover {
   white-space: normal;
   animation-name: tup;
 }
+.toast > svg {
+  flex: none;
+}
 .toast button {
   padding: 0;
   border: 0;
@@ -3324,15 +3327,25 @@ textarea.input.sheet-in {
   list-style: none;
 }
 .sheet-rows li {
-  display: flex;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) auto;
+  gap: 2px 12px;
   padding: 8px 11px;
+}
+@media (max-width: 640px) {
+  .sheet-rows li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sheet-what {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+.sheet-rows .is-rest {
+  display: block;
 }
 .sheet-rows li + li {
   border-top: 1px solid var(--line);
-}
-.sheet-rows .small {
-  flex: 0 0 130px;
 }
 .sheet-past {
   display: block;
@@ -3343,11 +3356,10 @@ textarea.input.sheet-in {
   flex: none;
   gap: 4px;
 }
-.sheet-rows .sheet-to .small {
-  flex: none;
+.sheet-what > * {
+  display: block;
 }
 .sheet-text {
-  min-width: 0;
   overflow: hidden;
   font-size: 13.5px;
   text-overflow: ellipsis;
@@ -3999,6 +4011,7 @@ textarea.input.sheet-in {
 }
 .share-acts {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .remarks {
@@ -4137,6 +4150,23 @@ textarea.input.sheet-in {
 @media (max-width: 640px) {
   .shared main {
     padding: 24px 16px 48px;
+  }
+  /* Of many posts, the channels of each lie side by side: swipe to see the next. */
+  .shared-one .shared-all {
+    display: flex;
+    gap: 12px;
+    margin: 20px -16px 0;
+    padding: 0 16px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 16px;
+  }
+  .shared-one .shared-all > * {
+    flex: 0 0 88%;
+    scroll-snap-align: start;
+  }
+  .shared-one .shared-all > :only-child {
+    flex-basis: 100%;
   }
 }
 

@@ -9,6 +9,7 @@ export type WaitingThere = {
   files: File[]
   labels: string[]
   firstComment: string | null
+  note?: string | null
   /** The later posts of its thread. */
   thread: { text: string; files: File[] }[]
 }
