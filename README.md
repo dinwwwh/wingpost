@@ -108,7 +108,8 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`. [Mor
 [All of it, by task](docs/features.md). Some of it:
 
 - **Files made to fit**: a video too large or in the wrong format gets a copy that fits, a PDF becomes photos or a carousel, a voice memo becomes a video. All of it in your browser.
-- **Planning**: posting times per channel, repeats with several wordings, spreadsheets, and your blog, podcast or YouTube channel as a source of posts.
+- **Plans as you have them**: a spreadsheet, Google Doc, Word file, Notion or Airtable table, or what ChatGPT or Claude wrote for you, becomes drafts in one paste.
+- **Planning**: posting times per channel, repeats with several wordings, and your blog, podcast or YouTube channel as a source of posts.
 - **Clients**: a group of channels for each, a link to look over what is planned, a link to connect their own accounts, and a report with your logo.
 - **AI assistants**: ready-made asks, your way of writing per brand, and your posts shown right in the chat of Claude and ChatGPT.
 - **A “link in bio” page** for Instagram and TikTok, where links in the text cannot be pressed.

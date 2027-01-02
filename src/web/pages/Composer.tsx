@@ -90,7 +90,7 @@ import {
   usernames,
   writeUnsent,
 } from '../unsent'
-import { droppedIn, type Uploaded, useUploads } from '../uploads'
+import { droppedIn, planIn, type Uploaded, useUploads } from '../uploads'
 import { answering, AutoAnswer } from './AutoAnswer'
 import { Comment, commentable, lacksComment } from './Comment'
 import { Formats } from './Formats'
@@ -134,7 +134,7 @@ export type ComposeInit = {
    * Words that are several posts, or a file with a plan: the window for plans opens with them instead.
    * `unsent` is how the words are kept, if they are: no longer once they are drafts.
    */
-  plan?: { text?: string; file?: File; channels: string[]; unsent?: Unsent | null }
+  plan?: { text?: string; file?: File; channels?: string[]; unsent?: Unsent | null }
 }
 
 export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => void }) {
@@ -1015,9 +1015,8 @@ function Editor({
     if (!list?.length || readOnly) return
     const files = Array.from(list)
     // Dropped here, a plan for many posts is none of this one. What is written here is kept meanwhile.
-    const plan = files.find((f) => /\.(?:xlsx|csv|tsv|docx)$/i.test(f.name))
-    if (plan && !post && !fresh && !uploading)
-      return compose({ plan: { file: plan, channels: sel } })
+    const plan = planIn(files)
+    if (plan && !post && !fresh && !held) return compose({ plan: { file: plan, channels: sel } })
     // Saving waits for the upload: a post saved now would go out without the file.
     await upload(files, (ms) => {
       add(ms, part)

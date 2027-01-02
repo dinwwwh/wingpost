@@ -45,7 +45,7 @@ import { SignInFor, SignInForAll } from './pages/SignInFor'
 import { Unlock, Unreachable } from './pages/Unlock'
 import { afterStep, Brand, dropOldSteps, Icon, Toasts, WaitBar, Waiting } from './ui'
 import { dropUnsent, leftWriting } from './unsent'
-import { droppedIn } from './uploads'
+import { droppedIn, planIn } from './uploads'
 
 const SHOW = `${BASE}show`
 /**
@@ -188,7 +188,11 @@ function Signed() {
       canFull: scope === 'full',
       tz: s.general.timezone,
       // Calendar and Queue show a group, a channel or a label: a new post made there is one of them.
-      compose: (init = {}) => setComp(['', 'queue'].includes(tab) ? { ...alike, ...init } : init),
+      compose: (init = {}) => {
+        const file = planIn(init.files)
+        if (file) return setComp({ plan: { file, channels: alike.channels } })
+        setComp(['', 'queue'].includes(tab) ? { ...alike, ...init } : init)
+      },
       // A deleted one shows every channel again.
       show: showChannels || showLabel ? show : 'all',
       showChannels,

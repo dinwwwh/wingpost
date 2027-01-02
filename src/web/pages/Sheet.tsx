@@ -60,9 +60,7 @@ export function Sheet({
   const { state, tz, canFull } = useApp()
   const chans = state.channels.filter((c) => c.enabled)
   const [sel, setSel] = React.useState(() =>
-    chans
-      .filter((c) => canPost(c) && (!channels?.length || channels.includes(c.id)))
-      .map((c) => c.id),
+    chans.filter((c) => canPost(c) && (!channels || channels.includes(c.id))).map((c) => c.id),
   )
   const [raw, setRaw] = React.useState(first)
   // The tabs of a spreadsheet with posts in them, when there are several, and the one shown.

@@ -1450,29 +1450,38 @@ Let me know if you would like any changes!`)
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'draft', 'Dropper')
     await page.getByRole('link', { name: 'Queue' }).click()
-    const drop = async (on: string, name: string, bytes: Uint8Array) =>
+    const drop = async (on: string, ...files: [name: string, bytes: Uint8Array][]) =>
       page.locator(on).dispatchEvent('drop', {
         dataTransfer: await page.evaluateHandle(
-          ([name, bytes]) => {
+          (files) => {
             const dt = new DataTransfer()
-            dt.items.add(new File([new Uint8Array(bytes)], name))
+            for (const [name, bytes] of files) dt.items.add(new File([new Uint8Array(bytes)], name))
             return dt
           },
-          [name, [...bytes]] as const,
+          files.map(([name, bytes]) => [name, [...bytes]] as const),
         ),
       })
     const plan = (text: string) => new TextEncoder().encode(`Date,Caption\n2031-05-05,${text}\n`)
-    await drop('main h1', 'plan.csv', plan('Rye is back'))
+    await drop('main h1', ['plan.csv', plan('Rye is back')])
     const dialog = page.getByRole('dialog', { name: 'Add from a spreadsheet' })
     await see(dialog, 'Rye is back')
     // Another one, dropped on the window itself: it takes the place of the first.
-    await drop('.gd-body', 'next.csv', plan('Buns on Friday'))
+    await drop('.gd-body', ['next.csv', plan('Buns on Friday')])
     await see(dialog, 'Buns on Friday')
     expect(await dialog.getByLabel('Rows').inputValue()).not.toContain('Rye')
     await dialog.getByRole('button', { name: 'Close' }).click()
     await gone(dialog)
-    await drop('main h1', 'loaf.png', PNG)
+    // With a photo beside it, the plan is not for this post, and says so.
+    await drop('main h1', ['loaf.png', PNG], ['plan.csv', plan('Rye is back')])
     await see(page.getByRole('dialog').locator('.mname', { hasText: 'loaf.png' }))
+    await see(page.locator('.toast'), 'plan.csv is no photo or video')
+    // That post waits, for all channels. A plan dropped while only Bluesky shows is for Bluesky.
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
+    await page.getByLabel('Show posts for').selectOption({ label: 'Bluesky' })
+    await drop('main h1', ['plan.csv', plan('Rye is back')])
+    await see(dialog, 'Rye is back')
+    expect(await dialog.locator('.chp-on').count()).toBe(1)
     await page.close()
   })
 
