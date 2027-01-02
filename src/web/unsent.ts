@@ -1,6 +1,7 @@
 import type { WordAnswer } from '../app/auto-answer'
 import type { Background } from '../app/backgrounds'
 import { labelsIn } from '../app/labels'
+import { threadWith } from '../app/platforms/count'
 import type {
   Button,
   Music,
@@ -143,6 +144,8 @@ export type Unsent = Options & {
   // have made already.
   date?: string
   time?: string
+  /** The time zone of that time. */
+  tz?: string
   key?: string
 }
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
@@ -275,14 +278,16 @@ export function withMine(mine: Unsent, was: Unsent, now: Unsent): Unsent {
         .map((k) => [k, same(mine[k], was[k]) ? now[k] : mine[k]])
         .filter(([, v]) => v !== undefined),
     )
-  return { ...mix(mine, was, now), ov: mix(mine.ov, was.ov, now.ov) } as Unsent
+  const mixed = { ...mix(mine, was, now), ov: mix(mine.ov, was.ov, now.ov) } as Unsent
+  const longer = mine.thread.length > now.thread.length ? mine.thread : now.thread
+  return { ...mixed, thread: threadWith(mixed.thread, longer, mixed.media) }
 }
 export function readUnsent(post: Post | null): Unsent | null {
   try {
     const u = JSON.parse(storeFor(post).getItem(unsentKey(post)) ?? 'null')
     if (!u || !post || u.at === new Date(post.updatedAt).getTime()) return u
     // The time picked for it is not: the post may have been moved since.
-    const { at: _, saved, date: _d, time: _t, ...mine } = u
+    const { at: _, saved, date: _d, time: _t, tz: _z, ...mine } = u
     // Kept by an older version, it may lack a newer option: that is off.
     const full = (x: Unsent): Unsent => ({ ...x, ...tidy(x) })
     const now = asSaved(post)

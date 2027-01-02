@@ -18,7 +18,7 @@ import { asCells, readSheet, type SheetPost } from '../plan/read'
 import { inScript } from '../plan/sheet-script'
 import { followedTabs, isPast, withPosts } from '../plan/tabs'
 import { inTrello } from '../plan/trello'
-import { cut } from '../platforms/count'
+import { cut, threadWith } from '../platforms/count'
 import { isRetryable } from '../platforms/types'
 import { posts } from '../schema'
 import { zoned } from '../time'
@@ -233,12 +233,15 @@ async function checkOne(inst: Instance, id: string) {
       f.error = got.wrong
       const was = f.rows ?? {}
       const made: Followed['made'] = {}
+      const rows: Followed['rows'] = {}
       const changed = new Set(got.fresh.map((x) => x.was))
-      for (const [mark, post] of Object.entries(was))
-        if (got.marks.has(mark)) {
+      for (const [mark, post] of Object.entries(was)) {
+        const isLater = got.waits.has(post)
+        if (isLater) rows[mark] = post
+        if (isLater || got.marks.has(mark)) {
           if (f.made?.[post]) made[post] = f.made[post]
         } else if (!changed.has(post)) drop(inst, f, post, got.fresh)
-      const rows: Followed['rows'] = {}
+      }
       for (const mark of got.marks) if (!got.later.has(mark)) rows[mark] = was[mark] ?? ''
       const asDrafts: string[] = []
       for (const { row, files, mark, was: id } of got.fresh) {
@@ -354,10 +357,13 @@ async function rowsOf(inst: Instance, f: Followed) {
   // Said at every look, until the row is put right.
   const bad = news.filter(([, row]) => wrongWith(row))
   const good = news.filter((x) => !bad.includes(x))
-  const next = good.slice(0, AT_ONCE).map(([mark, row]) => ({ mark, row }))
-  const before = sameRows(f.made, gone, next)
+  const before = sameRows(
+    f.made,
+    gone,
+    good.map(([mark, row]) => ({ mark, row })),
+  )
   const fresh: Fresh[] = []
-  for (const { mark, row } of next) {
+  for (const [mark, row] of good.slice(0, AT_ONCE)) {
     const was = before.get(mark)
     // Files that are here already do not come again.
     const isSame = !!was && f.made?.[was]?.said.files === saidBy(row).files
@@ -366,8 +372,11 @@ async function rowsOf(inst: Instance, f: Followed) {
   const wrong = bad[0]
     ? `“${cut(bad[0][1].text, 40).trim()}” did not become a post. ${wrongWith(bad[0][1])}`
     : null
-  const later = new Set([...bad, ...good.slice(AT_ONCE)].map(([mark]) => mark))
-  return { marks: new Set(marks.keys()), fresh, later, wrong, all: marks }
+  const rest = good.slice(AT_ONCE)
+  const later = new Set([...bad, ...rest].map(([mark]) => mark))
+  /** The posts of changed rows that come at the next look. */
+  const waits = new Set(rest.flatMap(([mark]) => before.get(mark) ?? []))
+  return { marks: new Set(marks.keys()), fresh, later, waits, wrong, all: marks }
 }
 
 const asInput = ({ text, thread, firstComment, labels, scheduledAt }: SheetPost) => ({
@@ -481,23 +490,31 @@ function postOf(
   const left = row.left && `“${cut(row.left, 100)}” is still in it.`
   const made = old && f.made?.[old.id]
   const isOurs = (part: Part) => !!old && isMine(made, old, part)
-  const other =
-    made &&
-    made.said.text !== saidBy(row).text &&
-    // All of it, or for one channel.
-    (isOurs('text') || isOurs('overrides')) &&
-    `You changed its text here. “${f.title}” says now: ${cut(row.text, 500)}`
-  const note =
-    cut([when, nowhere, left, noFile, files?.note, other].filter(Boolean).join('\n'), 1000) ||
-    undefined
+  // Words and pictures for one channel go by where it really goes.
+  const goesTo = old && isOurs('channels') ? old.channels : to
   const input = saveInput.parse({
     ...asInput(row),
-    media: filesFor(files?.media ?? [], on, groups.list(inst), to),
-    note,
-    channels: to,
-    story: asStory(row, on, to),
-    overrides: ownWords(row, on, groups.list(inst), to),
+    media: filesFor(files?.media ?? [], on, groups.list(inst), goesTo),
+    channels: goesTo,
+    story: asStory(row, on, goesTo),
+    overrides: ownWords(row, on, groups.list(inst), goesTo),
   })
+  const isNew = (part: 'text' | 'thread' | 'overrides') => hash(input[part]) !== made?.parts[part]
+  const newer = [
+    // Your words for one channel stand in the place of these.
+    (isOurs('text') || isOurs('overrides')) && isNew('text') && row.text,
+    ...(isOurs('thread') && isNew('thread') ? row.thread : []),
+    ...(isOurs('overrides') && isNew('overrides')
+      ? (row.own ?? []).map((o) => `${o.on}: ${o.text}`)
+      : []),
+  ].filter(Boolean)
+  const other =
+    made?.said.text !== saidBy(row).text &&
+    newer.length > 0 &&
+    `You changed its text here. “${f.title}” says now: ${cut(newer.join('\n'), 500)}`
+  input.note =
+    cut([when, nowhere, left, noFile, files?.note, other].filter(Boolean).join('\n'), 1000) ||
+    undefined
   const goes =
     f.become === 'now' &&
     row.approved !== false &&
@@ -517,7 +534,7 @@ function postOf(
   const its = {
     ...mine,
     ...input,
-    note: note ?? null,
+    note: input.note ?? null,
     ...(!files && { media: mine.media }),
     ...kept,
     ...(isOurs('note') && {
@@ -525,11 +542,14 @@ function postOf(
     }),
     id: old.id,
   }
-  const is = isOurs('status') ? old.status === 'scheduled' : goes
+  const longer = mine.thread.length > row.thread.length ? mine.thread : row.thread
+  its.thread = threadWith(its.thread ?? [], longer, its.media)
+  // In the queue already, it keeps its time there.
+  const queued = made?.said.time === '' && old.status === 'scheduled' ? old.scheduledAt : null
+  const is = isOurs('status') ? old.status === 'scheduled' : goes && (as !== 'draft' || !!queued)
   const time = isOurs('scheduledAt') ? old.scheduledAt : row.scheduledAt
   if (!is) return saveFrom(inst, f.title, 'draft', { ...its, scheduledAt: time })
-  // In the queue already, it keeps its time.
-  const stays = time ?? old.scheduledAt
+  const stays = time ?? queued ?? (isOurs('status') ? old.scheduledAt : null)
   return saveFrom(inst, f.title, stays ? 'now' : 'queue', {
     ...its,
     at: new Date(Math.max(+(stays ?? 0), +inst.now())),

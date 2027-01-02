@@ -44,10 +44,11 @@ const excel = (tab: string, rows: (string | boolean)[][]) => {
   }
   return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])))
 }
+const byName = (a: string, b: string) => (a < b ? -1 : 1)
 const posts = (): Promise<any[]> => c.ok('posts.list', {})
 const of = async (text: string) => (await posts()).filter((p) => p.text === text)
 const said = async () =>
-  (await posts()).map((p): string => `${p.status}: ${p.text}`).toSorted((a, b) => (a < b ? -1 : 1))
+  (await posts()).map((p): string => `${p.status}: ${p.text}`).toSorted(byName)
 
 /** What the phone was told. */
 const pushed = () =>
@@ -244,6 +245,104 @@ test('what you did to a post here stays when someone changes its row', async () 
   await c.ok('followedSheets.remove', { id: (await c.ok('followedSheets.list'))[0].id })
   for (const p of await posts()) await c.ok('posts.remove', { id: p.id })
 })
+
+test('a changed row never makes more of its post than it says, nor puts a picture elsewhere', async () => {
+  const at = 'files.example/plans/careful.csv'
+  const follow = async (rows: string[], channels = ['x'], first = 1) => {
+    up.state.sheets[at] = rows.join('\n')
+    const sheet = { link: `https://${at}`, channels, become: 'now', dayFirst: false }
+    await c.ok('followedSheets.add', sheet)
+    await until(async () => (await posts()).length >= first)
+  }
+  const change = async (...rows: string[]) => {
+    up.state.sheets[at] = rows.join('\n')
+    await look()
+  }
+  const stop = async () => {
+    await c.ok('followedSheets.remove', { id: (await c.ok('followedSheets.list')).at(-1).id })
+    for (const p of await posts()) await c.ok('posts.remove', { id: p.id })
+  }
+
+  // An idea with no day, in a plan without a Status, stays one.
+  const ideas = 'Date,Caption,Labels'
+  await follow([ideas, ',An idea,old'])
+  await change(ideas, ',An idea,new')
+  expect((await of('An idea'))[0]).toMatchObject({ status: 'draft', labels: ['new'] })
+  await stop()
+
+  // Approved, and its day is taken out: it takes the next free time.
+  const heads = 'Date,Channel,Caption,Status,Image,Facebook image'
+  const row = (date: string, caption: string, more = ',') => `${date},X,${caption},Approved,${more}`
+  await follow([heads, row('2031-11-04', 'Dated'), row('2031-11-05', 'Moved here')], [], 2)
+  const [dated] = await of('Dated')
+  await change(heads, row('', 'Dated'), row('2031-11-05', 'Moved here'))
+  const [next] = await of('Dated')
+  expect(next).toMatchObject({ id: dated.id, status: 'scheduled' })
+  expect(+next.scheduledAt).toBeLessThan(+dated.scheduledAt)
+  // There, it keeps that.
+  await change(
+    heads,
+    row('', 'Dated', 'https://files.example/dot.png,'),
+    row('2031-11-05', 'Moved here'),
+  )
+  expect((await of('Dated'))[0]).toMatchObject({
+    id: dated.id,
+    scheduledAt: next.scheduledAt,
+    media: [{}],
+  })
+  // You moved one to Bluesky: a picture for Facebook alone does not go there.
+  const [moved] = await of('Moved here')
+  await c.ok('posts.save', { ...moved, channels: ['bluesky'], action: 'schedule' })
+  await change(
+    heads,
+    row('', 'Dated', 'https://files.example/dot.png,'),
+    row('2031-11-05', 'Moved here', ',https://files.example/dot.png').replace(',X,', ',Facebook,'),
+  )
+  expect((await of('Moved here'))[0]).toMatchObject({ channels: ['bluesky'], media: [] })
+  await stop()
+
+  // A reply that comes with a picture, beside one that you changed.
+  const threads = 'Date,Caption,Thread 2,Thread 3,Thread 3 image'
+  await follow([threads, '2031-11-06,Trip,Day one,,'])
+  const [trip] = await of('Trip')
+  await c.ok('posts.save', { ...trip, thread: ['My day one'], action: 'schedule' })
+  await change(threads, '2031-11-06,Trip,Day one,Day two,https://files.example/dot.png')
+  expect((await of('Trip'))[0]).toMatchObject({
+    id: trip.id,
+    thread: ['My day one', 'Day two'],
+    media: [{ part: 2 }],
+  })
+  await stop()
+
+  // A change in all of a long plan keeps each post, though it takes two looks.
+  const long = (end = '') =>
+    Array.from({ length: 103 }, (_, i) => `2031-12-${10 + (i % 20)},Number ${i} of many${end}`)
+  await follow(['Date,Caption', ...long()], ['x'], 100)
+  await look()
+  const ids = new Set((await posts()).map((p) => p.id))
+  expect(ids.size).toBe(103)
+  await change('Labels,Date,Caption', ...long().map((r) => `tips,${r}`))
+  await look()
+  const all = await posts()
+  expect(new Set(all.map((p) => p.id))).toEqual(ids)
+  expect(all.every((p) => p.labels[0] === 'tips')).toBe(true)
+  await stop()
+
+  // Followed since before Wingpost remembered what you changed.
+  await follow(['Date,Caption', '2031-11-07,Edited before', '2031-11-08,As it came'], ['x'], 2)
+  const [edited] = await of('Edited before')
+  await c.ok('posts.save', { ...edited, warning: 'Nuts', action: 'schedule' })
+  const db = serverDb(s)
+  db.run(`UPDATE settings SET value = json_remove(value, '$[#-1].made') WHERE key = 'sheets'`)
+  db.close()
+  await change('Date,Caption', '2031-11-07,Edited there', '2031-11-08,Changed there')
+  expect(await said()).toEqual([
+    'draft: Edited before',
+    'scheduled: Changed there',
+    'scheduled: Edited there',
+  ])
+  await stop()
+}, 90_000)
 
 test('as drafts, one you scheduled stays as it is when its row changes', async () => {
   fill('Date,Caption', '2031-06-04 10:00,Cake day', '2031-06-05 10:00,Bread day', ',Here before')
@@ -1694,10 +1793,22 @@ test('a plan may have other words, or another picture, for some networks', async
   const [mine] = await of('Said to all\n\n#rye')
   expect(mine.overrides).toEqual({ x: 'Mine on X' })
   expect(mine.note).toContain('You changed its text here.')
+  expect(mine.note).toContain('Once more')
   const { id } = (await c.ok('followedSheets.list')).at(-1)
   await c.ok('followedSheets.remove', { id })
 
   up.state.sheets['files.example/wide.png'] = new Blob([PNG], { type: 'image/png' })
+  // In any order, and in your language.
+  const cells =
+    'Ngày đăng,Nội dung Facebook,Nội dung cho X,Hình Facebook\n2031-10-04,Bánh nhà,Bánh,https://files.example/dot.png'
+  up.state.sheets['files.example/plans/rieng.csv'] = cells
+  const vi = { link: 'https://files.example/plans/rieng.csv', channels: [], become: 'draft' }
+  await c.ok('followedSheets.add', { ...vi, dayFirst: true })
+  await until(async () => (await of('Bánh')).length === 1)
+  expect((await of('Bánh'))[0]).toMatchObject({ channels: ['x'], media: [] })
+  expect((await of('Bánh nhà'))[0]).toMatchObject({ channels: ['facebook'], media: [{}] })
+  await c.ok('followedSheets.remove', { id: (await c.ok('followedSheets.list')).at(-1).id })
+
   // The window says so before they are added. Here each network has words and a picture of its own.
   const page = track(await browser.newPage())
   await login(page, 'full', 'Own words')
@@ -1713,6 +1824,12 @@ test('a plan may have other words, or another picture, for some networks', async
       ].join('\n'),
     )
   await see(dialog.getByText('other words on X'))
+  // As an assistant writes them. What is the same under each is where to find you.
+  const post = (n: number, end = 'Instagram: @bakery') =>
+    `Post ${n}\nCaption: Told ${n}\nX: Short ${n}\n${end}`
+  await dialog.getByLabel('Your plan').fill([post(1), post(2)].join('\n\n'))
+  await see(dialog.getByText('other words on X').nth(1))
+  await see(dialog.getByText('Told 1', { exact: true }))
   await shot(page, 'plan-own-words')
   await dialog
     .getByLabel('Your plan')
@@ -1743,6 +1860,84 @@ test('a plan may have other words, or another picture, for some networks', async
   expect(common).toMatchObject({ channels: ['facebook'], media: [{ name: 'wide.png' }] })
   expect((await of('Pictured on X'))[0].media).toHaveLength(1)
   await page.close()
+})
+
+test('a network that stands above its columns or its rows, or down the side, is where those posts go', async () => {
+  const on = async (id: string, texts: string[], ...rows: string[]) => {
+    up.state.sheets[`files.example/plans/${id}.csv`] = rows.join('\n')
+    const link = `https://files.example/plans/${id}.csv`
+    await c.ok('followedSheets.add', {
+      link,
+      channels: ['bluesky'],
+      become: 'draft',
+      dayFirst: false,
+    })
+    await until(async () => (await of(texts.at(-1)!)).length > 0)
+    const { id: followed } = (await c.ok('followedSheets.list')).at(-1)
+    await c.ok('followedSheets.remove', { id: followed })
+    const found = await Promise.all(texts.map(of))
+    return found.map(([p]) => `${p.channels} ${p.scheduledAt.toISOString().slice(5, 16)}`)
+  }
+  const sides = on(
+    'columns',
+    ['Above one', 'Above two'],
+    ',Facebook,,X,',
+    'Date,Caption,Image,Caption,Image',
+    '2031-10-11,Above one,https://files.example/dot.png,Above two,',
+  )
+  expect(await sides).toEqual(['facebook 10-11T09:00', 'x 10-11T09:00'])
+  expect((await of('Above one'))[0].media).toHaveLength(1)
+  const single = on(
+    'single',
+    ['Single one', 'Single two'],
+    ',Facebook,X',
+    'Date,Caption,Caption',
+    '2031-10-12,Single one,Single two',
+  )
+  expect(await single).toEqual(['facebook 10-12T09:00', 'x 10-12T09:00'])
+  const sections = on(
+    'sections',
+    ['Section one', 'Section two', 'Section three'],
+    'Facebook content plan,,',
+    'Date,Time,Post',
+    '2031-10-13,10:00,Section one',
+    'X,,',
+    'Date,Time,Post',
+    '2031-10-13,11:00,Section two',
+    'Week 2,,',
+    '2031-10-20,12:00,Section three',
+  )
+  expect(await sections).toEqual(['facebook 10-13T10:00', 'x 10-13T11:00', 'x 10-20T12:00'])
+  const days = on(
+    'days',
+    ['Day one', 'Day two', 'Day three'],
+    'Platform,2031-10-15,2031-10-16',
+    'Facebook,Day one,Day two',
+    'X,,Day three',
+  )
+  expect(await days).toEqual(['facebook 10-15T09:00', 'facebook 10-16T09:00', 'x 10-16T09:00'])
+  // One text for two, of which one has a picture of its own.
+  up.state.sheets['files.example/wide.png'] = new Blob([PNG], { type: 'image/png' })
+  await on(
+    'pair',
+    ['For a pair'],
+    'Date,Facebook and X caption,Facebook image,Image',
+    '2031-10-17,For a pair,https://files.example/wide.png,https://files.example/dot.png',
+  )
+  const pair = await of('For a pair')
+  expect(pair.map((p) => `${p.channels} ${p.media[0].name}`).toSorted(byName)).toEqual([
+    'facebook wide.png',
+    'x dot.png',
+  ])
+  // A link goes with the words for X too, where the others have it already.
+  const link = 'https://rye.example/day'
+  await on(
+    'link',
+    [`Rye day ${link}`],
+    'Date,Caption,X copy,Link,Channel',
+    `2031-10-18,Rye day ${link},Rye,${link},"X, Facebook"`,
+  )
+  expect((await of(`Rye day ${link}`))[0].overrides).toEqual({ x: `Rye\n\n${link}` })
 })
 
 test('a plan may name its networks as people do, and say that a post is a story', async () => {

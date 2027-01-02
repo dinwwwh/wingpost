@@ -88,7 +88,7 @@ export const isNetwork = (word: string) => NETWORK.test(network(word))
 
 /** The network that a tab is for, as its name says: "Instagram", "Facebook posts". */
 export function tabOn(name: string) {
-  const on = name.trim().replace(/ (posts?|content|calendar|plan|schedule)$/i, '')
+  const on = name.trim().replace(/( (posts?|content|calendar|plan|planner|schedule))+$/i, '')
   return on && wordsIn(on).every((w) => !w || isNetwork(w)) ? on : null
 }
 

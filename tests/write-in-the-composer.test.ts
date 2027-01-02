@@ -908,6 +908,48 @@ describe('the composer', () => {
     await ctx.close()
   })
 
+  test('two people change a thread at once: what is typed during a save stays, and each photo in its part', async () => {
+    const c = await signIn(s, 'full', 'Agent')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const was = { channels: ['bluesky'], text: 'Tour', action: 'draft' }
+    const p = await c.ok('posts.save', { ...was, thread: ['Day one'] })
+    const { id: photo } = await uploadPng(c)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    const part = (n: number) => dialog.getByLabel(new RegExp(`^Thread post ${n}`))
+    await part(2).fill('Day one, my words')
+    await c.ok('posts.save', {
+      ...was,
+      id: p.id,
+      thread: ['Day one', 'Day two'],
+      media: [{ id: photo, part: 2 }],
+    })
+    const saved = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/posts/save', async (r) => {
+      await saved.promise
+      await r.continue()
+    })
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await page.locator('#cm-text').fill('Tour, typed meanwhile')
+    saved.resolve()
+    await see(page.getByText('This post was changed meanwhile.', { exact: false }))
+    expect(await page.locator('#cm-text').inputValue()).toBe('Tour, typed meanwhile')
+    expect(await part(2).inputValue()).toBe('Day one, my words')
+    expect(await part(3).inputValue()).toBe('Day two')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    expect(await c.ok('posts.get', { id: p.id })).toMatchObject({
+      text: 'Tour, typed meanwhile',
+      thread: ['Day one, my words', 'Day two'],
+      media: [{ id: photo, part: 2 }],
+    })
+    await c.ok('posts.remove', { id: p.id })
+    await page.close()
+  })
+
   test('two people change different parts of a post at once, and both changes are kept', async () => {
     const c = await signIn(s, 'full', 'Agent')
     await c.ok('settings.finishSetup')

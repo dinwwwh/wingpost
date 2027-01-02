@@ -460,6 +460,13 @@ export function tidyThread<T extends { part?: number }>(thread: string[], files:
   }
 }
 
+/** A thread that was changed in one place and its files in another: each file keeps its post, with the words of that in `other`. */
+export const threadWith = (thread: string[], other: string[], files: { part?: number }[]) =>
+  Array.from(
+    { length: Math.max(thread.length, ...files.map((f) => f.part ?? 0)) },
+    (_, i) => thread[i] ?? (files.some((f) => f.part === i + 1) ? other[i] : '') ?? '',
+  )
+
 /**
  * The thread and the files that one channel gets: without the files that leave it out (`skip`), and
  * only the first post where the thread does (`noThread`).

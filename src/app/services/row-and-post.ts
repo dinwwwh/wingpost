@@ -81,7 +81,7 @@ export function sameRows(
 
 /** Whether you changed something of it here. */
 export const isOwn = (made: Made | undefined, p: PostDTO) =>
-  !!made && (!!made.own || +p.updatedAt !== made.at)
+  made ? !!made.own || +p.updatedAt !== made.at : +p.updatedAt !== +p.createdAt
 
 /** Whether you changed this part of it here. */
 export const isMine = (was: Made | undefined, old: PostDTO, part: Part) =>

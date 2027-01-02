@@ -35,7 +35,7 @@ import {
   WHERE,
 } from './columns'
 import { whensOf } from './days'
-import { isWritten, picturesFor } from './layouts'
+import { isWritten, picturesFor, placeIn, wordsFor } from './layouts'
 import { listedPosts } from './listed'
 import { rowsIn, textIn } from './rows'
 import { isDayName, monthIn } from './times'
@@ -139,13 +139,12 @@ function columnsOf(rows: string[][], hasNames: boolean) {
     heads >= 0 &&
     ![col, where, place, ...tags].includes(i) &&
     !hasRole(name) &&
-    wordsIn(names![i]).some(Boolean) &&
-    wordsIn(names![i]).every((w) => !w || isNetwork(w)) &&
+    wordsFor(names![i]).length > 0 &&
     isWritten(rows.map((r) => r[i]))
       ? [i]
       : [],
   )
-  const pictures = (titles ?? []).map((name) => picturesFor(name).join())
+  const pictures = (names ?? []).map((name) => picturesFor(name).join())
   return { names, titles, col, isNamed: heads >= 0, where, tags, place, own, pictures }
 }
 export type Columns = ReturnType<typeof columnsOf>
@@ -208,7 +207,7 @@ export function readSheet(
       })
       const versions = own.flatMap((i) => {
         const text = r[i]?.trim()
-        return text ? [{ on: names![i], text }] : []
+        return text ? [{ on: placeIn(names![i]), text }] : []
       })
       // Without words for all, it goes where it has some.
       const only = !text && versions.length > 0
@@ -235,7 +234,7 @@ export function readSheet(
         for (const url of links.split(/\n|[\s,;|]+(?=https?:)/i).filter(isLink))
           if (names ? FILES.test(name) : FILE.test(new URL(url).pathname))
             files.push({ url, part, alt: null, on })
-          else if (!text.includes(url)) more.push(url)
+          else more.push(url)
       }
       // Also where there is another that comes along.
       const isMissing = cells.some(

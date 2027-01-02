@@ -1,6 +1,6 @@
 // The ways in which people lay out a plan, each turned into a row for each post.
 import { isDate } from '../time'
-import { isNetwork, network, wordsIn } from './channels'
+import { isNetwork, network, tabOn, wordsIn } from './channels'
 import {
   FILES,
   hasRole,
@@ -25,28 +25,52 @@ export function isWritten(cells: (string | undefined)[]) {
   return said.length > 0 && ticks.length * 2 <= said.length
 }
 
-/** The networks that a column of pictures is for: "IG image", "Video (Facebook)". */
-export function picturesFor(head: string) {
-  const words = wordsIn(head).flatMap((w) => {
-    // First or last: "in" alone may be short for LinkedIn.
-    const [, first, last] = /^(\S+) .*?(\S+)$/.exec(w) ?? []
-    if (isNetwork(w) || !first) return [w]
-    if (isNetwork(first)) return [first, w.slice(first.length)]
-    return isNetwork(last) ? [w.slice(0, -last.length), last] : [w]
+/** A name such as "IG image", "Video (Facebook)" or "Nội dung FB": the networks in it, and what it has for them. */
+function forNetworks(head: string) {
+  // Words of a post.
+  if (head.length > 200) return { on: [], what: head }
+  // "LinkedIn (long)", but not "LinkedIn (image)".
+  const [, name, aside = ''] = /^(.*\S)\s*\(([^()]*)\)$/.exec(head.trim()) ?? []
+  const isLength = /^(long|short|main|full|max|up to|~|<|≤|\d)/i.test(aside)
+  const words = wordsIn(isLength ? name : head).flatMap((w) => {
+    if (isNetwork(w)) return [w]
+    // First or last, "Google Business" too: "in" alone may be short for LinkedIn.
+    const parts = w.split(' ')
+    for (const n of [3, 2, 1].filter((n) => n < parts.length)) {
+      const [first, last] = [parts.slice(0, n).join(' '), parts.slice(-n).join(' ')]
+      if (isNetwork(first)) return [first, parts.slice(n).join(' ')]
+      if (isNetwork(last))
+        return [w.slice(0, -last.length).replace(/ (for|on|cho|trên) $/i, ''), last]
+    }
+    return [w]
   })
   const on = words.filter((w) => w && isNetwork(w))
-  const rest = words.filter((w) => w && !isNetwork(w))
-  return FILES.test(rest.join(' ').trim()) ? on.map(network) : []
+  const rest = words.filter((w) => w && !isNetwork(w)).join(' ')
+  return { on: on.map(network), what: named(rest) }
 }
+/** The networks that this column has pictures for, or words. */
+export const picturesFor = (head: string) => {
+  const { on, what } = forNetworks(head)
+  return FILES.test(what) ? on : []
+}
+export const wordsFor = (head: string) => {
+  const { on, what } = forNetworks(head)
+  return !what || isText(what) || /^(version|variant|bản|bài)$/i.test(what) ? on : []
+}
+
+/** What says where the words of such a column go, in a cell for channels. */
+export const placeIn = (head: string) =>
+  wordsIn(head).every((w) => !w || isNetwork(w)) ? head : wordsFor(head).join(', ')
 
 /** With a column of words for each network ("Date, Facebook, Instagram"): a row for each of those words. */
 export function byNetwork(rows: string[][]) {
-  const columns = (r: string[]) =>
-    r.flatMap((c, i) => (c.trim() && wordsIn(c).every((w) => !w || isNetwork(w)) ? [i] : []))
+  const columns = (r: string[]) => r.flatMap((c, i) => (wordsFor(c).length ? [i] : []))
   // One alone is enough when it says what it holds: "Instagram caption".
   const top = rows.slice(0, 10).findIndex((r) => {
     const [first, more] = columns(r)
-    const words = first !== undefined && / (caption|copy|text)$/i.test(r[first].trim())
+    const words =
+      first !== undefined &&
+      (!!forNetworks(r[first]).what || / (caption|copy|text)$/i.test(r[first].trim()))
     return more !== undefined || (words && !r.some((c) => TEXT.test(named(c))))
   })
   if (top < 0) return rows
@@ -56,7 +80,7 @@ export function byNetwork(rows: string[][]) {
   const cells = under.flatMap((r) => own.map((i) => r[i]))
   if (cells.some((c) => c?.trim()) && !isWritten(cells)) return rows
   const heads = rows[top]
-  const on = own.map((i) => wordsIn(heads[i]).filter(Boolean).map(network))
+  const on = own.map((i) => wordsFor(heads[i]))
   // Some networks have pictures of their own, beside or in place of those for all.
   const pictures = heads.flatMap((c, i) => {
     const its = own.includes(i) ? [] : picturesFor(c)
@@ -73,11 +97,16 @@ export function byNetwork(rows: string[][]) {
     ...under.flatMap((r) => {
       const posts = own.flatMap((i, n) => {
         const words = r[i]?.trim()
-        const files = pictures
-          .filter((p) => p.its.some((x) => on[n].includes(x)))
-          .flatMap((p) => r[p.i]?.trim() || [])
-          .join('\n')
-        return words ? [{ words, files, on: heads[i] }] : []
+        if (!words) return []
+        const filesOn = (network: string) =>
+          pictures
+            .filter((p) => p.its.includes(network))
+            .flatMap((p) => r[p.i]?.trim() || [])
+            .join('\n')
+        const files = filesOn(on[n][0])
+        return on[n].every((x) => filesOn(x) === files)
+          ? [{ words, files, on: placeIn(heads[i]) }]
+          : on[n].map((x) => ({ words, files: filesOn(x), on: x }))
       })
       return [...Map.groupBy(posts, (p) => `${p.words}\n\n${p.files}`).values()].map((same) => [
         ...rest(r, !!same[0].files),
@@ -174,7 +203,8 @@ export function ofTasks(rows: string[][]) {
   // There a label is the only place for a network.
   const label = at(/^(labels|tags)$/i)
   const on = rest.flatMap((r) => wordsIn(r[label] ?? '').filter(Boolean))
-  const names = on.length && on.every(isNetwork) ? heads.with(label, 'Channel') : heads
+  const isSaid = heads.some((c) => WHERE.test(named(c)))
+  const names = !isSaid && on.length && on.every(isNetwork) ? heads.with(label, 'Channel') : heads
   return [
     names,
     ...rest.map((r) =>
@@ -183,21 +213,79 @@ export function ofTasks(rows: string[][]) {
   ]
 }
 
-/** Weeks or days beside each other, each with the same heads, as if they were below each other. */
-export function stacked(rows: string[][]) {
+/** The same columns for each network, as `over` says above their names: "Facebook" over "Caption" and "Image". */
+const networksOver = (over: string[], size: number) => {
+  let on = ''
+  return Array.from({ length: size }, (_, i) => {
+    const c = over[i]?.trim()
+    if (c) on = tabOn(c) ?? ''
+    return on
+  })
+}
+
+/**
+ * Weeks, days or networks beside each other, each with the same heads, as if they were below each other.
+ * `over`: the row above the heads.
+ */
+export function stacked(rows: string[][], over: string[]) {
   const heads = rows[0].map((c) => c.trim())
   while (heads.at(-1) === '') heads.pop()
   const text = heads.findIndex((c) => TEXT.test(named(c)))
   const wide = heads.indexOf(heads[text], text + 1) - text
+  const on = networksOver(over, heads.length)
+  const isSaid = heads.some((c) => WHERE.test(named(c)))
+  if (wide === 1 && on[text] && on[text + 1])
+    return byNetwork([heads.map((c, i) => (isText(named(c)) ? on[i] : c)), ...rows.slice(1)])
   if (wide < 2) return rows
   // What stands before them, such as the channel, is for each.
   const first = heads.findLastIndex((c, i) => i >= wide && c !== heads[i - wide]) + 1 - wide
   const from = Math.max(0, first)
   if (from > text) return rows
   const starts = heads.flatMap((_, i) => (i < from || (i - from) % wide ? [] : [i]))
+  const places = starts.map((i) => on.slice(i, i + wide).find(Boolean) ?? '')
+  const withPlace = !isSaid && places.some(Boolean)
   return starts.flatMap((i, n) =>
-    rows.slice(n ? 1 : 0).map((r) => [...r.slice(0, from), ...r.slice(i, i + wide)]),
+    rows
+      .slice(n ? 1 : 0)
+      .map((r, y) => [
+        ...(withPlace ? [n || y ? places[n] : 'Channel'] : []),
+        ...r.slice(0, from),
+        ...Array.from({ length: wide }, (_, x) => r[i + x] ?? ''),
+      ]),
   )
+}
+
+/** "Facebook" alone in a row, above the posts for it. */
+export function inSections(rows: string[][], above: string[][]) {
+  const placeOf = (r: string[]) => {
+    const [cell, ...more] = r.filter((c) => c.trim())
+    return !more.length && cell ? tabOn(cell) : null
+  }
+  const width = rows[0].length
+  if (width < 2 || rows[0].some((c) => WHERE.test(named(c)))) return rows
+  let on = above.map(placeOf).findLast(Boolean) ?? ''
+  if (!on && !rows.some((r, i) => i && placeOf(r))) return rows
+  return rows.flatMap((r, i) => {
+    const next = i ? placeOf(r) : null
+    if (next) on = next
+    return next
+      ? []
+      : [[...Array.from({ length: width }, (_, x) => r[x] ?? ''), i ? on : 'Channel']]
+  })
+}
+
+/** Days across, and the networks down the side. Else null. More days are a calendar on the wall. */
+export function ofDays(rows: string[][]) {
+  const isDate = (c = '') => !!whenIn(c)?.d && !whenIn(c)?.t
+  const top = rows.slice(0, 10).findIndex((r) => r.filter(isDate).length > 1)
+  const days = rows[top]?.flatMap((c, i) => (isDate(c) ? [i] : [])) ?? []
+  const below = rows.slice(top + 1).filter((r) => r.some((c) => c.trim()))
+  const side = [0, 1].find((x) => x < days[0] && below.every((r) => r[x] && tabOn(r[x])))
+  if (!below.length || side === undefined) return null
+  return [
+    ['Date', 'Channel', 'Caption'],
+    ...below.flatMap((r) => days.map((i) => [rows[top][i], r[side], r[i] ?? ''])),
+  ]
 }
 
 export const WEEK = /^((week|wk) ?\d+)?$/i

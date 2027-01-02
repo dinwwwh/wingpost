@@ -372,6 +372,40 @@ describe('the composer keeps what was written and picked', () => {
     await page.close()
   })
 
+  test('a time picked for a draft without one comes back each time, the same moment in another time zone', async () => {
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Some day', action: 'draft' })
+    const zone = (timezone: string) => c.ok('settings.saveGeneral', { timezone })
+    await zone('UTC')
+    const { page, dialog } = await open()
+    const time = dialog.locator('input[type=time]')
+    const day = dialog.locator('input[type=date]')
+    const shows = async (at: string) => {
+      await page.goto(`${s.base}?post=${p.id}`)
+      await see(page.locator('.toast'), 'Restored your unsaved changes')
+      expect(await time.inputValue()).toBe(at)
+    }
+    const close = async () => {
+      await page.keyboard.press('Escape')
+      await gone(dialog)
+    }
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(time)
+    await day.fill('2031-03-04')
+    await time.fill('11:45')
+    await close()
+    await shows('11:45')
+    await close()
+    await zone('Asia/Saigon')
+    await shows('18:45')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    const now = await c.ok('posts.get', { id: p.id })
+    expect(now.scheduledAt).toEqual(new Date('2031-03-04T11:45:00Z'))
+    await zone('UTC')
+    await c.ok('posts.remove', { id: p.id })
+    await page.close()
+  })
+
   test('words being typed into a post someone deletes are kept in New post', async () => {
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Team plan', action: 'draft' })
     const { page, dialog } = await open()
