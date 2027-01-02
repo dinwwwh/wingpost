@@ -34,7 +34,7 @@ import {
   UNDER_HEADS,
   WHERE,
 } from './columns'
-import { whensOf } from './days'
+import { onNextDays, whensOf } from './days'
 import { rowsOfJson } from './json'
 import { isWritten, picturesFor, placeIn, wordsFor } from './layouts'
 import { listedPosts } from './listed'
@@ -162,16 +162,19 @@ const hashtagsIn = (cell: string) =>
  * Posts in rows copied from a spreadsheet, or in a CSV file: one in each row, with the date and
  * time found in it. The text is the column named so, else the one with the most words. `unused`
  * names the columns whose words go nowhere. `usual`: whether 01/02/2027 is a day first, where nothing
- * else tells. `tab`: what the tab they are in is called.
+ * else tells. `tab`: what the tab they are in is called. `once`: not read again each day, so that
+ * "Monday" may be the next one.
  */
 export function readSheet(
   raw: string,
   tz: string,
   usual = usualDayFirst(),
   tab = '',
+  once = false,
 ): { posts: SheetPost[]; unused: string[] } {
-  const { rows, hasNames } = rowsIn(raw, tab)
-  const cols = columnsOf(rows, hasNames)
+  const { rows: read, hasNames } = rowsIn(raw, tab)
+  const cols = columnsOf(read, hasNames)
+  const rows = once ? onNextDays(read, cols, tz) : read
   const { names, titles, col, isNamed, where, tags, place, own, pictures } = cols
   const { whens, isUsed } = whensOf(rows, cols, tz, usual)
   const unused = (names ?? []).filter((name, i) => {
@@ -326,7 +329,7 @@ export function cellsIn(words: string, tz: string) {
   const isJson = !!rowsOfJson(words)
   if (!isJson && !words.includes('\n')) return null
   const [names] = isJson || UNDER_HEADS.test(words) ? rowsIn(words, '').rows : []
-  const isTable = names?.map(named).filter(isOfPosts).length > 1 && textIn([names]) >= 0
+  const isTable = (isJson || names?.map(named).filter(isOfPosts).length > 1) && textIn([names]) >= 0
   if (isTable) return words
   const rows = saidPosts(words, true) ?? listedPosts(words, zoned(new Date(), tz).date)
   return rows && asPlan(rows)

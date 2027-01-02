@@ -1682,14 +1682,14 @@ const ALL: Tool[] = [
         .default('')
         .describe('For replace: the new ones. Empty takes them out'),
     }),
-    run: async (inst, { ids: all, do: what, days, find, by }, actor) => {
+    run: async (inst, { ids: all, do: what, days, find, by }, actor, stopped) => {
       const ids = Array.from(new Set<string>(all))
       // One that is not there is told before any is changed.
       for (const id of ids) postList.get(inst, id)
       if (what === 'move' && !days) throw new UserError('Say in days how far to move them.')
       if (what === 'replace' && !find) throw new UserError('Say in find which words to replace.')
       const again = async () => {
-        const { retried: done, why } = await retryAll(inst, actor, ids)
+        const { retried: done, why } = await retryAll(inst, actor, ids, { stopped })
         return { done, why }
       }
       const r =

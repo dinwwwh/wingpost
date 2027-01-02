@@ -74,8 +74,13 @@ const APP_CSP = [
 
 // Text compresses to a third or less. Images and video do not.
 const TEXT = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/
-const wantsGzip = (req: Request, type: string) =>
-  TEXT.test(type) && /\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')
+/** Whether the browser takes `how`: "gzip, br;q=0" says no to the second. */
+const takes = (req: Request, how: 'gzip' | 'br') =>
+  (req.headers.get('accept-encoding') ?? '')
+    .split(',')
+    .map((e) => e.trim().split(/\s*;\s*q=/))
+    .some(([name, q = '1']) => name === how && +q > 0)
+const wantsGzip = (req: Request, type: string) => TEXT.test(type) && takes(req, 'gzip')
 
 const brotli = promisify(brotliCompress)
 // Web files never change while the server runs, so each is compressed once, on first request.
@@ -102,7 +107,7 @@ async function send(
   const h = { ...headers, vary: 'accept-encoding' }
   if (!wantsGzip(req, h['content-type'])) return new Response(body, { headers: h })
   const isFile = typeof body !== 'string'
-  const how = isFile && /\bbr\b/.test(req.headers.get('accept-encoding')!) ? 'br' : 'gzip'
+  const how = isFile && takes(req, 'br') ? 'br' : 'gzip'
   return new Response(isFile ? await zip(body, how) : Bun.gzipSync(body), {
     headers: { ...h, 'content-encoding': how },
   })

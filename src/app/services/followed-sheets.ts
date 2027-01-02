@@ -420,7 +420,10 @@ async function filesOf(
       const got = own.length
         ? { files: own, missing: [] }
         : photo
-          ? { files: [await upload(inst, null, new Response(photo), 'Photo')], missing: [] }
+          ? {
+              files: [await upload(inst, null, new Response(photo), 'Photo', '', stopped)],
+              missing: [],
+            }
           : await allFromLink(inst, url, Math.min(20, room), stopped)
       media.push(...got.files.map(({ id }) => ({ id, alt, part, on })))
       missing.push(...got.missing)
@@ -471,14 +474,11 @@ function drop(inst: Instance, f: Followed, id: string, fresh: Fresh[]) {
 }
 
 /** What the post of a row gets. `old`: the one it had. */
-function inputOf(
-  inst: Instance,
-  /** `only`: those channels, whatever the row says. */
-  f: Pick<Followed, 'title' | 'channels' | 'become' | 'made'> & { only?: string[] },
-  row: SheetPost,
-  files: Files | undefined,
-  old?: PostDTO,
-) {
+/** `only`: those channels, whatever a row says. */
+type Goes = Pick<Followed, 'channels'> & { only?: string[] }
+
+/** The channels a row goes `to`. `on`: all it may go to. */
+function placesOf(inst: Instance, f: Goes, row: SheetPost) {
   const on = channels
     .summaries(inst)
     .filter((c) => c.enabled && ['ok', 'ready', 'expired'].includes(c.status))
@@ -489,6 +489,17 @@ function inputOf(
     named.channels.length || named.missing.length
       ? named.channels
       : f.channels.filter((id) => channels.exists(inst, id))
+  return { on, named, to }
+}
+
+function inputOf(
+  inst: Instance,
+  f: Pick<Followed, 'title' | 'become' | 'made'> & Goes,
+  row: SheetPost,
+  files: Files | undefined,
+  old?: PostDTO,
+) {
+  const { on, named, to } = placesOf(inst, f, row)
   const unknown = named.missing.length
     ? named.missing.join(', ')
     : named.lost || !to.length
@@ -611,24 +622,32 @@ export async function draftsOf(
     mediaRows(inst, [{ id }]).length ? `[photo ${id}]` : id,
   )
   const inWords = () => {
-    const { posts, unused } = readSheet(cellsOfList(own, tz) ?? own, tz, dayFirst)
+    const { posts, unused } = readSheet(cellsOfList(own, tz) ?? own, tz, dayFirst, '', true)
     return { rows: posts.filter((p) => !p.over), photos: {}, unused }
   }
   const got = link ? await read(inst, { link, dayFirst }) : inWords()
   const keyOf = (r: SheetPost) => `row-${hash([r, to, only])}`
-  // Also one that came in another way. The same words at another time are another post.
+  // Also one that came in another way. The same words at another time, or elsewhere, are another post.
   const alike = Map.groupBy(
     withTexts(
       inst,
       got.rows.flatMap((r) => r.text.normalize('NFC') || []),
-    ).filter((p) => !only || get(inst, p.id).channels.some((id) => only.includes(id))),
+    )
+      .map((p) => ({ ...p, channels: get(inst, p.id).channels }))
+      .filter((p) => !only || p.channels.some((id) => only.includes(id))),
     (p) => p.text,
   )
-  const isHere = (r: SheetPost) =>
-    !!byKey(inst, keyOf(r)) ||
-    !!alike
-      .get(r.text.normalize('NFC'))
-      ?.some((p) => !r.scheduledAt || !p.at || +p.at === +r.scheduledAt)
+  const isHere = (r: SheetPost) => {
+    if (byKey(inst, keyOf(r))) return true
+    const same = (alike.get(r.text.normalize('NFC')) ?? []).filter(
+      (p) => !r.scheduledAt || !p.at || +p.at === +r.scheduledAt,
+    )
+    if (!same.length) return false
+    const { to: its } = placesOf(inst, { channels: to, only }, r)
+    return same.some(
+      (p) => !its.length || !p.channels.length || p.channels.some((id) => its.includes(id)),
+    )
+  }
   const isPast = (r: SheetPost) => !!r.scheduledAt && r.scheduledAt < inst.now()
   const rows = Array.from(new Map(got.rows.map((r) => [keyOf(r), r])).values())
   const news = rows.filter((r) => !isHere(r))

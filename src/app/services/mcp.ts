@@ -70,9 +70,15 @@ export function setTool(inst: Instance, actor: Actor, id: string, on: boolean) {
 }
 
 /** Why this token may not use a tool (a note for the log and words for the agent), or null. */
-function refusal(t: Tool, actor: Actor, off: Set<string>): [note: string, msg: string] | null {
-  if (off.has(t.id))
-    return ['Tool is turned off', `${t.id} is turned off in ${BRAND.name} settings.`]
+function refusal(
+  t: Tool,
+  actor: Actor,
+  off: Set<string>,
+  /** The tool that does the same to one post. */
+  same?: string,
+): [note: string, msg: string] | null {
+  const id = [t.id, same].find((x) => x && off.has(x))
+  if (id) return ['Tool is turned off', `${id} is turned off in ${BRAND.name} settings.`]
   if (!allows(actor.scope, t.scope)) {
     const need = SCOPE_LABEL[t.scope]
     return [
@@ -470,15 +476,16 @@ async function handleOne(
       }
       // Checked again for each call (an earlier one in the batch may have taken a while), and by
       // a slow tool before it changes anything.
+      const parsed = tool.input.safeParse(readable(tool, m.params?.arguments ?? {}))
+      const same = parsed.success ? tool.same?.(parsed.data) : undefined
       const blocked = (): [note: string, msg: string] | null =>
         !mcpEnabled(inst)
           ? ['MCP turned off', 'The MCP server was turned off.']
           : !inst.auth.active(actor)
             ? ['Token revoked', 'This token was revoked. Make a new one in Settings › MCP.']
-            : refusal(tool, actor, disabledTools(inst))
+            : refusal(tool, actor, disabledTools(inst), same)
       const no = blocked()
       if (no) return fail(...no)
-      const parsed = tool.input.safeParse(readable(tool, m.params?.arguments ?? {}))
       if (!parsed.success)
         return fail(
           'Bad arguments',
@@ -488,9 +495,6 @@ async function handleOne(
             ' ',
           ),
         )
-      const same = tool.same?.(parsed.data)
-      if (same && disabledTools(inst).has(same))
-        return fail('Tool is turned off', `${same} is turned off in ${BRAND.name} settings.`)
       try {
         const only = groupOf(inst, actor)
         const args = only ? within(inst, only, tool, parsed.data) : parsed.data

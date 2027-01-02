@@ -1294,6 +1294,30 @@ Let me know if you would like any changes!`)
       ['facebook', 'Good morning! Rye is back.\n\nAddress: 12 Mill Street\n\n#rye #bread'],
       ['x', 'Needed: flour, salt and time.'],
     ])
+    // In a table, with the names of the days alone: the next Monday, and the one after it.
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
+    await rows.fill(`| **Day** | **Platform** | **Caption** |
+| --- | --- | --- |
+| **Monday**<br>10:30 AM | **X** | Oats this week! |
+| | **Facebook** | Our **oats** are in |
+| Fri | X | No oats |
+| Sunset | X | Oats some day |
+| **Mon** | X | Oats again! |`)
+    await page.getByRole('button', { name: 'Add 5 drafts' }).click()
+    await gone(page.getByRole('dialog'))
+    const oats = (await made()).filter((p) => /oats/i.test(p.text))
+    const timed = oats.filter((p) => p.scheduledAt)
+    expect(timed.map((p) => `${p.channels}: ${p.text}`)).toEqual([
+      'facebook: Our **oats** are in',
+      'x: Oats this week!',
+      'x: No oats',
+      'x: Oats again!',
+    ])
+    const at = timed.map((p) => +p.scheduledAt)
+    expect(at[0]).toBeGreaterThan(Date.now())
+    expect(at.map((t) => new Date(t).getUTCDay())).toEqual([1, 1, 5, 1])
+    expect((at[3] - at[0]) / 86_400_000).toBe(7)
+    for (const p of oats) await api.ok('posts.remove', { id: p.id })
     // Or only a name over each text. A text that only names networks stays one.
     await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await rows.fill('**Facebook:**\nAfter a long winter:\n\nrye.\n\n**X (Twitter):**\nRye!')
@@ -1340,6 +1364,24 @@ Let me know if you would like any changes!`)
     await see(found.nth(0), /May 5, 2031,\s*2:00 PMRye is back.*X/s)
     await see(found.nth(1), /May 6, 2031,\s*9:00 AMOats for all/)
     await shot(page, 'sheet-json')
+    // Its posts in a list for each day, or for each network.
+    const days = [
+      {
+        date: '2031-05-05',
+        posts: [
+          { platform: 'x', text: 'Rye!' },
+          { platform: 'facebook', text: 'Monday rye' },
+        ],
+      },
+      { date: '2031-05-06', posts: [{ platform: 'x', text: 'Oats!' }] },
+    ]
+    await rows.fill('```json\r\n' + JSON.stringify({ days }) + '\r\n```')
+    await see(page.getByRole('button', { name: 'Add 3 drafts' }))
+    await see(found.nth(1), /May 5, 2031,\s*9:00 AMMonday rye.*Facebook/s)
+    await see(found.nth(2), /May 6, 2031,\s*9:00 AMOats!.*X/s)
+    await rows.fill(JSON.stringify({ x: [{ text: 'Rye!' }], facebook: [{ text: 'Monday rye' }] }))
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(1), /Monday rye.*Facebook/s)
     // What stands below a line is still a part of the text.
     await rows.fill(
       'For Facebook: Rye\nFor X: Rye!\n---\nAllergens: wheat.\n\n---\nTips: post at 9.',

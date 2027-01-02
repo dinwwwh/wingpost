@@ -1135,7 +1135,12 @@ test('an agent makes drafts of a whole plan at once: of yours behind a link, or 
     channels: ['bluesky'],
     media: [{ alt: 'The oven' }],
   })
-  const ids = [made, first, rest, json, hundred, others, again, faulty].flatMap((r) =>
+  // The same words on another channel are another post.
+  const words = `Both ${crypto.randomUUID()}`
+  await c.ok('posts.save', { action: 'draft', channels: ['x'], text: words })
+  const both = await draft({ plan: `Text,Channel\n${words},X\n${words},Facebook` })
+  expect(both).toMatchObject({ here_already: 1, drafts: [{ channels: ['facebook'] }] })
+  const ids = [made, first, rest, json, hundred, others, again, faulty, both].flatMap((r) =>
     r.drafts.map((d: { id: string }) => d.id),
   )
   await c.ok('posts.removeDrafts', { ids })
@@ -1170,7 +1175,11 @@ test('an agent schedules, moves and changes many posts in one call', async () =>
   expect(await change({ ids, do: 'replace', find: 'mill', by: 'Old Mill' })).toMatchObject({
     changed: 3,
   })
-  expect((await c.ok('posts.get', { id: open.id })).text).toBe('The Old Mill is open: [link]')
+  // The words of the person can be put back.
+  expect(await c.ok('posts.get', { id: open.id })).toMatchObject({
+    text: 'The Old Mill is open: [link]',
+    before: { text: 'The mill is open: [link]', by: 'Mover' },
+  })
   expect(await change({ ids, do: 'to_drafts' })).toMatchObject({ changed: 2, not_changed: 1 })
   expect(await c.ok('posts.get', { id: planned.id })).toMatchObject({ status: 'draft' })
 

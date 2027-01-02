@@ -73,7 +73,14 @@ export function Sheet({
   // The link of a spreadsheet is no post: what is in it comes instead.
   const isLink = isSheetLink(raw)
   const { posts: all, unused } = React.useMemo(
-    () => readSheet(isLink ? '' : (cellsOfList(raw, tz) ?? raw), tz, undefined, tabs[tab]?.name),
+    () =>
+      readSheet(
+        isLink ? '' : (cellsOfList(raw, tz) ?? raw),
+        tz,
+        undefined,
+        tabs[tab]?.name,
+        !tabs.length,
+      ),
     [raw, tz, isLink, tabs, tab],
   )
   // A sheet used every week has rows that were added before.

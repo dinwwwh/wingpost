@@ -1,8 +1,18 @@
 import { parse } from 'papaparse'
 
 import { leftIn } from '../leftover'
-import { tabOn } from './channels'
-import { ALSO_TEXT, named, NOTHING, TEXT, UNDER_HEADS, WHERE } from './columns'
+import { isNetwork, tabOn, wordsIn } from './channels'
+import {
+  ALSO_TEXT,
+  FILES,
+  isText,
+  named,
+  NOTHING,
+  TEXT,
+  THREAD,
+  UNDER_HEADS,
+  WHERE,
+} from './columns'
 import { rowsOfJson } from './json'
 import {
   byNetwork,
@@ -32,6 +42,31 @@ export const textIn = (rows: string[][]) => {
   return all.find((i) => rows.some((r, n) => n && r[i]?.trim())) ?? all[0] ?? -1
 }
 
+/** A table as an assistant writes it, where only the words of posts stay bold: a day or a network is none. */
+function tableIn(raw: string) {
+  const rows = raw
+    .normalize('NFC')
+    .split('\n')
+    .filter((line) => /[^\s|]/.test(line) && !UNDER_HEADS.test(line))
+    // A "|" that belongs to the words has a \ before it.
+    .map((line) =>
+      line.split(/(?<!\\)\|/).map((c) =>
+        c
+          .trim()
+          .replaceAll('\\|', '|')
+          .replace(/<br ?\/?>/gi, '\n'),
+      ),
+    )
+  const plainly = (c: string) =>
+    c.includes('://') ? c : c.replace(/\*\*|__/g, '').replace(/^([*_`])(.*)\1$/s, '$2')
+  // A title may stand above it.
+  const heads = rows.findIndex((r) => r.filter(Boolean).length > 1)
+  const isWords = (rows[heads] ?? [])
+    .map((c) => named(plainly(c)))
+    .map((n) => isText(n) || THREAD.test(n) || wordsIn(n).some(isNetwork))
+  return rows.map((r, n) => r.map((c, i) => (n > heads && isWords[i] ? c : plainly(c))))
+}
+
 /**
  * The rows of a plan, with the names of its columns first (`hasNames`), however it is laid out: with a
  * title above, the names again each week, a column for each network or each post, or as on a wall.
@@ -48,22 +83,11 @@ export function rowsIn(raw: string, tab: string) {
   // they belong to the text, and each line is a post.
   // A table as an AI writes it has its own sign for a new line.
   const isTable = UNDER_HEADS.test(raw)
+  const json = rowsOfJson(raw)
   let rows =
-    rowsOfJson(raw) ??
+    json ??
     (isTable
-      ? raw
-          .normalize('NFC')
-          .split('\n')
-          .filter((line) => /[^\s|]/.test(line) && !UNDER_HEADS.test(line))
-          // A "|" that belongs to the words has a \ before it.
-          .map((line) =>
-            line.split(/(?<!\\)\|/).map((c) =>
-              c
-                .trim()
-                .replaceAll('\\|', '|')
-                .replace(/<br ?\/?>/gi, '\n'),
-            ),
-          )
+      ? tableIn(raw)
       : (!raw.includes('\t') && saidPosts(raw)) || cut(raw.includes('\t') ? '\t' : ''))
   const wall = fromWall(rows)
   rows = wall?.rows ?? turned(rows) ?? ofDays(rows) ?? rows
@@ -110,7 +134,14 @@ export function rowsIn(raw: string, tab: string) {
   rows = hasWords ? stacked(rows, title) : byNetwork(rows)
   rows = inMonth(rows, [tab, ...above.map((x) => x.flat().join(' '))])
   const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
-  if (!isTable && !raw.includes('\t') && textIn(rows) < 0 && !rows.some((r) => r.some(clue)))
+  const hasFiles = json?.[0].some((c) => FILES.test(named(c)))
+  if (
+    !isTable &&
+    !hasFiles &&
+    !raw.includes('\t') &&
+    textIn(rows) < 0 &&
+    !rows.some((r) => r.some(clue))
+  )
     rows = cut('\t')
 
   // "Tags" are often hashtags: they say so themselves.
@@ -122,5 +153,5 @@ export function rowsIn(raw: string, tab: string) {
     if (/^(post )?tags?$/i.test(named(c)) && said.length && said.every((x) => x.startsWith('#')))
       rows[0][i] = 'Hashtags'
   })
-  return { rows, hasNames: top >= 0 }
+  return { rows, hasNames: top >= 0 || !!hasFiles }
 }

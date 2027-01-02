@@ -183,6 +183,11 @@ describe('loading the app', () => {
     const small = await br.bytes()
     expect(small.length).toBeLessThan(z.length)
     expect(new Uint8Array(brotliDecompressSync(small))).toEqual(plain)
+    const notBr = await fetch(s.base + js, {
+      headers: { 'accept-encoding': 'gzip, br;q=0' },
+      decompress: false,
+    })
+    expect(notBr.headers.get('content-encoding')).toBe('gzip')
     // The service worker and icons keep their names, so a new version must reach the browser.
     expect((await get('sw.js')).headers.get('cache-control')).toBe('no-cache')
     // Cloudflare must not rewrite the page either: its Rocket Loader would leave it blank.

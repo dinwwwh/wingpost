@@ -3,7 +3,7 @@ import './older-browsers'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 
-import { orpc, pathNow, queryClient, SHOW } from './lib'
+import { BASE, orpc, pathNow, queryClient, SHOW } from './lib'
 import { Broken, dropOldSteps } from './ui'
 
 // A file dropped beside its place would open in this tab, in place of the app.
@@ -13,6 +13,13 @@ for (const kind of ['dragover', 'drop'] as const)
     e.preventDefault()
     e.dataTransfer.dropEffect = 'none'
   })
+
+// A tapped notification, in a window its worker cannot move (after a hard reload). Heard from the
+// start: what is said before the app has loaded would be lost.
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  const url = e.data?.open
+  if (typeof url === 'string' && url.startsWith(location.origin + BASE)) location.assign(url)
+})
 
 /** Each page for others, behind a link, is loaded by itself: it opens in half the time of the app. */
 async function page() {

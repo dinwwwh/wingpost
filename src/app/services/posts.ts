@@ -111,7 +111,7 @@ function unchanged(inst: Instance, id: string, input: SaveInput) {
  * An agent's change keeps the words the person had, so they can put them back. The person's next
  * save forgets them. An agent that changes only its own words keeps none.
  */
-function keepBefore(inst: Instance, actor: Actor, was: PostDTO, p: PostDTO): PostDTO {
+export function keepBefore(inst: Instance, actor: Actor, was: PostDTO, p: PostDTO): PostDTO {
   const words = ({ text, thread, overrides, firstComment }: Omit<Before, 'by'>) => ({
     text,
     thread,
@@ -754,7 +754,11 @@ export async function retry(
   inst: Instance,
   actor: Actor,
   id: string,
-  { unsure = true, later = false } = {},
+  {
+    unsure = true,
+    later = false,
+    stopped,
+  }: { unsure?: boolean; later?: boolean; stopped?: () => string | undefined } = {},
 ) {
   const failed = () => {
     if (must(inst, id).status !== 'failed')
@@ -763,6 +767,8 @@ export async function retry(
   failed()
   await findLost(inst, id)
   failed()
+  const why = stopped?.()
+  if (why) throw new UserError(why)
   const maybeOut = and(eq(postTargets.postId, id), isNotNull(postTargets.sending))
   if (!unsure && inst.db.select().from(postTargets).where(maybeOut).get())
     throw new UserError('A post that may be out already is left: open it to check.')

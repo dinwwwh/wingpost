@@ -2,7 +2,7 @@ import { addDays, fromZoned, isDate, zoned } from '../time'
 import { CLOCK, hasRole, saidIn, THE_DAY } from './columns'
 import { DAY, isDay } from './layouts'
 import type { Columns } from './read'
-import { isDayName } from './times'
+import { dayOfWeek, isDayName } from './times'
 import { dayFirst, placeOf, type When, whenIn } from './when'
 import { inEnglish } from './words'
 
@@ -13,6 +13,49 @@ const WORKED_ON =
   /^(date (created|updated|done|closed)|(created|completed|modified|updated|edited)\b|last (activity|edited|modified|updated))/i
 
 const two = (n: string | number) => String(n).padStart(2, '0')
+
+/**
+ * A plan that says only "Monday", "Tuesday" and so on, as assistants write one: for the next Monday, the
+ * Tuesday after it, and a Monday below them a week later.
+ */
+export function onNextDays(rows: string[][], { titles, col }: Columns, tz: string) {
+  // "Monday", "Mon, 9:00 AM" or "Day 1 (Monday)": the day, what is behind it and what stands before.
+  const split = (c = '') => {
+    if (c.length > 60) return null
+    const before = /^\s*(?:(?:day|week|ngày|tuần) \d+\W+)?/iu.exec(c)![0]
+    const said = c.slice(before.length).trim().replace(/\)$/, '')
+    for (const { 0: between, index } of said.matchAll(/$|[\s,@–(-]+/g)) {
+      const name = said.slice(0, index)
+      const rest = said.slice(index + between.length)
+      const on = isDayName(name) ? dayOfWeek(name) : undefined
+      if (on !== undefined && (!rest || whenIn(rest)?.t)) return { before, on, rest }
+    }
+    return null
+  }
+  const isOnDay = (r: string[], i: number) => !!split(r[i])
+  const at = (titles ?? []).findIndex(
+    (t, i) => i !== col && DAY.test(t) && !OTHER_DAY.test(t) && rows.some((r) => isOnDay(r, i)),
+  )
+  if (at < 0 || rows.some((r) => r.some((c, i) => i !== col && whenIn(c)?.d))) return rows
+  const week = titles!.findIndex((t) => /^week\b/i.test(t))
+  let day = zoned(new Date(), tz).date
+  let last = ''
+  let inWeek = ''
+  return rows.map((r) => {
+    inWeek = r[week]?.trim() || inWeek
+    // A cell that is empty is of the day above it.
+    const said = split(r[at])
+    if (!said && r[at]?.trim()) return r
+    const { before, on, rest } = said ?? { before: '', on: undefined, rest: '' }
+    const own = `${inWeek}|${before}|${on}`
+    if (said && own !== last) {
+      do day = addDays(day, 1)
+      while (new Date(day).getUTCDay() !== on)
+      last = own
+    }
+    return last ? r.with(at, `${day} ${rest}`.trim()) : r
+  })
+}
 
 /** When each of these `rows` goes out, and where. `isUsed`: whether a column tells when. */
 export function whensOf(rows: string[][], cols: Columns, tz: string, usual: boolean) {

@@ -28,7 +28,7 @@ import * as channels from './channels'
 import { draftedBy } from './drafted'
 import { get, load, overdue, type PostDTO } from './post-list'
 import { saveInput } from './post-rules'
-import { byKey, findLost, putAt, retry, store } from './posts'
+import { byKey, findLost, keepBefore, putAt, retry, store } from './posts'
 import { tz } from './settings'
 import { isAt, nextSlot, timesFor } from './slots'
 
@@ -202,8 +202,8 @@ export function replaceWords(
       ...Object.values(p.overrides),
     ].some(has),
   )
-  const r = saveEach(inst, all, (p) =>
-    store(
+  const r = saveEach(inst, all, (p) => {
+    const next = store(
       inst,
       {
         ...asSaved(p),
@@ -223,8 +223,9 @@ export function replaceWords(
         action: p.status === 'draft' ? 'draft' : 'schedule',
       },
       actor.name,
-    ),
-  )
+    )
+    keepBefore(inst, actor, p, next)
+  })
   const what = by ? `Replaced “${cut(find, 60)}” with “${cut(by, 60)}”` : `Took “${cut(find, 60)}”`
   if (r.done)
     inst.audit.add(actor, 'post.words', `${what} ${by ? 'in' : 'out of'} ${some(r.done, 'post')}`)
@@ -468,9 +469,14 @@ export function removeDrafts(inst: Instance, actor: Actor, ids: string[]) {
 
 /**
  * Tries failed posts again: now, or `later`, at the next free posting times, the oldest the soonest.
- * One that may be out already is left. Says why some are.
+ * One that may be out already is left. Says why some are. `stopped`: why they may no longer go out.
  */
-export async function retryAll(inst: Instance, actor: Actor, ids: string[], later = false) {
+export async function retryAll(
+  inst: Instance,
+  actor: Actor,
+  ids: string[],
+  { later, stopped }: { later?: boolean; stopped?: () => string | undefined } = {},
+) {
   const oldest = inst.db
     .select({ id: posts.id })
     .from(posts)
@@ -478,7 +484,7 @@ export async function retryAll(inst: Instance, actor: Actor, ids: string[], late
     .orderBy(asc(posts.scheduledAt))
     .all()
   const all = await Promise.allSettled(
-    oldest.map((p) => retry(inst, actor, p.id, { unsure: false, later })),
+    oldest.map((p) => retry(inst, actor, p.id, { unsure: false, later, stopped })),
   )
   const left = all.flatMap((r) => (r.status === 'rejected' ? [errMsg(r.reason)] : []))
   return { retried: all.length - left.length, why: reasons(left) }

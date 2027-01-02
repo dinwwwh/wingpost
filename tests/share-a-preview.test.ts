@@ -77,7 +77,12 @@ describe('sharing the preview of a post', () => {
     const link = await box.inputValue()
 
     const guest = track(
-      await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(),
+      await (
+        await browser.newContext({
+          viewport: { width: 1280, height: 900 },
+          serviceWorkers: 'allow',
+        })
+      ).newPage(),
     )
     // It opens sooner than the app, which it does not load.
     const loaded: string[] = []
