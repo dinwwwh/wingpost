@@ -326,7 +326,7 @@ async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string[]> {
 }
 const linkOf = (imeta: string[]) => imeta.find((x) => x.startsWith('url '))?.slice(4)
 
-const FILE = /https?:\/\/\S+?\.(?:(jpe?g|png|webp|gif|avif)|mp4|mov|webm)(?:\?\S*)?(?=\s|$)/gi
+const FILE = /^\S+?\.(?:(jpe?g|png|webp|gif|avif)|mp4|mov|webm)(?:\?\S*)?$/i
 /** The words of a note without the links of its files, and those files. */
 function read(e: Event, names?: Map<string, Profile>) {
   const alts = new Map(
@@ -336,10 +336,13 @@ function read(e: Event, names?: Map<string, Profile>) {
   )
   const files: (ReplyFile & { url: string })[] = []
   const text = e.content
-    .replace(FILE, (url: string, photo?: string) => {
+    .replace(/\S+/g, (word) => {
+      const at = word.search(/https?:\/\//i)
+      const [url, photo] = (at >= 0 && FILE.exec(word.slice(at))) || []
+      if (!url) return word
       const picture = photo && url.startsWith('https:') ? url : undefined
       files.push({ kind: photo ? 'photo' : 'video', url, picture, alt: alts.get(url) })
-      return ''
+      return word.slice(0, at)
     })
     .replace(WHO, (m, code: string) => {
       const name = names?.get(keyIn(code) ?? '')?.name

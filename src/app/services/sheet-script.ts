@@ -76,8 +76,8 @@ export async function markInSheet(
     return rows.flatMap((row, y) => {
       const col = row.findIndex(has)
       const head = rows.slice(0, y).findLast((r) => isText(named(r[col] ?? '')))
-      const names = head?.map(named)
-      if (col < 0 || !head || !names || row.some((c, x) => isOver(names[x] ?? '', c))) return []
+      const names = (head ?? []).map(named)
+      if (col < 0 || !head || row.some((c, x) => isOver(names[x] ?? '', c))) return []
       const [read] = readSheet(unparse([head, row]), tz, dayFirst, tab.name).posts
       return [{ tab, rows, row, y, names, at: read?.scheduledAt }]
     })

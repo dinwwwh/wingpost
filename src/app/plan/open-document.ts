@@ -1,9 +1,10 @@
 import { decodeXML } from 'entities'
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8 } from 'fflate'
 import { unparse } from 'papaparse'
 
+import { UserError } from '../../core/errors'
 import { isLink, isStruck } from './columns'
-import { MAX_PART, type Tab } from './excel'
+import { MOST_CELLS, type Tab } from './excel'
 import { photoIn, type Photos, withAlt } from './photos'
 import {
   addPart,
@@ -15,13 +16,13 @@ import {
   tableRows,
   tabsOf,
 } from './table'
+import { TOO_LARGE, unpack } from './unpack'
 
 /** What is no word of it: comments, notes, what was deleted, and what is said of a picture. */
 const NOT_SAID =
   /^(?:office:(?:annotation|forms)|svg:(?:desc|title)|table:shapes|text:(?:note|tracked-changes))$/
 /** As often as a row or a cell with words in it is the same once more. Empty ones are thousands. */
 const TIMES = 100
-const MOST_CELLS = 1_000_000
 
 const attr = (tag: string, name: string) =>
   decodeXML(tag.split(` ${name}="`, 2)[1]?.split('"', 1)[0] ?? '')
@@ -50,9 +51,7 @@ type Open = { name: string; isHidden: boolean; title: string; rows: Cell[][] }
  * (.odt), whose lines are in `all`.
  */
 export function openDocument(bytes: Uint8Array) {
-  const files = unzipSync(bytes, {
-    filter: (f) => /^(?:content\.xml|Pictures\/.+)$/.test(f.name) && f.originalSize < MAX_PART,
-  })
+  const files = unpack(bytes, (name) => /^(?:content\.xml|Pictures\/.+)$/.test(name))
   const xml = strFromU8(files['content.xml'])
   const isSheet = xml.includes('<office:spreadsheet')
   const photos: Photos = {}
@@ -109,7 +108,7 @@ export function openDocument(bytes: Uint8Array) {
     const same = row
     // A small file can say that it is a huge one.
     cells += same.length * Math.min(times, TIMES)
-    if (cells > MOST_CELLS) throw new Error('This file is too large.')
+    if (cells > MOST_CELLS) throw new UserError(TOO_LARGE)
     for (let i = Math.min(times, TIMES); i; i--) table?.rows.push(same)
     row = []
   }

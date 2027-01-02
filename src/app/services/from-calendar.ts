@@ -9,7 +9,7 @@ import { fromHtml } from '../from-html'
 import { tabOn } from '../plan/channels'
 import { ROW } from '../plan/columns'
 import { addDays, zoned } from '../time'
-import { load } from './other-calendars'
+import { load, MAX_SAID } from './other-calendars'
 import { general } from './settings'
 
 /** An event that comes again: for so many days ahead. */
@@ -60,8 +60,11 @@ export async function fromCalendar(inst: Instance, url: string) {
           .getAllProperties('categories')
           .flatMap((c) => c.getValues())
           .join(', '),
-        // One with only a title may be a visit to the dentist.
-        Status: words && said('status') !== 'TENTATIVE' ? 'Scheduled' : 'Draft',
+        // One with only a title may be a visit to the dentist. A very long one was cut.
+        Status:
+          words && said('status') !== 'TENTATIVE' && said('description').length < MAX_SAID * 0.9
+            ? 'Scheduled'
+            : 'Draft',
       },
     }
   }

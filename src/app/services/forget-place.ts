@@ -34,25 +34,37 @@ async function ofPhoto(path: string, mime: string) {
     now.writeUInt32BE(Bun.hash.crc32(now.subarray(part, end)), end)
   }
   // EXIF: a small TIFF file inside, its numbers the one way round ("II") or the other ("MM").
-  for (const m of text.matchAll(/exif[^]{0,12}?(?=II\*\0|MM\0\*)/gi)) {
-    const start = m.index + m[0].length
+  // One with thousands of long lists is made to keep the server busy.
+  let work = 0
+  const isTooMuch = (bytes: number) => (work += bytes) > 50_000_000
+  const ofExif = (start: number) => {
     const small = text[start] === 'I'
     const short = (at: number) => (small ? now.readUInt16LE(at) : now.readUInt16BE(at))
     const long = (at: number) => (small ? now.readUInt32LE(at) : now.readUInt32BE(at))
     // A list: how many, then twelve bytes each.
-    const list = (at: number) => Array.from({ length: short(at) }, (_, i) => at + 2 + i * 12)
+    const list = (at: number) =>
+      isTooMuch(short(at) * 12) ? [] : Array.from({ length: short(at) }, (_, i) => at + 2 + i * 12)
     for (const x of list(start + long(start + 4))) {
       if (short(x) !== 0x8825) continue
       const gps = start + long(x + 8)
       const all = list(gps)
       for (const v of all) {
         const size = (TAKES[short(v + 2)] ?? 0) * long(v + 4)
-        if (size > 4) now.fill(0, start + long(v + 8), start + long(v + 8) + size)
+        const from = start + long(v + 8)
+        const to = Math.min(from + size, now.length)
+        if (size > 4 && from < to && !isTooMuch(to - from)) now.fill(0, from, to)
       }
       now.fill(0, gps, gps + 2 + all.length * 12)
       changed = true
     }
-    if (mime === 'image/png') sum(m.index)
+  }
+  for (const m of text.matchAll(/exif[^]{0,12}?(?=II\*\0|MM\0\*)/gi)) {
+    try {
+      ofExif(m.index + m[0].length)
+      if (mime === 'image/png') sum(m.index)
+    } catch {
+      // One that makes no sense: the next may be that of the photo.
+    }
   }
   // XMP, as Lightroom and Photoshop write it: in words.
   for (const m of text.matchAll(/(GPS(?:Latitude|Longitude|Position)\w*(?:="|>))([^"<]+)/g)) {
@@ -82,6 +94,7 @@ const ROUTES = ['gpmd', 'djmd', 'dbgi', 'camm']
 async function ofVideo(path: string) {
   const { size, read, boxes, find } = openBoxes(path)
   const notes: number[][] = []
+  // A box that says it goes on after the one around it would be looked at again and again.
   const look = async (from: number, to: number) => {
     for await (const x of boxes(from, to)) {
       if (x.type === 'trak') {
@@ -92,7 +105,7 @@ async function ofVideo(path: string) {
           for await (const kind of boxes(box[0] + 8, box[1]))
             if (ROUTES.includes(kind.type)) await write(path, Buffer.from('free'), x.at + 4)
       }
-      if (x.type === 'moov' || x.type === 'trak') await look(x.in[0], x.in[1])
+      if (x.type === 'moov' || x.type === 'trak') await look(x.in[0], Math.min(x.in[1], to))
       else if (x.type === 'udta' || x.type === 'meta') notes.push(x.in)
     }
   }

@@ -1,7 +1,6 @@
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8 } from 'fflate'
 
 import { isLink, PHOTO } from '../app/plan/columns'
-import { MAX_PART } from '../app/plan/excel'
 import { openDocument } from '../app/plan/open-document'
 import { photoIn, type Photos, withAlt } from '../app/plan/photos'
 import {
@@ -14,6 +13,7 @@ import {
   tabsOf,
   textOf,
 } from '../app/plan/table'
+import { unpack } from '../app/plan/unpack'
 import { altOf } from './uploads'
 
 /** In a Word file, what is not to be read: moved away, a hint to fill in, or the same once more for old versions. */
@@ -24,11 +24,9 @@ const HIDDEN = 'del, moveFrom, Fallback, sdt:has(> sdtPr > showingPlcHdr)'
  * and pictures make one post.
  */
 export async function readWord(file: Blob) {
-  const parts = unzipSync(new Uint8Array(await file.arrayBuffer()), {
-    filter: (f) =>
-      /^word\/(document\.xml|_rels\/document\.xml\.rels|media\/.+)$/.test(f.name) &&
-      f.originalSize < MAX_PART,
-  })
+  const parts = unpack(new Uint8Array(await file.arrayBuffer()), (name) =>
+    /^word\/(document\.xml|_rels\/document\.xml\.rels|media\/.+)$/.test(name),
+  )
   const xml = (name: string) =>
     new DOMParser().parseFromString(strFromU8(parts[name]), 'application/xml')
   const page = xml('word/document.xml')

@@ -1,6 +1,6 @@
 // The words and photos of a Google Doc that anyone with its link can open.
 import type { Actor } from '../../core/auth/provider'
-import { UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { fromHtml } from '../from-html'
@@ -22,6 +22,15 @@ import { nameIn, upload } from './media'
 const MAX = 50_000_000
 const NOT_SHARED =
   'Google does not give this document. In Google Docs, press Share, pick “Anyone with the link”, and try again.'
+/** A file that Google makes of a document or sheet, or null where it gives none. */
+export const fromGoogle = (inst: Instance, url: string) =>
+  fetchPublic(inst, url, MAX).catch((e) => {
+    if (!/too large/.test(errMsg(e))) return null
+    throw new UserError(
+      'With its pictures it is over 50 MB, too large for Wingpost to read. Make a copy with fewer pictures, and use its link.',
+    )
+  })
+
 /** More than any post takes. */
 const MOST_PHOTOS = 20
 
@@ -29,7 +38,7 @@ const MOST_PHOTOS = 20
 export async function fromDoc(inst: Instance, actor: Actor, link: string) {
   const at = googleDoc(link)
   if (!at) throw new UserError('This is not the link of a Google Doc.')
-  const doc = await fetchPublic(inst, at, MAX).catch(() => null)
+  const doc = await fromGoogle(inst, at)
   // Of one that is not shared, Google shows the page to sign in, or none.
   if (!doc?.type.startsWith('text/x-markdown')) throw new UserError(NOT_SHARED)
   const pictures = new Map<string, Blob>()
@@ -83,7 +92,7 @@ const PICTURE = /!\[((?:\\.|[^[\]\\\n])*)\]\[(image\d+)\]/g
 
 /** The tables of a Google Doc. */
 export async function tablesOfDoc(inst: Instance, link: string) {
-  const doc = await fetchPublic(inst, googleDoc(link, 'html')!, MAX).catch(() => null)
+  const doc = await fromGoogle(inst, googleDoc(link, 'html')!)
   if (!doc?.type.startsWith('text/html') || !doc.disposition) throw new UserError(NOT_SHARED)
   const photos: Photos = {}
   const { tables, words } = partsOf(

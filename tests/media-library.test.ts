@@ -148,6 +148,17 @@ describe('media library', () => {
       expect((await (await sendFile(c, bytes, name)).json()).error).toBe(
         `${name} cannot be read as a video. It may be cut short: save it again.`,
       )
+    // One whose parts each say that they go on to its end, twice as many looks for each of them: it is
+    // told of at once all the same.
+    const loop = Buffer.alloc(656)
+    loop.write('\0\0\0\x10ftypisom\0\0\0\0')
+    for (let at = 16; at < loop.length; at += 16) {
+      loop.writeUInt32BE(16, at)
+      loop.write('moov', at + 4)
+      loop.writeUInt32BE(loop.length - at - 8, at + 8)
+      loop.write('moov', at + 12)
+    }
+    expect((await sendFile(c, new Uint8Array(loop), 'loop.mp4')).status).toBeLessThan(500)
     // Any other file is refused with what is taken.
     const audio = await sendFile(c, '\0\0\0\x18ftypM4A \0\0\0\0', 'song.m4a')
     expect((await audio.json()).error).toBe(
@@ -688,7 +699,9 @@ describe('where a photo was taken', () => {
     const words = Buffer.from(XMP)
     const xmp = Buffer.concat([Buffer.from([0xff, 0xe1, 0, words.length + 2]), words])
     const at = 4 + jpg.readUInt16BE(4) // after the note that turns it
-    const jpeg = Buffer.concat([jpg.subarray(0, at), note, xmp, jpg.subarray(at)])
+    // Another before it makes no sense: its list lies past the end.
+    const damaged = Buffer.from('\xff\xe1\0\x10Exif\0\0MM\0*\xff\xff\xff\xff', 'latin1')
+    const jpeg = Buffer.concat([jpg.subarray(0, at), damaged, note, xmp, jpg.subarray(at)])
     for (const [bytes, name] of [
       [jpeg, 'IMG_0005.jpg'],
       [await webpWithExif(300, 200), 'IMG_0006.webp'],
