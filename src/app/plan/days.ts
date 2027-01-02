@@ -1,8 +1,8 @@
 import { addDays, fromZoned, isDate, zoned } from '../time'
 import { CLOCK, hasRole, saidIn, THE_DAY } from './columns'
-import { DAY, isDay } from './layouts'
+import { DAY, isDay, withCell } from './layouts'
 import type { Columns } from './read'
-import { dayOfWeek, isDayName } from './times'
+import { dayAlone, dayOfWeek, isDayName, monthIn } from './times'
 import { dayFirst, placeOf, type When, whenIn } from './when'
 import { inEnglish } from './words'
 
@@ -15,45 +15,78 @@ const WORKED_ON =
 const two = (n: string | number) => String(n).padStart(2, '0')
 
 /**
+ * "Monday", "Mon, 9:00 AM" or "Day 1 (Monday)": the day, what is behind it and what stands before. Also
+ * "Monday: Motivation", without what it is about.
+ */
+function weekdayIn(c = '') {
+  if (c.length > 60) return null
+  const before = /^\s*(?:(?:day|week|ngày|tuần) \d+\W+)?/iu.exec(c)![0]
+  const said = c.slice(before.length).trim().replace(/\)$/, '')
+  for (const { 0: between, index } of said.matchAll(/$|[\s,@–(:-]+/g)) {
+    const name = said.slice(0, index)
+    const rest = said.slice(index + between.length)
+    const on = isDayName(name) ? dayOfWeek(name) : undefined
+    if (on === undefined) continue
+    if (!rest || whenIn(rest)?.t) return { before, on, rest }
+    if (/[–(:-]/.test(between)) return { before, on, rest: '' }
+  }
+  return null
+}
+
+/** Gives the next Monday, the Tuesday after it, and so on. The same twice is one day, unless `week` is another. */
+function nextDays(tz: string) {
+  let day = zoned(new Date(), tz).date
+  let last = ''
+  return ({ before, on, rest }: { before: string; on: number; rest: string }, week = '') => {
+    const own = `${week}|${before}|${on}`
+    if (own !== last)
+      do day = addDays(day, 1)
+      while (new Date(day).getUTCDay() !== on)
+    last = own
+    return `${day} ${rest}`.trim()
+  }
+}
+
+/** "Monday" alone over the posts of a day, or days across the top, as the next ones. */
+export function titlesOnNextDays(rows: string[][], tz: string) {
+  const isDated = (c: string) => whenIn(c)?.d || monthIn(c) || dayAlone(c)
+  if (!rows.some((r) => r.length > 1) || rows.some((r) => r.some(isDated))) return rows
+  const next = nextDays(tz)
+  const onDay = (c: string) => {
+    const on = weekdayIn(c)
+    return on ? next(on) : c
+  }
+  return rows.map((r, n) => {
+    const said = r.filter((c) => c.trim())
+    const isTitle = said.length === 1 && (r.length === 1 || isDayName(said[0].trim()))
+    const isTop = n < 5 && said.filter(weekdayIn).length > 1 && said.slice(1).every(weekdayIn)
+    return isTitle || isTop ? r.map(onDay) : r
+  })
+}
+
+/**
  * A plan that says only "Monday", "Tuesday" and so on, as assistants write one: for the next Monday, the
  * Tuesday after it, and a Monday below them a week later.
  */
 export function onNextDays(rows: string[][], { titles, col }: Columns, tz: string) {
-  // "Monday", "Mon, 9:00 AM" or "Day 1 (Monday)": the day, what is behind it and what stands before.
-  const split = (c = '') => {
-    if (c.length > 60) return null
-    const before = /^\s*(?:(?:day|week|ngày|tuần) \d+\W+)?/iu.exec(c)![0]
-    const said = c.slice(before.length).trim().replace(/\)$/, '')
-    for (const { 0: between, index } of said.matchAll(/$|[\s,@–(-]+/g)) {
-      const name = said.slice(0, index)
-      const rest = said.slice(index + between.length)
-      const on = isDayName(name) ? dayOfWeek(name) : undefined
-      if (on !== undefined && (!rest || whenIn(rest)?.t)) return { before, on, rest }
-    }
-    return null
-  }
-  const isOnDay = (r: string[], i: number) => !!split(r[i])
   const at = (titles ?? []).findIndex(
-    (t, i) => i !== col && DAY.test(t) && !OTHER_DAY.test(t) && rows.some((r) => isOnDay(r, i)),
+    (t, i) => i !== col && DAY.test(t) && !OTHER_DAY.test(t) && rows.some((r) => weekdayIn(r[i])),
   )
   if (at < 0 || rows.some((r) => r.some((c, i) => i !== col && whenIn(c)?.d))) return rows
   const week = titles!.findIndex((t) => /^week\b/i.test(t))
-  let day = zoned(new Date(), tz).date
-  let last = ''
+  const next = nextDays(tz)
+  let day = ''
   let inWeek = ''
   return rows.map((r) => {
     inWeek = r[week]?.trim() || inWeek
-    // A cell that is empty is of the day above it.
-    const said = split(r[at])
-    if (!said && r[at]?.trim()) return r
-    const { before, on, rest } = said ?? { before: '', on: undefined, rest: '' }
-    const own = `${inWeek}|${before}|${on}`
-    if (said && own !== last) {
-      do day = addDays(day, 1)
-      while (new Date(day).getUTCDay() !== on)
-      last = own
+    const on = weekdayIn(r[at])
+    if (on) {
+      const when = next(on, inWeek)
+      day = when.split(' ')[0]
+      return withCell(r, at, when)
     }
-    return last ? r.with(at, `${day} ${rest}`.trim()) : r
+    // A cell that is empty is of the day above it.
+    return day && !r[at]?.trim() ? withCell(r, at, day) : r
   })
 }
 

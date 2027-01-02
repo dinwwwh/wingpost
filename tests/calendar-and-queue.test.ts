@@ -1318,6 +1318,30 @@ Let me know if you would like any changes!`)
     expect(at.map((t) => new Date(t).getUTCDay())).toEqual([1, 1, 5, 1])
     expect((at[3] - at[0]) / 86_400_000).toBe(7)
     for (const p of oats) await api.ok('posts.remove', { id: p.id })
+    // Each day over a table of its own, or the days across.
+    await page.getByRole('button', { name: 'Bring in a plan' }).click()
+    await rows.fill(`### Monday: Motivation
+| Time | Platform | Caption |
+|---|---|---|
+| 9 AM | X | Get up and bake. |
+| 5 PM | Facebook | Warm rolls for the way home. |
+
+### Tuesday: Tips
+| Time | Platform | Caption |
+|---|---|---|
+| 11 AM | X | Salt your dough late. |`)
+    await see(found.nth(0), /9:00 AMGet up and bake\..*X/s)
+    await see(found.nth(1), /5:00 PMWarm rolls.*Facebook/s)
+    await see(found.nth(2), /11:00 AMSalt your dough late\./)
+    await rows.fill(`| | Monday | Tuesday |
+|---|---|---|
+| **X** | Rye is back | Ask us anything |
+| **Facebook** | Our story, part one |`)
+    await see(page.getByRole('button', { name: 'Add 3 drafts' }))
+    await see(found.nth(0), /9:00 AMRye is back.*X/s)
+    await see(found.nth(2), /9:00 AMOur story, part one.*Facebook/s)
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
     // Or only a name over each text. A text that only names networks stays one.
     await page.getByRole('button', { name: 'Bring in a plan' }).click()
     await rows.fill('**Facebook:**\nAfter a long winter:\n\nrye.\n\n**X (Twitter):**\nRye!')

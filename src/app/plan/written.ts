@@ -170,11 +170,13 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
     const isBelow = hasNames && !!last && isText(named(last)) && !posts.at(-1)![last].trim()
     if (!part && (hasNames ? !isBelow && isAbove[i] && mayBeOver(line) : isOver(line))) {
       // "Monday, May 5", and "Instagram" below it. The next one, "Facebook", is on that day too.
-      const { Date, Time } = posts.at(-1) ?? {}
+      const { Date, Day, Time } = posts.at(-1) ?? {}
       const own = placeIn(line)
       over = {
         ...(over ??
-          (!own.Date && own.Channel ? { ...(Date && { Date }), ...(Time && { Time }) } : {})),
+          (!own.Date && !own.Day && own.Channel
+            ? { ...(Date && { Date }), ...(Day && { Day }), ...(Time && { Time }) }
+            : {})),
         ...own,
       }
       last = ''
@@ -273,9 +275,15 @@ export function withoutOffer(words: string) {
 function placeIn(over: string): Record<string, string> {
   const pieces = piecesOf(over)
   const day = pieces.find((w) => whenIn(w)?.d)
+  const weekday = !day && pieces.find(isDayName)
   const time = pieces.find((w) => whenIn(w) && !whenIn(w)?.d)
   const on = pieces.find(isNetwork) ?? onIn(over)
-  return { ...(day && { Date: day }), ...(time && { Time: time }), ...(on && { Channel: on }) }
+  return {
+    ...(day && { Date: day }),
+    ...(weekday && { Day: weekday }),
+    ...(time && { Time: time }),
+    ...(on && { Channel: on }),
+  }
 }
 
 /** Without the quotation marks that an assistant puts around a whole text, or what is left of bold. */

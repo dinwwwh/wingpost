@@ -76,7 +76,7 @@ Press **Bring in a plan** in Queue › Drafts, and paste its link, paste its row
 
 **It reads plans as people write them:**
 
-- In your own layout: a template of Buffer or Hootsuite, a column for each post, one date beside all posts of a day, a tab named “Instagram”, or a calendar as on the wall, Monday to Sunday across. Under “January 2027”, its rows need only the number of the day.
+- In your own layout: a template of Buffer or Hootsuite, a column for each post, one date beside all posts of a day, a tab named “Instagram”, or a calendar as on the wall, Monday to Sunday across. Under “January 2027”, its rows need only the number of the day. One with only “Monday”, “Tuesday” and so on is for the next such days, unless you follow it.
 - In your own language: “Ngày đăng”, “Fecha”, “Uhrzeit” and “Legenda” are known, and so is what a Status says.
 - Times such as “2.30pm”, “14h30” or “10:00 AM EST”, and pictures as a link, behind a word, or lying in the sheet or document.
 - Other words or another picture for some networks: beside “Caption”, a column “Facebook copy” has the version for Facebook, and “Facebook image” its picture. With only “IG caption”, “IG image”, “FB caption” and so on, each network gets a post of its own.

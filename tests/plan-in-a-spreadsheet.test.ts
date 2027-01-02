@@ -247,6 +247,27 @@ test('what you did to a post here stays when someone changes its row', async () 
   for (const p of await posts()) await c.ok('posts.remove', { id: p.id })
 })
 
+test('a plan that says only Monday is for the next one when it is added once, and has no days when it is followed', async () => {
+  fill('Day,Channel,Caption', 'Monday 10:00,X,Start of the week', 'Wed,X,Middle of the week')
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+  await login(page, 'full', 'Days')
+  await page.goto(`${s.base}/queue?filter=draft`)
+  await page.getByRole('button', { name: 'Bring in a plan' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Your plan').fill(LINK)
+  const found = dialog.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+  await see(found.nth(0), /10:00 AMStart of the week/)
+  const follow = dialog.getByRole('switch', { name: 'Follow this plan' })
+  await follow.click()
+  await see(found.nth(0), /^Start of the week|No time/)
+  await follow.click()
+  await dialog.getByRole('button', { name: 'Add 2 drafts' }).click()
+  await gone(dialog)
+  const days = (await posts()).map((p) => new Date(p.scheduledAt).getUTCDay())
+  expect(days.toSorted((a, b) => a - b)).toEqual([1, 3])
+  for (const p of await posts()) await c.ok('posts.remove', { id: p.id })
+})
+
 test('a changed row never makes more of its post than it says, nor puts a picture elsewhere', async () => {
   const at = 'files.example/plans/careful.csv'
   const follow = async (rows: string[], channels = ['x'], first = 1) => {

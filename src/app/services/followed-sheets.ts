@@ -170,8 +170,13 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 const tabOf = ({ link, tab }: Pick<Followed, 'link' | 'tab'>) =>
   inTrello(link) || inCalendar(link) ? undefined : tab
 
-/** The posts in it that may still go out. */
-async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst'>, key?: string) {
+/** The posts in it that may still go out. `once`: for a plan that is not followed. */
+async function read(
+  inst: Instance,
+  f: Pick<Followed, 'link' | 'tab' | 'dayFirst'>,
+  key?: string,
+  once = false,
+) {
   const { name, tabs } = await fromSheet(inst, f.link, key)
   const tz = general(inst).timezone
   const { found, best } = withPosts(tabs, tz, f.dayFirst)
@@ -182,7 +187,7 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
   const isOver = on.length > 0 && isPast(tab ?? '', zoned(new Date(), tz).date)
   if (tab && !isOver && !on.some((t) => t.name === tab))
     throw new UserError(`This plan has no tab called ${tab} any more.`)
-  const sheets = on.map((t) => readSheet(asCells(t.csv), tz, f.dayFirst, t.name))
+  const sheets = on.map((t) => readSheet(asCells(t.csv), tz, f.dayFirst, t.name, once))
   const rows = sheets.flatMap((s) => s.posts)
   const photos: Photos = Object.assign({}, ...on.map((t) => t.photos))
   // One emptied by mistake must not take every planned post with it. A calendar or a board with
@@ -473,7 +478,6 @@ function drop(inst: Instance, f: Followed, id: string, fresh: Fresh[]) {
   else if (p.status === 'scheduled') asDraft(p.note)
 }
 
-/** What the post of a row gets. `old`: the one it had. */
 /** `only`: those channels, whatever a row says. */
 type Goes = Pick<Followed, 'channels'> & { only?: string[] }
 
@@ -492,6 +496,7 @@ function placesOf(inst: Instance, f: Goes, row: SheetPost) {
   return { on, named, to }
 }
 
+/** What the post of a row gets. `old`: the one it had. */
 function inputOf(
   inst: Instance,
   f: Pick<Followed, 'title' | 'become' | 'made'> & Goes,
@@ -625,7 +630,7 @@ export async function draftsOf(
     const { posts, unused } = readSheet(cellsOfList(own, tz) ?? own, tz, dayFirst, '', true)
     return { rows: posts.filter((p) => !p.over), photos: {}, unused }
   }
-  const got = link ? await read(inst, { link, dayFirst }) : inWords()
+  const got = link ? await read(inst, { link, dayFirst }, undefined, true) : inWords()
   const keyOf = (r: SheetPost) => `row-${hash([r, to, only])}`
   // Also one that came in another way. The same words at another time, or elsewhere, are another post.
   const alike = Map.groupBy(

@@ -172,9 +172,9 @@ export function readSheet(
   tab = '',
   once = false,
 ): { posts: SheetPost[]; unused: string[] } {
-  const { rows: read, hasNames } = rowsIn(raw, tab)
+  const { rows: read, hasNames } = rowsIn(raw, tab, once && !monthIn(tab) ? tz : undefined)
   const cols = columnsOf(read, hasNames)
-  const rows = once ? onNextDays(read, cols, tz) : read
+  const rows = once && !monthIn(tab) ? onNextDays(read, cols, tz) : read
   const { names, titles, col, isNamed, where, tags, place, own, pictures } = cols
   const { whens, isUsed } = whensOf(rows, cols, tz, usual)
   const unused = (names ?? []).filter((name, i) => {
@@ -337,7 +337,8 @@ export function cellsIn(words: string, tz: string) {
 
 /** The same for a list of posts that someone puts in the window for plans. */
 export function cellsOfList(words: string, tz: string) {
-  if (words.includes('\t') || rowsOfJson(words) || saidPosts(words)) return null
+  const isTable = words.includes('\t') || UNDER_HEADS.test(words)
+  if (isTable || rowsOfJson(words) || saidPosts(words)) return null
   const rows = listedPosts(words, zoned(new Date(), tz).date)
   return rows && asPlan(rows)
 }

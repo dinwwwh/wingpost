@@ -480,10 +480,10 @@ async function handleOne(
         log(inst, actor, tool.id, false, note)
         return reply({ content: [{ type: 'text', text: msg }], isError: true })
       }
-      // Checked again for each call (an earlier one in the batch may have taken a while), and by
-      // a slow tool before it changes anything.
       const parsed = tool.input.safeParse(readable(tool, m.params?.arguments ?? {}))
       const same = parsed.success ? tool.same?.(parsed.data) : undefined
+      // Checked again for each call (an earlier one in the batch may have taken a while), and by
+      // a slow tool before it changes anything.
       const blocked = (): [note: string, msg: string] | null =>
         !mcpEnabled(inst)
           ? ['MCP turned off', 'The MCP server was turned off.']

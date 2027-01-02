@@ -70,6 +70,11 @@ export function Sheet({
   // The tabs of a spreadsheet with posts in them, when there are several, and the one shown.
   const [tabs, setTabs] = React.useState<Tab[]>([])
   const [tab, setTab] = React.useState(0)
+  // The link they came from, and whether its rows are to become posts from now on.
+  const [link, setLink] = React.useState('')
+  const [follow, setFollow] = React.useState(false)
+  const [become, setBecome] = React.useState<'draft' | 'now'>('draft')
+  const following = follow && !!link && canFull
   // The link of a spreadsheet is no post: what is in it comes instead.
   const isLink = isSheetLink(raw)
   const { posts: all, unused } = React.useMemo(
@@ -79,9 +84,9 @@ export function Sheet({
         tz,
         undefined,
         tabs[tab]?.name,
-        !tabs.length,
+        !following,
       ),
-    [raw, tz, isLink, tabs, tab],
+    [raw, tz, isLink, tabs, tab, following],
   )
   // A sheet used every week has rows that were added before.
   const settled = useSettled(raw)
@@ -137,11 +142,6 @@ export function Sheet({
     if (found.length) change(asCells(found[best].csv))
     else toastError(new Error(none))
   }
-  // The link they came from, and whether its rows are to become posts from now on.
-  const [link, setLink] = React.useState('')
-  const [follow, setFollow] = React.useState(false)
-  const [become, setBecome] = React.useState<'draft' | 'now'>('draft')
-  const following = follow && !!link && canFull
   // Only what was put in last counts, whatever is read first.
   const last = React.useRef(0)
   const typed = (now: string) => {

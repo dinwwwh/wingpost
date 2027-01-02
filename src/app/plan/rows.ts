@@ -13,11 +13,14 @@ import {
   UNDER_HEADS,
   WHERE,
 } from './columns'
+import { titlesOnNextDays } from './days'
 import { rowsOfJson } from './json'
 import {
   byNetwork,
+  DAY,
   inMonth,
   inSections,
+  isDay,
   isMonth,
   isPlan,
   ofDays,
@@ -64,15 +67,22 @@ function tableIn(raw: string) {
   const isWords = (rows[heads] ?? [])
     .map((c) => named(plainly(c)))
     .map((n) => isText(n) || THREAD.test(n) || wordsIn(n).some(isNetwork))
-  return rows.map((r, n) => r.map((c, i) => (n > heads && isWords[i] ? c : plainly(c))))
+  // "## Monday" stands between two tables.
+  const title = (c: string) =>
+    plainly(c)
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/[:：]\s*$/, '')
+  return rows.map((r, n) =>
+    r.length === 1 ? r.map(title) : r.map((c, i) => (n > heads && isWords[i] ? c : plainly(c))),
+  )
 }
 
 /**
  * The rows of a plan, with the names of its columns first (`hasNames`), however it is laid out: with a
  * title above, the names again each week, a column for each network or each post, or as on a wall.
- * `tab`: what the tab they are in is called.
+ * `tab`: what the tab they are in is called. `tz`: where "Monday" alone over some posts is the next one.
  */
-export function rowsIn(raw: string, tab: string) {
+export function rowsIn(raw: string, tab: string, tz?: string) {
   const cut = (delimiter: string) =>
     parse<string[]>(raw, { delimiter, skipEmptyLines: 'greedy' }).data.map((r) =>
       // The mark that keeps "=1" a text in a file (`saveSheet`) is no part of the words.
@@ -89,6 +99,7 @@ export function rowsIn(raw: string, tab: string) {
     (isTable
       ? tableIn(raw)
       : (!raw.includes('\t') && saidPosts(raw)) || cut(raw.includes('\t') ? '\t' : ''))
+  if (tz) rows = titlesOnNextDays(rows, tz)
   const wall = fromWall(rows)
   rows = wall?.rows ?? turned(rows) ?? ofDays(rows) ?? rows
   // A title may stand above the heads.
@@ -103,6 +114,10 @@ export function rowsIn(raw: string, tab: string) {
   const above = [title, wall?.above ?? rows.slice(0, Math.max(top, 0))]
   const over = rows.slice(0, Math.max(top, 0))
   if (top > 0) rows = rows.slice(top)
+  // The day of the first posts, over their heads. The others have theirs between them.
+  const first = over.at(-1)
+  const isOnly = () => !rows[0].some((c) => DAY.test(named(c)))
+  if (first && isDay(first) && (rows.slice(1).some(isDay) || isOnly())) rows.splice(1, 0, first)
   // Above each week some write the heads again, and "Week 2 | Sunday | Monday".
   const again = (r: string[]) => {
     const said = r.flatMap((c, i) => (c.trim() ? [c.trim() === rows[0][i]?.trim()] : []))
