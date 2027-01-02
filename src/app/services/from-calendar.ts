@@ -43,7 +43,8 @@ export async function fromCalendar(inst: Instance, url: string) {
   if (url.startsWith(inst.url('calendar/')))
     throw new UserError('This is the calendar of your posts here: they are planned already.')
   const more = (event: ICAL.Component, again: boolean) => {
-    const said = (name: string) => String(event.getFirstPropertyValue(name) ?? '')
+    // Far more than any post takes: one of megabytes would hold everything else up.
+    const said = (name: string) => String(event.getFirstPropertyValue(name) ?? '').slice(0, 100_000)
     const { on, text } = placeIn(oneLine(said('summary')))
     const words = wordsOf(said('description'))
     return {

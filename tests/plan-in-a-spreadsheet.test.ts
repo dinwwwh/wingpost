@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 import { runInNewContext } from 'node:vm'
 
-import { strToU8, zipSync } from 'fflate'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { parse } from 'papaparse'
 
 import { SHEET_SCRIPT } from '../src/app/plan/sheet-script'
@@ -38,7 +38,7 @@ const excel = (tab: string, rows: (string | boolean)[][]) => {
     'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetData>${rows
       .map(
         (r, y) =>
-          `<row r="${y + 1}">${r.map((v, x) => cell(v).replace('<c', `<c r="${'ABCDEFGH'[x]}${y + 1}"`)).join('')}</row>`,
+          `<row r="${y + 1}">${r.map((v, x) => cell(v).replace('<c', `<c r="${'ABCDEFGHI'[x]}${y + 1}"`)).join('')}</row>`,
       )
       .join('')}</sheetData></worksheet>`,
   }
@@ -872,10 +872,10 @@ test('a sheet that is not shared is read through a script in it, which marks the
   const rows: (string | boolean)[][] = [
     ['Our plan for winter'],
     [],
-    ['Date', 'Channel', 'Caption', 'Status', 'Posted', 'Live link', 'Notes', 'Photo'],
+    ['Date', 'Channel', 'Caption', 'Status', 'Posted', 'Live link', 'Notes', 'Photo', 'Mood'],
     ['2031-06-01 10:00', 'X', 'Soup is back', 'Live on X', true, 'https://x.com/old', ''],
     ['2031-06-09 10:00', 'X', 'Soup is back', 'Ready', false, '', 'Post'],
-    ['2031-06-02 10:00', 'X', 'Soup is back', 'Ready', false, '', 'again', photo],
+    ['2031-06-02 10:00', 'X', 'Soup is back', 'Ready', false, '', 'again', photo, ''],
     ['2031-06-03 10:00', 'X', 'Soup', 'Ready', false, '', ''],
   ]
   // What Google gives a script: run as it is copied.
@@ -971,6 +971,7 @@ test('a sheet that is not shared is read through a script in it, which marks the
     'https://x.com/a/9',
     'again',
     photo,
+    '',
   ])
   expect(rows[4][3]).toBe('Live on X')
   expect(rows[5][3]).toBe('Ready')
@@ -1009,15 +1010,17 @@ test('a private board in Trello is followed too, and a card is ticked off once i
     card('c2', 'Maybe a party', 'Ideas'),
     card('c3', 'Was in May', 'Ready', { dueComplete: true }),
     card('c4', 'Out long ago', 'Published 🎉'),
+    card('c5', 'Not for long', 'Ready'),
   ]
   const set: object[] = []
+  const attached = [{ url: photo }]
   up.state.trello = (path, body) => {
     if (body) {
       set.push({ path, ...body })
       return {}
     }
     if (path === 'boards/aB3dE6gH/lists') return lists
-    if (path.endsWith('/attachments')) return [{ url: photo }]
+    if (path.endsWith('/attachments')) return attached
     return path === 'boards/aB3dE6gH' ? { name: 'Our cards', lists, cards } : undefined
   }
   const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
@@ -1065,22 +1068,32 @@ test('a private board in Trello is followed too, and a card is ticked off once i
   await c.ok('followedSheets.look', { id: its.id })
   expect((await of('Maybe a party')).map((p) => p.status)).toEqual(['scheduled'])
 
-  const db = serverDb(s)
-  db.run("UPDATE posts SET status = 'published' WHERE id = ?", [first.id])
-  db.run(
-    "UPDATE post_targets SET status = 'published', remote_url = 'https://bsky.app/a/3' WHERE post_id = ?",
-    [first.id],
-  )
-  db.close()
+  const publishedAt = async (words: string, link: string) => {
+    const [{ id }] = await of(words)
+    const db = serverDb(s)
+    db.run("UPDATE posts SET status = 'published' WHERE id = ?", [id])
+    db.run("UPDATE post_targets SET status = 'published', remote_url = ? WHERE post_id = ?", [
+      link,
+      id,
+    ])
+    db.close()
+  }
+  await publishedAt(text, 'https://bsky.app/a/3')
   for (const _ of [1, 2]) await c.ok('followedSheets.look', { id: its.id })
   expect(set).toEqual([
     { path: 'cards/c1/attachments', url: 'https://bsky.app/a/3' },
     { path: 'cards/c1', dueComplete: true, idList: 'Published 🎉' },
   ])
+  // One that someone has given its link by hand does not get it again.
+  attached.push({ url: 'https://bsky.app/a/4' })
+  await publishedAt('Maybe a party', 'https://bsky.app/a/4')
+  await c.ok('followedSheets.look', { id: its.id })
+  expect(set.slice(2)).toEqual([{ path: 'cards/c2', dueComplete: true, idList: 'Published 🎉' }])
   // All of them done.
+  expect(await of('Not for long')).toHaveLength(1)
   cards = []
   await c.ok('followedSheets.look', { id: its.id })
-  expect(await of('Maybe a party')).toEqual([])
+  expect(await of('Not for long')).toEqual([])
   const shown = [await c.ok('followedSheets.list'), await c.ok('audit.list', {})]
   expect(JSON.stringify(shown)).not.toMatch(/ATTA_|ab12/)
   await c.ok('followedSheets.remove', { id: its.id })
@@ -1166,6 +1179,23 @@ test('a plan kept in a calendar is followed too: each event with words is a post
   const shown = [its, await c.ok('audit.list', {})]
   expect(JSON.stringify(shown)).not.toContain('secret-key')
   await c.ok('followedSheets.remove', { id: its.id })
+
+  // One that comes again each week is there for the next 60 days, and another further ahead too.
+  const on = (days: number) => new Date(Date.now() + 86400_000 * days).toISOString().slice(0, 10)
+  const at = (days: number) => `:${on(days).replaceAll('-', '')}T100000Z`
+  calendar(
+    event('weekly', 'X: Bread day', at(-9), 'RRULE:FREQ=WEEKLY', 'DESCRIPTION:Bread day!'),
+    event('party', 'X: Party', at(90), 'DESCRIPTION:Party!'),
+    event('words', '', at(3), 'DESCRIPTION:Only words'),
+  )
+  const [{ csv }] = await c.ok('posts.fromSheet', {
+    link: 'https://files.example/secret-key/basic.ics',
+  })
+  const rows = parse<Record<string, string>>(csv, { header: true }).data
+  const days = (text: string) => rows.filter((r) => r.Text === text).map((r) => r.Date.slice(0, 10))
+  expect(days('Bread day!')).toEqual([5, 12, 19, 26, 33, 40, 47, 54].map(on))
+  expect(days('Party!')).toEqual([on(90)])
+  expect(days('Only words')).toEqual([on(3)])
 })
 
 test('the posts of a tab named after a network go there', async () => {
@@ -1572,6 +1602,49 @@ test('a picture may be a word with its link behind it; one that is only named ke
   expect(
     await c.ok('posts.fromSheet', { link: 'https://files.example/damaged.ods' }),
   ).toMatchObject([{ name: 'Plan', csv: 'Rye' }])
+  // Excel keeps days and times as numbers: days since 1900, and parts of one.
+  const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+  const styles = [0, 14, 22, 20].map((n) => `<xf numFmtId="${n}" applyNumberFormat="1"/>`)
+  const at = (style: number, n: number) => `<c s="${style}"><v>${n}</v></c>`
+  const dated = unzipSync(excel('Plan', []))
+  dated['xl/styles.xml'] = strToU8(
+    `<styleSheet xmlns="${main}"><cellXfs count="4">${styles.join('')}</cellXfs></styleSheet>`,
+  )
+  // The third of November 2031, and 8:00 as a part of it.
+  const row1 = [at(1, 48_155), at(2, 48_155 + 1 / 3), at(3, 1 / 3), at(0, 48_155)]
+  dated['xl/worksheets/sheet1.xml'] = strToU8(
+    `<worksheet xmlns="${main}"><sheetData><row r="1">${row1.join('')}</row></sheetData></worksheet>`,
+  )
+  up.state.sheets['files.example/dated.xlsx'] = new Blob([zipSync(dated)])
+  expect(await c.ok('posts.fromSheet', { link: 'https://files.example/dated.xlsx' })).toMatchObject(
+    [{ csv: '2031-11-03,2031-11-03 08:00,08:00,48155' }],
+  )
+  // One holds so much that nothing else would fit in the memory.
+  const blank = new Uint8Array(50_000_000)
+  const huge = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [`xl/media/${n}.png`, blank]))
+  const bomb = zipSync({ ...unzipSync(excel('Plan', [['Rye']])), ...huge })
+  up.state.sheets['files.example/huge.xlsx'] = new Blob([bomb])
+  expect(await c.err('posts.fromSheet', { link: 'https://files.example/huge.xlsx' })).toContain(
+    'Wingpost cannot read this file',
+  )
+  // Another begins a cell a million times and ends none: it is looked through once.
+  const begun = unzipSync(excel('Plan', [['Rye']]))
+  const cells = `<worksheet><sheetData>${'<c '.repeat(1_000_000)}</sheetData></worksheet>`
+  begun['xl/worksheets/sheet1.xml'] = strToU8(cells)
+  up.state.sheets['files.example/begun.xlsx'] = new Blob([zipSync(begun)])
+  expect(await c.err('posts.fromSheet', { link: 'https://files.example/begun.xlsx' })).toContain(
+    'Wingpost cannot read this file',
+  )
+  // One of Excel has a cell so far off that all those before it would fill the memory.
+  for (const far of ['XFD1048576', 'ZZZZZZZ1', 'A1048577', 'A999999999', 'A1e9']) {
+    const file = unzipSync(excel('Plan', [['Rye', 'Oats']]))
+    const sheet = 'xl/worksheets/sheet1.xml'
+    file[sheet] = strToU8(strFromU8(file[sheet]).replace('"B1"', `"${far}"`))
+    up.state.sheets['files.example/far.xlsx'] = new Blob([zipSync(file)])
+    expect(await c.err('posts.fromSheet', { link: 'https://files.example/far.xlsx' })).toContain(
+      'Wingpost cannot read this file',
+    )
+  }
   const tidy = (csv: string) => csv.replace(/,+$/gm, '')
   expect(tidy(saved.csv)).toBe(tidy(joined[0].csv))
   await c.ok('followedSheets.add', {

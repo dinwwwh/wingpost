@@ -84,7 +84,7 @@ async function fromFile(inst: Instance, link: string) {
     const tabs = await tabsIn(file)
       .catch(async () => openDocument(await file.bytes()).tabs)
       .catch(() => null)
-    if (tabs) return { name, tabs }
+    if (tabs?.length) return { name, tabs }
   } else {
     const csv = await wordsOf(file)
     if (!isNoText(csv)) return { name, tabs: [{ name: '', csv }] }

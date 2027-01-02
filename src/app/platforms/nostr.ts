@@ -326,7 +326,9 @@ async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string[]> {
 }
 const linkOf = (imeta: string[]) => imeta.find((x) => x.startsWith('url '))?.slice(4)
 
-const FILE = /https?:\/\/\S+?\.(?:(jpe?g|png|webp|gif|avif)|mp4|mov|webm)(?:\?\S*)?(?=\s|$)/gi
+// No other link begins within one: a long note of nothing but those would hold everything up.
+const FILE =
+  /https?:\/\/(?:(?!https?:)\S)+?\.(?:(jpe?g|png|webp|gif|avif)|mp4|mov|webm)(?:\?\S*)?(?=\s|$)/gi
 /** The words of a note without the links of its files, and those files. */
 function read(e: Event, names?: Map<string, Profile>) {
   const alts = new Map(

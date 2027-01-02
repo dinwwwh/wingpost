@@ -33,8 +33,9 @@ async function ofPhoto(path: string, mime: string) {
     const end = part + 4 + now.readUInt32BE(part - 4)
     now.writeUInt32BE(Bun.hash.crc32(now.subarray(part, end)), end)
   }
-  // EXIF: a small TIFF file inside, its numbers the one way round ("II") or the other ("MM").
-  for (const m of text.matchAll(/exif[^]{0,12}?(?=II\*\0|MM\0\*)/gi)) {
+  // EXIF: a small TIFF file inside, its numbers the one way round ("II") or the other ("MM"). One or
+  // two of them: a file with thousands is made to keep the server busy.
+  for (const m of text.matchAll(/exif[^]{0,12}?(?=II\*\0|MM\0\*)/gi).take(20)) {
     const start = m.index + m[0].length
     const small = text[start] === 'I'
     const short = (at: number) => (small ? now.readUInt16LE(at) : now.readUInt16BE(at))
@@ -47,7 +48,7 @@ async function ofPhoto(path: string, mime: string) {
       const all = list(gps)
       for (const v of all) {
         const size = (TAKES[short(v + 2)] ?? 0) * long(v + 4)
-        if (size > 4) now.fill(0, start + long(v + 8), start + long(v + 8) + size)
+        if (size > 4 && size < 65_536) now.fill(0, start + long(v + 8), start + long(v + 8) + size)
       }
       now.fill(0, gps, gps + 2 + all.length * 12)
       changed = true
@@ -82,6 +83,7 @@ const ROUTES = ['gpmd', 'djmd', 'dbgi', 'camm']
 async function ofVideo(path: string) {
   const { size, read, boxes, find } = openBoxes(path)
   const notes: number[][] = []
+  // A box that says it goes on after the one around it would be looked at again and again.
   const look = async (from: number, to: number) => {
     for await (const x of boxes(from, to)) {
       if (x.type === 'trak') {
@@ -92,7 +94,7 @@ async function ofVideo(path: string) {
           for await (const kind of boxes(box[0] + 8, box[1]))
             if (ROUTES.includes(kind.type)) await write(path, Buffer.from('free'), x.at + 4)
       }
-      if (x.type === 'moov' || x.type === 'trak') await look(x.in[0], x.in[1])
+      if (x.type === 'moov' || x.type === 'trak') await look(x.in[0], Math.min(x.in[1], to))
       else if (x.type === 'udta' || x.type === 'meta') notes.push(x.in)
     }
   }

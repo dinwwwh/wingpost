@@ -210,6 +210,8 @@ describe('the Media page', () => {
       await box.fill(link)
       await byLink.click()
       await see(page.locator('.toast'), `Added ${names.length} files`)
+      // Nothing is said of hidden or deleted ones.
+      expect(await page.locator('.toast').count()).toBe(1)
       const { items } = await c.ok('media.list')
       expect(items.map((m: any) => m.name).toSorted()).toEqual(names.toSorted())
       for (const m of items) await c.ok('media.remove', { id: m.id })
