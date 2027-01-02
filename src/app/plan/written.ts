@@ -18,6 +18,9 @@ const NUMBER =
 /** "Here’s a version for each platform:" */
 const FOR_EACH =
   /^[^\n]*(?<!\p{L})(?:each|every|platform|tailored|versions?|captions?|cada|jede[sn]?|chaque|từng|mỗi|ogni|elk|phiên bản|versión|versione)(?!\p{L})[^\n]*[:：]\W*$/iu
+/** "Tips: …", or "These all end with a question." */
+const ABOUT =
+  /^\W*(?:(?:quick |pro |posting |extra )?(?:tips?|notes?)\b|let me know|would you|do you want|want me|if you|feel free|these |all of these|i (?:can|kept|made|used|wrote)|you can )/i
 const RULE = /^\s*(?:[-*_=—]\s?){3,}$/
 
 /** What the line over a post is made of: "Tuesday", "Facebook", "May 5". */
@@ -88,7 +91,7 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
     const firsts = filled.filter((p, i) => !isOver(p.line) && i && isOver(filled[i - 1].line))
     if (firsts.length ? firsts.every(isSaid) : filled[0] && isSaid(filled[0]))
       parts = parts.flatMap((p) =>
-        isSaid(p) ? [p.name, p.words].map((line) => ({ line, name: '', words: '' })) : [p],
+        isSaid(p) ? [onIn(p.name), p.words].map((line) => ({ line, name: '', words: '' })) : [p],
       )
     if (parts.filter((p) => isOver(p.line)).length < 2) return sure ? null : numbered(raw)
   }
@@ -130,8 +133,9 @@ export function saidPosts(raw: string, sure = false): string[][] | null {
       }
       last = ''
     } else if (RULE.test(line)) {
-      // What comes after the last one is about the posts.
-      if (isAbove[i] || i > lastPart) last = ''
+      // What an assistant adds after the last one is about the posts.
+      const next = parts.slice(i + 1).find((p) => p.line.trim())?.line ?? ''
+      if (isAbove[i] || (i > lastPart && (!next || ABOUT.test(next)))) last = ''
       else if (last) posts.at(-1)![last] += `\n${line}`
     } else if (part) {
       const post = posts.at(-1)

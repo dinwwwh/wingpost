@@ -44,7 +44,7 @@ import { Sheet } from './pages/Sheet'
 import { SignInFor, SignInForAll } from './pages/SignInFor'
 import { Unlock, Unreachable } from './pages/Unlock'
 import { afterStep, Brand, dropOldSteps, Icon, Toasts, WaitBar, Waiting } from './ui'
-import { leftWriting, writeUnsent } from './unsent'
+import { dropUnsent, leftWriting } from './unsent'
 
 const SHOW = `${BASE}show`
 /**
@@ -212,8 +212,9 @@ function Signed() {
               <Composer init={comp} onClose={() => setComp(null)} />
             ) : (
               <Sheet
-                rows={comp.plan}
-                onAdded={() => writeUnsent(null, null)}
+                rows={comp.plan.text}
+                channels={comp.plan.channels}
+                onAdded={() => dropUnsent(comp.plan!.unsent)}
                 onClose={() => setComp(null)}
               />
             ))}

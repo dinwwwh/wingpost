@@ -5,7 +5,7 @@ What works on which channel is in the [README](../README.md#what-works-where), a
 ## Writing
 
 - Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
-- ChatGPT or Claude wrote a text for each network? Paste it all: one press puts each on its channel. A text written as “1/”, “2/” becomes a thread, and a post with “Caption:” and “Hashtags:” in it loses those names, also in one press.
+- ChatGPT or Claude wrote a text for each network? Paste it all: one press puts each on its channel. “Option 1”, “Option 2” to pick from: one press keeps the one you like. A text written as “1/”, “2/” becomes a thread, and a post with “Caption:” and “Hashtags:” in it loses those names, also in one press.
 - See the post as each channel will show it, one at a time or all below each other.
 - An article for your blog, your newsletter, X, Bluesky or Nostr can be written in Google Docs or Word: paste it, and its headings, lists, tables and links stay. Photos from Google Docs or a web page come along too, each where it stood. The link of a Google Doc that anyone with it can open does the same with one press, on a phone too.
 - Your usual hashtags and links are one click away, for AI assistants too. As you type a #, those of your other posts are offered. A bookmark starts a post from any page you read.

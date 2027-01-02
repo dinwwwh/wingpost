@@ -322,6 +322,10 @@ export function leftWriting(): { id?: string } | null {
     return null
   }
 }
+/** Words of a new post that are drafts now. Newer ones stay. */
+export function dropUnsent(these: Unsent | null) {
+  if (these && JSON.stringify(readUnsent(null)) === JSON.stringify(these)) writeUnsent(null, null)
+}
 export function writeUnsent(post: Post | null, u: Unsent | null) {
   try {
     const keep = post

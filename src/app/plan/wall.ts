@@ -28,16 +28,33 @@ function postsIn(cell: string, label: string) {
 }
 
 type Row = Record<string, string>
-const isPicture = (p?: Row) => !!p && /^(?:(?:\[photo[^\]\n]*\]|https?:\/\/\S+)\s*)+$/.test(p.Post)
+/** Only pictures or links. */
+const isPicture = ({ Post }: Row) =>
+  Post.replace(/\[photo[^\][\n]*\]/g, '')
+    .split(/\s+/)
+    .every((word) => !word || /^https?:\/\//.test(word))
 /** A picture or link in a cell of its own goes with the words above it, or below it where it comes first. */
 function withPictures(day: Row[]) {
-  const isFirst = isPicture(day[0])
+  const isFirst = !!day[0] && isPicture(day[0])
   const posts: Row[] = []
-  for (const [i, p] of day.entries()) {
-    const to = isPicture(p) && (isFirst ? day[i + 1] : posts.at(-1))
-    if (to && to.Channel === p.Channel) to.Post += `\n${p.Post}`
-    else posts.push(p)
+  // Those whose words are still to come.
+  let ahead: Row[] = []
+  const join = (to: Row | undefined, pictures: Row[]) => {
+    for (const p of pictures)
+      if (to && to.Channel === p.Channel) to.Post += `\n${p.Post}`
+      else posts.push(p)
   }
+  for (const p of day)
+    if (isPicture(p)) {
+      if (isFirst) ahead.push(p)
+      else join(posts.at(-1), [p])
+    } else {
+      posts.push(p)
+      join(p, ahead)
+      ahead = []
+    }
+  // None below the last ones: they are of the post above.
+  join(posts.at(-1), ahead)
   return posts
 }
 /** "Monday" or "Mon 5 Jan", and the days of a week as dates. */
@@ -61,7 +78,15 @@ function belowEachOther(rows: string[][]) {
   const first = heads.find(isHead)
   const starts = heads.flatMap((c, i) => (c === first ? [i] : []))
   if (starts.length !== names.length) return rows
-  return starts.flatMap((at, n) => rows.map((r) => r.slice(n && at, starts[n + 1])))
+  return starts.flatMap((at, n) =>
+    rows.map((r, i) => {
+      const end = starts[n + 1] ?? rows[top].length
+      const days = Array.from({ length: end - at }, (_, x) => r[at + x] ?? '')
+      // "Facebook" before a row is for each month.
+      const isLabel = !n || (i > top && !monthIn(r.slice(0, starts[0]).join(' ')))
+      return [...r.slice(0, starts[0]).map((c) => (isLabel ? c : '')), ...days]
+    }),
+  )
 }
 
 /**

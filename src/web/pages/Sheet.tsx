@@ -44,16 +44,23 @@ const AT_ONCE = 500
 /** Adds the rows of a spreadsheet as drafts, one post each. It may open with some `rows`. */
 export function Sheet({
   rows: first = '',
+  channels,
   onAdded,
   onClose,
 }: {
   rows?: string
+  /** Picked already, for the rows that name none. All, if not said. */
+  channels?: string[]
   onAdded?: () => void
   onClose: () => void
 }) {
   const { state, tz, canFull } = useApp()
   const chans = state.channels.filter((c) => c.enabled)
-  const [sel, setSel] = React.useState(() => chans.filter(canPost).map((c) => c.id))
+  const [sel, setSel] = React.useState(() =>
+    chans
+      .filter((c) => canPost(c) && (!channels?.length || channels.includes(c.id)))
+      .map((c) => c.id),
+  )
   const [raw, setRaw] = React.useState(first)
   // The tabs of a spreadsheet with posts in them, when there are several, and the one shown.
   const [tabs, setTabs] = React.useState<Tab[]>([])

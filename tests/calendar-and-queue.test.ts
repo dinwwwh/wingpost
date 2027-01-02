@@ -1303,6 +1303,12 @@ Let me know if you would like any changes!`)
     // A CSV file stays one.
     await rows.fill('Caption,Date\nCaption: rye,2031-05-05\nCaption: oats,2031-05-06')
     await see(found.nth(1), /May 6, 2031,\s*9:00 AMCaption: oats/)
+    // What stands below a line is still a part of the text.
+    await rows.fill(
+      'For Facebook: Rye\nFor X: Rye!\n---\nAllergens: wheat.\n\n---\nTips: post at 9.',
+    )
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(1), /Rye!\s*---\s*Allergens: wheat\./)
     for (const text of [
       'Find us:\nFacebook: bakery\nX: @bakery',
       'Open\nMonday\n8–5\nTuesday\n8–5',
@@ -1335,6 +1341,18 @@ Let me know if you would like any changes!`)
     expect(await page.getByLabel('Date').inputValue()).toBe('2031-05-07')
     await page.getByRole('button', { name: 'Undo' }).click()
     expect(await words.inputValue()).toStartWith('**Date:**')
+    // What is for a channel that is not here goes to no other.
+    await words.fill('Channel: TikTok\nCaption: Rye\nHashtags: #rye')
+    await page.getByRole('button', { name: 'Keep only the post' }).click()
+    await see(page.getByText('Kept only the post. TikTok is not here'))
+    await see(page.getByText('0 of 3 selected'))
+    await page.getByRole('button', { name: 'Undo' }).last().click()
+    await see(page.getByText('3 of 3 selected'))
+    // With a picture, or for no channel we know, a text is a post of its own.
+    for (const more of ['Image: https://files.example/dot.png\n\nChannel: X', '\nChannel: All']) {
+      await words.fill(`Channel: Facebook\nCaption: Rye\n${more}\nCaption: Oats`)
+      await see(page.getByText('This looks like 2 posts.'))
+    }
     // A text for each network may also be one post.
     await words.fill(
       'Here’s a version for each platform:\n\n**Facebook (longer):**\nBarley, all day.\n\n---\n\n### Caption for X\nBarley!\n\n---\n\n**📱 TikTok:**\nLook!\n\n---\n\nWould you like me to add emojis?',
@@ -1354,6 +1372,29 @@ Let me know if you would like any changes!`)
     expect((await made()).map((p) => p.text)).toContain('Barley, all day.')
     await page.getByRole('button', { name: 'New post' }).first().click()
     expect(await words.inputValue()).toBe('')
+    // They go where the post was to go.
+    await page.locator('.chp', { hasText: /^f/ }).click()
+    await words.fill('Caption: Spelt\n\nCaption: Emmer')
+    await offer.click()
+    await page.getByRole('button', { name: 'Add 2 drafts' }).click()
+    await gone(page.getByRole('dialog'))
+    const spelt = (await made()).find((p) => p.text === 'Spelt')
+    expect(spelt.channels.toSorted()).toEqual(['bluesky', 'x'])
+    // From a copy of a post, they leave what was written in a new one.
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await words.fill('Still to finish')
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
+    await page.goto(`${s.base}?post=${spelt.id}`)
+    await page.getByRole('button', { name: 'Duplicate' }).click()
+    await see(page.locator('.toast'), 'A copy of the post, as a new post')
+    await words.fill('Caption: Millet\n\nCaption: Teff')
+    await offer.click()
+    await page.getByRole('button', { name: 'Add 2 drafts' }).click()
+    await gone(page.getByRole('dialog'))
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    expect(await words.inputValue()).toBe('Still to finish')
+    await words.fill('')
     await page.keyboard.press('Escape')
     await page.close()
     for (const p of await made()) await api.ok('posts.remove', { id: p.id })

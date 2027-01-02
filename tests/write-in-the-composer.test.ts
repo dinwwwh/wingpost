@@ -1224,7 +1224,11 @@ describe('the composer', () => {
         'It lasts.',
       ],
       ['1/2 Why rye?\n2/2 It lasts.', '1/2 Why rye?', '2/2 It lasts.'],
-      ['Why rye? (1/2)\n\nIt lasts.\nReally. 2/2', 'Why rye? (1/2)', 'It lasts.\nReally. 2/2'],
+      [
+        'Why rye? (1/2)\n\nIt lasts.\nReally. 2/2\n\nWould you like me to add emojis?',
+        'Why rye? (1/2)',
+        'It lasts.\nReally. 2/2',
+      ],
     ]) {
       await words.fill(text)
       await make.click()
@@ -1241,6 +1245,43 @@ describe('the composer', () => {
     await page.close()
   })
 
+  test('of several versions that ChatGPT wrote, one is kept in one click', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Version reader')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const words = dialog.getByLabel('Post text')
+    const text = `Here are 3 options:
+
+**Option 1 (playful):**
+"Rye is back! 🍞"
+
+**Option 2: Professional**
+Rye returns.
+
+#rye
+
+---
+
+**Option 3**
+Rye!
+
+Would you like me to adjust the tone?`
+    for (const [n, post] of ['Rye is back! 🍞', 'Rye returns.\n\n#rye', 'Rye!'].entries()) {
+      await words.fill(text)
+      await see(dialog, 'These look like 3 versions to pick from. Keep only 1, 2, 3.')
+      if (!n) await shot(page, 'versions')
+      await dialog.getByRole('button', { name: `Keep only ${n + 1}: Rye` }).click()
+      expect(await words.inputValue()).toBe(post)
+      await page.locator('.toast').getByRole('button', { name: 'Undo' }).last().click()
+      await until(async () => (await words.inputValue()) === text)
+    }
+    await page.close()
+  })
+
   test('the slides of a carousel that ChatGPT wrote become its pictures', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)
@@ -1250,6 +1291,22 @@ describe('the composer', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     const composer = page.getByRole('dialog').first()
     const words = composer.getByLabel('Post text')
+    const pictures = page.getByRole('dialog', { name: 'Picture of the text' })
+    // In a table.
+    await words.fill(
+      '| Slide | Headline | Visual |\n|---|---|---|\n| 1 | **Why rye?** | a loaf |\n| 2 | It lasts | a knife |',
+    )
+    await composer.getByRole('button', { name: 'Make a picture of each' }).click()
+    expect(await pictures.getByLabel('Text on the pictures').inputValue()).toBe(
+      'Why rye?\n\nIt lasts',
+    )
+    await pictures.getByRole('button', { name: 'Cancel' }).click()
+    await gone(pictures)
+    // Two carousels are two posts.
+    const week = 'Slide 1: Rye\nSlide 2: Oats\nCaption: One'
+    await words.fill(`${week}\n\n${week}\n{{name}}`)
+    await see(composer, '“{{name}}” is still in it.')
+    expect(await composer.getByRole('button', { name: 'Make a picture of each' }).count()).toBe(0)
     await words.fill(`Here's a 3-slide carousel on rye:
 
 **Slide 1: Why rye? 🍞**
@@ -1261,7 +1318,7 @@ Visual: a loaf on wood
 ---
 
 **Slide 3 – CTA**
-Save this post!
+Save this post! https://example.com/menu
 
 **Caption:** Rye is back.
 
@@ -1269,7 +1326,6 @@ Save this post!
 
 Would you like me to design these in Canva?`)
     await composer.getByRole('button', { name: 'Make a picture of each' }).click()
-    const pictures = page.getByRole('dialog', { name: 'Picture of the text' })
     expect(await pictures.getByLabel('Text on the pictures').inputValue()).toBe(
       'Why rye? 🍞\n\nRye keeps for a week\n\nSave this post!',
     )
@@ -1281,7 +1337,7 @@ Would you like me to design these in Canva?`)
     await composer.getByRole('button', { name: 'Make a picture of each' }).click()
     await pictures.getByRole('button', { name: 'Add 3 pictures' }).click()
     await gone(pictures)
-    expect(await words.inputValue()).toBe('Rye is back.\n\n#rye #bread')
+    expect(await words.inputValue()).toBe('Rye is back.\n\n#rye #bread\n\nhttps://example.com/menu')
     expect(await composer.locator('.mname').count()).toBe(3)
     await page.close()
   })
