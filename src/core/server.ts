@@ -1,5 +1,5 @@
 import { promisify } from 'node:util'
-import { brotliCompress } from 'node:zlib'
+import { brotliCompress, constants } from 'node:zlib'
 
 import type { AnyRouter } from '@orpc/server'
 import { onError, ORPCError, ValidationError } from '@orpc/server'
@@ -79,13 +79,15 @@ const wantsGzip = (req: Request, type: string) =>
 
 const brotli = promisify(brotliCompress)
 // Web files never change while the server runs, so each is compressed once, on first request.
-// Brotli, which browsers take over https, makes them a sixth smaller still.
+// Brotli, which browsers take over https, makes them a tenth smaller still. Its two best levels take
+// ten times as long for little more: seconds on a small computer, while someone waits.
+const LEVEL = { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }
 const zipped = { gzip: new WeakMap<Blob, Promise<Zip>>(), br: new WeakMap<Blob, Promise<Zip>>() }
 type Zip = Uint8Array<ArrayBuffer>
 function zip(file: Blob, how: 'gzip' | 'br') {
   let z = zipped[how].get(file)
   if (!z) {
-    z = file.bytes().then((b) => (how === 'br' ? brotli(b) : Bun.gzipSync(b)))
+    z = file.bytes().then((b) => (how === 'br' ? brotli(b, LEVEL) : Bun.gzipSync(b)))
     zipped[how].set(file, z)
   }
   return z
