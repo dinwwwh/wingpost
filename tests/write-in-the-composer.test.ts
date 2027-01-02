@@ -1279,6 +1279,10 @@ Would you like me to adjust the tone?`
       await page.locator('.toast').getByRole('button', { name: 'Undo' }).last().click()
       await until(async () => (await words.inputValue()) === text)
     }
+    // The first line is not always a name.
+    await words.fill('Caption 1: Rye is back!\n#rye\n\nCaption 2: Oats!\n#oats')
+    await dialog.getByRole('button', { name: 'Keep only 2: Oats!' }).click()
+    expect(await words.inputValue()).toBe('Oats!\n#oats')
     await page.close()
   })
 

@@ -73,8 +73,11 @@ export function optionsIn(text: string): string[] | null {
     title,
     words: bare(words.trim().replace(/\n[ \t]*[-*_]{3,}$/, '')),
   }))
-  // "Option 1: Playful", and the words below it.
-  const isTitle = all.every(({ title, words }) => !title || words)
+  // "Option 1: Playful", and the words below it. "Option 1: Rye is back!" is not, with its hashtags below.
+  const isTitle = all.every(
+    ({ title, words }) =>
+      !title || (!/[.!?…#]|(?:\S+\s+){5}/.test(title) && forPicture(words).words),
+  )
   const said = all.map(({ title, words }) =>
     isTitle ? words : bare([title, words].filter(Boolean).join('\n')),
   )
